@@ -3,6 +3,7 @@ pub struct InstalledNativeWholeTransport {
   priv frame : @duckdb_input.TransportColumnLimits
   priv bounds : @physical.CooperativePhysicalBounds
   priv width : Int32
+  priv max_value_bytes : Int32
 }
 
 ///|
@@ -41,6 +42,7 @@ pub fn RegisteredNativeComputeSettings::whole_transport(
   let max_rows = Int32::min(input_rows, physical.max_cells / width)
   {
     frame: self.dispatch.transport.for_width(width),
+    max_value_bytes: self.dispatch.capacity.max_value_bytes,
     bounds: {
       result: { ..physical, max_rows, },
       max_parameters: 0,
@@ -81,6 +83,7 @@ pub fn InstalledNativeWholeTransport::acquisition_label(
 pub struct InstalledNativeWholeRead {
   returned : Bool
   failure : @driver.CooperativeSourceFailure?
+  priv transfer_bytes : Int64
   priv ordered : ClientDuckDBOrderedRead?
 }
 
@@ -162,7 +165,9 @@ pub async fn InstalledNativeWholeTransport::read(
   let transport = physical(
     source.database_path,
     source.memory_bytes,
-    self.frame,
+    // A validation statement has three columns even for a one-column Take.
+    // Each receiver checks its own exact physical schema.
+    self.frame.frame_budget().for_width(Int32::max(self.width, 3)),
     self.bounds,
     async fn(command) noraise {
       let header = Ref(0L)
@@ -173,46 +178,56 @@ pub async fn InstalledNativeWholeTransport::read(
         parameters: [],
         max_rows: self.bounds.result.max_rows,
       }
-      if !receive_installed_duckdb_columns(
-          command,
-          statement,
-          responses,
-          self.width,
-          () => header.val = charge.val,
-          (ticket, fields, columns, rows) => {
-            guard accept_installed_duckdb_whole_source_page(
-                run, acquisition, ticket, fields, columns, rows,
-              )
-              is Ok(_) else {
-              return false
-            }
-            if rows > 0 {
-              total.val += rows
-              widest_frame.val = Int64::max(widest_frame.val, charge.val)
-            }
-            true
-          },
-        ) ||
-        !current() {
-        return false
-      }
-      match
-        prepare_installed_duckdb_ordered_read(
-          prepared,
-          run,
-          capacity,
-          source.database_schema,
-          source.table,
-          self.bounds.max_sql_bytes,
-          total.val,
-          total.val.to_int64() * self.width.to_int64(),
-          used.val,
-          self.bounds.result.max_rows,
-          self.bounds.result.max_cells.to_int64(),
-          self.bounds.transfer_bytes,
-          header.val,
-          widest_frame.val,
+      let candidate = match
+        self.validated_query(
+          command, source, prepared, capacity, run, acquisition, responses, current,
+          used,
         ) {
+        Err(_) => return false
+        Ok(Some(value)) => Ok(Some(value))
+        Ok(None) => {
+          if !receive_installed_duckdb_columns(
+              command,
+              statement,
+              responses,
+              self.width,
+              () => header.val = charge.val,
+              (ticket, fields, columns, rows) => {
+                guard accept_installed_duckdb_whole_source_page(
+                    run, acquisition, ticket, fields, columns, rows,
+                  )
+                  is Ok(_) else {
+                  return false
+                }
+                if rows > 0 {
+                  total.val += rows
+                  widest_frame.val = Int64::max(widest_frame.val, charge.val)
+                }
+                true
+              },
+            ) ||
+            !current() {
+            return false
+          }
+          prepare_installed_duckdb_ordered_read(
+            prepared,
+            run,
+            capacity,
+            source.database_schema,
+            source.table,
+            self.bounds.max_sql_bytes,
+            total.val,
+            total.val.to_int64() * self.width.to_int64(),
+            used.val,
+            self.bounds.result.max_rows,
+            self.bounds.result.max_cells.to_int64(),
+            self.bounds.transfer_bytes,
+            header.val,
+            widest_frame.val,
+          )
+        }
+      }
+      match candidate {
         Ok(None) => true
         Err(_) => false
         Ok(Some(companion)) => {
@@ -251,5 +266,5 @@ pub async fn InstalledNativeWholeTransport::read(
     Ok(_) => None
     Err((issue, _)) => Some(issue)
   }
-  { returned, failure, ordered: ordered.val, }
+  { returned, failure, transfer_bytes: used.val, ordered: ordered.val, }
 }

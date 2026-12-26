@@ -211,6 +211,8 @@ pub fn find_relation_target_from_catalog_key(RelationTargetDocument, RowDeclarat
 
 pub fn find_relation_target_with_key(RelationOrderedTargetDocument, RowDeclaration, RelationTargetKey) -> Result[RelationTargetRow?, RowSourceIssue]
 
+pub fn finish_ordered_row_query(RowRun, RowInputAcquisition, RowInputCompanion, @query_planning.OrderedQueryValidation, String, String, (() -> Bool) -> Result[(@execution_query.CapturedInputSource, @execution_relation.RowWireIdentity), @execution_query.CapturedSourceIssue]) -> Result[Unit, RowHostIssue]
+
 pub fn finish_row_run(RowRun) -> Result[Unit, RowHostIssue]
 
 pub fn[E] generate_funded_relation_row_declaration(String, String, String, Array[RowRelationViewSpec], (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (RowHostIssue) -> E, classifications? : Array[@check_environment.DataClassification]?) -> Result[RowDeclaration, E]

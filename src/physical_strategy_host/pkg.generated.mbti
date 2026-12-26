@@ -865,6 +865,8 @@ pub fn operational_profile_template_header(String) -> Result[OperationalProfileT
 
 pub fn operational_residual_position(PolicyCandidateSet, OperationalAssignmentTrajectory, Int32) -> Result[Int32?, SearchIssue]
 
+pub fn ordered_query_dag_matches(CapturedDAG, Int32, @execution_query.CapturedInputSource) -> Bool
+
 pub fn pin_captured_any_result_output_set(CapturedDAG, Array[(Int32, @execution_relation.ManagedResultOccurrence)], Int32) -> Result[CapturedAnyResultOutputSet, RunIssue]
 
 pub fn pin_captured_completed_unit_results(CapturedDAG, Int32, Int32, Int32) -> Result[CapturedCompletedUnitResults, RunIssue]

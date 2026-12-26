@@ -584,7 +584,8 @@ fn input_row_capture_live(run : RowRun) -> Bool {
     is (InputAwaitingCleanup(_, _)
     | InputValidating(_)
     | InputValidated(_)
-    | InputCaptured(_)) &&
+    | InputCaptured(_)
+    | OrderedInput(_, _)) &&
     @planning.query_evidence_transport_matches(issuer.registration, run.attempt) else {
     return false
   }
@@ -595,13 +596,25 @@ fn input_row_capture_live(run : RowRun) -> Bool {
   is (InputAwaitingCleanup(_, _)
   | InputValidating(_)
   | InputValidated(_)
-  | InputCaptured(_))
+  | InputCaptured(_)
+  | OrderedInput(_, _))
 }
 
 ///|
 fn capture_input_row_run(
   run : RowRun,
 ) -> Result[RowSourceCapture, RowHostIssue] {
+  if run.attempt.state is OrderedInput(input, Some((source, receipt, scope))) &&
+    run.attempt.authority is InputAuthority(authority) &&
+    input_row_capture_live(run) &&
+    run.attempt.state is OrderedInput(_, Some(_)) {
+    run.attempt.state = OrderedInput(input, None)
+    return Ok({
+      run,
+      source,
+      observation: OrderedObservation(authority, receipt, scope),
+    })
+  }
   guard input_row_capture_live(run) &&
     run.configuration is InputConfiguration(acquisition) &&
     run.attempt.authority is InputAuthority(authority) &&
@@ -742,7 +755,7 @@ fn cleanup_input_row_capture(run : RowRun, quantum : Int32) -> Bool {
       }
       validation.input
     }
-    InputAwaitingCleanup(_, input) => input
+    OrderedInput(input, _) | InputAwaitingCleanup(_, input) => input
     InputCaptured(observation) => observation.input
     InputFailed(input) => input
     _ => return true
@@ -766,15 +779,27 @@ pub fn check_row_input_compute_binding(
 ) -> Result[Unit, RowHostIssue] {
   guard task >= 0 &&
     row_capture_source(capture) is Ok(_) &&
-    capture.observation is InputObservation(observation) &&
     capture.run.physical is Some(physical) &&
     physical_equal(physical.ledger, @strategy.captured_dag_ledger(dag)) &&
     (
-      @strategy.source_input_dag_matches_read_at(dag, observation.read, task) ||
-      @strategy.source_input_dag_retains_completed_read_at(
-        dag,
-        observation.read,
-        task,
+      (
+        capture.observation is OrderedObservation(_, _, _) &&
+        @strategy.ordered_query_dag_matches(dag, task, capture.source)
+      ) ||
+      (
+        capture.observation is InputObservation(observation) &&
+        (
+          @strategy.source_input_dag_matches_read_at(
+            dag,
+            observation.read,
+            task,
+          ) ||
+          @strategy.source_input_dag_retains_completed_read_at(
+            dag,
+            observation.read,
+            task,
+          )
+        )
       )
     ) else {
     return Err(InvalidState)
@@ -799,7 +824,7 @@ pub fn check_row_input_capture_run(
   run : RowRun,
 ) -> Result[Unit, RowHostIssue] {
   if !physical_equal(capture.run, run) ||
-    !(capture.observation is InputObservation(_)) {
+    !(capture.observation is (InputObservation(_) | OrderedObservation(_, _, _))) {
     return Err(InvalidState)
   }
   Ok(())

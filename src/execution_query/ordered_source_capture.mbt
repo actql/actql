@@ -16,13 +16,18 @@ pub(all) struct CapturedSourcePushdown {
 }
 
 ///|
-struct OrderedSourceCapturePort[Proof] {
+priv struct OrderedTarget {
   program : @context.ProgramSourceIdentity
   owner : @lower.BoundPrepared
   input : Int32
   target : @pipeline.Target
   count : Int64
   offset : Int64
+}
+
+///|
+struct OrderedSourceCapturePort[Proof] {
+  checked : OrderedTarget
   verify : (Proof) -> VerifiedOrderedSourceOutput?
   pushdown : CapturedSourcePushdown?
 }
@@ -41,6 +46,22 @@ pub fn[Proof] prepare_trusted_ordered_source_capture(
   verify : (Proof) -> VerifiedOrderedSourceOutput?,
   pushdown~ : CapturedSourcePushdown? = None,
 ) -> Result[OrderedSourceCapturePort[Proof], CapturedSourceIssue] {
+  ordered_target(source, program, sequence, take, max_work, false).map(checked => {
+    checked,
+    verify,
+    pushdown,
+  })
+}
+
+///|
+fn ordered_target(
+  source : @acquisition.SourceAcquisition,
+  program : @context.ProgramSourceIdentity,
+  sequence : @lower.PreparedSequence,
+  take : @lower.PreparedKernel,
+  max_work : Int32,
+  exclusive : Bool,
+) -> Result[OrderedTarget, CapturedSourceIssue] {
   let owner = @lower.sequence_owner(sequence)
   let pipeline = @acquisition.source_acquisition_pipeline(source)
   guard source_input_capture_preparation_matches(sequence, source, program) &&
@@ -48,6 +69,14 @@ pub fn[Proof] prepare_trusted_ordered_source_capture(
     physical_equal(owner, @lower.kernel_owner(take)) &&
     @lower.kernel_take(take) is Some((count, offset)) &&
     @acquisition.source_acquisition_unary_steps(source, max_work) is Ok(prefix) &&
+    (
+      !exclusive ||
+      (
+        prefix is [0, 1] &&
+        @pipeline.step_count(pipeline) == 2 &&
+        @pipeline.input_count(pipeline) == 1
+      )
+    ) &&
     prefix.get(0) is Some(sort_step) &&
     prefix.get(1) is Some(take_step) &&
     @lower.kernel_step(take) == take_step &&
@@ -65,8 +94,6 @@ pub fn[Proof] prepare_trusted_ordered_source_capture(
     target: @pipeline.Step(take_step),
     count,
     offset,
-    verify,
-    pushdown,
   })
 }
 
@@ -98,19 +125,19 @@ pub fn[Proof] capture_verified_ordered_source(
     @execution.supplied_relation_read_available(receipt.input) &&
     @execution.supplied_relation_read_matches_input(
       receipt.input,
-      port.owner,
-      port.input,
+      port.checked.owner,
+      port.checked.input,
     ) &&
     @execution.completed_output_matches_port(
       receipt.output,
-      port.owner,
-      port.target,
+      port.checked.owner,
+      port.checked.target,
     ) &&
     ordered_source_count_matches(
       @execution.supplied_relation_read_row_count(receipt.input).to_int64(),
       receipt.matching_rows,
-      port.count,
-      port.offset,
+      port.checked.count,
+      port.checked.offset,
       @execution.completed_row_count(receipt.output).to_int64(),
     ) else {
     return Err(Unavailable)
@@ -125,8 +152,8 @@ pub fn[Proof] capture_verified_ordered_source(
         current.wire_bytes == receipt.wire_bytes &&
         @execution.completed_output_matches_port(
           current.output,
-          port.owner,
-          port.target,
+          port.checked.owner,
+          port.checked.target,
         )
       None => false
     }
@@ -135,8 +162,12 @@ pub fn[Proof] capture_verified_ordered_source(
     return Err(Unavailable)
   }
   Ok({
-    program: port.program,
-    owner: OrderedSourceCapture(port.owner, receipt.input, port.pushdown),
+    program: port.checked.program,
+    owner: OrderedSourceCapture(
+      port.checked.owner,
+      WholeRead(receipt.input),
+      port.pushdown,
+    ),
     output: receipt.output,
     live,
     wire_bytes: receipt.wire_bytes,
@@ -191,7 +222,7 @@ pub fn bind_captured_ordered_source_task(
   source : CapturedInputSource,
   input : @execution.SuppliedRelationRead,
 ) -> @execution.CompletedOutput? {
-  guard source.owner is OrderedSourceCapture(_, original, _) &&
+  guard source.owner is OrderedSourceCapture(_, WholeRead(original), _) &&
     @execution.supplied_relation_read_same_binding(original, input) &&
     @execution.supplied_relation_read_available(input) &&
     (source.live)() else {

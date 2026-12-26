@@ -109,8 +109,11 @@ pub fn row_capture_schema_columns(
   match (capture.run.configuration, capture.observation) {
     (DirectConfiguration(configuration), QueryObservation(_)) =>
       Some(configuration.capture_columns)
-    (InputConfiguration(acquisition), InputObservation(_)) =>
-      Some(acquisition.preparation.columns.length())
+    (
+      InputConfiguration(acquisition),
+      InputObservation(_)
+      | OrderedObservation(_, _, _),
+    ) => Some(acquisition.preparation.columns.length())
     _ => None
   }
 }

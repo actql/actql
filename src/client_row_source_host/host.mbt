@@ -1247,6 +1247,7 @@ pub fn measured_row_source_json(
 priv enum RowCaptureObservation {
   QueryObservation(RowObservation)
   InputObservation(RowInputObservation)
+  OrderedObservation(RowInputAuthority, @planning.OrderedQueryReceipt, String)
 }
 
 ///|

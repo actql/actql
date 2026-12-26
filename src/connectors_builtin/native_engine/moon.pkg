@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/sha256" @sha,
   "actql/actql/connectors_builtin" @builtin,
   "actql/actql/connector_sdk/installed_effect",
   "actql/actql/connectors/mock/file_effect",

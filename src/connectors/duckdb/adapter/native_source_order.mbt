@@ -4,6 +4,8 @@
 /// needs normal Source admission, including key validation, and provides the
 /// count before the slice. The sliced result cannot prove that count.
 pub struct NativeSourceOrder {
+  priv database_schema : String
+  priv table : String
   validation_sql : String
   result_sql : String
   count : Int64
@@ -115,6 +117,8 @@ pub fn compile_native_source_order(
     BadIdentifier => return Err(InvalidIdentifier)
   }
   Ok({
+    database_schema,
+    table,
     validation_sql,
     result_sql: output.builder.to_string(),
     count,

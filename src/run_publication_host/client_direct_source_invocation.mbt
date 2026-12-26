@@ -292,7 +292,7 @@ fn prepare_client_direct_source_inputs(
         if !client_source_acquisition_matches_program(
             prepared, stage, ordinal, acquisition,
           ) ||
-          !@query.captured_source_matches_input_acquisition(
+          !@query.captured_source_matches_selected_acquisition(
             capture, acquisition,
           ) {
           return Err(@publication.RunEvidenceReferenceMismatch("source_task"))

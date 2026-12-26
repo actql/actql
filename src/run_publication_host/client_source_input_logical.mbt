@@ -60,11 +60,27 @@ pub fn issue_captured_whole_source_input_logical(
   acquisition : @acquisition.SourceAcquisition,
   task~ : Int32 = 0,
 ) -> Result[@publication.RunEvidenceValue, ClientCapturedSourceLogicalIssue] {
+  guard @query.captured_source_matches_input_acquisition(source, acquisition) else {
+    return Err(ForeignPrepared)
+  }
+  issue_selected_source_logical(graph, source, identity, acquisition, task~)
+}
+
+///|
+/// The logical relation for an exclusive ordered acquisition is only the
+/// published Take. Its original table has no exported row identity.
+pub fn issue_selected_source_logical(
+  graph : @strategy.CheckedDAG,
+  source : @query.CapturedInputSource,
+  identity : @query.CapturedSourceRelationIdentity,
+  acquisition : @acquisition.SourceAcquisition,
+  task~ : Int32 = 0,
+) -> Result[@publication.RunEvidenceValue, ClientCapturedSourceLogicalIssue] {
   let program = @checked.source_identity(@strategy.graph_program(graph))
   guard task >= 0 &&
     @strategy.graph_task_owner(graph, task) is Some(owner) &&
     @query.captured_source_matches(source, program, owner) &&
-    @query.captured_source_matches_input_acquisition(source, acquisition) else {
+    @query.captured_source_matches_selected_acquisition(source, acquisition) else {
     return Err(ForeignPrepared)
   }
   if !@query.captured_source_relation_identity_matches_source(identity, source) {

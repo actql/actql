@@ -230,14 +230,14 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
   await adoptNativeLocalForTest({directory, runtime, configurationDirectory,
     environment: {...process.env, ACTQL_TEST_NATIVE_LOCAL_CLI: cli}});
 
-  const program = (residual: boolean) => ({
+  const program = (residual: boolean, offset = 1) => ({
     version: 'actql/0.1', id: 'adopted_order',
     stages: [{id: 'scan', inputs: {remote: {connector: 'crm/main', resource: 'r', view: 'v'}},
       steps: [
         ...(residual ? [{filter: 'id > 0', as: 'filtered'}] : []),
         {sort: [{field: 'amount', dir: 'desc', nulls: 'first'},
           {field: 'id', dir: 'asc', nulls: 'last'}], as: 'ordered'},
-        {take: {count: 10, offset: 1}, as: 'picked'},
+        {take: {count: 10, offset}, as: 'picked'},
       ],
       results: {rows: {from: 'picked', fields: ['id', 'amount']}}}],
     results: {answer: {from: {stage: 'scan', result: 'rows'}}},
@@ -246,32 +246,61 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
     ...Array.from({length: 7}, (_, index) => ({id: index + 100, amount: -index - 1}))];
   const adoptedDatabase = join(directory, 'records.duckdb');
   const handoff = join(directory, 'ordered-source.json');
+  // Count actual fetched rows, including the validation witness separately.
+  const stream = duckdb.DuckDBPreparedStatement.prototype.stream;
+  let transferred = 0, witnesses = 0;
+  duckdb.DuckDBPreparedStatement.prototype.stream = async function(...args: Parameters<typeof stream>) {
+    const result = await stream.apply(this, args);
+    const count = result.columnCount;
+    const witness = count === 3 && ['n', 'k', 'invalid'].every((name, i) => result.columnName(i) === name);
+    const fetch = result.fetchChunk.bind(result);
+    result.fetchChunk = async () => {
+      const chunk = await fetch();
+      if (count === 2 + extraFields.length) transferred += chunk?.rowCount ?? 0;
+      if (witness) witnesses += chunk?.rowCount ?? 0;
+      return chunk;
+    };
+    return result;
+  };
   const physical = observeTwoSourceProvider(duckdb, {source: adoptedDatabase});
   try {
     const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
     try {
-      for (const residual of [false, true]) {
+      for (const [residual, offset, nonce] of [
+        [false, 1, 'exact-take'], [true, 1, 'residual-take'], [false, 30, 'empty-take'],
+      ] as const) {
+        transferred = witnesses = 0;
         const before = physical.snapshot().sourceReadCommands.length;
-        const submissionRef = client.newSubmission({nonce: residual ? 'residual-take' : 'exact-take'});
-        const run = await client.startSource(JSON.stringify(program(residual)), {format: 'json', submissionRef});
+        const submissionRef = client.newSubmission({nonce});
+        const run = await client.startSource(JSON.stringify(program(residual, offset)), {format: 'json', submissionRef});
         const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
         assert.equal(state.status, 'succeeded', JSON.stringify({state, physical: physical.snapshot()}));
         const rows = await run.result('answer').all({maxRows: expected.length});
-        assert.deepEqual(rows, expected);
+        assert.deepEqual(rows, offset === 30 ? [] : expected);
+        assert.equal(transferred, residual ? 30 : rows.length);
+        assert.equal(witnesses, residual ? 0 : 1);
         const commands = physical.snapshot().sourceReadCommands.slice(before);
-        assert.equal(commands.length, residual ? 1 : 2);
+        assert.equal(commands.length, residual ? 1 : 3);
         const validation = commands[0].sql;
         assert.ok(typeof validation === 'string');
         assert.doesNotMatch(validation, /\bLIMIT\b/iu);
         if (!residual) {
           assert.equal(commands[1].session, commands[0].session);
-          const ordered = commands[1].sql;
+          assert.match(validation, / WHERE FALSE$/u);
+          assert.match(commands[1].sql!, /count\(DISTINCT "id"\)/iu);
+          assert.match(commands[1].sql!, /isfinite\("amount"\)/iu);
+          assert.equal(commands[2].session, commands[0].session);
+          const ordered = commands[2].sql;
           assert.ok(typeof ordered === 'string');
-          assert.match(ordered, /ORDER BY .+ LIMIT 10 OFFSET 1$/u);
+          assert.match(ordered, /ORDER BY .+ LIMIT 10 OFFSET /u);
+          assert.ok(ordered.endsWith('OFFSET ' + offset));
         }
       }
     } finally { await client.close(); }
-  } finally { physical.restore(); }
+  } finally {
+    physical.restore();
+    duckdb.DuckDBPreparedStatement.prototype.stream = stream;
+  }
 
   const runtimeEnvironment = await nativeLocalAdoptionRuntimeForTest(runtime);
   const native = (args: string[]) => execFileSync(cli, ['--mode', 'local',
@@ -290,14 +319,41 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
     ref: observed.ref, runId: state.run_id, rows: expected}), {flag: 'wx'});
 
   const withheld = adoptedDatabase + '.withheld';
+  let cold;
   await rename(adoptedDatabase, withheld);
   try {
     const observerUrl = new URL('../../../../scripts/fixtures/public-query-input.mjs', import.meta.url).href;
-    const cold = JSON.parse(execFileSync(process.execPath,
+    cold = JSON.parse(execFileSync(process.execPath,
       ['--input-type=module', '-e', readColdQuery, directory, handoff, observerUrl],
       {cwd: consumer, encoding: 'utf8', timeout: 30_000}));
     assert.equal(cold.runId, state.run_id);
     assert.equal(cold.rows, expected.length);
-    return {duckdbAdoptedOrder: {rows: expected.length, cold}};
   } finally { await rename(withheld, adoptedDatabase); }
+  for (const [nonce, mutation] of [
+    ['off-slice-infinity', "UPDATE records SET amount = '-Infinity'::DOUBLE WHERE id = 125"],
+    ['off-slice-duplicate', 'UPDATE records SET amount = -26, id = 124 WHERE id = 125'],
+  ] as const) {
+    const instance = await duckdb.DuckDBInstance.create(adoptedDatabase);
+    try {
+      const connection = await instance.connect();
+      try { await connection.run(mutation); } finally { connection.closeSync(); }
+    } finally { instance.closeSync(); }
+    const probe = observeTwoSourceProvider(duckdb, {source: adoptedDatabase});
+    try {
+      const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+      try {
+        const submissionRef = client.newSubmission({nonce});
+        const run = await client.startSource(JSON.stringify(program(false)), {format: 'json', submissionRef});
+        const failed = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+        assert.equal(failed.status, 'failed');
+        assert.equal(failed.result_available, false);
+        const commands = probe.snapshot().sourceReadCommands;
+        assert.equal(commands.length, 2);
+        assert.equal(commands[0].session, commands[1].session);
+        assert.match(commands[1].sql!, /count\(DISTINCT "id"\)/iu);
+        assert.doesNotMatch(commands[1].sql!, /ORDER BY/iu);
+      } finally { await client.close(); }
+    } finally { probe.restore(); }
+  }
+  return {duckdbAdoptedOrder: {rows: expected.length, cold}};
 }

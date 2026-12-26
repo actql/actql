@@ -90,3 +90,63 @@ pub fn capture_duckdb_ordered_source(
     }),
   ).bind(port => @query.capture_verified_ordered_source(port, receipt))
 }
+
+///|
+/// Complete the checked Take without constructing any supplied input read.
+pub fn capture_validated_duckdb_query(
+  validation : @duckdb.OrderedValidation,
+  program : @context.ProgramSourceIdentity,
+  generated : @execution.CompletionPreparation,
+  slice : @execution.AdmittedOutputRows,
+  validated_rows : Int32,
+  wire : @execution.RowWireLimits,
+  max_work : Int32,
+  registration : String,
+  live : () -> Bool,
+) -> Result[
+  (@query.CapturedInputSource, @execution.RowWireIdentity),
+  @query.CapturedSourceIssue,
+] {
+  let query = validation.query
+  let sequence = @execution.completion_preparation_sequence(generated)
+  guard live() &&
+    @duckdb.native_source_order_matches(
+      query,
+      query.source,
+      @lower.sequence_owner(sequence),
+    ) &&
+    @lower.sequence_step(sequence, query.take_step)
+    is Some(@lower.RowStep(take)) &&
+    @lower.kernel_take(take) == Some((query.count, query.offset)) else {
+    return Err(@query.Unavailable)
+  }
+  @execution.prepare_trusted_output_port(
+    generated,
+    @pipeline.Step(query.take_step),
+    wire.max_columns,
+    wire.max_bytes,
+    fn(rows : @execution.AdmittedOutputRows) {
+      if physical_equal(rows, slice) && live() {
+        Some(slice)
+      } else {
+        None
+      }
+    },
+  )
+  .bind(port => @execution.complete_trusted_output(port, slice))
+  .map_err(issue => @query.Completion(issue))
+  .bind(output => {
+    @query.capture_trusted_ordered_query(
+      query.source,
+      program,
+      sequence,
+      take,
+      max_work,
+      output,
+      validated_rows,
+      wire,
+      { registration, steps: query.pushdown_steps, },
+      live,
+    )
+  })
+}

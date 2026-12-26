@@ -1,0 +1,190 @@
+///|
+/// Compiled only for a terminal, exclusive Sort and Take. The first statement
+/// returns the actual field descriptors even when the table is empty.
+pub struct OrderedValidation {
+  query : NativeSourceOrder
+  fields_sql : String
+  counts_sql : String
+  schema : @schema.Schema
+}
+
+///|
+pub fn prepare_ordered_validation(
+  query : NativeSourceOrder,
+  max_sql_bytes : Int32,
+  max_value_bytes : Int32,
+  max_work : Int32,
+) -> OrderedValidation? {
+  let pipeline = @sourcequery.source_acquisition_pipeline(query.source)
+  let input = @sourcequery.source_acquisition_input(query.source)
+  guard max_sql_bytes > 0 &&
+    max_value_bytes >= @encode.canonical_number_wire_byte_bound() &&
+    @pipeline.input_count(pipeline) == 1 &&
+    @pipeline.step_count(pipeline) == 2 &&
+    query.take_step == 1 &&
+    @sourcequery.source_acquisition_unary_steps(query.source, max_work)
+    is Ok([0, 1]) &&
+    @pipeline.candidate_keys(pipeline, input) is Some(keys) &&
+    @evidence.key_witness_count(keys) == 1 &&
+    @evidence.key_witness_at(keys, 0) is Some(key) &&
+    @evidence.key_field_count(key) == 1 &&
+    @evidence.key_field_at(key, 0) is Some(field) &&
+    field.name is @schema.Unqualified(name) &&
+    @lower.preparation_input_schema(@lower.bound_preparation(query.owner), 0)
+    is Some(schema) &&
+    @schema.all_fields_required(schema) &&
+    @schema.field_count(schema) <= max_work &&
+    @schema.lookup(schema, field.name) is Some(column) &&
+    !column.nullable &&
+    column.shape is @contract.Number else {
+    return None
+  }
+  let header = { builder: StringBuilder(), remaining: max_sql_bytes, }
+  try {
+    sql_text(header, query.validation_sql)
+    sql_text(header, " WHERE FALSE")
+    let counts_sql = ordered_validation_sql(
+      schema,
+      name,
+      query.validation_sql,
+      max_sql_bytes,
+      relation=Some((query.database_schema, query.table)),
+    )
+    Some({ query, schema, fields_sql: header.builder.to_string(), counts_sql, })
+  } catch {
+    _ => None
+  }
+}
+
+///|
+fn ordered_validation_sql(
+  schema : @schema.Schema,
+  key : String,
+  scan : String,
+  max_bytes : Int32,
+  relation~ : (String, String)? = None,
+) -> String raise SqlFailure {
+  let output = { builder: StringBuilder(), remaining: max_bytes, }
+  sql_text(output, "SELECT count(*) AS n, count(DISTINCT ")
+  sql_identifier(output, key)
+  sql_text(output, ") AS k, count(*) FILTER (WHERE FALSE")
+  for i in 0..<@schema.field_count(schema) {
+    let field = @schema.field_at(schema, i).unwrap()
+    guard field.name is @schema.Unqualified(name) else { raise BadIdentifier }
+    let column = @schema.field_contract(field)
+    if !column.nullable {
+      sql_text(output, " OR ")
+      sql_identifier(output, name)
+      sql_text(output, " IS NULL")
+    }
+    match column.shape {
+      @contract.Boolean => ()
+      @contract.Number => {
+        // The ordinary numeric decoder also rejects negative zero.
+        sql_text(output, " OR NOT isfinite(")
+        sql_identifier(output, name)
+        sql_text(output, ") OR (")
+        sql_identifier(output, name)
+        sql_text(output, " = 0 AND signbit(")
+        sql_identifier(output, name)
+        sql_text(output, "))")
+      }
+      _ => raise BadIdentifier
+    }
+  }
+  sql_text(output, ") AS invalid FROM (")
+  sql_text(output, scan)
+  sql_text(output, " ) AS checked_input")
+  // A view or generated expression need not yield the same values twice.
+  // A missing catalog match yields no witness, never a zero-row receipt.
+  if relation is Some((database_schema, table)) {
+    sql_text(
+      output, " HAVING EXISTS (SELECT 1 FROM duckdb_tables() WHERE database_name = current_database() AND schema_name = '",
+    )
+    sql_text(output, database_schema.replace_all(old="'", new="''"))
+    sql_text(output, "' AND table_name = '")
+    sql_text(output, table.replace_all(old="'", new="''"))
+    sql_text(
+      output, "' AND NOT temporary AND NOT EXISTS (SELECT 1 FROM duckdb_columns() AS c WHERE c.table_oid = duckdb_tables.table_oid AND c.column_default IS NOT NULL))",
+    )
+  }
+  output.builder.to_string()
+}
+
+///|
+/// Other numeric storage classes require the ordinary per-value decoder.
+pub fn OrderedValidation::matches_fields(
+  self : Self,
+  fields : Array[(String, PhysicalType)],
+) -> Bool {
+  if fields.length() != @schema.field_count(self.schema) {
+    return false
+  }
+  for i, (name, physical) in fields {
+    let field = @schema.field_at(self.schema, i).unwrap()
+    if name != @schema.reference_name(field.name) {
+      return false
+    }
+    match (@schema.field_contract(field).shape, physical) {
+      (@contract.Number, Float64) | (@contract.Boolean, Boolean) => ()
+      _ => return false
+    }
+  }
+  true
+}
+
+///|
+fn ordered_validation_counts(
+  fields : Array[(String, PhysicalType)],
+  columns : Array[@decode.Cursor],
+  max_rows : Int32,
+  max_cells : Int32,
+  width : Int32,
+) -> Int32? {
+  guard fields.length() == 3 &&
+    columns.length() == 3 &&
+    width > 0 &&
+    max_rows >= 0 &&
+    max_cells >= 0 else {
+    return None
+  }
+  let expected = ["n", "k", "invalid"]
+  let mut rows = 0
+  for i, column in columns {
+    guard fields[i] == (expected[i], Integer(bits=64, signed=true)) &&
+      @decode.array_length(column) == Some(1) &&
+      @decode.element_at(column, 0) is Some(cell) &&
+      @decode.text(cell) is Ok(text) else {
+      return None
+    }
+    let count = @string.parse_int(text) catch { _ => return None }
+    guard count >= 0 && count.to_string() == text else { return None }
+    match i {
+      0 => rows = count
+      1 => if count != rows { return None }
+      _ => if count != 0 { return None }
+    }
+  }
+  if rows <= max_rows && rows <= max_cells / width {
+    Some(rows)
+  } else {
+    None
+  }
+}
+
+///|
+pub fn OrderedValidation::validated_rows(
+  self : Self,
+  fields : Array[(String, PhysicalType)],
+  columns : Array[@decode.Cursor],
+  max_rows : Int32,
+  max_cells : Int32,
+) -> Int32? {
+  ordered_validation_counts(
+    fields,
+    columns,
+    max_rows,
+    max_cells,
+    @schema.field_count(self.schema),
+  )
+}

@@ -248,6 +248,15 @@ pub fn open_source_inputs_dag(
   sources : Array[@query.CapturedInputSource],
   ledger : @resources.Ledger,
 ) -> Result[CapturedDAG, RunIssue] {
+  if sources is [source] &&
+    @query.captured_ordered_query_input(source) is Some(_) {
+    return open_pending_source_inputs_dag(graph, ledger).bind(run => {
+      guard next_captured_task(run) is Some(task) else {
+        return Err(ForeignCapture)
+      }
+      complete_captured_source_input(run, task, source).map(_ => run)
+    })
+  }
   let (reads, _) = match source_inputs_original_reads(graph, sources) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -303,8 +312,38 @@ pub fn complete_captured_source_input(
   source : @query.CapturedInputSource,
 ) -> Result[Unit, RunIssue] {
   guard next_captured_task(run) == Some(task) &&
-    run.managed_selections[task] is None &&
-    source_input_original_read(run.graph, source) is Some((slot, read)) &&
+    run.managed_selections[task] is None else {
+    return Err(ForeignCapture)
+  }
+  if @query.captured_ordered_query_input(source) is Some(index) {
+    let graph = run.graph
+    guard graph.supplied_slots_count() == 1 &&
+      graph.captured_prefix_value() == 0 &&
+      !graph_program_has_effects(graph) &&
+      @query.captured_source_matches(
+        source,
+        @checked.source_identity(graph.program_value()),
+        graph.owners_at(task).unwrap(),
+      ) else {
+      return Err(ForeignCapture)
+    }
+    for slot in graph.supplied_slots_iter() {
+      guard slot.consumer == task &&
+        slot.source_input == index &&
+        graph.targets_at(task).unwrap() is Some(target) &&
+        @query.bind_captured_ordered_query_task(source, index) is Some(output) &&
+        @execution.completed_output_matches_port(
+          output,
+          graph.owners_at(task).unwrap(),
+          target,
+        ) else {
+        return Err(ForeignCapture)
+      }
+      return publish_ordered_task(run, slot, None, source, output)
+    }
+    return Err(ForeignCapture)
+  }
+  guard source_input_original_read(run.graph, source) is Some((slot, read)) &&
     slot.consumer == task else {
     return Err(ForeignCapture)
   }
@@ -350,6 +389,23 @@ fn complete_pending_ordered_source_input(
     ordered_source_task_output(run.graph, task, read, result) is Some(output) else {
     return Err(ForeignCapture)
   }
+  publish_ordered_task(run, slot, Some(read), result, output)
+}
+
+///|
+fn publish_ordered_task(
+  run : CapturedDAG,
+  slot : LocalInputSlot,
+  read : @execution.SuppliedRelationRead?,
+  result : @query.CapturedInputSource,
+  output : @execution.CompletedOutput,
+) -> Result[Unit, RunIssue] {
+  let task = slot.consumer
+  guard run.ordered_source_attempt is None &&
+    run.outputs[task] is None &&
+    run.resources[task] is None else {
+    return Err(ForeignCapture)
+  }
   if run.record_managed_strategy is Some(record) &&
     @query.captured_ordered_source_pushdown(result) is Some(decision) {
     match record(run, task, OrderedSource(decision)) {
@@ -365,15 +421,36 @@ fn complete_pending_ordered_source_input(
     run.ordered_source_attempt is None else {
     return Err(ForeignCapture)
   }
-  attach_pending_captured_input(run, slot, read).map(_ => {
-    run.outputs[task] = Some(Materialized(output))
-    run.resources[task] = Some({
-      ..empty_captured_source_retention(),
-      parents: task_parents(run, task),
-    })
-    run.ordered_source_attempt = Some((task, result))
-    run.done[task] = true
+  guard next_captured_task(run) == Some(task) &&
+    run.managed_selections[task] is None &&
+    run.supplied_reads[task][slot.input] is None &&
+    run.supplied[task][slot.input] is None else {
+    return Err(ForeignCapture)
+  }
+  if read is Some(original) {
+    retain_captured_original_supplied_read(run, task, slot.input, original)
+  }
+  run.generation += 1
+  run.outputs[task] = Some(Materialized(output))
+  run.resources[task] = Some({
+    ..empty_captured_source_retention(),
+    parents: task_parents(run, task),
   })
+  run.ordered_source_attempt = Some((task, result))
+  run.done[task] = true
+  Ok(())
+}
+
+///|
+pub fn ordered_query_dag_matches(
+  run : CapturedDAG,
+  task : Int32,
+  source : @query.CapturedInputSource,
+) -> Bool {
+  run.ordered_source_attempt is Some((selected, original)) &&
+  selected == task &&
+  physical_equal(original, source) &&
+  @query.captured_ordered_query_input(source) is Some(_)
 }
 
 ///|

@@ -72,7 +72,7 @@ pub fn row_captured_input_source(
             ),
           )
         InputConfiguration(acquisition) =>
-          @query.captured_source_matches_input_acquisition(
+          @query.captured_source_matches_selected_acquisition(
             source,
             acquisition.preparation.original,
           )

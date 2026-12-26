@@ -5,7 +5,7 @@ pub fn client_whole_source_capture_schema_columns(
   source : @query.CapturedInputSource,
   capacity : ClientInstalledWholeSourceCapacity,
 ) -> Int32? {
-  guard @query.captured_source_matches_input_acquisition(
+  guard @query.captured_source_matches_selected_acquisition(
     source,
     capacity.original,
   ) else {

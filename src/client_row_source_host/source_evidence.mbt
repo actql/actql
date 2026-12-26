@@ -156,15 +156,25 @@ pub fn issue_row_input_source_evidence(
   }
   guard capture.run.configuration is InputConfiguration(selected) &&
     physical_equal(selected.preparation, preparation) &&
-    capture.observation is InputObservation(observation) &&
     capture.run.attempt.authority is InputAuthority(authority) &&
-    physical_equal(authority, observation.authority) &&
-    @query.captured_source_matches_input_acquisition(
+    @query.captured_source_matches_selected_acquisition(
       source,
       preparation.original,
     ) &&
     @query.captured_source_relation_identity_matches_source(identity, source) else {
     return Err(SourceEvidence(ObservationMismatch))
+  }
+  let snapshot_ref = match capture.observation {
+    InputObservation(observation) if physical_equal(
+        authority,
+        observation.authority,
+      ) => @publication.run_evidence_value_identity(logical_input)
+    OrderedObservation(original, receipt, scope) if physical_equal(
+        authority, original,
+      ) &&
+      scope == authority_scope_cid &&
+      @query.captured_ordered_query_input(source) is Some(_) => receipt.cid
+    _ => return Err(SourceEvidence(ObservationMismatch))
   }
   let facts = preparation.facts
   if effective_data_policy_cid != facts.source_data_policy_cid {
@@ -198,7 +208,7 @@ pub fn issue_row_input_source_evidence(
     data_classification: facts.data_classification,
     source_view_contract_cid: facts.source_view_contract_cid,
     observed_at,
-    snapshot_ref: @publication.run_evidence_value_identity(logical_input),
+    snapshot_ref,
   }
   if row_run_listing_reports(capture.run) is Some(reports) {
     guard capture.run.physical is Some(physical) &&
@@ -206,6 +216,7 @@ pub fn issue_row_input_source_evidence(
       reports.scan is Some(scan) &&
       reports.rows is Some(rows) &&
       @execution.captured_row_count(scan) == rows.length() &&
+      capture.observation is InputObservation(observation) &&
       @execution.supplied_relation_read_row_count(observation.read) ==
       rows.length() else {
       return Err(SourceEvidence(ObservationMismatch))

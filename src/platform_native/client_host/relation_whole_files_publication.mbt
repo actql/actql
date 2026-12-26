@@ -278,7 +278,7 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
       Some(value) => value
     }
     let logical = match
-      @host.issue_captured_whole_source_input_logical(
+      @host.issue_selected_source_logical(
         self.run
         .map(@strategy.captured_dag_graph)
         .unwrap_or(@host.prepared_client_graph(self.prepared)),

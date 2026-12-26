@@ -102,7 +102,18 @@ pub fn native_source_order_prepare(
 pub fn native_source_order_statements(
   fixture : OrderedSourceFixture,
 ) -> FixedArray[String] {
-  [fixture.query.validation_sql, fixture.query.result_sql]
+  let plan = @duckdb.prepare_ordered_validation(
+    fixture.query,
+    10000,
+    10000,
+    10000,
+  ).unwrap()
+  [
+    fixture.query.validation_sql,
+    fixture.query.result_sql,
+    plan.fields_sql,
+    plan.counts_sql,
+  ]
 }
 
 ///|
@@ -237,7 +248,74 @@ fn native_source_order_receive_checked(
   assert_true(decisions.steps[1].step == fixture.query.take_step)
   let result = @query.bind_captured_ordered_source_task(capture, input).unwrap()
   let count = @execution.completed_row_count(result)
+  let validation = @duckdb.prepare_ordered_validation(
+    fixture.query,
+    10000,
+    10000,
+    10000,
+  ).unwrap()
+  let reader = fn() { live.val }
+  let (ordered, identity) = @duckdb_query.capture_validated_duckdb_query(
+    validation,
+    fixture.program,
+    @execution.generated_completion_preparation(generated),
+    completed,
+    full_rows.length(),
+    {
+      max_columns: 100,
+      max_order_work: 10000,
+      max_bytes: 10000,
+      max_nodes: 1000,
+      max_depth: 20,
+    },
+    10000,
+    "fixture-duckdb",
+    reader,
+  ).unwrap()
+  let receipt = fn(current, offset) {
+    @query.ordered_query_receipt_matches(
+      ordered,
+      identity,
+      full_rows.length(),
+      fixture.query.count,
+      offset,
+      current,
+    )
+  }
+  assert_true(receipt(reader, fixture.query.offset))
+  assert_false(receipt(fn() { live.val }, fixture.query.offset))
+  assert_false(receipt(reader, fixture.query.offset + 1L))
+  assert_true(@query.captured_source_original_input_read(ordered) is None)
+  assert_false(
+    @query.captured_source_matches_input_acquisition(ordered, fixture.source),
+  )
+  assert_true(
+    @query.captured_source_matches_selected_acquisition(ordered, fixture.source),
+  )
+  assert_true(@query.bind_captured_ordered_source_task(ordered, input) is None)
+  assert_true(
+    @query.bind_captured_ordered_query_task(ordered, input_index + 1) is None,
+  )
+  let take = @query.bind_captured_ordered_query_task(ordered, input_index).unwrap()
+  assert_eq(@execution.completed_row_count(take), count)
+  assert_eq(
+    @execution.row_wire_cid(identity),
+    @execution.row_wire_cid(
+      @execution.identify_completed_rows(result, {
+        max_columns: 100,
+        max_order_work: 10000,
+        max_bytes: 10000,
+        max_nodes: 1000,
+        max_depth: 20,
+      }).unwrap(),
+    ),
+  )
   live.val = false
+  assert_false(receipt(reader, fixture.query.offset))
+  assert_true(
+    @query.bind_captured_ordered_query_task(ordered, input_index) is None,
+  )
+  assert_false(@execution.completed_output_available(take))
   assert_true(@query.captured_ordered_source_pushdown(capture) is None)
   assert_true(@query.bind_captured_ordered_source_task(capture, input) is None)
   count

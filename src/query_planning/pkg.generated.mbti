@@ -165,6 +165,8 @@ pub fn[C, Q, A, P] reserve_selected_query_evidence_attempt(QueryEvidenceRegistra
 
 pub fn[I, A, R] retire_query_evidence_custody(QueryEvidenceIssued[I, A, R]) -> Bool
 
+pub fn seal_ordered_query_receipt(OrderedQueryValidation, Array[String], String, String, String, String, String, @execution_query.CapturedInputSource, @execution_relation.RowWireIdentity, @execution_relation.RowWireLimits, () -> Bool) -> OrderedQueryReceipt?
+
 pub fn selected_source_evidence_facts(@sourceview_resolution.ResolvedInput) -> QuerySourceEvidenceFacts?
 
 pub fn source_acquisition_evidence_facts(@sourceview_resolution.SourceAcquisition) -> QuerySourceEvidenceFacts?
@@ -203,6 +205,24 @@ pub struct MeasuredQueryRows {
   received_bytes : Int32
   retained_bytes : Int32
   measured_nodes : Int32
+}
+
+pub struct OrderedQueryReceipt {
+  validation : OrderedQueryValidation
+  received_rows : Int32
+  wire_bytes : Int32
+  rows_cid : String
+  cid : String
+}
+
+pub(all) struct OrderedQueryValidation {
+  fields_cid : String
+  validation_cid : String
+  result_cid : String
+  count : Int64
+  offset : Int64
+  validated_rows : Int32
+  transfer_bytes : Int64
 }
 
 type PreparedAcquisition[Q, T]

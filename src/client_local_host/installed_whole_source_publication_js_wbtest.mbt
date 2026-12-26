@@ -11,10 +11,55 @@ async test "cooperative Whole Source attaches its checked input before Compute" 
 }
 
 ///|
-async fn check_whole_source_publication_fixture(pending~ : Bool) -> Unit {
-  let declaration = pure_provider_declaration()
+async test "ordered query publishes only Take and retires the same pending Read" {
+  check_whole_source_publication_fixture(pending=true, ordered=true)
+}
+
+///|
+async fn check_whole_source_publication_fixture(
+  pending~ : Bool,
+  ordered~ : Bool = false,
+) -> Unit {
+  let declaration = if ordered {
+    let schema = "{\"id\":{\"nullable\":false,\"type\":\"number\"}}"
+    @row_source_host.generate_relation_row_declaration(
+      "pure-provider",
+      "fixture",
+      "fixture/0.1",
+      [
+        {
+          resource: "records",
+          resource_kind: "record",
+          schema_wire: schema,
+          schema_cid: "sha256:" + @sha.text_hex(schema).unwrap(),
+          request_schema_wire: None,
+          facts_wire: Some(
+            "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}",
+          ),
+          acquisition_wire: None,
+        },
+      ],
+      {
+        max_bytes: 1000000,
+        max_nodes: 100000,
+        max_depth: 100,
+        max_views: 1,
+        max_fields: 1,
+      },
+    ).unwrap()
+  } else {
+    pure_provider_declaration()
+  }
   let document =
     #|{"version":"actql/0.1","id":"whole-source-plan","stages":[{"id":"read","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}}],"results":{"out":{"from":{"stage":"read","result":"out"}}}}
+  let document = if ordered {
+    document.replace_all(
+      old="{\"select\":[\"id\"]",
+      new="{\"sort\":[{\"id\":\"asc\"}],\"as\":\"sorted\"},{\"take\":{\"count\":1}",
+    )
+  } else {
+    document
+  }
   let (parent, child, _, input) = registration_parent_fixture(
     text=document,
     environment=Some(pure_provider_environment(declaration)),
@@ -200,24 +245,109 @@ async fn check_whole_source_publication_fixture(pending~ : Bool) -> Unit {
   @row_source_host.bind_row_run_response_borrow_cleanup(responses, () => {
     stopped.val
   }).unwrap()
-  let body = @utf8.encode("[{\"id\":2},{\"id\":1}]")
-  let charge = @row_source_host.charge_row_run_page(run, body).unwrap()
-  @row_source_host.accept_charged_row_run_page(run, charge, body).unwrap()
-  |> ignore
-  @row_source_host.finish_row_run(run).unwrap()
-  @row_source_host.begin_row_capture(run).unwrap()
-  let mut ready = false
-  for _ in 0..<10000 {
-    let (done, _) = @row_source_host.advance_row_capture(run, 1).unwrap()
-    if done {
-      ready = true
-      break
+  if ordered {
+    let limits = @row_source_host.row_input_acquisition_limits(acquisition)
+    let generated = @row_source_host.row_input_ordered_output_context(
+      acquisition, 1,
+    ).unwrap()
+    let sequence = @execution.completion_preparation_sequence(generated)
+    guard @lower.sequence_step(sequence, 1) is Some(@lower.RowStep(take)) else {
+      fail("no Take")
     }
+    let buffer = @execution.prepare_bounded_admitted_output(
+      @lower.sequence_owner(sequence),
+      @pipeline.Step(1),
+      1,
+      limits.retention,
+    ).unwrap()
+    let companion = @row_source_host.reserve_row_input_companion(
+      run,
+      acquisition,
+      @execution.execution_capacity(4096L, 8192L).unwrap(),
+      () => @execution.finish_admitted_output_reclamation(buffer),
+    ).unwrap()
+    @execution.append_admitted_output_wire(buffer, "{\"id\":1}", {
+      max_bytes: 4096,
+      max_nodes: 100,
+      max_depth: 20,
+      max_text_bytes: 4096,
+    }).unwrap()
+    let rows = @execution.finish_admitted_output(buffer).unwrap()
+    let port = @execution.prepare_trusted_output_port(
+      generated,
+      @pipeline.Step(1),
+      1,
+      4096,
+      fn(_ : Unit) { Some(rows) },
+    ).unwrap()
+    let output = @execution.complete_trusted_output(port, ()).unwrap()
+    @row_source_host.finish_ordered_row_query(
+      run,
+      acquisition,
+      companion,
+      {
+        fields_cid: "sha256:" + "3".repeat(64),
+        validation_cid: "sha256:" + "4".repeat(64),
+        result_cid: "sha256:" + "5".repeat(64),
+        count: 1L,
+        offset: 0L,
+        validated_rows: 2,
+        transfer_bytes: 16L,
+      },
+      @publication_host.client_request_identity_record_wire(request).unwrap(),
+      @publication_host.client_request_authority_scope_cid(request),
+      live => {
+        @query.capture_trusted_ordered_query(
+          original,
+          @row_source_host.row_input_program(acquisition),
+          sequence,
+          take,
+          10000,
+          output,
+          2,
+          limits.wire,
+          {
+            registration: "fixture",
+            steps: [
+              @environment.SourcePushdownStepDecision::{
+                step: 0,
+                operation: OrderBy,
+                decision: Exact,
+              },
+              { step: 1, operation: Limit, decision: Exact, },
+            ][:],
+          },
+          live,
+        )
+      },
+    ).unwrap()
+  } else {
+    let body = @utf8.encode("[{\"id\":2},{\"id\":1}]")
+    let charge = @row_source_host.charge_row_run_page(run, body).unwrap()
+    @row_source_host.accept_charged_row_run_page(run, charge, body).unwrap()
+    |> ignore
+    @row_source_host.finish_row_run(run).unwrap()
+    @row_source_host.begin_row_capture(run).unwrap()
+    let mut ready = false
+    for _ in 0..<10000 {
+      let (done, _) = @row_source_host.advance_row_capture(run, 1).unwrap()
+      if done {
+        ready = true
+        break
+      }
+    }
+    assert_true(ready)
   }
-  assert_true(ready)
   let capture = @row_source_host.capture_row_run(run).unwrap()
   let captured = @row_source_host.row_capture_source(capture).unwrap()
-  assert_eq(@query.captured_source_row_count(captured), Some(2))
+  assert_eq(
+    @query.captured_source_row_count(captured),
+    Some(if ordered { 1 } else { 2 }),
+  )
+  if ordered {
+    assert_true(@row_source_host.row_capture_original_read(capture) is None)
+    assert_true(@row_source_host.capture_row_run(run) is Err(_))
+  }
   assert_eq(
     installed_managed_publication_source_kind(owner, prepared).unwrap(),
     "whole-input",
@@ -248,13 +378,35 @@ async fn check_whole_source_publication_fixture(pending~ : Bool) -> Unit {
     limits.schema,
     limits.max_batch_bytes,
   ).unwrap()
-  let logical = @publication_host.issue_captured_whole_source_input_logical(
-    plan.graph,
-    captured,
-    identity,
-    original,
-  ).unwrap()
-  let authority = "sha256:" + "2".repeat(64)
+  let logical = if ordered {
+    assert_true(
+      @publication_host.issue_captured_whole_source_input_logical(
+        plan.graph,
+        captured,
+        identity,
+        original,
+      )
+      is Err(_),
+    )
+    @publication_host.issue_selected_source_logical(
+      plan.graph,
+      captured,
+      identity,
+      original,
+    ).unwrap()
+  } else {
+    @publication_host.issue_captured_whole_source_input_logical(
+      plan.graph,
+      captured,
+      identity,
+      original,
+    ).unwrap()
+  }
+  let authority = if ordered {
+    @publication_host.client_request_authority_scope_cid(request)
+  } else {
+    "sha256:" + "2".repeat(64)
+  }
   let policy = @publication_host.prepared_client_publication_data_policy_cid(
     prepared,
   ).unwrap()
@@ -347,9 +499,43 @@ async fn check_whole_source_publication_fixture(pending~ : Bool) -> Unit {
       () => true,
     ).unwrap()
     assert_eq(acquired, [(0, 0, 0, 0)])
-    let actual = executed.rows().unwrap()
-    actual.sort()
-    assert_eq(actual, ["{\"id\":1}", "{\"id\":2}"])
+    if ordered {
+      let saved = @strategy.captured_task_output(dag, 0, @pipeline.Step(1)).unwrap()
+      assert_eq(@execution.completed_row_count(saved), 1)
+      assert_eq(
+        @execution.completed_output_row_wire(saved, 0, 4096, 100, 20).unwrap(),
+        "{\"id\":1}",
+      )
+      let exported = executed
+        .prepare_result_export(
+          0,
+          {
+            max_bytes: 4096,
+            max_nodes: 100,
+            max_depth: 20,
+            max_text_bytes: 4096,
+          },
+          1,
+          4096,
+          limits,
+        )
+        .unwrap()
+      while true {
+        let (progress, _, _, issue) = exported.stream.advance_whole_rows(32, 1)
+        assert_true(issue is None)
+        if progress.unwrap().complete {
+          break
+        }
+      }
+      exported.stream.finish().unwrap() |> ignore
+      assert_eq(exported.stream.row_count().unwrap(), 1)
+      exported.close()
+      assert_true(@strategy.ordered_query_dag_matches(dag, 0, captured))
+    } else {
+      let actual = executed.rows().unwrap()
+      actual.sort()
+      assert_eq(actual, ["{\"id\":1}", "{\"id\":2}"])
+    }
     Some(executed)
   } else {
     @row_source_host.check_row_input_compute_binding(capture, dag, 0).unwrap()

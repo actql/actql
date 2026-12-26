@@ -40,6 +40,10 @@ priv enum RowAttemptState {
   InputValidated(RowInputValidation)
   InputStopping(RowInputValidation)
   InputCaptured(RowInputObservation)
+  OrderedInput(
+    @execution.AdmittedInput,
+    (@query.CapturedInputSource, @planning.OrderedQueryReceipt, String)?,
+  )
   InputFailed(@execution.AdmittedInput)
   KeyedRetained(RowKeyedRetention)
   Failed
@@ -150,7 +154,7 @@ fn abort_row_attempt(attempt : RowAttempt) -> Unit {
       return
     }
     InputStopping(_) => return
-    InputAwaitingCleanup(_, input) => {
+    OrderedInput(input, _) | InputAwaitingCleanup(_, input) => {
       attempt.state = InputFailed(input)
       return
     }

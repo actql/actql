@@ -43,6 +43,8 @@ pub fn capture_duckdb_native_query(DuckDBNativeIssuer, DuckDBNativeAttempt, Duck
 
 pub fn capture_duckdb_ordered_source(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @execution_relation.CompletionPreparation, @adapter.NativeSourceOrder, @execution_relation.SuppliedRelationRead, @execution_relation.AdmittedOutputRows, @execution_relation.RowWireLimits, Int32, Int32, Int32, () -> Bool, registration? : String?) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
 
+pub fn capture_validated_duckdb_query(@adapter.OrderedValidation, @pipeline_check_context.ProgramSourceIdentity, @execution_relation.CompletionPreparation, @execution_relation.AdmittedOutputRows, Int32, @execution_relation.RowWireLimits, Int32, String, () -> Bool) -> Result[(@execution_query.CapturedInputSource, @execution_relation.RowWireIdentity), @execution_query.CapturedSourceIssue]
+
 pub fn cleanup_duckdb_broad_residual(DuckDBBroadAttempt) -> Result[Bool, @connector_sdk.FixedComputeIssue]
 
 pub fn close_duckdb_native_issuer(DuckDBNativeIssuer) -> Unit

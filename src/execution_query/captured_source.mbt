@@ -16,7 +16,7 @@ priv enum CapturedSourceOwner {
   InputCapture(SourceInputCapture)
   OrderedSourceCapture(
     @lower.BoundPrepared,
-    @execution.SuppliedRelationRead,
+    OrderedOrigin,
     CapturedSourcePushdown?,
   )
 }

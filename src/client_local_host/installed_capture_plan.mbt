@@ -686,7 +686,7 @@ pub fn open_installed_managed_capture_host(
       let graph = plan.graph
       if !plan.whole_sources.is_empty() {
         for index, source in plan.whole_sources {
-          if !@query.captured_source_matches_input_acquisition(
+          if !@query.captured_source_matches_selected_acquisition(
               captured[index],
               source.original,
             ) {
@@ -926,7 +926,7 @@ pub fn complete_installed_whole_source_input(
     owner.source_free_captured is Some(original) &&
     physical_equal(original, run) &&
     plan.whole_sources.get(occurrence) is Some(input) &&
-    @query.captured_source_matches_input_acquisition(source, input.original) else {
+    @query.captured_source_matches_selected_acquisition(source, input.original) else {
     raise Run(ForeignCapture)
   }
   match @strategy.complete_captured_source_input(run, task, source) {

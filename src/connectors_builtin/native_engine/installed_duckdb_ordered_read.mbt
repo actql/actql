@@ -13,6 +13,7 @@ pub struct ClientDuckDBOrderedRead {
   priv cells : Int32
   priv mut physical : @duckdb_input.PhysicalResult?
   priv mut finished : Bool
+  priv validation : (@duckdb_input.OrderedValidation, Int32)?
 }
 
 ///|
@@ -43,7 +44,6 @@ fn client_duckdb_order_candidate(
   let source = @local.installed_whole_source_original(capacity)
   let acquisition = @local.installed_whole_source_acquisition(capacity)
   let program = @row_source_host.row_input_program(acquisition)
-  let owner = @row_source_host.row_input_bound_owner(acquisition)
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let schema = @row_source_host.row_input_acquisition_schema(acquisition)
   let work = match work {
@@ -65,6 +65,7 @@ fn client_duckdb_order_candidate(
       _ => return None
     }
   }
+  let owner = @row_source_host.row_input_bound_owner(acquisition)
   let mode = @sourceviews.source_acquisition_mode(source)
   let declaration = @context.program_identity_source_pushdown(
     program,
@@ -150,7 +151,6 @@ pub fn prepare_installed_duckdb_ordered_read(
     return Ok(None)
   }
   let acquisition = @local.installed_whole_source_acquisition(capacity)
-  let owner = @row_source_host.row_input_bound_owner(acquisition)
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let width = @schema.field_count(
     @row_source_host.row_input_acquisition_schema(acquisition),
@@ -182,13 +182,42 @@ pub fn prepare_installed_duckdb_ordered_read(
     return Ok(None)
   }
   let frame_rows = Int64::min(slice, limits.page.max_rows.to_int64())
-  let frame_cells = frame_rows * width.to_int64()
+
   guard @execution.checked_preparation_add_product(
       header_bytes, frame_rows, widest_row_bytes,
     )
     is Some(frame_bytes) else {
     return Ok(None)
   }
+  reserve_ordered_read(
+    run,
+    acquisition,
+    query,
+    completion,
+    slice,
+    width,
+    frame_rows,
+    frame_bytes,
+    None,
+  )
+}
+
+///|
+fn reserve_ordered_read(
+  run : @row_source_host.RowRun,
+  acquisition : @row_source_host.RowInputAcquisition,
+  query : @duckdb_input.NativeSourceOrder,
+  completion : @execution.CompletionPreparation,
+  slice : Int64,
+  width : Int32,
+  frame_rows : Int64,
+  frame_bytes : Int64,
+  validation : (@duckdb_input.OrderedValidation, Int32)?,
+) -> Result[ClientDuckDBOrderedRead?, @row_source_host.RowHostIssue] {
+  let owner = @row_source_host.row_input_bound_owner(acquisition)
+  let limits = @row_source_host.row_input_acquisition_limits(acquisition)
+  let frame_cells = frame_rows * width.to_int64()
+  let cells = slice * width.to_int64()
   guard @execution.execution_capacity_inventory(
       [
         { unit: ValueNodeSlots, count: cells, copies: 1, },
@@ -254,6 +283,7 @@ pub fn prepare_installed_duckdb_ordered_read(
       cells: cells.to_int(),
       physical: None,
       finished: false,
+      validation,
     }),
   )
 }
@@ -294,6 +324,13 @@ pub fn accept_installed_duckdb_ordered_page(
     None => {
       guard @duckdb_input.decode_physical_fields(fields_wire, transport)
         is Ok(fields) &&
+        (
+          read.validation is None ||
+          (
+            read.validation is Some((validation, _)) &&
+            validation.matches_fields(fields)
+          )
+        ) &&
         @duckdb_input.prepare_physical_result(
           @row_source_host.row_input_acquisition_schema(read.acquisition),
           fields,

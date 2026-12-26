@@ -91,8 +91,19 @@ async fn NativeLocalResidentWholeSource::read(
     }
     return { ..result, failure: Some(failure), }
   }
-  if responses.consume_observation() is Err(_) ||
-    @rows.finish_row_run(run) is Err(_) {
+  if responses.consume_observation() is Err(_) || !current() {
+    return result
+  }
+  if transport.is_ordered_query() {
+    settled.val = true
+    guard transport.finish_ordered_query(run, acquisition, request) is Ok(_) &&
+      current() &&
+      @local.capture_installed_whole_source_read(read) is Ok(capture) else {
+      return result
+    }
+    return { ..result, capture: Some(capture), }
+  }
+  if @rows.finish_row_run(run) is Err(_) {
     return result
   }
   settled.val = true

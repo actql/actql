@@ -415,6 +415,8 @@ pub fn prepare_native_root_guard(NativeQuery, Int32) -> Result[NativeRootGuard, 
 
 pub fn prepare_native_scan(NativeQuery, Int32, Int32) -> Result[NativeScan, NativeQueryIssue]
 
+pub fn prepare_ordered_validation(NativeSourceOrder, Int32, Int32, Int32) -> OrderedValidation?
+
 pub fn prepare_physical_ordinal(Int32) -> Result[PhysicalParameter, ValueIssue]
 
 pub fn prepare_physical_parameter(@value_admission.CheckedValue) -> Result[PhysicalParameter, ValueIssue]
@@ -701,6 +703,7 @@ pub struct NativeSourceOrder {
   pushdown_steps : ArrayView[@check_environment.SourcePushdownStepDecision]
   source : @sourceview_resolution.SourceAcquisition
   owner : @lowering_relation.BoundPrepared
+  // private fields
 }
 
 pub(all) struct NativeValueGuards {
@@ -714,6 +717,15 @@ pub(all) enum NativeValueIssue {
   ValueBytes
   OutputRows
 }
+
+pub struct OrderedValidation {
+  query : NativeSourceOrder
+  fields_sql : String
+  counts_sql : String
+  schema : @relation_schema.Schema
+}
+pub fn OrderedValidation::matches_fields(Self, Array[(String, PhysicalType)]) -> Bool
+pub fn OrderedValidation::validated_rows(Self, Array[(String, PhysicalType)], Array[@decode_core.Cursor], Int32, Int32) -> Int32?
 
 type PhysicalBatch
 
