@@ -760,8 +760,12 @@ test "Salesforce keeps the issued Environment and the selected Run Mapping separ
     },
     fund: (_, _) => true,
   }
+  let delivery : @installed_effect.InstalledEffectMutationDeliveryLimits = {
+    binding_units: 200,
+    max_saved_response_bytes: 131072,
+  }
   guard installed_salesforce_effect_mutation(
-      input, visible, "update", selection, 200,
+      input, visible, "update", selection, delivery,
     )
     is Ok(codec) else {
     fail("the issued Mapping must remain usable in the composed Environment")
@@ -770,7 +774,7 @@ test "Salesforce keeps the issued Environment and the selected Run Mapping separ
   assert_eq(check_calls.val, 1)
   assert_true(
     installed_salesforce_effect_mutation(
-      input, hidden, "update", selection, 200,
+      input, hidden, "update", selection, delivery,
     )
     is Err(InvalidConfiguration),
   )
@@ -780,7 +784,7 @@ test "Salesforce keeps the issued Environment and the selected Run Mapping separ
   }
   assert_true(
     installed_salesforce_effect_mutation(
-      changed, visible, "update", selection, 200,
+      changed, visible, "update", selection, delivery,
     )
     is Err(InvalidConfiguration),
   )
