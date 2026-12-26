@@ -89,13 +89,6 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export const clientCompleteEffectRunPublication: import('../../adapters/host-node/effect-run-completion.mjs').NodeEffectRunPublication;
   export const clientNodeInspectRun: import('../../adapters/host-node/client-run-inspect.mjs').NodeInspectRun;
   export function clientNodeInspectProjection(): import('../../adapters/host-node/client-run-inspect.mjs').InspectProjection;
-  export function clientNodeWaitRun<State extends import('@actql/client-wire').WireRunState>(
-    request: Readonly<{until: unknown; since: unknown; signal?: AbortSignal}>,
-    authorize: () => Promise<boolean>,
-    notification: () => Promise<unknown> | undefined,
-    cleanup: () => Promise<void>,
-    observe: () => Promise<State>,
-  ): Promise<Readonly<{state: State}> | Readonly<{failure: unknown}>>;
   export const clientLocalResourcePolicyOriginal: Initialization['clientLocalResourcePolicyOriginal'];
   export const clientLocalPreparationResourceLimits: Initialization['clientLocalPreparationResourceLimits'];
   export const clientProgramPrepareLocalPreparationAdmission: Initialization['clientProgramPrepareLocalPreparationAdmission'];

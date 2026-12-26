@@ -5,14 +5,12 @@ import fs from 'node:fs';
 import {access, readFile, writeFile} from 'node:fs/promises';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
 import {basename, join, relative} from 'node:path';
-import {tmpdir} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import type {Execution, RunReference} from '../../packages/sdk/index.mjs';
-import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import {checkRetainedValues, checkRetainedValuesFailure, retainedStructValuesFixture, retainedTextValuesProgram,
@@ -21,7 +19,6 @@ import {checkRetainedValues, checkRetainedValuesFailure, retainedStructValuesFix
 import {connectLocal, controlScratch, openCombinedControl} from './fixtures/combined-control-host.mjs';
 import {adoptNativeDuckDbQueryFixture} from '../../scripts/fixtures/native-duckdb-query-adoption.mjs';
 import {adoptNativeFileQuery} from '../../scripts/fixtures/native-file-query-adoption.mjs';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
 const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
@@ -624,74 +621,3 @@ test(`combined ${operation} COMMIT refused before SQLite still allows cleanup of
   } finally {armed = false; continueSource.resolve();}
 });
 }
-
-test('combined wait polls a new process revision while holding only the original authorization', async () => {
-  const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-combined-wait-',
-    label: 'combined wait observes a revision from another process'});
-  const path = join(scratch.path, 'state.json');
-  const makeState = (revision: number) => ({version: 'actql-run-state/0.1', run_id: 'original',
-    status: 'needs_reconciliation', revision, updated_at: '2026-10-16T00:00:00.000Z',
-    result_available: false, result_availability: {},
-    next_action: {kind: 'reconcile_run', reason: 'execution_unknown'},
-    control: {revision: 99, cancellation_requested: true, physical_stop: 'unknown'}});
-  await writeFile(path, JSON.stringify(makeState(7)));
-  let authorizations = 0, observations = 0;
-  let observedEqual!: () => void;
-  const equal = new Promise<void>(resolve => {observedEqual = resolve;});
-  const controller = new AbortController();
-  const waiting = moon.clientNodeWaitRun({
-    since: 7, until: null, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-  }, async () => {authorizations++; return true;}, async () => {}, async () => {},
-  async () => {
-    const state = JSON.parse(await readFile(path, 'utf8'));
-    observations++;
-    if (state.revision === 7) observedEqual();
-    return state;
-  });
-  try {
-    await Promise.race([equal, waiting.then(outcome => {
-      assert.fail(`wait returned before the external revision changed: ${JSON.stringify(outcome)}`);
-    })]);
-    await execFileAsync(process.execPath, ['-e',
-      'const fs = require("node:fs"); fs.writeFileSync(process.argv[1] + ".next", process.argv[2]); fs.renameSync(process.argv[1] + ".next", process.argv[1]);',
-      path, JSON.stringify(makeState(8))]);
-    assert.deepEqual(await waiting, {state: makeState(8)});
-    assert.equal(authorizations, 1);
-    assert.ok(observations >= 2);
-    scratch.passed();
-  } finally {controller.abort(); await waiting;}
-});
-
-test('combined wait observes the authorized failed Run after a rejected execution notification', async () => {
-  const request = {since: null, until: null};
-  const state = {version: 'actql-run-state/0.1', run_id: 'original',
-    status: 'failed', revision: 3, updated_at: '2026-10-16T00:00:00.000Z',
-    result_available: false, result_availability: {}, next_action: {kind: 'none'},
-    control: {revision: 3, cancellation_requested: false, physical_stop: 'confirmed'}} as const;
-  const actions: string[] = [];
-  const authorize = (allowed: boolean) => async () => {actions.push('authorize'); return allowed;};
-  const notification = async () => {actions.push('notification'); throw new Error('ExecutionFailed');};
-  const cleanup = async () => {actions.push('cleanup');};
-  const observe = async () => {actions.push('observe'); return state;};
-  const result = await moon.clientNodeWaitRun(request, authorize(true), notification, cleanup, observe);
-  assert.deepEqual(result, {state});
-  assert.deepEqual(actions.splice(0), ['authorize', 'notification', 'cleanup', 'observe']);
-
-  const invalid = new Error('MissingEntry');
-  const unresolved = await moon.clientNodeWaitRun(request, authorize(true),
-    async () => {throw invalid;}, cleanup, async () => ({...state, status: 'needs_reconciliation'}));
-  assert.deepEqual(unresolved, {failure: invalid});
-  assert.deepEqual(actions.splice(0), ['authorize', 'cleanup']);
-
-  const problem = new Error('CredentialCleanupFailed');
-  const refused = await moon.clientNodeWaitRun(request, authorize(true), notification, async () => {
-    actions.push('cleanup');
-    throw problem;
-  }, observe);
-  assert.deepEqual(refused, {failure: problem});
-  assert.deepEqual(actions.splice(0), ['authorize', 'notification', 'cleanup']);
-
-  const denied = await moon.clientNodeWaitRun(request, authorize(false), notification, cleanup, observe);
-  assert.equal('failure' in denied && (denied.failure as {code: string}).code, 'RunStateAccessDenied');
-  assert.deepEqual(actions, ['authorize']);
-});

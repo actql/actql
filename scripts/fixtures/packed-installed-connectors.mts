@@ -10,7 +10,7 @@ import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
 import {canonicalJson} from '@actql/sdk/host-port';
-import {declaredSourceFixtureEnvironment} from './declared-source-environment.mjs';
+import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration} from './declared-source-environment.mjs';
 import type {AdoptedGitHubInventory, GitHubInventoryAdoption} from './native-github-inventory-adoption.mjs';
 
 const duckdbLoads: string[] = [];
@@ -31,20 +31,14 @@ for (const {name, file} of inventory) {
 }
 assert.ok(providers.includes('github'));
 await assert.rejects(stat(join(root, 'adapters/connectors-builtin/installations.generated.mjs')), {code: 'ENOENT'});
-const fixtureRuntime = process.argv[4];
-assert(fixtureRuntime, 'The inventory fixture requires the checkout declaration runtime');
-const moon = await import(pathToFileURL(fixtureRuntime).href);
-const {checked} = await import(pathToFileURL(join(root,
-  'adapters/host-common/runtime-result.mjs')).href);
-const githubCodec = await import(pathToFileURL(join(root, '_build/js/release/build',
-  inventory.find(entry => entry.name === 'github')!.file)).href);
-const {views} = JSON.parse(githubCodec.installedHttpSourcePublicationDefinition()) as {views: string};
 await readFile(join(root, 'src/connectors/github/writes.json'), 'utf8');
-// The normal common owner issues the Catalog identity of these authored
-// declarations. This fixture grants no real provider access or Run authority.
-const declaration = checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
-  'gh-fixture', 'github', 'github/0.1', views, undefined));
-const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration));
+// Use the existing adopted GitHub fixture declaration. The installed Host
+// validates the Catalog under the same Native admission as the other tests.
+const declarationUrl = new URL('./github-read-declaration.fixture.json', import.meta.url);
+const declared = JSON.parse(await readFile(declarationUrl, 'utf8')) as FixtureSourceDeclaration & {
+  catalog_cid: string;
+};
+const {connector_id: connectorId} = JSON.parse(declared.manifest_entry) as {connector_id: string};
 const baseEnvironment = await readFile(join(root, 'spec/local-check-environment.json'), 'utf8');
 const environment = declaredSourceFixtureEnvironment(baseEnvironment.trimEnd(), declared).wire;
 const directory = join(process.cwd(), 'installed-fixture');
@@ -65,7 +59,7 @@ await writeFile(sitePath, JSON.stringify({
 await writeFile(publicationPath, JSON.stringify({
   version: 'actql-github-publication/0.1', apiOrigin, owner: 'fixture', repo: 'repository',
   repository: {id: 1729, node_id: 'R_fixture'}, catalogCid: declared.catalog_cid,
-  connectorId: 'gh-fixture',
+  connectorId,
 }));
 const accountConfigurationWire = canonicalJson({
   version: 'actql-execution-account-config/0.1', account_id: 'fixture-account',
@@ -74,7 +68,7 @@ const accountConfigurationWire = canonicalJson({
     operation: {any_of: ['effect', 'read', 'write']}}],
 });
 const common = {siteProfilePath: sitePath, publicationPath,
-  connectorId: 'gh-fixture', accountConfigurationWire};
+  connectorId, accountConfigurationWire};
 const sourcePath = join(directory, 'source.json'), effectPath = join(directory, 'effect.json');
 await writeFile(sourcePath, JSON.stringify({version: 'actql-installed-github-source/0.1', ...common,
   limits: {maxResponseBytes: 65_536, maxTotalResponseBytes: 262_144, maxNodes: 4_096, maxDepth: 32,

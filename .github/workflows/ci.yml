@@ -391,13 +391,9 @@ jobs:
       - name: Test owned scratch without Client runtime preparation
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
         run: node --test scripts/owned-scratch.test.mjs
-      # Building the runtime emits declarations beside its JavaScript. Run
-      # the compiler input audit before creating these checkout-local files.
       - name: Test connector Source profiles and independent request fixtures
         if: needs.select-targets.outputs.profile != 'documentation'
-        run: |
-          node scripts/stage-node-runtime.mjs connectors_builtin_node connectors/gcs/host_node platform_node/sqlite_scope
-          node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- adapters/connectors/gcs/test/gcs-prefix-profile.test.mjs adapters/connectors/snowflake/test/snowflake-public-fixture.test.mjs
+        run: node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- adapters/connectors/gcs/test/gcs-prefix-profile.test.mjs adapters/connectors/snowflake/test/snowflake-public-fixture.test.mjs
   focused-tests:
     needs: [select-targets]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && (needs.select-targets.outputs.profile == 'focused-tests' || needs.select-targets.outputs.profile == 'draft-focused') }}
@@ -950,7 +946,8 @@ jobs:
             src/check_environment/model_task_provider_defaults_wbtest.mbt \
             src/client_local_host/installed_declared_http_list_wbtest.mbt \
             src/connector_read/read_wbtest.mbt \
-            src/platform_native/client_host/local_connector_profile_publication_wbtest.mbt
+            src/platform_native/client_host/local_connector_profile_publication_wbtest.mbt \
+            src/platform_native/client_host/local_saved_status_watch_wbtest.mbt
       - name: Test Model HTTP and saved response ownership
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: |
@@ -1022,17 +1019,13 @@ jobs:
       - name: Test Host custody and observations without a Native Local dependency
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: |
-          result=0
           node --test \
             adapters/host-common/sqlite-format-inspection.test.mjs \
             adapters/host-node/client-run-inspect.test.mjs \
             adapters/host-node/client-run-observation-reuse.test.mjs \
             adapters/host-common/run-state-clock-order.test.mjs \
             adapters/host-node/embedded-managed-compute-lifecycle.test.mjs \
-            adapters/host-node/in-process-result-observation.test.mjs || result=1
-          node --test --test-name-pattern '^configured Local wait ' \
-            adapters/host-node/client-run-state-revision.test.mjs || result=1
-          exit "$result"
+            adapters/host-node/in-process-result-observation.test.mjs
       - name: Stage the original Native Local runtime for Host tests
         id: host-native-local
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' &&
@@ -1079,7 +1072,7 @@ jobs:
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: >-
-          node --test --test-skip-pattern '^configured Local wait '
+          node --test
           adapters/host-node/client-run-state-revision.test.mjs
           adapters/host-node/client-interactive-read-public.test.mjs
       - name: Test native retained task file ownership
@@ -1143,7 +1136,7 @@ jobs:
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: |
-          node scripts/stage-node-runtime.mjs --local-package connectors_builtin_node checkpoint_runtime_node
+          node scripts/stage-node-runtime.mjs --local-package checkpoint_runtime_node
           node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
       - name: Stage the original Native Local runtime for the packed connector tests

@@ -6,8 +6,6 @@ import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
-const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
 import {open} from '../../packages/node/index.mjs';
 
 test('public status preserves the same original on cold rereads and refuses a changed Run at the same revision', async t => {
@@ -73,76 +71,4 @@ test('public status preserves the same original on cold rereads and refuses a ch
       replace.run(record.body, record.key);
     }
   } finally {db.close();}
-});
-
-const savedWaitState = {version:'actql-run-state/0.1', run_id:'original', status:'needs_reconciliation',
-    revision:7, updated_at:'2026-10-16T00:00:00.000Z', result_available:false,
-    result_availability:{}, next_action:{kind:'reconcile_run', reason:'execution_unknown'},
-    control:{revision:99, cancellation_requested:true, physical_stop:'unknown'}};
-
-test('configured Local wait checks the request and authority before reading the saved status', async () => {
-  const request = {until: null, since: null};
-  const state = savedWaitState;
-  const unexpected = () => assert.fail('Unauthorized wait must not read work or status');
-  const failure = (code) => ({failure: Object.assign(new Error(code), {code})});
-  assert.deepEqual(await moon.clientNodeWaitRun({...request, until: 'other', since: -1},
-    unexpected, unexpected, unexpected, unexpected), failure('InvalidWaitCondition'));
-  assert.deepEqual(await moon.clientNodeWaitRun({...request, since: -1},
-    unexpected, unexpected, unexpected, unexpected), failure('InvalidWaitRevision'));
-  assert.deepEqual(await moon.clientNodeWaitRun(request, async () => false, unexpected, unexpected, unexpected),
-    failure('RunStateAccessDenied'));
-  assert.deepEqual(await moon.clientNodeWaitRun({...request, since: 8}, async () => true,
-    () => undefined, async () => {}, async () => state), failure('InvalidWaitRevision'));
-  const returned = await moon.clientNodeWaitRun({...request, until: 'terminal'}, async () => true, () => undefined, async () => {}, async () => state);
-  assert('state' in returned);
-  assert.strictEqual(returned.state, state);
-});
-
-for (const [reason, code] of [['TimeoutError', 'WaitTimeout'], ['AbortError', 'WaitAborted']]) {
-  test(`configured Local wait reobserves the same revision before ${code}`, {timeout: 5000}, async t => {
-    const controller = new AbortController();
-    const guard = setTimeout(() => controller.abort(new DOMException('Test deadline', 'TimeoutError')), 2000);
-    t.after(() => clearTimeout(guard));
-    const delays = [];
-    const timer = globalThis.setTimeout;
-    t.mock.method(globalThis, 'setTimeout', (callback, delay, ...args) => {
-      delays.push(delay);
-      return timer(callback, delay, ...args);
-    });
-
-    let reads = 0;
-    const result = await moon.clientNodeWaitRun({until: null, since: savedWaitState.revision, signal: controller.signal},
-      async () => true, () => undefined, async () => {}, async () => {
-        reads++;
-        if (reads === 2) controller.abort(new DOMException('Stop waiting', reason));
-        return savedWaitState;
-      });
-    assert('failure' in result);
-    assert.equal(result.failure.code, code);
-    assert.equal(reads, 2);
-    assert.deepEqual(delays, [100]);
-  });
-}
-
-test('configured Local wait can stop during publication without consuming work or observing status', async () => {
-  const entered = Promise.withResolvers();
-  const work = Promise.withResolvers();
-  const controller = new AbortController();
-  const pending = moon.clientNodeWaitRun({until: null, since: null, signal: controller.signal},
-    async () => true, () => {entered.resolve(); return work.promise;}, async () => {},
-    () => assert.fail('Interrupted wait must not observe status'));
-  await entered.promise;
-  controller.abort(new DOMException('Deadline', 'TimeoutError'));
-  const result = await pending;
-  assert('failure' in result);
-  assert.equal(result.failure.code, 'WaitTimeout');
-  work.resolve();
-  await work.promise;
-
-  const original = new Error('Credential cleanup failure');
-  const rejected = await moon.clientNodeWaitRun({until: null, since: null},
-    async () => true, async () => {}, () => Promise.reject(original),
-    () => assert.fail('Failed credential cleanup must not observe status'));
-  assert('failure' in rejected);
-  assert.strictEqual(rejected.failure, original);
 });

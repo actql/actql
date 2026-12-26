@@ -96,3 +96,127 @@ async test "the original wait observes publication before the physical stop revi
   assert_eq(confirmed.wire, stopped)
   assert_eq(waits.val, 2)
 }
+
+///|
+async test "the original wait distinguishes timeout and cancellation after rereading the same revision" {
+  let wire =
+    #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"succeeded","revision":7,"updated_at":"2026-10-17T00:00:00.000Z","next_action":{"kind":"none"},"result_available":false,"result_availability":{}}
+  let sample : NativeLocalStatusWatchSample = {
+    wire,
+    original_checkpoint: false,
+    cancellation_requested: false,
+    journal_only: false,
+  }
+  for timed_out in [true, false] {
+    let reads = Ref(0)
+    let waits = []
+    let ports : NativeLocalStatusWatchPorts[Unit] = {
+      read_original: () => {
+        reads.val += 1
+        Ok(Some(sample))
+      },
+      current: () => true,
+      pause_ms: interval => {
+        waits.push(interval)
+        Ok(())
+      },
+      interrupted: () => {
+        if reads.val < 2 {
+          None
+        } else if timed_out {
+          Some(TimedOut)
+        } else {
+          Some(Interrupted)
+        }
+      },
+      progress: _ => Ok(true),
+    }
+    let observed = watch_original_local_run_status(
+      ports,
+      Stable,
+      since=Some(7L),
+    )
+    assert_true(
+      if timed_out {
+        observed is Err(TimedOut)
+      } else {
+        observed is Err(Interrupted)
+      },
+    )
+    assert_eq(reads.val, 2)
+    assert_eq(waits, [100])
+  }
+}
+
+///|
+async test "the original wait gates the first read and only returns a saved failure after original read cleanup" {
+  let wire =
+    #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"failed","revision":3,"updated_at":"2026-10-17T00:00:00.000Z","next_action":{"kind":"none"},"result_available":false,"result_availability":{},"control":{"revision":3,"cancellation_requested":false,"physical_stop":"confirmed"}}
+  let failed : NativeLocalStatusWatchSample = {
+    wire,
+    original_checkpoint: false,
+    cancellation_requested: false,
+    journal_only: false,
+  }
+  let allowed = Ref(false)
+  let reads = Ref(0)
+  let pauses = Ref(0)
+  let read : Ref[Result[NativeLocalStatusWatchSample?, String]] = Ref(
+    Err("OriginalReadReturnPending"),
+  )
+  let ports : NativeLocalStatusWatchPorts[String] = {
+    read_original: () => {
+      reads.val += 1
+      read.val
+    },
+    current: () => allowed.val,
+    pause_ms: _ => {
+      pauses.val += 1
+      Err(WaitUnavailable)
+    },
+    interrupted: () => None,
+    progress: _ => Ok(true),
+  }
+  assert_true(
+    watch_original_local_run_status(ports, Final) is Err(AccessDenied),
+  )
+  assert_eq(reads.val, 0)
+  assert_true(pauses.val == 0)
+  allowed.val = true
+  assert_true(
+    watch_original_local_run_status(ports, Final)
+    is Err(Callback("OriginalReadReturnPending")),
+  )
+  assert_eq(reads.val, 1)
+  read.val = Ok(Some(failed))
+  guard watch_original_local_run_status(ports, Final) is Ok(original) else {
+    fail("expected the saved failure after confirmed read return")
+  }
+  assert_eq(original.wire, failed.wire)
+  assert_eq(reads.val, 2)
+  assert_eq(pauses.val, 0)
+}
+
+///|
+async test "an interrupted original Read lends no state and schedules no further wait" {
+  let returned = Ref(false)
+  let ports : NativeLocalStatusWatchPorts[Unit] = {
+    read_original: () => {
+      returned.val = true
+      Ok(
+        Some({
+          wire: "unpublished",
+          original_checkpoint: false,
+          cancellation_requested: false,
+          journal_only: false,
+        }),
+      )
+    },
+    current: () => true,
+    pause_ms: _ => abort("interrupted wait must not schedule a pause"),
+    interrupted: () => if returned.val { Some(Interrupted) } else { None },
+    progress: _ => abort("interrupted wait must not make progress"),
+  }
+  assert_true(watch_original_local_run_status(ports, Final) is Err(Interrupted))
+  assert_true(returned.val)
+}

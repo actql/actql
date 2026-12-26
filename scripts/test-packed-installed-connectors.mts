@@ -64,10 +64,6 @@ function run(command: string, args: readonly string[], cwd: string, timeout = 12
     {cause: result.error});
   return result.stdout;
 }
-const fixtureRuntime = join(repository, '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
-if (process.env.GITHUB_SHA !== source.revision) {
-  run(process.execPath, ['scripts/stage-node-runtime.mjs', 'connectors_builtin_node'], repository, 180000);
-}
 const listed = run('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
   repository).split('\0').filter(Boolean);
 const paths = await normalPackSourceInputs(repository, [...new Set(listed)]);
@@ -146,8 +142,10 @@ await copyFile(join(repository, 'scripts/fixtures/packed-installed-connectors.mj
   join(application, 'acceptance.mjs'));
 await copyFile(join(repository, 'scripts/fixtures/declared-source-environment.mjs'),
   join(application, 'declared-source-environment.mjs'));
+const declaration = 'github-read-declaration.fixture.json';
+await copyFile(join(repository, 'adapters/connectors/github/test', declaration), join(application, declaration));
 const setup = join(repository, 'scripts/fixtures/native-github-inventory-adoption.mjs');
-const output = run(process.execPath, ['acceptance.mjs', setup, JSON.stringify(inputs.providerBundles), fixtureRuntime],
+const output = run(process.execPath, ['acceptance.mjs', setup, JSON.stringify(inputs.providerBundles)],
   application, 60000);
 assert.match(output, /PACKED_INSTALLED_CONNECTORS/);
 console.log(output.trim());

@@ -2749,10 +2749,6 @@ pub fn client_values_submit_observed(ClientValuesSubmitObservationPoint, String)
 
 pub fn client_values_submit_original_disposition(String?, String?, Bool, String) -> ClientValuesSubmitOriginalDisposition
 
-pub fn[Cause] client_wait_interruption(String) -> ClientWaitIssue[Cause]
-
-pub async fn[State, Cause] client_wait_run(Result[String?, Unit], () -> Result[Int64?, Unit], ClientWaitPorts[State, Cause]) -> Result[State, ClientWaitIssue[Cause]]
-
 pub fn client_waiting_checkpoint_indexes(ClientRequestIdentity, @run_publication.PublicationContract, @checkpoint_runtime.SealedCheckpoint, Int64, String) -> Result[(ClientJournalPhysicalRow, ClientJournalPhysicalMutation), ClientCheckpointJournalIssue]
 
 pub fn client_whole_local_result_artifact_cid(ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff]) -> String
@@ -11014,26 +11010,6 @@ pub(all) enum ClientValuesUnitSourceIssue {
   Pipeline(ClientValuesAoAIdentityIssue)
   UnsupportedSource
   Encoding
-}
-
-pub(all) enum ClientWaitIssue[Cause] {
-  InvalidWaitCondition
-  InvalidWaitRevision
-  InvalidRunWaitState
-  WaitAborted
-  WaitTimeout
-  RunStateAccessDenied
-  RunStateObservationUnavailable
-  WaitHostFailure(Cause)
-}
-
-pub(all) struct ClientWaitPorts[State, Cause] {
-  interrupted : () -> ClientWaitIssue[Cause]?
-  authorize : async () -> Result[Bool, ClientWaitIssue[Cause]]
-  await_publication : async () -> Result[Unit, ClientWaitIssue[Cause]]
-  await_change : async () -> Result[Unit, ClientWaitIssue[Cause]]
-  observe_status : async () -> Result[State, ClientWaitIssue[Cause]]
-  state_wire : (State) -> Result[String, Cause]
 }
 
 pub(all) enum ClientWaitingCheckpointRecordIssue {
