@@ -178,7 +178,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/installed-bound-construction.actual.test.mjs
 !/adapters/host-node/installed-check-environment-original.test.mjs
 !/adapters/host-node/installed-check-environment.test.mjs
-!/adapters/host-node/installed-composed-infer-run.test.mjs
 !/adapters/host-node/installed-configuration-json.actual.test.mjs
 !/adapters/host-node/installed-connector-table-loading.test.mjs
 !/adapters/host-node/installed-connector-table-profile.test.mjs
@@ -246,7 +245,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/publication-validation-close-public.test.mjs
 !/adapters/host-node/remote-acquisition-checkpoint.test.mjs
 !/adapters/host-node/remote-checkpoint-host.test.mjs
-!/adapters/host-node/request-content-caller.test.mjs
 !/adapters/host-node/request-domain-source-preflight.test.mjs
 !/adapters/host-node/request-model-caller-lifetime.test.mjs
 !/adapters/host-node/request-model-source-ledger.test.mjs
