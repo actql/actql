@@ -1,7 +1,7 @@
 ///|
 // A completed Run can still carry the historical claimed Checkpoint. Check
 // terminal state at the originating Submission and committed publication.
-fn NativeLocalHostConnection::expire_answered_model_review(
+fn NativeLocalHostConnection::expire_model_review(
   self : NativeLocalHostConnection,
   capture : NativeLocalJournalCapture,
   store : @publication_store.Store,
@@ -9,9 +9,10 @@ fn NativeLocalHostConnection::expire_answered_model_review(
   binding : String,
   policy : NativeLocalRunPolicyBinding,
   location : @host.ClientCheckpointLocator,
-  locator_body : Bytes,
+  locator : @host.ClientJournalPhysicalRow,
   now : String,
-  operations : NativeClientJournalOperationAccess,
+  queries : NativeLocalJournalReadQueries,
+  subject : (String, Bytes)?,
   write : @sqlite.NativeStoreWrite,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   match
@@ -22,6 +23,7 @@ fn NativeLocalHostConnection::expire_answered_model_review(
     Err(@sqlite.NotFound) => return Ok(())
     Err(issue) => return Err(Physical(issue))
   }
+  let operations = queries.operation_access()
   let reads = Some(operations.reads)
   let request = location.request
   let run = match self.journal.retained(request, reads~) {
@@ -43,7 +45,7 @@ fn NativeLocalHostConnection::expire_answered_model_review(
         @host.ActiveCheckpointLocator => {
           guard original.checkpoint is Some(value) &&
             location.matches_active(
-              locator_body,
+              locator.body,
               request,
               value.artifact,
               original.revision,
@@ -89,6 +91,84 @@ fn NativeLocalHostConnection::expire_answered_model_review(
             Err(_) => return Err(CustodyLost)
           }
         }
+      }
+      if checkpoint.resolution_cid is None {
+        guard location.state is @host.ActiveCheckpointLocator &&
+          checkpoint.state.status == @publication.WaitingCheckpoint &&
+          !original.cancellation_requested() &&
+          @checkpoint.checkpoint_expired_at(checkpoint.artifact, now) ==
+          Ok(true) &&
+          policy.scope == @host.client_request_authority_scope_cid(request) else {
+          return Ok(())
+        }
+        let current = () => {
+          policy.current_in_original_read(capture, Some(request), false) &&
+          (match subject {
+            Some((peer, account)) =>
+              capture.configured_checkpoint_resolution_current(
+                peer,
+                policy.scope,
+                account,
+              )
+            None => true
+          })
+        }
+        guard current() else { return Err(AuthorizationDenied) }
+        let (fund, fund_task_read) = capture.model_review_funding()
+        let review = match
+          @host.read_client_checkpoint_review_original(
+            namespace_id,
+            policy.scope,
+            binding,
+            locator,
+            (table, key) => {
+              client_journal_read(self.database, table, key, reads~)
+            },
+            row => read_native_model_checkpoint_run(self.database, row, reads),
+            NativeClientRunJournalIssue::CustodyLost,
+            fund,
+            fund_task_read,
+            before_submission=submitted_decode_construction(
+              self.database,
+              reads,
+            ),
+          ) {
+          Ok(Some(value)) => value
+          Ok(None) => return Err(CustodyLost)
+          Err(issue) => return Err(issue)
+        }
+        guard review is @host.ModelReview(waiting) &&
+          waiting.submission.state_original is Some(state) &&
+          run_decode_construction(self.database, reads) is Some(before_decode) else {
+          return Err(CustodyLost)
+        }
+        let stopped = state.checkpoint_producer_stopped_revision(checkpoint) ==
+          Some(location.waiting_revision)
+        guard stopped else { return Err(CustodyLost) }
+        let (plan, pending) = match
+          review.prepare_exit(now, stopped, before_decode, (bytes, nodes, depth) => {
+            fund(bytes, nodes, depth).map_err(_ => {
+              @host.ClientJournalEncodingIssue::CapacityExceeded
+            })
+          }) {
+          Ok(Some(value)) => value
+          Ok(None) => return Ok(())
+          Err(_) => return Err(CustodyLost)
+        }
+        if stage_expired_model_review(
+            self, capture, store, write, operations, checkpoint, now, fund, fund_task_read,
+            current,
+          )
+          is Err(issue) {
+          return Err(issue)
+        }
+        match queries.stage_journal_write_plan(plan) {
+          Ok(_) => ()
+          Err(JournalStageConflict(issue)) | Err(JournalStageFailed(issue)) =>
+            return Err(issue)
+        }
+        guard current() else { return Err(AuthorizationDenied) }
+        return retire_registered_model_answer_pending(operations, pending)
       }
       guard checkpoint.resolution_cid is Some(_) &&
         checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&

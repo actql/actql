@@ -943,11 +943,6 @@ fn NativeLocalAdoptedModelHostAnswer::commit_registered_model_answer(
               Err(_) => return Err(Checkpoint(NeedsOriginalContinuation))
             }
             if answer is @host.CloseExpiredCheckpoint {
-              let key = match
-                native_content_evidence_key(host, operations.reads) {
-                Ok(value) => value
-                Err(_) => return Err(CustodyLost)
-              }
               guard reviewer.approval_scope is ModelApproval(model) &&
                 attestation.waiting_checkpoint() is Some(artifact) &&
                 artifact.checkpoint_cid == model.selection.checkpoint_cid() else {
@@ -960,35 +955,20 @@ fn NativeLocalAdoptedModelHostAnswer::commit_registered_model_answer(
                 Ok(_) => return Err(CustodyLost)
                 Err(issue) => return Err(issue)
               }
-              let marker = match
-                store.retire_expired_model_review_in_journal_write(
+              if stage_expired_model_review(
+                  host,
+                  capture,
+                  store,
                   borrowed.rows,
-                  artifact,
-                  capture.crypto,
-                  key,
-                  bytes => fund_task_read(bytes) is Ok(_),
-                  (continuation, review) => {
-                    @host.confirm_expired_client_model_review_original(
-                      checkpoint,
-                      continuation,
-                      review,
-                      limits,
-                      at,
-                      (bytes, nodes, depth) => {
-                        fund(bytes, nodes, depth) is Ok(_)
-                      },
-                      () => reviewer.installed.current(),
-                    ).to_option()
-                  },
-                ) {
-                Ok(value) => value
-                Err(issue) => return Err(PublicationObservation(issue))
-              }
-              match
-                apply_client_journal_mutation(host.database, marker, operations) {
-                Ok(0L) => ()
-                Ok(_) => return Err(CustodyLost)
-                Err(issue) => return Err(Physical(issue))
+                  operations,
+                  checkpoint,
+                  at,
+                  fund,
+                  fund_task_read,
+                  () => reviewer.installed.current(),
+                )
+                is Err(issue) {
+                return Err(issue)
               }
             }
             match queries.stage_journal_write_plan(plan) {
@@ -1100,6 +1080,29 @@ pub fn NativeLocalJournalCapture::resolve_signed_model_checkpoint(
 }
 
 ///|
+fn NativeLocalJournalCapture::model_review_funding(
+  self : Self,
+) -> (
+  (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
+  (Int64) -> Result[Unit, NativeClientRunJournalIssue],
+) {
+  let fund = (bytes, nodes, depth) => {
+    self
+    .prepare_model_entry_construction(Some(bytes), nodes~, depth~)
+    .map_err(_ => NativeClientRunJournalIssue::CapacityExceeded)
+  }
+  let fund_task_read = fn(
+    bytes : Int64,
+  ) -> Result[Unit, NativeClientRunJournalIssue] {
+    if bytes < 0L || bytes > 2147483647L {
+      return Err(CapacityExceeded)
+    }
+    fund(bytes.to_int(), 16, 2)
+  }
+  (fund, fund_task_read)
+}
+
+///|
 fn NativeLocalJournalCapture::apply_registered_model_answer(
   self : Self,
   selected : NativeLocalCheckpointSelection,
@@ -1119,19 +1122,7 @@ fn NativeLocalJournalCapture::apply_registered_model_answer(
     is Some(at) else {
     return Err(RegisteredModelAnswerUnavailable)
   }
-  let fund = (bytes, nodes, depth) => {
-    self
-    .prepare_model_entry_construction(Some(bytes), nodes~, depth~)
-    .map_err(_ => NativeClientRunJournalIssue::CapacityExceeded)
-  }
-  let fund_task_read = fn(
-    bytes : Int64,
-  ) -> Result[Unit, NativeClientRunJournalIssue] {
-    if bytes < 0L || bytes > 2147483647L {
-      return Err(CapacityExceeded)
-    }
-    fund(bytes.to_int(), 16, 2)
-  }
+  let (fund, fund_task_read) = self.model_review_funding()
   let original = match
     self.read_registered_model_review(
       selected, principal, connection, namespace_id, store, limits, at, fund, fund_task_read,
@@ -1648,4 +1639,55 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
       RegisteredModelAnswerOriginal(issue)
     }
   })
+}
+
+///|
+/// Both recovery and a late answer retire the same authenticated Review
+/// in the transaction that closes its original waiting Run.
+fn stage_expired_model_review(
+  host : NativeLocalHostConnection,
+  capture : NativeLocalJournalCapture,
+  store : @publication_store.Store,
+  write : @sqlite.NativeStoreWrite,
+  operations : NativeClientJournalOperationAccess,
+  checkpoint : NativeClientCheckpointRecord,
+  at : String,
+  fund : (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
+  fund_task_read : (Int64) -> Result[Unit, NativeClientRunJournalIssue],
+  current : () -> Bool,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let artifact = checkpoint.artifact
+  let limits = native_checkpoint_limits()
+  let key = match native_content_evidence_key(host, operations.reads) {
+    Ok(value) => value
+    Err(_) => return Err(CustodyLost)
+  }
+  let marker = match
+    store.retire_expired_model_review_in_journal_write(
+      write,
+      artifact,
+      capture.crypto,
+      key,
+      bytes => fund_task_read(bytes) is Ok(_),
+      (continuation, review) => {
+        @host.confirm_expired_client_model_review_original(
+          checkpoint,
+          continuation,
+          review,
+          limits,
+          at,
+          (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+          current,
+        ).to_option()
+      },
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(PublicationObservation(issue))
+  }
+  match apply_client_journal_mutation(host.database, marker, operations) {
+    Ok(0L) => ()
+    Ok(_) => return Err(CustodyLost)
+    Err(issue) => return Err(Physical(issue))
+  }
+  Ok(())
 }

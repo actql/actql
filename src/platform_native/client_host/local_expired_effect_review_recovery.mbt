@@ -71,9 +71,10 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original
         _ => None
       }
   }
-  let _ = self.with_borrowed_journal_in_original_read(
+  let _ = self.with_borrowed_journal_queries(
     () => Err(OriginalResourceScopePending),
-    (host, _, operations, borrowed) => {
+    (host, _, queries, borrowed) => {
+      let operations = queries.operation_access()
       let (authority, device, inode) = match store.custody_location() {
         Ok(value) => value
         Err(issue) => return Err(Journal(PublicationObservation(issue)))
@@ -116,7 +117,7 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original
           pending_effect,
           now,
           after,
-          operations,
+          queries,
           borrowed.rows,
         )
       } else {
@@ -145,9 +146,10 @@ fn NativeLocalHostConnection::recover_expired_review_page(
   pending_effect : (NativeLocalStoreOperation, (String, Bytes)?)?,
   now : String,
   after : String,
-  operations : NativeClientJournalOperationAccess,
+  queries : NativeLocalJournalReadQueries,
   write : @sqlite.NativeStoreWrite,
 ) -> Result[String?, NativeClientRunJournalIssue] {
+  let operations = queries.operation_access()
   let reads = operations.reads
   let maximum = @host.CLIENT_CHECKPOINT_LOCATOR_BYTES.to_int64()
   let mut cursor = after
@@ -168,24 +170,25 @@ fn NativeLocalHostConnection::recover_expired_review_page(
       continue
     }
     // A known refusal leaves that original intact. The cursor still advances.
-    let original = @host.decode_client_checkpoint_locator({
+    let locator : @host.ClientJournalPhysicalRow = {
       key,
       body: row.body,
       revision: row.revision,
-    })
-    match original {
+    }
+    match @host.decode_client_checkpoint_locator(locator) {
       Ok(location) if location.checkpoint_id.has_prefix("model-") =>
         if model_policy is Some(policy) {
-          let _ = self.expire_answered_model_review(
+          let _ = self.expire_model_review(
             capture,
             store,
             namespace_id,
             binding,
             policy,
             location,
-            row.body,
+            locator,
             now,
-            operations,
+            queries,
+            pending_effect.bind(value => value.1),
             write,
           )
         }
