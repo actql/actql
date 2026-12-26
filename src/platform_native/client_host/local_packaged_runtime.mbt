@@ -859,6 +859,20 @@ fn NativeLocalPackagedRuntime::original_manifest_wire(
 }
 
 ///|
+fn local_runtime_bundle_cid(wire : String) -> String {
+  "sha256:" + @sha.hex(@utf8.encode(wire))
+}
+
+///|
+/// Site grants bind the admitted bytes under the original Read. Native
+/// library selection and migration still require a native manifest.
+pub fn NativeLocalPackagedRuntime::runtime_bundle_cid(
+  self : Self,
+) -> Result[String, NativeLocalPackagedRuntimeIssue] {
+  self.original_manifest_wire().map(local_runtime_bundle_cid)
+}
+
+///|
 pub fn NativeLocalPackagedRuntime::manifest(
   self : NativeLocalPackagedRuntime,
 ) -> Result[@host.ClientNativeLocalRuntime, NativeLocalPackagedRuntimeIssue] {

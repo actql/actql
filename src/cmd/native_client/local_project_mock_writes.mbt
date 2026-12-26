@@ -45,12 +45,10 @@ fn LocalProjectMockDeclarations::bind_runtime(
   }
   // The normal installed Runtime already owns this exact manifest. A full
   // product/upgrade observation is separate, not another Run prerequisite.
-  let manifest = match runtime.manifest() {
+  let runtime_cid = match runtime.runtime_bundle_cid() {
     Ok(value) => value
     Err(issue) => return refuse(Runtime(issue))
   }
-  self._retained_write_manifest = Some(manifest)
-  let runtime_cid = @local_host.native_local_file_effect_runtime_cid(manifest)
   for source in self.sources {
     // A cold approved write has no Model/Source execution originals. Do not
     // issue new ResourceRef identities or rebuild unused file listing hooks.

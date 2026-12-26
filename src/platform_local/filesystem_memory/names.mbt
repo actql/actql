@@ -1,4 +1,9 @@
 ///|
+fn valid_memory_component(name : StringView) -> Bool {
+  !name.is_empty() && name != "." && name != ".." && !name.contains("\u0000")
+}
+
+///|
 fn MemoryFilesystem::lookup(
   self : Self,
   path : String,
@@ -9,12 +14,7 @@ fn MemoryFilesystem::lookup(
   }
   let mut current = Some(self.root)
   for component in path[1:].split("/") {
-    guard !component.is_empty() &&
-      component != "." &&
-      component != ".." &&
-      !component.contains("\u0000") else {
-      return Err(InvalidName)
-    }
+    guard valid_memory_component(component) else { return Err(InvalidName) }
     current = match current {
       Some({ contents: Directory(body), .. }) =>
         body.members.get(component.to_owned())
@@ -48,12 +48,7 @@ fn MemoryFilesystem::parent(
     return Err(InvalidName)
   }
   let name = path[separator + 1:]
-  guard !name.is_empty() &&
-    name != "." &&
-    name != ".." &&
-    !name.contains("\u0000") else {
-    return Err(InvalidName)
-  }
+  guard valid_memory_component(name) else { return Err(InvalidName) }
   let parent = if separator == 0 { "/" } else { path[:separator].to_owned() }
   self.directory(parent).map(body => (body, name.to_owned()))
 }
@@ -68,17 +63,55 @@ fn MemoryFilesystem::insert(
 ) -> Result[Entry, Issue] {
   self
   .parent(path)
-  .bind(pair => {
-    let (body, name) = pair
-    guard !body.members.contains(name) else { return Err(Conflict) }
-    self
-    .allocate(contents, kind, mode)
-    .map(entry => {
-      body.members.set(name, entry)
-      body.version += 1L
-      entry
-    })
+  .bind(pair => self.insert_child(pair.0, pair.1, contents, kind, mode))
+}
+
+///|
+fn MemoryFilesystem::insert_child(
+  self : Self,
+  body : DirectoryBody,
+  name : String,
+  contents : Contents,
+  kind : UInt32,
+  mode : UInt32,
+) -> Result[Entry, Issue] {
+  guard !body.members.contains(name) else { return Err(Conflict) }
+  self
+  .allocate(contents, kind, mode)
+  .map(entry => {
+    body.members.set(name, entry)
+    body.version += 1L
+    entry
   })
+}
+
+///|
+/// Only a fresh, private installation can create the home hierarchy.
+/// Ordinary mkdir still requires an existing parent.
+fn MemoryFilesystem::install_home(
+  self : Self,
+  path : String,
+) -> Result[Unit, Issue] {
+  guard path.has_prefix("/") && path != "/" else { return Err(InvalidName) }
+  let mut current = self.root
+  for component in path[1:].split("/") {
+    guard valid_memory_component(component) &&
+      current.contents is Directory(parent) else {
+      return Err(InvalidName)
+    }
+    current = match
+      self.insert_child(
+        parent,
+        component.to_owned(),
+        Directory({ members: {}, version: 0L, }),
+        0o040000U,
+        0o700U,
+      ) {
+      Ok(entry) => entry
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
 }
 
 ///|

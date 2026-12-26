@@ -29,7 +29,7 @@ export function testInstallation(originals: WorkerdHostInstallation['originals']
   return {
     hashSeed: 1, originals, now: Date.now, isProxy: () => true,
     storage: {
-      stateParent: '/home/state', operatorHome: '/home', projectDirectory: '/home', effectiveUser: 42,
+      stateParent: '/home/worker/state', operatorHome: '/home/worker', projectDirectory: '/home/worker', effectiveUser: 42,
       readEffectiveAccount(bytes) {
         const name = new TextEncoder().encode('worker');
         if (name.length > bytes.length) return 0;

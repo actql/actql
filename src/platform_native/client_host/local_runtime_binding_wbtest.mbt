@@ -74,6 +74,7 @@ test "Native runtime package refuses missing observations and closes an empty pr
   missing.close().unwrap()
   assert_true(missing.closed)
   assert_true(missing.manifest() is Err(Changed))
+  assert_true(missing.runtime_bundle_cid() is Err(Changed))
 }
 
 ///|
@@ -175,6 +176,7 @@ test "failed Runtime observation spends its metadata snapshot" {
   assert_false(runtime.ready)
   runtime.read_scope_entered = false
   assert_true(runtime.library_paths() is Err(Changed))
+  assert_true(runtime.runtime_bundle_cid() is Err(Changed))
   assert_true(runtime.assets() is Err(Changed))
   runtime.close().unwrap()
 }

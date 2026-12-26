@@ -139,7 +139,7 @@ test('Workerd returns the original fetch reader on refusal, cancellation and EOF
   } finally { await runtime.dispose(); }
 });
 
-test('the installed SDK on workerd reopens one volatile Run and refuses another registration', async () => {
+test('the installed SDK on workerd reopens one volatile Run under a nested home and refuses another registration', async () => {
   const {workerdRuntimeOriginals} = await import('../../scripts/native-cli-default-assets.mjs');
   const originals = workerdRuntimeOriginals('a'.repeat(40));
   const {outputFiles} = await build({
@@ -182,11 +182,11 @@ test('the installed SDK on workerd reopens one volatile Run and refuses another 
   };
   try {
     const refusal = {code: 'LocalHostOpeningUnavailable', pending: false};
-    assert.deepEqual(await attempt({...originals, sha256: '0'.repeat(64)}, '/home/state'), refusal);
+    assert.deepEqual(await attempt({...originals, sha256: '0'.repeat(64)}, '/home/worker/state'), refusal);
     assert.deepEqual(await attempt(originals, '/missing/state'), refusal);
-    assert.deepEqual(await attempt(originals, '/home/state'), {opened: true});
-    assert.deepEqual(await attempt({...originals, sourceSha: 'b'.repeat(40)}, '/home/state'), refusal);
-    assert.deepEqual(await attempt({...originals, wire: originals.wire + ' '}, '/home/state'), refusal);
+    assert.deepEqual(await attempt(originals, '/home/worker/state'), {opened: true});
+    assert.deepEqual(await attempt({...originals, sourceSha: 'b'.repeat(40)}, '/home/worker/state'), refusal);
+    assert.deepEqual(await attempt({...originals, wire: originals.wire + ' '}, '/home/worker/state'), refusal);
     for (const role of ['environment', 'fragment', 'ordered']) {
       const changed = JSON.parse(originals.wire);
       const asset = changed.assets.find((entry: {role: string}) => entry.role === role);
@@ -194,7 +194,7 @@ test('the installed SDK on workerd reopens one volatile Run and refuses another 
       asset.sha256 = '0'.repeat(64);
       const wire = JSON.stringify(changed);
       const sha256 = createHash('sha256').update(wire).digest('hex');
-      assert.deepEqual(await attempt({...originals, wire, sha256}, '/home/state'), refusal, role);
+      assert.deepEqual(await attempt({...originals, wire, sha256}, '/home/worker/state'), refusal, role);
     }
     const {original, reopened, starts, closed, foreign} = await attempt(originals, '/exercise') as
       Awaited<ReturnType<typeof import('./installed-host.fixture.mjs').exercise>>;

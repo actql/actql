@@ -92,6 +92,7 @@ fn new_entry(
 /// same original. The effective account callback comes from the installation.
 pub fn new_filesystem(
   effective_user~ : UInt32,
+  operator_home? : String,
   read_effective_account~ : (Bytes) -> Int32,
 ) -> Result[@filesystem.LocalRootPrimitives, @filesystem.NativeFilesystemIssue] {
   let device = next_device.val
@@ -107,6 +108,9 @@ pub fn new_filesystem(
     descriptors: {},
     last_inode: 1UL,
     clock: 0L,
+  }
+  if operator_home is Some(home) && self.install_home(home) is Err(issue) {
+    return Err(issue)
   }
   Ok({
     real_path: path => {

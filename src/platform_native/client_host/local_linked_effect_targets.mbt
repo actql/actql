@@ -56,15 +56,14 @@ fn NativeLocalLinkedTargets::identity(
   guard physical_equal(self.capture, journal) &&
     journal.opening is JournalAcquired(host) &&
     host.session.settings.manifest_cid == self.manifest_cid &&
-    runtime.manifest() is Ok(manifest) else {
+    runtime.original_manifest_wire() is Ok(wire) else {
     return Err(OriginalUnavailable)
   }
   // Closed row installation fields, the selected Mapping CIDs and the
   // already admitted runtime manifest are the only writer inputs.
   let count = self.mappings.length().to_int64()
   let units = 2048L +
-    3L *
-    @host.client_native_local_runtime_original(manifest).length().to_int64() +
+    3L * wire.length().to_int64() +
     74L * count +
     6L *
     (
@@ -94,7 +93,7 @@ fn NativeLocalLinkedTargets::identity(
       self.declaration,
       self.manifest_cid,
       scope,
-      native_local_file_effect_runtime_cid(manifest),
+      local_runtime_bundle_cid(wire),
       self.connection,
       self.mappings,
     ) {

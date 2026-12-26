@@ -13,7 +13,6 @@ priv struct LocalProjectMockDeclarations {
   mut write_runtime : @local_host.NativeLocalPackagedRuntime?
   mut write_capture : @local_host.NativeLocalJournalCapture?
   mut write_principal : String?
-  mut _retained_write_manifest : @run_host.ClientNativeLocalRuntime?
   mut write_installations : Array[LocalProjectMockWriteInstallation]?
   mut file_sources : Array[LocalProjectMockFileSource]?
   mut source_environment : (
@@ -129,7 +128,6 @@ fn local_project_read_mock_declarations(
     write_runtime: None,
     write_capture: None,
     write_principal: None,
-    _retained_write_manifest: None,
     write_installations: None,
     file_sources: None,
     source_environment: None,
@@ -309,7 +307,6 @@ fn LocalProjectMockDeclarations::retire_originals(
     self.file_sources = None
   }
   self.write_installations = None
-  self._retained_write_manifest = None
   self.write_runtime = None
   self.write_capture = None
   self.write_principal = None

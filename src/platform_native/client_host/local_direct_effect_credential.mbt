@@ -75,7 +75,7 @@ priv struct NativeDirectRegisteredDelivery {
   site : NativeRegisteredCreateSite
   resource : String
   revision : String
-  runtime_cid : () -> String?
+  runtime : NativeLocalPackagedRuntime
   close_key : NativeLocalHttpSourceCleanup
   diagnostic_ceiling : Int32
   transport : NativeRegisteredCreateTransport[Unit]
@@ -96,7 +96,7 @@ fn NativeRegisteredCreateSubmission::direct_delivery(
     site: self.plan.site,
     resource: self.plan.codec.resource,
     revision: self.plan.codec.revision,
-    runtime_cid: () => self.runtime_cid(),
+    runtime: self.runtime,
     close_key: self.close_key,
     diagnostic_ceiling: self.diagnostic_ceiling,
     transport: self.transport,
@@ -121,7 +121,7 @@ fn NativeRegisteredMutationSubmission::direct_delivery(
     site: original.site,
     resource: original.selection.resource,
     revision: original.codec.revision,
-    runtime_cid: () => self.runtime_cid(),
+    runtime: self.runtime,
     close_key: self.close_key,
     diagnostic_ceiling: self.diagnostic_ceiling,
     transport: self.transport,
@@ -267,7 +267,7 @@ async fn NativeDirectRegisteredDelivery::observe_direct_effect_mutation(
       row.operation.max_request_bytes,
     )
     is Some(_) &&
-    (self.runtime_cid)() is Some(runtime_cid) else {
+    self.runtime.runtime_bundle_cid() is Ok(runtime_cid) else {
     return Err(refused)
   }
   let scope : @credential_resource.NativeCredentialScope = {
@@ -392,7 +392,7 @@ async fn[Reply] NativeDirectRegisteredDelivery::observe_direct_effect_read(
     read.credential == self.credential &&
     request.matches_operation_method(read.verb, false) &&
     @connector_io.credential_request_target(request.path) is Some(target) &&
-    (self.runtime_cid)() is Some(runtime_cid) else {
+    self.runtime.runtime_bundle_cid() is Ok(runtime_cid) else {
     return Err(HostAttestationJournal(AuthorizationDenied))
   }
   let site = self.site.credential

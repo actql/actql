@@ -57,12 +57,11 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
   retain_discovery~ : ((NativeLocalHttpDiscoverySite) -> Unit)? = None,
   retain_cleanup~ : (() -> Bool) -> Unit = _ => (),
 ) -> Result[NativeLocalSiteSources, NativeLocalAdoptionIssue] {
-  guard runtime.manifest() is Ok(manifest) &&
+  guard runtime.runtime_bundle_cid() is Ok(runtime_bundle_cid) &&
     issuer.authority.issuer_authority == self.site.credential.issuer &&
     issuer.authority.key_id == self.site.credential.signing_key else {
     return Err(CustodyLost)
   }
-  let runtime_bundle_cid = "sha256:" + @sha.hex(@utf8.encode(manifest.wire))
   let operations = match
     self.bind_operations(self.definition.operations, credential_material) {
     Ok(value) => value

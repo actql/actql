@@ -256,10 +256,10 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     let effect_runtime_cid = if mock.sources.any(source => {
         !source._retained_writes.is_empty()
       }) {
-      guard runtime.manifest() is Ok(manifest) else {
+      guard runtime.runtime_bundle_cid() is Ok(cid) else {
         return Err(OriginalUnavailable)
       }
-      Some(native_local_file_effect_runtime_cid(manifest))
+      Some(cid)
     } else {
       None
     }

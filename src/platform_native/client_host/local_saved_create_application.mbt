@@ -643,14 +643,6 @@ pub(all) struct NativeRegisteredCreateSubmission {
 }
 
 ///|
-fn NativeRegisteredCreateSubmission::runtime_cid(self : Self) -> String? {
-  self.runtime
-  .manifest()
-  .to_option()
-  .map(manifest => "sha256:" + @sha.hex(@utf8.encode(manifest.wire)))
-}
-
-///|
 pub async fn NativeRegisteredCreateSubmission::return_observation(
   self : Self,
 ) -> Bool noraise {

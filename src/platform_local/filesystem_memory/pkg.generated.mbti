@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn new_filesystem(effective_user~ : UInt32, read_effective_account~ : (Bytes) -> Int32) -> Result[@physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @filesystem.NativeFilesystemIssue]
+pub fn new_filesystem(effective_user~ : UInt32, operator_home? : String, read_effective_account~ : (Bytes) -> Int32) -> Result[@physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @filesystem.NativeFilesystemIssue]
 
 // Errors
 

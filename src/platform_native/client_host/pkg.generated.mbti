@@ -407,8 +407,6 @@ pub fn native_local_file_check_environment(@program_check.CheckEnvironment, Arra
 
 pub fn native_local_file_effect_model_occurrences(@run_publication_host.PreparedClientEffectComputation, NativeRegisteredEffectPlan?, Bool, file_keyed? : Bool) -> Result[Array[@run_publication_host.ClientInferOccurrence], NativeLocalFileEffectModelPlanIssue]
 
-pub fn native_local_file_effect_runtime_cid(@run_publication_host.ClientNativeLocalRuntime) -> String
-
 pub fn native_local_file_effect_update_aliases(Array[LocalProjectMockWriteInstallation], ((LocalProjectMockSourceDeclaration, String) -> Bool)?) -> Array[@json.Json]
 
 pub fn native_local_file_filesystem_refusal() -> String
@@ -3756,6 +3754,7 @@ pub fn NativeLocalPackagedRuntime::library_paths(Self) -> Result[(String, String
 pub fn NativeLocalPackagedRuntime::manifest(Self) -> Result[@run_publication_host.ClientNativeLocalRuntime, NativeLocalPackagedRuntimeIssue]
 pub fn NativeLocalPackagedRuntime::observe_product_members(Self, String, String, String, Int32) -> Result[Unit, NativeLocalPackagedRuntimeIssue]
 pub fn NativeLocalPackagedRuntime::query_contract_assets(Self) -> Result[(String, String)?, NativeLocalPackagedRuntimeIssue]
+pub fn NativeLocalPackagedRuntime::runtime_bundle_cid(Self) -> Result[String, NativeLocalPackagedRuntimeIssue]
 pub fn NativeLocalPackagedRuntime::verified_product_identity(Self) -> Result[NativeLocalVerifiedProductIdentity, NativeLocalPackagedRuntimeIssue]
 
 pub(all) enum NativeLocalPackagedRuntimeIssue {

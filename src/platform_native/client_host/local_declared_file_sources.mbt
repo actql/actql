@@ -161,12 +161,10 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
         if effect_runtime is Some(runtime) &&
           effect_runtime_cid is None &&
           !source._retained_writes.is_empty() {
-          guard runtime.manifest() is Ok(manifest) else {
+          guard runtime.runtime_bundle_cid() is Ok(cid) else {
             raise FilePreparationStop(OriginalUnavailable)
           }
-          effect_runtime_cid = Some(
-            native_local_file_effect_runtime_cid(manifest),
-          )
+          effect_runtime_cid = Some(cid)
         }
         let (listing, writes) = native_local_file_preparation_result(
           self

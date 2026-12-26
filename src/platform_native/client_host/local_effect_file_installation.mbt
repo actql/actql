@@ -99,14 +99,6 @@ pub(all) enum NativeLocalFileWriteInstallationIssue {
 }
 
 ///|
-pub fn native_local_file_effect_runtime_cid(
-  manifest : @host.ClientNativeLocalRuntime,
-) -> String {
-  "sha256:" +
-  @sha.hex(@utf8.encode(@host.client_native_local_runtime_original(manifest)))
-}
-
-///|
 /// Select the listing and writable declarations from the same original Read.
 /// Their physical acquisition and Effect authority are checked at dispatch.
 pub fn NativeLocalJournalCapture::prepare_file_installation_ports(

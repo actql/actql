@@ -1221,10 +1221,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
         }
         let selected_member = members[member_index]
         let runtime = match selected_member {
-          InstalledCreate(create) => create.runtime_cid()
-          InstalledMutation(linked) => linked.runtime_cid()
+          InstalledCreate(create) => create.runtime
+          InstalledMutation(linked) => linked.runtime
         }
-        guard runtime is Some(runtime_cid) else {
+        guard runtime.runtime_bundle_cid() is Ok(runtime_cid) else {
           raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
         }
         let capture : NativeRegisteredTargetCapture = ports.with_request(

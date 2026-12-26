@@ -298,3 +298,35 @@ test "memory ownership survives publication allocation and distinguishes the sam
   let second = own()
   assert_true(first.device != second.device)
 }
+
+///|
+test "only installation creates private home ancestors and leaves state to adoption" {
+  fn install(home) {
+    new_filesystem(
+      effective_user=42U,
+      read_effective_account=_ => 0,
+      operator_home=home,
+    )
+  }
+  for
+    path in [
+      "", "/", "relative", "//private", "/home/", "/home//name", "/home/.", "/home/../name",
+      "/home/na\u0000me",
+    ] {
+    assert_true(install(path) is Err(InvalidName))
+  }
+  let ports = install("/home/worker").unwrap()
+  let parent = (ports.name_info)("/home").unwrap().unwrap()
+  let home = (ports.name_info)("/home/worker").unwrap().unwrap()
+  for directory in [parent, home] {
+    assert_eq(directory.owner, 42U)
+    assert_eq(directory.mode, 0o040700U)
+  }
+  assert_true(parent.inode != home.inode)
+  assert_true((ports.name_info)("/home/worker/state").unwrap() is None)
+  assert_true((ports.mkdir)("/home/worker/state/child", 0o700U) is Err(_))
+  assert_true((ports.mkdir)("/home/worker", 0o700U) is Err(Conflict))
+  (ports.mkdir)("/home/worker/state", 0o700U).unwrap()
+  let next = install("/home/worker").unwrap()
+  assert_true((next.name_info)("/home/worker/state").unwrap() is None)
+}
