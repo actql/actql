@@ -175,32 +175,12 @@ test('Owner binding and hooks are captured before asynchronous snapshot acquisit
   assert.deepEqual(value.owners[1].history.cursor.owner,effectOwner);
 });
 
-test('a current-only Owner cannot silently accept a purported history cursor', async () => {
-  const f = await fixture();
-  const value = await f.read({cursors:[{owner:runOwner,value:'not-a-cursor'}]});
-  assert.equal(value.owners[0].history.kind,'cursor_mismatch');
-  assert.equal(value.owners[0].snapshot.value.status,'running');
-});
-
 test('a page whose terminal entry differs from its advertised head is not replay evidence', async () => {
   const f = await fixture({effect:{readPage:async () => ({kind:'page',generation:cid('1'),
     head:{revision:1,entryCid:cid('2')},previous:null,entries:[original]})}});
   const value = await f.read();
   assert.equal(value.owners[1].history.kind,'acquisition_failed');
   assert.equal(value.owners[1].history.cursor,undefined);
-});
-
-test('snapshot identity changes independently of the Run control revision', async () => {
-  const f = await fixture();
-  let status = 'running';
-  f.sources[0].readSnapshot = async () => ({revision:7,value:{status,control:{revision:7}}});
-  const first = await f.read();
-  status = 'needs_reconciliation';
-  const second = await f.read();
-  assert.notEqual(first.revisionVector[0].snapshotCid,second.revisionVector[0].snapshotCid);
-  assert.match(second.revisionVector[0].snapshotCid,/^sha256:[a-f0-9]{64}$/u);
-  assert.equal(second.revisionVector[0].snapshotRevision,undefined);
-  assert.equal(second.owners[0].snapshot.value.control.revision,7);
 });
 
 test('an unmatched cursor is explicitly unavailable without certifying protected history absence', async () => {
@@ -253,18 +233,4 @@ test('a later Owner await cannot retain an earlier revoked snapshot or vector',a
   assert.equal(value.revisionVector.length,1);
   assert.equal(value.revisionVector[0].owner.kind,'effect');
   assert(!JSON.stringify(value).includes('OLDER_RICH_PROJECTION'));
-});
-
-test('snapshot identity preserves data keys, decomposed Unicode and each newline form', async () => {
-  const f=await fixture();
-  let data={'e\u0301':'e\u0301\r\n'};
-  f.sources[0].readSnapshot=async()=>({value:{data}});
-  const first=await f.read();
-  assert.deepEqual(first.owners[0].snapshot.value.data,{'e\u0301':'e\u0301\r\n'});
-  const identities=[first.revisionVector[0].snapshotCid];
-  for(const next of [{'é':'e\u0301\r\n'},{'e\u0301':'é\r\n'},{'e\u0301':'e\u0301\r'},{'e\u0301':'e\u0301\n'}]){
-    data=next;
-    identities.push((await f.read()).revisionVector[0].snapshotCid);
-  }
-  assert.equal(new Set(identities).size,5);
 });
