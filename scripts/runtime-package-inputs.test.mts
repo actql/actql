@@ -185,14 +185,20 @@ test('ordinary Local source binds its finite native delivery images to the actua
   for (const path of new Set(native.flatMap(value => value.sourceFiles))) assert(builder.includes(`'${path}'`));
   const host = result.modules.find(value => value.module === 'packages/local-node/shared-local-host.mjs');
   assert.deepEqual(host!.unresolvedSyntax, []);
-  const local = localNodePackageInputs(process.cwd());
-  const providerTargets = local.providerBundles.map(provider => resolve('_build/js/release/build', provider.file)).sort();
-  for (const name of ['installed-source', 'installed-effect']) {
-    const installed = result.modules.find(value => value.module === `adapters/host-node/${name}.mjs`);
-    assert.deepEqual(installed!.unresolvedSyntax, []);
-    const bindings = result.runtimeBindings.filter(value => value.module === installed!.module);
-    assert.equal(bindings.length, 1);
-    assert.deepEqual(bindings[0].targets.map(target => resolve('adapters/host-node', target)).sort(), providerTargets);
+  const component = 'adapters/host-node/installed-host-component.mjs';
+  assert(result.modules.some(value => value.module === component));
+  assert.deepEqual(result.modules.find(value => value.module === component)!.unresolvedSyntax, []);
+  const commonBindings = result.runtimeBindings.filter(value => value.module === component);
+  assert.equal(commonBindings.length, 1);
+  assert.deepEqual(commonBindings[0].targets.map(target => resolve(dirname(component), target)),
+    [resolve('_build/js/release/build/client_values_host_abi/client_values_host_abi.js')]);
+  for (const operation of ['source', 'effect']) {
+    const transport = `adapters/host-node/installed-${operation}-http-transport.mjs`;
+    const module = result.modules.find(value => value.module === transport);
+    assert(module, `Missing installed ${operation} transport`);
+    assert.deepEqual(module.unresolvedSyntax, []);
+    assert(!result.runtimeBindings.some(value => value.module === transport));
+    assert(!result.modules.some(value => value.module === `adapters/host-node/installed-${operation}.mjs`));
   }
   const filesystem = result.modules.find(value => value.module === 'adapters/host-node/local-files-native.mjs');
   assert.deepEqual(filesystem!.unresolvedSyntax, []);
