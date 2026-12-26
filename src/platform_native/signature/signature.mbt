@@ -34,6 +34,35 @@ pub(all) struct LocalCryptoPrimitives {
 }
 
 ///|
+/// Synchronous Web Crypto operations borrowed by the Workerd Host.
+/// Absence or failure of a primitive is not a negative tag comparison.
+pub fn workerd_crypto_primitives(
+  random : (Int32) -> Bytes?,
+  compare : (Bytes, Bytes) -> Bool?,
+) -> LocalCryptoPrimitives {
+  {
+    random: count => {
+      match random(count) {
+        Some(bytes) => Ok(bytes)
+        None => Err(Verification("secure random generation failed"))
+      }
+    },
+    equal_tag: (left, right) => {
+      match compare(left, right) {
+        Some(equal) => Ok(equal)
+        None => Err(Verification("secure comparison failed"))
+      }
+    },
+    verify_ed25519: None,
+    ed25519_public_key_raw32: None,
+    generate_ed25519_private_pem: None,
+    sign_original_ed25519: None,
+    project_original_ed25519: None,
+    private_cipher: None,
+  }
+}
+
+///|
 /// Open crypto from the caller's supplied primitives where supported.
 pub fn bind_local_crypto(
   primitives : LocalCryptoPrimitives,
