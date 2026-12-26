@@ -143,10 +143,11 @@ async function assertSerializedCalendar(execution: Execution) {
   return row;
 }
 
+type CalendarColdResult = {kind: 'serialized'; row: unknown} | {kind: 'graph'; rows: unknown[]};
+
 async function readCold(inputPath: string) {
-  const {directory, ref, runId, serialized}: {directory: string; ref: RunReference; runId: string;
-    serialized?: Awaited<ReturnType<typeof assertSerializedCalendar>>} =
-    JSON.parse(await readFile(inputPath, 'utf8'));
+  const {directory, ref, runId, result}: {directory: string; ref: RunReference; runId: string;
+    result?: CalendarColdResult} = JSON.parse(await readFile(inputPath, 'utf8'));
   const {connect} = await connectInstalled();
   let credentialReads = 0;
   const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
@@ -160,13 +161,74 @@ async function readCold(inputPath: string) {
     const state = await execution.status();
     assertClean(state);
     assert.equal(state.run_id, runId);
-    if (serialized === undefined) await assertSdkResult(execution);
-    else assert.deepEqual(await assertSerializedCalendar(execution), serialized);
+    if (result?.kind === 'serialized') assert.deepEqual(await assertSerializedCalendar(execution), result.row);
+    else if (result?.kind === 'graph') assert.deepEqual(await execution.result(resultName).all(), result.rows);
+    else await assertSdkResult(execution);
   } finally {
     await client.close();
   }
   assert.equal(credentialReads, 0);
   process.stdout.write(JSON.stringify({pid: process.pid, runId, credentialReads}));
+}
+
+function calendarNative(configuration: string) {
+  const cli = join(consumer!, 'node_modules/actql/bin/actql.mjs');
+  return (...args: string[]) => execute(process.execPath, [cli, '--mode', 'local',
+    '--config-root', configuration, '--config-file', 'config.json', ...args],
+  {cwd: configuration, timeout: 30_000, maxBuffer: 64 * 1024});
+}
+
+async function runNativeCalendarText({configuration, requests, expectedRequests}:
+  Pick<Awaited<ReturnType<typeof adoptCalendar>>, 'configuration' | 'requests' | 'expectedRequests'>,
+  nonce: string, program: string) {
+  const native = calendarNative(configuration);
+  const before = [...requests()];
+  const submissionFile = `${nonce}-submission.json`;
+  const programFile = `${nonce}.aql`;
+  const {stdout: submission} = await native('new-submission', '--request-id', nonce);
+  await Promise.all([
+    writeFile(join(configuration, submissionFile), submission, {flag: 'wx'}),
+    writeFile(join(configuration, programFile), program, {flag: 'wx'}),
+  ]);
+  const check = await native('check', programFile, '--format', 'aql-text', '--json');
+  assert.equal(JSON.parse(check.stdout).report.runnable.verdict, 'yes');
+  assert.deepEqual(requests(), before);
+
+  const submissionArgs = ['--submission-ref-file', submissionFile];
+  const started = native('run', '--program-file', programFile, '--format', 'aql-text', '--json',
+    ...submissionArgs, '--request-id', nonce, '--operation-attempt-id', nonce);
+  const producerPid = started.child.pid;
+  assert(producerPid !== undefined);
+  await started;
+  const acquired = [...before, ...expectedRequests];
+  assert.deepEqual(requests(), acquired);
+  const lookup: {phase: string; ref: RunReference; submissionRef: SubmissionReference} =
+    JSON.parse((await native('lookup-submission', ...submissionArgs)).stdout);
+  assert.equal(lookup.phase, 'ready');
+  assert.deepEqual(lookup.submissionRef, JSON.parse(submission));
+
+  const refFile = `${nonce}-run.json`;
+  await writeFile(join(configuration, refFile), JSON.stringify(lookup.ref), {flag: 'wx'});
+  const observed: {kind: string; ref: RunReference; state: RunState} =
+    JSON.parse((await native('status', '--ref-file', refFile, ...submissionArgs, '--json')).stdout);
+  assert.equal(observed.kind, 'local_saved_run_state');
+  assert.deepEqual(observed.ref, lookup.ref);
+  assertClean(observed.state);
+  const runId = observed.state.run_id;
+  const result = await native('result', runId, '--result', resultName, '--format', 'jsonl');
+  const published: unknown[] = result.stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(requests(), acquired);
+  return {ref: lookup.ref, runId, producerPid, published};
+}
+
+async function assertColdNativeCalendar(path: string, directory: string,
+  {ref, runId, producerPid}: Awaited<ReturnType<typeof runNativeCalendarText>>, result: CalendarColdResult) {
+  await writeFile(path, JSON.stringify({directory, ref, runId, result}), {flag: 'wx'});
+  const cold = execute(process.execPath, [fileURLToPath(import.meta.url), coldMode, path], {timeout: 30_000});
+  assert(cold.child.pid !== undefined);
+  assert.notEqual(cold.child.pid, producerPid);
+  assert.notEqual(cold.child.pid, process.pid);
+  assert.deepEqual(JSON.parse((await cold).stdout), {pid: cold.child.pid, runId, credentialReads: 0});
 }
 
 async function adoptCalendar(t: TestContext, {
@@ -1104,7 +1166,8 @@ if (process.argv[2] === modelColdMode) {
     test('Native classified Calendar Model Run is retained for a cold SDK process', testNativeCalendarModel);
   }
   test('adopted Calendar SERIALIZE publishes the same Content after a cold read', async t => {
-    const {scratch, directory, configuration, requests, expectedRequests} = await adoptCalendar(t);
+    const fixture = await adoptCalendar(t);
+    const {scratch, directory, configuration, requests, expectedRequests} = fixture;
     const {connect} = await connectInstalled();
     const source = 'FROM calendar.calendars |> SELECT id, summary |> ASSERT UNIQUE BY (id)' +
       " |> SERIALIZE FORMAT JSONL ORDER BY id OPTIONS (name = 'calendar.jsonl', max_rows = 2, max_bytes = 512)" +
@@ -1120,7 +1183,8 @@ if (process.argv[2] === modelColdMode) {
       const serialized = await assertSerializedCalendar(execution);
       return {directory, ref: execution.ref, runId: state.run_id, serialized};
     })();
-    await writeFile(original, JSON.stringify(saved), {flag: 'wx'});
+    await writeFile(original, JSON.stringify({directory, ref: saved.ref, runId: saved.runId,
+      result: {kind: 'serialized', row: saved.serialized} satisfies CalendarColdResult}), {flag: 'wx'});
     assert.deepEqual(requests(), expectedRequests);
     const {stdout} = await execute(process.execPath, [fileURLToPath(import.meta.url), coldMode, original],
       {timeout: 30_000});
@@ -1128,60 +1192,19 @@ if (process.argv[2] === modelColdMode) {
     assert.notEqual(coldPid, process.pid);
     assert.equal(credentialReads, 0);
     assert.equal(runId, saved.runId);
-    const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
-    const native = (...args: string[]) => execute(process.execPath, [cli, '--mode', 'local',
-      '--config-root', configuration, '--config-file', 'config.json', ...args],
-    {cwd: configuration, timeout: 30_000, maxBuffer: 64 * 1024});
-    const result = native('result', runId, '--result', resultName, '--format', 'jsonl');
+    const result = calendarNative(configuration)('result', runId, '--result', resultName, '--format', 'jsonl');
     assert(result.child.pid);
     assert.notEqual(result.child.pid, coldPid);
     assert.deepEqual((await result).stdout.trimEnd().split('\n').map(line => JSON.parse(line)), [saved.serialized]);
     assert.deepEqual(requests(), expectedRequests);
 
-    const nonce = 'calendar-serialize-native';
-    const submissionFile = 'native-serialize-submission.json';
-    const programFile = 'calendar-serialize.aql';
-    const {stdout: submission} = await native('new-submission', '--request-id', nonce);
-    await Promise.all([
-      writeFile(join(configuration, submissionFile), submission, {flag: 'wx'}),
-      writeFile(join(configuration, programFile), source, {flag: 'wx'}),
-    ]);
-    const check = await native('check', programFile, '--format', 'aql-text', '--json');
-    assert.equal(JSON.parse(check.stdout).report.runnable.verdict, 'yes');
-    assert.deepEqual(requests(), expectedRequests);
-
-    const submissionArgs = ['--submission-ref-file', submissionFile];
-    const started = native('run', '--program-file', programFile, '--format', 'aql-text', '--json',
-      ...submissionArgs, '--request-id', nonce, '--operation-attempt-id', nonce);
-    const producerPid = started.child.pid;
-    assert(producerPid !== undefined);
-    await started;
-    const lookup = JSON.parse((await native('lookup-submission', ...submissionArgs)).stdout);
-    assert.equal(lookup.phase, 'ready');
-    assert.deepEqual(lookup.submissionRef, JSON.parse(submission));
-    assert.notDeepEqual(lookup.ref, saved.ref);
-    const allRequests = [...expectedRequests, ...expectedRequests];
-    assert.deepEqual(requests(), allRequests);
-
-    const refFile = 'native-serialize-run.json';
-    await writeFile(join(configuration, refFile), JSON.stringify(lookup.ref), {flag: 'wx'});
-    const observed = JSON.parse((await native('status', '--ref-file', refFile, ...submissionArgs, '--json')).stdout);
-    assert.equal(observed.kind, 'local_saved_run_state');
-    assert.deepEqual(observed.ref, lookup.ref);
-    assertClean(observed.state);
-    const nativeRunId: string = observed.state.run_id;
-    assert.notEqual(nativeRunId, runId);
-    const nativeResult = await native('result', nativeRunId, '--result', resultName, '--format', 'jsonl');
-    const nativeOriginal = join(scratch.path, 'native-serialized-run.json');
-    await writeFile(nativeOriginal, JSON.stringify({directory, ref: lookup.ref, runId: nativeRunId,
-      serialized: JSON.parse(nativeResult.stdout)}), {flag: 'wx'});
-    const nativeCold = execute(process.execPath, [fileURLToPath(import.meta.url), coldMode, nativeOriginal],
-      {timeout: 30_000});
-    assert(nativeCold.child.pid !== undefined);
-    assert.notEqual(nativeCold.child.pid, producerPid);
-    assert.notEqual(nativeCold.child.pid, process.pid);
-    assert.deepEqual(JSON.parse((await nativeCold).stdout), {pid: nativeCold.child.pid, runId: nativeRunId, credentialReads: 0});
-    assert.deepEqual(requests(), allRequests);
+    const native = await runNativeCalendarText(fixture, 'calendar-serialize-native', source);
+    assert.notDeepEqual(native.ref, saved.ref);
+    assert.notEqual(native.runId, runId);
+    assert.equal(native.published.length, 1);
+    await assertColdNativeCalendar(join(scratch.path, 'native-serialized-run.json'), directory, native,
+      {kind: 'serialized', row: native.published[0]});
+    assert.deepEqual(requests(), [...expectedRequests, ...expectedRequests]);
     scratch.passed();
   });
   test('CLI adopts Calendar for Local SDK and HTTPS and preserves the old Run on readoption',
@@ -1259,8 +1282,8 @@ if (process.argv[2] === modelColdMode) {
   });
 
   test('adopted Calendar rows produce a Graph-derived Result', async t => {
-    const {directory, configuration, expectedRequests, requests, scratch} =
-      await adoptCalendar(t, {graphConstruction: true});
+    const fixture = await adoptCalendar(t, {graphConstruction: true});
+    const {directory, configuration, expectedRequests, requests, scratch} = fixture;
     const {connect} = await connectInstalled();
     const program = 'WITH n AS (SELECT id, summary FROM calendar.calendars), ' +
       'g AS (GRAPH (NODE TABLES (n AS C KEY (id) LABEL Calendar PROPERTIES (summary)))) ' +
@@ -1277,13 +1300,17 @@ if (process.argv[2] === modelColdMode) {
       return state.run_id;
     })();
     assert.deepEqual(requests(), expectedRequests);
-    const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
-    const result = execute(process.execPath, [cli, '--mode', 'local', '--config-root', configuration,
-      '--config-file', 'config.json', 'result', runId, '--result', resultName, '--format', 'jsonl'],
-    {cwd: configuration, timeout: 30_000, maxBuffer: 64 * 1024});
+    const result = calendarNative(configuration)('result', runId, '--result', resultName, '--format', 'jsonl');
     assert(result.child.pid && result.child.pid !== process.pid);
     assert.deepEqual((await result).stdout.trimEnd().split('\n').map(line => JSON.parse(line)), expected);
     assert.deepEqual(requests(), expectedRequests);
+
+    const native = await runNativeCalendarText(fixture, 'calendar-graph-native', program);
+    assert.notEqual(native.runId, runId);
+    assert.deepEqual(native.published, expected);
+    await assertColdNativeCalendar(join(scratch.path, 'native-graph-run.json'), directory, native,
+      {kind: 'graph', rows: expected});
+    assert.deepEqual(requests(), [...expectedRequests, ...expectedRequests]);
     scratch.passed();
   });
 
