@@ -12,7 +12,7 @@ pub const EXPIRED_CHECKPOINT_REVIEW_NAMESPACE : String = "expired_checkpoint_rev
 
 pub const RESUME_REVALIDATION_FAILED_CODE : String = "ACTQL_E_RESUME_REVALIDATION_FAILED"
 
-pub fn admit_attested_effect_resolution(SealedCheckpoint, String, HostAuthentication, Array[ReviewerAuthority], WireLimits) -> Result[AttestedEffectResolution, ResolutionIssue]
+pub fn admit_attested_effect_resolution(SealedCheckpoint, String, HostAuthentication, Array[ReviewerAuthority], WireLimits, preflight_scope? : String?) -> Result[AttestedEffectResolution, ResolutionIssue]
 
 pub fn admit_checkpoint_resolution(SealedCheckpoint, String, String?, HostAuthentication, Array[ReviewerAuthority], String, WireLimits, model_binding? : ModelCheckpointBinding) -> Result[AdmittedResolution, ResolutionIssue]
 
@@ -108,7 +108,9 @@ pub fn parse_run_status(String) -> @run_publication.RunOutcomeStatus?
 
 pub fn prepare_effect_approval_proof(SealedCheckpoint, String, String, WireLimits) -> Result[PreparedEffectApprovalProof, ResolutionIssue]
 
-pub fn prepare_model_approval_proof(ModelCheckpointBinding, String, WireLimits) -> Result[PreparedModelApprovalProof, ResolutionIssue]
+pub fn prepare_model_approval_proof(ModelCheckpointBinding, String, WireLimits) -> Result[PreparedInvocationApprovalProof, ResolutionIssue]
+
+pub fn prepare_preflight_approval_proof(SealedCheckpoint, String, String, WireLimits) -> Result[PreparedInvocationApprovalProof, ResolutionIssue]
 
 pub fn prepare_resolution_proof(SealedCheckpoint, String, WireLimits) -> Result[PreparedResolutionProof, ResolutionIssue]
 
@@ -154,7 +156,7 @@ pub fn seal_immediate_resolution(ImmediateAdmittedResolution, String, String, Wi
 
 pub fn seal_prepared_effect_approval_proof(PreparedEffectApprovalProof, String, String) -> Result[(String, String), ResolutionIssue]
 
-pub fn seal_prepared_model_approval_proof(PreparedModelApprovalProof, String, String) -> Result[(String, String), ResolutionIssue]
+pub fn seal_prepared_invocation_approval_proof(PreparedInvocationApprovalProof, String, String) -> Result[(String, String), ResolutionIssue]
 
 pub fn seal_prepared_resolution_proof(PreparedResolutionProof, String, String) -> Result[String, ResolutionIssue]
 
@@ -183,6 +185,7 @@ pub struct AdmittedResolution {
   // private fields
 }
 pub fn AdmittedResolution::approval_proof_materials(Self, WireLimits) -> Result[(String, String, String)?, ResolutionIssue]
+pub fn AdmittedResolution::matches_preflight_scope(Self, SealedCheckpoint, String) -> Bool
 pub fn AdmittedResolution::prepared_verified_at(Self) -> String
 pub fn AdmittedResolution::prepared_wire(Self, WireLimits) -> Result[String, ResolutionIssue]
 
@@ -357,11 +360,11 @@ pub fn PreparedEffectApprovalProof::actor(Self) -> String
 pub fn PreparedEffectApprovalProof::checkpoint(Self) -> SealedCheckpoint
 pub fn PreparedEffectApprovalProof::preimage(Self) -> String
 
-type PreparedModelApprovalProof
-pub fn PreparedModelApprovalProof::actor(Self) -> String
-pub fn PreparedModelApprovalProof::checkpoint(Self) -> SealedCheckpoint
-pub fn PreparedModelApprovalProof::preimage(Self) -> String
-pub fn PreparedModelApprovalProof::signing_target(Self) -> (String, String)
+type PreparedInvocationApprovalProof
+pub fn PreparedInvocationApprovalProof::actor(Self) -> String
+pub fn PreparedInvocationApprovalProof::checkpoint(Self) -> SealedCheckpoint
+pub fn PreparedInvocationApprovalProof::preimage(Self) -> String
+pub fn PreparedInvocationApprovalProof::signing_target(Self) -> (String, String)
 
 type PreparedResolutionProof
 pub fn PreparedResolutionProof::actor(Self) -> String
@@ -470,6 +473,7 @@ pub struct ResumedApproval {
   verified_resolution_cid : String
   reviewer_id : String
   claims : Array[String]
+  prepared_invocation_cid : String?
   expires_at : String?
 }
 

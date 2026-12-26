@@ -6,7 +6,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
   self : LocalCommandPreparationOriginal,
   capture : @local_host.NativeLocalJournalCapture,
   input : LocalCommandBusinessInput,
-  saved_model~ : Bool = false,
+  saved_computation~ : Bool = false,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.host is Some(host) &&
     self.journal is Some(journal) &&
@@ -26,7 +26,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
   let maximum = business.profile.limits
   // This is the pre-existing installer ceiling, not inferred Program demand.
   // The SAME Request reservation grows within it before each constructor.
-  let selected_profile = match (saved_model, business.profile.kind) {
+  let selected_profile = match (saved_computation, business.profile.kind) {
     (false, SourceFreeCompute) => business.profile
     (true, SavedEffectApply) => { ..business.profile, kind: SourceFreeCompute, }
     _ => return Err(CommandUnavailable)

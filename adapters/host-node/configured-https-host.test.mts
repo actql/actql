@@ -155,3 +155,82 @@ test('nested initialization exposes the primary failure and retains both cleanup
   assert.equal((await outer.cleanupHandle.retry()).pending, false);
   assert.deepEqual(calls, ['source', 'source', 'source', 'journal']);
 });
+
+test('configured HTTPS lends the authenticated account and installed ports to a checkpoint answer', async t => {
+  const original = {};
+  const account = Uint8Array.of(11);
+  const checkpointCid = 'sha256:' + 'b'.repeat(64);
+  const items = [{checkpointCid, resolutionWire: '{}', approvalEvidenceWire: ''}];
+  const results = [{checkpointCid, status: 'committed', decision: 'approved',
+    resolutionCid: 'sha256:' + 'c'.repeat(64)}];
+  let returned = 0;
+  let answered = 0;
+  let calls = 0;
+  const engine = async () => assert.fail('answering does not start a physical engine in the adapter');
+  const ok = <T,>(value: T) => ({$tag: 1 as const, _0: value});
+  const abi = {
+    clientOpenInstalledConfiguredHttps: () => ok(original),
+    clientInstallLocalProjectFiles: () => true,
+    clientInstalledConfiguredHttpsScope: () => ok('authenticated-answer'),
+    clientInitializeInstalledLocalPorts: async () => ok(true),
+    clientBeginConfiguredHttpsRequestBody: async () => ok({_0: {}, _1: false}),
+    clientReserveConfiguredHttpsRequestBody: () => ok(undefined),
+    clientPrepareConfiguredHttpsRequestBody: () => ok(undefined),
+    clientCloseConfiguredHttpsRequestBody() {returned++; return ok(undefined);},
+    clientAdmitInstalledConfiguredHttpsPeer: () => ok(undefined),
+    clientInstalledConfiguredHttpsResolve(
+      ...[owner, principal, current, submitted, , , ports, realization]:
+        Parameters<HostInputs['abi']['clientInstalledConfiguredHttpsResolve']>
+    ) {
+      assert.equal(returned, 1);
+      assert.strictEqual(owner, original);
+      assert.equal(principal, 'operator');
+      assert.strictEqual(current(principal), account);
+      assert.deepEqual(submitted, items);
+      assert.equal(realization, 'local-file');
+      assert.strictEqual(ports.engine, engine);
+      assert.equal(typeof ports.site?.abort, 'function');
+      assert(ports.decide && !ports.decide.cancelled());
+      const tuple = {principal, connection: 'site', resource: 'row', operation: 'read'};
+      const subject = {...tuple, boundary: 'acquisition', account_id: 'account', entry_id: 'entry',
+        configuration_cid: checkpointCid, subject_cid: checkpointCid, context_cid: checkpointCid};
+      assert.equal(ports.decide.invoke({tuple, subject, boundary: 'acquisition', subjectArtifactCid: checkpointCid,
+        decisionSubjectCid: checkpointCid, answeringAuthorities: ['reviewer'],
+        requiredClaims: ['invocation_scope_approved']}), 'answer');
+      ports.site?.abort();
+      answered++;
+      return ok(JSON.stringify({results}));
+    },
+    clientCloseInstalledLocalRuntime: async () => ok(undefined),
+  } as unknown as HostInputs['abi'];
+  const host = await bindConfiguredHttpsHost({abi, runtime,
+    startup: {root: '/configured-runtime', artifact: '{}', state: '/configured-host', operatorHome: '/operator',
+      configured: {}, options: {}, filesystem: {}, crypto: {}, openConfiguredHttpsJournal: () => {}},
+    ingress: {authenticate: () => 'operator'},
+    realization: 'local-file',
+    currentAccount: id => id === 'operator' ? account : undefined,
+    loadEngine: () => engine,
+    decide(view, {signal}) {
+      assert.equal(view.tuple.resource, 'row');
+      assert.equal(signal.aborted, false);
+      calls++;
+      return 'answer';
+    },
+    async prepareModelHttp() {assert.fail('no provider should be called');},
+  });
+  const server = createServer(host.handler).listen(0, '127.0.0.1');
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await host.close();
+  });
+  await once(server, 'listening');
+  const address = server.address();
+  assert(address && typeof address === 'object');
+  const connection = {mode: 'remote', owner: 'remote', consentRefs: [], runners: []};
+  const response = await fetch(`http://127.0.0.1:${address.port}/actql/client/0.1/resolve`,
+    {method: 'POST', body: JSON.stringify({connection, items}), headers: {'content-type': 'application/json'}});
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {results});
+  assert.deepEqual({returned, answered, calls}, {returned: 1, answered: 1, calls: 1});
+});

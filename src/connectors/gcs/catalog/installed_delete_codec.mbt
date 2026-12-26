@@ -57,6 +57,7 @@ pub fn GcsInstalledDeleteOriginal::mutation_codec(
     return Err(ConfigurationCapacity)
   }
   let read : @installed_effect.InstalledEffectMutationReadRecipe = {
+    resource,
     operation: "gcs:file:read",
     max_request_bytes: 0,
     max_response_bytes: metadata.max_bytes,

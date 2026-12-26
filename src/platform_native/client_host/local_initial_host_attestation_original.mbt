@@ -68,7 +68,7 @@ fn NativeLocalHostConnection::check_initial_host_attestation_grant_after_submiss
     Err(issue) => return Err(issue)
   }
   guard scope.purpose == @credential.HostAttestation &&
-    scope.checkpoint_kind == @checkpoint.EffectSet &&
+    initial_checkpoint_subject(scope) &&
     local_adoption_digest(self.epoch.crypto, control.body) is Ok(configuration) &&
     configuration == scope.key_configuration_cid &&
     original.issuer_selection_cid == configuration &&

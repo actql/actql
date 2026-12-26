@@ -200,7 +200,7 @@ fn store_local_initial_resolution_signature_locked(
   signature : String,
   prepared~ : @checkpoint.PreparedResolutionProof? = None,
   approval~ : @checkpoint.PreparedEffectApprovalProof? = None,
-  model_approval~ : @checkpoint.PreparedModelApprovalProof? = None,
+  invocation_approval~ : @checkpoint.PreparedInvocationApprovalProof? = None,
   attested~ : @checkpoint.AdmittedResolution? = None,
   attested_limits~ : @checkpoint.WireLimits = native_checkpoint_limits(),
   operations~ : NativeClientJournalOperationAccess,
@@ -265,7 +265,7 @@ fn store_local_initial_resolution_signature_locked(
     Some(admitted) => {
       if prepared is Some(_) ||
         approval is Some(_) ||
-        model_approval is Some(_) ||
+        invocation_approval is Some(_) ||
         local_host_preparation_kind(original) is None ||
         scope.purpose != @credential.HostAttestation ||
         scope.preimage != admitted.attestation_preimage ||
@@ -294,24 +294,15 @@ fn store_local_initial_resolution_signature_locked(
       Some(@utf8.encode(verified.wire))
     }
   }
-  let candidate = match model_approval {
+  let candidate = match invocation_approval {
     None => candidate
     Some(proof) => {
-      let (prepared_invocation_cid, model_invocation_scope_cid) = proof.signing_target()
       if candidate is Some(_) ||
-        scope.purpose != @credential.ReviewerProof ||
-        scope.checkpoint_kind != @checkpoint.ModelInvocation ||
-        scope.checkpoint_cid != proof.checkpoint().checkpoint_cid ||
-        scope.preimage != proof.preimage() ||
-        scope.subject !=
-        @credential.ModelApprovalSigningSubject(
-          prepared_invocation_cid~,
-          model_invocation_scope_cid~,
-        ) {
+        !invocation_proof_matches_original(scope, proof) {
         return Err(ChangedIntent)
       }
       let wire = match
-        @checkpoint.seal_prepared_model_approval_proof(
+        @checkpoint.seal_prepared_invocation_approval_proof(
           proof,
           scope.key_id,
           signature,

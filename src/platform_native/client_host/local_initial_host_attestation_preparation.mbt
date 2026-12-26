@@ -305,6 +305,10 @@ fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation_with
           return Err(Encoding)
         }
       }
+      if preflight_approval_scope(reviewer_scope.subject) is Some(scope) &&
+        !admitted.matches_preflight_scope(materials.original.artifact, scope) {
+        return Err(ChangedIntent)
+      }
       match self.require_approval_signature_locked(admitted) {
         Err(issue) => return Err(issue)
         Ok(_) => ()

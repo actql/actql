@@ -165,7 +165,9 @@ fn signing_grant_original_fixture(
     principal: "host-signer",
     request_cid: @host.client_request_intent_cid(request),
     request_scope_cid: @host.client_request_scope_cid(request),
-    run_definition_cid: @publication.publication_contract_identity(definition),
+    run_definition_cid: Some(
+      @publication.publication_contract_identity(definition),
+    ),
     submission_scope_cid: reference.request_id,
     subject: @credential.RunInvocationSigningSubject(
       run_invocation_cid="sha256:" + "3".repeat(64),
@@ -429,7 +431,7 @@ test "Signing custody refuses foreign Run or key generation despite a valid new 
       let observations = []
       for
         changed in [
-          { ..scope, run_definition_cid: "sha256:" + "5".repeat(64), },
+          { ..scope, run_definition_cid: Some("sha256:" + "5".repeat(64)), },
           { ..scope, key_generation_cid: "sha256:" + "6".repeat(64), },
           { ..scope, key_public_key_cid: "sha256:" + "7".repeat(64), },
           {
@@ -449,7 +451,7 @@ test "Signing custody refuses foreign Run or key generation despite a valid new 
           host.check_signing_grant_original_locked(
             grant,
             original.request,
-            scope.run_definition_cid,
+            scope.run_definition_cid.unwrap(),
           )
           is Err(CustodyLost),
         )
@@ -535,8 +537,8 @@ test "Signing original packet keeps its purpose and refuses mixed continuation m
       principal: "fixture-host-signer",
       request_cid: @host.client_request_intent_cid(request),
       request_scope_cid: @host.client_request_scope_cid(request),
-      run_definition_cid: @publication.publication_contract_identity(
-        run.definition,
+      run_definition_cid: Some(
+        @publication.publication_contract_identity(run.definition),
       ),
       submission_scope_cid: @host.client_request_caller_id(request),
       subject: @credential.RunInvocationSigningSubject(

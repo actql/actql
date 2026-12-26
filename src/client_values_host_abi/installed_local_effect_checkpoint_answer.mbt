@@ -52,7 +52,10 @@ pub fn client_installed_local_sign_effect_checkpoint(
         .bind(value => value.map_err(issue => Adoption(Journal(issue))))
       match selected {
         Ok(Some(selected)) if selected.checkpoint_cid() == checkpoint_cid &&
-          selected.checkpoint_kind() == @checkpoint.EffectSet =>
+          (
+            selected.checkpoint_kind() == @checkpoint.EffectSet ||
+            selected.checkpoint_kind() == @checkpoint.ReadAccess
+          ) =>
           work.with_saved_effect_answer(
             original,
             journal,
@@ -131,19 +134,27 @@ fn InstalledLocalCheckpointAnswerWork::resolve_saved_effect(
         may_have_answered,
         configured_reviewer~,
       ) {
-      Ok(SavedEffectAnswered(wire)) => Ok({ wire, target: None, })
-      Ok(SavedEffectApprovedForDispatch(wire, target)) =>
-        Ok({ wire, target: Some(target), })
-      Ok(SavedEffectReviewerRejected) =>
-        Ok(
-          refused_installed_model_checkpoint_answer(
-            selected.checkpoint_cid(),
-            "ResolutionAuthenticationFailed",
-          ),
-        )
+      Ok(result) =>
+        Ok(installed_saved_effect_reply(result, selected.checkpoint_cid()))
       Err(issue) => Err(installed_saved_effect_answer_issue(issue))
     }
   })
+}
+
+///|
+fn installed_saved_effect_reply(
+  result : @installed_host.NativeLocalSavedEffectAnswerResult,
+  checkpoint_cid : String,
+) -> InstalledLocalCheckpointAnswer {
+  match result {
+    SavedEffectAnswered(wire) => { wire, target: None, }
+    SavedEffectApprovedForDispatch(wire, target) =>
+      { wire, target: Some(target), }
+    SavedEffectReviewerRejected =>
+      refused_installed_model_checkpoint_answer(
+        checkpoint_cid, "ResolutionAuthenticationFailed",
+      )
+  }
 }
 
 ///|

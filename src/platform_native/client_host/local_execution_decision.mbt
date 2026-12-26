@@ -138,10 +138,9 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
                   // to a new first-start or to any other checkpoint.
                   let current_start = match resumption {
                     None =>
-                      record.checkpoint is None &&
                       first_start
-                      .map(start => row.revision >= start.0.observed_revision)
-                      .unwrap_or(true)
+                      .map(start => start.0.owns_execution(record))
+                      .unwrap_or(record.checkpoint is None)
                     Some(start) =>
                       record.publication_binding == Some(start.binding) &&
                       start.owner.owns_recorded_model_response(

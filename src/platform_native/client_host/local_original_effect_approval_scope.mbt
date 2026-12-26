@@ -12,6 +12,7 @@ priv enum NativeLocalOriginalEffectApprovalScope {
 priv enum NativeLocalOriginalEffectSigningSubjectRead {
   ResidentSigningSubject(@resident.ResidentOriginalEffectSigningSubjectRead)
   SavedSigningSubject(NativeLocalSavedEffectSigningSubjectRead)
+  TargetSigningSubject(NativeLocalSavedEffectReview, NativeLocalSavedTargetRead)
   ModelSigningSubject(NativeLocalModelSigningOriginal)
 }
 
@@ -94,17 +95,18 @@ fn NativeLocalOriginalEffectApprovalScope::read_original_signing_subject_for(
       .map(value => ResidentSigningSubject(value))
       .map_err(_ => ReviewerUnavailable)
     SavedApproval(owner) => {
-      guard owner.approval_original is Some(original) else {
-        return Err(ReviewerUnavailable)
-      }
       let current = self.current_for(
         request, run_definition_cid, checkpoint_cid,
       )
-      if current != Some(original.authority) ||
-        !owner.saved_approval_original_live(original) {
-        return Err(ReviewerUnavailable)
+      match (owner.approval_original, owner.target_original) {
+        (Some(original), None) if current == Some(original.authority) &&
+          owner.saved_approval_original_live(original) =>
+          Ok(SavedSigningSubject({ owner, original, }))
+        (None, Some(target)) if current == Some(target.review.context_cid) &&
+          owner.target_original_live(target) =>
+          Ok(TargetSigningSubject(owner, target))
+        _ => Err(ReviewerUnavailable)
       }
-      Ok(SavedSigningSubject({ owner, original, }))
     }
     ModelApproval(original) =>
       if self.current_for(request, run_definition_cid, checkpoint_cid)
@@ -150,6 +152,12 @@ fn NativeLocalOriginalEffectSigningSubjectRead::original_subject_after_current(
         ),
       )
     }
+    TargetSigningSubject(owner, target) =>
+      if owner.target_original_live(target) {
+        Ok(target.subject)
+      } else {
+        Err(ReviewerUnavailable)
+      }
     ModelSigningSubject(original) => {
       guard original.capture.original_host() is Some(_) else {
         return Err(ReviewerUnavailable)
@@ -179,7 +187,7 @@ pub fn NativeLocalSavedEffectReview::bind_initial_effect_reviewer(
   NativeLocalEffectReviewerBindingIssue,
 ] {
   guard self.capture.opening is JournalAcquired(host) &&
-    self.approval_original is Some(_) &&
+    self.live_signing_artifact() is Some(_) &&
     self._retained_original is Some(metadata) &&
     self.saved_approval_current_for(
       self.selected.request,
@@ -211,7 +219,7 @@ pub fn NativeLocalSavedEffectReview::bind_initial_effect_reviewer(
     now,
     installed,
   )
-  .map(binding => (binding, installed))
+  .map(binding => (binding, binding.installed))
 }
 
 ///|

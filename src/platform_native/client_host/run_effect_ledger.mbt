@@ -43,13 +43,15 @@ fn effect_ledger_custody_body(record : NativeClientRunRecord) -> Bytes? {
 }
 
 ///|
-// Model waiting uses the admitted Model continuation and never writes an
-// Effect witness for that checkpoint.
+// Model and preflight waiting have their own admitted continuations.
+// A target read can precede the first Effect witness for this Run.
 fn NativeClientRunRecord::effect_witness_checkpoint(
   self : Self,
 ) -> NativeClientCheckpointRecord? {
   self.checkpoint.filter(checkpoint => {
-    checkpoint.artifact.checkpoint.kind != @checkpoint.ModelInvocation
+    checkpoint.artifact.checkpoint.kind != @checkpoint.ModelInvocation &&
+    !(checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+    checkpoint.effect_authorization is Some(_))
   })
 }
 

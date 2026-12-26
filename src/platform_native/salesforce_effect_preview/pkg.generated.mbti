@@ -25,7 +25,7 @@ import {
 }
 
 // Values
-pub fn admit_native_effect_resolution(@signature.Library, @checkpoint_runtime.SealedCheckpoint, String, @checkpoint_runtime.HostAuthentication, Array[@checkpoint_runtime.ReviewerAuthority], Array[NativeEffectHostAuthority], () -> Bool, @checkpoint_runtime.WireLimits) -> Result[@checkpoint_runtime.VerifiedResolution, NativeResidentEffectResolutionIssue]
+pub fn admit_native_effect_resolution(@signature.Library, @checkpoint_runtime.SealedCheckpoint, String, @checkpoint_runtime.HostAuthentication, Array[@checkpoint_runtime.ReviewerAuthority], Array[NativeEffectHostAuthority], () -> Bool, @checkpoint_runtime.WireLimits, preflight_scope? : String?) -> Result[@checkpoint_runtime.VerifiedResolution, NativeResidentEffectResolutionIssue]
 
 pub fn authenticate_native_effect_reviewer(NativeEffectReviewerInstallation, NativeEffectReviewerSelection, String, @checkpoint_runtime.WireLimits) -> Result[@checkpoint_runtime.HostAuthentication, NativeResidentEffectResolutionIssue]
 

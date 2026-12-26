@@ -129,9 +129,20 @@ fn NativeLocalInitialSigningCurrent::require_locked(
       reviewer.original.run_definition_cid,
       materials.original.artifact.checkpoint_cid,
       reads~,
+      checkpoint_kind=reviewer.installed.checkpoint_kind,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
+  }
+  if self.subject is TargetSigningSubject(owner, target) &&
+    (
+      !owner.target_original_current(target) ||
+      actual.artifact != target.record.artifact ||
+      reviewer.installed.reviewer.key_id != target.reviewer.key_id ||
+      reviewer.installed.reviewer.reviewer_id != target.reviewer.reviewer_id ||
+      target.subject != self.scope.subject
+    ) {
+    return Err(AuthorizationDenied)
   }
   if actual != materials.original {
     return Err(Checkpoint(StaleRevision))
@@ -327,11 +338,14 @@ fn NativeLocalRegisteredSigningCurrent::require_locked(
     self.key.account.require_current_account() is Err(_) {
     return Err(AuthorizationDenied)
   }
+  guard self.scope.run_definition_cid is Some(original_run_cid) else {
+    return Err(CustodyLost)
+  }
   let actual = match
     local_reviewer_proof_snapshot_locked(
       host.journal,
       request,
-      self.scope.run_definition_cid,
+      original_run_cid,
       self.scope.checkpoint_cid,
       reads~,
       checkpoint_kind=self.scope.checkpoint_kind,

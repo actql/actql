@@ -34,6 +34,7 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
   policy : @local_host.NativeLocalRunPolicyBinding,
   submission : @local_host.NativeLocalFileEffectSubmission,
   registered_effect~ : @local_host.NativeRegisteredEffectPlan? = None,
+  target_recovery~ : @local_host.NativeLocalTargetReadRecovery? = None,
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
     business.effect_model is Some(state) &&
@@ -103,6 +104,7 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
       },
     },
     registered~,
+    target_recovery~,
   ) catch {
     @local_host.NativeLocalFileEffectUnrecordedFailure(failure, _) => {
       project(failure) catch {

@@ -1,0 +1,436 @@
+///|
+/// Only this Run can lend a permit. A read answered by the Host or a signed
+/// Checkpoint remains distinct from both Source acquisition and Effect commit.
+struct NativeLocalEffectReadPermits {
+  request : @host.ClientRequestIdentity
+  inventory : @host.ClientEffectReadInventory
+  authority : String
+  permits : Array[(@host.ClientEffectReadPermit, () -> Bool)]
+  clock : () -> String
+}
+
+///|
+fn NativeLocalRunPolicyBinding::effect_target_read_current(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  request : @host.ClientRequestIdentity,
+  connection : String,
+  resource : String,
+  permits : NativeLocalEffectReadPermits?,
+) -> Bool {
+  guard self.effect_commit_account_in_original_read(capture, request)
+    is Some(account) else {
+    return false
+  }
+  let tuple : @authorization.AccessTuple = {
+    principal: self.principal,
+    connection,
+    resource,
+    operation: "read",
+  }
+  target_read_authorized(capture, request, account, tuple, permits)
+}
+
+///|
+fn target_read_authorized(
+  capture : NativeLocalJournalCapture,
+  request : @host.ClientRequestIdentity,
+  account : @authorization.AdmittedAccountConfiguration,
+  tuple : @authorization.AccessTuple,
+  permits : NativeLocalEffectReadPermits?,
+) -> Bool {
+  guard tuple.operation == "read" else { return false }
+  match @authorization.evaluate_account(account, tuple) {
+    Allow(_) => true
+    Deny(_) => false
+    Delegate(_) => {
+      guard permits is Some(bound) &&
+        bound.request == request &&
+        capture.effect_decision_answerer(tuple.principal) ==
+        Some(bound.authority) else {
+        return false
+      }
+      let at = (bound.clock)()
+      bound.permits.any(item => {
+        item.0.current(bound.inventory, account, tuple, at) &&
+        (item.1)() &&
+        item.0.current(bound.inventory, account, tuple, (bound.clock)())
+      })
+    }
+  }
+}
+
+///|
+/// Resolve only the registered public identity. The operation that answers
+/// will independently require current resolve authority and private custody.
+fn NativeLocalJournalCapture::preflight_reviewer(
+  self : Self,
+  principal : String,
+  connection : String,
+) -> @checkpoint.ReviewerAuthority? {
+  guard self.original_host() is Some(host) &&
+    self.retained_operator_settings() is Some((settings, _, _)) else {
+    return None
+  }
+  if settings.reviewer_file is Some(file) {
+    guard self.selected_configuration_in_original_read(file) is Ok(bytes) &&
+      host.selected_checkpoint_reviewer(@checkpoint.ReadAccess, file, bytes)
+      is Ok(installed) &&
+      installed.reviewer.connection == connection else {
+      return None
+    }
+    return Some({
+      key_id: installed.reviewer.key_id,
+      reviewer_id: installed.reviewer.reviewer_id,
+    })
+  }
+  guard self.effect_decision_answerer(principal) == Some(principal) &&
+    host.restore_initial_signing_original(capture=Some(self)) is Ok(original) &&
+    original.require_current() is Ok(_) else {
+    return None
+  }
+  Some({ key_id: original.public_key.cid(), reviewer_id: principal, })
+}
+
+///|
+fn NativeLocalFileEffectWork::wait_for_target_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  policy : NativeLocalRunPolicyBinding,
+  start : NativeClientWorkFirstStart,
+  store : @publication_store.Store,
+  namespace_id : String,
+  review : @host.ClientEffectReadReview,
+  account : @authorization.AdmittedAccountConfiguration,
+  authority : String,
+  current : () -> Bool,
+  clock : () -> String,
+) -> Unit raise NativeLocalDirectFileEffectIssue {
+  let (principal, connection) = policy.subjects()
+  let definition = self.first.definition
+  let at = clock()
+  guard @publication.run_definition_lifetime(definition) is Some((_, until)) &&
+    current() &&
+    capture.preflight_reviewer(principal, connection) is Some(reviewer) &&
+    reviewer.reviewer_id == authority &&
+    review.seal(account, reviewer, at, until) is Ok(waiting) else {
+    raise Authority(AuthorizationDenied)
+  }
+  let continuation = review.continuation()
+  let metadata = @execution.preparation_representation_cost({
+    record_headers: 3L,
+    reference_slots: 0L,
+    scalar_words: 0L,
+    owned_utf16_units: continuation.length().to_int64() +
+    waiting.artifact.wire.length().to_int64() +
+    review.wire.length().to_int64(),
+    owned_wire_bytes: 0L,
+  }).unwrap()
+  let still_current = () => {
+    current() &&
+    policy.effect_commit_account_in_original_read(capture, start.request)
+    is Some(fresh) &&
+    fresh.configuration_cid() == review.configuration_cid &&
+    capture.effect_decision_answerer(principal) == Some(authority) &&
+    review.decision(fresh, authority) is Ok(_)
+  }
+  match
+    capture.save_effect_review_original_in_scope(
+      start,
+      definition,
+      namespace_id,
+      principal,
+      clock,
+      still_current,
+      saved => self.source_review = Some(saved),
+      store,
+      self.first.allowed,
+      BeforeRead(waiting),
+      waiting.artifact,
+      continuation,
+      review.resume_binding(),
+      connection,
+      metadata,
+      https_write=policy.configured_https_write().map(pair => pair.1),
+    ) {
+    Ok(_) => ()
+    Err(issue) => raise Review(Persistence(issue))
+  }
+}
+
+///|
+/// A locator for reopening the original Answer. No submission, approval
+/// bytes, signing key or claim can be supplied by this selector.
+pub(all) struct NativeLocalTargetReadRecovery {
+  selected : NativeLocalCheckpointSelection
+  current_account : ((String) -> Bytes?)?
+}
+
+///|
+priv struct NativeLocalTargetReadPlan {
+  inventory : @host.ClientEffectReadInventory
+  account : @authorization.AdmittedAccountConfiguration
+  authority : String
+}
+
+///|
+/// Select all target reads before opening a Source or provider. A negative
+/// tuple refuses the entire plan even if an earlier tuple would defer.
+fn NativeLocalFileEffectWork::target_read_plan(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  policy : NativeLocalRunPolicyBinding,
+  submission : NativeLocalFileEffectSubmission,
+  installations : Array[LocalProjectMockWriteInstallation],
+  registered : NativeLocalRegisteredEffectPorts?,
+  current : () -> Bool,
+) -> NativeLocalTargetReadPlan? raise NativeLocalDirectFileEffectIssue {
+  let denied = NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
+  let request = self.first.request
+  guard current() &&
+    native_effect_target_read_members(
+      self._retained_prepared,
+      installations,
+      registered.map(value => value.target.read_plan()),
+    )
+    is Some(members) else {
+    raise denied
+  }
+  if members.all(item => item.resources.is_empty()) {
+    return None
+  }
+  guard policy.effect_commit_account_in_original_read(capture, request)
+    is Some(account) else {
+    raise denied
+  }
+  let mut delegated = false
+  for item in members {
+    for resource in item.resources {
+      match
+        @authorization.evaluate_account(account, {
+          principal: policy.principal,
+          connection: item.connection,
+          resource,
+          operation: "read",
+        }) {
+        Allow(_) => ()
+        Deny(_) => raise denied
+        Delegate(_) => delegated = true
+      }
+    }
+  }
+  if !delegated {
+    return None
+  }
+  let inventory = match
+    capture.effect_target_inventory(
+      policy.principal,
+      request,
+      submission.preparation.intent_cid,
+      self.first.materials,
+      members,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
+  }
+  guard capture.effect_decision_answerer(policy.principal) is Some(authority) else {
+    raise denied
+  }
+  Some({ inventory, account, authority, })
+}
+
+///|
+fn NativeLocalFileEffectWork::claim_file_effect_start(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  policy : NativeLocalRunPolicyBinding,
+  store : @publication_store.Store,
+  namespace_id : String,
+  submission : NativeLocalFileEffectSubmission,
+  installations : Array[LocalProjectMockWriteInstallation],
+  registered : NativeLocalRegisteredEffectPorts?,
+  current : () -> Bool,
+  retain : (NativeClientWorkFirstStart) -> Unit,
+  recovery : NativeLocalTargetReadRecovery?,
+) -> (NativeClientWorkFirstStart, NativeLocalTargetReadPlan?) raise NativeLocalDirectFileEffectIssue {
+  let plan = self.target_read_plan(
+    capture, policy, submission, installations, registered, current,
+  )
+  let request = self.first.request
+  let start = match recovery {
+    Some(original) => {
+      guard plan is Some(active) &&
+        original.selected.request == request &&
+        native_client_submission_reference_wire(original.selected.reference) ==
+        native_client_submission_reference_wire(submission.reference) &&
+        original.selected.run_definition_cid ==
+        @publication.publication_contract_identity(self.first.definition) else {
+        raise Authority(NeedsOriginalReconciliation)
+      }
+      capture.claim_target_start(
+        policy,
+        original.selected,
+        request,
+        store,
+        namespace_id,
+        active.inventory,
+        active.account,
+        current,
+        retain,
+        original.current_account,
+      )
+    }
+    None =>
+      capture.claim_effect_start_in_original_read(
+        request,
+        policy.principal,
+        policy.connection,
+        current,
+        retain,
+        https_write=policy.configured_https_write().map(value => value.1),
+      )
+  }
+  (require_direct_file_effect_authority(start), plan)
+}
+
+///|
+async fn NativeLocalFileEffectWork::require_target_reads(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  policy : NativeLocalRunPolicyBinding,
+  start : NativeClientWorkFirstStart,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  namespace_id : String,
+  plan : NativeLocalTargetReadPlan?,
+  recovery : NativeLocalTargetReadRecovery?,
+  current : () -> Bool,
+  clock : () -> String,
+) -> Bool raise Error {
+  let denied = NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
+  let request = self.first.request
+  guard current() && start.request == request else { raise denied }
+  guard plan is Some({ inventory, account, authority, }) else {
+    if recovery is Some(_) || start.target_claim is Some(_) {
+      raise denied
+    }
+    return true
+  }
+  let mut active_seen = start.target_claim is None
+  let permits = []
+  for index in 0..<inventory.length() {
+    guard inventory.review(index, account) is Ok(review) else { raise denied }
+    if @authorization.evaluate_account(account, review.tuple) is Allow(_) {
+      continue
+    }
+    if !active_seen && start.target_claim is Some(claim) {
+      if claim.review.checkpoint_id == review.checkpoint_id {
+        guard claim.permit.current(inventory, account, review.tuple, clock()) else {
+          raise denied
+        }
+        permits.push((claim.permit, claim.current))
+        active_seen = true
+        continue
+      }
+      // Only prior targets can have an archived approval. Missing rows can
+      // represent an immediate Host permit and must be reauthorized below.
+      match
+        capture.authenticate_target_answer(
+          store,
+          namespace_id,
+          request,
+          review,
+          policy.connection,
+          account,
+          clock(),
+          () => {
+            current() &&
+            policy.effect_commit_account_in_original_read(capture, request)
+            is Some(actual) &&
+            actual.configuration_cid() == review.configuration_cid
+          },
+          effect_current_account=recovery.bind(item => item.current_account),
+        ) {
+        Ok(Some((closed, verified, permit))) => {
+          guard closed.current is None &&
+            verified.verified() is Ok(answer) &&
+            answer.decision == @checkpoint.Approved &&
+            permit.current(inventory, account, review.tuple, clock()) else {
+            raise denied
+          }
+          permits.push((permit, verified.current))
+          continue
+        }
+        Ok(None) => ()
+        Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
+      }
+    }
+    guard review.decision(account, authority) is Ok(decision) else {
+      raise denied
+    }
+    if policy.source_decision(capture, request) is Some(owner) {
+      guard owner.matches(request, decision) && current() else { raise denied }
+      let result = operation.with_original_controlled_work(
+        namespace_id,
+        review.context_cid,
+        start.definition_cid,
+        async fn() noraise { Ok((owner.answer)(decision)) },
+        issue => NativeLocalDirectFileEffectIssue::Store(issue),
+      )
+      let answer = match result {
+        Ok(value) => value
+        Err(issue) => raise issue
+      }
+      guard current() &&
+        owner.matches(request, decision) &&
+        capture.effect_decision_answerer(policy.principal) == Some(authority) &&
+        @authorization.admit_host_answer(decision, answer) is Ok(action) else {
+        raise denied
+      }
+      match action {
+        AuthorizedForDispatch(_) => {
+          guard review.authorize(account, authority, action) is Ok(permit) else {
+            raise denied
+          }
+          permits.push((permit, () => owner.matches(request, decision)))
+          continue
+        }
+        Checkpoint(_) => ()
+        _ => raise denied
+      }
+    }
+    if !active_seen {
+      raise denied
+    }
+    self.wait_for_target_read(
+      capture, policy, start, store, namespace_id, review, account, authority, current,
+      clock,
+    )
+    return false
+  }
+  guard active_seen &&
+    current() &&
+    policy.effect_commit_account_in_original_read(capture, request)
+    is Some(observed) &&
+    observed.configuration_cid() == account.configuration_cid() &&
+    capture.effect_decision_answerer(policy.principal) == Some(authority) else {
+    raise denied
+  }
+  self.target_reads = Some({ request, inventory, authority, permits, clock, })
+  start.target_reads = self.target_reads
+  if start.target_claim is Some(claim) {
+    let authorized = () => {
+      current() &&
+      permits.all(item => (item.1)()) &&
+      policy.effect_commit_account_in_original_read(capture, request)
+      is Some(live) &&
+      live.configuration_cid() == account.configuration_cid() &&
+      permits.all(item => item.0.current_for_original(inventory, live, clock()))
+    }
+    match capture.enter_target_acquisition(policy, start, claim, authorized) {
+      Ok(_) => ()
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
+    }
+  }
+  true
+}

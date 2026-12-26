@@ -100,6 +100,7 @@ async fn local_effect_prepare_start(
   run : LocalRunInstallation,
   scope : String,
   business~ : LocalCommandBusinessPreparation? = None,
+  target_recovery~ : @local_host.NativeLocalTargetReadRecovery? = None,
 ) -> LocalEffectPreflightStatus raise ClientStop {
   let submitted_cid = @run_host.client_submitted_intent_cid(
     @local_host.native_client_submitted_intent(submitted),
@@ -134,6 +135,7 @@ async fn local_effect_prepare_start(
     () => @env.now().to_double(),
     business~,
     submitted_input_cid~,
+    target_recovery~,
   )
 }
 
@@ -151,6 +153,7 @@ async fn local_effect_prepare_start_with_clocks(
   utc_now : () -> String,
   epoch_now : () -> Double,
   business~ : LocalCommandBusinessPreparation? = None,
+  target_recovery~ : @local_host.NativeLocalTargetReadRecovery? = None,
   submitted_input_cid~ : String? = None,
 ) -> LocalEffectPreflightStatus raise ClientStop {
   if !local_submit_allowed(host, settings, crypto, scope, business~) {
@@ -195,6 +198,7 @@ async fn local_effect_prepare_start_with_clocks(
           request,
           observed_at,
           epoch_now(),
+          target_recovery~,
         ),
       )
   }
@@ -299,7 +303,13 @@ async fn local_effect_prepare_start_with_clocks(
       issued_at: now,
       now: epoch_now(),
     }
-    selected.run_file_effect(run, binding, submission, registered_effect~)
+    selected.run_file_effect(
+      run,
+      binding,
+      submission,
+      registered_effect~,
+      target_recovery~,
+    )
     return AlreadyAccepted
   }
   AuthoritySupplierUnavailable

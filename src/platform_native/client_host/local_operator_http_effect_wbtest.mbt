@@ -675,13 +675,10 @@ test "registered Effect keeps its original binding with Host-owned credential fi
   let expected = Some(
     "sha256:b62bcd9bfc8cd4af7b79fcfdcf1ff5822923c4c36a93f696eaa5b4ba21041e91",
   )
-  assert_eq(
-    native_registered_create_binding_cid(provider, credentials),
-    expected,
-  )
+  assert_eq(native_registered_site_binding_cid(provider, credentials), expected)
   assert_false(provider.contains("credentialKeyId"))
   provider["credentialKeyId"] = "other"
-  assert_eq(native_registered_create_binding_cid(provider, credentials), None)
+  assert_eq(native_registered_site_binding_cid(provider, credentials), None)
 }
 
 ///|

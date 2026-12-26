@@ -235,7 +235,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::apply_direct_file_rows(
   guard journal.opening is JournalAcquired(host) &&
     self.source_start is Some(first) &&
     physical_equal(first.journal, host.journal) &&
-    first._retained_physical_start_revision is Some(revision) &&
+    first.direct_dispatch_revision() is Some(revision) &&
     prepared.ledger.matches_first_start(
       first.request,
       first.definition_cid,

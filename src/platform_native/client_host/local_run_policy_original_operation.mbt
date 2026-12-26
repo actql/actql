@@ -322,6 +322,7 @@ pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(
   observed_at : String,
   now : Double,
   replay_unstarted~ : Bool = false,
+  target_recovery~ : NativeLocalTargetReadRecovery? = None,
 ) -> Result[NativeLocalRunPolicyPreparation, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -351,6 +352,7 @@ pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(
       current_submission,
       operations~,
       replay_unstarted~,
+      target_recovery~,
     )
     .map_err(issue => Journal(issue))
   })
@@ -382,7 +384,8 @@ pub fn NativeLocalRunPolicyPreparation::compiled_run_preparation(
 
 ///|
 /// A previously admitted Run is observed under its original retention.
-/// Only a fresh candidate projects the original available-until endpoint.
+/// A target recovery recompiles under the same accepted policy and endpoints.
+/// It cannot cause a first issuance or extend the result lifetime.
 pub fn NativeLocalJournalCapture::prepare_local_compiled_run_in_original_read(
   self : Self,
   binding : NativeLocalRunPolicyBinding,
@@ -391,12 +394,38 @@ pub fn NativeLocalJournalCapture::prepare_local_compiled_run_in_original_read(
   request : @host.ClientRequestIdentity,
   observed_at : String,
   now : Double,
+  target_recovery~ : NativeLocalTargetReadRecovery? = None,
 ) -> Result[NativeLocalCompiledRunPreparation, NativeLocalAdoptionIssue] {
   self
   .prepare_run_policy_in_original_read(
-    binding, reference, preparation, request, observed_at, now,
+    binding,
+    reference,
+    preparation,
+    request,
+    observed_at,
+    now,
+    target_recovery~,
   )
-  .map(candidate => candidate.compiled_run_preparation())
+  .map(candidate => {
+    match (target_recovery, candidate) {
+      (Some(_), Accepted(saved)) => {
+        let retention = @host.client_local_run_policy_original_retention(
+          saved.original,
+        )
+        let issued_at = @host.client_local_run_policy_original_issued_at(
+          saved.original,
+        )
+        if @publication.result_retention_interval_state(retention, observed_at)
+          is Ok("available") {
+          NativeLocalRunPolicyPreparation::Pending(retention, issued_at).compiled_run_preparation()
+        } else {
+          RetentionUnavailable
+        }
+      }
+      (Some(_), _) => RetentionUnavailable
+      _ => candidate.compiled_run_preparation()
+    }
+  })
 }
 
 ///|

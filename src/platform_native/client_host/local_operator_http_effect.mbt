@@ -672,7 +672,7 @@ priv struct NativeRegisteredCreateOriginal {
 ///|
 /// Bind the provider recipe to the exact admitted Site and credential identity
 /// so both preparation and recovery keep the original binding domain.
-fn native_registered_create_binding_cid(
+fn native_registered_site_binding_cid(
   provider : Map[String, Json],
   site : @credential.InstalledCredentialSite,
 ) -> String? {
@@ -767,7 +767,7 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
                 mapping,
               }) {
               Some((binding, codec)) => {
-                guard native_registered_create_binding_cid(
+                guard native_registered_site_binding_cid(
                     binding,
                     site.credential,
                   )

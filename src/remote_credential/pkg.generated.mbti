@@ -329,7 +329,7 @@ pub(all) struct LocalSigningCredentialScope {
   principal : String
   request_cid : String
   request_scope_cid : String
-  run_definition_cid : String
+  run_definition_cid : String?
   submission_scope_cid : String
   subject : LocalSigningCredentialSubject
   purpose : LocalSigningPurpose
@@ -338,6 +338,8 @@ pub(all) struct LocalSigningCredentialScope {
 #derive(Eq, @debug.Debug)
 pub(all) enum LocalSigningCredentialSubject {
   RunInvocationSigningSubject(run_invocation_cid~ : String, unit_definition_cid~ : String)
+  RunScopeSigningSubject(prepare_attempt_id~ : String, prepared_invocation_cid~ : String)
+  ReadAccessSigningSubject(prepared_invocation_cid~ : String, read_scope_cid~ : String, unit_definition_cid~ : String)
   ModelApprovalSigningSubject(prepared_invocation_cid~ : String, model_invocation_scope_cid~ : String)
 }
 

@@ -407,12 +407,18 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       retain,
       store,
       materials.allowed,
-      binding,
-      preview_identity,
-      review_wire,
-      preview_wire_cid,
-      review,
-      authoring_cid,
+      Computed({
+        binding,
+        preview_identity,
+        review_wire,
+        preview_wire_cid,
+        review,
+        authoring_cid,
+        limits: { max_wire_bytes: max_bytes, max_nodes, max_depth, },
+        results: snapshots.mapi((index, snapshot) => {
+          (snapshot, orderings[index], codec_cids[index])
+        }),
+      }),
       checkpoint,
       continuation,
       {
@@ -424,13 +430,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
         ),
       },
       connection,
-      max_bytes,
-      max_nodes,
-      max_depth,
       metadata,
-      snapshots.mapi((index, snapshot) => {
-        (snapshot, orderings[index], codec_cids[index])
-      }),
       https_write~,
     )
   } catch {

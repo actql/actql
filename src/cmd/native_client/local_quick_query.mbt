@@ -305,6 +305,7 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   }
   if checkpoint_action {
     return self.execute_original_checkpoint_command(
+      Some(runtime),
       operation,
       input_root,
       child,

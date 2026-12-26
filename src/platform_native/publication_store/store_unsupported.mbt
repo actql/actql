@@ -1027,7 +1027,7 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
   _self : Store,
   _write : @sqlite.NativeStoreWrite,
   _artifact : @checkpoint.SealedCheckpoint,
-  _review : @publication.RunEvidenceValue,
+  _review : @run_host.ClientEffectWaitingReview,
   _crypto : @signature.Library,
   _key : Bytes,
   _fund : (Int64) -> Bool,

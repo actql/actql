@@ -202,39 +202,6 @@ fn prepare_native_client_model_work(
 }
 
 ///|
-/// Claim the accepted original exactly once in its captured Journal Read.
-/// The retained token, not a replay of durable flags, gates subsequent reads.
-fn NativeClientMockModelWork::claim_start_in_original_read(
-  self : Self,
-  connection : String,
-  retain : (NativeClientWorkFirstStart) -> Unit,
-  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
-) -> Result[Unit, NativeClientMockModelIssue] {
-  if self.resumption is Some(_) ||
-    self.first_start is Some(_) ||
-    self.open_attempted ||
-    self.closing ||
-    self.closed {
-    return Err(ForeignOriginal)
-  }
-  let result = self.capture.claim_effect_start_in_original_read(
-    self.request,
-    self.principal,
-    connection,
-    () => !self.closing && !self.closed,
-    token => {
-      self.first_start = Some(token)
-      retain(token)
-    },
-    https_write~,
-  )
-  match result {
-    Ok(value) => value.map(_ => ()).map_err(issue => Start(issue))
-    Err(issue) => Err(Original(issue))
-  }
-}
-
-///|
 /// Check the original start and actual Source permission at each physical
 /// boundary. No Source name, checked catalogue or retained token is an Allow.
 pub fn NativeClientMockModelWork::require_source_in_original_read(
@@ -371,7 +338,6 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
         if !record.dispatch_reserved ||
           !record.physical_start_claimed ||
           record.cancellation_requested() ||
-          (self.resumption is None && record.checkpoint is Some(_)) ||
           @publication.publication_contract_identity(record.definition) !=
           @publication.publication_contract_identity(self.definition) {
           return Err(Journal(ForeignRun))
@@ -402,7 +368,7 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
             }
           (Some(resumed), _) if !physical &&
             resumed.owner.owns_recorded_model_response(record, at) => None
-          (None, _) if record.checkpoint is None => None
+          (None, _) if self.owns_initial_model_run(record) => None
           _ => return Err(Journal(ForeignRun))
         }
         if physical {

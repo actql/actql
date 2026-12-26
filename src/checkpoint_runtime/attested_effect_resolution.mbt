@@ -10,7 +10,7 @@ pub struct AttestedEffectResolution {
 }
 
 ///|
-/// Re-admit the signed wrapper against the original Effect Checkpoint and the
+/// Re-admit the signed wrapper against the original Checkpoint and the
 /// current independently trusted reviewer authentication. Re-sealing through
 /// the existing Owner checks every wrapper fact, evidence and self identity.
 /// No storage, claim, current authority lookup or physical execution occurs.
@@ -20,10 +20,11 @@ pub fn admit_attested_effect_resolution(
   authentication : HostAuthentication,
   authorities : Array[ReviewerAuthority],
   limits : WireLimits,
+  preflight_scope~ : String? = None,
 ) -> Result[AttestedEffectResolution, ResolutionIssue] {
   Ok(
     admit_attested_effect_resolution_body(
-      checkpoint, verified_wire, authentication, authorities, limits,
+      checkpoint, verified_wire, authentication, authorities, limits, preflight_scope,
     ),
   ) catch {
     ResolutionFailed(issue) => Err(issue)
@@ -37,12 +38,14 @@ fn admit_attested_effect_resolution_body(
   authentication : HostAuthentication,
   authorities : Array[ReviewerAuthority],
   limits : WireLimits,
+  preflight_scope : String?,
 ) -> AttestedEffectResolution raise ResolutionFailure {
   if !valid_limits(limits) {
     raise ResolutionFailed(ResolutionInvalidLimits)
   }
-  if checkpoint.checkpoint.kind != EffectSet {
-    raise ResolutionFailed(ResolutionInvalidField("kind"))
+  match (checkpoint.checkpoint.kind, preflight_scope) {
+    (EffectSet, None) | (ReadAccess | RunScope, Some(_)) => ()
+    _ => raise ResolutionFailed(ResolutionInvalidField("kind"))
   }
   let value = match parse_wire(verified_wire, limits) {
     Some(value) => value
@@ -72,6 +75,10 @@ fn admit_attested_effect_resolution_body(
     limits,
     None,
   )
+  if preflight_scope is Some(original) &&
+    !admitted.matches_preflight_scope(checkpoint, original) {
+    raise ResolutionFailed(EvidenceMismatch("prepared_invocation_cid"))
+  }
   let attestation = object_of(value, "host_attestation", "")
   let host_key_id = text_of(attestation, "host_key_id", "host_attestation.")
   let signature = text_of(attestation, "signature", "host_attestation.")

@@ -85,7 +85,7 @@ pub fn NativeLocalJournalCapture::read_checkpoint_public_review_in_original_read
       @host.ClosedModelReview(closed) if model_limit is Some(_) &&
         closed.checkpoint.artifact.checkpoint_cid == checkpoint_cid =>
         Err(CustodyLost)
-      @host.EffectReview(effect) if effect_reader =>
+      @host.EffectReview(effect) | @host.TargetReadReview(effect) if effect_reader =>
         self.read_effect_review_in_snapshot(
           authority,
           checkpoint_cid,
@@ -149,7 +149,8 @@ fn NativeLocalJournalCapture::read_expired_public_review_in_snapshot(
     let (request, checkpoint) = match original {
       Some(@host.ClosedModelReview(closed)) if model_allowed =>
         (closed.request, closed.checkpoint)
-      Some(@host.EffectReview(@host.ClosedEffect(closed))) if effect_allowed =>
+      Some(@host.EffectReview(@host.ClosedEffect(closed)))
+      | Some(@host.TargetReadReview(@host.ClosedEffect(closed))) if effect_allowed =>
         (closed.request, closed.checkpoint)
       _ => return Err(AuthorizationDenied)
     }
@@ -267,6 +268,34 @@ fn NativeLocalJournalCapture::read_scoped_checkpoint_public_review_original(
     Ok(Some(value)) => value
     Ok(None) => return Err(AuthorizationDenied)
     Err(issue) => return Err(issue)
+  }
+  self.read_checkpoint_at_locator(
+    host,
+    queries,
+    namespace_id,
+    scope,
+    binding,
+    locator,
+    retain_output~,
+    expired_review_marker~,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::read_checkpoint_at_locator(
+  self : Self,
+  host : NativeLocalHostConnection,
+  queries : NativeLocalJournalReadQueries,
+  namespace_id : String,
+  scope : String,
+  binding : String,
+  locator : @host.ClientJournalPhysicalRow,
+  retain_output~ : Bool,
+  expired_review_marker~ : ((@checkpoint.SealedCheckpoint) -> Bool)? = None,
+) -> Result[@host.ClientCheckpointReviewOriginal?, NativeClientRunJournalIssue] {
+  let reads = Some(queries.access())
+  let raw = (table, key) => {
+    client_journal_read(host.database, table, key, reads~)
   }
   @host.read_client_checkpoint_review_original(
     namespace_id,

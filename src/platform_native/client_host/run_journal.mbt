@@ -1505,7 +1505,7 @@ fn NativeClientRunJournal::save_observed_run(
       }
       let checkpoint = match record.checkpoint {
         Some(paused) if (
-            paused.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+            @host.client_effect_run_checkpoint(paused.artifact) &&
             record.effect_material_originals is Some(_)
           ) ||
           (

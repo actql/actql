@@ -649,7 +649,7 @@ fn NativeDirectEffectPublicationWitness::prepare(
   NativeDirectEffectPublicationWitness,
   NativeLocalSavedEffectPublicationIssue,
 ] {
-  guard first._retained_physical_start_revision is Some(revision) &&
+  guard first.direct_dispatch_revision() is Some(revision) &&
     ledger.matches_first_start(first.request, first.definition_cid, revision) &&
     @publication.effectful_final_run_evidence_matches_definition(
       evidence,

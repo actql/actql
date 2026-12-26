@@ -162,6 +162,7 @@ fn NativeLocalSavedEffectAnswer::restore(
     .map_err(issue => SavedEffectAnswerAdoption(issue)),
   )
   let review = self.review.unwrap()
+  review.target_inputs = Some((original, self.file))
   let capacity = require_saved_effect_answer(
     review
     .prepare_saved_approval_capture_in_original_read(
@@ -550,7 +551,10 @@ pub(all) enum NativeLocalConfiguredEffectAction {
 
 ///|
 priv enum NativeLocalSavedEffectAction[Reply] {
-  ConfiguredAnswer(Bool, (NativeLocalSavedEffectAnswerResult) -> Reply)
+  ConfiguredAnswer(
+    NativeLocalConfiguredEffectAction,
+    (NativeLocalSavedEffectAnswerResult) -> Reply,
+  )
   SignedAnswer(
     String,
     String?,
@@ -578,8 +582,9 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
   effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[Reply, NativeLocalSavedEffectAnswerIssue] {
   let action : NativeLocalEffectCheckpointAction = match answer {
-    ConfiguredAnswer(true, _) => Approve
-    ConfiguredAnswer(false, _) => Reject
+    ConfiguredAnswer(Approve, _) => Approve
+    ConfiguredAnswer(Reject, _) => Reject
+    ConfiguredAnswer(Reconcile, _) => Reconcile
     SignedAnswer(resolution, approval, _, _) =>
       SignedResolution(resolution, approval)
     Settlement(_) | ResumeApplication(_) => Reconcile
@@ -595,7 +600,9 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         return Err(SavedEffectAnswerAdoption(Journal(AuthorizationDenied)))
       }
     }
+    self.review.unwrap().target_account = effect_current_account
     let signed = Ref(None)
+    let read_resume = Ref(false)
     if answer is SignedAnswer(_, _, may_have_answered, _) {
       may_have_answered.val = true
     }
@@ -610,6 +617,12 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         continuation => self.continuation = Some(continuation),
         _ => self.failed = true,
         retain_record=record => {
+          read_resume.val = selected.kind == @checkpoint.ReadAccess &&
+            record.checkpoint is Some(checkpoint) &&
+            checkpoint.artifact.checkpoint_cid == selected.checkpoint_cid &&
+            checkpoint.state.status == @publication.Resuming &&
+            checkpoint.resume_intent_id is Some(_) &&
+            !record.cancellation_requested()
           if action is SignedResolution(_, _) {
             signed.val = record.signed_effect_checkpoint_reply(
               selected.checkpoint_cid(),
@@ -675,6 +688,9 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         guard signed.val is Some(wire) else {
           return Err(SavedEffectAnswerAdoption(CustodyLost))
         }
+        if read_resume.val {
+          return Ok(emit(SavedEffectApprovedForDispatch(wire, selected)))
+        }
         if self.continuation is Some(_) {
           if registered {
             return Ok(emit(SavedEffectApprovedForDispatch(wire, selected)))
@@ -686,6 +702,9 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
       ConfiguredAnswer(_, emit) => {
         guard reply is Some(state) else {
           return Err(SavedEffectAnswerAdoption(CustodyLost))
+        }
+        if read_resume.val {
+          return Ok(emit(SavedEffectApprovedForDispatch(state, selected)))
         }
         if self.continuation is Some(_) {
           if registered {
@@ -760,9 +779,9 @@ pub fn NativeLocalSavedEffectAnswer::configured_action(
   NativeLocalSavedEffectAnswerIssue,
 ] {
   let answer = match action {
-    Approve => ConfiguredAnswer(true, reply => reply)
-    Reject => ConfiguredAnswer(false, reply => reply)
-    Reconcile => Settlement(state => SavedEffectAnswered(state.wire()))
+    Reconcile if selected.kind != @checkpoint.ReadAccess =>
+      Settlement(state => SavedEffectAnswered(state.wire()))
+    _ => ConfiguredAnswer(action, reply => reply)
   }
   self.perform_action(
     limits, journal, operation, store, runtime, original, selected, answer, now,

@@ -204,6 +204,17 @@ fn prepare_local_reviewer_original_proof_materials(
         @checkpoint.prepare_resolution_proof(original, unsigned_wire, limits)
         .map(value => ResolutionOriginal(value))
         .map_err(issue => ProofBody(issue))
+      ApprovalOriginalKind if reviewer.approval_scope is SavedApproval(saved) &&
+        saved.target_original is Some(target) &&
+        target.subject
+        is @credential.ReadAccessSigningSubject(prepared_invocation_cid~, ..) &&
+        saved.target_original_live(target) &&
+        target.record.artifact == original =>
+        @checkpoint.prepare_preflight_approval_proof(
+          original, prepared_invocation_cid, unsigned_wire, limits,
+        )
+        .map(value => InvocationApprovalOriginal(value))
+        .map_err(issue => ProofBody(issue))
       ApprovalOriginalKind =>
         @checkpoint.prepare_effect_approval_proof(
           original,
@@ -219,7 +230,7 @@ fn prepare_local_reviewer_original_proof_materials(
             binding, unsigned_wire, limits,
           ) {
           Ok(value) if value.checkpoint() == original =>
-            Ok(ModelApprovalOriginal(value))
+            Ok(InvocationApprovalOriginal(value))
           Ok(_) => Err(ProofUnavailable)
           Err(issue) => Err(ProofBody(issue))
         }

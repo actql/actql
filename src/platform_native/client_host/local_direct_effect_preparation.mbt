@@ -15,7 +15,10 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
   current : () -> Result[Unit, NativeClientRunJournalIssue],
 ) -> Result[@host.ClientDirectEffectLedgerPlan, NativeLocalAdoptionIssue] {
   let definition = original.materials.run_definition
-  guard first._retained_physical_start_revision is Some(start_revision) &&
+  guard (
+      first._retained_physical_start_revision is Some(_) ||
+      first.target_claim is Some(_)
+    ) &&
     original.materials.request == Some(first.request) &&
     first.definition_cid ==
     @publication.publication_contract_identity(definition) &&
@@ -87,17 +90,7 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
       let prepared = host.journal.transaction_with_reads(
         () => {
           current().bind(_ => {
-            let start = match
-              (read.read_bounded)(
-                "client_runs",
-                scope,
-                @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
-              ) {
-              Ok(row) if row.revision == start_revision => row
-              Ok(_) => return Err(ForeignRun)
-              Err(issue) => return Err(Physical(issue))
-            }
-            let fund = (bytes, nodes, depth, _) => {
+            let fund = (bytes, nodes, depth, held : Int32) => {
               guard native_metadata_string_writer_working(
                   bytes,
                   bytes.to_int64(),
@@ -106,8 +99,8 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
                 )
                 is Some((r, e, raw)) &&
                 queries.reserve_metadata_construction(
-                  r,
-                  e,
+                  r + held.to_int64(),
+                  e + held.to_int64(),
                   raw,
                   retain_output=true,
                 )
@@ -117,17 +110,48 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
               Ok(())
             }
             let prepared = match
-              @host.ClientDirectEffectLedgerPlan::prepare_original_start(
-                first.request,
-                definition,
-                { key: scope, revision: start.revision, body: start.body, },
-                binding,
-                original.preview_identity,
-                continuation.cid(),
-                claims,
-                stage => queries.prepare_run_decode(stage),
-                fund,
-              ) {
+              (if first.target_claim is Some(claim) {
+                let (locator, prior) = match
+                  self.target_resume_in_write(
+                    host, queries, namespace_id, binding, first, claim,
+                  ) {
+                  Ok(value) => value
+                  Err(issue) => return Err(issue)
+                }
+                prior.prepare_direct_ledger(
+                  locator,
+                  original.preview_identity,
+                  continuation.cid(),
+                  claims,
+                  fund,
+                )
+              } else {
+                guard first._retained_physical_start_revision
+                  is Some(start_revision) else {
+                  return Err(ForeignRun)
+                }
+                let start = match
+                  (read.read_bounded)(
+                    "client_runs",
+                    scope,
+                    @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+                  ) {
+                  Ok(row) if row.revision == start_revision => row
+                  Ok(_) => return Err(ForeignRun)
+                  Err(issue) => return Err(Physical(issue))
+                }
+                @host.ClientDirectEffectLedgerPlan::prepare_original_start(
+                  first.request,
+                  definition,
+                  { key: scope, revision: start.revision, body: start.body, },
+                  binding,
+                  original.preview_identity,
+                  continuation.cid(),
+                  claims,
+                  stage => queries.prepare_run_decode(stage),
+                  fund,
+                )
+              }) {
               Ok(value) => value
               Err(EffectDispatchCapacity) => return Err(CapacityExceeded)
               Err(_) => return Err(CustodyLost)
@@ -158,7 +182,15 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
             )
             .map_err(issue => PublicationObservation(issue))
             // Account revocation can race the Write without changing the Run.
-            .bind(_ => current().map(_ => prepared))
+            .bind(_ => current())
+            .bind(_ => {
+              if first.target_claim is Some(claim) &&
+                !claim.current_before_commit() {
+                Err(Checkpoint(StaleRevision))
+              } else {
+                Ok(prepared)
+              }
+            })
           })
         },
         reads=Some(read),
@@ -166,6 +198,17 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
       match prepared {
         Err(issue) => Err(Journal(issue))
         Ok(ledger) => {
+          if first.target_claim is Some(claim) {
+            let revision = first.observed_revision + 1L
+            guard ledger.matches_first_start(
+              first.request,
+              first.definition_cid,
+              revision,
+            ) else {
+              return Err(CustodyLost)
+            }
+            claim.ledger_revision = Some(revision)
+          }
           // The original Store commits a Result reservation before touching
           // its file. Keep that operation outside the Prepared transaction.
           let results = original.snapshots.mapi((index, snapshot) => {
@@ -307,7 +350,7 @@ pub async fn[Cause] NativeLocalJournalCapture::drive_direct_effect_http_in_origi
 ] {
   guard self.opening is JournalAcquired(host) &&
     physical_equal(first.journal, host.journal) &&
-    first._retained_physical_start_revision is Some(revision) &&
+    first.direct_dispatch_revision() is Some(revision) &&
     prepared.matches_first_start(first.request, first.definition_cid, revision) else {
     return Err(@host.DirectHttpDispatch(InvalidEffectDispatch))
   }

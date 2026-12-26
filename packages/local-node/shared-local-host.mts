@@ -29,6 +29,11 @@ type InstalledSite = typeof import('../../adapters/host-node/installed-site-init
 type OpenBundleJournal = import('../../adapters/host-node/outbound-site-gateway.mjs').OpenBundleJournal;
 type SiteInitialization = Awaited<ReturnType<InstalledSite['initializeInstalledSite']>>;
 type SiteRequest = ReturnType<SiteInitialization['request']>;
+type CheckpointPorts = {
+  site: SiteRequest | undefined;
+  engine: InstalledEngineLoader;
+  decide: ReturnType<InstalledSite['bindHostDecision']> | undefined;
+};
 type Options = Parameters<typeof import('./index.d.ts').connect>[0];
 type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type OperationIssue = Readonly<{_0: string; _1: unknown}>;
@@ -79,9 +84,9 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalSignEffectCheckpoint(lease: unknown, checkpointId: string,
     checkpointCid: string, approve: boolean, now: number): MoonResult<WireResolveItem, string>;
   clientInstalledLocalResolve(lease: unknown, items: readonly WireResolveItem[], now: () => number,
-    yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined): MoonResult<string, string>;
+    yieldTurn: () => Promise<boolean>, ports: CheckpointPorts): MoonResult<string, string>;
   clientInstalledLocalReconcile(lease: unknown, request: string, now: () => number,
-    yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined): Promise<MoonResult<string, OperationIssue>>;
+    yieldTurn: () => Promise<boolean>, ports: CheckpointPorts): Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalWait(lease: unknown, request: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>): Promise<MoonResult<string, string>>;
   clientInstalledLocalDeliveryAttempt(lease: unknown, request: string, now: number):
@@ -261,6 +266,11 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
     if (options.length !== 0) throw new ClientError('InvalidConnectionOptions');
     const lease = requireHostOperationReply(host.clientAcquireInstalledLocalSdk(original, ownedByClient));
     const lifetime = new AbortController();
+    const requestPorts = (signal = lifetime.signal): CheckpointPorts => ({
+      site: requestSite(signal),
+      engine: loadInstalledNodeEngine(signal),
+      decide: decide === undefined ? undefined : bindHostDecision(decide, signal),
+    });
     const yieldTurn = (signal = lifetime.signal) => yieldImmediate(true, {signal}).catch(() => false);
     let maxRowBytes: number;
     const port: Parameters<typeof connectInProcess>[1] = {
@@ -280,10 +290,9 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
         if (operation === 'submit-intent' || operation === 'submit-named-intent' || operation === 'restart-intent') {
           const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
           const submit = async () => {
+            const ports = requestPorts(pending);
             const reply = await host.clientInstalledLocalSubmit(lease, JSON.stringify(request), Date.now, pending,
-              loadInstalledNodeEngine(pending),
-              () => yieldTurn(pending), requestSite(pending),
-              decide === undefined ? undefined : bindHostDecision(decide, pending));
+              ports.engine, () => yieldTurn(pending), ports.site, ports.decide);
             return JSON.parse(requireHostOperationReply(reply));
           };
           return observeOperation?.('submit', undefined, submit) ?? submit();
@@ -365,12 +374,14 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
         if (operation === 'resolve' && 'items' in request) {
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalResolve(lease, request.items, Date.now,
-            () => yieldImmediate(true), requestSite(undefined));
+            () => yieldImmediate(true), requestPorts());
           return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'reconcile') {
           signal?.throwIfAborted();
-          const reply = await host.clientInstalledLocalReconcile(lease, JSON.stringify(request), Date.now, yieldTurn, requestSite(signal));
+          const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
+          const reply = await host.clientInstalledLocalReconcile(lease, JSON.stringify(request), Date.now, yieldTurn,
+            requestPorts(pending));
           return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'wait') {

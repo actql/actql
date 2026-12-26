@@ -119,6 +119,25 @@ fn[T] NativeLocalJournalCapture::with_borrowed_journal_in_original_read(
     NativeClientBorrowedJournalWrite,
   ) -> Result[T, NativeLocalAdoptionIssue],
 ) -> Result[T, NativeLocalAdoptionIssue] {
+  self.with_borrowed_journal_queries(unavailable, (
+    host,
+    material,
+    queries,
+    write,
+  ) => operation(host, material, queries.operation_access(), write))
+}
+
+///|
+fn[T] NativeLocalJournalCapture::with_borrowed_journal_queries(
+  self : Self,
+  unavailable : () -> Result[T, NativeLocalAdoptionIssue],
+  operation : (
+    NativeLocalHostConnection,
+    NativeLocalAdoptionMaterial,
+    NativeLocalJournalReadQueries,
+    NativeClientBorrowedJournalWrite,
+  ) -> Result[T, NativeLocalAdoptionIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
   self.with_original_journal_entries(
     (host, queries) => {
       self
@@ -128,9 +147,7 @@ fn[T] NativeLocalJournalCapture::with_borrowed_journal_in_original_read(
     (host, queries, write) => {
       self
       .current_original_adoption_material(host, queries)
-      .bind(material => {
-        operation(host, material, queries.operation_access(), write)
-      })
+      .bind(material => operation(host, material, queries, write))
     },
   )
 }

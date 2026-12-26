@@ -178,6 +178,7 @@ pub struct ResumedApproval {
   verified_resolution_cid : String
   reviewer_id : String
   claims : Array[String]
+  prepared_invocation_cid : String?
   expires_at : String?
 }
 

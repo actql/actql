@@ -285,6 +285,16 @@ pub fn ClientEffectCheckpointOriginal::confirm_review_original(
     artifact.checkpoint_cid == checkpoint_cid else {
     return Err(InvalidMaterial)
   }
+  if artifact.checkpoint.kind == @checkpoint.ReadAccess {
+    let checkpoint = match self {
+      PendingEffect(value) => value.checkpoint
+      ClosedEffect(value) => value.checkpoint
+    }
+    guard checkpoint.target_review_matches(request, wire, limits) else {
+      return Err(InvalidMaterial)
+    }
+    return Ok(artifact.checkpoint.review_projection_cid)
+  }
   admit_effect_checkpoint_review(artifact, request, wire, limits).map(
     @publication.run_evidence_value_identity,
   )

@@ -382,6 +382,7 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
         original.dispatch_key_cid,
       )
       is Some(row) &&
+      row.target_resource == codec.recipe.target_resource &&
       logical.get(original.source_index) is Some(Null) else {
       return Err(HostAttestationOriginal(CustodyLost))
     }
@@ -489,7 +490,8 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
             Some(wire) => Ok(RegisteredTerminal(wire))
             None => Err(HostAttestationUnavailable)
           }
-        Confirm(confirmation) =>
+        Confirm(confirmation) if codec.recipe.confirmation_resource ==
+          Some(confirmation.resource) =>
           portable_saved_effect_read(
             material.site.origin,
             confirmation.resource,
@@ -500,7 +502,7 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
               (confirmation.project)(receipt.response).bind(outcome_wire)
             },
           ).map(value => RegisteredConfirmation(value))
-        Unresolved => Err(HostAttestationUnavailable)
+        Confirm(_) | Unresolved => Err(HostAttestationUnavailable)
       }
     },
     return_transport: transport.return_transport,
@@ -550,7 +552,8 @@ fn NativeRegisteredCreatePlan::capture_rows(
     ) catch {
       _ => raise NativeLocalEffectPreviewIssue::TargetUnavailable
     }
-    guard (codec.prepare_row)(original) is Some(row) else {
+    guard (codec.prepare_row)(original) is Some(row) &&
+      row.target_resource == codec.recipe.target_resource else {
       raise NativeLocalEffectPreviewIssue::TargetUnavailable
     }
     logical.push(Json(row.logical_request_cid))
@@ -663,34 +666,15 @@ fn NativeLocalStoreOperation::registered_effect_read_current(
 ) -> Bool {
   let journal = self.receiver.capture
   self.with_original_source_control_read(capture => {
-    let account = match policy.https_write {
-      Some(write) => {
-        if !write.matches_original_read(
-            journal,
-            policy.principal,
-            policy.connection,
-            @host.client_request_authority_scope_cid(input.request),
-          ) {
-          return false
-        }
-        write.authority.configured_https_write_account()
-      }
-      None =>
-        policy.current_local_account_in_original_read(
-          journal,
-          Some(input.request),
-          true,
-        )
-    }
-    guard account is Some(account) && (input.current)() else { return false }
-    let tuple : @authorization.AccessTuple = {
-      principal: policy.principal,
+    physical_equal(capture, journal) &&
+    (input.current)() &&
+    policy.effect_target_read_current(
+      capture,
+      input.request,
       connection,
       resource,
-      operation: "read",
-    }
-    physical_equal(capture, journal) &&
-    @authorization.evaluate_account(account, tuple) is Allow(_)
+      input.target_reads,
+    )
   })
   is Ok(true)
 }

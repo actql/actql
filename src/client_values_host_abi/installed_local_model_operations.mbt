@@ -1,4 +1,13 @@
 ///|
+/// Fresh physical loans for acknowledged work. These functions never enter
+/// checkpoint evidence, journal records or signing subjects.
+pub(all) struct InstalledLocalCheckpointPorts {
+  site : NodeConfiguredHttpsSite
+  engine : NodeInstalledEngineLoader
+  decide : NodeConfiguredSourceDecision
+}
+
+///|
 /// Return every original answer Read before entering its acknowledged work.
 #export_name("clientInstalledLocalResolve")
 pub fn client_installed_local_resolve(
@@ -6,11 +15,11 @@ pub fn client_installed_local_resolve(
   items : FixedArray[InstalledLocalSignedCheckpointItem],
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
-  site : NodeConfiguredHttpsSite,
+  ports : InstalledLocalCheckpointPorts,
 ) -> Result[String, String] {
   lease.with_local_work(lease => {
     resolve_installed_local_checkpoint_batch(lease, items, now, targets => {
-      lease.original.start_checkpoint_work(targets, now, yield_turn, site)
+      lease.original.start_checkpoint_work(targets, now, yield_turn, ports)
     })
   })
 }
@@ -23,9 +32,9 @@ fn InstalledLocalRuntime::start_checkpoint_work(
   targets : Array[@installed_host.NativeLocalCheckpointSelection],
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
-  site : NodeConfiguredHttpsSite,
+  ports : InstalledLocalCheckpointPorts,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
-  effect_current_account~ : ((String) -> Bytes?)? = None,
+  https_target~ : (String, (String) -> Bytes?)? = None,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   guard !targets.is_empty() else { return Ok(()) }
   guard original.connections.connect() is Some(connection) else {
@@ -37,9 +46,9 @@ fn InstalledLocalRuntime::start_checkpoint_work(
     targets,
     now,
     yield_turn,
-    site,
+    ports,
     configured_reviewer~,
-    effect_current_account~,
+    https_target~,
   )
   if started is Ok(Some(work)) {
     @js_async.Promise::from_async(() => {
@@ -67,14 +76,15 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
   targets : Array[@installed_host.NativeLocalCheckpointSelection],
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
-  site : NodeConfiguredHttpsSite,
+  ports : InstalledLocalCheckpointPorts,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
-  effect_current_account~ : ((String) -> Bytes?)? = None,
+  https_target~ : (String, (String) -> Bytes?)? = None,
 ) -> Result[@js_async.Promise[Unit]?, InstalledLocalRuntimeIssue] {
   start_acknowledged_checkpoint_targets(
     targets,
     target => {
-      if target.checkpoint_kind() == @checkpoint.EffectSet {
+      if target.checkpoint_kind() == @checkpoint.EffectSet ||
+        target.checkpoint_kind() == @checkpoint.ReadAccess {
         return Ok(Some(RegisteredEffectAnswerWork(target)))
       }
       self
@@ -91,13 +101,17 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
         ModelAnswerWork(submission) =>
           self.drive_original_model_target(submission, now, yield_turn)
           |> ignore
+        RegisteredEffectAnswerWork(target) if target.checkpoint_kind() ==
+          @checkpoint.ReadAccess =>
+          self.drive_target_read(target, now, yield_turn, ports, https_target)
+          |> ignore
         RegisteredEffectAnswerWork(target) =>
           self.drive_original_effect_target(
             target,
             now,
-            site,
+            ports.site,
             configured_reviewer,
-            effect_current_account~,
+            effect_current_account=https_target.map(pair => pair.1),
           )
           |> ignore
       }
@@ -141,11 +155,11 @@ pub fn client_installed_local_reconcile(
   wire : String,
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
-  site : NodeConfiguredHttpsSite,
+  ports : InstalledLocalCheckpointPorts,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   lease.start_local_work(lease => {
     lease
-    .reconcile_original_run(LocalStatus(lease), wire, now, yield_turn, site)
+    .reconcile_original_run(LocalStatus(lease), wire, now, yield_turn, ports)
     .map_err(installed_reconcile_public_issue)
   })
 }
@@ -157,8 +171,8 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
   wire : String,
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
-  site : NodeConfiguredHttpsSite,
-  effect_current_account~ : ((String) -> Bytes?)? = None,
+  ports : InstalledLocalCheckpointPorts,
+  https_target~ : (String, (String) -> Bytes?)? = None,
 ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
   let parsed = @json.parse(wire) catch {
     _ => return Err(Adoption(InvalidInput))
@@ -188,14 +202,19 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
       ) {
       Ok(RecoveredCancelledEffect(saved)) =>
         return installed_local_project_saved_status(saved)
+      Ok(ResumeEffect(target)) if target.checkpoint_kind() ==
+        @checkpoint.ReadAccess =>
+        return self
+          .drive_target_read(target, now, yield_turn, ports, https_target)
+          .bind(_ => status(false))
       Ok(ResumeEffect(target)) =>
         return self
           .drive_original_effect_target(
             target,
             now,
-            site,
+            ports.site,
             configured_reviewer,
-            effect_current_account~,
+            effect_current_account=https_target.map(pair => pair.1),
           )
           .bind(installed_local_project_saved_status)
       Ok(ResumeModel(target)) => {

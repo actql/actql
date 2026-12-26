@@ -60,10 +60,13 @@ fn NativeLocalInitialHostAttestationPreparation::require_current_locked(
     row.body == packet else {
     return Err(CustodyLost)
   }
+  guard self.scope.run_definition_cid is Some(original_run_cid) else {
+    return Err(CustodyLost)
+  }
   match
     host.check_initial_host_attestation_grant_original_locked(
       self.original,
-      self.scope.run_definition_cid,
+      original_run_cid,
       capture=self.account.original.reviewer.original_read.map(value => value.0),
       reads~,
     ) {
@@ -814,6 +817,7 @@ fn NativeLocalInitialHostAttestationSigning::commit_verified_resolution_with_ope
       current,
       now,
       operations,
+      preflight_scope=preflight_approval_scope(preparation.scope.subject),
       retire_expired~,
     ) {
     Ok(record) => {

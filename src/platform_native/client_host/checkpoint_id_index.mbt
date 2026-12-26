@@ -20,7 +20,7 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
     waiting.state.status == @publication.WaitingCheckpoint &&
     (
       (
-        waiting.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+        @host.client_effect_run_checkpoint(waiting.artifact) &&
         !before.cancellation_requested() &&
         (
           previous != next ||
@@ -155,7 +155,7 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
       Ok(_) => ()
       Err(issue) => return Err(Physical(issue))
     }
-    if original.checkpoint.kind == @checkpoint.EffectSet &&
+    if @host.client_effect_run_checkpoint(original) &&
       checkpoint.state.status == @publication.WaitingCheckpoint {
       match
         insert_client_journal_value(

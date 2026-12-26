@@ -202,3 +202,45 @@ test "saved Effect signer borrows the original decision clock field" {
     is Err(CustodyLost),
   )
 }
+
+///|
+test "original checkpoint signing only borrows a consistent acknowledged prefix" {
+  let at = "2026-10-10T04:00:00.123Z"
+  let evidence = Some(IssuedApproval(at))
+  let yes = Some(IssuedResolution("approved", at))
+  let no = Some(IssuedResolution("rejected", at))
+  let host = Some(IssuedAttestation)
+  assert_true(
+    initial_checkpoint_replay_time(true, None, None, None) is Ok(None),
+  )
+  assert_eq(
+    initial_checkpoint_replay_time(true, evidence, None, None).unwrap(),
+    Some(at),
+  )
+  for attestation in [None, host] {
+    assert_eq(
+      initial_checkpoint_replay_time(true, evidence, yes, attestation).unwrap(),
+      Some(at),
+    )
+    assert_eq(
+      initial_checkpoint_replay_time(false, None, no, attestation).unwrap(),
+      Some(at),
+    )
+  }
+  for
+    (approve, proof, reviewer, attestation) in [
+      (true, None, yes, None),
+      (true, None, no, None),
+      (true, None, None, host),
+      (true, evidence, None, host),
+      (false, evidence, None, None),
+      (false, None, yes, host),
+      (true, evidence, no, host),
+      (true, Some(IssuedApproval("2026-10-10T04:00:00.124Z")), yes, host),
+    ] {
+    assert_true(
+      initial_checkpoint_replay_time(approve, proof, reviewer, attestation)
+      is Err(ChangedIntent),
+    )
+  }
+}

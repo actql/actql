@@ -127,6 +127,76 @@ fn Store::retire_terminal_effect_ciphertext(
   guard @publication.valid_contract_cid(preview_wire_cid) else {
     return Err(StateCollision)
   }
+  let rows = [
+    (
+      "effect_capture_custody",
+      capture_holding,
+      "effect-capture",
+      "effect_capture",
+      @publication.publication_contract_identity(captured),
+      @sha.hex(@utf8.encode(@publication.publication_contract_json(captured))),
+    ),
+    (
+      "effect_preview_custody",
+      preview_holding,
+      "effect-preview",
+      "effect_preview",
+      original.required_artifact_cid,
+      preview_wire_cid[7:].to_owned(),
+    ),
+  ]
+  self.retire_terminal_effect_holdings(
+    write, checkpoint, crypto, key, fund, fund_review, rows, retain_review,
+  )
+}
+
+///|
+/// A stopped target preflight has no Capture, Preview, or Result generation.
+/// The authenticated Run, Review and continuation still retire together.
+pub fn Store::retire_terminal_target_checkpoint_in_journal_write(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  run : @publication.PublicationContract,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+  fund_review : (Int64) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard checkpoint.checkpoint.kind == @checkpoint.ReadAccess &&
+    @run_host.client_effect_run_checkpoint(checkpoint) &&
+    checkpoint.checkpoint.run_definition_cid() ==
+    Some(@publication.publication_contract_identity(run)) else {
+    return Err(StateCollision)
+  }
+  self.with_borrowed_journal_write(write, write => {
+    self.retire_terminal_effect_holdings(
+      write,
+      checkpoint,
+      crypto,
+      key,
+      fund,
+      fund_review,
+      [],
+      false,
+    )
+  })
+}
+
+///|
+fn Store::retire_terminal_effect_holdings(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+  fund_review : (Int64) -> Bool,
+  rows : Array[(String, String, String, String, String, String)],
+  retain_review : Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let original = checkpoint.checkpoint
+  let cid = checkpoint.checkpoint_cid
   if !retain_review {
     match
       self.retire_checkpoint_review_holding(
@@ -135,26 +205,7 @@ fn Store::retire_terminal_effect_ciphertext(
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
-  }
-  let cid = checkpoint.checkpoint_cid
-  for
-    (table, holding, prefix, role, semantic, digest) in [
-      (
-        "effect_capture_custody",
-        capture_holding,
-        "effect-capture",
-        "effect_capture",
-        @publication.publication_contract_identity(captured),
-        @sha.hex(@utf8.encode(@publication.publication_contract_json(captured))),
-      ),
-      (
-        "effect_preview_custody",
-        preview_holding,
-        "effect-preview",
-        "effect_preview",
-        original.required_artifact_cid,
-        preview_wire_cid[7:].to_owned(),
-      ),
+    rows.append([
       (
         "effect_checkpoint_custody",
         cid,
@@ -171,7 +222,9 @@ fn Store::retire_terminal_effect_ciphertext(
         original.continuation_state_cid,
         original.continuation_state_cid[7:].to_owned(),
       ),
-    ] {
+    ])
+  }
+  for (table, holding, prefix, role, semantic, digest) in rows {
     if retain_review && role != "effect_capture" {
       continue
     }

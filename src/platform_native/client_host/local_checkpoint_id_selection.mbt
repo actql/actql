@@ -121,7 +121,7 @@ pub fn NativeLocalJournalCapture::lookup_resuming_checkpoint_for_run_in_original
           }
           guard original.checkpoint is Some(checkpoint) &&
             (
-              checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet ||
+              @host.client_effect_run_checkpoint(checkpoint.artifact) ||
               checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation
             ) &&
             checkpoint.state.status == @publication.Resuming else {
@@ -333,8 +333,9 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
             checkpoint_id: id,
             checkpoint_cid: original.checkpoint_cid,
             kind: checkpoint.artifact.checkpoint.kind,
-            recorded_effect_answer: checkpoint.artifact.checkpoint.kind ==
-            @checkpoint.EffectSet &&
+            recorded_effect_answer: @host.client_effect_run_checkpoint(
+              checkpoint.artifact,
+            ) &&
             checkpoint.verified_wire is Some(_),
           }),
         )

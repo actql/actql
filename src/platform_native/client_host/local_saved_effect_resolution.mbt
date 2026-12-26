@@ -142,11 +142,10 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
     "reject" => "rejected"
     _ => return Err(SavedResolutionUnavailable)
   }
-  guard self.approval_original is Some(original) &&
+  guard self.live_signing_artifact() is Some((artifact, authority)) &&
     self.capture.opening is JournalAcquired(host) &&
-    self.saved_approval_original_live(original) &&
-    original.checkpoint.artifact.checkpoint.run_id() is Some(_) &&
-    original.checkpoint.artifact.checkpoint.run_definition_cid() is Some(_) else {
+    artifact.checkpoint.run_id() is Some(_) &&
+    artifact.checkpoint.run_definition_cid() is Some(_) else {
     return Err(SavedResolutionUnavailable)
   }
   let limits = native_checkpoint_limits()
@@ -157,9 +156,24 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
+  let original_scope : NativeLocalOriginalEffectApprovalScope = SavedApproval(
+    self,
+  )
+  guard original_scope.read_original_signing_subject_for(
+      self.selected.request,
+      artifact.checkpoint.run_definition_cid().unwrap(),
+      artifact.checkpoint_cid,
+    )
+    is Ok(read) &&
+    read.original_subject_after_current() is Ok(subject) else {
+    return Err(SavedResolutionUnavailable)
+  }
   let decided_at = match
-    self.initial_effect_signing_time(
-      original.checkpoint.artifact.checkpoint_cid,
+    self.capture.initial_checkpoint_signing_time(
+      self.selected.request,
+      artifact,
+      subject,
+      action == "approve",
     ) {
     Err(issue) => return Err(issue)
     Ok(Some(value)) => value
@@ -187,6 +201,30 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionKey(issue))
   }
+  let emit_approval = fn(
+    writer : @encode.Writer,
+  ) -> Unit raise @encode.EncodeFailure {
+    if self.target_original is Some(target) &&
+      target.subject
+      is @credential.ReadAccessSigningSubject(prepared_invocation_cid~, ..) {
+      emit_invocation_scope_approval(
+        writer,
+        artifact,
+        prepared_invocation_cid,
+        self.principal,
+        decided_at,
+        artifact.checkpoint.expires_at,
+      )
+    } else {
+      emit_saved_effect_approval(
+        writer,
+        artifact,
+        self.principal,
+        authority,
+        decided_at,
+      )
+    }
+  }
   let approval = if action == "approve" {
     let unsigned = try {
       let measure = @encode.measuring_writer(
@@ -194,13 +232,7 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
         limits.max_nodes,
         limits.max_depth,
       )
-      emit_saved_effect_approval(
-        measure,
-        original.checkpoint.artifact,
-        self.principal,
-        original.authority,
-        decided_at,
-      )
+      emit_approval(measure)
       let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
       match
         self.capture.prepare_model_entry_construction(
@@ -217,13 +249,7 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
         limits.max_nodes,
         limits.max_depth,
       )
-      emit_saved_effect_approval(
-        writer,
-        original.checkpoint.artifact,
-        self.principal,
-        original.authority,
-        decided_at,
-      )
+      emit_approval(writer)
       @encode.finish(writer)
     } catch {
       _ => return Err(SavedResolutionEncoding)
@@ -243,7 +269,7 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
     }
     let signing = match
       materials.prepare_initial_approval_signing(
-        "approval/" + original.checkpoint.artifact.checkpoint_cid,
+        "approval/" + artifact.checkpoint_cid,
       ) {
       Ok(value) => value
       Err(issue) => return Err(SavedResolutionSigning(issue))
@@ -262,7 +288,7 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
   }
   let unsigned = try {
     let resolution_id = @checkpoint_document.checkpoint_answer_resolution_id(
-      original.checkpoint.artifact.checkpoint.checkpoint_id,
+      artifact.checkpoint.checkpoint_id,
       decision,
     )
     let measure = @encode.measuring_writer(
@@ -272,7 +298,7 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
     )
     emit_saved_effect_resolution(
       measure,
-      original.checkpoint.artifact,
+      artifact,
       self.principal,
       decision,
       decided_at,
@@ -297,7 +323,7 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
     )
     emit_saved_effect_resolution(
       writer,
-      original.checkpoint.artifact,
+      artifact,
       self.principal,
       decision,
       decided_at,
@@ -315,8 +341,7 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
   }
   // These identifiers select only the exact existing original operation rows.
   // They are neither authority nor a second request/physical attempt budget.
-  let reviewer_operation = "reviewer/" +
-    original.checkpoint.artifact.checkpoint_cid
+  let reviewer_operation = "reviewer/" + artifact.checkpoint_cid
   let signing = match
     materials.prepare_initial_resolution_signing(reviewer_operation) {
     Ok(value) => value
@@ -440,10 +465,9 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
   (NativeClientRunRecord, NativeLocalEffectResumeOriginal?),
   NativeLocalSavedEffectResolutionIssue,
 ] {
-  guard self.approval_original is Some(original) &&
+  guard self.live_signing_artifact() is Some(_) &&
     self._retained_original is Some(metadata) &&
     self.capture.opening is JournalAcquired(host) &&
-    self.saved_approval_original_live(original) &&
     metadata.state.status == @publication.WaitingCheckpoint else {
     return Err(SavedResolutionUnavailable)
   }
@@ -483,7 +507,7 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
       Ok(value) => value
       Err(issue) => return Err(SavedResolutionReviewer(issue))
     }
-    (binding, ExternalEffectReviewerKey(installed))
+    (binding, ExternalEffectReviewerKey(binding.installed))
   } else {
     let initial = match
       host.restore_initial_signing_original(capture=Some(self.capture)) {
@@ -574,7 +598,8 @@ fn commit_saved_effect_reviewer_resolution(
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionHost(issue))
   }
-  let continuation = if retain_resume {
+  let continuation = if retain_resume &&
+    materials.original.artifact.checkpoint.kind == @checkpoint.EffectSet {
     match signing.prepare_effect_resume_original() {
       Ok(value) => Some(value)
       Err(issue) => return Err(SavedResolutionHost(issue))
@@ -670,6 +695,21 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
 ) -> Result[String?, NativeLocalEffectCheckpointActionIssue] {
   self.with_restored_effect_approval(journal, now, remember_return, () => {
     let record = match action {
+      Reconcile | Approve if self.target_original is Some(original) &&
+        original.record.state.status == @publication.Resuming =>
+        match
+          self.reopen_target_answer(original, now(), effect_current_account) {
+          Ok(record) => record
+          Err(issue) => return Err(Resolution(issue))
+        }
+      Approve if self.target_original is Some(_) =>
+        match
+          self.resolve_initial_in_original_read(
+            "approve", host_configuration_file,
+          ) {
+          Ok(record) => record
+          Err(issue) => return Err(Resolution(issue))
+        }
       Reconcile =>
         match
           self.restore_effect_resume_in_original_read(
@@ -757,36 +797,52 @@ fn[T] NativeLocalSavedEffectReview::with_restored_effect_approval(
 /// Read an existing Effect answer under the same Run and reviewer authority.
 /// Proof validation and duplicate/conflict classification use the common
 /// Checkpoint path and cannot acquire an Effect execution claim.
-pub fn NativeLocalJournalCapture::observe_recorded_file_effect_answer_in_original_read(
+fn NativeLocalJournalCapture::observe_recorded_effect_answer(
   self : Self,
-  selected : NativeLocalCheckpointSelection,
+  candidate : NativeLocalRecordedEffect,
   principal : String,
   connection : String,
   resolution_wire : String,
   approval_wire : String?,
   now : Double,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
-) -> Result[String?, NativeLocalAdoptionIssue] {
-  if !selected.recorded_effect_answer {
-    return Ok(None)
-  }
+) -> Result[NativeLocalSavedEffectAnswerResult, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, material, access) => {
+    let request = match candidate {
+      ActiveEffectRecord(selected) => selected.request
+      ArchivedTargetRecord(closed) => closed.request
+    }
     let record = match
-      host.journal.retained(selected.request, reads=Some(access.reads)) {
+      host.journal.retained(request, reads=Some(access.reads)) {
       Ok(Some(value)) => value
       Ok(None) => return Err(CustodyLost)
       Err(issue) => return Err(Journal(issue))
     }
-    guard record.checkpoint is Some(checkpoint) &&
-      checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
-      checkpoint.artifact.checkpoint_cid == selected.checkpoint_cid &&
-      @publication.publication_contract_identity(record.definition) ==
-      selected.run_definition_cid else {
+    let checkpoint = match candidate {
+      ActiveEffectRecord(selected) => {
+        guard record.checkpoint is Some(checkpoint) &&
+          checkpoint.artifact.checkpoint_cid == selected.checkpoint_cid &&
+          @publication.publication_contract_identity(record.definition) ==
+          selected.run_definition_cid else {
+          return Err(CustodyLost)
+        }
+        checkpoint
+      }
+      ArchivedTargetRecord(closed) => {
+        guard closed.current is None &&
+          closed.checkpoint.artifact.checkpoint.run_definition_cid() ==
+          Some(@publication.publication_contract_identity(record.definition)) else {
+          return Err(CustodyLost)
+        }
+        closed.checkpoint
+      }
+    }
+    guard @host.client_effect_run_checkpoint(checkpoint.artifact) &&
+      checkpoint.verified_wire is Some(_) else {
       return Err(CustodyLost)
     }
-    if checkpoint.verified_wire is None {
-      return Err(CustodyLost)
-    }
+    let checkpoint_cid = checkpoint.artifact.checkpoint_cid
+    let checkpoint_id = checkpoint.artifact.checkpoint.checkpoint_id
     let scope = @host.client_request_authority_scope_cid(record.request)
     guard self.operation_scope(host, material, principal, connection)
       is Ok(scope_current) &&
@@ -825,7 +881,7 @@ pub fn NativeLocalJournalCapture::observe_recorded_file_effect_answer_in_origina
       @host.ClientEffectResolutionProofChallenge,
       NativeLocalAdoptionIssue,
     ] = @host.prepare_client_configured_checkpoint_resolution(
-      selected.checkpoint_cid,
+      checkpoint_cid,
       resolution_wire,
       approval_wire,
       at,
@@ -849,7 +905,7 @@ pub fn NativeLocalJournalCapture::observe_recorded_file_effect_answer_in_origina
         }
       },
       id => {
-        if id != selected.checkpoint_id {
+        if id != checkpoint_id {
           return Err(CustodyLost)
         }
         Ok(@host.ClosedEffectResolutionRecord(record.request, checkpoint))
@@ -875,11 +931,9 @@ pub fn NativeLocalJournalCapture::observe_recorded_file_effect_answer_in_origina
       Ok(value) => value.closed_answer()
       Err(_) =>
         return Ok(
-          Some(
+          SavedEffectAnswered(
             @host.client_checkpoint_resolution_refusal_wire(
-              selected.checkpoint_cid,
-              "invalid",
-              "ResolutionAuthenticationFailed",
+              checkpoint_cid, "invalid", "ResolutionAuthenticationFailed",
             ),
           ),
         )
@@ -898,10 +952,21 @@ pub fn NativeLocalJournalCapture::observe_recorded_file_effect_answer_in_origina
       Some(@host.ExpiredAnswer) => @host.ExpiredCheckpointAnswer
       None => return Err(CustodyLost)
     }
-    guard reply.client_resolution_wire(selected.checkpoint_cid) is Some(wire) else {
+    guard reply.client_resolution_wire(checkpoint_cid) is Some(wire) else {
       return Err(CustodyLost)
     }
-    Ok(Some(wire))
+    if candidate is ActiveEffectRecord(selected) &&
+      closed is Some(@host.RepeatAnswer(@checkpoint.Approved, cid, resolution)) &&
+      selected.kind == @checkpoint.ReadAccess &&
+      cid == checkpoint_cid &&
+      checkpoint.resolution_cid == Some(resolution) &&
+      checkpoint.state.status == @publication.Resuming &&
+      checkpoint.source_read_entered_generation is None &&
+      !record.cancellation_requested() &&
+      current() {
+      return Ok(SavedEffectApprovedForDispatch(wire, selected))
+    }
+    Ok(SavedEffectAnswered(wire))
   })
 }
 
@@ -912,7 +977,7 @@ pub fn NativeClientRunRecord::signed_effect_checkpoint_reply(
   checkpoint_cid : String,
 ) -> String? {
   guard self.checkpoint is Some(checkpoint) &&
-    checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    @host.client_effect_run_checkpoint(checkpoint.artifact) &&
     checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
     checkpoint.verified_wire is Some(wire) &&
     @checkpoint.inspect_stored_checkpoint_decision(

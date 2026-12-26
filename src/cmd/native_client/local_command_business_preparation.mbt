@@ -1,7 +1,7 @@
 ///|
-// One retained selection, prepared before the first durable Submission action.
+// Prepare either the initial request or an authenticated retained request.
 // The existing Owners still admit the input, Program, Account and physical
-// execution independently. Recovery never constructs this fresh selection.
+// execution independently. A retained input never selects a new Submission.
 priv struct LocalCommandBusinessPreparation {
   original : LocalCommandPreparationOriginal
   host : @local_host.NativeLocalHostConnection
@@ -46,6 +46,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   operation : String,
   child : @argparse.Matches,
   original_input~ : (LocalRunSubmission, @run_host.ClientSubmittedIntent)? = None,
+  resumed_input~ : @local_host.NativeClientSubmittedIntentRecord? = None,
 ) -> LocalCommandBusinessPreparation raise ClientStop {
   native_timing_begin(30)
   defer native_timing_end(30)
@@ -63,7 +64,12 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     physical_equal(captured_host, host) else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  if operation != "aql" && operation != "sql" && operation != "start" {
+  if resumed_input is Some(_) {
+    guard original_input is None &&
+      (operation == "approve" || operation == "reconcile") else {
+      stop("LocalBusinessOriginalReferenceRequired")
+    }
+  } else if operation != "aql" && operation != "sql" && operation != "start" {
     stop("LocalBusinessProgramUnavailable")
   }
   // The explicit path supplies its already read original reference and input
@@ -85,7 +91,11 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   }
   // A retained original cannot be downgraded into this Native profile. Refuse
   // before configuration binding, input construction or the first compiler.
-  if original_input is Some((_, intent)) &&
+  let retained_intent = match resumed_input {
+    Some(original) => Some(@local_host.native_client_submitted_intent(original))
+    None => original_input.map(value => value.1)
+  }
+  if retained_intent is Some(intent) &&
     @run_host.client_submitted_intent_execution_profile(intent) == Debug {
     self.retain_primary(CommandApplication("LocalExecutionProfileUnsupported"))
     stop("LocalExecutionProfileUnsupported")
@@ -218,10 +228,14 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     root: input_root,
     operation,
     arguments: child,
-    retained_intent: original_input.map(value => value.1),
+    retained_intent,
   }
   command_preparation_result(
-    self.prepare_business_request_capacity(capture, producer),
+    self.prepare_business_request_capacity(
+      capture,
+      producer,
+      saved_computation=resumed_input is Some(_),
+    ),
     stage=Some("business-request-capacity"),
   )
   self.begin_business_request(capture)

@@ -186,18 +186,14 @@ fn NativeLocalEffectResumeOriginal::configured_effect_target_current(
     return Err(HostAttestationJournal(AuthorizationDenied))
   }
   if read_resource is Some(resource) &&
-    !(@authorization.evaluate_account(account, {
-      ..tuple,
-      resource,
-      operation: "read",
-    })
-    is @authorization.Allow(_)) {
+    !self.target_read_current(account, { ..tuple, resource, operation: "read", }) {
     return Ok(false)
   }
   match @authorization.evaluate_account(account, tuple) {
     @authorization.Allow(_) => Ok(true)
     @authorization.Deny(_) => Ok(false)
-    @authorization.Delegate(_) if tuple.operation == "read" => Ok(false)
+    @authorization.Delegate(_) if tuple.operation == "read" =>
+      Ok(self.target_read_current(account, tuple))
     @authorization.Delegate(current) =>
       match capture.configuration_in_original_read() {
         Ok(adopted) =>

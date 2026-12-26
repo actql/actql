@@ -6,7 +6,8 @@ priv struct NativeLocalSavedEffectRestoration {
   retained_submission_input : @host.ClientEffectRetainedSubmissionInput?
   mut capacity : @execution.ExecutionCapacity
   fields : @decode.ObjectView
-  preview_wire : String
+  original_review_wire : String
+  submission_cid : String
   mut capture_reference_key : Bytes?
   mut capture_wire : String?
   schema_cursors : Array[@decode.Cursor]
@@ -15,11 +16,17 @@ priv struct NativeLocalSavedEffectRestoration {
   mut reconciling : Bool
   mut refused_result_payload : @publication_store.NativePublicationStoreIssue?
   mut candidate : Result[
-    NativeLocalSavedEffectApprovalOriginal,
+    NativeLocalRestoredEffectSubject,
     NativeLocalAdoptionIssue,
   ]?
   mut materials : @host.ClientEffectRunMaterials?
   mut material_issue : @host.ClientEffectRunMaterialsIssue?
+}
+
+///|
+priv enum NativeLocalRestoredEffectSubject {
+  ComputedEffect(NativeLocalSavedEffectApprovalOriginal)
+  PreflightRead(@host.ClientEffectRunMaterials)
 }
 
 ///|
@@ -141,7 +148,7 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     return Err(Journal(CustodyLost))
   }
   self.approval_attempted = true
-  let (packet, retained_submission_input) = match
+  let (packet, retained_submission_input, submission_cid) = match
     host.read_submitted_effect_approval_material_original(
       self.capture.crypto,
       self.principal,
@@ -160,11 +167,26 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let fields = match saved_effect_review_fields_from_cursor(cursor) {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
+  let target = persisted.artifact.checkpoint.kind == @checkpoint.ReadAccess
+  let fields = if target {
+    guard @host.client_effect_run_checkpoint(persisted.artifact) &&
+      @decode.closed_object(cursor, [
+        "version", "inventory_cid", "submission", "targets", "run_definition_cid",
+        "prepared_invocation_cid", "unit_definition_cid", "unit_id",
+      ])
+      is Ok(fields) &&
+      epoch_text(fields, "version") ==
+      Some("actql-effect-target-read-binding/0.1") else {
+      return Err(Journal(CustodyLost))
+    }
+    fields
+  } else {
+    match saved_effect_review_fields_from_cursor(cursor) {
+      Ok(value) => value
+      Err(issue) => return Err(Journal(issue))
+    }
   }
-  let preview_wire = match
+  let original_review_wire = match
     self.capture.with_current_adoption_material_in_original_read((
       host,
       material,
@@ -179,6 +201,14 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
           host.database,
           approval_rows,
         )
+        if target {
+          return self.read_preflight_review_original(
+            persisted.artifact,
+            host,
+            operations.reads,
+            publication_read,
+          )
+        }
         self.read_saved_effect_preview(
           persisted,
           fields,
@@ -202,7 +232,7 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     return Err(ConfigurationLimit)
   }
   let preview_geometry = match
-    saved_effect_capture_geometry(preview_wire, wire_limits) {
+    saved_effect_capture_geometry(original_review_wire, wire_limits) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -220,7 +250,8 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     retained_submission_input,
     capacity,
     fields,
-    preview_wire,
+    original_review_wire,
+    submission_cid,
     capture_reference_key: None,
     capture_wire: None,
     schema_cursors: [],
@@ -233,6 +264,10 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     material_issue: None,
   }
   self._retained_restoration = Some(restoration)
+  // Target admission precedes the first acquisition and has no capture key.
+  if target {
+    return Ok(restoration.capacity)
+  }
   if @decode.lookup(fields, "result_derivation_wires") is Some(_) {
     guard @decode.lookup(fields, "result_schema_wires") is Some(array) &&
       @decode.array_length(array) is Some(count) &&
@@ -547,6 +582,13 @@ fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
     restoration.phase is Prepared else {
     return Err(StoreOperationCapture(OriginalResourceScopePending))
   }
+  if self.retained_persisted is Some(persisted) &&
+    persisted.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+    @host.client_effect_run_checkpoint(persisted.artifact) &&
+    restoration.capture_reference_key is None &&
+    restoration.capture_wire is None {
+    return Ok(restoration.capacity)
+  }
   let capture = self.capture
   guard epoch_text(restoration.fields, "captured_run_cid") is Some(cid) &&
     restoration.capture_reference_key is Some(key) &&
@@ -769,8 +811,9 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
   }
   let capture_ready = restoration.phase is CaptureReady
   restoration.phase = ConstructorAttempted
+  let target = persisted.artifact.checkpoint.kind == @checkpoint.ReadAccess
   let publication_required = match action {
-    Approve | Reconcile | SignedResolution(_, Some(_)) => true
+    Approve | Reconcile | SignedResolution(_, Some(_)) => !target
     Reject | SignedResolution(_, None) => false
   }
   restoration.publication_required = publication_required
@@ -788,18 +831,21 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
   }
   let wire_limits = saved_effect_review_wire_limits(record_bytes)
   let result = (fn() -> Result[
-    NativeLocalSavedEffectApprovalOriginal,
+    NativeLocalRestoredEffectSubject,
     NativeLocalAdoptionIssue,
   ] {
     let fields = restoration.fields
-    guard capture_ready && restoration.capture_wire is Some(capture_wire) else {
+    guard target != capture_ready &&
+      capture_ready == (restoration.capture_wire is Some(_)) else {
       return Err(Journal(CustodyLost))
     }
     let input_units = Int32::max(
       wire.length(),
       restoration.packet.materials_wire.length(),
     )
-    let input_units = Int32::max(input_units, capture_wire.length())
+    let input_units = restoration.capture_wire.map_or(input_units, text => {
+      Int32::max(input_units, text.length())
+    })
     guard native_saved_material_input_raw(input_units) is Some(raw) else {
       return Err(ConfigurationLimit)
     }
@@ -826,7 +872,24 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
       return Err(Journal(CustodyLost))
     }
     let request = self.selected.request
-    if epoch_text(fields, "request_scope_cid") !=
+    if target {
+      guard @decode.lookup(fields, "submission") is Some(original) &&
+        @decode.closed_object(original, [
+          "requestId", "request_scope_cid", "request_cid", "submission_cid", "principal_id",
+        ])
+        is Ok(original) &&
+        epoch_text(original, "requestId") ==
+        Some(@host.client_request_caller_id(request)) &&
+        epoch_text(original, "request_scope_cid") ==
+        Some(@host.client_request_scope_cid(request)) &&
+        epoch_text(original, "request_cid") ==
+        Some(@host.client_request_intent_cid(request)) &&
+        epoch_text(original, "submission_cid") ==
+        Some(restoration.submission_cid) &&
+        epoch_text(original, "principal_id") == Some(self.principal) else {
+        return Err(Journal(CustodyLost))
+      }
+    } else if epoch_text(fields, "request_scope_cid") !=
       Some(@host.client_request_scope_cid(request)) ||
       epoch_text(fields, "authority_scope_cid") !=
       Some(@host.client_request_authority_scope_cid(request)) ||
@@ -890,18 +953,24 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
     // Retain the restored preparation before the fallible approval builder.
     // The same review retires its custody cycle even if that builder refuses.
     restoration.materials = Some(materials)
+    if target {
+      return Ok(PreflightRead(materials))
+    }
+    guard restoration.capture_wire is Some(capture_wire) else {
+      return Err(Journal(CustodyLost))
+    }
     saved_effect_approval_original_from_fields(
       fields,
       materials,
       request,
       persisted,
-      restoration.preview_wire,
+      restoration.original_review_wire,
       wire_limits,
       effect_limits,
       publication_present,
       schema_cursors=restoration.schema_cursors,
       capture_wire~,
-    )
+    ).map(value => ComputedEffect(value))
   })()
   restoration.candidate = Some(result)
   result.map(_ => ())
@@ -960,7 +1029,11 @@ pub fn NativeLocalSavedEffectReview::complete_approval_restoration_in_original_r
     Err(_) => return Err(Journal(CustodyLost))
   }
   let original = match candidate {
-    Ok(value) => value
+    Ok(ComputedEffect(value)) => value
+    Ok(PreflightRead(materials)) =>
+      return self.complete_target_read_original(
+        restoration, materials, metadata, now,
+      )
     Err(issue) => return Err(issue)
   }
   let original = if restoration.publication_required {

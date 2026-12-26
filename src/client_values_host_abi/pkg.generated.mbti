@@ -125,9 +125,9 @@ pub fn client_installed_configured_https_observe_owners(InstalledLocalRuntime, S
 
 pub fn client_installed_configured_https_read(InstalledLocalRuntime, String, () -> Bytes?, String, (Bytes) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> Double, @js_async.AbortSignal) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]]
 
-pub fn client_installed_configured_https_reconcile(InstalledLocalRuntime, String, (String) -> Bytes?, String, () -> Double, () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
+pub fn client_installed_configured_https_reconcile(InstalledLocalRuntime, String, (String) -> Bytes?, String, () -> Double, () -> @js_async.Promise[Bool], InstalledLocalCheckpointPorts, String) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
-pub fn client_installed_configured_https_resolve(InstalledLocalRuntime, String, (String) -> Bytes?, FixedArray[InstalledLocalSignedCheckpointItem], () -> Double, () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite) -> Result[String, String]
+pub fn client_installed_configured_https_resolve(InstalledLocalRuntime, String, (String) -> Bytes?, FixedArray[InstalledLocalSignedCheckpointItem], () -> Double, () -> @js_async.Promise[Bool], InstalledLocalCheckpointPorts, String) -> Result[String, String]
 
 pub fn client_installed_configured_https_resource_discovery(InstalledLocalRuntime, String, () -> Bytes?) -> Result[InstalledResourceDiscoveryAuthority, String]
 
@@ -177,13 +177,13 @@ pub fn client_installed_local_read(InstalledLocalSdkLease, String, (Bytes) -> @j
 
 pub fn client_installed_local_read_model_resume_recovery_page(InstalledLocalSdkLease, String, Double) -> Result[@client_host.NativeModelResumeRecoveryPage, InstalledLocalRuntimeIssue]
 
-pub fn client_installed_local_reconcile(InstalledLocalSdkLease, String, () -> Double, () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
+pub fn client_installed_local_reconcile(InstalledLocalSdkLease, String, () -> Double, () -> @js_async.Promise[Bool], InstalledLocalCheckpointPorts) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_local_registered_sdk_route_matches(@model_execution.AdmittedStructuredModelProvider, String, String, String, String) -> Bool
 
 pub fn client_installed_local_registered_sdk_selected(InstalledLocalOptionsSelection) -> Bool
 
-pub fn client_installed_local_resolve(InstalledLocalSdkLease, FixedArray[InstalledLocalSignedCheckpointItem], () -> Double, () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite) -> Result[String, String]
+pub fn client_installed_local_resolve(InstalledLocalSdkLease, FixedArray[InstalledLocalSignedCheckpointItem], () -> Double, () -> @js_async.Promise[Bool], InstalledLocalCheckpointPorts) -> Result[String, String]
 
 pub fn client_installed_local_resource_discovery(InstalledLocalSdkLease) -> Result[InstalledResourceDiscoveryAuthority, String]
 
@@ -2911,6 +2911,12 @@ pub type InstalledLocalCheckReply
 
 #external
 pub type InstalledLocalCheckRequest
+
+pub(all) struct InstalledLocalCheckpointPorts {
+  site : NodeConfiguredHttpsSite
+  engine : (String) -> @js_async.Promise[@node_engine.NodeInstalledEngine]
+  decide : NodeConfiguredSourceDecision
+}
 
 pub(all) struct InstalledLocalOpeningRefusal {
   code : String

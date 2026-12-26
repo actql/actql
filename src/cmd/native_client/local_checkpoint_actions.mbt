@@ -18,21 +18,22 @@ fn local_checkpoint_action_selected(
 
 ///|
 priv enum LocalCommandCheckpointContinuation {
-  ResumeModel(@local_host.NativeLocalCheckpointSelection)
+  ResumeComputation(@local_host.NativeLocalCheckpointSelection)
   RunRegisteredEffect
 }
 
 ///|
-// A registered Effect borrows the retained answer in the same Read. A Model
-// passes its acknowledged Checkpoint to a new Read after returning this one.
+// A registered Effect borrows its answer in the same Read. Earlier
+// checkpoints return the Read before entering the original computation.
 async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
   self : Self,
+  runtime : LocalPackagedRuntime?,
   operation : String,
   input_root : String,
   child : @argparse.Matches,
   select : (@local_host.NativeLocalJournalCapture) -> LocalCommandConfiguration raise ClientStop,
 ) -> String raise ClientStop {
-  let model : Ref[
+  let computation : Ref[
     (LocalCommandConfiguration, @local_host.NativeLocalCheckpointSelection)?,
   ] = Ref(None)
   let reply = self.present_command((_, capture) => {
@@ -58,16 +59,26 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
             capture, configuration,
           ),
         )
-      Some(ResumeModel(selected)) => {
-        model.val = Some((configuration, selected))
+      Some(ResumeComputation(selected)) => {
+        computation.val = Some((configuration, selected))
         PresentedCommand(body)
       }
       None => PresentedCommand(body)
     }
   })
-  if model.val is Some((configuration, selected)) {
+  if computation.val is Some((configuration, selected)) {
     command_preparation_result(self.close_run_observation())
     self.reply_outcome = None
+    if selected.checkpoint_kind() == @checkpoint.ReadAccess {
+      return self.resume_original_target_read(
+        runtime.unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable")),
+        configuration,
+        selected,
+        input_root,
+        operation,
+        child,
+      )
+    }
     return self.resume_original_model(
       configuration, selected, input_root, operation, child,
     )
@@ -119,7 +130,10 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
     // Without a Project, the independently adopted Host must supply the
     // selected registered Effect and its original Account and signer.
     guard settings.effect_http_installation is Some(_) &&
-      selected.checkpoint_kind() == @checkpoint.EffectSet else {
+      (
+        selected.checkpoint_kind() == @checkpoint.EffectSet ||
+        selected.checkpoint_kind() == @checkpoint.ReadAccess
+      ) else {
       stop("LocalCheckpointContinuationUnavailable")
     }
   }
@@ -189,7 +203,7 @@ fn LocalCommandPreparationOriginal::answer_model_checkpoint_in_original_read(
   let (_, continuation) = local_host_result(
     selected.project_configured_answer(answer),
   )
-  pending_resume.val = continuation.map(value => ResumeModel(value))
+  pending_resume.val = continuation.map(value => ResumeComputation(value))
   if continuation is Some(_) {
     return ""
   }
@@ -267,8 +281,9 @@ fn LocalCommandPreparationOriginal::reconcile_saved_run(
       capture, configuration, namespace_id, scope, definition,
     )
   }
-  if selected.checkpoint_kind() == @checkpoint.ModelInvocation {
-    pending_resume.val = Some(ResumeModel(selected))
+  if selected.checkpoint_kind() == @checkpoint.ModelInvocation ||
+    selected.checkpoint_kind() == @checkpoint.ReadAccess {
+    pending_resume.val = Some(ResumeComputation(selected))
     return ""
   }
   guard selected.checkpoint_kind() == @checkpoint.EffectSet else {
@@ -452,8 +467,13 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
   )
   match answer {
     Ok(SavedEffectAnswered(wire)) => wire
-    Ok(SavedEffectApprovedForDispatch(wire, _)) => {
-      pending_resume.val = Some(RunRegisteredEffect)
+    Ok(SavedEffectApprovedForDispatch(wire, original)) => {
+      pending_resume.val = if original.checkpoint_kind() ==
+        @checkpoint.ReadAccess {
+        Some(ResumeComputation(original))
+      } else {
+        Some(RunRegisteredEffect)
+      }
       wire
     }
     Ok(SavedEffectReviewerRejected) =>
@@ -471,4 +491,68 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
     Err(issue) =>
       command_preparation_result(Err(local_saved_effect_answer_issue(issue)))
   }
+}
+
+///|
+/// A target read unlocks computation only. The resumed Effect still needs its
+/// own proposal, Preview and approval. No command input can replace the intent.
+async fn LocalCommandPreparationOriginal::resume_original_target_read(
+  self : Self,
+  runtime : LocalPackagedRuntime,
+  configuration : LocalCommandConfiguration,
+  selected : @local_host.NativeLocalCheckpointSelection,
+  input_root : String,
+  operation : String,
+  child : @argparse.Matches,
+) -> String raise ClientStop {
+  self.present_command((host, capture) => {
+    guard self.inner_library is Some(crypto) &&
+      self.publication_entrance is Some(_) else {
+      stop("LocalBusinessOriginalUnavailable")
+    }
+    let settings = configuration.settings
+    let (run, _) = local_original_model_store_selection(capture, configuration)
+    let original = local_host_result(
+      capture.read_target_resume_input_in_original_read(
+        selected,
+        settings.principal,
+        settings.connection,
+        run.namespace_id,
+      ),
+    )
+    let business = self.prepare_business_submission(
+      host,
+      capture,
+      configuration,
+      runtime,
+      input_root,
+      operation,
+      child,
+      resumed_input=Some(original),
+    )
+    guard local_effect_prepare_start(
+        host,
+        settings,
+        crypto,
+        business.preparation,
+        selected.reference(),
+        original,
+        business.run_installation,
+        business.scope,
+        business=Some(business),
+        target_recovery=Some({ selected, current_account: None, }),
+      )
+      is AlreadyAccepted else {
+      stop("LocalEffectAuthoritySupplierUnavailable")
+    }
+    PresentedCommand(
+      local_reconcile_saved_run_status(
+        capture,
+        configuration,
+        run.namespace_id,
+        business.scope,
+        selected.run_definition_cid(),
+      ),
+    )
+  })
 }

@@ -102,7 +102,7 @@ fn NativeLocalHostConnection::expire_original_effect_review(
     !selected.cancellation_requested() &&
     selected.checkpoint is Some(checkpoint) &&
     checkpoint.resolution_cid is None &&
-    checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    @host.client_effect_run_checkpoint(checkpoint.artifact) &&
     checkpoint.artifact.checkpoint.checkpoint_id == checkpoint_id &&
     checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
     @checkpoint.checkpoint_expired_at(checkpoint.artifact, now) == Ok(true) else {
@@ -179,40 +179,47 @@ fn NativeLocalHostConnection::close_expired_effect_review_in_transaction(
     Ok(Err(_)) => return Err(CapacityExceeded)
     Err(issue) => return Err(PublicationObservation(issue))
   }
-  guard checkpoint_cursor(continuation) is Some(value) &&
-    @decode.open_object(value) is Ok(fields) &&
-    epoch_text(fields, "authoring_context_cid") is Some(authoring) &&
-    saved_effect_preview_wire_cid(fields) is Ok(preview_wire_cid) &&
-    epoch_text(fields, "review_projection_cid") ==
-    Some(checkpoint.artifact.checkpoint.review_projection_cid) else {
+  guard persisted.artifact == checkpoint.artifact else {
     return Err(CustodyLost)
   }
-  let (extent, layout) = match
-    operations.publication_read.with_read(store, read => {
-      read.effect_preview_restore_construction(
-        persisted, authoring, preview_wire_cid,
-      )
-    }) {
-    Ok(value) => value
-    Err(issue) => return Err(PublicationObservation(issue))
-  }
-  match
-    capture.prepare_private_store_layouts_construction(
-      1,
-      _ => Some(layout),
-      additional_retained=retained_bytes,
-    ) {
-    Ok(_) => ()
-    Err(_) => return Err(CapacityExceeded)
-  }
-  match
-    operations.publication_read.with_read(store, read => {
-      read
-      .read_effect_preview_original_wire(extent, capture.crypto, key)
-      .map(_ => ())
-    }) {
-    Ok(_) => ()
-    Err(issue) => return Err(PublicationObservation(issue))
+  // Target preflight has authenticated checkpoint and continuation originals,
+  // but computation and the associated Preview have not started.
+  if checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet {
+    guard checkpoint_cursor(continuation) is Some(value) &&
+      @decode.open_object(value) is Ok(fields) &&
+      epoch_text(fields, "authoring_context_cid") is Some(authoring) &&
+      saved_effect_preview_wire_cid(fields) is Ok(preview_wire_cid) &&
+      epoch_text(fields, "review_projection_cid") ==
+      Some(checkpoint.artifact.checkpoint.review_projection_cid) else {
+      return Err(CustodyLost)
+    }
+    let (extent, layout) = match
+      operations.publication_read.with_read(store, read => {
+        read.effect_preview_restore_construction(
+          persisted, authoring, preview_wire_cid,
+        )
+      }) {
+      Ok(value) => value
+      Err(issue) => return Err(PublicationObservation(issue))
+    }
+    match
+      capture.prepare_private_store_layouts_construction(
+        1,
+        _ => Some(layout),
+        additional_retained=retained_bytes,
+      ) {
+      Ok(_) => ()
+      Err(_) => return Err(CapacityExceeded)
+    }
+    match
+      operations.publication_read.with_read(store, read => {
+        read
+        .read_effect_preview_original_wire(extent, capture.crypto, key)
+        .map(_ => ())
+      }) {
+      Ok(_) => ()
+      Err(issue) => return Err(PublicationObservation(issue))
+    }
   }
   // The expired Review marker authenticates the existing terminal shape.
   // Return from the terminal COMMIT before touching private custody.

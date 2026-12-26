@@ -186,11 +186,14 @@ fn NativeLocalReviewerSigningGrantOperation::require_current_locked(
     !materials.reviewer.installed.current() {
     return Err(AuthorizationDenied)
   }
+  guard scope.run_definition_cid is Some(original_run_cid) else {
+    return Err(CustodyLost)
+  }
   match
     host.check_signing_grant_original_locked(
       grant,
       self.original.request,
-      scope.run_definition_cid,
+      original_run_cid,
       reads~,
     ) {
     Ok(_) => ()
@@ -200,7 +203,7 @@ fn NativeLocalReviewerSigningGrantOperation::require_current_locked(
     local_reviewer_proof_snapshot_locked(
       host.journal,
       self.original.request,
-      scope.run_definition_cid,
+      original_run_cid,
       scope.checkpoint_cid,
       reads~,
       checkpoint_kind=scope.checkpoint_kind,

@@ -13,6 +13,10 @@ struct NativeLocalSavedEffectReview {
   mut retired : Bool
   mut approval_attempted : Bool
   mut approval_original : NativeLocalSavedEffectApprovalOriginal?
+  mut target_inputs : (NativeLocalSavedEffectOriginal, NativeLocalFileRun)?
+  mut target_account : ((String) -> Bytes?)?
+  mut target_reads : NativeLocalEffectReadPermits?
+  mut target_original : NativeLocalSavedTargetRead?
   mut retained_persisted : @checkpoint.PersistedCheckpoint?
   mut _retained_checkpoint : (
     @publication_store.EffectCheckpointCustody,
@@ -83,6 +87,10 @@ pub fn NativeLocalJournalCapture::prepare_saved_effect_review(
     retired: false,
     approval_attempted: false,
     approval_original: None,
+    target_inputs: None,
+    target_account: None,
+    target_reads: None,
+    target_original: None,
     retained_persisted: None,
     _retained_checkpoint: None,
     _retained_continuation: None,
@@ -443,6 +451,10 @@ pub fn NativeLocalSavedEffectReview::retire_read_aliases(
   self._retained_store_location = None
   self.retained_persisted = None
   self.approval_original = None
+  self.target_inputs = None
+  self.target_account = None
+  self.target_reads = None
+  self.target_original = None
   if self._retained_restoration is Some(restoration) &&
     restoration.materials is Some(materials) {
     @host.clear_prepared_client_effect_custody_after_cleanup(materials.prepared)

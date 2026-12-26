@@ -162,7 +162,7 @@ fn NativeLocalPolicyAuthority::current_for_checkpoint_review(
   guard self.purpose is ReadEffectCheckpointMetadata else {
     return self.current_for(journal, request)
   }
-  kind == @checkpoint.EffectSet &&
+  (kind == @checkpoint.EffectSet || kind == @checkpoint.ReadAccess) &&
   self.capture is Some(capture) &&
   physical_equal(self.host.journal, journal) &&
   @host.client_request_authority_scope_cid(request) == self.scope &&

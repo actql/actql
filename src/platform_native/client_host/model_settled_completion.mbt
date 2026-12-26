@@ -481,6 +481,8 @@ fn NativeLocalJournalCapture::retain_initial_model_recovery_needed(
       request: identity,
       definition_cid,
       _retained_physical_start_revision: None,
+      target_claim: None,
+      target_reads: None,
       observed_revision: revision,
     }),
     publisher,

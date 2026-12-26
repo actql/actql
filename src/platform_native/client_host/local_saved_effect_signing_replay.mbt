@@ -1,13 +1,29 @@
 ///|
+priv enum NativeLocalCheckpointSigningStep {
+  ApprovalStep
+  ReviewerStep
+  AttestationStep
+}
+
+///|
+priv enum NativeLocalCheckpointSignedResult {
+  IssuedApproval(String)
+  IssuedResolution(String, String)
+  IssuedAttestation
+}
+
+///|
 // Borrow only the clock value from the exact signed operation. The existing
 // emitters and signing admission still own the decision, paired evidence,
 // current Account and use, and the preimage comparison.
-fn NativeLocalSavedEffectReview::initial_effect_signing_time(
-  self : NativeLocalSavedEffectReview,
-  checkpoint_cid : String,
+fn NativeLocalJournalCapture::initial_checkpoint_signing_time(
+  self : Self,
+  request : @host.ClientRequestIdentity,
+  artifact : @checkpoint.SealedCheckpoint,
+  subject : @credential.LocalSigningCredentialSubject,
+  approved : Bool,
 ) -> Result[String?, NativeLocalSavedEffectResolutionIssue] {
-  let request = self.selected.request
-  self.capture
+  self
   .with_original_journal_queries((host, queries) => {
     let operations = queries.operation_access()
     let original = operations.reads
@@ -29,26 +45,20 @@ fn NativeLocalSavedEffectReview::initial_effect_signing_time(
     }
     let operations = { ..operations, reads, }
     queries.with_original_journal_snapshot(reads, () => {
-      host
-      .read_initial_effect_signing_time_locked(
-        request,
-        "reviewer/" + checkpoint_cid,
-        None,
-        "decided_at",
-        operations,
-      )
-      .bind(time => {
-        if time is Some(_) {
-          Ok(time)
-        } else {
-          host.read_initial_effect_signing_time_locked(
-            request,
-            "approval/" + checkpoint_cid,
-            Some("compatibility_approval"),
-            "approved_at",
-            operations,
-          )
-        }
+      let read = fn(step) {
+        host.read_initial_checkpoint_signing_step_locked(
+          request, artifact, subject, step, operations,
+        )
+      }
+      read(ReviewerStep)
+      .bind(reviewer => {
+        read(ApprovalStep).bind(approval => {
+          read(AttestationStep).bind(attested => {
+            initial_checkpoint_replay_time(
+              approved, approval, reviewer, attested,
+            )
+          })
+        })
       })
       .map_err(issue => Journal(issue))
     })
@@ -57,14 +67,50 @@ fn NativeLocalSavedEffectReview::initial_effect_signing_time(
 }
 
 ///|
-fn NativeLocalHostConnection::read_initial_effect_signing_time_locked(
+// Do not issue an earlier step from an inconsistent or orphaned later
+// success. Only the original approval may precede a missing reviewer proof.
+fn initial_checkpoint_replay_time(
+  approved : Bool,
+  approval : NativeLocalCheckpointSignedResult?,
+  reviewer : NativeLocalCheckpointSignedResult?,
+  attested : NativeLocalCheckpointSignedResult?,
+) -> Result[String?, NativeClientRunJournalIssue] {
+  match (approved, approval, reviewer, attested) {
+    (_, None, None, None) => Ok(None)
+    (true, Some(IssuedApproval(at)), None, None) => Ok(Some(at))
+    (
+      true,
+      Some(IssuedApproval(at)),
+      Some(IssuedResolution("approved", decided)),
+      None
+      | Some(IssuedAttestation),
+    ) if at == decided => Ok(Some(at))
+    (
+      false,
+      None,
+      Some(IssuedResolution("rejected", at)),
+      None
+      | Some(IssuedAttestation),
+    ) => Ok(Some(at))
+    _ => Err(ChangedIntent)
+  }
+}
+
+///|
+fn NativeLocalHostConnection::read_initial_checkpoint_signing_step_locked(
   self : NativeLocalHostConnection,
   request : @host.ClientRequestIdentity,
-  operation_id : String,
-  parent : String?,
-  field : String,
+  artifact : @checkpoint.SealedCheckpoint,
+  subject : @credential.LocalSigningCredentialSubject,
+  step : NativeLocalCheckpointSigningStep,
   operations : NativeClientJournalOperationAccess,
-) -> Result[String?, NativeClientRunJournalIssue] {
+) -> Result[NativeLocalCheckpointSignedResult?, NativeClientRunJournalIssue] {
+  let (prefix, purpose) = match step {
+    ApprovalStep => ("approval/", @credential.ReviewerProof)
+    ReviewerStep => ("reviewer/", @credential.ReviewerProof)
+    AttestationStep => ("host/", @credential.HostAttestation)
+  }
+  let operation_id = prefix + artifact.checkpoint_cid
   let key = match
     local_grant_original_key(self.epoch.crypto, request, operation_id) {
     Ok(value) => value
@@ -91,6 +137,18 @@ fn NativeLocalHostConnection::read_initial_effect_signing_time_locked(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  guard original.grant is SigningGrant(grant) &&
+    original.operation_id == operation_id &&
+    original.initial_issue is Some(_) &&
+    @host.client_request_identity_relation(original.request, request)
+    is @host.SameRequest &&
+    local_signing_grant_matches_request(grant, request) else {
+    return Err(ChangedIntent)
+  }
+  let scope = @credential.local_signing_credential_grant_scope(grant)
+  guard checkpoint_replay_scope_matches(scope, artifact, subject, purpose) else {
+    return Err(ChangedIntent)
+  }
   let history = match
     local_initial_signing_original_history_locked(self, original, operations~) {
     Ok(value) if value.observed_outcome() == @credential_resource.Succeeded =>
@@ -108,6 +166,9 @@ fn NativeLocalHostConnection::read_initial_effect_signing_time_locked(
     Err(issue) => return Err(issue)
   }
   guard candidate is Some(wire) else { return Err(CustodyLost) }
+  if step is AttestationStep {
+    return Ok(Some(IssuedAttestation))
+  }
   let units = wire.length()
   let limits = native_checkpoint_limits()
   guard units > 0 &&
@@ -120,9 +181,39 @@ fn NativeLocalHostConnection::read_initial_effect_signing_time_locked(
     operations.reads.before_metadata_construction is Some(fund) else {
     return Err(CapacityExceeded)
   }
-  fund(retained, execution, raw)
-  .bind(_ => read_saved_effect_signing_time(wire, parent, field))
-  .map(value => Some(value))
+  fund(retained, execution, raw).bind(_ => {
+    match step {
+      ApprovalStep =>
+        read_saved_effect_signing_time(
+          wire,
+          Some("compatibility_approval"),
+          "approved_at",
+        ).map(at => Some(IssuedApproval(at)))
+      ReviewerStep =>
+        read_saved_effect_signing_time(wire, None, "decided_at").bind(at => {
+          read_saved_effect_signing_time(wire, None, "decision").map(decision => {
+            Some(IssuedResolution(decision, at))
+          })
+        })
+      AttestationStep => Err(CustodyLost)
+    }
+  })
+}
+
+///|
+fn checkpoint_replay_scope_matches(
+  scope : @credential.LocalSigningCredentialScope,
+  artifact : @checkpoint.SealedCheckpoint,
+  subject : @credential.LocalSigningCredentialSubject,
+  purpose : @credential.LocalSigningPurpose,
+) -> Bool {
+  initial_checkpoint_subject(scope) &&
+  scope.checkpoint_cid == artifact.checkpoint_cid &&
+  scope.checkpoint_id == artifact.checkpoint.checkpoint_id &&
+  scope.checkpoint_kind == artifact.checkpoint.kind &&
+  scope.run_definition_cid == artifact.checkpoint.run_definition_cid() &&
+  subject == scope.subject &&
+  scope.purpose == purpose
 }
 
 ///|

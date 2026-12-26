@@ -434,7 +434,7 @@ pub fn[E] prepare_client_configured_checkpoint_resolution(
       ReadAccessResolutionOriginal(ClosedEffect(closed)) =>
         ConfiguredReadClosed(closed)
       ClosedEffectResolutionRecord(request, checkpoint) => {
-        guard checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+        guard client_effect_run_checkpoint(checkpoint.artifact) &&
           checkpoint.verified_wire is Some(_) else {
           return Err(refuse(InvalidOriginal))
         }

@@ -91,6 +91,7 @@ pub(all) struct InstalledEffectMutationRecipe {
 
 ///|
 pub(all) struct InstalledEffectMutationReadRecipe {
+  resource : String
   operation : String
   max_request_bytes : Int32
   max_response_bytes : Int32
@@ -142,6 +143,7 @@ pub fn InstalledEffectMutationRead::recipe(
   self : Self,
 ) -> InstalledEffectMutationReadRecipe {
   {
+    resource: self.resource,
     operation: self.request.operation,
     max_request_bytes: self.request.max_request_bytes,
     max_response_bytes: self.request.max_response_bytes,
@@ -199,7 +201,9 @@ pub fn InstalledEffectMutationCodec::prepare_candidate(
     }
     for index, check in candidate.checks {
       let recipe = self.target_read_recipes[index]
-      guard check.checks_target == recipe.checks_target &&
+      guard !recipe.resource.is_empty() &&
+        check.resource == recipe.resource &&
+        check.checks_target == recipe.checks_target &&
         same_mutation_read_input(check.input, recipe.input) &&
         check.request.operation == recipe.operation &&
         check.request.max_request_bytes == recipe.max_request_bytes &&

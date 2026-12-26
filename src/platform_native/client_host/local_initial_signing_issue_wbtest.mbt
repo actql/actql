@@ -71,7 +71,9 @@ fn initial_issue_storage_fixture(
     request_cid: @host.client_request_intent_cid(request),
     request_scope_cid: @host.client_request_scope_cid(request),
     submission_scope_cid: reference.request_id,
-    run_definition_cid: @publication.publication_contract_identity(definition),
+    run_definition_cid: Some(
+      @publication.publication_contract_identity(definition),
+    ),
   }
   (key, request, scope)
 }
@@ -299,7 +301,7 @@ test "initial issue authenticated metadata rejects changed sample and copied ope
   let bad_sample = host.journal.transaction(() => {
       host.check_initial_signing_grant_original_locked(
         { ..original, initial_issue: Some(tampered), },
-        scope.run_definition_cid,
+        scope.run_definition_cid.unwrap(),
       )
     })
     is Err(CustodyLost)
@@ -314,7 +316,7 @@ test "initial issue authenticated metadata rejects changed sample and copied ope
   let bad_operation = host.journal.transaction(() => {
       host.check_initial_signing_grant_original_locked(
         { ..copied, initial_issue: Some(packet), },
-        scope.run_definition_cid,
+        scope.run_definition_cid.unwrap(),
       )
     })
     is Err(CustodyLost)

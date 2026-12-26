@@ -144,6 +144,7 @@ fn SalesforceEffectPublication::write_mutation_codec(
     },
   }
   let observe_recipe : @installed_effect.InstalledEffectMutationReadRecipe = {
+    resource,
     operation: @catalog.target_observation_grant_operation,
     max_request_bytes: 0,
     max_response_bytes: target.max_bytes,

@@ -187,7 +187,7 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
             self.scope is Some(scope) &&
             @publication.model_invocation_scope_cid(scope) ==
             @publication.model_invocation_scope_cid(input.scope)
-        None if record.checkpoint is Some(_) => return false
+        None if !self.owns_initial_model_run(record) => return false
         None => ()
       }
       let effect = record.effect_material_originals is Some(_)
@@ -462,7 +462,7 @@ fn NativeClientMockModelWork::persist_model_entry_original(
               Err(issue) => return Err(issue)
             }
           }
-          (None, _) if record.checkpoint is None => ()
+          (None, _) if self.owns_initial_model_run(record) => ()
           _ => return Err(ForeignRun)
         }
         if dependency is Some(_) {

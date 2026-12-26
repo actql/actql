@@ -244,7 +244,7 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
       )
       is Ok(_)
     CheckTarget(_) | ConfirmResponse(_, _) =>
-      @authorization.evaluate_account(account, tuple) is @authorization.Allow(_)
+      self.target_read_current(account, tuple)
   }
   if !authorized || !(self.configured_effect_target_current(tuple) is Ok(true)) {
     return Err(AuthorizationDenied)
@@ -442,7 +442,21 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
       scope.fence_generation == claim.claim.generation else {
       return false
     }
-    match self.with_approved_effect_read(() => self.fence(), controlled?) {
+    match
+      self.with_approved_effect_read(
+        () => {
+          if prepared.tuple.operation == "read" {
+            guard self.saved_effect_application_subject() is Some(read) &&
+              read.owner.capture.configuration_in_original_read() is Ok(account) &&
+              account.configuration_cid() == self.authentication.policy_cid &&
+              self.target_read_current(account, prepared.tuple) else {
+              return Err(HostAttestationJournal(AuthorizationDenied))
+            }
+          }
+          self.fence()
+        },
+        controlled?,
+      ) {
       Ok(Current) => true
       Ok(Stale) => {
         note_stale_claim()
@@ -459,10 +473,12 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
     )
   }
   let send : @credential_resource.NativeLocalCredentialExchange[Cause] = if self.configured_effect_account
-    is Some(_) {
+    is Some(_) ||
+    prepared.tuple.operation == "read" {
     async fn(request, live) noraise {
       exchange(request, () => {
         live() &&
+        (prepared.tuple.operation != "read" || current()) &&
         self.with_approved_effect_read(
           () => self.configured_effect_target_current(prepared.tuple),
           controlled?,

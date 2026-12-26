@@ -23,7 +23,7 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
   guard self.opening is JournalAcquired(host) &&
     physical_equal(host.journal, start.journal) &&
     waiting.checkpoint is Some(checkpoint) &&
-    checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+    @host.client_effect_run_checkpoint(checkpoint.artifact) &&
     checkpoint.state.status == @publication.WaitingCheckpoint &&
     checkpoint.resolution_cid is None &&
     waiting.publication_binding is Some(binding) else {
@@ -38,7 +38,7 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
       revision: waiting.revision,
       checkpoint_cid: checkpoint.artifact.checkpoint_cid,
       state_wire: checkpoint.state.wire,
-      kind: @checkpoint.EffectSet,
+      kind: checkpoint.artifact.checkpoint.kind,
     },
     policy.subjects(),
     policy.configured_https_write().map(pair => pair.1),

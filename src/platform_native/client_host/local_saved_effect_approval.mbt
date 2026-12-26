@@ -223,10 +223,7 @@ fn saved_effect_review_contracts(
 ///|
 // Terminal alias/lifetime check only. No Store read, clock/current callback,
 // parsed body, authority decision, renewed holding or replacement evidence.
-fn NativeLocalSavedEffectReview::saved_approval_original_live(
-  self : NativeLocalSavedEffectReview,
-  original : NativeLocalSavedEffectApprovalOriginal,
-) -> Bool {
+fn NativeLocalSavedEffectReview::approval_alias_live(self : Self) -> Bool {
   !self.retired &&
   !self.capture.closing &&
   self.capture.read_operation.may_reuse() &&
@@ -237,10 +234,19 @@ fn NativeLocalSavedEffectReview::saved_approval_original_live(
   self.capture.original_resources is Some(resources) &&
   !resources.interrupted &&
   resources.active_phase is Some(@arena.HostRead) &&
+  self.saved_effect_store_lifetime() is Ok(_)
+}
+
+///|
+fn NativeLocalSavedEffectReview::saved_approval_original_live(
+  self : Self,
+  original : NativeLocalSavedEffectApprovalOriginal,
+) -> Bool {
+  self.approval_alias_live() &&
+  self.target_original is None &&
   self.approval_original is Some(actual) &&
   physical_equal(actual, original) &&
-  self.retained_persisted == Some(original.checkpoint) &&
-  self.saved_effect_store_lifetime() is Ok(_)
+  self.retained_persisted == Some(original.checkpoint)
 }
 
 ///|
@@ -252,15 +258,12 @@ fn NativeLocalSavedEffectReview::saved_approval_current_for(
   now : Double,
 ) -> String? {
   guard request == self.selected.request &&
-    self.approval_original is Some(original) &&
+    self.live_signing_artifact() is Some((artifact, authority)) &&
     self._retained_original is Some(metadata) &&
     self.capture.opening is JournalAcquired(host) &&
-    original.checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
-    @publication.publication_contract_identity(
-      original.materials.run_definition,
-    ) ==
-    run_definition_cid &&
-    self.saved_approval_original_live(original) else {
+    artifact.checkpoint_cid == checkpoint_cid &&
+    artifact.checkpoint.run_definition_cid() == Some(run_definition_cid) &&
+    metadata.run_definition_cid == run_definition_cid else {
     return None
   }
   // The live predicate above requires this SAME active original Read. Carry
@@ -292,10 +295,10 @@ fn NativeLocalSavedEffectReview::saved_approval_current_for(
     actual.run_definition_cid == run_definition_cid &&
     actual.revision == metadata.revision &&
     !actual.cancellation_requested &&
-    self.saved_approval_original_live(original) else {
+    self.live_signing_artifact() == Some((artifact, authority)) else {
     return None
   }
-  Some(original.authority)
+  Some(authority)
 }
 
 ///|

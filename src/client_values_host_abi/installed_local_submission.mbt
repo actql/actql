@@ -427,6 +427,44 @@ fn installed_local_request_input(
 }
 
 ///|
+fn InstalledLocalSubmission::request_source_context(
+  self : Self,
+  owner : InstalledLocalRuntime,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
+  scope : String,
+  context : @installed_host.NativeLocalAdoptedRequestEnvironment,
+) -> Result[
+  (
+    @checked.CheckEnvironment,
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  ),
+  InstalledLocalSubmissionIssue,
+] {
+  journal
+  .registered_effect_request_environment_in_original_read(
+    context,
+    policy.source_diagnostic_visibility(journal),
+  )
+  .map_err(_ => PublicationUnavailable)
+  .bind(context => {
+    self.file
+    .prepare_adopted_source_context(
+      journal,
+      runtime,
+      context,
+      policy,
+      scope,
+      owner.project_files,
+      project_http=owner.project_http,
+    )
+    .map_err(issue => FilePreparation(issue))
+  })
+}
+
+///|
 fn InstalledLocalSubmission::prepare(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
@@ -1135,7 +1173,7 @@ async fn InstalledLocalSubmission::run_computation(
         policy,
         installation,
         input,
-        submitted,
+        SubmittedEffect(submitted),
         physical,
         adopted_sources,
         preparation,
@@ -1853,12 +1891,10 @@ async fn submit_installed_local(
       run_installed_local_submission(
         original,
         lease,
-        authority,
-        wire,
+        SubmitOriginal(authority, wire, request_body),
         now(),
         physical,
         yield_turn,
-        request_body~,
         source_answer~,
       )
     })
@@ -1869,15 +1905,23 @@ async fn submit_installed_local(
 }
 
 ///|
+priv enum InstalledLocalSubmissionEntry {
+  SubmitOriginal(
+    InstalledLocalSubmitAuthority,
+    String,
+    ConfiguredHttpsRequestBody?,
+  )
+  ResumeTargetRead(@installed_host.NativeLocalTargetReadRecovery, String?)
+}
+
+///|
 async fn run_installed_local_submission(
   original : InstalledLocalRuntime,
   lease : @host.ClientLocalConnectionLease,
-  authority : InstalledLocalSubmitAuthority,
-  wire : String,
+  entry : InstalledLocalSubmissionEntry,
   now : Double,
   physical : InstalledLocalSourcePorts,
   yield_turn : async () -> Bool noraise,
-  request_body~ : ConfiguredHttpsRequestBody? = None,
   source_answer~ : @installed_host.NativeLocalSourceHostAnswer? = None,
 ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
   guard lease.is_open() &&
@@ -1894,6 +1938,40 @@ async fn run_installed_local_submission(
   let submitted = journal.with_original_read_async(
     host => {
       try {
+        let (authority, request_body) = match entry {
+          SubmitOriginal(authority, _, body) => (authority, body)
+          ResumeTargetRead(target, realization) => {
+            guard original.retained_carrier_cleanup() is None &&
+              original.checkpoint_answer is None &&
+              original.https_body is None else {
+              return Err(PublicationUnavailable)
+            }
+            match
+              (
+                original.configured_https_scope,
+                target.current_account,
+                realization,
+              ) {
+              (None, None, None) =>
+                (InstalledLocalSubmitAuthority::AdoptedLocal, None)
+              (Some(_), Some(account), Some(realization)) => {
+                // Only the retained operator may supply the original submission
+                // authority. The reviewer is checked on the separate proof path.
+                let adopted = require_installed_local_submission(
+                  journal
+                  .bind_adopted_sdk_run_policy_in_original_read()
+                  .map_err(issue => Journal(issue)),
+                )
+                let (owner, _) = adopted.subjects()
+                (
+                  ConfiguredHttps(owner, realization, () => account(owner)),
+                  None,
+                )
+              }
+              _ => return Err(Configuration)
+            }
+          }
+        }
         let policy = require_installed_local_submission(
           installed_local_submit_policy(journal, authority, source_answer~),
         )
@@ -1943,6 +2021,14 @@ async fn run_installed_local_submission(
         }
         submission.read_metadata = Some((journal, metadata))
         entered_slot.val = original.submission_slot(submission)
+        let wire = match entry {
+          SubmitOriginal(_, wire, _) => wire
+          ResumeTargetRead(target, _) =>
+            return submission.resume_target_read(
+              original, journal, runtime, host, policy, installation, input, target,
+              physical, scope, now,
+            )
+        }
         let submitted = require_installed_local_submission(
           submission.admit_submit_intent(
             journal,
@@ -2055,12 +2141,6 @@ async fn run_installed_local_submission(
           .adopted_sdk_request_environment_in_original_read(policy)
           .map_err(issue => Journal(issue)),
         )
-        let request_context = journal
-          .registered_effect_request_environment_in_original_read(
-            context,
-            policy.source_diagnostic_visibility(journal),
-          )
-          .map_err(_ => PublicationUnavailable)
         let record_preparation_refusal = (problem, refusal_report) => {
           let recorded = journal.record_rejected_local_submission_in_original_read(
             policy,
@@ -2136,19 +2216,9 @@ async fn run_installed_local_submission(
             }
           }
         }
-        let source_context = request_context.bind(context => {
-          submission.file
-          .prepare_adopted_source_context(
-            journal,
-            runtime,
-            context,
-            policy,
-            scope,
-            original.project_files,
-            project_http=original.project_http,
-          )
-          .map_err(issue => FilePreparation(issue))
-        })
+        let source_context = submission.request_source_context(
+          original, journal, runtime, policy, scope, context,
+        )
         if source_context
           is Err(FilePreparation(LocalIcebergUnsupported(source))) {
           require_installed_local_submission(submission.close_request())

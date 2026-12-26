@@ -71,7 +71,11 @@ pub fn ClientCheckpointJournalRecord::is_unapproved_cancellation(
 pub fn ClientCheckpointJournalRecord::is_unsent_cancelled_effect(
   self : Self,
 ) -> Bool {
-  self.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+  client_effect_run_checkpoint(self.artifact) &&
+  (
+    self.artifact.checkpoint.kind == @checkpoint.EffectSet ||
+    (self.effect_authorization is Some(_) && self.effect_ledger.is_empty())
+  ) &&
   self.state.status == @publication.Cancelled &&
   self.resume_intent_id is None &&
   self.resume_intent is None &&
@@ -1304,7 +1308,13 @@ fn source_read_entry_matches(
   entered : Int64?,
 ) -> Bool {
   guard entered is Some(generation) else { return true }
-  source_read_identity_matches(artifact) &&
+  (
+    source_read_identity_matches(artifact) ||
+    (
+      artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+      client_effect_run_checkpoint(artifact)
+    )
+  ) &&
   intent is Some(intent) &&
   intent.state != @checkpoint.ResumePending &&
   generation > 0L &&

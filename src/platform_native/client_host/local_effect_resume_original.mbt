@@ -79,7 +79,7 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
       preparation.account.original.reviewer.host.journal,
     ) ||
     record.request != binding.request ||
-    @publication.publication_contract_identity(record.definition) !=
+    Some(@publication.publication_contract_identity(record.definition)) !=
     preparation.scope.run_definition_cid ||
     checkpoint.artifact.checkpoint_cid != preparation.scope.checkpoint_cid {
     return Err(HostAttestationUnavailable)
@@ -648,7 +648,8 @@ fn[T] NativeLocalEffectResumeOriginal::with_approved_effect_read(
       .bind(result => result)
     }
     Some(ResidentSigningSubject(_)) => work()
-    Some(ModelSigningSubject(_)) | None => Err(HostAttestationUnavailable)
+    Some(ModelSigningSubject(_) | TargetSigningSubject(_, _)) | None =>
+      Err(HostAttestationUnavailable)
   }
 }
 

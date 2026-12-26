@@ -1047,6 +1047,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
   }
   if operation == "approve" || operation == "reject" || operation == "reconcile" {
     return self.execute_original_checkpoint_command(
+      preparation_runtime,
       operation,
       input_root,
       child,

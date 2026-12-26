@@ -181,7 +181,7 @@ fn NativeLocalInitialHostSigningAccount::require_signing_scope_after_current(
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let host = self.original.reviewer.host
   guard scope.purpose == @credential.HostAttestation &&
-    scope.checkpoint_kind == @checkpoint.EffectSet &&
+    initial_checkpoint_subject(scope) &&
     scope.principal == self.principal &&
     scope.authority_scope_cid == self.authority_scope_cid &&
     scope.account_id == host.session.configuration.account_id() &&
@@ -283,11 +283,14 @@ fn local_initial_host_signing_grant_original_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
+  guard scope.run_definition_cid is Some(original_run_cid) else {
+    return Err(CustodyLost)
+  }
   let retained = { ..original, initial_issue: Some(packet), }
   host
   .check_initial_host_attestation_grant_original_locked(
     retained,
-    scope.run_definition_cid,
+    original_run_cid,
     capture=key.reviewer.original_read.map(value => value.0),
     reads~,
   )

@@ -458,6 +458,8 @@ pub fn admit_installed_comment_create(
       constructors,
       write,
       target_read,
+      target_resource: CheckSubject.resource(),
+      confirmation_resource: Some(resource),
       metadata_units: comment_saved_metadata_units(
         site, profile, boundary, write, target_read,
       ),

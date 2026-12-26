@@ -119,7 +119,7 @@ fn NativeLocalEffectReviewerBinding::read_initial_resolution_candidate_locked(
   }
   let scope = @credential.local_signing_credential_grant_scope(grant)
   if scope.checkpoint_cid != self.original.checkpoint_cid ||
-    scope.run_definition_cid != self.original.run_definition_cid ||
+    scope.run_definition_cid != Some(self.original.run_definition_cid) ||
     InitialReviewerKey(key).require_signing_key_scope(scope) is Err(_) {
     return Err(ChangedIntent)
   }
@@ -163,6 +163,7 @@ fn NativeLocalEffectReviewerBinding::read_initial_resolution_candidate_locked(
       self.original.run_definition_cid,
       self.original.checkpoint_cid,
       reads~,
+      checkpoint_kind=self.installed.checkpoint_kind,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

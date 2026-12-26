@@ -500,3 +500,17 @@ pub fn Store::retire_terminal_effect_ciphertext_in_journal_write(
   ignore(retain_review)
   Err(UnsupportedTarget)
 }
+
+///|
+pub fn Store::retire_terminal_target_checkpoint_in_journal_write(
+  _self : Store,
+  _write : @sqlite.NativeStoreWrite,
+  _checkpoint : @checkpoint.SealedCheckpoint,
+  _run : @publication.PublicationContract,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+  _fund_review : (Int64) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}

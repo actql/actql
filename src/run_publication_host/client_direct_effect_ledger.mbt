@@ -250,8 +250,41 @@ pub fn ClientDirectEffectPredecessor::prepare_direct_effect_ledger(
     ClientJournalEncodingIssue,
   ],
 ) -> Result[ClientDirectEffectLedgerPlan, ClientEffectRowDispatchIssue] {
+  if self.checkpoint.checkpoint.kind == @checkpoint.ModelInvocation &&
+    (
+      capture.model_effect_packet_wire is None ||
+      capture.model_effect_packet_wire != self.run.effect_material_originals
+    ) {
+    return Err(InvalidEffectDispatch)
+  }
+  self.stage_direct_effect_ledger(
+    capture.request,
+    capture.materials.run_definition,
+    capture.publication.body,
+    locator,
+    preview,
+    continuation_cid,
+    claims,
+    fund,
+  )
+}
+
+///|
+fn ClientDirectEffectPredecessor::stage_direct_effect_ledger(
+  self : Self,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  binding : String,
+  locator : ClientJournalPhysicalRow,
+  preview : @publication.EffectPreviewIdentity,
+  continuation_cid : String,
+  claims : FixedArray[ClientEffectDispatchClaim],
+  fund : (Int32, Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientDirectEffectLedgerPlan, ClientEffectRowDispatchIssue] {
   let { before, run, policy, observation, checkpoint, } = self
-  let binding = capture.publication.body
   guard before.revision >= 0L &&
     before.revision < 9223372036854775807L &&
     run.dispatch_reserved &&
@@ -259,17 +292,9 @@ pub fn ClientDirectEffectPredecessor::prepare_direct_effect_ledger(
     !run.cancellation_requested() &&
     run.publication_binding == Some(binding) &&
     run.effect_material_originals is Some(_) &&
-    client_request_identity_relation(run.request, capture.request) ==
-    SameRequest &&
+    client_request_identity_relation(run.request, request) == SameRequest &&
     @publication.publication_contract_identity(run.definition) ==
-    @publication.publication_contract_identity(capture.materials.run_definition) &&
-    (
-      checkpoint.checkpoint.kind != @checkpoint.ModelInvocation ||
-      (
-        capture.model_effect_packet_wire is Some(_) &&
-        capture.model_effect_packet_wire == run.effect_material_originals
-      )
-    ) &&
+    @publication.publication_contract_identity(definition) &&
     run.checkpoint is Some(prior) &&
     locator.key ==
     client_checkpoint_locator_key(

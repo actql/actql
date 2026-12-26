@@ -40,12 +40,13 @@ fn NativeLocalJournalCapture::read_effect_review_in_snapshot(
     _ => return Err(AuthorizationDenied)
   }
   let host = authority.host
-  guard artifact.checkpoint_cid == checkpoint_cid &&
+  guard @host.client_effect_run_checkpoint(artifact) &&
+    artifact.checkpoint_cid == checkpoint_cid &&
     current() &&
     authority.current_for_checkpoint_review(
       host.journal,
       request,
-      @checkpoint.EffectSet,
+      artifact.checkpoint.kind,
     ) else {
     return Err(AuthorizationDenied)
   }
@@ -97,7 +98,7 @@ fn NativeLocalJournalCapture::read_effect_review_in_snapshot(
     authority.current_for_checkpoint_review(
       host.journal,
       request,
-      @checkpoint.EffectSet,
+      artifact.checkpoint.kind,
     ) else {
     return Err(AuthorizationDenied)
   }

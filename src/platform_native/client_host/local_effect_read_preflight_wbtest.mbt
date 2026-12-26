@@ -1,0 +1,244 @@
+///|
+/// Real journal transitions, with an explicit persisted artifact. Private
+/// payload encryption and provider transport are separate Store boundaries.
+test "a target preflight persists one original gate with the accepted Effect and no ledger" {
+  let name = "client-checked-target-read"
+  let (database, journal, request, allowed, definition, before) = submitted_effect_checkpoint_setup(
+    name,
+  )
+  let wire =
+    #|{"version":"actql-execution-account-config/0.1","account_id":"fixture","entries":[{"entry_id":"review","outcome":"delegate","principal":{"any_of":["owner"]},"connection":{"any_of":["site"]},"resource":{"any_of":["metadata","row"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+  let account = @authorization.admit_account_configuration_json(wire).unwrap()
+  let intent = @host.prepare_client_submitted_intent(
+    "{\"kind\":\"program\",\"input\":" +
+    native_client_effect_fixture_document +
+    ",\"parameters\":null}",
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let submission = native_client_effect_fixture_preparation(intent)
+  let inventory = @host.prepare_client_effect_read_inventory(
+    request,
+    submission.intent_cid,
+    "owner",
+    allowed,
+    definition,
+    [
+      {
+        connection: "site",
+        binding_cid: "sha256:" + "b".repeat(64),
+        resources: ["metadata", "row"],
+      },
+    ],
+  ).unwrap()
+  let reviewer : @checkpoint.ReviewerAuthority = {
+    reviewer_id: "reviewer",
+    key_id: "key",
+  }
+  let created = "2026-10-10T00:00:00.000Z"
+  let deadline = "2026-10-11T00:00:00.000Z"
+  let seal = index => {
+    inventory
+    .review(index, account)
+    .unwrap()
+    .seal(account, reviewer, created, deadline)
+    .unwrap()
+  }
+  let target = seal(0)
+  let original = target.artifact
+  let key = original.checkpoint_cid
+  database
+  .insert("test_checkpoint_artifacts", key, @utf8.encode(original.wire))
+  .unwrap()
+  |> ignore
+  let persisted = @checkpoint.confirm_checkpoint_persisted(
+    original,
+    @utf8.decode(database.read("test_checkpoint_artifacts", key).unwrap().body),
+  ).unwrap()
+  let calls = []
+  let access = journal_test_operation_access(database, calls)
+  let mut staged = 0
+  let wait = (value, fail_review, current) => {
+    journal.wait_effect_checkpoint_with_operations(
+      request,
+      allowed,
+      persisted,
+      before.revision,
+      target.review.resume_binding(),
+      [],
+      "2026-10-10T00:00:30.000Z",
+      () => current,
+      operations=access,
+      target=Some(value),
+      stage_review=Some(() => {
+        staged += 1
+        if fail_review {
+          Err(CustodyLost)
+        } else {
+          Ok(())
+        }
+      }),
+    )
+  }
+  assert_true(wait(seal(1), false, true) is Err(Checkpoint(InvalidMaterial)))
+  assert_true(wait(target, false, false) is Err(AuthorizationDenied))
+  assert_eq(staged, 0)
+  assert_true(wait(target, true, true) is Err(CustodyLost))
+  assert_true(database.scan_after("client_effect_custody", "") is Err(NotFound))
+  assert_true(
+    database.scan_after("client_checkpoint_id_index", "") is Err(NotFound),
+  )
+  let waiting = wait(target, false, true).unwrap()
+  assert_eq(staged, 2)
+  assert_true(database.scan_after("client_effect_custody", "") is Err(NotFound))
+  assert_eq(waiting.revision, before.revision + 1L)
+  assert_true(waiting.checkpoint.unwrap().effect_ledger.is_empty())
+  let (locator, pending) = @host.client_waiting_checkpoint_indexes(
+    request,
+    definition,
+    original,
+    waiting.revision,
+    waiting.checkpoint.unwrap().updated_at,
+  ).unwrap()
+  assert_eq(
+    database.read("client_checkpoint_id_index", locator.key).unwrap().body,
+    locator.body,
+  )
+  assert_eq(
+    database.read(pending.target.namespace_name, pending.target.key).unwrap().body,
+    pending.body,
+  )
+  assert_true(wait(target, false, true) is Err(Checkpoint(StaleRevision)))
+  assert_eq(staged, 2)
+  database.close_checked().unwrap()
+  let database = epoch_test_database(name)
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  guard journal.lookup(request, true)
+    is Ok(Retained({ checkpoint: Some(saved), .. })) else {
+    fail("missing original target read")
+  }
+  assert_eq(saved.artifact, original)
+  assert_eq(saved.effect_authorization, Some(target.gate))
+  assert_eq(saved.state.status, @publication.WaitingCheckpoint)
+  assert_true(saved.effect_ledger.is_empty())
+  assert_false(journal.claim_physical_start(request, true).unwrap())
+  let subject = target.review
+    .signing_subject(
+      saved,
+      reviewer,
+      target.review.continuation(),
+      target.review.wire,
+    )
+    .unwrap()
+  guard subject
+    is @credential.ReadAccessSigningSubject(
+      prepared_invocation_cid~,
+      read_scope_cid~,
+      unit_definition_cid~,
+    ) else {
+    fail("missing read access scope")
+  }
+  let limits = native_checkpoint_limits()
+  let writer = @encode.writer(
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  )
+  emit_invocation_scope_approval(
+    writer,
+    original,
+    prepared_invocation_cid,
+    reviewer.reviewer_id,
+    created,
+    deadline,
+  )
+  let proof = @checkpoint.prepare_preflight_approval_proof(
+    original,
+    prepared_invocation_cid,
+    @encode.finish(writer),
+    limits,
+  ).unwrap()
+  let other = "sha256:" + "3".repeat(64)
+  let scope : @credential.LocalSigningCredentialScope = {
+    account_configuration_cid: account.configuration_cid(),
+    account_id: account.account_id(),
+    attempt_id: "approval/" + original.checkpoint_cid,
+    authority_scope_cid: @host.client_request_authority_scope_cid(request),
+    checkpoint_cid: original.checkpoint_cid,
+    checkpoint_id: original.checkpoint.checkpoint_id,
+    checkpoint_kind: @checkpoint.ReadAccess,
+    host_adoption_cid: other,
+    key_configuration_cid: other,
+    key_generation_cid: other,
+    key_id: reviewer.key_id,
+    key_public_key_cid: other,
+    preimage: proof.preimage(),
+    principal: reviewer.reviewer_id,
+    request_cid: @host.client_request_intent_cid(request),
+    request_scope_cid: @host.client_request_scope_cid(request),
+    run_definition_cid: original.checkpoint.run_definition_cid(),
+    submission_scope_cid: @host.client_request_caller_id(request),
+    subject,
+    purpose: @credential.ReviewerProof,
+  }
+  assert_true(invocation_proof_matches_original(scope, proof))
+  assert_true(
+    checkpoint_replay_scope_matches(
+      scope,
+      original,
+      subject,
+      @credential.ReviewerProof,
+    ),
+  )
+  for
+    changed in [
+      @credential.ReadAccessSigningSubject(
+        prepared_invocation_cid=other,
+        read_scope_cid~,
+        unit_definition_cid~,
+      ),
+      @credential.ReadAccessSigningSubject(
+        prepared_invocation_cid~,
+        read_scope_cid=other,
+        unit_definition_cid~,
+      ),
+      @credential.ReadAccessSigningSubject(
+        prepared_invocation_cid~,
+        read_scope_cid~,
+        unit_definition_cid=other,
+      ),
+      @credential.RunScopeSigningSubject(
+        prepare_attempt_id="elsewhere",
+        prepared_invocation_cid~,
+      ),
+    ] {
+    assert_false(
+      checkpoint_replay_scope_matches(
+        { ..scope, subject: changed, },
+        original,
+        subject,
+        @credential.ReviewerProof,
+      ),
+    )
+  }
+  for
+    changed in [
+      { ..scope, checkpoint_id: seal(1).artifact.checkpoint.checkpoint_id, },
+      { ..scope, checkpoint_cid: seal(1).artifact.checkpoint_cid, },
+      { ..scope, run_definition_cid: Some(other), },
+      { ..scope, run_definition_cid: None, },
+      { ..scope, purpose: @credential.HostAttestation, },
+    ] {
+    assert_false(invocation_proof_matches_original(changed, proof))
+    assert_false(
+      checkpoint_replay_scope_matches(
+        changed,
+        original,
+        subject,
+        @credential.ReviewerProof,
+      ),
+    )
+  }
+  database.close_checked().unwrap()
+}

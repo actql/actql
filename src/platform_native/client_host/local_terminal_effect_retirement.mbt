@@ -15,7 +15,7 @@ fn cancelled_effect_review(
 ) -> NativeCancelledEffectReview? {
   guard before.checkpoint is Some(waiting) &&
     waiting.state.status is @publication.WaitingCheckpoint &&
-    waiting.artifact.checkpoint.kind is @checkpoint.EffectSet &&
+    @host.client_effect_run_checkpoint(waiting.artifact) &&
     after.checkpoint is Some(closed) &&
     closed.state.status is @publication.Cancelled &&
     closed.artifact.checkpoint_cid == waiting.artifact.checkpoint_cid else {
@@ -557,6 +557,40 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
   let key = match native_content_evidence_key(self, operations.reads) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
+  }
+  if artifact.checkpoint.kind == @checkpoint.ReadAccess {
+    guard !retain_review && reclaim_private_payloads else {
+      return Err(CustodyLost)
+    }
+    return self.journal.transaction_with_reads(
+      () => {
+        store
+        .retire_terminal_target_checkpoint_in_journal_write(
+          write,
+          artifact,
+          run.definition,
+          capture.crypto,
+          key,
+          layout => {
+            capture.prepare_private_store_layouts_construction(1, _ => {
+              Some(layout)
+            })
+            is Ok(_)
+          },
+          bytes => {
+            capture.prepare_private_store_layouts_construction(
+              0,
+              _ => None,
+              initial_workspace=bytes,
+              initial_block=bytes,
+            )
+            is Ok(_)
+          },
+        )
+        .map_err(issue => PublicationObservation(issue))
+      },
+      reads=Some(operations.reads),
+    )
   }
   let (continuation, retained) = match
     store.observe_restored_effect_checkpoint(

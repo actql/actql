@@ -147,6 +147,7 @@ fn NativeClientRunJournal::wait_effect_checkpoint_with_operations(
   updated_at : String,
   current : () -> Bool,
   operations~ : NativeClientJournalOperationAccess,
+  target~ : @host.ClientEffectReadWaiting? = None,
   stage_review~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   self.wait_original_checkpoint(
@@ -166,15 +167,28 @@ fn NativeClientRunJournal::wait_effect_checkpoint_with_operations(
         identity.parameter_values_cid {
         return Err(Checkpoint(InvalidMaterial))
       }
-      match
-        @host.admit_client_effect_review_checkpoint_binding(
-          allowed,
-          definition,
-          persisted.artifact.wire,
-          native_checkpoint_limits(),
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(Checkpoint(EffectBinding(issue)))
+      if target is Some(waiting) {
+        guard waiting.matches_run(
+            request,
+            allowed,
+            definition,
+            persisted.artifact,
+            binding,
+          ) &&
+          stage_review is Some(_) else {
+          return Err(Checkpoint(InvalidMaterial))
+        }
+      } else {
+        match
+          @host.admit_client_effect_review_checkpoint_binding(
+            allowed,
+            definition,
+            persisted.artifact.wire,
+            native_checkpoint_limits(),
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(Checkpoint(EffectBinding(issue)))
+        }
       }
       let stages = @syntax.stages(
         @host.prepared_client_effect_computation_source(prepared),
@@ -196,6 +210,7 @@ fn NativeClientRunJournal::wait_effect_checkpoint_with_operations(
     },
     operations~,
     stage_review~,
+    target~,
   )
 }
 
@@ -216,6 +231,7 @@ fn NativeClientRunJournal::wait_original_checkpoint(
     NativeClientRunJournalIssue,
   ],
   operations~ : NativeClientJournalOperationAccess,
+  target~ : @host.ClientEffectReadWaiting? = None,
   stage_review~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if unknown_effects.length() > 128 ||
@@ -252,61 +268,41 @@ fn NativeClientRunJournal::wait_original_checkpoint(
       if record.checkpoint is Some(_) {
         return Err(Checkpoint(NeedsOriginalContinuation))
       }
-      if updated_at < artifact.checkpoint.created_at ||
-        @checkpoint.checkpoint_expired_at(artifact, updated_at) != Ok(false) {
-        return Err(Checkpoint(Expired))
-      }
-      let wire = match
-        @checkpoint.issue_waiting_run_state(
+      let checkpoint = match
+        @host.prepare_client_waiting_checkpoint_record(
+          record.definition,
           persisted,
-          updated_at,
           declared_results,
+          unknown_effects,
+          binding,
+          updated_at,
           native_checkpoint_limits(),
+          target~,
         ) {
-        Ok(value) => value
-        Err(issue) => return Err(Checkpoint(State(issue)))
-      }
-      let checkpoint : NativeClientCheckpointRecord = {
-        artifact,
-        declared_results,
-        unknown_effects: unknown_effects.copy(),
-        updated_at,
-        state: @checkpoint.admit_run_state_wire(
-          wire,
-          native_checkpoint_limits(),
-        ).unwrap(),
-        binding,
-        resolution_cid: None,
-        verified_wire: None,
-        resume_intent_id: None,
-        resume_intent: None,
-        source_read_entered_generation: None,
-        settlement_only: false,
-        effect_ledger: [],
-        effect_authorization: None,
-      }
-      // Reject a projection which could not be safely restored before commit.
-      let body = match checkpoint_record_body(checkpoint) {
-        Ok(value) => value
-        Err(issue) => return Err(Checkpoint(issue))
-      }
-      if read_checkpoint_record(body, record.definition) is Err(_) {
-        return Err(Checkpoint(InvalidMaterial))
+        Ok((value, _)) => value
+        Err(Expired) => return Err(Checkpoint(Expired))
+        Err(State(issue)) => return Err(Checkpoint(State(issue)))
+        Err(InvalidMaterial) => return Err(Checkpoint(InvalidMaterial))
       }
       if stage_review is Some(stage) && stage() is Err(issue) {
         return Err(issue)
       }
       let next = { ..record, checkpoint: Some(checkpoint), }
-      match
-        insert_client_journal_value(
-          self.database,
-          "client_effect_custody",
-          @host.client_request_scope_cid(request),
-          effect_ledger_custody_body(next).unwrap(),
-          operations,
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(Physical(issue))
+      if target is None {
+        match
+          insert_client_journal_value(
+            self.database,
+            "client_effect_custody",
+            @host.client_request_scope_cid(request),
+            effect_ledger_custody_body(next).unwrap(),
+            operations,
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(Physical(issue))
+        }
+      }
+      if !current() {
+        return Err(AuthorizationDenied)
       }
       self.save_with_operations(next, operations~)
     },
@@ -356,6 +352,7 @@ fn NativeClientRunJournal::resolve_effect_checkpoint_with_operations(
   current : () -> Bool,
   now : () -> String,
   operations : NativeClientJournalOperationAccess,
+  preflight_scope~ : String? = None,
   retire_expired~ : ((
     NativeClientRunRecord,
     NativeClientCheckpointRecord,
@@ -387,6 +384,7 @@ fn NativeClientRunJournal::resolve_effect_checkpoint_with_operations(
       keys,
       current,
       native_checkpoint_limits(),
+      preflight_scope~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Checkpoint(Signature(issue)))

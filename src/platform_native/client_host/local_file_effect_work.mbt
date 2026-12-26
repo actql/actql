@@ -22,6 +22,7 @@ pub(all) struct NativeLocalFileEffectWork {
   mut preview : NativeLocalEffectPreview?
   mut computation : NativeLocalEffectComputation?
   mut source_review : NativeLocalEffectReview?
+  mut target_reads : NativeLocalEffectReadPermits?
   mut _retained_direct_holdings : NativeEffectCaptureHoldings?
   mut _retained_direct_publication : (
     @publication_store.Store,
@@ -72,6 +73,7 @@ pub fn NativeLocalFileEffectWork::new(
     preview: None,
     computation: None,
     source_review: None,
+    target_reads: None,
     _retained_direct_holdings: None,
     _retained_direct_publication: None,
     read_lifetime: @checkpoint.EffectReadLifetime::open(),

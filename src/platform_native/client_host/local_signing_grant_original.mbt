@@ -36,7 +36,7 @@ fn NativeLocalHostConnection::check_signing_grant_submission_locked(
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let scope = @credential.local_signing_credential_grant_scope(grant)
   if !local_signing_grant_matches_request(grant, request) ||
-    scope.run_definition_cid != expected_run {
+    scope.run_definition_cid != Some(expected_run) {
     return Err(CustodyLost)
   }
   // Keep this decoded Submission in its own phase; no large Run record escapes

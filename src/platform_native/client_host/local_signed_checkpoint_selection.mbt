@@ -1,0 +1,173 @@
+///|
+/// A closed answer has no active checkpoint authority. In particular a
+/// repeated target answer cannot be applied to its waiting successor.
+pub(all) enum NativeLocalSignedCheckpointSelection {
+  ActiveSignedCheckpoint(NativeLocalCheckpointSelection)
+  RecordedSignedCheckpoint(NativeLocalSavedEffectAnswerResult)
+}
+
+///|
+priv enum NativeLocalRecordedEffect {
+  ActiveEffectRecord(NativeLocalCheckpointSelection)
+  ArchivedTargetRecord(@host.ClientEffectClosedOriginal)
+}
+
+///|
+/// Select an archived read only by rejoining the authenticated locator to
+/// its Run and submitted originals under the current RunRead.
+fn NativeLocalJournalCapture::archived_read_answer(
+  self : Self,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  id : String,
+  cid : String,
+) -> Result[@host.ClientEffectClosedOriginal?, NativeLocalAdoptionIssue] {
+  self.with_original_journal_queries((host, queries) => {
+    let material = match
+      self.current_original_adoption_material(host, queries) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let scope = match
+      self.operation_scope(host, material, principal, connection) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let current = () => {
+      self.original_run_operation_allowed(
+        host, material, principal, connection, scope, "read",
+      )
+      is Ok(true)
+    }
+    let reads = queries.access()
+    queries.with_original_journal_snapshot(reads, () => {
+      guard current() else { return Err(Journal(AuthorizationDenied)) }
+      let locator = match
+        client_journal_read(
+          host.database,
+          "client_checkpoint_id_index",
+          @host.client_checkpoint_locator_key(scope, id),
+          reads=Some(reads),
+        ) {
+        Ok(Some(value)) => value
+        Ok(None) => return Ok(None)
+        Err(issue) => return Err(Journal(issue))
+      }
+      guard @host.decode_client_checkpoint_locator(locator) is Ok(location) &&
+        location.checkpoint_id == id &&
+        @host.client_request_authority_scope_cid(location.request) == scope else {
+        return Err(CustodyLost)
+      }
+      guard location.state is ArchivedCheckpointLocator(_) &&
+        location.checkpoint_cid == cid else {
+        return Ok(None)
+      }
+      let run = match
+        host.journal.retained(location.request, reads=Some(reads)) {
+        Ok(Some(value)) => value
+        Ok(None) => return Err(CustodyLost)
+        Err(issue) => return Err(Journal(issue))
+      }
+      guard run.publication_binding is Some(binding) &&
+        @publication.run_definition_namespace(run.definition) ==
+        Some(namespace_id) else {
+        return Err(CustodyLost)
+      }
+      match
+        self.read_checkpoint_at_locator(
+          host,
+          queries,
+          namespace_id,
+          scope,
+          binding,
+          locator,
+          retain_output=true,
+        ) {
+        Ok(Some(TargetReadReview(ClosedEffect(closed)))) if closed.current
+          is None &&
+          closed.request == location.request &&
+          closed.checkpoint.artifact.checkpoint_cid == cid &&
+          closed.checkpoint.verified_wire is Some(_) &&
+          current() => Ok(Some(closed))
+        Ok(_) => Ok(None)
+        Err(issue) => Err(Journal(issue))
+      }
+    })
+  })
+}
+
+///|
+/// Resolve the signed answer's Checkpoint ID under the adopted Client's
+/// existing RunRead. The supplied CID names the original; it supplies no grant.
+pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_read(
+  self : Self,
+  principal : String,
+  connection : String,
+  checkpoint_cid : String,
+  resolution_wire : String,
+  approval_wire : String?,
+  namespace_id : String,
+  now : Double,
+  configured_reviewer~ : (String, () -> Bytes?)? = None,
+) -> Result[NativeLocalSignedCheckpointSelection?, NativeLocalAdoptionIssue] {
+  let limits = native_checkpoint_limits()
+  let units = resolution_wire.length()
+  if units > limits.max_wire_bytes ||
+    self.prepare_model_entry_construction(
+      Some(units * 3),
+      nodes=Int32::min(units, limits.max_nodes),
+      depth=limits.max_depth,
+    )
+    is Err(_) {
+    return Err(ConfigurationLimit)
+  }
+  guard @checkpoint.read_checkpoint_resolution_proof_input(
+      resolution_wire, limits,
+    )
+    is Ok(proof) &&
+    proof.checkpoint_reference() is Some((id, cid)) &&
+    cid == checkpoint_cid else {
+    return Err(InvalidInput)
+  }
+  let recorded = candidate => {
+    self
+    .observe_recorded_effect_answer(
+      candidate,
+      principal,
+      connection,
+      resolution_wire,
+      approval_wire,
+      now,
+      configured_reviewer~,
+    )
+    .map(value => {
+      Some(
+        NativeLocalSignedCheckpointSelection::RecordedSignedCheckpoint(value),
+      )
+    })
+  }
+  match
+    self.archived_read_answer(
+      principal, connection, namespace_id, id, checkpoint_cid,
+    ) {
+    Ok(Some(closed)) => return recorded(ArchivedTargetRecord(closed))
+    Ok(None) => ()
+    Err(issue) => return Err(issue)
+  }
+  self
+  .lookup_original_checkpoint_by_id_in_original_read(
+    principal, connection, id, now,
+  )
+  .bind(value => value.map_err(issue => Journal(issue)))
+  .bind(value => {
+    guard value is Some(selected) && selected.checkpoint_cid() == checkpoint_cid else {
+      return Ok(None)
+    }
+    if selected.recorded_effect_answer {
+      recorded(ActiveEffectRecord(selected))
+    } else {
+      Ok(Some(ActiveSignedCheckpoint(selected)))
+    }
+  })
+}

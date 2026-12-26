@@ -122,6 +122,7 @@ pub fn InstalledEffectMutationRead::input_capacity(Self, Bytes) -> Result[@execu
 pub fn InstalledEffectMutationRead::recipe(Self) -> InstalledEffectMutationReadRecipe
 
 pub(all) struct InstalledEffectMutationReadRecipe {
+  resource : String
   operation : String
   max_request_bytes : Int32
   max_response_bytes : Int32
@@ -322,6 +323,8 @@ pub(all) struct InstalledHttpEffectSavedCreateRecipe {
   constructors : Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]
   write : @connector_io.Request
   target_read : @connector_io.Request
+  target_resource : String
+  confirmation_resource : String?
   metadata_units : Int64
 }
 

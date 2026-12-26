@@ -646,7 +646,7 @@ pub fn NativePublicationRead::read_effect_review_continuation_wire(
   key : Bytes,
   fund : (PrivateEvidenceCustodyConstruction) -> Bool,
 ) -> Result[String, NativePublicationStoreIssue] {
-  guard artifact.checkpoint.kind == @checkpoint.EffectSet else {
+  guard @run_host.client_effect_run_checkpoint(artifact) else {
     return Err(InvalidConfiguration)
   }
   let digest = artifact.checkpoint.continuation_state_cid
@@ -1357,8 +1357,7 @@ fn Store::prepare_effect_checkpoint_custody_in_scope(
     checkpoint.checkpoint.continuation_state_cid {
     return Err(DigestMismatch)
   }
-  guard checkpoint.checkpoint.subject is @checkpoint.RunUnit(..) &&
-    checkpoint.checkpoint.kind == @checkpoint.EffectSet else {
+  guard @run_host.client_effect_run_checkpoint(checkpoint) else {
     return Err(InvalidConfiguration)
   }
   let holding = checkpoint.checkpoint_cid
@@ -1574,8 +1573,7 @@ pub fn NativePublicationRead::effect_checkpoint_restore_construction(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  guard checkpoint.checkpoint.subject is @checkpoint.RunUnit(..) &&
-    checkpoint.checkpoint.kind == @checkpoint.EffectSet else {
+  guard @run_host.client_effect_run_checkpoint(checkpoint) else {
     return Err(InvalidConfiguration)
   }
   // Scalar SQLite metadata only, before ciphertext, plaintext or JSON is
@@ -1876,8 +1874,7 @@ fn[T] Store::restore_confirmed_effect_checkpoint_custody_in_scope(
   if store_authority != self.authority_cid {
     return Err(StateCollision)
   }
-  guard checkpoint.checkpoint.subject is @checkpoint.RunUnit(..) &&
-    checkpoint.checkpoint.kind == @checkpoint.EffectSet else {
+  guard @run_host.client_effect_run_checkpoint(checkpoint) else {
     return Err(InvalidConfiguration)
   }
   let holding = checkpoint.checkpoint_cid

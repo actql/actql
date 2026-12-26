@@ -52,6 +52,7 @@ fn NativeClientRunJournal::claim_effect_resume_with_operations(
   current : () -> Bool,
   clock : () -> (String, Int64),
   operations : NativeClientJournalOperationAccess,
+  preflight_scope~ : String? = None,
   expected_revision~ : Int64? = None,
 ) -> Result[NativeClientEffectResumeAction, NativeClientRunJournalIssue] {
   if !physical_equal(self.database, operations.reads.database) {
@@ -72,6 +73,7 @@ fn NativeClientRunJournal::claim_effect_resume_with_operations(
   }
   guard before.checkpoint is Some(original) &&
     original.verified_wire is Some(wire) &&
+    original.source_read_entered_generation is None &&
     original.resume_intent_id is Some(intent_id) &&
     original.resume_intent is Some(_) &&
     original.state.status == @publication.Resuming else {
@@ -87,6 +89,7 @@ fn NativeClientRunJournal::claim_effect_resume_with_operations(
       keys,
       current,
       native_checkpoint_limits(),
+      preflight_scope~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Checkpoint(Signature(issue)))

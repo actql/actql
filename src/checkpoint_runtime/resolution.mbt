@@ -595,12 +595,12 @@ fn check_effect_approval_subject(
 }
 
 ///|
-// Model and Run Scope approvals use the same wire and claim law before and
+// Preflight approvals use the same wire and claim law before and
 // after the actual Reviewer proof is attached.
 fn check_run_scope_approval_subject(
   approval : @json.CanonicalValue,
   request : CheckpointRequest,
-  model_prepared : String?,
+  expected_prepared : String?,
   limits : WireLimits,
   signed~ : Bool,
 ) -> Unit raise ResolutionFailure {
@@ -620,13 +620,11 @@ fn check_run_scope_approval_subject(
     raise ResolutionFailed(ResolutionInvalidField(nested + "claim"))
   }
   let prepared = cid_field(approval, "prepared_invocation_cid", nested)
-  if request.kind == ModelInvocation {
-    guard model_prepared is Some(expected) else {
-      raise ResolutionFailed(EvidenceMismatch("model_checkpoint_binding"))
-    }
-    if prepared != expected {
-      raise ResolutionFailed(EvidenceMismatch("prepared_invocation_cid"))
-    }
+  if request.kind == ModelInvocation && expected_prepared is None {
+    raise ResolutionFailed(EvidenceMismatch("model_checkpoint_binding"))
+  }
+  if expected_prepared is Some(expected) && prepared != expected {
+    raise ResolutionFailed(EvidenceMismatch("prepared_invocation_cid"))
   }
   if request.kind == RunScope && prepared != request.required_artifact_cid {
     raise ResolutionFailed(EvidenceMismatch("prepared_invocation_cid"))
@@ -1283,6 +1281,11 @@ fn resumed_approval_value(
     verified_resolution_cid: cid_field(value, "verified_resolution_cid", ""),
     reviewer_id: text_of(value, "verified_reviewer_id", ""),
     claims,
+    prepared_invocation_cid: if effect {
+      None
+    } else {
+      Some(cid_field(approval, "prepared_invocation_cid", prefix))
+    },
     expires_at,
   }
 }

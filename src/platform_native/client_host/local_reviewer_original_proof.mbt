@@ -4,7 +4,7 @@
 priv enum NativeLocalReviewerOriginalProof {
   ResolutionOriginal(@checkpoint.PreparedResolutionProof)
   ApprovalOriginal(@checkpoint.PreparedEffectApprovalProof)
-  ModelApprovalOriginal(@checkpoint.PreparedModelApprovalProof)
+  InvocationApprovalOriginal(@checkpoint.PreparedInvocationApprovalProof)
 }
 
 ///|
@@ -21,7 +21,7 @@ fn NativeLocalReviewerOriginalProof::checkpoint(
   match self {
     ResolutionOriginal(value) => value.checkpoint()
     ApprovalOriginal(value) => value.checkpoint()
-    ModelApprovalOriginal(value) => value.checkpoint()
+    InvocationApprovalOriginal(value) => value.checkpoint()
   }
 }
 
@@ -32,7 +32,7 @@ fn NativeLocalReviewerOriginalProof::actor(
   match self {
     ResolutionOriginal(value) => value.actor()
     ApprovalOriginal(value) => value.actor()
-    ModelApprovalOriginal(value) => value.actor()
+    InvocationApprovalOriginal(value) => value.actor()
   }
 }
 
@@ -43,7 +43,7 @@ fn NativeLocalReviewerOriginalProof::preimage(
   match self {
     ResolutionOriginal(value) => value.preimage()
     ApprovalOriginal(value) => value.preimage()
-    ModelApprovalOriginal(value) => value.preimage()
+    InvocationApprovalOriginal(value) => value.preimage()
   }
 }
 
@@ -53,7 +53,7 @@ fn NativeLocalReviewerOriginalProof::decision(
 ) -> @checkpoint.ResolutionDecision {
   match self {
     ResolutionOriginal(value) => value.decision()
-    ApprovalOriginal(_) | ModelApprovalOriginal(_) => @checkpoint.Approved
+    ApprovalOriginal(_) | InvocationApprovalOriginal(_) => @checkpoint.Approved
   }
 }
 
@@ -71,11 +71,10 @@ fn NativeLocalReviewerOriginalProof::seal(
           value.0
         },
       )
-    ModelApprovalOriginal(value) =>
-      @checkpoint.seal_prepared_model_approval_proof(value, key_id, signature).map(signed => {
-          signed.0
-        },
-      )
+    InvocationApprovalOriginal(value) =>
+      @checkpoint.seal_prepared_invocation_approval_proof(
+        value, key_id, signature,
+      ).map(signed => signed.0)
   }
 }
 

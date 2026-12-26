@@ -192,7 +192,9 @@ fn signing_history_host_fixture(
     principal: "reviewer",
     request_cid: @host.client_request_intent_cid(request),
     request_scope_cid: @host.client_request_scope_cid(request),
-    run_definition_cid: @publication.publication_contract_identity(definition),
+    run_definition_cid: Some(
+      @publication.publication_contract_identity(definition),
+    ),
     submission_scope_cid: reference.request_id,
     subject: @credential.RunInvocationSigningSubject(
       run_invocation_cid="sha256:" + "3".repeat(64),

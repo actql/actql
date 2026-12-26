@@ -130,7 +130,7 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_use(
     principal: selected.principal,
     request_cid: client_request_intent_cid(request),
     request_scope_cid: client_request_scope_cid(request),
-    run_definition_cid: definition_id,
+    run_definition_cid: Some(definition_id),
     submission_scope_cid: submission_id,
     subject: @credential.RunInvocationSigningSubject(
       run_invocation_cid=review.reference.preview.invocation_cid,

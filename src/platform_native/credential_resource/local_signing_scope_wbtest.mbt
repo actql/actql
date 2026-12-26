@@ -21,7 +21,9 @@ fn owned_signing_scope_fixture() -> @credential.LocalSigningCredentialScope {
     principal: "é\r\n",
     request_cid: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
     request_scope_cid: "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-    run_definition_cid: "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    run_definition_cid: Some(
+      "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    ),
     submission_scope_cid: "sha256:3333333333333333333333333333333333333333333333333333333333333333",
     subject: @credential.RunInvocationSigningSubject(
       run_invocation_cid="sha256:2222222222222222222222222222222222222222222222222222222222222222",

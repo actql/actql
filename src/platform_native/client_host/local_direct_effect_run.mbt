@@ -69,6 +69,7 @@ priv struct NativeLocalRegisteredEffectTargetInput {
   plan : @local.ClientInstalledEffectManagedPlan
   invocation : @publication.PublicationContract
   current : () -> Bool
+  target_reads : NativeLocalEffectReadPermits?
 }
 
 ///|
@@ -174,6 +175,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   model~ : NativeLocalFileEffectModelPorts,
   registered~ : NativeLocalRegisteredEffectPorts? = None,
+  target_recovery~ : NativeLocalTargetReadRecovery? = None,
 ) -> NativeLocalFileEffectRunOutcome raise Error {
   guard self.source_start is None else {
     raise NativeLocalDirectFileEffectIssue::Unavailable
@@ -187,12 +189,12 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
     let accepted = if self.first._retained_models.is_empty() {
       self.run_direct_in_original_read(
         journal, policy, installation, submission, run, installations, record_bytes,
-        ports, retain_start, registered,
+        ports, retain_start, registered, target_recovery,
       )
     } else {
       self.run_model_in_original_read(
         journal, run, policy, submission, installation, installations, record_bytes,
-        model, ports, retain_start, registered,
+        model, ports, retain_start, registered, target_recovery,
       )
     }
     let review = match self.source_review {
@@ -594,6 +596,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     @publication_store.Store,
   ) -> Unit,
   registered : NativeLocalRegisteredEffectPorts?,
+  target_recovery : NativeLocalTargetReadRecovery?,
 ) -> NativeClientSubmittedIntentRecord raise Error {
   let (principal, connection) = policy.subjects()
   let first = self.first
@@ -632,6 +635,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
         installation.namespace_id,
         ports.clock,
         https_write~,
+        target_recovery~,
       ) {
       Ok(work) => work
       Err(issue) => raise NativeLocalFileEffectModelIssue::Work(issue)
@@ -641,13 +645,55 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   guard models is [work] else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
-  if work.claim_start_in_original_read(
-      connection,
-      start => retain_start(accepted, start, operation, store),
-      https_write~,
+  guard work.resumption is None &&
+    work.first_start is None &&
+    !work.open_attempted &&
+    !work.closing &&
+    !work.closed &&
+    physical_equal(work.capture, journal) &&
+    work.request == first.request &&
+    work.principal == principal else {
+    raise NativeLocalFileEffectModelIssue::WorkUnavailable
+  }
+  let current = () => {
+    self.read_lifetime.is_live() &&
+    !work.closing &&
+    !work.closed &&
+    (ports.owner_current)() &&
+    @host.client_effect_run_start_current(
+      first.allowed,
+      first.definition,
+      (ports.clock)(),
     )
-    is Err(issue) {
-    raise NativeLocalFileEffectModelIssue::Start(issue)
+  }
+  let (original_start, target_plan) = self.claim_file_effect_start(
+    journal,
+    policy,
+    store,
+    installation.namespace_id,
+    submission,
+    installations,
+    registered,
+    current,
+    start => {
+      work.first_start = Some(start)
+      retain_start(accepted, start, operation, store)
+    },
+    target_recovery,
+  )
+  if !self.require_target_reads(
+      journal,
+      policy,
+      original_start,
+      operation,
+      store,
+      installation.namespace_id,
+      target_plan,
+      target_recovery,
+      current,
+      ports.clock,
+    ) {
+    return accepted
   }
   let authorize = fn(source_connection, resource) raise Error {
     if work.require_source_in_original_read(
@@ -752,6 +798,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     @publication_store.Store,
   ) -> Unit,
   registered : NativeLocalRegisteredEffectPorts?,
+  target_recovery : NativeLocalTargetReadRecovery?,
 ) -> NativeClientSubmittedIntentRecord raise Error {
   let request = self.first.request
   let (principal, connection) = policy.subjects()
@@ -769,16 +816,32 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     registered_plan=registered.map(_ => self._retained_plan),
   )
   let current = () => self.initial_effect_current(ports)
-  let start = require_direct_file_effect_authority(
-    journal.claim_effect_start_in_original_read(
-      request,
-      principal,
-      connection,
-      current,
-      token => retain_start(accepted, token, operation, store),
-      https_write~,
-    ),
+  let (start, target_plan) = self.claim_file_effect_start(
+    journal,
+    policy,
+    store,
+    installation.namespace_id,
+    submission,
+    installations,
+    registered,
+    current,
+    token => retain_start(accepted, token, operation, store),
+    target_recovery,
   )
+  if !self.require_target_reads(
+      journal,
+      policy,
+      start,
+      operation,
+      store,
+      installation.namespace_id,
+      target_plan,
+      target_recovery,
+      current,
+      ports.clock,
+    ) {
+    return accepted
+  }
   let authorize = fn(source_connection, resource) raise Error {
     require_direct_file_effect_authority(
       journal.require_effect_source_in_original_read(
@@ -1060,6 +1123,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
           plan: self._retained_plan,
           invocation,
           current: capture_current,
+          target_reads: self.target_reads,
         }
         let selected_member = members[member_index]
         let runtime = match selected_member {
@@ -1161,7 +1225,24 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
         index => proposals.members[index].rows,
         installations,
         self.targets,
-        authorize,
+        fn(connection, resource) raise Error {
+          if self.target_reads is None {
+            authorize(connection, resource)
+          } else {
+            progress()
+            if !policy.effect_target_read_current(
+                journal,
+                request,
+                connection,
+                resource,
+                self.target_reads,
+              ) {
+              raise NativeLocalDirectFileEffectIssue::Authority(
+                AuthorizationDenied,
+              )
+            }
+          }
+        },
         progress,
         task => ports.with_request(journal, task),
         ports.report_target,

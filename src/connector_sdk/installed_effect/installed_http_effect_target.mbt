@@ -90,6 +90,8 @@ pub(all) struct InstalledHttpEffectSavedCreateRecipe {
   ]
   write : @http.Request
   target_read : @http.Request
+  target_resource : String
+  confirmation_resource : String?
   metadata_units : Int64
 }
 

@@ -320,7 +320,7 @@ pub fn NativeLocalJournalCapture::read_pending_checkpoint_summaries_in_original_
           }
           let pending = match selected {
             Some(value) if !effect_only ||
-              value.checkpoint.checkpoint.kind == @checkpoint.EffectSet =>
+              @host.client_effect_run_checkpoint(value.checkpoint) =>
               Some(value)
             _ => None
           }

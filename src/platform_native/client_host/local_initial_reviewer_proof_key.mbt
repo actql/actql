@@ -315,7 +315,7 @@ fn NativeLocalInitialReviewerSigningKey::require_signing_scope_after_current(
 ) -> Result[Unit, NativeLocalReviewerProofMaterialsIssue] {
   let facts = self.fields
   if scope.purpose != @credential.ReviewerProof ||
-    scope.checkpoint_kind != @checkpoint.EffectSet ||
+    !initial_checkpoint_subject(scope) ||
     scope.account_configuration_cid != facts.account_configuration_cid ||
     scope.account_id != facts.account_id ||
     scope.authority_scope_cid != facts.authority_scope_cid ||

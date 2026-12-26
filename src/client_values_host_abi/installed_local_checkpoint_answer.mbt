@@ -259,7 +259,8 @@ pub fn client_installed_configured_https_resolve(
   items : FixedArray[InstalledLocalSignedCheckpointItem],
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
-  site : NodeConfiguredHttpsSite,
+  ports : InstalledLocalCheckpointPorts,
+  realization : String,
 ) -> Result[String, String] {
   guard original.configured_https_scope is Some(_) else {
     return Err("CheckpointAnswerDenied")
@@ -270,9 +271,9 @@ pub fn client_installed_configured_https_resolve(
       targets,
       now,
       yield_turn,
-      site,
+      ports,
       configured_reviewer=reviewer,
-      effect_current_account=Some(current_account),
+      https_target=Some((realization, current_account)),
     )
   })
 }
@@ -598,25 +599,28 @@ fn resolve_installed_local_model_checkpoint_in_original_read(
   guard policy.sdk_publication_store() is Some(installation) else {
     return Err(Adoption(CustodyLost))
   }
-  let selected = journal.select_signed_local_checkpoint_in_original_read(
-    principal, connection, checkpoint_cid, resolution_wire, now,
-  )
+  let selected = match
+    journal.select_signed_local_checkpoint_in_original_read(
+      principal,
+      connection,
+      checkpoint_cid,
+      resolution_wire,
+      approval_wire,
+      installation.namespace_id,
+      now,
+      configured_reviewer~,
+    ) {
+    Ok(Some(RecordedSignedCheckpoint(result))) =>
+      return Ok(installed_saved_effect_reply(result, checkpoint_cid))
+    Ok(Some(ActiveSignedCheckpoint(active))) => Ok(Some(active))
+    Ok(None) => Ok(None)
+    Err(issue) => Err(issue)
+  }
   if selected is Ok(Some(effect)) &&
-    effect.checkpoint_kind() == @checkpoint.EffectSet {
-    match
-      journal.observe_recorded_file_effect_answer_in_original_read(
-        effect,
-        principal,
-        connection,
-        resolution_wire,
-        approval_wire,
-        now,
-        configured_reviewer~,
-      ) {
-      Ok(Some(wire)) => return Ok({ wire, target: None, })
-      Ok(None) => ()
-      Err(issue) => return Err(Adoption(issue))
-    }
+    (
+      effect.checkpoint_kind() == @checkpoint.EffectSet ||
+      effect.checkpoint_kind() == @checkpoint.ReadAccess
+    ) {
     return work.resolve_saved_effect(
       original,
       journal,

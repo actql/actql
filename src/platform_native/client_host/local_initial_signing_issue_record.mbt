@@ -185,7 +185,7 @@ fn NativeLocalHostConnection::check_initial_signing_grant_original_locked(
     Err(issue) => return Err(issue)
   }
   guard scope.purpose == @credential.ReviewerProof &&
-    scope.checkpoint_kind == @checkpoint.EffectSet &&
+    initial_checkpoint_subject(scope) &&
     local_adoption_digest(self.epoch.crypto, control.body) is Ok(configuration) &&
     configuration == scope.key_configuration_cid &&
     original.issuer_selection_cid == configuration &&
@@ -312,11 +312,14 @@ fn local_initial_signing_grant_original_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
+  guard scope.run_definition_cid is Some(original_run_cid) else {
+    return Err(CustodyLost)
+  }
   let authenticated = { ..original, initial_issue: Some(packet), }
   match
     host.check_initial_signing_grant_original_locked(
       authenticated,
-      scope.run_definition_cid,
+      original_run_cid,
       capture=key.original.original_read.map(value => value.0),
       reads~,
     ) {

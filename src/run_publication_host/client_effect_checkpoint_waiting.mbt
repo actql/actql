@@ -44,10 +44,20 @@ pub fn prepare_client_waiting_checkpoint_record(
   binding : @checkpoint.ResumeBinding,
   updated_at : String,
   ledger_limits : @checkpoint.WireLimits,
+  target~ : ClientEffectReadWaiting? = None,
 ) -> Result[
   (ClientCheckpointJournalRecord, String),
   ClientWaitingCheckpointRecordIssue,
 ] {
+  if target is Some(waiting) &&
+    (
+      waiting.artifact != persisted.artifact ||
+      !unknown_effects.is_empty() ||
+      binding != waiting.review.resume_binding() ||
+      !client_effect_run_checkpoint(persisted.artifact)
+    ) {
+    return Err(InvalidMaterial)
+  }
   stage_client_waiting_checkpoint_record(
     definition,
     persisted.artifact,
@@ -56,6 +66,7 @@ pub fn prepare_client_waiting_checkpoint_record(
     binding,
     updated_at,
     ledger_limits,
+    effect_authorization=target.map(waiting => waiting.gate),
   )
 }
 

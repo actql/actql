@@ -327,8 +327,10 @@ pub fn ClientRetainedRunStateOriginal::checkpoint_producer_stopped_revision(
   self : Self,
   checkpoint : ClientCheckpointJournalRecord,
 ) -> Int64? {
-  guard checkpoint.artifact.checkpoint.kind
-    is (@checkpoint.EffectSet | @checkpoint.ModelInvocation) &&
+  guard (
+      client_effect_run_checkpoint(checkpoint.artifact) ||
+      checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation
+    ) &&
     self.original.status == @publication.Running &&
     self.control is Some((revision, true)) else {
     return None

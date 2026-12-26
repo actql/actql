@@ -81,6 +81,20 @@ fn require_saved_effect_file_write(
   row : NativeLocalSavedEffectFileRow,
   retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
 ) -> Unit raise NativeLocalSavedEffectApplicationStop {
+  let installation = row._retained_installation
+  if installation.write.operation != "create" {
+    guard capture.configuration_in_original_read() is Ok(account) &&
+      account.configuration_cid() == continuation.authentication.policy_cid &&
+      continuation.target_read_current(account, {
+        principal: continuation.principal,
+        connection: installation._retained_source._retained_connection,
+        resource: row._retained_row_binding.view.resource,
+        operation: "read",
+      }) else {
+      retain(Resume(HostAttestationJournal(AuthorizationDenied)))
+      stop_saved_effect_application_value("LocalOriginalEffectReadDenied")
+    }
+  }
   match
     continuation.authorize_saved_file_effect_in_original_read(
       capture,

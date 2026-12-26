@@ -59,7 +59,8 @@ fn select_installed_local_reconciliation(
       guard selected is Some(selected) else { return Ok(ObserveRetainedRun) }
       match selected.checkpoint_kind() {
         @checkpoint.ModelInvocation => Ok(ResumeModel(selected))
-        @checkpoint.EffectSet => Ok(ResumeEffect(selected))
+        @checkpoint.EffectSet | @checkpoint.ReadAccess =>
+          Ok(ResumeEffect(selected))
         _ => Err(Adoption(CustodyLost))
       }
     })

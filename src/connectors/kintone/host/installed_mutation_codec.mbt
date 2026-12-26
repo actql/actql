@@ -50,6 +50,7 @@ pub fn KintoneInstalledMutationOriginal::mutation_codec(
   }
   let form_recipe = form_read.recipe()
   let target_recipe : @installed_effect.InstalledEffectMutationReadRecipe = {
+    resource: selection.resource,
     operation: "kintone:records:target-read",
     max_request_bytes: profile.max_request_bytes,
     max_response_bytes: profile.form.max_bytes,

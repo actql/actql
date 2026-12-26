@@ -128,6 +128,7 @@ fn NativeLocalHostConnection::read_submitted_effect_approval_material_original(
   (
     NativeClientRetainedEffectMaterials,
     @host.ClientEffectRetainedSubmissionInput?,
+    String,
   ),
   NativeClientSubmittedEffectMaterialsIssue,
 ] {
@@ -143,9 +144,10 @@ fn NativeLocalHostConnection::read_submitted_effect_approval_material_original(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
+      let submission = @host.client_submitted_intent_cid(original.intent)
       if @host.client_request_input_cid(packet.request) ==
         @host.source_free_caller_input_intent_cid() {
-        return Ok((packet, None))
+        return Ok((packet, None, submission))
       }
       match
         @host.prepare_client_effect_retained_submission_input(
@@ -154,7 +156,7 @@ fn NativeLocalHostConnection::read_submitted_effect_approval_material_original(
           packet.request,
           admission.run_definition_cid,
         ) {
-        Ok(input) => Ok((packet, Some(input)))
+        Ok(input) => Ok((packet, Some(input), submission))
         Err(_) => Err(CustodyLost)
       }
     },
@@ -189,7 +191,7 @@ fn NativeLocalHostConnection::require_original_effect_material_current(
         self.read_submitted_effect_approval_material_original(
           crypto, principal, connection, reference, request, now,
         ) {
-        Ok((packet, input)) if input == retained_submission_input => packet
+        Ok((packet, input, _)) if input == retained_submission_input => packet
         Ok(_) => return Err(Journal(CustodyLost))
         Err(issue) => return Err(issue)
       }

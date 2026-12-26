@@ -89,6 +89,20 @@ test "installed Kintone mutations bind the adopted Form and retain exact conditi
     assert_eq(candidate.checks[0].resource, "form")
     assert_eq(candidate.checks[1].resource, resource)
     assert_eq(candidate.checks[2].resource, "form")
+    let changed_resource = {
+      ..codec,
+      target_read_recipes: codec.target_read_recipes.map(check => {
+        if check.checks_target {
+          { ..check, resource: "form", }
+        } else {
+          check
+        }
+      }),
+    }
+    assert_true(
+      changed_resource.prepare_candidate(value, selector, fund)
+      is Err(InvalidConfiguration),
+    )
     assert_eq(
       candidate.checks[0].request.path,
       "/k/guest/5/v1/app/form/fields.json",

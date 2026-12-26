@@ -23,7 +23,7 @@ fn initial_proof_key_candidate(
     principal: fields.principal,
     request_cid: "sha256:" + "3".repeat(64),
     request_scope_cid: "sha256:" + "4".repeat(64),
-    run_definition_cid: "sha256:" + "5".repeat(64),
+    run_definition_cid: Some("sha256:" + "5".repeat(64)),
     submission_scope_cid: "sha256:" + "7".repeat(64),
     subject: @credential.RunInvocationSigningSubject(
       run_invocation_cid="sha256:" + "6".repeat(64),

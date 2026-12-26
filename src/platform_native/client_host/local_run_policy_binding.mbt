@@ -832,6 +832,7 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
   current_submission : () -> Bool,
   operations~ : NativeClientJournalOperationAccess,
   replay_unstarted~ : Bool = false,
+  target_recovery~ : NativeLocalTargetReadRecovery? = None,
 ) -> Result[NativeLocalRunPolicyPreparation, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let recovery_offered = match
@@ -895,6 +896,13 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
         if !current_read() {
           return Err(AuthorizationDenied)
         }
+        if target_recovery is Some(target) {
+          guard target.selected.kind == @checkpoint.ReadAccess &&
+            target.selected.matches_resume(run, original) &&
+            current_submission() else {
+            return Err(ForeignRun)
+          }
+        }
         let unstarted = if replay_unstarted &&
           recovery_offered &&
           supports_unstarted_computation_replay(preparation) &&
@@ -905,6 +913,9 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
           None
         }
         return Ok(Accepted({ original: saved, unstarted, }))
+      }
+      if target_recovery is Some(_) {
+        return Err(CustodyLost)
       }
       // A pre-existing Run with missing admission is lost custody, not a new
       // first acceptance and not permission to issue another lifetime.

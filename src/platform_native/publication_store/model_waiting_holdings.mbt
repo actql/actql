@@ -157,7 +157,7 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
   self : Store,
   write : @sqlite.NativeStoreWrite,
   artifact : @checkpoint.SealedCheckpoint,
-  review : @publication.RunEvidenceValue,
+  review : @run_host.ClientEffectWaitingReview,
   crypto : @signature.Library,
   key : Bytes,
   fund : (Int64) -> Bool,
@@ -172,18 +172,29 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
   let maximum = @publication.private_evidence_plaintext_limit(
     self.max_record_bytes,
   )
-  guard artifact.checkpoint.kind == @checkpoint.EffectSet &&
-    @publication.run_evidence_value_name(review) == "review_projection" &&
-    @publication.run_evidence_value_identity(review) ==
-    artifact.checkpoint.review_projection_cid &&
-    @publication.private_evidence_aad(role, cid) is Some(aad) else {
+  guard @publication.private_evidence_aad(role, cid) is Some(aad) else {
     return Err(InvalidConfiguration)
   }
-  let body = match
-    @run_host.client_checkpoint_review_body(artifact, review, maximum, bytes => {
-      @publication.private_evidence_record_bytes(bytes) is Some(extent) &&
-      fund(4L * bytes.to_int64() + 3L * extent.to_int64() + 512L)
-    }) {
+  let reserve = bytes => {
+    @publication.private_evidence_record_bytes(bytes) is Some(extent) &&
+    fund(4L * bytes.to_int64() + 3L * extent.to_int64() + 512L)
+  }
+  let staged = match review {
+    Preview(value) if artifact.checkpoint.kind == @checkpoint.EffectSet &&
+      @publication.run_evidence_value_name(value) == "review_projection" &&
+      @publication.run_evidence_value_identity(value) ==
+      artifact.checkpoint.review_projection_cid =>
+      @run_host.client_checkpoint_review_body(artifact, value, maximum, reserve)
+    Target(waiting) if waiting.artifact == artifact =>
+      @run_host.client_effect_target_checkpoint_review_body(
+        artifact,
+        waiting.review.wire,
+        maximum,
+        reserve,
+      )
+    _ => return Err(InvalidConfiguration)
+  }
+  let body = match staged {
     Ok(value) => value
     Err(_) => return Err(InvalidConfiguration)
   }

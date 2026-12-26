@@ -85,13 +85,19 @@ pub fn admit_native_effect_resolution(
   host_authorities : Array[NativeEffectHostAuthority],
   current : () -> Bool,
   limits : @checkpoint.WireLimits,
+  preflight_scope~ : String? = None,
 ) -> Result[@checkpoint.VerifiedResolution, NativeResidentEffectResolutionIssue] {
   if !current() {
     return Err(AuthorityDenied)
   }
   let admitted = match
     @checkpoint.admit_attested_effect_resolution(
-      checkpoint, verified_wire, authentication, reviewers, limits,
+      checkpoint,
+      verified_wire,
+      authentication,
+      reviewers,
+      limits,
+      preflight_scope~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Resolution(issue))

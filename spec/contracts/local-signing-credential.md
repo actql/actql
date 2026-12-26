@@ -15,8 +15,8 @@ fields. Its separate grant domain is
 
 The grant is a closed, flat object described by
 `actql-local-signing-credential-grant.schema.json`. It binds the original
-Submission/request scopes, request CID, Run definition and invocation, attempt,
-unit definition, Checkpoint identity/kind, adopted Host, Account configuration,
+Submission/request scopes, request CID, signing attempt, the original subject
+for the Checkpoint kind, Checkpoint identity and kind, adopted Host, Account configuration,
 principal/current authority scope, independently selected key configuration,
 generation, key ID and public-key CID, issuer identity, purpose, exact preimage,
 expiry and use limit. Every field contributes to the grant CID.
@@ -27,29 +27,62 @@ For the initial Client Local profile, `request_cid` is the original
 of that same original request, read through `client_request_scope_cid`. Retain
 and authenticate the original Submission scope separately. For this profile,
 `submission_scope_cid` is `native_client_submission_request_id` of the reference
-read from the authenticated retained Submission and its original Run admission.
+read from the authenticated retained Submission. Join its original admission
+whenever the subject has a Run.
 The existing `actql-submission-identity/0.1` CID binds the original epoch CID and
 caller nonce. Neither the shared epoch CID, authority scope, logical request
 scope nor a new reference-wrapper hash can replace it. The reference getter is
 identity only; existing epoch/journal authentication and current request, Run,
 Checkpoint and control-revision checks remain mandatory around the read.
 Expired-epoch history inspection is not new-start or signing permission.
-Missing or foreign retained admission remains unavailable; an incoming
-reference's matching CID cannot repair or replace it. Matching intent
+When an admission is required, a matching incoming CID cannot repair or
+replace a missing or foreign original. Matching intent
 under another logical scope denotes another request; changing intent under
 the same logical scope is a conflict. `ClientSubmittedIntent` binds submitted
 `kind/input/parameters` content and is a different identity; its CID, a Provider
 request CID, caller ID, proof preimage or a transport-wrapper hash cannot
 replace the original IntentFingerprint.
 
-At a waiting Checkpoint, `run_invocation_cid` comes from the original invocation
-retained by the existing opaque paired approval/capture custody. Select
-`unit_definition_cid` through the original checked owner and the Checkpoint's
-explicit RunUnit coordinate. Recheck original request, Run, Checkpoint and
-current custody around this projection. A preparation-start fence, the first
-array element, recompile, recapture or current Program reconstruction cannot
-supply missing originals. Missing/retired original custody remains unavailable;
-a live projection alone does not establish durable restart support.
+The subject fields form a closed choice. Each row requires every listed
+field and excludes fields specific to the other rows.
+
+| Checkpoint kind | Original subject fields |
+| --- | --- |
+| `run_scope` | `prepare_attempt_id`, `prepared_invocation_cid` |
+| `read_access` for an Effect target | `run_definition_cid`, `unit_definition_cid`, `prepared_invocation_cid`, `read_scope_cid` |
+| `model_invocation` | `run_definition_cid`, `prepared_invocation_cid`, `model_invocation_scope_cid` |
+| `effect_set`, `data_egress`, `cost_scope` | `run_definition_cid`, `run_invocation_cid`, `unit_definition_cid` |
+
+For `run_scope`, the original held Submission supplies the preparation
+attempt. Match it to the Checkpoint's `prepare_attempt` and match its stored
+PreparedInvocation to the required artifact. The signing `attempt_id` is
+independent of `prepare_attempt_id`. Signing precedes Run admission.
+
+For a target `read_access`, the admitted Run and the explicit Checkpoint
+RunUnit select the Run definition and checked unit definition. Match the
+original PreparedInvocation to that admission. Match the read scope to the
+required artifact and to the stored target inventory, including the original
+submission and every physical binding for the selected tuple. The same
+PreparedInvocation can have several read scopes. Each has its own Checkpoint
+and answer. The Client Host `acquired_read` profile signs the read scope
+CID in the compatibility approval's `prepared_invocation_cid` field. The
+credential subject retains the actual PreparedInvocation CID separately.
+The signed read scope commits to that invocation through the checked
+inventory. A read approval conveys no Effect commit authority.
+
+For a Model, use the original prepared invocation and its bound Model scope.
+Where a RunInvocation is required, take it from the original paired approval
+and capture custody. Always select the unit by its explicit coordinate in
+the original checked owner. A preparation fence, recompile, recapture or
+caller-supplied CID cannot replace a missing original.
+
+Before issuance, use and saved-signature return, authenticate the original
+Submission, Checkpoint, subject and decision, and check the current Account,
+reviewer and selected key for that purpose. A changed binding or an
+unresolved claim or acknowledgement cannot issue another grant, consume
+another use or sign again. The existing durable signing ledger owns recovery
+for every subject. These subject choices preserve the existing Model and
+RunInvocation grant bytes and the grant and use domains.
 
 `checkpoint_kind` uses the existing Checkpoint Owner's six closed tokens.
 `purpose` is exactly `reviewer_proof` or `host_attestation`. The two purposes
@@ -60,8 +93,11 @@ that an installation has a key or permits its use.
 `preimage` is the original Checkpoint Owner's CID text whose exact UTF-8 bytes
 are signed. For Reviewer proof it comes only from the original Checkpoint
 Owner's typed Resolution proof (`resolution_proof_preimage` or
-`PreparedResolutionProof::preimage`) or typed Effect Approval proof
-(`PreparedEffectApprovalProof::preimage`). The latter signs the already
+`PreparedResolutionProof::preimage`) or a typed invocation
+approval proof (`PreparedInvocationApprovalProof::preimage`) or Effect Approval
+proof (`PreparedEffectApprovalProof::preimage`). The invocation proof signs
+the existing `actql-run-scope-approval/0.1` for the bound preflight. The
+Effect proof signs the already
 required `actql-approval-attestation/0.1` with the same current Reviewer key as
 its Resolution. Each distinct preimage requires its own authenticated original
 scope and durable exact-preimage grant/use; one use cannot sign both artifacts.
@@ -82,7 +118,8 @@ original values are not interchangeable grant originals.
 
 The existing Local grant limits are reused: 32,768 input/output bytes, 64 nodes
 and depth 2. Existing nonempty UTF-16 text limits are 512 for Account, issuer,
-principal and key IDs; 256 for attempt and Checkpoint IDs. All CID fields and
+principal and key IDs, and 256 for signing attempt, preparation attempt and
+Checkpoint IDs. All CID fields and
 the preimage use lowercase `sha256:` plus 64 hex digits. Expiry is a positive
 Int64 encoded as canonical decimal text. `max_uses` is an integer from 1 to
 1,024. The JSON schema describes structural shape; the canonical reader also
@@ -160,7 +197,7 @@ retain their explicit original route and never fall back to this policy.
 For the two typed ReviewerProof artifacts, retain one original Effect Approval
 and one original Checkpoint Resolution. An Approved Resolution may follow only
 its exact required, already successful original Approval evidence: same
-Checkpoint, Request/Run/Unit, Reviewer, key generation, proof preimage and stored
+Checkpoint, original subject, Request, Reviewer, key generation, proof preimage and stored
 signature/use. This is not another operation for the same artifact. A renamed
 or changed Resolution, incomplete/Unknown Approval, foreign key or altered
 evidence cannot select this continuation. Rejected answers retain their
@@ -175,11 +212,11 @@ The admission is confined to one original Checkpoint, purpose, exact preimage
 and original finite use. It is not an exported generic issuer, a wildcard
 key-use capability or a Source, Model, Effect, egress or dispatch grant.
 
-Require the same retained Client request, Submission, Run definition/invocation,
-attempt and unit; the original current Checkpoint/kind; and the original selected
-key configuration/generation. Independently require current actor, Account,
-Reviewer or Host-attestation purpose authority, Run read and physical key/sign
-permission. ReviewerProof and HostAttestation retain distinct selected key
+Require the same retained Client request, Submission, signing attempt, original
+subject, current Checkpoint and kind, and selected key configuration and
+generation. Independently require current actor, Account,
+Reviewer or Host-attestation purpose authority, read permission for the
+held Submission or admitted Run, and physical signing permission. ReviewerProof and HostAttestation retain distinct selected key
 originals. A Host attestation cannot supply Reviewer permission. Default
 machine-user identity comes from the actual trusted installation/current actor,
 not a caller's claimed human identity. A failed named selection never falls
@@ -200,7 +237,7 @@ records by initialization or reissuance.
 The new Native Signing history-only path requires current original-Client
 RunRead and the purpose-specific current Reviewer resolve and original key
 custody. The retained operation, Client request intent, logical request scope,
-authenticated Submission identity, original Run, key configuration/generation
+authenticated Submission identity, original subject, key configuration/generation
 and issuer installation originals must agree. The issuer may be a different
 principal from the Reviewer and original Client. Existing issuer configuration,
 generation and custody requirements remain current; an issuer `issue` decision

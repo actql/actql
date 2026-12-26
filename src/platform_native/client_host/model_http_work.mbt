@@ -56,6 +56,7 @@ pub fn prepare_native_client_model_http_work(
   current_time : () -> String,
   output_receivers~ : Array[NativeModelHttpInstallation]? = None,
   resumed~ : NativeClaimedModelResume? = None,
+  target_recovery~ : NativeLocalTargetReadRecovery? = None,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
   let account_source = match https_write {
@@ -63,10 +64,8 @@ pub fn prepare_native_client_model_http_work(
     None => LocalModelAccount
   }
   if resumed is Some(claim) {
-    guard @host.client_request_identity_relation(
-        request,
-        claim.original.request,
-      )
+    guard target_recovery is None &&
+      @host.client_request_identity_relation(request, claim.original.request)
       is @host.SameRequest else {
       return Err(ForeignOriginal)
     }
@@ -103,6 +102,7 @@ pub fn prepare_native_client_model_http_work(
     output_receivers,
     None,
     account_source,
+    target_recovery~,
   )
 }
 
@@ -239,6 +239,7 @@ fn prepare_owned_native_client_model_http_work(
   output_receivers : Array[NativeModelHttpInstallation]?,
   resumption : NativeModelWorkResumption?,
   account_source : NativeOriginalModelAccount,
+  target_recovery~ : NativeLocalTargetReadRecovery? = None,
 ) -> Result[NativeClientMockModelWork, NativeClientMockModelIssue] {
   let capture = operation.receiver.capture
   let execution = @host.client_infer_plan_graph_execution_contract(graph)
@@ -324,6 +325,7 @@ fn prepare_owned_native_client_model_http_work(
             effect,
             operations.reads,
             current,
+            target_recovery~,
           )
           .map_err(issue => Journal(issue))
         },
@@ -424,6 +426,7 @@ fn NativeClientRunJournal::require_unstarted_model_work_run(
   effect : Bool,
   reads : NativeClientJournalReadAccess,
   current : () -> Bool,
+  target_recovery~ : NativeLocalTargetReadRecovery? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)
@@ -433,9 +436,24 @@ fn NativeClientRunJournal::require_unstarted_model_work_run(
     Ok(None) => return Err(ForeignRun)
     Err(issue) => return Err(issue)
   }
-  guard !run.physical_start_claimed &&
+  let available = match target_recovery {
+    None => !run.physical_start_claimed && run.checkpoint is None
+    Some(target) => {
+      guard effect &&
+        run.physical_start_claimed &&
+        target.selected.kind == @checkpoint.ReadAccess else {
+        return Err(ForeignRun)
+      }
+      match
+        self.retained_submission(target.selected.reference, reads=Some(reads)) {
+        Ok(Some(original)) => target.selected.matches_resume(run, original)
+        Ok(None) => false
+        Err(issue) => return Err(issue)
+      }
+    }
+  }
+  guard available &&
     !run.cancellation_requested() &&
-    run.checkpoint is None &&
     run.publication_binding == Some(binding) &&
     (run.effect_material_originals is Some(_)) == effect &&
     @publication.publication_contract_identity(run.definition) ==

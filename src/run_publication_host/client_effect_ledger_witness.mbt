@@ -289,7 +289,15 @@ pub fn[E] confirm_client_unsent_effect_ledger_witness(
   let key = client_request_scope_cid(request)
   match read("client_effect_custody", key) {
     Err(issue) => Err(issue)
-    Ok(Some(row)) if row.key == key &&
+    Ok(None) if checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+      checkpoint.is_unsent_cancelled_effect() &&
+      checkpoint.binding.authorization_context_cid ==
+      client_request_authority_scope_cid(request) &&
+      checkpoint.artifact.checkpoint.run_definition_cid() ==
+      Some(@publication.publication_contract_identity(definition)) => Ok(())
+    Ok(Some(row)) if checkpoint.artifact.checkpoint.kind ==
+      @checkpoint.EffectSet &&
+      row.key == key &&
       row.revision == 0L &&
       client_effect_ledger_base_witness(request, definition, checkpoint) ==
       Some(row.body) => Ok(())

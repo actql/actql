@@ -44,7 +44,7 @@ fn NativeLocalReviewerProofMaterials::read_original_reviewer_signing_subject_aft
     scope.request_scope_cid == logical_scope &&
     scope.submission_scope_cid == submission &&
     scope.subject == signing_subject &&
-    scope.run_definition_cid == self.reviewer.original.run_definition_cid &&
+    scope.run_definition_cid == Some(self.reviewer.original.run_definition_cid) &&
     scope.checkpoint_cid == checkpoint.checkpoint_cid &&
     scope.checkpoint_id == checkpoint.checkpoint.checkpoint_id &&
     scope.checkpoint_kind == checkpoint.checkpoint.kind &&

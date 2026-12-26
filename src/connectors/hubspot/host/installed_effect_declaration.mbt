@@ -345,6 +345,7 @@ pub fn installed_hubspot_update_delivery_codec(
         describe[0].recipe(),
         describe[1].recipe(),
         {
+          resource: selection.resource,
           operation: "hubspot:objects:batch-read",
           max_request_bytes: read.max_request_bytes,
           max_response_bytes: properties.max_bytes,

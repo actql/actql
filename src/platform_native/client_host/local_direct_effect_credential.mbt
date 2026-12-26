@@ -400,15 +400,13 @@ async fn[Reply] NativeDirectRegisteredDelivery::observe_direct_effect_read(
   }
   let read_current = capture => {
     require_original(capture) &&
-    policy.effect_commit_account_in_original_read(capture, first.request)
-    is Some(account) &&
-    @authorization.evaluate_account(account, {
-      principal: policy.principal,
-      connection: self.site.connection,
-      resource: observation.resource,
-      operation: "read",
-    })
-    is Allow(_)
+    policy.effect_target_read_current(
+      capture,
+      first.request,
+      self.site.connection,
+      observation.resource,
+      first.target_reads,
+    )
   }
   operation.with_original_controlled_work(
     site.namespace_id,

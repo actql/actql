@@ -163,7 +163,9 @@ struct NativeClientWorkFirstStart {
   request : @host.ClientRequestIdentity
   definition_cid : String
   _retained_physical_start_revision : Int64?
-  observed_revision : Int64
+  target_claim : NativeLocalTargetReadClaim?
+  mut target_reads : NativeLocalEffectReadPermits?
+  mut observed_revision : Int64
 }
 
 ///|
@@ -260,6 +262,8 @@ fn claim_native_client_retained_work_first_start_with_operations(
         request,
         definition_cid,
         _retained_physical_start_revision: Some(physical_start_revision),
+        target_claim: None,
+        target_reads: None,
         observed_revision: record.revision,
       })
     }
@@ -294,8 +298,7 @@ fn NativeClientWorkFirstStart::observe_original_claim(
     Err(issue) => return Err(Journal(issue))
   }
   if record.physical_start_claimed &&
-    record.checkpoint is None &&
-    record.revision >= self.observed_revision &&
+    self.owns_execution(record) &&
     @publication.publication_contract_identity(record.definition) ==
     self.definition_cid {
     Ok(record)

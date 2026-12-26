@@ -1,0 +1,150 @@
+///|
+/// Re-enter through the same adopted files, Account, registrations and
+/// preparation budget as the original. The active journal selection is the
+/// only input. A failed restoration cannot create a new submission or refusal.
+async fn InstalledLocalSubmission::resume_target_read(
+  self : Self,
+  owner : InstalledLocalRuntime,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  host : @installed_host.NativeLocalHostConnection,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
+  installation : @client.ClientLocalRunInstallationData,
+  input : InstalledLocalSubmissionInput,
+  target : @installed_host.NativeLocalTargetReadRecovery,
+  physical : InstalledLocalSourcePorts,
+  scope : String,
+  now : Double,
+) -> Result[String, InstalledLocalSubmissionIssue] noraise {
+  let selected = target.selected
+  guard @host.client_request_authority_scope_cid(selected.request()) == scope &&
+    runtime.installed_assets() is Ok((assets, contracts)) &&
+    @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
+    return Err(Configuration)
+  }
+  let (principal, connection) = policy.subjects()
+  try {
+    let record = require_installed_local_submission(
+      journal
+      .read_target_resume_input_in_original_read(
+        selected,
+        principal,
+        connection,
+        installation.namespace_id,
+      )
+      .map_err(issue => Journal(issue)),
+    )
+    input.admitted_intent = Some(
+      @installed_host.native_client_submitted_intent(record),
+    )
+    require_installed_local_submission(
+      journal
+      .suspend_original_read_for_preparation()
+      .map_err(issue => Journal(issue)),
+    )
+    let prepared = self.begin_request_preparation(
+      input,
+      @client.client_local_resource_policy(),
+      owner.request_limits,
+      grow_window=owner.has_yielded_submission(),
+    )
+    let returned = journal.resume_original_read_after_preparation()
+    require_installed_local_submission(
+      prepared.bind(_ => returned.map_err(issue => Journal(issue))),
+    )
+    let context = require_installed_local_submission(
+      journal
+      .adopted_sdk_request_environment_in_original_read(policy)
+      .map_err(issue => Journal(issue)),
+    )
+    let (environment, publication, _) = require_installed_local_submission(
+      self.request_source_context(
+        owner, journal, runtime, policy, scope, context,
+      ),
+    )
+    require_installed_local_submission(
+      journal
+      .suspend_original_read_for_preparation()
+      .map_err(issue => Journal(issue)),
+    )
+    let compiled = self.prepare(
+      journal,
+      input,
+      environment,
+      publication,
+      contracts,
+      assets,
+      context.source,
+      owner,
+      installation,
+      physical.site,
+    )
+    let returned = journal.resume_original_read_after_preparation()
+    let (preparation, _, _, problem) = require_installed_local_submission(
+      compiled.bind(value => {
+        returned
+        .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+        .map(_ => value)
+      }),
+    )
+    guard problem is None &&
+      @installed_host.native_client_submitted_preparation(preparation)
+      is EffectComputation(effect) else {
+      return Err(PublicationUnavailable)
+    }
+    let configured = owner.retained.bind(original => {
+      original.operator_model_http_installations()
+    })
+    self.run_file_effect(
+      journal,
+      runtime,
+      host,
+      owner,
+      configured.unwrap_or([][:]),
+      owner.root_primitives,
+      contracts,
+      policy,
+      installation,
+      input,
+      ResumedTargetRead(target),
+      physical,
+      context.source,
+      preparation,
+      effect,
+      scope,
+      at,
+      now,
+    )
+  } catch {
+    InstalledLocalSubmissionStop(issue) => Err(issue)
+  }
+}
+
+///|
+async fn InstalledLocalSdkLease::drive_target_read(
+  self : Self,
+  selected : @installed_host.NativeLocalCheckpointSelection,
+  now : () -> Double,
+  yield_turn : () -> @js_async.Promise[Bool],
+  ports : InstalledLocalCheckpointPorts,
+  https_target : (String, (String) -> Bytes?)?,
+) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
+  let target : @installed_host.NativeLocalTargetReadRecovery = {
+    selected,
+    current_account: https_target.map(pair => pair.1),
+  }
+  run_installed_local_submission(
+    self.original,
+    self.connection,
+    ResumeTargetRead(target, https_target.map(pair => pair.0)),
+    now(),
+    {
+      engine: ports.engine,
+      site: self.original.site_source_ports(),
+      site_stop: ports.site.stop_port(),
+      site_request: ports.site,
+    },
+    () => await_installed_local_turn(yield_turn),
+    source_answer=ports.decide.host_answer(),
+  ).map(_ => ())
+}

@@ -237,21 +237,14 @@ fn NativeLocalRegisteredModelReview::unsigned_model_approval(
       limits.max_nodes,
       limits.max_depth,
     )
-    @encode.begin_object(writer)
-    for
-      (name, value) in [
-        ("version", "actql-run-scope-approval/0.1"),
-        ("prepared_invocation_cid", binding.signing_target().0),
-        ("review_projection_cid", artifact.checkpoint.review_projection_cid),
-        ("claim", "invocation_scope_approved"),
-        ("approver", actor),
-        ("approved_at", at),
-        ("expires_at", expiry),
-      ] {
-      @encode.key(writer, name)
-      @encode.string_value(writer, value)
-    }
-    @encode.end_object(writer)
+    emit_invocation_scope_approval(
+      writer,
+      artifact,
+      binding.signing_target().0,
+      actor,
+      at,
+      expiry,
+    )
     Ok(@encode.finish(writer))
   } catch {
     _ => Err(RegisteredModelAnswerUnavailable)
@@ -711,10 +704,13 @@ fn NativeLocalRegisteredModelReviewerAnswer::adopt_registered_host_answer(
         !reviewer.installed.current() {
         return Err(AuthorizationDenied)
       }
+      guard scope.run_definition_cid is Some(original_run_cid) else {
+        return Err(CustodyLost)
+      }
       let actual = local_reviewer_proof_snapshot_locked(
         host.journal,
         reviewer.request,
-        scope.run_definition_cid,
+        original_run_cid,
         scope.checkpoint_cid,
         reads~,
         checkpoint_kind=@checkpoint.ModelInvocation,
@@ -805,9 +801,12 @@ fn NativeLocalAdoptedModelHostAnswer::registered_signing_current(
     Ok(_) => ()
     Err(issue) => return Err(OriginalSigningProof(ProofKey(issue)))
   }
+  guard scope.run_definition_cid is Some(original_run_cid) else {
+    return Err(OriginalSigningUnavailable)
+  }
   guard reviewer.approval_scope.read_original_signing_subject_for(
       reviewer.request,
-      scope.run_definition_cid,
+      original_run_cid,
       scope.checkpoint_cid,
     )
     is Ok(subject) &&
@@ -898,11 +897,14 @@ fn NativeLocalAdoptedModelHostAnswer::commit_registered_model_answer(
               is Some(at) else {
               return Err(AuthorizationDenied)
             }
+            guard scope.run_definition_cid is Some(original_run_cid) else {
+              return Err(CustodyLost)
+            }
             let actual = match
               local_reviewer_proof_snapshot_locked(
                 host.journal,
                 reviewer.request,
-                scope.run_definition_cid,
+                original_run_cid,
                 scope.checkpoint_cid,
                 reads~,
                 checkpoint_kind=@checkpoint.ModelInvocation,
@@ -1063,52 +1065,6 @@ pub fn NativeLocalJournalCapture::answer_registered_model_checkpoint(
     store,
     SignRegisteredModelAnswer(signer, approved),
   )
-}
-
-///|
-/// Resolve the signed answer's Checkpoint ID under the adopted Client's
-/// existing RunRead. The supplied CID names the original; it supplies no grant.
-pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_read(
-  self : Self,
-  principal : String,
-  connection : String,
-  checkpoint_cid : String,
-  resolution_wire : String,
-  now : Double,
-) -> Result[NativeLocalCheckpointSelection?, NativeLocalAdoptionIssue] {
-  let limits = native_checkpoint_limits()
-  let units = resolution_wire.length()
-  if units > limits.max_wire_bytes ||
-    self.prepare_model_entry_construction(
-      Some(units * 3),
-      nodes=Int32::min(units, limits.max_nodes),
-      depth=limits.max_depth,
-    )
-    is Err(_) {
-    return Err(ConfigurationLimit)
-  }
-  guard @checkpoint.read_checkpoint_resolution_proof_input(
-      resolution_wire, limits,
-    )
-    is Ok(proof) &&
-    proof.checkpoint_reference() is Some((id, cid)) &&
-    cid == checkpoint_cid else {
-    return Err(InvalidInput)
-  }
-  self
-  .lookup_original_checkpoint_by_id_in_original_read(
-    principal, connection, id, now,
-  )
-  .bind(value => value.map_err(issue => Journal(issue)))
-  .map(value => {
-    value.bind(selected => {
-      if selected.checkpoint_cid() == checkpoint_cid {
-        Some(selected)
-      } else {
-        None
-      }
-    })
-  })
 }
 
 ///|

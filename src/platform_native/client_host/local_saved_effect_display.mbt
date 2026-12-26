@@ -270,9 +270,10 @@ pub fn NativeLocalEffectReview::display_preview_in_original_read(
     original.artifact.checkpoint.checkpoint_id == checkpoint_id &&
     original.artifact.checkpoint_cid == checkpoint_cid &&
     saved.checkpoint is Some(checkpoint) &&
-    saved.holdings.preview is Some(preview) &&
+    saved.computation is Some((holdings, preview_wire_cid)) &&
+    holdings.preview is Some(preview) &&
     saved.checkpoint_confirmed &&
-    saved.holdings.preview_confirmed else {
+    holdings.preview_confirmed else {
     return Err(Journal(CustodyLost))
   }
   match
@@ -414,7 +415,7 @@ pub fn NativeLocalEffectReview::display_preview_in_original_read(
     // The same bounded preflight and actual identity construction precede
     // this extra UTF8 copy; an overlimit display never reaches the hash.
     if !current() ||
-      "sha256:" + @sha.hex(@utf8.encode(wire)) != saved.preview_wire_cid {
+      "sha256:" + @sha.hex(@utf8.encode(wire)) != preview_wire_cid {
       return Err(Journal(CustodyLost))
     }
     let (checked, root) = match

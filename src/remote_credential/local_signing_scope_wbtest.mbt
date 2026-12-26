@@ -17,7 +17,9 @@ fn signing_scope_fixture() -> LocalSigningCredentialScope {
     principal: "é\r\n",
     request_cid: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
     request_scope_cid: "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-    run_definition_cid: "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    run_definition_cid: Some(
+      "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    ),
     submission_scope_cid: "sha256:3333333333333333333333333333333333333333333333333333333333333333",
     subject: RunInvocationSigningSubject(
       run_invocation_cid="sha256:2222222222222222222222222222222222222222222222222222222222222222",
@@ -105,7 +107,7 @@ test "Local signing roles and original key bindings do not share an identity" {
       { ..scope, key_generation_cid: "sha256:" + "0".repeat(64), },
       { ..scope, checkpoint_cid: "sha256:" + "b".repeat(64), },
       { ..scope, preimage: "sha256:" + "c".repeat(64), },
-      { ..scope, run_definition_cid: "sha256:" + "d".repeat(64), },
+      { ..scope, run_definition_cid: Some("sha256:" + "d".repeat(64)), },
     ] {
     let altered = prepare_local_signing_credential_grant(
       "issuer", changed, 1000L, 1,
@@ -220,4 +222,99 @@ test "Local signing use binding preserves purpose expiry and original ordinal" {
     validate_local_signing_credential_use_binding(value, 999L, true, scope)
     is Err(CredentialGrantInactive),
   )
+}
+
+///|
+/// Independent SHA-256 vectors in spec/contracts/fixtures/local-signing-credential-vectors.json.
+test "preflight grant and single use retain the exact typed subject" {
+  let fixture = signing_scope_fixture()
+  let prepared = "sha256:" + "6".repeat(64)
+  let scope = "sha256:" + "7".repeat(64)
+  let read = {
+    ..fixture,
+    checkpoint_kind: @checkpoint.ReadAccess,
+    subject: ReadAccessSigningSubject(
+      prepared_invocation_cid=prepared,
+      read_scope_cid=scope,
+      unit_definition_cid="sha256:" + "4".repeat(64),
+    ),
+  }
+  let start = {
+    ..fixture,
+    checkpoint_kind: @checkpoint.RunScope,
+    run_definition_cid: None,
+    subject: RunScopeSigningSubject(
+      prepare_attempt_id="preparation-original",
+      prepared_invocation_cid=prepared,
+    ),
+  }
+  let model = {
+    ..fixture,
+    checkpoint_kind: @checkpoint.ModelInvocation,
+    subject: ModelApprovalSigningSubject(
+      prepared_invocation_cid=prepared,
+      model_invocation_scope_cid=scope,
+    ),
+  }
+  for
+    (original, expected, expected_use) in [
+      (
+        read, "sha256:89d57c662119aeaaff127d0bea6fcb11a29936d9918299e1a85a47340bed9ab4",
+        "sha256:e4e7c03b42ad9111acb14ae74acc21c0ce240ff89d4c5043ac47bf4e85aaf3a9",
+      ),
+      (
+        start, "sha256:a8f59097a1bd472bdf7a12443744749753c8bf6ae8b342bafcd4d209ae4516d7",
+        "sha256:799881988ce4df39b251f6b04afd63e686d95d3f073b7d27f70ce533e4fc7dc0",
+      ),
+      (
+        model, "sha256:8b8c1ddd03254c946621c7ab8c707b083894e1bc43bc88163d3fb7d1096717ee",
+        "sha256:5ee3fa79f982dd848a3fc159b95ee3b1d4f797ffc1c767b211a1370e13eaba99",
+      ),
+    ] {
+    let grant = prepare_local_signing_credential_grant(
+      "original-host-issuer", original, 1791970559138L, 1,
+    ).unwrap()
+    assert_eq(local_signing_credential_grant_cid(grant), expected)
+    let wire = local_signing_credential_grant_json(grant).unwrap()
+    let restored = admit_local_signing_credential_grant_json(wire, expected).unwrap()
+    assert_eq(local_signing_credential_grant_scope(restored), original)
+    let used = prepare_local_signing_credential_use(
+      restored, "original-signing-use", 10L, 0, false, original,
+    ).unwrap()
+    assert_eq(local_signing_credential_use_cid(used), expected_use)
+    assert_true(
+      prepare_local_signing_credential_use(
+        restored, "again", 11L, 1, false, original,
+      )
+      is Err(CredentialGrantInactive),
+    )
+    for current in [read, start, model, fixture] {
+      assert_eq(
+        validate_local_signing_credential_use_binding(used, 11L, false, current)
+        is Ok(_),
+        original == current,
+      )
+    }
+  }
+  for
+    invalid in [
+      { ..start, run_definition_cid: fixture.run_definition_cid, },
+      {
+        ..start,
+        subject: RunScopeSigningSubject(
+          prepare_attempt_id="",
+          prepared_invocation_cid=prepared,
+        ),
+      },
+      { ..read, run_definition_cid: None, },
+      { ..read, subject: fixture.subject, },
+      { ..read, subject: model.subject, },
+      { ..model, subject: read.subject, },
+      { ..fixture, subject: read.subject, },
+    ] {
+    assert_true(
+      prepare_local_signing_credential_grant("issuer", invalid, 100L, 1)
+      is Err(InvalidCredentialGrant),
+    )
+  }
 }

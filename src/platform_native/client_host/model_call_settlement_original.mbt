@@ -153,7 +153,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
               Some(resumed) =>
                 resumed.owner is CheckpointOwner(claim) &&
                 claim.owns_recorded_model_response(record, at)
-              None => record.checkpoint is None
+              None => self.owns_initial_model_run(record)
             }
             if !self.matches_model_call_journal_run(record) ||
               !owns_recorded ||

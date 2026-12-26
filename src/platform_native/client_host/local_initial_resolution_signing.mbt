@@ -170,7 +170,7 @@ pub fn NativeLocalReviewerProofMaterials::prepare_initial_approval_signing(
   NativeLocalInitialResolutionSigning,
   NativeLocalInitialResolutionSigningIssue,
 ] {
-  guard self.proof is ApprovalOriginal(_) else {
+  guard self.proof is (ApprovalOriginal(_) | InvocationApprovalOriginal(_)) else {
     return Err(OriginalSigningUnavailable)
   }
   self.prepare_initial_original_signing(attempt_id)
@@ -423,7 +423,8 @@ pub fn NativeLocalInitialResolutionSigning::sign_candidate_once(
 pub fn NativeLocalInitialResolutionSigning::sign_approval_evidence_once(
   self : NativeLocalInitialResolutionSigning,
 ) -> Result[(String, String), NativeLocalInitialResolutionSigningIssue] {
-  guard self.materials.proof is (ApprovalOriginal(_) | ModelApprovalOriginal(_)) else {
+  guard self.materials.proof
+    is (ApprovalOriginal(_) | InvocationApprovalOriginal(_)) else {
     return Err(OriginalSigningUnavailable)
   }
   let wire = match self.sign_original_once() {
@@ -613,10 +614,10 @@ fn NativeLocalInitialResolutionSigning::sign_original_entered_with_operations(
                 },
                 approval=match self.materials.proof {
                   ApprovalOriginal(proof) => Some(proof)
-                  ResolutionOriginal(_) | ModelApprovalOriginal(_) => None
+                  ResolutionOriginal(_) | InvocationApprovalOriginal(_) => None
                 },
-                model_approval=match self.materials.proof {
-                  ModelApprovalOriginal(proof) => Some(proof)
+                invocation_approval=match self.materials.proof {
+                  InvocationApprovalOriginal(proof) => Some(proof)
                   ResolutionOriginal(_) | ApprovalOriginal(_) => None
                 },
                 attested=host_answer,
@@ -666,7 +667,7 @@ fn NativeLocalInitialResolutionSigning::claim_or_restore_original_signature(
             operations~,
             resolution_proof=match self.materials.proof {
               ResolutionOriginal(proof) => Some(proof)
-              ApprovalOriginal(_) | ModelApprovalOriginal(_) => None
+              ApprovalOriginal(_) | InvocationApprovalOriginal(_) => None
             },
           )
         RegisteredReviewerSigning(acknowledgement, capture) =>
