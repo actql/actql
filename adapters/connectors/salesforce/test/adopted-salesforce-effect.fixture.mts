@@ -328,6 +328,7 @@ type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: 
   {status: 'running'; result: 'updates'; submissionRef: SubmissionReference; document: string;
     recordedState: RunState; observation: RunState} |
   {status: 'failed'; result: 'answer' | 'updates'; code: string | undefined;
+    terminalError?: RunState['terminal_error'];
     unrelated?: {ref: RunReference; runId: string; rows: readonly Record<string, unknown>[]}}
 )>;
 
@@ -479,6 +480,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       }
       if (input.status === 'failed') {
         assert.equal(state.terminal_error?.code, input.code);
+        if (input.terminalError !== undefined) assert.deepEqual(state.terminal_error, input.terminalError);
         if (input.unrelated !== undefined) {
           const {ref, runId, rows} = input.unrelated;
           const unrelated = await client.attach(ref);
@@ -3461,7 +3463,7 @@ export function registerSalesforceWireAndPolicyTests() {
     {label: 'representable items', choices: ['red', '東京', 'red'], representable: true},
   ]) test(`adopted Salesforce checks multi-select UPDATE before sending: ${label}`, async t => {
     const fields = ['Choices__c'];
-    const {mapping, open, org} = await installAdoptedSalesforceUpdate(t, {
+    const {hostInput, mapping, open, org} = await installAdoptedSalesforceUpdate(t, {
       effectFields: fields,
       sourceProvider: {multiPicklistFields: true, patchFields: fields,
         storedRecords: storedRecords.map(record => ({...record, Choices__c: 'old;元'}))},
@@ -3488,11 +3490,10 @@ export function registerSalesforceWireAndPolicyTests() {
       await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
       await close();
       const traffic = org.seen.length;
-      const cold = await open('local');
-      const saved = await cold.client.attach(run.ref);
-      assert.deepEqual(saved.ref, run.ref);
-      assert.deepEqual((await saved.status()).terminal_error, failed.terminal_error);
-      await cold.close();
+      const pid = await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: failed.run_id,
+        transport: 'local', status: 'failed', result: 'answer', code: 'ACTQL_E_EFFECT_WRITE_VALUE_REFUSED',
+        terminalError: failed.terminal_error});
+      assert.notEqual(pid, process.pid);
       assert.equal(org.seen.length, traffic);
     }
     assert.equal(org.seen.filter(({method}) => method === 'PATCH' || method === 'POST').length, 0);
@@ -3506,7 +3507,7 @@ export function registerSalesforceWireAndPolicyTests() {
     {label: 'timestamp outside the provider range', due: '2024-06-01', at: '4000-12-31T00:00:01.000Z',
       message: 'The Effect write refused field Due_At__c (range, expected timestamp)'},
   ]) test(`adopted Salesforce refuses a ${label} before any UPDATE`, async t => {
-    const {mapping, open, org} = await installAdoptedSalesforceUpdate(t, {
+    const {hostInput, mapping, open, org} = await installAdoptedSalesforceUpdate(t, {
       effectFields: temporalSalesforceUpdateFields,
       sourceProvider: {temporalFields: true, patchFields: temporalSalesforceUpdateFields},
     });
@@ -3525,11 +3526,10 @@ export function registerSalesforceWireAndPolicyTests() {
     await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
     await close();
     const traffic = org.seen.length;
-    const cold = await open('local');
-    const saved = await cold.client.attach(run.ref);
-    assert.deepEqual(saved.ref, run.ref);
-    assert.deepEqual((await saved.status()).terminal_error, failed.terminal_error);
-    await cold.close();
+    const pid = await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: failed.run_id,
+      transport: 'local', status: 'failed', result: 'answer', code: 'ACTQL_E_EFFECT_WRITE_VALUE_REFUSED',
+      terminalError: failed.terminal_error});
+    assert.notEqual(pid, process.pid);
     assert.equal(org.seen.length, traffic);
     assert.equal(org.seen.filter(({method}) => method === 'PATCH' || method === 'POST').length, 0);
   });
