@@ -109,6 +109,33 @@ test "bounded output append failure keeps private rows until sliced cleanup" {
 }
 
 ///|
+test "returned output clears every reclamation slice before acknowledging cleanup" {
+  let owner = capture_fixture()
+  let output = prepare_bounded_admitted_output(
+    owner,
+    Step(1),
+    24,
+    stream_value_limits(),
+  ).unwrap()
+  let row = output_fixture_row(owner, 0)
+  for _ in 0..<24 {
+    append_admitted_output(output, row).unwrap()
+  }
+  finish_admitted_output(output).unwrap() |> ignore
+  output.buffer.reading = true
+  assert_false(finish_admitted_output_reclamation(output))
+  assert_eq(output.buffer.rows.length(), 24)
+  output.buffer.reading = false
+  let work = output.buffer.budget.work
+  assert_false(reclaim_bounded_admitted_output(output, false))
+  assert_true(finish_admitted_output_reclamation(output))
+  assert_true(finish_admitted_output_reclamation(output))
+  assert_eq(output.buffer.rows.capacity(), 0)
+  assert_eq(output.buffer.budget.work, work)
+  assert_eq(row.length(), 2)
+}
+
+///|
 test "sliced reclamation never mutates sealed output or presence source cells" {
   let owner = capture_fixture()
   let output = prepare_bounded_admitted_output(

@@ -218,7 +218,7 @@ pub fn prepare_installed_duckdb_ordered_read(
       match retained.val {
         None => true
         Some(output) => {
-          if !@execution.reclaim_bounded_admitted_output(output, false) {
+          if !@execution.finish_admitted_output_reclamation(output) {
             return false
           }
           retained.val = None

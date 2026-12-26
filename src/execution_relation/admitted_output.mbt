@@ -156,6 +156,27 @@ pub fn reclaim_bounded_admitted_output(
 }
 
 ///|
+/// Retire the admitted buffer after its owner has confirmed that every
+/// consumer has returned it. The same charged rows bound the work. Report
+/// incomplete cleanup if this original cannot remove any more references.
+pub fn finish_admitted_output_reclamation(output : AdmittedOutput) -> Bool {
+  if output.buffer.reading {
+    return false
+  }
+  while true {
+    let (done, removed) = reclaim_bounded_admitted_output_counted(output, false)
+    if done {
+      return true
+    }
+    if removed == 0 {
+      return false
+    }
+  } nobreak {
+    false
+  }
+}
+
+///|
 fn reclaim_bounded_admitted_output_counted(
   output : AdmittedOutput,
   accepted : Bool,

@@ -200,19 +200,28 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
   const packageDirectory = join(consumer, 'node_modules/@actql/local-node');
   const fixture = await inspectNativeLocalSourceFixture();
   const database = join(root, 'records.duckdb');
+  // The ordered companion has 10 rows of 15 cells. Retiring its original
+  // backing takes more than one cleanup slice before either client can return.
+  const extraFields = Array.from({length: 13}, (_, index) => 'v' + String(index).padStart(2, '0'));
+  const fields = Object.fromEntries(extraFields.map(name => [name, {type: 'number', nullable: false}]));
+  const extraColumns = extraFields.map(name => name + ' DOUBLE NOT NULL').join(', ');
+  const extraLiterals = extraFields.map((_, index) => index).join(', ');
+
   const memory = await duckdb.DuckDBInstance.create(database);
   try {
     const connection = await memory.connect();
     try {
-      await connection.run('CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
-      await connection.run('INSERT INTO records VALUES (7, 9), (5, 8), (4, NULL), (2, 9)');
+      await connection.run(`CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE, ${extraColumns})`);
+      await connection.run(`INSERT INTO records SELECT id, amount, ${extraLiterals}
+        FROM (VALUES (7, 9), (5, 8), (4, NULL), (2, 9)) t(id, amount)`);
+      await connection.run(`INSERT INTO records SELECT i + 100, -i - 1, ${extraLiterals} FROM range(26) t(i)`);
     } finally { connection.closeSync(); }
   } finally { memory.closeSync(); }
 
   const base = fixture.environment;
   type OrderCatalog = Parameters<typeof typedCatalog>[0];
   const environment = typedCatalog(base as unknown as OrderCatalog,
-    {type: 'number', nullable: true}, {key: true, limit: true}) as unknown as typeof base;
+    {type: 'number', nullable: true}, {key: true, limit: true, fields}) as unknown as typeof base;
   const directory = join(root, 'installed');
   const {runtime, configurationDirectory} = await writeNativeDuckDbSources({
     directory, checkedEnvironment: environment, resultNames: ['answer'], standardResultStore: true,
@@ -228,12 +237,13 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
         ...(residual ? [{filter: 'id > 0', as: 'filtered'}] : []),
         {sort: [{field: 'amount', dir: 'desc', nulls: 'first'},
           {field: 'id', dir: 'asc', nulls: 'last'}], as: 'ordered'},
-        {take: {count: 2, offset: 1}, as: 'picked'},
+        {take: {count: 10, offset: 1}, as: 'picked'},
       ],
       results: {rows: {from: 'picked', fields: ['id', 'amount']}}}],
     results: {answer: {from: {stage: 'scan', result: 'rows'}}},
   });
-  const expected = [{id: 2, amount: 9}, {id: 7, amount: 9}];
+  const expected = [{id: 2, amount: 9}, {id: 7, amount: 9}, {id: 5, amount: 8},
+    ...Array.from({length: 7}, (_, index) => ({id: index + 100, amount: -index - 1}))];
   const adoptedDatabase = join(directory, 'records.duckdb');
   const handoff = join(directory, 'ordered-source.json');
   const physical = observeTwoSourceProvider(duckdb, {source: adoptedDatabase});
@@ -246,7 +256,7 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
         const run = await client.startSource(JSON.stringify(program(residual)), {format: 'json', submissionRef});
         const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
         assert.equal(state.status, 'succeeded', JSON.stringify({state, physical: physical.snapshot()}));
-        const rows = await run.result('answer').all({maxRows: 2});
+        const rows = await run.result('answer').all({maxRows: expected.length});
         assert.deepEqual(rows, expected);
         const commands = physical.snapshot().sourceReadCommands.slice(before);
         assert.equal(commands.length, residual ? 1 : 2);
@@ -257,7 +267,7 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
           assert.equal(commands[1].session, commands[0].session);
           const ordered = commands[1].sql;
           assert.ok(typeof ordered === 'string');
-          assert.match(ordered, /ORDER BY .+ LIMIT 2 OFFSET 1$/u);
+          assert.match(ordered, /ORDER BY .+ LIMIT 10 OFFSET 1$/u);
         }
       }
     } finally { await client.close(); }

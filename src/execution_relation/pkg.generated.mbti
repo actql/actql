@@ -837,6 +837,8 @@ pub fn finish_admitted_input(AdmittedInput) -> Result[CapturedRows, CaptureIssue
 
 pub fn finish_admitted_output(AdmittedOutput) -> Result[AdmittedOutputRows, CaptureIssue]
 
+pub fn finish_admitted_output_reclamation(AdmittedOutput) -> Bool
+
 pub fn finish_admitted_output_stream(AdmittedOutputStream) -> Result[(AdmittedOutputStreamReceipt, String), OutputStreamIssue]
 
 pub fn finish_completed_output_export(CompletedOutputExport) -> Result[(CompletedOutputExportReceipt, String), CompletedExportIssue]

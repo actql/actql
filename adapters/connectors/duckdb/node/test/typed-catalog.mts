@@ -36,14 +36,15 @@ function replace(value: unknown, oldCid: string, newCid: string): unknown {
 }
 
 export function typedCatalog(seed: Environment, fieldContract: FieldContract,
-  sourceOrder?: {key: boolean; limit: boolean}) {
+  sourceOrder?: {key: boolean; limit: boolean; fields?: Readonly<Record<string, FieldContract>>}) {
   let environment = structuredClone(seed);
   const expected = environment.evidence_bundle_cid;
   seal(environment, 'evidence_bundle_cid');
   assert.equal(environment.evidence_bundle_cid, expected);
   const contract = environment.contract_registry.find(item => item.kind === 'carrier_schema')!;
   const previousContract = contract.cid;
-  (contract.body as {fields: {amount: FieldContract}}).fields.amount = fieldContract;
+  Object.assign((contract.body as {fields: Record<string, FieldContract>}).fields,
+    sourceOrder?.fields, {amount: fieldContract});
   seal(contract, 'cid');
   for (const catalog of environment.connector_catalogs) {
     catalog.contracts = catalog.contracts.map(item => item.cid === previousContract ? structuredClone(contract) : item);
