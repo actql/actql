@@ -70,8 +70,10 @@ export type AdoptPublishedSheetsSite = (input: Readonly<{
   principal: string;
   resources: readonly string[];
   cancellation: boolean;
-  effectProfilePath: string;
-  reviewer: Readonly<{principal: string; id: string; keyId: string; publicKey: string}>;
+  effect?: Readonly<{
+    profilePath: string;
+    reviewer: Readonly<{principal: string; id: string; keyId: string; publicKey: string}>;
+  }>;
 }>) => Promise<Readonly<{directory: string; account: Uint8Array}>>;
 
 type Acceptance = Readonly<{
@@ -229,6 +231,7 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
       : {sources: columns.map(column => ({target: column.name, field: column.name, null_behavior: 'reject'}))})}));
   const directory = join(root, 'state');
   let declared: PublishedSource['declared'] | undefined;
+  let publishedEffect: Parameters<AdoptPublishedSheetsSite>[0]['effect'];
   const publish = async (effect: boolean): Promise<Published> => {
     try {
       const source = await publishInstalledSource({sourceProfilePath, directory, resolveSourceSecret: secret}) as PublishedSource;
@@ -244,6 +247,8 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
       }
       assert.deepEqual(await readFile(effectPublication), await readFile(sourceProfile.publicationPath),
         'the adopted Source and Effect select the same original publication');
+      publishedEffect = {profilePath: effectProfilePath, reviewer: {principal: reviewerPrincipal,
+        id: signer.reviewerId, keyId: signer.keyId, publicKey: String(pem(reviewerKeys.publicKey))}};
       return published;
     } catch (error) {
       const codes = [];
@@ -261,17 +266,16 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
     return adoptedSite ??= adoptPublishedSite({
       root, profile: sourceProfile, site, sourceConnection: connection, declared,
       principal: owner, resources: rangeCommand ? ['rows', 'range_target'] : ['rows'], cancellation,
-      effectProfilePath, reviewer: {principal: reviewerPrincipal, id: signer.reviewerId,
-        keyId: signer.keyId, publicKey: String(pem(reviewerKeys.publicKey))},
+      ...(publishedEffect === undefined ? {} : {effect: publishedEffect}),
     });
   };
 
-  async function openLocal(cancellation: boolean): Promise<ConnectedLocal> {
+  async function openLocal(cancellation: boolean) {
     const {directory} = await adopted(cancellation);
     const client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory, resolveSourceSecret: secret, resolveEffectSecret: secret, authorization: {observe}}});
     closers.push(() => client.close());
-    return {client, signer: await sheetsLocalSigner(directory)};
+    return {client, directory};
   }
 
   async function openRemote(cancellation: boolean): Promise<ConnectedRemote> {
@@ -320,8 +324,10 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
   function openEffect(local: true): Promise<ConnectedLocal>;
   function openEffect(local?: false): Promise<ConnectedRemote>;
   function openEffect(local: boolean): Promise<Connection>;
-  function openEffect(local = false): Promise<Connection> {
-    return local ? openLocal(true) : openRemote(true);
+  async function openEffect(local = false): Promise<Connection> {
+    if (!local) return openRemote(true);
+    const {client, directory} = await openLocal(true);
+    return {client, signer: await sheetsLocalSigner(directory)};
   }
 
   async function openRead(local: boolean) {

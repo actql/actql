@@ -10,7 +10,7 @@ import type {AdoptPublishedSheetsSite} from './sheets-public-acceptance.fixture.
 
 export function createPublishedSheetsSiteAdopter(adopter: string | undefined): AdoptPublishedSheetsSite {
   return async ({root, profile, site, declared, sourceConnection, principal, resources, cancellation,
-    effectProfilePath, reviewer}) => {
+    effect}) => {
     assert(adopter && isAbsolute(adopter), 'Sheets Site requires the checkout adoption helper');
     const packageDirectory = dirname(fileURLToPath(import.meta.resolve('@actql/local-node')));
     const directory = join(root, 'adopted');
@@ -18,7 +18,16 @@ export function createPublishedSheetsSiteAdopter(adopter: string | undefined): A
     const publicationName = 'publication.json';
     const publication = await readFile(profile.publicationPath, 'utf8');
     assert.equal(JSON.parse(publication).catalogCid, declared.catalog_cid);
-    const effect = JSON.parse(await readFile(effectProfilePath, 'utf8')) as Readonly<{accountConfigurationWire: string}>;
+    const selectedConfiguration: Record<string, string> = {[publicationName]: publication};
+    let adoptedEffect;
+    if (effect !== undefined) {
+      const profile = JSON.parse(await readFile(effect.profilePath, 'utf8')) as
+        Readonly<{accountConfigurationWire: string; publicationPath: string}>;
+      // The Source and Effect own separate files even when their original bytes agree.
+      const publicationFile = 'effect-publication.json';
+      selectedConfiguration[publicationFile] = await readFile(profile.publicationPath, 'utf8');
+      adoptedEffect = {profile, publicationFile, reviewer: effect.reviewer, issuer: site.credentialAuthorityId};
+    }
     const adoptedProfile = {...profile, siteProfilePath: join(configuration, 'site.json'),
       publicationPath: join(configuration, publicationName)};
     const base = await readFile(join(packageDirectory, 'spec/local-check-environment.json'), 'utf8');
@@ -28,10 +37,10 @@ export function createPublishedSheetsSiteAdopter(adopter: string | undefined): A
     const input = join(root, 'site-adoption.json');
     await writeFile(input, JSON.stringify({
       directory, profile: adoptedProfile, site, sourceConnection, environment,
-      selectedConfiguration: {[publicationName]: publication},
+      selectedConfiguration,
       realization: 'row-source-acquired', principal,
       siteFile: 'site.json', resources, results: ['answer'], cancellation,
-      effect: {profile: effect, publicationFile: publicationName, reviewer, issuer: site.credentialAuthorityId},
+      effect: adoptedEffect,
       artifactDirectory: join(packageDirectory, '_build/local-runtime'),
     }), {flag: 'wx', mode: 0o600});
     const {stdout: account} = await promisify(execFile)(process.execPath, [adopter, input],
