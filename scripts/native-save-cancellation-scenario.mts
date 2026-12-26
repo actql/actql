@@ -576,7 +576,12 @@ if (mode === 'produce') {
   syncBuiltinESMExports();
 }
 const {open} = await import('@actql/node');
-const client = await open({stateDir: project, durability: 'durable'});
+const starts = [];
+const client = await open({stateDir: project, durability: 'durable', installation: {authorization: {
+  observe(name, detail) {
+    if (name === 'physical_start_reserved') starts.push(detail.ref);
+  },
+}}});
 try {
   const submissionPath = join(sourceDirectory, submission);
   const submissionRef = mode === 'produce' ? client.newSubmission() :
@@ -589,7 +594,9 @@ try {
   const observed = await client.lookupSubmission(submissionRef);
   assert.equal(observed.kind, 'ready');
   assert.deepEqual(execution.ref, observed.admission.ref);
-  console.log(JSON.stringify({ref: execution.ref, status: (await execution.status()).status}));
+  const state = await execution.status();
+  assert.deepEqual(starts, []);
+  console.log(JSON.stringify({ref: execution.ref, status: state.status, runId: state.run_id}));
 } finally {
   await client.close();
 }`;
@@ -599,12 +606,22 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
   prepare: (producer: 'cli' | 'sdk') => Promise<{
     root: string; sourceDirectory: string; journal: string; payloadDirectory: string; options: string[]; input: string;
   }>;
-  run: (args: readonly string[], cwd: string) => Promise<CommandResult>;
+  run: (args: readonly string[], cwd: string) => Promise<CommandResult & {pid: number}>;
 }) {
   for (const producer of ['cli', 'sdk'] as const) {
     const {root: project, sourceDirectory, journal, payloadDirectory, options, input} = await prepare(producer);
     const submission = 'submission.json', reference = 'run-reference.json';
-    const command = (args: readonly string[]) => run([...options, ...args], project);
+    const processes = new Set<number>();
+    const distinct = (pid: number | undefined) => {
+      assert(pid !== undefined && Number.isSafeInteger(pid) && pid > 0);
+      assert(!processes.has(pid), 'Observe and recover the original Save in fresh processes');
+      processes.add(pid);
+    };
+    const command = async (args: readonly string[]) => {
+      const reply = await run([...options, ...args], project);
+      distinct(reply.pid);
+      return reply;
+    };
     const runArgs = ['run', '--program-file', input, '--format', 'json', '--json', '--submission-ref-file', submission];
     const sdkArgs = (mode: 'produce' | 'replay') => ['--input-type=module', '-e', sdkCancellationReplay,
       project, sourceDirectory, payloadDirectory, input, submission, mode];
@@ -625,6 +642,8 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
       // Save survives the process and the next CLI must acquire that lock.
       assert.equal(owner.child.kill('SIGKILL'), true);
       assert.equal((await owner.completed).signal, 'SIGKILL');
+      distinct(owner.child.pid);
+      const verifyStarts = observeFileStarts(database, false);
       const lookup = ['lookup-submission', '--submission-ref-file', submission];
       const original = json(await command(lookup)) as Lookup;
       await writeFile(join(sourceDirectory, reference), JSON.stringify(original.ref), {mode: 0o600, flag: 'wx'});
@@ -634,22 +653,33 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
         '--operation-attempt-id', 'cancel-original-save']));
       assert.equal(cancellation.action, 'accepted');
       assert.deepEqual(cancellation.ref, original.ref);
-      const save = database.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_cancellable_save' AND record_key = ?");
-      assert(save.get(original.ref.runDefinitionCid), 'The cancelled Save must still need recovery');
+      const save = database.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'client_cancellable_save' AND record_key = ?");
+      const held = save.get(original.ref.runDefinitionCid);
+      assert(held, 'The cancelled Save must still need recovery');
+      const partial = await stat(staged.path, {bigint: true});
+      assert.equal(partial.size, staged.size);
       const status = ['status', ...selector, '--json'];
       const before = json(await command(status));
-      assert.equal(before.state.status, 'running');
+      assert.deepEqual(before.ref, original.ref);
+      assert.equal(typeof before.state.run_id, 'string');
+      assert(before.state.run_id.length > 0);
+      assert.equal(before.state.status, 'needs_reconciliation');
       assert.equal(before.cancellation_requested, true);
       assert.equal(before.state.control?.physical_stop, 'unknown');
       assert.equal(BigInt(before.controlRevision), BigInt(original.controlRevision) + 1n);
+      // Status can expose the missing owner, but only replay can retire the Save.
+      assert.deepEqual(save.get(original.ref.runDefinitionCid), held);
+      const retained = await stat(staged.path, {bigint: true});
+      assert.deepEqual([retained.dev, retained.ino, retained.size], [partial.dev, partial.ino, partial.size]);
+      verifyStarts();
       if (producer === 'cli') {
         const child = spawnSync(process.execPath, sdkArgs('replay'), {
           cwd: consumer, env: environment, encoding: 'utf8', timeout: 15_000,
         });
         assert.ifError(child.error);
-        assert.notEqual(owner.child.pid, child.pid);
+        distinct(child.pid);
         const replay = json({code: child.status, signal: child.signal, stdout: child.stdout, stderr: child.stderr});
-        assert.deepEqual(replay, {ref: original.ref, status: 'cancelled'});
+        assert.deepEqual(replay, {ref: original.ref, status: 'cancelled', runId: before.state.run_id});
       } else {
         const replay = json(await command([...runArgs, '--operation-attempt-id', 'recover-save']));
         assert.equal(replay.run_id, before.state.run_id);
@@ -657,15 +687,20 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
       }
       const final = json(await command(status));
       assert.deepEqual(final.ref, original.ref);
+      assert.equal(final.state.run_id, before.state.run_id);
       assert.equal(final.state.status, 'cancelled');
       assert.equal(final.cancellation_requested, true);
       assert.equal(final.state.control?.physical_stop, 'confirmed');
       assert.equal(BigInt(final.controlRevision), BigInt(before.controlRevision) + 1n);
       const observed = json(await command(status));
+      assert.deepEqual(observed.ref, original.ref);
+      assert.equal(observed.state.run_id, before.state.run_id);
+      assert.equal(observed.state.status, 'cancelled');
+      assert.equal(observed.cancellation_requested, true);
       assert.equal(observed.controlRevision, final.controlRevision);
       assert.deepEqual(observed.state.control, final.state.control);
       assert.equal(save.get(original.ref.runDefinitionCid), undefined);
-      assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs'").get()!.count, 1);
+      verifyStarts();
       assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 0);
       await assert.rejects(stat(staged.path), {code: 'ENOENT'});
       console.log(`Installed ${producer.toUpperCase()} cancelled Save recovered by the other entry point`);

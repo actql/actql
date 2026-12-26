@@ -1586,7 +1586,7 @@ async function checkCancelledSaveReplay() {
     },
     run: async (args, cwd) => {
       const step = child([cli, ...args], cwd, environment, 'cancelled-save-' + args[0]);
-      return {code: step.status, signal: step.signal, stdout: step.stdout, stderr: step.stderr};
+      return {pid: step.pid, code: step.status, signal: step.signal, stdout: step.stdout, stderr: step.stderr};
     }});
 }
 
