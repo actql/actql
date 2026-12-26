@@ -60,9 +60,9 @@ uses its saved rows.
    --rest-only` for the independent generation, type-check and two-page
    read. For public acceptance, use the same script with `--public-rest` and
    point `ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER` at an installed CLI and
-   SDK built from the same source with the sample definition. That test
-   exercises project adoption, execution and reading the saved Run from a
-   separate process.
+   SDK built from the same source. The test adds the definition as Project
+   data and exercises project adoption, execution and reading the saved Run
+   from a separate process.
 
 The common MoonBit Host owns Site and Catalog creation, authority, request
 budgets, response charging, row encoding and result identity. If a provider

@@ -1358,6 +1358,11 @@ jobs:
           version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
           npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
             "$packages"/*.tgz "$release"/*.tgz "@duckdb/node-api@$version"
+      - name: Exercise an external REST definition through the installed CLI and SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+        run: node scripts/check-connector-addition.mjs --public-rest
       - name: Exercise installed Source Runs through the CLI, SDK, and HTTPS
         run: |
           consumer="$RUNNER_TEMP/phase2-source-consumer"

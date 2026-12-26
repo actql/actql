@@ -37,7 +37,7 @@ async function sampleProvider(t: TestContext, scratchPath: string, token: string
   });
   return {
     connection: {
-      connector: 'sample_http', api_origin: provider.origin, ca_path: provider.caPath,
+      connector: 'sample_http', definition: './sample-http.json', api_origin: provider.origin, ca_path: provider.caPath,
       credentials: {token: {path: tokenFile}},
     },
     targetsSeen: () => provider.seen().map(request => request.path),
@@ -46,7 +46,7 @@ async function sampleProvider(t: TestContext, scratchPath: string, token: string
 
 async function restProject() {
   const installation = process.env.ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER;
-  assert(installation, 'Select the installed CLI and SDK assembled with the sample_http definition');
+  assert(installation, 'Select the matching installed CLI and SDK');
   const consumer = resolve(installation);
   const locate = createRequire(join(consumer, 'package.json')).resolve;
   const {connect}: typeof import('@actql/node') = await import(pathToFileURL(locate('@actql/node')).href);
@@ -58,9 +58,13 @@ async function restProject() {
     label: 'Independent REST project adoption',
   });
   const directory = join(scratch.path, 'store');
-  await writeFile(join(scratch.path, 'actql.config.json'), JSON.stringify({
-    version: 'actql-config/0.1', state_dir: './store', connectors: './connectors.json',
-  }), {mode: 0o600, flag: 'wx'});
+  await Promise.all([
+    writeFile(join(scratch.path, 'actql.config.json'), JSON.stringify({
+      version: 'actql-config/0.1', state_dir: './store', connectors: './connectors.json',
+    }), {mode: 0o600, flag: 'wx'}),
+    readFile(new URL('./connector.json', import.meta.url)).then(wire =>
+      writeFile(join(scratch.path, 'sample-http.json'), wire, {mode: 0o600, flag: 'wx'})),
+  ]);
 
   const native = (...args: string[]) =>
     execute(process.execPath, [cli, '--mode', 'local', ...args], {
@@ -68,8 +72,7 @@ async function restProject() {
     });
   const openLocal = (restConnectors?: RestConnectorOptions) => connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: {directory, restConnectors}});
-  const select = (alias: string, connection: Awaited<ReturnType<typeof sampleProvider>>['connection'] &
-    {definition?: string}) =>
+  const select = (alias: string, connection: Awaited<ReturnType<typeof sampleProvider>>['connection']) =>
     writeFile(join(scratch.path, 'connectors.json'), JSON.stringify({
       version: 'actql-connectors/0.1', connections: {[alias]: connection},
     }), {mode: 0o600});
@@ -227,14 +230,15 @@ test('external REST definitions use one adopted original in CLI and SDK and run 
   assert.deepEqual(provider.targetsSeen(), [...targets, ...targets]);
   const transformed = rows.map(row => ({...row, label: row.label.toUpperCase()}));
   let pages = 0;
+  const decodePage: RestConnectorOptions['decodePage'] = {dock(wire) {
+    pages++;
+    const originalRows: typeof rows = JSON.parse(wire);
+    assert.equal(originalRows.length, 1);
+    return JSON.stringify(originalRows.map(row => ({...row, label: row.label.toUpperCase()})));
+  }};
   const transformedRun = await project.submit(query, 'external-sdk-transform', transformed, {
     projectDirectory: project.scratch.path,
-    decodePage: {dock(wire) {
-      pages++;
-      const originalRows: typeof rows = JSON.parse(wire);
-      assert.equal(originalRows.length, 1);
-      return JSON.stringify(originalRows.map(row => ({...row, label: row.label.toUpperCase()})));
-    }},
+    decodePage,
   });
   assert.equal(pages, 2);
   await unlink(definitionPath);
