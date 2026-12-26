@@ -80,7 +80,27 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
   metadata~ : NativeLocalSiteReadMetadata? = None,
 ) -> Result[T, NativeClientValuesWorkIssue] {
   self.in_original_read_with_authorization(
-    (operations, authorize) => call(operations, () => authorize() is Ok(_)),
+    (operations, authorize) => {
+      let mut source_denied = false
+      let result = call(operations, () => {
+        let decision = authorize()
+        if decision is Err(SourceAccountDenied) {
+          source_denied = true
+        }
+        decision is Ok(_)
+      })
+      if source_denied &&
+        result
+        is Err(
+          AuthorizationDenied
+          | Journal(AuthorizationDenied)
+          | Start(AuthorizationDenied),
+        ) {
+        Err(SourceAccountDenied)
+      } else {
+        result
+      }
+    },
     source~,
     metadata~,
   )
@@ -171,8 +191,19 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read_with_authorization(
       if outcome is Err(SourceAccountDenied) {
         return outcome
       }
-      guard self.work_allowed_in_original_read(source, captured, host, material) else {
-        return Err(NativeClientValuesWorkIssue::AuthorizationDenied)
+      let mut source_denied = false
+      guard self.work_allowed_in_original_read(
+        source,
+        captured,
+        host,
+        material,
+        on_source_denied=() => source_denied = true,
+      ) else {
+        return if source_denied {
+          Err(SourceAccountDenied)
+        } else {
+          Err(NativeClientValuesWorkIssue::AuthorizationDenied)
+        }
       }
       outcome
     }
@@ -865,6 +896,7 @@ fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
   host : NativeLocalHostConnection,
   material : NativeLocalAdoptionMaterial,
   require_local_submit~ : Bool = true,
+  on_source_denied~ : () -> Unit = () => (),
 ) -> Bool {
   let scope = @host.client_request_authority_scope_cid(self.request)
   let delegated = self.source_delegation.map(original => {
@@ -873,7 +905,12 @@ fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
   if self.configured_https is Some(authority) {
     return physical_equal(authority.host, host) &&
       authority.scope == scope &&
-      authority.configured_https_source_current(source, capture, delegated~)
+      authority.configured_https_source_current(
+        source,
+        capture,
+        delegated~,
+        on_source_denied~,
+      )
   }
   if require_local_submit &&
     !(capture.original_submit_allowed(
@@ -897,6 +934,7 @@ fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
           tuple,
           capture.site_read_outcome(material.account, site, tuple, outcome),
           delegated,
+          on_source_denied,
         )
       Err(_) => false
     }
@@ -914,6 +952,7 @@ fn NativeLocalPolicyAuthority::configured_https_source_current(
     @host.ClientRequestIdentity,
     @host.ClientSourceDelegationOriginal,
   )? = None,
+  on_source_denied~ : () -> Unit = () => (),
 ) -> Bool {
   guard self.configured_https_write_account() is Some(account) else {
     return false
@@ -932,6 +971,7 @@ fn NativeLocalPolicyAuthority::configured_https_source_current(
         capture.evaluate_read_account(account, tuple),
       ),
       delegated,
+      on_source_denied,
     )
   })
 }
@@ -946,6 +986,7 @@ fn NativeLocalJournalCapture::work_source_read_allowed(
     @host.ClientRequestIdentity,
     @host.ClientSourceDelegationOriginal,
   )?,
+  on_source_denied : () -> Unit,
 ) -> Bool {
   match outcome {
     @authorization.Allow(_) => true
@@ -961,7 +1002,10 @@ fn NativeLocalJournalCapture::work_source_read_allowed(
       }
       original.permits_current_read(request, account, tuple, authorities)
     }
-    _ => false
+    @authorization.Deny(_) => {
+      on_source_denied()
+      false
+    }
   }
 }
 
