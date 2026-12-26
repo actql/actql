@@ -694,9 +694,11 @@ fn NativeLocalInitialResolutionSigning::claim_or_restore_original_signature(
         }
         Ok(value) => value
       }
-      let (original_use, retained_signature) = match result {
+      match result {
+        // Both claim paths have just checked current after claiming, in this
+        // same transaction. Return the claim directly to the COMMIT.
         InitialStorageClaim(original, signing_use) =>
-          ((original, signing_use), None)
+          Ok(((original, signing_use), None))
         InitialStorageHistory(original, history) => {
           // A claimed/Unknown/Failed tag or absent/corrupt signature never signs
           // again. Even Succeeded must have this exact authenticated original.
@@ -714,12 +716,11 @@ fn NativeLocalInitialResolutionSigning::claim_or_restore_original_signature(
             Err(issue) => return Err(issue)
             Ok(value) => value
           }
-          ((original, signing_use), Some(signature))
+          current
+          .require_locked(reads~)
+          .map(_ => ((original, signing_use), Some(signature)))
         }
       }
-      current
-      .require_locked(reads~)
-      .map(_ => (original_use, retained_signature))
     },
     reads~,
   )
