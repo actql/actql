@@ -492,6 +492,46 @@ test "Effect native capture retains same Plan requirement capacity and Ledger wi
 }
 
 ///|
+test "Effect plan retains the registered physical Query selection" {
+  let base = effect_operation_source_plan_fixture()
+  let foreign = effect_native_source_plan_fixture(base).unwrap().captures[0]
+  let source_ref = @planning.query_requirement_source(foreign.requirement).0
+  let rows = { source_ref, max_rows: capture_parent_receive_limits().max_rows, }
+  let mut issued = None
+  let exact = prepare_installed_effect_registered_query_source_input({
+    rows,
+    capture: requirement => {
+      let capacity = installed_selected_query_capture_capacity(
+        requirement,
+        foreign.retained_bytes,
+        foreign.execution_bytes,
+      )
+      issued = capacity
+      capacity
+    },
+  }).unwrap()
+  let plan = effect_native_source_plan_fixture(base, inputs=Some([exact])).unwrap()
+  assert_true(
+    issued is Some(original) && physical_equal(original, plan.captures[0]),
+  )
+  assert_true(
+    installed_selected_query_matches(
+      plan.captures[0],
+      plan.captures[0].requirement,
+    ),
+  )
+  let another_requirement = prepare_installed_effect_registered_query_source_input({
+      rows,
+      capture: _ => Some(foreign),
+    },
+  ).unwrap()
+  assert_true(
+    effect_native_source_plan_fixture(base, inputs=Some([another_requirement]))
+    is Err(Unsupported),
+  )
+}
+
+///|
 test "Effect Source alternatives preserve original Row slot and reject absent or foreign native inputs" {
   let base = effect_operation_source_plan_fixture()
   let row = prepare_installed_effect_row_source_input(
@@ -844,7 +884,7 @@ fn registered_query_source_fixture(
 ) -> ClientRegisteredQuerySource {
   {
     rows: { source_ref, max_rows: capture_parent_receive_limits().max_rows, },
-    quote: requirement => {
+    capture: requirement => {
       @duckdb_host.prepare_client_duckdb_capture_capacity(
         requirement,
         "main",
@@ -854,7 +894,7 @@ fn registered_query_source_fixture(
         receive=capture_parent_receive_limits(),
       )
       .to_option()
-      .map(@duckdb_host.client_duckdb_capture_capacity_size)
+      .map(installed_pending_query_fixture)
     },
   }
 }

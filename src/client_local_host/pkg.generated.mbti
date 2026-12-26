@@ -2890,7 +2890,7 @@ pub(all) struct ClientRecoveredWholeModelInputs {
 
 pub(all) struct ClientRegisteredQuerySource {
   rows : ClientQueryRowBound
-  quote : (@query_planning.QueryRequirement) -> (Int64, Int64)?
+  capture : (@query_planning.QueryRequirement) -> ClientInstalledCaptureCapacity?
 }
 
 type ClientRequestCaptureTransfer[I]

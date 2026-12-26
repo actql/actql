@@ -415,6 +415,71 @@ fn NativeLocalRequestSourceReaders::select_query_occurrence(
 }
 
 ///|
+// The same installed engine supplies the selection, capture quote, and
+// physical input on any current Request that uses this Catalog.
+fn NativeLocalCatalogReadPort::select_catalog_query(
+  self : Self,
+  binding : NativeLocalResidentSourceBinding,
+  task : Int32,
+  requirement : @planning.QueryRequirement,
+  protocols : @planning.QueryEvidenceContracts,
+  protocol_bodies : (String, String),
+  fragment : String?,
+  receive : @native_engine.RegisteredNativeQueryReceive?,
+) -> (
+  @local.ClientInstalledCaptureCapacity,
+  @resident.ResidentPhysicalSourceInput,
+  @resident.ResidentSourceInstallationDemand,
+) raise LocalFilePreparationStop {
+  guard receive is Some(receive) && self.physical is Some(open) else {
+    raise FilePreparationStop(Selection)
+  }
+  guard fragment is Some(fragment) else {
+    raise FilePreparationStop(MissingQueryContracts)
+  }
+  let (physical, root) = native_local_file_preparation_result(open())
+  let original = binding.physical_source(
+    self.original.settings,
+    physical,
+    root,
+    fragment,
+  )
+  let source = {
+    ..original,
+    query_contract_body: protocol_bodies.0,
+    evidence_contract_body: protocol_bodies.1,
+  }
+  let (capacity, physical) = match
+    (self.original.settings.source_engine.select_query)(
+      task,
+      source,
+      requirement,
+      protocols,
+      binding.acquisition_planning,
+      receive,
+    ) {
+    Ok(selection) => selection
+    Err(Deferred) => raise FilePreparationStop(AcquisitionDeferred)
+    Err(Unsupported) => raise FilePreparationStop(AcquisitionUnsupported)
+    Err(InvalidContracts) => raise FilePreparationStop(MissingQueryContracts)
+    Err(Selection) => raise FilePreparationStop(Selection)
+  }
+  let amounts = @local.installed_capture_capacity_values(capacity)
+  (
+    capacity,
+    physical,
+    {
+      source_ref: source.source_ref,
+      source_contract_cid: source.source_contract_cid,
+      limits: source.ledger,
+      retained_bytes: amounts[0],
+      execution_bytes: amounts[1],
+      scratch_bytes: source.memory_bytes,
+    },
+  )
+}
+
+///|
 fn collect_native_query_capture_inputs(
   prepared : @host.PreparedClientProgram,
   readers : NativeLocalRequestSourceReaders,
@@ -460,53 +525,14 @@ fn collect_native_query_capture_inputs(
       ).map_err(issue => Requirement(issue)),
     )
     if selected is SelectedCatalog(port, binding) {
-      guard receive is Some(receive) && port.physical is Some(open) else {
-        raise FilePreparationStop(Selection)
-      }
-      guard fragment is Some(fragment) else {
-        raise FilePreparationStop(MissingQueryContracts)
-      }
-      let (physical, root) = native_local_file_preparation_result(open())
-      let original = binding.physical_source(
-        port.original.settings,
-        physical,
-        root,
-        fragment,
+      let (capacity, physical, demand) = port.select_catalog_query(
+        binding, index, requirement, protocols, protocol_bodies, fragment, receive,
       )
-      let source = {
-        ..original,
-        query_contract_body: protocol_bodies.0,
-        evidence_contract_body: protocol_bodies.1,
-      }
-      let (capacity, physical) = match
-        (port.original.settings.source_engine.select_query)(
-          index,
-          source,
-          requirement,
-          protocols,
-          binding.acquisition_planning,
-          receive,
-        ) {
-        Ok(selection) => selection
-        Err(Deferred) => raise FilePreparationStop(AcquisitionDeferred)
-        Err(Unsupported) => raise FilePreparationStop(AcquisitionUnsupported)
-        Err(InvalidContracts) =>
-          raise FilePreparationStop(MissingQueryContracts)
-        Err(Selection) => raise FilePreparationStop(Selection)
-      }
-      let amounts = @local.installed_capture_capacity_values(capacity)
-      resident_demands.push({
-        source_ref: source.source_ref,
-        source_contract_cid: source.source_contract_cid,
-        limits: source.ledger,
-        retained_bytes: amounts[0],
-        execution_bytes: amounts[1],
-        scratch_bytes: source.memory_bytes,
-      })
+      resident_demands.push(demand)
       sources.push({ row: None, physical: CatalogQuery(physical), })
       capacities.push(capacity)
       transport.push(0L)
-      executing.push(source.memory_bytes)
+      executing.push(demand.scratch_bytes)
       continue
     }
     let (

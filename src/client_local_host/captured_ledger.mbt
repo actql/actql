@@ -1061,11 +1061,12 @@ fn installed_capture_query_row_bound(
 }
 
 ///|
-/// A registered Query reader lends its selected row bound and the capacity of
-/// the original requirement. It cannot replace the requirement or grant a read.
+/// A registered Query reader lends the capacity of the checked requirement.
+/// When the reader has selected a physical input, the Plan keeps that exact
+/// capacity so it can lend it to the original physical acquisition.
 pub(all) struct ClientRegisteredQuerySource {
   rows : ClientQueryRowBound
-  quote : (@planning.QueryRequirement) -> (Int64, Int64)?
+  capture : (@planning.QueryRequirement) -> ClientInstalledCaptureCapacity?
 }
 
 ///|
@@ -1075,10 +1076,12 @@ fn installed_registered_query_capture_capacity(
 ) -> ClientInstalledCaptureCapacity? {
   guard @planning.query_requirement_source(requirement).0 ==
     source.rows.source_ref &&
-    (source.quote)(requirement) is Some((retained, execution)) else {
+    (source.capture)(requirement) is Some(capacity) &&
+    installed_query_capture_capacity_parts(capacity) is Some((original, _, _)) &&
+    physical_equal(original, requirement) else {
     return None
   }
-  installed_pending_query_capture_capacity(requirement, retained, execution)
+  Some(capacity)
 }
 
 ///|
