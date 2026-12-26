@@ -182,8 +182,7 @@ pub fn[T] share_managed_producer_typed_rows(
     bridge.references is ReferenceFree &&
     bridge.imported_rows == 0 &&
     bridge.rows.val is None &&
-    plan.original.table is Some(AdmittedTable(table)) &&
-    table.projection_measure is Some(measure) else {
+    plan.original.table is Some(AdmittedTable(table)) else {
     return Ok(false)
   }
   let original = plan.original
@@ -193,6 +192,17 @@ pub fn[T] share_managed_producer_typed_rows(
   let rows = receipt.rows
   let usage = receipt.usage
   let budget = bridge.admitted.buffer.budget
+  // bind_managed_producer_typed_rows tied this receipt's exact admitted
+  // output to the immutable original. A flat required schema determines
+  // the same depth bound without another walk or another stored measure.
+  let measure = match table.projection_measure {
+    Some(value) => value
+    None => {
+      usage,
+      depth: if width == 0 { 1 } else { 2 },
+      funding: ProjectionUnfunded,
+    }
+  }
   guard physical_equal(schema, receipt.schema) &&
     physical_equal(schema, completed_output_relation_schema(original)) &&
     flat_projection_storage_schema(schema) &&

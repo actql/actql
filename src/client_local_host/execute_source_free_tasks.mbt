@@ -1358,8 +1358,7 @@ fn[Output] prepare_local_tasks_guarded(
           Err(issue) => return Err(reject(issue))
         }
       }
-      let shared = if supplied_whole &&
-        rows > 0 &&
+      let shared = if rows > 0 &&
         !continuation &&
         tasks.get(producer) is Some(Some(_)) {
         let mut fenced = false
