@@ -1376,7 +1376,7 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
         let start = work.start
         operation.receiver.run_stop_after_return = Some(() => {
           let observed_at = match start {
-            FirstValuesStart(_) =>
+            FirstValuesStart(_) | ResumedTargetReadValuesStart(_) =>
               @values.epoch_milliseconds_timestamp(
                 @env.now().reinterpret_as_int64(),
               ).unwrap_or("")

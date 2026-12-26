@@ -43,9 +43,9 @@ fn LocalCommandBusinessPreparation::cancelled_submission_save_ports(
 }
 
 ///|
-/// The existing reconcile command can settle a cancelled Result save before
+/// The existing reconcile command can settle an unpublished stop before
 /// reading any approval or constructing a dispatch-capable continuation.
-fn LocalCommandPreparationOriginal::reconcile_cancelled_effect_save(
+fn LocalCommandPreparationOriginal::reconcile_unpublished_effect_stop(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
@@ -54,7 +54,7 @@ fn LocalCommandPreparationOriginal::reconcile_cancelled_effect_save(
   definition_cid : String,
 ) -> String? raise ClientStop {
   let settings = configuration.settings
-  let result = capture.recover_cancelled_effect_save_in_original_read(
+  let result = capture.recover_unpublished_effect_stop_in_original_read(
     settings.principal,
     settings.connection,
     scope,

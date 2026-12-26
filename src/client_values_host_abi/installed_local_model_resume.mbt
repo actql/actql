@@ -2,7 +2,7 @@
 priv enum InstalledLocalReconciliation {
   ResumeModel(@installed_host.NativeLocalCheckpointSelection)
   ResumeEffect(@installed_host.NativeLocalCheckpointSelection)
-  RecoveredCancelledEffect(@installed_host.NativeClientSavedRunState)
+  RecoveredEffectStop(@installed_host.NativeClientSavedRunState)
   ObserveRetainedRun
 }
 
@@ -38,10 +38,10 @@ fn select_installed_local_reconciliation(
       return Err(Adoption(CustodyLost))
     }
     match
-      recover_cancelled_effect_before_claim(
+      recover_effect_stop_before_claim(
         original, work, journal, runtime, policy, installation, reference, now,
       ) {
-      Ok(Some(saved)) => return Ok(RecoveredCancelledEffect(saved))
+      Ok(Some(saved)) => return Ok(RecoveredEffectStop(saved))
       Ok(None) => ()
       Err(issue) => return Err(issue)
     }
@@ -68,9 +68,9 @@ fn select_installed_local_reconciliation(
 }
 
 ///|
-/// Select the accepted cancellation under the current RunRead before opening
+/// Select the unpublished stop under the current RunRead before opening
 /// the Store or constructing an Effect continuation.
-fn recover_cancelled_effect_before_claim(
+fn recover_effect_stop_before_claim(
   original : InstalledLocalRuntime,
   work : InstalledLocalCheckpointAnswerWork,
   journal : @installed_host.NativeLocalJournalCapture,
@@ -85,7 +85,7 @@ fn recover_cancelled_effect_before_claim(
 ] {
   let (principal, connection) = policy.subjects()
   let at = @values.epoch_milliseconds_timestamp(now.to_int64())
-  journal.recover_cancelled_effect_save_in_original_read(
+  journal.recover_unpublished_effect_stop_in_original_read(
     principal,
     connection,
     reference.scope,

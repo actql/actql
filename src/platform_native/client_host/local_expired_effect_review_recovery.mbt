@@ -194,7 +194,7 @@ fn NativeLocalHostConnection::recover_expired_review_page(
           pending_effect is Some((operation, subject)) &&
           policy.scope ==
           @host.client_request_authority_scope_cid(location.request) {
-          let _ = self.settle_cold_pending_effect_cancellation(
+          let _ = self.settle_cold_effect_stop(
             capture, store, operation, binding, namespace_id, policy, subject, location,
             now, reads,
           )
@@ -237,10 +237,10 @@ fn NativeLocalHostConnection::recover_expired_review_page(
 }
 
 ///|
-// Discover only a generation-zero candidate for the existing recovery Write.
+// Discover a generation-zero cancellation or a timed-out entered read.
 // That Write still proves the approved locator, stopped producer, untouched
 // ledger and absence of publication using the same physical Store.
-fn NativeLocalHostConnection::settle_cold_pending_effect_cancellation(
+fn NativeLocalHostConnection::settle_cold_effect_stop(
   self : Self,
   capture : NativeLocalJournalCapture,
   store : @publication_store.Store,
@@ -259,7 +259,10 @@ fn NativeLocalHostConnection::settle_cold_pending_effect_cancellation(
   .bind(selected => {
     guard selected is Some(run) &&
       run.publication_binding == Some(binding) &&
-      cancelled_effect_before_original_resume_claim(run) else {
+      (
+        cancelled_effect_before_original_resume_claim(run) ||
+        run.expired_entered_target(location.checkpoint_cid, now) is Some(_)
+      ) else {
       return Ok(None)
     }
     if subject is Some((peer, account)) &&
@@ -270,7 +273,7 @@ fn NativeLocalHostConnection::settle_cold_pending_effect_cancellation(
       ) {
       return Ok(None)
     }
-    capture.recover_cancelled_effect_save_in_original_read(
+    capture.recover_unpublished_effect_stop_in_original_read(
       policy.principal,
       policy.connection,
       policy.scope,

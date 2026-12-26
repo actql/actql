@@ -583,6 +583,7 @@ fn NativeLocalValuesOriginalAccess::require_work_current(
   match start {
     FirstValuesStart(start) =>
       self.require_start_current(start, source~, observe_fresh_run~)
+    ResumedTargetReadValuesStart(_) => Err(Configuration)
     ResumedModelValuesStart(start) =>
       self.require_resumed_values_current(start, source~)
   }
@@ -596,7 +597,8 @@ fn values_original_current(
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
   match (access, start) {
     (Some(original), start) => original.require_work_current(start)
-    (None, ResumedModelValuesStart(_)) => Err(Configuration)
+    (None, ResumedModelValuesStart(_) | ResumedTargetReadValuesStart(_)) =>
+      Err(Configuration)
     (None, FirstValuesStart(start)) =>
       start
       .require_current(start.journal, start.request, current)

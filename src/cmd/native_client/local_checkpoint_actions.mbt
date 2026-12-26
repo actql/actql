@@ -260,7 +260,7 @@ fn LocalCommandPreparationOriginal::reconcile_saved_run(
   if run.namespace_id != namespace_id {
     stop("LocalOriginalRunReferenceMismatch")
   }
-  if self.reconcile_cancelled_effect_save(
+  if self.reconcile_unpublished_effect_stop(
       capture, configuration, scope, namespace_id, definition,
     )
     is Some(wire) {

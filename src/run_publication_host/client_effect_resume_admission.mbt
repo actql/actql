@@ -171,22 +171,8 @@ pub fn ClientEffectClosedOriginal::prepare_stopped_read_resume(
     @values.epoch_milliseconds_timestamp(now_ms) is Some(at) else {
     return Err(ResumeFenceStale)
   }
-  let limits = client_checkpoint_journal_limits()
-  guard client_resume_reconciliation_wire(
-      checkpoint.state.run_id,
-      at,
-      checkpoint.declared_results,
-      limits,
-    )
-    is Ok(wire) &&
-    @checkpoint.admit_run_state_wire(wire, limits) is Ok(state) else {
+  guard checkpoint.stopped_target_read(at, true) is Some(next) else {
     return Err(InvalidOriginal)
-  }
-  let next = {
-    ..checkpoint,
-    updated_at: at,
-    state,
-    resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
   }
   encode_effect_checkpoint_on_run(run, policy, observation, next, Some(fund)).map(body => {
       Some(
@@ -196,6 +182,54 @@ pub fn ClientEffectClosedOriginal::prepare_stopped_read_resume(
       )
     },
   )
+}
+
+///|
+/// Pair an unpublished target read with its terminal lifecycle. The caller
+/// fences the original row and supplies evidence of physical return. An
+/// expired entered generation alone can only retain an unknown outcome.
+pub fn ClientCheckpointJournalRecord::stopped_target_read(
+  self : Self,
+  at : String,
+  execution_unknown : Bool,
+) -> Self? {
+  guard self.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+    self.effect_authorization is Some(_) &&
+    self.state.status == @publication.Resuming &&
+    !self.settlement_only &&
+    self.effect_ledger.is_empty() &&
+    self.unknown_effects.is_empty() &&
+    self.resume_intent is Some(intent) &&
+    intent.state == @checkpoint.ResumeClaimed else {
+    return None
+  }
+  let limits = client_checkpoint_journal_limits()
+  let wire = if execution_unknown {
+    client_resume_reconciliation_wire(
+      self.state.run_id,
+      at,
+      self.declared_results,
+      limits,
+    ).to_option()
+  } else {
+    @checkpoint.issue_lifecycle_run_state(
+      self.state.run_id,
+      Failed,
+      at,
+      self.declared_results,
+      limits,
+    ).to_option()
+  }
+  guard wire is Some(wire) &&
+    @checkpoint.admit_run_state_wire(wire, limits) is Ok(state) else {
+    return None
+  }
+  Some({
+    ..self,
+    updated_at: at,
+    state,
+    resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+  })
 }
 
 ///|

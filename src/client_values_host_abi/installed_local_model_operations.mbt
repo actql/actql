@@ -200,7 +200,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
         now(),
         configured_reviewer,
       ) {
-      Ok(RecoveredCancelledEffect(saved)) =>
+      Ok(RecoveredEffectStop(saved)) =>
         return installed_local_project_saved_status(saved)
       Ok(ResumeEffect(target)) if target.checkpoint_kind() ==
         @checkpoint.ReadAccess =>

@@ -287,7 +287,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
           definition_cid: selected.run_definition_cid(),
         }
         match
-          recover_cancelled_effect_before_claim(
+          recover_effect_stop_before_claim(
             original,
             work,
             journal,

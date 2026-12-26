@@ -379,6 +379,7 @@ fn NativeClientRunJournal::retain_run_state_locked(
   control~ : @publication.RunControlFacts? = None,
   advance_stop_revision~ : Bool = true,
   supersede_producer_stop~ : Bool = false,
+  stopped_target~ : (NativeResumedTargetReadStart, String)? = None,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
@@ -399,12 +400,36 @@ fn NativeClientRunJournal::retain_run_state_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  let advance_stop = advance_stop_revision &&
-    control is Some({ physical_close_confirmed: true, .. }) &&
+  // Pair a resumed read's terminal intent with the Submission observation
+  // in the same control CAS, including an unconfirmed physical stop.
+  let stopped_target = match stopped_target {
+    Some((start, at)) => {
+      guard manifest is None &&
+        control is Some(facts) &&
+        facts.revision.to_int64() == run.revision else {
+        return Err(CustodyLost)
+      }
+      match original.require_waiting_producer_stop(run, operations.reads) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+      match
+        start.stopped_checkpoint(self, run, at, !facts.physical_close_confirmed) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(issue)
+      }
+    }
+    None => None
+  }
+  let advance_stop = stopped_target is Some(_) ||
     (
-      supersede_producer_stop ||
-      !(original.restored_state_original
-      is Some({ control: Some((_, true)), .. }))
+      advance_stop_revision &&
+      control is Some({ physical_close_confirmed: true, .. }) &&
+      (
+        supersede_producer_stop ||
+        !(original.restored_state_original
+        is Some({ control: Some((_, true)), .. }))
+      )
     )
   let control = if advance_stop {
     guard control is Some(facts) && facts.revision < 2147483647 else {
@@ -507,7 +532,11 @@ fn NativeClientRunJournal::retain_run_state_locked(
     return Err(AuthorizationDenied)
   }
   let run = if advance_stop {
-    match self.save_observed_run(run, run, operations) {
+    let next = match stopped_target {
+      Some(checkpoint) => { ..run, checkpoint: Some(checkpoint), }
+      None => run
+    }
+    match self.save_observed_run(next, run, operations) {
       Ok(saved) if control is Some(facts) &&
         saved.revision == facts.revision.to_int64() => saved
       Ok(_) => return Err(CustodyLost)

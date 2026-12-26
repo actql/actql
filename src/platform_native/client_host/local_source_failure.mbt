@@ -495,9 +495,11 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             return Err(CustodyLost)
           }
           let mut supersede_producer_stop = false
+          let mut stopped_target = None
           let prior_unknown = if stopped_http_entry
             is Some((scope, slot, attempt)) {
             guard start is FirstValuesStart(start) &&
+              start.target_claim is None &&
               execution_unknown &&
               model_failure is None &&
               physical_equal(start.journal, journal) &&
@@ -557,12 +559,15 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
           } else {
             match start {
               FirstValuesStart(start) => {
-                guard run.revision == start.observed_revision &&
+                guard start.target_claim is None &&
+                  run.revision == start.observed_revision &&
                   original.run_state_original is None &&
                   original.run_state_observation == Some((0L, None)) else {
                   return Err(CustodyLost)
                 }
               }
+              ResumedTargetReadValuesStart(start) =>
+                stopped_target = Some((start, observed_at))
               ResumedModelValuesStart(start) => {
                 guard values_failure
                   is Some(
@@ -688,6 +693,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             model_failure~,
             control=Some(control),
             supersede_producer_stop~,
+            stopped_target~,
             returned_source_credentials~,
           )
         },
@@ -866,7 +872,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   }
   journal
   .retain_original_work_failure_in_original_read(
-    FirstValuesStart(start),
+    start.effect_work_start(),
     publisher,
     reference,
     names,

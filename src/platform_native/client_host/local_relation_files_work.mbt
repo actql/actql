@@ -582,7 +582,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
               placed: false,
               returned_source_credentials,
             })
-          ResumedModelValuesStart(_) => None
+          ResumedModelValuesStart(_) | ResumedTargetReadValuesStart(_) => None
         },
       ),
     )
@@ -852,7 +852,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       source=access.source,
       resumption=match start {
         ResumedModelValuesStart(original) => Some(original)
-        FirstValuesStart(_) => None
+        FirstValuesStart(_) | ResumedTargetReadValuesStart(_) => None
       },
     ) {
     return Err(

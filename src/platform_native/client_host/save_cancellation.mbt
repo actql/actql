@@ -849,8 +849,16 @@ fn confirm_unsent_effect_without_save(
 }
 
 ///|
-/// Select the original accepted cancellation before borrowing its publisher.
-pub fn[Failure] NativeLocalJournalCapture::recover_cancelled_effect_save_in_original_read(
+/// Only the original cancellation or an expired entered read can be
+/// settled here. Neither observation permits a new physical execution.
+priv enum NativeUnpublishedEffectStop {
+  CancelledEffectSave
+  ExpiredReadStop(NativeResumedTargetReadStart)
+}
+
+///|
+/// Select the original stop before borrowing its publisher.
+pub fn[Failure] NativeLocalJournalCapture::recover_unpublished_effect_stop_in_original_read(
   self : Self,
   principal : String,
   connection : String,
@@ -865,42 +873,56 @@ pub fn[Failure] NativeLocalJournalCapture::recover_cancelled_effect_save_in_orig
     authority.run_read_scope() == scope else {
     return Ok(None)
   }
+  let at = (recovery.clock)()
   self
-  .select_cancelled_effect_save_in_original_read(
+  .select_unpublished_effect_stop_in_original_read(
     authority,
     definition_cid,
     namespace_id,
+    at,
     pending_only~,
   )
   .map_err(recovery.read_error)
   .bind(selected => {
-    guard selected is Some((original, names)) else { return Ok(None) }
+    guard selected is Some((original, names, stop)) else { return Ok(None) }
     (recovery.bind_publisher)(original.request, original.definition).bind(publisher => {
-      self
-      .retain_recovered_cancelled_effect_save_in_original_read(
-        publisher,
-        original,
-        names,
-        (recovery.clock)(),
-        pending_only~,
-      )
-      .map(saved => Some(saved))
-      .map_err(recovery.save_error)
+      let retained = match stop {
+        CancelledEffectSave =>
+          self.retain_recovered_cancelled_effect_save_in_original_read(
+            publisher,
+            original,
+            names,
+            (recovery.clock)(),
+            pending_only~,
+          )
+        ExpiredReadStop(start) =>
+          self.retain_original_work_failure_in_original_read(
+            ResumedTargetReadValuesStart(start),
+            publisher,
+            original.reference,
+            names,
+            at,
+            execution_unknown=true,
+            returned_source_credentials=[],
+          )
+      }
+      retained.map(saved => Some(saved)).map_err(recovery.save_error)
     })
   })
 }
 
 ///|
-/// Read the cancelled Effect's Run and original Submission before opening the
-/// Store. This recovery entrance never constructs approval or dispatch custody.
-fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(
+/// Read the Effect's Run and original Submission before opening the Store.
+/// This recovery entrance never constructs approval or dispatch custody.
+fn NativeLocalJournalCapture::select_unpublished_effect_stop_in_original_read(
   self : Self,
   authority : NativeLocalPolicyAuthority,
   definition_cid : String,
   namespace_id : String,
+  at : String,
   pending_only~ : Bool = false,
 ) -> Result[
-  (NativeClientOriginalRunSelection, Array[String])?,
+  (NativeClientOriginalRunSelection, Array[String], NativeUnpublishedEffectStop)?,
   NativeLocalAdoptionIssue,
 ] {
   guard authority.belongs_to_original_run_read(self) else {
@@ -947,15 +969,30 @@ fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(
           @publication.run_definition_run_id(run.definition) is Ok(run_id) else {
           return Err(ForeignRun)
         }
-        guard run.cancellation_requested() &&
-          run.checkpoint is Some(checkpoint) &&
-          checkpoint.state.status == @publication.Resuming &&
-          (!pending_only || cancelled_effect_before_original_resume_claim(run)) else {
+        guard run.checkpoint is Some(checkpoint) &&
+          checkpoint.state.status == @publication.Resuming else {
           return Ok(None)
         }
-        match journal.confirmed_save_cancellation(run, namespace_id, reads) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
+        let stop : NativeUnpublishedEffectStop = if run.cancellation_requested() {
+          if pending_only && !cancelled_effect_before_original_resume_claim(run) {
+            return Ok(None)
+          }
+          match journal.confirmed_save_cancellation(run, namespace_id, reads) {
+            Ok(_) => CancelledEffectSave
+            Err(issue) => return Err(issue)
+          }
+        } else {
+          let cid = checkpoint.artifact.checkpoint_cid
+          guard run.expired_entered_target(cid, at) is Some(intent) else {
+            return Ok(None)
+          }
+          ExpiredReadStop({
+            journal,
+            request: run.request,
+            definition_cid,
+            revision: run.revision,
+            owner: ExpiredTargetRead(cid, intent),
+          })
         }
         match
           journal.select_saved_state_run_id_locked(
@@ -982,6 +1019,7 @@ fn NativeLocalJournalCapture::select_cancelled_effect_save_in_original_read(
                     selected_rows: None,
                   },
                   checkpoint.declared_results,
+                  stop,
                 ),
               ),
             )

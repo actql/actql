@@ -25,6 +25,7 @@ struct NativeClientValuesWork {
 priv enum NativeValuesWorkStart {
   FirstValuesStart(NativeClientWorkFirstStart)
   ResumedModelValuesStart(NativeResumedValuesStart)
+  ResumedTargetReadValuesStart(NativeResumedTargetReadStart)
 }
 
 ///|
@@ -41,6 +42,7 @@ fn NativeValuesWorkStart::journal(self : Self) -> NativeClientRunJournal {
   match self {
     FirstValuesStart(start) => start.journal
     ResumedModelValuesStart(start) => start.journal
+    ResumedTargetReadValuesStart(start) => start.journal
   }
 }
 
@@ -49,6 +51,7 @@ fn NativeValuesWorkStart::request(self : Self) -> @host.ClientRequestIdentity {
   match self {
     FirstValuesStart(start) => start.request
     ResumedModelValuesStart(start) => start.request
+    ResumedTargetReadValuesStart(start) => start.request
   }
 }
 

@@ -1,26 +1,93 @@
 ///|
-/// Real journal transitions, with an explicit persisted artifact. Private
-/// payload encryption and provider transport are separate Store boundaries.
-test "a target preflight persists one original gate with the accepted Effect and no ledger" {
-  let name = "client-checked-target-read"
-  let (database, journal, request, allowed, definition, before) = submitted_effect_checkpoint_setup(
-    name,
+priv struct TargetReadTestOriginal {
+  database : @sqlite.Database
+  journal : NativeClientRunJournal
+  request : @host.ClientRequestIdentity
+  allowed : @host.ClientEffectAllowedRun
+  definition : @publication.PublicationContract
+  before : NativeClientRunRecord
+  reference : NativeClientSubmissionReference
+  account : @authorization.AdmittedAccountConfiguration
+  inventory : @host.ClientEffectReadInventory
+  reviewer : @checkpoint.ReviewerAuthority
+  created : String
+  deadline : String
+  seal : (Int32) -> @host.ClientEffectReadWaiting
+  target : @host.ClientEffectReadWaiting
+  persisted : @checkpoint.PersistedCheckpoint
+}
+
+///|
+fn target_read_test_original(name : String) -> TargetReadTestOriginal raise {
+  let (database, journal, authority, reference) = submitted_test_setup(name)
+  let scope = "sha256:" + "a".repeat(64)
+  let (intent, preparation, request, allowed, definition) = native_client_effect_fixture_input(
+    reference, "original-effect-run",
   )
+  journal
+  .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
+  .unwrap()
+  |> ignore
+  let issued = @host.issue_prepared_client_effect_normalization_materials(
+    allowed,
+    definition,
+    @host.issue_prepared_client_effect_normalization(
+      @host.client_effect_compilation_owner(allowed.compilation),
+    ).unwrap(),
+    request=Some(request),
+  ).unwrap()
+  let materials = @host.bind_prepared_client_effect_original_materials(
+    allowed,
+    definition,
+    issued,
+    request=Some(request),
+  ).unwrap()
+  let (packet, chunks) = prepare_effect_material_original_packet({
+    intent_cid: preparation.intent_cid,
+    materials_cid: @host.client_effect_normalization_materials_cid(materials).unwrap(),
+    materials_wire: @host.client_effect_issued_normalization_materials_wire(
+      issued,
+    ),
+    request_scope_cid: @host.client_request_scope_cid(request),
+    run_definition_cid: @publication.publication_contract_identity(definition),
+    submission_reference: reference.wire,
+  }).unwrap()
+  let prepared = @host.client_effect_compilation_owner(allowed.compilation)
+  let observation = @host.capture_client_effect_run_observation_originals(
+    prepared, allowed, definition,
+  ).unwrap()
+  let plan = capture_native_effect_run_plan_original(
+    prepared, allowed, definition, observation,
+  ).unwrap()
+  let operations = standalone_journal_access(database)
+  journal
+  .accept_original_submitted_run(
+    authority,
+    reference,
+    preparation.intent_cid,
+    request,
+    definition,
+    scope,
+    true,
+    request_observed_at=Some(1002.0),
+    run_observation_originals=Some(observation),
+    run_plan_original=Some(plan),
+    effect_material_originals=Some(packet),
+    effect_material_chunks=chunks,
+    operations~,
+  )
+  .unwrap()
+  |> ignore
+  journal.reserve_dispatch_with_operations(request, true, operations~).unwrap()
+  |> ignore
+  assert_true(journal.claim_physical_start(request, true).unwrap())
+  let before = journal.retained(request).unwrap().unwrap()
   let wire =
     #|{"version":"actql-execution-account-config/0.1","account_id":"fixture","entries":[{"entry_id":"review","outcome":"delegate","principal":{"any_of":["owner"]},"connection":{"any_of":["site"]},"resource":{"any_of":["metadata","row"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
   let account = @authorization.admit_account_configuration_json(wire).unwrap()
-  let intent = @host.prepare_client_submitted_intent(
-    "{\"kind\":\"program\",\"input\":" +
-    native_client_effect_fixture_document +
-    ",\"parameters\":null}",
-    65536,
-    8192,
-    64,
-  ).unwrap()
-  let submission = native_client_effect_fixture_preparation(intent)
   let inventory = @host.prepare_client_effect_read_inventory(
     request,
-    submission.intent_cid,
+    preparation.intent_cid,
     "owner",
     allowed,
     definition,
@@ -56,6 +123,47 @@ test "a target preflight persists one original gate with the accepted Effect and
     original,
     @utf8.decode(database.read("test_checkpoint_artifacts", key).unwrap().body),
   ).unwrap()
+  {
+    database,
+    journal,
+    request,
+    allowed,
+    definition,
+    before,
+    reference,
+    account,
+    inventory,
+    reviewer,
+    created,
+    deadline,
+    seal,
+    target,
+    persisted,
+  }
+}
+
+///|
+/// Real journal transitions, with an explicit persisted artifact. Private
+/// payload encryption and provider transport are separate Store boundaries.
+test "a target preflight persists one original gate with the accepted Effect and no ledger" {
+  let name = "client-checked-target-read"
+  let {
+    database,
+    journal,
+    request,
+    allowed,
+    definition,
+    before,
+    account,
+    reviewer,
+    created,
+    deadline,
+    seal,
+    target,
+    persisted,
+    ..
+  } = target_read_test_original(name)
+  let original = target.artifact
   let calls = []
   let access = journal_test_operation_access(database, calls)
   let mut staged = 0
@@ -139,26 +247,9 @@ test "a target preflight persists one original gate with the accepted Effect and
     ) else {
     fail("missing read access scope")
   }
-  let limits = native_checkpoint_limits()
-  let writer = @encode.writer(
-    limits.max_wire_bytes,
-    limits.max_nodes,
-    limits.max_depth,
+  let (proof, evidence, signature, resolution) = target_read_test_proofs(
+    original, prepared_invocation_cid, reviewer, created, deadline,
   )
-  emit_invocation_scope_approval(
-    writer,
-    original,
-    prepared_invocation_cid,
-    reviewer.reviewer_id,
-    created,
-    deadline,
-  )
-  let proof = @checkpoint.prepare_preflight_approval_proof(
-    original,
-    prepared_invocation_cid,
-    @encode.finish(writer),
-    limits,
-  ).unwrap()
   let other = "sha256:" + "3".repeat(64)
   let scope : @credential.LocalSigningCredentialScope = {
     account_configuration_cid: account.configuration_cid(),
@@ -183,32 +274,6 @@ test "a target preflight persists one original gate with the accepted Effect and
     purpose: @credential.ReviewerProof,
   }
   assert_true(invocation_proof_matches_original(scope, proof))
-  // The second signature may consume only the preceding signed evidence
-  // for this scope. The dummy bytes check framing, not authentication.
-  let signature = "A".repeat(86) + "=="
-  let (evidence, evidence_cid) = @checkpoint.seal_prepared_invocation_approval_proof(
-    proof,
-    reviewer.key_id,
-    signature,
-  ).unwrap()
-  let answer = @encode.writer(
-    limits.max_wire_bytes,
-    limits.max_nodes,
-    limits.max_depth,
-  )
-  emit_saved_effect_resolution(
-    answer,
-    original,
-    reviewer.reviewer_id,
-    "approved",
-    created,
-    approval_evidence_cid=Some(evidence_cid),
-  )
-  let resolution = @checkpoint.prepare_resolution_proof(
-    original,
-    @encode.finish(answer),
-    limits,
-  ).unwrap()
   assert_eq(
     resolution.approval_proof_materials(
       evidence,
@@ -325,4 +390,66 @@ test "a submitted Mapping can reach read preflight without exposing delegated Ch
       "site", "held",
     ),
   )
+}
+
+///|
+fn target_read_test_proofs(
+  original : @checkpoint.SealedCheckpoint,
+  prepared_invocation_cid : String,
+  reviewer : @checkpoint.ReviewerAuthority,
+  created : String,
+  deadline : String,
+) -> (
+  @checkpoint.PreparedInvocationApprovalProof,
+  String,
+  String,
+  @checkpoint.PreparedResolutionProof,
+) raise {
+  let limits = native_checkpoint_limits()
+  let writer = @encode.writer(
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  )
+  emit_invocation_scope_approval(
+    writer,
+    original,
+    prepared_invocation_cid,
+    reviewer.reviewer_id,
+    created,
+    deadline,
+  )
+  let proof = @checkpoint.prepare_preflight_approval_proof(
+    original,
+    prepared_invocation_cid,
+    @encode.finish(writer),
+    limits,
+  ).unwrap()
+  // The second signature may consume only the preceding signed evidence
+  // for this scope. The dummy bytes check framing, not authentication.
+  let signature = "A".repeat(86) + "=="
+  let (evidence, evidence_cid) = @checkpoint.seal_prepared_invocation_approval_proof(
+    proof,
+    reviewer.key_id,
+    signature,
+  ).unwrap()
+  let answer = @encode.writer(
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  )
+  emit_saved_effect_resolution(
+    answer,
+    original,
+    reviewer.reviewer_id,
+    "approved",
+    created,
+    approval_evidence_cid=Some(evidence_cid),
+  )
+  let resolution = @checkpoint.prepare_resolution_proof(
+    original,
+    @encode.finish(answer),
+    limits,
+  ).unwrap()
+  (proof, evidence, signature, resolution)
 }

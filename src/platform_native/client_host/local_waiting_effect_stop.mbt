@@ -592,3 +592,45 @@ fn NativeClientRunJournal::retain_checkpoint_producer_stop_locked(
   )
   .map(_ => ())
 }
+
+///|
+/// A resumed owner can supersede only the stop recorded by the producer
+/// that installed the active checkpoint on this Run.
+fn NativeClientSubmittedIntentRecord::require_waiting_producer_stop(
+  self : Self,
+  run : NativeClientRunRecord,
+  reads : NativeClientJournalReadAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard run.checkpoint is Some(checkpoint) &&
+    self.restored_state_original.bind(original => {
+      original.checkpoint_producer_stopped_revision(checkpoint)
+    })
+    is Some(waiting_revision) &&
+    waiting_revision < run.revision else {
+    return Err(CustodyLost)
+  }
+  let artifact = checkpoint.artifact
+  let key = @host.client_checkpoint_locator_key(
+    @host.client_request_authority_scope_cid(run.request),
+    artifact.checkpoint.checkpoint_id,
+  )
+  let row = match
+    (reads.read_bounded)(
+      "client_checkpoint_id_index",
+      key,
+      @host.CLIENT_CHECKPOINT_LOCATOR_BYTES.to_int64(),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Physical(issue))
+  }
+  guard row.revision == 0L &&
+    @host.client_checkpoint_locator_body(
+      run.request,
+      artifact,
+      waiting_revision,
+    ) ==
+    Ok(row.body) else {
+    return Err(CustodyLost)
+  }
+  Ok(())
+}

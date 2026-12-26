@@ -5021,6 +5021,7 @@ pub fn ClientCheckpointJournalRecord::is_unsent_cancelled_effect(Self) -> Bool
 pub fn ClientCheckpointJournalRecord::prepare_verified_answer(Self, @checkpoint_runtime.VerifiedResolution, String, @checkpoint_runtime.WireLimits, check_commit_deadline~ : Bool, cancellation_requested~ : Bool) -> Result[ClientCheckpointAnswerMutation, ClientCheckpointAnswerIssue]
 pub fn ClientCheckpointJournalRecord::recoverable_model_resume(Self) -> (String, Int64)?
 pub fn ClientCheckpointJournalRecord::reserve_effect_resume(Self, String, Int64, Int64, @checkpoint_runtime.ResumeBinding, Bool) -> Result[ClientEffectResumeReservation, @checkpoint_runtime.ResumeIssue]
+pub fn ClientCheckpointJournalRecord::stopped_target_read(Self, String, Bool) -> Self?
 
 pub struct ClientCheckpointLocator {
   request : ClientRequestIdentity
