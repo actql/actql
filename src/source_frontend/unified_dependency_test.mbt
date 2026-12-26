@@ -153,7 +153,7 @@ test "unified Graph equality retains unresolved producer and invalid argument re
     }
     assert_true(
       if unknown_producer {
-        actual is @query.UnknownRelation
+        actual is @query.UnboundGraphCompositionPeer
       } else {
         actual is @query.InvalidQuery
       },
