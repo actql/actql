@@ -8,7 +8,7 @@ const handlerFields = {
   SavedMutation: ['profile_fields', 'admit'],
   PublishedMutation: ['admits_writes', 'admit_target', 'catalog_connection', 'project_catalog'],
   LinkedMutation: ['select_source', 'site_reference', 'check_publication', 'mapping', 'mapping_path',
-    'recovery_kind', 'recovery_rows', 'bind_row', 'transports', 'declaration'],
+    'recovery_kind', 'recovery_rows', 'bind_row', 'transports', 'declaration', 'delivery'],
 } as const;
 
 type EffectHandler = {

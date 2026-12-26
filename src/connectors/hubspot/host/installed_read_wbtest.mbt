@@ -111,7 +111,7 @@ test "HubSpot binds adopted account and exact object metadata before projection"
 ///|
 test "HubSpot builds a linked UPDATE Mapping from the adopted original" {
   let account = @base64.encode(b"{\"portalId\":7}".exact_view())
-  let writable = b"{\"results\":[{\"name\":\"name\",\"type\":\"string\",\"fieldType\":\"text\",\"calculated\":false,\"modificationMetadata\":{\"readOnlyValue\":false}}]}"
+  let writable = b"{\"results\":[{\"name\":\"name\",\"type\":\"string\",\"fieldType\":\"text\",\"calculated\":false,\"modificationMetadata\":{\"readOnlyValue\":false}},{\"name\":\"marker\",\"type\":\"string\",\"fieldType\":\"text\",\"calculated\":false,\"modificationMetadata\":{\"readOnlyValue\":false}}]}"
   let metadata = hubspot_fixture_metadata(account).replace(
     old=@base64.encode(contact_properties.exact_view()),
     new=@base64.encode(writable.exact_view()),
@@ -180,6 +180,56 @@ test "HubSpot builds a linked UPDATE Mapping from the adopted original" {
     )
     is Err(ConfigurationCapacity),
   )
+  let mapping = @decode.open_object(hubspot_fixture_cursor(body)).unwrap()
+  let codec = installed_hubspot_update_delivery_codec(
+    effect,
+    profile,
+    original,
+    origin,
+    {
+      resource: "contact_records",
+      mapping_ref: @decode.nonempty_text_field(mapping, "mapping_ref").unwrap(),
+      mapping_cid: @decode.nonempty_text_field(mapping, "mapping_contract_cid").unwrap(),
+    },
+    (_, _) => true,
+  ).unwrap()
+  let (account, schema, target, final_schema) = match
+    (codec.target_checks)("\"9007199254740993\"", (_, _) => true) {
+    Ok([account, schema, target, final_schema]) =>
+      (account, schema, target, final_schema)
+    _ => fail("HubSpot must preserve the four original target-read occurrences")
+  }
+  assert_eq(account.resource, "account-details")
+  assert_eq(schema.request.path, "/crm/v3/properties/contacts")
+  assert_eq(final_schema.request.path, schema.request.path)
+  assert_eq(target.request.path, "/crm/v3/objects/contacts/batch/read")
+  let reply = (body : Bytes) => @http.Response::{
+    accepted: true,
+    status: 200,
+    headers: [],
+    body,
+  }
+  assert_true((account.project)(reply(b"{\"portalId\":7}")) is Some(Verified))
+  assert_true((account.project)(reply(b"{\"portalId\":8}")) is None)
+  assert_true((schema.project)(reply(writable)) is Some(Verified))
+  assert_true((final_schema.project)(reply(contact_properties)) is None)
+  let target_body : String =
+    #|{"status":"COMPLETE","results":[{"id":"9007199254740993","archived":false,"updatedAt":"2025-01-02T03:04:05.000Z","properties":{"name":"original"}}]}
+  guard (target.project)(reply(@utf8.encode(target_body)))
+    is Some(Before(before, version)) else {
+    fail("the correlated target must return its checked Before and version")
+  }
+  assert_eq(before, "{\"name\":\"original\"}")
+  let newer = target_body.replace(old="2025-01-02", new="2025-01-03")
+  guard (target.project)(reply(@utf8.encode(newer))) is Some(Before(_, changed)) else {
+    fail("the changed record must return its own guard")
+  }
+  assert_true(version != changed)
+  let foreign = target_body.replace(
+    old="9007199254740993",
+    new="9007199254740992",
+  )
+  assert_true((target.project)(reply(@utf8.encode(foreign))) is None)
 }
 
 ///|

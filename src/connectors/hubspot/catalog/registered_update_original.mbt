@@ -196,3 +196,156 @@ pub fn bind_registered_update_request(
   }
   Some({ logical_cid, request_cid, body, })
 }
+
+///|
+/// Reconstruct the original logical and marked UPDATE under its adopted
+/// Catalog. The caller funds the request and finalization constructors and
+/// supplies the Host's actual dispatch key.
+pub fn prepare_registered_update_delivery(
+  mapping : @installed_effect.InstalledLinkedEffectMapping,
+  execution : ExecutionMapping,
+  row : @installed_effect.InstalledLinkedEffectApprovedRow,
+  body_limits : WriteBodyLimits,
+  request_limits : RecordRequestLimits,
+  response_limits : @source.ParseLimits,
+) -> @installed_effect.InstalledLinkedEffectDelivery? {
+  guard execution.operation is Update &&
+    execution.mapping_ref == row.mapping_ref &&
+    execution.mapping_cid == row.mapping_cid &&
+    execution.catalog.object_type == mapping.resource_type &&
+    mapping_cid_valid(row.dispatch_key_cid) else {
+    return None
+  }
+  let catalog = execution.catalog
+  guard prepare_execution_write_body(
+      execution,
+      catalog,
+      @utf8.encode(row.value_wire),
+      request_limits.max_properties,
+      body_limits,
+    )
+    is Ok(value) &&
+    prepare_record_target(
+      catalog,
+      "id",
+      @utf8.encode(row.selector_wire),
+      body_limits,
+    )
+    is Ok(target) &&
+    prepare_record_request_marker(
+      catalog,
+      mapping.marker_field,
+      row.dispatch_key_cid,
+      body_limits,
+    )
+    is Ok(marker) else {
+    return None
+  }
+  let logical = registered_update_logical_value(
+    mapping,
+    {
+      resource: row.resource,
+      mapping_ref: row.mapping_ref,
+      mapping_cid: row.mapping_cid,
+    },
+    row.connector_id,
+    row.origin,
+    row.site_scope,
+    row.value_wire,
+    row.selector_wire,
+  )
+  guard @installed_effect.installed_http_effect_value_cid(logical)
+    is Some(logical_cid) &&
+    prepare_marked_record_batch_request(
+      catalog,
+      Update,
+      [{ body: value, target: Some(target), trace_id: logical_cid, }],
+      marker,
+      request_limits,
+    )
+    is Ok(batch) else {
+    return None
+  }
+  let body = record_batch_request_body(batch)
+  let saved : Map[String, Json] = {
+    "logical": logical,
+    "logicalCid": Json(logical_cid),
+    "requestTag": Json(row.dispatch_key_cid),
+    "body": Json(body),
+  }
+  guard @installed_effect.installed_http_effect_value_cid(Json::object(saved))
+    is Some(request_cid) else {
+    return None
+  }
+  saved["requestCid"] = Json(request_cid)
+  let bytes = @utf8.encode(body)
+  let saved = Json::object(saved)
+  let units = saved.stringify().length()
+  guard units <= 715827882 else { return None }
+  let recovery_wire = try {
+    let value = @identity.from_json(saved, units, units, units, data_keys=true)
+    @identity.stringify_value(value, 3 * units, units, units)
+  } catch {
+    _ => return None
+  } noraise {
+    value => value
+  }
+  Some({
+    original: { logical_cid, request_cid, body, },
+    recovery_wire,
+    request: {
+      operation: "hubspot:objects:batch-update",
+      verb: Post,
+      path: registered_update_path(mapping.resource_type),
+      headers: [("accept", "application/json")],
+      response_headers: [],
+      body: bytes,
+      max_request_bytes: request_limits.max_body_bytes,
+      max_response_bytes: response_limits.max_input_bytes,
+    },
+    project: response => {
+      guard project_record_update_acknowledgement(
+          batch,
+          response.status,
+          response.body,
+          response_limits.max_input_bytes,
+          response_limits.max_nodes,
+          response_limits.max_depth,
+          1,
+        )
+        is Ok(Some(id)) &&
+        id == target.provider_value else {
+        return None
+      }
+      Some({
+        "state": "applied",
+        "action": "updated",
+        "result": { "id": Json(id) },
+      })
+    },
+  })
+}
+
+///|
+pub fn registered_update_logical_value(
+  mapping : @installed_effect.InstalledLinkedEffectMapping,
+  selection : @installed_effect.InstalledLinkedEffectMember,
+  connector_id : String,
+  origin : String,
+  site_scope : String,
+  value_wire : String,
+  selector_wire : String,
+) -> Json {
+  {
+    "version": "actql-installed-hubspot-update-request/0.1",
+    "connectorId": Json(connector_id),
+    "origin": Json(origin),
+    "portalId": Json(site_scope),
+    "resource": Json(selection.resource),
+    "mappingRef": Json(selection.mapping_ref),
+    "mappingCid": Json(selection.mapping_cid),
+    "markerProperty": Json(mapping.marker_field),
+    "valueWire": Json(value_wire),
+    "selectorWire": Json(selector_wire),
+  }
+}

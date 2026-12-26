@@ -69,7 +69,7 @@ priv struct InstalledLocalSubmission {
   mut managed : @client.ClientInstalledManagedRun?
   mut work : @installed_host.NativeClientValuesWork?
   mut work_failure : @installed_host.NativeClientValuesWorkFailure?
-  mut registered_create : @installed_host.NativeRegisteredCreateSubmission?
+  mut registered_target : @installed_host.NativeLocalRegisteredEffectTarget?
   mut effect_work : @installed_host.NativeLocalFileEffectWork?
   mut effect_mapping : InstalledEffectMappingBorrow?
   resident : @installed_host.NativeLocalResidentSourceRun
@@ -182,11 +182,11 @@ fn InstalledLocalSubmission::close(
 async fn InstalledLocalSubmission::close_after_physical_children(
   self : Self,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
-  if self.registered_create is Some(create) {
-    if !create.return_observation() {
+  if self.registered_target is Some(target) {
+    if !target.return_targets() {
       return Err(PublicationUnavailable)
     }
-    self.registered_create = None
+    self.registered_target = None
   }
   if self.effect_mapping is Some(mapping) {
     let returned = mapping.return_targets().wait() catch { _ => false }
@@ -2512,7 +2512,7 @@ fn new_installed_local_submission(
     file: @installed_host.NativeLocalFileRun::new(),
     work: None,
     work_failure: None,
-    registered_create: None,
+    registered_target: None,
     effect_work: None,
     effect_mapping: None,
     pending: None,

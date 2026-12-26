@@ -168,9 +168,70 @@ pub(all) enum InstalledLinkedEffectConfigurationIssue {
   InvalidConfiguration
 }
 
+pub(all) struct InstalledLinkedEffectDelivery {
+  original : InstalledLinkedEffectBoundRow
+  recovery_wire : String
+  request : @connector_io.Request
+  project : (@connector_io.Response) -> @json.Json?
+}
+
+pub(all) struct InstalledLinkedEffectDeliveryCodec {
+  revision : String
+  describe : FixedArray[InstalledLinkedEffectRead]
+  target_read_recipes : FixedArray[InstalledLinkedEffectReadRecipe]
+  logical_cid : (String, String) -> String?
+  footprint : @json.Json
+  recovery_binding : (String, String, String, @json.Json, String) -> @json.Json?
+  recovery_envelope : (@json.Json, @json.Json, Array[@json.Json]) -> @json.Json
+  target_checks : (String, (Int64, Int64) -> Bool) -> Result[FixedArray[InstalledLinkedEffectRead], InstalledHttpEffectDeclarationIssue]
+  prepare : (InstalledLinkedEffectApprovedRow, (Int64, Int64) -> Bool) -> Result[InstalledLinkedEffectDelivery, InstalledHttpEffectDeclarationIssue]
+  recipe : InstalledLinkedEffectRecipe
+}
+
 pub(all) struct InstalledLinkedEffectMapping {
   resource_type : String
   marker_field : String
+}
+
+pub(all) struct InstalledLinkedEffectMember {
+  resource : String
+  mapping_ref : String
+  mapping_cid : String
+}
+
+pub(all) enum InstalledLinkedEffectObservation {
+  Verified
+  Before(String, String)
+}
+
+pub(all) struct InstalledLinkedEffectRead {
+  resource : String
+  checks_target : Bool
+  request : @connector_io.Request
+  capacity : @execution_relation.ExecutionCapacity
+  project : (@connector_io.Response) -> InstalledLinkedEffectObservation?
+}
+
+pub(all) struct InstalledLinkedEffectReadRecipe {
+  operation : String
+  max_request_bytes : Int32
+  max_response_bytes : Int32
+  checks_target : Bool
+}
+
+pub(all) struct InstalledLinkedEffectRecipe {
+  operation : String
+  max_rows : Int32
+  max_recovery_bytes : Int32
+  row_input : @source_value.ParseLimits
+  request : @execution_relation.ExecutionCapacity
+  finalization : @execution_relation.ExecutionCapacity
+  target : @execution_relation.ExecutionCapacity
+  response : @execution_relation.ExecutionCapacity
+  max_request_bytes : Int32
+  max_response_bytes : Int32
+  max_target_request_bytes : Int32
+  metadata_units : Int64
 }
 
 pub(all) struct InstalledLinkedEffectSiteReference {

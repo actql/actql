@@ -110,7 +110,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
 fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
   self : Self,
   first : @local_host.NativeLocalEffectCompilation,
-  selected : @local_host.NativeRegisteredCreatePlan,
+  selected : @local_host.NativeRegisteredEffectPlan,
 ) -> Bool raise ClientStop {
   guard self.original.runtime is Some(runtime) &&
     runtime.installed_assets() is Ok((assets, _)) &&

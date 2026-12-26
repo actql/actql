@@ -68,8 +68,10 @@ priv struct NativeDirectRegisteredDelivery {
   close_key : NativeLocalHttpSourceCleanup
   diagnostic_ceiling : Int32
   transport : NativeRegisteredCreateTransport[Unit]
+  credential : @credential_resource.NativeCredentialMaterial
   mutation_slot : Int32
-  confirmation_slot : Int32
+  check_slot : Int32?
+  confirmation_slot : Int32?
   return_observation : async () -> Bool noraise
 }
 
@@ -86,8 +88,34 @@ fn NativeRegisteredCreateSubmission::direct_delivery(
     close_key: self.close_key,
     diagnostic_ceiling: self.diagnostic_ceiling,
     transport: self.transport,
+    credential: HostResolver,
     mutation_slot: NativeRegisteredCreateRowRole::Mutation.slot(),
-    confirmation_slot: NativeRegisteredCreateRowRole::ConfirmationRead.slot(),
+    check_slot: None,
+    confirmation_slot: Some(
+      NativeRegisteredCreateRowRole::ConfirmationRead.slot(),
+    ),
+    return_observation: () => self.return_observation(),
+  }
+}
+
+///|
+fn NativeRegisteredLinkedSubmission::direct_delivery(
+  self : Self,
+) -> NativeDirectRegisteredDelivery {
+  let original = self.plan.original
+  {
+    installation: original.installation,
+    site: original.site,
+    resource: original.selection.resource,
+    revision: original.codec.revision,
+    runtime_cid: () => self.runtime_cid(),
+    close_key: self.close_key,
+    diagnostic_ceiling: self.diagnostic_ceiling,
+    transport: self.transport,
+    credential: SecretFile(original.site.credential_environment),
+    mutation_slot: 2,
+    check_slot: Some(3 + original.codec.target_read_recipes.length()),
+    confirmation_slot: None,
     return_observation: () => self.return_observation(),
   }
 }
@@ -215,7 +243,7 @@ async fn NativeDirectRegisteredDelivery::observe_direct_effect_mutation(
     row.authority == site.issuer &&
     row.resource == self.resource &&
     row.revision == self.revision &&
-    row.operation.credential is HostResolver &&
+    row.operation.credential == self.credential &&
     row.operation.resource_origin == self.site.origin &&
     row.operation.operation == row.request.operation &&
     row.operation.path == row.request.path &&
@@ -310,12 +338,6 @@ async fn NativeDirectRegisteredDelivery::confirm_direct_effect_response(
   let body = @utf8.encode(request.body)
   guard response.request_cid == original.request_cid &&
     response.dispatch_key_cid == original.dispatch_key_cid &&
-    read.resource_origin == origin &&
-    read.operation == request.operation &&
-    read.path == request.path &&
-    read.credential is HostResolver &&
-    request.matches_operation_method(read.verb, false) &&
-    @connector_io.credential_request_target(request.path) is Some(target) &&
     @credential.local_credential_request_body_cid(body) is Ok(body_cid) &&
     registered_effect_confirmation_request_cid(
       response.use_cid,
@@ -324,6 +346,38 @@ async fn NativeDirectRegisteredDelivery::confirm_direct_effect_response(
       body_cid,
     )
     is Some(confirmation_cid) &&
+    read.resource_origin == origin else {
+    return Err(HostAttestationJournal(AuthorizationDenied))
+  }
+  self.observe_direct_effect_read(
+    operation, policy, first, invocation_cid, confirmation_cid, confirmation, require_original,
+    exchange, stop, primitives,
+  )
+}
+
+///|
+async fn[Reply] NativeDirectRegisteredDelivery::observe_direct_effect_read(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  policy : NativeLocalRunPolicyBinding,
+  first : NativeClientWorkFirstStart,
+  invocation_cid : String,
+  observation_cid : String,
+  observation : NativeRegisteredEffectRead[Reply, Unit],
+  require_original : (NativeLocalJournalCapture) -> Bool,
+  exchange : @credential_resource.NativeLocalCredentialExchange[Unit],
+  stop : () -> Unit,
+  primitives : @filesystem.LocalRootPrimitives?,
+) -> Result[Reply, NativeLocalInitialHostAttestationIssue] noraise {
+  let read = observation.operation
+  let request = observation.request
+  let origin = self.site.origin
+  guard read.resource_origin == origin &&
+    read.operation == request.operation &&
+    read.path == request.path &&
+    read.credential == self.credential &&
+    request.matches_operation_method(read.verb, false) &&
+    @connector_io.credential_request_target(request.path) is Some(target) &&
     (self.runtime_cid)() is Some(runtime_cid) else {
     return Err(HostAttestationJournal(AuthorizationDenied))
   }
@@ -335,13 +389,13 @@ async fn NativeDirectRegisteredDelivery::confirm_direct_effect_response(
     site_key: site.site_key,
     site_generation: site.site_generation,
     runtime_bundle_cid: runtime_cid,
-    connector_registration: original.registration,
-    connector_revision: original.revision,
+    connector_registration: self.installation.registration,
+    connector_revision: self.revision,
     resource_origin: origin,
     operation: read.operation,
     run_invocation_cid: invocation_cid,
     task_attempt: 1,
-    dispatch_request_cid: confirmation_cid,
+    dispatch_request_cid: observation_cid,
   }
   let read_current = capture => {
     require_original(capture) &&
@@ -349,8 +403,8 @@ async fn NativeDirectRegisteredDelivery::confirm_direct_effect_response(
     is Some(account) &&
     @authorization.evaluate_account(account, {
       principal: policy.principal,
-      connection: original.connection,
-      resource: confirmation.resource,
+      connection: self.site.connection,
+      resource: observation.resource,
       operation: "read",
     })
     is Allow(_)
@@ -374,12 +428,12 @@ async fn NativeDirectRegisteredDelivery::confirm_direct_effect_response(
         grant.observe_initial_effect_confirmation(
           read,
           { route: ExactPath, target, },
-          body,
+          @utf8.encode(request.body),
           current,
           exchange,
         ) {
         Ok(value) =>
-          match (confirmation.project)(value) {
+          match (observation.project)(value) {
             Some(outcome) => Ok(outcome)
             None => Err(HostAttestationUnavailable)
           }

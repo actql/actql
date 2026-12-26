@@ -16,10 +16,10 @@ pub struct InstalledCreateRegistration {
     (@rows.RowDeclaration, Array[@rows.RowMapping])?,
     @installed_effect.InstalledHttpEffectDeclarationIssue,
   ]
-  publish_mappings : (
-    @decode.Cursor,
-    @rows.RowDeclaration,
-  ) -> Result[Array[@rows.RowMapping], @rows.RowMappingIssue]
+  publish_mappings : (@decode.Cursor, @rows.RowDeclaration) -> Result[
+    Array[@rows.RowMapping],
+    @rows.RowMappingIssue,
+  ]
 }
 
 ///|
@@ -86,6 +86,17 @@ pub struct InstalledLinkedMutationRegistration {
     (Int64, Int64) -> Bool,
   ) -> Result[
     (@rows.RowDeclaration, Array[String])?,
+    @installed_effect.InstalledHttpEffectDeclarationIssue,
+  ]
+  delivery : (
+    @decode.Cursor,
+    @decode.Cursor,
+    @decode.Cursor,
+    String,
+    @installed_effect.InstalledLinkedEffectMember,
+    (Int64, Int64) -> Bool,
+  ) -> Result[
+    @installed_effect.InstalledLinkedEffectDeliveryCodec,
     @installed_effect.InstalledHttpEffectDeclarationIssue,
   ]
 }

@@ -1,0 +1,350 @@
+///|
+pub(all) struct NativeRegisteredLinkedSubmission {
+  plan : NativeRegisteredLinkedPlan
+  runtime : NativeLocalPackagedRuntime
+  transport : NativeRegisteredCreateTransport[Unit]
+  close_key : NativeLocalHttpSourceCleanup
+  diagnostic_ceiling : Int32
+}
+
+///|
+priv struct NativeRegisteredLinkedRow {
+  selector : String
+  value : String
+  proposal : String
+  logical_cid : String
+  checks : FixedArray[@installed_effect.InstalledLinkedEffectRead]
+}
+
+///|
+priv struct NativeRegisteredLinkedCapture {
+  plan : NativeRegisteredLinkedPlan
+  binding : Json
+  binding_cid : String
+  runtime_cid : String
+  capability : String
+  rows : Array[NativeRegisteredLinkedRow]
+}
+
+///|
+fn NativeRegisteredLinkedSubmission::runtime_cid(self : Self) -> String? {
+  self.runtime
+  .manifest()
+  .to_option()
+  .map(manifest => "sha256:" + @sha.hex(@utf8.encode(manifest.wire)))
+}
+
+///|
+pub async fn NativeRegisteredLinkedSubmission::return_observation(
+  self : Self,
+) -> Bool noraise {
+  let returned = (self.transport.return_transport)()
+  let key = self.close_key.close()
+  returned && key
+}
+
+///|
+fn NativeRegisteredLinkedPlan::capture_rows(
+  self : Self,
+  runtime_cid : String,
+  wires : Array[(String, String)],
+  construction : NativeLocalEffectCaptureConstruction,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> NativeRegisteredLinkedCapture raise NativeLocalEffectPreviewIssue {
+  let codec = self.original.codec
+  let installed = self.original.installation
+  let limits = native_checkpoint_limits()
+  guard wires.length() > 0 && wires.length() <= codec.recipe.max_rows else {
+    raise NativeLocalEffectPreviewIssue::TargetUnavailable
+  }
+  guard self.original.recovery_binding(
+      self.context_cid,
+      runtime_cid,
+      self.environment_cid,
+      (held, peak) => {
+        construction.prepare_body(
+          report,
+          @execution.execution_capacity(held, peak),
+        )
+      },
+    )
+    is Some((binding, binding_cid)) else {
+    raise NativeLocalEffectPreviewIssue::TargetUnavailable
+  }
+  let rows = Array(capacity=wires.length())
+  let logical : Array[Json] = Array(capacity=wires.length())
+  let mut retained = 0L
+  let mut remaining = limits.max_wire_bytes
+  for (selector, proposal) in wires {
+    guard @scalar.admit_utf8_length(
+        selector,
+        codec.recipe.row_input.max_input_bytes,
+      )
+      is Ok(selector_bytes) &&
+      @scalar.admit_utf8_length(proposal, remaining - selector_bytes)
+      is Ok(proposal_bytes) else {
+      raise NativeLocalEffectPreviewIssue::TargetUnavailable
+    }
+    remaining -= selector_bytes + proposal_bytes
+    retained = construction.fund_preview_target_row(proposal, retained, report)
+    let parsed = native_local_effect_preview_json(proposal)
+    guard parsed is Object(fields) &&
+      fields
+      .get("value")
+      .bind(value => saved_registered_create_outcome(value, limits))
+      is Some(value) &&
+      @scalar.admit_utf8_length(value, codec.recipe.row_input.max_input_bytes)
+      is Ok(_) &&
+      construction.prepare_body(
+        report,
+        Some(
+          @local.installed_effect_operation_extent_capacity(
+            self.extents.logical_request,
+          ),
+        ),
+      ) &&
+      (codec.logical_cid)(value, selector) is Some(logical_cid) else {
+      raise NativeLocalEffectPreviewIssue::TargetUnavailable
+    }
+    let checks = match
+      (codec.target_checks)(selector, (held, peak) => {
+        construction.prepare_body(
+          report,
+          @execution.execution_capacity(held, peak),
+        )
+      }) {
+      Ok(checks) => checks
+      Err(_) => raise NativeLocalEffectPreviewIssue::TargetUnavailable
+    }
+    let observation_bytes = codec.recipe.target.retained_bytes
+    guard construction.prepare_body(
+      report,
+      @execution.execution_capacity(observation_bytes, observation_bytes),
+    ) else {
+      raise NativeLocalEffectPreviewIssue::TargetUnavailable
+    }
+    rows.push({ selector, value, proposal, logical_cid, checks, })
+    logical.push(Json(logical_cid))
+  }
+  let original = self.original
+  let capability = @installed_effect.installed_row_effect_capability_value(
+    installed.registration,
+    codec.revision,
+    runtime_cid,
+    binding_cid,
+    original.site.connection,
+    original.selection.resource,
+    original.selection.mapping_cid,
+    codec.recipe.operation,
+    logical,
+  )
+  guard @installed_effect.installed_http_effect_value_cid(capability)
+    is Some(capability) else {
+    raise NativeLocalEffectPreviewIssue::TargetUnavailable
+  }
+  { plan: self, binding, binding_cid, runtime_cid, capability, rows, }
+}
+
+///|
+fn NativeRegisteredLinkedCapture::seal_recovery(
+  self : Self,
+  keys : FixedArray[@effect.EffectDispatchKey],
+  fund : (Int64, Int64) -> Bool,
+) -> @mock_review.EffectConnectorRecovery raise NativeLocalFileEffectTargetIssue {
+  guard self.rows.length() == keys.length() else { raise RequestUnavailable }
+  let original = self.plan.original
+  let limits = native_checkpoint_limits()
+  let requests = Array(capacity=keys.length())
+  let recovery_bytes = Int32::min(
+    limits.max_wire_bytes,
+    original.codec.recipe.max_recovery_bytes,
+  )
+  let mut remaining = recovery_bytes
+  for index, row in self.rows {
+    let approved : @installed_effect.InstalledLinkedEffectApprovedRow = {
+      connector_id: original.linked.connector_id,
+      site_scope: original.linked.site_scope,
+      origin: original.site.origin,
+      resource: original.selection.resource,
+      mapping_ref: original.selection.mapping_ref,
+      mapping_cid: original.selection.mapping_cid,
+      value_wire: row.value,
+      selector_wire: row.selector,
+      dispatch_key_cid: @effect.effect_dispatch_key_cid(keys[index]),
+    }
+    guard (original.codec.prepare)(approved, fund) is Ok(delivery) &&
+      delivery.original.logical_cid == row.logical_cid &&
+      @scalar.admit_utf8_length(delivery.recovery_wire, remaining) is Ok(bytes) else {
+      raise RequestUnavailable
+    }
+    remaining -= bytes
+    requests.push(Json(delivery.recovery_wire))
+  }
+  let descriptor : Json = {
+    "effectId": Json(self.plan.effect_id),
+    "memberIndex": Json(0),
+    "kind": Json(self.plan.kind),
+    "resource": Json(original.selection.resource),
+    "mappingRef": Json(original.selection.mapping_ref),
+    "mappingCid": Json(original.selection.mapping_cid),
+  }
+  let envelope = (original.codec.recovery_envelope)(
+    self.binding,
+    descriptor,
+    requests,
+  )
+  guard saved_registered_create_outcome(envelope, limits) is Some(wire) &&
+    @scalar.admit_utf8_length(wire, recovery_bytes) is Ok(_) &&
+    @sha.text_hex(wire) is Ok(hash) else {
+    raise RequestUnavailable
+  }
+  { kind: original.recovery_kind, observation_cid: "sha256:" + hash, wire, }
+}
+
+///|
+async fn NativeRegisteredLinkedSubmission::observe_target(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  policy : NativeLocalRunPolicyBinding,
+  input : NativeLocalRegisteredEffectTargetInput,
+  capture : NativeRegisteredLinkedCapture,
+  primitives : @filesystem.LocalRootPrimitives?,
+) -> NativeLocalRegisteredEffectPreviewTarget raise NativeLocalFileEffectTargetIssue {
+  let original = self.plan.original
+  guard policy.principal == original.installation.principal else {
+    raise RejectedTarget
+  }
+  let site = original.site.credential
+  let journal = operation.receiver.capture
+  let (issuer, physical) = operation.with_create_preparation_read(() => {
+    self.close_key
+    .bind_read_key(
+      journal,
+      site,
+      Installed(None),
+      policy.crypto,
+      self.diagnostic_ceiling,
+      primitives?,
+    )
+    .map_err(_ => ObservationUnavailable)
+    .bind(issuer => {
+      (self.transport.lend)(
+        native_registered_create_http(
+          original.site,
+          policy.principal,
+          original.linked.registration,
+          original.codec.recipe.max_response_bytes,
+        ),
+      )
+      .map(physical => (issuer, physical))
+      .map_err(_ => ObservationUnavailable)
+    })
+  })
+  let invocation = @publication.publication_contract_identity(input.invocation)
+  async fn observe(
+    check : @installed_effect.InstalledLinkedEffectRead,
+    row : Bool,
+    slot : Int32,
+    ordinal : Int32,
+    logical : String,
+  ) -> @installed_effect.InstalledLinkedEffectObservation raise NativeLocalFileEffectTargetIssue {
+    let request = check.request
+    let current = () => {
+      operation.registered_effect_read_current(
+        policy,
+        input,
+        check.resource,
+        original.site.connection,
+      )
+    }
+    guard current() &&
+      portable_saved_effect_http_request(original.site.origin, request)
+      is Ok((_, declared)) &&
+      @connector_io.credential_request_target(request.path) is Some(target) else {
+      raise RejectedTarget
+    }
+    let body = match
+      @local.borrow_installed_effect_operation(
+        input.managed,
+        input.prepared,
+        input.request,
+        input.plan,
+        0,
+        row,
+        slot,
+        ordinal,
+        request.operation,
+      ) {
+      Ok(body) => body
+      Err(issue) => raise Managed(issue)
+    }
+    let dispatch = http_source_binding_cid([
+      "actql-effect-preparation-target/0.1",
+      invocation,
+      original.selection.mapping_cid,
+      row.to_string(),
+      slot.to_string(),
+      ordinal.to_string(),
+      logical,
+    ])
+    operation.observe_registered_effect_preparation_http(
+      issuer,
+      declared,
+      {
+        principal: policy.principal,
+        namespace_id: site.namespace_id,
+        environment: site.environment,
+        site_key: site.site_key,
+        site_generation: site.site_generation,
+        runtime_bundle_cid: capture.runtime_cid,
+        connector_registration: original.linked.registration,
+        connector_revision: original.codec.revision,
+        resource_origin: original.site.origin,
+        operation: request.operation,
+        run_invocation_cid: invocation,
+        task_attempt: 1,
+        dispatch_request_cid: dispatch,
+      },
+      target,
+      request,
+      body,
+      physical,
+      self.transport.return_transport,
+      current,
+      check.project,
+    )
+  }
+  for index, check in original.codec.describe {
+    guard observe(check, false, index + 2, 0, capture.binding_cid) is Verified else {
+      raise RejectedTarget
+    }
+  }
+  let rows = Array(capacity=capture.rows.length())
+  for ordinal, row in capture.rows {
+    let mut before = None
+    for index, check in row.checks {
+      match observe(check, true, index + 3, ordinal, row.logical_cid) {
+        Verified if !check.checks_target => ()
+        Before(wire, version) if check.checks_target && before is None =>
+          before = Some((wire, version))
+        _ => raise RejectedTarget
+      }
+    }
+    guard before is Some((wire, version)) else { raise RejectedTarget }
+    rows.push({
+      identity_wire: row.selector,
+      proposal_wire: row.proposal,
+      before_wire: Some(wire),
+      version_cid: Some(version),
+    })
+  }
+  {
+    binding: capture.binding_cid,
+    connection: original.site.connection,
+    resource: original.selection.resource,
+    permissions: @environment.mapping_permission_names(self.plan.mapping_policy),
+    capability: capture.capability,
+    footprint: original.codec.footprint.stringify(),
+    rows: FixedArray::from_array(rows),
+  }
+}

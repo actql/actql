@@ -432,7 +432,7 @@ pub(all) enum NativeLocalFileEffectModelPlanIssue {
 ///|
 pub fn native_local_file_effect_http_occurrence(
   prepared : @host.PreparedClientEffectComputation,
-  create~ : NativeRegisteredCreatePlan? = None,
+  registered~ : NativeRegisteredEffectPlan? = None,
 ) -> Result[@host.ClientInferOccurrence, NativeLocalFileEffectModelPlanIssue] {
   guard @host.prepared_client_effect_infer_occurrences(prepared)
     is Some([occurrence]) &&
@@ -440,7 +440,7 @@ pub fn native_local_file_effect_http_occurrence(
     return Err(Unsupported)
   }
   if !@host.client_infer_occurrence_has_captured_sources(occurrence) &&
-    !(create is Some(_) &&
+    !(registered is Some(_) &&
     @host.client_effect_direct_acquisition_count(
       prepared,
       @host.client_standard_effect_computation_limits().effects.max_work,

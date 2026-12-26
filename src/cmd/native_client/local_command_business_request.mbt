@@ -400,7 +400,7 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   request : @run_host.ClientRequestIdentity,
   current_time : () -> String,
   http_installations : Array[LocalModelHttpInstallationSettings]?,
-  registered_create~ : @local_host.NativeRegisteredCreatePlan? = None,
+  registered_effect~ : @local_host.NativeRegisteredEffectPlan? = None,
   values~ : @local_values.ClientLocalValuesInstallationData? = None,
 ) -> @local_host.NativeLocalEffectCompilation raise ClientStop {
   guard self.original.business is Some(business) &&
@@ -429,14 +429,14 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
     guard self.original.runtime is Some(runtime) &&
       declared
       .map(file => file.models.is_empty())
-      .unwrap_or(registered_create is Some(_)) else {
+      .unwrap_or(registered_effect is Some(_)) else {
       stop("LocalOriginalModelHttpEffectUnavailable")
     }
     let occurrence = self.original.with_business_request(self.capture, () => {
       match
         @local_host.native_local_file_effect_http_occurrence(
           prepared,
-          create=registered_create,
+          registered=registered_effect,
         ) {
         Ok(value) => value
         Err(_) => stop("LocalOriginalModelHttpEffectUnavailable")
@@ -532,7 +532,7 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       models~,
       request=Some(request),
       source_inputs~,
-      registered_mapping=registered_create is Some(_),
+      registered_mapping=registered_effect is Some(_),
       values~,
     )
     if !models.is_empty() {

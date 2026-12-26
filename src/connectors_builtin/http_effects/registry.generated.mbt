@@ -31,6 +31,7 @@ let hubspot_effect_0 : InstalledHttpEffectRegistration = LinkedMutation({
   bind_row: @hubspot_catalog.bind_registered_update_request,
   transports: @hubspot_catalog.registered_update_transport,
   declaration: @hubspot_host.installed_hubspot_update_declaration,
+  delivery: @hubspot_host.installed_hubspot_update_delivery_codec,
 })
 
 ///|

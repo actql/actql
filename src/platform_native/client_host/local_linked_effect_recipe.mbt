@@ -1,0 +1,213 @@
+///|
+priv struct NativeLinkedEffectExtents {
+  recovery : @local.ClientInstalledEffectOperationExtent
+  logical_request : @local.ClientInstalledEffectOperationExtent
+  finalized_request : @local.ClientInstalledEffectOperationExtent
+  row_controls : @execution.ExecutionCapacity
+  metadata : @execution.ExecutionCapacity
+  target : @execution.ExecutionCapacity
+  mutation : @local.ClientInstalledEffectOperationExtent
+}
+
+///|
+fn NativeLinkedEffectExtents::operation_demand(
+  self : Self,
+  prepared : @host.PreparedClientEffectComputation,
+  stage_index : Int32,
+  effect_id : String,
+  codec : @installed_effect.InstalledLinkedEffectDeliveryCodec,
+) -> Result[
+  @local.ClientInstalledEffectOperationDemand,
+  @local.ClientInstalledManagedRunIssue,
+] {
+  let members = [self.recovery, self.recovery]
+  for check in codec.describe {
+    guard !check.checks_target &&
+      linked_effect_operation_extent(check.request, self.metadata) is Ok(extent) else {
+      return Err(Unsupported)
+    }
+    members.push(extent)
+  }
+  let rows = [self.logical_request, self.finalized_request, self.mutation]
+  // The preview and the commit each own a distinct check. The latter must
+  // not re-use the Preview's borrowed transport or its operation extent.
+  for _ in 0..<2 {
+    for recipe in codec.target_read_recipes {
+      let capacity = if recipe.checks_target {
+        self.target
+      } else {
+        self.metadata
+      }
+      guard linked_effect_extent(
+          recipe.operation,
+          recipe.max_request_bytes,
+          recipe.max_response_bytes,
+          capacity,
+        )
+        is Ok(extent) else {
+        return Err(Unsupported)
+      }
+      rows.push(extent)
+    }
+  }
+  @local.prepare_installed_effect_operation_demand_with_controls(
+    prepared,
+    stage_index,
+    effect_id,
+    members,
+    rows,
+    self.row_controls,
+  )
+}
+
+///|
+fn linked_effect_operation_extent(
+  request : @connector_io.Request,
+  capacity : @execution.ExecutionCapacity,
+) -> Result[
+  @local.ClientInstalledEffectOperationExtent,
+  @local.ClientInstalledManagedRunIssue,
+] {
+  linked_effect_extent(
+    request.operation,
+    request.max_request_bytes,
+    request.max_response_bytes,
+    capacity,
+  )
+}
+
+///|
+fn linked_effect_extent(
+  operation : String,
+  max_request_bytes : Int32,
+  max_response_bytes : Int32,
+  capacity : @execution.ExecutionCapacity,
+) -> Result[
+  @local.ClientInstalledEffectOperationExtent,
+  @local.ClientInstalledManagedRunIssue,
+] {
+  @local.prepare_installed_effect_operation_extent(
+    operation,
+    capacity,
+    max_request_bytes.to_int64() + max_response_bytes.to_int64() + 1L,
+    true,
+  )
+}
+
+///|
+fn native_linked_effect_extents(
+  codec : @installed_effect.InstalledLinkedEffectDeliveryCodec,
+  limits : @checkpoint.WireLimits,
+  sizing : NativeSavedCreateTransportSizing,
+) -> NativeLinkedEffectExtents? {
+  let recipe = codec.recipe
+  let mutation_operation = recipe.operation
+  let mut metadata_retained = 0L
+  let mut metadata_peak = 0L
+  let mut metadata_request = 0
+  let mut metadata_response = 0
+  for check in codec.describe {
+    metadata_retained = Int64::max(
+      metadata_retained,
+      check.capacity.retained_bytes,
+    )
+    metadata_peak = Int64::max(metadata_peak, check.capacity.execution_bytes)
+    metadata_request = Int32::max(
+      metadata_request,
+      check.request.max_request_bytes,
+    )
+    metadata_response = Int32::max(
+      metadata_response,
+      check.request.max_response_bytes,
+    )
+  }
+  guard @execution.execution_capacity(metadata_retained, metadata_peak)
+    is Some(metadata) &&
+    @execution.execution_capacity(0L, 0L) is Some(zero) &&
+    @execution.execution_capacity(
+      recipe.finalization.retained_bytes,
+      recipe.finalization.retained_bytes,
+    )
+    is Some(cold_row) else {
+    return None
+  }
+  let storage = native_client_effect_storage_limits()
+  let control_bytes = Int32::max(
+    storage.ledger.max_wire_bytes,
+    storage.response_bytes,
+  )
+  guard @local.installed_described_effect_recipe_capacities(
+      Some([
+        (recipe.request, None, None),
+        (recipe.target, None, None),
+        (recipe.response, None, None),
+        (metadata, None, None),
+      ]),
+      Some([zero, cold_row, zero]),
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+      recipe.row_input.max_input_bytes,
+      recipe.row_input.max_nodes,
+      recipe.row_input.max_depth,
+      recipe.max_request_bytes,
+      recipe.max_response_bytes,
+      true,
+      recipe.max_target_request_bytes,
+      recipe.max_response_bytes,
+      metadata_request,
+      metadata_response,
+      sizing.secret_bytes,
+      "Authorization: Bearer ".length(),
+      sizing.response_header_bytes,
+      control_bytes,
+      Int32::max(storage.ledger.max_nodes, storage.receipt.max_nodes),
+      Int32::max(storage.ledger.max_depth, storage.receipt.max_depth),
+      recipe.metadata_units,
+      response_read_quantum=sizing.response_read_quantum,
+      metadata_on_child=true,
+      target_on_child=true,
+      metadata_occurrences=6,
+      target_occurrences=12,
+    )
+    is Ok([fixed, per_row, logical, write, row_controls, _, target, metadata]) &&
+    @local.prepare_installed_effect_host_input_capture_recipe_extent(
+      mutation_operation,
+      [fixed, per_row],
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
+    is Ok(recovery) &&
+    @local.prepare_installed_effect_operation_extent(
+      mutation_operation, logical, 0L, false,
+    )
+    is Ok(logical_request) &&
+    @local.prepare_installed_effect_operation_extent(
+      mutation_operation,
+      recipe.finalization,
+      0L,
+      false,
+    )
+    is Ok(finalized_request) &&
+    @local.prepare_installed_effect_operation_extent(
+      mutation_operation,
+      write,
+      recipe.max_request_bytes.to_int64() +
+      recipe.max_response_bytes.to_int64() +
+      1L,
+      true,
+    )
+    is Ok(mutation) else {
+    return None
+  }
+  Some({
+    recovery,
+    logical_request,
+    finalized_request,
+    row_controls,
+    metadata,
+    target,
+    mutation,
+  })
+}

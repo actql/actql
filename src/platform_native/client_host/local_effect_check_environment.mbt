@@ -107,6 +107,19 @@ pub fn NativeLocalAdoptedHttpsEffectDocuments::uses_installed_create(
 }
 
 ///|
+pub fn NativeLocalAdoptedHttpsEffectDocuments::uses_shared_effect(
+  self : Self,
+) -> Bool {
+  self.uses_installed_create() ||
+  self.linked_source
+  .map(source => {
+    @http_effects.installed_linked_effect_mutation(source.registration)
+    is Some(_)
+  })
+  .unwrap_or(false)
+}
+
+///|
 pub struct NativeLocalRegisteredEffectCheck {
   environment : @checked.CheckEnvironment
   create_mappings : Array[String]
@@ -145,8 +158,12 @@ fn adopted_linked_effect_declaration(
     local_operator_http_effect_cursor(linked.profile, fund).bind(source => {
       local_operator_http_effect_cursor(publication.body, fund).bind(metadata => {
         (registration.declaration)(
-          profile, source, metadata, linked.original_site.origin,
-          resource => visible(linked.original_site.connection, resource), fund,
+          profile,
+          source,
+          metadata,
+          linked.original_site.origin,
+          resource => visible(linked.original_site.connection, resource),
+          fund,
         ).map_err(local_effect_declaration_issue)
       })
     })
@@ -188,18 +205,22 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
         }
         if document.linked_source is Some(linked) {
           guard linked.matches(document.selected) &&
-            host.session.linked_effect_sources.any(original => physical_equal(original, linked)) else {
+            host.session.linked_effect_sources.any(original => {
+              physical_equal(original, linked)
+            }) else {
             return Err(CustodyLost)
           }
-          match adopted_linked_effect_declaration(linked, profile, publication, visible, fund) {
+          match
+            adopted_linked_effect_declaration(
+              linked, profile, publication, visible, fund,
+            ) {
             Ok(Some(declaration)) => linked_declarations.push(declaration)
             Ok(None) => ()
             Err(issue) => return Err(issue)
           }
           continue
         }
-        guard
-          @http_effects.installed_create_registration(document.registration)
+        guard @http_effects.installed_create_registration(document.registration)
           is Some(registration) else {
           return Err(CustodyLost)
         }

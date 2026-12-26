@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {boundConstructionActualFixture} from './fixtures/bound-construction-actual.fixture.mjs';
 import './installed-configuration-json.actual.test.mjs';
-import '../connectors/hubspot/test/hubspot-effect-material-capacity.actual.test.mjs';
 import './installed-source-read-range.actual.test.mjs';
 import './installed-source-path-range.actual.test.mjs';
 

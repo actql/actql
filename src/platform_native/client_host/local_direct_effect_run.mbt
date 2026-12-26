@@ -90,7 +90,14 @@ pub(all) struct NativeLocalRegisteredEffectPorts {
 ///|
 pub(all) enum NativeLocalRegisteredEffectTarget {
   InstalledCreate(NativeRegisteredCreateSubmission)
+  InstalledLinked(NativeRegisteredLinkedSubmission)
   TransitionalEffect(NativeLocalTransitionalEffectTarget)
+}
+
+///|
+priv enum NativeRegisteredTargetCapture {
+  CapturedCreate(NativeRegisteredCreateCapture)
+  CapturedLinked(NativeRegisteredLinkedCapture)
 }
 
 ///|
@@ -107,12 +114,52 @@ pub(all) struct NativeLocalTransitionalEffectTarget {
 }
 
 ///|
-async fn NativeLocalRegisteredEffectTarget::return_targets(
+pub async fn NativeLocalRegisteredEffectTarget::return_targets(
   self : Self,
 ) -> Bool noraise {
   match self {
     InstalledCreate(create) => create.return_observation()
+    InstalledLinked(linked) => linked.return_observation()
     TransitionalEffect(legacy) => (legacy.return_targets)()
+  }
+}
+
+///|
+pub fn NativeRegisteredEffectPlan::bind_transport(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  transport : NativeRegisteredCreateTransport[Unit],
+  close_key : NativeLocalHttpSourceCleanup,
+  diagnostic_ceiling : Int32,
+) -> NativeLocalRegisteredEffectTarget {
+  match self {
+    Create(plan) =>
+      InstalledCreate({
+        plan,
+        runtime,
+        transport,
+        close_key,
+        diagnostic_ceiling,
+      })
+    Linked(plan) =>
+      InstalledLinked({
+        plan,
+        runtime,
+        transport,
+        close_key,
+        diagnostic_ceiling,
+      })
+  }
+}
+
+///|
+fn NativeLocalRegisteredEffectTarget::direct_delivery(
+  self : Self,
+) -> NativeDirectRegisteredDelivery? {
+  match self {
+    InstalledCreate(create) => Some(create.direct_delivery())
+    InstalledLinked(linked) => Some(linked.direct_delivery())
+    TransitionalEffect(_) => None
   }
 }
 
@@ -931,7 +978,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     registered,
   )
   if commit_route is ApplyWithCurrentAccount &&
-    registered is Some({ target: InstalledCreate(create), stop, .. }) {
+    registered is Some({ target, stop, .. }) &&
+    target.direct_delivery() is Some(delivery) {
     self.apply_and_publish_direct_registered(
       journal,
       operation,
@@ -940,7 +988,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       policy,
       submission.reference,
       run,
-      create.direct_delivery(),
+      delivery,
       connector_recovery,
       ports,
       current,
@@ -986,10 +1034,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
   source_access~ : NativeLocalRelationOriginalAccess? = None,
 ) -> (
   Array[NativeLocalRegisteredEffectPreviewTarget]?,
-  NativeRegisteredCreateCapture?,
+  NativeRegisteredTargetCapture?,
 ) raise Error {
   let request = self.first.request
-  let create_capture : Ref[NativeRegisteredCreateCapture?] = Ref(None)
+  let target_capture : Ref[NativeRegisteredTargetCapture?] = Ref(None)
   let registered_targets = match registered {
     Some(physical) => {
       guard proposals.members is [proposal] &&
@@ -1019,7 +1067,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
             request,
             source_access~,
           )
-        InstalledCreate(_) => None
+        InstalledCreate(_) | InstalledLinked(_) => None
       }
       let input : NativeLocalRegisteredEffectTargetInput = {
         prepared: self._retained_prepared,
@@ -1049,7 +1097,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
           proposals.construction is Some(construction) else {
           raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
         }
-        create_capture.val = Some(
+        target_capture.val = Some(
           ports.with_request(journal, () => {
             let original = create.plan.capture_rows(
               runtime_cid,
@@ -1060,7 +1108,27 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
             if construction.yield_operation_workspace() is Err(issue) {
               raise NativeLocalDirectFileEffectIssue::Target(Managed(issue))
             }
-            original
+            CapturedCreate(original)
+          }),
+        )
+      }
+      if physical.target is InstalledLinked(linked) {
+        guard linked.runtime_cid() is Some(runtime_cid) &&
+          proposals.construction is Some(construction) else {
+          raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
+        }
+        target_capture.val = Some(
+          ports.with_request(journal, () => {
+            let original = linked.plan.capture_rows(
+              runtime_cid,
+              proposal.rows,
+              construction,
+              ports.report_proposal,
+            )
+            if construction.yield_operation_workspace() is Err(issue) {
+              raise NativeLocalDirectFileEffectIssue::Target(Managed(issue))
+            }
+            CapturedLinked(original)
           }),
         )
       }
@@ -1072,13 +1140,31 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
           async fn() noraise {
             let observed = match physical.target {
               InstalledCreate(create) => {
-                guard create_capture.val is Some(capture) else {
+                guard target_capture.val is Some(CapturedCreate(capture)) else {
                   return Err(
                     NativeLocalDirectFileEffectIssue::Target(Unavailable),
                   )
                 }
                 Ok(
                   create.observe_target(
+                    operation,
+                    policy,
+                    input,
+                    capture,
+                    ports.root_primitives,
+                  ),
+                ) catch {
+                  issue => Err(issue)
+                }
+              }
+              InstalledLinked(linked) => {
+                guard target_capture.val is Some(CapturedLinked(capture)) else {
+                  return Err(
+                    NativeLocalDirectFileEffectIssue::Target(Unavailable),
+                  )
+                }
+                Ok(
+                  linked.observe_target(
                     operation,
                     policy,
                     input,
@@ -1129,7 +1215,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
       None
     }
   }
-  (registered_targets, create_capture.val)
+  (registered_targets, target_capture.val)
 }
 
 ///|
@@ -1140,7 +1226,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::seal_effect_connector_recovery_i
   namespace_id : String,
   proposals : NativeLocalEffectProposals,
   preview : NativeLocalEffectPreview,
-  create_capture : NativeRegisteredCreateCapture?,
+  target_capture : NativeRegisteredTargetCapture?,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   progress : () -> Unit raise Error,
   registered : NativeLocalRegisteredEffectPorts?,
@@ -1152,11 +1238,27 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::seal_effect_connector_recovery_i
       let keys = FixedArray::from_array(preview._retained_keys[0])
       let recovery = match physical.target {
         InstalledCreate(_) => {
-          guard create_capture is Some(capture) else {
+          guard target_capture is Some(CapturedCreate(capture)) else {
             raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
           }
           ports.with_request(journal, () => {
             capture.seal_recovery(keys) catch {
+              issue => raise NativeLocalDirectFileEffectIssue::Target(issue)
+            }
+          })
+        }
+        InstalledLinked(_) => {
+          guard target_capture is Some(CapturedLinked(capture)) &&
+            proposals.construction is Some(construction) else {
+            raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
+          }
+          ports.with_request(journal, () => {
+            capture.seal_recovery(keys, (held, peak) => {
+              construction.prepare_body(
+                ports.report_proposal,
+                @execution.execution_capacity(held, peak),
+              )
+            }) catch {
               issue => raise NativeLocalDirectFileEffectIssue::Target(issue)
             }
           })

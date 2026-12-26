@@ -89,6 +89,76 @@ test "registered UPDATE validates the exact signed Mapping and sealed request" {
 }
 
 ///|
+test "registered UPDATE reconstructs the marked physical request and its reply" {
+  let metadata : String =
+    #|{"results":[{"name":"name","type":"string","fieldType":"text","calculated":false,"modificationMetadata":{"readOnlyValue":false}},{"name":"marker","type":"string","fieldType":"text","calculated":false,"modificationMetadata":{"readOnlyValue":false}}]}
+  let original = catalog(metadata)
+  let mapping = prepare_execution_mapping(
+    original,
+    "fixture",
+    mapping_manifest(),
+    "companies",
+    Update,
+    ["name"],
+    [],
+    mapping_limits(),
+  ).unwrap()
+  let approved : @installed_effect.InstalledLinkedEffectApprovedRow = {
+    connector_id: "fixture",
+    site_scope: "7",
+    origin: "https://hubspot.invalid",
+    resource: "companies",
+    mapping_ref: mapping.mapping_ref,
+    mapping_cid: mapping.mapping_cid,
+    value_wire: "{\"name\":\"new value\"}",
+    selector_wire: "\"9007199254740993\"",
+    dispatch_key_cid: "sha256:" + "b".repeat(64),
+  }
+  let selected : @installed_effect.InstalledLinkedEffectMapping = {
+    resource_type: original.object_type,
+    marker_field: "marker",
+  }
+  let deliver = row => {
+    prepare_registered_update_delivery(
+      selected,
+      mapping,
+      row,
+      write_limits(),
+      request_limits(),
+      { max_input_bytes: 10000, max_nodes: 1000, max_depth: 20, },
+    )
+  }
+  let delivery = deliver(approved).unwrap()
+  assert_eq(delivery.request.verb.name(), "POST")
+  assert_eq(delivery.request.path, registered_update_mapping_path(selected))
+  let wire = registered_update_test_cursor(delivery.recovery_wire)
+  let saved = bind_registered_update_request(selected, wire, approved).unwrap()
+  assert_eq(saved.request_cid, delivery.original.request_cid)
+  assert_eq(saved.logical_cid, delivery.original.logical_cid)
+  assert_eq(saved.body, @utf8.decode(delivery.request.body))
+  assert_true(saved.body.contains("\"id\":\"9007199254740993\""))
+  assert_true(
+    saved.body.contains("\"marker\":\"" + approved.dispatch_key_cid + "\""),
+  )
+  assert_true(deliver({ ..approved, mapping_cid: "foreign", }) is None)
+  let response : @http.Response = {
+    accepted: true,
+    status: 200,
+    headers: [],
+    body: b"{\"status\":\"COMPLETE\",\"results\":[{\"id\":\"9007199254740993\",\"archived\":false,\"properties\":{}}]}",
+  }
+  assert_eq(
+    (delivery.project)(response),
+    Some({
+      "state": "applied",
+      "action": "updated",
+      "result": { "id": "9007199254740993" },
+    }),
+  )
+  assert_eq((delivery.project)({ ..response, status: 503, }), None)
+}
+
+///|
 test "registered UPDATE opens one retained member envelope in its source order" {
   let wire =
     #|{"version":"actql-installed-hubspot-update-recovery/0.1","binding":{"siteBindingCid":"binding"},"member":{"effectId":"update","kind":"update"},"requests":["first source row","second source row"]}

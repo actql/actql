@@ -267,8 +267,10 @@ const profiles = profilesOutput === undefined ? undefined : [
     `pub fn installed_${role}_registration(version : String) -> String? {`,
     '  match version {',
     ...installations.flatMap(entry => {
+      const installedEffectProfile = entry.effect?.profileVersion ??
+        selection?.find(selected => selected.name === entry.name)?.httpEffectProfileVersion;
       const versions = role === 'source' ? installedSourceProfiles(entry) :
-        entry.effect === undefined ? [] : [entry.effect.profileVersion];
+        installedEffectProfile === undefined ? [] : [installedEffectProfile];
       return versions.map(profile =>
         `    ${JSON.stringify(profile)} => Some(${JSON.stringify(entry.registration)})`);
     }),

@@ -358,11 +358,26 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
         Some(physical) => input.prepare_saved_create(saved, physical)
         None => Err(HostAttestationUnavailable)
       }
-    None =>
-      match legacy {
-        Some(borrow) => borrow(input)
-        None => Err(HostAttestationUnavailable)
+    None => {
+      let linked = match
+        journal.select_registered_linked_in_original_read(
+          evidence.materials.prepared,
+          kind,
+          target,
+          mapping,
+          mapping_cid,
+        ) {
+        Ok(value) => value
+        Err(issue) =>
+          return Err(SavedEffectAnswerResume(HostAttestationOriginal(issue)))
       }
+      match (linked, transport, legacy) {
+        (Some(original), Some(physical), _) =>
+          original.prepare_saved_linked(journal, input, physical)
+        (_, _, Some(borrow)) => borrow(input)
+        _ => Err(HostAttestationUnavailable)
+      }
+    }
   }
   application
   .bind(physical => {

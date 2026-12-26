@@ -10,6 +10,7 @@ import {
   "actql/actql/value_admission",
   "actql/actql/value_contract",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -93,6 +94,8 @@ pub fn prepare_record_request_marker(PropertyCatalog, String, String, WriteBodyL
 
 pub fn prepare_record_target(PropertyCatalog, String, Bytes, WriteBodyLimits) -> Result[RecordTarget, RecordRequestIssue]
 
+pub fn prepare_registered_update_delivery(@installed_effect.InstalledLinkedEffectMapping, ExecutionMapping, @installed_effect.InstalledLinkedEffectApprovedRow, WriteBodyLimits, RecordRequestLimits, @source_value.ParseLimits) -> @installed_effect.InstalledLinkedEffectDelivery?
+
 pub fn prepare_write_body(PropertyCatalog, Array[String], Bytes, WriteBodyLimits) -> Result[WriteBody, WriteBodyIssue]
 
 pub fn project_account_identity(Bytes, @source_value.ParseLimits) -> Result[AccountIdentity, AccountIdentityIssue]
@@ -158,6 +161,8 @@ pub fn record_write_response_count(RecordWriteResponse) -> Int32
 pub fn record_write_response_request(RecordWriteResponse) -> RecordBatchRequest
 
 pub fn record_write_response_result(RecordWriteResponse, Int32) -> RecordWriteResult?
+
+pub fn registered_update_logical_value(@installed_effect.InstalledLinkedEffectMapping, @installed_effect.InstalledLinkedEffectMember, String, String, String, String, String) -> @json.Json
 
 pub fn registered_update_mapping_original(@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, String, String) -> @installed_effect.InstalledLinkedEffectMapping?
 

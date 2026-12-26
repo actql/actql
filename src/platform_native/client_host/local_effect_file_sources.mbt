@@ -242,9 +242,9 @@ pub fn prepare_native_local_registered_effect_plan(
 }
 
 ///|
-/// Build and adopt the installed Create's managed Work under the same
+/// Build and adopt the registered Effect's managed Work under the same
 /// Request. Both entry points retain the Work before returning its body.
-pub fn[I] NativeRegisteredCreatePlan::adopt_work(
+pub fn[I] NativeRegisteredEffectPlan::adopt_work(
   self : Self,
   first : NativeLocalEffectCompilation,
   parent : @local.ClientRequestPreparation[I],
@@ -283,7 +283,7 @@ pub fn[I] NativeRegisteredCreatePlan::adopt_work(
     query_contracts,
     contracts,
     assets,
-    [self.demand],
+    [self.demand()],
     files=first._retained_sources,
     provider_factory~,
     model=model.map(selected => selected.demand),

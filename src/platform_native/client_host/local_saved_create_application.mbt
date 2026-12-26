@@ -646,15 +646,15 @@ pub async fn NativeRegisteredCreateSubmission::return_observation(
 }
 
 ///|
-fn NativeRegisteredCreateSubmission::target_current(
+fn NativeLocalStoreOperation::registered_effect_read_current(
   self : Self,
-  operation : NativeLocalStoreOperation,
   policy : NativeLocalRunPolicyBinding,
   input : NativeLocalRegisteredEffectTargetInput,
   resource : String,
+  connection : String,
 ) -> Bool {
-  let journal = operation.receiver.capture
-  operation.with_original_source_control_read(capture => {
+  let journal = self.receiver.capture
+  self.with_original_source_control_read(capture => {
     let account = match policy.https_write {
       Some(write) => {
         if !write.matches_original_read(
@@ -677,7 +677,7 @@ fn NativeRegisteredCreateSubmission::target_current(
     guard account is Some(account) && (input.current)() else { return false }
     let tuple : @authorization.AccessTuple = {
       principal: policy.principal,
-      connection: self.plan.site.connection,
+      connection,
       resource,
       operation: "read",
     }
@@ -745,7 +745,12 @@ async fn NativeRegisteredCreateSubmission::observe_target(
   for ordinal, (row, _) in capture.rows {
     let request = row.target_read
     let current = () => {
-      self.target_current(operation, policy, input, row.target_resource)
+      operation.registered_effect_read_current(
+        policy,
+        input,
+        row.target_resource,
+        self.plan.site.connection,
+      )
     }
     guard current() &&
       portable_saved_effect_http_request(origin, request) is Ok((_, declared)) &&
@@ -789,66 +794,98 @@ async fn NativeRegisteredCreateSubmission::observe_target(
       task_attempt: 1,
       dispatch_request_cid: dispatch,
     }
-    let grant = operation.with_create_preparation_read(() => {
-      issuer.prepare(scope, 1).map_err(_ => ObservationUnavailable)
-    })
-    guard @credential_resource.install_native_remote_credential_exchange_service(
-        issuer.database,
-        [declared],
-        _ => current(),
-        (claimed, use_id, _) => {
-          if !physical_equal(claimed, grant.grant()) {
-            return Err(AccessDenied)
-          }
-          grant.retain_for_use(use_id)
-        },
-        _ => Ok(()),
-      )
-      is Ok(service) else {
-      raise ObservationUnavailable
-    }
-    let observed = @credential_resource.observe_native_remote_credential_exchange(
-      service,
-      grant.grant(),
-      "target",
+    let confirmed = operation.observe_registered_effect_preparation_http(
+      issuer,
+      declared,
       scope,
-      { route: ExactPath, target, },
-      request.body,
+      target,
+      request,
+      body,
+      physical,
+      self.transport.return_transport,
       current,
-      (request, guarded) => {
-        if !guarded() ||
-          @local.start_installed_effect_operation(body) is Err(_) ||
-          @local.charge_installed_effect_operation(
-            body,
-            request.body.length().to_int64(),
-          )
-          is Err(_) {
-          return Err(@effect.DefinitelyNotSent(()))
-        }
-        physical(request, guarded)
-      },
-      bytes => {
-        @local.charge_installed_effect_operation(
-          body,
-          bytes.length().to_int64(),
-        )
-      },
+      row.target_current,
     )
-    let target = observed.map(pair => {
-      let (response, charged) = pair
-      charged is Ok(_) &&
-      current() &&
-      (row.target_current)(response.http_receipt().response) == Some(true)
-    })
-    let returned = (self.transport.return_transport)()
-    guard @local.retire_installed_effect_operation(body, returned) is Ok(true) else {
-      raise CleanupPending
-    }
-    match target {
-      Ok(true) => ()
-      Ok(false) => raise RejectedTarget
-      Err(_) => raise ObservationUnavailable
-    }
+    guard confirmed else { raise RejectedTarget }
   }
   capture.preview
+}
+
+///|
+/// Observe a declared read through the original issuer and the same bounded
+/// physical transport used by the registered Effect. Project the admitted
+/// response while the operation still owns its backing.
+async fn[T] NativeLocalStoreOperation::observe_registered_effect_preparation_http(
+  self : Self,
+  issuer : @credential_resource.NativeSourceReadCredentialIssuer,
+  declared : @credential_resource.NativeCredentialOperation,
+  scope : @credential_resource.NativeCredentialScope,
+  target : @connector_io.CredentialRequestTarget,
+  request : @connector_io.Request,
+  body : @local.ClientInstalledEffectOperationBorrow,
+  physical : @credential_resource.NativeLocalCredentialExchange[Unit],
+  return_transport : async () -> Bool noraise,
+  current : () -> Bool,
+  project : (@connector_io.Response) -> T?,
+) -> T raise NativeLocalFileEffectTargetIssue {
+  let grant = self.with_create_preparation_read(() => {
+    issuer.prepare(scope, 1).map_err(_ => ObservationUnavailable)
+  })
+  guard @credential_resource.install_native_remote_credential_exchange_service(
+      issuer.database,
+      [declared],
+      _ => current(),
+      (claimed, use_id, _) => {
+        if !physical_equal(claimed, grant.grant()) {
+          return Err(AccessDenied)
+        }
+        grant.retain_for_use(use_id)
+      },
+      _ => Ok(()),
+    )
+    is Ok(service) else {
+    raise ObservationUnavailable
+  }
+  let observed = @credential_resource.observe_native_remote_credential_exchange(
+    service,
+    grant.grant(),
+    "target",
+    scope,
+    { route: ExactPath, target, },
+    request.body,
+    current,
+    (request, guarded) => {
+      if !guarded() ||
+        @local.start_installed_effect_operation(body) is Err(_) ||
+        @local.charge_installed_effect_operation(
+          body,
+          request.body.length().to_int64(),
+        )
+        is Err(_) {
+        return Err(@effect.DefinitelyNotSent(()))
+      }
+      physical(request, guarded)
+    },
+    bytes => {
+      @local.charge_installed_effect_operation(body, bytes.length().to_int64())
+    },
+  )
+
+  let projected = observed.map(pair => {
+    let (response, charged) = pair
+    if charged is Ok(_) && current() {
+      project(response.http_receipt().response)
+    } else {
+      None
+    }
+  })
+  let returned = return_transport()
+  guard @local.retire_installed_effect_operation(body, returned) is Ok(true) else {
+    raise CleanupPending
+  }
+  match projected {
+    Ok(Some(value)) => value
+    Ok(None) => raise RejectedTarget
+    Err(_) => raise ObservationUnavailable
+  }
 }

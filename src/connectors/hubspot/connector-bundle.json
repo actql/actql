@@ -16,6 +16,7 @@
     }
   },
   "effect": {
+    "profileVersion": "actql-installed-hubspot-effect/0.1",
     "operations": {
       "record.update": {
         "mappingKind": "update",
@@ -31,17 +32,9 @@
           "recovery_rows": "registered_update_recovery_rows",
           "bind_row": "bind_registered_update_request",
           "transports": "registered_update_transport",
-          "declaration": "host.installed_hubspot_update_declaration"
+          "declaration": "host.installed_hubspot_update_declaration",
+          "delivery": "host.installed_hubspot_update_delivery_codec"
         }
-      }
-    },
-    "node": {
-      "profileVersion": "actql-installed-hubspot-effect/0.1",
-      "module": "adapters/connectors/hubspot/host/installed-hubspot-effect.mjs",
-      "exports": {
-        "check": "checkInstalledHubSpotEffectProfile",
-        "identityParts": "installedHubSpotEffectIdentityParts",
-        "load": "loadInstalledHubSpotEffect"
       }
     }
   }

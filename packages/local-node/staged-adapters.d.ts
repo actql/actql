@@ -484,18 +484,15 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
 }
 
 declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.js' {
-  type Installation = import('../../adapters/connectors/hubspot/host/installed-hubspot-effect-materials.mjs').HubSpotEffectMaterialProvider;
   type TargetRead = Parameters<typeof import('../../adapters/connectors/hubspot/site/hubspot-target-read.mjs').readHubSpotRecordTargets>[0]['moon'];
   type RecordWrite = Parameters<typeof import('../../adapters/connectors/hubspot/site/hubspot-record-write.mjs').sendRawHubSpotRecordBatch>[0]['moon'];
   type WriteObservation = Parameters<typeof import('../../adapters/connectors/hubspot/site/hubspot-record-write.mjs').projectHubSpotRecordWriteObservation>[0]['moon'];
 
-  type EffectHttp = import('../../adapters/connectors/hubspot/host/hubspot-update-observations.mjs').HubSpotEffectHttpRead;
   type Account = import('../../adapters/connectors/hubspot/site/hubspot-account-read.mjs').HubSpotAccountRuntime;
 
   export const hubspotProjectBoundAccountIdentity: Account['hubspotProjectBoundAccountIdentity'];
   export const hubspotValidateAccountObservation: Account['hubspotValidateAccountObservation'];
   export const hubspotRunAccountObservation: Account['hubspotRunAccountObservation'];
-  export const hubspotRequireInstalledAccountIdentity: Installation['hubspotRequireInstalledAccountIdentity'];
   export function hubspotPrepareExecutionWriteBody(value: unknown, current: unknown, bytes: Uint8Array,
     max_properties: number, max_input_bytes: number, max_nodes: number, max_depth: number, max_fields: number,
     max_name_bytes: number, max_value_nodes: number, max_value_text_bytes: number, max_comparison_work: number,
@@ -513,21 +510,11 @@ declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.
   export function hubspotMappingSource(target: string, field: string, null_behavior: string): unknown;
   export const hubspotPropertyCatalogObjectType: TargetRead['hubspotPropertyCatalogObjectType'];
   export const hubspotRecheckPropertyCatalog: TargetRead['hubspotRecheckPropertyCatalog'];
-  export const hubspotRequireHttpReadStatus: EffectHttp['hubspotRequireHttpReadStatus'];
-  export const hubspotHttpAccountRequest: EffectHttp['hubspotHttpAccountRequest'];
-  export const hubspotHttpPropertiesRequest: EffectHttp['hubspotHttpPropertiesRequest'];
-  export const hubspotHttpTargetRequest: EffectHttp['hubspotHttpTargetRequest'];
-  export const hubspotHttpEffectReadUsesTargetGate: EffectHttp['hubspotHttpEffectReadUsesTargetGate'];
-  export const hubspotOpenPropertyHttpRead: EffectHttp['hubspotOpenPropertyHttpRead'];
-  export const hubspotPreparePropertyHttpRead: EffectHttp['hubspotPreparePropertyHttpRead'];
-  export const hubspotConsumePropertyHttpRead: EffectHttp['hubspotConsumePropertyHttpRead'];
-  export const hubspotRetirePropertyHttpRead: EffectHttp['hubspotRetirePropertyHttpRead'];
-  export const hubspotRunHttpDescription: EffectHttp['hubspotRunHttpDescription'];
-  export const hubspotRunHttpTargets: EffectHttp['hubspotRunHttpTargets'];
-  export const hubspotProjectProperties: Installation['hubspotProjectProperties'];
-  export const hubspotObjectRelationFactsWire: Installation['hubspotObjectRelationFactsWire'];
-  export const hubspotPropertyCatalogNames: Installation['hubspotPropertyCatalogNames'];
-  export const hubspotObjectSchemaWire: Installation['hubspotObjectSchemaWire'];
+  export const hubspotProjectProperties: TargetRead['hubspotProjectProperties'];
+  export function hubspotObjectRelationFactsWire(): string;
+  export function hubspotPropertyCatalogNames(catalog: unknown): readonly string[];
+  export function hubspotObjectSchemaWire(catalog: unknown, names: readonly string[], maxColumns: number,
+    maxNameUnits: number, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   export function hubspotRecheckRecordRead(original: unknown, current: unknown, max_properties: number,
     max_comparison_work: number): unknown;
   export function hubspotRecordReadWire(observation: unknown): string;

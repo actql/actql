@@ -1,0 +1,332 @@
+///|
+priv struct NativeRegisteredLinkedOriginal {
+  installation : NativeLocalAdoptedHttpsEffectDocuments
+  linked : NativeLocalLinkedEffectSource
+  site : NativeRegisteredCreateSite
+  codec : @installed_effect.InstalledLinkedEffectDeliveryCodec
+  selection : @installed_effect.InstalledLinkedEffectMember
+  recovery_kind : String
+}
+
+///|
+pub(all) enum NativeRegisteredEffectPlan {
+  Create(NativeRegisteredCreatePlan)
+  Linked(NativeRegisteredLinkedPlan)
+}
+
+///|
+fn NativeRegisteredEffectPlan::demand(
+  self : Self,
+) -> @local.ClientInstalledEffectOperationDemand {
+  match self {
+    Create(plan) => plan.demand
+    Linked(plan) => plan.demand
+  }
+}
+
+///|
+pub fn NativeLocalJournalCapture::prepare_registered_effect_in_original_read(
+  self : Self,
+  prepared : @host.PreparedClientEffectComputation,
+  sizing : NativeSavedCreateTransportSizing,
+) -> Result[NativeRegisteredEffectPlan?, NativeLocalAdoptionIssue] {
+  self
+  .prepare_registered_create_in_original_read(prepared, sizing)
+  .bind(create => {
+    match create {
+      Some(plan) => Ok(Some(Create(plan)))
+      None =>
+        self
+        .prepare_registered_linked_in_original_read(prepared, sizing)
+        .map(selected => selected.map(plan => Linked(plan)))
+    }
+  })
+}
+
+///|
+pub struct NativeRegisteredLinkedPlan {
+  priv original : NativeRegisteredLinkedOriginal
+  priv extents : NativeLinkedEffectExtents
+  demand : @local.ClientInstalledEffectOperationDemand
+  priv mapping_policy : @environment.MappingPermissionSelection
+  priv effect_id : String
+  priv kind : String
+  priv context_cid : String
+  priv environment_cid : String
+}
+
+///|
+pub fn NativeLocalJournalCapture::prepare_registered_linked_in_original_read(
+  self : Self,
+  prepared : @host.PreparedClientEffectComputation,
+  sizing : NativeSavedCreateTransportSizing,
+) -> Result[NativeRegisteredLinkedPlan?, NativeLocalAdoptionIssue] {
+  let headers = @checked.effect_program_static_headers(
+    @host.prepared_client_effect_computation_candidate(prepared),
+  )
+  guard @syntax.effect_header_count(headers) == 1 &&
+    @syntax.effect_header_at(headers, 0) is Some(header) else {
+    return Ok(None)
+  }
+  let stage = @syntax.effect_header_stage(header)
+  let id = @syntax.effect_header_id(header)
+  let max_work = @host.client_standard_effect_computation_limits().effects.max_work
+  guard @host.client_effect_member_descriptor(prepared, stage, id, max_work)
+    is Ok((_, _, kind, target, mapping_ref, mapping_cid, _, _, _)) else {
+    return Err(CustodyLost)
+  }
+  self
+  .select_registered_linked_in_original_read(
+    prepared, kind, target, mapping_ref, mapping_cid,
+  )
+  .bind(selected => {
+    guard selected is Some(original) else { return Ok(None) }
+    guard self.managed_root_path_in_original_read() is Ok(Some(root)) &&
+      @installed_effect.installed_http_effect_site_context_cid(
+        root,
+        original.installation.principal,
+        original.linked.registration,
+      )
+      is Some(context_cid) else {
+      return Err(CustodyLost)
+    }
+    let environment_cid = @environment.cid(
+      @checked.effect_program_static_environment(
+        @host.prepared_client_effect_computation_candidate(prepared),
+      ),
+    )
+    let mapping_policy = match
+      @host.client_effect_member_mapping_policy(prepared, stage, id, max_work) {
+      Ok(policy) => policy
+      Err(WorkLimit) => return Err(ConfigurationLimit)
+      Err(_) => return Err(CustodyLost)
+    }
+    guard native_linked_effect_extents(
+        original.codec,
+        native_checkpoint_limits(),
+        sizing,
+      )
+      is Some(extents) else {
+      return Err(ConfigurationLimit)
+    }
+    extents
+    .operation_demand(prepared, stage, id, original.codec)
+    .map(demand => {
+      Some({
+        original,
+        extents,
+        demand,
+        mapping_policy,
+        effect_id: id,
+        kind,
+        context_cid,
+        environment_cid,
+      })
+    })
+    .map_err(_ => ConfigurationLimit)
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::select_registered_linked_in_original_read(
+  self : Self,
+  prepared : @host.PreparedClientEffectComputation,
+  kind : String,
+  target : String,
+  mapping_ref : String,
+  mapping_cid : String,
+) -> Result[NativeRegisteredLinkedOriginal?, NativeLocalAdoptionIssue] {
+  self
+  .adopted_sdk_https_effects_in_original_read()
+  .bind(documents => {
+    if !documents.any(document => document.linked_source is Some(_)) {
+      return Ok(None)
+    }
+    self.with_current_adoption_material_in_original_read((host, _, operations) => {
+      guard operations.reads.http_effect_original_funding() is Some(fund) else {
+        return Err(ConfigurationLimit)
+      }
+      let environment = @checked.effect_program_static_environment(
+        @host.prepared_client_effect_computation_candidate(prepared),
+      )
+      let mut selected = None
+      for document in documents {
+        guard document.linked_source is Some(linked) &&
+          registered_effect_mapping_operation(linked.registration, kind, target)
+          is Some((_, LinkedMutation(registration))) &&
+          target.has_prefix("connector://" + linked.connector_id + "/") else {
+          continue
+        }
+        guard physical_equal(
+            document.settings_original,
+            host.session.settings.original,
+          ) &&
+          host.session.linked_effect_sources.any(original => {
+            physical_equal(original, linked)
+          }) &&
+          document.selected.select_originals(host.session.settings)
+          is Some((profile, site, publication)) else {
+          return Err(CustodyLost)
+        }
+        let material = registered_linked_effect_material(
+          document, linked, registration, environment, profile, site, publication,
+          target, mapping_ref, mapping_cid, fund,
+        )
+        match material {
+          Ok(Some(value)) => {
+            guard selected is None else { return Err(CustodyLost) }
+            selected = Some(value)
+          }
+          Ok(None) => ()
+          Err(issue) => return Err(issue)
+        }
+      }
+      Ok(selected)
+    })
+  })
+}
+
+///|
+fn registered_linked_effect_material(
+  installation : NativeLocalAdoptedHttpsEffectDocuments,
+  linked : NativeLocalLinkedEffectSource,
+  registration : @http_effects.InstalledLinkedMutationRegistration,
+  environment : @environment.WireEnvironment,
+  profile_file : NativeLocalSelectedFile,
+  site_file : NativeLocalSelectedFile,
+  publication : NativeLocalSelectedFile,
+  target : String,
+  mapping_ref : String,
+  mapping_cid : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[NativeRegisteredLinkedOriginal?, NativeLocalAdoptionIssue] {
+  let prefix = "connector://" + linked.connector_id + "/"
+  let resource = target.unsafe_substring(
+    start=prefix.length(),
+    end=target.length(),
+  )
+  registered_effect_original_mapping(
+    environment,
+    mapping_ref,
+    mapping_cid,
+    target,
+    profile_file.body.length(),
+    fund,
+  ).bind(mapping => {
+    local_operator_http_effect_cursor(profile_file.body, fund).bind(profile => {
+      local_operator_http_effect_cursor(linked.profile, fund).bind(source => {
+        guard (registration.mapping)(
+            profile,
+            source,
+            mapping,
+            linked.connector_id,
+            resource,
+          )
+          is Some(_) else {
+          return Ok(None)
+        }
+        guard @decode.lookup_original_field(source, "version")
+          .bind(value => @decode.text(value).to_option())
+          .bind(@http_sources.installed_http_source_registration)
+          is Some(registered) &&
+          registered.name == linked.registration else {
+          return Err(CustodyLost)
+        }
+        let admitted = local_operator_http_effect_cursor(site_file.body, fund).bind(site => {
+            admit_local_registered_effect_site(
+              registered,
+              linked.connector_id,
+              source,
+              site,
+            )
+          },
+        )
+        admitted.bind(site => {
+          guard site.site.secret is Environment(credential_environment) &&
+            credential_environment ==
+            linked.original_site.credential_environment &&
+            site.connection == linked.original_site.connection &&
+            site.site.origin == linked.original_site.origin &&
+            site.site.credential.issuer == linked.original_site.authority else {
+            return Err(CustodyLost)
+          }
+          let selection : @installed_effect.InstalledLinkedEffectMember = {
+            resource,
+            mapping_ref,
+            mapping_cid,
+          }
+          local_operator_http_effect_cursor(publication.body, fund)
+          .bind(metadata => {
+            (registration.delivery)(
+              profile,
+              source,
+              metadata,
+              site.site.origin,
+              selection,
+              fund,
+            ).map_err(local_effect_declaration_issue)
+          })
+          .map(codec => {
+            Some({
+              installation,
+              linked,
+              selection,
+              codec,
+              recovery_kind: registration.recovery_kind,
+              site: {
+                origin: site.site.origin,
+                connection: site.connection,
+                credential: site.site.credential,
+                certificate_authority_path: site.site.ca_path,
+                credential_environment,
+              },
+            })
+          })
+        })
+      })
+    })
+  })
+}
+
+///|
+/// Reproduce the Site binding before consuming a saved request. The runtime,
+/// signed configuration files and checked Environment supply the preimage.
+fn NativeRegisteredLinkedOriginal::recovery_binding(
+  self : Self,
+  context_cid : String,
+  runtime_cid : String,
+  environment_cid : String,
+  fund : (Int64, Int64) -> Bool,
+) -> (Json, String)? {
+  let installed = self.installation
+  let limits = native_checkpoint_limits()
+  let units = installed.site.length().to_int64() +
+    installed.publication.length().to_int64()
+  guard units <= limits.max_wire_bytes.to_int64() &&
+    native_local_effect_dependency_body_capacity(
+      units.to_int(),
+      Int32::min(units.to_int(), limits.max_nodes),
+      limits.max_depth,
+    )
+    is Some(capacity) &&
+    fund(capacity.retained_bytes, capacity.execution_bytes) else {
+    return None
+  }
+  let (site, metadata) = (
+    native_local_effect_preview_json(@utf8.decode(installed.site)),
+    native_local_effect_preview_json(@utf8.decode(installed.publication)),
+  ) catch {
+    _ => return None
+  }
+  guard @installed_effect.installed_http_effect_value_cid(metadata)
+    is Some(metadata_cid) &&
+    (self.codec.recovery_binding)(
+      context_cid, runtime_cid, metadata_cid, site, environment_cid,
+    )
+    is Some(binding) &&
+    binding is Object(fields) &&
+    fields.get("siteBindingCid") is Some(String(binding_cid)) else {
+    return None
+  }
+  Some((binding, binding_cid))
+}

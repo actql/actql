@@ -416,9 +416,9 @@ async fn InstalledLocalRuntime::initialize_site_material(
       return Err("InstalledEffectInitializationUnavailable")
     }
     let has_registered_effect = effects.any(document => {
-      document.uses_installed_create()
+      document.uses_shared_effect()
     })
-    let effects = effects.filter(document => !document.uses_installed_create())
+    let effects = effects.filter(document => !document.uses_shared_effect())
     let sources = context.bind(adopted => adopted.https_sites).unwrap_or([])
     let effect = effects.get(0)
     let authored = if project_selection is Some(selection) {

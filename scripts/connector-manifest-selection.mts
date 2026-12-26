@@ -31,6 +31,7 @@ export type ConnectorDeclarations = {
   portableReadRequestsPackage?: string;
   moonHttpSource?: MoonHttpSource;
   httpEffectOperations?: HttpEffectOperation[];
+  httpEffectProfileVersion?: string;
   restDefinition?: string;
   moonbitData?: {package: string; declarations: Record<string, string>; original: string[]};
 };
@@ -180,9 +181,18 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
   }
   let effectDeclaration = value.effect;
   if (record(effectDeclaration) && Object.hasOwn(effectDeclaration, 'operations')) {
-    const {operations, ...roles} = effectDeclaration;
+    const {operations, profileVersion, ...roles} = effectDeclaration;
     result.httpEffectOperations = readHttpEffectOperations(operations, wire, path, id);
-    effectDeclaration = roles;
+    if (profileVersion !== undefined) {
+      if (profileVersion !== `actql-installed-${id.replaceAll('_', '-')}-effect/0.1` ||
+          Object.keys(roles).length !== 0) {
+        throw new Error(`Invalid shared HTTP Effect profile: ${path}`);
+      }
+      result.httpEffectProfileVersion = profileVersion;
+      effectDeclaration = undefined;
+    } else {
+      effectDeclaration = roles;
+    }
   }
   const effect = effectRole(effectDeclaration, path);
   const installation = value.installation;

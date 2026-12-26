@@ -68,30 +68,6 @@ export const installedConnectors = Object.freeze([
     }),
   }),
   Object.freeze({
-    name: "hubspot", registration: "hubspot",
-    revision: "hubspot/0.1",
-    implementationFiles: Object.freeze([
-      Object.freeze({path: "adapters/connectors/hubspot/host/hubspot-effect-mappings.mjs", href: new URL("../connectors/hubspot/host/hubspot-effect-mappings.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/hubspot/host/hubspot-effect-plan.mjs", href: new URL("../connectors/hubspot/host/hubspot-effect-plan.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/hubspot/host/hubspot-update-driver.mjs", href: new URL("../connectors/hubspot/host/hubspot-update-driver.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/hubspot/host/hubspot-update-observations.mjs", href: new URL("../connectors/hubspot/host/hubspot-update-observations.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/hubspot/host/hubspot-update-request.mjs", href: new URL("../connectors/hubspot/host/hubspot-update-request.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/hubspot/host/installed-hubspot-effect-materials.mjs", href: new URL("../connectors/hubspot/host/installed-hubspot-effect-materials.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/hubspot/host/installed-hubspot-effect.mjs", href: new URL("../connectors/hubspot/host/installed-hubspot-effect.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/hubspot/site/hubspot-account-read.mjs", href: new URL("../connectors/hubspot/site/hubspot-account-read.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/hubspot/site/hubspot-properties-operation.mjs", href: new URL("../connectors/hubspot/site/hubspot-properties-operation.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/hubspot/site/hubspot-target-read.mjs", href: new URL("../connectors/hubspot/site/hubspot-target-read.mjs", import.meta.url).href}),
-      Object.freeze({path: "src/connectors/hubspot/read-requests.json", href: new URL("../../src/connectors/hubspot/read-requests.json", import.meta.url).href}),
-    ]),
-    providerBundle: "connectors/hubspot/host_node",
-    responseHeaders: Object.freeze([]),
-    effect: Object.freeze({
-      profileVersion: "actql-installed-hubspot-effect/0.1",
-      load: () => import("../connectors/hubspot/host/installed-hubspot-effect.mjs")
-        .then(module => Object.freeze({check: module.checkInstalledHubSpotEffectProfile, identityParts: module.installedHubSpotEffectIdentityParts, load: module.loadInstalledHubSpotEffect})),
-    }),
-  }),
-  Object.freeze({
     name: "kintone", registration: "kintone",
     revision: "kintone/0.1",
     implementationFiles: Object.freeze([
