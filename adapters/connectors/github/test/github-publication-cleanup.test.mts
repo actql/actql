@@ -12,6 +12,7 @@ import {readBoundedConfigurationText} from '../../../host-node/source-profile-js
 import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION,
   type GitHubEffectPublication, type GitHubPublication} from './github-publication.fixture.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
+import {observeGithubSourcePublication} from './github-source-publication-journal.fixture.mjs';
 import type {TestContext} from 'node:test';
 
 type Failure = Readonly<{
@@ -116,7 +117,8 @@ test('GitHub publication keeps authorization refusal primary while original clea
 test('GitHub publication still returns its durable original after confirmed close', async t => {
   const fixture = await setup(t, 'allow');
   const close = failOriginalClose(t, 0);
-  const publication = await fixture.publish();
+  const publication = await observeGithubSourcePublication(join(fixture.root, 'state'),
+    join(fixture.root, 'credential-journal'), fixture.publish);
   assert.equal(publication.repository.node_id, 'R_original');
   assert.deepEqual(JSON.parse(await readFile(fixture.profile.publicationPath, 'utf8')), publication);
   assert.equal(close.physicalClosed(), true);
