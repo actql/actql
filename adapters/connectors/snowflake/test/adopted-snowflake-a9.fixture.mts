@@ -33,7 +33,7 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empt
     const signal = AbortSignal.timeout(30_000);
     const unresolved = scenario === 'observe-refused' || scenario === 'observe-lost';
     const outcome = unresolved ? 'unknown' : scenario === 'post-refused' ? 'refused' : 'success';
-    let reference;
+    let reference, runId;
     try {
       await writeFile(record, JSON.stringify(submission), {flag: 'wx', mode: 0o600});
       try {
@@ -48,6 +48,7 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empt
       }
       const run = await client.attach(reference);
       const state = unresolved ? await run.status({signal}) : await run.wait({until: 'terminal', signal});
+      runId = state.run_id;
       assert.equal(state.status, unresolved ? 'needs_reconciliation' : outcome === 'refused' ? 'failed' : 'succeeded');
       assert.equal(state.control?.physical_stop, unresolved ? 'unknown' : 'confirmed');
       assert.equal(state.result_available, outcome === 'success');
@@ -78,9 +79,13 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empt
     const cold = JSON.parse(stdout);
     assert.notEqual(cold.pid, process.pid);
     assert.deepEqual(cold.ref, reference);
+    assert.equal(cold.runId, runId);
     if (outcome === 'success') assert.deepEqual(cold.rows, expected);
-    assert.deepEqual(fixture.requests(), sends);
-    t.diagnostic(JSON.stringify({outcome, methods: sends.map(send => send[0]), coldAdditionalRequests: 0}));
+    const afterRead = fixture.requests();
+    assert.deepEqual(afterRead, sends);
+    t.diagnostic(JSON.stringify({outcome, methods: sends.map(send => send[0]), coldPid: cold.pid,
+      firstStatus: cold.firstStatus, physicalStop: cold.physicalStop, resultAvailable: cold.resultAvailable,
+      coldAdditionalRequests: afterRead.length - sends.length}));
     fixture.scratch.passed();
   });
 }
