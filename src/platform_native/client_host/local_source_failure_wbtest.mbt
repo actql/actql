@@ -242,3 +242,20 @@ test "Effect preparation reports the refused memory dimension" {
     is None,
   )
 }
+
+///|
+test "Mock File acquisition preserves the CLI refusal without exposing the original path" {
+  let issue : NativeClientSourceWorkIssue = RelationFile(
+    Filesystem(Read("/private/project/mock/data.json")),
+  )
+  assert_eq(
+    issue.file_read_failure().map(failure => failure.diagnostic()),
+    Some(
+      (
+        "ACTQL_E_SOURCE_READ_UNAVAILABLE", "LocalOriginalSourceWorkUnavailable:source-filesystem",
+      ),
+    ),
+  )
+  let unrelated : NativeClientSourceWorkIssue = AuthorizationDenied
+  assert_true(unrelated.file_read_failure() is None)
+}

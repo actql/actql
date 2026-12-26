@@ -2,6 +2,7 @@
 /// Provider diagnostics admitted for a public Source terminal.
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
+  FileFilesystem
   FileCapacity(@resources.PublicationByteRefusal)
   FileReadLimit(@resources.LedgerIssue)
   HttpStatus(Int32)
@@ -27,9 +28,27 @@ pub enum NativeLocalSourceReadFailure {
 }
 
 ///|
+pub fn native_local_file_filesystem_refusal() -> String {
+  "LocalOriginalSourceWorkUnavailable:source-filesystem"
+}
+
+///|
+fn NativeClientSourceWorkIssue::file_read_failure(
+  self : Self,
+) -> NativeLocalSourceReadFailure? {
+  match self {
+    RelationFile(Filesystem(_)) => Some(FileFilesystem)
+    RelationFile(Row(PhysicalCapacity(refusal))) => Some(FileCapacity(refusal))
+    _ => None
+  }
+}
+
+///|
 fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
   match self {
     RowLimit(message) => ("ACTQL_E_SOURCE_ROW_LIMIT", message)
+    FileFilesystem =>
+      ("ACTQL_E_SOURCE_READ_UNAVAILABLE", native_local_file_filesystem_refusal())
     FileCapacity(refusal) => {
       let dimension = if refusal.dimension is RetentionLimit {
         "retained_bytes"

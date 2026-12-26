@@ -1676,7 +1676,7 @@ fn local_file_open_failure_message(
     RelationFile(FileLimit) =>
       "LocalOriginalSourceWorkUnavailable:source-file-limit"
     RelationFile(Filesystem(_)) =>
-      "LocalOriginalSourceWorkUnavailable:source-filesystem"
+      @local_host.native_local_file_filesystem_refusal()
     RelationFile(Execution(_)) =>
       "LocalOriginalSourceWorkUnavailable:source-execution"
     RelationFile(Resource(RetentionLimit)) =>

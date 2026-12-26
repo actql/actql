@@ -557,12 +557,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         )
       })
     }).map_err(issue => {
-      let diagnostic = match issue {
-        RelationFile(Row(PhysicalCapacity(refusal))) =>
-          Some(NativeLocalSourceReadFailure::FileCapacity(refusal))
-        _ => None
-      }
-      acquisition_failure = Some((issue, diagnostic))
+      acquisition_failure = Some((issue, issue.file_read_failure()))
       @local.Fenced
     })
   }

@@ -411,6 +411,8 @@ pub fn native_local_file_effect_runtime_cid(@run_publication_host.ClientNativeLo
 
 pub fn native_local_file_effect_update_aliases(Array[LocalProjectMockWriteInstallation], ((LocalProjectMockSourceDeclaration, String) -> Bool)?) -> Array[@json.Json]
 
+pub fn native_local_file_filesystem_refusal() -> String
+
 pub fn native_local_file_listing(Array[LocalProjectMockFileSource]?, String, String) -> (LocalProjectMockSourceDeclaration, @row_source.NativeRelationFileListingProvider, LocalProjectMockFileBinding)?
 
 pub fn native_local_file_publication(@program_check.CheckEnvironment, Array[@json.Json], Array[@json.Json]) -> Result[(@client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
@@ -4594,6 +4596,7 @@ pub(all) struct NativeLocalSourceQueryAlias {
 
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
+  FileFilesystem
   FileCapacity(@physical_resources.PublicationByteRefusal)
   FileReadLimit(@physical_resources.LedgerIssue)
   HttpStatus(Int32)
