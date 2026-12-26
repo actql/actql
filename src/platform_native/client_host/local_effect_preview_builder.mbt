@@ -133,27 +133,45 @@ pub(all) enum NativeLocalEffectPreviewStage {
 }
 
 ///|
-// The measured proposal and its imports are still retained on this capture.
-// The warm frame needs the Preview constructor beside those originals.
-// The original recovery recipe is used by another phase and remains intact.
+// The Model producer has returned the import and row constructors. Its
+// originals still belong to the same capture. Only the warm constructor
+// workspace is needed before the Preview writer reports its actual shape.
+fn native_local_measured_effect_preview_workspace(
+  held : Array[@execution.ExecutionCapacity],
+  warm : Array[@execution.ExecutionCapacity],
+) -> @execution.ExecutionCapacity? {
+  guard held.length() == 6 &&
+    warm.length() == 6 &&
+    @execution.execution_capacity_retained_bytes(held[1]) == 0L &&
+    @execution.execution_capacity_execution_bytes(held[1]) == 0L &&
+    @execution.execution_capacity_execution_bytes(held[0]) ==
+    @execution.execution_capacity_retained_bytes(held[0]) else {
+    return None
+  }
+  @execution.execution_capacity(
+    0L,
+    @execution.execution_capacity_execution_bytes(warm[0]) -
+    @execution.execution_capacity_retained_bytes(warm[0]),
+  )
+}
+
+///|
+// Retain the completed Preview beside the imported originals before
+// admission. The private constructor reuses its existing peak. The recovery
+// document continues to have its own original recipe on the cold path.
 pub fn native_local_measured_effect_preview_recipe(
   held : Array[@execution.ExecutionCapacity],
   warm : Array[@execution.ExecutionCapacity],
   preview : @execution.ExecutionCapacity,
 ) -> Array[@execution.ExecutionCapacity]? {
-  guard held.length() == 6 &&
-    warm.length() == 6 &&
-    @execution.execution_capacity_retained_bytes(held[1]) == 0L &&
-    @execution.execution_capacity_execution_bytes(held[1]) == 0L else {
+  guard native_local_measured_effect_preview_workspace(held, warm)
+    is Some(frame) else {
     return None
   }
   let previous = @execution.execution_capacity_retained_bytes(held[0])
-  let warm_fixed = warm[0]
-  let workspace = @execution.execution_capacity_execution_bytes(warm_fixed) -
-    @execution.execution_capacity_retained_bytes(warm_fixed)
+  let workspace = @execution.execution_capacity_execution_bytes(frame)
   let preview_r = @execution.execution_capacity_retained_bytes(preview)
-  guard @execution.execution_capacity_execution_bytes(held[0]) == previous &&
-    @execution.execution_capacity_execution_bytes(preview) - preview_r <=
+  guard @execution.execution_capacity_execution_bytes(preview) - preview_r <=
     workspace &&
     @execution.checked_preparation_add_product(previous, preview_r, 1L)
     is Some(retained) &&
@@ -231,26 +249,31 @@ fn build_native_local_effect_preview(
   let policy = @host.client_standard_effect_computation_limits()
   let max_nodes = policy.effects.max_admission_nodes
   let max_depth = policy.effects.max_admission_depth
-  let recipe = if proposals.uses_measured_model_proposal() {
-    let selected = @local.installed_physical_write_preview_capacity(
-      max_bytes, max_nodes, max_depth,
-    ).bind(preview => {
-      native_local_measured_effect_preview_recipe(
-        construction.recipe,
-        capture_recipes[1],
-        preview,
-      )
-    })
-    guard construction.workspace == 0L && selected is Some(recipe) else {
+  let warm_preview = if construction.funding is File(_) &&
+    proposals.uses_measured_model_proposal() {
+    guard construction.workspace == 0L && capture_recipes.get(1) is Some(warm) else {
       let issue = NativeLocalEffectProposalIssue::Managed(InsufficientCapacity)
       report(issue)
       fail_native_local_effect_preview(Growth, cause=Some(issue))
     }
-    recipe
+    Some(warm)
   } else {
-    construction.recipe
+    None
   }
-  match construction.rebase(recipe) {
+  // Draft rows, encoding, semantic authoring and dispatch each fund their
+  // own construction below. A maximum-sized returned document does not
+  // coexist with those constructors.
+  let staged = match warm_preview {
+    Some(warm) =>
+      construction.prepare_body_result(
+        native_local_measured_effect_preview_workspace(
+          construction.recipe,
+          warm,
+        ),
+      )
+    None => construction.rebase(construction.recipe)
+  }
+  match staged {
     Ok(_) => ()
     Err(issue) => {
       report(issue)
@@ -882,12 +905,32 @@ fn build_native_local_effect_preview(
         )
         .map_err(issue => NativeLocalEffectProposalIssue::PreviewBody(issue))
         .require_native_local_preview_proposal(report)
+      let usage = @publication.prepared_effect_preview_dispatch_usage(prepared)
+      if warm_preview is Some(warm) {
+        let (bytes, nodes, depth) = usage
+        guard @local.installed_physical_write_preview_capacity(
+            bytes, nodes, depth,
+          )
+          is Some(document) &&
+          native_local_measured_effect_preview_recipe(
+            construction.recipe,
+            warm,
+            document,
+          )
+          is Some(recipe) else {
+          let issue = NativeLocalEffectProposalIssue::Managed(
+            InsufficientCapacity,
+          )
+          report(issue)
+          fail_native_local_effect_preview(Growth, cause=Some(issue))
+        }
+        construction
+        .rebase(recipe)
+        .require_native_local_preview_proposal(report)
+      }
       construction
       .prepare_body_result(
-        @local.installed_effect_preview_completion_capacity(
-          @publication.prepared_effect_preview_dispatch_usage(prepared),
-          dispatch,
-        ),
+        @local.installed_effect_preview_completion_capacity(usage, dispatch),
       )
       .require_native_local_preview_proposal(report)
       @publication.admit_prepared_effect_preview_dispatch(prepared)

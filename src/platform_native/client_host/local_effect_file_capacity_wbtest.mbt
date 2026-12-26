@@ -41,3 +41,103 @@ test "direct Source evidence funds the checked census before narrowing copy coun
     assert_true(file_effect_source_evidence_bytes(count) is None)
   }
 }
+
+///|
+test "warm File Preview grows the same reservation from the completed writer usage" {
+  let empty = @execution.execution_capacity(0L, 0L).unwrap()
+  let imported = @execution.execution_capacity(131072L, 131072L).unwrap()
+  let fixed = @execution.execution_capacity(402744160L, 536961888L).unwrap()
+  let held = [imported, empty, empty, empty, empty, empty]
+  let original = [fixed, empty, empty, empty, empty, empty]
+  let frame = native_local_measured_effect_preview_workspace(held, original).unwrap()
+  assert_eq(@execution.execution_capacity_retained_bytes(frame), 0L)
+  assert_eq(@execution.execution_capacity_execution_bytes(frame), 134217728L)
+  let (scope, _, _) = native_application_projection_fixture()
+  let draft = @publication.canonical_effect_preview_draft_wire(
+    native_application_projection_template(),
+    20000,
+    512,
+    32,
+  ).unwrap()
+  let authored = @publication.prepare_authored_effect_preview(
+    draft,
+    "sha256:" + "b".repeat(64),
+    "sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a",
+    20000,
+    512,
+    32,
+  ).unwrap()
+  let keys = @local.prepare_installed_effect_preview_dispatch_keys(
+    @publication.authored_effect_preview_identity(authored),
+    scope,
+  ).unwrap()
+  let prepared = @local.prepare_installed_effect_preview_dispatch_completion(
+    authored, keys,
+  ).unwrap()
+  let (bytes, nodes, depth) = @publication.prepared_effect_preview_dispatch_usage(
+    prepared,
+  )
+  let actual = @local.installed_physical_write_preview_capacity(
+    bytes, nodes, depth,
+  ).unwrap()
+  let recipe = native_local_measured_effect_preview_recipe(
+    held, original, actual,
+  ).unwrap()
+  let retained = @execution.execution_capacity_retained_bytes(recipe[0])
+  let execution = @execution.execution_capacity_execution_bytes(recipe[0])
+  assert_eq(
+    retained,
+    131072L + @execution.execution_capacity_retained_bytes(actual),
+  )
+  assert_eq(execution, retained + 134217728L)
+  assert_true(physical_equal(held[0], imported))
+  assert_true(physical_equal(original[0], fixed))
+  // The observed File -> Model -> Delete prefix includes the imported
+  // bodies. No second token, physical permission or extra budget is granted.
+  let other = 219046834L - 131072L
+  let limits : @resources.LedgerLimits = {
+    planning_work: 1,
+    attempts: 1,
+    holdings: 1,
+    transfer_bytes: 1L,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }
+  for limit in [limits.execution_bytes, other + execution - 1L] {
+    let ledger = @resources.create_ledger({ ..limits, execution_bytes: limit, }).unwrap()
+    let token = @resources.reserve_capacity(ledger, 131072L, other + 131072L).unwrap()
+    @resources.grow_capacity_reservation(
+      ledger,
+      token,
+      131072L,
+      other + 131072L + @execution.execution_capacity_execution_bytes(frame),
+    ).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    let growth = @resources.grow_capacity_reservation(
+      ledger,
+      token,
+      retained,
+      other + execution,
+    )
+    if limit == limits.execution_bytes {
+      assert_true(growth is Ok(_))
+      assert_true(
+        @resources.capacity_reservation_matches(
+          ledger,
+          token,
+          retained,
+          other + execution,
+        ),
+      )
+    } else {
+      assert_true(growth is Err(ExecutionLimit))
+      assert_eq(@resources.ledger_usage(ledger), before)
+    }
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 1)
+    assert_eq(@resources.ledger_usage(ledger).attempts, 0)
+    @resources.settle_capacity(ledger, token).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  }
+  let (wire, _) = @publication.admit_prepared_effect_preview_dispatch(prepared).unwrap()
+  assert_eq(@utf8.encode(wire).length(), bytes)
+}
