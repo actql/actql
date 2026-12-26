@@ -112,7 +112,6 @@ test(`ordinary installed ${connector} mock ${rejecting ? 'rejects and reopens' :
   delete env.ACTQL_RECORD_APPROVAL_SOURCE_SCHEMA;
   if (signedMock) {
     assert(signedKintone || connector === 'salesforce' || connector === 'hubspot');
-    assert.equal(variant, undefined);
     assert.equal(input, undefined);
     assert.equal(authored?.collection, undefined);
     assert((!rejecting || signedKintone) && env.ACTQL_TEST_NATIVE_LOCAL_CLI && env.ACTQL_NATIVE_LOCAL_RUNTIME);

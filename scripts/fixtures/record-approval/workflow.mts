@@ -372,7 +372,7 @@ export async function runRecordUpdateApprovalPhase<C extends ApprovalClient>({ph
       await save('submitted', {binding: originalBinding, ref: run.ref});
       const state = await run.wait();
       await saveRunObservation(save, 'capture-wait', run, state);
-      assert.equal(state.status, 'waiting_checkpoint');
+      assert.equal(state.status, 'waiting_checkpoint', state.terminal_error?.code);
       const page = await client.checkpoints({checkpointId: state.checkpoint!.id});
       assert.equal(page.items.length, 1);
       const summary = page.items[0];

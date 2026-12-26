@@ -22,7 +22,8 @@ import {twoModelDealReviewFiles, twoModelWholeDealReviewFiles, twoModelJoinedWho
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 import {createCommandEvidence, checkCommandEvidenceUpload} from './packed-query-evidence.mjs';
 import {nativeCoreScopedChildEnvironment} from './native-core-test-selection.mjs';
-import {readWholeResults, checkJoinedSourceRows, readJoinedWholeResults, assertRecordWorkflowWork} from '../adapters/host-node/fixtures/work-observation.fixture.mjs';
+import {readWholeResults, checkJoinedSourceRows, readJoinedWholeResults, assertRecordWorkflowWork,
+  assertRecordWorkflowSourceWork} from '../adapters/host-node/fixtures/work-observation.fixture.mjs';
 
 import type {TestContext} from 'node:test';
 
@@ -256,6 +257,9 @@ test('record fixture bounds use authored Whole binary and three-Source occurrenc
         modelCallStarts: 0, effectReplacementReturns: writes,
         totals: {sourceAcquisitionStarts: starts + 1, modelCallStarts: 0, effectReplacementReturns: writes}};
       check(work, {phase, variant});
+      assertRecordWorkflowSourceWork(work, {phase, variant});
+      assert.throws(() => assertRecordWorkflowSourceWork(
+        {...work, sourceAcquisitionStarts: work.sourceAcquisitionStarts + 1}, {phase, variant}));
       for (const changed of [
         {...work, complete: false}, {...work, modelCallStarts: 1},
         {...work, totals: {...work.totals, modelCallStarts: 1}},

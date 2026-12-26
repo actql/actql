@@ -12,13 +12,15 @@ import type {ConnectorPhaseOptions} from './command.mjs';
 import {salesforceUpdateCase, hubspotUpdateCase, kintoneUpdateCase} from './cases.mjs';
 import {observeRecordApprovalDescriptors} from './scoped-fds.fixture.mjs';
 import {runRecordUpdateApprovalPhase, recordApprovalReplyLossExpectationFromEnvironment} from './workflow.mjs';
-import {workflowWorkObservation, assertRecordWorkflowWork} from '../../../adapters/host-node/fixtures/work-observation.fixture.mjs';
+import {workflowWorkObservation, assertRecordWorkflowWork, assertRecordWorkflowSourceWork}
+  from '../../../adapters/host-node/fixtures/work-observation.fixture.mjs';
 
-type WorkSelection = Parameters<typeof assertRecordWorkflowWork>[1];
+type WorkSelection = NonNullable<Parameters<typeof assertRecordWorkflowWork>[1]>;
 
 const [connectorId, phase, configuration, prefix, state, credential] = process.argv.slice(2);
 const signedMock = process.env.ACTQL_RECORD_APPROVAL_SIGNED_MOCK === '1';
 const kintoneMock = signedMock && connectorId === 'kintone';
+const variant = process.env.ACTQL_RECORD_APPROVAL_MOCK_VARIANT || undefined;
 const mockIo = {opens: 0, replacements: 0};
 if (signedMock) {
   assert(kintoneMock || connectorId === 'salesforce' || connectorId === 'hubspot');
@@ -96,9 +98,9 @@ if (signedMock) {
   assert.equal(work.totals.modelCallStarts, 0);
   assert.equal(mockIo.replacements, phase === 'approve' ? 1 : 0);
   if (phase === 'recover') assert.equal(mockIo.opens, 0);
+  if (variant !== undefined) assertRecordWorkflowSourceWork(work, {phase, variant} as WorkSelection);
 } else if (work !== undefined) {
-  assertRecordWorkflowWork(work, {phase, approvedWrites,
-    variant: process.env.ACTQL_RECORD_APPROVAL_MOCK_VARIANT || undefined} as WorkSelection);
+  assertRecordWorkflowWork(work, {phase, approvedWrites, variant} as WorkSelection);
 }
 const roots = credential === undefined ? [state] : [state, credential];
 const before = await observeRecordApprovalDescriptors(roots);

@@ -820,7 +820,14 @@ test('three-Source packed approval publishes three distinct bound input names', 
   assert.deepEqual(selectedCatalog, originalCatalog);
   selectedFiles['mock/catalog.json'] = originalFiles['mock/catalog.json'];
   assert.deepEqual(selectedFiles, originalFiles);
-  assert(runs('client-packed-connectors').includes('node scripts/test-packed-hubspot-source.mjs --ci --mock-hubspot-three-source-approval'));
+  const steps = jobs['client-packed-connectors'].steps;
+  const adopter = steps.find(step => step.uses === './.github/actions/stage-linux-local-runtime')?.with?.['test-cli-path'];
+  assert(adopter);
+  for (const variant of ['whole', 'three-source', 'binary-source']) {
+    const step = steps.find(step =>
+      step.run === `node scripts/test-packed-hubspot-source.mjs --ci --mock-hubspot-${variant}-approval`);
+    assert.equal(step?.env?.ACTQL_TEST_NATIVE_LOCAL_CLI, adopter, variant);
+  }
   const application = mkdtempSync(join(tmpdir(), 'actql-packed-three-source-'));
   t.after(() => rmSync(application, {recursive: true, force: true}));
   const packedSelection = {application, approvalConnector: 'hubspot', mockConnector: 'hubspot', mockVariant: 'three-source'};
