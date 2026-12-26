@@ -566,6 +566,7 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
       maxIdentityBytes: 8192, maxTargetBytes: 4096, maxRouteComponentBytes: 256,
       maxRowsWireBytes: 65536, maxRowsWireNodes: 2048, maxRowsWireDepth: 32},
   };
+  const originalFormWire = canonicalJson({...metadata, connectorId: 'kintone', apiOrigin: api.origin});
   await adoptHttpsSiteForTest({
     directory, artifactDirectory: runtime, environment: env, profile, siteFile: name('site'),
     sourceConnection: connection, sourceInOperatorConfig: true, initializeSigning: true,
@@ -574,6 +575,10 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
       credentialAuthorityId: issuer, credentialKeyId: 'kintone-key', credentialPrivateKeyPath: key,
       namespaceId: 'kintone-approval', environment: 'test', siteGeneration: 1, siteKey: 'kintone-update',
       tokenEnvironment, journalRoot: join(scratch.path, 'credential-journal')},
+    selectedConfiguration: {
+      [name('form')]: originalFormWire,
+      [name('effect-form')]: originalFormWire,
+    },
     async prepareOperator(source) {
       const configPath = join(source, 'config.json'), accountPath = join(source, 'account.json');
       const [config, account] = await Promise.all([configPath, accountPath].map(path => readFile(path, 'utf8').then(JSON.parse)));
@@ -583,13 +588,14 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
         permission('effect-issuer', 'credential/' + issuer, 'issue'), permission('approve', 'run', 'resolve'),
         permission('host-attestation', attestation, 'sign')].sort((left, right) => left.entry_id.localeCompare(right.entry_id));
       const accountWire = canonicalJson(account);
-      const profileWire = JSON.stringify({...profile, accountConfigurationWire: accountWire});
-      config.native.source.profile_wire = profileWire;
+      const readProfile = {...profile, accountConfigurationWire: accountWire};
+      config.native.source.profile_wire = JSON.stringify(readProfile);
+      const effectSource = JSON.stringify({...readProfile, metadataPath: file('effect-form')});
       const selection = config.native.local;
       selection.effect_http_installation = {profile_file: name('effect'), site_file: name('site'),
-        publication_file: name('form'), issuer_file: name('issuer')};
+        publication_file: name('effect-form'), issuer_file: name('issuer')};
       selection.initial_host_signing = {principal: 'operator', connection: 'cli', resource: attestation};
-      selection.installation_files.push(name('effect'), name('form'), name('source'), name('issuer'), 'host.json');
+      selection.installation_files.push(name('effect'), name('source'), name('issuer'), 'host.json');
       selection.installation_files.sort();
       const effect = {version: 'actql-installed-kintone-effect/0.1', connectorId: 'kintone',
         sourceProfilePath: file('source'), writes: [write]};
@@ -599,8 +605,7 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
       }}};
       await Promise.all([
         writeFile(accountPath, accountWire), writeFile(configPath, canonicalJson(config)),
-        writeFile(file('source'), profileWire), writeFile(file('effect'), canonicalJson(effect)),
-        writeFile(file('form'), canonicalJson({...metadata, connectorId: 'kintone', apiOrigin: api.origin})),
+        writeFile(file('source'), effectSource), writeFile(file('effect'), canonicalJson(effect)),
         writeFile(file('issuer'), canonicalJson(issue)),
       ]);
     },
