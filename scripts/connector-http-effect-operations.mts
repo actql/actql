@@ -37,7 +37,7 @@ const only = (value: Record<string, unknown>, keys: readonly string[]) =>
 const hasPackage = (path: string, name: string) =>
   lstatSync(join(dirname(path), name, 'moon.pkg'), {throwIfNoEntry: false})?.isFile() === true;
 
-function bindingReference(value: unknown, defaultPackage: string) {
+export function httpEffectBindingReference(value: unknown, defaultPackage: string) {
   if (typeof value !== 'string') return undefined;
   const parts = value.split('.');
   const [packageName, symbol] = parts.length === 1 ? [defaultPackage, parts[0]] : parts;
@@ -75,7 +75,7 @@ export function readHttpEffectOperations(value: unknown, wire: string, path: str
     const {bindings, catalogPackage, siteFields} = handler;
     const defaultPackage = handler.package;
     if (!only(bindings, fields) || !fields.every(field => {
-      const reference = bindingReference(bindings[field], defaultPackage);
+      const reference = httpEffectBindingReference(bindings[field], defaultPackage);
       return reference !== undefined && hasPackage(path, reference.packageName);
     })) throw invalid();
     if (mode === 'PublishedMutation' ? !identifier(catalogPackage) ||
@@ -130,7 +130,7 @@ export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEn
         declarations.push(`  source_profile: @http_sources.installed_http_source_profile_version(${literal(name)}),`);
       }
       for (const field of handlerFields[handler.mode]) {
-        const {packageName, symbol: member} = bindingReference(handler.bindings[field], handler.package)!;
+        const {packageName, symbol: member} = httpEffectBindingReference(handler.bindings[field], handler.package)!;
         const alias = name + '_' + packageName;
         imports.add(`  "actql/actql/connectors/${name}/${packageName}" @${alias},`);
         declarations.push(`  ${field}: @${alias}.${member},`);
