@@ -10,10 +10,10 @@ const wire = (value: object) => Buffer.from(JSON.stringify(value));
 
 test('GitHub repository and Site validation precede credential acquisition', async () => {
   const common: PublicationRuntime = await import(new URL(
-    '../../../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js', import.meta.url).href);
+    '../../../../_build/js/release/build/actql/actql/client_values_host_abi/client_values_host_abi.js', import.meta.url).href);
   const native: Readonly<{githubRepositoryAccessValid(owner: string, repo: string): boolean}> =
     await import(new URL(
-      '../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href);
+      '../../../../_build/js/release/build/actql/actql/connectors/github/host_node/host_node.js', import.meta.url).href);
   const boundary = 'a'.repeat(100);
   for (const [owner, repo] of [['octo', 'hello.js'], ['A_0-', '...'], [boundary, boundary]]) {
     assert.equal(native.githubRepositoryAccessValid(owner!, repo!), true);
