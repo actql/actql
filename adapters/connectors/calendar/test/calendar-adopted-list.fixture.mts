@@ -471,7 +471,7 @@ async function testProjectCalendarReadoption(t: TestContext) {
   await writeFile(join(scratch.path, 'old-run.json'), JSON.stringify(reference.run), {flag: 'wx'});
   await writeFile(join(scratch.path, 'old-submission.json'), JSON.stringify(reference.submission), {flag: 'wx'});
   const cold = native('read', '--ref-file', 'old-run.json', '--submission-ref-file', 'old-submission.json',
-    '--result-name', resultName, '--attempt-id', 'calendar-cold-after-adopt', '--purpose', 'inspection',
+    '--result-name', resultName, '--attempt-id', 'calendar-cold-after-adopt', '--purpose', 'cli-read',
     '--format', 'jsonl', '--max-output-bytes', '65536');
   assert.notEqual(cold.child.pid, process.pid);
   assert.deepEqual((await cold).stdout.trimEnd().split('\n').map(line => JSON.parse(line)), rows);
