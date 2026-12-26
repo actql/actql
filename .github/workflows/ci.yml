@@ -1954,7 +1954,6 @@ jobs:
           adapters/local-node/model-pause.test.mjs
           adapters/host-common/result-access-snapshot.test.mjs
           adapters/host-common/result-description.test.mjs
-          adapters/local-node/managed-failure-public.test.mjs
           adapters/host-node/client-result-alias-routing.test.mjs
           adapters/host-node/client-result-publication-envelope.test.mjs
           adapters/host-node/client-http.test.mjs

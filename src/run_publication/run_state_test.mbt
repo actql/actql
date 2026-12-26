@@ -614,3 +614,55 @@ test "Effect-free unknown execution uses Run reconciliation" {
     is Err(_),
   )
 }
+
+///|
+test "post-dispatch Values failure and cancellation expose only the observed physical stop" {
+  let cases : Array[
+    (@run_publication.RunOutcomeStatus?, Bool, Bool, String, String),
+  ] = [
+    (None, false, false, "needs_reconciliation", "unknown"),
+    (Some(Failed), false, true, "failed", "confirmed"),
+    (Some(Cancelled), true, true, "cancelled", "confirmed"),
+  ]
+  for item in cases {
+    let (terminal, requested, closed, status, stop) = item
+    let original = @run_publication.issue_effect_free_unpublished_run_state_wire(
+      "values-finalization",
+      "2026-12-27T00:00:00.000Z",
+      ["r0"],
+      true,
+      false,
+      8192,
+      128,
+      16,
+      observed_terminal_outcome=terminal,
+      execution_unknown=terminal is None,
+    ).unwrap()
+    let observation = @run_publication.prepare_run_state_observation(
+      original,
+      "values-finalization",
+      2L,
+      8192,
+      128,
+      16,
+      control=Some({
+        revision: 2,
+        cancellation_requested: requested,
+        physically_unstarted: false,
+        pre_dispatch_failure_confirmed: false,
+        physical_close_confirmed: closed,
+      }),
+    ).unwrap()
+    guard @moonjson.parse(observation.wire(2L).unwrap()) is Object(state) &&
+      state.get("control") is Some(Object(control)) else {
+      fail("missing Run control")
+    }
+    assert_eq(state.get("status"), Some(Json::string(status)))
+    assert_eq(state.get("result_available"), Some(Json::boolean(false)))
+    assert_eq(control.get("physical_stop"), Some(Json::string(stop)))
+    assert_eq(
+      control.get("cancellation_requested"),
+      Some(Json::boolean(requested)),
+    )
+  }
+}
