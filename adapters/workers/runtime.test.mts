@@ -78,7 +78,8 @@ test('the common SDK port uses one lease on workerd without Node compatibility',
 });
 
 test('Workerd returns the original fetch reader on refusal, cancellation and EOF', async () => {
-  const {build} = await import('esbuild');
+  const link = '<https://original.invalid/data?per_page=2&page=2>; rel="next", ' +
+    '<https://original.invalid/data?per_page=2&page=3>; rel="last"';
   const {outputFiles} = await build({
     stdin: {resolveDir: import.meta.dirname, contents: `
       import {prepareWorkerdFetch} from './host-http.mjs';
@@ -99,7 +100,15 @@ test('Workerd returns the original fetch reader on refusal, cancellation and EOF
         const length = (await first.read()).value.length;
         const cancelled = await partial.cleanup();
         const again = await partial.cleanup();
-        const complete = open(['content-type']);
+        const outbound = globalThis.fetch;
+        globalThis.fetch = async request => {
+          const response = await outbound(request);
+          const headers = new Headers(response.headers);
+          headers.set('link', ${JSON.stringify(link)});
+          headers.set('etag', 'W/"a,b"');
+          return new Response(response.body, {status: response.status, headers});
+        };
+        const complete = open(['content-type', 'link', 'etag']);
         const reply = await complete.invoke();
         const reader = reply.body.getReader();
         const chunks = [];
@@ -114,6 +123,7 @@ test('Workerd returns the original fetch reader on refusal, cancellation and EOF
         try { await complete.invoke(); } catch { duplicate = true; }
         return Response.json({before, refused, length, cancelled, again, duplicate,
           body: new TextDecoder().decode(new Uint8Array(chunks)),
+          link: reply.headers.get('link'), etag: reply.headers.get('etag'), combined: reply.headers.combined,
           status: reply.status, returned: await complete.cleanup()});
       }};
     `},
@@ -124,7 +134,7 @@ test('Workerd returns the original fetch reader on refusal, cancellation and EOF
     const response = await runtime.dispatchFetch('http://worker.test/');
     assert.deepEqual(await response.json(), {before: true, refused: true, length: 3,
       cancelled: true, again: true, duplicate: true, body: 'outbound network forbidden by conformance harness',
-      status: 503, returned: true});
+      link, etag: 'W/"a,b"', combined: true, status: 503, returned: true});
   } finally { await runtime.dispose(); }
 });
 
