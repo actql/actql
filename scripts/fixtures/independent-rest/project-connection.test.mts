@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {readFile, unlink, writeFile} from 'node:fs/promises';
+import {access, readFile, unlink, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
 import test, {type TestContext} from 'node:test';
@@ -207,13 +207,26 @@ test('external REST definitions use one adopted original in CLI and SDK and run 
   const provider = await sampleProvider(t, project.scratch.path, 'external-rest-fixture-token', rows);
   const alias = 'dock';
   const source = 'external.json';
-  const definitionPath = join(project.scratch.path, source);
+  const definitionPath = join(project.scratch.path, 'external-package', 'connector.json');
   const original = JSON.parse(await readFile(new URL('./connector.json', import.meta.url), 'utf8'));
   const definition = {...original, id: 'harbor'};
   const query = entriesQuery(alias);
-  await project.select(alias, {...provider.connection, connector: 'harbor', definition: `./${source}`});
+  await project.select(alias, {...provider.connection, connector: 'harbor', definition: './external-package/connector.json'});
   await writeFile(join(project.scratch.path, 'external.sql'), `${query}\n${' '.repeat(65_536)}`, {flag: 'wx'});
-  await writeFile(definitionPath, JSON.stringify(definition));
+  const authored = JSON.stringify(definition, null, 2) + '\n';
+  await writeFile(join(project.scratch.path, source), authored, {flag: 'wx'});
+  await writeFile(join(project.scratch.path, 'invalid-connector.json'), JSON.stringify({...definition, sources: {}}),
+    {flag: 'wx'});
+  await assert.rejects(project.native('connector', 'build', 'invalid-connector.json', 'invalid-package'),
+    error => error instanceof Error && /InvalidRestConnectorDefinition/u.test(error.message));
+  await assert.rejects(access(join(project.scratch.path, 'invalid-package')), {code: 'ENOENT'});
+  const packaged = JSON.parse((await project.native('connector', 'build', source, 'external-package')).stdout);
+  assert.equal(packaged.connector, 'harbor');
+  assert.equal(await readFile(definitionPath, 'utf8'), authored);
+  const metadata = JSON.parse(await readFile(join(project.scratch.path, 'external-package', 'package.json'), 'utf8'));
+  assert.deepEqual(metadata.files, ['connector.json']);
+  await assert.rejects(project.native('connector', 'build', source, 'external-package'));
+  assert.equal(await readFile(definitionPath, 'utf8'), authored, 'Packaging preserves the existing original');
   await project.native('adopt', '--json');
   await project.publish();
   await unlink(definitionPath);
@@ -232,7 +245,11 @@ test('external REST definitions use one adopted original in CLI and SDK and run 
   assert.deepEqual(await project.readCold(cli, 'external-cli-result'), rows);
   assert.deepEqual(provider.targetsSeen(), [...targets, ...targets]);
 
-  await writeFile(definitionPath, JSON.stringify({...definition, transform: 'rows.mjs'}));
+  const transformSource = 'external-transform.json';
+  await writeFile(join(project.scratch.path, transformSource),
+    JSON.stringify({...definition, transform: 'rows.mjs'}), {flag: 'wx'});
+  await project.native('connector', 'build', transformSource, 'external-transform');
+  await project.select(alias, {...provider.connection, connector: 'harbor', definition: './external-transform/connector.json'});
   await assert.rejects(project.native('adopt', '--json'), (error: Error & {stderr?: string; stdout?: string}) => {
     assert.match(`${error.stderr ?? ''}${error.stdout ?? ''}`, /connections\.dock\.definition requires SDK decodePage/u);
     return true;
@@ -251,7 +268,7 @@ test('external REST definitions use one adopted original in CLI and SDK and run 
     decodePage,
   });
   assert.equal(pages, 2);
-  await unlink(definitionPath);
+  await unlink(join(project.scratch.path, 'external-transform', 'connector.json'));
   assert.deepEqual(await project.readCold(transformedRun, 'external-transformed-result'), transformed);
   assert.deepEqual(provider.targetsSeen(), [...targets, ...targets, ...targets]);
   project.scratch.passed();

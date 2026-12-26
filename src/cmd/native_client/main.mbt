@@ -1007,6 +1007,24 @@ fn command() -> @argparse.Command {
       ),
       @argparse.Command("schema", about="Print the Program JSON Schema"),
       @argparse.Command(
+        "connector",
+        about="Package an external REST connector definition",
+        subcommand_required=true,
+        subcommands=[
+          @argparse.Command(
+            "build",
+            about="Write a data-only connector package to a new directory",
+            positionals=[
+              @argparse.PositionArg(
+                "definition",
+                about="Path to the connector definition",
+              ),
+              @argparse.PositionArg("output", about="New package directory"),
+            ],
+          ),
+        ],
+      ),
+      @argparse.Command(
         "verify",
         about="Verify saved output against its receipt",
         subcommand_required=true,
@@ -2147,6 +2165,10 @@ async fn execute_and_write_native_reply(
   // selection, installation IO, a Host or a Run. Main owns stdout/flush errors.
   if matches.subcommand is Some(("schema", _)) {
     pending_reply.val = Some(generated_program_schema())
+    return
+  }
+  if matches.subcommand is Some(("connector", child)) {
+    pending_reply.val = Some(local_connector_package_command(child))
     return
   }
   // Integrity verification reads explicit files and does not acquire a Host,

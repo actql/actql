@@ -25,6 +25,7 @@ import {
   "actql/actql/connectors/local" @local_compute,
   "actql/actql/connectors/local/driver" @local_driver,
   "actql/actql/connector_sdk" @compute_sdk,
+  "actql/actql/connector_sdk/read_sequence/declared_list" @rest_list,
   "actql/actql/connector_io",
   "actql/actql/client_local_preparation" @preparation,
   "actql/actql/logical_request_scope" @request_scope,

@@ -120,6 +120,13 @@ adopts the project with the CLI. The connector definition carries no secret
 or Account rule. See [Configuration files](../reference/configuration.md)
 for the project document and the adoption boundary.
 
+`actql connector build connector.json sample-http` validates the
+definition and creates a data-only package in a new directory. The package
+keeps the original `connector.json` bytes. Set the Project connection's
+`definition` to `./sample-http/connector.json`. For a definition
+that declares a transform, supply its `decodePage` when connecting through
+the SDK.
+
 ### Ordinary conformance and author effort
 
 Start with the independent REST check. It adds a definition, regenerates the
