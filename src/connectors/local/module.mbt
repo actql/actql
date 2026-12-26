@@ -534,6 +534,122 @@ fn local_metered_model_supplied_unique_capacity(
 }
 
 ///|
+/// The checked LEFT JOIN forwards scalar cells (including unmatched NULLs).
+/// Stable sort only permutes them. Bound the two child inventories from the
+/// original receiving views; keep the full text, depth and workspace budgets.
+/// This is a prepaid quote, never a change to the evaluator's limits.
+pub fn[T] local_module_prepaid_capacity(
+  installed : LocalComputeModule,
+  slot : Int32,
+  sequence : @execution.GeneratedSequence,
+  request : @connector.ManagedFixedComputeRequest[T],
+) -> @execution.ExecutionCapacity? {
+  guard local_module_capacity_for_sequence(installed, slot, sequence)
+    is Some(full) else {
+    return None
+  }
+  let owner = @execution.generated_sequence_owner(sequence)
+  let prepared = @lower.bound_preparation(owner)
+  guard installed.selected_default.get(slot) is Some(OriginalDefault(_)) &&
+    @execution.generated_sequence_step_count(sequence) == 2 &&
+    @execution.generated_sequence_step_at(sequence, 0)
+    is Some(@lower.JoinStep(join)) &&
+    @lower.inner_join_kind(@lower.join_kernel_profile(join)) is Left &&
+    @execution.generated_sequence_step_at(sequence, 1)
+    is Some(@lower.RowStep(sort)) &&
+    @lower.kernel_body(sort) is @lower.StableSort(_) &&
+    @lower.node_at(prepared, @lower.join_kernel_step(join)) is Some(node) &&
+    @lower.node_input_target(node, 0) == Some(@pipeline.Input(0)) &&
+    @lower.node_input_target(node, 1) == Some(@pipeline.Input(1)) &&
+    @lower.node_at(prepared, @lower.kernel_step(sort)) is Some(next) &&
+    @lower.node_input_target(next, 0) ==
+    Some(@pipeline.Step(@lower.join_kernel_step(join))) &&
+    physical_equal(
+      @connector.managed_fixed_compute_request_owner(request),
+      owner,
+    ) &&
+    @connector.managed_fixed_compute_request_input_count(request) == 2 &&
+    @connector.managed_fixed_compute_request_input(request, 0) is Some(left) &&
+    @connector.managed_fixed_compute_request_input(request, 1) is Some(right) &&
+    @execution.managed_producer_read_input_index(left) == 0 &&
+    @execution.managed_producer_read_input_index(right) == 1 else {
+    return Some(full)
+  }
+  let schema = @lower.kernel_input_schema(sort)
+  for
+    view in [
+      @execution.managed_producer_read_schema(left),
+      @execution.managed_producer_read_schema(right),
+      schema,
+    ] {
+    guard @schema.all_fields_required(view) else { return Some(full) }
+    for field in 0..<@schema.field_count(view) {
+      match @schema.field_at(view, field).unwrap().contract.shape {
+        @contract.Number
+        | @contract.Boolean
+        | @contract.Signed64
+        | @contract.Text(_) => ()
+        _ => return Some(full)
+      }
+    }
+  }
+  let limits = installed.execution
+  let rows = limits.rows
+  let input = rows.input_values
+  let output = rows.output_values
+  // LEFT emits one NULL-extended row even when the right input is empty.
+  // Equal keys can emit the whole product. Count each receiving column,
+  // including repeated projections, in addition to the row container.
+  let pairs = @execution.managed_producer_read_row_count(left).to_int64() *
+    Int32::max(1, @execution.managed_producer_read_row_count(right)).to_int64()
+  let emitted = Int64::min(pairs, rows.max_rows.to_int64()) *
+    (@schema.field_count(schema).to_int64() + 1L)
+  let captured = fn(read) {
+    let width = @schema.field_count(
+      @execution.managed_producer_read_schema(read),
+    )
+    Int64::max(
+      @execution.managed_producer_read_capture_usage(read).nodes.to_int64(),
+      @execution.managed_producer_read_row_count(read).to_int64() *
+      (width.to_int64() + 1L),
+    )
+  }
+  // JOIN and sort run in sequence. The existing chain recipe separately
+  // reserves the retained intermediate across the sort's workspace.
+  let live = Int64::max(captured(left) + captured(right), emitted)
+  let quote = {
+    ..limits,
+    rows: {
+      ..rows,
+      input_values: {
+        ..input,
+        max_nodes: Int64::min(input.max_nodes.to_int64(), live).to_int(),
+      },
+      output_values: {
+        ..output,
+        max_nodes: Int64::min(output.max_nodes.to_int64(), emitted).to_int(),
+      },
+    },
+  }
+  let measurement = installed.measurement
+  guard bounded_relation_chain_capacity(
+      sequence,
+      quote,
+      {
+        ..measurement,
+        max_nodes: Int64::min(measurement.max_nodes.to_int64(), live).to_int(),
+      },
+      installed.managed_providers,
+    )
+    is Some(bound) &&
+    bound.retained_bytes <= full.retained_bytes &&
+    bound.execution_bytes <= full.execution_bytes else {
+    return Some(full)
+  }
+  Some(bound)
+}
+
+///|
 /// The managed driver can attach the same reservation to the structural
 /// workspace. The reclaimed JOIN/bindings/projection chain needs only the
 /// constructor metadata before that workspace begins metering.

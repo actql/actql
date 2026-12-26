@@ -164,6 +164,8 @@ pub fn local_module_metered_output_start_capacity(LocalComputeModule, Int32, @ex
 
 pub fn local_module_original_occurrence(LocalComputeModule, Int32, @execution_relation.GeneratedSequence) -> Bool
 
+pub fn[T] local_module_prepaid_capacity(LocalComputeModule, Int32, @execution_relation.GeneratedSequence, @connector_sdk.ManagedFixedComputeRequest[T]) -> @execution_relation.ExecutionCapacity?
+
 pub fn local_module_provider_field_inventory(Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn local_module_selected_sequence(LocalComputeModule, Int32) -> @execution_relation.GeneratedSequence?

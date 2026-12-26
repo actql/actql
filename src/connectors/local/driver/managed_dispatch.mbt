@@ -1008,10 +1008,11 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     None =>
       match provider {
         Some(_) =>
-          @local.local_module_capacity_for_sequence(
+          @local.local_module_prepaid_capacity(
             installed.implementation,
-            local_task_slot(installed, task),
+            slot,
             sequence,
+            request,
           )
         None =>
           @execution.generated_sequence_capacity(
