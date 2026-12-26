@@ -346,9 +346,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                   ),
                 )
               }
-              let environment = local_model_resume_environment(
-                capture, configuration,
-              ) catch {
+              let environment = local_resume_environment(capture, configuration) catch {
                 ClientStop(message) => return Err(CommandApplication(message))
               }
               match configuration.sources.declared_file() {
@@ -566,7 +564,7 @@ fn local_original_model_resume_issue(
 }
 
 ///|
-fn local_model_resume_environment(
+fn local_resume_environment(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
 ) -> @checked.CheckEnvironment raise ClientStop {

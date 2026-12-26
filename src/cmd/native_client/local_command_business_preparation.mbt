@@ -105,7 +105,6 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   let settings = configuration.settings
   let environment_name = configuration.environment_name
   let environment_body = configuration.environment_body
-  let base_environment = configuration.checked_environment()
   let account = local_host_result(capture.configuration_in_original_read())
   if account.account_id() != settings.account_id {
     stop("LocalConfigurationChanged")
@@ -135,11 +134,18 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   // targets to the SAME Request. Static catalogue strings cannot supply them.
   self.bind_project_mock_runtime(runtime.physical, capture, settings.principal)
   self.prepare_declared_file_sources(configuration, capture)
-  let environment = local_command_project_environment(
-    base_environment,
-    Some(capture),
-    settings,
-  )
+  // An approval admits no fresh Program. Only a selected continuation
+  // may restore its Environment from the reopened original Read.
+  let environment = if resumed_input is Some(_) &&
+    configuration.environment is None {
+    local_resume_environment(capture, configuration)
+  } else {
+    local_command_project_environment(
+      configuration.checked_environment(),
+      Some(capture),
+      settings,
+    )
+  }
   let (environment, project) = self.project_directory_context(
     capture,
     environment,
