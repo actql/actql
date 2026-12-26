@@ -178,7 +178,6 @@ test('published adapter closure retains the shared Host physical adapters', asyn
     'adapters/host-node/client-http.mjs',
     'adapters/host-node/outbound-site-gateway.mjs', 'adapters/host-node/remote-site-client.mjs',
     'adapters/host-node/installed-host-component.mjs', 'adapters/host-node/installed-project-directory.mjs',
-    'adapters/host-node/ordinary-node-resource-runtime.cjs',
     'adapters/site-node/https-direct-transfer.mjs',
     'adapters/connectors/duckdb/node/native-runtime.mjs',
     'adapters/connectors/duckdb/node/cooperative-compute.mjs', 'adapters/connectors/duckdb/node/cooperative-source.mjs']) {
@@ -186,6 +185,9 @@ test('published adapter closure retains the shared Host physical adapters', asyn
     assert.deepEqual(copyInputs.filter(entry => entry.path === path),
       [{path, source: join(repository, path)}]);
   }
+  const checkoutSupplier = 'adapters/host-node/ordinary-node-resource-runtime.cjs';
+  assert.ok(!graph.includes(checkoutSupplier));
+  assert.ok(!copyInputs.some(entry => entry.path === checkoutSupplier));
   for (const name of ['request-preparation-adapter', 'installed-project-mock',
     'installed-project-mock-answers', 'installed-mock-row-effect', 'fixture-file-source',
     'declared-project-catalog', 'declared-file-installation',

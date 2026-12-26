@@ -36,8 +36,6 @@ const hostAdapters = [
   'adapters/host-node/installed-source-http-transport.mjs',
   'adapters/host-node/verified-model-sdk.mjs',
   'adapters/host-node/in-process-result.mjs',
-  // Linked MoonBit physical resources require this path at runtime.
-  'adapters/host-node/ordinary-node-resource-runtime.cjs',
   'adapters/host-node/installed-host-cleanup.mjs',
   'adapters/host-common/runtime-result.mjs',
   'adapters/host-common/credential-scope-fields.generated.mjs',
