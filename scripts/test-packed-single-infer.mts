@@ -63,7 +63,8 @@ async ({root, directory, run, recordTarball}) => {
           'capture', 'approval-approve', 'approval-stop-cancel'];
       if (!approvalOnly) modes.push('settled-cancel');
       if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'capture-partial',
-        'capture-unknown', 'capture-first-unknown', 'replay-unstarted', 'decision-allow', 'decision-permit',
+        'capture-unknown', 'capture-first-unknown', ...Array<string>(3).fill('complete-first-owner'),
+        'replay-unstarted', 'decision-allow', 'decision-permit',
         'concurrent-capacity', 'concurrent-capacity');
       if (transport === 'http' && (withAcquired || cancellationOnly)) {
         modes.push('concurrent-admission', 'concurrent-carrier-return');
