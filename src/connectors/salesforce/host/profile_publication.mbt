@@ -321,7 +321,12 @@ fn observe_salesforce_profile_publication(
             "environmentCid": Json::string(cid),
             "mappings": Json::array(summaries),
           }
-        None =>
+        None => {
+          let (schemas, capabilities) = @rows.row_declaration_evidence_members(
+            rows,
+          ) catch {
+            _ => return Err(unavailable)
+          }
           {
             "generationCid": Json::string(generation),
             "declared": {
@@ -332,10 +337,15 @@ fn observe_salesforce_profile_publication(
               ),
               "contracts": Json::array(declaration.contracts.map(Json::string)),
               "manifest_entry": Json::string(declaration.manifest_entry),
+              "evidence_schemas": Json::array(schemas.map(Json::string)),
+              "evidence_capabilities": Json::array(
+                capabilities.map(Json::string),
+              ),
               "observationCid": Json::string(observation_cid),
               "evidence": evidence,
             },
           }
+        }
       }
       Ok({ original, document, })
     },

@@ -79,6 +79,7 @@ test "Salesforce Profiles save Describe evidence that the adopted Source and Eff
   }).unwrap()
   let source = ((plan.observe)(occurrence, receipts).unwrap().seal)(None).unwrap()
   let original = test_effect_publication_cursor(@utf8.decode(source.original))
+  let published = source.document
   let (source, _, _) = restore_selected_salesforce_source_publication(
     test_publication_site(1),
     original,
@@ -88,4 +89,19 @@ test "Salesforce Profiles save Describe evidence that the adopted Source and Eff
     _ => true,
   )
   assert_eq(source.declaration.catalog_cid, generation.declaration.catalog_cid)
+  let (schemas, capabilities) = @rows.row_declaration_evidence_members(
+    generation.declaration,
+  )
+  guard published is Object(document) &&
+    document.get("declared") is Some(Object(declared)) else {
+    fail("missing published Source declaration")
+  }
+  assert_eq(
+    declared.get("evidence_schemas"),
+    Some(Json::array(schemas.map(Json::string))),
+  )
+  assert_eq(
+    declared.get("evidence_capabilities"),
+    Some(Json::array(capabilities.map(Json::string))),
+  )
 }

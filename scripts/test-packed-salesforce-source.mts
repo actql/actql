@@ -33,7 +33,7 @@ import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
 import {runPackedCompositionChild} from './packed-composition-child.mjs';
 import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
-import {withHttpsSiteSourceFixture} from './fixtures/native-https-site-adoption.mjs';
+import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
 import {residentSourceFixturePermission} from './test-native-local-source-result.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
@@ -294,7 +294,7 @@ esac
 import {publishSource} from '@actql/local-node';
 import {fileURLToPath} from 'node:url';
 const published = await publishSource({directory: fileURLToPath(new URL('./publication-owner', import.meta.url))});
-console.log(published.declared.catalog_cid);
+console.log(JSON.stringify(published));
 `);
   const sourceProgram = JSON.stringify({version: 'actql/0.1', id: 'packed-read',
     stages: [
@@ -334,16 +334,23 @@ try {
     [row.External_Key__c, row.Name]).sort()) + '\\n');
 } finally { await client.close(); }
 `);
-  const catalogCid = (await runChild('publish.mjs', childEnvironment)).trim();
-  assert.match(catalogCid, /^sha256:[0-9a-f]{64}$/u);
+  const published: {generationCid: string; declared: Omit<FixtureSourceDeclaration, 'view_bodies'> & {
+    catalog_cid: string; source_views: readonly string[];
+  }} = JSON.parse(await runChild('publish.mjs', childEnvironment));
+  assert.match(published.declared.catalog_cid, /^sha256:[0-9a-f]{64}$/u);
+  const savedPublication = await readFile(join(root, 'publication.json'));
+  assert.equal(published.generationCid, 'sha256:' + createHash('sha256').update(savedPublication).digest('hex'));
+  assert.equal(JSON.parse(savedPublication.toString('utf8')).catalog_cid, published.declared.catalog_cid);
   assert.deepEqual(server.seen.map(item => item.path), [
     '/services/data/v62.0/sobjects/Test_Record__c/describe',
     '/services/data/v62.0/sobjects/Other_Record__c/describe']);
   const packageDirectory = join(root, 'node_modules/@actql/local-node');
   const profilePath = join(root, 'source.json');
   const principal = userInfo().username;
-  const sourceEnvironment = await withHttpsSiteSourceFixture({profilePath, packageDirectory,
-    principalId: principal}, source => source.environmentWire);
+  const baseSourceEnvironment = await readFile(join(packageDirectory, 'spec/local-check-environment.json'), 'utf8');
+  const {source_views: viewBodies, ...declaration} = published.declared;
+  const sourceEnvironment = declaredSourceFixtureEnvironment(baseSourceEnvironment,
+    {...declaration, view_bodies: viewBodies}).wire;
   const sourceAdoption = {
     profile: JSON.parse(await readFile(profilePath, 'utf8')),
     site: JSON.parse(await readFile(join(root, 'site.json'), 'utf8')),
