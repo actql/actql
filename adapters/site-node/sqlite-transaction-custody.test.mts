@@ -6,7 +6,6 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {openSqliteDispatchJournal} from './sqlite-dispatch-journal.mjs';
-import {openSqliteTransferStoreJournal} from './sqlite-transfer-store-journal.mjs';
 import {openRuntimeBundleStore} from './runtime-bundle-store.mjs';
 
 type TransactionIssue = Error & {code: string; outcome: string; connectionUsable: boolean};
@@ -25,10 +24,6 @@ const openers: readonly TestOpener[] = [
     open: root => openSqliteDispatchJournal(root, {
       siteKey: 'site-a', siteGeneration: 1, runtimeRevision: 'runtime-a',
     })},
-  {owner: 'transfer-store-journal', prefix: 'RemoteTransferStoreJournal',
-    file: 'transfer-store-journal.sqlite3', table: 'journal_metadata',
-    version: 'actql-transfer-store-journal/0.1',
-    open: root => openSqliteTransferStoreJournal(root)},
   {owner: 'runtime-bundle-store', prefix: 'RemoteBundleStore',
     file: 'bundles.sqlite3', table: 'metadata',
     version: 'actql-runtime-bundle-store/0.1',

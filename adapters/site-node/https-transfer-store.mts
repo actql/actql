@@ -8,9 +8,14 @@ import type {PeerCertificate, TlsOptions, TLSSocket} from 'node:tls';
 import type {remoteTransferControl} from '../host-common/remote-transfer-control.mjs';
 import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 import type {openSqliteTransferJournal} from './sqlite-transfer-journal.mjs';
-import type {openSqliteTransferStoreJournal} from './sqlite-transfer-store-journal.mjs';
 
 type Control = ReturnType<typeof remoteTransferControl>;
+type StoreUse = Readonly<{request: unknown; storeUse: unknown; record: unknown}>;
+type StoreUseJournal = Readonly<{
+  accept(request: unknown, useId: string, control: Control): StoreUse;
+  advance(transition: unknown, control: Control): unknown;
+  recover(control: Control): readonly StoreUse[];
+}>;
 type CapturedContent = Awaited<ReturnType<ReturnType<typeof bindCombinedKeyedRawPublication>['capturedContent']>>;
 type Store = Pick<CapturedContent,
   'createPreparedObjectWriter' | 'inspectPhysicalHolding' | 'commitPhysicalHolding' | 'consumePhysicalHolding'>;
@@ -27,7 +32,7 @@ type UploadSource = Readonly<{
 
 type StoreOptions = Tls & {
   host?: string; port?: number; peerAuthorities: Map<string, Peer>; control: Control;
-  store: Store; useJournal: ReturnType<typeof openSqliteTransferStoreJournal>;
+  store: Store; useJournal: StoreUseJournal;
   authorize(operation: Readonly<{request: unknown; phase: string; peer: Peer; useId?: string}>): boolean | Promise<boolean>;
   observe?(event: Readonly<{kind: 'upload-commit-replied'; requestCid: string}>): void | Promise<void>;
   clock?: () => number | bigint;

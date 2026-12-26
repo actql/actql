@@ -14,8 +14,6 @@ import {remoteSiteFixtureControl} from './fixtures/remote-site-control.fixture.m
 import {createLocalRetainedStore, type LocalRetainedStore} from '../store-local/files.mjs';
 import {bindDirectTransferHttps} from './https-direct-transfer.mjs';
 import {sendHttpsDirectTransfer, startHttpsDirectTransferReceiver} from './https-direct-transfer.fixture.mjs';
-import {createRemoteStandardDirectExecution} from
-  './remote-standard-direct-execution.mjs';
 import {openSqliteTransferJournal} from './sqlite-transfer-journal.mjs';
 
 const control = remoteSiteFixtureControl.remoteTransferControl;
@@ -333,110 +331,6 @@ test('direct physical exchange preserves reply bytes and pins the adopted peer',
   await assert.rejects(bindDirectTransferHttps({...options, maxResponseBytes: reply.length - 1})(request),
     {code: 'RemoteTransferResponseTooLarge'});
 });
-
-test('mTLS direct Transfer preserves ordered chunks without a bulk relay',
-  async t => {
-    const setup = await fixture(t);
-    const sourceBodies = [
-      await body(setup.sourceStore, 'alpha'),
-      await body(setup.sourceStore, '日本語'),
-    ];
-    const request = transferRequest(
-      ['alpha', '日本語'],
-      BigInt(Date.now() + 60_000),
-    );
-    const result = await sendHttpsDirectTransfer({
-      origin: setup.receiver.origin,
-      ca: setup.material.ca,
-      cert: setup.material.sourceCertificate,
-      key: setup.material.sourceKey,
-      control,
-      request,
-      sourceBodies,
-    });
-    assert.equal(result.requestCid, control.identity(request));
-    assert.deepEqual(result.state, [3, 2, 0, 1, 0, 1, 1, 1, 1]);
-    const claimed = setup.receiver.claim(control.identity(request));
-    assert.equal(claimed.materialGeneration,
-      control.destinationReceiptProjection(claimed.destinationReceipt)[4]);
-    assert.equal(claimed.destinationReceiptCid,
-      control.destinationReceiptIdentity(claimed.destinationReceipt));
-    assert.equal(
-      control.destinationReceiptProjection(claimed.destinationReceipt)[1],
-      control.identity(request),
-    );
-    assert.equal(await contents(claimed.bodies[0]), 'alpha');
-    assert.equal(await contents(claimed.bodies[1]), '日本語');
-    await assert.rejects(setup.receiver.consume(
-      control.identity(request),
-      () => false,
-      async () => assert.fail('unauthorized consumer received bytes'),
-    ), {code: 'RemoteTransferUnauthorized'});
-    const streamed: Buffer[][] = [[], []];
-    const consumed = await setup.receiver.consume(
-      control.identity(request),
-      value => value.destinationReceiptCid ===
-        claimed.destinationReceiptCid,
-      async (index, frame) => { streamed[index].push(Buffer.from(frame)); },
-    );
-    assert.equal(consumed.destinationReceiptCid,
-      claimed.destinationReceiptCid);
-    assert.deepEqual(streamed.map(chunks => Buffer.concat(chunks).toString()),
-      ['alpha', '日本語']);
-    const taskFrames: Buffer[][] = [[], []];
-    let directAvailable: () => boolean;
-    let releaseDirect: () => boolean;
-    const directOutput = Object.freeze({kind: 'standard-output'});
-    const executeDirect = createRemoteStandardDirectExecution({
-      receiver: setup.receiver,
-      control: Object.freeze({
-        requestCid: () => control.identity(request),
-        prepare(_dispatch, _binding, current, available, release) {
-          assert.equal(
-            current.destinationReceiptCid,
-            claimed.destinationReceiptCid,
-          );
-          directAvailable = available;
-          releaseDirect = release;
-          return Object.freeze({kind: 'standard-session'});
-        },
-        authorize: (_session, current) => directAvailable() &&
-          current.materialGeneration === claimed.materialGeneration &&
-          current.destinationReceiptCid === claimed.destinationReceiptCid,
-        feed(_session, index, frame) {
-          taskFrames[index].push(Buffer.from(frame));
-          return true;
-        },
-        finish() {
-          assert.equal(releaseDirect(), true);
-          return directOutput;
-        },
-        cancel: () => assert.fail('successful direct input was cancelled'),
-        failureCode: () => 'unexpected-direct-input-failure',
-        failureCleanupPending: () => false,
-        retryFailureCleanup: () => true,
-      }),
-    });
-    assert.equal(await executeDirect({
-      dispatch: Object.freeze({kind: 'dispatch'}),
-      inputBinding: Object.freeze({kind: 'input-binding'}),
-    }), directOutput);
-    assert.deepEqual(
-      taskFrames.map(chunks => Buffer.concat(chunks).toString()),
-      ['alpha', '日本語'],
-    );
-    assert.equal(setup.destinationStore.status().reservedBytes, 14);
-    assert.equal(setup.sourceStore.status().activeReaders, 0);
-    assert.equal(await setup.receiver.release(control.identity(request)), true);
-    assert.equal(setup.destinationStore.status().reservedBytes, 0);
-    assert.deepEqual(
-      setup.journal.inspect(request, control)!.state,
-      [4, 2, 0, 1, 1, 1, 1, 1, 1],
-    );
-    for (const source of sourceBodies) source.close();
-    await setup.sourceStore.cleanup();
-    assert.equal(await setup.receiver.close(), true);
-  });
 
 test('direct Transfer rejects a foreign authenticated client before use',
   async t => {
