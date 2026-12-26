@@ -10,7 +10,6 @@ const allowedDirectory = 'adapters/host-node/';
 const allowedPaths = new Set([
   'adapters/connectors-builtin/installations.generated.mjs',
   'adapters/connectors-builtin/physical-engines.generated.mjs',
-  'adapters/connectors-builtin/strategy.generated.mjs',
   'adapters/connectors-workers-async/strategy.generated.mjs',
   'adapters/connectors-workers/strategy.generated.mjs',
   // Existing component fixture relocated from the legacy Node host.

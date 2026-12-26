@@ -223,17 +223,13 @@ does not prove output validity: finish, exact publication and cleanup checks
 remain mandatory. Unused reservation is released only on successful completion
 or confirmed cleanup, not merely because the measured output is smaller.
 
-Declare a Node execution contribution under `compute.node` in the same
-`connector-bundle.json`. Generate it with `connector-node-bundles.mjs`.
-`adapters/connectors-builtin/strategy.generated.mjs` obtains the actual configured
-module keys from the owned MoonBit setup. It validates the whole subset before
-loading any module. Only selected entries in the fixed, generated loader table
-are imported; omitted SDK dependencies are not resolved. All selected modules
-must load before any pure factory is called. Load failure stops installation,
-without fallback. Omitted factories, settings and finalizers are never used.
-This is not arbitrary dynamic plugin loading. Workers keep explicit static
-build-time compositions. These keys do not replace exact capability
-registrations or resource bindings. Unknown and duplicate keys are rejected.
+Declare a Node execution contribution for an explicit Host assembly under
+`compute.node` in the same `connector-bundle.json`. Generate it with
+`connector-node-bundles.mjs`. The explicit assembly checks the configured
+module keys against the owned MoonBit setup. Unknown and duplicate keys are
+rejected before calling a factory. Workers use an explicit static build-time
+composition. The selected keys retain the exact capability registrations and
+resource bindings.
 A typed Compute declaration does not
 by itself implement Node I/O. The shared `client_values_host_abi` exposes typed
 operations for the selected Compute modules. Independent external Host builds

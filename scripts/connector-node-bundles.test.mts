@@ -7,14 +7,7 @@ import {basename, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {admitDeclaredList, checkDeclaredReadRequests} from './connector-declared-list.mjs';
 import {readConnectorBundle} from './connector-manifest-selection.mjs';
-import {installStrategyContributions} from '../adapters/connectors-builtin/strategy.generated.mjs';
 import '../adapters/host-node/installation.test.mjs';
-import type {localStrategyContribution} from '../adapters/local-node/strategy-bundle.mjs';
-
-// Fixture runtimes omit unused factories and can return invalid module selections.
-type FixtureInstaller = (moon: object, setup: unknown, checked: (value: unknown) => unknown,
-  options?: unknown) => ReturnType<typeof installStrategyContributions>;
-type LocalContribution = ReturnType<typeof localStrategyContribution> & {finish?: never};
 
 test('declared lists reserve cursor parameters and accept only typed projection slots', () => {
   const read = (path: string) => admitDeclaredList(JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')));
@@ -75,80 +68,6 @@ test('a connector can select its own package for portable read requests', () => 
     }
   } finally {
     rmSync(directory, {recursive: true, force: true});
-  }
-});
-
-test('Node installation touches only the configured module subset', async () => {
-  const setup = {};
-  const registration = {};
-  const task = {};
-  let executions = 0;
-  let taskReads = 0;
-  let inputReads = 0;
-  const moon = new Proxy({
-    strategyHostTask: (value: unknown) => {
-      assert.equal(value, task); taskReads++; return 0;
-    },
-    strategyHostBeginManagedFailureProgress: () => ({}),
-    strategyHostRecordManagedFailureAdditionalClosed: () => true,
-    strategyHostRecordManagedFailureOperationsCloseAttempted: () => true,
-    strategyHostRecordManagedFailureOperationsClosed: () => true,
-    strategyHostRecordManagedFailureCleanupStopped: () => true,
-    strategyHostRecordManagedFailureExecutionSettled: () => true,
-    strategyHostRecordManagedFailureCleanupRefreshed: () => true,
-    strategyHostManagedFailureAction: () => 5,
-    strategyHostModules: (value: unknown) => { assert.equal(value, setup); return ['local']; },
-    strategyModule_local_Registration: (value: unknown) => { assert.equal(value, setup); return registration; },
-    strategyModule_local_ManagedStartSample: undefined,
-    strategyModule_local_ReturnPendingSample: undefined,
-    strategyHostRegistrationSelectionKey: (value: unknown) => {
-      assert.equal(value, registration);
-      return 'local-test';
-    },
-    strategyModule_local_Dispatch: (owner: unknown, value: unknown) => {
-      assert.equal(owner, setup); assert.equal(value, task); executions++;
-      return {
-        input_at(index: number) {
-          assert.equal(index, 0);
-          inputReads++;
-          return undefined;
-        },
-        advance: () => ({complete: true, progress: 0n, work: 0n}),
-        settle() {}, complete() {},
-        guard_usage: () => [0, 0, 0], close() {}};
-    },
-  }, {
-    get(target, key) {
-      assert.ok(Object.hasOwn(target, key), `Absent module accessed ${String(key)}`);
-      return target[key as keyof typeof target];
-    },
-  });
-  const options = new Proxy({}, {get() { throw new Error('Absent module read settings'); }});
-  const entries = await (installStrategyContributions as FixtureInstaller)(moon, setup, value => value, {duckdb: options}) as readonly LocalContribution[];
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].registration, registration);
-  assert.equal(entries[0].relationSample, false);
-  await entries[0].run(task);
-  assert.equal(executions, 1);
-  assert.equal(taskReads, 1);
-  assert.equal(inputReads, 1);
-  assert.equal(entries[0].finish, undefined);
-  assert.ok(Object.isFrozen(entries));
-});
-
-test('empty installation invokes no factory and malformed subsets fail before any factory', async () => {
-  for (const keys of [[], ['local', 'local'], ['local', 'not-installed'], undefined]) {
-    let configured = 0;
-    const moon = {
-      strategyHostModules: () => keys,
-      strategyModule_local_Registration: () => { configured++; return {}; },
-    };
-    if (Array.isArray(keys) && keys.length === 0) {
-      assert.deepEqual(await (installStrategyContributions as FixtureInstaller)(moon, {}, x => x), []);
-    } else {
-      await assert.rejects((installStrategyContributions as FixtureInstaller)(moon, {}, x => x), /unique Node implementation/);
-    }
-    assert.equal(configured, 0);
   }
 });
 

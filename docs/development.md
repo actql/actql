@@ -37,10 +37,10 @@ MoonBit formatter. Complete the MoonBit setup below before running `check:spec`.
   another package's private files. Existing generation checks cover their
   emitted JavaScript and declarations.
   [Compiler binding generator](../scripts/generate-js-compiler-bindings.mts)
-- The connector generator defines the exact `strategy.generated.mjs` and
-  `installations.generated.mjs` destinations from the selected assembly.
-  These tables come from connector manifests and serve as runtime assembly
-  inputs. The generation freshness check runs the existing assembly checks.
+- The connector generator derives installation and physical engine declarations
+  from connector manifests. Explicit Worker and external Host assemblies also
+  generate their selected strategy and installation modules. The generation
+  freshness check runs the existing assembly checks.
   [Connector generator](../scripts/connector-node-bundles.mts)
   [Generation freshness](../scripts/interface-generation-freshness.mts)
 
