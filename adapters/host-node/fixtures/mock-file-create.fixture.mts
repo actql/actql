@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {multipleTargetMockProjectFiles} from './mock-multiple-targets.fixture.mjs';
 
-export function fileCreateMockProject() {
+export function fileCreateMockProject({fromSource = false} = {}) {
   const rows = [{group: 'inserted', value: null}];
   const text = {nullable: false, type: 'string'};
   const nullable = {nullable: true, type: 'string'};
@@ -19,11 +19,30 @@ export function fileCreateMockProject() {
   views[0].schema.value.nullable = true;
   Object.assign(writes[0], {operation: 'create', permission: 'salesforce:record:create',
     writable_fields: ['group', 'value'], write_null_fields: ['value']});
+  if (fromSource) {
+    const contacts = views.find((view: {resource: string}) => view.resource === 'Contact');
+    assert(contacts);
+    contacts.schema.value.nullable = true;
+    const source = JSON.parse(files['mock/data.json']);
+    const contact = source.salesforce.Contact.rows.find((row: {id: string}) => row.id === 'c1');
+    assert(contact);
+    contact.group = 'inserted';
+    contact.value = null;
+    files['mock/data.json'] = JSON.stringify(source, null, 2) + '\n';
+  }
   files['mock/catalog.json'] = JSON.stringify(catalog);
   const programFile = 'file-create.program.json';
+  const input = fromSource ? {
+    inputs: {contacts: {connector: 'salesforce', resource: 'Contact'}},
+    from: 'contacts',
+    steps: [
+      {filter: {eq: [{field: 'id'}, {literal: 'c1'}]}},
+      {select: ['group', 'value'], as: 'proposals'},
+    ],
+  } : {inputs: {}, steps: [{values: {schema: {group: text, value: nullable}, rows}, as: 'proposals'}]};
   files[programFile] = JSON.stringify({
     version: 'actql/0.1', id: 'fixture.mock-file-create', stages: [{
-      id: 'apply', inputs: {}, steps: [{values: {schema: {group: text, value: nullable}, rows}, as: 'proposals'}],
+      id: 'apply', ...input,
       results: {rows: {from: 'proposals', fields: ['group', 'value']}},
       effects: {create_account: {create: {target: 'connector://salesforce/Account', mapping,
         from: {result: 'rows'}}}},

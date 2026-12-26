@@ -26,6 +26,7 @@ import {nativeJoinedFileInput} from './fixtures/native-joined-model-run.mjs';
 import {projectInitialAdoptionArguments} from '../packages/native-cli/lib/project-scaffold.mjs';
 import {after as effectAfter, before as effectBefore, definition as effectDefinition, files as effectFiles}
   from '../adapters/host-node/fixtures/mock-nullable-update.fixture.mjs';
+import {fileCreateMockProject} from '../adapters/host-node/fixtures/mock-file-create.fixture.mjs';
 import {nativeFiniteRunPolicyFixture, nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
 import {writeAdoptedModelAuthorization} from './fixtures/adopted-model-authorization.mjs';
 import {effectTargetSnapshot, observeInstalledModel} from './native-cli-model-scenario.mjs';
@@ -1597,7 +1598,7 @@ if (crashAfterReceipt || crashAfterPreparing || failSource) {
 }
 const input = JSON.parse(fixture);
 const modeled = input.modelDocumentPath !== undefined;
-const document = input.modelDocumentPath ?? 'nullable-update.aql';
+const document = input.modelDocumentPath ?? input.documentPath ?? 'nullable-update.aql';
 if (modeled) process.chdir(project);
 const starts = [];
 let decisions = 0;
@@ -1738,7 +1739,7 @@ try {
         assert.equal(items[0].requiredArtifact.cid, decisionPreview);
       }
       assert.deepEqual(starts, [run.ref]);
-      if (modeled) {
+      if (modeled || input.documentPath !== undefined) {
         const {items} = await client.checkpoints();
         assert.equal(items.length, 1);
         assert.equal(items[0].kind, 'effect_set');
@@ -1869,7 +1870,7 @@ try {
       assert.equal(state.status, 'succeeded');
       rows = await run.result(input.resultName).all();
       assert.deepEqual(rows, input.expectedRows);
-      if (modeled) {
+      if (modeled || input.documentPath !== undefined) {
         assert.equal(state.run_id, runId);
         assert.equal(state.result_available, true);
         if (phase === 'cold') {
@@ -1896,14 +1897,15 @@ try {
 
 async function checkDirectFileEffect(mode: 'local' | 'remote',
   approval: 'sdk' | 'cli' | 'crash' | 'source-failure' | 'cancel-request' | 'cancel-run'
-    | 'cancel-prepared' = 'sdk', decision?: 'permit' | 'reject') {
-  const name = decision === undefined
+    | 'cancel-prepared' = 'sdk', decision?: 'permit' | 'reject',
+  createFromSource?: ReturnType<typeof fileCreateMockProject>) {
+  const name = createFromSource ? 'create-from-source-' + mode : decision === undefined
     ? approval === 'sdk' ? mode : approval + '-' + mode
     : 'decision-' + decision + '-' + mode;
   const project = join(scratch.path, 'direct-file-effect-' + name);
   const home = join(project, 'home');
   await mkdir(home, {recursive: true, mode: 0o700});
-  for (const [file, body] of Object.entries(effectFiles)) {
+  for (const [file, body] of Object.entries(createFromSource?.files ?? effectFiles)) {
     const destination = join(project, file);
     await mkdir(dirname(destination), {recursive: true, mode: 0o700});
     await writeFile(destination, body, {flag: 'wx'});
@@ -1925,7 +1927,10 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   const handoffName = 'effect-reference.json';
   const handoff = join(project, handoffName);
   const cancellation = approval === 'cancel-request' || approval === 'cancel-run';
-  const effectInput = {...effectDefinition.effect, decision, cancelRequestName: cancellation ? 'paused-file-effect' : undefined};
+  const effectInput = createFromSource ? {
+    documentPath: createFromSource.programFile, format: 'aql-json',
+    resultName: createFromSource.resultName, expectedRows: createFromSource.rows,
+  } : {...effectDefinition.effect, decision, cancelRequestName: cancellation ? 'paused-file-effect' : undefined};
   const step = (phase: 'submit' | 'approve' | 'approve-crash' | 'recover' | 'cold' | 'fail-source' | 'cold-failed'
     | 'cancel-request' | 'cancel-run' | 'cold-cancelled' | 'prepare-crash' | 'cancel-prepared'
     | 'cold-prepared-cancelled', requestId = '') =>
@@ -1960,7 +1965,7 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
     return;
   }
   const first = step('submit');
-  assert.equal(await readFile(target, 'utf8'), effectBefore);
+  assert.equal(await readFile(target, 'utf8'), createFromSource?.before ?? effectBefore);
   if (decision === 'reject') return;
   if (cancellation) {
     const cancelled = step(approval);
@@ -1995,7 +2000,10 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
     assert.deepEqual(JSON.parse(approved.stdout), JSON.parse(first.stdout));
   }
   assert.notEqual(approved.pid, first.pid);
-  assert.equal(await readFile(target, 'utf8'), effectAfter);
+  const applied = await readFile(target, 'utf8');
+  if (createFromSource) createFromSource.assertCreatedFile(applied);
+  else assert.equal(applied, effectAfter);
+  const appliedFile = createFromSource ? await stat(target, {bigint: true}) : undefined;
   const database = join(state, 'state/client.sqlite3');
   const original = await stat(database);
   await rename(target, target + '.withheld');
@@ -2005,7 +2013,11 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   const reopened = await stat(database);
   assert.equal(reopened.dev, original.dev);
   assert.equal(reopened.ino, original.ino);
-  assert.equal(await readFile(target + '.withheld', 'utf8'), effectAfter);
+  assert.equal(await readFile(target + '.withheld', 'utf8'), applied);
+  if (appliedFile) {
+    await assert.rejects(stat(target), {code: 'ENOENT'});
+    assert.equal((await stat(target + '.withheld', {bigint: true})).ino, appliedFile.ino);
+  }
 }
 
 async function checkFirstLocalOpening() {
@@ -2655,6 +2667,7 @@ try {
     checkDirectFileEffect('local', 'sdk', 'permit'), checkDirectFileEffect('remote', 'sdk', 'permit'),
     checkDirectFileEffect('local', 'sdk', 'reject'), checkDirectFileEffect('remote', 'sdk', 'reject'),
     checkDirectFileEffect('local', 'cli'), checkDirectFileEffect('local', 'crash'),
+    checkDirectFileEffect('local', 'cli', undefined, fileCreateMockProject({fromSource: true})),
     checkDirectFileEffect('local', 'source-failure'), checkDirectFileEffect('remote', 'source-failure'),
     checkDirectFileEffect('local', 'cancel-run'), checkDirectFileEffect('remote', 'cancel-request'),
     checkDirectFileEffect('local', 'cancel-prepared'), checkDirectFileEffect('remote', 'cancel-prepared'),
