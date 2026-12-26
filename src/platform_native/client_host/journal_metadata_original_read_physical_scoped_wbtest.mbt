@@ -1955,118 +1955,8 @@ fn saved_result_chunk_fixture(
       ).unwrap()
     })
     .unwrap()
-  let generation = cid("generation")
-  let definition = cid("definition")
-  let logical = cid("logical")
-  let schema = cid("schema")
-  let ordering = cid("ordering")
-  let codec = cid("codec")
-  let payload = @payload.prepare_publication_payload_request(
-    authority,
-    cid("attempt"),
-    generation,
-    definition,
-    logical,
-    schema,
-    ordering,
-    codec,
-    256L,
-    3L,
-  ).unwrap()
-  let staged = capture
-    .with_original_read(_ => {
-      store
-      .begin_payload(payload)
-      .bind(writer => {
-        writer
-        .append(b"[{\"n\":1},{\"n\":2},{\"n\":3}]")
-        .bind(_ => writer.seal())
-      })
-    })
-    .unwrap()
-  let payload_info = match staged {
-    Ok(value) => value
-    Err(@publication_store.Database(@sqlite.Physical(reason))) =>
-      fail("Saved Result fixture could not seed the paired Store: " + reason)
-    Err(_) => fail("Saved Result fixture could not seed the paired Store")
-  }
-  let evidence : NativeSavedResultEvidence = {
-    capture,
-    selected: {
-      result_name: "answer",
-      result_artifact_cid: cid("artifact"),
-      result_definition_cid: definition,
-      logical_result_cid: logical,
-      result_schema_cid: schema,
-      ordering_evidence_cid: ordering,
-      effective_data_policy_cid: cid("data-policy"),
-      effective_retention_policy_cid: cid("retention-policy"),
-      durable_result_binding_cid: cid("binding"),
-      material_generation_cid: generation,
-      store_authority_cid: authority,
-      codec_contract_cid: codec,
-      result_fields: ["n"],
-      row_count: 3L,
-      byte_count: payload_info.generation.size,
-      physical_sha256: payload_info.physical_digest[7:].to_owned(),
-    },
-    schema: "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
-    max_bytes: 256L,
-    request_scope: cid("scope"),
-    maximum_scopes: 2L,
-    clock: None,
-    deletion: @host.local_sdk_delivery_deletion_fence_coordinates(
-      "fixture",
-      cid("scope"),
-      cid("run-definition"),
-    ).unwrap(),
-  }
-  let request : @host.ClientSavedResultReadRequest = {
-    principal_id: "operator",
-    purpose: "read",
-    result_name: "answer",
-    attempt_id: cid("delivery-attempt"),
-    format: "jsonl",
-    chunk_bytes: 16,
-    max_output_bytes: Some(256L),
-    limits: { wire_bytes: 4096, nodes: 32, depth: 8, },
-  }
+  let (evidence, request) = saved_result_chunk_inputs(capture, store, authority)
   { adoption, runtime, operation, store, evidence, request, }
-}
-
-///|
-fn SavedResultChunkFixture::ports(
-  self : SavedResultChunkFixture,
-) -> (
-  @host.ClientSavedResultJournal[
-    @host.ClientJournalOriginalDataStamp,
-    NativeSavedResultEvidence,
-    NativeSavedResultWriteAttempt,
-    NativeSavedResultCause,
-  ],
-  @host.ClientSavedResultMaterialPort[
-    NativeSavedResultEvidence,
-    NativeSavedResultCause,
-  ],
-) {
-  let capture = self.evidence.capture
-  let refusal = issue => {
-    @host.SavedResultStorageFailure(SavedResultNativeBinding(Adoption(issue)))
-  }
-  bind_native_saved_result_ports(
-    self.store,
-    self.request,
-    64,
-    _ => Err(@host.SavedResultOriginalMismatch),
-    write => {
-      capture
-      .with_original_read(_ => write(capture))
-      .map_err(refusal)
-      .bind(result => result.map_err(refusal))
-    },
-    () => Ok(()),
-    cause => cause,
-  )
 }
 
 ///|
@@ -2097,7 +1987,11 @@ async fn run_saved_result_chunk_case(
 ///|
 async test "Native saved Result chunks reuse Current regardless of the chunk count" {
   run_saved_result_chunk_case("saved-result-chunk-current", async fn(fixture) {
-    let (_, material) = fixture.ports()
+    let (_, material) = saved_result_chunk_ports(
+      fixture.store,
+      fixture.evidence,
+      fixture.request,
+    )
     for maximum in [4, 16] {
       let lease = (material.open)(
         fixture.evidence.selected,
@@ -2129,7 +2023,11 @@ async test "Native saved Result chunks reuse Current regardless of the chunk cou
 ///|
 async test "Native saved Result START refuses a replaced current source before writing" {
   run_saved_result_chunk_case("saved-result-start-current", async fn(fixture) {
-    let (journal, _) = fixture.ports()
+    let (journal, _) = saved_result_chunk_ports(
+      fixture.store,
+      fixture.evidence,
+      fixture.request,
+    )
     let plan : @host.ClientJournalPhysicalWritePlan = {
       guards: [],
       mutations: [],
@@ -2165,7 +2063,11 @@ async test "Native saved Result START refuses a replaced current source before w
 ///|
 async test "Native saved Result failed chunk returns its flag before the next Store read" {
   run_saved_result_chunk_case("saved-result-failed-chunk", async fn(fixture) {
-    let (_, material) = fixture.ports()
+    let (_, material) = saved_result_chunk_ports(
+      fixture.store,
+      fixture.evidence,
+      fixture.request,
+    )
     let lease = (material.open)(
       fixture.evidence.selected,
       "jsonl",
