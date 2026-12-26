@@ -102,6 +102,27 @@ fn local_original_model_store_selection(
 }
 
 ///|
+fn LocalCommandConfiguration::bind_original_model_operator_runtime(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  runtime : @local_host.NativeLocalPackagedRuntime,
+  run_file : String,
+) -> Unit raise ClientStop {
+  let settings = self.settings
+  local_host_result(
+    capture.bind_packaged_runtime_in_original_read(
+      runtime,
+      settings.principal,
+      settings.connection,
+      self.environment_name,
+      run_file,
+      "runtime.json",
+    ),
+  )
+  |> ignore
+}
+
+///|
 async fn LocalCommandPreparationOriginal::resume_original_model(
   self : Self,
   configuration : LocalCommandConfiguration,
@@ -149,7 +170,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   }
   let settings = configuration.settings
   let (principal, connection) = (settings.principal, settings.connection)
-  let bound = match configuration.adopted_sdk() {
+  match configuration.adopted_sdk() {
     Some(adopted) =>
       local_host_result(
         capture.bind_adopted_sdk_runtime_in_original_read(
@@ -157,19 +178,12 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           adopted.policy,
         ),
       )
+      |> ignore
     None =>
-      local_host_result(
-        capture.bind_packaged_runtime_in_original_read(
-          runtime,
-          principal,
-          connection,
-          configuration.environment_name,
-          run_file,
-          "runtime.json",
-        ),
+      configuration.bind_original_model_operator_runtime(
+        capture, runtime, run_file,
       )
   }
-  ignore(bound)
   let (installation, managed_path) = local_original_model_store_selection(
     capture, configuration,
   )

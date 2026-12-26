@@ -171,6 +171,18 @@ fn LocalCommandPreparationOriginal::answer_model_checkpoint_in_original_read(
   let (run, managed) = local_original_model_store_selection(
     capture, configuration,
   )
+  // SDK result settings already bind their Runtime in this Read. The
+  // explicit operator path must attach its original before Store activation.
+  if configuration.adopted_sdk() is None {
+    let runtime = self.runtime.unwrap_or_else(() => {
+      stop("LocalCheckpointReadUnavailable")
+    })
+    configuration.bind_original_model_operator_runtime(
+      capture,
+      runtime,
+      configuration.settings.run_file.unwrap(),
+    )
+  }
   let library = host
     .borrow_local_host_sqlite(pair)
     .unwrap_or_else(() => stop("LocalCheckpointReadUnavailable"))
