@@ -2963,19 +2963,27 @@ pub fn[T] start_local_managed_dispatch(
           Err(issue) => return Err(ManagedValues(issue))
         }
       }
-      // Batch admission has already measured all rows. Keep the same progress
-      // and liveness observations before the separate receipt issuance.
-      let reused = @execution.managed_output_value_rows_admitted(values) == rows
-      while work < quantum && finalization_row.val < rows {
-        if finalization_work_remaining.val < 1 {
+      // Batch admission measured all rows and checked liveness for the first
+      // advance. Subsequent advances check again before spending their quantum.
+      if @execution.managed_output_value_rows_admitted(values) == rows &&
+        finalization_row.val < rows {
+        let count = Int32::min(quantum, rows - finalization_row.val)
+        if finalization_work_remaining.val < count {
           return Err(Configuration(InvalidLimits))
         }
-        let row = finalization_row.val
-        if reused {
-          if row != 0 && !@execution.completed_output_available(output) {
-            return Err(ManagedValues(@execution.Closed))
+        if finalization_row.val != 0 &&
+          !@execution.completed_output_available(output) {
+          return Err(ManagedValues(@execution.Closed))
+        }
+        finalization_row.val += count
+        finalization_work_remaining.val -= count
+        work = count
+      } else {
+        while work < quantum && finalization_row.val < rows {
+          if finalization_work_remaining.val < 1 {
+            return Err(Configuration(InvalidLimits))
           }
-        } else {
+          let row = finalization_row.val
           match
             @execution.append_completed_projection_managed_values(
               values, output, row,
@@ -2996,10 +3004,10 @@ pub fn[T] start_local_managed_dispatch(
               }
             Err(issue) => return Err(ManagedValues(issue))
           }
+          finalization_row.val += 1
+          finalization_work_remaining.val -= 1
+          work += 1
         }
-        finalization_row.val += 1
-        finalization_work_remaining.val -= 1
-        work += 1
       }
       if work == quantum {
         return Ok({
