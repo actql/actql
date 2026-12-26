@@ -28,6 +28,7 @@ const field = (value: unknown, name: PropertyKey): unknown => {
 type FileObservation = Pick<import('node:fs').BigIntStats, 'dev' | 'ino' | 'size' | 'mtimeNs' | 'ctimeNs'>;
 type ImageRepresentation = 'source' | 'release' | 'unversioned' | 'changed';
 type ImagePolicy = Readonly<{
+  startup_files_platform(os: string, arch: string): string;
   concrete_startup_image_path(path: string): boolean;
   startup_image_dependency_name(specifier: string): string;
   startup_image_file_specifier(specifier: string): boolean;

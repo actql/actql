@@ -42,6 +42,8 @@ const {join, isAbsolute}: Pick<typeof import('node:path'), 'join' | 'isAbsolute'
 const crypto: typeof import('node:crypto') = require('node:crypto'),
   {Buffer}: Pick<typeof import('node:buffer'), 'Buffer'> = require('node:buffer');
 const {types}: Pick<typeof import('node:util'), 'types'> = require('node:util');
+const {initialControlImagePolicy} = require('./initial-control-image-source.cjs') as
+  typeof import('./initial-control-image-source.cjs');
 const apply = Reflect.apply, descriptor = Object.getOwnPropertyDescriptor;
 const hasOwn = Object.hasOwn, freeze = Object.freeze,
   integer = Number.isSafeInteger as (value: unknown) => value is number;
@@ -81,10 +83,10 @@ const same = (a: BigIntStats, b: BigIntStats) => a.dev === b.dev && a.ino === b.
   a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 
 function loadOrdinaryLocalFilesNative(packageRoot: unknown, images: unknown, limits: unknown, assertRuntimeCurrent: Current): NativeImage {
-  const {platform, arch} = processOriginal;
-  const path = platform === 'darwin' && (arch === 'arm64' || arch === 'x64')
-    ? '_build/native/directory-' + platform + '-' + arch + '.node'
-    : platform === 'linux' && arch === 'x64' ? '_build/native/local-files-linux-x64.node' : undefined;
+  const platform = initialControlImagePolicy().startup_files_platform(processOriginal.platform, processOriginal.arch);
+  const path = platform === 'darwin-arm64' || platform === 'darwin-x64'
+    ? '_build/native/directory-' + platform + '.node'
+    : platform === 'linux-x64-gnu' ? '_build/native/local-files-linux-x64.node' : undefined;
   if (path === undefined || !Array.isArray(images) || isProxy(images) || images.length > 2) {
     fail('HostJournalNativeImageUnavailable');
   }

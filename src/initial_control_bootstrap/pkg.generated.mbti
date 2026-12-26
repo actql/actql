@@ -54,6 +54,8 @@ pub fn select_startup_environment(Bool, Bool, () -> Double, (String) -> Bool, (D
 
 pub fn select_startup_image_extent(Double, Double, Bool, (Double) -> Bool) -> Double
 
+pub fn startup_files_platform(String, String) -> String
+
 pub fn startup_image_dependency_name(String) -> String
 
 pub fn startup_image_file_specifier(String) -> Bool

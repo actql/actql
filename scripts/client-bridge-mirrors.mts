@@ -3,7 +3,7 @@ import {dirname, join} from 'node:path';
 import {buildSync} from 'esbuild';
 import {compileSynchronousFunctionRuntime} from './deferred-function-runtime.mjs';
 
-// Both installed layouts link the dependency-free MoonBit bootstrap into the
+// Both installed layouts link the self-contained MoonBit bootstrap into the
 // synchronous CommonJS receivers before constructing the larger Host runtime.
 export const initialControlPackage = 'initial_control_bootstrap';
 export const initialControlImageReader = 'adapters/host-node/initial-control-image-source.cjs';
