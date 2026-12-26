@@ -16,6 +16,7 @@ import {canonical, expectedTwoSourceResults, loadTwoSourceFixtures, observeTwoSo
   verifyTwoSourceRetained} from './two-source-public-query.mjs';
 
 import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
+import {assertReopenedSourceRun} from './reopened-source-run.mjs';
 type Installation = Awaited<ReturnType<typeof import('./two-source-public-query.mjs').installTwoSourceFixtures>>;
 type SubmissionRef = ReturnType<Client['newSubmission']>;
 type Journal = ReturnType<typeof readTwoSourceJournal>;
@@ -385,20 +386,30 @@ async function exerciseAdoptedFirstStart() {
         assert.deepEqual(lookup.kind === 'found' ? lookup.ref : lookup.admission.ref, previous.ref);
         const attached = await client.attach(previous.ref);
         if (action === 'verify-concurrent' || action === 'verify-source') {
-          assert.equal((await attached.status()).status, 'succeeded');
-          assert.deepEqual(await attached.result('joined').all(), expected.rows);
+          const status = await assertReopenedSourceRun(attached, previous.original,
+            {status: 'succeeded', rows: expected.rows});
           const journal = readTwoSourceJournal(directory);
           assert.equal(journal.length, 1);
           assert.equal(journal[0].physical_start_reserved, 1);
           assert.equal(journal[0].run_definition_cid, previous.ref.runDefinitionCid);
           assert.equal(journal[0].caller_request_id, previous.journal[0].caller_request_id);
           assert.equal(starts, 0);
-          assert.equal(acquired.snapshot().sourceIo, 0);
-          await report({pid: process.pid, ref: attached.ref, starts, journal, provider: acquired.snapshot()});
+          const provider = acquired.snapshot();
+          assert.equal(provider.sourceIo, 0);
+          assert.deepEqual(provider.sourceProviderOpens, []);
+          await report({pid: process.pid, ref: attached.ref, status, starts, journal, provider});
           return;
         }
         assert.deepEqual(readTwoSourceJournal(directory), previous.journal);
-        assert.equal((await attached.status()).status, beforeDispatch ? 'preparing' : 'running');
+        const firstObservation = afterFirstAcquisition
+          ? await assertReopenedSourceRun(attached, previous.original, {status: 'needs_reconciliation'})
+          : await attached.status();
+        if (afterFirstAcquisition) {
+          assert.deepEqual(acquired.snapshot().sourceProviderOpens, []);
+          assert.deepEqual(readTwoSourceJournal(directory), previous.journal);
+        } else {
+          assert.equal(firstObservation.status, beforeDispatch ? 'preparing' : 'running');
+        }
         assert.equal(starts, 0);
         assert.equal(acquired.snapshot().sourceIo, 0);
         if (namedSourceReplay) {
@@ -493,6 +504,7 @@ async function exerciseAdoptedFirstStart() {
         assert.deepEqual(resumed.ref, previous.ref);
         if (afterFirstAcquisition) {
           const beforeReconciliation = await resumed.status();
+          assert.equal(beforeReconciliation.run_id, firstObservation.run_id);
           const inspected = await resumed.inspect();
           assert.deepEqual(inspected.run_ref, resumed.ref);
           assert.equal(inspected.run_state.status, beforeReconciliation.status);
@@ -509,7 +521,7 @@ async function exerciseAdoptedFirstStart() {
           const journal = readTwoSourceJournal(directory);
           assert.deepEqual(journal, previous.journal, 'an unknown physical start remains claimed');
           assert.deepEqual(readReservedTwoSourceOriginal(directory), previous.original);
-          await report({pid: process.pid, ref: resumed.ref, status, starts, provider, journal});
+          await report({pid: process.pid, ref: resumed.ref, firstObservation, status, starts, provider, journal});
           return;
         }
         assert.equal((await resumed.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');

@@ -284,6 +284,7 @@ for (const [source, destination] of [
   ['scripts/fixtures/packed-planner-selection.mjs', 'packed-planner-selection.mjs'],
   ['scripts/fixtures/two-source-public-query.mjs', 'two-source-public-query.mjs'],
   ['scripts/fixtures/two-source-restart.mjs', 'two-source-restart.mjs'],
+  ['scripts/fixtures/reopened-source-run.mjs', 'reopened-source-run.mjs'],
   ['adapters/host-node/fixtures/query-amount-environment.json', 'source-environment.json'],
   ['spec/local-check-environment.json', 'base-environment.json'],
   ['spec/frontend/fixtures/pipe-scope/cases.json', 'pipe-scope-cases.json'],
