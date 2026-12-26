@@ -73,9 +73,10 @@ const source = acquired !== undefined
     ...(options.includes('--result-answer') ? {resultName: 'answer'} : {}),
     ...(secondModelScope ? {resultNames: ['answer', 'other']} : {}),
   });
+const instructions = options.find(option => option.startsWith('--instructions='))?.slice('--instructions='.length);
 const prompt = {
   version: 'actql-model-prompt/0.1',
-  payload: {format: 'actql.openai_chat_prompt/0.1', instructions: acquired === undefined ? 'Classify urgency.' : acquiredInstructions},
+  payload: {format: 'actql.openai_chat_prompt/0.1', instructions: acquired === undefined ? instructions ?? 'Classify urgency.' : acquiredInstructions},
 };
 const cid = (body: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(body)).digest('hex');
 const task = {...original, prompt_template_cid: cid(prompt), data_handling: {

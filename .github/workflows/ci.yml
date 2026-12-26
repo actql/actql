@@ -2531,6 +2531,8 @@ jobs:
       - name: Test packed named INFER evaluation with traces off and unsampled
         if: ${{ matrix.group == 'infer' && !cancelled() && steps.client-inputs.outcome == 'success' }}
         id: packed-infer-evaluation
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-infer-evaluation.mjs
       - name: Retain packed INFER evaluation evidence
         if: matrix.group == 'infer' && always() && steps.packed-infer-evaluation.outputs.evidence-directory != ''
