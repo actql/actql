@@ -315,14 +315,19 @@ pub fn Database::return_pinned_store_operation(
 }
 
 ///|
-/// Return a borrowed native Journal to its current Host after an idle cleanup
-/// flight. Observe the transaction before returning the flight; uncertainty
-/// retains the association for its existing final close path.
+/// Return the observation Store's route while retaining the Journal for
+/// continuation. A fenced Journal may only be released for final close.
 pub fn Database::return_borrowed_store_operation(
   self : Database,
   original : NativeStoreOperationOriginal,
 ) -> Result[Unit, NativeSqliteIssue] {
-  guard !(self is Pinned(_)) && self.matches_original_store_operation(original) else {
+  if self is Pinned(journal) {
+    guard !journal.fenced && journal.store_original is Some(_) else {
+      return Err(OperationRoutingBefore(-1))
+    }
+    return self.return_pinned_store_operation(original)
+  }
+  guard self.matches_original_store_operation(original) else {
     return Err(OperationRoutingBefore(-1))
   }
   original

@@ -157,3 +157,38 @@ fn open_test_pinned_journal(name : String) -> (@sqlite.Database, () -> Unit) {
     }
   }
 }
+
+///|
+test "a preparation continuation borrows the same fixed Journal only after idle Store return" {
+  let (database, cleanup) = open_test_pinned_journal("preparation-continuation")
+  defer cleanup()
+  let operation = () => {
+    database
+    .managed_store_operation({
+      route: _ => 0,
+      read_current: () => true,
+      pending: () => false,
+      cleanup_only: () => false,
+      prepare_publication: (_, _, _, _) => 0,
+      prepare_delivery: _ => 0,
+      prepare_workspace: (_, _, _, _) => 0,
+    })
+    .unwrap()
+  }
+  let observation = operation()
+  let continuation = operation()
+  database.bind_original_store_operation(observation).unwrap()
+  assert_true(database.return_borrowed_store_operation(continuation) is Err(_))
+  database.begin_deferred().unwrap()
+  assert_true(database.return_borrowed_store_operation(observation) is Err(_))
+  assert_true(database.matches_original_store_operation(observation))
+  database.rollback().unwrap()
+  database.return_borrowed_store_operation(observation).unwrap()
+  observation.close_checked().unwrap()
+  database.bind_original_store_operation(continuation).unwrap()
+  database.fence_transactions()
+  assert_true(database.return_borrowed_store_operation(continuation) is Err(_))
+  assert_true(database.matches_original_store_operation(continuation))
+  continuation.close_checked().unwrap()
+  database.return_pinned_store_operation(continuation).unwrap()
+}
