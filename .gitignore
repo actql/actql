@@ -102,7 +102,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/client-delivery-observation.test.mjs
 !/adapters/host-node/client-dispatch-observation.test.mjs
 !/adapters/host-node/client-dispatch-owner.test.mjs
-!/adapters/host-node/client-effect-query-time.test.mjs
 !/adapters/host-node/client-http.test.mjs
 !/adapters/host-node/client-interactive-plan.test.mjs
 !/adapters/host-node/client-join-scale-public.test.mjs

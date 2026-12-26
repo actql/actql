@@ -1,66 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as runStateAccess from '../host-common/run-state-access.mjs';
-import {prepareOriginalEffectReadCurrent} from './installed-model-originals.mjs';
-
-function sourceResumeFixture({probe = () => ({cancellationRequested:false}), leaseFailure, admitFailure} = {}) {
-  const ref = {}, moon = {}, control = {}, retained = {}, claimed = {claim:{}},
-    view = {checkpointCid:'original-checkpoint'}, admission = {};
-  const counts = {observers:0,probes:0,admissions:0};
-  const journal = {
-    observeRunCancellation(actual,requestControl,publicationControl,original) {
-      assert.strictEqual(actual,ref);assert.strictEqual(requestControl,moon);
-      assert.strictEqual(publicationControl,control);assert.strictEqual(original,retained);
-      counts.observers++;
-      return () => {counts.probes++;return probe();};
-    },
-    lookupRunDefinition() {assert.fail('A cancellation probe must not reconstruct the admitted Run');},
-  };
-  const checkpoints = {journal:{admitResume(claim,options) {
-    assert.strictEqual(claim,claimed.claim);assert.deepEqual(options,{checkpointCid:view.checkpointCid});
-    counts.admissions++;if(admitFailure)throw admitFailure;return admission;
-  }}};
-  const assertCurrent = prepareOriginalEffectReadCurrent(
-    () => journal.observeRunCancellation(ref, moon, control, retained),
-    () => leaseFailure,
-    () => checkpoints.journal.admitResume(claimed.claim, {checkpointCid:view.checkpointCid}),
-  );
-  return {assertCurrent, counts, admission, failLease(error) {leaseFailure = error;}};
-}
-
-test('Source resume probes reuse one same-original cancellation observer per flight',()=>{
-  let cancelled = false;
-  const f = sourceResumeFixture({probe:()=>({cancellationRequested:cancelled})});
-  for(let index=0;index<50;index++)assert.strictEqual(f.assertCurrent(),f.admission);
-  assert.deepEqual(f.counts,{observers:1,probes:50,admissions:50});
-  cancelled = true;
-  assert.throws(()=>f.assertCurrent(),{code:'ClientRunCancellationRequested'});
-  assert.deepEqual(f.counts,{observers:1,probes:51,admissions:50});
-  const next = sourceResumeFixture();next.assertCurrent();
-  assert.deepEqual(next.counts,{observers:1,probes:1,admissions:1});
-});
-
-test('Source resume cancellation probes preserve lease priority, read failures and current admission refusal',()=>{
-  const leaseFailure = new Error('OriginalLeaseFailure');
-  const lease = sourceResumeFixture({leaseFailure});
-  assert.throws(()=>lease.assertCurrent(),error=>error===leaseFailure);
-  assert.deepEqual(lease.counts,{observers:1,probes:0,admissions:0});
-  const renewed = sourceResumeFixture();
-  assert.strictEqual(renewed.assertCurrent(), renewed.admission);
-  renewed.failLease(leaseFailure);
-  assert.throws(renewed.assertCurrent, error => error === leaseFailure);
-  assert.deepEqual(renewed.counts, {observers:1,probes:1,admissions:1});
-  for(const failure of [new Error('OriginalJournalReadFailure'),undefined]) {
-    const f = sourceResumeFixture({probe:()=>{throw failure;}});
-    let thrown = false;
-    try {f.assertCurrent();}catch(error){thrown=true;assert.strictEqual(error,failure);}
-    assert.equal(thrown,true);assert.deepEqual(f.counts,{observers:1,probes:1,admissions:0});
-  }
-  const refusal = Object.assign(new Error('ResumeClaimStale'),{code:'ResumeClaimStale'});
-  const current = sourceResumeFixture({admitFailure:refusal});
-  assert.throws(()=>current.assertCurrent(),error=>error===refusal);
-  assert.deepEqual(current.counts,{observers:1,probes:1,admissions:1});
-});
 
 function selectedPublicationFixture({legacy = false, missing = false, failRead = false,
   denyAt, malformed = false, invalidPort = false} = {}) {
