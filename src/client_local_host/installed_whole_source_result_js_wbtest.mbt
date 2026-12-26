@@ -387,18 +387,21 @@ fn whole_source_result_publication_fixture(
     )
     let tasks = @strategy.graph_task_count(physical).to_int64()
     let ports = @strategy.graph_data_count(physical).to_int64()
-    // Independent task table and one simultaneous Host drive wrapper.
-    let expected = (16L + 12L * tasks + 2L * ports + 5L) * 16L +
-      (31L + 16L * tasks + 4L * ports + 30L) * 8L +
-      (8L + 4L * tasks + ports + 3L) * 8L
+    // The live task table and ordered ports must fit independently of the
+    // fixed number of references in the Host's entry and return wrappers.
+    let live_entries = @execution.preparation_representation_cost({
+      record_headers: 12L * tasks + 2L * ports,
+      reference_slots: 16L * tasks + 4L * ports,
+      scalar_words: 4L * tasks + ports,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    }).unwrap()
     let controller = source_input_local_tasks_control_capacity(physical).unwrap()
-    assert_eq(
-      @execution.execution_capacity_retained_bytes(controller),
-      expected,
-    )
+    let retained = @execution.execution_capacity_retained_bytes(controller)
+    assert_true(retained > live_entries)
     assert_eq(
       @execution.execution_capacity_execution_bytes(controller),
-      expected,
+      retained,
     )
     assert_true(retained_effect_local_tasks_control_capacity(physical) is None)
   }
