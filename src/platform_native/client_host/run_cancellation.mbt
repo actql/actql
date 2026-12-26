@@ -514,6 +514,7 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
   operations : NativeClientJournalOperationAccess,
   return_refused_write~ : Bool,
   retirement? : Ref[NativeCancelledEffectReview?],
+  observe_accepted~ : (NativeClientCancellationRecord) -> Unit = _ => (),
 ) -> Result[NativeClientCancellationRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   if !physical_equal(operations.reads.database, self.database) {
@@ -536,7 +537,8 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
   if !current() {
     return Err(AuthorizationDenied)
   }
-  self.transaction_with_commit_policy(
+  self
+  .transaction_with_commit_policy(
     () => {
       self.record_run_cancellation_locked(
         request,
@@ -553,6 +555,13 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
     reads~,
     return_refused_write~,
   )
+  .map(result => {
+    let (record, appended) = result
+    if appended && record.action is @host.AcceptCancellation {
+      observe_accepted(record)
+    }
+    record
+  })
 }
 
 ///|
@@ -567,7 +576,7 @@ fn NativeClientRunJournal::record_run_cancellation_locked(
   operations : NativeClientJournalOperationAccess,
   retained : () -> Result[NativeClientRunRecord?, NativeClientRunJournalIssue],
   retirement? : Ref[NativeCancelledEffectReview?],
-) -> Result[NativeClientCancellationRecord, NativeClientRunJournalIssue] {
+) -> Result[(NativeClientCancellationRecord, Bool), NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let selected = match
     @host.prepare_client_cancellation_journal_append(
@@ -588,7 +597,7 @@ fn NativeClientRunJournal::record_run_cancellation_locked(
     Err(issue) => return Err(cancellation_operation_issue(issue))
   }
   match selected {
-    @host.RetainedCancellation(original) => Ok(original)
+    @host.RetainedCancellation(original) => Ok((original, false))
     @host.AppendCancellation(plan) => {
       let run = @host.client_cancellation_append_original(plan)
       let record = @host.client_cancellation_append_record(plan)
@@ -658,7 +667,7 @@ fn NativeClientRunJournal::record_run_cancellation_locked(
           issued_body,
           operations,
         ) {
-        Ok(_) => Ok(record)
+        Ok(_) => Ok((record, true))
         Err(issue) => Err(Physical(issue))
       }
     }

@@ -281,7 +281,8 @@ fn NativeClientRunJournal::record_original_request_cancellation(
             () => Ok(Some(run)),
             retirement?,
           )
-          .map(saved => {
+          .map(result => {
+            let (saved, _) = result
             Some(
               (saved.action, Some((definition_cid, saved.observed_revision))),
             )

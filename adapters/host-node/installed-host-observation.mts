@@ -6,7 +6,9 @@ import type {HostObservationConnection, ObservationOperation} from '../../packag
 export type InstalledOperationObservation = <Result>(operation: 'submit' | 'read',
   headers: Readonly<{traceparent?: unknown}> | undefined, work: () => Promise<Result>) => Promise<Result>;
 
-type InstalledRunFields = Readonly<{task?: number; outcome?: string; revision?: number; physicalStop?: string}>;
+type InstalledRunFields = Readonly<{
+  task?: number; outcome?: string; revision?: number; physicalStop?: string; attemptCid?: string;
+}>;
 
 export function prepareInstalledHostObserver(observe: unknown, connection: HostObservationConnection | undefined) {
   const diagnostics = prepareLocalRunObserver(observe);

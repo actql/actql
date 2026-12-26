@@ -274,6 +274,26 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
         match committed {
           Ok(_) => {
             saved.journal_recorded = true
+            if self.capture.installed_run_observation() is Some(observer) &&
+              (
+                @model.model_call_settlement_success_raw(saved.original)
+                is Some(_) ||
+                @model.model_call_settlement_failure_raw(saved.original)
+                is Some(_)
+              ) {
+              (observer.emit)(
+                {
+                  namespace_id: self.namespace_id,
+                  authority_scope_cid: @host.client_request_authority_scope_cid(
+                    self.request,
+                  ),
+                  definition_cid: @publication.publication_contract_identity(
+                    self.definition,
+                  ),
+                },
+                ObservedModelResponse(saved.attempt_cid),
+              )
+            }
             if input_staged && borrowed is Some(write) {
               return store
                 .recover_model_evidence_before_journal_write(write.rows, bytes => {

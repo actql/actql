@@ -182,6 +182,22 @@ fn NativeLocalJournalCapture::cancel_operation_in_original_read(
       operations,
       return_refused_write=self.return_refused_cancellation_write(),
       retirement?,
+      observe_accepted=record => {
+        if self.installed_run_observation() is Some(observer) {
+          (observer.emit)(
+            {
+              namespace_id: record.namespace_id,
+              authority_scope_cid: @host.client_request_authority_scope_cid(
+                record.request,
+              ),
+              definition_cid: @publication.publication_contract_identity(
+                record.definition,
+              ),
+            },
+            ObservedCancellationAccepted(record.observed_revision),
+          )
+        }
+      },
     )
     match failure.val {
       Some(issue) => Err(issue)

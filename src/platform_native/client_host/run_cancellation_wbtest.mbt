@@ -1051,6 +1051,10 @@ test "Native cancellation routes the same original through its actual Journal op
   )
   let calls : Array[String] = []
   let operations = journal_test_operation_access(database, calls)
+  let accepted : Array[(NativeClientCancellationRecord, Bool)] = []
+  let observe_accepted = record => {
+    accepted.push((record, calls.contains("commit")))
+  }
   let recorded = journal
     .cancel_operation_with_operations(
       request,
@@ -1061,6 +1065,7 @@ test "Native cancellation routes the same original through its actual Journal op
       { binding: None, reference: None, observe: (_, _) => Ok(false), },
       operations,
       return_refused_write=false,
+      observe_accepted~,
     )
     .unwrap()
   assert_eq(recorded.action, @host.AcceptCancellation)
@@ -1079,6 +1084,26 @@ test "Native cancellation routes the same original through its actual Journal op
     .length(),
     1,
   )
+  calls.clear()
+  let replayed = journal
+    .cancel_operation_with_operations(
+      request,
+      "namespace-a",
+      "cancel-original",
+      1,
+      () => true,
+      { binding: None, reference: None, observe: (_, _) => Ok(false), },
+      operations,
+      return_refused_write=false,
+      observe_accepted~,
+    )
+    .unwrap()
+  assert_eq(replayed.observed_revision, recorded.observed_revision)
+  assert_eq(accepted.length(), 1)
+  let (observed_acceptance, committed) = accepted[0]
+  assert_true(committed)
+  assert_eq(observed_acceptance.observed_revision, recorded.observed_revision)
+  assert_false(calls.any(value => value.has_prefix("insert:")))
   calls.clear()
   let observed = journal
     .lookup_cancellation_with_reads(

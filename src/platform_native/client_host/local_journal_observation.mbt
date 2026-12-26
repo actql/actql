@@ -6,6 +6,8 @@ pub(all) enum NativeInstalledRunFact {
   ObservedTaskStart(Int32)
   ObservedTaskCompletion(Int32, Double)
   ObservedResultCommit
+  ObservedCancellationAccepted(Int64)
+  ObservedModelResponse(String)
   ObservedOwner(@publication.RunOwnerObservation, Int32?)
 }
 
@@ -18,6 +20,7 @@ pub(all) struct NativeInstalledRunFactProjection {
   outcome : String?
   revision : Int64?
   physical_stop : String?
+  attempt_cid : String?
   duration_ms : Double?
   owner_fact_key : String?
 }
@@ -35,6 +38,7 @@ pub fn NativeInstalledRunFact::emit_projection(
     outcome: None,
     revision: None,
     physical_stop: None,
+    attempt_cid: None,
     duration_ms: None,
     owner_fact_key: None,
   }
@@ -59,6 +63,20 @@ pub fn NativeInstalledRunFact::emit_projection(
       emit({
         ..record("publication", "result_committed"),
         outcome: Some("succeeded"),
+      })
+      |> ignore
+    ObservedCancellationAccepted(revision) =>
+      emit({
+        ..record("run", "cancellation_requested"),
+        outcome: Some("accepted"),
+        revision: Some(revision),
+      })
+      |> ignore
+    ObservedModelResponse(attempt_cid) =>
+      emit({
+        ..record("infer", "transport_completed"),
+        outcome: Some("confirmed"),
+        attempt_cid: Some(attempt_cid),
       })
       |> ignore
     ObservedOwner(fact, selected_rows) => {

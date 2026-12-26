@@ -104,7 +104,8 @@ extern "js" fn installed_run_fields(
   outcome : String?,
   revision : InstalledOptionalNumber,
   physical_stop : String?,
-) -> InstalledRunFields = "(task, outcome, revision, physicalStop) => ({task, outcome, revision, physicalStop})"
+  attempt_cid : String?,
+) -> InstalledRunFields = "(task, outcome, revision, physicalStop, attemptCid) => ({task, outcome, revision, physicalStop, attemptCid})"
 
 ///|
 extern "js" fn InstalledLocalRunObserver::observe_run_fact(
@@ -166,6 +167,7 @@ fn InstalledLocalRunObserver::run_fact_sink(
               record.revision.map(revision => revision.to_double()),
             ),
             record.physical_stop,
+            record.attempt_cid,
           ),
           installed_optional_observation_number(record.duration_ms),
           record.owner_fact_key,

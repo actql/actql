@@ -70,6 +70,22 @@ test "installed Run observation ABI preserves task duration and admitted owner r
   emit(ObservedDispatchCleanup)
   assert_eq(records[5], ("run", "physical_start_reserved", "{}", -1.0, ""))
   assert_eq(records[6], ("cleanup", "cleanup_completed", "{}", -1.0, ""))
+  emit(ObservedCancellationAccepted(8L))
+  emit(ObservedModelResponse("sha256:original-attempt"))
+  assert_eq(
+    records[7],
+    (
+      "run", "cancellation_requested", "{\"outcome\":\"accepted\",\"revision\":8}",
+      -1.0, "",
+    ),
+  )
+  assert_eq(
+    records[8],
+    (
+      "infer", "transport_completed", "{\"outcome\":\"confirmed\",\"attemptCid\":\"sha256:original-attempt\"}",
+      -1.0, "",
+    ),
+  )
 }
 
 ///|
