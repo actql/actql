@@ -209,7 +209,7 @@ priv struct NativeRegisteredPublishedOriginal {
 
 ///|
 fn adopted_published_effect_original(
-  capture : NativeLocalJournalCapture,
+  publication_environment : @installed_effect.InstalledHttpEffectPublicationEnvironment,
   documents : NativeLocalAdoptedHttpsEffectDocuments,
   registration : @http_effects.InstalledPublishedMutationRegistration,
   profile : NativeLocalSelectedFile,
@@ -258,9 +258,7 @@ fn adopted_published_effect_original(
           },
           publication: published,
           publication_bytes: publication.body,
-          publication_environment: capture.published_effect_environment_in_original_read(
-            fund,
-          ),
+          publication_environment,
           project_scope: managed_root.map(root => {
             managed_root: root,
             issuer: credential.issuer,
@@ -389,7 +387,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
           )
           is Some(registration) {
           let declared = adopted_published_effect_original(
-            self,
+            self.published_effect_environment_in_original_read(fund),
             document,
             registration,
             profile,
@@ -588,58 +586,180 @@ fn NativeLocalJournalCapture::published_effect_environment_in_original_read(
       host.packaged_runtime is Some(runtime) else {
       return Err(InvalidConfiguration)
     }
-    let original = runtime.installed_assets.0.environment
-    let mut units = original.length().to_int64() +
-      declaration.catalog.length().to_int64() +
-      declaration.manifest_entry.length().to_int64()
-    for bodies in [declaration.contracts, declaration.view_bodies, mappings] {
-      for body in bodies {
-        units += body.length().to_int64()
-      }
-    }
-    // The two generated evidence members use the existing RowDeclaration
-    // writers (4,096 bytes each). They are live with the composed Environment.
-    let bounds = Int64::min(
-      local_project_mock_relation_wire_bytes.to_int64(),
-      3L * units + 8192L * declaration.views.length().to_int64(),
+    native_local_published_effect_environment(
+      runtime.installed_assets.0.environment,
+      fund,
+      declaration,
+      mappings,
     )
-    let bytes = bounds.to_int()
-    let nodes = Int32::min(local_project_mock_relation_wire_nodes, bytes)
-    guard @environment.installed_effect_environment_projection_extent(
-        bytes,
-        nodes,
-        local_project_mock_relation_wire_depth,
-        manifest_merge=true,
-      )
-      is Some(writer) &&
-      native_model_http_configuration_parse(
-        bytes,
-        4000000,
-        nodes,
-        64,
-        normalize_keys=true,
-      )
-      is Some(parser) &&
-      @execution.compose_preparation_representation([
-        native_model_http_metadata_units(writer),
-        parser,
-      ]).bind(@execution.preparation_representation_cost)
-      is Some(working) &&
-      fund(0L, working) else {
-      return Err(ConfigurationCapacity)
-    }
-    let document = @json.parse(original) catch {
-      _ => return Err(InvalidConfiguration)
-    }
-    guard document is Object(fields) &&
-      fields.get("evidence_bundle_cid") is Some(String(evidence)) &&
-      admit_native_local_check_environment(original, evidence) is Some(base) &&
-      native_local_effect_publication_environment_cid(
-        base, declaration, mappings,
-      )
-      is Some(cid) else {
-      return Err(InvalidConfiguration)
-    }
-    Ok(cid)
   }
+}
+
+///|
+fn native_local_published_effect_environment(
+  original : String,
+  fund : (Int64, Int64) -> Bool,
+  declaration : @rows.RowDeclaration,
+  mappings : Array[String],
+) -> Result[String, @installed_effect.InstalledHttpEffectDeclarationIssue] {
+  let mut units = original.length().to_int64() +
+    declaration.catalog.length().to_int64() +
+    declaration.manifest_entry.length().to_int64()
+  for bodies in [declaration.contracts, declaration.view_bodies, mappings] {
+    for body in bodies {
+      units += body.length().to_int64()
+    }
+  }
+  // The two generated evidence members use the existing RowDeclaration
+  // writers (4,096 bytes each). They are live with the composed Environment.
+  let bounds = Int64::min(
+    local_project_mock_relation_wire_bytes.to_int64(),
+    3L * units + 8192L * declaration.views.length().to_int64(),
+  )
+  let bytes = bounds.to_int()
+  let nodes = Int32::min(local_project_mock_relation_wire_nodes, bytes)
+  guard @environment.installed_effect_environment_projection_extent(
+      bytes,
+      nodes,
+      local_project_mock_relation_wire_depth,
+      manifest_merge=true,
+    )
+    is Some(writer) &&
+    native_model_http_configuration_parse(
+      bytes,
+      4000000,
+      nodes,
+      64,
+      normalize_keys=true,
+    )
+    is Some(parser) &&
+    @execution.compose_preparation_representation([
+      native_model_http_metadata_units(writer),
+      parser,
+    ]).bind(@execution.preparation_representation_cost)
+    is Some(working) &&
+    fund(0L, working) else {
+    return Err(ConfigurationCapacity)
+  }
+  let document = @json.parse(original) catch {
+    _ => return Err(InvalidConfiguration)
+  }
+  guard document is Object(fields) &&
+    fields.get("evidence_bundle_cid") is Some(String(evidence)) &&
+    admit_native_local_check_environment(original, evidence) is Some(base) &&
+    native_local_effect_publication_environment_cid(base, declaration, mappings)
+    is Some(cid) else {
+    return Err(InvalidConfiguration)
+  }
+  Ok(cid)
+}
+
+///|
+/// Compare the non-secret identity of the two admitted roles, including the
+/// connection fields declared by the registration. Paths to the profiles,
+/// JSON field order and operation-specific invocation IDs are not selectors.
+fn NativeLocalRegisteredEffectSite::matches_source(
+  self : Self,
+  site : @local.InstalledHttpSourceSite,
+  fields : Map[String, @decode.Cursor],
+  connection : String,
+) -> Bool {
+  let source = site.credential
+  let effect = self.site.credential
+  guard connection == self.connection &&
+    site.origin == self.site.origin &&
+    site.ca_path == self.site.ca_path &&
+    source.namespace_id == effect.namespace_id &&
+    source.environment == effect.environment &&
+    source.site_key == effect.site_key &&
+    source.site_generation == effect.site_generation &&
+    source.issuer == effect.issuer &&
+    source.signing_key == effect.signing_key &&
+    source.signing_key_path == effect.signing_key_path &&
+    fields.length() == self.fields.length() else {
+    return false
+  }
+  for name, value in fields {
+    guard @decode.text(value) is Ok(text) &&
+      self.fields.get(name).bind(field => @decode.text(field).to_option()) ==
+      Some(text) else {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Compare static originals before lending any physical port. Restore the
+/// publication through its registered reader without exposing any Mapping
+/// or issuing a Run authorization. The reader checks the complete Environment
+/// CID against the same sealed base as a later authorized Request.
+fn NativeLocalHttpSourceOriginal::check_published_effect_sites(
+  self : Self,
+  host : NativeLocalHostConnection,
+  fields : Map[String, @decode.Cursor],
+  documents : Array[NativeLocalAdoptedHttpsEffectDocuments],
+  runtime : NativeLocalPackagedRuntime,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  for document in documents {
+    guard document.linked_source is None &&
+      @http_effects.installed_published_effect_mutation(document.registration)
+      is Some(registration) else {
+      continue
+    }
+    guard physical_equal(
+        document.settings_original,
+        host.session.settings.original,
+      ) &&
+      document.selected.select_originals(host.session.settings)
+      is Some((profile, site, publication)) else {
+      return Err(CustodyLost)
+    }
+    let mut same_catalog = false
+    let original = match
+      adopted_published_effect_original(
+        (declaration, mappings) => {
+          guard runtime.installed_assets() is Ok((assets, _)) else {
+            return Err(InvalidConfiguration)
+          }
+          same_catalog = declaration.connector_id ==
+            self.definition.connector_id &&
+            declaration.catalog_cid == self.published_catalog_cid
+          native_local_published_effect_environment(
+            assets.environment,
+            fund,
+            declaration,
+            mappings,
+          )
+        },
+        document,
+        registration,
+        profile,
+        site,
+        publication,
+        host.session.source_body,
+        host.session.managed_root_path(),
+        fund,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    if original.input.connector_id != self.definition.connector_id {
+      continue
+    }
+    guard self.principal == document.principal &&
+      self.registration == document.registration &&
+      original.site.matches_source(self.site, fields, self.describe.connection) else {
+      return Err(CheckEnvironmentConflict(ConnectorBinding))
+    }
+    match (registration.declaration)(original.input, _ => false) {
+      Err(issue) => return Err(local_effect_declaration_issue(issue))
+      Ok(_) =>
+        if !same_catalog {
+          return Err(CheckEnvironmentConflict(ConflictingSelector))
+        }
+    }
+  }
+  Ok(())
 }

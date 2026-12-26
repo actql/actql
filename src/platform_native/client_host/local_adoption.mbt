@@ -113,6 +113,13 @@ pub(all) enum NativeLocalAdoptionIssue {
     NativeLocalAdoptionIssue,
     @journal.CoordinatorInitializationCleanup,
   )
+  CheckEnvironmentConflict(NativeLocalCheckEnvironmentConflict)
+}
+
+///|
+pub(all) enum NativeLocalCheckEnvironmentConflict {
+  ConnectorBinding
+  ConflictingSelector
 }
 
 ///|

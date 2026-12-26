@@ -472,7 +472,14 @@ fn registered_published_effect_material(
   fund : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
   adopted_published_effect_original(
-    capture, installation, registration, profile, site, publication, account, managed_root,
+    capture.published_effect_environment_in_original_read(fund),
+    installation,
+    registration,
+    profile,
+    site,
+    publication,
+    account,
+    managed_root,
     fund,
   ).bind(original => {
     guard registration.supports_kind.map_or(true, supports => {

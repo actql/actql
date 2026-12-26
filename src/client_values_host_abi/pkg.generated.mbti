@@ -91,7 +91,7 @@ pub fn client_initialize_installed_configured_https(String, String, String, Stri
 
 pub fn client_initialize_installed_file_site(InstalledLocalRuntime, (String) -> String, (NodeOutboundSiteGatewayMaterial) -> @js_async.Promise[NodePlacedFileSitePortsInput], () -> @js_async.Promise[Bool], (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> @js_async.Promise[Result[Bool, InstalledLocalRuntimeIssue]]
 
-pub fn client_initialize_installed_local_ports(InstalledLocalRuntime, String, () -> @js_async.Promise[Bool], () -> @js_async.Promise[InstalledLocalRunObserver], (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport], () -> @js_async.Promise[Bool], (Bytes?, Int32, Int32, String, String, Bytes, JsInstalledSourceCredentialHeader, Double, Int32, String, FixedArray[String], FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport], (@client_local_host.InstalledHttpSourceSecret, Int32, Double, @credential_resource.NativeCredentialScope, String, JsInstalledSourceKeyPair) -> @js_async.Promise[JsInstalledSourceCredentialResolution], ((String, FixedArray[String], FixedArray[String], FixedArray[String], Int32, Int32) -> @js_async.Promise[Bytes?])?, (Bytes, Int32) -> JsInstalledHttpSourceDecodedBody) -> @js_async.Promise[Result[Bool, String]]
+pub fn client_initialize_installed_local_ports(InstalledLocalRuntime, String, () -> @js_async.Promise[Bool], () -> @js_async.Promise[InstalledLocalRunObserver], (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport], () -> @js_async.Promise[Bool], (Bytes?, Int32, Int32, String, String, Bytes, JsInstalledSourceCredentialHeader, Double, Int32, String, FixedArray[String], FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport], (@client_local_host.InstalledHttpSourceSecret, Int32, Double, @credential_resource.NativeCredentialScope, String, JsInstalledSourceKeyPair) -> @js_async.Promise[JsInstalledSourceCredentialResolution], ((String, FixedArray[String], FixedArray[String], FixedArray[String], Int32, Int32) -> @js_async.Promise[Bytes?])?, (Bytes, Int32) -> JsInstalledHttpSourceDecodedBody) -> @js_async.Promise[Result[Bool, InstalledLocalSiteRefusal]]
 
 pub fn client_install_local_project_files(InstalledLocalRuntime, (String, Bool, () -> Bool, @client_host.NativeLocalProjectDirectoryLimits) -> InstalledProjectDirectory) -> Bool
 
@@ -3019,6 +3019,11 @@ pub(all) struct InstalledLocalSignedCheckpointItem {
   checkpointCid : String
   resolutionWire : String
   approvalEvidenceWire : String
+}
+
+pub struct InstalledLocalSiteRefusal {
+  code : String
+  cause : String?
 }
 
 pub(all) enum InstalledLocalSubmissionIssue {

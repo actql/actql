@@ -79,7 +79,8 @@ export type InstalledSiteAbi = Readonly<{
     resolveSourceSecret: SourceHttp['resolve'],
     runSourceCredentialCommand: SourceTransport['runInstalledSourceCredentialCommand'] | undefined,
     decodeSourceBody: SourceTransport['decodeInstalledSourceGzip']):
-    Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
+    Promise<Readonly<{$tag: 1; _0: boolean}> |
+      Readonly<{$tag: 0; _0: Readonly<{code: string; cause?: string}>}>>;
 }> & InstalledFileSiteAbi;
 
 export type InstalledFileSiteAbi = Parameters<typeof initializeAdoptedPlacedFileSite<unknown>>[0] &
@@ -145,7 +146,8 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
     }, (body, limit) => decodeSourceGzip?.(body, limit) ?? {kind: 'invalid'});
   if (failure !== undefined) throw failure.cause;
   if (initialized.$tag === 0) {
-    throw Object.assign(new Error(initialized._0), {code: initialized._0});
+    const {code, cause} = initialized._0;
+    throw Object.assign(new Error(code, cause === undefined ? undefined : {cause}), {code});
   }
   const createHttp = initialized._0
     ? (await import('./installed-effect-http-transport.mjs')).bindInstalledCreateHttp

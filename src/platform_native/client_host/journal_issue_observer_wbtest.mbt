@@ -25,6 +25,8 @@ fn test_observe_adoption(
     CustodyLost => emit(105)
     SourceChanged | AccountChangedInPlace => emit(106)
     SourceOriginalUnavailable => emit(136)
+    CheckEnvironmentConflict(ConnectorBinding) => emit(137)
+    CheckEnvironmentConflict(ConflictingSelector) => emit(138)
     AmbiguousInitialization => emit(107)
     InterruptedInitialization => emit(130)
     ContentEvidenceKeyUnavailable => emit(131)

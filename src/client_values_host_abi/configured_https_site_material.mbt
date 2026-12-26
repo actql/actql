@@ -1,4 +1,18 @@
 ///|
+pub struct InstalledLocalSiteRefusal {
+  code : String
+  cause : String?
+}
+
+///|
+fn site_refused(
+  code : String,
+  cause? : String,
+) -> Result[Bool, InstalledLocalSiteRefusal] {
+  Err({ code, cause, })
+}
+
+///|
 /// The installed Host owns the same startup order for both Node entrances.
 /// Physical callbacks lend diagnostics and I/O to the adopted Site.
 #export_name("clientInitializeInstalledLocalPorts")
@@ -13,7 +27,7 @@ pub fn client_initialize_installed_local_ports(
   resolve_http_source : JsResolveInstalledHttpSource,
   run_source_credential_command : JsRunSourceCredentialCommand?,
   decode_http_source_body : JsDecodeInstalledHttpSourceBody,
-) -> @js_async.Promise[Result[Bool, String]] {
+) -> @js_async.Promise[Result[Bool, InstalledLocalSiteRefusal]] {
   @js_async.Promise::from_async(() => {
     let site = match
       original.initialize_site_material(
@@ -27,16 +41,16 @@ pub fn client_initialize_installed_local_ports(
       original.host_component_cid = Some(loaded_host_component_cid)
     }
     if !(initialize_file_site().wait() catch { _ => false }) {
-      return Err("LocalHostOpeningUnavailable")
+      return site_refused("LocalHostOpeningUnavailable")
     }
     let observer = observe().wait() catch {
-      _ => return Err("InvalidDiagnosticObserver")
+      _ => return site_refused("InvalidDiagnosticObserver")
     }
     if observer.enabled() && !original.install_run_observer(observer) {
-      return Err("LocalHostOpeningUnavailable")
+      return site_refused("LocalHostOpeningUnavailable")
     }
     if !original.install_model_http(prepare_model) {
-      return Err("LocalHostOpeningUnavailable")
+      return site_refused("LocalHostOpeningUnavailable")
     }
     Ok(site)
   })
@@ -50,12 +64,12 @@ async fn InstalledLocalRuntime::initialize_site_material(
   resolve_http_source : JsResolveInstalledHttpSource,
   run_source_credential_command : JsRunSourceCredentialCommand?,
   decode_http_source_body : JsDecodeInstalledHttpSourceBody,
-) -> Result[Bool, String] noraise {
+) -> Result[Bool, InstalledLocalSiteRefusal] noraise {
   guard original.runtime is Some(runtime) &&
     original.journal is Some(journal) &&
     original.foreground_submission() is None &&
     original.site_close is None else {
-    return Err("InstalledSourceInitializationUnavailable")
+    return site_refused("InstalledSourceInitializationUnavailable")
   }
   let configured = original.retained
     .map(owner => owner.has_operator_site() || owner.has_operator_http_effect())
@@ -65,7 +79,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
     let project_selection = match
       journal.project_source_selection_in_original_read() {
       Ok(value) => value
-      Err(_) => return Err("InstalledSourceInitializationUnavailable")
+      Err(_) => return site_refused("InstalledSourceInitializationUnavailable")
     }
     if !configured && project_selection is None {
       return Ok(false)
@@ -77,10 +91,10 @@ async fn InstalledLocalRuntime::initialize_site_material(
       // live Site ports or lend an epoch on the strength of that record.
       Err(SourceOriginalUnavailable) if original.configured_https_scope is None &&
         project_selection is None => return Ok(false)
-      Err(_) => return Err("InstalledSourceInitializationUnavailable")
+      Err(_) => return site_refused("InstalledSourceInitializationUnavailable")
     }
     guard journal.adopted_sdk_https_effects_in_original_read() is Ok(effects) else {
-      return Err("InstalledEffectInitializationUnavailable")
+      return site_refused("InstalledEffectInitializationUnavailable")
     }
     let has_registered_effect = effects.any(document => {
       document.uses_shared_effect()
@@ -93,7 +107,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
           capacity_policy=original.capacity_policy,
         )
         is Ok(_) else {
-        return Err("InstalledSourceInitializationUnavailable")
+        return site_refused("InstalledSourceInitializationUnavailable")
       }
       let environment = match context {
         Some(value) => value.environment
@@ -101,7 +115,8 @@ async fn InstalledLocalRuntime::initialize_site_material(
           match
             journal.adopted_sdk_request_environment_in_original_read(policy) {
             Ok(value) => value.environment
-            Err(_) => return Err("InstalledSourceInitializationUnavailable")
+            Err(_) =>
+              return site_refused("InstalledSourceInitializationUnavailable")
           }
       }
       let (principal, _) = policy.subjects()
@@ -114,30 +129,44 @@ async fn InstalledLocalRuntime::initialize_site_material(
         ) {
         Ok(value) => value
         Err(ProjectSourceConnection(issue)) =>
-          return Err(
+          return site_refused(
             @installed_host.local_project_source_connection_code(issue),
           )
         Err(HttpSourceConfiguration(issue)) =>
-          return Err(
+          return site_refused(
             @installed_host.local_http_source_configuration_code(issue),
           )
-        Err(ConfigurationLimit) => return Err("ConfigurationLimit")
-        Err(_) => return Err("InstalledSourceInitializationUnavailable")
+        Err(ConfigurationLimit) => return site_refused("ConfigurationLimit")
+        Err(_) =>
+          return site_refused("InstalledSourceInitializationUnavailable")
       }
     } else {
       None
     }
     let shared = match context {
       Some(context) =>
-        match journal.prepare_shared_http_sources_in_original_read(context) {
+        match
+          journal.prepare_shared_http_sources_in_original_read(
+            context,
+            coinstalled=(effects, runtime),
+          ) {
           Ok(originals) => originals
+          Err(CheckEnvironmentConflict(reason)) =>
+            return site_refused(
+              "InstalledCheckEnvironmentConflict",
+              cause=match reason {
+                ConnectorBinding => "ConnectorBinding"
+                ConflictingSelector => "ConflictingSelector"
+              },
+            )
           Err(HttpSourceConfiguration(issue)) =>
-            return Err(
+            return site_refused(
               @installed_host.local_http_source_configuration_code(issue),
             )
-          Err(Configuration(_)) => return Err("Configuration")
-          Err(ConfigurationLimit) => return Err("ConfigurationLimit")
-          Err(_) => return Err("InstalledSourceInitializationUnavailable")
+          Err(Configuration(_)) => return site_refused("Configuration")
+          Err(ConfigurationLimit) => return site_refused("ConfigurationLimit")
+          Err(_) =>
+            return site_refused("InstalledSourceInitializationUnavailable")
         }
       None => []
     }
@@ -152,11 +181,15 @@ async fn InstalledLocalRuntime::initialize_site_material(
         decode_http_source_body,
       )
       is Err(_) {
-      return Err("InstalledSourceInitializationUnavailable")
+      return site_refused("InstalledSourceInitializationUnavailable")
     }
     original.project_http = authored
     Ok(has_registered_effect)
   })
-  .map_err(_ => "InstalledSourceInitializationUnavailable")
+  .map_err(_ => {
+    (
+      { code: "InstalledSourceInitializationUnavailable", cause: None, } :
+      InstalledLocalSiteRefusal)
+  })
   .bind(value => value)
 }

@@ -530,6 +530,10 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   self : Self,
   document : NativeLocalAdoptedHttpsSiteDocuments,
   adopted_environment : @checked.CheckEnvironment,
+  coinstalled? : (
+    Array[NativeLocalAdoptedHttpsEffectDocuments],
+    NativeLocalPackagedRuntime,
+  ),
 ) -> Result[NativeLocalHttpSourceOriginal, NativeLocalAdoptionIssue] {
   guard physical_equal(self, document.capture) &&
     self.opening is JournalAcquired(host) &&
@@ -679,7 +683,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
-  finish_native_local_http_source_preparation(admitted, {
+  let prepared = finish_native_local_http_source_preparation(admitted, {
     registration,
     site,
     profile,
@@ -705,6 +709,15 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       }
     },
   })
+  if coinstalled is Some((effects, runtime)) && prepared is Ok(source) {
+    if source.check_published_effect_sites(
+        host, site_fields, effects, runtime, fund,
+      )
+      is Err(issue) {
+      return Err(issue)
+    }
+  }
+  prepared
 }
 
 ///|
@@ -1083,12 +1096,20 @@ pub fn combine_native_local_site_sources(
 pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
   self : Self,
   context : NativeLocalAdoptedRequestEnvironment,
+  coinstalled? : (
+    Array[NativeLocalAdoptedHttpsEffectDocuments],
+    NativeLocalPackagedRuntime,
+  ),
 ) -> Result[Array[NativeLocalHttpSourceOriginal], NativeLocalAdoptionIssue] {
   let sources = []
   for document in context.https_sites.unwrap_or([]) {
     if document.uses_shared_http_source() {
       let original = match
-        self.prepare_http_source_in_original_read(document, context.environment) {
+        self.prepare_http_source_in_original_read(
+          document,
+          context.environment,
+          coinstalled?,
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }

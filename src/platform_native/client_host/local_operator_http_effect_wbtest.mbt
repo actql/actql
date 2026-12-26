@@ -784,6 +784,27 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
   assert_eq(admitted.fields.length(), 2)
   assert_false(admitted.fields.contains("credentialPrivateKeyPath"))
   assert_false(admitted.fields.contains("credentialAuthorityId"))
+  let matches = wire => {
+    let other = admit_local_registered_effect_site(
+      source,
+      original.connector_id,
+      profile,
+      decode(wire),
+    ).unwrap()
+    admitted.matches_source(other.site, other.fields, other.connection)
+  }
+  assert_true(matches(site.replace(old=",", new=", ")))
+  for
+    (current, foreign) in [
+      ("revision-a", "revision-b"),
+      ("issuer-a", "issuer-b"),
+      ("tenant-a", "tenant-b"),
+      ("service-site", "other-site"),
+      ("fixture-key", "other-key"),
+      ("/install/key", "/install/other"),
+    ] {
+    assert_false(matches(site.replace(old=current, new=foreign)))
+  }
   let legacy = site.replace(old="\"apiOrigin\"", new="\"instanceOrigin\"")
   let both = "{\"instanceOrigin\":\"https://example.invalid\"," +
     site[1:].to_owned()
