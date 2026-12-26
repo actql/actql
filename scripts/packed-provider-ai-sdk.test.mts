@@ -111,6 +111,14 @@ function httpFailureObservation(status: number, pid: number, sends: number) {
     }};
 }
 
+function savedUsageObservation(mode: string, starts: number) {
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
+  return {originalRunDefinitionCid: cid('a'), originalModelStarts: starts, registeredEvidence: [{
+    providerId: 'models/http', attemptCid: cid('b'), modelTaskCid: cid('c'), slotCid: cid('d'),
+    rawCid: cid('e'), contentCid: cid('f'), tokens: mode === 'reported' ? [2, 3] : mode === 'zero' ? [0, 0] : [null, null],
+  }]};
+}
+
 async function withFixtureGitHubSource<T>(source: string, action: () => Promise<T>) {
   const original = process.env.GITHUB_SHA;
   process.env.GITHUB_SHA = source;
@@ -204,6 +212,7 @@ async function fixture(t: TestContext) {
       ...(caseId === 'rate-limit' ? httpFailureObservation(429, pid, sends) : {}),
       ...(caseId === 'warm' ? {warmOriginals} : {}),
       ...(profile.usage === 'reported' ? {maxCalls: 1} : {}),
+      ...(profile.usage === null ? {} : savedUsageObservation(profile.usage, sends)),
       calls: sends, registeredSdk: true, projectCredential: true, projectTlsConnects: sends,
       ...(profile.missingKey ? {credentialRefused: true, originalRunDefinitionCid: 'sha256:' + 'a'.repeat(64),
         credentialTerminal: {status: 'failed', code: 'ACTQL_E_CREDENTIAL_UNAVAILABLE',
@@ -211,7 +220,7 @@ async function fixture(t: TestContext) {
       ...(phase === 'warm' ? {tasks: 2, requests: 2} : phase === 'cold'
         ? {egressChecks: 0, ...(profile.missingKey ? {}
           : profile.timeout === null ? {originalSavedFirst: true} : {originalUnknown: true, zeroResend: true})}
-        : {tasks: 1, requests: 1, ...(profile.usage === null ? {} : {usageMode: profile.usage, usageCaptures: 1})}),
+        : {tasks: 1, requests: 1, ...(profile.usage === null ? {} : {usageMode: profile.usage})}),
       ...(profile.timeout === null ? {} : {timeoutMode: profile.timeout, preserveOriginalState: true}),
       ...(phase === 'timeout-call' ? {continuousWrites: 3, responseClosedBeforeFirstClose: true} : {})})};
   }) as ProviderCommand;
@@ -248,7 +257,8 @@ test('optional usage consumers retain separate fresh installations and warm shar
   for (const value of usage) {
     assert.notEqual(value.cwd, warm.cwd); assert.notEqual(value.modulesInode, warm.modulesInode);
     const mode = value.phase.slice(6), actual = result.phases.find(row => row.case === value.case && row.phase === value.phase)!.actual!;
-    assert.equal(actual.usageMode, mode); assert.equal(actual.usageCaptures, 1);
+    assert.equal(actual.usageMode, mode);
+    assert.deepEqual(actual.registeredEvidence, savedUsageObservation(mode, 1).registeredEvidence);
   }
   assert.equal(new Set(usage.map(row => row.cwd)).size, 3);
   assert.equal(new Set(usage.map(row => row.modulesInode)).size, 3);
@@ -618,7 +628,7 @@ test('warm failure preserves primary and cannot start a cold replacement port', 
 });
 
 test('optional usage completion refuses mismatched evidence and retained close or FD failures', async t => {
-  for (const change of [{usageCaptures: 0}, {calls: 0}, {usageMode: 'reported'}, {aliveScopedFD0: false}]) {
+  for (const change of [{registeredEvidence: []}, {calls: 0}, {usageMode: 'reported'}, {aliveScopedFD0: false}]) {
     const f = await fixture(t);
     const root = join(f.root, 'invalid');
     await assert.rejects(withFixtureGitHubSource(f.source.sha, () => runPackedProviderAI(root, {...f, command: async (cmd, args, options) => {
@@ -634,15 +644,18 @@ test('optional usage completion refuses mismatched evidence and retained close o
 
 test('Project acceptance requires the original environment credential path and no TLS on reopen', () => {
   const original = {phase: 'project-key', firstCloseReturned: true, aliveScopedFD0: true, projectCredential: true,
-    calls: 1, projectTlsConnects: 1, maxCalls: 1, tasks: 1, requests: 1, usageMode: 'reported', usageCaptures: 1,
-    registeredSdk: true};
+    calls: 1, projectTlsConnects: 1, maxCalls: 1, tasks: 1, requests: 1, usageMode: 'reported',
+    registeredSdk: true, ...savedUsageObservation('reported', 1)};
   const saved = {phase: 'cold', firstCloseReturned: true, aliveScopedFD0: true, projectCredential: true,
-    calls: 0, projectTlsConnects: 0, maxCalls: 1, egressChecks: 0, originalSavedFirst: true, registeredSdk: true};
+    calls: 0, projectTlsConnects: 0, maxCalls: 1, egressChecks: 0, originalSavedFirst: true, registeredSdk: true,
+    ...savedUsageObservation('reported', 0)};
   checkPackedProviderObservation({caseId: 'project-key', phase: 'project-key', pid: 1, observation: original});
   checkPackedProviderObservation({caseId: 'project-key', phase: 'cold', pid: 2, originalPid: 1, observation: saved});
   for (const [observation, pid, originalPid] of [
     [{...original, projectCredential: false}, 1, undefined],
     [{...original, projectTlsConnects: 0}, 1, undefined],
+    [{...original, registeredEvidence: savedUsageObservation('zero', 1).registeredEvidence}, 1, undefined],
+    [{...saved, originalModelStarts: 1}, 2, 1],
     [{...saved, projectTlsConnects: 1}, 2, 1],
   ] satisfies readonly (readonly [Observation & {phase: string}, number, number?])[]) {
     assert.throws(() => checkPackedProviderObservation({

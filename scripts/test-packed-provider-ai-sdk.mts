@@ -566,8 +566,20 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     return;
   }
   const singleReported = caseId === 'project-key';
-  if (caseId === 'usage-reported' || singleReported) {
-    assert.equal(value.maxCalls, 1);
+  const usage = singleReported ? 'reported' : caseId.startsWith('usage-') ? caseId.slice(6) : undefined;
+  if (usage === 'reported') assert.equal(value.maxCalls, 1);
+  if (usage !== undefined) {
+    const count = phase === 'cold' ? 0 : 1;
+    assert.equal(value.originalModelStarts, count);
+    assert.match(value.originalRunDefinitionCid as string, /^sha256:[0-9a-f]{64}$/u);
+    assert(Array.isArray(value.registeredEvidence));
+    assert.equal(value.registeredEvidence.length, 1);
+    const [attempt] = value.registeredEvidence;
+    assert.equal(attempt.providerId, 'models/http');
+    for (const field of ['attemptCid', 'modelTaskCid', 'slotCid', 'rawCid', 'contentCid']) {
+      assert.match(attempt[field], /^sha256:[0-9a-f]{64}$/u);
+    }
+    assert.deepEqual(attempt.tokens, usage === 'reported' ? [2, 3] : usage === 'zero' ? [0, 0] : [null, null]);
   }
   assert.equal(value.registeredSdk, true);
   assert.equal(value.projectCredential, true);
@@ -627,8 +639,8 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert.equal(value.responseClosedBeforeFirstClose, true);
     }
   } else {
-    assert.equal(value.usageMode, singleReported ? 'reported' : phase.slice('usage-'.length));
-    for (const field of ['tasks', 'requests', 'calls', 'usageCaptures']) assert.equal(value[field], 1);
+    assert.equal(value.usageMode, usage);
+    for (const field of ['tasks', 'requests', 'calls']) assert.equal(value[field], 1);
   }
 }
 
