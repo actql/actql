@@ -37,7 +37,7 @@ test('Sheets release refuses ambiguous selectors instead of starting another pro
 test('Sheets release fixture copies cover relative imports and use owned package entries', () => {
   const repository = new URL('../', import.meta.url);
   const copied = new Set(sheetsPackedFixturePaths);
-  assert.equal(copied.size, 10);
+  assert.equal(copied.size, sheetsPackedFixturePaths.length, 'Fixture copies must be unique');
   assert(copied.has('adapters/connectors/sheets/test/sheets-adopted-source.fixture.mjs'));
   assert(!copied.has('scripts/fixtures/native-https-site-adoption.mjs'));
   const owned = new Set(['@actql/node', '@actql/sdk', '@actql/sdk/host-port',
