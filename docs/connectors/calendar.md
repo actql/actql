@@ -103,15 +103,16 @@ in without a service account; the same scopes are requested.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Always after the complete declared Source row has been captured and validated; selecting fewer output columns does not hide malformed or incomplete input. |
-| `WHERE` | Only predicates proven equivalent to the API request are removed from the residual. `timeMin` filters event end and `timeMax` filters event start, and the API ignores fractional request seconds; forwarding them alone is not exact SQL start/end pushdown. Likewise, `q` searches additional fields beyond summary/description. Keep the required Host residual; predicates on attendees, status and location run on the Host. |
-| `ORDER BY`, `LIMIT` | `ORDER BY start` (ascending) with `LIMIT`; other orders run on the Host. |
-| `AGGREGATE`, `JOIN` | Never; both run on the Host. |
+| ○ Column pushdown | `calendarList` requests a fixed set of fields, including `id`, `summary`, `timeZone` and `accessRole`. The Host selects the output columns. |
+| ○ `WHERE` pushdown | The list includes hidden calendars and excludes deleted entries. The Host applies the Program predicate. |
+| ○ `ORDER BY`, `LIMIT` pushdown | `maxResults` and `pageToken` page through calendars. The Host sorts and limits the result. |
+| Aggregates, joins | Evaluated on the Host. |
 
-`explain` shows the read with Site `connector:calendar` and Engine `Calendar
-API`.
+○ Event reads will need to account for the difference between a time
+window and a filter on one endpoint. `timeMin` concerns the event end and
+`timeMax` the start. Neither alone expresses a SQL range on the start time.
 
 ## Preview and reconciliation
 

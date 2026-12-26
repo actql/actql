@@ -198,15 +198,17 @@ reports the difference; nothing runs under a quietly different interpretation.
 
 ## Capabilities and pushdown
 
-Each Connector declares what its system can compute itself — which columns
-can be selected at the source, which filters it can apply, whether it can
-aggregate, sort or join — and under which conditions the result keeps ActQL's
-meaning exactly (NULL handling, collation, numeric precision). The planner
-runs work inside the source only under those conditions and runs the rest in
-the engine; `explain` shows where each step went. A Capability is never a
-permission: at every protected boundary — a read, data leaving for a model, an
-Effect — the Host checks that the operation is allowed. See
-[Plans and pushdown](../guides/plans-and-pushdown.md).
+Pushdown means the Source performs part of the Program. For example, an
+eligible Salesforce comparison can appear in the SOQL request. A request
+can also include a fixed field list, a configured range or a page size.
+A page size of 100 still allows the Host to read several pages to find the
+first ten rows that satisfy a filter.
+
+In each Connector's pushdown table, ○ marks planned work at the Source.
+The same SQL operation can already run on the Host. Pushdown must preserve
+ActQL's handling of NULLs, text order and numeric precision. The Host still
+checks permission for each protected read, transfer to a model and Effect.
+See [Plans and pushdown](../guides/plans-and-pushdown.md).
 
 ## What every Connector page covers
 

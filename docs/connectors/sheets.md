@@ -103,15 +103,11 @@ account; the same scopes are requested.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Always; the Connector requests only the declared columns of the declared range. |
-| `WHERE` | Never; Sheets has no filter API, so every predicate runs on the Host. |
-| `ORDER BY`, `LIMIT` | Never; both run on the Host. |
-| `AGGREGATE`, `JOIN` | Never; both run on the Host. |
-
-`explain` shows the read with Site `connector:sheets` and Engine `Sheets
-API`, and every later step on the Host.
+| ○ Column pushdown | `getByDataFilter` reads the declared grid range. The Host validates the declared cells and selects the output columns. |
+| `WHERE`, `ORDER BY`, `LIMIT` | The data filter identifies the grid range. The Host evaluates the Program predicate, order and limit. |
+| Aggregates, joins | Evaluated on the Host. |
 
 ## Preview and reconciliation
 

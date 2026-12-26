@@ -96,14 +96,13 @@ grant; the same connection fields apply otherwise.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Planned Source behavior |
 | --- | --- |
-| Projection | Always; the Connector requests only the fields a Program uses. |
-| `WHERE` on `drive.files` | The predicate uses `name` (equality, `LIKE 'prefix%'`, contains), `mime_type`, `parents` (`IN UNNEST`), `modified_time`/`created_time` comparisons, `trashed`, `shared` or `owner` — Drive's query language evaluates these with the same meaning. Case-insensitive name matching is Drive's behaviour, so a case-sensitive name predicate is re-checked by the Host. |
-| `WHERE` on `drive.comments` | `file_id` and `resolved`. |
-| `ORDER BY`, `LIMIT` | `name`, `modified_time`, `created_time`, `size`; the limit becomes the page size. |
-| Content reads | Per file, after the listing has selected it; never a bulk export. |
-| Aggregation, `JOIN` | Never; they run on the Host. |
+| ○ Projection | Request the file or comment fields a Program uses. |
+| ○ `WHERE` | Use supported file metadata filters or a comment’s file ID and resolution state. Recheck text comparisons on the Host when case sensitivity differs. |
+| ○ `ORDER BY`, `LIMIT` | Use a compatible file order only when it preserves the Program order. A page size alone cannot enforce a Program limit. |
+| ○ Content reads | Read selected files individually after listing. |
+| Aggregates, joins | Planned for the Host. |
 
 ## Preview and reconciliation
 

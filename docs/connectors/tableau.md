@@ -96,16 +96,12 @@ apply, with the token secret kept in the Cloud's secret store.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Planned Source behavior |
 | --- | --- |
-| Projection | Always for the catalog sources; `view_data` is downloaded with all of the view's columns and projected on the Host. |
-| `WHERE` | On catalog sources, for `name`, `project_id`, `owner`, `tags` and the time columns with `=`, `IN`, `<`, `>` — the REST API's filter expressions. Every predicate on `view_data` runs on the Host. |
-| `ORDER BY`, `LIMIT` | On catalog sources, by `name` and the time columns; paging is 100 items a page. |
-| `AGGREGATE`, `JOIN` | Never; both run on the Host. |
-
-`explain` shows catalog reads with Site `connector:tableau` and Engine
-`Tableau REST`; `view_data` is read whole and everything on it runs on the
-Host.
+| ○ Projection | Select catalog fields at the Source. For `view_data`, read the full view and select columns on the Host. |
+| ○ `WHERE` | Use compatible catalog filters on names, projects, owners, tags or times. Evaluate predicates on `view_data` on the Host. |
+| ○ `ORDER BY`, `LIMIT` | Use compatible catalog orderings. A page size alone cannot enforce a Program limit. |
+| Aggregates, joins | Planned for the Host. |
 
 ## Preview and reconciliation
 

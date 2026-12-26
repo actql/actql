@@ -174,13 +174,12 @@ on the repositories you choose; a Local Host uses the token directly.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Reduces what the engine keeps; the REST API returns whole objects. |
-| `WHERE` | On issues and pull requests: `state`, a label (`'bug' IN UNNEST(labels)`), `assignee`, `author`, `milestone`, and `updated_at >= …` (the `since` parameter); on comments: `since`; on commits: branch and `committed_at` range (`since`/`until`); on files: `ref` and path prefix. Other predicates, including anything on `body` or `title`, run on the Host — GitHub's search API is not used for them. |
-| `ORDER BY` | `created_at`, `updated_at` or `comments` on issues and pull requests, in either direction. |
-| `LIMIT` | Always, through page size and page number. |
-| `GROUP BY`, `JOIN` | Never; they run on the Host. |
+| ○ Column pushdown | The GraphQL query uses a fixed set of fields for each resource. The Host selects the requested columns from the returned nodes. |
+| ○ `WHERE` pushdown | The issues and pull request reads include both open and closed items. The Host applies Program filters such as `state` and `author`. |
+| ○ `ORDER BY`, `LIMIT` pushdown | GraphQL cursors and page sizes control traversal. The Host orders and limits the result. |
+| Aggregates, joins | Evaluated on the Host. |
 
 ## Preview and reconciliation
 

@@ -101,17 +101,13 @@ for you; the Program is the same.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Always; only the referenced columns are read. |
-| `WHERE` | The predicate uses columns of this source; DuckDB's SQL semantics match ActQL's for comparisons, `IN`, `LIKE`, `IS NULL` and date arithmetic. Case-insensitive collations are not used for a case-sensitive predicate. |
-| `GROUP BY` with any aggregate | Always; DuckDB's exact decimal arithmetic matches ActQL's, and `float64` aggregates are declared as such. |
-| `ORDER BY`, `LIMIT` | Always, with binary string order. |
-| Window functions | Always, for the specifications ActQL accepts. |
-| `JOIN` | When both inputs are tables of the same database file. A join with another source runs in the engine — and when the bundled DuckDB is the engine, that is DuckDB too, with Site `host:local` and Engine `DuckDB`. |
-
-`explain` shows a pushed-down step with Site `connector:duckdb` and Engine
-`DuckDB`; the two lines differ in the Site, not the Engine.
+| Projection | For a supported filter followed by a selection of unqualified columns, the native query selects those columns. Other reads can scan the whole declared input. |
+| `WHERE` | A leading comparison can use an unqualified `number` column on the left and a literal on the right with `=`, `<>`, `<`, `<=`, `>` or `>=`. A `boolean` column supports equality. |
+| `ORDER BY`, `LIMIT` | For a single input, a numeric sort immediately followed by a positive `LIMIT` can use a second query, optionally with `OFFSET`. The sort needs a single non-null `number` column as a candidate key to break ties. The first query still scans and validates the full input. |
+| ○ Other predicates and sorts | `IN`, `LIKE`, date expressions and text sorting fall outside those native Source queries. |
+| Aggregates, windows, joins | The Host plans these operations separately. DuckDB can run a join as a compute engine even when neither input comes from a DuckDB table. |
 
 ## Preview and reconciliation
 

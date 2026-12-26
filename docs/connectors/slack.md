@@ -128,13 +128,12 @@ directly.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Reduces what the engine keeps; Slack returns whole objects. |
-| `WHERE` | `channel = …` and a time range on `ts` / `posted_at` for messages (`conversations.history` `oldest`/`latest`); `id = …` for channels and users; `channel` or `user` for files. Text predicates run on the Host — Slack's search API is not used, because its ranking and tokenisation do not match SQL semantics. |
-| `ORDER BY` | `ts` descending or ascending on messages; everything else on the Host. |
-| `LIMIT` | Always, through page size and cursor. |
-| `GROUP BY`, `JOIN` | Never; they run on the Host. |
+| ○ Column pushdown | Slack returns objects for the selected resource. The Host selects the requested columns. |
+| ○ `WHERE` pushdown | A history request names a channel. A replies request also identifies the thread. The Host applies the Program predicate. |
+| ○ `ORDER BY`, `LIMIT` pushdown | Cursors, timestamps and the request `limit` control pagination. The Host applies the Program order and limit. |
+| Aggregates, joins | Evaluated on the Host. |
 
 ## Preview and reconciliation
 

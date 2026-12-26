@@ -91,16 +91,12 @@ application; a private app token works there too.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Always; only the referenced properties are requested. |
-| `WHERE` | The predicate uses properties of one object and operators the search API evaluates like ActQL: `=`, `!=`, `<`, `>`, `IN`, `IS NULL`, and `LIKE` with a trailing `%` (prefix match). Full-text `CONTAINS_TOKEN` is not used for a `LIKE`. A predicate that mixes objects or sources stays in the engine or is split, with the residual evaluated by the Host. |
-| `ORDER BY`, `LIMIT` | When the sort is on one property and the limit is within the search API's 10,000-result window; beyond it the Connector reads through the list endpoint and sorts on the Host. |
-| Aggregation | Never inside HubSpot; aggregates run on the Host over the fetched rows. |
-| `JOIN` | Never inside HubSpot; joins run in the engine, through association id columns or `hubspot.associations`. |
-
-`explain` shows a pushed-down step with Site `connector:hubspot` and
-Interface `HubSpot API`.
+| Projection | The object list requests the selected properties in `properties`. The record ID comes with the object. |
+| ○ `WHERE` pushdown | The list requests active records (`archived=false`). The Host applies the Program predicate. |
+| ○ `ORDER BY`, `LIMIT` pushdown | `limit` and `after` page through the list. The Host sorts and limits the result. |
+| Aggregates, joins | Evaluated on the Host. |
 
 ## Preview and reconciliation
 

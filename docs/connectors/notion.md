@@ -99,13 +99,12 @@ for adoption and credential reference options.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Always; a database query returns whole pages, so projection reduces what the engine keeps, not what Notion sends. |
-| `WHERE` | The predicate is on one database's properties with operators Notion's filter supports exactly: equality and inequality on select, status, checkbox, number and date; range comparisons on number and date; `IS NULL` / `IS NOT NULL` (empty / not empty); `LIKE 'x%'`, `'%x'` and `'%x%'` on text (starts with, ends with, contains — case-insensitive in Notion, so a case-sensitive predicate stays on the Host). |
-| `ORDER BY` | On properties Notion can sort, when the Program does not depend on binary collation. |
-| `LIMIT` | Always, through page size and cursor. |
-| `GROUP BY`, `JOIN` | Never; they run on the Host. |
+| ○ Column pushdown | The users endpoint returns user objects. The Host selects the requested columns. |
+| ○ `WHERE` pushdown | The Host filters the users. Database and page queries are planned. |
+| ○ `ORDER BY`, `LIMIT` pushdown | `page_size` and `start_cursor` page through the users. The Host sorts and limits the result. |
+| Aggregates, joins | Evaluated on the Host. |
 
 ## Preview and reconciliation
 

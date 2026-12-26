@@ -149,13 +149,12 @@ tokens are stored in the Cloud's secret store.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Always; the `fields` parameter asks kintone for only the referenced fields. |
-| `WHERE` | The predicate is on one app's fields with operators kintone's query language supports exactly: `=`, `!=`, `<`, `>`, `<=`, `>=`, `IN`, `NOT IN`, `LIKE` (kintone's `like` is a word search, so only `LIKE '%word%'` on text fields is pushed down), `IS NULL` / `IS NOT NULL`. Date functions such as `TODAY()` are evaluated by the Host before the query is sent. |
-| `ORDER BY` | On fields kintone can sort; text sorts are code-point order, which matches ActQL's binary collation. |
-| `LIMIT`, `OFFSET` | Always, within kintone's 10,000-record offset ceiling; beyond it the Connector pages by `$id` ranges. |
-| `GROUP BY`, `JOIN` | Never; they run on the Host. |
+| Projection | `fields` includes the selected app fields plus `$id` and `$revision`. |
+| ○ `WHERE` pushdown | After the first page, `$id > …` continues the scan. The Host applies the Program predicate. |
+| ○ `ORDER BY`, `LIMIT`, `OFFSET` pushdown | The request orders by `$id` ascending and limits each page. The Host applies the Program order, offset and limit. |
+| Aggregates, joins | Evaluated on the Host. |
 
 ## Preview and reconciliation
 

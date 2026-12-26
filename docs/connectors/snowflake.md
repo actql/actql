@@ -112,7 +112,7 @@ the Cloud's secret store instead of an environment variable.
 | Operation | Installed Source behavior |
 | --- | --- |
 | Projection | The SQL statement selects the required declared columns from a single table or view. |
-| `WHERE`, `ORDER BY`, `LIMIT` | Evaluated on the Host over the acquired rows. |
+| ○ `WHERE`, `ORDER BY`, `LIMIT` pushdown | Evaluated on the Host over the acquired rows. |
 | Aggregates, windows, joins | Evaluated on the Host. |
 
 ## Preview and reconciliation

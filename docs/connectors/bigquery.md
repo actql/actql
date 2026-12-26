@@ -125,7 +125,7 @@ writes. Read and write connections can use separate identities.
 | Operation | Installed Source behavior |
 | --- | --- |
 | Projection | The query job selects the required declared columns from a single table or view. |
-| `WHERE`, `ORDER BY`, `LIMIT` | Evaluated on the Host over the acquired rows. |
+| ○ `WHERE`, `ORDER BY`, `LIMIT` pushdown | Evaluated on the Host over the acquired rows. |
 | Aggregates, windows, joins | Evaluated on the Host. |
 
 BigQuery charges for the installed Source query it receives. Plan capacity and

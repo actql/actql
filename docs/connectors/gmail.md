@@ -181,15 +181,12 @@ without a service account; the same scopes are requested.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Always; the Connector requests only the message parts the Program's columns need (metadata only when no body column is used). |
-| `WHERE` | The predicate uses `from`, `to`, `subject`, `labels`, `date` or `has_attachments` with `=`, `IN`, `<`, `>`, `LIKE 'word%'` — what Gmail's search syntax expresses exactly. Body-text predicates and anything else run on the Host, and a mixed predicate is split with the residual evaluated by the Host. |
-| `ORDER BY`, `LIMIT` | `ORDER BY date DESC` only, which is Gmail's own order; other orders run on the Host. |
-| `AGGREGATE`, `JOIN` | Never; both run on the Host. |
-
-`explain` shows the read with Site `connector:gmail` and Engine `Gmail
-search`.
+| ○ Column pushdown | The label list requests `id`, `name` and `type`. Thread reads request fixed fields, then fetch metadata for each thread, including the `Subject` and `Date` headers. Selecting fewer columns leaves these requests unchanged. |
+| ○ `WHERE` pushdown | The Host filters threads and labels. The request does not translate a predicate into a Gmail search. |
+| ○ `ORDER BY`, `LIMIT` pushdown | `maxResults` and `pageToken` page through threads. The labels list is a single request. The Host applies the Program order and limit. |
+| Aggregates, joins | Evaluated on the Host. |
 
 ## Preview and reconciliation
 

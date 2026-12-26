@@ -12,9 +12,9 @@ replacement, metadata changes, deletion, copy, and composition are planned.
 - `gcs.objects` — objects in the bucket: `resource`, `version` (the
   generation), `name`, `size`, `content_type`, `generation`,
   `metageneration`, `storage_class`, `updated`, `md5`, `crc32c`, `metadata`
-  (custom metadata as a JSON object). The key is `name`. Filter by prefix to
-  list one "folder". `LIST_FILES(gcs, glob => r'inbound/*.csv')` is the same
-  listing by path, with `resource`, `version` and `path`.
+  (custom metadata as a JSON object). The key is `name`. Supply a listing
+  prefix to narrow the request. `LIST_FILES(gcs, glob => r'inbound/*.csv')`
+  selects paths from the listing and returns `resource`, `version` and `path`.
 - `gcs.contents` — the content of objects: `resource`, `version`, `name`,
   `media_type` and `content`, a `content_ref`. Join it on `resource` and
   `version` from the listing; the Connector reads only the generations the
@@ -96,13 +96,14 @@ The adopted bucket and prefix limit the objects a Program can name.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Always; only the requested fields are asked for. |
-| `WHERE` on `gcs.objects` | The predicate is a prefix on `name` (`LIKE 'inbound/%'`) — GCS lists by prefix. Other metadata predicates run on the Host over the listing. |
-| `ORDER BY name`, `LIMIT` | Listing order is by name; the limit becomes the page size. |
-| Content reads | Per object, by generation, after the listing has selected it. |
-| Aggregation, `JOIN` | Never; they run on the Host. |
+| Listing scope | GCS receives the configured prefix. An explicit `prefix` on an object listing can narrow that scope. |
+| ○ Column pushdown | The listing uses `projection=noAcl`. The Host selects the requested columns from the returned metadata. |
+| ○ `WHERE` pushdown | The Host evaluates `name LIKE 'inbound/%'` and other predicates. A `LIKE` expression does not set the request prefix. |
+| ○ `ORDER BY`, `LIMIT` pushdown | `maxResults` and `pageToken` control listing pages. The Host applies the Program order and limit. |
+| Content reads | A read names the object and generation from the listing. |
+| Aggregates, joins | Evaluated on the Host. |
 
 ## Preview and reconciliation
 

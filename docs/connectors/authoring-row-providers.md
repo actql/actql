@@ -72,10 +72,11 @@ resources; it does not repeat Source, Compute, Preview, approval or send.
 
 ## Minimal contract acceptance
 
-Reuse the common registration, value comparison, prepare-refusal, response
-recovery and cleanup fixtures from
-[`installed-effect-site.test.mjs`](../../adapters/host-node/installed-effect-site.test.mjs).
-Add independent provider data and only provider-specific boundary cases:
+Use the [HTTP Effect registry tests](../../src/connectors_builtin/http_effects/registry_wbtest.mbt)
+for operation selection and the [common Host tests](../../src/client_local_host/installed_effect_operation_parent_js_wbtest.mbt)
+for preparation, capacity refusal and cleanup. Reuse the shared value
+comparison and recovery checks. Add independent provider data for the
+following boundaries.
 
 - supported registration and preparation; unsupported operation/hook refusal;
 - exact typed values, selector/target and request identity, including Unicode;

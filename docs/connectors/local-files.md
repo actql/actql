@@ -124,12 +124,12 @@ a `local` connection refers to the Cloud worker's own storage.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Parquet reads only the columns a Program uses; CSV and JSON lines are parsed whole and projected in the engine. |
-| `WHERE` | Parquet row groups whose statistics rule the predicate out are skipped; the predicate itself is evaluated in the engine, so there is no residual. |
-| `ORDER BY`, `LIMIT` | In the engine. The installed CSV reader validates the whole bounded file before returning rows. |
-| Aggregation, `JOIN` | In the engine, or in DuckDB when the package bundles it — the Site is the same `host:local` either way. |
+| CSV reads | The reader validates the entire bounded file, including cells outside the output columns. The Host applies projection, filtering, ordering and limits. |
+| ○ Parquet projection and filtering | Planned reads can select columns and skip row groups whose statistics exclude a match. The Host still checks the predicate on candidate rows. |
+| ○ JSON Lines reads | The planned reader parses whole records before the Host selects columns. |
+| Aggregates, joins | The Host chooses a compute engine for these operations. |
 
 ## Preview and reconciliation
 
