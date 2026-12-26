@@ -51,11 +51,19 @@ async function sourceEnvironment() {
   return declaredSourceFixtureEnvironment(base, declaration).wire;
 }
 
-export async function adopt(t: TestContext, scenario: Scenario, {resultName = 'records', filtered = false} = {}) {
+export async function adopt(t: TestContext, scenario: Scenario, {
+  resultName = 'records', filtered = false, prepareOperator, inputRows = rows,
+}: {
+  resultName?: string;
+  filtered?: boolean;
+  prepareOperator?: Parameters<typeof adoptHttpsSiteForTest>[0]['prepareOperator'];
+  inputRows?: typeof rows;
+} = {}) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'adopted-snowflake-a9-', label: 'Adopted Snowflake statement'});
-  const selectedRows = filtered ? rows.slice(0, 1) : rows;
+  const selectedRows = filtered ? inputRows.filter(([id]) => id === 'a1') : inputRows;
   let submittedId: string | undefined;
+  let submittedStatement: string | undefined;
   let originalToken: string | undefined;
   const keyPair = scenario === 'signed-empty-partition' ? generateKeyPairSync('rsa', {modulusLength: 2048}) : undefined;
   const authenticationType = keyPair !== undefined || scenario === 'preissued-keypair' ? 'KEYPAIR_JWT' : 'OAUTH';
@@ -101,11 +109,13 @@ export async function adopt(t: TestContext, scenario: Scenario, {resultName = 'r
         assert(id);
         assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
         assert.deepEqual(request.query, {requestId: id});
-        assert.deepEqual(JSON.parse(request.body), {
+        const body = JSON.parse(request.body);
+        assert.deepEqual(body, {
           parameters: {multi_statement_count: '1'}, role: 'READER', timeout: 60, warehouse: 'ANALYTICS',
           statement: 'SELECT "ACCOUNT_ID","ACTIVE_USERS","TREND" FROM "PRODUCT"."USAGE"."USAGE_30D"' +
             (filtered ? " WHERE \"ACCOUNT_ID\" = 'a1'" : ''),
         });
+        submittedStatement = body.statement;
         submittedId = id;
         return scenario === 'post-refused'
           ? {status: 429, headers: retryHeader}
@@ -173,8 +183,9 @@ export async function adopt(t: TestContext, scenario: Scenario, {resultName = 'r
     apiOrigin: provider.origin, bodies: [metadataBody().toString('base64')]});
   const account = await adoptHttpsSiteForTest({directory, artifactDirectory: runtime, environment: env, profile, siteFile, site,
     realization: 'row-source-acquired', sourceConnection: connection, resources: [resource], results: [resultName],
-    selectedConfiguration: {[metadataFile]: metadata}, sourceInOperatorConfig: true});
+    selectedConfiguration: {[metadataFile]: metadata}, sourceInOperatorConfig: true, prepareOperator});
   assert.deepEqual(provider.seen(), []);
   return {directory, scratch, environment, account,
+    get submittedStatement() {return submittedStatement;},
     requests: () => provider.seen().map(request => [request.method, request.pathname, request.query])};
 }
