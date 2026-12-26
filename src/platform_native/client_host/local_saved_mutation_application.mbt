@@ -1,6 +1,7 @@
 ///|
 priv struct NativeEffectMutationPreparedRow {
   delivery : @installed_effect.InstalledEffectMutationDelivery
+  row_preview_cid : String
   checks : FixedArray[@installed_effect.InstalledEffectMutationRead]
   wire : NativeRegisteredEffectHttpRow
 }
@@ -21,43 +22,68 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
       is Some(fund) else {
       return Err(ConfigurationLimit)
     }
+    guard (input.checked_preview)() is Some(preview) else {
+      return Err(CustodyLost)
+    }
+    let requests = match self.saved_request_rows(input, fund) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
     let rows = Array(capacity=input.rows.length())
     for ordinal, row in input.rows {
       guard (input.current)() &&
-        profile.saved_request(ordinal) is Some(saved) &&
-        saved.dispatch_key_cid == row.dispatch_key_cid &&
-        row.guard_version_cid is Some(_) else {
+        (
+          row.guard_version_cid is Some(_) ||
+          input.selected_effect.kind == "create" ||
+          input.selected_effect.kind == "upsert"
+        ) &&
+        @publication.effect_preview_ordered_row_identity(preview, 0, ordinal)
+        is Some(row_preview_cid) &&
+        @publication.effect_preview_ordered_row_intended_value_wire(
+          preview, 0, ordinal,
+        )
+        is Some(value_wire) &&
+        @publication.effect_preview_ordered_row_correlation_wire(
+          preview, 0, ordinal,
+        )
+        is Some(selector_wire) &&
+        @decode.element_at(requests, row.source_index).bind(value => {
+          @decode.text(value).to_option()
+        })
+        is Some(saved_wire) else {
         return Err(CustodyLost)
       }
       let approved : @installed_effect.InstalledEffectApprovedRow = {
         connector_id: self.connector_id,
-        site_scope: self.site_scope,
+        site_scope: self.codec.site_scope,
         origin: self.site.origin,
         resource: self.selection.resource,
         mapping_ref: self.selection.mapping_ref,
         mapping_cid: self.selection.mapping_cid,
-        value_wire: saved.value_wire,
-        selector_wire: saved.selector_wire,
-        dispatch_key_cid: saved.dispatch_key_cid,
+        value_wire,
+        selector_wire,
+        dispatch_key_cid: row.dispatch_key_cid,
       }
       let delivery = match (self.codec.prepare)(approved, fund) {
         Ok(value) => value
         Err(issue) => return Err(local_effect_declaration_issue(issue))
       }
-      guard delivery.original.logical_cid == saved.logical_cid &&
-        delivery.original.request_cid == saved.request_cid &&
-        delivery.original.body == saved.body &&
+      guard delivery.recovery_wire == saved_wire &&
         delivery.request.operation == self.codec.recipe.operation &&
         portable_saved_effect_http_request(self.site.origin, delivery.request)
         is Ok((request, operation)) else {
         return Err(CustodyLost)
       }
-      let checks = match (self.codec.target_checks)(saved.selector_wire, fund) {
-        Ok(value) => value
+      let checks = match
+        self.codec.prepare_candidate(value_wire, selector_wire, fund) {
+        Ok(candidate) if candidate.logical_cid == delivery.original.logical_cid =>
+          candidate.checks
+        Ok(_) => return Err(CustodyLost)
         Err(issue) => return Err(local_effect_declaration_issue(issue))
       }
       rows.push({
         delivery,
+        row_preview_cid,
         checks,
         wire: {
           authority: self.site.credential.issuer,
@@ -65,7 +91,7 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
           connection: self.site.connection,
           revision: self.codec.revision,
           resource: self.selection.resource,
-          request_cid: saved.request_cid,
+          request_cid: delivery.original.request_cid,
           dispatch_key_cid: row.dispatch_key_cid,
           profile_selection: Some(profile),
           request,
@@ -80,6 +106,52 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
     Ok(rows)
   })
   .map_err(issue => HostAttestationOriginal(issue))
+}
+
+///|
+fn NativeRegisteredMutationOriginal::saved_request_rows(
+  self : Self,
+  input : NativeRegisteredEffectRecoveryRead,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
+  let envelope = registered_effect_recovery_cursor(
+    input.recovery.wire,
+    input.wire_limits,
+    fund,
+  )
+  envelope.bind(envelope => {
+    let selected = input.selected_effect
+    guard input.recovery.kind == self.codec.recovery.kind &&
+      @decode.closed_object(envelope, [
+        "version", "binding", "member", "requests",
+      ])
+      is Ok(fields) &&
+      epoch_text(fields, "version") ==
+      Some(self.codec.recovery.envelope_version) &&
+      @decode.required(fields, "binding").bind(@decode.open_object)
+      is Ok(binding) &&
+      epoch_text(binding, "siteBindingCid") == Some(selected.binding_cid) &&
+      @decode.required(fields, "member").bind(value => {
+        @decode.closed_object(value, [
+          "effectId", "memberIndex", "kind", "resource", "mappingRef", "mappingCid",
+        ])
+      })
+      is Ok(descriptor) &&
+      epoch_text(descriptor, "effectId") == Some(selected.effect_id) &&
+      epoch_text(descriptor, "kind") == Some(selected.kind) &&
+      @decode.lookup(descriptor, "memberIndex").bind(value => {
+        @decode.safe_integer(value).to_option()
+      })
+      is Some(0L) &&
+      epoch_text(descriptor, "resource") == Some(self.selection.resource) &&
+      epoch_text(descriptor, "mappingRef") == Some(selected.mapping) &&
+      epoch_text(descriptor, "mappingCid") == Some(selected.mapping_cid) &&
+      @decode.lookup(fields, "requests") is Some(requests) &&
+      @decode.array_length(requests) == Some(input.rows.length()) else {
+      return Err(CustodyLost)
+    }
+    Ok(requests)
+  })
 }
 
 ///|
@@ -104,6 +176,7 @@ fn[Cause] NativeRegisteredMutationOriginal::saved_read(
         Some(Verified) if !check.checks_target => Some(true)
         Some(Before(_, version)) if check.checks_target =>
           Some(guard_version == Some(version))
+        Some(Absent) if check.checks_target => Some(guard_version is None)
         _ => None
       }
     },
@@ -161,7 +234,7 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
         self.site,
         self.installation.principal,
         self.installation.registration,
-        self.codec.recipe.max_response_bytes,
+        extents.max_http_response_bytes,
       ),
     ) {
     Ok(value) => value
@@ -237,7 +310,7 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
     unsent: transport.unsent,
     project: (ordinal, response) => {
       guard rows.get(ordinal) is Some(row) &&
-        (row.delivery.project)({
+        (row.delivery.project)(row.row_preview_cid, {
           accepted: response.status_code >= 200 && response.status_code < 300,
           status: response.status_code,
           headers: [],

@@ -148,14 +148,17 @@ test "registered UPDATE reconstructs the marked physical request and its reply" 
     body: b"{\"status\":\"COMPLETE\",\"results\":[{\"id\":\"9007199254740993\",\"archived\":false,\"properties\":{}}]}",
   }
   assert_eq(
-    (delivery.project)(response),
+    (delivery.project)("fixture-row", response),
     Some({
       "state": "applied",
       "action": "updated",
       "result": { "id": "9007199254740993" },
     }),
   )
-  assert_eq((delivery.project)({ ..response, status: 503, }), None)
+  assert_eq(
+    (delivery.project)("fixture-row", { ..response, status: 503, }),
+    None,
+  )
 }
 
 ///|

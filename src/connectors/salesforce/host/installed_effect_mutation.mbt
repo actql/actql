@@ -1,0 +1,236 @@
+///|
+/// Restore the selected write from the same adopted Catalog and Mapping used
+/// by Check. This codec describes only the provider's physical operations.
+pub fn installed_salesforce_effect_mutation(
+  input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
+  environment : @environment.WireEnvironment,
+  kind : String,
+  selection : @installed_effect.InstalledEffectMappingSelection,
+  binding_units : Int32,
+) -> Result[
+  @installed_effect.InstalledEffectMutationCodec,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
+] {
+  let restored = match
+    admit_salesforce_effect_publication(input, @environment.cid(environment)) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard restored.matches_environment(environment) else {
+    return Err(InvalidConfiguration)
+  }
+  restored.write_mutation_codec(
+    input.site,
+    input.connector_id,
+    kind,
+    selection,
+    binding_units,
+  )
+}
+
+///|
+fn SalesforceEffectPublication::write_mutation_codec(
+  restored : Self,
+  site : @installed_effect.InstalledHttpEffectPublishedSite,
+  connector_id : String,
+  kind : String,
+  selection : @installed_effect.InstalledEffectMappingSelection,
+  binding_units : Int32,
+) -> Result[
+  @installed_effect.InstalledEffectMutationCodec,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
+] {
+  guard restored.mapping(selection.mapping_ref, selection.mapping_cid)
+    is Some(mapping) &&
+    mapping.resource == selection.resource &&
+    salesforce_effect_operation(kind, mapping.operation) &&
+    restored.observation.binding is @catalog.SiteCatalog(binding) &&
+    site.fields.get("apiVersion").bind(value => @decode.text(value).to_option())
+    is Some(api_version) else {
+    return Err(InvalidConfiguration)
+  }
+  let fields = mapping.fields
+  let field_units = fields
+    .iter()
+    .fold(init=0, (units, field) => units + field.length())
+  let body = salesforce_effect_body_limits
+  let request = salesforce_effect_request_limits
+  let response = salesforce_effect_response_limits
+  let target = salesforce_effect_target_limits
+  let resource = selection.resource
+  guard effect_request_construction_capacity(
+      body,
+      request,
+      fields.length(),
+      field_units,
+      api_version.length(),
+      resource.length(),
+    )
+    is Some(request_capacity) &&
+    effect_target_construction_capacity(target, fields.length())
+    is Some(target_capacity) &&
+    effect_response_construction_capacity(
+      response,
+      salesforce_published_identity_bytes,
+      fields.length(),
+    )
+    is Some(response_capacity) &&
+    named_describe_construction_capacity(
+      restored.describe_limits,
+      restored.max_observation_bytes,
+      binding_units,
+      resource.length(),
+    )
+    is Some(describe_capacity) else {
+    return Err(ConfigurationCapacity)
+  }
+  let describe_recipe : @installed_effect.InstalledEffectMutationReadRecipe = {
+    operation: "salesforce:catalog:describe",
+    max_request_bytes: 0,
+    max_response_bytes: restored.describe_limits.max_bytes,
+    checks_target: false,
+    capacity: describe_capacity,
+  }
+  let observe_recipe : @installed_effect.InstalledEffectMutationReadRecipe = {
+    operation: @catalog.target_observation_grant_operation,
+    max_request_bytes: 0,
+    max_response_bytes: target.max_bytes,
+    checks_target: true,
+    capacity: target_capacity,
+  }
+  let checks : FixedArray[@installed_effect.InstalledEffectMutationReadRecipe] = if kind ==
+    "create" {
+    [describe_recipe]
+  } else {
+    [describe_recipe, observe_recipe]
+  }
+  let prepare = (value, selector, reserve) => {
+    restored.prepare_record_request(
+      selection.mapping_ref,
+      selection.mapping_cid,
+      resource,
+      kind,
+      api_version,
+      value,
+      selector,
+      capacity => reserve(capacity.retained_bytes, capacity.execution_bytes),
+    )
+  }
+  Ok({
+    revision: connector_revision,
+    site_scope: binding.org_id,
+    describe: [],
+    target_read_recipes: checks,
+    recipe: {
+      operation: @catalog.write_grant_operation(mapping.operation),
+      max_rows: salesforce_published_max_rows,
+      max_recovery_bytes: restored.max_observation_bytes,
+      row_input: {
+        max_input_bytes: body.max_bytes,
+        max_nodes: body.max_nodes,
+        max_depth: body.max_depth,
+      },
+      request: request_capacity,
+      finalization: request_capacity,
+      target: target_capacity,
+      response: response_capacity,
+      max_request_bytes: request.max_body_bytes,
+      max_response_bytes: response.max_bytes,
+    },
+    recovery: {
+      kind: "salesforce-record-requests",
+      site_binding_version: "actql-installed-salesforce-binding/0.1",
+      generation_version: "actql-installed-salesforce-effect-generation/0.1",
+      envelope_version: "actql-installed-salesforce-record-recovery/0.1",
+      binding_fields: {
+        "connectorId": Json(connector_id),
+        "origin": Json(site.origin),
+        "orgId": Json(binding.org_id),
+        "apiVersion": Json(api_version),
+      },
+      writes: restored.mappings.map(mapping => {
+        "resource": Json(mapping.resource),
+        "mappingRef": Json(mapping.mapping_ref),
+        "mappingCid": Json(mapping.mapping_cid),
+      }),
+    },
+    candidate: (value, selector, reserve) => {
+      prepare(value, selector, reserve).bind(planned => {
+        guard reserve(
+          target_capacity.retained_bytes,
+          target_capacity.execution_bytes,
+        ) else {
+          return Err(ConfigurationCapacity)
+        }
+        guard published_salesforce_member_footprint([planned])
+          is Some(footprint) else {
+          return Err(InvalidConfiguration)
+        }
+        let describe : @installed_effect.InstalledEffectMutationRead = {
+          resource,
+          checks_target: false,
+          request: planned.describe,
+          capacity: describe_capacity,
+          project: receipt => {
+            if (planned.recheck_catalog)(receipt.response, receipt.use_cid) ==
+              Some(true) {
+              Some(Verified)
+            } else {
+              None
+            }
+          },
+        }
+        let reads : FixedArray[@installed_effect.InstalledEffectMutationRead] = match
+          planned.target {
+          None => [describe]
+          Some((request, project)) =>
+            [
+              describe,
+              {
+                resource,
+                checks_target: true,
+                request,
+                capacity: target_capacity,
+                project: receipt => {
+                  match project(receipt.response) {
+                    Some(Existing(_, before, version)) =>
+                      Some(Before(before, version))
+                    Some(Absent) => Some(Absent)
+                    None => None
+                  }
+                },
+              },
+            ]
+        }
+        Ok({ logical_cid: planned.request_cid, footprint, checks: reads, })
+      })
+    },
+    prepare: (row, reserve) => {
+      guard row.connector_id == connector_id &&
+        row.origin == site.origin &&
+        row.site_scope == binding.org_id &&
+        row.resource == resource &&
+        row.mapping_ref == selection.mapping_ref &&
+        row.mapping_cid == selection.mapping_cid &&
+        @publication.valid_contract_cid(row.dispatch_key_cid) else {
+        return Err(InvalidConfiguration)
+      }
+      prepare(row.value_wire, row.selector_wire, reserve).map(planned => {
+        original: {
+          logical_cid: planned.request_cid,
+          request_cid: planned.request_cid,
+          body: @catalog.single_write_request_body(planned.original),
+        },
+        recovery_wire: row.dispatch_key_cid + "/" + planned.request_cid,
+        request: planned.request,
+        project: (identity, reply) => {
+          (planned.project)(identity, reply).bind(wire => {
+            Some(@json.parse(wire)) catch {
+              _ => None
+            }
+          })
+        },
+      })
+    },
+  })
+}

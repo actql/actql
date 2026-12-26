@@ -359,8 +359,8 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
         None => Err(HostAttestationUnavailable)
       }
     None => {
-      let linked = match
-        journal.select_registered_linked_in_original_read(
+      let mutation = match
+        journal.select_registered_mutation_in_original_read(
           evidence.materials.prepared,
           kind,
           target,
@@ -371,8 +371,9 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
         Err(issue) =>
           return Err(SavedEffectAnswerResume(HostAttestationOriginal(issue)))
       }
-      match (linked, transport, legacy) {
-        (Some(original), Some(physical), _) =>
+      match (mutation, transport, legacy) {
+        (Some(original), Some(physical), _) if recovery.kind ==
+          original.codec.recovery.kind =>
           original.prepare_saved_mutation(journal, input, physical)
         (_, _, Some(borrow)) => borrow(input)
         _ => Err(HostAttestationUnavailable)

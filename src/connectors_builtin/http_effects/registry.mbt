@@ -33,6 +33,16 @@ pub struct InstalledPublishedMutationRegistration {
     (@rows.RowDeclaration, Array[String])?,
     @installed_effect.InstalledHttpEffectDeclarationIssue,
   ]
+  delivery : (
+    @installed_effect.InstalledHttpEffectPublishedOriginalInput,
+    @environment.WireEnvironment,
+    String,
+    @installed_effect.InstalledEffectMappingSelection,
+    Int32,
+  ) -> Result[
+    @installed_effect.InstalledEffectMutationCodec,
+    @installed_effect.InstalledHttpEffectDeclarationIssue,
+  ]
   admit_target : (@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[
     @installed_effect.InstalledHttpEffectMissingTarget?,
     @installed_effect.InstalledHttpEffectDeclarationIssue,

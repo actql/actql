@@ -23,6 +23,7 @@ priv struct NativeRegisteredMutationCapture {
   binding_cid : String
   runtime_cid : String
   capability : String
+  footprint : Json
   rows : Array[NativeRegisteredMutationRow]
 }
 
@@ -73,6 +74,7 @@ fn NativeRegisteredMutationPlan::capture_rows(
   }
   let rows = Array(capacity=wires.length())
   let logical : Array[Json] = Array(capacity=wires.length())
+  let footprints = Array(capacity=wires.length())
   let mut retained = 0L
   let mut remaining = limits.max_wire_bytes
   for (selector, proposal) in wires {
@@ -102,18 +104,17 @@ fn NativeRegisteredMutationPlan::capture_rows(
             self.extents.logical_request,
           ),
         ),
-      ) &&
-      (codec.logical_cid)(value, selector) is Some(logical_cid) else {
+      ) else {
       raise NativeLocalEffectPreviewIssue::TargetUnavailable
     }
-    let checks = match
-      (codec.target_checks)(selector, (held, peak) => {
+    let candidate = match
+      codec.prepare_candidate(value, selector, (held, peak) => {
         construction.prepare_body(
           report,
           @execution.execution_capacity(held, peak),
         )
       }) {
-      Ok(checks) => checks
+      Ok(candidate) => candidate
       Err(_) => raise NativeLocalEffectPreviewIssue::TargetUnavailable
     }
     let observation_bytes = codec.recipe.target.retained_bytes
@@ -123,8 +124,15 @@ fn NativeRegisteredMutationPlan::capture_rows(
     ) else {
       raise NativeLocalEffectPreviewIssue::TargetUnavailable
     }
-    rows.push({ selector, value, proposal, logical_cid, checks, })
-    logical.push(Json(logical_cid))
+    rows.push({
+      selector,
+      value,
+      proposal,
+      logical_cid: candidate.logical_cid,
+      checks: candidate.checks,
+    })
+    logical.push(Json(candidate.logical_cid))
+    footprints.push(candidate.footprint)
   }
   let original = self.original
   let capability = @installed_effect.installed_row_effect_capability_value(
@@ -139,10 +147,19 @@ fn NativeRegisteredMutationPlan::capture_rows(
     logical,
   )
   guard @installed_effect.installed_http_effect_value_cid(capability)
-    is Some(capability) else {
+    is Some(capability) &&
+    installed_mutation_member_footprint(footprints) is Some(footprint) else {
     raise NativeLocalEffectPreviewIssue::TargetUnavailable
   }
-  { plan: self, binding, binding_cid, runtime_cid, capability, rows, }
+  {
+    plan: self,
+    binding,
+    binding_cid,
+    runtime_cid,
+    capability,
+    footprint,
+    rows,
+  }
 }
 
 ///|
@@ -163,7 +180,7 @@ fn NativeRegisteredMutationCapture::seal_recovery(
   for index, row in self.rows {
     let approved : @installed_effect.InstalledEffectApprovedRow = {
       connector_id: original.connector_id,
-      site_scope: original.site_scope,
+      site_scope: original.codec.site_scope,
       origin: original.site.origin,
       resource: original.selection.resource,
       mapping_ref: original.selection.mapping_ref,
@@ -199,7 +216,11 @@ fn NativeRegisteredMutationCapture::seal_recovery(
     @sha.text_hex(wire) is Ok(hash) else {
     raise RequestUnavailable
   }
-  { kind: original.recovery_kind, observation_cid: "sha256:" + hash, wire, }
+  {
+    kind: original.codec.recovery.kind,
+    observation_cid: "sha256:" + hash,
+    wire,
+  }
 }
 
 ///|
@@ -234,7 +255,7 @@ async fn NativeRegisteredMutationSubmission::observe_target(
           original.site,
           policy.principal,
           original.installation.registration,
-          original.codec.recipe.max_response_bytes,
+          self.plan.extents.max_http_response_bytes,
         ),
       )
       .map(physical => (issuer, physical))
@@ -322,21 +343,27 @@ async fn NativeRegisteredMutationSubmission::observe_target(
   }
   let rows = Array(capacity=capture.rows.length())
   for ordinal, row in capture.rows {
-    let mut before = None
+    let mut target = None
     for index, check in row.checks {
       match observe(check, true, index + 3, ordinal, row.logical_cid) {
         Verified if !check.checks_target => ()
-        Before(wire, version) if check.checks_target && before is None =>
-          before = Some((wire, version))
+        Before(_, _) | Absent as observation if check.checks_target &&
+          target is None => target = Some(observation)
         _ => raise RejectedTarget
       }
     }
-    guard before is Some((wire, version)) else { raise RejectedTarget }
+    let (before_wire, version_cid) = match target {
+      Some(Before(wire, version)) if self.plan.kind != "create" =>
+        (Some(wire), Some(version))
+      Some(Absent) if self.plan.kind == "upsert" => (None, None)
+      None if self.plan.kind == "create" => (None, None)
+      _ => raise RejectedTarget
+    }
     rows.push({
       identity_wire: row.selector,
       proposal_wire: row.proposal,
-      before_wire: Some(wire),
-      version_cid: Some(version),
+      before_wire,
+      version_cid,
     })
   }
   {
@@ -345,7 +372,31 @@ async fn NativeRegisteredMutationSubmission::observe_target(
     resource: original.selection.resource,
     permissions: @environment.mapping_permission_names(self.plan.mapping_policy),
     capability: capture.capability,
-    footprint: original.codec.footprint.stringify(),
+    footprint: capture.footprint.stringify(),
     rows: FixedArray::from_array(rows),
   }
+}
+
+///|
+fn installed_mutation_member_footprint(rows : Array[Json]) -> Json? {
+  guard rows.get(0) is Some(Object(first)) else { return None }
+  let identities = "provider_object_identity_cids"
+  let targets : Array[Json] = []
+  for row in rows {
+    guard row is Object(fields) &&
+      fields.length() == first.length() &&
+      fields.get(identities) is Some(Array(current)) &&
+      first
+      .iter()
+      .all(pair => {
+        let (key, value) = pair
+        key == identities || fields.get(key) == Some(value)
+      }) else {
+      return None
+    }
+    targets.append(current)
+  }
+  let footprint = first.copy()
+  footprint[identities] = Json::array(targets)
+  Some(Json::object(footprint))
 }

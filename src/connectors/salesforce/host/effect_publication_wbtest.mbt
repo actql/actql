@@ -59,6 +59,29 @@ fn test_restore_effect_publication(
 }
 
 ///|
+fn test_published_effect_site() -> @installed_effect.InstalledHttpEffectPublishedSite {
+  let site = test_publication_site(1)
+  let fields = test_effect_publication_cursor(
+    (
+      #|{"orgId":"00D000000000001EAA","connectionRevision":"connection-revision-a","apiVersion":"v61.0"}
+    ),
+  )
+  {
+    namespace_id: site.namespace_id,
+    principal: site.principal,
+    environment: site.environment,
+    site_key: site.site_key,
+    site_generation: site.site_generation,
+    origin: site.resource_origin,
+    fields: Map(
+      ["orgId", "connectionRevision", "apiVersion"].map(name => {
+        (name, @decode.lookup_original_field(fields, name).unwrap())
+      }),
+    ),
+  }
+}
+
+///|
 test "published Salesforce Effect restores the installed mapping without provider I/O" {
   let environment = "sha256:59ae7459c6010194fc38eee67ff7398c2a741f16df1b21ce31c7e39a94d1697d"
   let restored = test_restore_effect_publication(
@@ -73,28 +96,10 @@ test "published Salesforce Effect restores the installed mapping without provide
   }
   assert_eq(selected.resource, "Test_Record__c")
   assert_eq(selected.fields, ["Name"])
-  let original = test_publication_site(1)
-  let fields = test_effect_publication_cursor(
-    (
-      #| {"orgId":"00D000000000001EAA","connectionRevision":"connection-revision-a","apiVersion":"v61.0"}
-    ),
-  )
   let input : @installed_effect.InstalledHttpEffectPublishedOriginalInput = {
     connector_id: "salesforce",
     writes: test_effect_publication_writes(test_effect_publication_profile),
-    site: {
-      namespace_id: original.namespace_id,
-      principal: original.principal,
-      environment: original.environment,
-      site_key: original.site_key,
-      site_generation: original.site_generation,
-      origin: original.resource_origin,
-      fields: Map(
-        ["orgId", "connectionRevision", "apiVersion"].map(name => {
-          (name, @decode.lookup_original_field(fields, name).unwrap())
-        }),
-      ),
-    },
+    site: test_published_effect_site(),
     publication: test_effect_publication_cursor(test_effect_publication),
     fund: (_, _) => true,
   }
@@ -522,5 +527,61 @@ test "published Salesforce UPDATE lends the checked request and rechecks the exa
   assert_eq(
     (prepared.project)(use_cid, { ..updated, accepted: false, status: 503, }),
     None,
+  )
+  let selection : @installed_effect.InstalledEffectMappingSelection = {
+    resource: "Test_Record__c",
+    mapping_ref,
+    mapping_cid,
+  }
+  let codec = original
+    .write_mutation_codec(
+      test_published_effect_site(),
+      "salesforce",
+      "update",
+      selection,
+      4096,
+    )
+    .unwrap()
+  let candidate = codec
+    .prepare_candidate("{\"Name\":\"After\"}", "\"a00000000000001AAA\"", (_, _) => {
+      true
+    })
+    .unwrap()
+  assert_eq(candidate.logical_cid, prepared.request_cid)
+  assert_eq(candidate.checks[0].request.path, prepared.describe.path)
+  assert_true(
+    (candidate.checks[0].project)({ response: describe, use_cid, })
+    is Some(Verified),
+  )
+  assert_true(
+    (candidate.checks[0].project)({ response: describe, use_cid: "", }) is None,
+  )
+  guard (candidate.checks[1].project)({ response: read, use_cid, })
+    is Some(Before(projected_before, projected_guard)) else {
+    fail("the installed codec must retain the provider's original Before")
+  }
+  assert_eq(projected_before, before)
+  assert_eq(projected_guard, guard_cid)
+  let row : @installed_effect.InstalledEffectApprovedRow = {
+    connector_id: "salesforce",
+    site_scope: "00D000000000001EAA",
+    origin: test_published_effect_site().origin,
+    resource: selection.resource,
+    mapping_ref,
+    mapping_cid,
+    value_wire: "{\"Name\":\"After\"}",
+    selector_wire: "\"a00000000000001AAA\"",
+    dispatch_key_cid: use_cid,
+  }
+  let delivery = (codec.prepare)(row, (_, _) => true).unwrap()
+  assert_eq(delivery.request.body, b"{\"Name\":\"After\"}")
+  assert_eq(delivery.original.request_cid, candidate.logical_cid)
+  assert_eq(delivery.recovery_wire, use_cid + "/" + prepared.request_cid)
+  assert_eq(
+    (delivery.project)(use_cid, updated),
+    Some({
+      "result": { "created": false, "record_id": "a00000000000001AAA" },
+      "state": "applied",
+    }),
   )
 }

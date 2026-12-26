@@ -1,0 +1,155 @@
+///|
+pub(all) struct InstalledEffectApprovedRow {
+  connector_id : String
+  site_scope : String
+  origin : String
+  resource : String
+  mapping_ref : String
+  mapping_cid : String
+  value_wire : String
+  selector_wire : String
+  dispatch_key_cid : String
+}
+
+///|
+pub(all) struct InstalledEffectBoundRow {
+  logical_cid : String
+  request_cid : String
+  body : String
+}
+
+///|
+/// The physical form of one checked installed mutation. The Host issues the
+/// request and commits the projected outcome under its original claim.
+pub(all) struct InstalledEffectMutationDelivery {
+  original : InstalledEffectBoundRow
+  recovery_wire : String
+  request : @http.Request
+  project : (String, @http.Response) -> Json?
+}
+
+///|
+pub(all) struct InstalledEffectMappingSelection {
+  resource : String
+  mapping_ref : String
+  mapping_cid : String
+}
+
+///|
+pub(all) enum InstalledEffectTargetObservation {
+  Verified
+  Before(String, String)
+  Absent
+}
+
+///|
+pub(all) struct InstalledEffectMutationRead {
+  resource : String
+  checks_target : Bool
+  request : @http.Request
+  capacity : @execution.ExecutionCapacity
+  project : (@http.Receipt) -> InstalledEffectTargetObservation?
+}
+
+///|
+pub(all) struct InstalledEffectMutationRecipe {
+  operation : String
+  max_rows : Int32
+  max_recovery_bytes : Int32
+  row_input : @source.ParseLimits
+  request : @execution.ExecutionCapacity
+  finalization : @execution.ExecutionCapacity
+  target : @execution.ExecutionCapacity
+  response : @execution.ExecutionCapacity
+  max_request_bytes : Int32
+  max_response_bytes : Int32
+}
+
+///|
+pub(all) struct InstalledEffectMutationReadRecipe {
+  operation : String
+  max_request_bytes : Int32
+  max_response_bytes : Int32
+  checks_target : Bool
+  capacity : @execution.ExecutionCapacity
+}
+
+///|
+/// Provider facts in the existing recovery domains. The Host combines them
+/// with its original Site, checked Environment and ordered requests.
+pub(all) struct InstalledEffectMutationRecovery {
+  site_binding_version : String
+  generation_version : String
+  envelope_version : String
+  kind : String
+  binding_fields : Map[String, Json]
+  writes : Array[Json]
+}
+
+///|
+pub(all) struct InstalledEffectMutationCandidate {
+  logical_cid : String
+  footprint : Json
+  checks : FixedArray[InstalledEffectMutationRead]
+}
+
+///|
+pub(all) struct InstalledEffectMutationCodec {
+  revision : String
+  site_scope : String
+  describe : FixedArray[InstalledEffectMutationRead]
+  target_read_recipes : FixedArray[InstalledEffectMutationReadRecipe]
+  recovery : InstalledEffectMutationRecovery
+  candidate : (String, String, (Int64, Int64) -> Bool) -> Result[
+    InstalledEffectMutationCandidate,
+    InstalledHttpEffectDeclarationIssue,
+  ]
+  prepare : (InstalledEffectApprovedRow, (Int64, Int64) -> Bool) -> Result[
+    InstalledEffectMutationDelivery,
+    InstalledHttpEffectDeclarationIssue,
+  ]
+  recipe : InstalledEffectMutationRecipe
+}
+
+///|
+pub fn InstalledEffectMutationRead::recipe(
+  self : Self,
+) -> InstalledEffectMutationReadRecipe {
+  {
+    operation: self.request.operation,
+    max_request_bytes: self.request.max_request_bytes,
+    max_response_bytes: self.request.max_response_bytes,
+    checks_target: self.checks_target,
+    capacity: self.capacity,
+  }
+}
+
+///|
+/// Admit the actual reads under the predeclared, ordered capacity recipe.
+pub fn InstalledEffectMutationCodec::prepare_candidate(
+  self : Self,
+  value : String,
+  selector : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  InstalledEffectMutationCandidate,
+  InstalledHttpEffectDeclarationIssue,
+] {
+  (self.candidate)(value, selector, fund).bind(candidate => {
+    guard candidate.checks.length() == self.target_read_recipes.length() else {
+      return Err(InvalidConfiguration)
+    }
+    for index, check in candidate.checks {
+      let recipe = self.target_read_recipes[index]
+      guard check.checks_target == recipe.checks_target &&
+        check.request.operation == recipe.operation &&
+        check.request.max_request_bytes == recipe.max_request_bytes &&
+        check.request.max_response_bytes == recipe.max_response_bytes &&
+        check.capacity.retained_bytes <= recipe.capacity.retained_bytes &&
+        check.capacity.execution_bytes <= recipe.capacity.execution_bytes else {
+        return Err(InvalidConfiguration)
+      }
+    }
+    Ok(candidate)
+  })
+}

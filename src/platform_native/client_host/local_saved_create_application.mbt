@@ -300,7 +300,7 @@ fn[Reply, Cause] portable_saved_effect_read(
   source : @connector_io.Request,
   extent : @local.ClientInstalledEffectOperationExtent,
   exchange : @credential_resource.NativeLocalCredentialExchange[Cause],
-  project : (@connector_io.Response) -> Reply?,
+  project : (@connector_io.Receipt) -> Reply?,
 ) -> Result[
   NativeRegisteredEffectRead[Reply, Cause],
   NativeLocalInitialHostAttestationIssue,
@@ -313,7 +313,7 @@ fn[Reply, Cause] portable_saved_effect_read(
       operation,
       extent,
       exchange,
-      project: response => project(response.http_receipt().response),
+      project: response => project(response.http_receipt()),
     }
   })
 }
@@ -433,7 +433,7 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
             row.target_read,
             extents.check,
             exchange,
-            row.target_current,
+            receipt => (row.target_current)(receipt.response),
           )
         },
       },
@@ -490,7 +490,9 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
             confirmation.request,
             extents.confirmation,
             exchange,
-            response => (confirmation.project)(response).bind(outcome_wire),
+            receipt => {
+              (confirmation.project)(receipt.response).bind(outcome_wire)
+            },
           ).map(value => RegisteredConfirmation(value))
         Unresolved => Err(HostAttestationUnavailable)
       }
@@ -804,7 +806,7 @@ async fn NativeRegisteredCreateSubmission::observe_target(
       physical,
       self.transport.return_transport,
       current,
-      row.target_current,
+      receipt => (row.target_current)(receipt.response),
     )
     guard confirmed else { raise RejectedTarget }
   }
@@ -826,7 +828,7 @@ async fn[T] NativeLocalStoreOperation::observe_registered_effect_preparation_htt
   physical : @credential_resource.NativeLocalCredentialExchange[Unit],
   return_transport : async () -> Bool noraise,
   current : () -> Bool,
-  project : (@connector_io.Response) -> T?,
+  project : (@connector_io.Receipt) -> T?,
 ) -> T raise NativeLocalFileEffectTargetIssue {
   let grant = self.with_create_preparation_read(() => {
     issuer.prepare(scope, 1).map_err(_ => ObservationUnavailable)
@@ -874,7 +876,7 @@ async fn[T] NativeLocalStoreOperation::observe_registered_effect_preparation_htt
   let projected = observed.map(pair => {
     let (response, charged) = pair
     if charged is Ok(_) && current() {
-      project(response.http_receipt().response)
+      project(response.http_receipt())
     } else {
       None
     }

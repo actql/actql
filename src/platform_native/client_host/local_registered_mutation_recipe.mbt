@@ -7,6 +7,7 @@ priv struct NativeEffectMutationExtents {
   metadata : @execution.ExecutionCapacity
   target : @execution.ExecutionCapacity
   mutation : @local.ClientInstalledEffectOperationExtent
+  max_http_response_bytes : Int32
 }
 
 ///|
@@ -106,22 +107,35 @@ fn native_effect_mutation_extents(
   let mutation_operation = recipe.operation
   let mut metadata_retained = 0L
   let mut metadata_peak = 0L
-  let mut metadata_request = 0
-  let mut metadata_response = 0
+  let mut metadata_request = 1
+  let mut metadata_response = 1
+  let mut target_request = 1
+  let mut target_response = 1
+  let mut target_checks = 0
+  let reads = []
   for check in codec.describe {
-    metadata_retained = Int64::max(
-      metadata_retained,
-      check.capacity.retained_bytes,
-    )
-    metadata_peak = Int64::max(metadata_peak, check.capacity.execution_bytes)
-    metadata_request = Int32::max(
-      metadata_request,
-      check.request.max_request_bytes,
-    )
-    metadata_response = Int32::max(
-      metadata_response,
-      check.request.max_response_bytes,
-    )
+    reads.push(check.recipe())
+  }
+  for check in codec.target_read_recipes {
+    reads.push(check)
+  }
+  for check in reads {
+    if check.checks_target {
+      target_request = Int32::max(target_request, check.max_request_bytes)
+      target_response = Int32::max(target_response, check.max_response_bytes)
+      target_checks += 1
+    } else {
+      metadata_retained = Int64::max(
+        metadata_retained,
+        check.capacity.retained_bytes,
+      )
+      metadata_peak = Int64::max(metadata_peak, check.capacity.execution_bytes)
+      metadata_request = Int32::max(metadata_request, check.max_request_bytes)
+      metadata_response = Int32::max(
+        metadata_response,
+        check.max_response_bytes,
+      )
+    }
   }
   guard @execution.execution_capacity(metadata_retained, metadata_peak)
     is Some(metadata) &&
@@ -154,9 +168,9 @@ fn native_effect_mutation_extents(
       recipe.row_input.max_depth,
       recipe.max_request_bytes,
       recipe.max_response_bytes,
-      true,
-      recipe.max_target_request_bytes,
-      recipe.max_response_bytes,
+      target_checks > 0,
+      target_request,
+      target_response,
       metadata_request,
       metadata_response,
       sizing.secret_bytes,
@@ -168,9 +182,21 @@ fn native_effect_mutation_extents(
       binding_units,
       response_read_quantum=sizing.response_read_quantum,
       metadata_on_child=true,
-      target_on_child=true,
-      metadata_occurrences=6,
-      target_occurrences=12,
+      target_on_child=target_checks > 0,
+      metadata_occurrences=3 *
+        Int32::max(
+          1,
+          if target_checks > 0 {
+            codec.describe.length()
+          } else {
+            reads.length()
+          },
+        ),
+      target_occurrences=if target_checks > 0 {
+        3 * codec.target_read_recipes.length()
+      } else {
+        3
+      },
     )
     is Ok([fixed, per_row, logical, write, row_controls, _, target, metadata]) &&
     @local.prepare_installed_effect_host_input_capture_recipe_extent(
@@ -211,6 +237,10 @@ fn native_effect_mutation_extents(
     metadata,
     target,
     mutation,
+    max_http_response_bytes: Int32::max(
+      recipe.max_response_bytes,
+      Int32::max(metadata_response, target_response),
+    ),
   })
 }
 

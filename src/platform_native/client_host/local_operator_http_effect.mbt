@@ -903,7 +903,7 @@ fn NativeLocalJournalCapture::select_saved_create_in_original_read(
       guard operations.reads.http_effect_original_funding() is Some(fund) else {
         return Err(ConfigurationLimit)
       }
-      registered_linked_effect_wire_cursor(
+      registered_effect_recovery_cursor(
         recovery.wire,
         evidence.wire_limits,
         fund,

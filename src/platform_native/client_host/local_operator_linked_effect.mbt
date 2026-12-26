@@ -1,5 +1,5 @@
 ///|
-fn registered_linked_effect_wire_cursor(
+fn registered_effect_recovery_cursor(
   wire : String,
   limits : @checkpoint.WireLimits,
   fund : (Int64, Int64) -> Bool,
@@ -133,11 +133,7 @@ fn bind_registered_linked_requests(
     None => return Err(CustodyLost)
   }
   let recovery = match
-    registered_linked_effect_wire_cursor(
-      recovery.wire,
-      evidence.wire_limits,
-      fund,
-    ) {
+    registered_effect_recovery_cursor(recovery.wire, evidence.wire_limits, fund) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -180,7 +176,7 @@ fn bind_registered_linked_requests(
       return Err(CustodyLost)
     }
     let cursor = match
-      registered_linked_effect_wire_cursor(wire, evidence.wire_limits, fund) {
+      registered_effect_recovery_cursor(wire, evidence.wire_limits, fund) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }

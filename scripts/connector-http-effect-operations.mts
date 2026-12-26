@@ -6,7 +6,7 @@ import type {ConnectorManifestEntry} from './connector-manifest-selection.mjs';
 const handlerFields = {
   Create: ['site_version', 'originals', 'target', 'admit', 'declaration', 'publish_mappings'],
   SavedMutation: ['profile_fields', 'admit'],
-  PublishedMutation: ['admits_writes', 'declaration', 'admit_target', 'catalog_connection', 'project_catalog'],
+  PublishedMutation: ['admits_writes', 'declaration', 'delivery', 'admit_target', 'catalog_connection', 'project_catalog'],
   LinkedMutation: ['select_source', 'site_reference', 'check_publication', 'mapping', 'mapping_path',
     'recovery_kind', 'recovery_rows', 'bind_row', 'transports', 'declaration', 'delivery'],
 } as const;
@@ -101,6 +101,7 @@ export function readHttpEffectOperations(value: unknown, wire: string, path: str
 export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEntry[]) {
   const imports = new Set([
     '  "actql/actql/client_local_host" @local,',
+    '  "actql/actql/check_environment" @environment,',
     '  "actql/actql/client_row_source_host" @rows,',
     '  "actql/actql/connectors_builtin/http_sources",',
     '  "actql/actql/decode_core" @decode,',

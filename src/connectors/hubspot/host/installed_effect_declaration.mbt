@@ -333,36 +333,44 @@ pub fn installed_hubspot_update_delivery_codec(
     }
     Ok({
       revision: "hubspot/0.1",
+      site_scope: profile.portal_id,
       describe,
       target_read_recipes: [
-        hubspot_update_read_recipe(describe[0]),
-        hubspot_update_read_recipe(describe[1]),
+        describe[0].recipe(),
+        describe[1].recipe(),
         {
           operation: "hubspot:objects:batch-read",
           max_request_bytes: read.max_request_bytes,
           max_response_bytes: properties.max_bytes,
           checks_target: true,
+          capacity: target_capacity,
         },
-        hubspot_update_read_recipe(describe[1]),
+        describe[1].recipe(),
       ],
-      logical_cid: (value_wire, selector_wire) => {
-        @installed_effect.installed_http_effect_value_cid(
-          @catalog.registered_update_logical_value(
-            mapping.shape,
-            selection,
-            profile.connector_id,
-            origin,
-            profile.portal_id,
-            value_wire,
-            selector_wire,
-          ),
-        )
+      candidate: (value_wire, selector_wire, reserve) => {
+        target_checks(selector_wire, reserve).bind(checks => {
+          guard @installed_effect.installed_http_effect_value_cid(
+              @catalog.registered_update_logical_value(
+                mapping.shape,
+                selection,
+                profile.connector_id,
+                origin,
+                profile.portal_id,
+                value_wire,
+                selector_wire,
+              ),
+            )
+            is Some(logical_cid) else {
+            return Err(InvalidConfiguration)
+          }
+          Ok({ logical_cid, footprint, checks, })
+        })
       },
-      footprint,
       recovery: {
         site_binding_version: "actql-installed-hubspot-binding/0.1",
         generation_version: "actql-installed-hubspot-effect-generation/0.1",
         envelope_version: "actql-installed-hubspot-update-recovery/0.1",
+        kind: @catalog.registered_update_recovery_kind,
         binding_fields: {
           "connectorId": Json(profile.connector_id),
           "origin": Json(origin),
@@ -375,7 +383,6 @@ pub fn installed_hubspot_update_delivery_codec(
           "markerProperty": Json(mapping.shape.marker_field),
         }),
       },
-      target_checks,
       recipe: {
         operation: "hubspot:objects:batch-update",
         max_rows: request.max_rows,
@@ -391,7 +398,6 @@ pub fn installed_hubspot_update_delivery_codec(
         response: response_capacity,
         max_request_bytes: request.max_body_bytes,
         max_response_bytes: response.max_input_bytes,
-        max_target_request_bytes: read.max_request_bytes,
       },
       prepare: (row, reserve) => {
         guard row.resource == selection.resource &&

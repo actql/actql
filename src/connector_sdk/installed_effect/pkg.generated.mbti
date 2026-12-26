@@ -47,23 +47,29 @@ pub(all) struct InstalledEffectMappingSelection {
   mapping_cid : String
 }
 
+pub(all) struct InstalledEffectMutationCandidate {
+  logical_cid : String
+  footprint : @json.Json
+  checks : FixedArray[InstalledEffectMutationRead]
+}
+
 pub(all) struct InstalledEffectMutationCodec {
   revision : String
+  site_scope : String
   describe : FixedArray[InstalledEffectMutationRead]
   target_read_recipes : FixedArray[InstalledEffectMutationReadRecipe]
-  logical_cid : (String, String) -> String?
-  footprint : @json.Json
   recovery : InstalledEffectMutationRecovery
-  target_checks : (String, (Int64, Int64) -> Bool) -> Result[FixedArray[InstalledEffectMutationRead], InstalledHttpEffectDeclarationIssue]
+  candidate : (String, String, (Int64, Int64) -> Bool) -> Result[InstalledEffectMutationCandidate, InstalledHttpEffectDeclarationIssue]
   prepare : (InstalledEffectApprovedRow, (Int64, Int64) -> Bool) -> Result[InstalledEffectMutationDelivery, InstalledHttpEffectDeclarationIssue]
   recipe : InstalledEffectMutationRecipe
 }
+pub fn InstalledEffectMutationCodec::prepare_candidate(Self, String, String, (Int64, Int64) -> Bool) -> Result[InstalledEffectMutationCandidate, InstalledHttpEffectDeclarationIssue]
 
 pub(all) struct InstalledEffectMutationDelivery {
   original : InstalledEffectBoundRow
   recovery_wire : String
   request : @connector_io.Request
-  project : (@connector_io.Response) -> @json.Json?
+  project : (String, @connector_io.Response) -> @json.Json?
 }
 
 pub(all) struct InstalledEffectMutationRead {
@@ -71,14 +77,16 @@ pub(all) struct InstalledEffectMutationRead {
   checks_target : Bool
   request : @connector_io.Request
   capacity : @execution_relation.ExecutionCapacity
-  project : (@connector_io.Response) -> InstalledEffectTargetObservation?
+  project : (@connector_io.Receipt) -> InstalledEffectTargetObservation?
 }
+pub fn InstalledEffectMutationRead::recipe(Self) -> InstalledEffectMutationReadRecipe
 
 pub(all) struct InstalledEffectMutationReadRecipe {
   operation : String
   max_request_bytes : Int32
   max_response_bytes : Int32
   checks_target : Bool
+  capacity : @execution_relation.ExecutionCapacity
 }
 
 pub(all) struct InstalledEffectMutationRecipe {
@@ -92,13 +100,13 @@ pub(all) struct InstalledEffectMutationRecipe {
   response : @execution_relation.ExecutionCapacity
   max_request_bytes : Int32
   max_response_bytes : Int32
-  max_target_request_bytes : Int32
 }
 
 pub(all) struct InstalledEffectMutationRecovery {
   site_binding_version : String
   generation_version : String
   envelope_version : String
+  kind : String
   binding_fields : Map[String, @json.Json]
   writes : Array[@json.Json]
 }
@@ -106,6 +114,7 @@ pub(all) struct InstalledEffectMutationRecovery {
 pub(all) enum InstalledEffectTargetObservation {
   Verified
   Before(String, String)
+  Absent
 }
 
 pub(all) struct InstalledHttpEffectCreate {

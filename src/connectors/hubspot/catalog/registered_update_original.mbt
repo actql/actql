@@ -303,7 +303,7 @@ pub fn prepare_registered_update_delivery(
       max_request_bytes: request_limits.max_body_bytes,
       max_response_bytes: response_limits.max_input_bytes,
     },
-    project: response => {
+    project: (_, response) => {
       guard project_record_update_acknowledgement(
           batch,
           response.status,

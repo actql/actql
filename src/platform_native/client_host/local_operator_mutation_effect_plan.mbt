@@ -2,12 +2,10 @@
 priv struct NativeRegisteredMutationOriginal {
   installation : NativeLocalAdoptedHttpsEffectDocuments
   connector_id : String
-  site_scope : String
   binding_units : Int64
   site : NativeRegisteredCreateSite
   codec : @installed_effect.InstalledEffectMutationCodec
   selection : @installed_effect.InstalledEffectMappingSelection
-  recovery_kind : String
 }
 
 ///|
@@ -78,7 +76,7 @@ pub fn NativeLocalJournalCapture::prepare_registered_mutation_in_original_read(
     return Err(CustodyLost)
   }
   self
-  .select_registered_linked_in_original_read(
+  .select_registered_mutation_in_original_read(
     prepared, kind, target, mapping_ref, mapping_cid,
   )
   .bind(selected => {
@@ -131,7 +129,7 @@ pub fn NativeLocalJournalCapture::prepare_registered_mutation_in_original_read(
 }
 
 ///|
-fn NativeLocalJournalCapture::select_registered_linked_in_original_read(
+fn NativeLocalJournalCapture::select_registered_mutation_in_original_read(
   self : Self,
   prepared : @host.PreparedClientEffectComputation,
   kind : String,
@@ -142,7 +140,7 @@ fn NativeLocalJournalCapture::select_registered_linked_in_original_read(
   self
   .adopted_sdk_https_effects_in_original_read()
   .bind(documents => {
-    if !documents.any(document => document.linked_source is Some(_)) {
+    if documents.is_empty() {
       return Ok(None)
     }
     self.with_current_adoption_material_in_original_read((host, _, operations) => {
@@ -154,31 +152,56 @@ fn NativeLocalJournalCapture::select_registered_linked_in_original_read(
       )
       let mut selected = None
       for document in documents {
-        guard document.linked_source is Some(linked) &&
-          @http_effects.select_installed_http_effect_mapping(
-            linked.registration,
+        guard @http_effects.select_installed_http_effect_mapping(
+            document.registration,
             kind,
             target,
           )
-          is Some((_, LinkedMutation(registration))) &&
-          target.has_prefix("connector://" + linked.connector_id + "/") else {
+          is Some((_, handler)) &&
+          (handler is LinkedMutation(_) || handler is PublishedMutation(_)) else {
           continue
         }
         guard physical_equal(
             document.settings_original,
             host.session.settings.original,
           ) &&
-          host.session.linked_effect_sources.any(original => {
-            physical_equal(original, linked)
-          }) &&
           document.selected.select_originals(host.session.settings)
           is Some((profile, site, publication)) else {
           return Err(CustodyLost)
         }
-        let material = registered_linked_effect_material(
-          document, linked, registration, environment, profile, site, publication,
-          target, mapping_ref, mapping_cid, fund,
-        )
+        let material = match handler {
+          LinkedMutation(registration) => {
+            guard document.linked_source is Some(linked) &&
+              host.session.linked_effect_sources.any(original => {
+                physical_equal(original, linked)
+              }) else {
+              return Err(CustodyLost)
+            }
+            if !target.has_prefix("connector://" + linked.connector_id + "/") {
+              continue
+            }
+            registered_linked_effect_material(
+              document, linked, registration, environment, profile, site, publication,
+              target, mapping_ref, mapping_cid, fund,
+            )
+          }
+          PublishedMutation(registration) =>
+            registered_published_effect_material(
+              document,
+              registration,
+              environment,
+              profile,
+              site,
+              publication,
+              host.session.source_body,
+              kind,
+              target,
+              mapping_ref,
+              mapping_cid,
+              fund,
+            )
+          _ => continue
+        }
         match material {
           Ok(Some(value)) => {
             guard selected is None else { return Err(CustodyLost) }
@@ -287,11 +310,9 @@ fn registered_linked_effect_material(
             Some({
               installation,
               connector_id: linked.connector_id,
-              site_scope: linked.site_scope,
               binding_units: binding_units.to_int64(),
               selection,
               codec,
-              recovery_kind: registration.recovery_kind,
               site: {
                 origin: site.site.origin,
                 connection: site.connection,
@@ -301,6 +322,87 @@ fn registered_linked_effect_material(
               },
             })
           })
+        })
+      })
+    })
+  })
+}
+
+///|
+fn registered_published_effect_material(
+  installation : NativeLocalAdoptedHttpsEffectDocuments,
+  registration : @http_effects.InstalledPublishedMutationRegistration,
+  environment : @environment.WireEnvironment,
+  profile : NativeLocalSelectedFile,
+  site : NativeLocalSelectedFile,
+  publication : NativeLocalSelectedFile,
+  account : Bytes,
+  kind : String,
+  target : String,
+  mapping_ref : String,
+  mapping_cid : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
+  adopted_published_effect_original(
+    installation, registration, profile, site, publication, account, fund,
+  ).bind(original => {
+    let connector_id = original.input.connector_id
+    let prefix = "connector://" + connector_id + "/"
+    guard target.has_prefix(prefix) else { return Ok(None) }
+    let resource = target.unsafe_substring(
+      start=prefix.length(),
+      end=target.length(),
+    )
+    let selection : @installed_effect.InstalledEffectMappingSelection = {
+      resource,
+      mapping_ref,
+      mapping_cid,
+    }
+    let scope = [connector_id, original.site.site.origin]
+    for name, field in original.input.site.fields {
+      if @decode.text(field) is Ok(value) {
+        scope.push(value)
+      }
+      scope.push(name)
+    }
+    registered_effect_original_mapping(
+      environment,
+      mapping_ref,
+      mapping_cid,
+      target,
+      profile.body.length(),
+      fund,
+    ).bind(mapping => {
+      guard effect_mutation_binding_units(mapping, selection, scope)
+        is Some(binding_units) else {
+        return Err(ConfigurationLimit)
+      }
+      let site = original.site.site
+      guard site.secret is Environment(credential_environment) else {
+        return Ok(None)
+      }
+      (registration.delivery)(
+        original.input,
+        environment,
+        kind,
+        selection,
+        binding_units,
+      )
+      .map_err(local_effect_declaration_issue)
+      .map(codec => {
+        Some({
+          installation,
+          connector_id,
+          binding_units: binding_units.to_int64(),
+          codec,
+          selection,
+          site: {
+            origin: site.origin,
+            connection: original.site.connection,
+            credential: site.credential,
+            certificate_authority_path: site.ca_path,
+            credential_environment,
+          },
         })
       })
     })

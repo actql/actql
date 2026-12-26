@@ -70,29 +70,14 @@ pub fn SalesforceEffectPublication::prepare_record_request(
     @catalog.catalog_http_path(endpoint, Some(resource)) is Some(describe_path) else {
     return Err(InvalidConfiguration)
   }
-  let expected_operation = match (kind, mapping.operation) {
-    ("create", @catalog.WriteCreate)
-    | ("update", @catalog.WriteUpdateById)
-    | ("upsert", @catalog.WriteUpsertByExternalId(_)) => mapping.operation
-    _ => return Err(InvalidConfiguration)
+  guard salesforce_effect_operation(kind, mapping.operation) else {
+    return Err(InvalidConfiguration)
   }
-  let body_limits : @catalog.WriteBodyLimits = {
-    max_bytes: 100000,
-    max_nodes: 10000,
-    max_depth: 16,
-  }
-  let request_limits : @catalog.WriteRequestLimits = {
-    max_path_bytes: 2048,
-    max_target_bytes: 1024,
-    max_body_bytes: 100000,
-  }
+  let expected_operation = mapping.operation
+  let body_limits = salesforce_effect_body_limits
+  let request_limits = salesforce_effect_request_limits
   let max_identity_bytes = salesforce_published_identity_bytes
-  let response_limits : @catalog.WriteCollectionResponseLimits = {
-    max_bytes: 100000,
-    max_nodes: 1000,
-    max_depth: 16,
-    max_rows: 1,
-  }
+  let response_limits = salesforce_effect_response_limits
   let fields = mapping.fields
   let field_units = fields
     .iter()
@@ -143,17 +128,15 @@ pub fn SalesforceEffectPublication::prepare_record_request(
   }
   let headers = [("accept", "application/json")]
   let describe = self.describe_limits
-  let target_limits : @catalog.TargetObservationLimits = {
-    max_bytes: 100000,
-    max_nodes: 10000,
-    max_depth: 16,
-    max_identity_bytes,
-  }
+  let target_limits = salesforce_effect_target_limits
   let request : @http.Request = {
     operation: @catalog.single_write_request_grant_operation(write),
     verb,
     path: @catalog.single_write_request_path(write),
-    headers,
+    headers: [
+      ("accept", "application/json"),
+      ("content-type", "application/json"),
+    ],
     response_headers: [],
     body: @utf8.encode(@catalog.single_write_request_body(write)),
     max_request_bytes: request_limits.max_body_bytes,
@@ -254,4 +237,47 @@ pub fn SalesforceEffectPublication::prepare_record_request(
       .map(@catalog.write_row_effect_projection_wire)
     },
   })
+}
+
+///|
+let salesforce_effect_body_limits : @catalog.WriteBodyLimits = {
+  max_bytes: 100000,
+  max_nodes: 10000,
+  max_depth: 16,
+}
+
+///|
+let salesforce_effect_request_limits : @catalog.WriteRequestLimits = {
+  max_path_bytes: 2048,
+  max_target_bytes: 1024,
+  max_body_bytes: 100000,
+}
+
+///|
+let salesforce_effect_response_limits : @catalog.WriteCollectionResponseLimits = {
+  max_bytes: 100000,
+  max_nodes: 1000,
+  max_depth: 16,
+  max_rows: 1,
+}
+
+///|
+let salesforce_effect_target_limits : @catalog.TargetObservationLimits = {
+  max_bytes: 100000,
+  max_nodes: 10000,
+  max_depth: 16,
+  max_identity_bytes: salesforce_published_identity_bytes,
+}
+
+///|
+fn salesforce_effect_operation(
+  kind : String,
+  operation : @catalog.WriteOperation,
+) -> Bool {
+  match (kind, operation) {
+    ("create", @catalog.WriteCreate)
+    | ("update", @catalog.WriteUpdateById)
+    | ("upsert", @catalog.WriteUpsertByExternalId(_)) => true
+    _ => false
+  }
 }
