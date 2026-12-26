@@ -460,6 +460,7 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
         max_bytes,
         capture_recipes,
         model=Some(model.demand),
+        query_contracts~,
         provider_factory=_ => model.providers,
       )
       if !self.http_effect_whole_sources_match(plan) {
