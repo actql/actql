@@ -2,9 +2,10 @@
 // trusted installation inputs, not reference envelopes supplied by a Program.
 import {createHash} from 'node:crypto';
 import {checked} from '../../host-common/runtime-result.mjs';
-import {rowSourceCheckEnvironment} from '../installed-row-source.mjs';
+import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration} from
+  '../../../scripts/fixtures/declared-source-environment.mjs';
 
-type FixtureDeclaration = Parameters<typeof rowSourceCheckEnvironment>[1] & Readonly<{
+type FixtureDeclaration = FixtureSourceDeclaration & Readonly<{
   views: readonly Readonly<{source_ref: string; carrier_schema_cid: string}>[];
 }>;
 type ListingRuntime = Readonly<{
@@ -58,7 +59,7 @@ export function fileListingDeclaration(moon: ListingRuntime, baseWire: string, {
   }})!;
   const declaration = restore();
   const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration)) as FixtureDeclaration;
-  const environment = rowSourceCheckEnvironment(baseWire, declared);
+  const environment = declaredSourceFixtureEnvironment(baseWire, declared);
   const view = (JSON.parse(environment.wire) as {source_views: readonly {contract_cid: string}[]}).source_views[0];
   const aliases = [{name: 'docs.invoices', sourceRef: declared.views[0].source_ref,
     sourceViewContractCid: view.contract_cid,

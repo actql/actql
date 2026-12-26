@@ -2,17 +2,18 @@
 // tests do not synthesize approval or replace Common execution with a mock.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
 import {inspect} from 'node:util';
 import test from 'node:test';
 import {checked} from '../adapters/host-common/runtime-result.mjs';
-import {rowSourceCheckEnvironment} from '../adapters/host-node/installed-row-source.mjs';
-import {installedConnectors} from '../adapters/connectors-builtin/installations.generated.mjs';
+import {connectorManifestSelection} from './connector-manifest-selection.mjs';
+import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
 
 type ContentFixtureModule = {
   contentCommandFixture(): Readonly<{
     program: object;
     environment: unknown;
-    declared: Parameters<typeof rowSourceCheckEnvironment>[1];
+    declared: FixtureSourceDeclaration;
     command: {idempotency: {support: string}};
   }>;
   moon: {
@@ -57,11 +58,12 @@ const prepare = (program: object, env: unknown) => moon.clientProgramPrepareEffe
   JSON.stringify(program), 'json', env, undefined, []);
 
 test('independent Source and Command are absent from the product table and admitted only by explicit declarations', () => {
-  assert.equal(installedConnectors.some(entry => entry.registration === 'fixture'), false);
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  assert.equal(connectorManifestSelection(root).some(entry => entry.name === 'fixture'), false);
   const fixture = contentCommandFixture();
   const absent = prepare(fixture.program, environment(baseWire));
   assert.equal(moon.clientProgramEffectPreparationReady(absent), undefined);
-  const sourceOnly = rowSourceCheckEnvironment(baseWire, fixture.declared);
+  const sourceOnly = declaredSourceFixtureEnvironment(baseWire, fixture.declared);
   const noCommand = prepare(fixture.program, environment(sourceOnly.wire));
   assert.equal(moon.clientProgramEffectPreparationReady(noCommand), undefined);
   assert.notEqual(moon.clientProgramEffectPreparationIssue(noCommand), undefined);
@@ -82,7 +84,7 @@ test('independent Source uses the original acquisition owner and exact bounded c
       resource: 'records', resource_kind: 'reference_record',
       fields: [{name: 'name', type: 'string', nullable: false}]}]}), undefined));
   const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration));
-  const sourceEnvironment = rowSourceCheckEnvironment(baseWire, declared);
+  const sourceEnvironment = declaredSourceFixtureEnvironment(baseWire, declared);
   // Select only an ordinary scalar from the independently registered Source.
   // No invented Ref or successful permission double is needed for this owner
   // test; real current Ref/approval/dispatch are exercised by the public cases.

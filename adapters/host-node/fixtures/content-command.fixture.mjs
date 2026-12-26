@@ -9,7 +9,7 @@ const moon = commonRuntime
   : await import('../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
 export {moon};
 import {checked} from '../../host-common/runtime-result.mjs';
-import {rowSourceCheckEnvironment} from '../installed-row-source.mjs';
+import {declaredSourceFixtureEnvironment} from '../../../scripts/fixtures/declared-source-environment.mjs';
 import {canonical, cid} from './file-listing-source.fixture.mjs';
 const baseWire = await readFile(new URL('../../../spec/local-check-environment.json', import.meta.url), 'utf8');
 export function contentCommandFixture({contentMime = 'application/pdf',
@@ -27,7 +27,7 @@ export function contentCommandFixture({contentMime = 'application/pdf',
   const declaration = checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
     'content-fixture', 'fixture', 'fixture/0.1', declarationViewsWire, undefined));
   const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration));
-  const sourceEnvironment = rowSourceCheckEnvironment(baseEnvironmentWire, declared);
+  const sourceEnvironment = declaredSourceFixtureEnvironment(baseEnvironmentWire, declared);
   const {evidence_bundle_cid: _, ...environmentBody} = JSON.parse(sourceEnvironment.wire);
   const role = (kind, contract) => {
     const body = {schema: 'actql.contract/0.1', id: `fixture.${kind}`,

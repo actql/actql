@@ -92,11 +92,9 @@ cancellation acceptance is not acknowledgement of resource release.
 ## Extension and verification references
 
 `src/connectors/sheets/connector-bundle.json` declares the existing installation roles.
-An independent Source and Command enter through the same installed connector
-table and generic owners; they do not add another scheduler, approval or recovery
-implementation. `scripts/check-source-command-addition.mjs` selects the existing
-independent fixture connector's actual checks, Source capture, approval, physical
-storage and same-Run process recovery. The independent third-Compute acceptance
+Independent Source and Command declarations enter the shared Host.
+`scripts/check-source-command-addition.mjs` checks an independent declaration,
+bounded Source capture, and the original Command selection and input preparation. The independent third-Compute acceptance
 remains `scripts/check-connector-addition.mjs`; neither checker substitutes for
 the other or for normal distribution acceptance.
 
