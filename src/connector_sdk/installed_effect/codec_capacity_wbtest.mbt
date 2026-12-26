@@ -64,3 +64,78 @@ test "the original maximum and the observed prefix bound the same record reply" 
     is None,
   )
 }
+
+///|
+test "observed input restricts parsing without shrinking a referenced catalog" {
+  let limits : CatalogLimits = {
+    max_bytes: 128,
+    max_nodes: 32,
+    max_depth: 8,
+    max_fields: 2,
+    max_name_units: 64,
+  }
+  let full = referenced_observation_inventory(limits, 4096, 10, 4).unwrap()
+  let observed = referenced_observation_inventory(
+    limits,
+    4096,
+    10,
+    4,
+    source_nodes=Some(6),
+  ).unwrap()
+  assert_true(full.retained == observed.retained)
+  // The binding and resource names need six bytes per UTF-16 unit in the
+  // worst case. The encoded response is independent of those names.
+  assert_eq(observed.retained.owned_utf16_units, 4320L)
+  assert_true(
+    @execution.preparation_representation_cost(full.workspace).unwrap() >
+    @execution.preparation_representation_cost(observed.workspace).unwrap(),
+  )
+  assert_true(
+    referenced_observation_inventory(limits, 4096, 10, 4, source_nodes=Some(0))
+    is None,
+  )
+  assert_true(
+    referenced_observation_inventory({ ..limits, max_fields: 0, }, 4096, 10, 4)
+    is None,
+  )
+}
+
+///|
+test "catalog emission refuses inconsistent resource and field counts" {
+  let original : CatalogLimits = {
+    max_bytes: 512,
+    max_nodes: 32,
+    max_depth: 8,
+    max_fields: 4,
+    max_name_units: 128,
+  }
+  let output : @source.ParseLimits = {
+    max_input_bytes: 2048,
+    max_nodes: 128,
+    max_depth: 8,
+  }
+  let measure = counts => {
+    referenced_catalog_capacity(
+      [128, 128],
+      [12, 12],
+      0,
+      64,
+      [4, 8],
+      5,
+      4,
+      8,
+      original,
+      512,
+      output,
+      phase=Declaration(counts),
+    )
+  }
+  let complete = measure([2, 4]).unwrap()
+  assert_true(
+    @execution.execution_capacity_execution_bytes(complete) >
+    @execution.execution_capacity_retained_bytes(complete),
+  )
+  for invalid in [[4], [4, 4, 1], [4, -1], [5, 2]] {
+    assert_true(measure(invalid) is None)
+  }
+}

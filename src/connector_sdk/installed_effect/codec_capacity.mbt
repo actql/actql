@@ -4,6 +4,7 @@
 priv enum CodecRead {
   Indexed(Int32, Int32, Int32)
   Normalized(Int32, Int32, Int32)
+  IndexedBytes(Int32, Int32, Int32, Int32?)
   Literal(Int32, Int32, Int32)
   Preserving(Int32, Int32, Int32)
 }
@@ -34,6 +35,13 @@ fn codec_workspace(
       Normalized(bytes, nodes, depth) =>
         @execution.preparation_indexed_json_parse_units(
           bytes, nodes, depth, true,
+        )
+      IndexedBytes(bytes, nodes, depth, source_nodes) =>
+        @execution.preparation_indexed_json_bytes_units(
+          bytes,
+          nodes,
+          depth,
+          source_nodes~,
         )
       Literal(bytes, nodes, depth) =>
         @execution.preparation_json_input_units(
@@ -149,4 +157,28 @@ pub fn borrowed_index_capacity(
   codec_storage(@execution.empty_preparation_units(), transform=[index]).bind(
     @execution.preparation_storage_capacity,
   )
+}
+
+///|
+// The schema, mapping, view and manifest writers can all fail after building
+// their raw forests. This counts only the bounded writers and their digests.
+fn codec_documents(
+  limits : @source.ParseLimits,
+  documents : Array[(Int64, Int64)],
+) -> @execution.PreparationRepresentationUnits? {
+  let emissions = []
+  for (bytes, nodes) in documents {
+    guard @execution.preparation_json_write_and_hash_units(
+        bytes,
+        nodes,
+        limits.max_input_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      )
+      is Some(emission) else {
+      return None
+    }
+    emissions.push(emission)
+  }
+  @execution.compose_preparation_representation(emissions)
 }

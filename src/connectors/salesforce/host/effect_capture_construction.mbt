@@ -37,7 +37,7 @@ fn sf_effect_catalog_recovery_capacity(
     b / 23L + selected,
   )
   let references = Int64::min(b, selected * describe.max_nodes.to_int64())
-  guard sf_read_metadata_construction_inventory(
+  guard @installed_effect.catalog_with_references(
       fields, references, b, observation_bytes, encoded_units,
     )
     is Some(metadata) &&
@@ -347,7 +347,7 @@ pub fn effect_capture_construction_profile(
       // private scratch is staged: first the funded outer JSON/binary/Source
       // preflight, then this exact body's complete native Catalog constructor.
       let selected = if recovery_preflight {
-        sf_read_describe_preflight_capacity(raw_bytes)
+        @execution.json_source_preflight_capacity(raw_bytes)
       } else if named_source_geometry is Some(geometry) {
         if geometry.input_bytes > raw_bytes {
           return None
@@ -390,7 +390,7 @@ pub fn effect_capture_construction_profile(
   }
   // Base64 stays unescaped. Only the nested observation and the original
   // field names, API version and resource can acquire JSON escapes.
-  guard sf_observation_writer_bound(
+  guard @installed_effect.named_observation_bound(
       observation_bytes, binding_units, resource_units,
     )
     is Some(observation) &&
@@ -481,32 +481,6 @@ pub fn effect_capture_construction_profile(
 }
 
 ///|
-fn sf_effect_describe_input_capacity(
-  describe : @catalog.DescribeLimits,
-  observation_bytes : Int32,
-  binding_units : Int32,
-  resource_units : Int32,
-  response_bytes : Int32,
-  source_geometry : @source.JsonSourceGeometry?,
-) -> @execution.ExecutionCapacity? {
-  if response_bytes < 0 || response_bytes > describe.max_bytes {
-    return None
-  }
-  let bytes = Int32::max(1, response_bytes)
-  named_describe_construction_capacity(
-    {
-      ..describe,
-      max_bytes: bytes,
-      max_nodes: Int32::min(describe.max_nodes, bytes),
-    },
-    observation_bytes,
-    binding_units,
-    resource_units,
-    source_geometry~,
-  )
-}
-
-///|
 /// Grow the SAME metadata occurrence for its already-owned HTTP response.
 /// Actual bytes bound the parser's forest, as in the existing Source reader;
 /// field/name/depth policy and all other original constructors stay unchanged.
@@ -529,7 +503,8 @@ pub fn effect_metadata_input_construction_profile(
       source_geometry,
     )
     is Some(capacity) &&
-    sf_read_describe_preflight_capacity(describe.max_bytes) is Some(preflight) else {
+    @execution.json_source_preflight_capacity(describe.max_bytes)
+    is Some(preflight) else {
     return None
   }
   guard @execution.preparation_sequence_capacity([

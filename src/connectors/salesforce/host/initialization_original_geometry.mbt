@@ -153,7 +153,7 @@ fn sf_initialization_original_capacity(
   describe : @catalog.DescribeLimits,
   max_observation_bytes : Int32,
   limits : @catalog.DeclarationLimits,
-  phase : SfInitializationPhase,
+  phase : @installed_effect.ReferencedCatalogPhase,
 ) -> @execution.ExecutionCapacity? {
   if encoded_bodies.is_empty() {
     return None
@@ -185,7 +185,7 @@ fn sf_initialization_original_capacity(
       }
     }
   }
-  sf_initialization_construction_capacity(
+  @installed_effect.referenced_catalog_capacity(
     lengths,
     nodes,
     encoded_units.to_int(),
@@ -194,9 +194,9 @@ fn sf_initialization_original_capacity(
     binding_units,
     connector_units,
     revision_units,
-    describe,
+    referenced_fields(describe),
     max_observation_bytes,
-    limits,
+    declaration_output(limits),
     phase~,
   )
 }

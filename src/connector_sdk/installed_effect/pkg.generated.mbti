@@ -21,6 +21,8 @@ pub fn batch_record_request_capacity(@source_value.ParseLimits, @source_value.Pa
 
 pub fn borrowed_index_capacity(Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn catalog_with_references(Int64, Int64, Int64, Int32, Int64) -> @execution_relation.PreparationRepresentationUnits?
+
 pub fn compose_preparation_representation(Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn conditional_path_capacity(Int32) -> @execution_relation.ExecutionCapacity?
@@ -60,6 +62,8 @@ pub fn installed_opaque_row_effect_footprint(String, String, String, String, Str
 pub fn installed_row_effect_capability_value(String, String, String, String, String, String, String, String, Array[@json.Json]) -> @json.Json
 
 pub fn marked_batch_capacity(@execution_relation.ExecutionCapacity, Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn named_observation_bound(Int32, Int32, Int32) -> Int32?
 
 pub fn numeric_identity_capacity(Int32, Int32, Int32, Int32, Int32, Int32, retain_identity~ : Bool) -> @execution_relation.ExecutionCapacity?
 
@@ -118,6 +122,14 @@ pub fn preparation_workspace_capacity(@execution_relation.PreparationRepresentat
 pub fn project_preparation_capacity(@execution_relation.ExecutionCapacity, @execution_relation.PreparationCapacityProjection) -> @execution_relation.ExecutionCapacity
 
 pub fn record_reply_storage(InstalledRecordReply, Int32, Int32, Int32, @source_value.ParseLimits) -> @execution_relation.PreparationStorage?
+
+pub fn referenced_catalog_capacity(Array[Int32], Array[Int32], Int32, Int32, Array[Int32], Int32, Int32, Int32, CatalogLimits, Int32, @source_value.ParseLimits, phase? : ReferencedCatalogPhase, resource_catalog? : Bool) -> @execution_relation.ExecutionCapacity?
+
+pub fn referenced_mapping_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, @source_value.ParseLimits) -> @execution_relation.ExecutionCapacity?
+
+pub fn referenced_metadata_retained(Int64, Int64, Int64) -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn referenced_observation_inventory(CatalogLimits, Int32, Int32, Int32, source_nodes? : Int32?) -> @execution_relation.PreparationExecutionInventory?
 
 pub fn retired_reader_capacity() -> @execution_relation.ExecutionCapacity?
 
@@ -472,6 +484,12 @@ pub(all) struct InstalledLinkedEffectSourceReference {
 pub(all) enum InstalledRecordReply {
   Written(keyed~ : Bool)
   Removed(outcome_bytes~ : Int32)
+}
+
+pub(all) enum ReferencedCatalogPhase {
+  Whole
+  Observation
+  Declaration(Array[Int32])
 }
 
 // Type aliases

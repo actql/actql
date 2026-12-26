@@ -17,7 +17,7 @@ test "Salesforce phased recovery keeps full failed peak and only closed metadata
   let prefix = 2L * (337472L + 337865L) * (13L * 8L + 1L)
   let describe_nodes = 28020
   let observation_units = 984
-  let observation = sf_initialization_construction_capacity(
+  let observation = @installed_effect.referenced_catalog_capacity(
     [251217],
     [describe_nodes],
     334956,
@@ -26,9 +26,9 @@ test "Salesforce phased recovery keeps full failed peak and only closed metadata
     984,
     10,
     14,
-    describe,
+    referenced_fields(describe),
     8000000,
-    limits,
+    declaration_output(limits),
     phase=Observation,
   ).unwrap()
   let declared_fields = 71
@@ -66,7 +66,7 @@ test "Salesforce phased recovery keeps full failed peak and only closed metadata
   assert_true(declared < peak)
   // Provider and Common Source recovery, then Effect provider recovery.
   assert_true(prefix + 2L * (retained + declared) + peak <= 536870912L)
-  let whole = sf_initialization_construction_capacity(
+  let whole = @installed_effect.referenced_catalog_capacity(
     [251217],
     [describe_nodes],
     334956,
@@ -75,9 +75,9 @@ test "Salesforce phased recovery keeps full failed peak and only closed metadata
     984,
     10,
     14,
-    describe,
+    referenced_fields(describe),
     8000000,
-    limits,
+    declaration_output(limits),
   ).unwrap()
   let whole_bytes = @execution.execution_capacity_execution_bytes(whole)
   assert_true(whole_bytes >= peak)
@@ -90,7 +90,9 @@ test "Salesforce phased retained metadata covers dense reference arrays and prim
   // Count each primitive String and all three reference-array copy roles;
   // neither one slot per field nor retained UTF16 contents alone covers them.
   let nodes = 300000L
-  let retained = sf_initialization_metadata_retained(1000L, nodes, 2000000L).unwrap()
+  let retained = @installed_effect.referenced_metadata_retained(
+    1000L, nodes, 2000000L,
+  ).unwrap()
   assert_true(retained.record_headers >= nodes)
   assert_true(retained.reference_slots >= 3L * nodes)
   assert_true(retained.scalar_words >= nodes)

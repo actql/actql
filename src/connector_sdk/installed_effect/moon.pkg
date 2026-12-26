@@ -11,4 +11,5 @@ import {
   "actql/actql/run_publication" @publication,
   "actql/actql/value_contract" @contract,
   "actql/actql/decode_shape" @shape,
+  "actql/actql/value_admission" @admitted,
 }
