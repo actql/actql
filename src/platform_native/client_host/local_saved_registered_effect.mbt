@@ -486,6 +486,31 @@ fn RegisteredEffectTerminalObservation::state(
 }
 
 ///|
+fn NativeLocalSavedEffectFileWork::finish_registered_preflight_refusal(
+  self : Self,
+  continuation : NativeLocalEffectResumeOriginal,
+  operation : NativeLocalStoreOperation,
+  rows : Array[NativeRegisteredEffectHttpRow],
+  retire_unsent : Bool,
+) -> Result[
+  RegisteredEffectTerminalObservation?,
+  NativeLocalSavedEffectAnswerIssue,
+] {
+  continuation
+  .retain_registered_target_refusal(operation, rows, self.receipts)
+  .map(state => {
+    Some(
+      if retire_unsent {
+        RegisteredUnsentRefusal(state)
+      } else {
+        RegisteredTerminalState(state)
+      },
+    )
+  })
+  .map_err(issue => SavedEffectAnswerResume(issue))
+}
+
+///|
 async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   self : Self,
   continuation : NativeLocalEffectResumeOriginal,
@@ -509,18 +534,9 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   }
   let row = rows[ordinal]
   let refuse = (retire_unsent : Bool) => {
-    continuation
-    .retain_registered_target_refusal(operation, rows, self.receipts)
-    .map(state => {
-      Some(
-        if retire_unsent {
-          RegisteredUnsentRefusal(state)
-        } else {
-          RegisteredTerminalState(state)
-        },
-      )
-    })
-    .map_err(issue => SavedEffectAnswerResume(issue))
+    self.finish_registered_preflight_refusal(
+      continuation, operation, rows, retire_unsent,
+    )
   }
   // Check current commit and target-read authority before provider I/O,
   // including when the original Set already owns receipts or an unknown row.
@@ -551,6 +567,8 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   let transfer = match
     self.reserve_registered_effect_transfer(ledger, check.extent) {
     Ok(value) => value
+    Err(AttemptLimit | TransferLimit | RetentionLimit | ExecutionLimit) =>
+      return refuse(untouched)
     Err(issue) => return Err(SavedEffectAnswerApplication(Resource(issue)))
   }
   let checked = continuation.check_saved_registered_http_target(
@@ -891,6 +909,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
     Err(issue) => return Err(issue)
   }
   let mut checked_targets = false
+  let untouched = member_progress.rows.all(state => state is ItemUnattempted)
   for ordinal, row in rows {
     let saved = saved_row(ordinal)
     let exchange = if saved is RegisteredUnsent {
@@ -905,11 +924,16 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
         )
       }
       if !checked_targets {
-        if continuation.preflight_registered_effect_ledger(
+        match
+          continuation.preflight_registered_effect_ledger(
             operation, original, rows, ordinal, effect_id,
-          )
-          is Err(issue) {
-          return Err(SavedEffectAnswerResume(issue))
+          ) {
+          Ok(_) => ()
+          Err(HostAttestationJournal(CapacityExceeded)) =>
+            return self.finish_registered_preflight_refusal(
+              continuation, operation, rows, untouched,
+            )
+          Err(issue) => return Err(SavedEffectAnswerResume(issue))
         }
         match
           self.check_registered_unsent(
@@ -921,7 +945,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
             ordinal,
             rows,
             physical,
-            untouched=member_progress.rows.all(state => state is ItemUnattempted),
+            untouched~,
           ) {
           Ok(None) => checked_targets = true
           result => return result
@@ -933,6 +957,13 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
       let transfer = match
         self.reserve_registered_effect_transfer(ledger, physical.extent) {
         Ok(transfer) => transfer
+        Err(AttemptLimit | TransferLimit | RetentionLimit | ExecutionLimit) =>
+          return self.finish_registered_preflight_refusal(
+            continuation,
+            operation,
+            rows,
+            untouched && ordinal == 0,
+          )
         Err(issue) => return Err(SavedEffectAnswerApplication(Resource(issue)))
       }
       Some((dispatch : @effect.EffectLedgerEntry) => {
