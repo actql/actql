@@ -10,6 +10,7 @@ import test from 'node:test';
 import {buildSync} from 'esbuild';
 import {parse} from 'yaml';
 import {readHostBundles, generateInstallations} from './connector-node-bundles.mjs';
+import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {localModuleGraphInputs} from './adapter-module-graph.mjs';
 import {stageCoreJsFixtures} from './build-sdk-package.mjs';
 import {finiteRuntimeModules} from '../adapters/workers/artifact.mjs';
@@ -167,8 +168,19 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
     'adapters/workers/moon-runtime.mjs']) {
     copyInput(path);
   }
-  for (const entry of readHostBundles(root)) {
-    for (const path of [`src/connectors/${entry.name}/connector-bundle.json`,
+  const selection = connectorManifestSelection(root);
+  const installations = readHostBundles(root, {selection});
+  const declarations = new Map(selection.map(entry => [entry.name, entry]));
+  for (const entry of installations) {
+    const connector = `src/connectors/${entry.name}`;
+    const operationPackages = new Set<string>();
+    for (const {handler} of declarations.get(entry.name)?.httpEffectOperations ?? []) {
+      if (handler === undefined) continue;
+      operationPackages.add(handler.package);
+      if (handler.catalogPackage !== undefined) operationPackages.add(handler.catalogPackage);
+    }
+    for (const path of [`${connector}/connector-bundle.json`,
+      ...[...operationPackages].map(pkg => `${connector}/${pkg}/moon.pkg`),
       ...(entry.providerBundle === undefined ? [] : [`src/${entry.providerBundle}/moon.pkg`]),
       ...[entry.source, entry.effect, entry.engine].filter(Boolean).map(role => role!.module), ...entry.assets]) {
       copyInput(path);
@@ -179,7 +191,7 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   // not only the installation entry file. No provider code is executed here;
   // the independently authored compiled payloads below still test each builder.
   const fixtureGraph = buildSync({
-    entryPoints: readHostBundles(root).flatMap(entry => [entry.source, entry.effect, entry.engine]
+    entryPoints: installations.flatMap(entry => [entry.source, entry.effect, entry.engine]
       .filter(Boolean).map(role => role!.module)),
     bundle: true, packages: 'external', platform: 'node', format: 'esm',
     metafile: true, write: false, absWorkingDir: root,
