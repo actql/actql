@@ -4,6 +4,10 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/physical_operations" @physical,
+  "actql/actql/physical_operations/directory_removal",
+  "actql/actql/physical_operations/file_reclamation",
+  "actql/actql/physical_operations/file_replacement",
+  "actql/actql/physical_operations/file_seal",
   "actql/actql/platform_local/journal_sqlite" @journal,
   "actql/actql/platform_native/filesystem",
   "actql/actql/platform_native/signature",

@@ -359,7 +359,10 @@ fn reclaim_unowned_node_result_payload(
         }
       })
       guard !file_unproven else { return false }
-      if client_remove_node_root_directory(root, name, device, inode) != 0 {
+      if @node_filesystem.client_remove_node_root_directory(
+          root, name, device, inode,
+        ) !=
+        0 {
         effect_retirement_files_pending()
         return false
       }

@@ -1,4 +1,4 @@
-type FilesystemExports = typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+type FilesystemExports = typeof import('../../../../_build/js/release/build/platform_node/local_filesystem/local_filesystem.js');
 
 export type RootFileWriterRuntime = Pick<FilesystemExports,
   'clientCloseNodeRootFile' | 'clientPublishNodeRootFile' | 'clientWriteNodeRootFile'>;

@@ -70,10 +70,12 @@ pub type NodeRootCleanupLoan
 ///|
 extern "js" fn NodeRootCleanupLoan::descriptor_stat(
   self : Self,
-) -> NodeFileStat = "self => self.descriptorStat()"
+) -> NodeBorrowedFileStat = "self => self.descriptorStat()"
 
 ///|
-extern "js" fn NodeRootCleanupLoan::name_stat(self : Self) -> NodeFileStat = "self => self.nameStat()"
+extern "js" fn NodeRootCleanupLoan::name_stat(
+  self : Self,
+) -> NodeBorrowedFileStat = "self => self.nameStat()"
 
 ///|
 extern "js" fn NodeRootCleanupLoan::unlink_once(self : Self) -> Int32 = "self => self.unlinkOnce()"

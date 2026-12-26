@@ -106,36 +106,6 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export const clientProgramCloseHostInitializationPreparation: Initialization['clientProgramCloseHostInitializationPreparation'];
 
 
-  type PayloadFileOperation = (loan: unknown) => string;
-
-  export function clientWriteNodeRootFile(
-    bytes: Uint8Array,
-    quantum: number,
-    beforeWrite: (length: number) => undefined,
-    borrow: (offset: number, length: number, write: (loan: unknown) => undefined) => undefined,
-  ): undefined;
-  export function clientCloseNodeRootFile(
-    borrow: (cleanup: (loan: unknown) => number) => number,
-    close: () => unknown,
-  ): unknown;
-  export function clientPublishNodeRootFile(loan: unknown, overwrite: boolean): undefined;
-
-  export const clientStageNodePayloadFile: PayloadFileOperation;
-  export const clientStopNodePayloadFile: PayloadFileOperation;
-  export const clientSealNodePayloadFile: PayloadFileOperation;
-  export function clientRunNodePayloadFileOperation(
-    operate: PayloadFileOperation,
-    borrow: (run: PayloadFileOperation) => string,
-  ): undefined;
-
-  export function clientReclaimNodeRootFile(
-    directory: unknown, name: string, device: bigint, inode: bigint, size: bigint,
-  ): number;
-  export function clientRemoveNodeRootDirectory(
-    directory: unknown, name: string, device: bigint, inode: bigint,
-  ): number;
-
-
   export function clientPrepareInstalledSequenceContracts(registry: string, values: string,
     fragment: string | undefined, ordered: string | undefined): unknown;
   export function clientProgramPrepareSourceWithParameters(document: string, format: string, environment: unknown,
@@ -439,6 +409,35 @@ declare module '*_build/js/release/build/connectors/duckdb/conformance/conforman
 }
 
 declare module '*_build/js/release/build/platform_node/local_filesystem/local_filesystem.js' {
+  type PayloadFileOperation = (loan: unknown) => string;
+
+  export function clientWriteNodeRootFile(
+    bytes: Uint8Array,
+    quantum: number,
+    beforeWrite: (length: number) => undefined,
+    borrow: (offset: number, length: number, write: (loan: unknown) => undefined) => undefined,
+  ): undefined;
+  export function clientCloseNodeRootFile(
+    borrow: (cleanup: (loan: unknown) => number) => number,
+    close: () => unknown,
+  ): unknown;
+  export function clientPublishNodeRootFile(loan: unknown, overwrite: boolean): undefined;
+
+  export const clientStageNodePayloadFile: PayloadFileOperation;
+  export const clientStopNodePayloadFile: PayloadFileOperation;
+  export const clientSealNodePayloadFile: PayloadFileOperation;
+  export function clientRunNodePayloadFileOperation(
+    operate: PayloadFileOperation,
+    borrow: (run: PayloadFileOperation) => string,
+  ): undefined;
+
+  export function clientReclaimNodeRootFile(
+    directory: unknown, name: string, device: bigint, inode: bigint, size: bigint,
+  ): number;
+  export function clientRemoveNodeRootDirectory(
+    directory: unknown, name: string, device: bigint, inode: bigint,
+  ): number;
+
   export function clientReopenNodeRootFile<File, Observation extends {
     metadata: Readonly<{dev: bigint; ino: bigint; size: bigint}>;
   }>(expected: Readonly<{device: bigint; inode: bigint; size: bigint}>,

@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {createOwnedScratch, type OwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
-const fileRuntimeUrl=new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',import.meta.url).href;
+const fileRuntimeUrl=new URL('../../../../_build/js/release/build/platform_node/local_filesystem/local_filesystem.js',import.meta.url).href;
 let scratch: OwnedScratch | undefined, module: string;
 test.before(async()=>{
   assert.equal(process.platform,'linux');assert.equal(process.arch,'x64');

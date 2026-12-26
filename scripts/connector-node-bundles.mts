@@ -576,7 +576,7 @@ if (existsSync(join(sourceRoot, bridgePackage,
   dependencies.set('actql/actql/decode_core', 'decode');
   dependencies.set('moonbitlang/core/encoding/utf8', 'utf8');
 }
-if (existsSync(join(sourceRoot, bridgePackage, 'client_node_effect_source_retirement_files.mbt'))) {
+if (existsSync(join(sourceRoot, bridgePackage, 'client_node_checkpoint_clock.mbt'))) {
   dependencies.set('moonbitlang/core/string', 'string');
 }
 if (existsSync(join(sourceRoot, bridgePackage, 'client_effect_declaration_publication.mbt'))) {
@@ -683,10 +683,7 @@ if (existsSync(join(sourceRoot, bridgePackage, 'client_node_effect_recipe_admiss
   dependencies.set('actql/actql/platform_node/effect_recipe', 'effect_recipe');
 }
 if (existsSync(join(sourceRoot, bridgePackage, 'client_node_effect_source_retirement_files.mbt'))) {
-  dependencies.set('actql/actql/physical_operations/file_reclamation', 'file_reclamation');
-  dependencies.set('actql/actql/physical_operations/directory_removal', 'directory_removal');
-  dependencies.set('actql/actql/physical_operations/file_replacement', 'file_replacement');
-  dependencies.set('actql/actql/physical_operations/file_seal', 'file_seal');
+  dependencies.set('actql/actql/platform_node/local_filesystem', 'node_filesystem');
 }
 if (hasClientProgramBridge) {
   dependencies.set('moonbitlang/core/async/js_async', 'js_async');

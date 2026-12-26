@@ -7,19 +7,40 @@ import {
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/sqlite",
   "actql/actql/platform_node/journal",
+  "actql/actql/publication_payload",
   "moonbitlang/core/async/js_async",
 }
 
 // Values
+pub fn client_close_node_root_file(((NodeRootCleanupLoan) -> Int32) -> Int32, () -> NodeRootCloseOutcome) -> NodeRootCloseOutcome
+
 pub fn client_measure_node_root_file(NodeResultPayloadReader, Int64, Bool) -> @js_async.Promise[String]
 
 pub fn client_node_root_file_metadata_version(Int64, Int64, Int64) -> String
 
+pub fn client_publish_node_root_file(NodeRootPublicationLoan, Bool) -> Unit
+
 pub fn client_read_node_result_payload(NodeResultPayloadReader, Int64, String, Int32, Bool) -> @js_async.Promise[String]
+
+pub fn client_reclaim_node_root_file(NodeRootDirectoryLoan, String, UInt64, UInt64, Int64) -> Int32
+
+pub fn client_remove_node_root_directory(NodeRootDirectoryLoan, String, UInt64, UInt64) -> Int32
 
 pub fn client_reopen_node_root_file(NodeRootReaderGeneration, () -> NodeRootReaderFile, (NodeRootReaderFile) -> NodeRootReaderObservation) -> NodeRootReaderObservation
 
+pub fn client_run_node_payload_file_operation((NodePayloadFileLoan) -> String, ((NodePayloadFileLoan) -> String) -> String) -> Unit
+
+pub fn client_seal_node_payload_file(NodePayloadFileLoan) -> String
+
+pub fn client_stage_node_payload_file(NodePayloadFileLoan) -> String
+
+pub fn client_stop_node_payload_file(NodePayloadFileLoan) -> String
+
 pub fn client_walk_node_project_directory(NodeProjectDirectoryCursor, NodeProjectDirectoryWalkLimits, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[Unit, @journal.HostError]]
+
+pub fn client_write_node_root_file(Bytes, Int32, (Int32) -> Unit, (Int32, Int32, (NodeRootWriterLoan) -> Unit) -> Unit) -> Unit
+
+pub fn node_file_missing(Int32) -> Bool
 
 pub fn node_local_crypto() -> @signature.LocalCryptoPrimitives
 
@@ -27,13 +48,24 @@ pub fn node_local_filesystem(open_linux_advisory_descriptor? : (String, Bool, Bo
 
 pub fn node_local_filesystem_for_runtime((String, Bool, Bool) -> Int32) -> @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]
 
+pub fn node_stat_generation(NodeBorrowedFileStat) -> Result[@publication_payload.PublicationPayloadGeneration, Int32]
+
 pub fn open_node_configured_https_journal(String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 
 pub fn open_node_local_journal(String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 
+pub fn valid_retirement_name(String) -> Bool
+
 // Errors
 
 // Types and methods
+#external
+pub type NodeBorrowedFileStat
+pub fn NodeBorrowedFileStat::mode(Self) -> Int32
+
+#external
+pub type NodePayloadFileLoan
+
 pub(all) struct NodeProjectDirectoryCursor {
   next : () -> Bytes?
   kind : (String) -> String
@@ -54,6 +86,20 @@ pub(all) struct NodeProjectDirectoryWalkLimits {
 pub type NodeResultPayloadReader
 
 #external
+pub type NodeRootCleanupLoan
+
+#external
+pub type NodeRootCloseOutcome
+
+#external
+pub type NodeRootDirectoryLoan
+pub fn NodeRootDirectoryLoan::stat(Self, String) -> NodeBorrowedFileStat
+pub fn NodeRootDirectoryLoan::sync(Self) -> Int32
+
+#external
+pub type NodeRootPublicationLoan
+
+#external
 pub type NodeRootReaderFile
 
 #external
@@ -61,6 +107,9 @@ pub type NodeRootReaderGeneration
 
 #external
 pub type NodeRootReaderObservation
+
+#external
+pub type NodeRootWriterLoan
 
 // Type aliases
 

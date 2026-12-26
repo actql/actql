@@ -5,16 +5,22 @@ pub type NodePayloadFileLoan
 ///|
 extern "js" fn NodePayloadFileLoan::descriptor_stat(
   self : Self,
-) -> NodeFileStat = "self => self.descriptorStat()"
+) -> NodeBorrowedFileStat = "self => self.descriptorStat()"
 
 ///|
-extern "js" fn NodePayloadFileLoan::staging_stat(self : Self) -> NodeFileStat = "self => self.stagingStat()"
+extern "js" fn NodePayloadFileLoan::staging_stat(
+  self : Self,
+) -> NodeBorrowedFileStat = "self => self.stagingStat()"
 
 ///|
-extern "js" fn NodePayloadFileLoan::final_stat(self : Self) -> NodeFileStat = "self => self.finalStat()"
+extern "js" fn NodePayloadFileLoan::final_stat(
+  self : Self,
+) -> NodeBorrowedFileStat = "self => self.finalStat()"
 
 ///|
-extern "js" fn NodePayloadFileLoan::stop_stat(self : Self) -> NodeFileStat = "self => self.stopStat()"
+extern "js" fn NodePayloadFileLoan::stop_stat(
+  self : Self,
+) -> NodeBorrowedFileStat = "self => self.stopStat()"
 
 ///|
 extern "js" fn NodePayloadFileLoan::written(self : Self) -> Int64 = "self => self.written"
@@ -50,30 +56,30 @@ extern "js" fn NodePayloadFileLoan::record_stop(self : Self) -> Unit = "self => 
 extern "js" fn NodePayloadFileLoan::recheck(self : Self) -> Int32 = "self => self.recheck()"
 
 ///|
-extern "js" fn NodeFileStat::permissions(self : Self) -> Int32 = "self => self.permissions"
+extern "js" fn NodeBorrowedFileStat::permissions(self : Self) -> Int32 = "self => self.permissions"
 
 ///|
-extern "js" fn NodeFileStat::owner(self : Self) -> UInt32 = "self => self.owner"
+extern "js" fn NodeBorrowedFileStat::owner(self : Self) -> UInt32 = "self => self.owner"
 
 ///|
 extern "js" fn node_effective_uid() -> UInt32 = "() => process.geteuid()"
 
 ///|
-extern "js" fn NodeFileStat::modified_seconds(self : Self) -> Int64 = "self => self.modifiedSeconds"
+extern "js" fn NodeBorrowedFileStat::modified_seconds(self : Self) -> Int64 = "self => self.modifiedSeconds"
 
 ///|
-extern "js" fn NodeFileStat::modified_nanos(self : Self) -> Int64 = "self => self.modifiedNanos"
+extern "js" fn NodeBorrowedFileStat::modified_nanos(self : Self) -> Int64 = "self => self.modifiedNanos"
 
 ///|
-extern "js" fn NodeFileStat::changed_seconds(self : Self) -> Int64 = "self => self.changedSeconds"
+extern "js" fn NodeBorrowedFileStat::changed_seconds(self : Self) -> Int64 = "self => self.changedSeconds"
 
 ///|
-extern "js" fn NodeFileStat::changed_nanos(self : Self) -> Int64 = "self => self.changedNanos"
+extern "js" fn NodeBorrowedFileStat::changed_nanos(self : Self) -> Int64 = "self => self.changedNanos"
 
 ///|
 fn node_payload_matches(
-  expected : NodeFileStat,
-  current : NodeFileStat,
+  expected : NodeBorrowedFileStat,
+  current : NodeBorrowedFileStat,
   check_ctime~ : Bool = false,
 ) -> Bool {
   guard node_stat_generation(expected) is Ok(original) &&
