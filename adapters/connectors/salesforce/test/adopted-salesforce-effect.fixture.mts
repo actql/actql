@@ -28,7 +28,7 @@ import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, ex
   from './read-compute-effect.program.fixture.mjs';
 import {numberText, temporalValues, typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
 import {effectProgram, holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate, openUpdateClient, openUpdateHost,
-  resource, salesforceUpdateSigner, salesforceValuesUpdateDocument, terminalStates, token,
+  principal, resource, salesforceUpdateSigner, salesforceValuesUpdateDocument, terminalStates, token,
   type Transport, type UpdateHost, type UpdateOptions}
   from './adopted-salesforce-update.fixture.mjs';
 
@@ -630,7 +630,7 @@ export function registerSalesforceApprovalTests() {
   test('adopted Local and HTTPS disclose the sealed Salesforce Review to a configured reader', async t => {
     const id = 'a00000000000001';
     const {held, hostInput, open, org, run, signer, writes} = await holdAdoptedSalesforceUpdate(t,
-      'salesforce-preview-reader', {effectReviewReaders: ['operator'], valuesIds: [id]});
+      'salesforce-preview-reader', {effectReviewReaders: [principal], valuesIds: [id]});
     assert.ok(held.checkpoint);
     const {checkpoint_id, checkpoint_cid} = held.checkpoint;
     let original: Uint8Array | undefined;
@@ -756,7 +756,7 @@ export function registerSalesforceApprovalTests() {
   ] as const) {
     const input = withSource ? 'Source-backed' : 'Values';
     test(`an expired adopted Salesforce ${input} approval cancels the same Run without sending (${initialTransport})`, async t => {
-      const options = {withSource, initialTransport, effectReviewReaders: ['operator']};
+      const options = {withSource, initialTransport, effectReviewReaders: [principal]};
       const fixture = await installAdoptedSalesforceUpdate(t, options);
       const {held, open, org, run, submissionRef, writes} = await holdAdoptedSalesforceUpdate(
         t, `salesforce-expired-${input}-${initialTransport}`, options, fixture);
@@ -1899,7 +1899,7 @@ export function registerSalesforceAuthorizationTests() {
     try {
       const options = {directory,
         authenticate: () => assert.fail('Invalid options reached authentication'),
-        authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+        authorization: {principal, connection: 'cli', realization: 'source-free-values',
           currentAccount: () => assert.fail('Invalid options opened the Account'),
           effectRequiredClaims: ['unknown_claim']}};
       await assert.rejects(openInstalledRemoteHttpHost(options),

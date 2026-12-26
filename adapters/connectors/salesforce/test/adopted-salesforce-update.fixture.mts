@@ -4,25 +4,25 @@ import {fork} from 'node:child_process';
 import {once} from 'node:events';
 import {createHash, createPrivateKey, createPublicKey, sign} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {tmpdir, userInfo} from 'node:os';
 import {basename, join} from 'node:path';
 import type {TestContext} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {connect} from '@actql/node';
+import {publishEffect, publishSource} from '@actql/local-node';
 import {ClientError, type SignedCheckpointAnswer} from '@actql/sdk';
 import {committedEffectApprovalExit, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
-import {withHttpsSiteSourceFixture} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
+import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration}
+  from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import {observeLegacyModelDatabaseOpens} from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../../../../scripts/test-native-local-source-result.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
-import type {publishInstalledSalesforceEffect} from '../host/installed-salesforce-effect.mjs';
 import type {ObservationBinding} from '../host/installed-salesforce-site.mjs';
-import {INSTALLED_SALESFORCE_SOURCE_VERSION, publishInstalledSalesforceSource} from '../host/installed-salesforce-source.mjs';
 import {openAdoptedSalesforceHttps, salesforceCommonRuntimeUrl, salesforceLocalPackage,
   salesforceProviderRuntimeUrl, salesforceSourceRealization}
   from './adopted-salesforce-source.fixture.mjs';
@@ -34,7 +34,7 @@ const commonMoon: ProviderFixture['commonMoon'] = await import(salesforceCommonR
 const salesforceMoon: ProviderFixture['salesforceMoon'] = await import(salesforceProviderRuntimeUrl.href);
 
 const resource = 'Test_Record__c';
-const principal = 'operator';
+const principal = userInfo().username;
 const connection = 'cli';
 const realization = 'source-free-values';
 const attestation = 'key/initial-host-attestation';
@@ -57,6 +57,11 @@ async function openUpdateHost({directory, key, cert, accountPath, source = false
 }
 
 type Transport = 'local' | 'https';
+
+type PublishedMapping = Readonly<{resource: string; mappingRef: string; mappingCid: string}>;
+type PublishedSource = Readonly<{declared: Omit<FixtureSourceDeclaration, 'view_bodies'> & {
+  catalog_cid: string; source_views: readonly string[]; evidence: {observationJson: string};
+}}>;
 
 async function openUpdateClient(input: UpdateHost, transport: Transport) {
   if (transport === 'local') {
@@ -172,7 +177,8 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
     permission('reviewer-run', 'run', 'resolve'),
     permission('host-attestation', attestation, 'sign'),
     permission('effect-issuer', 'credential/' + site.credentialAuthorityId, 'issue'),
-  ].sort((left, right) => left.entry_id.localeCompare(right.entry_id));
+  ].map(entry => ({...entry, principal: {any_of: [principal]}}))
+    .sort((left, right) => left.entry_id.localeCompare(right.entry_id));
   const configuration = canonicalJson(account);
   await writeFile(accountPath, configuration, {mode: 0o600});
 
@@ -195,40 +201,38 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
         : {resource, kind: 'update', fields: effectFields}, ...(secondUpdateMapping
       ? [{resource: 'Other_Record__c', kind: 'update', fields: effectFields}] : [])],
   }));
-  const runtimeUrl = salesforceCommonRuntimeUrl;
-  const {publishInstalledEffectProfile}: typeof import('../../../host-node/installed-effect.mjs') =
-    await import(new URL('./adapters/host-node/installed-effect.mjs', salesforceLocalPackage).href);
-  const published = await publishInstalledEffectProfile(profile, {root: directory, principalId: principal,
-    moon: await import(runtimeUrl.href), runtimeUrl, resolveSecret: secret,
-    baseEnvironmentWire: await readFile(new URL('./spec/local-check-environment.json', salesforceLocalPackage), 'utf8'),
-  }) as Awaited<ReturnType<typeof publishInstalledSalesforceEffect>>;
+  const published = await publishEffect({effectProfilePath: profile, directory, resolveEffectSecret: secret}) as {
+    mappings: readonly PublishedMapping[];
+  };
   assert.equal(published.mappings.length, secondUpdateMapping ? 2 : 1);
   const mapping = published.mappings.find(candidate => candidate.resource === selectedUpdateResource);
   assert.ok(mapping);
   const configPath = join(source, 'config.json');
   const config = JSON.parse(await readFile(configPath, 'utf8'));
+  const retainedPath = join(source, 'read-installation.json');
+  const retained = JSON.parse(await readFile(retainedPath, 'utf8'));
+  retained.native.result_read.principal = principal;
   if (withSource) {
     const profilePath = join(source, 'salesforce-query.json');
-    const sourceProfile = {version: INSTALLED_SALESFORCE_SOURCE_VERSION, connectorId: 'crm-main',
+    const sourceProfile = {version: 'actql-installed-salesforce-source/0.1', connectorId: 'crm-main',
       ...salesforceReadProfile,
       siteProfilePath: join(source, siteFile), publicationPath: join(source, 'salesforce-query-publication.json'),
       resources: conflictingCatalog ? [resource, 'Other_Record__c'] : [resource], accountConfigurationWire: configuration};
-    const bundle = 'sha256:' + createHash('sha256').update(await readFile(runtimeUrl)).digest('hex');
-    const sourcePublication = await publishInstalledSalesforceSource(sourceProfile, {root: directory, principalId: principal,
-      moon: await import(runtimeUrl.href), providerMoon: salesforceMoon,
-      runtimeBundleCid: bundle, resolveSecret: secret});
+    await writeFile(profilePath, JSON.stringify(sourceProfile));
+    const {declared} = await publishSource({sourceProfilePath: profilePath, directory,
+      resolveSourceSecret: secret}) as PublishedSource;
     if (conflictingCatalog) {
       const {source: effectPublication} = JSON.parse(await readFile(join(source, publicationFile), 'utf8')) as
         {source: {connector_id: string; catalog_cid: string; binding: ObservationBinding}};
-      const {binding: sourceBinding} = JSON.parse(sourcePublication.declared.evidence.observationJson) as
+      const {binding: sourceBinding} = JSON.parse(declared.evidence.observationJson) as
         {binding: ObservationBinding};
       assert.equal(effectPublication.connector_id, sourceProfile.connectorId);
       assert.equal(effectPublication.binding.site_key, sourceBinding.site_key);
       assert.equal(effectPublication.binding.site_generation, sourceBinding.site_generation);
       assert.equal(effectPublication.binding.connection_revision, sourceBinding.connection_revision);
       assert.match(effectPublication.catalog_cid, /^sha256:[a-f0-9]{64}$/u);
-      assert.match(sourcePublication.declared.catalog_cid, /^sha256:[a-f0-9]{64}$/u);
-      assert.notEqual(sourcePublication.declared.catalog_cid, effectPublication.catalog_cid);
+      assert.match(declared.catalog_cid, /^sha256:[a-f0-9]{64}$/u);
+      assert.notEqual(declared.catalog_cid, effectPublication.catalog_cid);
     }
     if (sourceReadOutcome !== undefined) {
       sourceProfile.accountConfigurationWire = canonicalJson({...account,
@@ -236,23 +240,22 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
           entry.entry_id === 'salesforce-target-read' ? {...entry, outcome: sourceReadOutcome} : entry)});
     }
     await writeFile(profilePath, JSON.stringify(sourceProfile));
-    const environment = await withHttpsSiteSourceFixture({profilePath,
-      packageDirectory: fileURLToPath(salesforceLocalPackage), principalId: principal, resolveSecret: secret},
-    material => material.environmentWire);
-    await writeFile(join(source, 'environment.json'), environment);
-    config.native.check_environment.evidence_bundle_cid = JSON.parse(environment).evidence_bundle_cid;
+    const environmentPath = join(source, 'environment.json');
+    const environment = declaredSourceFixtureEnvironment(await readFile(environmentPath, 'utf8'),
+      {...declared, view_bodies: declared.source_views});
+    await writeFile(environmentPath, environment.wire);
+    config.native.check_environment.evidence_bundle_cid = environment.evidenceCid;
     config.native.local.installation_files.push(basename(sourceProfile.publicationPath));
     const selection = {kind: 'https_site', site_file: siteFile, profile_wire: JSON.stringify(sourceProfile)};
     // The Operator document already lives in the adopted roster.
     config.native.local.source_file = 'config.json';
     config.native.source = selection;
-    const retainedPath = join(source, 'read-installation.json');
-    const retained = JSON.parse(await readFile(retainedPath, 'utf8'));
     delete retained.native.result_read.data_policy_cids;
     retained.native.result_read.accepted_run_policy = true;
-    await writeFile(retainedPath, canonicalJson(retained));
   }
+  await writeFile(retainedPath, canonicalJson(retained));
   config.native.local.account_id = account.account_id;
+  config.native.local.principal = principal;
   if (effectReviewReaders !== undefined) config.native.local.effect_review_readers = effectReviewReaders;
   config.native.local.effect_http_installation = {profile_file: profileFile,
     site_file: effectSiteFile, publication_file: publicationFile,
@@ -400,5 +403,5 @@ if (process.argv[2] === 'salesforce-update-review') {
 }
 
 export {commitSalesforceUpdateApprovalBeforeRestart, holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate, openUpdateClient, openUpdateHost,
-  resource, salesforceUpdateSigner, salesforceValuesUpdateDocument, terminalStates, token};
+  principal, resource, salesforceUpdateSigner, salesforceValuesUpdateDocument, terminalStates, token};
 export type {Transport, UpdateHost, UpdateOptions};
