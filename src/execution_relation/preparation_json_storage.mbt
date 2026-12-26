@@ -119,38 +119,76 @@ pub fn preparation_native_json_units(
 }
 
 ///|
-/// CanonicalValue/FrozenArray/field pairs, active BuildFrame stack, seen
-/// keys and sort scratch in canonical_json.from_json(data_keys=true). Text
-/// is borrowed from the preceding native or normalization owner.
+// Immutable data-key output and the additional scratch of from_json.
+// A known all-object tree has one field per non-root value. Its leaves
+// borrow the input's scalar text. Unshaped inputs include failed prefixes
+// and use the same full container, field and pending-stack bounds as before.
+fn preparation_canonical_json_parts(
+  nodes : Int32,
+  depth : Int32,
+  objects : Int32?,
+) -> (PreparationRepresentationUnits, PreparationRepresentationUnits)? {
+  if nodes < 0 || depth < 0 {
+    return None
+  }
+  let n = nodes.to_int64()
+  let d = Int32::min(nodes, depth).to_int64()
+  let (containers, fields, frames) = match objects {
+    Some(count) => {
+      if depth < 1 || count < depth || count > nodes {
+        return None
+      }
+      // A closed object has Next/Append per level and one current Visit.
+      (count.to_int64(), n - 1L, 2L * d + 1L)
+    }
+    None => (n, n, 2L * d + 4L)
+  }
+  guard preparation_layout_units(
+      [
+        // One variant per value, one FrozenArray per container and one
+        // key/value tuple per object field. Array items need only a slot.
+        Records(n, headers=1L, references=1L, words=2L),
+        Records(containers, headers=1L, references=1L, words=0L),
+        Records(fields, headers=1L, references=2L, words=0L),
+        ReferenceArrays(containers, arrays=1L, items=0L),
+        ReferenceArrays(fields, arrays=0L, items=1L),
+      ],
+      [],
+    )
+    is Some(output) &&
+    @shape.collection_layout_extent([
+      // InputBudget, current sort, pending frames and active seen-key sets.
+      Records(1L, headers=1L + 6L, references=8L, words=3L + 6L),
+      Records(frames, headers=1L, references=3L, words=2L),
+      ReferenceArrays(1L, arrays=2L, items=frames + fields),
+      Maps(1L, maps=d, entries=fields),
+    ])
+    is Some(scratch) &&
+    preparation_json_traversal_units(scratch, d) is Some(workspace) else {
+    return None
+  }
+  Some((output, workspace))
+}
+
+///|
+/// Bound a data-key conversion. Supply objects only for an original closed
+/// shape with no arrays, the exact node count and its object nesting depth.
 pub fn preparation_canonical_json_units(
   nodes : Int32,
   depth : Int32,
+  objects? : Int32,
 ) -> PreparationRepresentationUnits? {
-  let n = nodes.to_int64()
-  let d = Int32::min(nodes, depth).to_int64()
-  let frames = 2L * d + 4L
-  guard @shape.collection_construction_extent({
-      records: 3L * n + frames + 1L + 6L,
-      record_references: 4L * n + 3L * frames + 8L,
-      record_words: 2L * n + 2L * frames + 3L + 6L,
-      // Owned output vectors, one pending stack and current sort scratch.
-      reference_arrays: n + 2L,
-      reference_items: 2L * n + frames,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: d,
-      map_entries: n,
-    })
-    is Some(body) else {
+  guard preparation_canonical_json_parts(nodes, depth, objects)
+    is Some((output, workspace)) else {
     return None
   }
-  preparation_json_traversal_units(body, d)
+  compose_preparation_representation([output, workspace])
 }
 
 ///|
 /// All open map iterators remain live, but only the current iterator is
 /// advancing. The caller supplies the canonical body and its active depth.
-pub fn preparation_json_traversal_units(
+fn preparation_json_traversal_units(
   body : @shape.CollectionConstructionExtent,
   depth : Int64,
 ) -> PreparationRepresentationUnits? {

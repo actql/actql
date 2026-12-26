@@ -124,3 +124,19 @@ pub fn preparation_cofunded_capacity(
   }
   project_preparation_capacity(item, RetainedOnly)
 }
+
+///|
+// Both inventories were checked by their original constructors. For one
+// shared working area, the largest text and record bounds may differ.
+fn preparation_alternative_units(
+  a : PreparationRepresentationUnits,
+  b : PreparationRepresentationUnits,
+) -> PreparationRepresentationUnits {
+  {
+    record_headers: Int64::max(a.record_headers, b.record_headers),
+    reference_slots: Int64::max(a.reference_slots, b.reference_slots),
+    scalar_words: Int64::max(a.scalar_words, b.scalar_words),
+    owned_utf16_units: Int64::max(a.owned_utf16_units, b.owned_utf16_units),
+    owned_wire_bytes: Int64::max(a.owned_wire_bytes, b.owned_wire_bytes),
+  }
+}

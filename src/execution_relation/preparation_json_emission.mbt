@@ -99,23 +99,26 @@ pub fn preparation_data_json_emission_units(
   guard preparation_json_writer_units(writer_bytes, writer_nodes, max_depth)
     is Some(writer) &&
     preparation_json_forest_units(raw_nodes) is Some(raw) &&
+    preparation_canonical_json_parts(writer_nodes, max_depth, None)
+    is Some((output, conversion)) &&
     preparation_layout_units(
       [
-        // Canonical value, field pair and build frame, emit frame and cursor,
-        // then member sorting. Only the canonical output reaches this writer.
-        Records(
-          n,
-          headers=3L + 2L + 6L,
-          references=5L + 4L + 4L,
-          words=2L + 2L + 10L,
-        ),
-        ReferenceArrays(n, arrays=4L, items=6L),
+        // Ordered member and emission cursors, their keys, and sort backing.
+        // Conversion has returned the immutable tree before emission starts.
+        Records(n, headers=2L, references=1L + 4L, words=2L),
+        Records(n, headers=6L, references=4L, words=10L),
+        ReferenceArrays(n, arrays=3L, items=5L),
         Maps(n, maps=1L, entries=1L),
       ],
-      backing,
+      [],
+      base=writer,
     )
-    is Some(canonical) else {
+    is Some(emission) &&
+    preparation_layout_units([], backing, base=output) is Some(held) else {
     return None
   }
-  compose_preparation_representation([parsed, writer, raw, canonical])
+  // The same retained output is live in both phases. Grow each backing
+  // dimension to fit either scratch set without reserving two conversions.
+  let workspace = preparation_alternative_units(conversion, emission)
+  compose_preparation_representation([parsed, raw, held, workspace])
 }

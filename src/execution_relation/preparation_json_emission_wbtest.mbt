@@ -177,3 +177,14 @@ test "known unordered key controls can outlive a smaller writer node allowance" 
   assert_true(preparation_json_writer_units(64, 0, 2, live_keys=4) is None)
   assert_true(preparation_json_writer_units(64, 1, 2, live_keys=-1) is None)
 }
+
+///|
+test "emission covers the same from_json traversal at every writer depth" {
+  for (nodes, depth) in [(1, 0), (1, 1), (2, 2), (8, 2), (128, 128), (65536, 8)] {
+    let converted = preparation_canonical_json_units(nodes, depth).unwrap()
+    let emitted = preparation_data_json_emission_units([], 64, nodes, [], depth).unwrap()
+    assert_true(converted.record_headers <= emitted.record_headers)
+    assert_true(converted.reference_slots <= emitted.reference_slots)
+    assert_true(converted.scalar_words <= emitted.scalar_words)
+  }
+}

@@ -348,30 +348,6 @@ fn sheets_range_ack_projection_construction(
 }
 
 ///|
-// clear_marker_value has exactly eight Json nodes, seven fields and two
-// objects. Its canonical projection borrows all original text (data_keys),
-// retains seventeen value/FrozenArray/pair records and the two field vectors.
-// Back its live depth-two BuildFrames, seen-key Maps and current sort scratch
-// through the SAME collection/iterator owners, not another parser/index.
-fn sheets_clear_ack_marker_construction() -> @installed_effect.PreparationRepresentationUnits? {
-  guard @shape.collection_layout_extent([
-      // Two output field arrays, one pending-frame array, one sort scratch.
-      Records(
-        1L,
-        headers=17L + 5L + 1L + 6L,
-        references=24L + 15L + 8L,
-        words=16L + 10L + 3L + 6L,
-      ),
-      ReferenceArrays(1L, arrays=4L, items=7L + 5L + 7L),
-      Maps(1L, maps=2L, entries=7L),
-    ])
-    is Some(body) else {
-    return None
-  }
-  @installed_effect.preparation_json_traversal_units(body, 2L)
-}
-
-///|
 pub fn sheets_range_response_capacity(
   bytes : Int32,
   nodes : Int32,
@@ -394,7 +370,8 @@ pub fn sheets_range_response_capacity(
     // fit256 bytes/eight nodes/depth2. Range safely shares this closed bound.
     @installed_effect.preparation_native_json_units(256, 8, GrowingJson)
     is Some(marker) &&
-    sheets_clear_ack_marker_construction() is Some(marker_projection) &&
+    @installed_effect.preparation_canonical_json_units(8, 2, objects=2)
+    is Some(marker_projection) &&
     @installed_effect.preparation_json_writer_units(256, 8, 2)
     is Some(marker_writer) &&
     @installed_effect.compose_preparation_representation([

@@ -113,3 +113,21 @@ test "a nested JSON traversal advances one iterator independently of depth" {
     preparation_json_traversal_units(body, 9223372036854775807L) is None,
   )
 }
+
+///|
+test "canonical object projection shares one conversion with exact field counts" {
+  // Eight values, two objects, seven field pairs and five pending frames.
+  // The two output vectors, stack, sort and both iterators are live.
+  let exact = preparation_canonical_json_units(8, 2, objects=2).unwrap()
+  assert_eq(exact.record_headers, 99L)
+  assert_eq(exact.reference_slots, 284L)
+  assert_eq(exact.scalar_words, 184L)
+  assert_eq(exact.owned_utf16_units + exact.owned_wire_bytes, 0L)
+  let bound = preparation_canonical_json_units(8, 2).unwrap()
+  assert_true(bound.record_headers > exact.record_headers)
+  assert_true(bound.reference_slots > exact.reference_slots)
+  assert_true(bound.scalar_words > exact.scalar_words)
+  assert_true(preparation_canonical_json_units(8, 2, objects=1) is None)
+  assert_true(preparation_canonical_json_units(8, 0, objects=2) is None)
+  assert_true(preparation_canonical_json_units(1, 1, objects=2) is None)
+}

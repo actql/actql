@@ -1297,7 +1297,7 @@ pub fn preparation_borrowed_text_capacity(ExecutionCapacity, ExecutionCapacity, 
 
 pub fn preparation_branch_capacity(Array[ExecutionCapacity], outputs? : Array[ExecutionCapacity]?) -> ExecutionCapacity?
 
-pub fn preparation_canonical_json_units(Int32, Int32) -> PreparationRepresentationUnits?
+pub fn preparation_canonical_json_units(Int32, Int32, objects? : Int32) -> PreparationRepresentationUnits?
 
 pub fn preparation_closed_capacity(Array[PreparationRepresentationUnits], Array[PreparationRepresentationUnits], retained_bytes? : Int64) -> ExecutionCapacity?
 
@@ -1322,8 +1322,6 @@ pub fn preparation_indexed_json_parse_units(Int32, Int32, Int32, Bool) -> Prepar
 pub fn preparation_json_forest_units(Array[(Int64, Int64)]) -> PreparationRepresentationUnits?
 
 pub fn preparation_json_input_units(Int32, Int32, Int32, PreparationJsonInput) -> PreparationRepresentationUnits?
-
-pub fn preparation_json_traversal_units(@decode_shape.CollectionConstructionExtent, Int64) -> PreparationRepresentationUnits?
 
 pub fn preparation_json_tree_units(Int32, Int32, Int32, Int32, Int64) -> PreparationRepresentationUnits?
 
