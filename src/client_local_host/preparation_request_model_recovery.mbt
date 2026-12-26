@@ -559,25 +559,15 @@ fn[I] prepare_request_recovered_model_plan(
     )
   }
   guard matching_scopes else { raise Preparation(ForeignOriginal) }
-  // Each recovered prefix and suffix uses the original lowering and a copy
-  // of its working construction envelope. Price the saved material, not a
-  // synthetic input or a second reservation.
+  // Both routes lower the checked tasks and the same Model fragments.
+  // Journal materials already belong to the recovery reservation. Their
+  // encoded length does not measure a new component or a copy of the Catalog.
   let mut sequences = 1L
   for graph in graphs {
     guard graph.serialization is None else { raise Installed(Unsupported) }
     sequences += model_component_sequence_count(graph)
   }
-  let layout = if whole is Some(_) {
-    // The retained journal was already read and accounted. Lowering uses
-    // the checked task pipelines and only the original Model components.
-    measure_recovered_whole_model_layout(prepared, graphs)
-  } else {
-    @execution.checked_preparation_add_product(
-      0L,
-      materials.retained_input.materials_wire.length().to_int64() * 3L,
-      sequences,
-    ).bind(units => request_model_recovery_capacity(units, 0))
-  }
+  let layout = measure_recovered_model_layout(prepared, graphs)
   let tasks = @strategy.graph_task_count(dag)
   guard request_model_provider_count(installed_providers, graphs.length())
     is Some(provider_count) &&
@@ -734,7 +724,7 @@ fn[I] prepare_request_recovered_model_plan(
 }
 
 ///|
-fn measure_recovered_whole_model_layout(
+fn measure_recovered_model_layout(
   prepared : @publication_host.PreparedClientProgram,
   graphs : Array[@publication_host.ClientInferPlanGraph],
 ) -> @execution.ExecutionCapacity? {
