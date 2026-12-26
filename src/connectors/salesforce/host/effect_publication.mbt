@@ -437,13 +437,23 @@ pub fn restore_selected_salesforce_source_publication(
     raise InvalidSalesforceEffectPublication
   }
   let original = restore_salesforce_publication_declaration(
-    site, publication, connector_id, resources, declaration_limits, fund,
+    site,
+    publication,
+    connector_id,
+    resources,
+    declaration_limits,
+    fund,
     resource_catalog=true,
   )
   let discovery = installed_salesforce_resource_catalog(
-    original.observation, original.declaration,
+    original.observation,
+    original.declaration,
   )
-  (original.declaration, discovery.discovery_catalog(), original.describe_limits)
+  (
+    original.declaration,
+    discovery.discovery_catalog(),
+    original.describe_limits,
+  )
 }
 
 ///|

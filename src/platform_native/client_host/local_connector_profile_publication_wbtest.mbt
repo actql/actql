@@ -1,33 +1,71 @@
 ///|
-async test "registered profile publication uses the authorized repository and saves one original" {
+async test "registered profile publication uses the authorized metadata target and saves one original" {
   let account =
-    #|{"version":"actql-execution-account-config/0.1","account_id":"publish-account","entries":[{"entry_id":"repository-read","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["github:example.test/octo/hello"]},"resource":{"any_of":["issues"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
-  let profile : Json = {
-    "version": "actql-installed-github-effect/0.1",
-    "connectorId": "comments",
-    "accountConfigurationWire": Json(account),
-    "publicationPath": "/fixture/publication.json",
-    "siteProfilePath": "/fixture/site.json",
-    "writes": [
-      {
-        "resource": "issue_comments",
-        "sources": [
-          { "target": "body", "field": "message", "null_behavior": "reject" },
-          {
-            "target": "subject_id",
-            "field": "node_id",
-            "null_behavior": "reject",
-          },
-        ],
-      },
-    ],
+    #|{"version":"actql-execution-account-config/0.1","account_id":"publish-account","entries":[{"entry_id":"metadata-read","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["fixture:example.test"]},"resource":{"any_of":["records"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+  let profile_wire = b"{}"
+  let profile : NativeLocalConnectorPublicationProfile = {
+    registration: "fixture",
+    connector_id: "records",
+    site_path: "/fixture/site.json",
+    publication_path: "/fixture/publication.json",
+    account_wire: account,
+    effect: false,
+    original: decode_connector_publication_input(profile_wire, 2048).unwrap(),
+    original_wire: profile_wire,
   }
-  let site =
-    #|{"version":"actql-installed-github-site/0.1","apiOrigin":"https://example.test","owner":"octo","repo":"hello","credentialAuthorityId":"fixture-issuer","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"/fixture/key","environment":"test","journalRoot":"/fixture/journal","namespaceId":"fixture","siteGeneration":1,"siteKey":"fixture-site","tokenEnvironment":"ACTQL_TEST_UNUSED_PROVIDER_TOKEN"}
-  let original = read_native_local_connector_publication_profile(
-    @utf8.encode(profile.stringify()),
-    true,
+  let site_wire = @utf8.encode(
+    (
+      #|{"version":"fixture-site/0.1","apiOrigin":"https://example.test","credentialAuthorityId":"fixture-issuer","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"/fixture/key","environment":"test","journalRoot":"/fixture/journal","namespaceId":"fixture","siteGeneration":1,"siteKey":"fixture-site","tokenEnvironment":"FIXTURE_TOKEN"}
+    ),
+  )
+  let site = @local.admit_installed_http_source_site(
+    decode_connector_publication_input(site_wire, 2048).unwrap(),
+    "fixture-site/0.1",
   ).unwrap()
+  let views =
+    #|{"views":[{"resource":"records","resource_kind":"fixture_records","fields":[{"name":"id","type":"string","nullable":false}]}]}
+  let declaration = @rows.restore_row_declaration(
+    profile.connector_id,
+    profile.registration,
+    "fixture/0.1",
+    views,
+    None,
+  ).unwrap()
+  let retained = b"{\"id\":\"original\"}"
+  let original : NativeLocalPreparedConnectorPublication = {
+    site,
+    publication: {
+      connection: "fixture:example.test",
+      resource: "records",
+      revision: "fixture/0.1",
+      views,
+      request: {
+        operation: "fixture:metadata:read",
+        verb: Post,
+        path: "/metadata",
+        headers: [],
+        response_headers: [],
+        body: b"{}",
+        max_request_bytes: 1024,
+        max_response_bytes: 1024,
+      },
+      observe: (catalog, response) => {
+        guard catalog == declaration.catalog_cid &&
+          response.accepted &&
+          response.status == 200 &&
+          response.body == retained else {
+          return Err("UnexpectedObservation")
+        }
+        Ok({ original: retained, document: { "id": "original" }, })
+      },
+    },
+    declaration,
+    profile,
+    principal: "operator",
+    account: @authorization.admit_account_configuration_json(account).unwrap(),
+    mappings: None,
+    site_wire,
+  }
   let sends = Ref(0)
   let saves : Array[String] = []
   let closed = Ref(0)
@@ -35,14 +73,9 @@ async test "registered profile publication uses the authorized repository and sa
     send: (site, request) => {
       assert_eq(site.origin, "https://example.test")
       assert_eq(request.verb.name(), "POST")
-      assert_eq(request.path, "/graphql")
+      assert_eq(request.path, "/metadata")
       sends.val += 1
-      Ok({
-        accepted: true,
-        status: 200,
-        headers: [],
-        body: b"{\"data\":{\"repository\":{\"__typename\":\"Repository\",\"id\":\"R_fixture\",\"databaseId\":42,\"nameWithOwner\":\"octo/hello\"}}}",
-      })
+      Ok({ accepted: true, status: 200, headers: [], body: retained, })
     },
     current: wire => {
       assert_eq(wire, account)
@@ -61,39 +94,28 @@ async test "registered profile publication uses the authorized repository and sa
     retain: cause => Ok(cause),
     refusal: code => code,
   }
-  let denied = original
-    .prepare(@utf8.encode(site), "other-user")
-    .unwrap()
-    .publish(physical)
+  let denied = (
+    { ..original, principal: "other-user", } :
+    NativeLocalPreparedConnectorPublication).publish(physical)
   assert_eq(denied, Err("ExecutionAuthorizationDenied"))
   assert_eq(sends.val, 0)
   assert_true(saves.is_empty())
-  let published = original
-    .prepare(@utf8.encode(site), "operator")
-    .unwrap()
-    .publish(physical)
-    .unwrap()
+  let published = original.publish(physical).unwrap()
   assert_eq(sends.val, 1)
   assert_eq(saves.length(), 1)
-  assert_true(saves[0].contains("\"node_id\":\"R_fixture\""))
-  assert_false(saves[0].contains("mappingRef"))
-  assert_true(
-    published.stringify().contains("connector://comments/issue_comments"),
-  )
+  assert_eq(saves, ["{\"id\":\"original\"}"])
+  assert_eq(published.stringify(), "{\"id\":\"original\"}")
   assert_eq(closed.val, 2)
   let retained_causes = []
-  let interrupted = original
-    .prepare(@utf8.encode(site), "operator")
-    .unwrap()
-    .publish({
-      ..physical,
-      send: (_, _) => Err("transport lost"),
-      close: () => Err("original exchange still pending"),
-      retain: cause => {
-        retained_causes.push(cause)
-        Ok(cause)
-      },
-    })
+  let interrupted = original.publish({
+    ..physical,
+    send: (_, _) => Err("transport lost"),
+    close: () => Err("original exchange still pending"),
+    retain: cause => {
+      retained_causes.push(cause)
+      Ok(cause)
+    },
+  })
   assert_eq(interrupted, Err("transport lost"))
   assert_eq(retained_causes, ["transport lost"])
   assert_eq(saves.length(), 1)

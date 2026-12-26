@@ -74,7 +74,7 @@ test('the Native prepare callback borrows the enrolled resolver and starts exact
 });
 
 test('the adopted PATCH borrows and clears its original command credential', async t => {
-  const path = '/services/data/v61.0/sobjects/Test_Record__c/a00000000000001AAA';
+  const path = '/v1/records/original';
   const patch = '{"Name":"updated"}';
   const server = await openHttpsExchangeFixture(t, {routes: [{
     method: 'PATCH', pathname: path, handle: () => ({status: 204, body: ''}),
@@ -86,9 +86,9 @@ test('the adopted PATCH borrows and clears its original command credential', asy
   const request = {
     origin: server.origin, ca: server.ca, path, url: server.origin + path,
     max_secret_bytes: 128, max_response_bytes: 4096, max_request_bytes: 4096,
-    principal: 'operator', connector_registration: 'salesforce', namespace_id: 'example',
-    environment: 'test', site_key: 'salesforce-site', site_generation: 1,
-    operation: 'salesforce:record:update', grant_cid: grantCid,
+    principal: 'operator', connector_registration: 'fixture-rest', namespace_id: 'example',
+    environment: 'test', site_key: 'fixture-site', site_generation: 1,
+    operation: 'fixture:record:update', grant_cid: grantCid,
     expires_at_milliseconds: Date.now() + 60_000, verb: 'PATCH',
     headers: [{name: 'accept', value: 'application/json'}], response_headers: [],
     names: ['accept', 'content-type'], values: ['application/json', 'application/json'],
