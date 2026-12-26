@@ -341,7 +341,6 @@ fn[T] original_tokens_match(
     original_reservation_snapshot(value.bootstrap.reservation) ==
     value.bootstrap_state ||
     (
-      completed_outputs &&
       bootstrap_growth &&
       original_capacity_growth_matches(
         value.ledger,
@@ -546,7 +545,11 @@ pub fn[T] funded_read_available(claim : FundedReadClaim[T], origin : T) -> Bool 
 ///|
 fn[T] funded_read_state_matches(claim : FundedReadClaim[T], origin : T) -> Bool {
   check_original_resources_mutable(claim.descriptor.ledger) is Ok(_) &&
-  funded_read_snapshot_matches(claim, origin)
+  (if claim.phase is ConsumerStarted(_) {
+    funded_started_read_snapshot_matches(claim, origin)
+  } else {
+    funded_read_snapshot_matches(claim, origin)
+  })
 }
 
 ///|
@@ -562,6 +565,38 @@ fn[T] funded_read_snapshot_matches(
   original_reservation_snapshot(claim.read.reservation) == claim.read_state &&
   original_ledger_snapshot(claim.descriptor.ledger) == claim.admitted &&
   original_tokens_match(claim.descriptor)
+}
+
+///|
+// A started Read can coexist with measured growth of its own adopted Run's
+// preparation. Match only those additional bootstrap bytes; other ledger
+// changes and every other original token still require the admitted snapshot.
+fn[T] funded_started_read_snapshot_matches(
+  claim : FundedReadClaim[T],
+  origin : T,
+) -> Bool {
+  if funded_read_snapshot_matches(claim, origin) {
+    return true
+  }
+  let descriptor = claim.descriptor
+  let ledger = descriptor.ledger
+  let bootstrap = descriptor.bootstrap.reservation
+  let before = descriptor.bootstrap_state
+  guard physical_equal(origin, descriptor.origin) &&
+    capacity_reservation_open(claim.read) &&
+    capacity_reservation_open(descriptor.bootstrap) &&
+    original_reservation_snapshot(claim.read.reservation) == claim.read_state &&
+    original_read_adopted_bootstrap(claim) &&
+    original_tokens_match(descriptor, bootstrap_growth=true) else {
+    return false
+  }
+  let admitted = claim.admitted
+  let usage = usage_after_reservation_resize(
+    admitted.usage,
+    bootstrap.retention - before.retention,
+    bootstrap.execution - before.execution,
+  )
+  original_ledger_snapshot(ledger) == { ..admitted, usage, }
 }
 
 ///|
@@ -642,10 +677,10 @@ pub fn[T] handoff_funded_read_consumer_capacity(
     physical_equal(current, consumer)) {
     return Err(SpentClaim)
   }
+  let ledger = claim.descriptor.ledger
   if !funded_read_state_matches(claim, origin) {
     return Err(ChangedOriginalState)
   }
-  let ledger = claim.descriptor.ledger
   let capacity = match
     reserve_capacity(ledger, retained_bytes, execution_bytes) {
     Ok(value) => value

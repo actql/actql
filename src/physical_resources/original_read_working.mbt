@@ -75,7 +75,14 @@ fn[T] grow_original_read_capacity(
   if retained_bytes < token.retention || execution_bytes < token.execution {
     return Err(Resource(InvalidCharge))
   }
-  if !funded_read_snapshot_matches(claim, origin) {
+  fn snapshot_matches() -> Bool {
+    if preparing {
+      funded_read_snapshot_matches(claim, origin)
+    } else {
+      funded_started_read_snapshot_matches(claim, origin)
+    }
+  }
+  if !snapshot_matches() {
     return Err(ChangedOriginalState)
   }
   // Fence before the one original-current callback. A reentrant stop wins;
@@ -95,7 +102,7 @@ fn[T] grow_original_read_capacity(
     }
     return Err(Resource(issue))
   }
-  if !funded_read_snapshot_matches(claim, origin) {
+  if !snapshot_matches() {
     claim.phase = if preparing {
       Preparing(consumer)
     } else {
@@ -105,6 +112,8 @@ fn[T] grow_original_read_capacity(
   }
   // No external callback separates the final original fence and mutation.
   // A failed capacity check leaves BOTH snapshots and byte vectors exact.
+  let retained_delta = retained_bytes - token.retention
+  let execution_delta = execution_bytes - token.execution
   let result = resize_capacity_reservation_current(
     ledger,
     claim.read,
@@ -113,7 +122,15 @@ fn[T] grow_original_read_capacity(
   )
   if result is Ok(_) {
     claim.read_state = original_reservation_snapshot(token)
-    claim.admitted = original_ledger_snapshot(ledger)
+    let admitted = claim.admitted
+    claim.admitted = {
+      ..admitted,
+      usage: usage_after_reservation_resize(
+        admitted.usage,
+        retained_delta,
+        execution_delta,
+      ),
+    }
   }
   claim.phase = if preparing {
     Preparing(consumer)

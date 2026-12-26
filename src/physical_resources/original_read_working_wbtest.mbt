@@ -390,3 +390,42 @@ test "working Read additive span preserves actual prefix and refuses foreign or 
   settle_funded_read_consumer(consumer, true).unwrap()
   assert_true(finish_funded_read_inventory(claim, origin, true).unwrap())
 }
+
+///|
+test "started Model Read shares measured growth of its own Run preparation" {
+  let (ledger, owner, input, body, identity) = running_inventory_fixture()
+  let origin = original_read_test_origin()
+  let descriptor = issue_recorded_original_ledger_descriptor(identity, origin).unwrap()
+  let claim = fund_original_read(ledger, origin, descriptor, 7L, 5L).unwrap()
+  let consumer = claim_funded_read_preparation(claim, origin, 7L, 5L).unwrap()
+  enter_funded_read_consumer(consumer, origin, 7L, 5L).unwrap()
+  let inventory = ledger.original_inventory.unwrap()
+  let usage = ledger_usage(ledger)
+  grow_running_preparation_capacity_inventory(
+    owner,
+    input,
+    body,
+    identity,
+    120L,
+    60L,
+    inventory.max_reservations,
+    inventory.max_holdings,
+    inventory.max_delegations,
+  ).unwrap()
+  grow_funded_read_consumer_capacity(consumer, origin, 9L, 8L).unwrap()
+  assert_true(funded_read_consumer_available(consumer, origin, 9L, 8L))
+  assert_eq(
+    ledger_usage(ledger).reserved_retention_bytes,
+    usage.reserved_retention_bytes + 22L,
+  )
+  assert_eq(
+    ledger_usage(ledger).reserved_execution_bytes,
+    usage.reserved_execution_bytes + 13L,
+  )
+  let (same, startup) = handoff_funded_read_consumer_capacity(
+    consumer, origin, 4L, 3L,
+  ).unwrap()
+  assert_true(physical_equal(same, ledger))
+  settle_capacity(ledger, startup).unwrap()
+  settle_funded_read_consumer(consumer, true).unwrap()
+}

@@ -57,7 +57,6 @@ pub fn[T] funded_read_consumer_handed_off_origin(
     capacity_reservation_open(claim.read) &&
     capacity_reservation_open(claim.descriptor.bootstrap) &&
     original_reservation_snapshot(claim.read.reservation) == claim.read_state &&
-    claim.descriptor.ledger.original_inventory is Some(inventory) &&
     original_tokens_match(
       claim.descriptor,
       completed_outputs=true,
@@ -65,16 +64,23 @@ pub fn[T] funded_read_consumer_handed_off_origin(
       // publication grow. Standalone/unbound/retiring censuses stay exact.
       // The existing matcher still checks the same opaque bootstrap token,
       // monotone byte extents and every other original charge/lifetime field.
-      bootstrap_growth=(
-          inventory.binding == PreparationBound ||
-          inventory.binding == PreparationBoundSpent
-        ) &&
-        physical_equal(inventory.identity.ledger, claim.descriptor.ledger) &&
-        physical_equal(inventory.identity.bootstrap, claim.descriptor.bootstrap) &&
-        physical_equal(inventory.bootstrap, claim.descriptor.bootstrap),
+      bootstrap_growth=original_read_adopted_bootstrap(claim),
       output_workspace~,
     ) else {
     return None
   }
   Some(claim.descriptor.origin)
+}
+
+///|
+fn[T] original_read_adopted_bootstrap(claim : FundedReadClaim[T]) -> Bool {
+  let { ledger, bootstrap, .. } = claim.descriptor
+  guard ledger.original_inventory is Some(inventory) else { return false }
+  (
+    inventory.binding == PreparationBound ||
+    inventory.binding == PreparationBoundSpent
+  ) &&
+  physical_equal(inventory.identity.ledger, ledger) &&
+  physical_equal(inventory.identity.bootstrap, bootstrap) &&
+  physical_equal(inventory.bootstrap, bootstrap)
 }
