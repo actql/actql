@@ -95,7 +95,7 @@ type UpdateOptions = Readonly<{
   create?: boolean; upsert?: boolean;
   sourceProvider?: SourceProviderOptions;
   sourceReadOutcome?: 'deny' | 'delegate';
-  commitOutcome?: 'delegate' | 'deny';
+  commitOutcome?: 'allow' | 'delegate' | 'deny';
   independentEffect?: boolean;
   sourceResultName?: string;
   cancellation?: boolean;

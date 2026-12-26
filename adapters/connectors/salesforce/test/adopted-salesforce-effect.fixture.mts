@@ -2017,6 +2017,32 @@ export function registerSalesforceAuthorizationTests() {
     }
   });
 
+  test('Account allow applies the selected Salesforce UPDATE without a Checkpoint', async t => {
+    const {hostInput, mapping, open, org} = await installAdoptedSalesforceUpdate(t,
+      {commitOutcome: 'allow', secondUpdateMapping: true});
+    const host = await open('local');
+    const ids = ['a00000000000001', 'a00000000000002'];
+    const rows = ids.map(id => ({id}));
+    const run = await host.client.startSource(salesforceValuesUpdateDocument(mapping.mappingRef, ids), {
+      format: 'json', submissionRef: host.client.newSubmission({nonce: 'salesforce-direct-update'}),
+    });
+    const state = await run.wait({signal: AbortSignal.timeout(12_000)});
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.equal(state.checkpoint, undefined);
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.deepEqual((await host.client.checkpoints()).items, []);
+    assert.deepEqual(await run.result('answer').all(), rows);
+    await host.close();
+    const mutations = org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
+    assert.deepEqual(mutations.map(({method, path, body}) => [method, path, body]), ids.map(id =>
+      ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: id})]));
+    const requests = org.seen.length;
+    const pid = await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: state.run_id,
+      transport: 'local', status: 'succeeded', result: 'answer', rows, physicalStop: 'confirmed'});
+    assert.notEqual(pid, process.pid);
+    assert.equal(org.seen.length, requests);
+  });
+
   for (const secondUpdateMapping of [false, true]) test(
     'Salesforce Effect commit denial is enforced without a decision callback' +
       (secondUpdateMapping ? ' with two installed Mappings' : ''), async t => {

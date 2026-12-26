@@ -77,11 +77,23 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
     is Some(account) else {
     raise denied
   }
+  let count = @syntax.effect_header_count(headers)
+  guard count > 0 &&
+    @publication.effect_preview_member_count(identity) == count &&
+    registered.map(targets => targets.length() == count).unwrap_or(true) else {
+    raise denied
+  }
   let mut route = ApplyWithCurrentAccount
-  for index in 0..<@syntax.effect_header_count(headers) {
+  for index in 0..<count {
     let (connection, resource) = match registered {
       Some(targets) => {
-        guard targets.get(index) is Some(target) else { raise denied }
+        let target = targets[index]
+        guard @publication.effect_preview_member_source_binding_cid(
+            identity, index,
+          ) ==
+          Some(target.binding) else {
+          raise denied
+        }
         (target.connection, target.resource)
       }
       None => {

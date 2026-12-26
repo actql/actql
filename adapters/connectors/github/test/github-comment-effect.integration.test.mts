@@ -1577,11 +1577,14 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     assert.equal(setup.api.seen().length, requestCount);
   });
 
-  for (const modelInput of ['file', 'values'] as const) {
+  for (const [modelInput, commit] of [
+    ['file', 'delegate'], ['values', 'delegate'], ['values', 'allow'], ['values', 'deny'],
+  ] as const) {
     const inputs = modelInput === 'values' ? ' from values' : '';
-    test(`a Model Result feeds the registered GitHub comment${inputs} in the same Run over ${adoptedTransport}`, async t => {
+    const decision = commit === 'delegate' ? '' : ` with Account ${commit}`;
+    test(`a Model Result feeds the registered GitHub comment${inputs} in the same Run over ${adoptedTransport}${decision}`, async t => {
       const fromFile = modelInput === 'file';
-      const setup = await installation(t, {adoptedTransport,
+      const setup = await installation(t, {adoptedTransport, commit,
         ...(fromFile ? {fileInput: 'model'} : {valuesModel: true})});
       assert.ok(setup.model);
       const {source} = nativeJoinedFileInput();
@@ -1635,13 +1638,32 @@ for (const adoptedTransport of ['local', 'https'] as const) {
         const state = await run.status();
         return state.status === 'running' ? undefined : state;
       });
-      const preview = requireGithubCommentPreview(waiting);
       assert.equal(setup.model.calls(), 1);
-      assert.deepEqual(commentSends(setup.api), []);
-      await resolveAdoptedComment(setup, host, run, preview, adoptedTransport, 'approved');
-      const completed = await appliedCommentState(setup, run);
+      if (commit === 'delegate') {
+        const preview = requireGithubCommentPreview(waiting);
+        assert.deepEqual(commentSends(setup.api), []);
+        await resolveAdoptedComment(setup, host, run, preview, adoptedTransport, 'approved');
+        assert.equal(waiting.run_id, preview.runId);
+      } else {
+        assert.equal(waiting.checkpoint, undefined);
+        assert.equal(waiting.control?.physical_stop, 'confirmed');
+        if (commit === 'deny') {
+          assert.equal(waiting.status, 'failed', JSON.stringify(waiting));
+          assert.equal(waiting.terminal_error?.code, 'ACTQL_E_ACCOUNT_DENIED');
+          assert.deepEqual(commentSends(setup.api), []);
+          await host.close();
+          const before = setup.api.seen().length;
+          const cold = await readColdSaved({...setup.coldInput(run.ref, false), submissionRef, expectedState: waiting});
+          assert.notEqual(cold.pid, process.pid);
+          assert.equal(cold.runId, waiting.run_id);
+          assert.equal(setup.api.seen().length, before);
+          assert.equal(setup.model.calls(), 1);
+          return;
+        }
+      }
+      const completed = commit === 'allow' ? waiting : await appliedCommentState(setup, run);
       assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
-      assert.equal(completed.run_id, preview.runId);
+      assert.equal(completed.run_id, waiting.run_id);
       const rows = [{[key]: 'I_7', [body]: 'high'}];
       assert.deepEqual(await run.result('answer').all(), rows);
       assert.deepEqual(commentSends(setup.api).map(receipt => [receipt.variables.subjectId,

@@ -175,8 +175,12 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
   model~ : NativeLocalFileEffectModelPorts,
   registered~ : NativeLocalRegisteredEffectPorts? = None,
 ) -> NativeLocalFileEffectRunOutcome raise Error {
+  guard self.source_start is None else {
+    raise NativeLocalDirectFileEffectIssue::Unavailable
+  }
   let mut started = None
   let retain_start = (accepted, start, operation, store) => {
+    self.source_start = Some(start)
     started = Some((accepted, start, operation, store))
   }
   try {
@@ -712,8 +716,18 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     ports,
   )
   self.finish_model_effect_in_original_read(
-    journal, run, policy, operation, store, installation, models, installations,
-    record_bytes, ports, registered,
+    journal,
+    run,
+    policy,
+    operation,
+    store,
+    installation,
+    models,
+    installations,
+    record_bytes,
+    ports,
+    registered,
+    submission.reference,
   )
   accepted
 }
@@ -742,7 +756,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   let request = self.first.request
   let (principal, connection) = policy.subjects()
   let https_write = policy.configured_https_write().map(pair => pair.1)
-  guard self.source_start is None && self.acquisition.sources.is_empty() else {
+  guard self.acquisition.sources.is_empty() else {
     raise NativeLocalDirectFileEffectIssue::Unavailable
   }
   let (accepted, operation, store) = self.first.accept_file_work_in_original_read(
@@ -754,25 +768,14 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     ports.open_store,
     registered_plan=registered.map(_ => self._retained_plan),
   )
-  let current = () => {
-    self.read_lifetime.is_live() &&
-    (ports.owner_current)() &&
-    @host.client_effect_run_start_current(
-      self.first.allowed,
-      self.first.definition,
-      (ports.clock)(),
-    )
-  }
+  let current = () => self.initial_effect_current(ports)
   let start = require_direct_file_effect_authority(
     journal.claim_effect_start_in_original_read(
       request,
       principal,
       connection,
       current,
-      token => {
-        self.source_start = Some(token)
-        retain_start(accepted, token, operation, store)
-      },
+      token => retain_start(accepted, token, operation, store),
       https_write~,
     ),
   )
@@ -971,53 +974,27 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     ports,
     registered_targets~,
   )
-  let commit_route = self.effect_commit_route_in_original_read(
+  self.finish_file_effect_in_original_read(
     journal,
-    operation,
+    run,
     policy,
-    installation.namespace_id,
-    preview,
+    operation,
+    store,
+    installation,
+    [],
     installations,
+    max_bytes,
+    ports,
+    registered,
+    submission.reference,
+    proposals,
+    preview,
     registered_targets,
+    captures,
+    progress,
+    current,
   )
-  let connector_recovery = seal_effect_connector_recovery_in_original_read(
-    journal, proposals, preview, captures, ports, progress, registered,
-  )
-  if commit_route is ApplyWithCurrentAccount &&
-    registered is Some({ target, stop, }) {
-    self.apply_and_publish_direct_registered(
-      journal,
-      operation,
-      store,
-      installation,
-      policy,
-      submission.reference,
-      run,
-      target,
-      connector_recovery,
-      ports,
-      current,
-      stop,
-    )
-    return accepted
-  }
-  match
-    self.save_review_in_original_read(
-      journal,
-      store,
-      installation,
-      [],
-      principal,
-      connection,
-      ports.clock,
-      Some(current),
-      max_bytes,
-      https_write~,
-      connector_recovery~,
-    ) {
-    Ok(_) => accepted
-    Err(issue) => raise NativeLocalDirectFileEffectIssue::Review(issue)
-  }
+  accepted
 }
 
 ///|

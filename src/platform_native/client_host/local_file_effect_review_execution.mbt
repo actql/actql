@@ -80,8 +80,8 @@ fn model_effect_publication_limits(
 }
 
 ///|
-/// Finish the accepted Model Effect's Preview, saved computation and review
-/// from the proposal rows already retained by the original Work.
+/// Build the accepted Model Effect's Preview from the retained proposal rows.
+/// The same first-start owner decides and applies both Model and direct work.
 async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -95,6 +95,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
   max_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   registered : NativeLocalRegisteredEffectPorts?,
+  reference : NativeClientSubmissionReference,
 ) -> Unit raise Error {
   guard self.proposals is Some(proposals) &&
     self.effect_capture is Some(captured) &&
@@ -104,7 +105,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     raise NativeLocalFileEffectTargetIssue::Unavailable
   }
   let request = self.first.request
-  let (principal, connection) = policy.subjects()
+  let (_, connection) = policy.subjects()
   let https_write = policy.configured_https_write().map(pair => pair.1)
   guard proposals.publication_context is Some((_, invocation, _)) else {
     raise NativeLocalEffectPreviewIssue::Stage(ModelObservation, None)
@@ -188,7 +189,73 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     ports,
     registered_targets~,
   )
-  let _ = self.effect_commit_route_in_original_read(
+  guard work.first_start is Some(first) &&
+    self.source_start is Some(start) &&
+    physical_equal(first, start) &&
+    models.last() is Some(last) &&
+    last.local_observation is Some(_) &&
+    models.all(model => {
+      physical_equal(model.capture, journal) &&
+      model.request == request &&
+      physical_equal(model.definition, self.first.definition)
+    }) else {
+    raise NativeLocalFileEffectModelIssue::WorkUnavailable
+  }
+  let current = () => {
+    self.initial_effect_current(ports) &&
+    models.all(model => {
+      model.effect_review is None &&
+      !model.advancing &&
+      !model.closed &&
+      !model.closing
+    })
+  }
+  self.finish_file_effect_in_original_read(
+    journal, run, policy, operation, store, installation, models, installations,
+    max_bytes, ports, registered, reference, proposals, preview, registered_targets,
+    captures, progress, current,
+  )
+}
+
+///|
+fn[ScopeIssue] NativeLocalFileEffectWork::initial_effect_current(
+  self : Self,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+) -> Bool {
+  self.read_lifetime.is_live() &&
+  (ports.owner_current)() &&
+  @host.client_effect_run_start_current(
+    self.first.allowed,
+    self.first.definition,
+    (ports.clock)(),
+  )
+}
+
+///|
+/// Decide the complete Set before either outcome. Only the live command
+/// retains its physical start. A delegated Set stays on the signed path.
+async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  run : @local.ClientInstalledManagedRun,
+  policy : NativeLocalRunPolicyBinding,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  installation : @local.ClientLocalRunInstallationData,
+  models : Array[NativeClientMockModelWork],
+  installations : Array[LocalProjectMockWriteInstallation],
+  max_bytes : Int32,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+  registered : NativeLocalRegisteredEffectPorts?,
+  reference : NativeClientSubmissionReference,
+  proposals : NativeLocalEffectProposals,
+  preview : NativeLocalEffectPreview,
+  registered_targets : Array[NativeLocalRegisteredEffectPreviewTarget]?,
+  captures : Array[NativeRegisteredTargetCapture],
+  progress : () -> Unit raise Error,
+  current : () -> Bool,
+) -> Unit raise Error {
+  let commit_route = self.effect_commit_route_in_original_read(
     journal,
     operation,
     policy,
@@ -200,6 +267,25 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
   let connector_recovery = seal_effect_connector_recovery_in_original_read(
     journal, proposals, preview, captures, ports, progress, registered,
   )
+  if commit_route is ApplyWithCurrentAccount && registered is Some(physical) {
+    self.apply_and_publish_direct_registered(
+      journal,
+      operation,
+      store,
+      installation,
+      policy,
+      reference,
+      run,
+      physical.target,
+      connector_recovery,
+      ports,
+      current,
+      physical.stop,
+    )
+    return
+  }
+  let (principal, connection) = policy.subjects()
+  let https_write = policy.configured_https_write().map(pair => pair.1)
   match
     self.save_review_in_original_read(
       journal,
@@ -209,7 +295,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
       principal,
       connection,
       ports.clock,
-      None,
+      Some(current),
       max_bytes,
       https_write~,
       connector_recovery~,
