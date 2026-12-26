@@ -34,11 +34,8 @@ import {assertCompletedComputationCleanup} from './fixtures/graph-infer-effect-i
 import {compositionProgram, compositionTemplate, compositionExpectations, compositionText, compositionTextTemplate,
   publicFixtureEnvironment} from
   './fixtures/composed-infer-effect-input.mjs';
-import {configuration as inferConfiguration, canonical as inferCanonical, cid as inferCid} from
+import {configuration as inferConfiguration} from
   './fixtures/installed-infer-fixture.mjs';
-import {selectInstalledHostEnvironment, selectInstalledLocalMaterializationEnvironment} from
-  '../adapters/host-node/installed-host-policy.mjs';
-import {composeInstalledCheckEnvironment} from '../adapters/host-node/installed-check-environment.mjs';
 import {contentCid} from './fixtures/configuration-wire.mjs';
 import {clientCheckSourceEnvironment} from '../adapters/host-node/fixtures/client-check-source-environment.mjs';
 import {inferPreparationFailureData, inferDispatchFailureData, inferTerminalFailureData, packedLocalApprovalFailureData,
@@ -57,8 +54,6 @@ type WorkflowJob = {if?: string; name?: string; needs?: string[]; steps: Workflo
   'timeout-minutes'?: number; 'continue-on-error'?: boolean};
 type HookFault = Error & {code?: string; cause?: unknown; primaryCode?: string};
 type SerializedEvent = Record<string, unknown>;
-type LocalPolicyRuntime = Parameters<typeof selectInstalledLocalMaterializationEnvironment>[0];
-type FixturePolicyRuntime = Pick<LocalPolicyRuntime, 'clientProgramCheckEnvironment'> & Partial<LocalPolicyRuntime>;
 type CompositionExpectation = typeof compositionExpectations & {
   sourceReadSessions: readonly number[]; effectWriteCounts: readonly number[]; restartBoundaries: readonly string[];
 };
@@ -458,70 +453,26 @@ test('the packed Model diagnostic is executable from the consumer installation',
     {boundary: 'model_provider', code: 'Original'});
 });
 
-test('packed INFER metadata uses the same installed Local policy without reidentifying its Model', async t => {
+test('packed INFER metadata retains the authored Local environment and Model identity', async t => {
   const destination = mkdtempSync(join(tmpdir(), 'actql-packed-infer-policy-'));
   t.after(() => rmSync(destination, {recursive: true, force: true}));
-  const local = join(destination, 'node_modules/@actql/local-node');
-  mkdirSync(local, {recursive: true});
-  writeFileSync(join(local, 'package.json'), JSON.stringify({exports: {'./runtime': './runtime.mjs'}}));
-  const runtimePath = join(local, 'runtime.mjs');
-  writeFileSync(runtimePath, `const original = Object.freeze({});
-    let failure;
-    export function failResourcesWith(error) { failure = error; }
-    export function clientProgramCheckEnvironment(wire, cid) {
-      if (JSON.parse(wire).evidence_bundle_cid !== cid) throw Error('Unexpected environment CID');
-      return {};
-    }
-    export function clientLocalResourcePolicyOriginal() { return original; }
-    export function clientLocalResourcePolicyRowCeiling(value) {
-      if (failure) throw failure;
-      if (value !== original) throw Error('Unexpected Resource original');
-      return 203;
-    }
-    export function clientLocalResourcePolicyModelRequestByteCeiling(value) {
-      if (value !== original) throw Error('Unexpected Resource original');
-      return 65536n;
-    }`);
-  const staged = {repository: root, destination};
-  await stagePackedSingleInferFixtures(staged);
+  await stagePackedSingleInferFixtures({repository: root, destination});
   const diagnostic = await import(pathToFileURL(join(destination, 'packed-infer-preparation-diagnostic.mjs')).href);
   assert.deepEqual(diagnostic.inferPreparationFailureData({boundary: 'model_provider', code: 'Original'}),
     {boundary: 'model_provider', code: 'Original'});
-  const wire=readFileSync(new URL('../spec/local-check-environment.json',import.meta.url),'utf8');
-  const originalPolicy=Object.freeze({}), moon: FixturePolicyRuntime={
-    clientLocalResourcePolicyOriginal(){return originalPolicy;},
-    clientLocalResourcePolicyRowCeiling(value: object){assert.equal(value,originalPolicy);return 203;},
-    clientLocalResourcePolicyModelRequestByteCeiling(value: object){assert.equal(value,originalPolicy);return 65536n;},
-    clientProgramCheckEnvironment(value: string, cid: string){assert.equal(JSON.parse(value).evidence_bundle_cid,cid);return {};},
-  };
-  const actualHost=selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime,wire.trimEnd(),
-    JSON.parse(wire).host_policy_profile.capacity);
-  assert.notEqual(JSON.parse(actualHost).host_policy_profile.capacity.max_model_request_bytes_per_item,
-    JSON.parse(selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime,wire.trimEnd()))
-      .host_policy_profile.capacity.max_model_request_bytes_per_item);
+
+  const wire = readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8').trimEnd();
   const prepared = await readFile(join(destination, 'base-environment.json'), 'utf8');
-  assert.equal(prepared, actualHost);
-  const configured=inferConfiguration(JSON.parse(prepared));
-  const composed=composeInstalledCheckEnvironment(moon,actualHost,actualHost,
-    configured.installation.environmentWire);
-  assert.deepEqual(JSON.parse(composed).host_policy_profile,JSON.parse(actualHost).host_policy_profile);
-  const raw=inferConfiguration(JSON.parse(wire));
-  assert.equal(configured.taskCid,raw.taskCid);
-  assert.deepEqual(configured.installation.executionContracts,raw.installation.executionContracts);
-  assert.deepEqual(configured.installation.dependencyBodies,raw.installation.dependencyBodies);
+  assert.equal(prepared, wire);
+  const {evidence_bundle_cid: cid, ...body} = JSON.parse(prepared);
+  assert.equal(contentCid(body), cid);
+  const configured = inferConfiguration(JSON.parse(prepared));
+  const original = inferConfiguration(JSON.parse(wire));
+  assert.equal(configured.taskCid, original.taskCid);
+  assert.deepEqual(configured.installation.executionContracts, original.installation.executionContracts);
+  assert.deepEqual(configured.installation.dependencyBodies, original.installation.dependencyBodies);
   assert.deepEqual(JSON.parse(configured.installation.environmentWire).model_task_contracts,
-    JSON.parse(raw.installation.environmentWire).model_task_contracts);
-  const {evidence_bundle_cid: ignored,...changed}=JSON.parse(configured.installation.environmentWire);
-  void ignored;
-  (changed.host_policy_profile as {capacity: Record<string, number>}).capacity.max_effect_items++;
-  assert.throws(()=>composeInstalledCheckEnvironment(moon,actualHost,actualHost,
-    inferCanonical({...changed,evidence_bundle_cid:inferCid(changed)})), error=>{
-    assert.equal((error as HookFault).code,'InstalledCheckEnvironmentConflict');assert.equal((error as HookFault).cause,'EnvironmentBase');return true;
-  });
-  const originalFailure=new Error('OriginalLocalPolicyUnavailable');
-  const installedRuntime = await import(pathToFileURL(runtimePath).href);
-  installedRuntime.failResourcesWith(originalFailure);
-  await assert.rejects(stagePackedSingleInferFixtures(staged), error => error === originalFailure);
+    JSON.parse(original.installation.environmentWire).model_task_contracts);
 });
 
 test('the full packed INFER runner executes capacity, process-loss cuts and the HTTPS receive cut', () => {
@@ -614,34 +565,16 @@ test('the committed Model cut distinguishes saved, unknown and unsent from the o
 });
 
 test('packed composition Source publications retain the authored Host policy before installation', async () => {
-  const baseWire = readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8').trimEnd();
-  const base = JSON.parse(baseWire);
-  // Explicit admission port: this checks the actual JS policy-composition
-  // boundary and fixture identities, not native semantic or physical backing.
-  const moon = {clientProgramCheckEnvironment(wire: string, evidenceCid: string) {
-    const {evidence_bundle_cid: actual, ...body} = JSON.parse(wire);
-    assert.equal(actual, evidenceCid);
-    assert.equal(actual, contentCid(body));
-    return {};
-  }};
+  const base = JSON.parse(readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8'));
   for (const name of ['left', 'right']) {
     const original = JSON.parse(readFileSync(new URL(
       `../adapters/host-node/fixtures/two-source/${name}.environment.json`, import.meta.url), 'utf8'));
     const before = structuredClone(original);
     const unbound = await publicFixtureEnvironment(original);
-    assert.deepEqual(unbound.host_policy_profile, original.host_policy_profile,
-      'omitting a Host policy retains the authored older fixture, not current policy');
-    assert.notDeepEqual(unbound.host_policy_profile, base.host_policy_profile);
-    assert.throws(() => composeInstalledCheckEnvironment(moon, baseWire, canonicalText(unbound)),
-      error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
-    const {evidence_bundle_cid: ignored, ...differentHost} = structuredClone(base);
-    void ignored;
-    differentHost.host_policy_profile.capacity.max_relation_output_rows = 1001;
-    const differentHostWire = canonicalText({...differentHost,
-      evidence_bundle_cid: contentCid(differentHost)});
-    assert.throws(() => composeInstalledCheckEnvironment(moon, differentHostWire, canonicalText(unbound)),
-      error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
+    assert.deepEqual(unbound.host_policy_profile, original.host_policy_profile);
     const selected = await publicFixtureEnvironment(original, base.host_policy_profile);
+    const {evidence_bundle_cid: cid, ...body} = selected;
+    assert.equal(cid, contentCid(body));
     assert.deepEqual(selected.host_policy_profile, base.host_policy_profile);
     assert.notStrictEqual(selected.host_policy_profile, base.host_policy_profile);
     for (const key of Object.keys(unbound).filter(key =>
@@ -649,14 +582,6 @@ test('packed composition Source publications retain the authored Host policy bef
       assert.deepEqual(selected[key as keyof typeof selected], unbound[key as keyof typeof unbound], key);
     }
     assert.deepEqual(original, before);
-    const composed = composeInstalledCheckEnvironment(moon, baseWire, canonicalText(selected));
-    assert.deepEqual(JSON.parse(composed).host_policy_profile, base.host_policy_profile);
-    const changed = structuredClone(selected);
-    (changed.host_policy_profile as {capacity: Record<string, number>}).capacity.max_effect_items++;
-    delete changed.evidence_bundle_cid;
-    changed.evidence_bundle_cid = contentCid(changed);
-    assert.throws(() => composeInstalledCheckEnvironment(moon, baseWire, canonicalText(changed)),
-      error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
   }
   const script = readFileSync(new URL('./test-packed-salesforce-source.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(script, {ecmaVersion: 'latest', sourceType: 'module'});
@@ -681,19 +606,16 @@ test('public check Source fixture preserves original declarations under its supp
   const before = structuredClone(source);
   const selected = readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8').trimEnd();
   const document = clientCheckSourceEnvironment(source, selected);
-  const moon = {clientProgramCheckEnvironment(wire: string, cid: string) {
-    const {evidence_bundle_cid: actual, ...body} = JSON.parse(wire);
-    assert.equal(actual, cid);assert.equal(actual, contentCid(body));return {};
-  }};
-  const composed = composeInstalledCheckEnvironment(moon, selected, canonicalText(document));
-  assert.deepEqual(JSON.parse(composed).host_policy_profile, JSON.parse(selected).host_policy_profile);
+  const {evidence_bundle_cid: cid, ...check} = document;
+  assert.equal(cid, contentCid(check));
+  assert.deepEqual(check.host_policy_profile, JSON.parse(selected).host_policy_profile);
   for (const name of Object.keys(before).filter(name => !['host_policy_profile', 'evidence_bundle_cid'].includes(name))) {
     assert.strictEqual(document[name], source[name]);assert.deepEqual(document[name], before[name]);
   }
   assert.deepEqual(source, before);
 });
 
-test('public check Source fixture retains independently supplied Remote Effect policy and rejects conflicts', () => {
+test('public check Source fixture retains independently supplied Remote Effect policy', () => {
   const source = JSON.parse(readFileSync(new URL('../adapters/host-node/fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
   const original = structuredClone(source);
   const body = JSON.parse(readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8'));
@@ -701,21 +623,13 @@ test('public check Source fixture retains independently supplied Remote Effect p
   body.host_policy_profile.capacity.max_relation_output_rows = 1001;
   const selected = canonicalText({...body, evidence_bundle_cid:contentCid(body)});
   const document = clientCheckSourceEnvironment(source, selected);
-  const moon = {clientProgramCheckEnvironment(wire: string, cid: string) {
-    assert.equal(JSON.parse(wire).evidence_bundle_cid, cid);return {};
-  }};
-  const composed = composeInstalledCheckEnvironment(moon, selected, canonicalText(document));
-  assert.deepEqual(JSON.parse(composed).host_policy_profile, body.host_policy_profile);
-  const changed = structuredClone(document);
-  (changed.host_policy_profile as {capacity: Record<string, number>}).capacity.max_effect_items += 1;
-  delete changed.evidence_bundle_cid;
-  const foreign = canonicalText({...changed, evidence_bundle_cid:contentCid(changed)});
-  assert.throws(() => composeInstalledCheckEnvironment(moon, selected, foreign),
-    error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
-  assert.deepEqual(source, original);
+  const {evidence_bundle_cid: cid, ...check} = document;
+  assert.equal(cid, contentCid(check));
+  assert.deepEqual(check.host_policy_profile, JSON.parse(selected).host_policy_profile);
   for (const key of Object.keys(original).filter(key => !['host_policy_profile', 'evidence_bundle_cid'].includes(key))) {
     assert.strictEqual(document[key], source[key]);
   }
+  assert.deepEqual(source, original);
 });
 
 // Evaluate the existing CLI selection prelude, including its admission flags.

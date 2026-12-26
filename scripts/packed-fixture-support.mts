@@ -3,7 +3,6 @@
 import {dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {realpathSync} from 'node:fs';
 import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
-import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {localModuleGraphInputs} from './adapter-module-graph.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
@@ -51,16 +50,8 @@ export async function stagePackedSingleInferFixtures({repository, destination}: 
     await copyFile(join(repository, 'scripts', 'fixtures', name), join(destination, name));
   }
   await stagePackedModelDiagnostic({repository, destination});
-  // Use the materialization environment selected by the Host's installed runtime.
-  const {selectInstalledLocalMaterializationEnvironment} = await import('../adapters/host-node/installed-host-policy.mjs');
-  const installedRequire = createRequire(join(destination, 'package.json'));
-  const installedRuntime = await import(pathToFileURL(
-    installedRequire.resolve('@actql/local-node/runtime')).href);
-  const baseEnvironment = (await readFile(join(repository,
-    'spec/local-check-environment.json'), 'utf8')).trimEnd();
-  const hostCapacityPolicy = JSON.parse(baseEnvironment).host_policy_profile.capacity;
-  await writeFile(join(destination, 'base-environment.json'),
-    selectInstalledLocalMaterializationEnvironment(installedRuntime, baseEnvironment, hostCapacityPolicy));
+  const baseEnvironment = await readFile(join(repository, 'spec/local-check-environment.json'), 'utf8');
+  await writeFile(join(destination, 'base-environment.json'), baseEnvironment.trimEnd());
 }
 
 export async function stageShortQueryFixtures({repository, destination}: FixturePaths) {
