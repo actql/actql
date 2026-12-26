@@ -227,6 +227,14 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
     directory, checkedEnvironment: environment, resultNames: ['answer'], standardResultStore: true,
     sources: [{database, schema: 'main', table: 'records'}],
   }, packageDirectory);
+  // Adopt the exact fixture extent. Only the final mutation exceeds it.
+  const settings = join(configurationDirectory, 'source-installation.json');
+  const installation = JSON.parse(await readFile(settings, 'utf8'));
+  const dispatch = installation.native.source.dispatch;
+  dispatch.capacity.max_rows = 30;
+  dispatch.native.physical.max_rows = 30;
+  dispatch.transport.max_rows = 30;
+  await writeFile(settings, JSON.stringify(installation));
   await adoptNativeLocalForTest({directory, runtime, configurationDirectory,
     environment: {...process.env, ACTQL_TEST_NATIVE_LOCAL_CLI: cli}});
 
@@ -277,6 +285,10 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
         assert.equal(state.status, 'succeeded', JSON.stringify({state, physical: physical.snapshot()}));
         const rows = await run.result('answer').all({maxRows: expected.length});
         assert.deepEqual(rows, offset === 30 ? [] : expected);
+        const lookup = await client.lookupSubmission(submissionRef);
+        assert.equal(lookup.kind, 'ready');
+        assert.deepEqual(lookup.admission.ref, run.ref);
+        assert.equal((await (await client.attach(run.ref)).status()).run_id, state.run_id);
         assert.equal(transferred, residual ? 30 : rows.length);
         assert.equal(witnesses, residual ? 0 : 1);
         const commands = physical.snapshot().sourceReadCommands.slice(before);
@@ -287,6 +299,7 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
         if (!residual) {
           assert.equal(commands[1].session, commands[0].session);
           assert.match(validation, / WHERE FALSE$/u);
+          assert.match(commands[1].sql!, / LIMIT 31\) AS checked_input/u);
           assert.match(commands[1].sql!, /count\(DISTINCT "id"\)/iu);
           assert.match(commands[1].sql!, /isfinite\("amount"\)/iu);
           assert.equal(commands[2].session, commands[0].session);
@@ -332,11 +345,17 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
   for (const [nonce, mutation] of [
     ['off-slice-infinity', "UPDATE records SET amount = '-Infinity'::DOUBLE WHERE id = 125"],
     ['off-slice-duplicate', 'UPDATE records SET amount = -26, id = 124 WHERE id = 125'],
+    ['over-limit', 'UPDATE records SET id = 125 WHERE id = 124 AND amount = -26'],
   ] as const) {
     const instance = await duckdb.DuckDBInstance.create(adoptedDatabase);
     try {
       const connection = await instance.connect();
-      try { await connection.run(mutation); } finally { connection.closeSync(); }
+      try {
+        await connection.run(mutation);
+        if (nonce === 'over-limit') {
+          await connection.run('INSERT INTO records SELECT i + 500, -i, ' + extraLiterals + ' FROM range(1000) t(i)');
+        }
+      } finally { connection.closeSync(); }
     } finally { instance.closeSync(); }
     const probe = observeTwoSourceProvider(duckdb, {source: adoptedDatabase});
     try {
@@ -347,6 +366,9 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
         const failed = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
         assert.equal(failed.status, 'failed');
         assert.equal(failed.result_available, false);
+        assert.equal(failed.control?.physical_stop, 'confirmed');
+        assert.equal(failed.terminal_error?.code,
+          nonce === 'over-limit' ? 'ACTQL_E_SOURCE_ROW_LIMIT' : 'ACTQL_E_SOURCE_READ_UNAVAILABLE');
         const commands = probe.snapshot().sourceReadCommands;
         assert.equal(commands.length, 2);
         assert.equal(commands[0].session, commands[1].session);

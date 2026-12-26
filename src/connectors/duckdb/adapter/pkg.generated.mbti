@@ -415,7 +415,7 @@ pub fn prepare_native_root_guard(NativeQuery, Int32) -> Result[NativeRootGuard, 
 
 pub fn prepare_native_scan(NativeQuery, Int32, Int32) -> Result[NativeScan, NativeQueryIssue]
 
-pub fn prepare_ordered_validation(NativeSourceOrder, Int32, Int32, Int32) -> OrderedValidation?
+pub fn prepare_ordered_validation(NativeSourceOrder, Int32, Int32, Int32, Int32) -> OrderedValidation?
 
 pub fn prepare_physical_ordinal(Int32) -> Result[PhysicalParameter, ValueIssue]
 
@@ -723,9 +723,16 @@ pub struct OrderedValidation {
   fields_sql : String
   counts_sql : String
   schema : @relation_schema.Schema
+  // private fields
 }
 pub fn OrderedValidation::matches_fields(Self, Array[(String, PhysicalType)]) -> Bool
-pub fn OrderedValidation::validated_rows(Self, Array[(String, PhysicalType)], Array[@decode_core.Cursor], Int32, Int32) -> Int32?
+pub fn OrderedValidation::validated_rows(Self, Array[(String, PhysicalType)], Array[@decode_core.Cursor], Int32) -> Result[Int32, OrderedValidationIssue]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OrderedValidationIssue {
+  InvalidWitness
+  InputRowLimit
+}
 
 type PhysicalBatch
 

@@ -3,6 +3,7 @@
 /// returns the actual field descriptors even when the table is empty.
 pub struct OrderedValidation {
   query : NativeSourceOrder
+  priv max_rows : Int32
   fields_sql : String
   counts_sql : String
   schema : @schema.Schema
@@ -11,13 +12,15 @@ pub struct OrderedValidation {
 ///|
 pub fn prepare_ordered_validation(
   query : NativeSourceOrder,
+  max_rows : Int32,
   max_sql_bytes : Int32,
   max_value_bytes : Int32,
   max_work : Int32,
 ) -> OrderedValidation? {
   let pipeline = @sourcequery.source_acquisition_pipeline(query.source)
   let input = @sourcequery.source_acquisition_input(query.source)
-  guard max_sql_bytes > 0 &&
+  guard max_rows >= 0 &&
+    max_sql_bytes > 0 &&
     max_value_bytes >= @encode.canonical_number_wire_byte_bound() &&
     @pipeline.input_count(pipeline) == 1 &&
     @pipeline.step_count(pipeline) == 2 &&
@@ -48,9 +51,16 @@ pub fn prepare_ordered_validation(
       name,
       query.validation_sql,
       max_sql_bytes,
+      max_rows,
       relation=Some((query.database_schema, query.table)),
     )
-    Some({ query, schema, fields_sql: header.builder.to_string(), counts_sql, })
+    Some({
+      query,
+      max_rows,
+      schema,
+      fields_sql: header.builder.to_string(),
+      counts_sql,
+    })
   } catch {
     _ => None
   }
@@ -62,6 +72,7 @@ fn ordered_validation_sql(
   key : String,
   scan : String,
   max_bytes : Int32,
+  max_rows : Int32,
   relation~ : (String, String)? = None,
 ) -> String raise SqlFailure {
   let output = { builder: StringBuilder(), remaining: max_bytes, }
@@ -94,7 +105,11 @@ fn ordered_validation_sql(
   }
   sql_text(output, ") AS invalid FROM (")
   sql_text(output, scan)
-  sql_text(output, " ) AS checked_input")
+  // Bound the input of DISTINCT, not its one-row aggregate. The extra
+  // row only signals overflow and cannot authorize the ordered statement.
+  sql_text(output, " LIMIT ")
+  sql_text(output, (max_rows.to_int64() + 1L).to_string())
+  sql_text(output, ") AS checked_input")
   // A view or generated expression need not yield the same values twice.
   // A missing catalog match yields no witness, never a zero-row receipt.
   if relation is Some((database_schema, table)) {
@@ -134,42 +149,61 @@ pub fn OrderedValidation::matches_fields(
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) enum OrderedValidationIssue {
+  InvalidWitness
+  InputRowLimit
+}
+
+///|
 fn ordered_validation_counts(
   fields : Array[(String, PhysicalType)],
   columns : Array[@decode.Cursor],
   max_rows : Int32,
   max_cells : Int32,
   width : Int32,
-) -> Int32? {
+) -> Result[Int32, OrderedValidationIssue] {
   guard fields.length() == 3 &&
     columns.length() == 3 &&
     width > 0 &&
     max_rows >= 0 &&
     max_cells >= 0 else {
-    return None
+    return Err(InvalidWitness)
   }
   let expected = ["n", "k", "invalid"]
-  let mut rows = 0
+  let mut rows = 0L
+  let mut valid = true
   for i, column in columns {
     guard fields[i] == (expected[i], Integer(bits=64, signed=true)) &&
       @decode.array_length(column) == Some(1) &&
       @decode.element_at(column, 0) is Some(cell) &&
       @decode.text(cell) is Ok(text) else {
-      return None
+      return Err(InvalidWitness)
     }
-    let count = @string.parse_int(text) catch { _ => return None }
-    guard count >= 0 && count.to_string() == text else { return None }
+    let count = @string.parse_int64(text) catch {
+      _ => return Err(InvalidWitness)
+    }
+    guard count >= 0L && count.to_string() == text else {
+      return Err(InvalidWitness)
+    }
+    if i > 0 && count > rows {
+      return Err(InvalidWitness)
+    }
     match i {
       0 => rows = count
-      1 => if count != rows { return None }
-      _ => if count != 0 { return None }
+      1 => if count != rows { valid = false }
+      _ => if count != 0L { valid = false }
     }
   }
-  if rows <= max_rows && rows <= max_cells / width {
-    Some(rows)
-  } else {
-    None
+  if rows == max_rows.to_int64() + 1L {
+    return Err(InputRowLimit)
   }
+  guard valid &&
+    rows <= max_rows.to_int64() &&
+    rows <= (max_cells / width).to_int64() else {
+    return Err(InvalidWitness)
+  }
+  Ok(rows.to_int())
 }
 
 ///|
@@ -177,13 +211,12 @@ pub fn OrderedValidation::validated_rows(
   self : Self,
   fields : Array[(String, PhysicalType)],
   columns : Array[@decode.Cursor],
-  max_rows : Int32,
   max_cells : Int32,
-) -> Int32? {
+) -> Result[Int32, OrderedValidationIssue] {
   ordered_validation_counts(
     fields,
     columns,
-    max_rows,
+    self.max_rows,
     max_cells,
     @schema.field_count(self.schema),
   )

@@ -159,6 +159,7 @@ pub async fn InstalledNativeWholeTransport::read(
     Cooperative(read) => @driver.cooperative_source_with_failures(read)
   }
   let used = Ref(0L)
+  let exceeded = Ref(false)
   let charge = Ref(0L)
   let ordered = Ref(None)
   stopped.val = () => false
@@ -181,7 +182,7 @@ pub async fn InstalledNativeWholeTransport::read(
       let candidate = match
         self.validated_query(
           command, source, prepared, capacity, run, acquisition, responses, current,
-          used,
+          used, exceeded,
         ) {
         Err(_) => return false
         Ok(Some(value)) => Ok(Some(value))
@@ -264,6 +265,8 @@ pub async fn InstalledNativeWholeTransport::read(
   let failure = match
     @driver.finish_cooperative_source_read(transport, None, current, returned~) {
     Ok(_) => None
+    Err((Transport, _)) if exceeded.val && returned && current() =>
+      Some(@driver.TransportFailure(@physical.Observed(Some("Rows"))))
     Err((issue, _)) => Some(issue)
   }
   { returned, failure, transfer_bytes: used.val, ordered: ordered.val, }

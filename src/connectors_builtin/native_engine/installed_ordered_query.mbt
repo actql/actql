@@ -13,6 +13,7 @@ async fn InstalledNativeWholeTransport::validated_query(
   responses : @local.InstalledWholeSourceResponses,
   current : () -> Bool,
   used : Ref[Int64],
+  exceeded : Ref[Bool],
 ) -> Result[ClientDuckDBOrderedRead?, Unit] noraise {
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let bounds = self.bounds.result
@@ -29,6 +30,7 @@ async fn InstalledNativeWholeTransport::validated_query(
     is Some((query, completion)) &&
     @duckdb_input.prepare_ordered_validation(
       query,
+      bounds.max_rows,
       self.bounds.max_sql_bytes,
       Int32::min(self.max_value_bytes, limits.wire.max_bytes),
       limits.retention.max_work,
@@ -87,16 +89,19 @@ async fn InstalledNativeWholeTransport::validated_query(
         if rows == 0 {
           return true
         }
-        guard rows == 1 &&
-          plan.validated_rows(header, values, bounds.max_rows, bounds.max_cells)
-          is Some(n) else {
-          return false
+        guard rows == 1 else { return false }
+        match plan.validated_rows(header, values, bounds.max_cells) {
+          Ok(n) => full.val = Some(n)
+          Err(InputRowLimit) => exceeded.val = true
+          Err(InvalidWitness) => return false
         }
-        full.val = Some(n)
         true
       },
     ) ||
     !active() {
+    return Err(())
+  }
+  if exceeded.val {
     return Err(())
   }
   guard full.val is Some(n) else { return Ok(None) }

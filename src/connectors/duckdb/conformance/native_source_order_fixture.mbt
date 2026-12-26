@@ -104,6 +104,7 @@ pub fn native_source_order_statements(
 ) -> FixedArray[String] {
   let plan = @duckdb.prepare_ordered_validation(
     fixture.query,
+    100,
     10000,
     10000,
     10000,
@@ -250,6 +251,7 @@ fn native_source_order_receive_checked(
   let count = @execution.completed_row_count(result)
   let validation = @duckdb.prepare_ordered_validation(
     fixture.query,
+    100,
     10000,
     10000,
     10000,
