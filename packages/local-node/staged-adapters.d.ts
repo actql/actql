@@ -72,41 +72,6 @@ declare module '*_build/js/release/build/connectors/github/host_node/host_node.j
   export function githubRateLimitBasisJson(names: string[], values: string[]): string;
 }
 
-declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' {
-  type Upload = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-upload-request.mjs').prepareOwnedGcsMultipartUpload>[0]['moon'];
-  type UploadTarget = Required<Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-upload-request.mjs').admitGcsUploadTargetObservation>[0]>;
-  type Compose = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-compose-request.mjs').prepareOwnedGcsComposition>[0]['moon'];
-  type ComposeBinding = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-compose-request.mjs').prepareGcsComposeBinding>[0];
-  type ReadUpload = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-upload-request.mjs').readGcsUploadTarget>[0]['moon'];
-
-  export function gcsCollectionBinding(project: string, bucket: string, prefix: string, targetRef: string,
-    resourceKind: string, catalogCid: string, installationCid: string, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
-  export function gcsUploadBinding(collection: unknown, commandCid: string, permissions: readonly string[],
-    maxBytes: number, maxNodes: number, maxDepth: number, maxEntries: number, maxContentBytes: number,
-    maxBodyBytes: number, maxPathBytes: number, maxIdentityBytes: number): unknown;
-  export const gcsComposeResponseProjection: Compose['gcsComposeResponseProjection'];
-  export const gcsComposeResponseMatches: Compose['gcsComposeResponseMatches'];
-  export const gcsComposeRecheck: Compose['gcsComposeRecheck'];
-  export const gcsComposeBody: Compose['gcsComposeBody'];
-  export const gcsComposeProjection: Compose['gcsComposeProjection'];
-  export const gcsComposePrepare: Compose['gcsComposePrepare'];
-  export const gcsComposeBinding: ComposeBinding['gcsComposeBinding'];
-  export const gcsComposeFailureCode: Compose['gcsComposeFailureCode'];
-  export function gcsObjectMutationMappingJson(binding: unknown, declared_wire: string, connector_id: string,
-    max_bytes: number, max_nodes: number, max_depth: number): unknown;
-  export const gcsUploadResponseProjection: Upload['gcsUploadResponseProjection'];
-  export const gcsUploadResponseMatches: Upload['gcsUploadResponseMatches'];
-  export const gcsUploadRecheck: Upload['gcsUploadRecheck'];
-  export const gcsUploadProjection: Upload['gcsUploadProjection'];
-  export const gcsUploadBody: Upload['gcsUploadBody'];
-  export const gcsUploadPrepareMultipart: Upload['gcsUploadPrepareMultipart'];
-  export const gcsUploadTargetObservation: UploadTarget['gcsUploadTargetObservation'];
-  export const gcsUploadObservation: UploadTarget['gcsUploadObservation'];
-  export const gcsUploadMetadataMaxBytes: ReadUpload['gcsUploadMetadataMaxBytes'];
-  export const gcsUploadMetadataPath: ReadUpload['gcsUploadMetadataPath'];
-  export const gcsUploadFailureCode: Upload['gcsUploadFailureCode'];
-}
-
 declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.js' {
   export function hubspotPrepareExecutionWriteBody(value: unknown, current: unknown, bytes: Uint8Array,
     max_properties: number, max_input_bytes: number, max_nodes: number, max_depth: number, max_fields: number,
