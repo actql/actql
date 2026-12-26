@@ -6,6 +6,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifyLocalSourceRuntime,assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
+import {registerPublicNestResult} from './client-public-nest.fixture.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 let open,coherence;
@@ -13,6 +14,7 @@ before(async()=>{
   coherence=await verifyLocalSourceRuntime(root);
   ({open}=await import('../../packages/node/index.mjs'));
 });
+registerPublicNestResult(() => open);
 function fixture(width,count){
  const fields=Array.from({length:width},(_,i)=>`v${i}`);
  const rows=Array.from({length:count},(_,r)=>Object.fromEntries(fields.map((name,c)=>[name,r+c])));
