@@ -19,6 +19,7 @@ import './check-document-sessions.test.mjs';
 import './check-session-presentation.test.mjs';
 import './check-presentation.test.mjs';
 import './check-protocol-failures.test.mjs';
+import './submission-input-admission.test.mjs';
 import './resource-protocol-failures.test.mjs';
 import './profile-observation.test.mjs';
 import './cancellation-lookup-explanation.test.mjs';
