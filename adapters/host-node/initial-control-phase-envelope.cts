@@ -82,7 +82,7 @@ type StartupPhasePolicy = Readonly<{
 let phasePolicy: StartupPhasePolicy | undefined;
 const observedInteger = (value: unknown) => integer(value) ? value : NaN;
 
-function declarePhaseEnvelope(heapCeilingBytes: unknown, ordinary: boolean) {
+function declarePhaseEnvelope(heapCeilingBytes: unknown) {
   // Declare the WHOLE supported recipe before reading its generated inventory.
   // Smaller actual source facts do not retroactively issue capacity or create
   // free credit. Buffer slabs are conservatively retained per image through
@@ -105,15 +105,11 @@ function declarePhaseEnvelope(heapCeilingBytes: unknown, ordinary: boolean) {
     lifetime: 'original-process-and-escaped-module-lifetime'});
   let declaration: ReturnType<typeof buildDeclaration> | undefined;
   const policy = phasePolicy ??= loadInitialControlPolicy();
-  if (!policy.declare_startup_envelope(heapBytes, ordinary, name => limits[name],
+  if (!policy.declare_startup_envelope(heapBytes, true, name => limits[name],
     (compilerBytes, moduleNativeBytes, sourceBackingBytes, nativeBytes, journalExternalBytes, bytes) => {
       declaration = buildDeclaration(compilerBytes, moduleNativeBytes, sourceBackingBytes, nativeBytes, journalExternalBytes, bytes);
     })) unavailable();
   return declaration!;
-}
-
-function declareInitialControlPhaseEnvelope(heapCeilingBytes: unknown) {
-  return declarePhaseEnvelope(heapCeilingBytes, false);
 }
 
 function declareOrdinaryInitialControlPhaseEnvelope(heapCeilingBytes: unknown) {
@@ -121,7 +117,7 @@ function declareOrdinaryInitialControlPhaseEnvelope(heapCeilingBytes: unknown) {
   // lazy compilation/tiering/cache disposition for the selected package code
   // and all escaped functions through process end. This is the selected
   // runtime premise, not a measured free-credit or universal V8/RSS claim.
-  return freeze({...declarePhaseEnvelope(heapCeilingBytes, true),
+  return freeze({...declarePhaseEnvelope(heapCeilingBytes),
     recipe:'ordinary-installed-public-prefix',compilation:'ordinary-lazy',eager:false});
 }
 
@@ -132,20 +128,15 @@ type OrdinaryPhaseDeclaration = PhaseDeclaration & {
   readonly compilation?: unknown;
 };
 
-function inspectInitialControlPhaseEnvelope<Declaration extends PhaseDeclaration, Runtime>(
-  inventory: unknown, declaration: Declaration, runtimeOriginal: Runtime) {
-  return inspectPhaseEnvelope(inventory, declaration, runtimeOriginal, false);
-}
-
 function inspectOrdinaryInitialControlPhaseEnvelope<Declaration extends OrdinaryPhaseDeclaration, Runtime>(
   inventory: unknown, declaration: Declaration, runtimeOriginal: Runtime, externalPackages: readonly unknown[] = []) {
   const policy = phasePolicy ??= loadInitialControlPolicy();
   if (!policy.match_ordinary_startup_declaration((name, expected) => declaration?.[name] === expected,
     () => declaration.eager === false)) unavailable();
-  return inspectPhaseEnvelope(inventory, declaration, runtimeOriginal, true, externalPackages);
+  return inspectPhaseEnvelope(inventory, declaration, runtimeOriginal, externalPackages);
 }
 
-function requireEngine(policy: StartupPhasePolicy, inventory: unknown, runtimeOriginal: unknown, ordinary: boolean) {
+function requireEngine(policy: StartupPhasePolicy, inventory: unknown, runtimeOriginal: unknown) {
   function matchesEngine(engine: unknown) {
     return policy.match_startup_environment(name => own(engine, name) === own(runtimeOriginal, name), compare => {
       const libraries = own(engine, 'libraries'), originalLibraries = own(runtimeOriginal, 'libraries');
@@ -159,7 +150,7 @@ function requireEngine(policy: StartupPhasePolicy, inventory: unknown, runtimeOr
     });
   }
   let profiles: unknown;
-  if (!policy.select_startup_environment(ordinary, inventory !== null && typeof inventory === 'object', () => {
+  if (!policy.select_startup_environment(true, inventory !== null && typeof inventory === 'object', () => {
     if (descriptor(inventory as object, 'engineProfiles') === undefined) return -1;
     profiles = own(inventory, 'engineProfiles');
     return array(profiles) ? profiles.length : NaN;
@@ -168,14 +159,14 @@ function requireEngine(policy: StartupPhasePolicy, inventory: unknown, runtimeOr
 }
 
 function inspectPhaseEnvelope<Declaration extends PhaseDeclaration, Runtime>(
-  inventory: unknown, declaration: Declaration, runtimeOriginal: Runtime, ordinary: boolean,
-  externalPackages: readonly unknown[] = []) {
+  inventory: unknown, declaration: Declaration, runtimeOriginal: Runtime,
+  externalPackages: readonly unknown[]) {
   if (declaration?.limits !== limits) unavailable();
   // Engine facts describe the actual selected backend before image capture.
   // The operational lifetime and image checks still belong to the original
   // loader. This comparison does not authenticate a caller factory.
   const policy = phasePolicy ??= loadInitialControlPolicy();
-  requireEngine(policy, inventory, runtimeOriginal, ordinary);
+  requireEngine(policy, inventory, runtimeOriginal);
   const packages = own(inventory, 'packages');
   if (!array(packages) || !policy.admit_startup_inventory_packages(packages.length, externalPackages.length,
     limits.packages)) unavailable();
@@ -223,7 +214,8 @@ function inspectPhaseEnvelope<Declaration extends PhaseDeclaration, Runtime>(
   return inspection!;
 }
 
-const exported = module.exports = {declareInitialControlPhaseEnvelope, inspectInitialControlPhaseEnvelope,
-  declareOrdinaryInitialControlPhaseEnvelope, inspectOrdinaryInitialControlPhaseEnvelope};
+const exported = module.exports = {
+  declareOrdinaryInitialControlPhaseEnvelope, inspectOrdinaryInitialControlPhaseEnvelope,
+};
 freeze(module.exports);
 export = exported as Readonly<typeof exported>;
