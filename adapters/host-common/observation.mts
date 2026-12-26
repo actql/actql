@@ -13,12 +13,13 @@ import type {HostObservationConnection, ObservationContext, ObservationCorrelati
 
 type ConnectionOptions = Parameters<typeof publicConnection>[0];
 type ObservationConnection = Pick<HostObservationConnection, 'configuration' | 'status'>;
+type HostObservationProfile = ReturnType<typeof hostObservationProfile>;
 type ConnectionConfig = Readonly<{
   deliver: ConnectionOptions['deliver']; currentContext: ConnectionOptions['currentContext'];
   scope: string; revision: string; selected: Readonly<ObservationLimits>;
   allowed: ReadonlySet<ObservationOperation>; correlation: boolean;
   correlations: ReadonlySet<ObservationCorrelation>; measurements: ReadonlySet<ObservationMeasurement>;
-  settings: Parameters<typeof profile.project>[0];
+  settings: Parameters<HostObservationProfile['project']>[0];
 }> & {status?: HostObservationConnection['status']};
 
 type RunReference = Readonly<{namespaceId: string; authorityScopeCid: string; runDefinitionCid: string}>;
@@ -64,7 +65,7 @@ type JournalPort = Readonly<{
 }>;
 type ManagedResourceReader = () => SynchronousRuntimeData;
 
-const profile = hostObservationProfile(ledgerResourceObservationAttributes);
+const profile: HostObservationProfile = hostObservationProfile(ledgerResourceObservationAttributes);
 export const observationVersion = profile.version;
 function observationLimitSnapshot(entries: typeof profile.limits) {
   return Object.freeze(Object.fromEntries(entries.map(({name, value}) => [name, value]))) as Readonly<ObservationLimits>;
