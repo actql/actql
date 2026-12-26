@@ -18,7 +18,7 @@ import {
 }
 
 // Values
-pub fn[T] admit_captured_query_declarations(T, @source_value.JsonDataReader[T]) -> Result[(@decode_core.Cursor, @parameter_binding.Declarations), PublicationIssue]
+pub fn[T] admit_captured_query_declarations(T, @source_value.JsonDataReader[T]) -> Result[(@decode_core.Cursor, @parameter_binding.Declarations), CapturedQueryDeclarationsIssue]
 
 pub fn admit_query_declarations_document(String, @source_value.ParseLimits, @decode_core.Limits) -> Result[(@decode_core.Cursor, @parameter_binding.Declarations), PublicationIssue]
 
@@ -100,6 +100,11 @@ pub(all) struct AdoptedStoreCommandProjection {
   resource_wire : String
 }
 
+pub(all) enum CapturedQueryDeclarationsIssue {
+  Representation
+  Declaration(@parameter_binding.Issue)
+}
+
 pub(all) struct HttpSourcePublicationPorts[Grant, Reply, Prepared, Output, Cause] {
   authorize : async () -> Result[Grant?, Cause]
   send : async (Grant) -> Result[Reply, Cause]
@@ -129,7 +134,6 @@ pub(all) enum PublicationIssue {
   Limit
   UnsupportedCarrier
   Declarations
-  QueryDeclaration(@parameter_binding.Issue)
   Alias(@source_frontend.AliasIssue)
 }
 
