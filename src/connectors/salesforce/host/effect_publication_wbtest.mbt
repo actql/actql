@@ -365,3 +365,125 @@ test "Salesforce registers the adopted publication without resolving the Site co
     is Err(Profile),
   )
 }
+
+///|
+test "published Salesforce UPDATE lends the checked request and rechecks the exact Catalog" {
+  let environment = "sha256:59ae7459c6010194fc38eee67ff7398c2a741f16df1b21ce31c7e39a94d1697d"
+  let mapping_ref = "mapping:salesforce/Test_Record__c/update-1500837314c9535e.v1"
+  let mapping_cid = "sha256:9a2ea5057913588856086ad4a9aba7ec2fa1894d05fcfc8c2ac07e35fe229543"
+  let original = test_restore_effect_publication(
+    test_effect_publication, 1, environment,
+  )
+  let prepare = (cid, kind, value, fund) => {
+    original.prepare_record_request(
+      mapping_ref, cid, "Test_Record__c", kind, "v61.0", value, "\"a00000000000001AAA\"",
+      fund,
+    )
+  }
+  let prepared = prepare(mapping_cid, "update", "{\"Name\":\"After\"}", _ => {
+    true
+  }).unwrap()
+  assert_eq(prepared.request.verb.name(), "PATCH")
+  assert_eq(prepared.request.operation, "salesforce:record:update")
+  assert_eq(
+    prepared.request.path,
+    "/services/data/v61.0/sobjects/Test_Record__c/a00000000000001AAA",
+  )
+  assert_eq(prepared.request.body, b"{\"Name\":\"After\"}")
+  assert_eq(
+    prepared.describe.path,
+    "/services/data/v61.0/sobjects/Test_Record__c/describe",
+  )
+  assert_true(
+    prepare(mapping_cid, "create", "{\"Name\":\"After\"}", _ => true)
+    is Err(InvalidConfiguration),
+  )
+  assert_true(
+    prepare("sha256:" + "a".repeat(64), "update", "{\"Name\":\"After\"}", _ => {
+      true
+    })
+    is Err(InvalidConfiguration),
+  )
+  assert_true(
+    prepare(mapping_cid, "update", "{\"Id\":\"a00000000000001AAA\"}", _ => true)
+    is Err(InvalidConfiguration),
+  )
+  assert_true(
+    prepare(mapping_cid, "update", "{\"Name\":\"After\"}", _ => false)
+    is Err(ConfigurationCapacity),
+  )
+  let source = @decode.lookup_original_field(
+    test_effect_publication_cursor(test_effect_publication),
+    "source",
+  ).unwrap()
+  let evidence = @decode.lookup_original_field(source, "evidence").unwrap()
+  let encoded = @decode.lookup_original_field(evidence, "describeBodyBase64")
+    .bind(values => @decode.element_at(values, 0))
+    .bind(value => @decode.text(value).to_option())
+    .unwrap()
+  let bytes = @base64.decode(encoded[:])
+  let describe : @http.Response = {
+    accepted: true,
+    status: 200,
+    headers: [],
+    body: bytes,
+  }
+  let use_cid = "sha256:" + "b".repeat(64)
+  assert_eq((prepared.recheck_catalog)(describe, use_cid), Some(true))
+  let changed = @utf8.decode(bytes).replace(
+    old="\"updateable\":true",
+    new="\"updateable\":false",
+  )
+  assert_eq(
+    (prepared.recheck_catalog)(
+      { ..describe, body: @utf8.encode(changed), },
+      use_cid,
+    ),
+    Some(false),
+  )
+  let (target, observe) = prepared.target.unwrap()
+  assert_eq(target.verb.name(), "GET")
+  assert_eq(target.path, prepared.request.path)
+  let read : @http.Response = {
+    accepted: true,
+    status: 200,
+    headers: [],
+    body: b"{\"Id\":\"a00000000000001AAA\",\"Name\":\"Before\"}",
+  }
+  guard observe(read) is Some(Existing(identity, before, guard_cid)) else {
+    fail("the exact Salesforce target must carry its checked Before")
+  }
+  assert_eq(identity, "\"a00000000000001AAA\"")
+  assert_eq(before, "{\"Name\":\"Before\"}")
+  assert_true(guard_cid.has_prefix("sha256:"))
+  assert_true(observe({ ..read, status: 404, }) is None)
+  assert_true(
+    observe({
+      ..read,
+      body: b"{\"Id\":\"a00000000000002AAA\",\"Name\":\"Before\"}",
+    })
+    is None,
+  )
+  guard published_salesforce_member_footprint([prepared])
+    is Some(Object(footprint)) else {
+    fail("the checked request must carry its original target footprint")
+  }
+  assert_eq(footprint.get("kind"), Some(Json("exact_targets")))
+  assert_eq(footprint.get("resource_kind"), Some(Json("Test_Record__c")))
+  let updated : @http.Response = {
+    accepted: true,
+    status: 204,
+    headers: [],
+    body: b"",
+  }
+  assert_eq(
+    (prepared.project)(use_cid, updated),
+    Some(
+      "{\"result\":{\"created\":false,\"record_id\":\"a00000000000001AAA\"},\"state\":\"applied\"}",
+    ),
+  )
+  assert_eq(
+    (prepared.project)(use_cid, { ..updated, accepted: false, status: 503, }),
+    None,
+  )
+}

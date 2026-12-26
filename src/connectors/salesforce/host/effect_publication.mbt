@@ -12,8 +12,20 @@ pub(all) suberror SalesforceEffectPublicationIssue {
 /// This value carries no credential, authorization or right to dispatch.
 pub struct SalesforceEffectPublication {
   declaration : InstalledSalesforceDeclaration
+  observation : @catalog.CatalogObservation
+  describe_limits : @catalog.DescribeLimits
+  max_observation_bytes : Int32
   environment_cid : String
   mappings : Array[@catalog.ExecutionMapping]
+}
+
+///|
+priv struct RestoredSalesforcePublicationDeclaration {
+  declaration : InstalledSalesforceDeclaration
+  observation : @catalog.CatalogObservation
+  describe_bytes : Array[Int32]
+  describe_limits : @catalog.DescribeLimits
+  max_observation_bytes : Int32
 }
 
 ///|
@@ -240,12 +252,7 @@ fn restore_salesforce_publication_declaration(
   declaration_limits : @catalog.DeclarationLimits,
   fund : (@execution.ExecutionCapacity) -> Bool,
   resource_catalog~ : Bool = false,
-) -> (
-  InstalledSalesforceDeclaration,
-  @catalog.CatalogObservation,
-  Array[Int32],
-  @catalog.DescribeLimits,
-) raise SalesforceEffectPublicationIssue {
+) -> RestoredSalesforcePublicationDeclaration raise SalesforceEffectPublicationIssue {
   let fields = require_effect_publication(
     @decode.closed_object(source, published_salesforce_source_fields),
   )
@@ -395,13 +402,14 @@ fn restore_salesforce_publication_declaration(
       effect_publication_text(fields, "catalog_cid"),
       declaration_limits,
     ) {
-    Ok(value) =>
-      (
-        value,
+    Ok(declaration) =>
+      {
+        declaration,
         observation,
-        bodies.map(body => body.map(Bytes::length).unwrap_or(0)),
+        describe_bytes: bodies.map(body => body.map(Bytes::length).unwrap_or(0)),
         describe_limits,
-      )
+        max_observation_bytes: maximum,
+      }
     Err(issue) => raise SalesforceEffectEvidence(issue)
   }
 }
@@ -428,19 +436,14 @@ pub fn restore_selected_salesforce_source_publication(
     is Some(_) else {
     raise InvalidSalesforceEffectPublication
   }
-  let (declaration, observation, _, describe_limits) = restore_salesforce_publication_declaration(
-    site,
-    publication,
-    connector_id,
-    resources,
-    declaration_limits,
-    fund,
+  let original = restore_salesforce_publication_declaration(
+    site, publication, connector_id, resources, declaration_limits, fund,
     resource_catalog=true,
   )
   let discovery = installed_salesforce_resource_catalog(
-    observation, declaration,
+    original.observation, original.declaration,
   )
-  (declaration, discovery.discovery_catalog(), describe_limits)
+  (original.declaration, discovery.discovery_catalog(), original.describe_limits)
 }
 
 ///|
@@ -488,7 +491,13 @@ fn restore_salesforce_effect_publication(
       resources.push(request.0)
     }
   }
-  let (declaration, _, describe_bytes, describe_limits) = restore_salesforce_publication_declaration(
+  let {
+    declaration,
+    observation,
+    describe_bytes,
+    describe_limits,
+    max_observation_bytes,
+  } = restore_salesforce_publication_declaration(
     site,
     require_effect_publication(@decode.required(record, "source")),
     connector_id,
@@ -558,7 +567,14 @@ fn restore_salesforce_effect_publication(
     }
     mapping
   })
-  { declaration, environment_cid, mappings, }
+  {
+    declaration,
+    observation,
+    describe_limits,
+    max_observation_bytes,
+    environment_cid,
+    mappings,
+  }
 }
 
 ///|

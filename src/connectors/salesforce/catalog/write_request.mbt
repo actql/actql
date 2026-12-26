@@ -32,6 +32,7 @@ pub(all) enum WriteRequestIssue {
 pub(all) enum RecoveredWriteRequestIssue {
   Body(WriteBodyIssue)
   Request(WriteRequestIssue)
+  Mapping(DeclarationUseIssue)
 }
 
 ///|
@@ -467,6 +468,7 @@ pub fn recover_single_write_request(
   api_version : String,
   body_limits : WriteBodyLimits,
   request_limits : WriteRequestLimits,
+  mapping~ : ExecutionMapping? = None,
 ) -> Result[SingleWriteRequest, RecoveredWriteRequestIssue] {
   if body_limits.max_bytes < 0 ||
     body_limits.max_nodes < 1 ||
@@ -483,12 +485,13 @@ pub fn recover_single_write_request(
     Err(@scalar.MalformedUtf16(_)) => return Err(Body(InvalidBody))
     Err(_) => return Err(Body(BudgetExceeded))
   }
+  let bytes = @utf8.encode(approved_body_wire)
   let body = match
-    prepare_write_body(
-      projection,
-      @utf8.encode(approved_body_wire),
-      body_limits,
-    ) {
+    (match mapping {
+      Some(mapping) =>
+        prepare_execution_write_body(mapping, projection, bytes, body_limits)
+      None => prepare_write_body(projection, bytes, body_limits)
+    }) {
     Ok(value) => value
     Err(issue) => return Err(Body(issue))
   }
@@ -542,7 +545,14 @@ pub fn recover_single_write_request(
   }
   match
     prepare_single_write_request(body, api_version, target, request_limits) {
-    Ok(value) => Ok(value)
+    Ok(value) =>
+      match mapping {
+        Some(mapping) =>
+          check_execution_single_write(mapping, value)
+          .map(_ => value)
+          .map_err(issue => Mapping(issue))
+        None => Ok(value)
+      }
     Err(issue) => Err(Request(issue))
   }
 }

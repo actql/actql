@@ -113,7 +113,7 @@ pub fn authorize_collection_write_http(
 }
 
 ///|
-let target_observation_grant_operation : String = "salesforce:record:observe"
+pub let target_observation_grant_operation : String = "salesforce:record:observe"
 
 ///|
 #derive(Eq, Debug)

@@ -5,6 +5,7 @@ import {
   "actql/actql/check_environment",
   "actql/actql/client_local_host",
   "actql/actql/client_row_source_host",
+  "actql/actql/connector_io",
   "actql/actql/connector_sdk",
   "actql/actql/connector_sdk/installed_effect",
   "actql/actql/connectors/salesforce/catalog",
@@ -15,6 +16,7 @@ import {
   "actql/actql/run_publication",
   "actql/actql/source_value",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -79,6 +81,8 @@ pub fn prepare_salesforce_row_projection(@query_planning.QueryRequirement, @cata
 pub fn project_installed_effect_catalog(@catalog.CatalogSync, @catalog.LocalCatalogObservationBinding, String, String, String, String, Int32) -> @catalog.CatalogObservation?
 
 pub fn[T] project_write_effect_declaration(@connector_sdk.CapabilityImplementations[T], @connector_sdk.CapabilityRegistration, String, @catalog.WriteCapabilityEvidence) -> Result[@connector_sdk.EffectDeclaration[T], @connector_sdk.EffectDeclarationIssue]
+
+pub fn published_salesforce_member_footprint(Array[SalesforcePublishedWriteRequest]) -> @json.Json?
 
 pub fn recheck_installed_salesforce_input_projection(InstalledSalesforceDeclaration, @client_row_source_host.RowInputAcquisition, @catalog.CatalogObservation, Int32) -> Result[@catalog.ReadProjection, InstalledSalesforceIssue]
 
@@ -181,12 +185,31 @@ pub struct InstalledSalesforceSite {
 
 pub struct SalesforceEffectPublication {
   declaration : InstalledSalesforceDeclaration
+  observation : @catalog.CatalogObservation
+  describe_limits : @catalog.DescribeLimits
+  max_observation_bytes : Int32
   environment_cid : String
   mappings : Array[@catalog.ExecutionMapping]
 }
 pub fn SalesforceEffectPublication::environment_cid(Self) -> String
 pub fn SalesforceEffectPublication::mapping(Self, String, String) -> @catalog.ExecutionMapping?
 pub fn SalesforceEffectPublication::matches_environment(Self, @check_environment.WireEnvironment) -> Bool
+pub fn SalesforceEffectPublication::prepare_record_request(Self, String, String, String, String, String, String, String, (@execution_relation.ExecutionCapacity) -> Bool) -> Result[SalesforcePublishedWriteRequest, @installed_effect.InstalledHttpEffectDeclarationIssue]
+
+pub(all) enum SalesforcePublishedTarget {
+  Existing(String, String, String)
+  Absent
+}
+
+pub struct SalesforcePublishedWriteRequest {
+  request : @connector_io.Request
+  request_cid : String
+  describe : @connector_io.Request
+  recheck_catalog : (@connector_io.Response, String) -> Bool?
+  target : (@connector_io.Request, (@connector_io.Response) -> SalesforcePublishedTarget?)?
+  project : (String, @connector_io.Response) -> String?
+  // private fields
+}
 
 type SalesforceReadPreparation
 

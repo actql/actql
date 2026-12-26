@@ -272,7 +272,7 @@ pub fn recover_local_named_catalog_observation(String, Array[String], Array[Byte
 
 pub fn recover_named_catalog_observation(String, Array[String], Array[Bytes?], Array[Int32], CatalogObservationBinding, Array[String?], Array[String?], DescribeLimits, Int32) -> Result[CatalogObservation, CatalogObservationRecoveryIssue]
 
-pub fn recover_single_write_request(WriteProjection, String, String, String, WriteBodyLimits, WriteRequestLimits) -> Result[SingleWriteRequest, RecoveredWriteRequestIssue]
+pub fn recover_single_write_request(WriteProjection, String, String, String, WriteBodyLimits, WriteRequestLimits, mapping? : ExecutionMapping?) -> Result[SingleWriteRequest, RecoveredWriteRequestIssue]
 
 pub fn refresh_named_catalog_http_observation(CatalogObservation, String, Int32, Bytes, String, DescribeLimits, Int32) -> Result[CatalogObservation, NamedCatalogHttpObservationIssue]
 
@@ -337,6 +337,8 @@ pub fn static_declaration_catalog_cid(StaticDeclaration) -> String
 pub fn static_declaration_json(StaticDeclaration, DeclarationLimits) -> String?
 
 pub fn target_observation_before_value_wire(TargetObservation) -> String
+
+pub let target_observation_grant_operation : String
 
 pub fn target_observation_response_sha256(TargetObservation) -> String
 
@@ -880,6 +882,7 @@ pub(all) enum ReadProjectionIssue {
 pub(all) enum RecoveredWriteRequestIssue {
   Body(WriteBodyIssue)
   Request(WriteRequestIssue)
+  Mapping(DeclarationUseIssue)
 }
 
 #derive(Eq, @debug.Debug)
