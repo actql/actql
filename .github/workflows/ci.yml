@@ -1358,6 +1358,7 @@ jobs:
         run: |
           export ACTQL_TEST_CALENDAR_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_CALENDAR_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          export ACTQL_TEST_CALENDAR_MODEL_CLASSIFICATION=exact
           node --test adapters/connectors/calendar/test/calendar-adopted-list.fixture.mjs
       - name: Exercise installed Gmail Source Runs through the CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
