@@ -79,7 +79,7 @@ test('comments and generic words are ignored without losing quoted identifiers',
 test('connector implementation, registration and exact assembly entries are exempt', t => {
   const {root, write} = fixture(t);
   write('src/connectors/gmail/driver.mbt', 'let name = "gmail"');
-  write('src/connectors_builtin_node/register.mbt', 'let name = "gmail"');
+  write('src/connectors_builtin/register.mbt', 'let name = "gmail"');
   write('src/cmd/native_client/moon.pkg', 'import { "actql/actql/connectors/gmail/host" }');
   write('src/cmd/native_client/dispatch.mbt', 'let name = "gmail"');
   write('src/connectors_builtin_extra/dispatch.mbt', 'let name = "gmail"');

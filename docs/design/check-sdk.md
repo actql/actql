@@ -661,8 +661,7 @@ The active producers and consumers share this one contract:
 | Boundary | Contract use |
 | --- | --- |
 | `client_local_preparation/client_check.mbt` | Projects common parser/checker facts after Source disclosure and emits every outcome for portable Hosts |
-| `connectors_builtin_node/client_check*.mbt` | Preserves the Node facade and forwards the same original opaque material to the portable Host projection |
-| `adapters/host-node/client-check.mjs` | Binds input revisions and context; validates the MoonBit response for installed Local/HTTPS Hosts |
+| `client_values_host_abi/installed_local_check.mbt` | Binds installed Local and configured HTTPS inputs to the common checker and returns its typed outcome |
 | `scripts/check-outcome-contract.mjs` and protocol registry | Define the closed reason/outcome shapes and exact schema/registry pins |
 | `scripts/generate-client-host-wire.mjs`, `packages/client-wire` | Generate types/structural guards; enforce location/document and verdict/evidence consistency |
 | `packages/sdk` | Validates each response and binds locations to that call's immutable submitted inputs |

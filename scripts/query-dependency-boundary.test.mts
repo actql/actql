@@ -88,7 +88,7 @@ test('concrete SQL compilation belongs to the DuckDB adapter, not the compositio
   for (const name of ['connectors/duckdb/compute', 'connectors/duckdb/driver']) {
     assert.ok(imports(name).includes('connectors/duckdb/adapter'));
   }
-  noPublic('connectors_builtin_node', /pub fn (?:compute_host_sql|resident_import_sql)\(/u);
+  noPublic('client_values_host_abi', /pub fn (?:compute_host_sql|resident_import_sql)\(/u);
   noPublic('physical_strategy_host', /pub fn (?:captured_resident_query|captured_resident_cleanup_sql|resident_read_view_sql|resident_inputs_view_sql)\b/u);
 });
 

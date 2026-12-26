@@ -1,6 +1,7 @@
 ///|
 test "HTTP Chat original request preserves typed input and explicit one-choice profile" {
   let (provider, request, calls) = openai_projection_fixture()
+  assert_evaluation_input_frame(request)
   let projected = project_http_chat_request(
     provider, request, "fixture-http", 10000, 1000, 40, 100, 20000,
   ).unwrap()

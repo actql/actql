@@ -932,7 +932,7 @@ jobs:
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: |
-          node scripts/stage-node-runtime.mjs --local-package connectors_builtin_node checkpoint_runtime_node process_host_bridge retained_host_bridge
+          node scripts/stage-node-runtime.mjs --local-package checkpoint_runtime_node process_host_bridge retained_host_bridge
           node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
       - name: Test the Local SQLite catalog and pending Content index

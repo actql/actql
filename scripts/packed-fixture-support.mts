@@ -150,8 +150,7 @@ export function rewritePackedFixtureSource(text: string, {repository, path, supp
       if (target === 'packages/sdk/internal/private-source-preparation.mjs') {
         return `${statement} ${quote}@actql/sdk/_internal/source-preparation${quote}`;
       }
-      if (target === '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' ||
-          target === '_build/js/release/build/connectors/salesforce/host_node/host_node.js') {
+      if (target === '_build/js/release/build/connectors/salesforce/host_node/host_node.js') {
         return `${statement} ${quote}${pathToFileURL(join(installedHost, target)).href}${quote}`;
       }
       if (!target.startsWith('adapters/')) throw new Error(`Unpackaged fixture import: ${target}`);
@@ -159,9 +158,6 @@ export function rewritePackedFixtureSource(text: string, {repository, path, supp
     }).replace(/new URL\('((?:\.\.\/)+spec\/[^']+)', import.meta.url\)/gu,
       (_original: string, specifier: string) => `new URL(${JSON.stringify(pathToFileURL(join(installedHost,
         relative(repository, resolve(repository, path, '..', specifier)))).href)})`);
-    text = text.replace(/new URL\(\s*'\.\.\/\.\.\/\.\.\/\.\.\/_build\/js\/release\/build\/connectors_builtin_node\/' \+\s*'connectors_builtin_node\.js', import\.meta\.url\)/gu,
-      `new URL(${JSON.stringify(pathToFileURL(join(installedHost,
-        '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js')).href)})`);
   }
   return text;
 }

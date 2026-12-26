@@ -56,8 +56,7 @@ const cliInputs = [cli, 'src/remote_credential/credential.mbt',
   'src/remote_credential/installation_preparation_subject.mbt',
   'src/remote_credential/installation_preparation_grant.mbt', credentialScopeBindingPath,
   'adapters/host-common/installation-preparation-fields.generated.mjs',
-  'adapters/host-common/installation-preparation-fields.generated.d.mts',
-  'src/connectors_builtin_node/client_installation_preparation_fields.generated.mbt'];
+  'adapters/host-common/installation-preparation-fields.generated.d.mts'];
 
 test('actual prepack freshness CLI preserves machine stdout and reports its diagnostic on stderr', () => {
   const before = cliInputs.map(path => readFileSync(join(root, path), 'utf8'));

@@ -114,7 +114,7 @@ test('strategy usage generation follows the selected Core fields and primitive w
     'pub(all) struct LedgerUsage {\n  future_count : Int\n  future_bytes : Int64'));
   const inputs = resolveConnectorBuildInputs(f.configuration);
   checkNodeAssembly(f.modules[2].root, true, {buildInputs: inputs});
-  const bridgePath = join(f.modules[2].root, 'src/connectors_builtin_node/bridge.generated.mbt');
+  const bridgePath = join(f.modules[2].root, 'src/bridge/bridge.generated.mbt');
   const bridge = readFileSync(bridgePath, 'utf8');
   const usage = bridge.slice(bridge.indexOf('#export_name("strategyHostUsage")'),
     bridge.indexOf('#export_name("strategyHostTransferBegin")'));
@@ -211,7 +211,7 @@ test('unsupported handwritten Client bridge metadata is refused without followin
   const sentinel = join(f.root, 'outside.json');
   writeFileSync(sentinel, 'not a metadata document\n');
   mkdirSync(join(root, 'src/bridge'));
-  symlinkSync(sentinel, join(root, 'src/bridge/client-execution-dependencies.json'));
+  symlinkSync(sentinel, join(root, 'src/bridge/foreign-dependencies.json'));
   assert.throws(() => checkNodeAssembly(root, true,
     {buildInputs: f.resolved, assembly: 'compute', bridge: 'bridge'}),
   /UnsupportedExternalNodeBridgeExtension/);

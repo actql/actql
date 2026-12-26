@@ -50,7 +50,7 @@ export const nonMoonInputOwners = Object.freeze([
     jobs:['core', 'native', 'native-macos']},
   {name:'generator/build', pattern:/^scripts\/(?:generate-|build-|produce-|compile-|setup-|.*(?:package-inputs|bundle|toolchain))|(?:^|\/)(?:moon\.pkg|moon\.mod|toolchain\.json|package(?:-lock)?\.json)$/u,
     jobs:['preflight', 'spec', 'host', 'client']},
-  {name:'JS bridge/distribution', pattern:/^(?:adapters|packages)\/|^src\/(?:[^/]*_abi|[^/]*_bridge|connectors_builtin_node)(?:\/|$)|\/host_node\//u,
+  {name:'JS bridge/distribution', pattern:/^(?:adapters|packages)\/|^src\/(?:[^/]*_abi|[^/]*_bridge)(?:\/|$)|\/host_node\//u,
     jobs:['host', 'client', 'workers', 'python-wheels']},
 ]);
 

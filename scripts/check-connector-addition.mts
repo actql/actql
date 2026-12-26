@@ -8,7 +8,8 @@ import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
 import type {BinaryLike} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {assertTestExecution, nodeTestArguments, runFocusedTests} from './test-execution.mjs';
+import {connectorAdditionRunner} from './connector-addition-phase.mjs';
+import {runFocusedTests} from './test-execution.mjs';
 import {buildNodeDirectoryNative} from './build-node-directory-native.mjs';
 import {linkedMoonJsSource} from './build-sdk-package.mjs';
 import {checkComputeAssembly} from './connector-compute-bundles.mjs';
@@ -64,14 +65,14 @@ if (artifactDirectory) process.on('exit', code => {
     platform:process.platform,arch:process.arch,node:process.version},null,2)+'\n');
 });
 const allowed = (path: string) => path.startsWith('src/connectors/reference_compute/') ||
-  path.startsWith('src/connectors_builtin/') || path.startsWith('src/connectors_builtin_node/') ||
+  path.startsWith('src/connectors_builtin/') ||
   path.startsWith('src/query_integration/') || path.startsWith('src/connector_conformance/') ||
   path.startsWith('src/connectors/duckdb/conformance/') || path.startsWith('adapters/reference-compute-node/') ||
   path.startsWith('adapters/connectors-builtin/');
 // The independent async Workers probe intentionally uses the third connector.
 // It is a separate conformance composition, not part of the two-connector
 // product baseline. Keep the Local-only Workers assembly in that baseline.
-const omitted = new Set(['connectors_builtin', 'connectors_builtin_node',
+const omitted = new Set(['connectors_builtin',
   'query_integration', 'connector_conformance',
   'workers_conformance', 'connectors_workers_async', 'connectors_workers_async_bridge']);
 cpSync(join(root, 'moon.mod'), join(isolated, 'moon.mod'));
@@ -84,9 +85,8 @@ cpSync(join(root, 'scripts/templates'), join(isolated, 'scripts/templates'), {re
 for (const tool of ['native-cxx-link-driver.sh', 'native-sqlite-link-driver.sh', 'ar']) {
   cpSync(join(root, 'scripts', tool), join(isolated, 'scripts', tool));
 }
-// The standard Host's Graph oracle and the original runtime preparation it uses.
-const nodeFixturePaths = ['scripts/fixtures/graph-delta-application.mjs',
-  'scripts/check-canonical-json.mjs', 'scripts/build-sdk-package.mjs', 'scripts/stage-node-runtime.mjs'];
+// The cooperative read fixture resolves the compiler-selected artifact.
+const nodeFixturePaths = ['scripts/build-sdk-package.mjs'];
 for (const path of nodeFixturePaths) {
   mkdirSync(dirname(join(isolated, path)), {recursive: true});
   cpSync(join(root, path), join(isolated, path));
@@ -142,10 +142,8 @@ for (const name of readdirSync(join(root, 'src'))) {
     cpSync(join(root, 'src', name), join(isolated, 'src', name), {recursive: true});
   }
 }
-// Rebuild only composition-owned outputs while retaining the common Carrier,
-// authorization and complete production Client declaration package. Its
-// existing dependency manifests supply the same aliases. A partial bridge
-// silently changes common consumers instead of testing connector addition.
+// The shared Host ABI is a regular input. Retain the selected registrations
+// and Carrier dispatch when regenerating the aggregate Compute assembly.
 const commonHostInputs = copyConnectorAdditionHostSource(root,isolated);
 
 const hash = (data: BinaryLike) => createHash('sha256').update(data).digest('hex');
@@ -160,31 +158,7 @@ function inventory(directory: string, prefix = ''): Map<string, string> {
   }
   return result;
 }
-function run(label: string, args: readonly string[], executable = 'moon', env = process.env) {
-  const testKind = args[0] === 'test' ? 'moon' : args.includes('--test') ? 'node' : null;
-  if (testKind === 'node') args = nodeTestArguments(args);
-  // Reuse Core CI's pinned Linux Native compiler soft-stack prerequisite.
-  // Keep the inherited hard limit; failure aborts before the original exec.
-  const nativeCompiler = process.platform === 'linux' && executable === 'moon' &&
-    args[0] === 'test' && args[1] === '--target' && args[2] === 'native';
-  const compilerProcess = nativeCompiler ? ['bash', '-e', '-c',
-    'ulimit -S -s 65536\nexec "$@"', 'actql-native-compiler', executable, ...args] : null;
-  console.log(JSON.stringify({phase: label, command: [executable, ...args], isolated,
-    ...(compilerProcess ? {compilerProcess} : {})}));
-  const result = spawnSync(compilerProcess ? compilerProcess[0] : executable,
-    compilerProcess ? compilerProcess.slice(1) : args, {
-    cwd: isolated, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
-  });
-  writeFileSync(join(isolated, label + '.log'), (result.stdout ?? '') + (result.stderr ?? ''));
-  if (result.error || result.status !== 0) {
-    process.stderr.write((result.stdout ?? '') + (result.stderr ?? ''));
-    throw result.error ?? new Error(`${label} failed: ${result.status}`);
-  }
-  if (testKind) assertTestExecution(testKind, executable, args, result);
-  const totals = result.stdout.match(/Total tests: [^\n]+/g) ?? [];
-  console.log(JSON.stringify({phase: label, success: true, totals}));
-  return {stdout: result.stdout, totals};
-}
+const run = connectorAdditionRunner(isolated);
 
 function assembleCompute() {
   const selection = connectorManifestSelection(isolated);
@@ -280,14 +254,10 @@ for (const target of ['js', 'wasm', 'native'] as const) {
     throw new Error(`Both independent connector cases were not executed on ${target}`);
   }
 }
-// The operation and authorization runtimes are imported before the test body.
-const nodeRuntimeOwners = ['connectors/duckdb/host_node', 'connectors_builtin_node'];
+const owner = 'connectors/duckdb/host_node';
 const {stdout} = run('standard-node-runtime',
-  ['build', '--target', 'js', '--release', '--frozen', '--output-json',
-    ...nodeRuntimeOwners.map(owner => 'src/' + owner)]);
-for (const owner of nodeRuntimeOwners) {
-  stageNodeRuntime(owner, linkedMoonJsSource(stdout, owner), isolated);
-}
+  ['build', '--target', 'js', '--release', '--frozen', '-j', '2', '--output-json', 'src/' + owner]);
+stageNodeRuntime(owner, linkedMoonJsSource(stdout, owner), isolated);
 // Use the Local Node package output path. MoonBit owns the isolated root's _build/native.
 buildNodeDirectoryNative({root: isolated});
 tests.node = run('standard-node', ['--test',

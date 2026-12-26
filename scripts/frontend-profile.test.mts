@@ -96,7 +96,7 @@ const hash = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('h
 
 test('public source closure has no legacy parser or formatter dependency', () => {
   assert.equal(existsSync('src/aql_text/moon.pkg'), false);
-  const pending = ['source_frontend', 'connectors_builtin_node'];
+  const pending = ['source_frontend', 'client_values_host_abi'];
   const visited = new Set();
   while (pending.length) {
     const name = pending.pop()!;

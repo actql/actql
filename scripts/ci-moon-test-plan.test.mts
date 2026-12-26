@@ -396,9 +396,9 @@ test('the actual repository Native compiler retains full profiles and partitions
   const raw = JSON.parse(execFileSync('moon', ['tree', '--package', '--json'],
     {cwd:repository, encoding:'utf8', timeout:60000, maxBuffer:16 * 1024 ** 2}));
   const graph = normalizeMoonGraph(raw, tree, repository);
-  const paths = ['src/bounded_graph_diff/apply_before.mbt'];
-  // This real reverse closure outgrew the finite file argv. The selector must
-  // retain the complete backend, not raise the bound or truncate its inventory.
+  // Admission is shared across the real compiler graph. The complete reverse
+  // closure must trigger the finite argv fallback even as adapters retire.
+  const paths = ['src/decode_core/admission.mbt'];
   let moonGraphFailure: string | undefined;
   assert.throws(() => planMoonTests(paths, graph, tree), (error: CommandFailure) => {
     assert.equal((error as CommandFailure).code, 'ERR_ASSERTION');

@@ -23,11 +23,6 @@ export const connectorAdditionNativeSourcePaths = Object.freeze([
   'packages/python-local-runtime/native/sqlite-component/component.h',
 ]);
 
-const originalPaths = Object.freeze([
-  'src/connectors_builtin/local_carrier_dispatch.mbt',
-  'src/connectors_builtin_node/local_carrier_bridge.mbt',
-  'src/connectors_builtin_node/authorization_bridge.mbt',
-]);
 type OriginalInput = Readonly<{path: string; mode: number; digest: string}>;
 const digest = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 
@@ -38,27 +33,19 @@ function productionMoonSources(root: string, packagePath: string) {
 }
 
 export function copyConnectorAdditionHostSource(root: string, destination: string) {
-  const nodePackage = 'src/connectors_builtin_node';
-  // Preserve the owning package's complete production source unit. Only the
-  // assembly-owned bridge is regenerated here; other generated DATA is input.
-  // Moon still owns target selection and checks every retained declaration.
-  const nodeSources = productionMoonSources(root,nodePackage)
-    .filter(path => path !== nodePackage+'/bridge.generated.mbt');
-  // The isolate omits the aggregate assemblies. Keep the leaf registrations
-  // used by the retained Native hosts and Node data and bridge sources.
+  // The isolate already contains the shared Host. Copy only the retained
+  // Carrier dispatch and the registration packages used by the selected Hosts.
   const hostManifests = ['src/platform_native/client_host/moon.pkg',
-    'src/platform_native/remote_resident_host/moon.pkg', 'src/client_values_host_abi/moon.pkg',
-    nodePackage+'/moon.pkg'];
+    'src/platform_native/remote_resident_host/moon.pkg', 'src/client_values_host_abi/moon.pkg'];
   const registrySources = hostManifests
     .flatMap(path => productionPackageImports(readFileSync(join(root, path), 'utf8')))
-    .filter(name => name.startsWith('connectors_builtin/') || name.startsWith('connectors_builtin_node/'))
+    .filter(name => name.startsWith('connectors_builtin/'))
     .flatMap(name => {
       const packagePath = 'src/'+name;
       return [packagePath+'/moon.pkg', ...productionMoonSources(root,packagePath)];
     });
-  const paths = [...new Set([...originalPaths, ...connectorAdditionNativeSourcePaths, ...registrySources, ...nodeSources,
-    nodePackage+'/client-program-dependencies.json',
-    nodePackage+'/client-execution-dependencies.json'])];
+  const paths = [...new Set(['src/connectors_builtin/local_carrier_dispatch.mbt',
+    ...connectorAdditionNativeSourcePaths, ...registrySources])];
   const inputs = paths.map(path => {
     const source = join(root,path), state = lstatSync(source);
     assert(state.isFile() && !state.isSymbolicLink(),'Nonregular common Host source');

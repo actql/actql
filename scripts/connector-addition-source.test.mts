@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+import {chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
   rmSync, symlinkSync, unlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
-import {runInNewContext} from 'node:vm';
-import {parse} from 'acorn';
-import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
+import {nodeTestArguments} from './test-execution.mjs';
+import {connectorAdditionRunner} from './connector-addition-phase.mjs';
 import {
   assertConnectorAdditionHostSource, connectorAdditionNativeSourcePaths, copyConnectorAdditionHostSource,
 } from './connector-addition-source.mjs';
@@ -32,7 +31,7 @@ function fixture(t: TestContext) {
   `);
   mkdirSync(join(root, 'src/client_values_host_abi'), {recursive: true});
   writeFileSync(join(root, 'src/client_values_host_abi/moon.pkg'),
-    'import { "actql/actql/connectors_builtin/node_engine" }');
+    'import { "actql/actql/connectors_builtin/node_engine", "actql/actql/connectors_builtin/broad_source" }');
   const residentHost = join(root, 'src/platform_native/remote_resident_host');
   mkdirSync(residentHost, {recursive: true});
   writeFileSync(join(residentHost, 'moon.pkg'), 'import {}');
@@ -43,13 +42,9 @@ function fixture(t: TestContext) {
     'src/connectors_builtin/transport_registry/moon.pkg','src/connectors_builtin/transport_registry/dispatch.mbt',
     'src/connectors_builtin/transport_registry/dispatch_test.mbt',
     'src/connectors_builtin/test_registry/moon.pkg','src/connectors_builtin/test_registry/registry.mbt',
-    'src/connectors_builtin_node/local_carrier_bridge.mbt','src/connectors_builtin_node/authorization_bridge.mbt',
-    'src/connectors_builtin_node/client-program-dependencies.json','src/connectors_builtin_node/client-execution-dependencies.json',
     ...connectorAdditionNativeSourcePaths]) {
     mkdirSync(dirname(join(root,path)),{recursive:true});writeFileSync(join(root,path),path);
   }
-  writeFileSync(join(root, 'src/connectors_builtin_node/moon.pkg'),
-    'import { "actql/actql/connectors_builtin/broad_source" }');
   return root;
 }
 
@@ -58,25 +53,19 @@ type ChildStatus = {status: number | null; stdout: string; stderr: string; error
 type Child = {command: string; args: readonly string[]; options: ChildOptions};
 type CommandReceipt = {command: string[]; compilerProcess?: string[]};
 type Execute = (command: string, args: readonly string[], options: ChildOptions) => ChildStatus;
-type Run = (label: string, args: readonly string[], executable?: string) => string[];
 
 function originalRun(t: TestContext, platform: string, execute?: Execute) {
   const isolated = temporary(t), calls: Child[] = [], records: CommandReceipt[] = [];
-  const source = readFileSync(join(repository, 'scripts/check-connector-addition.mjs'), 'utf8');
-  const node = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .find(row => row.type === 'FunctionDeclaration' && row.id?.name === 'run');
-  assert(node);
-  const invoke = runInNewContext('(' + source.slice(node.start, node.end) + ')', {
-    isolated, join, writeFileSync, assertTestExecution, nodeTestArguments,
-    process: {platform, env: {...process.env}, stderr: {write() {}}},
-    console: {log(value: string) { records.push(JSON.parse(value) as CommandReceipt); }},
-    spawnSync(command: string, args: readonly string[], options: ChildOptions) {
+  const invoke = connectorAdditionRunner(isolated, {
+    platform, diagnostic() {},
+    record(value) { records.push(JSON.parse(value) as CommandReceipt); },
+    execute(command, args, options) {
       calls.push({command, args: [...args], options});
       return execute ? execute(command, args, options) : {
         status: 0, stdout: 'Total tests: 2, passed: 2, failed: 0.\n', stderr: '',
       };
     },
-  }) as Run;
+  });
   return {invoke, isolated, calls, records};
 }
 
@@ -134,7 +123,7 @@ test('connector Native prerequisite failure never starts or retries the compiler
   assert.match(readFileSync(join(selected.isolated, 'third-native.log'), 'utf8'), /ulimit/u);
 });
 
-test('connector isolation preserves the actual common Client declaration package and dependency manifests', t => {
+test('connector isolation preserves common dispatch and the production Host registries', t => {
   const destination = temporary(t);
   const inputs = copyConnectorAdditionHostSource(repository,destination);
   for (const path of ['src/connectors_builtin/local_carrier_dispatch.mbt',
@@ -142,12 +131,7 @@ test('connector isolation preserves the actual common Client declaration package
     'src/connectors_builtin/http_effects/moon.pkg','src/connectors_builtin/http_effects/registry.mbt',
     'src/connectors_builtin/broad_source/moon.pkg','src/connectors_builtin/broad_source/guarded_residual.mbt',
     'src/connectors_builtin/node_engine/moon.pkg','src/connectors_builtin/node_engine/installed_engine.mbt',
-    'src/connectors_builtin_node/local_carrier_bridge.mbt','src/connectors_builtin_node/authorization_bridge.mbt',
-    'src/connectors_builtin_node/client_infer_bridge.mbt','src/connectors_builtin_node/client_model_generation_config.mbt',
-    'src/connectors_builtin_node/client_infer_original_composed.mbt',
-    'src/connectors_builtin_node/client_program_bridge.mbt',
-    'src/connectors_builtin_node/client_installation_preparation_fields.generated.mbt',
-    'src/connectors_builtin_node/client-program-dependencies.json','src/connectors_builtin_node/client-execution-dependencies.json']) {
+    'src/connectors_builtin/native_engine/moon.pkg']) {
     assert(inputs.some(input => input.path === path),'Missing retained original: '+path);
   }
   for (const {path} of inputs) {
@@ -158,9 +142,6 @@ test('connector isolation preserves the actual common Client declaration package
   assert.equal(existsSync(join(destination,'_build')),false);
   assert.equal(existsSync(join(destination,'node_modules')),false);
   assert.equal(existsSync(join(destination,'src/connectors/reference_compute')),false);
-  assert.equal(existsSync(join(destination,'src/connectors_builtin_node/bridge.generated.mbt')),false);
-  assert.equal(existsSync(join(destination,'src/connectors_builtin_node/moon.pkg')),false);
-  assert(readdirSync(join(destination,'src/connectors_builtin_node')).every(name => !/_(?:wb)?test\.mbt$/u.test(name)));
   assertConnectorAdditionHostSource(destination,inputs);
 });
 
@@ -191,43 +172,44 @@ test('connector isolation retains exactly the transitive Native bootstrap and SQ
     /Changed retained common Host source bytes/u);
 });
 
-test('connector source copy retains other-owner generated production data but excludes tests and assembly outputs', t => {
-  const root = fixture(t),destination = temporary(t),pkg = join(root,'src/connectors_builtin_node');
-  for (const name of ['plain.mbt','fields.generated.mbt','bridge.generated.mbt','sample_test.mbt','sample_wbtest.mbt','pkg.generated.mbti','unrelated.log']) {
+test('connector registry retains generated production data and excludes tests and unrelated files', t => {
+  const root = fixture(t),destination = temporary(t),pkg = join(root,'src/connectors_builtin/node_engine');
+  for (const name of ['plain.mbt','fields.generated.mbt','sample_test.mbt','sample_wbtest.mbt','pkg.generated.mbti','unrelated.log']) {
     writeFileSync(join(pkg,name),Buffer.from([0,13,10,255]));
   }
   chmodSync(join(pkg,'plain.mbt'),0o640);
   const inputs = copyConnectorAdditionHostSource(root,destination);
-  for (const name of ['plain.mbt','fields.generated.mbt']) assert(existsSync(join(destination,'src/connectors_builtin_node',name)));
-  for (const name of ['bridge.generated.mbt','sample_test.mbt','sample_wbtest.mbt','moon.pkg','pkg.generated.mbti','unrelated.log']) {
-    assert.equal(existsSync(join(destination,'src/connectors_builtin_node',name)),false,name);
+  for (const name of ['plain.mbt','fields.generated.mbt']) assert(existsSync(join(destination,'src/connectors_builtin/node_engine',name)));
+  for (const name of ['sample_test.mbt','sample_wbtest.mbt','pkg.generated.mbti','unrelated.log']) {
+    assert.equal(existsSync(join(destination,'src/connectors_builtin/node_engine',name)),false,name);
   }
+  assert(existsSync(join(destination,'src/connectors_builtin/node_engine/moon.pkg')));
   assert(existsSync(join(destination,'src/connectors_builtin/broad_source/guarded_residual.mbt')));
   assert(existsSync(join(destination,'src/connectors_builtin/transport_registry/moon.pkg')));
   assert(existsSync(join(destination,'src/connectors_builtin/transport_registry/dispatch.mbt')));
   assert.equal(existsSync(join(destination,'src/connectors_builtin/transport_registry/dispatch_test.mbt')),false);
   assert.equal(existsSync(join(destination,'src/connectors_builtin/test_registry')),false);
-  assert.equal(lstatSync(join(destination,'src/connectors_builtin_node/plain.mbt')).mode & 0o777,0o640);
+  assert.equal(lstatSync(join(destination,'src/connectors_builtin/node_engine/plain.mbt')).mode & 0o777,0o640);
   assertConnectorAdditionHostSource(destination,inputs);
 });
 
 test('connector source preparation rejects a linked production member instead of following it', t => {
   const root = fixture(t),destination = temporary(t);
   writeFileSync(join(root,'foreign.mbt'),'foreign original');
-  symlinkSync(join(root,'foreign.mbt'),join(root,'src/connectors_builtin_node/linked.mbt'));
+  symlinkSync(join(root,'foreign.mbt'),join(root,'src/connectors_builtin/node_engine/linked.mbt'));
   assert.throws(() => copyConnectorAdditionHostSource(root,destination),/Nonregular common Host source/u);
 });
 
 test('connector source preparation refuses a missing declared dependency manifest', t => {
   const root = fixture(t),destination = temporary(t);
-  unlinkSync(join(root,'src/connectors_builtin_node/client-program-dependencies.json'));
+  unlinkSync(join(root,'src/connectors_builtin/node_engine/moon.pkg'));
   assert.throws(() => copyConnectorAdditionHostSource(root,destination),{code:'ENOENT'});
 });
 
 test('regeneration cannot alter retained common source bytes or original modes', t => {
   const root = fixture(t),destination = temporary(t);
   const inputs = copyConnectorAdditionHostSource(root,destination);
-  const path = join(destination,'src/connectors_builtin_node/authorization_bridge.mbt');
+  const path = join(destination,'src/connectors_builtin/node_engine/installed_engine.mbt');
   const bytes = readFileSync(path),mode = lstatSync(path).mode & 0o777;
   writeFileSync(path,'changed shared input');
   assert.throws(() => assertConnectorAdditionHostSource(destination,inputs),/Changed retained common Host source bytes/u);

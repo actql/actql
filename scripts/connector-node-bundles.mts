@@ -1,6 +1,6 @@
 // Rebuild-time assembly only. Concrete module references come from manifests
 // owned by connector packages; the common Host has no provider imports.
-import {readFileSync, existsSync, writeFileSync, mkdirSync, lstatSync} from 'node:fs';
+import {readFileSync, readdirSync, existsSync, writeFileSync, mkdirSync, lstatSync} from 'node:fs';
 import {dirname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
@@ -21,10 +21,9 @@ import type {UncheckedComputeManifest, ComputeTypeReference} from './connector-c
 
 type NodeAssemblyOptions = {buildInputs?: ReturnType<typeof resolveConnectorBuildInputs>;
   names?: readonly string[]; assembly?: string; bridge?: string; adapter?: string;
-  loading?: string; nativeRemoteStandard?: boolean; selectedFamilies?: boolean; installations?: boolean;
+  loading?: string; nativeRemoteStandard?: boolean; installations?: boolean;
   credentialHttp?: boolean; reuseComputeAssembly?: boolean; bridgeImportAliases?: Readonly<Record<string, string>>};
 type NodeEntry = {name: string; module: string; symbol: string; compute: UncheckedComputeManifest};
-type UncheckedDependencies = {imports: {path?: unknown; alias?: unknown}[]};
 
 // The Core record owns both field order and primitive width. This is only
 // its generated Int64 bridge projection, not another usage schema.
@@ -108,15 +107,18 @@ if (buildInputs !== undefined && (options.names !== undefined ||
 const sourceRoot = buildInputs?.host.sourceRoot ?? join(root, 'src');
 const coreRoot = buildInputs?.coreRoot ?? root;
 const assembly = options.assembly ?? 'connectors_builtin';
-const bridgePackage = options.bridge ?? 'connectors_builtin_node';
+// Built-in Node adapters share the existing Host ABI. Only explicit
+// compositions and independent external Hosts emit a Compute bridge.
+const bridgePackage = options.bridge ?? (buildInputs === undefined ? undefined : 'bridge');
+const bridgePaths = bridgePackage === undefined ? [] : [
+  join(sourceRoot, bridgePackage, 'bridge.generated.mbt'),
+  ...(options.bridgeImportAliases ? [] : [join(sourceRoot, bridgePackage, 'moon.pkg')]),
+];
 const adapter = options.adapter ?? 'connectors-builtin';
 const loading = options.loading ?? (buildInputs === undefined ? 'selected' : 'static');
-const nativeRemoteStandard = options.nativeRemoteStandard ?? (buildInputs === undefined);
-const credentialHttp = options.credentialHttp ?? true;
-const selectedFamilies = options.selectedFamilies ??
-  (buildInputs === undefined && bridgePackage === 'connectors_builtin_node');
 if (!['selected', 'static'].includes(loading)) throw new Error('Invalid module loading profile');
-if (![assembly, bridgePackage].every(value => /^[a-z][a-z0-9_]*$/.test(value)) ||
+if (!/^[a-z][a-z0-9_]*$/.test(assembly) ||
+    (bridgePackage !== undefined && !/^[a-z][a-z0-9_]*$/.test(bridgePackage)) ||
     !/^[a-z][a-z0-9_-]*$/.test(adapter)) throw new Error('Invalid bridge output');
 const withInstallations = options.installations ??
   (buildInputs === undefined && adapter === 'connectors-builtin');
@@ -125,20 +127,6 @@ const profilesOutput = withInstallations && buildInputs === undefined
   ? join(sourceRoot, assembly, 'installed_profiles.generated.mbt') : undefined;
 if (buildInputs !== undefined && loading !== 'static') {
   throw new Error('UnsupportedExternalNodeBuildProfile');
-}
-if (buildInputs !== undefined) {
-  // External compositions use a generated bridge. Product Client extensions
-  // have their own inputs and are not inferred from files.
-  for (const name of ['local_carrier_bridge.mbt', 'client_program_bridge.mbt',
-    'client_infer_bridge.mbt', 'authorization_bridge.mbt', 'client_check.mbt',
-    'client_update_target_bridge.mbt', 'client_effect_content_bridge.mbt',
-    'client_recovered_content_bridge.mbt',
-    'client-program-dependencies.json', 'client-execution-dependencies.json']) {
-    const path = join(sourceRoot, bridgePackage, name);
-    try { lstatSync(path); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error; }
-    throw new Error('UnsupportedExternalNodeBridgeExtension');
-  }
 }
 const selection = buildInputs === undefined ? connectorManifestSelection(root, {names: options.names}) : undefined;
 const selected = buildInputs?.entries ?? selection!;
@@ -226,8 +214,7 @@ const outputs = [output, ...registryOutputs, ...effectRegistryOutputs, ...portab
   ...(profilesOutput === undefined ? [] : [profilesOutput]),
   ...(options.reuseComputeAssembly ? [] : [join(sourceRoot, assembly, 'moon.pkg'),
     join(sourceRoot, assembly, 'compute.generated.mbt')]),
-  join(sourceRoot, bridgePackage, 'bridge.generated.mbt'),
-  ...(options.bridgeImportAliases ? [] : [join(sourceRoot, bridgePackage, 'moon.pkg')])].map(path => resolve(path));
+  ...bridgePaths].map(path => resolve(path));
 // Check the complete write set before the Compute generator can write anything.
 for (let index = 0; index < outputs.length; index++) {
   const path = outputs[index];
@@ -250,6 +237,14 @@ for (let index = 0; index < outputs.length; index++) {
       }
     }
   }
+}
+if (buildInputs !== undefined && bridgePackage !== undefined) {
+  // Checked external assemblies cannot acquire handwritten bridge extensions
+  // or dependency sidecars. Inspect names only, after checking all parents.
+  const directory = join(sourceRoot, bridgePackage);
+  if (existsSync(directory) && readdirSync(directory).some(name =>
+    name.endsWith('_bridge.mbt') || /^client_.*\.mbt$/.test(name) ||
+    name.endsWith('-dependencies.json'))) throw new Error('UnsupportedExternalNodeBridgeExtension');
 }
 const formatter = process.env.MOON_HOME ? join(process.env.MOON_HOME, 'bin/moonfmt') : 'moonfmt';
 for (const {input, output, name} of declaredLists) {
@@ -334,6 +329,75 @@ const strategyTypes = strategyTypesOutput === undefined ? undefined : [
   '): Promise<readonly Contribution[]>;',
   '',
 ].join('\n');
+const bridgeOutputs = bridgePaths.length
+  ? renderStrategyBridge(coreRoot, assembly, entries, formatter, options)
+  : [];
+const httpSource = registryDirectory === undefined ? undefined : renderHttpSourceRegistry(selection!);
+const httpSourceOutputs = httpSource === undefined ? [] : [
+  [registryOutputs[0]!, execFileSync(formatter, ['-'], {input: httpSource.registry, encoding: 'utf8'})],
+  [registryOutputs[1]!, execFileSync(formatter, ['-', '-file-type', 'pkg'],
+    {input: httpSource.manifest, encoding: 'utf8'})],
+];
+const httpEffects = effectRegistryDirectory === undefined ? undefined : renderHttpEffectRegistry(selection!);
+const httpEffectOutputs = httpEffects === undefined ? [] : [
+  [effectRegistryOutputs[0]!, execFileSync(formatter, ['-'], {input: httpEffects.registry, encoding: 'utf8'})],
+  [effectRegistryOutputs[1]!, execFileSync(formatter, ['-', '-file-type', 'pkg'],
+    {input: httpEffects.manifest, encoding: 'utf8'})],
+];
+const portableSourceOutputs = portableSources.map(({name, output}) => {
+  const declared = installations.find(entry => entry.name === name);
+  const profile = declared?.commonSourceProfile ?? declared?.source?.profileVersion;
+  if (declared === undefined || profile === undefined) throw new Error(`Missing portable Source declaration: ${name}`);
+  const literal = JSON.stringify;
+  const generated = `// Generated from the connector-bundle.json Source declaration.
+
+  ///|
+  pub const ACQUISITION_PROFILE : String = ${literal(profile)}
+  ///|
+  pub const ACQUISITION_REVISION : String = ${literal(declared.revision)}
+  ///|
+  pub let acquisition_response_headers : Array[String] = ${literal(declared.responseHeaders)}
+  ///|
+  pub fn[A] acquisition_bundle(
+    prepare : (@connector.CapabilityRegistry, @connector.CapabilityRegistration) -> A,
+  ) -> @connector.ProfileBundle[A, Unit, Unit] {
+    {
+      bundle: {
+        name: ${literal(declared.registration)},
+        acquisition: Some(prepare),
+        fixed_compute: None,
+        effect: None,
+      },
+      acquisition_profile: Some(ACQUISITION_PROFILE),
+      effect_profile: None,
+    }
+  }
+  `;
+  return [output, execFileSync(formatter, ['-'], {input: generated, encoding: 'utf8'})];
+});
+if (!options.reuseComputeAssembly) {
+  checkComputeAssembly(root, write, {selection, directory:assembly, buildInputs});
+}
+for (const [path, text] of [[output, source], ...httpSourceOutputs, ...httpEffectOutputs, ...portableSourceOutputs, ...portableData.map(({output, text}) => [output, text]),
+  ...(strategyTypesOutput === undefined ? [] : [[strategyTypesOutput, strategyTypes!]]),
+  ...(installationSource === undefined ? [] : [[installationOutput, installationSource],
+    [installationTypesOutput, installationTypes!]]),
+  ...(physicalEngines ? [[engineOutput, generatePhysicalEngines(installations, engineOutput, root)],
+    [engineTypesOutput, '// Generated from connector-owned physical engine declarations.\n' +
+      'export declare function loadPhysicalEngine(registration: string, signal?: AbortSignal): Promise<unknown>;\n']] : []),
+  ...(profilesOutput === undefined ? [] : [[profilesOutput, profiles!]]),
+  ...bridgePaths.map((path, index) => [path, bridgeOutputs[index]!])]) {
+  if (write) { mkdirSync(dirname(path), {recursive:true}); writeFileSync(path, text); }
+  else if (!existsSync(path) || readFileSync(path, 'utf8') !== text) throw new Error(`Node connector assembly is stale: ${path}`);
+}
+return entries.length;
+}
+
+function renderStrategyBridge(coreRoot: string, assembly: string, entries: readonly NodeEntry[],
+  formatter: string, options: NodeAssemblyOptions): [string, string] {
+const {buildInputs} = options;
+const nativeRemoteStandard = options.nativeRemoteStandard ?? (buildInputs === undefined);
+const credentialHttp = options.credentialHttp ?? true;
 const dependencies = new Map<string, string>([
   [`${buildInputs?.host.namespace ?? 'actql/actql'}/${assembly}`, 'builtin'],
   ['actql/actql/physical_host_dispatch', 'host_driver'],
@@ -359,15 +423,6 @@ const dependencies = new Map<string, string>([
     ],
   ] : []) as [string, string][],
 ]);
-const hasLocalCarrierBridge = existsSync(
-  join(sourceRoot, bridgePackage, 'local_carrier_bridge.mbt'),
-);
-const hasClientProgramBridge = existsSync(
-  join(sourceRoot, bridgePackage, 'client_program_bridge.mbt'),
-);
-if (hasLocalCarrierBridge || hasClientProgramBridge) {
-  dependencies.set('actql/actql/connectors/local/driver', 'local_driver');
-}
 const type = (value: ComputeTypeReference) => {
   if (!dependencies.has(value.package)) dependencies.set(value.package, `binding${dependencies.size}`);
   return `@${dependencies.get(value.package)}.${value.type}`;
@@ -531,158 +586,9 @@ dependencies.set('actql/actql/effect_application', 'effect');
 dependencies.set('actql/actql/remote_transfer', 'transfer');
 // The common output receipt bridge projects canonical UTF-8 payload bytes.
 dependencies.set('moonbitlang/core/encoding/utf8', 'utf8');
-if (existsSync(join(sourceRoot, bridgePackage, 'client_sdk_delivery_storage_bridge.mbt'))) {
-  dependencies.set('actql/actql/client_local_run', 'client_local_run');
-}
-if (existsSync(join(sourceRoot, bridgePackage, 'client_infer_bridge.mbt'))) {
-  dependencies.set('actql/actql/model_execution', 'model');
-  dependencies.set('actql/actql/client_infer_host', 'infer_host');
-  dependencies.set('actql/actql/value_admission', 'admitted');
-}
-if (existsSync(join(sourceRoot, bridgePackage, 'client_node_canonical_root.mbt')) ||
-    bridgePackage === 'connectors_builtin_node' &&
-    existsSync(join(sourceRoot, 'connectors_builtin_node', 'client_node_ordinary_asset_bridge.mbt'))) {
-  dependencies.set('actql/actql/initial_control_bootstrap', 'startup');
-}
-if (existsSync(join(sourceRoot, bridgePackage, 'client_model_mock_answers_bridge.mbt'))) {
-  dependencies.set('actql/actql/connectors/mock/model', 'mock_model');
-}
-// The Request Graph bridge reads the admitted Model Provider role.
-if (existsSync(join(sourceRoot, bridgePackage, 'client_preparation_root_bridge.mbt'))) {
-  dependencies.set('actql/actql/model_execution', 'model');
-}
-if (existsSync(join(sourceRoot, bridgePackage, 'client_broad_residual.mbt'))) {
-  dependencies.set('actql/actql/connectors_builtin/broad_source', 'broad_source');
-}
-if (existsSync(join(sourceRoot, bridgePackage, 'client_duckdb_ordered_source_bridge.mbt'))) {
-  dependencies.set('actql/actql/connectors_builtin/native_engine', 'native_engine');
-}
-if (existsSync(join(sourceRoot, bridgePackage,
-  'client_program_bridge.mbt'))) {
-  dependencies.set('actql/actql/client_local_host', 'client_local_host');
-  dependencies.set('actql/actql/canonical_json', 'identity');
-  dependencies.set('actql/actql/physical_cost', 'cost');
-  dependencies.set('moonbitlang/core/json', 'json');
-  dependencies.set('actql/actql/connectors/local', 'local');
-  dependencies.set('actql/actql/lowering_relation', 'lower');
-  dependencies.set('actql/actql/check_environment', 'check_environment');
-  dependencies.set('actql/actql/value_admission', 'admitted');
-  dependencies.set('actql/actql/program_check', 'program_check');
-  dependencies.set('actql/actql/effect_program_binding', 'effect_binding');
-  dependencies.set('actql/actql/stage_syntax', 'stage_syntax');
-  dependencies.set('actql/actql/source_value', 'source');
-  dependencies.set('actql/actql/decode_core', 'decode');
-  dependencies.set('moonbitlang/core/encoding/utf8', 'utf8');
-}
-if (existsSync(join(sourceRoot, bridgePackage, 'client_node_checkpoint_clock.mbt'))) {
-  dependencies.set('moonbitlang/core/string', 'string');
-}
-if (existsSync(join(sourceRoot, bridgePackage, 'client_effect_declaration_publication.mbt'))) {
-  dependencies.set('actql/actql/connectors_builtin/http_effects', 'http_effects');
-}
-// Request construction and its shared typed-failure projection borrow the
-// existing Source DATA. Other bridge packages do not gain an unused import.
-if (existsSync(join(sourceRoot, bridgePackage,
-  'client_preparation_root_bridge.mbt')) || existsSync(join(sourceRoot,
-  bridgePackage, 'client_program_bridge.mbt'))) {
-  dependencies.set('actql/actql/stage_parameters', 'stage_parameters');
-  dependencies.set('actql/actql/client_infer_host', 'infer_host');
-}
-// A bridge package may also contain the handwritten Carrier adapter. Keep its
-// runtime dependency after generated connector aliases so their stable names
-// continue to match that adapter. Other generated bridge packages do not gain
-// the dependency.
-if (existsSync(join(sourceRoot, bridgePackage,
-  'client_program_bridge.mbt'))) {
-  dependencies.set('actql/actql/sourceview_resolution', 'acquisition');
-  dependencies.set('actql/actql/query_planning', 'planning');
-  const manifestPath = join(sourceRoot, bridgePackage, 'client-program-dependencies.json');
-  if (existsSync(manifestPath)) {
-    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as UncheckedDependencies;
-    if (Object.keys(manifest).join() !== 'imports' ||
-        !Array.isArray(manifest.imports)) {
-      throw new Error(`Invalid Client bridge dependencies: ${manifestPath}`);
-    }
-    for (const entry of manifest.imports) {
-      if (entry === null || typeof entry !== 'object' ||
-          Object.keys(entry).sort().join() !== 'alias,path' ||
-          typeof entry.path !== 'string' ||
-          !/^actql\/actql\/[a-z0-9_/]+$/.test(entry.path) ||
-          typeof entry.alias !== 'string' ||
-          !/^[a-z][a-z0-9_]*$/.test(entry.alias) ||
-          dependencies.has(entry.path) ||
-          [...dependencies.values()].includes(entry.alias)) {
-        throw new Error(`Invalid Client bridge dependency: ${manifestPath}`);
-      }
-      dependencies.set(entry.path, entry.alias);
-    }
-  }
-  if (selectedFamilies) {
-    dependencies.set('actql/actql/client_local_host/installed_families', 'installed_families');
-  }
-}
-if (hasLocalCarrierBridge) {
-  dependencies.set(
-    'actql/actql/managed_carrier_runtime',
-    'carrier_runtime',
-  );
-}
-const executionDependencies = join(sourceRoot, bridgePackage,
-  'client-execution-dependencies.json');
-if (existsSync(executionDependencies)) {
-  const manifest = JSON.parse(readFileSync(executionDependencies, 'utf8')) as UncheckedDependencies;
-  if (Object.keys(manifest).join() !== 'imports' ||
-      !Array.isArray(manifest.imports)) {
-    throw new Error(`Invalid Client execution dependencies: ${executionDependencies}`);
-  }
-  for (const entry of manifest.imports) {
-    if (entry === null || typeof entry !== 'object' ||
-        Object.keys(entry).sort().join() !== 'alias,path' ||
-        typeof entry.path !== 'string' ||
-        !/^actql\/actql\/[a-z0-9_/]+$/.test(entry.path) ||
-        typeof entry.alias !== 'string' ||
-        !/^[a-z][a-z0-9_]*$/.test(entry.alias) ||
-        dependencies.has(entry.path) ||
-        [...dependencies.values()].includes(entry.alias)) {
-      throw new Error(`Invalid Client execution dependency: ${executionDependencies}`);
-    }
-    dependencies.set(entry.path, entry.alias);
-  }
-}
-if (existsSync(join(sourceRoot, bridgePackage, 'client_node_values_read_material.mbt'))) {
-  dependencies.set('moonbitlang/core/async', 'async');
-}
-// The handwritten execution-authorization adapter lets the Host gate and the
-// activation grant share one runtime, so an evaluated dispatch action reaches
-// the captured Run without a second evaluation.
-if (existsSync(join(sourceRoot, bridgePackage, 'authorization_bridge.mbt'))) {
-  dependencies.set('actql/actql/execution_authorization', 'authorization');
-  dependencies.set('moonbitlang/core/debug', 'debug');
-}
-if (hasClientProgramBridge) {
-  dependencies.set('actql/actql/stage_results', 'effect_results');
-  dependencies.set('actql/actql/source_frontend', 'source_frontend');
-  dependencies.set('actql/actql/query_program', 'query_program');
-  dependencies.set('actql/actql/query_syntax', 'query_syntax');
-}
 // Keep numbered connector aliases stable when adding a shared bridge import.
 dependencies.set('actql/actql/run_publication_js', 'publication_js');
-if (hasClientProgramBridge) {
-  dependencies.set('actql/actql/platform_node/unkeyed_crypto', 'node_crypto');
-}
 if (credentialHttp) dependencies.set('actql/actql/connector_io', 'credential_io');
-if (existsSync(join(sourceRoot, bridgePackage, 'client_node_generated_content_store.mbt'))) {
-  dependencies.set('actql/actql/physical_operations', 'physical');
-}
-if (existsSync(join(sourceRoot, bridgePackage, 'client_node_effect_recipe_admission.mbt'))) {
-  dependencies.set('actql/actql/platform_node/effect_recipe', 'effect_recipe');
-}
-if (existsSync(join(sourceRoot, bridgePackage, 'client_node_effect_source_retirement_files.mbt'))) {
-  dependencies.set('actql/actql/platform_node/local_filesystem', 'node_filesystem');
-}
-if (hasClientProgramBridge) {
-  dependencies.set('moonbitlang/core/async/js_async', 'js_async');
-}
 if (buildInputs !== undefined) {
   for (const path of dependencies.keys()) {
     if (path === `${buildInputs.host.namespace}/${assembly}`) continue;
@@ -694,10 +600,7 @@ if (buildInputs !== undefined) {
 }
 const manifest = '// Generated by scripts/connector-node-bundles.mjs.\n' +
   'supported_targets = "js"\n\npkgtype(kind: "foreign_library")\n\nimport {\n' +
-  [...dependencies].map(([path, name]) => `  "${path}" @${name},\n`).join('') + '}\n' +
-  (bridgePackage === 'connectors_builtin_node' && hasClientProgramBridge
-    ? '\nimport {\n  "actql/actql/relation_schema" @schema,\n  "actql/actql/frontend_source_map" @source_origin,\n} for "wbtest"\n'
-    : '');
+  [...dependencies].map(([path, name]) => `  "${path}" @${name},\n`).join('') + '}\n';
 if (options.bridgeImportAliases) {
   for (const [alias, authoredAlias] of Object.entries(options.bridgeImportAliases)) {
     bridge = bridge.replace(new RegExp(`@${alias}\\b`, 'g'), `@${authoredAlias}`);
@@ -705,66 +608,7 @@ if (options.bridgeImportAliases) {
 }
 bridge = execFileSync(formatter, ['-'], {input: bridge, encoding: 'utf8'});
 const formattedManifest = execFileSync(formatter, ['-', '-file-type', 'pkg'], {input:manifest, encoding:'utf8'});
-const httpSource = registryDirectory === undefined ? undefined : renderHttpSourceRegistry(selection!);
-const httpSourceOutputs = httpSource === undefined ? [] : [
-  [registryOutputs[0]!, execFileSync(formatter, ['-'], {input: httpSource.registry, encoding: 'utf8'})],
-  [registryOutputs[1]!, execFileSync(formatter, ['-', '-file-type', 'pkg'],
-    {input: httpSource.manifest, encoding: 'utf8'})],
-];
-const httpEffects = effectRegistryDirectory === undefined ? undefined : renderHttpEffectRegistry(selection!);
-const httpEffectOutputs = httpEffects === undefined ? [] : [
-  [effectRegistryOutputs[0]!, execFileSync(formatter, ['-'], {input: httpEffects.registry, encoding: 'utf8'})],
-  [effectRegistryOutputs[1]!, execFileSync(formatter, ['-', '-file-type', 'pkg'],
-    {input: httpEffects.manifest, encoding: 'utf8'})],
-];
-const portableSourceOutputs = portableSources.map(({name, output}) => {
-  const declared = installations.find(entry => entry.name === name);
-  const profile = declared?.commonSourceProfile ?? declared?.source?.profileVersion;
-  if (declared === undefined || profile === undefined) throw new Error(`Missing portable Source declaration: ${name}`);
-  const literal = JSON.stringify;
-  const generated = `// Generated from the connector-bundle.json Source declaration.
-
-  ///|
-  pub const ACQUISITION_PROFILE : String = ${literal(profile)}
-  ///|
-  pub const ACQUISITION_REVISION : String = ${literal(declared.revision)}
-  ///|
-  pub let acquisition_response_headers : Array[String] = ${literal(declared.responseHeaders)}
-  ///|
-  pub fn[A] acquisition_bundle(
-    prepare : (@connector.CapabilityRegistry, @connector.CapabilityRegistration) -> A,
-  ) -> @connector.ProfileBundle[A, Unit, Unit] {
-    {
-      bundle: {
-        name: ${literal(declared.registration)},
-        acquisition: Some(prepare),
-        fixed_compute: None,
-        effect: None,
-      },
-      acquisition_profile: Some(ACQUISITION_PROFILE),
-      effect_profile: None,
-    }
-  }
-  `;
-  return [output, execFileSync(formatter, ['-'], {input: generated, encoding: 'utf8'})];
-});
-if (!options.reuseComputeAssembly) {
-  checkComputeAssembly(root, write, {selection, directory:assembly, buildInputs});
-}
-for (const [path, text] of [[output, source], ...httpSourceOutputs, ...httpEffectOutputs, ...portableSourceOutputs, ...portableData.map(({output, text}) => [output, text]),
-  ...(strategyTypesOutput === undefined ? [] : [[strategyTypesOutput, strategyTypes!]]),
-  ...(installationSource === undefined ? [] : [[installationOutput, installationSource],
-    [installationTypesOutput, installationTypes!]]),
-  ...(physicalEngines ? [[engineOutput, generatePhysicalEngines(installations, engineOutput, root)],
-    [engineTypesOutput, '// Generated from connector-owned physical engine declarations.\n' +
-      'export declare function loadPhysicalEngine(registration: string, signal?: AbortSignal): Promise<unknown>;\n']] : []),
-  ...(profilesOutput === undefined ? [] : [[profilesOutput, profiles!]]),
-  [join(sourceRoot, bridgePackage, 'bridge.generated.mbt'), bridge],
-  ...(options.bridgeImportAliases ? [] : [[join(sourceRoot, bridgePackage, 'moon.pkg'), formattedManifest]])]) {
-  if (write) { mkdirSync(dirname(path), {recursive:true}); writeFileSync(path, text); }
-  else if (!existsSync(path) || readFileSync(path, 'utf8') !== text) throw new Error(`Node connector assembly is stale: ${path}`);
-}
-return entries.length;
+return [bridge, formattedManifest];
 }
 
 

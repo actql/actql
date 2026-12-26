@@ -153,12 +153,13 @@ tested input. It creates an isolated source tree with Local/DuckDB declarations,
 without the numeric connector or integration package. It checks that baseline,
 adds the independent connector and reused integration fixtures, regenerates only
 the composition roots, and runs the standard installation with Local alone,
-the numeric connector alone and both on JS/Wasm/native. It also runs these
-subsets through the same standard Node entry and generated bridge using a real
-captured input, without DuckDB Compute settings. File digests include the
-handwritten standard entry and bridge template, rejecting changes outside the
-connector, generated composition and integration directories. The tests exercise
-normal execution, retained results, recovery and cancellation before dispatch;
+the numeric connector alone and both on JS/Wasm/native. These cases use the
+shared MoonBit Host. The Node checks run cooperative DuckDB
+Source and Whole Source reads through the current DuckDB ABI. They cover
+current authority, exact UTF-8 accounting, transaction lifetime, refusal and
+cleanup. File digests cover the common Host and reject changes outside the
+connector, generated composition and integration directories. The common
+Host checks exercise execution, retention and refusal before dispatch. The
 separate prepared-execution tests retain post-start cancellation
 and settlement order checks. The isolated sources, per-phase logs and
 machine-readable change inventory are retained at the printed temporary path.
@@ -234,8 +235,9 @@ This is not arbitrary dynamic plugin loading. Workers keep explicit static
 build-time compositions. These keys do not replace exact capability
 registrations or resource bindings. Unknown and duplicate keys are rejected.
 A typed Compute declaration does not
-by itself implement Node I/O. `connectors_builtin_node` generates typed bridge
-operations from the same configured modules and their manifest execution entries.
+by itself implement Node I/O. The shared `client_values_host_abi` exposes typed
+operations for the selected Compute modules. Independent external Host builds
+generate their operations from the selected execution entries.
 The installed SDK and CLI submit through the common Host. The adopted
 installation selects the eligible Compute modules and preserves the checked
 Program's named Result identity. A completed Compute task provides the evidence
@@ -245,13 +247,13 @@ Installation failure or cancellation before execution rejects the call without
 starting a task. Cancellation stops further loads and factories, but an already
 started import is observed until settlement; it is not abandoned in the background.
 
-Local-only, numeric-only and mixed Compute installations use this same entry and
-generated bridge. The independent numeric Node contribution calls its owned
+Local-only, numeric-only and mixed Compute installations share the standard
+Host. The independent numeric Node contribution calls its owned
 in-process execution entry; conformance does not drive attempt settlement or
 completion. To add an existing capability implementation, provide its module,
 `compute.moonbit` declaration, optional `compute.node` contribution and application
-settings, then regenerate the two composition packages. Neither the
-standard bridge template nor common Host/driver changes.
+settings, then regenerate the assembly. The common Host and driver stay
+unchanged.
 
 A contribution may declare a typed asynchronous dispatch result and an optional
 `synchronous_dispatch` function returning `Result[Unit, DispatchIssue]`. The latter
