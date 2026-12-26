@@ -354,8 +354,8 @@ fn read_native_model_http_run_policy(
         }
         let count = @host.client_infer_pending_egress_result_count(pending).to_int64()
         let units : @execution.PreparationRepresentationUnits = {
-          record_headers: 4L + count,
-          reference_slots: 10L + 7L * count,
+          record_headers: 5L + count,
+          reference_slots: 11L + 7L * count,
           scalar_words: 1L + 4L * count,
           owned_utf16_units: 0L,
           owned_wire_bytes: 0L,

@@ -27,7 +27,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_http_model_dependencies
     is Ok(_)
   }
   let (inputs, completions) = ports.with_request(journal, () => {
-    let count = pending.declarations.length().to_int64()
+    let count = pending.policy.declarations.length().to_int64()
     guard @execution.preparation_array_representation(
         2L,
         count + models.length().to_int64(),
@@ -51,8 +51,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_http_model_dependencies
       raise NativeLocalFileEffectModelIssue::Work(Original(ConfigurationLimit))
     }
     let occurrence = work.graph.occurrence
-    let selected = Array(capacity=pending.declarations.length())
-    for declaration in pending.declarations {
+    let selected = Array(capacity=pending.policy.declarations.length())
+    for declaration in pending.policy.declarations {
       let ordinal = declaration.input
       guard @host.client_infer_occurrence_result_import_at(occurrence, ordinal)
         is Some((unit, name)) &&

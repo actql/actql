@@ -137,16 +137,10 @@ test "Native Model HTTP policy requires bounded transport and explicit evidence 
       @utf8.encode(wire.replace(old="{", new=value)),
       limits,
     )
-    guard parsed.bind(value => value.output_policy) is Some(cursor) &&
-      @decode.closed_object(cursor, [
-        "inputs", "receiving_profile_cid", "receiving_task_cid", "version",
-      ])
-      is Ok(fields) else {
-      return None
-    }
-    @decode.lookup(fields, "inputs")
-    .bind(values => @decode.element_at(values, 0))
-    .bind(native_model_output_declaration)
+    parsed
+    .bind(value => value.output_policy)
+    .bind(cursor => read_native_model_output_policy(cursor, 1))
+    .bind(policy => policy.declarations.get(0))
   }
   let dependency = parse_output_use(declared).unwrap()
   assert_eq((dependency.input, dependency.stage, dependency.step), (0, 1, 2))

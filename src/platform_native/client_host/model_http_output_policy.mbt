@@ -1,100 +1,15 @@
 ///|
-/// One exact checked receiving port and producing Model occurrence. This
-/// declaration is authenticated with its selected settings file and carries
-/// no successful attempt, typed result, input-read, or exchange authority.
-priv struct NativeModelOutputDeclaration {
-  input : Int32
-  stage : Int32
-  step : Int32
-  task : String
-  binding : String
-  profile : String
-  schema : String
-  receiving_binding : String
-  classification : @environment.DataClassification
-}
-
-///|
 priv struct NativeModelHttpPendingEgress {
   selection : @host.ClientInferPendingEgress
   settings : NativeLocalConfigurationSelection
   original : NativeLocalSelectedFile
-  receiving_task : String
-  receiving_profile : String
-  declarations : Array[NativeModelOutputDeclaration]
+  policy : NativeModelOutputPolicy
 }
 
 ///|
 priv enum NativeModelHttpEgressSelection {
   NativeEgressReady(@host.ClientInferEgressAdmission)
   NativeEgressPending(NativeModelHttpPendingEgress)
-}
-
-///|
-fn native_model_output_policy_cid(
-  fields : @decode.ObjectView,
-  field : String,
-) -> String? {
-  guard native_model_http_policy_text(fields, field, 71) is Some(cid) &&
-    cid.length() == 71 &&
-    cid.has_prefix("sha256:") else {
-    return None
-  }
-  for index in 7..<71 {
-    let digit = cid[index].to_int()
-    if !((48 <= digit && digit <= 57) || (97 <= digit && digit <= 102)) {
-      return None
-    }
-  }
-  Some(cid)
-}
-
-///|
-fn native_model_output_declaration(
-  cursor : @decode.Cursor,
-) -> NativeModelOutputDeclaration? {
-  guard @decode.closed_object(cursor, [
-      "classification", "input_index", "producer_binding_cid", "producer_profile_cid",
-      "producer_schema_cid", "producer_stage", "producer_step", "producer_task_cid",
-      "receiving_binding_cid",
-    ])
-    is Ok(fields) &&
-    native_model_http_policy_integer(fields, "input_index", 0L, 2147483647L)
-    is Some(input) &&
-    native_model_http_policy_integer(fields, "producer_stage", 0L, 2147483647L)
-    is Some(stage) &&
-    native_model_http_policy_integer(fields, "producer_step", 0L, 2147483647L)
-    is Some(step) &&
-    native_model_output_policy_cid(fields, "producer_task_cid") is Some(task) &&
-    native_model_output_policy_cid(fields, "producer_binding_cid")
-    is Some(binding) &&
-    native_model_output_policy_cid(fields, "producer_profile_cid")
-    is Some(profile) &&
-    native_model_output_policy_cid(fields, "producer_schema_cid")
-    is Some(schema) &&
-    native_model_output_policy_cid(fields, "receiving_binding_cid")
-    is Some(receiving_binding) else {
-    return None
-  }
-  let classification : @environment.DataClassification = match
-    native_model_http_policy_text(fields, "classification", 16) {
-    Some("public") => Public
-    Some("internal") => Internal
-    Some("confidential") => Confidential
-    Some("restricted") => Restricted
-    _ => return None
-  }
-  Some({
-    input: input.to_int(),
-    stage: stage.to_int(),
-    step: step.to_int(),
-    task,
-    binding,
-    profile,
-    schema,
-    receiving_binding,
-    classification,
-  })
 }
 
 ///|
@@ -106,54 +21,17 @@ fn admit_native_model_http_output_policy(
   binding : @publication.RunEvidenceValue,
   response : @environment.ModelResponseProfile,
 ) -> NativeModelHttpPendingEgress? {
-  guard @decode.closed_object(cursor, [
-      "inputs", "receiving_profile_cid", "receiving_task_cid", "version",
-    ])
-    is Ok(fields) &&
-    native_model_output_policy_cid(fields, "receiving_task_cid")
-    is Some(receiving_task) &&
-    receiving_task == @environment.model_response_profile_task_cid(response) &&
-    native_model_output_policy_cid(fields, "receiving_profile_cid")
-    is Some(receiving_profile) &&
-    receiving_profile == @environment.model_response_profile_identity(response) &&
-    native_model_http_policy_text(fields, "version", 64) ==
-    Some("actql-local-model-output-policy/0.1") &&
-    @decode.lookup(fields, "inputs") is Some(inputs) &&
-    @decode.array_length(inputs) is Some(count) &&
-    count > 0 &&
-    count == @host.client_infer_pending_egress_result_count(pending) else {
+  let count = @host.client_infer_pending_egress_result_count(pending)
+  guard read_native_model_output_policy(cursor, count) is Some(policy) &&
+    policy.matches_receiving(
+      pending,
+      @environment.model_response_profile_task_cid(response),
+      @environment.model_response_profile_identity(response),
+      @publication.run_evidence_value_identity(binding),
+    ) else {
     return None
   }
-  let declarations = Array(capacity=count)
-  let receiving = @publication.run_evidence_value_identity(binding)
-  let mut previous = (-1, -1, -1)
-  for index in 0..<count {
-    guard @decode.element_at(inputs, index).bind(
-        native_model_output_declaration,
-      )
-      is Some(declaration) &&
-      declaration.receiving_binding == receiving &&
-      @host.client_infer_pending_egress_accepts_classification(
-        pending,
-        declaration.classification,
-      ) else {
-      return None
-    }
-    let current = (declaration.input, declaration.stage, declaration.step)
-    if current <= previous {
-      return None
-    }
-    previous = current
-    declarations.push(declaration)
-  }
-  Some({
-    selection: pending,
-    settings,
-    original,
-    receiving_task,
-    receiving_profile,
-    declarations,
-  })
+  Some({ selection: pending, settings, original, policy, })
 }
 
 ///|
@@ -198,9 +76,9 @@ pub fn native_model_http_output_policies_match(
     if capture.check_original_read_lifetime() is Err(_) ||
       !physical_equal(capture.session.settings, pending.settings) ||
       @environment.model_response_profile_task_cid(installation.response) !=
-      pending.receiving_task ||
+      pending.policy.receiving_task ||
       @environment.model_response_profile_identity(installation.response) !=
-      pending.receiving_profile {
+      pending.policy.receiving_profile {
       return false
     }
     let receiving = plans[index]
@@ -210,7 +88,7 @@ pub fn native_model_http_output_policies_match(
       !pending.settings.files.any(file => physical_equal(file, pending.original)) {
       return false
     }
-    for declaration in pending.declarations {
+    for declaration in pending.policy.declarations {
       let mut matched = false
       for producer_index, producer in plans {
         let (_, stage, step) = @host.client_infer_occurrence_coordinates(
@@ -448,7 +326,7 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
     receiver.dependencies is None &&
     works.length() == completions.length() &&
     self.model_dependency_boundaries_current(receiver, pending) &&
-    pending.declarations.length() ==
+    pending.policy.declarations.length() ==
     @host.client_infer_pending_egress_result_count(pending.selection) else {
     return Err(Egress(ForeignOwner))
   }
@@ -456,7 +334,7 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
   defer {
     self.advancing = false
   }
-  let count = pending.declarations.length()
+  let count = pending.policy.declarations.length()
   guard native_retained_model_dependency_capacity(
       works.length(),
       count,
@@ -471,7 +349,7 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
   }
   let ports : Array[NativeRetainedModelDependencyPort] = Array(capacity=count)
   // Snapshot all participants before observing any output or Reader.
-  for declaration in pending.declarations {
+  for declaration in pending.policy.declarations {
     guard inputs.at(declaration.input) is Some(input) &&
       self.select_model_output_dependency_original(
         pending, declaration, receiver, works, completions,
@@ -1085,7 +963,7 @@ fn native_model_http_output_is_used(
   receivers.any(receiver => {
     physical_equal(receiver.capture, installation.capture) &&
     receiver.run_policy.egress is NativeEgressPending(pending) &&
-    pending.declarations.any(declaration => {
+    pending.policy.declarations.any(declaration => {
       declaration.stage == stage &&
       declaration.step == step &&
       declaration.task == task_cid &&
