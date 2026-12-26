@@ -7,6 +7,8 @@ type InstalledLocalModelDrive = async (() -> Double, async () -> Bool noraise) -
 ///|
 priv struct InstalledLocalModelOwnership {
   work : Array[@installed_host.NativeClientMockModelWork]
+  mut evaluation : InstalledEvaluation?
+  mut evaluation_published : Bool
   mut reads : @installed_host.NativeLocalModelReadOwnership?
   mut issue : @installed_host.NativeClientMockModelIssue?
   mut ready : InstalledLocalModelDrive?
@@ -19,6 +21,8 @@ priv struct InstalledLocalModelOwnership {
 fn installed_local_model_ownership() -> InstalledLocalModelOwnership {
   {
     work: [],
+    evaluation: None,
+    evaluation_published: false,
     reads: None,
     issue: None,
     ready: None,

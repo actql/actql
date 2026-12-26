@@ -108,6 +108,9 @@ await copyFile(join(repository, 'scripts/fixtures/packed-local-standard.mjs'),
   join(root, 'acceptance.mjs'));
 const mockTemplate = projectTemplateFiles('churn-risk-mock');
 const mockInferProject = join(root, 'source-infer-mock');
+const namedProject = join(root, 'named-infer-mock');
+const namedHome = join(namedProject, 'home');
+await mkdir(namedHome, {recursive: true, mode: 0o700});
 const mockInferHome = join(mockInferProject, 'home');
 const mockEffectProject = join(root, 'effect-mock');
 const mockEffectHome = join(mockEffectProject, 'home');
@@ -120,7 +123,7 @@ for (const [name, contents] of Object.entries(mockTemplate)) {
   const path = join(root, 'source-mock', name);
   await mkdir(dirname(path), {recursive: true});
   await writeFile(path, contents, {flag: 'wx'});
-  for (const project of [mockInferProject, mockEffectProject, mockResultProject]) {
+  for (const project of [mockInferProject, mockEffectProject, mockResultProject, namedProject]) {
     const projectPath = join(project, name);
     await mkdir(dirname(projectPath), {recursive: true});
     await writeFile(projectPath, contents, {flag: 'wx', mode: 0o600});
@@ -135,6 +138,11 @@ delete mockInferEnvironment.OPENAI_API_KEY;
 delete mockInferEnvironment.OPENAI_BASE_URL;
 for (const phase of ['fresh', 'cold', 'edited', 'cold-edited']) {
   console.log(run(process.execPath, [mockInferFixture, phase], mockInferProject, mockInferEnvironment).trimEnd());
+}
+const namedFixture = join(root, 'packed-named-infer-evidence.mjs');
+await copyFile(join(repository, 'scripts/fixtures', 'packed-named-infer-evidence.mjs'), namedFixture);
+for (const phase of ['named', 'cold-named']) {
+  console.log(run(process.execPath, [namedFixture, phase], namedProject, {...mockInferEnvironment, HOME: namedHome}).trimEnd());
 }
 const mockEffectFixture = join(root, 'packed-mock-project-effect.mjs');
 await copyFile(join(repository, 'scripts/fixtures', 'packed-mock-project-effect.mjs'), mockEffectFixture);

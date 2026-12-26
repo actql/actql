@@ -3,7 +3,7 @@ import type {HostInstallation, LocalRunObserver, HostDecider} from './index.js';
 export type {LocalRunObserver, HostDecider, HostDecisionView, SourceDecider, SourceDecisionView} from './index.js';
 export type {HostCapacityPolicy, HostLookupExecutionPolicy} from './host-policy.js';
 export type InstalledRemoteHostOptions =
-  Pick<HostInstallation, 'verifyRequestValuePolicy' | 'requestMemory' | 'resolveSourceSecret' | 'resolveEffectSecret' | 'observation'> & Readonly<{
+  Pick<HostInstallation, 'inferEvidence' | 'verifyRequestValuePolicy' | 'requestMemory' | 'resolveSourceSecret' | 'resolveEffectSecret' | 'observation'> & Readonly<{
   directory: string;
   /** Stable service Workspace ID. Omission refuses asserted Workspace connections. */
   workspaceId?: string;

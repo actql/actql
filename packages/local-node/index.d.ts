@@ -134,6 +134,19 @@ export type HostInstallation = Readonly<{
    * Reopen with the same installation selection for original Saved reads. */
   requestMemory?: Readonly<{retainedBytes: number; executionBytes: number}>;
   verifyRequestValuePolicy?: HostRequestValuePolicyVerifier;
+  inferEvidence?: Readonly<{
+    /** Omitted keeps full physical Evidence. typed-input selects retained logical inputs;
+     * usage selects only available Store-confirmed token/provenance observations.
+     * Both require original parent publication funding; missing stays incomplete.
+     * Neither reconstructs unavailable originals or implies disclosure permission. */
+    kind?: 'typed-input' | 'usage';
+    target: string | readonly string[]; destination: string; maxBytes: number;
+    authorizeCapture: (scope: InferEvidenceCaptureScope) => boolean | Promise<boolean>;
+    sink: Readonly<{
+      capture: (originals: Readonly<Record<string, unknown>>) => Promise<Readonly<Record<string, unknown>>>;
+      record: (receipt: Readonly<Record<string, unknown>>) => Promise<void>;
+    }>;
+  }>;
   resolveSourceSecret?: (...args: any[]) => any;
   resolveEffectSecret?: (...args: any[]) => any;
   authorization?: LocalHostAuthorization;

@@ -46,6 +46,21 @@ priv struct NativeMockModelSettlement {
 pub fn NativeClientMockModelWork::fund_settlement_export_in_original_read(
   self : Self,
 ) -> Result[Unit, NativeClientMockModelIssue] {
+  // A failed optional evidence reservation must not affect the settlement.
+  if self.evidence_slots is Some(_) &&
+    self.capture.prepare_model_entry_construction(
+      None,
+      additional_controls=Some({
+        record_headers: 2L,
+        reference_slots: 6L,
+        scalar_words: 2L,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      }),
+    )
+    is Err(_) {
+    self.evidence_slots = None
+  }
   if !(self.provider_role is PortableHttp(http) && http.output_used) {
     return Ok(())
   }

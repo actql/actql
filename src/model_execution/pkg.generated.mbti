@@ -10,6 +10,7 @@ import {
   "actql/actql/connectors/mock/model",
   "actql/actql/decode_core",
   "actql/actql/decode_shape",
+  "actql/actql/encode_core",
   "actql/actql/execution_relation",
   "actql/actql/physical_resources",
   "actql/actql/physical_strategy_host",
@@ -131,6 +132,10 @@ pub fn cleanup_model_observation_verification(ModelObservationVerification) -> R
 pub fn cleanup_model_output_preparation(ModelOutputPreparation) -> Result[Bool, ModelExecutionIssue]
 
 pub fn cleanup_original_model_startup(OriginalModelStartup) -> Result[Bool, ModelExecutionIssue]
+
+pub fn client_program_model_request_input_frame_bounded(ModelRequest, Int32) -> String?
+
+pub fn client_program_model_request_input_frame_geometry(ModelRequest, Int32) -> Result[@encode_core.EncodingConstructionGeometry, ModelExecutionIssue]
 
 pub fn complete_model_output(ModelOutputPreparation) -> Result[@execution_relation.CompletedOutput, ModelExecutionIssue]
 

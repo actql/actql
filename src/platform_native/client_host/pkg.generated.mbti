@@ -1166,6 +1166,9 @@ pub fn[Issue] NativeClientMockModelWork::drive_original_model_steps(Self, (() ->
 pub fn NativeClientMockModelWork::enable_model_waiting(Self) -> Bool
 pub fn NativeClientMockModelWork::enter_managed_model_step(Self, @client_infer_host.Execution) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::entered_model_http_call(Self, NativeLocalPackagedRuntime?) -> Result[NativeClientModelHttpCall?, NativeClientMockModelIssue]
+pub fn NativeClientMockModelWork::evaluation_current(Self) -> Bool
+pub fn NativeClientMockModelWork::evaluation_inventory(Self) -> NativeEvaluationInventory?
+pub fn NativeClientMockModelWork::evaluation_wire(Self, Int32, String, Int32) -> (String, String, Int32)?
 pub fn NativeClientMockModelWork::finish_model_run_observation(Self, Array[Self], Array[@run_publication_host.ClientInferPlanGraph]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::fund_settlement_export_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::leave_managed_model_step(Self, @client_infer_host.Execution, Bool) -> Result[Unit, NativeClientMockModelIssue]
@@ -1201,6 +1204,7 @@ pub fn NativeClientMockModelWork::require_effect_read_progress_in_original_read(
 pub fn NativeClientMockModelWork::require_source_in_original_read(Self, String, String, String, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Unit, NativeClientMockModelIssue]
 pub async fn NativeClientMockModelWork::retire_cooperative_model_http(Self) -> Bool noraise
 pub fn NativeClientMockModelWork::save_http_raw_in_original_read(Self, NativeClientModelHttpCall, NativeClientModelRawCapture) -> Result[Unit, NativeClientMockModelIssue]
+pub fn NativeClientMockModelWork::select_evaluation(Self, Array[String]) -> Unit
 pub fn[Issue] NativeClientMockModelWork::settle_original_model_step(Self, @publication_store.Store, @model_execution.ModelCaptureExportLimits, (() -> Result[Bool, Issue]) -> Result[Bool, Issue], (NativeClientMockModelIssue) -> Issue, (NativeClientMockModelIssue) -> Issue) -> Result[Unit, Issue]
 pub fn NativeClientMockModelWork::wait_cooperative_model_http(Self, NativeLocalStoreOperation, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue, observe_terminal? : () -> Unit) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue]
 pub fn[T, Issue] NativeClientMockModelWork::with_scheduled_model_original_read(Self, NativeLocalStoreOperation, () -> Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue) -> Result[T, Issue]
@@ -1669,6 +1673,26 @@ type NativeEffectCaptureHoldings
 pub enum NativeEffectModelUnitOriginal {
   AcquiredSource(@run_publication_host.ClientEffectCombinedSourceUnit)
   CompletedModel(@client_infer_host.PreconsumerModelUnitEvidence, @run_publication_host.ClientEffectModelAcquiredEvidence, @execution_relation.CompletedRelationIdentityScan)
+}
+
+pub struct NativeEvaluationInventory {
+  target : String
+  run_id : String
+  definition : String
+  authority : String
+  program : String
+  provider : String
+  task : String
+  policy : (String, String, String)
+  slots : Array[NativeEvaluationSlot]
+}
+
+pub struct NativeEvaluationSlot {
+  index : Int32
+  slot : String
+  attempt : String
+  bundle : String
+  geometry : (Int32, Int32, Int32)
 }
 
 pub(all) enum NativeFileEffectEvidenceIssue {

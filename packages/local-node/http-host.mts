@@ -15,7 +15,7 @@ type HostAbi = ConfiguredHttpsAbi & FixedHost['runtime'] & {
 };
 const hostFields = new Set<PropertyKey>([
   'directory', 'workspaceId', 'authenticate', 'authorization', 'resolveSourceSecret', 'resolveEffectSecret',
-  'loopbackHttp', 'maxRequestBytes', 'requestMemory', 'observation', 'verifyRequestValuePolicy',
+  'loopbackHttp', 'maxRequestBytes', 'requestMemory', 'observation', 'verifyRequestValuePolicy', 'inferEvidence',
 ] satisfies (keyof InstalledRemoteHostOptions)[]);
 const authorityFields = new Set<PropertyKey>([
   'principal', 'connection', 'realization', 'currentAccount', 'observe', 'decide',
@@ -50,8 +50,10 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
     ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret}),
     ...(resolveEffectSecret === undefined ? {} : {resolveEffectSecret}),
   };
-  const verifier = Object.getOwnPropertyDescriptor(options, 'verifyRequestValuePolicy');
-  if (verifier) Object.defineProperty(installation, 'verifyRequestValuePolicy', verifier);
+  for (const key of ['verifyRequestValuePolicy', 'inferEvidence']) {
+    const descriptor = Object.getOwnPropertyDescriptor(options, key);
+    if (descriptor) Object.defineProperty(installation, key, descriptor);
+  }
   const admitted = host.clientAdmitInstalledLocalOptions({mode: 'local', owner: 'local', installation});
   const selected = requireInstalledHostOperation(admitted, (code, cause) =>
     Object.assign(new Error(code, {cause}), {code}));

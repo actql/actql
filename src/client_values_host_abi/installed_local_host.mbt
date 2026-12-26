@@ -13,6 +13,7 @@ pub(all) struct InstalledLocalRuntimeSelection {
   request_limits : @resources.LedgerLimits
   source_free_max_work : Int32?
   verify_request : InstalledLocalOptions?
+  evaluation : InstalledEvaluation?
   registered_sdk : Bool
   project : @host.ClientProjectConfiguration?
   mock_project : (String, () -> String)?
@@ -344,6 +345,7 @@ struct InstalledLocalRuntime {
   request_limits : @resources.LedgerLimits
   source_free_max_work : Int32?
   verify_request : InstalledLocalOptions?
+  evaluation : InstalledEvaluation?
   mut runtime : @installed_host.NativeLocalPackagedRuntime?
   mut retained : @installed_host.NativeLocalRetainedProductOpening?
   mut adoption : @installed_host.NativeLocalAdoptionCapture?
@@ -478,6 +480,7 @@ fn open_installed_local_runtime(
       request_limits: selection.request_limits,
       source_free_max_work: selection.source_free_max_work,
       verify_request: selection.verify_request,
+      evaluation: selection.evaluation,
       runtime: None,
       retained: None,
       adoption: None,
@@ -1090,6 +1093,7 @@ fn open_installed_local_packaged_sdk(
       request_limits: limits,
       source_free_max_work: options.source_free_max_work,
       verify_request: options.verify_request,
+      evaluation: options.evaluation,
       project: options.project,
       mock_project,
       registered_sdk: options.registered_sdk,
@@ -1153,6 +1157,7 @@ pub fn client_open_retained_connector_publication(
       request_limits,
       source_free_max_work: None,
       verify_request: None,
+      evaluation: None,
       registered_sdk: false,
     },
     filesystem,

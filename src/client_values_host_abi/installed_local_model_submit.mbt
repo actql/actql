@@ -24,6 +24,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   read : (String) -> @engine.InstalledEngineSourceRead,
   site_readers : @installed_host.NativeLocalRequestSourceReaders?,
 ) -> Result[InstalledLocalModelRequest, InstalledLocalSubmissionIssue] {
+  self.model.evaluation = owner.evaluation
   let catalog = if source is Some(ResidentModelSource(selected)) {
     guard journal.managed_root_path_in_original_read() is Ok(Some(root)) else {
       return Err(Environment)
@@ -313,6 +314,11 @@ async fn InstalledLocalSubmission::run_original_model(
   match prepared_works {
     Ok(_) => ()
     Err(issue) => return Err(ModelWork(issue))
+  }
+  if self.model.evaluation is Some(evaluation) {
+    for work in self.model.work {
+      work.select_evaluation(evaluation.targets)
+    }
   }
   let mut failure = None
   let retain_issue = issue => {
@@ -615,7 +621,10 @@ fn InstalledLocalSubmission::original_model_execution(
                     issue => ModelWork(issue),
                     issue => self.publication_issue(issue),
                   )
-                  .bind(state => (ports.finish)(accepted, state, None))
+                  .bind(state => {
+                    self.model.evaluation_published = state.has_published_manifest()
+                    (ports.finish)(accepted, state, None)
+                  })
                 })
               })
           }

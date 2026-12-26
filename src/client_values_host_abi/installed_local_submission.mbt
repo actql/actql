@@ -1734,6 +1734,13 @@ async fn InstalledLocalSubmission::run_computation(
         observer.values_failure()
       }),
     )
+    if result is Ok(_) &&
+      self.model.evaluation_published &&
+      self.model.evaluation is Some(evaluation) {
+      for work in self.model.work {
+        evaluation.publish(work)
+      }
+    }
     match result {
       Err(SourcePreparationRefused(problem)) => {
         let reference = @json.parse(

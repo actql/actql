@@ -475,6 +475,19 @@ pub fn NativeClientMockModelWork::acknowledge_saved_settlement(
     if !@model.acknowledge_model_call_settlement(saved.original) {
       return Err(ForeignOriginal)
     }
+    if self.evidence_slots is Some(slots) &&
+      !self.closing &&
+      saved.leaves.last() is Some(bundle) &&
+      @publication.run_evidence_value_name(bundle) == "model_capture_bundle" &&
+      @publication.run_evidence_value_wire_usage(bundle) is Some(geometry) {
+      slots.push({
+        index: saved.slot,
+        slot: saved.slot_cid,
+        attempt: saved.attempt_cid,
+        bundle: @publication.run_evidence_value_identity(bundle),
+        geometry,
+      })
+    }
     self.acknowledged_http_call = acknowledged_call
     if retain {
       saved.store_phase = ModelStoreAcknowledged

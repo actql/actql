@@ -46,6 +46,7 @@ struct NativeClientMockModelWork {
   mut entry_issue : NativeLocalAdoptionIssue?
   mut settlement_raw_funding : @publication.BoundModelRawResponse?
   mut settlement : NativeMockModelSettlement?
+  mut evidence_slots : Array[NativeEvaluationSlot]?
   mut acknowledged_http_call : NativeModelCooperativeCall?
   mut effect_review : NativeLocalEffectReview?
   mut publication_capacity : @model.OriginalModelPublicationCapacity?
@@ -189,6 +190,7 @@ fn prepare_native_client_model_work(
     entry_issue: None,
     settlement_raw_funding: None,
     settlement: None,
+    evidence_slots: None,
     acknowledged_http_call: None,
     effect_review: None,
     publication_capacity: None,
@@ -1492,6 +1494,7 @@ pub fn NativeClientMockModelWork::close(
     }
     self.closing = true
     self.host_decision_current = None
+    self.evidence_slots = None
     self.acknowledged_http_call = None
     self.settlement_raw_funding = None
     self.account = None
