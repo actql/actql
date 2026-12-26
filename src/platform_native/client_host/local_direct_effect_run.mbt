@@ -940,7 +940,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       policy,
       submission.reference,
       run,
-      create,
+      create.direct_delivery(),
       connector_recovery,
       ports,
       current,

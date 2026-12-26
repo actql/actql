@@ -59,7 +59,41 @@ fn NativeLocalRunPolicyBinding::allow_direct_effect_in_original_read(
 }
 
 ///|
-fn NativeRegisteredCreateSubmission::prepare_direct_effect_grant(
+priv struct NativeDirectRegisteredDelivery {
+  installation : NativeLocalAdoptedHttpsEffectDocuments
+  site : NativeRegisteredCreateSite
+  resource : String
+  revision : String
+  runtime_cid : () -> String?
+  close_key : NativeLocalHttpSourceCleanup
+  diagnostic_ceiling : Int32
+  transport : NativeRegisteredCreateTransport[Unit]
+  mutation_slot : Int32
+  confirmation_slot : Int32
+  return_observation : async () -> Bool noraise
+}
+
+///|
+fn NativeRegisteredCreateSubmission::direct_delivery(
+  self : Self,
+) -> NativeDirectRegisteredDelivery {
+  {
+    installation: self.plan.installation,
+    site: self.plan.site,
+    resource: self.plan.codec.resource,
+    revision: self.plan.codec.revision,
+    runtime_cid: () => self.runtime_cid(),
+    close_key: self.close_key,
+    diagnostic_ceiling: self.diagnostic_ceiling,
+    transport: self.transport,
+    mutation_slot: NativeRegisteredCreateRowRole::Mutation.slot(),
+    confirmation_slot: NativeRegisteredCreateRowRole::ConfirmationRead.slot(),
+    return_observation: () => self.return_observation(),
+  }
+}
+
+///|
+fn NativeDirectRegisteredDelivery::prepare_direct_effect_grant(
   self : Self,
   operation : NativeLocalStoreOperation,
   policy : NativeLocalRunPolicyBinding,
@@ -73,7 +107,7 @@ fn NativeRegisteredCreateSubmission::prepare_direct_effect_grant(
   let denied = DirectEffectAuthority(
     HostAttestationJournal(AuthorizationDenied),
   )
-  guard self.plan.installation.issuer is Some((name, retained)) else {
+  guard self.installation.issuer is Some((name, retained)) else {
     return Err(denied)
   }
   let host = policy.host
@@ -89,7 +123,7 @@ fn NativeRegisteredCreateSubmission::prepare_direct_effect_grant(
         Ok(value) => value
         Err(issue) => return Err(DirectEffectIssuer(issue))
       }
-      let site = self.plan.site.credential
+      let site = self.site.credential
       guard file.body == retained &&
         selection.issuer_authority == site.issuer &&
         @values.timestamp_epoch_milliseconds(selection.expires_at)
@@ -149,7 +183,7 @@ fn NativeRegisteredCreateSubmission::prepare_direct_effect_grant(
 }
 
 ///|
-async fn NativeRegisteredCreateSubmission::observe_direct_effect_mutation(
+async fn NativeDirectRegisteredDelivery::observe_direct_effect_mutation(
   self : Self,
   operation : NativeLocalStoreOperation,
   policy : NativeLocalRunPolicyBinding,
@@ -165,7 +199,7 @@ async fn NativeRegisteredCreateSubmission::observe_direct_effect_mutation(
   @connector_io.Receipt,
   @effect.EffectSendFailure[NativeDirectEffectTransportIssue],
 ] noraise {
-  let site = self.plan.site.credential
+  let site = self.site.credential
   let refused = @effect.DefinitelyNotSent(
     DirectEffectAuthority(HostAttestationJournal(AuthorizationDenied)),
   )
@@ -175,14 +209,14 @@ async fn NativeRegisteredCreateSubmission::observe_direct_effect_mutation(
     dispatch.dispatch_key_cid == row.dispatch_key_cid &&
     dispatch.logical_request_scope_cid ==
     @host.client_request_scope_cid(first.request) &&
-    policy.principal == self.plan.installation.principal &&
-    row.registration == self.plan.installation.registration &&
-    row.connection == self.plan.site.connection &&
+    policy.principal == self.installation.principal &&
+    row.registration == self.installation.registration &&
+    row.connection == self.site.connection &&
     row.authority == site.issuer &&
-    row.resource == self.plan.codec.resource &&
-    row.revision == self.plan.codec.revision &&
+    row.resource == self.resource &&
+    row.revision == self.revision &&
     row.operation.credential is HostResolver &&
-    row.operation.resource_origin == self.plan.site.origin &&
+    row.operation.resource_origin == self.site.origin &&
     row.operation.operation == row.request.operation &&
     row.operation.path == row.request.path &&
     row.request.matches_operation_method(row.operation.verb, true) &&
@@ -191,7 +225,7 @@ async fn NativeRegisteredCreateSubmission::observe_direct_effect_mutation(
       row.operation.max_request_bytes,
     )
     is Some(_) &&
-    self.runtime_cid() is Some(runtime_cid) else {
+    (self.runtime_cid)() is Some(runtime_cid) else {
     return Err(refused)
   }
   let scope : @credential_resource.NativeCredentialScope = {
@@ -256,7 +290,7 @@ async fn NativeRegisteredCreateSubmission::observe_direct_effect_mutation(
 ///|
 /// The decoder selects this confirmation only from the durable mutation
 /// response. The credential service still uses the existing declared read.
-async fn NativeRegisteredCreateSubmission::confirm_direct_effect_response(
+async fn NativeDirectRegisteredDelivery::confirm_direct_effect_response(
   self : Self,
   operation : NativeLocalStoreOperation,
   policy : NativeLocalRunPolicyBinding,
@@ -272,7 +306,7 @@ async fn NativeRegisteredCreateSubmission::confirm_direct_effect_response(
 ) -> Result[String, NativeLocalInitialHostAttestationIssue] noraise {
   let read = confirmation.operation
   let request = confirmation.request
-  let origin = self.plan.site.origin
+  let origin = self.site.origin
   let body = @utf8.encode(request.body)
   guard response.request_cid == original.request_cid &&
     response.dispatch_key_cid == original.dispatch_key_cid &&
@@ -290,10 +324,10 @@ async fn NativeRegisteredCreateSubmission::confirm_direct_effect_response(
       body_cid,
     )
     is Some(confirmation_cid) &&
-    self.runtime_cid() is Some(runtime_cid) else {
+    (self.runtime_cid)() is Some(runtime_cid) else {
     return Err(HostAttestationJournal(AuthorizationDenied))
   }
-  let site = self.plan.site.credential
+  let site = self.site.credential
   let scope : @credential_resource.NativeCredentialScope = {
     principal: policy.principal,
     namespace_id: site.namespace_id,
