@@ -8,7 +8,6 @@ import {execFileSync, spawnSync} from 'node:child_process';
 import {nodeTestArguments} from '../../scripts/test-execution.mjs';
 import {observeEffectInput} from '../../scripts/fixtures/observe-effect-input-retirement.mjs';
 import {assertPartialEffectSeedExit} from './fixtures/effect-crash-evidence.mjs';
-import {referenceEffectManagedFixture} from './fixtures/reference-effect-managed.fixture.mjs';
 import {unusedNotionFixture} from './fixtures/unused-notion-source.fixture.mjs';
 import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
 import fsPromises, {access, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from
