@@ -40,7 +40,7 @@ import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {inspectCommittedSourceRun, inspectNamedResultManifest, inspectNativeLocalSourceFixture, installedDistinctSourceFixture, selectFixtureCompute,
   residentSourceFixturePermission as permission, writeFiniteSourcePolicyFixture, writeFiniteValuesOperatorFixture}
   from './test-native-local-source-result.mjs';
-import type {RunReference, SubmissionReference} from '../packages/sdk/index.mjs';
+import type {RunReference, RunState, SubmissionReference} from '../packages/sdk/index.mjs';
 import {checkAdoptedDuckDbPhysicalIdentifiers} from '../adapters/connectors/duckdb/test/adopted-physical-identifiers.fixture.mjs';
 import {checkAdoptedDuckDbQueryRowBound} from '../adapters/connectors/duckdb/test/adopted-query-row-bound.fixture.mjs';
 
@@ -448,18 +448,52 @@ function child(args: string[], cwd: string, env: NodeJS.ProcessEnv, label: strin
   return value;
 }
 
-function inspectSourceEvidence(journal: string) {
+function inspectSourceReceipt(journal: string) {
   const database = new DatabaseSync(journal, {readOnly: true});
   try {
-    const rows = database.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records
+    const rows = database.prepare(`SELECT body FROM actql_records
       WHERE namespace = 'publication_contract'
       AND json_extract(CAST(body AS TEXT), '$.version') = 'actql-run-receipt/0.1'`).all();
     assert.equal(rows.length, 1, 'One committed Run receipt owns both Source acquisitions');
-    const receipt: {source_evidence_cids: string[]} = JSON.parse(String(rows[0].wire));
+    const original = Buffer.from(rows[0].body as Uint8Array);
+    const receipt: {source_evidence_cids: string[]} = JSON.parse(original.toString('utf8'));
     assert.equal(receipt.source_evidence_cids.length, 2);
     assert.equal(new Set(receipt.source_evidence_cids).size, 2, 'Each occurrence retains its own Source evidence');
-    return receipt.source_evidence_cids;
+    return original;
   } finally { database.close(); }
+}
+
+function assertColdSourceRun(original: string, observed: string, names: readonly string[], verifyAvailability: boolean) {
+  const {state: originalState, ...originalPublication} = JSON.parse(original) as {state: string};
+  const {state: observedState, ...observedPublication} = JSON.parse(observed) as {state: string};
+  assert.deepEqual(observedPublication, originalPublication, 'The original Manifest bytes and Run definition stay fixed');
+  const before: RunState = JSON.parse(originalState);
+  const after: RunState = JSON.parse(observedState);
+  const results = names.toSorted();
+  function assertAvailability(state: RunState) {
+    const {next_action, result_available: available, result_availability, revision, updated_at, ...run} = state;
+    assert.deepEqual(next_action, {kind: available ? 'read_result' : 'refresh_availability', results});
+    assert.deepEqual(Object.keys(result_availability).sort(), results);
+    for (const name of results) {
+      assert.deepEqual(result_availability[name], {
+        observed_at: updated_at,
+        state: available ? 'available' : 'unknown',
+        reason: available ? 'confirmed_present' : 'verification_pending',
+      });
+    }
+    return {run, revision, updated_at};
+  }
+  const previous = assertAvailability(before);
+  const current = assertAvailability(after);
+  assert.deepEqual(current.run, previous.run, 'Cold reading keeps the same terminal Run and control state');
+  if (verifyAvailability || before.result_available) assert.equal(after.result_available, true);
+  const refreshed = after.result_available && !before.result_available;
+  assert.equal(current.revision, previous.revision + (refreshed ? 1 : 0));
+  if (refreshed) {
+    assert(Date.parse(current.updated_at) >= Date.parse(previous.updated_at));
+  } else {
+    assert.equal(current.updated_at, previous.updated_at);
+  }
 }
 
 async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false, preferBroadForSecond = false}: {
@@ -518,7 +552,7 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
   assert.match(ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
   const committed = inspectCommittedSourceRun(journal);
   const manifest = inspectNamedResultManifest(journal, ref.runDefinitionCid);
-  const sources = inspectSourceEvidence(journal);
+  const receipt = inspectSourceReceipt(journal);
   for (const path of [program, ...sourceFiles])
     await rename(path, path + '.withheld');
   const {run_id: runId} = JSON.parse(JSON.parse(committed).state);
@@ -561,7 +595,8 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
     assert.deepEqual(result.unordered ? read.toSorted((a: {id: number}, b: {id: number}) => a.id - b.id) : read,
       result.rows);
   }
-  if (producer === 'cli' && observedRows === 3 && !fileSource && !preferBroadForSecond) {
+  const verifyAvailability = producer === 'cli' && observedRows === 3 && !fileSource && !preferBroadForSecond;
+  if (verifyAvailability) {
     const cancel = cliCall('cancel-saved-run-id', ['cancel', runId, '--json']);
     assert.notEqual(cancel.pid, submitPid);
     const cancellation = JSON.parse(cancel.stdout);
@@ -607,9 +642,9 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
     assert.notEqual(logical.answer, logical.earlier);
     assert.equal(logical.earlier, logical.earlier_alias);
   }
-  assert.equal(inspectCommittedSourceRun(journal), committed);
+  assertColdSourceRun(committed, inspectCommittedSourceRun(journal), names, verifyAvailability);
   assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
-  assert.deepEqual(inspectSourceEvidence(journal), sources);
+  assert.deepEqual(inspectSourceReceipt(journal), receipt);
   return {ref, logical, rows, progress, manifestCid: manifest.result_manifest_cid};
 }
 
@@ -646,7 +681,7 @@ async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 
   }
   if (allowed) {
     inspectCommittedSourceRun(journal);
-    inspectSourceEvidence(journal);
+    inspectSourceReceipt(journal);
     return;
   }
   const database = new DatabaseSync(journal, {readOnly: true});
@@ -1257,7 +1292,7 @@ async function checkHttpsSourceReplay() {
   const original = await stat(journal);
   const committed = inspectCommittedSourceRun(journal);
   const manifest = inspectNamedResultManifest(journal, ref.runDefinitionCid);
-  const sources = inspectSourceEvidence(journal);
+  const receipt = inspectSourceReceipt(journal);
   for (const path of [program, ...sourceFiles]) await rename(path, path + '.withheld');
   const restored = remote('read', databases);
   assert.notEqual(restored.pid, submitted.pid);
@@ -1276,7 +1311,7 @@ async function checkHttpsSourceReplay() {
   assert.equal(reopened.ino, original.ino);
   assert.equal(inspectCommittedSourceRun(journal), committed);
   assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
-  assert.deepEqual(inspectSourceEvidence(journal), sources);
+  assert.deepEqual(inspectSourceReceipt(journal), receipt);
 }
 
 // The same adopted LIST_FILES input is valid for CSV. Selecting Iceberg in
