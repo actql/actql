@@ -34,7 +34,8 @@ import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
 import {runPackedCompositionChild} from './packed-composition-child.mjs';
 import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
 import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
-import {residentSourceFixturePermission} from './test-native-local-source-result.mjs';
+import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
+import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
 type CompositionExpectation = (typeof compositionExpectations | ReturnType<typeof graphCompositionExpectations>) & {
@@ -861,7 +862,12 @@ authorization.observe = (name, detail) => {
 if (authorization.resumeAfterAnswer !== undefined) {
   authorization.resumeAfterAnswer = process.argv[2] === 'resume';
 }
-const installation = {
+const installedEffect = process.env.PACKED_ADOPTED_EFFECT === '1';
+const installation = installedEffect ? {
+  directory: process.env.ACTQL_LOCAL_STATE_DIR,
+  resolveEffectSecret: async () => ${JSON.stringify(token)},
+  authorization: {observe: authorization.observe},
+} : {
   directory: process.env.ACTQL_LOCAL_STATE_DIR,
   sourceProfilePath: process.env.ACTQL_LOCAL_SOURCE_PROFILE,
   effectProfilePath: process.env.ACTQL_LOCAL_EFFECT_PROFILE,
@@ -1800,11 +1806,72 @@ console.log('identity-refused');
     ['identity'])).trim(), 'identity-refused');
   assert.equal(server.seen.length, beforeIdentity, 'changing either adopted original makes no Salesforce request');
   console.log('packed Salesforce refused the changed Source and Effect originals without provider I/O');
-  assert.equal((await runChild('effect-run.mjs', effectEnvironment,
+
+  const effectDirectory = join(root, 'adopted-effect');
+  const artifactDirectory = sourceAdoption.artifactDirectory;
+  const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
+  const configuration = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
+    directory: effectDirectory, configuredHttps: true, resultName: 'answer'});
+  const operatorHome = join(root, 'effect-operator');
+  const operatorConfiguration = join(operatorHome, '.config', 'actql');
+  await mkdir(operatorConfiguration, {recursive: true, mode: 0o700});
+  await writeFile(join(operatorConfiguration, 'host.json'), canonicalJson({version: 'actql-host/0.1'}), {mode: 0o600});
+  const hostConfig = join(configuration, 'config.json');
+  const config = JSON.parse(await readFile(hostConfig, 'utf8'));
+  const accountPath = join(configuration, 'account.json');
+  const finite = JSON.parse(await readFile(accountPath, 'utf8'));
+  const {entries} = JSON.parse(effectAccount);
+  const site = sourceAdoption.site;
+  const issuer = site.credentialAuthorityId;
+  const connection = config.native.local.connection;
+  const attestation = 'key/initial-host-attestation';
+  const permission = residentSourceFixturePermission;
+  const adoptingAccount = canonicalJson({...finite, entries: [
+    ...finite.entries.map((entry: ReturnType<typeof permission>) =>
+      ({...entry, principal: {any_of: [principal]}})),
+    ...entries,
+    permission('reviewer-run', 'run', 'resolve'), permission('host-attestation', attestation, 'sign'),
+    permission('effect-issuer', 'credential/' + issuer, 'issue'),
+  ].toSorted((left, right) => left.entry_id.localeCompare(right.entry_id))});
+  const effectFiles = {profile_file: 'effect.json', site_file: 'site.json',
+    publication_file: 'effect-publication.json', issuer_file: 'effect-issuer.json'};
+  const reviewerFile = 'effect-reviewer.json';
+  config.native.local.principal = principal;
+  config.native.local.effect_http_installation = effectFiles;
+  config.native.local.reviewer_file = reviewerFile;
+  config.native.local.initial_host_signing = {principal, connection, resource: attestation};
+  config.native.local.installation_files = [...config.native.local.installation_files,
+    ...Object.values(effectFiles), reviewerFile, 'host.json'].sort();
+  const retainedPath = join(configuration, 'read-installation.json');
+  const retained = JSON.parse(await readFile(retainedPath, 'utf8'));
+  retained.native.result_read.principal = principal;
+  const writeConfiguration = (file: string, value: object) =>
+    writeFile(join(configuration, file), canonicalJson(value), {mode: 0o600});
+  await Promise.all([
+    writeFile(hostConfig, canonicalJson(config)), writeFile(accountPath, adoptingAccount, {mode: 0o600}),
+    writeFile(retainedPath, canonicalJson(retained)),
+    writeConfiguration(effectFiles.site_file, site),
+    copyFile(join(root, effectFiles.publication_file), join(configuration, effectFiles.publication_file)),
+    writeConfiguration(effectFiles.profile_file, {...coinstalledProfile,
+      accountConfigurationWire: adoptingAccount, siteProfilePath: join(configuration, effectFiles.site_file),
+      publicationPath: join(configuration, effectFiles.publication_file)}),
+    writeConfiguration(effectFiles.issuer_file, {version: 'actql-config/0.1', native: {
+      credential_issuer: {enabled: true, issuer_authority: issuer, principal, connection,
+        max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z'},
+    }}),
+    writeConfiguration(reviewerFile, {version: 'actql-config/0.1', native: {effect_reviewer: {
+      enabled: true, principal, connection, key_id: 'reviewer-key', reviewer_id: 'reviewer',
+      public_key_pem: reviewer.publicKey.export({type: 'spki', format: 'pem'}),
+    }}}),
+  ]);
+  const adoptedEffectEnvironment = {...effectEnvironment, HOME: operatorHome,
+    ACTQL_LOCAL_STATE_DIR: effectDirectory, PACKED_ADOPTED_EFFECT: '1'};
+  await adoptNativeLocalForTest({runtime: artifactDirectory, directory: effectDirectory,
+    configurationDirectory: configuration, environment: {...process.env, ...adoptedEffectEnvironment},
+    initializeSigning: true});
+  assert.equal((await runChild('effect-run.mjs', adoptedEffectEnvironment,
     ['submit'])).trim(), 'held');
   assert.equal(server.seen.filter(item => item.method === 'PATCH').length, 0);
-  const effectDirectory = effectEnvironment.ACTQL_LOCAL_STATE_DIR;
-  assert.ok(effectDirectory);
   const sourceCustody = new DatabaseSync(join(effectDirectory, 'state', 'client.sqlite3'), {readOnly: true});
   try {
     const members = sourceCustody.prepare(
@@ -1847,10 +1914,10 @@ console.log('identity-refused');
     assert.equal(payload.byteLength, Number(members[0].physical_bytes));
     assert.equal('sha256:' + createHash('sha256').update(payload).digest('hex'), members[0].physical_digest);
   } finally {sourceCustody.close();}
-  assert.equal((await runChild('effect-run.mjs', effectEnvironment,
+  assert.equal((await runChild('effect-run.mjs', adoptedEffectEnvironment,
     ['answer'])).trim(), 'approved');
   assert.equal(server.seen.filter(item => item.method === 'PATCH').length, 0);
-  assert.equal((await runChild('effect-run.mjs', {...effectEnvironment, PACKED_CHECK_EFFECT_HOLDINGS: '1'},
+  assert.equal((await runChild('effect-run.mjs', {...adoptedEffectEnvironment, PACKED_CHECK_EFFECT_HOLDINGS: '1'},
     ['resume'])).trim(), 'published');
   const publicationCommits = (await readFile(join(root, 'effect-holding-commits.jsonl'), 'utf8'))
     .trim().split('\n').map(line => JSON.parse(line) as number[]);
@@ -1864,7 +1931,7 @@ console.log('identity-refused');
     .map(item => item.path.split('/').slice(-2).join('/')).sort(),
   ['Other_Record__c', 'Test_Record__c'].flatMap(resource =>
     ['a00000000000001', 'a00000000000002'].map(id => `${resource}/${id}`)));
-  assert.equal((await runChild('effect-run.mjs', effectEnvironment,
+  assert.equal((await runChild('effect-run.mjs', adoptedEffectEnvironment,
     ['recheck'])).trim(), 'published');
   assert.equal(server.seen.filter(item => item.method === 'PATCH').length, 4);
   console.log('packed public Client Effect approval, restart, write and ' +
