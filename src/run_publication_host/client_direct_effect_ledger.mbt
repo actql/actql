@@ -11,6 +11,7 @@ pub struct ClientDirectEffectLedgerPlan {
   priv owner : ClientEffectLedgerOwner
   priv preview_cid : String
   priv file_original : ClientRunObservationOriginals?
+  priv file_progress : ClientEffectLedgerProgress?
   priv witness : ClientJournalPhysicalRow
   priv entries : Array[@effect.EffectLedgerEntry]
   priv bundle : ClientEffectLedgerBundle
@@ -174,6 +175,7 @@ fn prepare_direct_effect_ledger_for_run(
     owner,
     preview_cid: subject,
     file_original: None,
+    file_progress: None,
     witness,
     entries,
     bundle,
@@ -391,13 +393,14 @@ pub fn ClientDirectEffectLedgerPlan::prepare_dispatch(
   ClientEffectDispatchBatch[ClientDirectEffectLedgerPlan],
   ClientEffectRowDispatchIssue,
 ] {
-  let scope = self.run_row.key
+  guard self.current_prefix() else { return Err(InvalidEffectDispatch) }
   match
     plan_prepared_effect_ledger_batch(
-      scope,
+      self.run_row.key,
       self.preview_cid,
       self.entries,
       claims,
+      serial=self.file_progress,
     ) {
     Ok(AppendEffectDispatchBatch(entries, dispatches, actions)) =>
       self
@@ -445,7 +448,16 @@ fn ClientDirectEffectLedgerPlan::stage_entries(
   if extent > limit {
     return Err(EffectDispatchCapacity)
   }
-  for entry in entries {
+  let heads : FixedArray[Int32] = match self.file_progress {
+    None => []
+    Some(progress) => {
+      guard entries is [entry] && entry.state != @effect.Prepared else {
+        return Err(InvalidEffectDispatch)
+      }
+      progress.head_indices(entry.logical_item_locator_cid)
+    }
+  }
+  for entry in entries.iter().concat(heads.iter().map(i => self.entries[i])) {
     // Entry bodies are already admitted and contain the bounded wire.
     guard @scalar.admit_utf8_length(
         entry.wire,
@@ -460,10 +472,22 @@ fn ClientDirectEffectLedgerPlan::stage_entries(
     }
     extent += added
   }
-  guard before_encode(extent, 4 * entries.length() + 4, 4) is Ok(_) else {
+  guard before_encode(extent, 4 * (entries.length() + heads.length()) + 4, 4)
+    is Ok(_) else {
     return Err(EffectDispatchCapacity)
   }
-  let all = self.entries + entries
+  let start = self.entries.length()
+  let all = match self.file_progress {
+    None => self.entries + entries
+    Some(progress) => {
+      guard progress.append_framed(entries, bundle) is Some(all) else {
+        return Err(InvalidEffectDispatch)
+      }
+      progress.revision += responses
+      progress.suffix = suffix
+      all
+    }
+  }
   let witness : ClientJournalPhysicalRow = {
     key: scope,
     revision: self.witness.revision + entries.length().to_int64() + responses,
@@ -476,13 +500,28 @@ fn ClientDirectEffectLedgerPlan::stage_entries(
     suffix,
     witness,
     write: {
-      guards: [{ namespace_name: "client_runs", row: self.run_row, }],
+      guards: FixedArray::makei(heads.length() + 1, i => {
+        if i == 0 {
+          { namespace_name: "client_runs", row: self.run_row, }
+        } else {
+          let prior = client_effect_ledger_entry_mutation(
+            scope,
+            self.anchor_cid,
+            all,
+            heads[i - 1],
+          )
+          {
+            namespace_name: prior.target.namespace_name,
+            row: { key: prior.target.key, revision: 0L, body: prior.body, },
+          }
+        }
+      }),
       mutations: FixedArray::makei(entries.length(), index => {
         client_effect_ledger_entry_mutation(
           scope,
           self.anchor_cid,
           all,
-          self.entries.length() + index,
+          start + index,
         )
       }),
       exact_replacement: Some({
@@ -614,6 +653,7 @@ pub fn[E] ClientDirectEffectLedgerPlan::prepare_response(
     ClientJournalEncodingIssue,
   ],
 ) -> Result[ClientDirectEffectLedgerPlan?, ClientEffectDispatchWriteIssue[E]] {
+  guard self.file_progress is None else { return Err(DispatchOriginalChanged) }
   prepare_effect_ledger_batch_response(
     self.owner,
     self.run_row,
@@ -659,7 +699,15 @@ pub fn[E] ClientDirectEffectLedgerPlan::prepare_unknown(
     ClientJournalEncodingIssue,
   ],
 ) -> Result[ClientDirectEffectLedgerPlan?, ClientEffectDispatchWriteIssue[E]] {
-  client_effect_dispatch_unknown_entries(self.entries, dispatches).bind(entries => {
+  guard self.current_prefix() else { return Err(DispatchOriginalChanged) }
+  let history = match self.file_progress {
+    None => self.entries
+    Some(progress) => {
+      guard dispatches is [one] else { return Err(DispatchOriginalChanged) }
+      progress.history(one.logical_item_locator_cid)
+    }
+  }
+  client_effect_dispatch_unknown_entries(history, dispatches).bind(entries => {
     if entries.is_empty() {
       Ok(None)
     } else {
@@ -694,6 +742,7 @@ pub fn[E] ClientDirectEffectLedgerPlan::prepare_outcomes(
   (FixedArray[@effect.EffectLedgerEntry], ClientDirectEffectLedgerPlan?),
   ClientEffectDispatchWriteIssue[E],
 ] {
+  guard self.file_progress is None else { return Err(DispatchOriginalChanged) }
   prepare_effect_ledger_outcomes(
     self.owner,
     self.run,
@@ -750,6 +799,7 @@ pub fn[E] ClientDirectEffectLedgerPlan::read_receipts(
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
 ) -> Result[ClientDirectEffectReceipts, ClientEffectDispatchWriteIssue[E]] {
+  guard self.current_prefix() else { return Err(DispatchOriginalChanged) }
   collect_effect_ledger_receipts(
     self.owner,
     self.run,
@@ -845,6 +895,7 @@ pub fn[E] ClientLocalSavedRunOriginal::open_recorded_direct_effect(
           owner,
           preview_cid,
           file_original: Some(self.original.evidence.observation),
+          file_progress: None,
           witness,
           entries,
           bundle,

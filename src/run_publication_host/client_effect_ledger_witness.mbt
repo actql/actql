@@ -246,7 +246,9 @@ pub fn[E] client_effect_ledger_witness(
     if retain is Some(save) {
       save(
         client_effect_ledger_progress(
-          checkpoint,
+          checkpoint.artifact.checkpoint_cid,
+          checkpoint.artifact.checkpoint.required_artifact_cid,
+          checkpoint.effect_ledger,
           client_request_scope_cid(request),
           @publication.publication_contract_identity(definition),
           bundle,

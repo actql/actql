@@ -449,10 +449,21 @@ test "Direct file Allow binds the original Account and the same returned replace
   let commit = plan => direct_effect_test_commit(rows, plan)
   let fund = (_, _, _) => Ok(())
   commit(prepared.write).unwrap()
+  assert_true(
+    prepared.prepare_dispatch([claim], (_, _, _) => Err(CapacityExceeded))
+    is Err(EffectDispatchCapacity),
+  )
   guard prepared.prepare_dispatch([claim], fund)
     is Ok(AppendEffectDispatchBatch(active, [dispatch], _)) else {
     fail("a single fresh dispatch is required")
   }
+  assert_true(
+    prepared.prepare_dispatch([claim], fund) is Err(InvalidEffectDispatch),
+  )
+  assert_true(
+    active.prepare_dispatch([claim], fund)
+    is Err(EffectDispatchNeedsReconciliation),
+  )
   commit(active.write).unwrap()
   let replacement = b"[{\"id\":\"row-1\",\"Name\":\"After\"}]"
   let evidence = @publication.admit_effect_file_replacement_evidence(
@@ -503,6 +514,11 @@ test "Direct file Allow binds the original Account and the same returned replace
   guard outcome(saved) is Ok(settled) else {
     fail("the exact replacement must settle")
   }
+  assert_true(outcome(saved) is Err(InvalidEffectDispatch))
+  assert_true(
+    active.read_receipts(preview, [[claim]], read, fund)
+    is Err(DispatchOriginalChanged),
+  )
   assert_true(commit(settled.write) is Ok(_))
   assert_eq(
     rows[("client_effect_response_bytes", dispatch.cid)].body,
@@ -554,4 +570,94 @@ test "Direct file Allow binds the original Account and the same returned replace
     metadata,
   )
   assert_true(cold(Some(observation)) is Err(DispatchOriginalChanged))
+}
+
+///|
+test "Direct file dispatch loses the original generation on a changed head or Run" {
+  for change in ["head", "run", "custody"] {
+    let (_, original, claim, _) = direct_effect_test_plan()
+    let prepared = original
+      .bind_original_file_account(
+        checkpoint_reconciliation_fixture().allowed,
+        "sha256:" + "b".repeat(64),
+      )
+      .unwrap()
+    let rows : Map[(String, String), ClientJournalPhysicalRow] = Map([])
+    let scope = prepared.run_row.key
+    rows[("client_runs", scope)] = prepared.run_row
+    direct_effect_test_commit(rows, prepared.write).unwrap()
+    let fund = (_, _, _) => Ok(())
+    guard prepared.prepare_dispatch([claim], fund)
+      is Ok(AppendEffectDispatchBatch(active, [dispatch], _)) else {
+      fail("missing first File dispatch")
+    }
+    let first = client_effect_ledger_entry_key(
+      scope,
+      prepared.anchor_cid,
+      prepared.anchor_cid,
+    )
+    let key = match change {
+      "head" => (CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE, first)
+      "run" => ("client_runs", scope)
+      _ => ("client_effect_custody", scope)
+    }
+    let prior = rows[key]
+    rows[key] = if change == "head" {
+      { ..prior, body: b"changed", }
+    } else {
+      { ..prior, revision: prior.revision + 1L, }
+    }
+    assert_true(
+      direct_effect_test_commit(rows, active.write) is Err("changed original"),
+    )
+    let slot = client_effect_ledger_entry_key(
+      scope,
+      prepared.anchor_cid,
+      dispatch.prior_entry_cid.unwrap(),
+    )
+    assert_false(rows.contains((CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE, slot)))
+    assert_true(
+      prepared.prepare_dispatch([claim], fund) is Err(InvalidEffectDispatch),
+    )
+  }
+}
+
+///|
+test "Direct file Unknown consumes the dispatch and never allows another send" {
+  let (_, original, claim, _) = direct_effect_test_plan()
+  let prepared = original
+    .bind_original_file_account(
+      checkpoint_reconciliation_fixture().allowed,
+      "sha256:" + "b".repeat(64),
+    )
+    .unwrap()
+  let rows : Map[(String, String), ClientJournalPhysicalRow] = Map([])
+  rows[("client_runs", prepared.run_row.key)] = prepared.run_row
+  let fund = (_, _, _) => Ok(())
+  direct_effect_test_commit(rows, prepared.write).unwrap()
+  guard prepared.prepare_dispatch([claim], fund)
+    is Ok(AppendEffectDispatchBatch(active, [dispatch], _)) else {
+    fail("missing first File dispatch")
+  }
+  direct_effect_test_commit(rows, active.write).unwrap()
+  let attempted : Result[
+    ClientDirectEffectLedgerPlan?,
+    ClientEffectDispatchWriteIssue[Unit],
+  ] = active.prepare_unknown([dispatch], fund)
+  guard attempted is Ok(Some(unknown)) else { fail("missing uncertainty") }
+  direct_effect_test_commit(rows, unknown.write).unwrap()
+  assert_true(
+    unknown.prepare_dispatch([claim], fund)
+    is Err(EffectDispatchNeedsReconciliation),
+  )
+  let repeated : Result[
+    ClientDirectEffectLedgerPlan?,
+    ClientEffectDispatchWriteIssue[Unit],
+  ] = unknown.prepare_unknown([dispatch], fund)
+  assert_true(repeated is Ok(None))
+  let stale : Result[
+    ClientDirectEffectLedgerPlan?,
+    ClientEffectDispatchWriteIssue[Unit],
+  ] = active.prepare_unknown([dispatch], fund)
+  assert_true(stale is Err(DispatchOriginalChanged))
 }

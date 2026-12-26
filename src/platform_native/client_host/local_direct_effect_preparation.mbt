@@ -158,7 +158,25 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
             }
             let prepared = match file_account {
               None => prepared
-              Some(account) =>
+              Some(account) => {
+                // The fresh serial File owner retains the Prepared slots,
+                // one dispatch per row and either its outcome or Unknown.
+                // A failed acknowledgement ends this owner immediately.
+                let slots = claims.length().to_int64() * 3L
+                if !@host.client_effect_history_work_fits(slots) {
+                  return Err(CapacityExceeded)
+                }
+                match
+                  prepare_native_effect_ledger_progress(
+                    run_metadata_construction(host.database, Some(read)),
+                    0,
+                    slots.to_int(),
+                    0,
+                    opening=true,
+                  ) {
+                  Ok(_) => ()
+                  Err(issue) => return Err(issue)
+                }
                 match
                   prepared.bind_original_file_account(
                     original.materials.allowed,
@@ -167,6 +185,7 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
                   Ok(bound) => bound
                   Err(_) => return Err(AuthorizationDenied)
                 }
+              }
             }
             if queries.stage_journal_write_plan(prepared.write)
               is Err(JournalStageConflict(issue) | JournalStageFailed(issue)) {

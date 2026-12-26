@@ -59,7 +59,31 @@ pub fn ClientDirectEffectLedgerPlan::bind_original_file_account(
     original.direct_effect_account(self.run) == Some(account_cid) else {
     return Err(InvalidEffectDispatch)
   }
-  Ok({ ..self, file_original: Some(original), })
+  let progress = client_effect_ledger_progress(
+    self.anchor_cid,
+    self.preview_cid,
+    self.entries,
+    self.run_row.key,
+    original.definition_cid,
+    Some(self.bundle),
+    self.suffix,
+    self.witness.revision,
+    Map([]),
+  )
+  Ok({ ..self, file_original: Some(original), file_progress: Some(progress), })
+}
+
+///|
+// The first-start owner discards this working prefix on cancellation,
+// a refused CAS or an uncertain COMMIT. Staging a successor consumes the
+// previous generation even if a caller retains its old plan.
+fn ClientDirectEffectLedgerPlan::current_prefix(self : Self) -> Bool {
+  guard self.file_progress is Some(progress) else { return true }
+  progress.matches_prefix(self.anchor_cid, self.preview_cid, self.entries) &&
+  progress.bundle is Some(frame) &&
+  frame.cid == self.bundle.cid &&
+  progress.revision == self.witness.revision &&
+  progress.suffix == self.suffix
 }
 
 ///|
@@ -80,15 +104,18 @@ pub fn ClientDirectEffectLedgerPlan::prepare_file_outcome(
   ],
 ) -> Result[Self, ClientEffectRowDispatchIssue] {
   let bounds = client_effect_receipt_wire_limits()
-  guard self.file_original is Some(original) &&
+  guard self.file_progress is Some(progress) &&
+    self.current_prefix() &&
+    self.file_original is Some(original) &&
     original.matches_direct_file_response(self.run, dispatch, saved) &&
     @publication.effect_preview_run_identity(preview) ==
     @publication.publication_contract_identity(self.run.definition) &&
     @publication.effect_preview_semantic_identity(preview) == self.preview_cid &&
     claim.belongs_to(self.run_row.key, self.preview_cid) &&
     @effect.effect_ledger_entry_matches_basis(dispatch, claim.basis) &&
-    client_checkpoint_ledger_head(self.entries, claim.locator.cid) is Some(head) &&
-    head.cid == dispatch.cid else {
+    progress.head(claim.locator.cid) is Some(head) &&
+    head.cid == dispatch.cid &&
+    head.wire == dispatch.wire else {
     return Err(InvalidEffectDispatch)
   }
   let body = saved.replacement_bytes()
@@ -110,9 +137,7 @@ pub fn ClientDirectEffectLedgerPlan::prepare_file_outcome(
       claim.locator,
       claim.key,
       head,
-      self.entries.filter(entry => {
-        entry.logical_item_locator_cid == claim.locator.cid
-      }),
+      progress.history(claim.locator.cid),
       dispatch,
       FileOutcome(saved),
       (bounds.max_wire_bytes, bounds.max_nodes, bounds.max_depth),

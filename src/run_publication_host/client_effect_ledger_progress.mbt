@@ -1,5 +1,5 @@
 ///|
-/// A private working prefix of one authenticated Checkpoint. The transaction
+/// A working prefix of one authenticated Checkpoint or direct Run. The transaction
 /// owner borrows this once, returns it only after a confirmed COMMIT and
 /// drops it on rollback, uncertainty, a changed database or a new open.
 /// It describes originals, never current authorization or a dispatch grant.
@@ -21,7 +21,9 @@ pub struct ClientEffectLedgerProgress {
 
 ///|
 fn client_effect_ledger_progress(
-  checkpoint : ClientCheckpointJournalRecord,
+  owner : String,
+  preview : String,
+  entries : Array[@effect.EffectLedgerEntry],
   scope : String,
   definition : String,
   bundle : ClientEffectLedgerBundle?,
@@ -30,7 +32,6 @@ fn client_effect_ledger_progress(
   responses : Map[String, (@effect.EffectLedgerEntry, String)],
 ) -> ClientEffectLedgerProgress {
   let heads : Map[String, Int32] = Map([])
-  let entries = checkpoint.effect_ledger
   let prior = Array(capacity=entries.length())
   let mut last_evidence = -1
   for index, entry in entries {
@@ -43,10 +44,10 @@ fn client_effect_ledger_progress(
     heads[locator] = index
   }
   {
-    owner: checkpoint.artifact.checkpoint_cid,
+    owner,
     scope,
     definition,
-    preview: checkpoint.artifact.checkpoint.required_artifact_cid,
+    preview,
     heads,
     prior,
     entries,
@@ -63,32 +64,37 @@ fn client_effect_ledger_progress(
 /// The exact two immutable slots to reobserve after taking the Write.
 /// A new item has no previous logical head. An item at the global head
 /// requires only one observation.
+fn ClientEffectLedgerProgress::head_indices(
+  self : Self,
+  locator : String,
+) -> FixedArray[Int32] {
+  let last = self.entries.length() - 1
+  if last < 0 {
+    return []
+  }
+  match self.heads.get(locator) {
+    Some(index) if index != last => [last, index]
+    _ => [last]
+  }
+}
+
+///|
+/// Recheck both immutable slots on the admitted transaction.
 pub fn[E] ClientEffectLedgerProgress::confirm_heads(
   self : Self,
   locator : String,
   read : (String) -> Result[@effect.EffectLedgerEntry, E],
   changed : E,
 ) -> Result[Unit, E] {
-  fn check(index : Int32) {
+  for index in self.head_indices(locator) {
     let slot = client_effect_ledger_slot(self.owner, self.entries, index)
     match read(slot) {
-      Ok(original) if original.wire == self.entries[index].wire => Ok(())
-      Ok(_) => Err(changed)
-      Err(issue) => Err(issue)
+      Ok(original) if original.wire == self.entries[index].wire => ()
+      Ok(_) => return Err(changed)
+      Err(issue) => return Err(issue)
     }
   }
-  let last = self.entries.length() - 1
-  if last < 0 {
-    return Ok(())
-  }
-  match check(last) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  match self.heads.get(locator) {
-    Some(index) if index != last => check(index)
-    _ => Ok(())
-  }
+  Ok(())
 }
 
 ///|
@@ -96,9 +102,22 @@ fn ClientEffectLedgerProgress::matches(
   self : Self,
   checkpoint : ClientCheckpointJournalRecord,
 ) -> Bool {
-  let entries = checkpoint.effect_ledger
-  guard self.owner == checkpoint.artifact.checkpoint_cid &&
-    self.preview == checkpoint.artifact.checkpoint.required_artifact_cid &&
+  self.matches_prefix(
+    checkpoint.artifact.checkpoint_cid,
+    checkpoint.artifact.checkpoint.required_artifact_cid,
+    checkpoint.effect_ledger,
+  )
+}
+
+///|
+fn ClientEffectLedgerProgress::matches_prefix(
+  self : Self,
+  owner : String,
+  preview : String,
+  entries : Array[@effect.EffectLedgerEntry],
+) -> Bool {
+  guard self.owner == owner &&
+    self.preview == preview &&
     physical_equal(entries, self.entries) &&
     entries.length() == self.prior.length() else {
     return false
@@ -162,6 +181,17 @@ fn ClientEffectLedgerProgress::append(
     is Some(next) else {
     return None
   }
+  self.append_framed(delta, next)
+}
+
+///|
+// The direct writer has already measured the next bundle in its funded
+// witness. Both owners extend the same private history and row index.
+fn ClientEffectLedgerProgress::append_framed(
+  self : Self,
+  delta : Array[@effect.EffectLedgerEntry],
+  next : ClientEffectLedgerBundle,
+) -> Array[@effect.EffectLedgerEntry]? {
   if self.borrowed {
     self.entries = self.entries.copy()
     self.borrowed = false

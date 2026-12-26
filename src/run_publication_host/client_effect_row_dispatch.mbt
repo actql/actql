@@ -233,6 +233,7 @@ fn plan_prepared_effect_ledger_batch(
   preview : String,
   entries : Array[@effect.EffectLedgerEntry],
   claims : FixedArray[ClientEffectDispatchClaim],
+  serial~ : ClientEffectLedgerProgress? = None,
 ) -> Result[
   ClientEffectDispatchBatch[Array[@effect.EffectLedgerEntry]],
   ClientEffectRowDispatchIssue,
@@ -240,6 +241,26 @@ fn plan_prepared_effect_ledger_batch(
   guard claims is [first, ..] else { return Err(InvalidEffectDispatch) }
   if !client_fresh_effect_ledger_fits(claims.length().to_int64()) {
     return Err(EffectDispatchCapacity)
+  }
+  if serial is Some(cursor) {
+    // Only a freshly prepared File owner lends this cursor. Each step
+    // dispatches one row, then appends its outcome before the next send.
+    // A pending dispatch or Unknown must therefore be the global head.
+    guard claims.length() == 1 && !entries.is_empty() else {
+      return Err(InvalidEffectDispatch)
+    }
+    if entries[entries.length() - 1].state
+      is (@effect.Dispatching | @effect.Unknown) {
+      return Err(EffectDispatchNeedsReconciliation)
+    }
+    // The original Prepared set admitted all four possible slots per row.
+    // No dispatch can add a new locator to it.
+    if !client_fresh_effect_ledger_fits(cursor.heads.length().to_int64()) {
+      return Err(EffectDispatchCapacity)
+    }
+    return plan_effect_dispatch_from_heads(scope, preview, claims, first, locator => {
+      cursor.head(locator)
+    })
   }
   let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
   for entry in entries {
@@ -250,6 +271,31 @@ fn plan_prepared_effect_ledger_batch(
     .any(pair => pair.1.state is (@effect.Dispatching | @effect.Unknown)) {
     return Err(EffectDispatchNeedsReconciliation)
   }
+  let result = plan_effect_dispatch_from_heads(scope, preview, claims, first, locator => {
+    heads.get(locator)
+  })
+  guard result is Ok(AppendEffectDispatchBatch(_, _, _)) else { return result }
+  let mut projected = entries.length().to_int64()
+  for _, head in heads {
+    projected += client_effect_remaining_entries(Some(head.state))
+  }
+  if !client_effect_history_work_fits(projected) {
+    return Err(EffectDispatchCapacity)
+  }
+  result
+}
+
+///|
+fn plan_effect_dispatch_from_heads(
+  scope : String,
+  preview : String,
+  claims : FixedArray[ClientEffectDispatchClaim],
+  first : ClientEffectDispatchClaim,
+  head : (String) -> @effect.EffectLedgerEntry?,
+) -> Result[
+  ClientEffectDispatchBatch[Array[@effect.EffectLedgerEntry]],
+  ClientEffectRowDispatchIssue,
+] {
   let locators : Set[String] = Set([])
   let keys : Set[String] = Set([])
   let actions : Array[@effect.EffectRowAction] = []
@@ -268,7 +314,7 @@ fn plan_prepared_effect_ledger_batch(
     }
     locators.insert(claim.locator.cid)
     keys.insert(claim.key.cid)
-    let prior = heads.get(claim.locator.cid)
+    let prior = head(claim.locator.cid)
     if prior is None {
       return Err(InvalidEffectDispatch)
     }
@@ -286,13 +332,6 @@ fn plan_prepared_effect_ledger_batch(
   let actions = FixedArray::from_array(actions)
   if dispatching.length() != claims.length() {
     return Ok(RetainEffectDispatchBatch(actions))
-  }
-  let mut projected = entries.length().to_int64()
-  for _, head in heads {
-    projected += client_effect_remaining_entries(Some(head.state))
-  }
-  if !client_effect_history_work_fits(projected) {
-    return Err(EffectDispatchCapacity)
   }
   Ok(
     AppendEffectDispatchBatch(
