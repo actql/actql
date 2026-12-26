@@ -81,7 +81,8 @@ type ColdWorkflowOptions = Omit<WorkflowOptions, 'counts'> & {
 type TerminalVariant = Parameters<typeof terminalMockScenario>[0];
 type TerminalPhase = Parameters<typeof assertTerminalMockObservation>[1]['phase'];
 type AccountScenario = 'default' | 'explicit-operator-content';
-type MockOptions = {template?: string; variant?: string; accountScenario?: AccountScenario};
+type MockOptions = {template?: string; variant?: string; accountScenario?: AccountScenario;
+  adoptProject?: (directory: string, environment: NodeJS.ProcessEnv) => Promise<void>};
 type TerminalOptions = ColdWorkflowOptions & {
   template: string; variant: TerminalVariant; accountScenario: AccountScenario;
 };
@@ -467,7 +468,7 @@ export async function quickNodeMetrics({prepared, root, repository, command, cou
 }
 
 export async function mockWorkflowMetrics({prepared, root, repository, command, counts, onMetric,
-  template = 'churn-risk-mock', variant = 'readme', accountScenario = 'default'}: ColdWorkflowOptions & MockOptions) {
+  template = 'churn-risk-mock', variant = 'readme', accountScenario = 'default', adoptProject}: ColdWorkflowOptions & MockOptions) {
   assert(['default', 'explicit-operator-content'].includes(accountScenario));
   if (accountScenario !== 'default') assert.equal(variant, 'terminal-content');
   if (['terminal-infer', 'terminal-content'].includes(variant)) {
@@ -518,6 +519,13 @@ export async function mockWorkflowMetrics({prepared, root, repository, command, 
     await symlink(join(prepared.consumer, 'node_modules'), join(project, 'node_modules'), 'dir');
     const started = process.hrtime.bigint(), cpu = process.cpuUsage(), phases: PhaseReport<WorkflowSummary>[] = [];
     try {
+      let environment: NodeJS.ProcessEnv | undefined;
+      if (adoptProject !== undefined) {
+        const home = join(project, 'operator-home');
+        await mkdir(home, {mode: 0o700});
+        environment = {...process.env, HOME: home};
+        await adoptProject(project, environment);
+      }
       for (const [phase, expected] of [['capture', 10], ['approve', 11], ['recover', 7]] as const) {
         const args = [join(project, 'workflow.mjs'), phase, join(project, 'handoff.json'),
           ...(template === 'churn-risk-mock' && variant === 'readme' ? [] : [template]),
@@ -535,8 +543,10 @@ export async function mockWorkflowMetrics({prepared, root, repository, command, 
             }
             record[phase === 'approve' ? 'originalInputsAbsentBeforeApproval' : 'originalInputsAbsentBeforeSaved'] = true;
           }
-          observation = await command(process.execPath, args,
-            {cwd: project, name: `workflow-${template}-${variant}-${iteration}-${phase}`, timeout: 30_000});
+          observation = await command(process.execPath, args, {
+            cwd: project, name: `workflow-${template}-${variant}-${iteration}-${phase}`, timeout: 30_000,
+            ...(environment === undefined ? {} : {env: environment}),
+          });
           Object.assign(record, {pid: observation.pid, wallNs: observation.wallNs,
             exitCode: observation.code, signal: observation.signal ?? null});
           const rows = observation!.stdout.trim().split('\n').map(line => JSON.parse(line) as OperationRow & WorkflowSummary);

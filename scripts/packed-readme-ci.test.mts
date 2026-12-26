@@ -75,7 +75,9 @@ type InjectedRunnerPorts = Record<string, unknown> & {
   runControl?(input: RunnerSharedInput & {record: ReportCase}): unknown;
   prepareHealthPackages?(options: {normalLifecycle?: boolean; includeOptional?: boolean}): unknown;
   verifyNodeBenchmarkPackages?(manifest: unknown, manifestPath: string, actual: unknown): unknown;
-  mockWorkflowMetrics?(input: {prepared: RunnerPreparation; template: string; variant: string; onMetric(metric: {samples: {completed: boolean; verified: boolean}[]}): unknown}): unknown;
+  mockWorkflowMetrics?(input: {prepared: RunnerPreparation; template: string; variant: string;
+    onMetric(metric: {samples: {completed: boolean; verified: boolean}[]}): unknown} &
+    Pick<Parameters<typeof installedMockWorkflowMetrics>[0], 'adoptProject'>): unknown;
   command?: Command; execute?: Command; isAbsolute?(value: string): boolean;
 };
 type Save = (path: string, value: unknown) => unknown;
@@ -244,6 +246,37 @@ test('existing collector keeps the distinct Whole fixture and original cold inpu
     }});
   assert.deepEqual(phases, ['capture', 'approve', 'recover']);
   assert.equal(metric.variant, 'two-models-whole');
+  assert.equal(metric.samples[0].verified, true);
+});
+
+test('signed README takes one fresh adoption before capture and retains its environment', async t => {
+  const {root, consumer} = await scratch(t), phases: string[] = [];
+  const ambientHome = process.env.HOME;
+  const metric = await mockWorkflowMetrics({prepared: {consumer}, root, repository,
+    counts: {coldSamples: 1}, onMetric() {},
+    async adoptProject(project, environment) {
+      phases.push('adopt');
+      assert.equal(environment.HOME, join(project, 'operator-home'));
+      assert.equal(process.env.HOME, ambientHome);
+      await readFile(join(project, 'churn-risk.aql'), 'utf8');
+      await assert.rejects(lstat(join(project, '.actql')), {code: 'ENOENT'});
+    },
+    async command(_executable, args, options) {
+      const phase = args[1] as 'capture' | 'approve' | 'recover';
+      phases.push(phase);
+      assert(options.cwd);
+      assert.equal(options.env?.HOME, join(options.cwd, 'operator-home'));
+      const program = join(options.cwd, 'churn-risk.aql');
+      if (phase === 'capture') await readFile(program, 'utf8');
+      else await assert.rejects(readFile(program), {code: 'ENOENT'});
+      const count = {capture: 10, approve: 11, recover: 7}[phase];
+      const stdout = [...Array.from({length: count}, (_, index) => explicitStep(phase, `explicit-${index}`)),
+        {phase, status: 'passed', firstFailedStep: null, firstClose: {attempted: true, returned: true},
+          workObservation: explicitWork(phase)}].map(value => JSON.stringify(value)).join('\n');
+      return {pid: 20000 + phases.length, code: 0, signal: null, wallNs: 100,
+        stdout, stderr: '', timedOut: false, overflow: false};
+    }});
+  assert.deepEqual(phases, ['adopt', 'capture', 'approve', 'recover']);
   assert.equal(metric.samples[0].verified, true);
 });
 
@@ -1066,9 +1099,10 @@ test('independent normal consumers continue after collection and variant failure
   const cleanupFailure = new Error('Original alias cleanup failure');
   const verifyNodeBenchmarkPackages = async () => {};
   const runReadmeCases = load('runReadmeCases', {verifyNodeBenchmarkPackages, assert, writeFile, join,
-    nodeBenchmarkFailure, async mockWorkflowMetrics({template, variant, onMetric}) {
+    nodeBenchmarkFailure, async mockWorkflowMetrics({template, variant, onMetric, adoptProject}) {
       calls.push({template, variant});
       const failed = template === 'churn-risk-mock' && variant === 'readme';
+      assert.equal(typeof adoptProject, failed ? 'function' : 'undefined');
       await onMetric({samples: [{completed: !failed, verified: !failed}]});
       if (failed) throw variantFailure;
     }});

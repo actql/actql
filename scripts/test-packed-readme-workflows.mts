@@ -6,8 +6,9 @@ import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {isAbsolute, join, resolve, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {projectInitialAdoptionArguments} from '../packages/native-cli/lib/project-scaffold.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
-import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {adoptNativeDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
 import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
@@ -578,8 +579,20 @@ async function runReadmeCases({prepared, root, repository, command, report, fail
           ...options, env: {...(options?.env ?? process.env), ACTQL_TEST_PUBLISHED_EFFECT_INPUT: '1'},
         })
         : command;
+      const adoptProject = template === 'churn-risk-mock' && variant === 'readme'
+        ? async (project: string, environment: NodeJS.ProcessEnv) => {
+          const executable = environment.ACTQL_TEST_NATIVE_LOCAL_CLI;
+          assert(executable, 'The signed README workflow needs the staged Native adopter');
+          const runtime = await nativeLocalAdoptionRuntimeForTest();
+          assert(runtime, 'The Native adopter needs its original Local Runtime');
+          await command(executable, [...projectInitialAdoptionArguments({
+            configuration: join(project, 'actql.config.json'), stateDirectory: join(project, '.actql'),
+          }), '--json'], {cwd: project, name: 'workflow-churn-risk-mock-readme-adopt', timeout: 30_000,
+            env: {...environment, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}});
+        }
+        : undefined;
       await mockWorkflowMetrics({prepared, root, repository, command: workflowCommand,
-        counts: {coldSamples: 1}, template, variant,
+        counts: {coldSamples: 1}, template, variant, adoptProject,
         async onMetric(metric) {
           record.metric = metric;
           await writeFile(join(root, `${template}-${variant}.json`), JSON.stringify(metric, null, 2) + '\n');
