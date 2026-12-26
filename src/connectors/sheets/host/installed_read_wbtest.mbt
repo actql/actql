@@ -380,22 +380,18 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     assert_true(query.is_empty())
     assert_true(range.definition.operations[0].verb is JsonPost)
 
-    let published_command = @catalog.read_sheets_source_publication(
+    let original_range = restore_installed_sheets_range(
       command_publication,
-      adoption.origin,
       "sheet-book",
+      adoption.origin,
       adoption.site_fields,
-      limits,
+      site,
+      clear,
+      (_, _) => true,
     ).unwrap()
-    let (command_ref, command_cid) = published_command
-      .restore_range_command(
-        "sheet-book",
-        range_base.catalog,
-        range_base.contracts,
-        clear,
-        limits,
-      )
-      .unwrap()
+    let command_ref = original_range.command.mapping_ref
+    let command_cid = original_range.command.mapping_cid
+    assert_eq(original_range.declaration.view_bodies, range_base.view_bodies)
     assert_eq(
       command_ref,
       if clear {
@@ -405,16 +401,25 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
       },
     )
     let binding_cid = "sha256:5a9ec5aa4a322f86b2b2f0b76fdc05b1f0cfa7037c724cbc47beb64c2b31fd73"
+    assert_eq(original_range.binding_cid, binding_cid)
+    assert_true(
+      restore_installed_sheets_range(
+        command_publication,
+        "sheet-book",
+        adoption.origin,
+        adoption.site_fields,
+        site,
+        !clear,
+        (_, _) => true,
+      )
+      is Err(InvalidConfiguration),
+    )
     let codec = installed_sheets_range_codec(
-      published_command,
+      original_range.publication,
       adoption.origin,
       "sheet-book",
-      {
-        resource: "range_target",
-        mapping_ref: command_ref,
-        mapping_cid: command_cid,
-      },
-      binding_cid,
+      original_range.command,
+      original_range.binding_cid,
       clear,
       (_, _) => true,
     ).unwrap()

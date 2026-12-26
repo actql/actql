@@ -260,35 +260,15 @@ pub fn restore_installed_sheets_append(
   InstalledSheetsAppendOriginal,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
-  guard @scalar.admit_utf8_length(wire, 1048576) is Ok(bytes) &&
-    bytes > 0 &&
-    installed_sheets_append_sources(sources) is Some(sources) else {
+  guard installed_sheets_append_sources(sources) is Some(sources) else {
     return Err(InvalidConfiguration)
   }
-  let limits : @catalog.Limits = {
-    max_bytes: bytes,
-    max_nodes: bytes,
-    max_depth: 32,
-    max_cells: 6400,
-  }
-  guard sheets_decoded_construction(bytes, bytes, limits.max_depth)
-    is Some(parsed) &&
-    sheets_constructor_capacity([
-      { ..parsed, owned_wire_bytes: bytes.to_int64(), },
-    ])
-    is Some(capacity) &&
-    fund(capacity.retained_bytes, capacity.execution_bytes) else {
-    return Err(ConfigurationCapacity)
-  }
-  guard @catalog.read_sheets_source_publication(
-      wire,
-      site.origin,
-      connector_id,
-      site.fields,
-      limits,
-    )
-    is Some(publication) else {
-    return Err(InvalidConfiguration)
+  let publication = match
+    read_installed_sheets_effect_publication(
+      wire, connector_id, site.origin, site.fields, fund,
+    ) {
+    Ok(publication) => publication
+    Err(issue) => return Err(issue)
   }
   let declaration = match
     @local.restore_installed_primitive_row_declaration(

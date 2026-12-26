@@ -100,11 +100,6 @@ pub fn admit_sheets_source(
     )
   }
   let reference = if command {
-    guard original.managed_root is Some(root) &&
-      @catalog.range_source_account_context(root, original.principal, limits)
-      is Ok(context) else {
-      return Err(Site)
-    }
     guard @catalog.range_reference_construction_bounds(
         @utf8.encode(adoption.origin).length(),
         @utf8.encode(publication.spreadsheet_id).length(),
@@ -125,19 +120,10 @@ pub fn admit_sheets_source(
       ) else {
       return Err(Limits)
     }
-    let credential = original.site.credential
-    guard @catalog.range_site_binding_cid(
-        context,
-        publication.range_binding(adoption.origin),
-        credential.site_key,
-        credential.site_generation,
-        credential.namespace_id,
-        credential.environment,
-        credential.issuer,
-        credential.signing_key,
-        limits,
+    guard sheets_range_original_binding(
+        publication, adoption.origin, original, limits,
       )
-      is Ok(binding) &&
+      is Some(binding) &&
       @catalog.range_reference(
         adoption.origin,
         publication.spreadsheet_id,
