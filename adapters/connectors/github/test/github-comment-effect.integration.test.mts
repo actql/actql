@@ -412,7 +412,8 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const [mapping] = mappings;
   const openLocal = async () => {
     const client = await connectLocal({mode: 'local', durability: 'durable',
-      installation: {directory: hostRoot, resolveEffectSecret: registeredSecret}});
+      installation: {directory: hostRoot, resolveEffectSecret: registeredSecret,
+        ...(issueSource === undefined ? {} : {resolveSourceSecret: secret})}});
     const close = () => client.close();
     closers.push(close);
     return {as: async () => client, close};
@@ -1703,11 +1704,9 @@ for (const adoptedTransport of ['local', 'https'] as const) {
   });
 }
 
-test('Native CLI submits a GitHub comment from an adopted HTTP issue and SDK reads it cold', async t => {
-  const issue = {node_id: 'I_7', comment: 'title from the original HTTP issue'};
-  const setup = await installation(t, {commit: 'allow', adoptedTransport: 'local', issueSource: issue});
+function githubIssueCommentProgram(mapping: Installation['mapping']) {
   const fields = ['node_id', 'comment'];
-  const document = JSON.stringify({version: 'actql/0.1', id: 'issue-to-comment', stages: [{
+  return JSON.stringify({version: 'actql/0.1', id: 'issue-to-comment', stages: [{
     id: 'source', inputs: {issues: {connector: 'gh-hello', resource: 'issues'}},
     steps: [{filter: 'number > 0'}, {select: ['number', 'node_id', 'title'], as: 'selected'}],
     results: {rows: {from: 'selected', fields: ['node_id', 'title']}},
@@ -1715,9 +1714,15 @@ test('Native CLI submits a GitHub comment from an adopted HTTP issue and SDK rea
     id: 'comment', inputs: {issues: {result: {stage: 'source', result: 'rows'}}},
     steps: [{derive: {comment: {field: 'title'}}, as: 'selected'}],
     results: {rows: {from: 'selected', fields}},
-    effects: {comment: {create: {target: setup.mapping.target,
-      mapping: setup.mapping.mappingRef, from: {result: 'rows'}}}},
+    effects: {comment: {create: {target: mapping.target,
+      mapping: mapping.mappingRef, from: {result: 'rows'}}}},
   }], results: {answer: {from: {stage: 'comment', result: 'rows'}}}});
+}
+
+test('Native CLI submits a GitHub comment from an adopted HTTP issue and SDK reads it cold', async t => {
+  const issue = {node_id: 'I_7', comment: 'title from the original HTTP issue'};
+  const setup = await installation(t, {commit: 'allow', adoptedTransport: 'local', issueSource: issue});
+  const document = githubIssueCommentProgram(setup.mapping);
   const beforeCheck = setup.api.seen().length;
   const {native, submit, submissionFile, submissionRef} =
     await prepareNativeCommentSubmission(setup, 'native-issue-to-comment', [], document);
@@ -1747,6 +1752,41 @@ test('Native CLI submits a GitHub comment from an adopted HTTP issue and SDK rea
     next_action: {kind: 'read_result', results: ['answer']},
   }});
   assert.notEqual(saved.pid, producer.child.pid);
+  assert.notEqual(saved.pid, process.pid);
+  assert.equal(saved.runId, state.run_id);
+  assert.equal(saved.status, 'succeeded');
+  assert.deepEqual(saved.rows, [issue]);
+  assert.equal(setup.api.seen().length, requests);
+});
+
+test('SDK submits a GitHub comment from an adopted HTTP issue and reads it cold', async t => {
+  const issue = {node_id: 'I_7', comment: 'title from the original HTTP issue'};
+  const setup = await installation(t, {commit: 'allow', adoptedTransport: 'local', issueSource: issue});
+  const document = githubIssueCommentProgram(setup.mapping);
+  const host = await setup.openLocal();
+  const client = await host.as();
+  const beforeCheck = setup.api.seen().length;
+  const checked = await client.check(JSON.parse(document), {kind: 'program', scope: 'bound_input'});
+  assert.equal(checked.outcome, 'completed', JSON.stringify(checked));
+  assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
+  assert.equal(setup.api.seen().length, beforeCheck);
+
+  const submissionRef = client.newSubmission({nonce: 'sdk-issue-to-comment'});
+  const execution = await client.startSource(document, {format: 'json', submissionRef});
+  const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(10_000)});
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  assert.equal(state.checkpoint, undefined);
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(issueReads(setup.api).length, 1);
+  assert.deepEqual(commentSends(setup.api).map(({variables}) =>
+    [variables.subjectId, logicalCommentBody(variables.body)]), [[issue.node_id, issue.comment]]);
+  const result = execution.result('answer');
+  assert.deepEqual(await result.all(), [issue]);
+  const expectedResult = await result.describe();
+  await host.close();
+
+  const requests = setup.api.seen().length;
+  const saved = await readColdSaved({...setup.coldInput(execution.ref, true), submissionRef, expectedResult});
   assert.notEqual(saved.pid, process.pid);
   assert.equal(saved.runId, state.run_id);
   assert.equal(saved.status, 'succeeded');
