@@ -238,14 +238,14 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
   await adoptNativeLocalForTest({directory, runtime, configurationDirectory,
     environment: {...process.env, ACTQL_TEST_NATIVE_LOCAL_CLI: cli}});
 
-  const program = (residual: boolean, offset = 1) => ({
+  const program = (residual: boolean, offset = 1, count = 10) => ({
     version: 'actql/0.1', id: 'adopted_order',
     stages: [{id: 'scan', inputs: {remote: {connector: 'crm/main', resource: 'r', view: 'v'}},
       steps: [
         ...(residual ? [{filter: 'id > 0', as: 'filtered'}] : []),
         {sort: [{field: 'amount', dir: 'desc', nulls: 'first'},
           {field: 'id', dir: 'asc', nulls: 'last'}], as: 'ordered'},
-        {take: {count: 10, offset}, as: 'picked'},
+        {take: {count, offset}, as: 'picked'},
       ],
       results: {rows: {from: 'picked', fields: ['id', 'amount']}}}],
     results: {answer: {from: {stage: 'scan', result: 'rows'}}},
@@ -253,7 +253,9 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
   const expected = [{id: 2, amount: 9}, {id: 7, amount: 9}, {id: 5, amount: 8},
     ...Array.from({length: 7}, (_, index) => ({id: index + 100, amount: -index - 1}))];
   const adoptedDatabase = join(directory, 'records.duckdb');
-  const handoff = join(directory, 'ordered-source.json');
+  const full = [{id: 4, amount: null}, ...expected,
+    ...Array.from({length: 19}, (_, index) => ({id: index + 107, amount: -index - 8}))];
+  assert.equal(full.length, dispatch.transport.max_rows);
   // Count actual fetched rows, including the validation witness separately.
   const stream = duckdb.DuckDBPreparedStatement.prototype.stream;
   let transferred = 0, witnesses = 0;
@@ -274,29 +276,32 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
   try {
     const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
     try {
-      for (const [residual, offset, nonce] of [
-        [false, 1, 'exact-take'], [true, 1, 'residual-take'], [false, 30, 'empty-take'],
+      for (const [residual, offset, count, nonce, wanted, validated] of [
+        [false, 1, 10, 'exact-take', expected, true],
+        [true, 1, 10, 'residual-take', expected, false],
+        [false, 30, 10, 'empty-take', [], true],
+        [false, 0, full.length, 'full-take', full, false],
       ] as const) {
         transferred = witnesses = 0;
         const before = physical.snapshot().sourceReadCommands.length;
         const submissionRef = client.newSubmission({nonce});
-        const run = await client.startSource(JSON.stringify(program(residual, offset)), {format: 'json', submissionRef});
+        const run = await client.startSource(JSON.stringify(program(residual, offset, count)), {format: 'json', submissionRef});
         const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
         assert.equal(state.status, 'succeeded', JSON.stringify({state, physical: physical.snapshot()}));
-        const rows = await run.result('answer').all({maxRows: expected.length});
-        assert.deepEqual(rows, offset === 30 ? [] : expected);
+        const rows = await run.result('answer').all({maxRows: Math.max(expected.length, wanted.length)});
+        assert.deepEqual(rows, wanted);
         const lookup = await client.lookupSubmission(submissionRef);
         assert.equal(lookup.kind, 'ready');
         assert.deepEqual(lookup.admission.ref, run.ref);
         assert.equal((await (await client.attach(run.ref)).status()).run_id, state.run_id);
-        assert.equal(transferred, residual ? 30 : rows.length);
-        assert.equal(witnesses, residual ? 0 : 1);
+        assert.equal(transferred, validated ? rows.length : full.length);
+        assert.equal(witnesses, validated ? 1 : 0);
         const commands = physical.snapshot().sourceReadCommands.slice(before);
-        assert.equal(commands.length, residual ? 1 : 3);
+        assert.equal(commands.length, validated ? 3 : 1);
         const validation = commands[0].sql;
         assert.ok(typeof validation === 'string');
         assert.doesNotMatch(validation, /\bLIMIT\b/iu);
-        if (!residual) {
+        if (validated) {
           assert.equal(commands[1].session, commands[0].session);
           assert.match(validation, / WHERE FALSE$/u);
           assert.match(commands[1].sql!, / LIMIT 31\) AS checked_input/u);
@@ -321,27 +326,31 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
     cwd: directory, encoding: 'utf8', timeout: 30_000,
     env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtimeEnvironment},
   });
-  await writeFile(join(configurationDirectory, 'order.json'), JSON.stringify(program(false)));
-  const nativeSubmission = native(['new-submission', '--request-id', 'ordered-source-cli']);
-  await writeFile(join(configurationDirectory, 'ordered-submission.json'), nativeSubmission);
-  const state = JSON.parse(native(['run', '--program-file', 'order.json', '--format', 'aql-json', '--json',
-    '--submission-ref-file', 'ordered-submission.json', '--operation-attempt-id', 'ordered-source-cli']));
-  assert.equal(state.status, 'succeeded');
-  const observed = JSON.parse(native(['lookup-submission', '--submission-ref-file', 'ordered-submission.json']));
-  await writeFile(handoff, JSON.stringify({submissionRef: JSON.parse(nativeSubmission),
-    ref: observed.ref, runId: state.run_id, rows: expected}), {flag: 'wx'});
-
   const withheld = adoptedDatabase + '.withheld';
-  let cold;
-  await rename(adoptedDatabase, withheld);
-  try {
-    const observerUrl = new URL('../../../../scripts/fixtures/public-query-input.mjs', import.meta.url).href;
-    cold = JSON.parse(execFileSync(process.execPath,
-      ['--input-type=module', '-e', readColdQuery, directory, handoff, observerUrl],
-      {cwd: consumer, encoding: 'utf8', timeout: 30_000}));
-    assert.equal(cold.runId, state.run_id);
-    assert.equal(cold.rows, expected.length);
-  } finally { await rename(withheld, adoptedDatabase); }
+  async function readNativeOrder(request: string, offset: number, rows: typeof full) {
+    const handoff = join(directory, request + '.json');
+    await writeFile(join(configurationDirectory, 'order.json'), JSON.stringify(program(false, offset, rows.length)));
+    const nativeSubmission = native(['new-submission', '--request-id', request]);
+    await writeFile(join(configurationDirectory, 'ordered-submission.json'), nativeSubmission);
+    const state = JSON.parse(native(['run', '--program-file', 'order.json', '--format', 'aql-json', '--json',
+      '--submission-ref-file', 'ordered-submission.json', '--operation-attempt-id', request]));
+    assert.equal(state.status, 'succeeded');
+    const observed = JSON.parse(native(['lookup-submission', '--submission-ref-file', 'ordered-submission.json']));
+    await writeFile(handoff, JSON.stringify({submissionRef: JSON.parse(nativeSubmission),
+      ref: observed.ref, runId: state.run_id, rows}), {flag: 'wx'});
+    await rename(adoptedDatabase, withheld);
+    try {
+      const observerUrl = new URL('../../../../scripts/fixtures/public-query-input.mjs', import.meta.url).href;
+      const cold = JSON.parse(execFileSync(process.execPath,
+        ['--input-type=module', '-e', readColdQuery, directory, handoff, observerUrl],
+        {cwd: consumer, encoding: 'utf8', timeout: 30_000}));
+      assert.equal(cold.runId, state.run_id);
+      assert.equal(cold.rows, rows.length);
+      return cold;
+    } finally { await rename(withheld, adoptedDatabase); }
+  }
+  const cold = await readNativeOrder('ordered-source-cli', 1, expected);
+  await readNativeOrder('ordered-full-cli', 0, full);
   for (const [nonce, mutation] of [
     ['off-slice-infinity', "UPDATE records SET amount = '-Infinity'::DOUBLE WHERE id = 125"],
     ['off-slice-duplicate', 'UPDATE records SET amount = -26, id = 124 WHERE id = 125'],

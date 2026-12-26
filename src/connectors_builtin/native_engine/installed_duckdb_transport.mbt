@@ -174,27 +174,29 @@ pub async fn InstalledNativeWholeTransport::read(
       let header = Ref(0L)
       let total = Ref(0)
       let widest_frame = Ref(0L)
-      let statement : @physical.NativeSourceStatement = {
-        sql,
-        parameters: [],
-        max_rows: self.bounds.result.max_rows,
-      }
+      let remaining = Ref(self.bounds.result)
       let candidate = match
         self.validated_query(
           command, source, prepared, capacity, run, acquisition, responses, current,
-          used, exceeded,
+          used, exceeded, remaining,
         ) {
         Err(_) => return false
         Ok(Some(value)) => Ok(Some(value))
         Ok(None) => {
           if !receive_installed_duckdb_columns(
               command,
-              statement,
+              { sql, parameters: [], max_rows: remaining.val.max_rows, },
               responses,
               self.width,
               () => header.val = charge.val,
               (ticket, fields, columns, rows) => {
-                guard accept_installed_duckdb_whole_source_page(
+                if rows > remaining.val.max_rows - total.val {
+                  exceeded.val = true
+                  return false
+                }
+                guard (total.val + rows).to_int64() * self.width.to_int64() <=
+                  remaining.val.max_cells.to_int64() &&
+                  accept_installed_duckdb_whole_source_page(
                     run, acquisition, ticket, fields, columns, rows,
                   )
                   is Ok(_) else {
@@ -220,8 +222,8 @@ pub async fn InstalledNativeWholeTransport::read(
             total.val,
             total.val.to_int64() * self.width.to_int64(),
             used.val,
-            self.bounds.result.max_rows,
-            self.bounds.result.max_cells.to_int64(),
+            remaining.val.max_rows,
+            remaining.val.max_cells.to_int64(),
             self.bounds.transfer_bytes,
             header.val,
             widest_frame.val,
@@ -235,7 +237,11 @@ pub async fn InstalledNativeWholeTransport::read(
           ordered.val = Some(companion)
           receive_installed_duckdb_columns(
             command,
-            { ..statement, sql: installed_duckdb_ordered_statement(companion), },
+            {
+              sql: installed_duckdb_ordered_statement(companion),
+              parameters: [],
+              max_rows: remaining.val.max_rows - total.val,
+            },
             responses,
             self.width,
             () => (),

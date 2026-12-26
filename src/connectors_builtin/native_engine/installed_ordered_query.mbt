@@ -1,4 +1,26 @@
 ///|
+/// The aggregate uses one physical row of three cells in the same session.
+/// If the requested Take could fill the allowance, preserve the full scan.
+fn ordered_validation_remainder(
+  bounds : @duckdb_input.PhysicalResultLimits,
+  count : Int64,
+  width : Int32,
+) -> @duckdb_input.PhysicalResultLimits? {
+  guard width > 0 &&
+    count > 0L &&
+    count < bounds.max_rows.to_int64() &&
+    bounds.max_cells >= 3 &&
+    count <= ((bounds.max_cells - 3) / width).to_int64() else {
+    return None
+  }
+  Some({
+    ..bounds,
+    max_rows: bounds.max_rows - 1,
+    max_cells: bounds.max_cells - 3,
+  })
+}
+
+///|
 /// Probe the physical types before invoking numeric functions. An unsupported
 /// schema or table falls back inside this transaction. An invalid witness,
 /// a stopped reader or a declined frame can never produce a Take.
@@ -14,12 +36,11 @@ async fn InstalledNativeWholeTransport::validated_query(
   current : () -> Bool,
   used : Ref[Int64],
   exceeded : Ref[Bool],
+  remaining : Ref[@duckdb_input.PhysicalResultLimits],
 ) -> Result[ClientDuckDBOrderedRead?, Unit] noraise {
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let bounds = self.bounds.result
-  guard bounds.max_rows > 0 &&
-    bounds.max_cells >= 3 &&
-    installed_duckdb_order_shape(prepared) &&
+  guard installed_duckdb_order_shape(prepared) &&
     client_duckdb_order_candidate(
       capacity,
       source.database_schema,
@@ -28,6 +49,8 @@ async fn InstalledNativeWholeTransport::validated_query(
       work=None,
     )
     is Some((query, completion)) &&
+    ordered_validation_remainder(bounds, query.count, self.width)
+    is Some(after_witness) &&
     @duckdb_input.prepare_ordered_validation(
       query,
       bounds.max_rows,
@@ -105,14 +128,15 @@ async fn InstalledNativeWholeTransport::validated_query(
     return Err(())
   }
   guard full.val is Some(n) else { return Ok(None) }
+  // The header probe consumed bytes only. This witness consumed one row
+  // and three cells, even if the ordered reservation subsequently declines.
+  remaining.val = after_witness
   let rows = n.to_int64()
   let slice = Int64::min(query.count, rows - Int64::min(rows, query.offset))
   let cells = rows * self.width.to_int64()
   guard cells <= limits.retention.max_nodes.to_int64() &&
     cells <= limits.retention.max_work.to_int64() &&
     cells <= bounds.max_nodes.to_int64() &&
-    slice < bounds.max_rows.to_int64() &&
-    slice * self.width.to_int64() <= (bounds.max_cells - 3).to_int64() &&
     used.val < self.bounds.transfer_bytes else {
     return Ok(None)
   }
