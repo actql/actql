@@ -402,6 +402,11 @@ declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.
   export function hubspotPrepareRecordRead(catalog: unknown, targets: unknown, names: unknown, max_rows: number,
     max_properties: number, max_columns: number, max_request_bytes: number, max_request_nodes: number,
     max_request_depth: number): unknown;
+  export function hubspotRecheckRecordBatch(request: unknown, current: unknown, maxProperties: number): unknown;
+  export function hubspotRecordBatchCount(request: unknown): number;
+  export function hubspotRecordBatchEndpoint(request: unknown): string;
+  export function hubspotRecordBatchObjectType(request: unknown): string;
+  export function hubspotRecordBatchBody(request: unknown): string;
   export function hubspotPrepareRecordBatch(catalog: unknown, kind: number, key: string, inputs: unknown,
     max_rows: number, max_properties: number, max_trace_bytes: number, max_body_bytes: number, max_body_nodes:
     number, max_body_depth: number): unknown;
