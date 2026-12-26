@@ -12,12 +12,13 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import type {RunReference, RunState} from '@actql/sdk';
-import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
+import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
+import {restoreGitHubDeclaration, type GitHubDeclarationRuntime} from './github-publication.fixture.mjs';
 import {githubSourceFixtureClose} from './github-standard-host-cleanup.fixture.mjs';
 
 const consumer = process.env.ACTQL_TEST_GITHUB_CONSUMER;
@@ -59,23 +60,14 @@ const githubProgram = (resource: string, selected: string[]) => JSON.stringify({
 
 async function githubEnvironment() {
   const packageUrl = '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-  const common: Readonly<{
-    clientProgramRowSourceRestoreRelationDeclaration(connectorId: string, registration: string,
-      revision: string, views: string, expectedCatalogCid: undefined): unknown;
-    clientProgramRowSourceDeclarationJson(declaration: unknown): string;
-  }> = await import(new URL(packageUrl, local).href);
-  const publication: typeof import('../../../host-node/installed-row-source-environment.mjs') =
-    await import(new URL('adapters/host-node/installed-row-source-environment.mjs', local).href);
+  const common: GitHubDeclarationRuntime = await import(new URL(packageUrl, local).href);
   const provider = await import(new URL(
     '_build/js/release/build/connectors/github/host_node/host_node.js', local).href);
-  const {views} = JSON.parse(provider.installedHttpSourcePublicationDefinition()) as {views: string};
   const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
-  const declaration = checked(common.clientProgramRowSourceRestoreRelationDeclaration(
-    connectorId, 'github', 'github/0.1', views, undefined));
-  const original = JSON.parse(common.clientProgramRowSourceDeclarationJson(declaration));
-  assert.equal(typeof original.catalog_cid, 'string');
-  return {environment: publication.rowSourceCheckEnvironment(base.trimEnd(), original).wire,
-    catalogCid: original.catalog_cid};
+  const {declared} = restoreGitHubDeclaration(common, provider, connectorId);
+  assert.equal(typeof declared.catalog_cid, 'string');
+  return {environment: declaredSourceFixtureEnvironment(base.trimEnd(), declared).wire,
+    catalogCid: declared.catalog_cid};
 }
 
 const scenarios = [

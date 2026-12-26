@@ -25,13 +25,10 @@ import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duck
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from
   '../../../../scripts/fixtures/native-local-adoption.mjs';
 import {residentSourceFixturePermission} from '../../../../scripts/test-native-local-source-result.mjs';
-import {publishInstalledSourceProfile} from
-  '../../../host-node/installed-source.mjs';
+import {publishSource} from '@actql/local-node';
 import {canonicalJson, contentCid} from '../../../../scripts/fixtures/configuration-wire.mjs';
-import {composeInstalledCheckEnvironment} from '../../../host-node/installed-check-environment.mjs';
-import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source-environment.mjs';
-import {selectInstalledHostEnvironment} from
-  '../../../host-node/installed-host-policy.mjs';
+import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment} from
+  '../../../../scripts/fixtures/declared-source-environment.mjs';
 import {openHttpsExchangeFixture} from
   '../../../site-node/https-exchange-fixture.mjs';
 import {graphqlIssue, graphqlRoute, issueReads} from './github-graphql.fixture.mjs';
@@ -39,11 +36,9 @@ import {cleanUpGitHubSourceFixture, githubSourceFixtureClose} from './github-sta
 import {installedDuckDbFixtureProvider, observeTwoSourceProvider} from
   '../../../../scripts/fixtures/public-query-input.mjs';
 import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION,
-  restoreGitHubDeclaration, type GitHubPublication as Publication} from './github-publication.fixture.mjs';
-import type {HttpPublicationRuntime} from '../../../host-node/installed-source-publication.mjs';
+  restoreGitHubDeclaration, type GitHubDeclarationRuntime, type GitHubPublication as Publication} from './github-publication.fixture.mjs';
 
 type Api = Awaited<ReturnType<typeof openHttpsExchangeFixture>>;
-type HostSources = Parameters<typeof publishInstalledSourceProfile>[1];
 type World = ReturnType<Parameters<typeof graphqlRoute>[0]>;
 type ProviderRepository = World['repositories'] extends ReadonlyMap<string, infer Value>
   ? {-readonly [K in keyof Value]: Value[K]} : never;
@@ -81,9 +76,8 @@ type Program = {version: string; id: string; stages: {
 type Setup = Awaited<ReturnType<typeof installation>>;
 type GraphQLReply = {body: {data: {node: {issues: {nodes: {body?: unknown}[]}}}}};
 
-const generatedCommon = await import(new URL(
+const commonMoon: GitHubDeclarationRuntime = await import(new URL(
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
-const commonMoon = generatedCommon as typeof generatedCommon & HostSources['moon'];
 const githubPublicationCodec = await import(new URL(
   '../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href);
 const repository = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -102,8 +96,6 @@ setDefaultCACertificates([...getCACertificates('default'),
 after(() => rm(tlsRoot, {recursive: true, force: true}));
 
 const owner = userInfo().username;
-const runtimeUrl = new URL('../../../../_build/js/release/build/' +
-  'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
 const fixtureToken = 'test-only-token';
 const tokenEnvironment = 'ACTQL_TEST_GITHUB_TOKEN';
 const previousToken = process.env[tokenEnvironment];
@@ -218,8 +210,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
       'adapters/host-node/fixtures/two-source/left.environment.json'), 'utf8'));
     // Publish Source facts under the SAME selected Host policy. The standalone
     // two-source checker fixture has its own policy and cannot replace it.
-    const baseEnvironment = selectInstalledHostEnvironment(commonMoon,
-      (await readFile(join(repository, 'spec/local-check-environment.json'), 'utf8')).trimEnd());
+    const baseEnvironment = await readFile(join(repository, 'spec/local-check-environment.json'), 'utf8');
     environment.host_policy_profile = JSON.parse(baseEnvironment).host_policy_profile;
     delete environment.evidence_bundle_cid;
     environment.evidence_bundle_cid = contentCid(environment);
@@ -264,9 +255,9 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
       maxDeclarationBytes: 1_048_576, maxDeclarationNodes: 131_072, maxSecretBytes: 128, maxCaBytes: 16_384}});
   const sourceEnvironment = async (input: typeof profile, base: string) => {
     const original = JSON.parse(await readFile(input.publicationPath, 'utf8')) as Publication;
-    const {declared} = restoreGitHubDeclaration(commonMoon as HttpPublicationRuntime,
+    const {declared} = restoreGitHubDeclaration(commonMoon,
       githubPublicationCodec, input.connectorId, original.catalogCid);
-    return rowSourceCheckEnvironment(base, declared).wire;
+    return declaredSourceFixtureEnvironment(base, declared).wire;
   };
   const adoptPublications = async (directory: string, inputs: readonly (typeof profile)[]) => {
     const path = join(directory, 'config.json');
@@ -280,12 +271,10 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
     await writeFile(path, canonicalJson(config));
   };
   const publish = async () => {
-    const first = await publishInstalledSourceProfile(profilePath, {
-      root: hostRoot, principalId: owner, moon: commonMoon, runtimeUrl,
-      resolveSecret: secret}) as Publication;
-    if (secondSource) await publishInstalledSourceProfile(secondProfilePath, {
-      root: hostRoot, principalId: owner, moon: commonMoon, runtimeUrl,
-      resolveSecret: secret});
+    const first = await publishSource({directory: hostRoot, sourceProfilePath: profilePath,
+      resolveSourceSecret: secret}) as Publication;
+    if (secondSource) await publishSource({directory: hostRoot, sourceProfilePath: secondProfilePath,
+      resolveSourceSecret: secret});
     return first;
   };
   const adopt = async ({selectedSite = site, results = ['issues'], cancellation = false, observe, githubPair = false}: {
@@ -296,7 +285,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
     const base = (await readFile(join(packageDirectory, 'spec/local-check-environment.json'), 'utf8')).trimEnd();
     const primary = await sourceEnvironment(profile, base);
     const environment = githubPair
-      ? composeInstalledCheckEnvironment(commonMoon, base, primary, await sourceEnvironment(secondProfile, base))
+      ? combineSourceFixtureEnvironments(base, primary, await sourceEnvironment(secondProfile, base))
       : primary;
     const account = await adoptHttpsSiteForTest({directory: hostRoot, profile: adoptedProfile(profile, sourceRoot, connection),
       site: selectedSite, environment, sourceInOperatorConfig: true,
@@ -349,7 +338,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
     const residentEnvironment = await readFile(join(configurationDirectory, 'environment.json'), 'utf8');
     const baseEnvironment = (await readFile(join(packageDirectory, 'spec/local-check-environment.json'), 'utf8')).trimEnd();
     const siteEnvironment = await sourceEnvironment(profile, baseEnvironment);
-    const environment = composeInstalledCheckEnvironment(commonMoon, baseEnvironment, residentEnvironment, siteEnvironment);
+    const environment = combineSourceFixtureEnvironments(baseEnvironment, residentEnvironment, siteEnvironment);
     const config = await read('config.json');
     config.native.check_environment.evidence_bundle_cid = JSON.parse(environment).evidence_bundle_cid;
     config.native.local.principal = owner;
