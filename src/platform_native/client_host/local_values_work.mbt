@@ -280,6 +280,7 @@ fn prepare_native_client_local_values_work(
   original_access~ : NativeLocalValuesOriginalAccess? = None,
   requirements~ : @local.ClientLocalRequirements? = None,
   managed~ : @local.ClientInstalledManagedRun? = None,
+  debug_start~ : NativeLocalDebugStart? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
   resumed_model~ : (NativeModelCompletionOwner, String, () -> String)? = None,
@@ -477,17 +478,35 @@ fn prepare_native_client_local_values_work(
       ),
     )
   }
-  let claimed = match (resumed, original_access) {
-    (Some(start), Some(access)) =>
-      access
-      .require_resumed_values_current(start)
-      .map(_ => ResumedModelValuesStart(start))
-    (Some(_), None) => Err(Configuration)
-    (None, Some(access)) => access.claim().map(start => FirstValuesStart(start))
-    (None, None) =>
-      claim_native_client_retained_work_first_start(journal, request, current)
-      .map_err(issue => NativeClientValuesWorkIssue::Start(issue))
-      .map(start => FirstValuesStart(start))
+  let mut invocation = None
+  let claimed = if debug_start is Some(debug) {
+    guard resumed is None &&
+      original_access is Some(access) &&
+      managed is Some(owner) &&
+      !model else {
+      return Err(values_unstarted_failure(run, original_access, Configuration))
+    }
+    match debug.claim(access, owner, prepared, compiled, definition, run) {
+      Ok((start, original)) => {
+        invocation = Some(original)
+        Ok(NativeValuesWorkStart::FirstValuesStart(start))
+      }
+      Err(issue) => Err(issue)
+    }
+  } else {
+    match (resumed, original_access) {
+      (Some(start), Some(access)) =>
+        access
+        .require_resumed_values_current(start)
+        .map(_ => ResumedModelValuesStart(start))
+      (Some(_), None) => Err(Configuration)
+      (None, Some(access)) =>
+        access.claim().map(start => FirstValuesStart(start))
+      (None, None) =>
+        claim_native_client_retained_work_first_start(journal, request, current)
+        .map_err(issue => NativeClientValuesWorkIssue::Start(issue))
+        .map(start => FirstValuesStart(start))
+    }
   }
   let start = match claimed {
     Ok(value) => value
@@ -506,6 +525,7 @@ fn prepare_native_client_local_values_work(
   if (start, managed) is (FirstValuesStart(start), Some(managed)) {
     start.observe_managed_work_cleanup(managed, definition)
   }
+  let samples = debug_start.bind(debug => debug.live)
   let tasks = @local.open_source_free_local_tasks_guarded(
     setup,
     finalization_quantum,
@@ -519,10 +539,12 @@ fn prepare_native_client_local_values_work(
       values_original_current(original_access, start, current) is Ok(_)
     },
     scheduled_model~,
+    relation_commit=samples.map(driver => index => driver.sample_hook(index)),
     carrier_storage=snapshots.map(ports => ports.0),
     cleanup_ready=original_access.map(access => {
       () => {
         access.cleanup_entered() &&
+        samples.map(driver => driver.return_sample()).unwrap_or(true) &&
         snapshots.map(ports => (ports.1)()).unwrap_or(true)
       }
     }),
@@ -539,7 +561,7 @@ fn prepare_native_client_local_values_work(
     current,
     original_access,
     managed,
-    publication_invocation: None,
+    publication_invocation: invocation,
     publication: None,
   }
   match tasks {

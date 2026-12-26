@@ -994,6 +994,7 @@ fn policy_binding_from_upgrade(
     https_write: None,
     local_source_answer: None,
     preparation_claim: None,
+    debug_resume: None,
   })
 }
 

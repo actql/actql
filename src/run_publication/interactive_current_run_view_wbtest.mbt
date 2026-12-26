@@ -280,6 +280,30 @@ test "Common Inspect admits the original park and distinguishes TTL policy from 
       debug_park_wire=facts,
     )
   }
+  assert_eq(
+    project_retained_interactive_run_view(
+      run,
+      prepared,
+      authorization,
+      ref_wire,
+      state.replace(
+        old=",\"control\":{\"revision\":17,\"cancellation_requested\":false,\"physical_stop\":\"unknown\"}",
+        new="",
+      ),
+      {
+        revision: 17,
+        cancellation_requested: false,
+        physically_unstarted: false,
+        pre_dispatch_failure_confirmed: false,
+        physical_close_confirmed: false,
+      },
+      65536,
+      1000,
+      32,
+      debug_park_wire=park,
+    ),
+    project(park),
+  )
   let expected_policy = "sha256:4a06ba524815748a22538336a03e266e62c56d3ee74fd331e18c09946c709112"
   for expiry in ["00:10:00", "00:11:00"] {
     let wire = project(park.replace(old="00:10:00", new=expiry)).unwrap()

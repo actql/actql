@@ -93,8 +93,12 @@ type HostPort = RegisteredSdkPort & OptionAdmission & import('../../adapters/hos
     Promise<MoonResult<string, string>>;
   clientInstalledLocalRunPlan(lease: unknown, request: string, decide: CheckpointPorts['decide']):
     Promise<MoonResult<string, string>>;
+  clientInstalledLocalRunSample(lease: unknown, request: string, decide: CheckpointPorts['decide']):
+    Promise<MoonResult<string, string>>;
   clientInstalledLocalRunExplanation(lease: unknown, request: string, context: boolean, decide: CheckpointPorts['decide']):
     Promise<MoonResult<string, string>>;
+  clientInstalledLocalResume(lease: unknown, request: string, now: () => number,
+    yieldTurn: () => Promise<boolean>, ports: CheckpointPorts): Promise<MoonResult<string, string>>;
   clientInstalledLocalLookupControlOperation(lease: unknown, request: string, decide: CheckpointPorts['decide']):
     Promise<MoonResult<string, string>>;
   clientInstalledLocalCheckpoints(lease: unknown, after: string, limit: number,
@@ -392,11 +396,18 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
           const reply = await host.clientInstalledLocalObserveOwners(lease, JSON.stringify(request), Date.now, decisionPort(signal));
           return JSON.parse(requireHostOperationReply(reply));
         }
-        if (operation === 'inspect-run' || operation === 'run-plan' || operation === 'lookup-control-operation') {
+        if (operation === 'resume-run') {
+          signal?.throwIfAborted();
+          const reply = await host.clientInstalledLocalResume(lease, JSON.stringify(request), Date.now,
+            () => yieldImmediate(true), requestPorts());
+          return JSON.parse(requireHostOperationReply(reply));
+        }
+        if (operation === 'inspect-run' || operation === 'run-plan' || operation === 'run-sample' || operation === 'lookup-control-operation') {
           signal?.throwIfAborted();
           const wire = JSON.stringify(request);
           const reply = operation === 'inspect-run' ? await host.clientInstalledLocalInspect(lease, wire, decisionPort(signal)) :
             operation === 'run-plan' ? await host.clientInstalledLocalRunPlan(lease, wire, decisionPort(signal)) :
+            operation === 'run-sample' ? await host.clientInstalledLocalRunSample(lease, wire, decisionPort(signal)) :
             await host.clientInstalledLocalLookupControlOperation(lease, wire, decisionPort(signal));
           return JSON.parse(requireHostOperationReply(reply));
         }

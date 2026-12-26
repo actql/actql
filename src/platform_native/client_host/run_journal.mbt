@@ -1712,6 +1712,7 @@ fn NativeClientRunJournal::reserve_dispatch_with_operations(
   request : @host.ClientRequestIdentity,
   current_authorization : Bool,
   operations~ : NativeClientJournalOperationAccess,
+  debug_entry~ : NativeDebugEntry? = None,
 ) -> Result[@host.ClientRunStartAction, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   if !current_authorization {
@@ -1719,7 +1720,11 @@ fn NativeClientRunJournal::reserve_dispatch_with_operations(
   }
   self.transaction_with_reads(
     () => {
-      let record = match self.retained(request, reads~) {
+      let retained = match debug_entry {
+        None => self.retained(request, reads~)
+        Some(entry) => self.read_debug_entry_original(entry, operations.reads)
+      }
+      let record = match retained {
         Ok(Some(record)) => record
         Ok(None) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
@@ -1737,10 +1742,37 @@ fn NativeClientRunJournal::reserve_dispatch_with_operations(
         Err(issue) => return Err(Start(issue))
       }
       if action == @host.ReserveDispatch {
+        let reserved = { ..record, dispatch_reserved: true, }
+        let next = match debug_entry {
+          None => reserved
+          Some(entry) =>
+            match
+              self.park_reserved_debug_entry(reserved, entry, operations.reads) {
+              Ok(value) => value
+              Err(issue) => return Err(issue)
+            }
+        }
+        match self.save_with_operations(next, operations~) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+      }
+      if debug_entry is Some(entry) && entry.resume_command is Some(command) {
+        guard action == @host.ReconcileReservedDispatch else {
+          return Err(CustodyLost)
+        }
+        let at = match entry.epoch.debug_observed_at(operations.reads) {
+          Ok(at) => at
+          Err(issue) => return Err(issue)
+        }
         match
-          self.save_with_operations(
-            { ..record, dispatch_reserved: true, },
-            operations~,
+          self.consume_debug_entry(
+            record,
+            entry.accepted.intent,
+            command,
+            at,
+            entry.current,
+            operations,
           ) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
@@ -1792,6 +1824,7 @@ fn NativeClientRunJournal::claim_physical_start_action(
   request : @host.ClientRequestIdentity,
   current_authorization : Bool,
   operations~ : NativeClientJournalOperationAccess,
+  debug_start~ : (NativeDebugEntry, Int64, @host.ClientJournalPhysicalMutation)? = None,
 ) -> Result[NativeClientPhysicalStartAction, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   if !current_authorization {
@@ -1845,7 +1878,21 @@ fn NativeClientRunJournal::claim_physical_start_action(
         { ..record, physical_start_claimed: true, },
         operations~,
       )
-      .map(saved => PhysicalStartClaimed(saved.revision))
+      .bind(saved => {
+        if debug_start is Some((entry, revision, sample)) {
+          guard saved.revision == revision &&
+            sample.target.key == @host.client_request_scope_cid(saved.request) &&
+            (entry.current)() else {
+            return Err(CustodyLost)
+          }
+          if apply_client_journal_mutation(self.database, sample, operations)
+            is Err(issue) {
+            return Err(Physical(issue))
+          }
+          guard (entry.current)() else { return Err(AuthorizationDenied) }
+        }
+        Ok(PhysicalStartClaimed(saved.revision))
+      })
     },
     reads~,
   )

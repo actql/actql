@@ -342,3 +342,86 @@ test "Work original routing retains a committed lost start reply as Unknown with
   assert_eq(after.revision, original.revision)
   database.close_checked().unwrap()
 }
+
+///|
+test "Debug receipt and release of an unstarted park commit together before one physical claim" {
+  let name = "debug-entry-receipt"
+  let (database, journal, request) = journal_start_operation_fixture(name)
+  defer database.close_checked().unwrap()
+  let operations = journal_test_operation_access(database, [])
+  journal.reserve_dispatch_with_operations(request, true, operations~).unwrap()
+  |> ignore
+  let key = @host.client_request_scope_cid(request)
+  let before = database.read("client_runs", key).unwrap()
+  let park =
+    #|{"expires_at":"2026-10-10T00:01:00.000Z","logical_map_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","paused_at":"2026-10-10T00:00:01.000Z","step_id":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+  let body = @utf8.encode(
+    @utf8.decode(before.body).replace(
+      old="\"dispatch_reserved\":true",
+      new="\"debug_park\":" + park + ",\"dispatch_reserved\":true",
+    ),
+  )
+  let revision = database
+    .compare_exchange("client_runs", key, before.revision, body)
+    .unwrap()
+  let other = epoch_test_database(name)
+  defer other.close_checked().unwrap()
+  let run = read_run_record(other.read("client_runs", key).unwrap()).unwrap()
+  let intent = @host.prepare_client_submitted_intent(
+    (
+      #|{"executionProfile":"debug","input":{"text":"SELECT 1"},"kind":"aql","parameters":null}
+    ),
+    4096,
+    64,
+    8,
+  ).unwrap()
+  let namespace_name = @publication.run_definition_namespace(run.definition).unwrap()
+  let scope = @host.client_request_authority_scope_cid(request)
+  let definition = @publication.publication_contract_identity(run.definition)
+  let command = @publication.seal_run_evidence_value(
+    "control_command",
+    (
+      $|{"version":"actql-control-command/0.1","operation":"resume","operation_id":"first-step","run_ref":{"namespaceId":"\{namespace_name}","authorityScopeCid":"\{scope}","runDefinitionCid":"\{definition}"},"expected_control_revision":\{revision},"interval":{"until":"step","guards":null}}
+    ),
+    4096,
+    64,
+    8,
+  ).unwrap()
+  let table = "client_run_control_receipts"
+  let receipt_key = key + "/" + revision.to_string()
+  fn consume(access, current) {
+    journal.transaction_with_reads(
+      () => {
+        journal.consume_debug_entry(
+          run, intent, command, "2026-10-10T00:00:02.000Z", current, access,
+        )
+      },
+      reads=Some(operations.reads),
+    )
+  }
+  let revoked = Ref(false)
+  let revoke_after_insert = {
+    ..operations,
+    insert: (table, key, body) => {
+      let written = (operations.insert)(table, key, body)
+      revoked.val = true
+      written
+    },
+  }
+  assert_true(
+    consume(revoke_after_insert, () => !revoked.val) is Err(AuthorizationDenied),
+  )
+  assert_true(revoked.val)
+  assert_eq(other.read("client_runs", key).unwrap().body, body)
+  assert_true(other.read(table, receipt_key) is Err(NotFound))
+  consume(operations, () => true).unwrap()
+  let accepted = read_run_record(other.read("client_runs", key).unwrap()).unwrap()
+  assert_eq(accepted.revision, revision + 1L)
+  assert_true(accepted.debug_park is None)
+  assert_false(accepted.physical_start_claimed)
+  let receipt = other.read(table, receipt_key).unwrap()
+  assert_true(consume(operations, () => true) is Err(_))
+  assert_true(journal.claim_physical_start(request, true).unwrap())
+  assert_false(journal.claim_physical_start(request, true).unwrap())
+  assert_eq(other.read(table, receipt_key).unwrap().body, receipt.body)
+}

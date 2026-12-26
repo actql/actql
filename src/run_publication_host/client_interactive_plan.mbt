@@ -46,6 +46,7 @@ pub fn client_task_static_plan_view(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  debug_entry~ : Bool = false,
   inspect_installed~ : Bool = false,
 ) -> Result[String, ClientInteractivePlanIssue] {
   if !physical_equal(compiled.owner, prepared) {
@@ -58,6 +59,7 @@ pub fn client_task_static_plan_view(
     max_nodes,
     max_depth,
     inspect_installed,
+    debug_entry~,
   )
 }
 

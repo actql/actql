@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {generateKeyPairSync} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
@@ -8,7 +7,7 @@ import {access, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promis
 import {createServer} from 'node:https';
 import type {Server} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {tmpdir, userInfo} from 'node:os';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {connect} from '../../packages/node/index.mjs';
@@ -21,7 +20,8 @@ import {inputOnlyProgram, runSql, expectedRows} from './fixtures/interactive-rea
 import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import {withPackedAdoptedHost} from '../../scripts/fixtures/packed-adopted-source-free.mjs';
 import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
-import {writeFiniteValuesOperatorFixture} from '../../scripts/test-native-local-source-result.mjs';
+import {canonicalText} from '../../scripts/check-canonical-json.mjs';
+import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../../scripts/test-native-local-source-result.mjs';
 import {getSubmissionOutcome} from '../../packages/sdk/index.mjs';
 import {contentCid} from '../../packages/sdk/checkpoints.mjs';
 import type {Client, Execution, RunReference} from '../../packages/sdk/index.mjs';
@@ -419,9 +419,9 @@ const readColdDebugOriginal = `
   const {installation, ref, stepId, operation, entry, stoppedTask} = JSON.parse(Buffer.concat(chunks));
   const records = [];
   let physical = 0;
-  installation.authorization.faultInjection = name => {
-    if (name === 'physical_start_reserved') physical++;
-  };
+  installation.authorization = {observe(operation) {
+    if (operation === 'physical_start_reserved') physical++;
+  }};
   const observation = createHostObservationConnection({deliver: record => {records.push(record);}});
   const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: {...installation, observation}});
@@ -485,6 +485,15 @@ const readColdDebugOriginal = `
   }
 `;
 
+function debugSampleStarts(directory: string, ref: RunReference) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const db = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    return db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_relation_sample_starts'")
+      .all().filter(({body}) => body instanceof Uint8Array && Buffer.from(body).includes(ref.runDefinitionCid)).length;
+  } finally {db.close();}
+}
+
 function readDebugJournalCustody(directory: string, debugRef: RunReference, normalRef: RunReference) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const db = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
@@ -505,6 +514,24 @@ function readDebugJournalCustody(directory: string, debugRef: RunReference, norm
   } finally {db.close();}
 }
 
+async function adoptDebugHost(directory: string, configuredHttps: boolean, allowDebug: boolean) {
+  const runtime = await realpath(fileURLToPath(new URL('../../packages/local-node/_build/local-runtime/', import.meta.url)));
+  const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  const configurationDirectory = await writeFiniteValuesOperatorFixture({
+    artifactDirectory: runtime, artifact, directory, configuredHttps, cancellation: true, resultNames: ['main'],
+  });
+  const accountConfig = join(configurationDirectory, 'account.json');
+  const account = JSON.parse(await readFile(accountConfig, 'utf8'));
+  if (allowDebug) {
+    account.entries.push(residentSourceFixturePermission('debug-control', 'run', ['pause', 'resume']),
+      residentSourceFixturePermission('sample-access', 'sample', ['capture', 'read']));
+    account.entries.sort((a: {entry_id: string}, b: {entry_id: string}) => a.entry_id.localeCompare(b.entry_id));
+    await writeFile(accountConfig, canonicalText(account));
+  }
+  await adoptNativeLocalForTest({runtime, directory, configurationDirectory});
+  return accountConfig;
+}
+
 const debugCases = [
   ['live', 'installed Local SDK Debug steps one original and a cold process reads its Sample and receipt'],
   ['host', 'installed Local SDK steps the retained unstarted Debug entry after Host reopen'],
@@ -515,46 +542,22 @@ const debugCases = [
 ] as const;
 for (const [reopening, name] of debugCases) test(name, async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-interactive-debug-public-'));
-  const principalId = userInfo().username, keys = generateKeyPairSync('ed25519');
   const records: ObservationRecord[] = [];
   let observation = createHostObservationConnection({deliver: record => {records.push(record);}});
   let client: Client | undefined;
   let physicalStarts = 0, completed = false;
   let boundary = 'connect';
-  const authorization = {
-    accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
-      account_id: 'interactive-debug', entries: [
-        {entry_id: 'execution', outcome: 'allow',
-          principal: {all: true}, connection: {all: true}, resource: {all: true},
-          operation: {any_of: ['write']}, exclusions: []},
-        {entry_id: 'output', outcome: 'allow',
-          principal: {any_of: [principalId]}, connection: {any_of: ['actql-remote-host']},
-          resource: {any_of: ['result/main']}, operation: {any_of: ['read']}, exclusions: []},
-        {entry_id: 'run-control', outcome: 'allow',
-          principal: {any_of: [principalId]}, connection: {any_of: ['actql-remote-host']},
-          resource: {any_of: ['run']}, operation: {any_of: ['pause', 'read', 'resume']}, exclusions: []},
-        {entry_id: 'sample-access', outcome: 'allow',
-          principal: {any_of: [principalId]}, connection: {any_of: ['actql-remote-host']},
-          resource: {any_of: ['sample']}, operation: {any_of: ['capture', 'read']}, exclusions: []},
-      ]}),
-    reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId,
-      publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-    hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-    observe(event: string, detail: Readonly<Record<string, unknown>>) {
-      if (event === 'dispatch_failed') t.diagnostic(JSON.stringify({
-        code: detail.code, primary: detail.primaryDiagnostic,
-        issue: [detail.issueTag, detail.nestedIssueTag, detail.leafIssueTag],
-      }));
-    },
-    faultInjection(name: string) {if (name === 'physical_start_reserved') physicalStarts++;},
-  };
+  const directory = join(root, 'host');
+  const installation = {directory, authorization: {
+    observe(operation: string) {if (operation === 'physical_start_reserved') physicalStarts++;},
+  }};
   t.after(async () => {
     if (reopening === 'task-expiry') t.mock.timers.reset();
     await client?.close();
     if (completed) await rm(root, {recursive: true, force: true});
     else t.diagnostic(JSON.stringify({failedAt: boundary, physicalStarts, original: root}));
   });
-  const installation = {directory: join(root, 'host'), authorization};
+  await adoptDebugHost(directory, false, true);
   client = await connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: {...installation, observation}});
   const deadline = Date.now() + 15000;
@@ -577,6 +580,7 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.deepEqual(entry.available_operations, ['inspect', 'resume']);
   assert.equal(entry.run_state.boundary?.position, 'before');
   assert.equal(physicalStarts, 0);
+  assert.equal(debugSampleStarts(directory, run.ref), 0);
   boundary = 'read_original_plan';
   const plan = (await run.plan()).plan_view;
   assert.equal(entry.compiled_plan_cid, plan.compiled_plan_cid);
@@ -664,6 +668,7 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.equal(paused.run_state.boundary?.position, 'before');
   const [produced, next] = plan.logical_map.steps;
   assert.equal(paused.run_state.boundary?.step_id, next.step_id);
+  assert.equal(debugSampleStarts(directory, run.ref), 1);
   assert.equal(physicalStarts, 1);
   if (reopening === 'task-close' || reopening === 'task-cancel' || expiresFirstStep) {
     boundary = reopening;
@@ -778,20 +783,8 @@ for (const [name, installation] of debugAccountInstallations) {
     t.after(() => rm(root, {recursive: true, force: true}));
     const directory = join(root, 'state');
     const principal = 'operator';
-    const accountConfiguration = Buffer.from(JSON.stringify({version: 'actql-execution-account-config/0.1',
-      account_id: principal, entries: [{entry_id: 'owner', outcome: 'allow',
-        principal: {all: true}, connection: {all: true}, resource: {all: true},
-        operation: installation === 'https-denied' ? {any_of: ['read', 'write']} : {all: true},
-        exclusions: []}]}));
-    const runtime = await realpath(fileURLToPath(new URL('../../packages/local-node/_build/local-runtime/', import.meta.url)));
-    const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
-    const configurationDirectory = await writeFiniteValuesOperatorFixture({
-      artifactDirectory: runtime, artifact, directory, configuredHttps: installation !== 'local-file',
-      resultNames: ['main'],
-    });
-    const accountConfig = join(configurationDirectory, 'account.json');
-    await writeFile(accountConfig, accountConfiguration, {mode: 0o600});
-    await adoptNativeLocalForTest({runtime, directory, configurationDirectory});
+    const accountConfig = await adoptDebugHost(directory, installation !== 'local-file', installation !== 'https-denied');
+    const accountConfiguration = await readFile(accountConfig);
     const fileAccount = () => readFileSync(accountConfig);
     const inlineAccount = () => accountConfiguration;
 
@@ -839,6 +832,11 @@ for (const [name, installation] of debugAccountInstallations) {
       assert(receipt.state === 'found');
       assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
       assert.deepEqual(await run.result('main').all(), [{n: 2}]);
+      const [first] = (await run.plan()).plan_view.logical_map.steps;
+      const sample = await run.sample({step: {by: 'id', step_id: first.step_id}, role: 'output'});
+      assert(sample.state === 'available', JSON.stringify(sample));
+      assert.equal(sample.capture.sampled_items, '2');
+      assert.equal(sample.data.kind, 'relation');
       assert.deepEqual(await run.lookupControlOperation(receipt.receipt.operation_ref), receipt);
     }
 

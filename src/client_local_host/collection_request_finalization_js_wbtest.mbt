@@ -2852,6 +2852,14 @@ fn collection_request_publication_case(
       ],
       bootstrap: None,
     }).unwrap()
+    assert_true(
+      installed_debug_control_allowed(
+        pause_only,
+        "sample-fixture",
+        "node",
+        pause=true,
+      ),
+    )
     assert_false(
       installed_relation_sample_debug_resume_allowed(
         profile, run, captured, pause_only, "sample-fixture", "node",
@@ -2865,7 +2873,22 @@ fn collection_request_publication_case(
         )
         is Err(SampleStartRequiresControl),
       )
+      let boundary = () => {
+        installed_relation_sample_debug_entry_boundary(profile, run, captured)
+      }
+      assert_true(boundary() is None)
       debug(PrepareEntry).unwrap()
+      let first = boundary().unwrap()
+      assert_eq(first.logical_map_cid, Some(profile.logical_map_cid))
+      assert_true(
+        first.step_id is Some(step) && !step.is_empty() && first.task is None,
+      )
+      assert_true(
+        installed_relation_sample_debug_entry_boundary(
+          profile, run, foreign_run,
+        )
+        is None,
+      )
       assert_true(@strategy.next_captured_task(captured) is None)
       assert_true(
         installed_relation_sample_debug_entry_runnable(
@@ -2920,6 +2943,10 @@ fn collection_request_publication_case(
         is Ok(false),
       )
       debug(ResumeEntryStep(2)).unwrap()
+      assert_true(
+        installed_relation_sample_debug_entry_boundary(profile, run, captured)
+        is None,
+      )
       assert_true(
         installed_relation_sample_debug_entry_runnable(
           profile, run, captured, 2,

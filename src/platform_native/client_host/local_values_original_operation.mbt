@@ -626,6 +626,7 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
   requirements : @local.ClientLocalRequirements,
   managed~ : @local.ClientInstalledManagedRun? = None,
   publisher~ : NativeLocalPublisherBinding? = None,
+  debug_start~ : NativeLocalDebugStart? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
   resumed_model~ : (NativeModelCompletionOwner, String, () -> String)? = None,
@@ -655,6 +656,7 @@ pub async fn NativeLocalHostConnection::open_original_values_work(
     requirements=Some(requirements),
     managed~,
     publisher~,
+    debug_start~,
     decision_store~,
     scheduled_model~,
     resumed_model~,
@@ -686,6 +688,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
   requirements~ : @local.ClientLocalRequirements? = None,
   managed~ : @local.ClientInstalledManagedRun? = None,
   publisher~ : NativeLocalPublisherBinding? = None,
+  debug_start~ : NativeLocalDebugStart? = None,
   decision_store~ : @publication_store.Store? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
   resumed_model~ : (NativeModelCompletionOwner, String, () -> String)? = None,
@@ -763,6 +766,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
     original_access=Some(access),
     requirements~,
     managed~,
+    debug_start~,
     decision_store~,
     scheduled_model~,
     resumed_model~,
@@ -775,6 +779,9 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
       ] = @local.drive_scheduled_local_tasks(
         original_tasks.tasks,
         _ => Ok(()),
+        after_commit=debug_start.map(driver => {
+          async fn(_) noraise { driver.after_commit() }
+        }),
         schedule_clock,
         yield_turn,
         observe_task~,

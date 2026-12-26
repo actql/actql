@@ -215,6 +215,7 @@ fn claim_native_client_retained_work_first_start_with_operations(
   request : @host.ClientRequestIdentity,
   current_authorization : () -> Result[Unit, NativeClientSourceWorkIssue],
   operations~ : NativeClientJournalOperationAccess,
+  debug_start~ : (NativeDebugEntry, Int64, @host.ClientJournalPhysicalMutation)? = None,
 ) -> Result[NativeClientWorkFirstStart, NativeClientSourceWorkIssue] {
   let reads = Some(operations.reads)
   // Recheck after callbacks and each durable boundary. A reservation alone
@@ -222,7 +223,13 @@ fn claim_native_client_retained_work_first_start_with_operations(
   if current_authorization() is Err(issue) {
     return Err(issue)
   }
-  match journal.reserve_dispatch_with_operations(request, true, operations~) {
+  match
+    journal.reserve_dispatch_with_operations(
+      request,
+      true,
+      operations~,
+      debug_entry=debug_start.map(start => start.0),
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(Journal(issue))
   }
@@ -230,7 +237,12 @@ fn claim_native_client_retained_work_first_start_with_operations(
     return Err(issue)
   }
   let physical_start_revision = match
-    journal.claim_physical_start_action(request, true, operations~) {
+    journal.claim_physical_start_action(
+      request,
+      true,
+      operations~,
+      debug_start~,
+    ) {
     Ok(PhysicalStartClaimed(revision)) => revision
     Ok(PhysicalStartCancelled) => return Err(CancelledBeforeStart)
     Ok(PhysicalStartUnavailable) => return Err(NeedsOriginalReconciliation)

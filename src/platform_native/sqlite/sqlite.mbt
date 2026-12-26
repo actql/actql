@@ -405,6 +405,14 @@ pub(all) struct NativeLocalJournalConnection {
     @host.ClientJournalPhysicalBodyBatchResult[NativeSqliteIssue],
     NativeSqliteIssue,
   ]
+  sample_append_position : (String, String) -> Result[
+    (Int64, Int64),
+    NativeSqliteIssue,
+  ]
+  sample_port_keys : (String, String) -> Result[
+    Array[String],
+    NativeSqliteIssue,
+  ]
   find_run_definition_key : (String) -> Result[String?, NativeSqliteIssue]
   observe_evidence_usage : (Bool, String, @host.ClientJournalPhysicalInventory) -> Result[
     @host.ClientJournalPhysicalInventory,

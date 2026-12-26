@@ -45,6 +45,17 @@ async fn lookup_installed_control_operation(
     is Some(limits) else {
     return Err(invalid)
   }
+  read_installed_control_operation(owner, run_ref, operation, limits, decide)
+}
+
+///|
+async fn read_installed_control_operation(
+  owner : InstalledPublicationStatusOwner,
+  run_ref : InstalledLocalRunRef,
+  operation : Json,
+  limits : (Int32, Int32, Int32),
+  decide : NodeConfiguredSourceDecision,
+) -> Result[String, String] {
   owner.with_authorized_run(run_ref, decide, installed_local_inspect_failure, owner => {
     owner
     .with_saved_run(run_ref, (journal, authority, selected, _) => {

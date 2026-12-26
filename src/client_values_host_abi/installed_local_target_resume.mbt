@@ -2,6 +2,12 @@
 priv enum InstalledLocalResumedSubmission {
   ReopenTargetRead(@installed_host.NativeLocalTargetReadRecovery)
   ReopenPreparation(@installed_host.NativeLocalPreparationSelection)
+  ReopenDebugEntry(
+    @installed_host.NativeClientOriginalRunSelection,
+    @publication.RunEvidenceValue,
+    @installed_host.NativeLocalDebugSession,
+    (String, () -> Bytes?)?,
+  )
 }
 
 ///|
@@ -29,7 +35,22 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
   }
   let (principal, connection) = policy.subjects()
   try {
-    let (record, held) = match selected {
+    let (record, held, policy, attempt) = match selected {
+      ReopenDebugEntry(original, command, session, _) => {
+        let (bound, record, attempt) = require_installed_local_submission(
+          policy
+          .select_debug_entry_in_original_read(
+            journal,
+            original,
+            installation.namespace_id,
+            command,
+            session,
+          )
+          .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+          .bind(value => value.map_err(issue => DebugControl(issue))),
+        )
+        (record, None, bound, Some(attempt))
+      }
       ReopenPreparation(original) => {
         let approved = require_installed_local_submission(
           journal
@@ -41,7 +62,7 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
           )
           .map_err(issue => Journal(issue)),
         )
-        (approved.submitted(), Some(approved))
+        (approved.submitted(), Some(approved), policy, Some(approved.attempt()))
       }
       ReopenTargetRead(target) => {
         guard @host.client_request_authority_scope_cid(
@@ -60,7 +81,7 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
           )
           .map_err(issue => Journal(issue)),
         )
-        (record, None)
+        (record, None, policy, None)
       }
     }
     input.admitted_intent = Some(
@@ -121,7 +142,7 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
     let configured = owner.retained.bind(original => {
       original.operator_model_http_installations()
     })
-    if held is Some(approved) {
+    if attempt is Some(attempt) {
       guard @installed_host.native_client_submitted_preparation(preparation)
         is Computation(_) else {
         return Err(PublicationUnavailable)
@@ -140,7 +161,7 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
           reference: @installed_host.native_client_submitted_intent_reference(
             record,
           ),
-          attempt: approved.attempt(),
+          attempt,
           name: None,
           restart: None,
         },
@@ -153,7 +174,7 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
         yield_turn,
         scope,
         now,
-        approved_preparation=Some(approved),
+        approved_preparation=held,
         adopted_sources=context.source,
       )
     }

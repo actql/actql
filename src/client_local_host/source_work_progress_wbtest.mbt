@@ -216,3 +216,32 @@ async test "a refused scheduler turn holds original inputs until Compute cleanup
   assert_eq(consumer_advances.val, count)
   assert_false(finalized.val)
 }
+
+///|
+async test "a debug owner can fence at the first committed task before the scheduler takes another" {
+  let owner = source_progress_fixture()
+  let scope = open_source_free_local_tasks_guarded(owner, 64, 100000, () => true).unwrap()
+  let events : Array[(Int32, Bool)] = []
+  let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
+  let paused = Ref(None)
+  let result = drive_scheduled_local_tasks(
+    scope,
+    authorize,
+    () => 0.0,
+    () => true,
+    observe_task=Some((index, elapsed) => {
+      events.push((index, elapsed is Some(_)))
+    }),
+    after_commit=Some(async fn(index) noraise {
+      @async.pause()
+      paused.val = Some(index)
+      false
+    }),
+  )
+  guard result is Err((failure, None)) else {
+    fail("a stopped owner must not dispatch the next task")
+  }
+  assert_true(local_values_execution_failure_issue(failure) is Fenced)
+  assert_eq(paused.val, Some(0))
+  assert_eq(events, [(0, false), (0, true)])
+}

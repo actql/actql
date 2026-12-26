@@ -47,10 +47,42 @@ pub fn client_installed_configured_https_run_plan(
 }
 
 ///|
+#export_name("clientInstalledLocalRunSample")
+pub fn client_installed_local_run_sample(
+  lease : InstalledLocalSdkLease,
+  wire : String,
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    plan_installed_run(LocalStatus(lease, None), wire, decide, sample=true)
+  })
+}
+
+///|
+#export_name("clientInstalledConfiguredHttpsRunSample")
+pub fn client_installed_configured_https_run_sample(
+  original : InstalledLocalRuntime,
+  principal : String,
+  current_account : () -> Bytes?,
+  wire : String,
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    plan_installed_run(
+      ConfiguredHttpsStatus(original, principal, current_account, None),
+      wire,
+      decide,
+      sample=true,
+    )
+  })
+}
+
+///|
 async fn plan_installed_run(
   owner : InstalledPublicationStatusOwner,
   wire : String,
   decide : NodeConfiguredSourceDecision,
+  sample~ : Bool = false,
 ) -> Result[String, String] {
   let parsed = @json.parse(wire) catch {
     _ => return Err("InvalidRunPlanRequest")
@@ -62,6 +94,17 @@ async fn plan_installed_run(
     is Some(limits) else {
     return Err("InvalidRunPlanRequest")
   }
+  let selector = if sample {
+    guard parsed is Object(fields) && fields.get("selector") is Some(value) else {
+      return Err("InvalidRunSampleRequest")
+    }
+    if fields.get("nextRevision") is Some(_) {
+      return Ok("{\"state\":\"unavailable\",\"reason\":\"not_supported\"}")
+    }
+    Some(value.stringify())
+  } else {
+    None
+  }
   owner.with_authorized_run(run_ref, decide, installed_local_plan_failure, owner => {
     owner
     .with_saved_run(run_ref, (journal, authority, selected, _) => {
@@ -72,6 +115,11 @@ async fn plan_installed_run(
       .map_err(issue => Adoption(issue))
       .bind(plan => plan.map_err(issue => SavedState(issue)))
       .bind(plan => {
+        if selector is Some(input) {
+          return journal
+            .saved_sample_in_original_read(authority, plan, input, limits)
+            .map_err(issue => Adoption(issue))
+        }
         journal
         .saved_run_plan_reply_in_original_read(
           plan,

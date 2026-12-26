@@ -50,12 +50,7 @@ pub fn SqliteRecordLoan::relation_sample_generation_exists(
   self.require_current()
   let statement = sqlite_prepare_record(
     self.database,
-    (
-      #|SELECT 1 FROM main.actql_records
-      #|WHERE namespace = 'client_relation_sample_adoptions' AND record_key > ?1 AND record_key < ?2
-      #|  AND substr(body, 143, 71) = CAST(?3 AS BLOB)
-      #|LIMIT 1
-    ),
+    @batch.READ_RELATION_SAMPLE_GENERATION,
   )
   !sqlite_row_missing(
     sqlite_relation_sample_exists(
@@ -78,13 +73,7 @@ pub fn SqliteRecordLoan::relation_sample_keys_for_port(
   self.require_current()
   let statement = sqlite_prepare_record(
     self.database,
-    (
-      #|SELECT CASE WHEN length(CAST(record_key AS BLOB)) = 143 THEN record_key ELSE '' END AS record_key
-      #|FROM main.actql_records
-      #|WHERE namespace = 'client_relation_sample_adoptions' AND record_key > ?1 AND record_key < ?2
-      #|  AND substr(body, 408, 71) = CAST(?3 AS BLOB)
-      #|ORDER BY record_key LIMIT 2
-    ),
+    @batch.READ_RELATION_SAMPLE_PORT,
   )
   sqlite_relation_sample_keys(statement, run_key + "/", run_key + "0", port_cid).map(row => {
       sqlite_text_value(sqlite_header_key(row))

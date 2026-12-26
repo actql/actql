@@ -176,6 +176,12 @@ fn open_host_journal_selected(
           }
         })
       },
+      sample_append_position: (run, cid) => {
+        database.sample_append_position(run, cid).map_err(pinned_sqlite_issue)
+      },
+      sample_port_keys: (run, cid) => {
+        database.sample_port_keys(run, cid).map_err(pinned_sqlite_issue)
+      },
       find_run_definition_key: key => {
         database.find_run_definition_key(key).map_err(pinned_sqlite_issue)
       },

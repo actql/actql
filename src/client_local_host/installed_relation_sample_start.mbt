@@ -415,21 +415,26 @@ pub fn advance_installed_relation_sample_debug_entry(
 }
 
 ///|
-/// Read the checked first Step from the original prepared controller.
-pub fn installed_relation_sample_debug_entry_step(
+/// Take the Step and Map together, while the original Driver is paused before dispatch.
+pub fn installed_relation_sample_debug_entry_boundary(
   profile : ClientCheckedRelationSampleProfile,
   owner : ClientInstalledManagedRun,
   captured : @strategy.CapturedDAG,
-) -> String {
+) -> @publication_host.ClientCombinedDebugBoundary? {
   guard physical_equal(profile.captured, captured) &&
     installed_relation_sample_profile_current(owner, profile) &&
     profile.start_mode is (PausedEntry | PausedBeforeBreakpoint(_, _, _, _)) &&
     @strategy.captured_task_boundary_hooks(captured) is Some(hooks) &&
+    @strategy.captured_task_control_state(captured, hooks) is Ok((0, Paused)) &&
     @strategy.captured_task_control_entry_task(captured, hooks) is Some(task) &&
     profile.driver_outputs.get(task) is Some((step, _, _)) else {
-    return ""
+    return None
   }
-  step
+  Some({
+    step_id: Some(step),
+    logical_map_cid: Some(profile.logical_map_cid),
+    task: None,
+  })
 }
 
 ///|
@@ -652,11 +657,7 @@ pub fn installed_relation_sample_debug_resume_allowed(
   physical_equal(profile.captured, captured) &&
   installed_relation_sample_profile_current(owner, profile) &&
   profile.start_mode is (PausedEntry | PausedBeforeBreakpoint(_, _, _, _)) &&
-  @authorization.evaluate_account(
-    account,
-    installed_debug_control_tuple(principal, connection, false),
-  )
-  is Allow(_)
+  installed_debug_control_allowed(account, principal, connection, pause=false)
 }
 
 ///|
@@ -934,7 +935,21 @@ fn advance_installed_relation_sample_control(
 }
 
 ///|
-fn installed_debug_control_tuple(
+pub fn installed_debug_control_allowed(
+  account : @authorization.AdmittedAccountConfiguration,
+  principal : String,
+  connection : String,
+  pause~ : Bool,
+) -> Bool {
+  @authorization.evaluate_account(
+    account,
+    installed_debug_control_tuple(principal, connection, pause),
+  )
+  is Allow(_)
+}
+
+///|
+pub fn installed_debug_control_tuple(
   principal : String,
   connection : String,
   pause : Bool,

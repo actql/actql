@@ -190,3 +190,33 @@ pub fn Database::client_run_definition_key(
   }
   self.legacy_client_run_definition_key(definition_cid)
 }
+
+///|
+pub fn Database::sample_append_position(
+  self : Self,
+  run : String,
+  cid : String,
+) -> Result[(Int64, Int64), NativeSqliteIssue] {
+  guard self is Pinned(journal) &&
+    !journal.fenced &&
+    valid_name(@utf8.encode(run)) &&
+    valid_name(@utf8.encode(cid)) else {
+    return Err(InvalidName)
+  }
+  (journal.connection.sample_append_position)(run, cid)
+}
+
+///|
+pub fn Database::sample_port_keys(
+  self : Self,
+  run : String,
+  cid : String,
+) -> Result[Array[String], NativeSqliteIssue] {
+  guard self is Pinned(journal) &&
+    !journal.fenced &&
+    valid_name(@utf8.encode(run)) &&
+    valid_name(@utf8.encode(cid)) else {
+    return Err(InvalidName)
+  }
+  (journal.connection.sample_port_keys)(run, cid)
+}

@@ -83,6 +83,29 @@ fn verify_combined_debug_write_plan(
     is Err(CombinedDebugResumeChanged),
   )
   let (write, original_park) = park(() => true, deadline).unwrap()
+  let observed_start = saved.debug_observation()
+  assert_true(
+    observed_start.select_park(reference, deadline, boundary, created) ==
+    Ok(original_park),
+  )
+  assert_true(
+    observed_start.select_park(
+      reference,
+      deadline,
+      boundary,
+      original_park.expires_at,
+    )
+    is Err(CombinedDebugResumeExpired),
+  )
+  assert_true(
+    observed_start.select_park(
+      reference,
+      { ..deadline, key: "foreign", },
+      boundary,
+      created,
+    )
+    is Err(CombinedDebugResumeChanged),
+  )
   let parked = write.exact_replacement.unwrap()
   assert_eq(parked.revision, row.revision + 1L)
   assert_true(parked.body.length() - row.body.length() <= 270)
@@ -158,6 +181,23 @@ fn verify_combined_debug_write_plan(
   assert_true(
     wire.contains("\"next_step_id\":\"" + boundary.step_id.unwrap() + "\""),
   )
+  let observed = saved_park.debug_observation()
+  assert_true(observed.unstarted_entry() == Some(original_park))
+  assert_true(observed_start.unstarted_entry() is None)
+  assert_true(
+    { ..observed, run: { ..observed.run, physical_start_claimed: true, }, }.unstarted_entry()
+    is None,
+  )
+  let inspect = (observation : ClientJournalDebugObservation, floor) => {
+    observation.inspect_park(() => at, () => floor, () => true, fund, _ => false)
+  }
+  assert_eq(inspect(observed, at), Ok(Some(wire)))
+  assert_eq(inspect(observed, expires), Ok(None))
+  let started = { ..observed.run, physical_start_claimed: true, }
+  assert_eq(
+    inspect({ ..observed, run: started, }, at),
+    Err(CombinedDebugResumeChanged),
+  )
   let authorized = Ref(true)
   assert_true(
     inspect_client_combined_debug_park(
@@ -184,21 +224,30 @@ fn verify_combined_debug_write_plan(
   )
   let namespace_name = @publication.run_definition_namespace(run.definition).unwrap()
   let scope = client_request_authority_scope_cid(run.request)
-  let command = @publication.seal_run_evidence_value(
-    "control_command",
-    "{\"version\":\"actql-control-command/0.1\",\"operation\":\"resume\",\"operation_id\":\"one\",\"run_ref\":{\"namespaceId\":\"" +
-    namespace_name +
-    "\",\"authorityScopeCid\":\"" +
-    scope +
-    "\",\"runDefinitionCid\":\"" +
-    definition_cid +
-    "\"},\"expected_control_revision\":" +
-    parked.revision.to_string() +
-    ",\"interval\":{\"until\":\"terminal\",\"guards\":null}}",
-    4096,
-    64,
-    8,
-  ).unwrap()
+  fn command_for(scope) {
+    @publication.seal_run_evidence_value(
+      "control_command",
+      "{\"version\":\"actql-control-command/0.1\",\"operation\":\"resume\",\"operation_id\":\"one\",\"run_ref\":{\"namespaceId\":\"" +
+      namespace_name +
+      "\",\"authorityScopeCid\":\"" +
+      scope +
+      "\",\"runDefinitionCid\":\"" +
+      definition_cid +
+      "\"},\"expected_control_revision\":" +
+      parked.revision.to_string() +
+      ",\"interval\":{\"until\":\"terminal\",\"guards\":null}}",
+      4096,
+      64,
+      8,
+    ).unwrap()
+  }
+  let command = command_for(scope)
+  let foreign_scope = if scope == "sha256:" + "f".repeat(64) {
+    "sha256:" + "e".repeat(64)
+  } else {
+    "sha256:" + "f".repeat(64)
+  }
+  assert_false(observed.matches_resume(command_for(foreign_scope)))
   let (resume_plan, entry) = prepare_client_combined_debug_resume(
     saved_park,
     command,
@@ -220,6 +269,33 @@ fn verify_combined_debug_write_plan(
   assert_eq(receipt.target.namespace_name, "client_run_control_receipts")
   assert_eq(receipt.target.key, row.key + "/" + parked.revision.to_string())
   assert_true(receipt.expected_revision is None)
+  assert_true(observed.matches_resume(command))
+  assert_false(
+    { ..observed, revision: parked.revision + 1L, }.matches_resume(command),
+  )
+  let selected = observed.resume_receipt(command, created, () => true).unwrap()
+  assert_eq(selected.target.key, receipt.target.key)
+  assert_eq(selected.body, receipt.body)
+  assert_true(
+    observed.resume_receipt(command, original_park.expires_at, () => true)
+    is Err(CombinedDebugResumeExpired),
+  )
+  assert_true(
+    { ..observed, revision: parked.revision + 1L, }.resume_receipt(
+      command,
+      created,
+      () => true,
+    )
+    is Err(CombinedDebugResumeChanged),
+  )
+  let checks = Ref(0)
+  assert_true(
+    observed.resume_receipt(command, created, () => {
+      checks.val += 1
+      checks.val == 1
+    })
+    is Err(CombinedDebugResumeDenied),
+  )
   let matches_run = (table, key, revision, body) => {
     table == "client_runs" &&
     key == row.key &&

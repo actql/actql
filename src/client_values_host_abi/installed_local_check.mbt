@@ -312,6 +312,7 @@ fn InstalledLocalCheckWork::run(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   publication_wire : String,
+  debug_entry_installed~ : Bool = false,
   static_read~ : InstalledLocalStaticRead? = None,
   registered_mappings~ : @local.RegisteredEffectCheckMappings = @local.RegisteredEffectCheckMappings::empty(),
 ) -> Result[String, String] {
@@ -409,6 +410,7 @@ fn InstalledLocalCheckWork::run(
             depth,
             work.planning_work,
             None,
+            debug_entry_installed~,
           )
         Effect =>
           @client.request_prepared_static_effect_explanation_wire(
@@ -439,6 +441,7 @@ fn InstalledLocalCheckWork::run(
           nodes,
           depth,
           inspect_installed=true,
+          debug_entry_installed~,
         ),
       )
     } catch {
@@ -817,6 +820,8 @@ fn InstalledLocalRuntime::check_installed_request(
         ),
       )
     }
+    let debug_entry_installed = planning &&
+      policy.allows_initial_debug_control(journal, check_subject=https_subject)
     guard request_context is Ok((environment, publication, publication_wire)) &&
       journal.suspend_original_read_for_preparation() is Ok(_) else {
       return original
@@ -831,6 +836,7 @@ fn InstalledLocalRuntime::check_installed_request(
       publication,
       publication_wire,
       static_read~,
+      debug_entry_installed~,
       registered_mappings=registered_mappings.val,
     )
     let cleanup = original.return_static_check(check)
@@ -841,9 +847,30 @@ fn InstalledLocalRuntime::check_installed_request(
     guard connection.map(lease => lease.is_open()).unwrap_or(true) else {
       return Err("ClientConnectionDenied")
     }
+    let current = if explaining || debug_entry_installed {
+      observe_https()
+    } else {
+      None
+    }
+    if debug_entry_installed {
+      let checked = match current {
+        Some((caller, account)) =>
+          match
+            journal.configured_https_check_subject_in_original_read(
+              caller, account,
+            ) {
+            Ok(value) => Some(value)
+            Err(_) => return Err("ClientConnectionDenied")
+          }
+        None => None
+      }
+      guard policy.allows_initial_debug_control(journal, check_subject=checked) else {
+        return Err("ClientConnectionDenied")
+      }
+    }
     if explaining {
       // Read the current Account after the compiler's scope has returned.
-      if !may_explain(observe_https()) {
+      if !may_explain(current) {
         return Err("RunObservationAccessDenied")
       }
     } else {

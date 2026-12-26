@@ -107,6 +107,12 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
   let stopped : Ref[NativeStoppedValuesWork?] = Ref(None)
   let pending_carrier : Ref[NativeClientValuesWorkFailure?] = Ref(None)
   let cancelled_at_turn = Ref(false)
+  let debug_stop = () => {
+    policy.debug_resume.bind(debug => debug.session.stop_reason)
+  }
+  let stopped_debug : Ref[
+    (NativeClientWorkFirstStart, @host.ClientDebugPark, Bool)?,
+  ] = Ref(None)
   // The combined Store lends its original Read to control operations while
   // the Values scheduler is waiting. Fence the next advance on a committed stop.
   let cooperative_turn = if store.uses_combined_publication() {
@@ -149,6 +155,13 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
       requirements,
       managed~,
       publisher=Some(publisher),
+      debug_start=policy.debug_resume.map(requested => {
+        live: None,
+        policy,
+        requested,
+        result_policy_cid: input.result_policy_cid,
+        retain: input.retain_work,
+      }),
       decision_store=Some(store),
       observe_task~,
       schedule_clock=match run_observation {
@@ -183,6 +196,20 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
         issue.issue is Execution(Fenced) &&
         issue.close() => return Ok(CancelledValuesSave)
       Err(issue) => {
+        // A stop reason alone is not confirmation. Retain the exact
+        // parked generation only after the original driver returns cleanup.
+        if issue.issue is Execution(Fenced) &&
+          debug_stop() is Some(reason) &&
+          issue.close() {
+          match reason {
+            ClosedWhilePaused(start, park) =>
+              stopped_debug.val = Some((start, park, true))
+            ExpiredWhilePaused(start, park) =>
+              stopped_debug.val = Some((start, park, false))
+            CancelledByControl => return Ok(CancelledValuesSave)
+          }
+          return Err(refuse(ValuesWork(Some(issue.issue))))
+        }
         let first = match issue.failed_start {
           Some(_) as original => original
           None => issue.carrier_start
@@ -260,6 +287,22 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
     .return_business_to_original_read()
     .map(_ => retain(BusinessEntered(false)))
     .map_err(issue => refuse(BusinessReturn(issue)))
+  if returned is Ok(_) &&
+    saved is Err(work_issue) &&
+    stopped_debug.val is Some((start, park, interrupted)) &&
+    self.retain_original_work_failure_in_original_read(
+      FirstValuesStart(start),
+      publisher,
+      reference,
+      @host.client_compiled_run_result_names(compiled),
+      now(),
+      execution_unknown=interrupted,
+      stopped_debug_park=Some(park),
+      returned_source_credentials=[],
+    )
+    is Ok(confirmed) {
+    return Ok((confirmed, Some(work_issue)))
+  }
   if returned is Ok(_) &&
     saved is Err(work_issue) &&
     pending_carrier.val is Some(failure) &&

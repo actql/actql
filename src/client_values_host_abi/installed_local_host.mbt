@@ -363,6 +363,7 @@ struct InstalledLocalRuntime {
   mut saved_read : InstalledLocalSavedRead?
   mut static_check : InstalledLocalCheckWork?
   mut checkpoint_answer : InstalledLocalCheckpointAnswerWork?
+  mut debug_work : InstalledLocalDebugWork?
   requires_registered_sdk : Bool
   mut registered_sdk : InstalledRegisteredSdk?
   mut run_observer : InstalledLocalRunObserver?
@@ -499,6 +500,7 @@ fn open_installed_local_runtime(
       saved_read: None,
       static_check: None,
       checkpoint_answer: None,
+      debug_work: None,
       requires_registered_sdk: selection.registered_sdk,
       registered_sdk: None,
       run_observer: None,
@@ -669,6 +671,9 @@ async fn InstalledLocalRuntime::close_runtime(
   self.close_turn.acquire()
   defer self.close_turn.release()
   self.connections.stop_accepting()
+  if self.debug_work is Some(work) {
+    work.session.stop()
+  }
   if self.https_body is Some(body) {
     match body.close() {
       Err(issue) => return Err(issue)
@@ -1438,7 +1443,7 @@ fn InstalledLocalRuntime::installed_profile(
   workspace : String,
   epoch : @installed_host.NativeClientSubmissionEpoch?,
 ) -> Result[String, @installed_host.NativeLocalAdoptionIssue] {
-  guard @client.installed_client_profile(remote, scope, workspace, false)
+  guard @client.installed_client_profile(remote, scope, workspace, true)
     is Object(fields) else {
     return Err(Encoding)
   }

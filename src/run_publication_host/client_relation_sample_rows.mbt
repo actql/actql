@@ -119,7 +119,28 @@ pub fn[E] read_client_relation_sample_start(
   absent : E,
   include_lookup_expiry : Bool,
 ) -> Result[ClientRelationSampleStartFacts, E] {
-  let (run_row, run) = saved.run()
+  saved
+  .debug_observation()
+  .sample_start(
+    saved.snapshot.record.reference,
+    read,
+    absent,
+    include_lookup_expiry,
+  )
+}
+
+///|
+/// The original Submission and physical claim select the same point whether
+/// this Read belongs to the active driver or a later process.
+pub fn[E] ClientJournalDebugObservation::sample_start(
+  self : Self,
+  reference : ClientSubmissionReferenceRecord,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  absent : E,
+  include_lookup_expiry : Bool,
+) -> Result[ClientRelationSampleStartFacts, E] {
+  let run = self.run
+  let key = client_request_scope_cid(run.request)
   guard run.physical_start_claimed &&
     @publication.run_definition_namespace(run.definition) is Some(namespace_id) &&
     @publication.run_definition_compiled_plan_cid(run.definition)
@@ -132,13 +153,12 @@ pub fn[E] read_client_relation_sample_start(
     run.definition,
   )
   let extent = (SAMPLE_START_HEADER_BYTES + @utf8.encode(namespace_id).length()).to_int64()
-  let selected = match
-    read(CLIENT_RELATION_SAMPLE_STARTS, run_row.key, extent) {
+  let selected = match read(CLIENT_RELATION_SAMPLE_STARTS, key, extent) {
     Ok(Some(row)) => row
     Ok(None) => return Err(absent)
     Err(issue) => return Err(issue)
   }
-  guard selected.key == run_row.key &&
+  guard selected.key == key &&
     selected.revision == 0L &&
     selected.body.length().to_int64() == extent &&
     decode_client_relation_sample_start(selected.body) is Some(original) &&
@@ -146,26 +166,21 @@ pub fn[E] read_client_relation_sample_start(
     original.namespace_id == namespace_id &&
     original.authority_scope_cid ==
     client_request_authority_scope_cid(run.request) &&
-    original.submitted_intent_cid ==
-    client_submitted_intent_cid(saved.snapshot.record.intent) &&
-    original.start_revision.to_int64() <= run_row.revision else {
+    original.submitted_intent_cid == client_submitted_intent_cid(self.intent) &&
+    original.start_revision.to_int64() <= self.revision else {
     return Err(absent)
   }
   let lookup_expires_at = if include_lookup_expiry {
-    let target = client_combined_debug_deadline_point(saved)
+    let target = self.deadline_point()
     let deadline = match
       read(target.key.namespace_name, target.key.key, target.max_body_bytes) {
       Ok(Some(row)) => row
       Ok(None) => return Err(absent)
       Err(issue) => return Err(issue)
     }
-    guard deadline.key == run_row.key &&
+    guard deadline.key == key &&
       deadline.revision == 0L &&
-      client_request_lookup_deadline_expiry(
-        saved.snapshot.record.reference,
-        definition_cid,
-        deadline,
-      )
+      client_request_lookup_deadline_expiry(reference, definition_cid, deadline)
       is Some(expires) else {
       return Err(absent)
     }
@@ -173,8 +188,8 @@ pub fn[E] read_client_relation_sample_start(
   } else {
     None
   }
-  let terminal = match saved.snapshot.state_original {
-    Some(state) => @checkpoint.run_outcome_terminal(state.original.status)
+  let terminal = match self.state {
+    Some(state) => @checkpoint.run_outcome_terminal(state.status)
     None => false
   }
   Ok({

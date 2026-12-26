@@ -98,6 +98,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   Compilation(@client.ClientRequestProgramPlanIssue)
   UnsupportedProfile
   Journal(@installed_host.NativeLocalAdoptionIssue)
+  DebugControl(@host.ClientCombinedDebugResumeIssue)
   Reference(@installed_host.NativeClientRunJournalIssue)
   StoreOperation(@installed_host.NativeLocalStoreOperationIssue)
   Store(@local_store.NativePublicationStoreIssue)
@@ -2050,32 +2051,45 @@ async fn run_installed_local_submission(
               original.https_body is None else {
               return Err(PublicationUnavailable)
             }
-            match
-              (
-                original.configured_https_scope,
-                match selected {
-                  ReopenTargetRead(target) => target.current_account
-                  ReopenPreparation(_) => None
-                },
-                realization,
-              ) {
-              (None, None, None) =>
-                (InstalledLocalSubmitAuthority::AdoptedLocal, None)
-              (Some(_), Some(account), Some(realization)) => {
-                // Only the retained operator may supply the original submission
-                // authority. The reviewer is checked on the separate proof path.
-                let adopted = require_installed_local_submission(
-                  journal
-                  .bind_adopted_sdk_run_policy_in_original_read()
-                  .map_err(issue => Journal(issue)),
-                )
-                let (owner, _) = adopted.subjects()
-                (
-                  ConfiguredHttps(owner, realization, () => account(owner)),
-                  None,
-                )
+            if selected is ReopenDebugEntry(_, _, _, Some((principal, account))) {
+              guard original.configured_https_scope is Some(_) &&
+                realization is Some(site) else {
+                return Err(Configuration)
               }
-              _ => return Err(Configuration)
+              (
+                InstalledLocalSubmitAuthority::ConfiguredHttps(
+                  principal, site, account,
+                ),
+                None,
+              )
+            } else {
+              match
+                (
+                  original.configured_https_scope,
+                  match selected {
+                    ReopenTargetRead(target) => target.current_account
+                    ReopenPreparation(_) | ReopenDebugEntry(_) => None
+                  },
+                  realization,
+                ) {
+                (None, None, None) =>
+                  (InstalledLocalSubmitAuthority::AdoptedLocal, None)
+                (Some(_), Some(account), Some(realization)) => {
+                  // Only the retained operator may supply the original submission
+                  // authority. The reviewer is checked on the separate proof path.
+                  let adopted = require_installed_local_submission(
+                    journal
+                    .bind_adopted_sdk_run_policy_in_original_read()
+                    .map_err(issue => Journal(issue)),
+                  )
+                  let (owner, _) = adopted.subjects()
+                  (
+                    ConfiguredHttps(owner, realization, () => account(owner)),
+                    None,
+                  )
+                }
+                _ => return Err(Configuration)
+              }
             }
           }
         }
@@ -2231,6 +2245,16 @@ async fn run_installed_local_submission(
             return completed.map(_ => reply)
           }
           return Ok(reply)
+        }
+        if @host.client_submitted_intent_execution_profile(input.intent())
+          is Debug &&
+          !policy.allows_initial_debug_control(journal) {
+          return installed_local_preparation_problem_reply(
+            submitted,
+            input.intent(),
+            ("ClientConnectionDenied", "operation_failed"),
+            "already_satisfied",
+          )
         }
         // A retained Graph cleanup still owns this Store loan. An already
         // accepted intent can be observed through the original Read above.

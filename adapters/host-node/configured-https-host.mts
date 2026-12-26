@@ -96,9 +96,13 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
     Promise<Reply<string, string>>;
   clientInstalledConfiguredHttpsInspect: AccountRead;
   clientInstalledConfiguredHttpsRunPlan: AccountRead;
+  clientInstalledConfiguredHttpsRunSample: AccountRead;
   clientInstalledConfiguredHttpsRunExplanation(original: unknown, principal: string, account: CurrentAccount,
     wire: string, context: boolean, decide: CheckpointPorts['decide']):
     Promise<Reply<string, string>>;
+  clientInstalledConfiguredHttpsResume(original: unknown, principal: string, account: CurrentAccount,
+    wire: string, now: () => number, yieldTurn: () => Promise<boolean>, ports: CheckpointPorts,
+    realization: string): Promise<Reply<string, string>>;
   clientInstalledConfiguredHttpsLookupControlOperation: AccountRead;
   clientInstalledConfiguredHttpsDescribeResult(original: unknown, principal: string, account: CurrentAccount,
     wire: string, now: () => number, decide: CheckpointPorts['decide']):
@@ -350,6 +354,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       },
       inspectRun: async (request, consume) =>
         consume(await readRun(abi.clientInstalledConfiguredHttpsInspect, request)),
+      runSample: async (request, consume) => consume(await readRun(abi.clientInstalledConfiguredHttpsRunSample, request)),
       runPlan: request => readRun(abi.clientInstalledConfiguredHttpsRunPlan, request),
       runExplanation: async (request, consume) => consume(await readRun(
         (host, peer, account, wire, decide) =>
@@ -357,6 +362,9 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       runExplanationContext: async (request, consume) => consume(await readRun(
         (host, peer, account, wire, decide) =>
           abi.clientInstalledConfiguredHttpsRunExplanation(host, peer, account, wire, true, decide), request)),
+      resumeRun: async (request, consume) => consume(await readRun(
+        (host, peer, account, wire) => abi.clientInstalledConfiguredHttpsResume(
+          host, peer, account, wire, now, () => sleep(0, true), requestPorts(), realization), request)),
       lookupControlOperation: async (request, consume) =>
         consume(await readRun(abi.clientInstalledConfiguredHttpsLookupControlOperation, request)),
       async describeResult({indexKey: ref, principalId, resultName, format, attemptId, maxWireBytes, maxNodes, maxDepth}, signal) {

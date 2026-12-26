@@ -478,6 +478,9 @@ fn[Failure] NativeLocalJournalCapture::record_compiled_preparation_refusal(
   if !ports.selection_current.map(check => check()).unwrap_or(true) {
     return (ports.refuse)(SourceRefusalAuthority)
   }
+  if policy.debug_resume is Some(_) {
+    return (ports.refuse)(SourcePreparationRefused(problem))
+  }
   match
     self.record_local_preparation_refusal_in_original_read(
       policy,
@@ -1243,6 +1246,25 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
     Ok(Runnable(run, accepted, operation, store, publisher, entry)) =>
       (run, accepted, operation, store, publisher, entry)
     Err(issue) => return Err(issue)
+  }
+  if @host.client_submitted_intent_execution_profile(accepted.intent) is Debug &&
+    policy.debug_resume is None {
+    guard work is Values(physical) else {
+      return Err((ports.refuse)(CompiledRun(CompiledRunUnavailable)))
+    }
+    let owner = match (physical.borrow_managed)() {
+      Ok(Some(owner)) => owner
+      Ok(None) =>
+        return Err((ports.refuse)(CompiledRun(CompiledRunUnavailable)))
+      Err(issue) => return Err(issue)
+    }
+    return match
+      self.park_values_before_start(
+        policy, prepared, run, accepted, selection, owner, physical,
+      ) {
+      Ok(_) => (ports.observe)()
+      Err(issue) => Err((ports.refuse)(RetainPolicy(issue)))
+    }
   }
   let saved = match work {
     Special(execute) =>

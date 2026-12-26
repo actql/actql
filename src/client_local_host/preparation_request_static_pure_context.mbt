@@ -528,6 +528,7 @@ pub fn[I] request_prepared_static_pure_explanation_output(
   max_depth : Int32,
   max_work : Int32,
   language : @publication_host.ClientExplanationLanguage?,
+  debug_entry_installed~ : Bool = false,
   infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
 ) -> Result[String, ClientRequestStaticContextIssue] {
   if max_bytes < 1 {
@@ -542,6 +543,7 @@ pub fn[I] request_prepared_static_pure_explanation_output(
       max_work,
       infers,
       false,
+      debug_entry_installed~,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value

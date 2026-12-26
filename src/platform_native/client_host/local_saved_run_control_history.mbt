@@ -51,14 +51,7 @@ pub fn NativeLocalJournalCapture::lookup_saved_control_operation_in_original_rea
             })
           },
           (size, nodes, depth) => {
-            let cost = @host.client_control_receipt_construction_bytes(
-              size, nodes, depth, false,
-            )
-            let raw = @sqlite.publication_construction_block_bound(
-              nodes, nodes, size,
-            )
-            cost > 0L &&
-            queries.prepare_metadata_construction(0L, cost, raw) is Ok(_)
+            queries.fund_control_projection(size, nodes, depth)
           },
           bytes,
           nodes,
@@ -67,4 +60,19 @@ pub fn NativeLocalJournalCapture::lookup_saved_control_operation_in_original_rea
       )
     })
   })
+}
+
+///|
+fn NativeLocalJournalReadQueries::fund_control_projection(
+  self : Self,
+  size : Int32,
+  nodes : Int32,
+  depth : Int32,
+  issuing~ : Bool = false,
+) -> Bool {
+  let cost = @host.client_control_receipt_construction_bytes(
+    size, nodes, depth, issuing,
+  )
+  let raw = @sqlite.publication_construction_block_bound(nodes, nodes, size)
+  cost > 0L && self.prepare_metadata_construction(0L, cost, raw) is Ok(_)
 }

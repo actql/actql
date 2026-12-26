@@ -135,6 +135,15 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
   NativeLocalPreparedSubmissionOutcome,
   NativeLocalPreparedSubmissionIssue[Failure],
 ] {
+  if input.authority is AdoptedPolicy(binding, _) &&
+    binding.debug_resume is Some(debug) {
+    guard approved_preparation is None &&
+      preparation_refusal is None &&
+      debug.matches_submission(input) else {
+      return Err(Recording(Authority))
+    }
+    return Ok(PrepareRun(debug.submitted))
+  }
   if approved_preparation is Some(approved) {
     guard preparation_refusal is None && approved.matches(input) else {
       return Err(Recording(Authority))

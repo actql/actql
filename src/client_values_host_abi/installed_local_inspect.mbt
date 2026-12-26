@@ -99,6 +99,17 @@ async fn inspect_installed_run(
           authority,
           selected,
           limits,
+          debug_session=original.debug_work.bind(work => {
+            let principal = match owner {
+              LocalStatus(_, _) => None
+              ConfiguredHttpsStatus(_, principal, _, _) => Some(principal)
+            }
+            if work.principal == principal {
+              Some(work.session)
+            } else {
+              None
+            }
+          }),
           model_store~,
         )
         .map_err(issue => Adoption(issue))

@@ -458,6 +458,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   result_names : Array[String],
   observed_at : String,
   execution_unknown~ : Bool = false,
+  stopped_debug_park~ : @host.ClientDebugPark? = None,
   failure_message~ : String? = None,
   values_failure~ : NativeLocalValuesTerminalFailure? = None,
   effect_failure~ : NativeLocalFileEffectTerminalFailure? = None,
@@ -510,8 +511,25 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
           }
           // A saved terminal can change the Submission without advancing
           // the Run's control revision, so both originals matter here.
+          if stopped_debug_park is Some(park) {
+            guard park.task is Some(task) &&
+              start is FirstValuesStart(first) &&
+              first._retained_physical_start_revision ==
+              Some(task.start_revision.to_int64()) &&
+              first.observed_revision == run.revision &&
+              run.physical_start_claimed &&
+              run.debug_park == Some(park) &&
+              !run.cancellation_requested() &&
+              run.checkpoint is None &&
+              @host.client_submitted_intent_execution_profile(original.intent)
+              is Debug else {
+              return Err(CustodyLost)
+            }
+          }
           guard run.work_control(
-              !execution_unknown || stopped_http_entry is Some(_),
+              !execution_unknown ||
+              stopped_http_entry is Some(_) ||
+              stopped_debug_park is Some(_),
             )
             is Some(control) else {
             return Err(CustodyLost)

@@ -21,6 +21,7 @@ struct NativeLocalRunPolicyBinding {
   https_write : NativeLocalConfiguredHttpsWrite?
   local_source_answer : NativeLocalSourceHostAnswer?
   preparation_claim : NativeLocalPreparationClaim?
+  debug_resume : NativeLocalDebugResume?
 }
 
 ///|
@@ -423,6 +424,7 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     https_write: None,
     local_source_answer: None,
     preparation_claim: None,
+    debug_resume: None,
   }
   let current = match (capture, https_authority) {
     (Some(_), Some(_)) => true
@@ -905,7 +907,15 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
             return Err(ForeignRun)
           }
         }
-        let unstarted = if replay_unstarted &&
+        let unstarted = if self.debug_resume is Some(debug) {
+          guard replay_unstarted &&
+            target_recovery is None &&
+            debug.matches_run(original, run) &&
+            current_submission() else {
+            return Err(ForeignRun)
+          }
+          Some((run.definition, original))
+        } else if replay_unstarted &&
           recovery_offered &&
           supports_unstarted_computation_replay(preparation) &&
           original.can_replay_unstarted_run(run) &&
@@ -916,7 +926,7 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
         }
         return Ok(Accepted({ original: saved, unstarted, }))
       }
-      if target_recovery is Some(_) {
+      if target_recovery is Some(_) || self.debug_resume is Some(_) {
         return Err(CustodyLost)
       }
       // A pre-existing Run with missing admission is lost custody, not a new

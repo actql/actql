@@ -2167,6 +2167,8 @@ pub fn client_registered_effect_projected_ledger_entries(Array[@effect_applicati
 
 pub fn client_relation_sample_adoption_extent(Bytes, ClientRelationSamplePayload?) -> Int64
 
+pub fn client_relation_sample_start_write(ClientRequestIdentity, @run_publication.PublicationContract, ClientSubmittedIntent, Int64, String, String, (Int32, Int32, Int32) -> Bool) -> ClientJournalPhysicalMutation?
+
 pub fn client_remote_effect_task_progress_computation_complete(ClientRemoteEffectTaskProgress) -> Bool
 
 pub fn client_remote_effect_task_progress_fields(ClientRemoteEffectTaskProgress) -> Array[Array[String]]
@@ -2691,7 +2693,7 @@ pub fn client_task_run_materials_retained_parameters(ClientTaskRunMaterialsRetai
 
 pub fn client_task_run_materials_retained_program(ClientTaskRunMaterialsRetainedInput) -> PreparedClientProgram
 
-pub fn client_task_static_plan_view(PreparedClientProgram, ClientTaskCompilation, Int32, Int32, Int32, inspect_installed? : Bool) -> Result[String, ClientInteractivePlanIssue]
+pub fn client_task_static_plan_view(PreparedClientProgram, ClientTaskCompilation, Int32, Int32, Int32, debug_entry? : Bool, inspect_installed? : Bool) -> Result[String, ClientInteractivePlanIssue]
 
 pub fn client_transfer_binding(ClientTransferInput) -> @remote_site_protocol.RemoteInputBinding
 
@@ -5153,6 +5155,7 @@ pub(all) enum ClientCombinedControlHistoryIssue {
 
 type ClientCombinedDebugAcceptedEntry
 
+#derive(Eq)
 pub(all) struct ClientCombinedDebugBoundary {
   step_id : String?
   logical_map_cid : String?
@@ -7113,6 +7116,21 @@ pub(all) enum ClientJournalCommitObservation[Mark, Attempt, Cause, Issue] {
   OutcomeUnknown(Attempt?, Cause?)
   Unavailable(Issue)
 }
+
+pub(all) struct ClientJournalDebugObservation {
+  run : ClientRunJournalEncoding
+  revision : Int64
+  intent : ClientSubmittedIntent
+  state : ClientRunStateOriginal?
+}
+pub fn ClientJournalDebugObservation::deadline_point(Self) -> ClientJournalPhysicalBodyTarget
+pub fn ClientJournalDebugObservation::inspect_park(Self, () -> Int64, () -> Int64, () -> Bool, (Int32, Int32, Int32) -> Bool, (Bool) -> Bool) -> Result[String?, ClientCombinedDebugResumeIssue]
+pub fn ClientJournalDebugObservation::matches_resume(Self, @run_publication.RunEvidenceValue) -> Bool
+pub fn ClientJournalDebugObservation::read_park(Self, String, () -> Bool, refuse_expired? : Bool) -> Result[(Int32, ClientDebugPark)?, ClientCombinedDebugResumeIssue]
+pub fn ClientJournalDebugObservation::resume_receipt(Self, @run_publication.RunEvidenceValue, String, () -> Bool) -> Result[ClientJournalPhysicalMutation, ClientCombinedDebugResumeIssue]
+pub fn[E] ClientJournalDebugObservation::sample_start(Self, ClientSubmissionReferenceRecord, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E, Bool) -> Result[ClientRelationSampleStartFacts, E]
+pub fn ClientJournalDebugObservation::select_park(Self, ClientSubmissionReferenceRecord, ClientJournalPhysicalRow, ClientCombinedDebugBoundary, String) -> Result[ClientDebugPark, ClientCombinedDebugResumeIssue]
+pub fn ClientJournalDebugObservation::unstarted_entry(Self) -> ClientDebugPark?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientJournalDecodingIssue {

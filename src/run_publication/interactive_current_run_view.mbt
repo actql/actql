@@ -486,6 +486,7 @@ pub fn project_retained_interactive_run_view(
   max_nodes : Int32,
   max_depth : Int32,
   static_plan_installed~ : Bool = false,
+  debug_park_wire~ : String = "",
 ) -> Result[String, RunControlReadIssue] {
   project_interactive_run_view(
     run,
@@ -498,7 +499,7 @@ pub fn project_retained_interactive_run_view(
     max_nodes,
     max_depth,
     static_plan_installed,
-    "",
+    debug_park_wire,
     Some(control),
   )
 }

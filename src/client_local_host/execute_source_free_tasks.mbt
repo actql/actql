@@ -176,6 +176,10 @@ pub fn open_source_free_local_tasks_guarded(
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
+  relation_commit~ : ((Int32) -> ((
+    @execution.ManagedCompletedOutput[Int32],
+    @execution.CompletedOutput?,
+  ) -> Unit)?)? = None,
   cleanup_ready~ : (() -> Bool)? = None,
   scheduled_model~ : LocalScheduledModelDriver? = None,
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
@@ -191,6 +195,7 @@ pub fn open_source_free_local_tasks_guarded(
     finish_local_values_execution,
     first=0,
     drive_task~,
+    relation_commit~,
     cleanup_ready~,
     scheduled_model~,
     carrier_storage~,
@@ -984,6 +989,10 @@ fn[Output] prepare_local_tasks_guarded(
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
+  relation_commit~ : ((Int32) -> ((
+    @execution.ManagedCompletedOutput[Int32],
+    @execution.CompletedOutput?,
+  ) -> Unit)?)? = None,
   cleanup_ready~ : (() -> Bool)? = None,
   scheduled_model~ : LocalScheduledModelDriver? = None,
   retained_effect~ : @strategy.CapturedEffectRunDAG? = None,
@@ -1282,6 +1291,7 @@ fn[Output] prepare_local_tasks_guarded(
     let operations = match
       @local_driver.start_local_managed_dispatch_node(
         prepared,
+        on_relation_commit=relation_commit.bind(select => select(index)),
         retained_relation=snapshot
           .map(port => port.required_relation)
           .unwrap_or(false),

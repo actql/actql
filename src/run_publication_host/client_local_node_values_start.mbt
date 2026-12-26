@@ -706,18 +706,40 @@ pub fn client_local_node_values_sample_start(
   guard value.physical &&
     value.debug_receipt is Some(_) &&
     pending.companion is Compiled(original) &&
-    physical_equal(compiled, original) &&
-    revision > 0L &&
+    physical_equal(compiled, original) else {
+    return None
+  }
+  client_relation_sample_start_write(
+    pending.request,
+    pending.definition,
+    pending.intent,
+    revision,
+    control_admission_cid,
+    resolved_profile_cid,
+    fund,
+  )
+}
+
+///|
+/// Both Journal owners supply their checked driver and the physical claim's
+/// revision. No Sample can be attached to a mere dispatch reservation.
+pub fn client_relation_sample_start_write(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  intent : ClientSubmittedIntent,
+  revision : Int64,
+  control_admission_cid : String,
+  resolved_profile_cid : String,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> ClientJournalPhysicalMutation? {
+  guard revision > 0L &&
     revision <= 2147483647L &&
-    @publication.run_definition_namespace(pending.definition)
-    is Some(namespace_id) &&
+    @publication.run_definition_namespace(definition) is Some(namespace_id) &&
     fund(SAMPLE_START_HEADER_BYTES + @utf8.encode(namespace_id).length(), 1, 1) &&
     encode_client_relation_sample_start({
-      run_definition_cid: @publication.publication_contract_identity(
-        pending.definition,
-      ),
-      authority_scope_cid: client_request_authority_scope_cid(pending.request),
-      submitted_intent_cid: client_submitted_intent_cid(pending.intent),
+      run_definition_cid: @publication.publication_contract_identity(definition),
+      authority_scope_cid: client_request_authority_scope_cid(request),
+      submitted_intent_cid: client_submitted_intent_cid(intent),
       control_admission_cid,
       resolved_profile_cid,
       namespace_id,
@@ -729,7 +751,7 @@ pub fn client_local_node_values_sample_start(
   Some({
     target: {
       namespace_name: CLIENT_RELATION_SAMPLE_STARTS,
-      key: value.before.key,
+      key: client_request_scope_cid(request),
     },
     expected_revision: None,
     body,

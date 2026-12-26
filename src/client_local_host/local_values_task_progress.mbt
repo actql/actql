@@ -71,6 +71,7 @@ priv enum LocalValuesTaskTurn[Output] {
     LocalValuesPreparedTask,
     async () -> Result[Unit, LocalValuesExecutionIssue] noraise,
   )
+  AfterTaskCommit(Int32)
   AllTasksComplete(Output)
 }
 
@@ -104,6 +105,7 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
   started : (Int32) -> Unit,
   completed : (Int32) -> Unit,
   with_task_boundary_turn? : (Int32, () -> Unit) -> Bool,
+  yield_committed~ : Bool = false,
 ) -> Result[LocalValuesTaskTurn[Output], LocalValuesExecutionFailure] {
   for step = initial {
     match step {
@@ -169,6 +171,11 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
               None => return Err((task.refuse)(Fenced))
             }
             completed(index)
+            // A debug owner must inspect the committed boundary before the
+            // next call to next_captured_task consumes another task slot.
+            if yield_committed {
+              return Ok(AfterTaskCommit(index))
+            }
             continue NextTask
           }
           Ok(ComputeNextTurn) => return Ok(AwaitSchedule(index, task))
@@ -194,6 +201,7 @@ pub fn[Output] drive_local_task_execution_scope(
       scope.drive_until_wait(slots, LOCAL_TASK_COMPUTE_QUANTUM, step, _ => (), _ => {
         ()
       }) {
+      Ok(AfterTaskCommit(_)) => continue NextTask
       Ok(AwaitAuthorization(plan)) => continue StartTask(plan)
       Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
       Ok(AwaitSourceInputs(_, _)) =>
@@ -218,6 +226,7 @@ pub async fn[Output, Cause] drive_scheduled_local_tasks(
   observe_task~ : ((Int32, Double?) -> Unit)? = None,
   with_task_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
   with_task_boundary_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
+  after_commit~ : (async (Int32) -> Bool noraise)? = None,
 ) -> Result[
   (Output, Array[(Int32, Double)]),
   (LocalValuesExecutionFailure, Cause?),
@@ -231,6 +240,7 @@ pub async fn[Output, Cause] drive_scheduled_local_tasks(
     observe_task~,
     with_task_turn~,
     with_task_boundary_turn~,
+    after_commit~,
   )
 }
 
@@ -247,6 +257,7 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
   observe_task~ : ((Int32, Double?) -> Unit)? = None,
   with_task_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
   with_task_boundary_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
+  after_commit~ : (async (Int32) -> Bool noraise)? = None,
 ) -> Result[
   (Output, Array[(Int32, Double)]),
   (LocalValuesExecutionFailure, Cause?),
@@ -282,6 +293,7 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
         started,
         record,
         with_task_boundary_turn?,
+        yield_committed=after_commit is Some(_),
       )
     }
     let progress = match (task, with_task_turn) {
@@ -295,6 +307,12 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
       _ => advance()
     }
     match progress {
+      Ok(AfterTaskCommit(index)) => {
+        guard after_commit is Some(advance) && advance(index) else {
+          return Err(((scope.refuse_original)(Fenced), None))
+        }
+        continue NextTask
+      }
       Ok(AwaitAuthorization(plan)) => {
         if authorize(plan.index) is Err(cause) {
           return Err(((scope.refuse_original)(Fenced), Some(cause)))

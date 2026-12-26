@@ -473,6 +473,7 @@ pub fn[I] request_prepared_static_plan_view(
   max_depth : Int32,
   infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
   inspect_installed~ : Bool = false,
+  debug_entry_installed~ : Bool = false,
   effect_debug_entry_installed~ : Bool = false,
 ) -> String raise ClientRequestTerminalIssue {
   if max_bytes < 1 || max_nodes < 1 || max_depth < 1 {
@@ -566,6 +567,22 @@ pub fn[I] request_prepared_static_plan_view(
             Err(_) => return Err(Preparation(Policy))
             Ok(value) => value
           }
+          let debug_entry = if debug_entry_installed {
+            match
+              static_debug_entry_probe(
+                owner.program_capacity.unwrap(),
+                input,
+                prepared,
+                nodes,
+                nodes,
+                original_split=owner.debug_plan_read,
+              ) {
+              Err(issue) => return Err(Preparation(Capacity(issue)))
+              Ok((eligible, _)) => eligible
+            }
+          } else {
+            false
+          }
           @publication_host.client_task_static_plan_view(
             prepared,
             compiled,
@@ -573,6 +590,7 @@ pub fn[I] request_prepared_static_plan_view(
             nodes,
             depth,
             inspect_installed~,
+            debug_entry~,
           ).map_err(_ => Preparation(Policy))
         }
         Effect => {

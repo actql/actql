@@ -642,9 +642,9 @@ pub fn[I] discard_original_effect_run_explanation(ClientRequestEffectRunExplanat
 
 pub fn[Output] drive_local_task_execution_scope(LocalValuesTaskExecutionScope[Output]) -> Result[Output, LocalValuesExecutionFailure]
 
-pub async fn[Output, Cause] drive_scheduled_local_task_execution(LocalValuesTaskExecutionScope[Output], Int32, async (Int32) -> Result[Unit, Cause] noraise, () -> Double, async () -> Bool noraise, observe_task? : ((Int32, Double?) -> Unit)?, with_task_turn? : ((Int32, () -> Unit) -> Bool)?, with_task_boundary_turn? : ((Int32, () -> Unit) -> Bool)?) -> Result[(Output, Array[(Int32, Double)]), (LocalValuesExecutionFailure, Cause?)] noraise
+pub async fn[Output, Cause] drive_scheduled_local_task_execution(LocalValuesTaskExecutionScope[Output], Int32, async (Int32) -> Result[Unit, Cause] noraise, () -> Double, async () -> Bool noraise, observe_task? : ((Int32, Double?) -> Unit)?, with_task_turn? : ((Int32, () -> Unit) -> Bool)?, with_task_boundary_turn? : ((Int32, () -> Unit) -> Bool)?, after_commit? : (async (Int32) -> Bool noraise)?) -> Result[(Output, Array[(Int32, Double)]), (LocalValuesExecutionFailure, Cause?)] noraise
 
-pub async fn[Output, Cause] drive_scheduled_local_tasks(LocalValuesTaskExecutionScope[Output], async (Int32) -> Result[Unit, Cause] noraise, () -> Double, async () -> Bool noraise, observe_task? : ((Int32, Double?) -> Unit)?, with_task_turn? : ((Int32, () -> Unit) -> Bool)?, with_task_boundary_turn? : ((Int32, () -> Unit) -> Bool)?) -> Result[(Output, Array[(Int32, Double)]), (LocalValuesExecutionFailure, Cause?)] noraise
+pub async fn[Output, Cause] drive_scheduled_local_tasks(LocalValuesTaskExecutionScope[Output], async (Int32) -> Result[Unit, Cause] noraise, () -> Double, async () -> Bool noraise, observe_task? : ((Int32, Double?) -> Unit)?, with_task_turn? : ((Int32, () -> Unit) -> Bool)?, with_task_boundary_turn? : ((Int32, () -> Unit) -> Bool)?, after_commit? : (async (Int32) -> Bool noraise)?) -> Result[(Output, Array[(Int32, Double)]), (LocalValuesExecutionFailure, Cause?)] noraise
 
 pub fn execute_captured_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @client_row_source_host.RowSourceCapture, ClientLocalRequirements, Int32, Int32, () -> Bool, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
 
@@ -743,6 +743,10 @@ pub fn installed_capture_capacity_values(ClientInstalledCaptureCapacity) -> Arra
 pub fn installed_captured_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_client_profile(Bool, String, String, Bool) -> @json.Json
+
+pub fn installed_debug_control_allowed(@execution_authorization.AdmittedAccountConfiguration, String, String, pause~ : Bool) -> Bool
+
+pub fn installed_debug_control_tuple(String, String, Bool) -> @execution_authorization.AccessTuple
 
 pub fn installed_debug_ledger_read_backing() -> Int32
 
@@ -1028,9 +1032,9 @@ pub fn installed_record_effect_profile() -> Array[Int32]
 
 pub fn installed_relation_sample_adoption_matches_profile(ClientCheckedRelationSampleProfile, String, String, String, String, String, String, Bool) -> Bool
 
-pub fn installed_relation_sample_debug_entry_runnable(ClientCheckedRelationSampleProfile, ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, Int32) -> Result[Bool, InstalledRelationSampleStartIssue]
+pub fn installed_relation_sample_debug_entry_boundary(ClientCheckedRelationSampleProfile, ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG) -> @run_publication_host.ClientCombinedDebugBoundary?
 
-pub fn installed_relation_sample_debug_entry_step(ClientCheckedRelationSampleProfile, ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG) -> String
+pub fn installed_relation_sample_debug_entry_runnable(ClientCheckedRelationSampleProfile, ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, Int32) -> Result[Bool, InstalledRelationSampleStartIssue]
 
 pub fn installed_relation_sample_debug_next_input(ClientCheckedRelationSampleProfile, ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, Int32, Int32, Int32, String, Int32, Int32) -> Result[(String, String, String, Int32, Int32)?, InstalledRelationSampleNextInputIssue]
 
@@ -1264,7 +1268,7 @@ pub fn open_source_free_local_retained_host(@run_publication_host.PreparedClient
 
 pub fn open_source_free_local_retained_host_on_ledger(@run_publication_host.PreparedClientProgram, @physical_resources.Ledger, ClientInstalledSequenceContracts, String, String?, String?, requirements? : ClientLocalRequirements?) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
-pub fn open_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
+pub fn open_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, relation_commit? : ((Int32) -> ((@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput?) -> Unit)?)?, cleanup_ready? : (() -> Bool)?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn[I] original_checked_input_visible(ClientRequestPreparation[I], ((String, String, String, String) -> Bool)?) -> Bool
 
@@ -1890,9 +1894,9 @@ pub fn[I] request_prepared_static_effect_explanation_wire(ClientRequestPreparati
 
 pub fn[I] request_prepared_static_explanation(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, Int32, Array[@run_publication_host.ClientInferPlanGraph], debug_entry_installed? : Bool, effect_debug_entry_installed? : Bool, source_pushdown? : ((@run_publication_host.PreparedClientProgram, Int32) -> @run_publication_host.ClientStaticSourcePushdown?)?) -> Result[ClientRequestStaticEffectExplanation, ClientRequestStaticContextIssue]
 
-pub fn[I] request_prepared_static_plan_view(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, infers? : Array[@run_publication_host.ClientInferPlanGraph], inspect_installed? : Bool, effect_debug_entry_installed? : Bool) -> String raise ClientRequestTerminalIssue
+pub fn[I] request_prepared_static_plan_view(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, infers? : Array[@run_publication_host.ClientInferPlanGraph], inspect_installed? : Bool, debug_entry_installed? : Bool, effect_debug_entry_installed? : Bool) -> String raise ClientRequestTerminalIssue
 
-pub fn[I] request_prepared_static_pure_explanation_output(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, Int32, @run_publication_host.ClientExplanationLanguage?, infers? : Array[@run_publication_host.ClientInferPlanGraph]) -> Result[String, ClientRequestStaticContextIssue]
+pub fn[I] request_prepared_static_pure_explanation_output(ClientRequestPreparation[I], I, @run_publication_host.ClientCompilationManifests, Int32, Int32, Int32, Int32, @run_publication_host.ClientExplanationLanguage?, debug_entry_installed? : Bool, infers? : Array[@run_publication_host.ClientInferPlanGraph]) -> Result[String, ClientRequestStaticContextIssue]
 
 pub fn request_program_authoring_context_issue_code(Result[@run_publication_host.ClientAuthoringContextPreparation, ClientRequestAuthoringIssue]) -> String?
 

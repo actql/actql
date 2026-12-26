@@ -133,9 +133,13 @@ pub fn client_installed_configured_https_resolve(InstalledLocalRuntime, String, 
 
 pub fn client_installed_configured_https_resource_discovery(InstalledLocalRuntime, String, () -> Bytes?) -> Result[InstalledResourceDiscoveryAuthority, String]
 
+pub fn client_installed_configured_https_resume(InstalledLocalRuntime, String, () -> Bytes?, String, () -> Double, () -> @js_async.Promise[Bool], InstalledLocalCheckpointPorts, String) -> @js_async.Promise[Result[String, String]]
+
 pub fn client_installed_configured_https_run_explanation(InstalledLocalRuntime, String, () -> Bytes?, String, Bool, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, String]]
 
 pub fn client_installed_configured_https_run_plan(InstalledLocalRuntime, String, () -> Bytes?, String, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, String]]
+
+pub fn client_installed_configured_https_run_sample(InstalledLocalRuntime, String, () -> Bytes?, String, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, String]]
 
 pub fn client_installed_configured_https_scope(InstalledLocalRuntime) -> Result[String, InstalledLocalRuntimeIssue]
 
@@ -191,9 +195,13 @@ pub fn client_installed_local_resolve(InstalledLocalSdkLease, FixedArray[Install
 
 pub fn client_installed_local_resource_discovery(InstalledLocalSdkLease) -> Result[InstalledResourceDiscoveryAuthority, String]
 
+pub fn client_installed_local_resume(InstalledLocalSdkLease, String, () -> Double, () -> @js_async.Promise[Bool], InstalledLocalCheckpointPorts) -> @js_async.Promise[Result[String, String]]
+
 pub fn client_installed_local_run_explanation(InstalledLocalSdkLease, String, Bool, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, String]]
 
 pub fn client_installed_local_run_plan(InstalledLocalSdkLease, String, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, String]]
+
+pub fn client_installed_local_run_sample(InstalledLocalSdkLease, String, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, String]]
 
 pub fn client_installed_local_sign_effect_checkpoint(InstalledLocalSdkLease, String, String, Bool, Double) -> Result[InstalledLocalSignedCheckpointItem, String]
 
@@ -3027,6 +3035,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   Compilation(@client_local_host.ClientRequestProgramPlanIssue)
   UnsupportedProfile
   Journal(@client_host.NativeLocalAdoptionIssue)
+  DebugControl(@run_publication_host.ClientCombinedDebugResumeIssue)
   Reference(@client_host.NativeClientRunJournalIssue)
   StoreOperation(@client_host.NativeLocalStoreOperationIssue)
   Store(@publication_store.NativePublicationStoreIssue)

@@ -70,8 +70,20 @@ fn NativeLocalHostConnection::lookup_submitted_run_plan_for_original_with_operat
   operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
   limits~ : (Int32, Int32, Int32)? = None,
+  authority~ : NativeLocalPolicyAuthority? = None,
 ) -> Result[NativeClientSavedRunPlan, NativeClientSavedRunStateIssue] {
   let current = () => {
+    // The configured Account already authorized this exact Read. Looking
+    // it up as a Local principal would replace its memo before disclosure.
+    if authority is Some(admitted) &&
+      admitted.configured_read_account is Some(_) {
+      return capture is Some(read) &&
+        admitted.scope == selected.scope &&
+        admitted.principal == principal &&
+        admitted.connection == connection &&
+        physical_equal(admitted.host, self) &&
+        admitted.current_in_original_run_read(read)
+    }
     saved_run_selection_current(
       self,
       crypto,
@@ -346,6 +358,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_plan_for_original_in_orig
         operations~,
         capture=Some(self),
         limits=Some(limits),
+        authority=Some(authority),
       ),
     )
   })

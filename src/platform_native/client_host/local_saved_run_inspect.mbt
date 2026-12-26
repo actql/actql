@@ -6,6 +6,7 @@ pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(
   authority : NativeLocalPolicyAuthority,
   original : NativeClientOriginalRunSelection,
   limits : (Int32, Int32, Int32),
+  debug_session~ : NativeLocalDebugSession? = None,
   model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
 ) -> Result[
   Result[String, NativeClientSavedRunStateIssue],
@@ -27,7 +28,61 @@ pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(
             let (submission, run) = pair
             let unobserved = run.unobserved_compute_start(submission)
             candidate(unobserved)
-            native_saved_run_inspect(original, run, limits, () => {
+            let inspect_park = (state : @host.ClientRunStateOriginal?) => {
+              guard run.debug_park is Some(_) else { return Ok("") }
+              guard run.checkpoint is None &&
+                authority.current_in_original_run_read(self) else {
+                return Err(
+                  NativeClientSavedRunStateIssue::Journal(AuthorizationDenied),
+                )
+              }
+              let floor = match host.epoch.custody(Some(reads)) {
+                Ok((_, retained, _)) => retained.to_int64()
+                Err(_) => return Err(Journal(CustodyLost))
+              }
+              let observation : @host.ClientJournalDebugObservation = {
+                run: run.journal_encoding(None),
+                revision: run.revision,
+                intent: submission.intent,
+                state,
+              }
+              observation
+              .inspect_park(
+                () => @env.now().reinterpret_as_int64(),
+                () => floor,
+                () => authority.current_in_original_run_read(self),
+                (size, nodes, depth) => {
+                  queries.fund_control_projection(size, nodes, depth)
+                },
+                during_task => {
+                  let available = if during_task {
+                    debug_session is Some(session) &&
+                    !session.stopped &&
+                    !session.finished &&
+                    session.requested is None &&
+                    session.parked is Some(live) &&
+                    live.revision == run.revision &&
+                    @host.client_request_identity_relation(
+                      live.run.request,
+                      run.request,
+                    ) ==
+                    @host.SameRequest
+                  } else {
+                    observation.unstarted_entry() is Some(_)
+                  }
+                  available && authority.debug_control_available(self)
+                },
+              )
+              .map(wire => wire.unwrap_or(""))
+              .map_err(issue => {
+                match issue {
+                  CombinedDebugResumeDenied => Journal(AuthorizationDenied)
+                  CombinedDebugResumeEncoding(_) => Journal(CapacityExceeded)
+                  _ => Journal(CustodyLost)
+                }
+              })
+            }
+            native_saved_run_inspect(original, run, limits, inspect_park, () => {
               authority.restore_saved_run_in_snapshot(
                 submission,
                 run,
@@ -54,6 +109,10 @@ fn native_saved_run_inspect(
   selected : NativeClientOriginalRunSelection,
   run : NativeClientRunRecord,
   limits : (Int32, Int32, Int32),
+  inspect_park : (@host.ClientRunStateOriginal?) -> Result[
+    String,
+    NativeClientSavedRunStateIssue,
+  ],
   restore : () -> Result[
     (NativeClientSavedRunState?, Bool),
     NativeClientRunJournalIssue,
@@ -110,6 +169,10 @@ fn native_saved_run_inspect(
     pre_dispatch_failure_confirmed: false,
     physical_close_confirmed: false,
   }
+  let debug_park_wire = match inspect_park(observed.original) {
+    Ok(wire) => wire
+    Err(issue) => return Err(issue)
+  }
   @publication.project_retained_interactive_run_view(
     run.definition,
     retained.observation.prepared(),
@@ -121,10 +184,54 @@ fn native_saved_run_inspect(
     limits.1,
     limits.2,
     static_plan_installed=true,
+    debug_park_wire~,
   ).map_err(issue => {
     match issue {
       RunStateVersionUnsupported => Unavailable
       _ => Journal(Encoding)
     }
   })
+}
+
+///|
+fn NativeLocalPolicyAuthority::debug_control_available(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+) -> Bool {
+  let allowed = (account : @authorization.AccountDecisionMemo) => {
+    let check = pause => {
+      account.evaluate(
+        @local.installed_debug_control_tuple(
+          self.principal,
+          self.connection,
+          pause,
+        ),
+      )
+      is Allow(_)
+    }
+    check(true) && check(false)
+  }
+  self.current_observation_allowed(capture, allowed)
+}
+
+///|
+fn NativeLocalPolicyAuthority::current_observation_allowed(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  allowed : (@authorization.AccountDecisionMemo) -> Bool,
+) -> Bool {
+  guard self.current_in_original_run_read(capture) else { return false }
+  match self.configured_read_account {
+    Some(account) => allowed(account)
+    None =>
+      capture.with_current_adoption_material_in_original_read((
+        host,
+        material,
+        _,
+      ) => {
+        guard physical_equal(host, self.host) else { return Err(CustodyLost) }
+        Ok(allowed(capture.read_account_memo(material.account)))
+      })
+      is Ok(true)
+  }
 }

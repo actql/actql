@@ -4,6 +4,15 @@
 pub const LOCAL_SQLITE_ORDINARY_RESERVATION_LIMIT : Int32 = 4096
 
 ///|
+pub const READ_RELATION_SAMPLE_ORDINALS : String = "SELECT COALESCE((SELECT substr(body, 364, 8) FROM main.actql_records INDEXED BY actql_relation_sample_adoption_ordinal WHERE namespace = 'client_relation_sample_adoptions' ORDER BY substr(body, 364, 8) DESC LIMIT 1), zeroblob(8)) AS journal, COALESCE((SELECT MAX(substr(body, 372, 8)) FROM main.actql_records WHERE namespace = 'client_relation_sample_adoptions' AND record_key > ?1 AND record_key < ?2), zeroblob(8)) AS run"
+
+///|
+pub const READ_RELATION_SAMPLE_GENERATION : String = "SELECT 1 FROM main.actql_records WHERE namespace = 'client_relation_sample_adoptions' AND record_key > ?1 AND record_key < ?2 AND substr(body, 143, 71) = CAST(?3 AS BLOB) LIMIT 1"
+
+///|
+pub const READ_RELATION_SAMPLE_PORT : String = "SELECT CASE WHEN length(CAST(record_key AS BLOB)) = 143 THEN record_key ELSE '' END AS record_key FROM main.actql_records WHERE namespace = 'client_relation_sample_adoptions' AND record_key > ?1 AND record_key < ?2 AND substr(body, 408, 71) = CAST(?3 AS BLOB) ORDER BY record_key LIMIT 2"
+
+///|
 pub const READ_RUN_DEFINITION_OWNER : String = "SELECT record_key, revision, length(body) FROM main.actql_records INDEXED BY actql_client_run_definition_unique WHERE namespace = 'client_runs' AND json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.run_definition_cid') = ?1"
 
 ///|
