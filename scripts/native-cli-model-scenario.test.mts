@@ -201,7 +201,13 @@ test('Native dependent policy binds the produced Schema and both exact original 
       producer_task_cid: first.task, producer_binding_cid: first.binding, producer_schema_cid: first.outputSchema,
       producer_profile_cid: first.profile, receiving_binding_cid: second.binding, classification: 'internal'}],
   });
-  assert.throws(() => nativeDependentModelOutputPolicy(first, {...second, binding: first.binding}), {code: 'ERR_ASSERTION'});
+  // Ordered Mock Tasks share one adopted binding while retaining distinct Task identities.
+  const shared = nativeDependentModelOutputPolicy(first, {...second, binding: first.binding});
+  assert.equal(shared.receiving_task_cid, second.task);
+  assert.equal(shared.inputs[0].producer_task_cid, first.task);
+  assert.equal(shared.inputs[0].producer_binding_cid, first.binding);
+  assert.equal(shared.inputs[0].receiving_binding_cid, first.binding);
+  assert.throws(() => nativeDependentModelOutputPolicy(first, {...second, task: first.task}), {code: 'ERR_ASSERTION'});
 });
 
 test('Native File and Model named Results select two different checked producer ports', () => {
