@@ -60,18 +60,6 @@ export function actionBindingOutputs(root: URL): ReadonlyMap<string, string> {
   return names[code];
 }
 `;
-  const strategy = header + `function actionNames(names, errorCode) {
-  return code => {
-    if (!Number.isSafeInteger(code) || code < 0 || code >= names.length) {
-      throw Object.assign(new Error(errorCode), {code: errorCode});
-    }
-    return names[code];
-  };
-}
-
-export const strategyAction = Object.freeze({
-` + resolved.filter(({boundary}) => boundary.family === 'strategy').map(({boundary,rows}) =>
-    `  ${boundary.kind}: actionNames(Object.freeze(${JSON.stringify(rows.map(row => row.name))}), ${JSON.stringify(boundary.error)}),\n`).join('') + '});\n';
   const publicationTypes = header + 'type PublicationActions = Readonly<{\n' +
     resolved.filter(({boundary}) => boundary.family === 'publication').map(({boundary, rows}) =>
       `  ${boundary.kind}: ${rows.map(row => JSON.stringify(row.name)).join(' | ')};\n`).join('') +
@@ -79,10 +67,6 @@ export const strategyAction = Object.freeze({
     'export declare function publicationAction<Kind extends keyof PublicationActions>(\n' +
     '  kind: Kind, code: number,\n' +
     '): PublicationActions[Kind];\n';
-  const strategyTypes = header + 'export declare const strategyAction: Readonly<{\n' +
-    resolved.filter(({boundary}) => boundary.family === 'strategy').map(({boundary, rows}) =>
-      `  ${boundary.kind}: (code: number) => ${rows.map(row => JSON.stringify(row.name)).join(' | ')};\n`).join('') +
-    '}>;\n';
   const aliases: Readonly<Record<string, string>> = {run_publication:'publication',execution_site:'site',physical_strategy_host:'strategy'};
   const cases = resolved.filter(({boundary}) => boundary.kind !== 'resultAccess').flatMap(({boundary,rows}) => {
     const owner = aliases[boundary.source.split('/')[1]];
@@ -116,8 +100,6 @@ export const strategyAction = Object.freeze({
     ['adapters/host-common/publication-action.d.mts',publicationTypes],
     ['packages/run-host-core/publication-action.mjs',publication],
     ['packages/run-host-core/publication-action.d.mts',publicationTypes],
-    ['adapters/host-common/strategy-actions.mjs',strategy],
-    ['adapters/host-common/strategy-actions.d.mts',strategyTypes],
     ['src/interface_action_probe/codes.generated.mbt',probe],
   ]);
 }

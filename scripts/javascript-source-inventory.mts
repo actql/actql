@@ -10,15 +10,12 @@ const allowedDirectory = 'adapters/host-node/';
 const allowedPaths = new Set([
   'adapters/connectors-builtin/installations.generated.mjs',
   'adapters/connectors-builtin/physical-engines.generated.mjs',
-  'adapters/connectors-workers-async/strategy.generated.mjs',
-  'adapters/connectors-workers/strategy.generated.mjs',
   // Existing component fixture relocated from the legacy Node host.
   'adapters/host-common/compiler-binding.generated.mjs',
   'adapters/host-common/credential-scope-fields.generated.mjs',
   'adapters/host-common/installation-preparation-fields.generated.mjs',
   'adapters/host-common/ledger-contract.generated.mjs',
   'adapters/host-common/publication-action.mjs',
-  'adapters/host-common/strategy-actions.mjs',
   'adapters/host-node/update-target-data.generated.mjs',
   'packages/client-wire/client-host.generated.js',
   'packages/client-wire/interactive-control.generated.js',

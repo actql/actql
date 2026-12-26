@@ -31,7 +31,7 @@ process.exitCode=await runLocalCheck({root,heavy:false,timeoutSeconds:180,graceS
     "import {runFocusedNodeTestFiles} from './scripts/test-execution.mjs';process.exitCode=runFocusedNodeTestFiles("+
     "['scripts/js-compiler-binding-generation.test.mjs','scripts/js-compiler-binding-runtime.test.mjs','scripts/js-action-binding-runtime.test.mjs',"+
     "'packages/run-host-core/reference-options.test.mjs',"+
-    "'adapters/host-common/publication-action.test.mjs','adapters/host-common/strategy-actions.test.mjs'],"+
+    "'adapters/host-common/publication-action.test.mjs'],"+
     "{cwd:process.cwd(),timeout:30000,killSignal:'SIGTERM'});",
   ]},
 ]});

@@ -25,11 +25,14 @@ async function buildProfile(entry: string, name: string, allowed: Parameters<typ
 
 export const buildFiniteConformance = () => buildProfile('adapters/workers/finite-runtime-fixture.mjs',
   'finite-conformance', finiteConformanceModules);
+export const buildCoreConformance = () => buildProfile('adapters/workers/core-conformance-fixture.mjs',
+  'core-conformance', ['adapters/workers/core-conformance-fixture.mjs', '_build/workers/modules/fixture.mjs']);
 export const buildFiniteRuntime = () => buildProfile(finiteRuntimeEntry,
   'finite-runtime', finiteRuntimeModules);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  for (const [profile, build] of [['finite-runtime',buildFiniteRuntime],['finite-conformance',buildFiniteConformance]] as const) {
+  for (const [profile, build] of [['finite-runtime',buildFiniteRuntime],['finite-conformance',buildFiniteConformance],
+    ['core-conformance',buildCoreConformance]] as const) {
     const {bytes, gzipBytes, metafile} = await build();
     console.log(JSON.stringify({profile,bytes,gzipBytes,modules:Object.keys(metafile.inputs)}));
   }

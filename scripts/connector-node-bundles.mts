@@ -21,7 +21,7 @@ import type {UncheckedComputeManifest, ComputeTypeReference} from './connector-c
 
 type NodeAssemblyOptions = {buildInputs?: ReturnType<typeof resolveConnectorBuildInputs>;
   names?: readonly string[]; assembly?: string; bridge?: string; adapter?: string;
-  loading?: string; nativeRemoteStandard?: boolean; installations?: boolean;
+  loading?: string; nativeRemoteStandard?: boolean; installations?: boolean; emitStrategyModule?: boolean;
   credentialHttp?: boolean; reuseComputeAssembly?: boolean; bridgeImportAliases?: Readonly<Record<string, string>>};
 type NodeEntry = {name: string; module: string; symbol: string; compute: UncheckedComputeManifest};
 
@@ -136,8 +136,8 @@ for (const entry of selected) {
   }
 }
 const output = join(root, 'adapters', adapter, 'strategy.generated.mjs');
-const withStrategyModule = buildInputs !== undefined || options.adapter !== undefined ||
-  options.bridge !== undefined;
+const withStrategyModule = options.emitStrategyModule ??
+  (buildInputs !== undefined || options.adapter !== undefined || options.bridge !== undefined);
 const strategyTypesOutput = withStrategyModule && loading === 'selected'
   ? join(root, 'adapters', adapter, 'strategy.generated.d.mts') : undefined;
 const installationOutput = join(root, 'adapters', adapter, 'installations.generated.mjs');
@@ -333,8 +333,10 @@ const strategyTypes = strategyTypesOutput === undefined ? undefined : [
   '): Promise<readonly Contribution[]>;',
   '',
 ].join('\n');
+const bridgeEntries = withStrategyModule ? entries : selected.flatMap(({name, compute}) =>
+  compute === undefined ? [] : [{name, compute}]);
 const bridgeOutputs = bridgePaths.length
-  ? renderStrategyBridge(coreRoot, assembly, entries, formatter, options)
+  ? renderStrategyBridge(coreRoot, assembly, bridgeEntries, formatter, options)
   : [];
 const httpSource = registryDirectory === undefined ? undefined : renderHttpSourceRegistry(selection!);
 const httpSourceOutputs = httpSource === undefined ? [] : [
@@ -398,7 +400,7 @@ for (const [path, text] of [...(source === undefined ? [] : [[output, source]]),
 return entries.length;
 }
 
-function renderStrategyBridge(coreRoot: string, assembly: string, entries: readonly NodeEntry[],
+function renderStrategyBridge(coreRoot: string, assembly: string, entries: readonly Pick<NodeEntry, 'name' | 'compute'>[],
   formatter: string, options: NodeAssemblyOptions): [string, string] {
 const {buildInputs} = options;
 const nativeRemoteStandard = options.nativeRemoteStandard ?? (buildInputs === undefined);

@@ -8,12 +8,12 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 checkNodeAssembly(root, process.argv.includes('--write'), {
   names:['local'], assembly:'connectors_builtin', bridge:'client_values_host_abi',
   reuseComputeAssembly:true, bridgeImportAliases:{publication_host:'host'},
-  adapter:'connectors-workers', loading:'static', nativeRemoteStandard:false, credentialHttp:false,
+  adapter:'connectors-workers', loading:'static', emitStrategyModule:false, nativeRemoteStandard:false, credentialHttp:false,
 });
 console.log('Local-only Workers Compute composition verified.');
 checkNodeAssembly(root, process.argv.includes('--write'), {
   names:['reference_compute'], assembly:'connectors_workers_async',
   bridge:'connectors_workers_async_bridge', adapter:'connectors-workers-async',
-  loading:'static', nativeRemoteStandard:false, credentialHttp:false,
+  loading:'static', emitStrategyModule:false, nativeRemoteStandard:false, credentialHttp:false,
 });
 console.log('Independent numeric Workers test composition verified.');

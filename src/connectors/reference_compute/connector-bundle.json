@@ -39,10 +39,6 @@
         "package": "actql/actql/physical_strategy_host",
         "type": "RunIssue"
       }
-    },
-    "node": {
-      "module": "adapters/reference-compute-node/strategy-bundle.mjs",
-      "export": "numericStrategyContribution"
     }
   }
 }

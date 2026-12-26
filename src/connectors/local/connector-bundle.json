@@ -50,10 +50,6 @@
         "package": "actql/actql/connectors/local/driver",
         "type": "LocalEstimateIssue"
       }
-    },
-    "node": {
-      "module": "adapters/local-node/strategy-bundle.mjs",
-      "export": "localStrategyContribution"
     }
   }
 }

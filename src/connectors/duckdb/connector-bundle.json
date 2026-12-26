@@ -41,10 +41,6 @@
         "package": "actql/actql/connectors/duckdb/driver",
         "type": "DuckDBEstimateIssue"
       }
-    },
-    "node": {
-      "module": "adapters/connectors/duckdb/node/strategy-bundle.mjs",
-      "export": "duckdbStrategyContribution"
     }
   },
   "installation": {

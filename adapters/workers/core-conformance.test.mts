@@ -10,7 +10,7 @@ import {withinResultDescriptionLimits} from '../../packages/client-wire/index.mj
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import {acceptedResumeLookup, cid, resumeOperationRef} from '../../scripts/fixtures/interactive-run-control-vectors.mjs';
 import {createResultDeliveryFixture} from '../../scripts/fixtures/result-delivery-acceptance.mjs';
-import {buildConformance} from './build.mjs';
+import {buildCoreConformance} from './build.mjs';
 import {createTestRuntime} from './runtime.mjs';
 
 type StatusObservation = Readonly<{
@@ -27,7 +27,7 @@ type StatusObservation = Readonly<{
 }>;
 
 test('workerd projects the selected original control history through Common', async t => {
-  const {source} = await buildConformance();
+  const {source} = await buildCoreConformance();
   const runtime = createTestRuntime(source);
   const found = acceptedResumeLookup();
   const input = {
@@ -77,7 +77,7 @@ test('workerd projects the selected original control history through Common', as
 });
 
 test('shared Run status confirms a lost COMMIT reply inside the original Journal read on workerd', async t => {
-  const {source} = await buildConformance();
+  const {source} = await buildCoreConformance();
   const runtime = createTestRuntime(source);
   try {
     for (const [mode, match, savedRevision, confirmed] of [
@@ -115,7 +115,7 @@ test('shared Run status confirms a lost COMMIT reply inside the original Journal
 });
 
 test('shared saved Result read preserves acknowledged bytes and the original attempt in workerd', async t => {
-  const {source} = await buildConformance();
+  const {source} = await buildCoreConformance();
   const runtime = createTestRuntime(source);
   const opening = ['clock', 'read', 'authorize', 'grant', 'usage', 'start'];
   const output = '{"value":7}\n';
@@ -220,7 +220,7 @@ test('browser-bundled public Result delivery reads a saved row on workerd', asyn
 
 test('workerd Check exposes only aliases confirmed by the authorized Catalog', async () => {
   const wire = JSON.parse(await readFile(new URL('../host-node/fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
-  const {source} = await buildConformance();
+  const {source} = await buildCoreConformance();
   const runtime = createTestRuntime(source);
   try {
     const reply = await runtime.dispatchFetch('http://worker.test/core/resource-aliases', {method: 'POST',
