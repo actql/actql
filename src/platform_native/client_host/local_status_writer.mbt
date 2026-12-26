@@ -54,7 +54,11 @@ fn[T] NativeLocalJournalCapture::observe_unowned_start(
   }
   let result = match
     @publication_store.reserve_native_publication_store_entrance(
-      self.session.parent, parent, name, managed.path, managed.ownership,
+      self.session.parent,
+      parent,
+      name,
+      managed.path,
+      managed.ownership,
     ) {
     Ok(entrance) => {
       self.status_writer_cleanup = Some(() => entrance.close() is Ok(_))
