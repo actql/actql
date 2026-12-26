@@ -1,15 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {runtimeCore} from './runtime-core.mjs';
+import {remoteSiteFixtureControl} from '../site-node/fixtures/remote-site-control.fixture.mjs';
 import type {SiteControl} from './execution-sites.mjs';
-import type {siteControl} from './site-control.mjs';
 import {runInstalledStrategy} from './strategy.mjs';
 import {createInProcessExecutionSite, executionSiteStatus,
   prepareExecutionSitePolicy} from './execution-sites.mjs';
-
-const moon: unknown = await import(new URL(
-  '../../_build/js/release/build/actql/actql/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
-).href);
 
 // The task driver is a protocol fixture; Site operations, holdings, close and
 // cleanup progress use the real installed MoonBit authority, not the JS control
@@ -17,7 +12,7 @@ const moon: unknown = await import(new URL(
 async function retained(close: () => unknown, controlOverride: Partial<SiteControl> = {}) {
   const setup = {}, registration = {}, material = {};
   let next = 0, complete = false;
-  const originalControl = (runtimeCore(moon) as {siteControl: ReturnType<typeof siteControl>}).siteControl;
+  const originalControl = remoteSiteFixtureControl.siteControl;
   const site = createInProcessExecutionSite({key: 'action-boundary', generation: 1,
     runtimeRevision: 'action-boundary/1'});
   const core = {
@@ -112,7 +107,7 @@ test('failed close without recovery authority never becomes physical release', a
 
 test('unknown Common holding action refuses before physical close or release', async () => {
   let corrupt = false, closes = 0, releases = 0;
-  const control = (runtimeCore(moon) as {siteControl: ReturnType<typeof siteControl>}).siteControl;
+  const control = remoteSiteFixtureControl.siteControl;
   const f = await retained(() => { closes++; }, {
     retainedHoldingAction: progress => corrupt ? 999 : control.retainedHoldingAction(progress),
     releaseHolding: holding => { releases++; return control.releaseHolding(holding); },
