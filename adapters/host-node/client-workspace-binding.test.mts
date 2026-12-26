@@ -1,16 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './loopback-http.test.mjs';
-import {createServer} from 'node:http';
-import {clientHostOperations, validClientBody} from '../../packages/client-wire/index.mjs';
-import {createClientHttpHandler} from './client-http.mjs';
-import {createNodeInProcessClientHost} from './in-process-client.mjs';
+import {clientHostOperations, clientWorkspaceMatches, prepareClientHostRequest, validClientBody}
+  from '../../packages/client-wire/index.mjs';
+import {workspaceHttpRequests} from './fixtures/workspace-http-requests.fixture.mjs';
 
 const ref = {namespaceId: 'separate-namespace', authorityScopeCid: `sha256:${'a'.repeat(64)}`,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`};
 const connection = {mode: 'remote', owner: 'remote', consentRefs: [], runners: [],
   workspaceId: 'workspace-A'};
-type MutableWorkspaceConnection = Omit<typeof connection, 'workspaceId'> & {workspaceId?: string};
 const submissionRef = {epoch: {version: 'actql-submission-epoch/0.1',
   authorityScopeCid: ref.authorityScopeCid, epochNonce: 'd'.repeat(64),
   authenticator: 'e'.repeat(64), notBefore: 1_800_000_000_000,
@@ -77,128 +75,50 @@ const bodies = {
     maxRows: 2, maxBytes: 4096},
 };
 
-test('in-process refuses the removed submit operation before business access', async () => {
-  const forbidden = () => assert.fail('The removed operation must not enter the Host');
-  const host = createNodeInProcessClientHost({authenticate: forbidden,
-    authorizeConnection: forbidden, negotiate: forbidden, maxRowBytes: 1024});
-  await assert.rejects(host.perform('submit', {connection, requestId: 'removed',
-    kind: 'program', input: {}, parameters: null}), {code: 'UnknownClientOperation'});
+test('a connect request keeps its Workspace when the caller drops or replaces the assertion', () => {
+  const selected: Partial<typeof connection> = {...connection};
+  const captured = prepareClientHostRequest('connect', {connection: selected});
+  assert.ok(captured);
+  delete selected.workspaceId;
+  assert.equal(clientWorkspaceMatches(captured.connection, 'workspace-B'), false);
+  selected.workspaceId = 'workspace-B';
+  assert.deepEqual(captured.body, {connection});
+  assert.equal(clientWorkspaceMatches(captured.connection, 'workspace-A'), true);
+  assert.equal(clientWorkspaceMatches(captured.connection, 'workspace-B'), false);
 });
 
-for (const transport of ['http', 'in-process']) {
-  for (const mapping of ['absent', 'mismatched', 'failed']) {
-    test(`${transport}: ${mapping} Workspace mapping rejects every operation before business access`, async t => {
-      let authorizations = 0, handlers = 0;
-      const forbidden = () => {handlers++; throw new Error('BusinessHandlerMustNotRun');};
-      const options = {authenticate: () => 'authenticated-principal',
-        authorizeConnection: () => {authorizations++; return true;},
-        ...(mapping === 'absent' ? {} : {workspaceForPrincipal: (principal: string) => {
-          assert.equal(principal, 'authenticated-principal');
-          if (mapping === 'failed') throw new Error('private-binding-cause');
-          return 'workspace-B';
-        }}),
-        maxRowBytes: 1024, negotiate: forbidden, prepareRequest: forbidden,
-        submitIntent: forbidden, submitNamedIntent: forbidden, lookupSubmission: forbidden,
-        check: forbidden, plan: forbidden, staticEffectExplanation: forbidden,
-        inspectRun: forbidden, runPlan: forbidden, runExplanation: forbidden, runExplanationContext: forbidden, runSample: forbidden,
-        attach: forbidden,
-        lookupRequest: forbidden, observeRun: forbidden, observeOwners: forbidden, wait: forbidden,
-        cancel: forbidden, lookupCancellation: forbidden, lookupControlOperation: forbidden, resumeRun: forbidden, reconcile: forbidden,
-        deliveryAttempt: forbidden, checkpoints: forbidden,
-        checkpointReview: forbidden, resolve: forbidden, cancelRequest: forbidden,
-        discovery: forbidden,
-      };
-      let perform: ReturnType<typeof createNodeInProcessClientHost>['perform'];
-      if (transport === 'in-process') perform = createNodeInProcessClientHost(options).perform;
-      else {
-        const server = createServer(createClientHttpHandler(options));
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        t.after(async () => {
-          server.closeAllConnections();
-          await new Promise<void>(resolve => server.close(() => resolve()));
-        });
-        const address = server.address();
-        assert.ok(address && typeof address !== 'string');
-        perform = async (operation, body) => {
-          const response = await fetch(`http://127.0.0.1:${address.port}/actql/client/0.1/${operation}`,
-            {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
-          assert.equal(response.status, 403);
-          const error = await response.json();
-          throw Object.assign(new Error(error.code), error);
-        };
-      }
-      assert.deepEqual(Object.keys(bodies).sort(), [...nodeOperations].sort());
-      for (const operation of nodeOperations) {
-        const body = {connection, ...bodies[operation]};
-        assert.equal(validClientBody(operation, body), true, operation);
-        await assert.rejects(perform(operation, body), {code: 'ClientConnectionDenied'});
-      }
-      assert.equal(authorizations, 0);
-      assert.equal(handlers, 0);
-    });
+test('HTTP refuses the removed submit operation before authentication', async t => {
+  const calls = await workspaceHttpRequests(t, 'matching');
+  await calls.refused('submit', {connection, requestId: 'removed',
+    kind: 'program', input: {}, parameters: null}, 404, 'UnknownClientOperation');
+  assert.deepEqual(calls.authenticated, []);
+  assert.deepEqual(calls.mapped, []);
+  assert.deepEqual(calls.authorized, []);
+});
+
+for (const mapping of ['absent', 'mismatched', 'failed'] as const) {
+  test(`HTTP: ${mapping} Workspace mapping rejects every operation before business access`, async t => {
+    const calls = await workspaceHttpRequests(t, mapping);
+    assert.deepEqual(Object.keys(bodies).sort(), [...nodeOperations].sort());
+    for (const operation of nodeOperations) {
+      const body = {connection, ...bodies[operation]};
+      assert.equal(validClientBody(operation, body), true, operation);
+      await calls.refused(operation, body, 403, 'ClientConnectionDenied');
+    }
+    assert.deepEqual(calls.authenticated, nodeOperations.map(() => 'Bearer workspace-fixture'));
+    assert.deepEqual(calls.mapped, mapping === 'absent' ? [] : nodeOperations.map(() => 'authenticated-principal'));
+    assert.deepEqual(calls.authorized, []);
+  });
+}
+
+test('a matching Workspace still requires current authorization for connection and saved Run reads', async t => {
+  const calls = await workspaceHttpRequests(t, 'matching');
+  const reads = ['connect', 'attach', 'run-explanation', 'run-explanation-context', 'run-sample'] as const;
+  for (const operation of reads) {
+    await calls.refused(operation, {connection, ...bodies[operation]}, 403, 'ClientConnectionDenied');
   }
-}
-
-for (const serialized of [false, true]) {
-  test(`in-process: ${serialized ? 'toJSON' : 'normal'} check retains its original Workspace assertion`, async () => {
-    let serializations = 0, authentications = 0, authorizations = 0, checks = 0;
-    const {promise: authentication, resolve: release} = Promise.withResolvers<void>();
-    const host = createNodeInProcessClientHost({
-      authenticate: async () => { authentications++; await authentication; return 'principal'; },
-      workspaceForPrincipal: () => 'workspace-B',
-      authorizeConnection: () => { authorizations++; return true; },
-      negotiate() { throw new Error('UnexpectedNegotiation'); },
-      check() { checks++; throw new Error('UnexpectedBusinessCheck'); },
-      maxRowBytes: 1024,
-    });
-    const selected: MutableWorkspaceConnection = {...connection};
-    const body = {connection: selected, kind: 'text', scope: 'bound_input',
-      input: {text: 'SELECT 1 AS n', format: 'sql'}, parameters: null};
-    if (serialized) Object.defineProperty(body, 'toJSON', {value() {
-      serializations++;
-      const {workspaceId: _originalAssertion, ...unbound} = body.connection;
-      return {...body, connection: unbound};
-    }});
-    const pending = host.perform('check', body);
-    // Neither a serializer nor caller mutation during authentication may
-    // erase the original Workspace-A assertion and reach Workspace B.
-    delete body.connection.workspaceId;
-    release();
-    await assert.rejects(pending, {code: 'ClientConnectionDenied'});
-    assert.equal(authentications, 1);
-    assert.equal(serializations, serialized ? 1 : 0);
-    assert.equal(authorizations, 0);
-    assert.equal(checks, 0);
-  });
-}
-
-test('a matching Workspace assertion still requires ordinary current authorization', async () => {
-  let handlers = 0;
-  const host = createNodeInProcessClientHost({authenticate: () => 'principal',
-    workspaceForPrincipal: () => 'workspace-A', authorizeConnection: () => false,
-    negotiate() {handlers++;}, maxRowBytes: 1024});
-  await assert.rejects(host.perform('connect', {connection}), {code: 'ClientConnectionDenied'});
-  assert.equal(handlers, 0);
+  assert.deepEqual(calls.mapped, reads.map(() => 'authenticated-principal'));
+  assert.deepEqual(calls.authorized, reads.map(operation => ({
+    operation, connection, principalId: 'authenticated-principal', ...(operation === 'connect' ? {} : {ref}),
+  })));
 });
-
-for (const boundary of ['authenticate', 'workspace']) {
-  test(`in-process owns its Workspace assertion across an awaited ${boundary} boundary`, async () => {
-    const {promise: blocked, resolve: release} = Promise.withResolvers<void>();
-    const {promise: started, resolve: entered} = Promise.withResolvers<void>();
-    const selected: MutableWorkspaceConnection = {...connection};
-    let handlers = 0;
-    const wait = async () => {entered(); await blocked;};
-    const host = createNodeInProcessClientHost({
-      authenticate: async () => {if (boundary === 'authenticate') await wait(); return 'principal';},
-      workspaceForPrincipal: async () => {if (boundary === 'workspace') await wait(); return 'workspace-B';},
-      authorizeConnection: () => true,
-      negotiate() {handlers++;}, maxRowBytes: 1024,
-    });
-    const result = host.perform('connect', {connection: selected});
-    await started;
-    delete selected.workspaceId;
-    release();
-    await assert.rejects(result, {code: 'ClientConnectionDenied'});
-    assert.equal(handlers, 0);
-  });
-}
