@@ -77,6 +77,16 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
     is Some(account) else {
     raise denied
   }
+  let reads_current = () => {
+    self.target_reads.map_or(true, bound => {
+      bound.current_for_set(
+        request,
+        account,
+        journal.effect_decision_answerer(policy.principal),
+      )
+    })
+  }
+  guard reads_current() else { raise denied }
   let count = @syntax.effect_header_count(headers)
   guard count > 0 &&
     @publication.effect_preview_member_count(identity) == count &&
@@ -188,6 +198,7 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
     }
     // The Host callback can return after its selected reviewer was revoked.
     guard owner.matches(request, decision) &&
+      reads_current() &&
       journal.effect_decision_answerer(owner.principal) == Some(authority) &&
       @authorization.admit_host_answer(decision, answer) is Ok(action) else {
       raise denied

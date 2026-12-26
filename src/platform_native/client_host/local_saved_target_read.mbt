@@ -441,10 +441,11 @@ async fn NativeLocalEffectResumeOriginal::decide_saved_target_reads(
     bound.permits.push(permit)
   }
   guard current() &&
-    bound.permits.all(item => {
-      item.0.current_for_original(bound.inventory, account, (bound.clock)()) &&
-      (item.1)()
-    }) else {
+    bound.current_for_set(
+      self.request,
+      account,
+      review.capture.effect_decision_answerer(self.principal),
+    ) else {
     return Err(denied)
   }
   review.target_reads = Some(bound)

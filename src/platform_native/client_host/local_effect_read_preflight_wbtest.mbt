@@ -527,7 +527,7 @@ async test "immediate target decisions are requested again at application and fo
       }
     },
   }
-  let answer = async fn() noraise {
+  let answer = async fn(owner : NativeLocalSourceDecision, target) noraise {
     owner.decide_target_read(request, target, account, authority, () => true, async fn(
       ask,
     ) noraise {
@@ -536,7 +536,7 @@ async test "immediate target decisions are requested again at application and fo
       _ => None
     }
   }
-  let initial = answer().unwrap()
+  let initial = answer(owner, target).unwrap()
   let held : NativeLocalEffectReadPermits = {
     request,
     inventory,
@@ -551,7 +551,7 @@ async test "immediate target decisions are requested again at application and fo
   )
   let mut observations = 0
   let apply = async fn() noraise {
-    guard answer() is Some(current) else { return }
+    guard answer(owner, target) is Some(current) else { return }
     let fresh = { ..held, permits: [current], }
     if fresh.permits_target(account, target.tuple) {
       observations += 1
@@ -574,6 +574,16 @@ async test "immediate target decisions are requested again at application and fo
   assert_eq(decisions.length(), count + 1)
   assert_eq(observations, 1)
   assert_true(decisions.all(cid => cid == target.scope_cid))
+  // The last target is still readable when the earlier permit is lost.
+  let independent = { ..owner, current_account: () => Some(account), }
+  let last = answer(independent, other).unwrap()
+  let both = { ..held, permits: [initial, last], }
+  assert_true(both.current_for_set(request, account, Some(authority)))
+  assert_false(both.current_for_set(request, account, Some("different")))
+  assert_false(both.current_for_set(request, revoked, Some(authority)))
+  live.val = revoked
+  assert_true(both.permits_target(account, other.tuple))
+  assert_false(both.current_for_set(request, account, Some(authority)))
   assert_true(database.scan_after("client_effect_custody", "") is Err(NotFound))
   database.close_checked().unwrap()
 }

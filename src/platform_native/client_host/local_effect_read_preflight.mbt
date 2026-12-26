@@ -70,6 +70,26 @@ fn NativeLocalEffectReadPermits::permits_target(
 }
 
 ///|
+/// A later target can finish after an earlier approval has expired. Check
+/// every original at one instant after all registration callbacks return.
+fn NativeLocalEffectReadPermits::current_for_set(
+  self : Self,
+  request : @host.ClientRequestIdentity,
+  account : @authorization.AdmittedAccountConfiguration,
+  authority : String?,
+) -> Bool {
+  guard self.request == request &&
+    authority == Some(self.authority) &&
+    self.permits.all(item => (item.1)()) else {
+    return false
+  }
+  let at = (self.clock)()
+  self.permits.all(item => {
+    item.0.current_for_original(self.inventory, account, at)
+  })
+}
+
+///|
 /// Resolve only the registered public identity. The operation that answers
 /// will independently require current resolve authority and private custody.
 fn NativeLocalJournalCapture::preflight_reviewer(
