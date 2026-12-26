@@ -547,11 +547,27 @@ test "structured Source refusal borrows the original frame and supplied paramete
     #|{"version":"actql/0.1","id":"fixture.analytic_frame_parameter","params":{"before":{"type":"number","nullable":false},"after":{"type":"number","nullable":false}},"stages":[{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"remote","filter":{"gt":[{"field":"id"},{"literal":0}]}},{"select":["amount","id"],"as":"captured"}],"results":{"source":{"from":"captured","fields":["amount","id"]}}},{"id":"main","inputs":{"records":{"result":{"stage":"capture","result":"source"}}},"steps":[{"from":"records","analytic":{"partition_by":[],"order_by":[{"field":"id","dir":"asc","nulls":"first"}],"functions":{"first":{"fn":"first_value","expr":{"field":"amount"}}},"frame":{"start":{"following":{"$param":"before"}},"end":{"following":{"$param":"after"}}}}},{"select":["id","first"]},{"sort":[{"field":"id","dir":"asc","nulls":"first"}],"as":"ordered"}],"results":{"rows":{"from":"ordered","fields":["id","first"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let parameters =
     #|{"after":1,"before":2}
+  check_structured_source_refusal(text, Some(parameters), "query_frame_invalid")
+}
+
+///|
+test "structured Source type failure retains its selected view without exposing hidden input" {
+  let text =
+    #|{"version":"actql/0.1","id":"fixture.distinct_order_receiver_invalid","stages":[{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"remote","filter":{"gt":[{"field":"id"},{"literal":0}]}},{"select":["amount"],"as":"captured"}],"results":{"source":{"from":"captured","fields":["amount"]}}},{"id":"main","inputs":{"records":{"result":{"stage":"capture","result":"source"}}},"steps":[{"from":"records","derive":{"negative":{"negate":{"field":"amount"}}}},{"select":[{"original_score":"amount"},{"payload":"negative"}]},{"distinct":["original_score","payload"]},{"derive":{"order_only":{"add":[{"property":{"name":"score","value":{"field":"payload"}}},{"literal":1}]}}},{"sort":[{"field":"order_only","dir":"asc","nulls":"last"}]},{"select":["original_score","payload"],"as":"output"}],"results":{"rows":{"from":"output","fields":["original_score","payload"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  check_structured_source_refusal(text, None, "program_invalid")
+}
+
+///|
+fn check_structured_source_refusal(
+  text : String,
+  parameters : String?,
+  expected : String,
+) -> Unit raise {
   let (_, access, initial, parent, input) = funded_request_source_parent(
     "{\"kind\":\"aql\",\"input\":{\"format\":\"json\",\"text\":" +
     Json::string(text).stringify() +
     "},\"parameters\":" +
-    parameters +
+    parameters.unwrap_or("null") +
     "}",
   )
   let (environment, publication, selected) = resident_source_regression_publication()
@@ -564,14 +580,14 @@ test "structured Source refusal borrows the original frame and supplied paramete
       public_primary=true,
     ) {
     Err(Request(CheckOutcome(@checked.Rejected(_)) as issue)) => issue
-    _ => fail("the original Check must refuse the reversed frame")
+    _ => fail("the original Check must refuse the authored input")
   }
   assert_true(original_failed_query_documents(parent, [3], publication) is None)
   let documents = original_failed_query_documents(parent, input, publication).unwrap()
   assert_eq(documents.document, text)
   assert_true(documents.format is @frontend.Json)
   assert_true(documents.declarations is None)
-  assert_eq(documents.parameters, Some(parameters))
+  assert_eq(documents.parameters, parameters)
   let project = fn(visible) {
     project_local_bound_check(
       parent,
@@ -586,7 +602,7 @@ test "structured Source refusal borrows the original frame and supplied paramete
         reference: "ctx:" + "a".repeat(64),
         revision: "rev:" + "b".repeat(64),
         declarations_revision: None,
-        parameters_revision: Some("rev:" + "d".repeat(64)),
+        parameters_revision: parameters.map(_ => "rev:" + "d".repeat(64)),
         correlation: "corr:" + "e".repeat(32),
         registered_mappings: @local_preparation.RegisteredEffectCheckMappings::empty(),
       },
@@ -607,7 +623,7 @@ test "structured Source refusal borrows the original frame and supplied paramete
     )
   }
   let wire = project(publication)
-  assert_true(wire.contains("query_frame_invalid"))
+  assert_true(wire.contains(expected))
   assert_true(
     authored_query_refusal_report(wire, "ClientProgramInvalidInput") is Some(_),
   )

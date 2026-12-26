@@ -144,7 +144,7 @@ fn prepare_catalog_source(
     graph~,
   ) catch {
     issue if retain_rejected_source_resolution is Some(retain) &&
-      source_diagnostic_is_unknown_view_field(issue) => {
+      issue is SourceView(Program(Program(Pipeline(_, _)))) => {
       retain(@sourceviews.pipeline_resolution(views))
       raise issue
     }
