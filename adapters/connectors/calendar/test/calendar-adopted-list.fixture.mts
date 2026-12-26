@@ -853,8 +853,10 @@ const calendarModelProgram = {version: 'actql/0.1', id: 'calendar-classified-mod
 }], results: {answer: {from: {stage: 'infer', result: 'answers'}}}};
 const calendarModelRows = rows.map(({id}) => ({id, outcome: 'ok', value: {reason: null, risk: 'high'}}));
 
+type SavedCalendarModel = {directory: string; submission: SubmissionReference; ref: RunReference; runId: string};
+
 async function readCalendarModelCold(path: string) {
-  const original: {directory: string; submission: SubmissionReference; ref: RunReference; runId: string} =
+  const original: SavedCalendarModel =
     JSON.parse(await readFile(path, 'utf8'));
   const {connect} = await connectInstalled();
   let credentialReads = 0;
@@ -901,7 +903,7 @@ async function testCalendarModel(t: TestContext) {
       return;
     }
     const client = await open();
-    let saved: {directory: string; submission: SubmissionReference; ref: RunReference; runId: string} | undefined;
+    let saved: SavedCalendarModel | undefined;
     try {
       const checked = await client.check(calendarModelProgram, {kind: 'program', scope: 'bound_input'});
       subtest.diagnostic(JSON.stringify({model, check: checked.outcome,
@@ -942,12 +944,7 @@ async function testCalendarModel(t: TestContext) {
     modelPeer.healthy();
     const before = modelPeer.counts();
     if (saved) {
-      const retained = join(scratch.path, 'calendar-model-original.json');
-      await writeFile(retained, JSON.stringify(saved), {mode: 0o600, flag: 'wx'});
-      const cold = execute(process.execPath, [fileURLToPath(import.meta.url), modelColdMode, retained],
-        {timeout: 30_000, env: process.env, maxBuffer: 64 * 1024});
-      assert.notEqual(cold.child.pid, process.pid);
-      assert.deepEqual(JSON.parse((await cold).stdout), {pid: cold.child.pid, closed: true});
+      await assertColdCalendarModel(scratch.path, saved);
       assert.deepEqual(requests(), expectedRequests);
     }
     assert.deepEqual(modelPeer.counts(), before);
@@ -956,6 +953,64 @@ async function testCalendarModel(t: TestContext) {
       modelConnections: before.connections, coldAdditional: saved === undefined ? undefined : 0}));
     scratch.passed();
   });
+}
+
+async function assertColdCalendarModel(scratch: string, saved: SavedCalendarModel, producer = process.pid) {
+  const retained = join(scratch, 'calendar-model-original.json');
+  await writeFile(retained, JSON.stringify(saved), {mode: 0o600, flag: 'wx'});
+  const cold = execute(process.execPath, [fileURLToPath(import.meta.url), modelColdMode, retained],
+    {timeout: 30_000, maxBuffer: 64 * 1024});
+  assert(cold.child.pid !== undefined);
+  assert.notEqual(cold.child.pid, producer);
+  assert.deepEqual(JSON.parse((await cold).stdout), {pid: cold.child.pid, closed: true});
+}
+
+async function testNativeCalendarModel(t: TestContext) {
+  const {scratch, directory, configuration, requests, expectedRequests, modelPeer, snapshot} =
+    await adoptCalendar(t, {model: 'internal'});
+  assert(modelPeer);
+  const cli = join(consumer!, 'node_modules', 'actql', 'bin', 'actql.mjs');
+  const native = (...args: string[]) => execute(process.execPath, [cli, '--mode', 'local',
+    '--config-root', configuration, '--config-file', 'config.json', ...args],
+  {cwd: configuration, timeout: 30_000, maxBuffer: 64 * 1024});
+  const nonce = 'calendar-classified-model-native';
+  const original = await native('new-submission', '--request-id', nonce);
+  const submission: SubmissionReference = JSON.parse(original.stdout);
+  const refArgs = ['--submission-ref-file', 'calendar-model-submission.json'];
+  const filename = 'calendar-model-program.json';
+  await Promise.all([
+    writeFile(join(configuration, refArgs[1]), original.stdout, {mode: 0o600, flag: 'wx'}),
+    writeFile(join(configuration, filename), JSON.stringify(calendarModelProgram), {mode: 0o600, flag: 'wx'}),
+  ]);
+  const checked = JSON.parse((await native('check', filename, '--format', 'aql-json', '--json')).stdout);
+  assert.equal(checked.report.runnable.verdict, 'yes');
+  assert.deepEqual(requests(), []);
+  assert.deepEqual(modelPeer.counts(), {posts: 0, connections: 0});
+  const started = native('run', '--program-file', filename, '--format', 'aql-json', '--json',
+    ...refArgs, '--request-id', nonce, '--operation-attempt-id', nonce);
+  const pid = started.child.pid;
+  assert(pid !== undefined);
+  await started;
+  const found = JSON.parse((await native('lookup-submission', ...refArgs)).stdout);
+  assert(found.ref, 'The Native submission must retain its original Run reference');
+  assert.deepEqual(found.submissionRef, submission);
+  const ref: RunReference = found.ref;
+  await writeFile(join(configuration, 'calendar-model-run.json'), JSON.stringify(ref), {mode: 0o600, flag: 'wx'});
+  const observed = JSON.parse((await native('status', '--ref-file', 'calendar-model-run.json', ...refArgs, '--json')).stdout);
+  assert.equal(observed.kind, 'local_saved_run_state');
+  assert.deepEqual(observed.ref, ref);
+  assertClean(observed.state);
+  assert.deepEqual(requests(), expectedRequests);
+  assert.deepEqual(modelPeer.texts, rows.map(row => row.summary));
+  const before = modelPeer.counts();
+  assert.equal(before.posts, rows.length);
+  await assertColdCalendarModel(scratch.path, {directory, ref, submission, runId: observed.state.run_id}, pid);
+  assert.deepEqual(requests(), expectedRequests);
+  assert.deepEqual(modelPeer.counts(), before);
+  modelPeer.healthy();
+  t.diagnostic(JSON.stringify({viewCid: snapshot.source_view_contract_cid, policyCid: snapshot.source_data_policy_cid,
+    calendarGets: requests().length, modelPosts: before.posts, modelConnections: before.connections, coldAdditional: 0}));
+  scratch.passed();
 }
 
 if (process.argv[2] === modelColdMode) {
@@ -968,8 +1023,12 @@ if (process.argv[2] === modelColdMode) {
   assert(process.argv[3]);
   await readFileComputeCold(process.argv[3]);
 } else {
-  if (process.env.ACTQL_TEST_CALENDAR_MODEL_CLASSIFICATION === '1') {
+  const modelQualification = process.env.ACTQL_TEST_CALENDAR_MODEL_CLASSIFICATION;
+  if (modelQualification === '1' || modelQualification === 'exact') {
     test('adopted Calendar model receives only rows from the original classified View', testCalendarModel);
+  }
+  if (modelQualification === 'exact') {
+    test('Native classified Calendar Model Run is retained for a cold SDK process', testNativeCalendarModel);
   }
   test('adopted Calendar SERIALIZE publishes the same Content after a cold read', async t => {
     const {scratch, directory, configuration, requests, expectedRequests} = await adoptCalendar(t);
