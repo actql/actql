@@ -12,6 +12,7 @@ import {join, dirname} from 'node:path';
 import {parse} from 'yaml';
 import {parse as parseJavaScript} from 'acorn';
 import {packedRecordApprovalInvocation} from './record-approval-ci-input.mjs';
+import {signedMockReadmeAdopter} from './fixtures/native-local-adoption.mjs';
 import {gateJobs, gateJobRequired, pythonWheelMatrix, selectTargets, verifyGate} from './ci-targets.mjs';
 import {mockWorkflowMetrics as installedMockWorkflowMetrics} from './health-monitor-adapters.mjs';
 import {packedReadmeCases, packedCompositionCases} from './test-packed-readme-workflows.mjs';
@@ -1098,7 +1099,7 @@ test('independent normal consumers continue after collection and variant failure
   const collectionFailure = new Error('Original collection failure'), variantFailure = new Error('Original churn failure');
   const cleanupFailure = new Error('Original alias cleanup failure');
   const verifyNodeBenchmarkPackages = async () => {};
-  const runReadmeCases = load('runReadmeCases', {verifyNodeBenchmarkPackages, assert, writeFile, join,
+  const runReadmeCases = load('runReadmeCases', {verifyNodeBenchmarkPackages, signedMockReadmeAdopter, assert, writeFile, join,
     nodeBenchmarkFailure, async mockWorkflowMetrics({template, variant, onMetric, adoptProject}) {
       calls.push({template, variant});
       const failed = template === 'churn-risk-mock' && variant === 'readme';
@@ -1156,7 +1157,7 @@ test('each required Model composition is distinct from README three and cannot p
       assert.strictEqual(manifest, prepared.manifest); assert.equal(manifestPath, prepared.manifestPath);
       assert.equal(actual, consumer);
     };
-    const runCases = load('runReadmeCases', {verifyNodeBenchmarkPackages, assert, writeFile, join,
+    const runCases = load('runReadmeCases', {verifyNodeBenchmarkPackages, signedMockReadmeAdopter, assert, writeFile, join,
       nodeBenchmarkFailure, async mockWorkflowMetrics({template, variant, onMetric, prepared: actual}) {
         assert.strictEqual(actual, prepared); calls.push({template, variant});
         const failed = mode === 'failed' && variant === selected;

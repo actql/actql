@@ -335,7 +335,7 @@ jobs:
           retention-days: 14
 
   node-readme:
-    needs: [source, node-packages]
+    needs: [source, node-packages, native-packages]
     name: Public Node consumer (${{ matrix.target }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
@@ -403,9 +403,27 @@ jobs:
           assert.equal(manifest.sourceSha, process.env.CANDIDATE_SHA);
           assert.equal(manifest.cohort.packageVersion, process.env.PACKAGE_VERSION);
           JS
+      - name: Download the original Native adopter cohort for the README
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.native-packages.outputs.artifact-id }}
+          path: ${{ runner.temp }}/node-readme-native-input
+          merge-multiple: true
+      - name: Stage the same-platform Native adopter for the README
+        env:
+          MANIFEST_SHA256: ${{ needs.native-packages.outputs.manifest-sha256 }}
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/node-readme-native/adopt
+          TARGET: ${{ matrix.target }}
+        run: |
+          platform="$TARGET"
+          if [ "$platform" = linux-x64 ]; then platform=linux-x64-gnu; fi
+          node scripts/stage-node-local-runtime.mjs "$RUNNER_TEMP/node-readme-native-input" \
+            "$MANIFEST_SHA256" "$platform" "$RUNNER_TEMP/node-readme-native/local-runtime"
       - name: Test the original public README and File inventory lifecycles
         env:
           ACTQL_EXPECTED_RC_NODE_VERSION: ${{ needs.source.outputs.package-version }}
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/node-readme-native/adopt
+          ACTQL_TEST_README_NATIVE_RUNTIME: ${{ runner.temp }}/node-readme-native/local-runtime
         run: |
           : "${ACTQL_EXPECTED_RC_NODE_VERSION:?Missing authenticated RC Node version}"
           export ACTQL_TEST_NPM_CACHE="$RUNNER_TEMP/node-readme-transport-cache"

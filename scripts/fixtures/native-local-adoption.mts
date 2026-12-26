@@ -5,6 +5,7 @@ import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {macOSProductVersion} from '../../packages/native-cli/bin/actql.mjs';
 import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
+import {projectInitialAdoptionArguments} from '../../packages/native-cli/lib/project-scaffold.mjs';
 
 export const nativeSourceResultStore = Object.freeze({
   capacityBytes: 512 * 1024 * 1024,
@@ -20,6 +21,21 @@ export async function nativeLocalAdoptionRuntimeForTest(runtime = checkoutRuntim
     expected: {sourceSha, platform, localRuntimeSha256: localRuntime.sha256},
     metadata: localRuntime, platformFacts: {glibc: header.glibcVersionRuntime,
       macOS: process.platform === 'darwin' ? macOSProductVersion() : undefined}, environment: {}}).ACTQL_NATIVE_LOCAL_RUNTIME;
+}
+
+export function signedMockReadmeAdopter(command: (executable: string, args: string[], options: {
+  cwd: string; name: string; timeout: number; env: NodeJS.ProcessEnv;
+}) => Promise<unknown>, runtimeDirectory?: string) {
+  return async (project: string, environment: NodeJS.ProcessEnv) => {
+    const executable = environment.ACTQL_TEST_NATIVE_LOCAL_CLI;
+    assert(executable, 'The signed README workflow needs the staged Native adopter');
+    const runtime = await nativeLocalAdoptionRuntimeForTest(runtimeDirectory);
+    assert(runtime, 'The Native adopter needs its original Local Runtime');
+    await command(executable, [...projectInitialAdoptionArguments({
+      configuration: join(project, 'actql.config.json'), stateDirectory: join(project, '.actql'),
+    }), '--json'], {cwd: project, name: 'workflow-churn-risk-mock-readme-adopt', timeout: 30_000,
+      env: {...environment, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}});
+  };
 }
 
 export async function adoptNativeLocalForTest({

@@ -1,6 +1,6 @@
 // Consumer-only release acceptance using the existing README workflow oracles and child watchdogs.
 import assert from 'node:assert/strict';
-import {mkdir, readFile, writeFile, readdir, lstat} from 'node:fs/promises';
+import {mkdir, readFile, writeFile, readdir, lstat, realpath} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {dirname, isAbsolute, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -16,6 +16,7 @@ import {releaseInstallSelection, publicConsumerEnvironment, publicInstallCommand
   verifyPublicConsumer, verifyPublicNodeReleaseBinding, publicNpmRegistry} from './release-public-install.mjs';
 import {observeNpmPackageRelease} from './release-registry-observation.mjs';
 import {mockWorkflowMetrics, execute} from './health-monitor-adapters.mjs';
+import {signedMockReadmeAdopter} from './fixtures/native-local-adoption.mjs';
 
 type Args = Parameters<typeof releaseInstallSelection>[0];
 type CommandOptions = NonNullable<Parameters<typeof execute>[2]>;
@@ -71,6 +72,10 @@ export async function runReleaseReadmeAcceptance(args: Args) {
   const manifest = await verifyPackageRelease(directory);
   assert.deepEqual(manifest.cohort.packages, ['client-wire', 'sdk', 'local-node', 'node']);
   const version = releaseReadmePackageVersion(selection.kind, manifest.cohort.packageVersion, process.env.ACTQL_EXPECTED_RC_NODE_VERSION);
+  const nativeCli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  const localRuntime = process.env.ACTQL_TEST_README_NATIVE_RUNTIME;
+  assert.equal(nativeCli === undefined, localRuntime === undefined,
+    'The README adopter and its original Local Runtime must be supplied together');
   const source = checkoutState(repository);
   assert(source.clean, 'Release README fixtures require clean committed source');
   assert.equal(source.revision, manifest.sourceSha, 'Use the exact release source for this consumer');
@@ -80,7 +85,8 @@ export async function runReleaseReadmeAcceptance(args: Args) {
   const releaseSetBinding = isPublic ? await verifyPublicNodeReleaseBinding(selection) : null;
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-release-readme-',
     label: 'Fixed public Node README consumer', preserve: true});
-  const root = scratch.path, consumer = join(root, 'consumer'), raw = join(root, 'raw');
+  const root = await realpath(scratch.path);
+  const consumer = join(root, 'consumer'), raw = join(root, 'raw');
   const prepared = {consumer, manifest, manifestPath: join(directory, 'release.json')};
   const records: CommandRecord[] = [], workflows: WorkflowRecord[] = [], failures: unknown[] = [], cleanup: unknown[] = [];
   const publicObservations: Awaited<ReturnType<typeof observeNpmPackageRelease>>[] = [];
@@ -145,7 +151,12 @@ export async function runReleaseReadmeAcceptance(args: Args) {
     await writeFile(env.npm_config_userconfig, `registry=${env.npm_config_registry}\n@actql:registry=${env.npm_config_registry}\n`, {flag: 'wx'});
     await writeFile(env.npm_config_globalconfig, '', {flag: 'wx'});
     const run = async (command: string, commandArgs: readonly string[], options: CommandOptions) => {
-      const childEnv = {...env, ...(options.env?.HOME === undefined ? {} : {HOME: options.env.HOME})};
+      const childEnv: NodeJS.ProcessEnv = {...env,
+        ...(options.env?.HOME === undefined ? {} : {HOME: options.env.HOME})};
+      if (options.env?.ACTQL_NATIVE_LOCAL_RUNTIME !== undefined) {
+        assert.equal(command, nativeCli);
+        childEnv.ACTQL_NATIVE_LOCAL_RUNTIME = options.env.ACTQL_NATIVE_LOCAL_RUNTIME;
+      }
       const record: CommandRecord = {command, args: commandArgs, cwd: options.cwd, name: options.name};
       records.push(record);
       try {
@@ -176,8 +187,10 @@ export async function runReleaseReadmeAcceptance(args: Args) {
     for (const template of ['churn-risk-mock', 'deal-review-mock']) {
       const record: WorkflowRecord = {template, variant: 'readme', completed: false}; workflows.push(record);
       try {
+        const adoptProject = template === 'churn-risk-mock' && localRuntime !== undefined
+          ? signedMockReadmeAdopter(command, localRuntime) : undefined;
         await mockWorkflowMetrics({prepared, root, repository, command, counts: {coldSamples: 1}, template,
-          onMetric: async metric => {record.metric = metric;}});
+          adoptProject, onMetric: async metric => {record.metric = metric;}});
         record.completed = true;
       } catch (error) {record.error = failureDetails(error); failures.push(error);}
     }
@@ -190,6 +203,7 @@ export async function runReleaseReadmeAcceptance(args: Args) {
     try {assert.deepEqual(await verifyPackageRelease(directory), manifest); assert.deepEqual(checkoutState(repository), source);} catch (error) {primary ??= error;}
     const recipePaths = ['scripts/test-package-release-readme.mts',
       'scripts/health-monitor-adapters.mjs',
+      'scripts/fixtures/native-local-adoption.mjs',
       'adapters/host-node/fixtures/mock-project-effect-public.mjs',
       'adapters/host-node/fixtures/mock-project-effect-protocol.fixture.mjs'];
     const fixtureRecipes = await Promise.all(recipePaths.map(async path => ({path, sha256: hash(await readFile(join(repository, path)))})));

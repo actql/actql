@@ -283,6 +283,12 @@ test('the actual RC version step keeps the fixed v0.0.3 source and release prepa
 
 test('the actual Node README route binds the selected version and archive before using the locked transport', t => {
   const job = jobs['node-readme'], readme = calls(job, 'test-package-release-readme.mjs');
+  const stage = calls(job, 'stage-node-local-runtime.mjs');
+  assert.ok(job.needs.includes('native-packages'));
+  assert.equal(stage.env.MANIFEST_SHA256, '${{ needs.native-packages.outputs.manifest-sha256 }}');
+  assert.equal(stage.env.ACTQL_TEST_NATIVE_LOCAL_CLI, readme.env.ACTQL_TEST_NATIVE_LOCAL_CLI);
+  assert.ok(job.steps.some(step =>
+    step.with?.['artifact-ids'] === '${{ needs.native-packages.outputs.artifact-id }}'));
   const bind = job.steps.find(step => step.name === 'Bind the consumer to the original release manifest');
   assert.ok(bind);
   const version = '${{ needs.source.outputs.package-version }}';
@@ -298,6 +304,17 @@ test('the actual Node README route binds the selected version and archive before
   const read = observed.calls.findIndex(call => call.argv.includes('scripts/test-package-release-readme.mjs'));
   assert(cache >= 0 && read > cache);
   assert.equal(observed.calls[read].env.ACTQL_EXPECTED_RC_NODE_VERSION, '0.0.3');
+  for (const [target, platform] of [['linux-x64', 'linux-x64-gnu'], ['darwin-arm64', 'darwin-arm64']]) {
+    const native = commands.run(stage.run, {env: {
+      TARGET: target, MANIFEST_SHA256: 'b'.repeat(64),
+      ACTQL_TEST_NATIVE_LOCAL_CLI: join(commands.root, 'node-readme-native', 'adopt'),
+    }, keys: ['ACTQL_TEST_NATIVE_LOCAL_CLI']});
+    assert.equal(native.status, 0, native.stderr);
+    const staged = native.calls.find(call => call.argv.includes('scripts/stage-node-local-runtime.mjs'));
+    assert.ok(staged);
+    assert.ok(staged.argv.includes(platform));
+    assert.ok(staged.argv.includes(environment.ACTQL_TEST_README_NATIVE_RUNTIME));
+  }
   const selected = 'a'.repeat(40), directory = join(root, 'node-release-input', 'node-release-rc');
   mkdirSync(directory, {recursive: true});
   for (const [sourceSha, wanted, produced, wrongDigest] of [[selected, '0.0.2', '0.0.2', false],
