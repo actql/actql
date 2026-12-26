@@ -1725,6 +1725,7 @@ pub(all) enum NativeInstalledRunFact {
   ObservedTaskCompletion(Int32, Double)
   ObservedResultCommit
   ObservedCancellationAccepted(Int64)
+  ObservedCheckpointResolved
   ObservedSourceAttemptStarted
   ObservedModelAttemptStarted(String)
   ObservedModelResponse(String)

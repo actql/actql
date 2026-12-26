@@ -96,6 +96,11 @@ test "installed Run observation ABI preserves task duration and admitted owner r
       -1.0, "",
     ),
   )
+  emit(ObservedCheckpointResolved)
+  assert_eq(
+    records[11],
+    ("approval", "checkpoint_resolved", "{\"outcome\":\"committed\"}", -1.0, ""),
+  )
 }
 
 ///|

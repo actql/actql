@@ -1163,12 +1163,26 @@ fn NativeLocalJournalCapture::apply_registered_model_answer(
       host_answer
       .sign_registered_host_answer()
       .bind(signed => {
-        host_answer.commit_registered_model_answer(
-          store,
-          signed.1,
-          fund,
-          fund_task_read,
-        )
+        host_answer
+        .commit_registered_model_answer(store, signed.1, fund, fund_task_read)
+        .map(reply => {
+          if reply is @host.CommittedCheckpointAnswer(decision) &&
+            self.installed_run_observation() is Some(observer) {
+            (observer.emit)(
+              {
+                namespace_id,
+                authority_scope_cid: @host.client_request_authority_scope_cid(
+                  decision.request,
+                ),
+                definition_cid: @publication.publication_contract_identity(
+                  decision.definition,
+                ),
+              },
+              ObservedCheckpointResolved,
+            )
+          }
+          reply
+        })
       })
     })
   })
