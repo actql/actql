@@ -717,6 +717,10 @@ fn NativeLocalValuesTerminalFailure::diagnostic(
           (
             "ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE", "The Model transport could not be prepared",
           )
+        AdditionalRequestRefused =>
+          (
+            "ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE", "The Model provider prepared an additional request before transport.",
+          )
         InputEgressRejected(reason, stage~, step~) => {
           let provenance = match reason {
             UnknownDataClassification =>

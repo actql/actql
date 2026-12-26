@@ -37,6 +37,7 @@ pub(all) enum FixedComputeIssue {
   CapacityContract
   CommonInputRows
   ModelItemLimit
+  ModelAdditionalRequestRefused
   ComputeAuthorizationDenied
   ModelInputEgressRejected(ModelInputEgressRefusal)
   CommonFragmentUnsupported

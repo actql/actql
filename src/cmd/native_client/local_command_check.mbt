@@ -1793,6 +1793,8 @@ fn local_file_fixed_compute_failure_message(
       "LocalOriginalSourceWorkUnavailable:compute-driver-fixed-input-rows"
     ModelItemLimit =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-model-item-limit"
+    ModelAdditionalRequestRefused =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-model-additional-request-refused"
     ComputeAuthorizationDenied =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-authorization-denied"
     ModelInputEgressRejected(UnknownDataClassification) =>

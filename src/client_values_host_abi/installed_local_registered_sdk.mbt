@@ -71,12 +71,28 @@ pub fn client_installed_local_registered_sdk_route_matches(
 extern "js" fn InstalledRegisteredSdkAttempt::is_missing(self : Self) -> Bool = "value => value === undefined"
 
 ///|
-extern "js" fn InstalledRegisteredSdkAttempt::poll(self : Self) -> Int32 =
-  #| port => {
-  #|   const item = port.poll();
-  #|   if (item.kind === 'pending') return 0;
-  #|   return item.kind === 'prepared' ? item.bytes : -1;
-  #| }
+#external
+priv type InstalledRegisteredSdkPreparationPoll
+
+///|
+extern "js" fn InstalledRegisteredSdkAttempt::poll(
+  self : Self,
+) -> InstalledRegisteredSdkPreparationPoll = "port => port.poll()"
+
+///|
+extern "js" fn InstalledRegisteredSdkPreparationPoll::kind(
+  self : Self,
+) -> String = "item => item.kind"
+
+///|
+extern "js" fn InstalledRegisteredSdkPreparationPoll::bytes(
+  self : Self,
+) -> Int32 = "item => item.bytes"
+
+///|
+extern "js" fn InstalledRegisteredSdkPreparationPoll::additional_request_refused(
+  self : Self,
+) -> Bool = "item => item.issue === 'SdkAdditionalRequestRefused'"
 
 ///|
 extern "js" fn InstalledRegisteredSdkAttempt::invoke(
@@ -164,7 +180,15 @@ fn InstalledRegisteredSdk::bind_model_port(
     }
     Ok({
       advance: () => {
-        let bytes = attempt.poll()
+        let observed = attempt.poll()
+        match observed.kind() {
+          "pending" => return Ok(None)
+          "rejected" if observed.additional_request_refused() =>
+            return Err(@model.AdditionalRequestRefused)
+          "prepared" => ()
+          _ => return Err(@model.InvalidProvider)
+        }
+        let bytes = observed.bytes()
         if bytes < 0 {
           return Err(@model.InvalidProvider)
         }

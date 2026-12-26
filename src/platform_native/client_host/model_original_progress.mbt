@@ -137,6 +137,8 @@ pub fn native_original_managed_model_provider(
     match issue {
       Account(@authorization.Deny(_)) => @connector.ComputeAuthorizationDenied
       Model(@infer.Model(@model.ItemLimit)) => @connector.ModelItemLimit
+      Model(@infer.Model(@model.AdditionalRequestRefused)) =>
+        @connector.ModelAdditionalRequestRefused
       Model(@infer.Input(@local.Local(issue))) => issue
       _ => @connector.ComputeUnsupported
     }
@@ -264,6 +266,8 @@ fn advance_original_model_task_turn(
         Ok(progress) => Ok(native_original_model_managed_progress(progress))
         Err(Configuration(ComputeAuthorizationDenied)) =>
           Err(@local.ModelActivationRefused)
+        Err(Configuration(ModelAdditionalRequestRefused)) =>
+          Err(@local.ModelDispatchRefused(AdditionalRequestRefused))
         Err(Configuration(ModelInputEgressRejected(reason))) =>
           Err(
             @local.ModelDispatchRefused(

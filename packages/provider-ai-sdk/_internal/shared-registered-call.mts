@@ -81,7 +81,7 @@ export function prepareSharedRegisteredSdkCall(input: Readonly<{
     poll() {
       const observed = pollSdkPreparation(handle);
       if (observed.kind === 'pending') return {kind: 'pending'} as const;
-      if (observed.kind === 'rejected') return {kind: 'rejected'} as const;
+      if (observed.kind === 'rejected') return observed;
       const wire = sdkPreparedRequest(handle);
       if (wire === undefined) return {kind: 'rejected'} as const;
       return {kind: 'prepared', bytes: wire.requestBytes} as const;

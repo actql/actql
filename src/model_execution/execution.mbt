@@ -108,6 +108,7 @@ pub(all) struct ModelQuantityCapacity {
 pub(all) enum ModelExecutionIssue {
   InvalidLimits
   InvalidProvider
+  AdditionalRequestRefused
   ItemLimit
   RequestIdentity
   InputReferenceUnavailable
