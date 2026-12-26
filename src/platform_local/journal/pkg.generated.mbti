@@ -1,0 +1,51 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/platform_local/journal"
+
+import {
+  "actql/actql/platform_native/sqlite",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Backend {
+  // private fields
+}
+pub fn Backend::open(Self, String, Bool, Int64, max_database_bytes? : Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
+pub fn Backend::reopen_for_adoption(Self, String, Int64) -> Result[(@sqlite.Database, Bool), @sqlite.NativeSqliteIssue]
+
+pub(all) enum OpenMode {
+  Fresh
+  Existing
+  RetryInitial
+}
+
+pub(all) struct Profile {
+  control : String
+  run : String
+}
+
+pub(all) struct Registration {
+  name : String
+  connect : (String, OpenMode, Int64?) -> Result[(@sqlite.NativeLocalJournalConnection, Bool), @sqlite.NativeSqliteIssue]
+}
+
+pub struct Registry {
+  // private fields
+}
+pub fn Registry::new(Array[Registration]) -> Result[Self, SelectionIssue]
+pub fn Registry::select(Self, Profile) -> Result[Backend, SelectionIssue]
+
+pub(all) enum SelectionIssue {
+  EmptyBackendName
+  DuplicateBackend
+  UnknownBackend
+  SplitAdmission
+}
+
+// Type aliases
+pub type Connect = (String, OpenMode, Int64?) -> Result[(@sqlite.NativeLocalJournalConnection, Bool), @sqlite.NativeSqliteIssue]
+
+// Traits

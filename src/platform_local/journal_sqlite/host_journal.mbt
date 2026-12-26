@@ -18,13 +18,28 @@ fn pinned_sqlite_issue(
 }
 
 ///|
+/// The Local CLI and Node assembly explicitly install the file implementation.
+/// A memory backend requires a different installation and an explicit choice.
+pub fn registration() -> @journal.Registration {
+  { name: "sqlite", connect: open_selected_connection, }
+}
+
+///|
+let local_backend : Result[@journal.Backend, @host_sqlite.NativeSqliteIssue] = @journal.Registry::new([
+      registration(),
+    ],
+  )
+  .bind(registry => registry.select({ control: "sqlite", run: "sqlite", }))
+  .map_err(_ => Physical("Local Journal backend unavailable"))
+
+///|
 /// The file owner has already selected or exclusively created this file.
 pub fn open_host_journal(
   path : String,
   fresh : Bool,
   max_body_bytes : Int64,
 ) -> Result[@host_sqlite.Database, @host_sqlite.NativeSqliteIssue] {
-  open_host_journal_with_storage_limit(path, fresh, max_body_bytes)
+  local_backend.bind(backend => backend.open(path, fresh, max_body_bytes))
 }
 
 ///|
@@ -33,25 +48,14 @@ pub fn open_configured_https_host_journal(
   fresh : Bool,
   max_body_bytes : Int64,
 ) -> Result[@host_sqlite.Database, @host_sqlite.NativeSqliteIssue] {
-  open_host_journal_with_storage_limit(
-    path,
-    fresh,
-    max_body_bytes,
-    max_database_bytes=@host.CONFIGURED_HTTPS_JOURNAL_STORAGE_BYTES,
-  )
-}
-
-///|
-fn open_host_journal_with_storage_limit(
-  path : String,
-  fresh : Bool,
-  max_body_bytes : Int64,
-  max_database_bytes? : Int64,
-) -> Result[@host_sqlite.Database, @host_sqlite.NativeSqliteIssue] {
-  open_host_journal_selected(path, fresh, max_body_bytes, max_database_bytes?).map(value => {
-      value.0
-    },
-  )
+  local_backend.bind(backend => {
+    backend.open(
+      path,
+      fresh,
+      max_body_bytes,
+      max_database_bytes=@host.CONFIGURED_HTTPS_JOURNAL_STORAGE_BYTES,
+    )
+  })
 }
 
 ///|
@@ -59,23 +63,26 @@ pub fn reopen_host_journal_for_adoption(
   path : String,
   max_body_bytes : Int64,
 ) -> Result[(@host_sqlite.Database, Bool), @host_sqlite.NativeSqliteIssue] {
-  open_host_journal_selected(path, false, max_body_bytes, retry_initial=true)
+  local_backend.bind(backend => {
+    backend.reopen_for_adoption(path, max_body_bytes)
+  })
 }
 
 ///|
-fn open_host_journal_selected(
+fn open_selected_connection(
   path : String,
-  fresh : Bool,
-  max_body_bytes : Int64,
-  max_database_bytes? : Int64,
-  retry_initial~ : Bool = false,
-) -> Result[(@host_sqlite.Database, Bool), @host_sqlite.NativeSqliteIssue] {
+  mode : @journal.OpenMode,
+  max_database_bytes : Int64?,
+) -> Result[
+  (@host_sqlite.NativeLocalJournalConnection, Bool),
+  @host_sqlite.NativeSqliteIssue,
+] {
   LocalJournalSqlite::open_selected(
     path,
-    fresh,
+    mode is Fresh,
     @batch.NATIVE_BUSY_TIMEOUT_MS,
     max_database_bytes?,
-    retry_initial~,
+    retry_initial=mode is RetryInitial,
   )
   .map_err(pinned_sqlite_issue)
   .map(value => {
@@ -245,9 +252,6 @@ fn open_host_journal_selected(
         },
       },
     }
-    (
-      @host_sqlite.use_pinned_local_journal(connection, max_body_bytes),
-      initialize,
-    )
+    (connection, initialize)
   })
 }

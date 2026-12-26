@@ -2,6 +2,7 @@
 package "actql/actql/platform_local/journal_sqlite"
 
 import {
+  "actql/actql/platform_local/journal",
   "actql/actql/platform_native/sqlite",
   "actql/actql/run_publication_host",
   "actql/actql/sqlite_journal_batch",
@@ -11,6 +12,8 @@ import {
 pub fn open_configured_https_host_journal(String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 
 pub fn open_host_journal(String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
+
+pub fn registration() -> @journal.Registration
 
 pub fn reopen_host_journal_for_adoption(String, Int64) -> Result[(@sqlite.Database, Bool), @sqlite.NativeSqliteIssue]
 
