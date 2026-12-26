@@ -262,14 +262,49 @@ function stopAfterFirstResponse(input: UpdateReceiptCut) {
   };
 }
 
-function assertReturnedSourceGrantsRetired(directory: string) {
+function readSourceJournal<T>(directory: string, read: (database: DatabaseSync) => T): T {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
-  try {
-    const row = database.prepare(`SELECT count(*) AS count FROM actql_records
-      WHERE namespace = 'credential-source-read-grants-v1'`).get();
-    assert.equal(row?.count, 0, 'the returned Source keeps no active grant row');
-  } finally {database.close();}
+  try {return read(database);} finally {database.close();}
+}
+
+function sourceGrantUses(directory: string) {
+  return readSourceJournal(directory, database => database.prepare(`
+    WITH grants(cid) AS (
+      SELECT json_extract(CAST(body AS TEXT), '$[2]') FROM actql_records
+      WHERE namespace = 'credential-source-read-grants-v1'
+    )
+    SELECT g.cid, c.claim_key, c.ordinal, o.record_key AS outcome
+    FROM grants g
+    JOIN actql_claims c ON c.namespace = 'native-credential-use:' || g.cid
+    JOIN actql_records u ON u.namespace = c.namespace AND u.record_key = c.claim_key
+    LEFT JOIN actql_records o ON o.namespace = 'native-credential-outcome:' || g.cid AND o.record_key = c.claim_key
+  `).all());
+}
+
+async function installSourceGrantFixture(t: TestContext, options: UpdateOptions) {
+  const uses: ReturnType<typeof sourceGrantUses> = [];
+  const fixture = await installAdoptedSalesforceUpdate(t, {...options, withSource: true,
+    sourceProvider: {...options.sourceProvider, onQueryRequest() {
+      // Observe the actual signed grants before the provider returns the query.
+      uses.push(...sourceGrantUses(fixture.directory));
+    }}});
+  return {...fixture, assertReturnedSourceGrantsRetired() {
+    assert.ok(uses.some(use => use.outcome === null), 'the query used a signed grant before receiving its reply');
+    readSourceJournal(fixture.directory, database => {
+      const row = database.prepare(`SELECT count(*) AS count FROM actql_records
+        WHERE namespace = 'credential-source-read-grants-v1'`).get();
+      assert.equal(row?.count, 0, 'the returned Source keeps no active grant row');
+      const claim = database.prepare('SELECT ordinal FROM actql_claims WHERE namespace = ? AND claim_key = ?');
+      const records = database.prepare('SELECT count(*) AS count FROM actql_records WHERE namespace IN (?, ?)');
+      for (const {cid, claim_key, ordinal} of uses) {
+        const namespace = `native-credential-use:${cid}`;
+        assert.equal(claim.get(namespace, claim_key)?.ordinal, ordinal, 'the consumed use remains fenced');
+        assert.equal(records.get(namespace, `native-credential-outcome:${cid}`)?.count, 0,
+          'confirmed use and outcome records are retired with the grant');
+      }
+    });
+  }};
 }
 
 type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: string;
@@ -868,11 +903,13 @@ export function registerSalesforceApprovalTests() {
   ] as const) {
     test(`a waiting Source-backed Salesforce Effect keeps its cancelled Run after ${action} over ${transport}`, async t => {
       const options = {withSource: true, cancellation: true};
-      const fixture = await installAdoptedSalesforceUpdate(t, options);
+      const fixture = await installSourceGrantFixture(t, options);
       const before = await capturedPayloadFiles(fixture.directory);
       const {held, open, org, run, signer, submissionRef, writes} = await holdAdoptedSalesforceUpdate(
         t, `salesforce-waiting-source-${action}-${transport}`, options, fixture);
       assert.ok(held.checkpoint);
+      assert.equal(held.control?.physical_stop, 'confirmed');
+      fixture.assertReturnedSourceGrantsRetired();
       assert.notDeepEqual(await capturedPayloadFiles(fixture.directory), before);
       const providerRequests = org.seen.length;
       assert.equal(org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?')).length, 1);
@@ -920,6 +957,7 @@ export function registerSalesforceApprovalTests() {
       assert.deepEqual(await capturedPayloadFiles(fixture.directory), before);
       assert.deepEqual(writes(), []);
       assert.equal(org.seen.length, providerRequests);
+      fixture.assertReturnedSourceGrantsRetired();
     });
   }
 
@@ -2163,7 +2201,7 @@ export function registerSalesforceAuthorizationTests() {
 
   for (const boundary of ['capture', 'preview'] as const) {
     test(`a Salesforce Source-backed UPDATE ${boundary} failure leaves no answerable checkpoint`, async t => {
-      const fixture = await installAdoptedSalesforceUpdate(t, {withSource: true,
+      const fixture = await installSourceGrantFixture(t, {
         sourceProvider: boundary === 'capture' ? {queryFailureStatus: 503}
           : {onQuery: () => fixture.org.setNameUpdateable(false)}});
       const {mapping, open, org} = fixture;
@@ -2187,7 +2225,8 @@ export function registerSalesforceAuthorizationTests() {
         item.path?.startsWith('/services/data/v62.0/query')).length, 1);
       assert.equal(requests.filter(item => item.method === 'PATCH' || item.method === 'POST').length, 0);
       await first.close();
-      assertReturnedSourceGrantsRetired(fixture.directory);
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      fixture.assertReturnedSourceGrantsRetired();
 
       const reopened = await open();
       const found = await reopened.client.lookupSubmission(submissionRef);
@@ -2199,6 +2238,7 @@ export function registerSalesforceAuthorizationTests() {
       await assert.rejects(restored.result('updates').all());
       assert.deepEqual(org.seen.slice(seen), requests);
       await reopened.close();
+      fixture.assertReturnedSourceGrantsRetired();
     });
   }
 
@@ -2294,7 +2334,7 @@ export function registerSalesforceAuthorizationTests() {
     const boundary = changedBeforeApproval ? 'the Source-backed Preview' : 'signed approval';
     test(`a Salesforce target changed after ${boundary} is refused before any write (${transport})`, async t => {
       const options = {withSource: true, initialTransport: transport};
-      const installation = await installAdoptedSalesforceUpdate(t, options);
+      const installation = await installSourceGrantFixture(t, options);
       const before = await capturedPayloadFiles(installation.directory);
       const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-rce-stale-preview', options, installation);
       const {directory, held, hostInput, open, org, run, submissionRef, writes} = fixture;
@@ -2302,7 +2342,7 @@ export function registerSalesforceAuthorizationTests() {
       assert.notDeepEqual(captured, before);
       const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
       assert.equal(queries().length, 1);
-      assertReturnedSourceGrantsRetired(directory);
+      installation.assertReturnedSourceGrantsRetired();
       const target = 'a00000000000003';
       const name = changedBeforeApproval ? 'changed-after-preview' : 'changed-after-approval';
       const expectedRecords = storedRecords.map(record => record.Id === target ? {...record, Name: name} : record);
@@ -3376,8 +3416,10 @@ export function registerSalesforceWireAndPolicyTests() {
   ] satisfies {title: string; initialTransport: Transport; orderUpdates?: boolean}[]) {
     test(title, async t => {
       const expectedResult = orderUpdates ? [...expectedUpdates].reverse() : expectedUpdates;
+      const options = {withSource: true, initialTransport, sourceProgram: {orderUpdates}};
+      const installation = await installSourceGrantFixture(t, options);
       const fixture = await holdAdoptedSalesforceUpdate(t, `salesforce-query-update-${initialTransport}`,
-        {withSource: true, initialTransport, sourceProgram: {orderUpdates}});
+        options, installation);
       const {directory, document, held, hostInput, open, org, run, submissionRef, writes} = fixture;
       const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
       assert.equal(queries().length, 1);
@@ -3385,6 +3427,7 @@ export function registerSalesforceWireAndPolicyTests() {
       assert.deepEqual(writes(), []);
       assert.deepEqual(org.records(), storedRecords);
       assert.equal(held.control?.physical_stop, 'confirmed');
+      installation.assertReturnedSourceGrantsRetired();
       const waitingTraffic = org.seen.length;
       const observing = await open(initialTransport);
       let executionAttempts: readonly WireRunExecutionAttempt[];
@@ -3431,6 +3474,7 @@ export function registerSalesforceWireAndPolicyTests() {
       await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: terminal.run_id,
         transport: initialTransport === 'local' ? 'https' : 'local', status: 'succeeded', rows: expectedResult,
         executionAttempts});
+      installation.assertReturnedSourceGrantsRetired();
       assert.equal(org.seen.length, traffic);
       await assertNoLegacyModelDatabases(directory);
     });

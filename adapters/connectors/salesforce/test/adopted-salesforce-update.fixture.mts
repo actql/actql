@@ -82,7 +82,8 @@ async function openUpdateClient(input: UpdateHost, transport: Transport) {
 }
 
 type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixture>[1],
-  'onQuery' | 'onTargetRead' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords' | 'holdWrites' | 'onHeldWrite' | 'loseReplyAfterApply'
+  'onQueryRequest' | 'onQuery' | 'onTargetRead' | 'queryFailureStatus' | 'rejectWrites' | 'storedRecords'
+  | 'holdWrites' | 'onHeldWrite' | 'loseReplyAfterApply'
   | 'numberFields' | 'numberNativeType' | 'temporalFields' | 'patchFields' | 'writeReplies' | 'multiPicklistFields'
   | 'geolocationFields' | 'addressFields' | 'addressCustom'>;
 type UpdateOptions = Readonly<{

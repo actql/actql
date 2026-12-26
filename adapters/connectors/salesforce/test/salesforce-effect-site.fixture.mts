@@ -31,6 +31,7 @@ type FixtureOptions = {
   recordsByResource?: Record<string, ProviderRecord[]>; writableObjects?: string[];
   rejectWrites?: number[]; writeReplies?: Record<number, WriteReply>; statefulRecords?: boolean;
   loseReplyAfterApply?: number[]; collectionOutcomes?: CollectionOutcome[];
+  onQueryRequest?: () => void;
   onQuery?: (records: ProviderRecord[] | undefined) => unknown;
   onDescribe?: (resource: string) => void;
   onTargetRead?: (id: string) => void | Promise<void>;
@@ -147,6 +148,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
   // `result` is that row's reply entry, or undefined to leave it out of the
   // reply. The saved rows stay saved whatever the reply says.
   collectionOutcomes,
+  onQueryRequest,
   // Called after each query reply is sent, with the org's records.
   onQuery,
   onDescribe,
@@ -241,17 +243,16 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
       response.end(replyJson(queryResponse(records)));
       return;
     }
-    if (queryFailureStatus !== undefined && request.method === 'GET' &&
-        request.url?.startsWith(`${prefix}query?q=`) &&
-        (queryFailureOnRequest === undefined ||
+    if (request.method === 'GET' && request.url?.startsWith(`${prefix}query?q=`)) {
+      onQueryRequest?.();
+      if (queryFailureStatus !== undefined && (queryFailureOnRequest === undefined ||
           seen.filter(item => item.method === 'GET' &&
             item.path?.startsWith(`${prefix}query?q=`)).length ===
           queryFailureOnRequest)) {
-      response.writeHead(queryFailureStatus, {'content-type': 'application/json'});
-      response.end('[{"errorCode":"SERVER_UNAVAILABLE"}]');
-      return;
-    }
-    if (request.method === 'GET' && request.url?.startsWith(`${prefix}query?q=`)) {
+        response.writeHead(queryFailureStatus, {'content-type': 'application/json'});
+        response.end('[{"errorCode":"SERVER_UNAVAILABLE"}]');
+        return;
+      }
       // Three stored records answer a bounded preview query, or a whole
       // acquisition query without a limit.
       const soql = decodeURIComponent(request.url.slice(
