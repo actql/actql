@@ -236,7 +236,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
           return Ok(state)
         }
       }
-      Err(Adoption(Journal(ForeignRun))) => ()
+      Ok(ObserveRetainedRun) | Err(Adoption(Journal(ForeignRun))) => ()
       Err(issue) => return Err(issue)
     }
   }

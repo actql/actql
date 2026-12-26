@@ -3,6 +3,7 @@ priv enum InstalledLocalReconciliation {
   ResumeModel(@installed_host.NativeLocalCheckpointSelection)
   ResumeEffect(@installed_host.NativeLocalCheckpointSelection)
   RecoveredCancelledEffect(@installed_host.NativeClientSavedRunState)
+  ObserveRetainedRun
 }
 
 ///|
@@ -55,6 +56,7 @@ fn select_installed_local_reconciliation(
     )
     .map_err(issue => Adoption(issue))
     .bind(selected => {
+      guard selected is Some(selected) else { return Ok(ObserveRetainedRun) }
       match selected.checkpoint_kind() {
         @checkpoint.ModelInvocation => Ok(ResumeModel(selected))
         @checkpoint.EffectSet => Ok(ResumeEffect(selected))

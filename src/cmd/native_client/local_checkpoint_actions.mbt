@@ -246,6 +246,11 @@ fn LocalCommandPreparationOriginal::reconcile_saved_file_by_ref(
       @env.now().to_double(),
     ),
   )
+  guard selected is Some(selected) else {
+    return local_reconcile_saved_run_status(
+      capture, configuration, namespace_id, scope, definition,
+    )
+  }
   if selected.checkpoint_kind() == @checkpoint.ModelInvocation {
     pending_resume.val = Some(ResumeModel(selected))
     return ""
@@ -260,6 +265,42 @@ fn LocalCommandPreparationOriginal::reconcile_saved_file_by_ref(
     Reconcile,
     pending_resume,
   )
+}
+
+///|
+fn local_reconcile_saved_run_status(
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+  namespace_id : String,
+  scope : String,
+  definition : String,
+) -> String raise ClientStop {
+  let policy = local_registered_checkpoint_policy(capture, configuration)
+  let (original, _) = local_host_result(
+    capture.lookup_retained_sdk_run_in_original_read(
+      policy, namespace_id, scope, definition,
+    ),
+  )
+  let (principal, connection) = policy.subjects()
+  let authority = match
+    capture.admit_run_read_in_original_read(principal, connection) {
+    Ok(authority) => authority
+    Err(RunReadScope(issue)) => stop(local_host_issue(issue))
+    Err(RunReadDenied) => stop("LocalRunStateReadAuthorizationDenied")
+    Err(RunReadUnavailable) => stop("LocalOriginalRunStateUnavailable")
+  }
+  let status = local_host_result(
+    capture.restore_status_original_in_original_read(
+      authority,
+      original,
+      @env.now().to_double(),
+      reconcile_unobserved_start=true,
+    ),
+  )
+  match status {
+    Ok(value) => value.wire()
+    Err(issue) => stop(local_saved_state_issue(issue))
+  }
 }
 
 ///|

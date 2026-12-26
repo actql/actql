@@ -58,6 +58,7 @@ pub fn NativeLocalCheckpointSelection::checkpoint_kind(
 ///|
 /// Join an original Run reference to its retained, resuming Checkpoint
 /// through the current scoped definition index and original Submission.
+/// An admitted Run without a resuming Checkpoint can still be observed.
 pub fn NativeLocalJournalCapture::lookup_resuming_checkpoint_for_run_in_original_read(
   self : Self,
   principal : String,
@@ -65,7 +66,7 @@ pub fn NativeLocalJournalCapture::lookup_resuming_checkpoint_for_run_in_original
   scope : String,
   definition_cid : String,
   now : Double,
-) -> Result[NativeLocalCheckpointSelection, NativeLocalAdoptionIssue] {
+) -> Result[NativeLocalCheckpointSelection?, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
     _material,
@@ -85,7 +86,7 @@ pub fn NativeLocalJournalCapture::lookup_resuming_checkpoint_for_run_in_original
       return Err(Journal(AuthorizationDenied))
     }
     let reads = Some(operations.reads)
-    let (request, checkpoint_id, checkpoint_cid) = match
+    let selected_checkpoint = match
       host.journal.transaction_with_reads(
         () => {
           if !current() {
@@ -115,20 +116,24 @@ pub fn NativeLocalJournalCapture::lookup_resuming_checkpoint_for_run_in_original
             @host.client_request_authority_scope_cid(original.request) == scope &&
             @publication.publication_contract_identity(original.definition) ==
             definition_cid &&
-            original.checkpoint is Some(checkpoint) &&
+            current() else {
+            return Err(ForeignRun)
+          }
+          guard original.checkpoint is Some(checkpoint) &&
             (
               checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet ||
               checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation
             ) &&
-            checkpoint.state.status == @publication.Resuming &&
-            current() else {
-            return Err(ForeignRun)
+            checkpoint.state.status == @publication.Resuming else {
+            return Ok(None)
           }
           Ok(
-            (
-              original.request,
-              checkpoint.artifact.checkpoint.checkpoint_id,
-              checkpoint.artifact.checkpoint_cid,
+            Some(
+              (
+                original.request,
+                checkpoint.artifact.checkpoint.checkpoint_id,
+                checkpoint.artifact.checkpoint_cid,
+              ),
             ),
           )
         },
@@ -136,6 +141,9 @@ pub fn NativeLocalJournalCapture::lookup_resuming_checkpoint_for_run_in_original
       ) {
       Ok(value) => value
       Err(issue) => return Err(Journal(issue))
+    }
+    guard selected_checkpoint is Some((request, checkpoint_id, checkpoint_cid)) else {
+      return Ok(None)
     }
     match
       host.lookup_original_checkpoint_by_id_with_operations(
@@ -152,7 +160,7 @@ pub fn NativeLocalJournalCapture::lookup_resuming_checkpoint_for_run_in_original
         selected.checkpoint_cid == checkpoint_cid &&
         @host.client_request_identity_relation(selected.request, request) ==
         @host.SameRequest &&
-        current() => Ok(selected)
+        current() => Ok(Some(selected))
       Ok(None) => Err(Journal(ForeignRun))
       Ok(_) => Err(Journal(CustodyLost))
       Err(issue) => Err(Journal(issue))
