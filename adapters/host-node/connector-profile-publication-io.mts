@@ -124,7 +124,7 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
     owner => host.clientCloseInstalledLocalRuntime(owner), (code, cause) => new ClientError(code, {cause}),
   ) : undefined;
   const sourceFiles = transport.createInstalledSourcePhysicalFiles();
-  const {prepare, resolve} = transport.bindInstalledSourceHttp(sourceFiles, resolveSecret);
+  const {prepare, resolve: resolveCredential} = transport.bindInstalledSourceHttp(sourceFiles, resolveSecret);
   const pending = new Set<number>();
   let writer: FileHandle | undefined;
   let temporary: string | undefined;
@@ -159,7 +159,7 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
   try {
     const result = await host.clientPublishInstalledConnectorProfile(
     prepared, filesystem, crypto, componentCid,
-    prepare, resolve, transport.decodeInstalledSourceGzip,
+    prepare, resolveCredential, transport.decodeInstalledSourceGzip,
     (directory, name) => openPublicationJournal(io, directory, name),
     async path => Buffer.from(await readBoundedConfigurationUtf8(path, siteLimit)),
     observed, () => !signal?.aborted, () => signal?.reason,
