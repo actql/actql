@@ -2,7 +2,7 @@ import {createAuthorizationGate} from './authorization-gate.mjs';
 
 type GateOptions = NonNullable<Parameters<typeof createAuthorizationGate>[0]>;
 type Deferral = NonNullable<GateOptions['deferral']>;
-const runtimeUrl = new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+const runtimeUrl = new URL('../../_build/js/release/build/actql/actql/client_values_host_abi/client_values_host_abi.js',
   import.meta.url);
 type FixtureSelectors = Readonly<Partial<Record<
   'principal' | 'connection' | 'resource' | 'operation', string | readonly string[]
