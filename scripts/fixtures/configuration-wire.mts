@@ -1,4 +1,4 @@
-import {createHash, type BinaryLike} from 'node:crypto';
+import {createHash} from 'node:crypto';
 
 const fail: (code: string, detail?: unknown) => never = (code, detail) => {
   throw Object.assign(new Error(code, {cause: detail}), {code});
@@ -34,8 +34,4 @@ export function canonicalJson(value: unknown): string {
 export function contentCid(value: unknown) {
   return `sha256:${createHash('sha256').update(canonicalJson(value), 'utf8')
     .digest('hex')}`;
-}
-
-export function bytesCid(bytes: BinaryLike) {
-  return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 }

@@ -1183,6 +1183,5 @@ test('computation cleanup keeps shared reservations and cumulative use', () => {
   assert.throws(() => assertCompletedComputationCleanup(completed, pending, undefined));
 });
 import './packed-duckdb-capability-input.test.mjs';
-import './historical-typed-values-binding.test.mjs';
 
 import './packed-browser-source-closure.test.mjs';

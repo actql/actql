@@ -1,4 +1,4 @@
-import {bytesCid} from '../../scripts/fixtures/configuration-wire.mjs';
+import {createHash} from 'node:crypto';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {ScopedFacts} from './client-values-journal-bootstrap.mjs';
 
@@ -23,8 +23,8 @@ export function bindCombinedMockSeedStore(journal: Journal, scope: Scope, bodyBy
   }
   // The typed page uses the original record names. Keep the same spelling
   // here so canonically equivalent external names have separate records.
-  const key = Object.freeze({namespace: 'client_mock_seed_revisions',
-    key: bytesCid(JSON.stringify([installationCid, connection, resource]))});
+  const digest = createHash('sha256').update(JSON.stringify([installationCid, connection, resource])).digest('hex');
+  const key = Object.freeze({namespace: 'client_mock_seed_revisions', key: `sha256:${digest}`});
   const target = Object.freeze({kind: 'key' as const, key});
   const expectedBytes = BigInt(bodyBytes);
   return Object.freeze({

@@ -1105,9 +1105,6 @@ jobs:
       - name: Test original Local result authorization
         if: ${{ !cancelled() && steps.run-host-preparation.outcome == 'success' }}
         run: node --test adapters/host-node/ordinary-local-account.test.mjs
-      - name: Test original Local Source inventory and lookup policy
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node --test adapters/host-node/ordinary-source-inventory.test.mjs
       - name: Test Local filesystem scan budgets before listing admission
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: >-

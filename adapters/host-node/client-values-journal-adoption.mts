@@ -3,7 +3,7 @@ import {decodeJournalWord64, encodeJournalWord64} from '../host-common/runtime-r
 import {checked} from '../host-common/runtime-result.mjs';
 import type {LocalSqliteInstallationRow, LocalSqliteStoreProfile} from '../store-local/local-sqlite-format-inspection.mjs';
 import type {LocalSqliteFileIdentity} from '../store-local/local-sqlite-store.mjs';
-import {bytesCid} from '../../scripts/fixtures/configuration-wire.mjs';
+import {createHash} from 'node:crypto';
 
 type File = LocalSqliteFileIdentity & Readonly<{size: bigint}>;
 type JournalAdoption = NonNullable<LocalSqliteStoreProfile['journalAdoption']>;
@@ -168,7 +168,7 @@ export function projectNodeLocalSettings(moon: unknown,
     runtimeTupleFromFields({0: file.name, 1: file.body, 2: fileWords(file.identity)}));
   const rows: LocalSqliteInstallationRow[] = [];
   const projected = checked(runtime.clientProjectNodeLocalSettings(selected, results.path, identityWords(results.identity),
-    bytesCid,
+    bytesCid: (bytes: Uint8Array) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
     retained ? (namespace, key, body) => {
       if (typeof namespace !== 'string' || typeof key !== 'string' || !(body instanceof Uint8Array) ||
           rows.length === files.length + 1) return false;
