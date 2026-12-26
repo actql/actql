@@ -82,92 +82,32 @@ fn group_provider(
         Ok(value) => value
         Err(issue) => return Err(bounded_group_issue(issue, step))
       }
-      let terminated = Ref(false)
-      let reclaimed = Ref(false)
-      let progress = Ref(0L)
-      let work = Ref(0L)
       Ok(
-        managed_provider_execution(
+        bounded_session_execution(
           quantum => {
-            if quantum <= 0 || terminated.val {
-              return Err(@connector.InvalidLimits)
-            }
-            let poll = match
-              @execution.advance_bounded_group_execution(active, quantum) {
-              Ok(value) => value
-              Err(issue) => {
-                terminated.val = true
-                return Ok(
-                  managed_provider_failed(
+            match @execution.advance_bounded_group_execution(active, quantum) {
+              Err(issue) => Err(bounded_group_issue(issue, step))
+              Ok(@execution.BoundedGroupContinue(progress~, work~)) =>
+                Ok(SessionContinue(progress, work))
+              Ok(@execution.BoundedGroupComplete(output, progress~, work~)) =>
+                Ok(SessionComplete(output, progress, work))
+              Ok(@execution.BoundedGroupFailed(issue, progress~, work~)) =>
+                Ok(
+                  SessionFailed(
                     bounded_group_issue(issue, step),
-                    0L,
-                    0L,
+                    progress,
+                    work,
                   ),
                 )
-              }
-            }
-            let (next_progress, next_work, terminal) = match poll {
-              @execution.BoundedGroupContinue(progress~, work~) =>
-                (progress, work, false)
-              @execution.BoundedGroupComplete(_, progress~, work~)
-              | @execution.BoundedGroupFailed(_, progress~, work~)
-              | @execution.BoundedGroupStopped(_, progress~, work~) =>
-                (progress, work, true)
-            }
-            if next_progress < progress.val || next_work < work.val {
-              terminated.val = true
-              return Ok(
-                managed_provider_failed(
-                  @connector.Execution(@execution.InputSet),
-                  0L,
-                  0L,
-                ),
-              )
-            }
-            let progress_delta = next_progress - progress.val
-            let work_delta = next_work - work.val
-            progress.val = next_progress
-            work.val = next_work
-            if terminal {
-              terminated.val = true
-            }
-            match poll {
-              @execution.BoundedGroupContinue(_) =>
-                Ok(managed_provider_continue(progress_delta, work_delta))
-              @execution.BoundedGroupComplete(output, ..) =>
-                Ok(
-                  managed_provider_complete(output, progress_delta, work_delta),
-                )
-              @execution.BoundedGroupFailed(issue, ..) =>
-                Ok(
-                  managed_provider_failed(
-                    bounded_group_issue(issue, step),
-                    progress_delta,
-                    work_delta,
-                  ),
-                )
-              @execution.BoundedGroupStopped(_, ..) =>
-                Ok(managed_provider_stopped_poll(progress_delta, work_delta))
+              Ok(@execution.BoundedGroupStopped(_, progress~, work~)) =>
+                Ok(SessionStopped(progress, work))
             }
           },
           fn() { @bounded.request_cancel(control) },
-          fn() { terminated.val },
           fn() {
-            if !terminated.val {
-              return Ok(false)
-            }
-            if reclaimed.val {
-              return Ok(true)
-            }
-            match @execution.cleanup_bounded_group_execution(active) {
-              Ok(_) => {
-                reclaimed.val = !@execution.bounded_group_cleanup_pending(
-                  active,
-                )
-                Ok(reclaimed.val)
-              }
-              Err(issue) => Err(bounded_group_issue(issue, step))
-            }
+            @execution.cleanup_bounded_group_execution(active)
+            .map(_ => !@execution.bounded_group_cleanup_pending(active))
+            .map_err(issue => bounded_group_issue(issue, step))
           },
         ),
       )

@@ -64,92 +64,32 @@ fn cross_join_provider(
         Ok(value) => value
         Err(issue) => return Err(bounded_cross_join_issue(issue, step))
       }
-      let terminated = Ref(false)
-      let reclaimed = Ref(false)
-      let progress = Ref(0L)
-      let work = Ref(0L)
       Ok(
-        managed_provider_execution(
+        bounded_session_execution(
           quantum => {
-            if quantum <= 0 || terminated.val {
-              return Err(@connector.InvalidLimits)
-            }
-            let poll = match
-              @execution.advance_bounded_cross_join(active, quantum) {
-              Ok(value) => value
-              Err(issue) => {
-                terminated.val = true
-                return Ok(
-                  managed_provider_failed(
+            match @execution.advance_bounded_cross_join(active, quantum) {
+              Err(issue) => Err(bounded_cross_join_issue(issue, step))
+              Ok(@execution.BoundedCrossJoinContinue(progress~, work~)) =>
+                Ok(SessionContinue(progress, work))
+              Ok(@execution.BoundedCrossJoinComplete(output, progress~, work~)) =>
+                Ok(SessionComplete(output, progress, work))
+              Ok(@execution.BoundedCrossJoinFailed(issue, progress~, work~)) =>
+                Ok(
+                  SessionFailed(
                     bounded_cross_join_issue(issue, step),
-                    0L,
-                    0L,
+                    progress,
+                    work,
                   ),
                 )
-              }
-            }
-            let (next_progress, next_work, terminal) = match poll {
-              @execution.BoundedCrossJoinContinue(progress~, work~) =>
-                (progress, work, false)
-              @execution.BoundedCrossJoinComplete(_, progress~, work~)
-              | @execution.BoundedCrossJoinFailed(_, progress~, work~)
-              | @execution.BoundedCrossJoinStopped(_, progress~, work~) =>
-                (progress, work, true)
-            }
-            if next_progress < progress.val || next_work < work.val {
-              terminated.val = true
-              return Ok(
-                managed_provider_failed(
-                  @connector.Execution(@execution.InputSet),
-                  0L,
-                  0L,
-                ),
-              )
-            }
-            let progress_delta = next_progress - progress.val
-            let work_delta = next_work - work.val
-            progress.val = next_progress
-            work.val = next_work
-            if terminal {
-              terminated.val = true
-            }
-            match poll {
-              @execution.BoundedCrossJoinContinue(_) =>
-                Ok(managed_provider_continue(progress_delta, work_delta))
-              @execution.BoundedCrossJoinComplete(output, ..) =>
-                Ok(
-                  managed_provider_complete(output, progress_delta, work_delta),
-                )
-              @execution.BoundedCrossJoinFailed(issue, ..) =>
-                Ok(
-                  managed_provider_failed(
-                    bounded_cross_join_issue(issue, step),
-                    progress_delta,
-                    work_delta,
-                  ),
-                )
-              @execution.BoundedCrossJoinStopped(_, ..) =>
-                Ok(managed_provider_stopped_poll(progress_delta, work_delta))
+              Ok(@execution.BoundedCrossJoinStopped(_, progress~, work~)) =>
+                Ok(SessionStopped(progress, work))
             }
           },
           fn() { @bounded.request_cancel(control) },
-          fn() { terminated.val },
           fn() {
-            if !terminated.val {
-              return Ok(false)
-            }
-            if reclaimed.val {
-              return Ok(true)
-            }
-            match @execution.cleanup_bounded_cross_join(active) {
-              Ok(_) => {
-                reclaimed.val = !@execution.bounded_cross_join_cleanup_pending(
-                  active,
-                )
-                Ok(reclaimed.val)
-              }
-              Err(issue) => Err(bounded_cross_join_issue(issue, step))
-            }
+            @execution.cleanup_bounded_cross_join(active)
+            .map(_ => !@execution.bounded_cross_join_cleanup_pending(active))
+            .map_err(issue => bounded_cross_join_issue(issue, step))
           },
         ),
       ).map(owner => {

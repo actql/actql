@@ -79,92 +79,32 @@ fn unnest_provider(
         Ok(value) => value
         Err(issue) => return Err(bounded_unnest_issue(issue, step))
       }
-      let terminated = Ref(false)
-      let reclaimed = Ref(false)
-      let progress = Ref(0L)
-      let work = Ref(0L)
       Ok(
-        managed_provider_execution(
+        bounded_session_execution(
           quantum => {
-            if quantum <= 0 || terminated.val {
-              return Err(@connector.InvalidLimits)
-            }
-            let poll = match
-              @execution.advance_bounded_unnest(active, quantum) {
-              Ok(value) => value
-              Err(issue) => {
-                terminated.val = true
-                return Ok(
-                  managed_provider_failed(
+            match @execution.advance_bounded_unnest(active, quantum) {
+              Err(issue) => Err(bounded_unnest_issue(issue, step))
+              Ok(@execution.BoundedUnnestContinue(progress~, work~)) =>
+                Ok(SessionContinue(progress, work))
+              Ok(@execution.BoundedUnnestComplete(output, progress~, work~)) =>
+                Ok(SessionComplete(output, progress, work))
+              Ok(@execution.BoundedUnnestFailed(issue, progress~, work~)) =>
+                Ok(
+                  SessionFailed(
                     bounded_unnest_issue(issue, step),
-                    0L,
-                    0L,
+                    progress,
+                    work,
                   ),
                 )
-              }
-            }
-            let (next_progress, next_work, terminal) = match poll {
-              @execution.BoundedUnnestContinue(progress~, work~) =>
-                (progress, work, false)
-              @execution.BoundedUnnestComplete(_, progress~, work~)
-              | @execution.BoundedUnnestFailed(_, progress~, work~)
-              | @execution.BoundedUnnestStopped(_, progress~, work~) =>
-                (progress, work, true)
-            }
-            if next_progress < progress.val || next_work < work.val {
-              terminated.val = true
-              return Ok(
-                managed_provider_failed(
-                  @connector.Execution(@execution.InputSet),
-                  0L,
-                  0L,
-                ),
-              )
-            }
-            let progress_delta = next_progress - progress.val
-            let work_delta = next_work - work.val
-            progress.val = next_progress
-            work.val = next_work
-            if terminal {
-              terminated.val = true
-            }
-            match poll {
-              @execution.BoundedUnnestContinue(_) =>
-                Ok(managed_provider_continue(progress_delta, work_delta))
-              @execution.BoundedUnnestComplete(output, ..) =>
-                Ok(
-                  managed_provider_complete(output, progress_delta, work_delta),
-                )
-              @execution.BoundedUnnestFailed(issue, ..) =>
-                Ok(
-                  managed_provider_failed(
-                    bounded_unnest_issue(issue, step),
-                    progress_delta,
-                    work_delta,
-                  ),
-                )
-              @execution.BoundedUnnestStopped(_, ..) =>
-                Ok(managed_provider_stopped_poll(progress_delta, work_delta))
+              Ok(@execution.BoundedUnnestStopped(_, progress~, work~)) =>
+                Ok(SessionStopped(progress, work))
             }
           },
           fn() { @bounded.request_cancel(control) },
-          fn() { terminated.val },
           fn() {
-            if !terminated.val {
-              return Ok(false)
-            }
-            if reclaimed.val {
-              return Ok(true)
-            }
-            match @execution.cleanup_bounded_unnest(active) {
-              Ok(_) => {
-                reclaimed.val = !@execution.bounded_unnest_cleanup_pending(
-                  active,
-                )
-                Ok(reclaimed.val)
-              }
-              Err(issue) => Err(bounded_unnest_issue(issue, step))
-            }
+            @execution.cleanup_bounded_unnest(active)
+            .map(_ => !@execution.bounded_unnest_cleanup_pending(active))
+            .map_err(issue => bounded_unnest_issue(issue, step))
           },
         ),
       ).map(owner => {
