@@ -303,8 +303,7 @@ pub fn check_effect_preview_plan_inventory(
       Ok(None) => continue
       Err(_) => return Err(FieldLimit)
     }
-    remaining_fields -= terminal.checked_changes +
-      effect_plan_selector_width(terminal.selector)
+    remaining_fields -= effect_plan_terminal_field_count(terminal)
     let id = @syntax.effect_header_id(header)
     let mut found = false
     for index in 0..<@publication.effect_preview_member_count(preview) {
@@ -340,6 +339,13 @@ pub fn check_effect_preview_plan_inventory(
     }
   }
   Ok(())
+}
+
+///|
+/// Number of fields charged to the Plan inventory for this checked member.
+/// Preparation already checked the sum against the member's field limit.
+pub fn effect_plan_terminal_field_count(terminal : EffectPlanTerminal) -> Int32 {
+  terminal.checked_changes + effect_plan_selector_width(terminal.selector)
 }
 
 ///|

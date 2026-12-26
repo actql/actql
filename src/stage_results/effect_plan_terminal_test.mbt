@@ -259,6 +259,9 @@ test "two member plans consume one aggregate identity budget" {
     )
     .unwrap()
     .unwrap()
+  let fields = @stage_results.effect_plan_terminal_field_count(first_plan) +
+    @stage_results.effect_plan_terminal_field_count(second_plan)
+  assert_eq(fields, 2)
   assert_eq(@stage_results.effect_plan_terminal_source_result(first_plan), "r")
   assert_eq(@stage_results.effect_plan_terminal_source_result(second_plan), "r")
   assert_true(
@@ -283,12 +286,22 @@ test "two member plans consume one aggregate identity budget" {
   assert_true(
     @stage_results.check_effect_preview_plan_inventory(rules, 0, preview, {
       max_work: 30,
-      max_fields: 2,
+      max_fields: fields,
       max_bytes: 526,
       max_nodes: 80,
       max_depth: 8,
     })
     is Ok(_),
+  )
+  assert_eq(
+    @stage_results.check_effect_preview_plan_inventory(rules, 0, preview, {
+      max_work: 30,
+      max_fields: fields - 1,
+      max_bytes: 526,
+      max_nodes: 80,
+      max_depth: 8,
+    }).unwrap_err(),
+    FieldLimit,
   )
   assert_eq(
     @stage_results.check_effect_preview_plan_inventory(rules, 0, preview, {

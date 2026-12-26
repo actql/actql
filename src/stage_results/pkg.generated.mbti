@@ -231,6 +231,8 @@ pub fn effect_plan_row_source_index(EffectPlanRow) -> Int32
 
 pub fn effect_plan_row_terminal(EffectPlanRow) -> EffectPlanTerminal
 
+pub fn effect_plan_terminal_field_count(EffectPlanTerminal) -> Int32
+
 pub fn effect_plan_terminal_for_member(EffectMappingRules, Int32, Int32, Int32) -> Result[EffectPlanTerminal?, EffectPlanBindingIssue]
 
 pub fn effect_plan_terminal_rule(EffectPlanTerminal) -> EffectMappingRuleBinding

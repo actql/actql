@@ -323,6 +323,9 @@ fn build_native_local_effect_preview(
       break
     }
   }
+  // Result width is a per-member limit. The static inventory spends the
+  // checked selector and change fields across the entire Effect Set.
+  let mut plan_fields = 0L
   let (
     draft,
     draft_bytes,
@@ -732,6 +735,12 @@ fn build_native_local_effect_preview(
           raise NativeLocalEffectPreviewIssue::PlanUnavailable
         })
         if terminal is Some(terminal) {
+          plan_fields += @stage_results.effect_plan_terminal_field_count(
+            terminal,
+          ).to_int64()
+          guard plan_fields <= 2147483647L else {
+            raise NativeLocalEffectPreviewIssue::PlanUnavailable
+          }
           let cid = @stage_results.effect_plan_pipeline_cid(
             terminal, max_bytes, max_nodes, max_depth,
           ) catch {
@@ -905,7 +914,13 @@ fn build_native_local_effect_preview(
       authoring_cid,
       identities,
       max_work,
-      { max_work, max_fields, max_bytes, max_nodes, max_depth, },
+      {
+        max_work,
+        max_fields: plan_fields.to_int(),
+        max_bytes,
+        max_nodes,
+        max_depth,
+      },
     )
     .map_err(issue => NativeLocalEffectProposalIssue::PreviewBinding(issue))
     .require_native_local_preview_proposal(report)
