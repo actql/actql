@@ -222,7 +222,27 @@ test "Effect Checkpoint keeps its revision when physical stop is confirmed and r
 
 ///|
 test "waiting Model cancellation settles when its original producer returns after acceptance" {
-  let name = "waiting-model-cancellation-before-producer-return"
+  check_waiting_model_cancellation(
+    "waiting-model-cancellation-before-producer-return",
+    None,
+  )
+}
+
+///|
+test "lost cancellation COMMIT before Model producer return preserves the original operation" {
+  for committed in [false, true] {
+    check_waiting_model_cancellation(
+      "model-waiting-commit-" + committed.to_string(),
+      Some(committed),
+    )
+  }
+}
+
+///|
+fn check_waiting_model_cancellation(
+  name : String,
+  lost_commit : Bool?,
+) -> Unit raise {
   let (database, journal, request, _, _, original, reference) = run_observation_reuse_fixture(
     name,
   )
@@ -314,39 +334,118 @@ test "waiting Model cancellation settles when its original producer returns afte
     ..waiting_effect_test_producer(start, waiting),
     kind: @checkpoint.ModelInvocation,
   }
-  let cancellation = journal
-    .cancel_operation(
-      request,
-      @publication.run_definition_namespace(waiting.definition).unwrap(),
-      "waiting-model-cancellation",
-      waiting.revision.to_int(),
-      () => true,
-      {
-        binding: waiting.publication_binding,
-        reference: Some(reference),
-        observe: (_, _) => Ok(false),
-      },
-    )
+  let namespace_id = @publication.run_definition_namespace(waiting.definition).unwrap()
+  let id = "waiting-model-cancellation"
+  let revision = waiting.revision.to_int()
+  let publication : NativeClientCancellationPublication = {
+    binding: waiting.publication_binding,
+    reference: Some(reference),
+    observe: (_, _) => Ok(false),
+  }
+  let lookup = (owner : NativeClientRunJournal) => {
+    owner
+    .lookup_cancellation(request, namespace_id, id, revision, () => true)
     .unwrap()
-  assert_eq(cancellation.action, @host.AcceptCancellation)
+  }
+  if lost_commit is Some(committed) {
+    // Fence only the cancelling connection. The original producer still owns
+    // its physical work on the first connection.
+    let peer = epoch_test_database(name)
+    let cancelling = open_native_client_run_journal(peer, 8).unwrap()
+    let access = standalone_journal_access(peer)
+    let fault = {
+      ..access,
+      reads: {
+        ..access.reads,
+        transaction: step => {
+          if step is JournalCommit {
+            if committed {
+              step.observe(peer).unwrap()
+            } else {
+              peer.rollback().unwrap()
+            }
+            Err(ScopeStep(@sqlite.Commit, OriginalResourceScopePending, None))
+          } else {
+            step.observe(peer)
+          }
+        },
+      },
+    }
+    assert_true(
+      cancelling.cancel_operation_with_operations(
+        request,
+        namespace_id,
+        id,
+        revision,
+        () => true,
+        publication,
+        fault,
+        return_refused_write=false,
+      )
+      is Err(JournalStepFailed(ScopeStep(@sqlite.Commit, _, _), None)),
+    )
+    assert_true(cancelling.fenced)
+    peer.close_checked().unwrap()
+  } else {
+    let cancellation = journal
+      .cancel_operation(
+        request,
+        namespace_id,
+        id,
+        revision,
+        () => true,
+        publication,
+      )
+      .unwrap()
+    assert_eq(cancellation.action, @host.AcceptCancellation)
+  }
+  let committed = lost_commit != Some(false)
+  let receipt = (owner : NativeClientRunJournal) => {
+    match lookup(owner) {
+      OriginalCancellation(record) => {
+        assert_eq(record.action, @host.AcceptCancellation)
+        assert_eq(record.observed_revision, waiting.revision + 1L)
+        Some(@host.client_cancellation_journal_row_body(record).unwrap())
+      }
+      UnresolvedCancellationHistory => None
+    }
+  }
+  let before = receipt(journal)
+  assert_eq(before is Some(_), committed)
+  assert_eq(receipt(journal), before)
   let (submitted, accepted) = journal
     .retained_submission_with_run(reference)
     .unwrap()
     .unwrap()
   let accepted = accepted.unwrap()
-  assert_eq(accepted.revision, waiting.revision + 1L)
+  assert_eq(
+    accepted.revision,
+    if committed {
+      waiting.revision + 1L
+    } else {
+      waiting.revision
+    },
+  )
+  assert_eq(accepted.cancellation_head is Some(_), committed)
   let active = restore_native_saved_run_state(submitted, accepted).unwrap().0.unwrap()
+  assert_eq(active.cancellation_requested, committed)
+  assert_true(
+    database.read(pending.target.namespace_name, pending.target.key) is Ok(_),
+  )
   assert_true(active.wire().contains("\"status\":\"waiting_checkpoint\""))
   assert_true(active.wire().contains("\"physical_stop\":\"unknown\""))
-  journal
-  .retain_waiting_checkpoint_stop(
+  let foreign = journal.retain_waiting_checkpoint_stop(
     reference,
     { ..returned, checkpoint_cid: "sha256:" + "f".repeat(64), },
     () => true,
     operations,
     [],
   )
-  .unwrap()
+  if committed {
+    foreign.unwrap()
+  } else {
+    assert_true(foreign is Err(CustodyLost))
+  }
   assert_eq(
     journal.retained(request).unwrap().unwrap().revision,
     accepted.revision,
@@ -376,7 +475,22 @@ test "waiting Model cancellation settles when its original producer returns afte
     .unwrap()
     .unwrap()
   let run = run.unwrap()
+  assert_eq(receipt(cold), before)
   let stopped = restore_native_saved_run_state(submitted, run).unwrap().0.unwrap()
+  assert_true(
+    reopened.scan_after("client_model_call_originals", "")
+    is Err(@sqlite.NotFound),
+  )
+  if !committed {
+    assert_false(stopped.cancellation_requested)
+    assert_true(stopped.wire().contains("\"status\":\"waiting_checkpoint\""))
+    assert_true(stopped.wire().contains("\"physical_stop\":\"confirmed\""))
+    assert_true(
+      reopened.read(pending.target.namespace_name, pending.target.key) is Ok(_),
+    )
+    reopened.close_checked().unwrap()
+    return
+  }
   assert_true(
     reopened.read(pending.target.namespace_name, pending.target.key)
     is Err(@sqlite.NotFound),

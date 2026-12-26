@@ -899,49 +899,7 @@ test('public Model https: a synchronous provider exception closes once and expos
   });
 
   for (const commitLoss of ['before', 'after']) {
-    test(`public Model ${transport}: ${commitLoss} COMMIT reply loss separates original cancellation from physical stop`, async t => {
-      const f = await fixture(t, {transport, commitLoss});
-      const stopped = f.phase('cancel-before-stop-commit-loss');
-      const beforeStop = f.read('cancel-before-stop-observation.json');
-      const cancelRef = f.read('cancel-ref.json');
-      const expected = commitLoss === 'before' ? {kind: 'unknown', cancelRef}
-        : {kind: 'found', cancellation: {ref: stopped.ref, cancelRef,
-          kind: 'accepted', revision: cancelRef.expectedRevision + 1}};
-      assert.equal(beforeStop.state.status, 'waiting_checkpoint');
-      assert.equal(beforeStop.state.control.cancellation_requested, commitLoss === 'after');
-      assert.equal(beforeStop.state.control.physical_stop, 'unknown');
-      assert.equal(beforeStop.recovery.unknownCode, 'CancellationUnknown');
-      assert.deepEqual(beforeStop.recovery.cancelRef, cancelRef);
-      assert.deepEqual(beforeStop.recovery.first, expected);
-      assert.deepEqual(beforeStop.recovery.second, expected);
-      assert.deepEqual(stopped.cancellationRecovery.first, expected);
-      const saved = combinedWaitingClosure(f, stopped.ref);
-      assert.equal(saved.cancellations, commitLoss === 'after' ? 1 : 0);
-      assert.equal(Boolean(saved.cancelHead), commitLoss === 'after');
-      if (commitLoss === 'after') {
-        assert.equal(stopped.status, 'cancelled');
-        assert.equal(stopped.control.physical_stop, 'confirmed');
-        assert.ok(stopped.control.revision > expected.cancellation.revision,
-          'physical stop advances the Run without rewriting the original operation');
-        assert.equal(saved.status, 'cancelled');
-        assert.equal(saved.pending, 0);
-      } else {
-        assert.equal(stopped.control.cancellation_requested, false);
-        assert.equal(saved.status, 'waiting_checkpoint');
-        assert.equal(saved.pending, 1);
-      }
-      assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
-      assertSends(f, []);
-      // A cold lookup uses the original operation and cannot resend cancellation.
-      const restored = f.phase('lookup-cancel-commit-loss');
-      assertSameRun(stopped, restored);
-      assert.deepEqual(restored.cancellationRecovery.first, expected);
-      assert.deepEqual(restored.cancellationRecovery.second, expected);
-      assert.deepEqual(combinedWaitingClosure(f, stopped.ref), saved);
-      assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
-      assertSends(f, []);
-    });
-
+    // The still-running producer boundary is exercised in run_checkpoint_wbtest.mbt.
     test(`public Model ${transport}: original cancellation survives ${commitLoss} final COMMIT reply loss`, async t => {
       const f = await fixture(t, {transport, commitLoss, permitCancellation: true});
       const waiting = f.phase('wait');
