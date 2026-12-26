@@ -4,32 +4,35 @@ const fail: (code: string, detail?: unknown) => never = (code, detail) => {
   throw Object.assign(new Error(code, {cause: detail}), {code});
 };
 
-function normalizedText(value: string) {
+function fixtureText(value: string, dataKeys: boolean) {
   if (typeof value.isWellFormed === 'function' && !value.isWellFormed()) {
     fail('InvalidCanonicalText');
   }
-  return value.normalize('NFC');
+  return dataKeys ? value : value.normalize('NFC');
 }
 
 // Preserve the canonical spelling of authored configuration fixtures.
-export function canonicalJson(value: unknown): string {
+function encode(value: unknown, dataKeys: boolean): string {
   if (value === null || typeof value === 'boolean') return JSON.stringify(value);
   if (typeof value === 'number') {
     if (!Number.isFinite(value) || Object.is(value, -0)) fail('InvalidCanonicalNumber');
     return JSON.stringify(value);
   }
-  if (typeof value === 'string') return JSON.stringify(normalizedText(value));
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (typeof value === 'string') return JSON.stringify(fixtureText(value, dataKeys));
+  if (Array.isArray(value)) return `[${value.map(item => encode(item, dataKeys)).join(',')}]`;
   if (typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) {
     fail('InvalidCanonicalValue');
   }
   const entries = Object.entries(value)
     .filter(([, item]) => item !== undefined)
-    .map(([key, item]): [string, unknown] => [normalizedText(key), item]);
+    .map(([key, item]): [string, unknown] => [fixtureText(key, dataKeys), item]);
   entries.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
   return `{${entries.map(([key, item]) =>
-    `${JSON.stringify(key)}:${canonicalJson(item)}`).join(',')}}`;
+    `${JSON.stringify(key)}:${encode(item, dataKeys)}`).join(',')}}`;
 }
+
+export const canonicalJson = (value: unknown) => encode(value, false);
+export const canonicalDataJson = (value: unknown) => encode(value, true);
 
 export function contentCid(value: unknown) {
   return `sha256:${createHash('sha256').update(canonicalJson(value), 'utf8')

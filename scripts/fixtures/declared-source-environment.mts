@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {canonicalJson} from '@actql/sdk/host-port';
+import {canonicalDataJson as encode} from './configuration-wire.mjs';
 
 export type FixtureSourceDeclaration = Readonly<{
   catalog: string;
@@ -16,7 +16,6 @@ const memberFields = [
   'mapping_contracts', 'model_task_contracts', 'schema_snapshots', 'source_views',
 ] as const;
 
-const encode = (value: unknown) => canonicalJson(value, {dataKeys: true});
 const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(encode(value)).digest('hex');
 
 function ordered(values: unknown[]) {
