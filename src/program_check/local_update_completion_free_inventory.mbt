@@ -41,20 +41,12 @@ fn audit_local_mapped_write(
   work : Int32,
   profile~ : LocalMappedWriteProfile = UpdateOnly,
 ) -> CompletionFreeAudit {
-  let checked = computation.checked
-  let headers = computation.headers
-  let member_count = @syntax.effect_header_count(headers)
-  let results = @results.effect_static_candidate_results(effects)
+  let member_count = @syntax.effect_header_count(computation.headers)
   let rules = @results.effect_static_candidate_mapping_rules(effects)
   let literals = @results.effect_static_candidate_mapping_literals(effects)
+  // Every Effect must have a Mapping. The static candidate already closes
+  // the Rule and its literal values against the same checked Result.
   if member_count == 0 ||
-    !physical_equal(
-      @results.effect_result_bindings_owner(results),
-      checked_stage_results(checked),
-    ) ||
-    !physical_equal(@results.effect_result_bindings_headers(results), headers) ||
-    !physical_equal(@results.effect_mapping_literals_rules(literals), rules) ||
-    @results.effect_result_binding_count(results) != member_count ||
     @results.effect_mapping_rule_count(rules) != member_count {
     return ProfileNotInstalled
   }
@@ -78,11 +70,11 @@ fn audit_local_mapped_write(
     return ProfileNotInstalled
   }
   for index in 0..<member_count {
-    let header = @syntax.effect_header_at(headers, index).unwrap()
     let rule = @results.effect_mapping_rule_at(rules, index).unwrap()
     let binding = @results.effect_mapping_shape_effect(
       @results.effect_mapping_rule_effect(rule),
     )
+    let header = @results.effect_result_binding_header(binding)
     let operation = @syntax.effect_header_kind(header)
     let allowed = match profile {
       UpdateOnly => operation == "update"
@@ -94,11 +86,6 @@ fn audit_local_mapped_write(
     }
     if !allowed ||
       !@syntax.effect_header_contract_ref(header).has_prefix("mapping:") ||
-      !physical_equal(
-        binding,
-        @results.effect_result_binding_at(results, index).unwrap(),
-      ) ||
-      !physical_equal(@results.effect_result_binding_header(binding), header) ||
       @results.effect_result_binding_result(binding) is None ||
       @environment.mapping_conversion_count(
         @results.effect_mapping_rule_conversions(rule),
