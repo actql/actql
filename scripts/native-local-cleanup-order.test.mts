@@ -125,6 +125,7 @@ struct NativeClientMockModelWork {
   closing : Bool; closed : Bool; mut advancing : Bool
   mut publication_capacity : @infer.OriginalModelPublicationCapacity?
   mut publication_retained : Int64; mut publication_execution : Int64
+  mut grouped_observation_extent : @execution.ExecutionCapacity?
   mut observation : @infer.ObservationIssuance?; active : @infer.Execution?
   mut local_use : @infer.OutputUse?; mut local_scan : @execution.CompletedRelationIdentityScan?
   mut local_receipt : @execution.CompletedRelationExportReceipt?; mut local_observation : @infer.LocalModelObservation?
@@ -144,6 +145,7 @@ test "same production partial constructor and retirement matrix" {
     let work : NativeClientMockModelWork = {
       closing: false, closed: false, advancing: false,
       publication_capacity: Some(capacity), publication_retained: 10L, publication_execution: 10L,
+      grouped_observation_extent: Some({retained: 10L, execution: 10L}),
       observation: Some(issuer), active: Some({output: {events, mode}}), local_use: None, local_scan: None,
       local_receipt: None, local_observation: None, compiled: 1, definition: 2, graph: 3,
       publication_inputs: Some((["original-input"], [{marker: 41}])),
@@ -194,10 +196,12 @@ test "same production partial constructor and retirement matrix" {
     assert_true(work.local_scan is None); assert_true(work.local_receipt is None)
     if mode == 5 {
       assert_false(capacity.released); assert_true(work.observation is Some(_))
+      assert_true(work.grouped_observation_extent is Some(_))
       issuer.pending = false; events.clear()
       assert_eq(work.close_observation(), Ok(true)); assert_eq(events, ["cancel", "issuer", "capacity"])
     }
     assert_true(capacity.released)
+    assert_true(work.grouped_observation_extent is None)
     assert_eq(work.publication_retained, 0L); assert_eq(work.publication_execution, 0L)
   }
 }
