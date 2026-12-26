@@ -550,6 +550,17 @@ test "published Salesforce UPDATE lends the checked request and rechecks the exa
     })
     .unwrap()
   assert_eq(candidate.logical_cid, prepared.request_cid)
+  assert_true(
+    codec.prepare_candidate("{\"Name\":\"After\"}", "\"After\"", (_, _) => true)
+    is Err(InvalidConfiguration),
+  )
+  assert_true(
+    codec.prepare_candidate("{\"Name\":\"After\"}", "\"a00000000000001AAA\"", (
+      _,
+      _,
+    ) => false)
+    is Err(ConfigurationCapacity),
+  )
   let describe_read = codec.describe[0]
   let staged = describe_read.input.unwrap()
   let quote = describe_read.input_capacity(describe.body).unwrap().unwrap()

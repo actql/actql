@@ -23,9 +23,15 @@ priv struct NativeRegisteredMutationCapture {
   binding : Json
   binding_cid : String
   runtime_cid : String
-  capability : String
-  footprint : Json
-  rows : Array[NativeRegisteredMutationRow]
+  projection : NativeRegisteredMutationProjection
+}
+
+///|
+/// The member binding still owns its declared metadata checks if a selector
+/// or value was rejected. No partial rows can be observed or sealed.
+priv enum NativeRegisteredMutationProjection {
+  RefusedInput
+  AdmittedRows(String, Json, Array[NativeRegisteredMutationRow])
 }
 
 ///|
@@ -72,6 +78,13 @@ fn NativeRegisteredMutationPlan::capture_rows(
     )
     is Some((binding, binding_cid)) else {
     raise NativeLocalEffectPreviewIssue::TargetUnavailable
+  }
+  let capture = projection => NativeRegisteredMutationCapture::{
+    plan: self,
+    binding,
+    binding_cid,
+    runtime_cid,
+    projection,
   }
   let rows = Array(capacity=wires.length())
   let logical : Array[Json] = Array(capacity=wires.length())
@@ -128,7 +141,9 @@ fn NativeRegisteredMutationPlan::capture_rows(
         )
       }) {
       Ok(candidate) => candidate
-      Err(_) => raise NativeLocalEffectPreviewIssue::TargetUnavailable
+      Err(InvalidConfiguration) => return capture(RefusedInput)
+      Err(ConfigurationCapacity) =>
+        raise NativeLocalEffectPreviewIssue::TargetUnavailable
     }
     let observation_bytes = codec.recipe.target.retained_bytes
     guard construction.prepare_body(
@@ -165,15 +180,7 @@ fn NativeRegisteredMutationPlan::capture_rows(
     installed_mutation_member_footprint(footprints) is Some(footprint) else {
     raise NativeLocalEffectPreviewIssue::TargetUnavailable
   }
-  {
-    plan: self,
-    binding,
-    binding_cid,
-    runtime_cid,
-    capability,
-    footprint,
-    rows,
-  }
+  capture(AdmittedRows(capability, footprint, rows))
 }
 
 ///|
@@ -183,7 +190,10 @@ fn NativeRegisteredMutationCapture::seal_recovery(
   keys : FixedArray[@effect.EffectDispatchKey],
   fund : (Int64, Int64) -> Bool,
 ) -> @host.EffectConnectorRecovery raise NativeLocalFileEffectTargetIssue {
-  guard self.rows.length() == keys.length() else { raise RequestUnavailable }
+  guard self.projection is AdmittedRows(_, _, rows) &&
+    rows.length() == keys.length() else {
+    raise RequestUnavailable
+  }
   let original = self.plan.original
   let limits = native_checkpoint_limits()
   let binding = original.approved_binding()
@@ -193,7 +203,7 @@ fn NativeRegisteredMutationCapture::seal_recovery(
     original.codec.recipe.max_recovery_bytes,
   )
   let mut remaining = recovery_bytes
-  for index, row in self.rows {
+  for index, row in rows {
     let approved : @installed_effect.InstalledEffectApprovedRow = {
       value_wire: row.value,
       selector_wire: row.selector,
@@ -382,8 +392,11 @@ async fn NativeRegisteredMutationSubmission::observe_target(
       raise RejectedTarget
     }
   }
-  let rows = Array(capacity=capture.rows.length())
-  for ordinal, row in capture.rows {
+  guard capture.projection is AdmittedRows(capability, footprint, candidates) else {
+    raise RejectedTarget
+  }
+  let rows = Array(capacity=candidates.length())
+  for ordinal, row in candidates {
     let mut target = None
     for index, check in row.checks {
       match observe(check, true, index + 3, ordinal, row.logical_cid) {
@@ -425,8 +438,8 @@ async fn NativeRegisteredMutationSubmission::observe_target(
     connection: original.site.connection,
     resource: original.selection.resource,
     permissions: self.plan.permissions,
-    capability: capture.capability,
-    footprint: capture.footprint.stringify(),
+    capability,
+    footprint: footprint.stringify(),
     rows: FixedArray::from_array(rows),
   }
 }
