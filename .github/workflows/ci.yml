@@ -1901,6 +1901,7 @@ jobs:
         run: >-
           node --test
           adapters/host-node/installed-family-content.test.mjs
+          adapters/connectors/github/test/github-publication-cleanup.test.mjs
           scripts/packed-public-query-profile.test.mjs
           scripts/node-local-compile-cache.test.mjs
           scripts/node-local-owner-selection.test.mjs

@@ -1747,7 +1747,10 @@ test('automatic main integration remains full without cumulative evidence', () =
 });
 
 test('Source distribution and external REST acceptance use the prepared packages', t => {
-  const file = 'adapters/host-node/installed-family-content.test.mjs';
+  const sourceBackedCases = [
+    'adapters/host-node/installed-family-content.test.mjs',
+    'adapters/connectors/github/test/github-publication-cleanup.test.mjs',
+  ];
   const phase2 = jobs['phase2-source-run'];
   const installed = phase2.steps.findIndex(step => step.id === 'install');
   const rest = phase2.steps.filter(step => step.run?.includes('scripts/check-connector-addition.mjs --public-rest'));
@@ -1777,7 +1780,7 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert.deepEqual(interopCalls[2], [...interopCalls[0], '--ordered-mock-model-effect']);
   const remote = shell.run(packageScripts['test:remote-site-runtime']);
   assert.equal(remote.status, 0, remote.stderr);
-  assert(!remote.calls.some(call => call.argv.includes(file)));
+  assert(!remote.calls.some(call => sourceBackedCases.some(file => call.argv.includes(file))));
   const local = shell.run(packageScripts['check:distribution-client']);
   assert.equal(local.status, 0, local.stderr);
   for (const call of [...remote.calls, ...local.calls]) {
@@ -1787,13 +1790,14 @@ test('Source distribution and external REST acceptance use the prepared packages
       assert(existsSync(source) || existsSync(module), `Missing test selected by package.json: ${argument}`);
     }
   }
-  const localOwners = local.calls.filter(call => call.argv.includes(file));
-  assert.equal(localOwners.length, 1);
   const steps = jobs['client-distribution'].steps;
   const owner = steps.find(step => step.name === 'Test source-backed distribution contracts')!;
   const observed = shell.run(owner.run!);
   assert.equal(observed.status, 0, observed.stderr);
-  assert.equal(observed.calls.flatMap(call => call.argv).filter(arg => arg === file).length, 1);
+  for (const file of sourceBackedCases) {
+    assert.equal(local.calls.filter(call => call.argv.includes(file)).length, 1);
+    assert.equal(observed.calls.flatMap(call => call.argv).filter(arg => arg === file).length, 1);
+  }
   const producer = jobs['client-distribution-runtime'];
   const build = producer.steps.find(step => step.id === 'build');
   assert(build?.run);
@@ -1841,11 +1845,14 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert(jobs.check.needs.includes('host-connectors'));
   for (const prepare of ['scripts/build-runtime-packages.mjs', 'scripts/build-local-node-adapters.mjs']) {
     const localPrepared = local.calls.findIndex(call => call.argv.includes(prepare));
-    assert(localPrepared >= 0 && localPrepared < local.calls.indexOf(localOwners[0]));
+    for (const file of sourceBackedCases) {
+      const localOwner = local.calls.findIndex(call => call.argv.includes(file));
+      assert(localPrepared >= 0 && localPrepared < localOwner);
+    }
   }
   for (const options of [{draft: false}, {draft: false, focusedTests: {}, focusedChanges: {}},
     {draft: true}, {draft: true, focusedTests: {}, focusedChanges: {}}, {event: 'push'}]) {
-    const selection = selectTargets([file], options as Parameters<typeof selectTargets>[1]);
+    const selection = selectTargets([sourceBackedCases[0]], options as Parameters<typeof selectTargets>[1]);
     const full = options.draft !== true;
     assert.equal(selection.profile, full ? 'full' : 'draft');
     assert.equal(gateJobRequired(selection, 'client-distribution'), full);
