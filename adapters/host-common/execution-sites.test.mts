@@ -27,8 +27,15 @@ import {
 } from './execution-sites.mjs';
 import {createExecutionSiteControlFixture} from
   './execution-site-control.fixture.mjs';
-import {managedMemoryTransferContract} from
-  '../store-local/managed-memory-transfer.mjs';
+const managedMemoryTransferContract = Object.freeze({
+  version: 'actql-managed-transfer-provider/0.1',
+  codec: 'actql-managed-row-wire-batches/0.1',
+  preservationRule: 'actql-ordered-row-wire-value-preservation/0.1',
+  trustBoundary: 'host-adopted-in-process-immutable-generation/0.1',
+  integrityModel: 'typed-value-order-and-occurrence-preservation',
+  contentDigest: 'not-established',
+  logicalIdentity: 'unestablished',
+});
 
 type TransferProvider = NonNullable<NonNullable<Parameters<typeof prepareExecutionSitePolicy>[0]>['transferProvider']>;
 type Contributions = Parameters<typeof installProductExecutionSites>[1];

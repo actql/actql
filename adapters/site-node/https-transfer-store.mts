@@ -6,7 +6,6 @@ import {request as httpsRequest} from 'node:https';
 import type {ClientRequest, IncomingMessage, OutgoingHttpHeaders, ServerResponse} from 'node:http';
 import type {PeerCertificate, TlsOptions, TLSSocket} from 'node:tls';
 import type {remoteTransferControl} from '../host-common/remote-transfer-control.mjs';
-import type {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 import type {openSqliteTransferJournal} from './sqlite-transfer-journal.mjs';
 
 type Control = ReturnType<typeof remoteTransferControl>;
@@ -16,9 +15,24 @@ type StoreUseJournal = Readonly<{
   advance(transition: unknown, control: Control): unknown;
   recover(control: Control): readonly StoreUse[];
 }>;
-type CapturedContent = Awaited<ReturnType<ReturnType<typeof bindCombinedKeyedRawPublication>['capturedContent']>>;
-type Store = Pick<CapturedContent,
-  'createPreparedObjectWriter' | 'inspectPhysicalHolding' | 'commitPhysicalHolding' | 'consumePhysicalHolding'>;
+type PreparedHolding = Readonly<{
+  status(): Readonly<{pending: boolean}>;
+  retry(): Promise<Readonly<{pending: boolean; errors: readonly unknown[]}>>;
+}>;
+type Store = Readonly<{
+  createPreparedObjectWriter(maxBytes: number): Readonly<{
+    append(frame: Uint8Array): Promise<void>;
+    cancel(): Promise<boolean>;
+    seal(expectedCid?: string): Promise<Readonly<{cid: string; bytes: number; prepared: PreparedHolding}>>;
+  }>;
+  inspectPhysicalHolding(holdingCid: string): Promise<Readonly<{
+    holding_cid: string; manifest_cid: unknown; namespace: string;
+    objects: readonly Readonly<{cid: unknown; byte_count: number}>[];
+  }> | undefined>;
+  commitPhysicalHolding(value: unknown, prepared: readonly PreparedHolding[]): Promise<unknown>;
+  consumePhysicalHolding(holdingCid: string, objectIndex: number,
+    accept: (piece: Buffer) => unknown): Promise<Readonly<{cid: unknown; bytes: number}>>;
+}>;
 type Peer = Readonly<{siteKey: string; siteGeneration: number}>;
 type Tls = Required<Pick<TlsOptions, 'key' | 'cert' | 'ca'>>;
 type ClientOptions = Tls & {

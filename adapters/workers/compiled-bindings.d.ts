@@ -3,16 +3,8 @@ declare module '*_build/workers/modules/bridge.mjs' {
   export function instantiate(inputs: import('./moon-runtime.mjs').WorkersRuntimeInputs): import('./finite.mjs').WorkersRuntime;
 }
 
-declare module '*connectors-workers/strategy.generated.mjs' {
-  type Factory = typeof import('../local-node/strategy-bundle.mjs').localStrategyContribution;
-  type Runtime = Parameters<Factory>[0] & Readonly<{strategyHostModules(setup: unknown): string[]}>;
-  export function installStrategyContributions(moon: Runtime, setup: unknown,
-    checked: Parameters<Factory>[2], options?: object): readonly ReturnType<Factory>[];
-}
-
 declare module '*_build/workers/modules/fixture.mjs' {
-  type Runtime = import('./finite.mjs').WorkersRuntime &
-    Parameters<typeof import('../connectors-workers/strategy.generated.mjs').installStrategyContributions>[0];
+  type Runtime = import('./finite.mjs').WorkersRuntime;
   type Finite = typeof import('./finite.mjs').bindWorkersFiniteHost;
   type Open = Parameters<Runtime['workersFiniteOpen']>;
   type Handle<Kind extends string> = import('../../packages/run-host-core/workers-finite.d.ts').WorkersFiniteHandle<Kind>;

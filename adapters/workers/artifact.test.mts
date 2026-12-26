@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {checkWorkersArtifact, conformanceModules,
+import {checkWorkersArtifact,
   finiteConformanceModules, finiteRuntimeModules} from './artifact.mjs';
 import {build} from 'esbuild';
-import {parse as parseJavaScript, type Identifier, type ImportSpecifier} from 'acorn';
+import {parse as parseJavaScript} from 'acorn';
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -11,7 +11,6 @@ import {fileURLToPath} from 'node:url';
 import {buildFiniteRuntime} from './build.mjs';
 import {checkPureRuntime} from './moon-runtime.mjs';
 import {generateCompilerBindings} from '../../scripts/generate-js-compiler-bindings.mjs';
-import {actionBindingOutputs} from '../../scripts/generate-js-action-bindings.mjs';
 
 type Dependency = Parameters<typeof checkWorkersArtifact>[0]['inputs'][string]['imports'][number];
 function graph(dependency?: string, options: Partial<Dependency> = {}): {
@@ -29,8 +28,7 @@ function graph(dependency?: string, options: Partial<Dependency> = {}): {
 
 test('retired Workers invocation entry is excluded from every module profile', () => {
   const retired = 'adapters/workers/invocation.mjs';
-  for (const modules of [conformanceModules,
-    finiteConformanceModules, finiteRuntimeModules]) {
+  for (const modules of [finiteConformanceModules, finiteRuntimeModules]) {
     assert.ok(!modules.includes(retired));
     assert.throws(() => checkWorkersArtifact(graph(retired), 'export {};',
       ['worker.mjs', ...modules]), /WorkersDependencyRejected/);
@@ -86,7 +84,7 @@ test('installed Effect original association has an exact import-free portable cl
   });
   assert.deepEqual(Object.keys(result.metafile.inputs), [original]);
   assert.deepEqual(result.metafile.inputs[original].imports, []);
-  for (const modules of [conformanceModules, finiteRuntimeModules, finiteConformanceModules]) {
+  for (const modules of [finiteRuntimeModules, finiteConformanceModules]) {
     checkWorkersArtifact(result.metafile, result.outputFiles[0].text, modules);
     const sibling = 'adapters/host-common/installed-effect-dependency-unreviewed.mjs';
     assert.throws(() => checkWorkersArtifact(graph(sibling), 'export {};',
@@ -107,14 +105,14 @@ test('task observation has an explicitly reviewed dependency-free Workers graph'
     'adapters/host-common/task-observation.mjs',
   ]);
   assert.deepEqual(result.metafile.inputs['adapters/host-common/task-observation.mjs'].imports, []);
-  for (const modules of [conformanceModules, finiteRuntimeModules]) {
+  for (const modules of [finiteConformanceModules, finiteRuntimeModules]) {
     checkWorkersArtifact(result.metafile, result.outputFiles[0].text, modules);
   }
 });
 
 test('task observation review does not admit an unreviewed sibling or dependency', () => {
   const sibling = 'adapters/host-common/task-observation-unreviewed.mjs';
-  for (const modules of [conformanceModules, finiteRuntimeModules]) {
+  for (const modules of [finiteConformanceModules, finiteRuntimeModules]) {
     assert.throws(() => checkWorkersArtifact({
       inputs: {[sibling]: {imports: []}},
       outputs: {'bundle.mjs': {imports: []}},
@@ -148,8 +146,7 @@ test('original Credential metadata has only the reviewed portable Workers closur
   assert.deepEqual(result.metafile.inputs[signing].imports.map(value => value.path), [resultBinding]);
   assert.deepEqual(result.metafile.inputs[preparation].imports.map(value => value.path).sort(),
     [resultBinding, fields].sort());
-  for (const modules of [conformanceModules,
-    finiteRuntimeModules, finiteConformanceModules]) {
+  for (const modules of [finiteRuntimeModules, finiteConformanceModules]) {
     for (const output of result.outputFiles) {
       checkWorkersArtifact(result.metafile, output.text, modules);
     }
@@ -161,8 +158,7 @@ test('original metadata review grants no sibling, Node or dynamic dependency all
   const preparation = 'adapters/host-common/installation-preparation-metadata.mjs';
   const fields = 'adapters/host-common/installation-preparation-fields.generated.mjs';
   const sibling = 'adapters/host-common/installation-preparation-physical.mjs';
-  for (const modules of [conformanceModules,
-    finiteRuntimeModules, finiteConformanceModules]) {
+  for (const modules of [finiteRuntimeModules, finiteConformanceModules]) {
     assert.throws(() => checkWorkersArtifact({inputs: {[sibling]: {imports: []}},
       outputs: {'bundle.mjs': {imports: []}}}, 'export {};', modules), /WorkersModuleRejected/);
     for (const metadata of [signing, preparation, fields]) {
@@ -195,8 +191,7 @@ test('generated compiler binding has the exact canonical dependency-free Workers
   });
   assert.deepEqual(Object.keys(result.metafile.inputs), [binding]);
   assert.deepEqual(result.metafile.inputs[binding].imports, []);
-  for (const modules of [conformanceModules,
-    finiteRuntimeModules, finiteConformanceModules]) {
+  for (const modules of [finiteRuntimeModules, finiteConformanceModules]) {
     checkWorkersArtifact(result.metafile, result.outputFiles[0].text, modules);
   }
 });
@@ -204,8 +199,7 @@ test('generated compiler binding has the exact canonical dependency-free Workers
 test('generated compiler binding review grants no sibling or dependency allowance', () => {
   const binding = 'adapters/host-common/compiler-binding.generated.mjs';
   const sibling = 'adapters/host-common/compiler-binding-unreviewed.mjs';
-  for (const modules of [conformanceModules,
-    finiteRuntimeModules, finiteConformanceModules]) {
+  for (const modules of [finiteRuntimeModules, finiteConformanceModules]) {
     assert.throws(() => checkWorkersArtifact({
       inputs: {[sibling]: {imports: []}}, outputs: {'bundle.mjs': {imports: []}},
     }, 'export {};', modules), /WorkersModuleRejected/);
@@ -215,86 +209,6 @@ test('generated compiler binding review grants no sibling or dependency allowanc
         outputs: {'bundle.mjs': {imports: []}},
       }, 'export {};', modules), /WorkersDependencyRejected/);
     }
-  }
-});
-
-test('publication byte accounting has only its exact dependency-free Workers closure', async () => {
-  const accounting = 'adapters/host-common/publication-capacity.mjs';
-  const result = await build({
-    absWorkingDir: fileURLToPath(new URL('../../', import.meta.url)), entryPoints: [accounting],
-    bundle: true, platform: 'browser', format: 'esm', metafile: true, write: false,
-  });
-  assert.deepEqual(Object.keys(result.metafile.inputs), [accounting]);
-  assert.deepEqual(result.metafile.inputs[accounting].imports, []);
-  for (const modules of [conformanceModules, finiteRuntimeModules, finiteConformanceModules]) {
-    checkWorkersArtifact(result.metafile, result.outputFiles[0].text, modules);
-  }
-});
-
-test('publication accounting review grants no sibling Node or dynamic dependency allowance', () => {
-  const accounting = 'adapters/host-common/publication-capacity.mjs';
-  const sibling = 'adapters/host-common/publication-capacity-unreviewed.mjs';
-  for (const modules of [conformanceModules, finiteRuntimeModules, finiteConformanceModules]) {
-    assert.throws(() => checkWorkersArtifact({inputs: {[sibling]: {imports: []}},
-      outputs: {'bundle.mjs': {imports: []}}}, 'export {};', modules), /WorkersModuleRejected/);
-    for (const dependency of [sibling, 'node:fs']) {
-      assert.throws(() => checkWorkersArtifact({
-        inputs: {[accounting]: {imports: [{path: dependency, kind: 'import-statement'}]}},
-        outputs: {'bundle.mjs': {imports: []}},
-      }, 'export {};', modules), /WorkersDependencyRejected/);
-    }
-    assert.throws(() => checkWorkersArtifact({
-      inputs: {[accounting]: {imports: [{path: accounting, kind: 'dynamic-import'}]}},
-      outputs: {'bundle.mjs': {imports: []}},
-    }, 'export {};', modules), /WorkersDynamicDependency/);
-  }
-});
-
-test('generated strategy actions have the canonical dependency-free Workers graph', async () => {
-  const root = new URL('../../', import.meta.url);
-  const binding = 'adapters/host-common/strategy-actions.mjs';
-  const source = readFileSync(new URL(binding, root), 'utf8');
-  assert.equal(source, actionBindingOutputs(root).get(binding));
-  checkPureRuntime(source);
-  const result = await build({
-    absWorkingDir: fileURLToPath(root), entryPoints: [binding],
-    bundle: true, platform: 'browser', format: 'esm',
-    metafile: true, write: false,
-  });
-  assert.deepEqual(Object.keys(result.metafile.inputs), [binding]);
-  assert.deepEqual(result.metafile.inputs[binding].imports, []);
-  for (const modules of [conformanceModules,
-    finiteRuntimeModules, finiteConformanceModules]) {
-    checkWorkersArtifact(result.metafile, result.outputFiles[0].text, modules);
-  }
-});
-
-test('generated strategy action review grants no sibling or dependency allowance', () => {
-  const binding = 'adapters/host-common/strategy-actions.mjs';
-  const sibling = 'adapters/host-common/strategy-actions-unreviewed.mjs';
-  for (const modules of [conformanceModules,
-    finiteRuntimeModules, finiteConformanceModules]) {
-    assert.throws(() => checkWorkersArtifact({
-      inputs: {[sibling]: {imports: []}}, outputs: {'bundle.mjs': {imports: []}},
-    }, 'export {};', modules), /WorkersModuleRejected/);
-    for (const dependency of [sibling, 'node:fs']) {
-      assert.throws(() => checkWorkersArtifact({
-        inputs: {[binding]: {imports: [{path: dependency, kind: 'import-statement'}]}},
-        outputs: {'bundle.mjs': {imports: []}},
-      }, 'export {};', modules), /WorkersDependencyRejected/);
-    }
-  }
-});
-
-test('completed Local output custody is portable in both Workers profiles', async () => {
-  const result = await build({
-    absWorkingDir: fileURLToPath(new URL('../../', import.meta.url)),
-    entryPoints: ['adapters/local-node/managed-output-custody.mjs'],
-    bundle: true, platform: 'browser', format: 'esm',
-    metafile: true, write: false,
-  });
-  for (const modules of [conformanceModules, finiteRuntimeModules]) {
-    checkWorkersArtifact(result.metafile, result.outputFiles[0].text, modules);
   }
 });
 
@@ -342,7 +256,7 @@ test('canonical Ledger projection has one exact import-free shared Workers graph
   assert.deepEqual(Object.keys(result.metafile.inputs), [leaf]);
   assert.deepEqual(result.metafile.inputs[leaf].imports, []);
   checkPureRuntime(readFileSync(new URL('../../' + leaf, import.meta.url), 'utf8'));
-  for (const modules of [conformanceModules, finiteRuntimeModules, finiteConformanceModules]) {
+  for (const modules of [finiteRuntimeModules, finiteConformanceModules]) {
     assert.equal(modules.filter(value => value === leaf).length, 1);
     checkWorkersArtifact(result.metafile, result.outputFiles[0].text, modules);
   }
@@ -352,7 +266,7 @@ test('shared Ledger review keeps Node paths siblings and hidden dependencies rej
   const leaf = 'adapters/host-common/ledger-contract.generated.mjs';
   const oldNode = 'adapters/host-node/ledger-contract.generated.mjs';
   const sibling = 'adapters/host-common/ledger-contract-physical.mjs';
-  for (const modules of [conformanceModules, finiteRuntimeModules, finiteConformanceModules]) {
+  for (const modules of [finiteRuntimeModules, finiteConformanceModules]) {
     assert(!modules.includes(oldNode));
     assert.throws(() => checkWorkersArtifact({inputs: {[oldNode]: {imports: []}},
       outputs: {'bundle.mjs': {imports: []}}}, 'export {};', [...modules, oldNode]), /WorkersModuleRejected/);
@@ -366,48 +280,6 @@ test('shared Ledger review keeps Node paths siblings and hidden dependencies rej
     assert.throws(() => checkWorkersArtifact({inputs: {[leaf]: {
       imports: [{path: leaf, kind: 'dynamic-import'}]}}, outputs: {'bundle.mjs': {imports: []}}},
     'export {};', modules), /WorkersDynamicDependency/);
-  }
-});
-
-test('managed advance diagnostic has one exact reviewed pure Workers closure', async () => {
-  const root = new URL('../../', import.meta.url);
-  const module = 'adapters/local-node/managed-advance-diagnostic.mjs';
-  const binding = 'adapters/host-common/compiler-binding.generated.mjs';
-  const source = readFileSync(new URL(module, root), 'utf8');
-  const imports = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .filter(node => node.type === 'ImportDeclaration');
-  assert.equal(imports.length, 1);
-  checkPureRuntime(source.slice(0, imports[0].start) + source.slice(imports[0].end));
-  checkPureRuntime(readFileSync(new URL(binding, root), 'utf8'));
-  const result = await build({absWorkingDir: fileURLToPath(root), entryPoints: [module],
-    bundle: true, platform: 'browser', format: 'esm', metafile: true, write: false});
-  assert.deepEqual(Object.keys(result.metafile.inputs).sort(), [module, binding].sort());
-  assert.deepEqual(result.metafile.inputs[module].imports.map(value => [value.path, value.kind]),
-    [[binding, 'import-statement']]);
-  assert.deepEqual(result.metafile.inputs[binding].imports, []);
-  checkPureRuntime(result.outputFiles[0].text);
-  for (const modules of [conformanceModules, finiteRuntimeModules, finiteConformanceModules]) {
-    assert.equal(modules.filter(path => path === module).length, 1);
-    checkWorkersArtifact(result.metafile, result.outputFiles[0].text, modules);
-  }
-});
-
-test('managed advance diagnostic classification grants no sibling builtin or dynamic allowance', () => {
-  const module = 'adapters/local-node/managed-advance-diagnostic.mjs';
-  const sibling = 'adapters/local-node/managed-advance-diagnostic-unreviewed.mjs';
-  for (const modules of [conformanceModules, finiteRuntimeModules, finiteConformanceModules]) {
-    assert.throws(() => checkWorkersArtifact({inputs: {[sibling]: {imports: []}},
-      outputs: {'bundle.mjs': {imports: []}}}, 'export {};', modules), /WorkersModuleRejected/);
-    for (const dependency of [sibling, 'node:fs']) {
-      assert.throws(() => checkWorkersArtifact({
-        inputs: {[module]: {imports: [{path: dependency, kind: 'import-statement'}]}},
-        outputs: {'bundle.mjs': {imports: []}},
-      }, 'export {};', modules), /WorkersDependencyRejected/);
-    }
-    assert.throws(() => checkWorkersArtifact({
-      inputs: {[module]: {imports: [{path: module, kind: 'dynamic-import'}]}},
-      outputs: {'bundle.mjs': {imports: []}},
-    }, 'export {};', modules), /WorkersDynamicDependency/);
   }
 });
 
@@ -431,7 +303,7 @@ test('original dispatch failure DATA has one exact pure Workers dependency closu
     [[binding, 'import-statement']]);
   assert.deepEqual(result.metafile.inputs[binding].imports, []);
   checkPureRuntime(result.outputFiles[0].text);
-  for (const modules of [conformanceModules, finiteRuntimeModules, finiteConformanceModules]) {
+  for (const modules of [finiteRuntimeModules, finiteConformanceModules]) {
     assert.equal(modules.filter(path => path === module).length, 1);
     checkWorkersArtifact(result.metafile, result.outputFiles[0].text, modules);
   }
@@ -442,7 +314,7 @@ test('original dispatch failure classification grants no sibling Node external o
   const binding = 'adapters/host-common/compiler-binding.generated.mjs';
   const sibling = 'adapters/host-common/dispatch-failure-observation-unreviewed.mjs';
   const nodeCaller = 'adapters/host-node/client-dispatch-diagnostic.mjs';
-  for (const modules of [conformanceModules, finiteRuntimeModules, finiteConformanceModules]) {
+  for (const modules of [finiteRuntimeModules, finiteConformanceModules]) {
     assert.throws(() => checkWorkersArtifact({inputs: {[sibling]: {imports: []}},
       outputs: {'bundle.mjs': {imports: []}}}, 'export {};', modules), /WorkersModuleRejected/);
     for (const dependency of [sibling, 'node:fs', nodeCaller]) {

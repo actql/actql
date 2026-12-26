@@ -1,5 +1,17 @@
 import {checked} from './runtime-result.mjs';
-import type {PublicationFrontierBounds} from './publication-capacity.mjs';
+
+type PublicationFrontierBounds = Readonly<{
+  manifest?: number;
+  receipt?: number;
+  index: number;
+  current: Readonly<{
+    preparing: number;
+    committing: number;
+    publicationUnknown: number;
+    terminal: number;
+  }>;
+  possibleForeignWinnerTerminal: number;
+}>;
 
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Original = Readonly<{name: string; identity: string; identityField: string; wire: string}>;

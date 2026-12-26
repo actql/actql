@@ -11,10 +11,6 @@ declare module '*/adapters/host-common/runtime-result.mjs' {
   export const requireInstalledHostOperation: typeof import('../../adapters/host-common/runtime-result.mjs').requireInstalledHostOperation;
 }
 
-declare module '*/adapters/host-common/owned-invocation-context.mjs' {
-  export const invokeScopedCredentialOperation: typeof import('../../adapters/host-common/owned-invocation-context.mjs').invokeScopedCredentialOperation;
-}
-
 declare module '*/adapters/host-common/observation.mjs' {
   export const createHostObservationConnection: typeof import('../../adapters/host-common/observation.mjs').createHostObservationConnection;
   export const observationLimits: typeof import('../../adapters/host-common/observation.mjs').observationLimits;
@@ -40,15 +36,7 @@ declare module '*/adapters/host-node/configured-https-host.mjs' {
 // Repository tests use the compiler's qualified output path before staging.
 declare module '*_build/js/release/build/client_values_host_abi/client_values_host_abi.js' {
   // Checkout tests use the linked module directly before component staging.
-  type Representation = Parameters<typeof import('../../adapters/store-local/managed-physical-representation.mjs').managedPhysicalRepresentation>[5];
-  type SnapshotFrames = Parameters<typeof import('../../adapters/local-node/carrier-snapshot.mjs').prepareLocalRelationSnapshot>[4];
   type FailureProgress = Parameters<typeof import('../../adapters/host-common/managed-failure.mjs').beginManagedFailureProgress>[0];
-  export const physicalManifestAdmit: Representation['physicalManifestAdmit'];
-  export const strategyPrepareDurableResultRowFrames: SnapshotFrames['strategyPrepareDurableResultRowFrames'];
-  export const strategyFeedDurableResultRowFrames: SnapshotFrames['strategyFeedDurableResultRowFrames'];
-  export const strategyFinishDurableResultRowFrames: SnapshotFrames['strategyFinishDurableResultRowFrames'];
-  export const strategyCancelDurableResultRowFrames: SnapshotFrames['strategyCancelDurableResultRowFrames'];
-  export const physicalRepresentationContracts: Representation['physicalRepresentationContracts'];
   export const strategyHostBeginManagedFailureProgress: FailureProgress['strategyHostBeginManagedFailureProgress'];
   export const strategyHostManagedFailureAction: FailureProgress['strategyHostManagedFailureAction'];
   export const strategyHostRecordManagedFailureAdditionalClosed: FailureProgress['strategyHostRecordManagedFailureAdditionalClosed'];

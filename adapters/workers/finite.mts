@@ -6,12 +6,17 @@ import {executionSiteDescription, defaultInProcessExecutionSite} from '../host-c
 import {storeCompletedResultPublicationPayload} from '../host-common/durable-result-payload.mjs';
 import {yieldToHost} from '../host-common/task-observation.mjs';
 import type {ExecutionSiteHostCleanup} from '../host-common/execution-sites.mjs';
-import type {ScopedStrategyFailure} from '../host-common/scoped-strategy.mjs';
-
 import type {WorkersFiniteAuthorization, WorkersFiniteConfiguration, WorkersFiniteCore, WorkersFiniteExecution,
   WorkersFiniteHandle, WorkersFiniteHost, WorkersFiniteLedger, WorkersFiniteOriginal,
   WorkersFinitePreparation, WorkersFiniteSetup} from '../../packages/run-host-core/workers-finite.js';
 import type {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
+
+export type ScopedStrategyFailure = AggregateError & {
+  cleanupHandle?: Readonly<{
+    status(): Readonly<{pending: boolean}>;
+    retry(): Promise<boolean>;
+  }>;
+};
 
 type Configuration = WorkersFiniteConfiguration;
 type FragmentLimits = NonNullable<Configuration['fragments']>['limits'];

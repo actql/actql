@@ -2,8 +2,6 @@
 // binds Connector placements and opaque physical values; it does not decide
 // mutable Site lifecycle, capacity, or terminal state.
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
-import type {createManagedMemoryTransferProvider} from '../store-local/managed-memory-transfer.mjs';
-import type {ManagedTransferEstimate} from '../store-local/managed-memory-representations.mjs';
 
 declare const coreBrand: unique symbol;
 type CoreHandle<Kind extends string> = Extract<SynchronousRuntimeData, object> &
@@ -129,11 +127,25 @@ type SiteState = SiteConfiguration & SiteTiming & {
   pendingRevocation: boolean;
 };
 type ControlledSite = SiteState & {control: SiteControl; handle: SiteHandle};
-type MemoryTransferProvider = ReturnType<typeof createManagedMemoryTransferProvider>;
+type ManagedTransferEstimate = Readonly<{
+  transferBytes: bigint;
+  retainedBytes: bigint;
+  executionBytes: bigint;
+}>;
+type TransferOptions = Readonly<{
+  sourceMaterial?: object;
+  input?: unknown;
+  authorize?: (input: unknown) => boolean;
+  destinationAuthorize?: (input: unknown) => boolean;
+  charge?: (bytes: bigint) => void | boolean | number;
+  signal?: AbortSignal;
+  estimate?: ManagedTransferEstimate;
+}>;
 type TransferProvider = Readonly<{
-  contract: Readonly<Record<keyof MemoryTransferProvider['contract'], string>>;
+  contract: Readonly<Record<'version' | 'codec' | 'preservationRule' |
+    'trustBoundary' | 'integrityModel' | 'contentDigest' | 'logicalIdentity', string>>;
   estimate(material: object): ManagedTransferEstimate | undefined;
-  copy(options: Parameters<MemoryTransferProvider['copy']>[0]): unknown;
+  copy(options: TransferOptions): unknown;
 }>;
 type PlacementContribution = Readonly<{managedSelectionKey?: string; registration?: unknown}>;
 type PolicyOptions = Readonly<{

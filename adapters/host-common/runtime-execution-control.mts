@@ -4,17 +4,32 @@ import {ledgerUsageSnapshot} from './ledger-usage.mjs';
 import {checked} from './runtime-result.mjs';
 import {tuplePair} from './runtime-tuple.mjs';
 
-import type {storeCompletedRunResultSet} from './completed-run-publication.mjs';
-import type {createManagedSiteTransferCoordinator} from './managed-site-transfer.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
 
 type CommonObject = Extract<SynchronousRuntimeData, object>;
-type Publication = Pick<Parameters<typeof storeCompletedRunResultSet>[0]['control'], 'admit'>;
-type TransferCore = Parameters<typeof createManagedSiteTransferCoordinator>[1];
-type Transfer = ReturnType<TransferCore['transferBegin']>;
-type Progress = ReturnType<TransferCore['transferProgressBegin']>;
-type Receipt = ReturnType<TransferCore['transferComplete']>;
-type DestinationAdmission = Parameters<TransferCore['transferRecordDestinationAdmission']>[1];
+type Publication = Readonly<{
+  admit(name: string, wire: string, limits: Readonly<{
+    maxWireBytes: number; maxNodes: number; maxDepth: number;
+  }>): CommonObject & Readonly<{name: string; identityField: string; identity: string; wire: string}>;
+}>;
+declare const transferIdentity: unique symbol;
+type CoreTransferValue<Kind extends string> = Extract<SynchronousRuntimeData, object> &
+  Readonly<{[transferIdentity]: Kind}>;
+type Transfer = CoreTransferValue<'transfer'>;
+type Progress = CoreTransferValue<'progress'>;
+type Receipt = CoreTransferValue<'receipt'>;
+type DestinationAdmission = Readonly<{
+  distinctMaterial: boolean;
+  distinctGeneration: boolean;
+  rows: number;
+  batches: number;
+  maxBatchRows: number;
+  maxBatchBytes: number;
+  transferredBytes: bigint;
+  retainedBytes: bigint;
+  transferLimit: bigint;
+  retentionLimit: bigint;
+}>;
 type Runtime = Readonly<{
   strategyHostCount(setup: unknown): number;
   strategyHostProgramDefinitionCid(setup: unknown): string;
@@ -145,7 +160,7 @@ export function createRuntimeExecutionControls(moon: Runtime, publications: Publ
     ) as Transfer,
     transferCharge: (value: unknown, transfer: Transfer, bytes: bigint) => checked(
       moon.strategyHostTransferCharge(value, transfer, bytes),
-    ) as ReturnType<TransferCore['transferCharge']>,
+    ) as void | boolean | number,
     transferSettle: (value: unknown, transfer: Transfer, confirmed: boolean) => checked(
       moon.strategyHostTransferSettle(value, transfer, confirmed),
     ) as undefined,

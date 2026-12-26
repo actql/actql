@@ -23,9 +23,8 @@ async function counter() {
   const {syncBuiltinESMExports} = await import('node:module');
   const {DatabaseSync} = await import('node:sqlite');
   const {join} = await import('node:path');
-  const [moduleUrl, journalUrl, root, role] = process.argv.slice(1);
+  const [moduleUrl, root, role] = process.argv.slice(1);
   const source = join(root, 'source', 'journal.sqlite3');
-  const fresh = join(root, 'fresh.sqlite3');
   const sentinel = join(root, 'separate-original');
   fs.writeFileSync(sentinel, 'a separate FD original must survive cleanup retry');
   const database = new DatabaseSync(source);
@@ -42,7 +41,7 @@ async function counter() {
   fs.openSync = function(path, flags, ...args) {
     const fd = Reflect.apply(open, fs, [path, flags, ...args]);
     opened.add(fd);
-    const selected = role === 'fresh' ? path === fresh : role === 'source' ? path === source : flags === 'wx';
+    const selected = role === 'source' ? path === source : flags === 'wx';
     if (target === undefined && selected) target = fd;
     return fd;
   };
@@ -65,17 +64,12 @@ async function counter() {
   syncBuiltinESMExports();
   try {
     try {
-      if (role === 'fresh') {
-        const {createJournalPrimaryConnection} = await import(journalUrl);
-        createJournalPrimaryConnection(fresh).selectFreshFile();
-      } else {
-        const {inspectSqliteSnapshot} = await import(moduleUrl);
-        inspectSqliteSnapshot(source, (copy: import('node:sqlite').DatabaseSync) => {
-          inspections++;
-          assert.equal(copy.prepare('SELECT value FROM metadata').get()!.value, 'original');
-          throw primary;
-        }, {maxSourceBytes:65536, assertCurrent(){}});
-      }
+      const {inspectSqliteSnapshot} = await import(moduleUrl);
+      inspectSqliteSnapshot(source, (copy: import('node:sqlite').DatabaseSync) => {
+        inspections++;
+        assert.equal(copy.prepare('SELECT value FROM metadata').get()!.value, 'original');
+        throw primary;
+      }, {maxSourceBytes:65536, assertCurrent(){}});
     } catch (cause) { failure = cause as InspectionFailure; }
     assert.notEqual(reused, undefined);
     assert.equal(closes, 1, 'one numeric close attempt even during immediate cleanup');
@@ -112,7 +106,7 @@ async function counter() {
   }
 }
 
-for (const role of ['source', 'output', 'fresh']) {
+for (const role of ['source', 'output']) {
   test('SQLite retains a consumed ' + role + ' numeric close Unknown without closing a reused FD', async () => {
     const scratch = await createOwnedScratch({
       parent:fileURLToPath(new URL('../../_build/', import.meta.url)),
@@ -123,7 +117,7 @@ for (const role of ['source', 'output', 'fresh']) {
     const result = spawnSync(process.execPath,
       ['--input-type=module', '-e', '(' + counter.toString() + ')()',
         new URL('./sqlite-format-inspection.mjs', import.meta.url).href,
-        new URL('../host-node/client-request-journal-sql.mjs', import.meta.url).href, scratch.path, role],
+        scratch.path, role],
       {encoding:'utf8', timeout:20000, maxBuffer:1024*1024,
         env:{...process.env, TMPDIR:join(scratch.path, 'temporary')}});
     assert.equal(result.error, undefined);

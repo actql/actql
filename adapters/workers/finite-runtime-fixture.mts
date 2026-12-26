@@ -5,7 +5,7 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
 import {bindWorkersFiniteHost} from './finite.mjs';
-import type {ScopedStrategyFailure} from '../host-common/scoped-strategy.mjs';
+import type {ScopedStrategyFailure} from './finite.mjs';
 
 // Pinned public run-materials sample. Its CID is independently fixed in
 // run_publication_host/client_values_run_materials_wbtest.mbt.
