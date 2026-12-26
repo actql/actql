@@ -367,7 +367,7 @@ test "an adopted HTTP publication keeps its classified View and rejects a change
     is Ok(AdoptedDeclaration(original)) else {
     fail("The selected publication declaration must be restored")
   }
-  let admit = (classification : String) => {
+  let admit = (selected : InstalledHttpSourceAdoption, classification : String) => {
     let wire = @row_source_host.project_relation_declaration_input(
       publication(classification),
       65536,
@@ -375,7 +375,7 @@ test "an adopted HTTP publication keeps its classified View and rejects a change
       16,
     ).unwrap()
     admit_installed_projected_http_source(
-      adoption,
+      selected,
       {
         catalog: RestoredRelation(
           connector_id="directory",
@@ -392,10 +392,27 @@ test "an adopted HTTP publication keeps its classified View and rejects a change
       (_, _) => Err(InvalidResponse),
     )
   }
-  let adopted = admit("internal").unwrap().declaration
+  let adopted = admit(adoption, "internal").unwrap().declaration
   assert_eq(adopted.views[0].classification, "internal")
   assert_eq(adopted.views[0].data_policy_cid, original.views[0].data_policy_cid)
   assert_eq(adopted.views[0].view_cid, original.views[0].view_cid)
-  assert_true(admit("restricted") is Err(Profile))
-  assert_true(admit("unknown") is Err(Profile))
+  assert_true(admit(adoption, "restricted") is Err(Profile))
+  assert_true(admit(adoption, "unknown") is Err(Profile))
+  let with_site = classification => {
+    let fields = ",\"resourceClassifications\":{\"entries\":\"" +
+      classification +
+      "\"}"
+    let site = admit_installed_http_source_site(
+      http_source_site_fixture("1", fields),
+      "test-site/0.1",
+    ).unwrap()
+    site.admit_classified_source(adoption, selected => {
+      admit(selected, "internal").map(installed_http_source_admission)
+    })
+  }
+  assert_eq(
+    with_site("public").unwrap().definition.declaration.catalog_cid,
+    original.catalog_cid,
+  )
+  assert_true(with_site("restricted") is Err(Profile))
 }
