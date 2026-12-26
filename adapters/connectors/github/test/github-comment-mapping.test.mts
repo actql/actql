@@ -6,11 +6,12 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {rowSourceCheckEnvironment, rowSourceMapping} from
-  '../../../host-node/installed-row-source.mjs';
+import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration} from
+  '../../../../scripts/fixtures/declared-source-environment.mjs';
+import type {GitHubDeclarationRuntime} from './github-publication.fixture.mjs';
 
-type Common = import('../../../host-node/installed-source-publication.mjs').HttpPublicationRuntime &
-  Parameters<typeof rowSourceMapping>[0] & Readonly<{
+type Common = GitHubDeclarationRuntime & Readonly<{
+    clientProgramRowSourcePrepareMapping(declaration: unknown, writes: string, resource: string, sources: string): string;
     clientInstalledHttpCreatePublication(registration: string, profile: string, declaration: unknown,
       publication: object): unknown;
     clientProgramCheckEnvironment(wire: string, cid: string, ...flags: readonly boolean[]): unknown;
@@ -18,7 +19,7 @@ type Common = import('../../../host-node/installed-source-publication.mjs').Http
     clientProgramPrepareEffectComputationWithParameters(document: string, format: string, environment: unknown,
       parameters: undefined, evidence: readonly unknown[]): unknown;
   }>;
-type Declared = Parameters<typeof rowSourceCheckEnvironment>[1] &
+type Declared = FixtureSourceDeclaration &
   Readonly<{manifest_entry_cid: string; catalog_cid: string}>;
 const moon = await import(new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href) as Common;
 const repository = new URL('../../../../', import.meta.url);
@@ -36,6 +37,18 @@ const sources = [
   {target: 'subject_id', field: 'node_id', null_behavior: 'reject'},
   {target: 'body', field: 'comment', null_behavior: 'reject'}];
 
+type MappingReply = Readonly<{issue?: string; mapping_ref: string; mapping_cid: string;
+  body: string; write_fields: readonly string[]}>;
+function mappingReply(resource: string, sources: readonly unknown[]): MappingReply {
+  return JSON.parse(moon.clientProgramRowSourcePrepareMapping(declaration, writes, resource, JSON.stringify(sources)));
+}
+
+function preparedMapping(resource: string, sources: readonly unknown[]) {
+  const mapping = mappingReply(resource, sources);
+  assert.equal(mapping.issue, undefined);
+  return mapping;
+}
+
 test('GitHub Effect publication keeps the original Catalog and checked Mapping', () => {
   const catalogCid = declared.catalog_cid;
   const profile = JSON.stringify({
@@ -43,7 +56,7 @@ test('GitHub Effect publication keeps the original Catalog and checked Mapping',
     accountConfigurationWire: '{}', siteProfilePath: '/site', publicationPath: '/publication',
     writes: [{resource: 'issue_comments', sources}],
   });
-  const {mappingRef, mappingCid} = rowSourceMapping(moon, declaration, writes, 'issue_comments', sources);
+  const {mapping_ref: mappingRef, mapping_cid: mappingCid} = preparedMapping('issue_comments', sources);
   const publication = {catalogCid, repository: {id: 123, node_id: 'R_123'}};
   assert.deepEqual(moon.clientInstalledHttpCreatePublication('github', profile, declaration, publication), {
     ...publication,
@@ -56,7 +69,7 @@ test('GitHub Effect publication keeps the original Catalog and checked Mapping',
 });
 
 const prepare = (mappings: readonly string[]) => {
-  const environment = rowSourceCheckEnvironment(baseWire, declared, mappings);
+  const environment = declaredSourceFixtureEnvironment(baseWire, declared, mappings);
   const checkedEnvironment = moon.clientProgramCheckEnvironment(
     environment.wire, environment.evidenceCid,
     false, false, true, false, false, false, false);
@@ -82,12 +95,11 @@ const commentProgram = (target: string, mapping: string) => ({version: 'actql/0.
 
 test('the declared GitHub comment write yields a Mapping a Program can target',
   () => {
-    const mapping = rowSourceMapping(moon, declaration, writes,
-      'issue_comments', sources);
-    assert.match(mapping.mappingRef,
+    const mapping = preparedMapping('issue_comments', sources);
+    assert.match(mapping.mapping_ref,
       /^mapping:gh-hello\/issue_comments\/create-[0-9a-f]{16}\.v1$/u);
-    assert.equal(mapping.target, 'connector://gh-hello/issue_comments');
-    assert.deepEqual(mapping.writeFields, ['body', 'subject_id']);
+    assert.equal(JSON.parse(mapping.body).target_ref, 'connector://gh-hello/issue_comments');
+    assert.deepEqual(mapping.write_fields, ['body', 'subject_id']);
     const body = JSON.parse(mapping.body);
     assert.equal(body.connector_manifest_cid, declared.manifest_entry_cid);
     assert.deepEqual(body.permission_rules, [{effect_kind: 'create',
@@ -98,36 +110,26 @@ test('the declared GitHub comment write yields a Mapping a Program can target',
       body: {field: 'comment', null_behavior: 'reject'}});
 
     const prepared = prepare([mapping.body])(
-      request(commentProgram(mapping.target, mapping.mappingRef)));
+      request(commentProgram(JSON.parse(mapping.body).target_ref, mapping.mapping_ref)));
     assert.ok(prepared);
     // The read-only environment is unchanged when no Mapping is declared.
-    assert.equal(rowSourceCheckEnvironment(baseWire, declared).wire,
-      rowSourceCheckEnvironment(baseWire, declared, []).wire);
+    assert.equal(declaredSourceFixtureEnvironment(baseWire, declared).wire,
+      declaredSourceFixtureEnvironment(baseWire, declared, []).wire);
   });
 
 test('a Program is refused when its Mapping is not declared or not its target',
   () => {
-    const mapping = rowSourceMapping(moon, declaration, writes,
-      'issue_comments', sources);
+    const mapping = preparedMapping('issue_comments', sources);
     assert.equal(prepare([])(
-      request(commentProgram(mapping.target, mapping.mappingRef))), undefined);
+      request(commentProgram(JSON.parse(mapping.body).target_ref, mapping.mapping_ref))), undefined);
     assert.equal(prepare([mapping.body])(
       request(commentProgram('connector://gh-hello/issues',
-        mapping.mappingRef))), undefined);
+        mapping.mapping_ref))), undefined);
   });
 
-test('undeclared or incomplete writes are refused before any Mapping exists',
-  () => {
-    const refused = (resource: string, given: readonly unknown[]) => assert.throws(
-      () => rowSourceMapping(moon, declaration, writes, resource, given),
-      error => typeof (error as {code?: unknown}).code === 'string');
-    refused('issues', sources);
-    refused('issue_comments', [sources[1]]);
-    refused('issue_comments', [...sources,
-      {target: 'id', field: 'x', null_behavior: 'reject'}]);
-    assert.throws(() => rowSourceMapping(moon, declaration, writes,
-      'issues', sources), {code: 'RowSourceMappingNotWritable'});
-    assert.throws(() => rowSourceMapping(moon, declaration, writes,
-      'issue_comments', [sources[1]]),
-    {code: 'RowSourceMappingMissingRequiredField'});
-  });
+test('undeclared or incomplete writes are refused before any Mapping exists', () => {
+  assert.equal(mappingReply('issues', sources).issue, 'NotWritable');
+  assert.equal(mappingReply('issue_comments', [sources[1]]).issue, 'MissingRequiredField');
+  assert.equal(typeof mappingReply('issue_comments', [...sources,
+    {target: 'id', field: 'x', null_behavior: 'reject'}]).issue, 'string');
+});
