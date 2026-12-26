@@ -68,6 +68,7 @@ async fn InstalledLocalSubmission::resume_target_read(
       .map_err(issue => Journal(issue)),
     )
     let compiled = self.prepare(
+      None,
       journal,
       input,
       environment,

@@ -125,6 +125,8 @@ pub fn begin_existing_native_local_host_adoption_with_custody(String, String, St
 
 pub fn[I] begin_native_client_request_preparation(@installed_arena_control.InstalledArenaHost, @host_bootstrap.NativeBackedLiveChild[@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaDomain, I], I, @client_local_host.ClientLocalResourcePolicy) -> Result[@client_local_host.ClientRequestPreparation[I], NativeClientRequestPreparationIssue]
 
+pub fn[I] begin_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, Bool, values_max_rows? : Int32?) -> Result[Int32, NativeClientSubmittedPreparationIssue]
+
 pub fn[I] begin_native_host_initialization_preparation(@installed_arena_control.InstalledArenaHost, @host_bootstrap.NativeBackedLiveChild[@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaDomain, I], I, @host_bootstrap.NativeBackedInitializationBudget, @client_local_host.ClientLocalResourcePolicy) -> Result[@client_local_host.ClientHostInitializationPreparation[I], NativeHostInitializationIssue]
 
 pub fn begin_native_local_host_adoption(String, String, String, String, String, @signature.Library, configuration_files? : Array[String], managed_root_path? : String?, existing_only? : Bool) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionIssue]
@@ -196,6 +198,8 @@ pub fn confirm_native_model_waiting_reply(@run_publication_host.ClientModelWaiti
 pub fn current_native_local_packaged_runtime_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedRuntimeReply
 
 pub fn finish_file_effect_keyed_lookup_cleanup(@run_publication_host.ClientKeyedLookupInput) -> Result[Bool, @run_publication_host.ClientKeyedRequestIssue]
+
+pub fn[I] finish_native_client_authored_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, with_authoring? : Bool) -> Result[(NativeClientSubmittedPreparation, NativeClientSubmittedRequestBody, (@run_publication_host.ClientLocalNormalization, @run_publication_host.ClientAuthoringContextPreparation)?), NativeClientSubmittedPreparationIssue]
 
 pub fn inspect_native_client_state(@sqlite.Library, String, Int64, Int64, Int32, max_retained_intent_bytes? : Int64) -> Result[NativeClientStateInspection, NativeClientStateInspectionIssue]
 

@@ -1,5 +1,5 @@
 import type {Client, RunReference} from '@actql/sdk';
-import type {HostCapacityPolicy, HostLookupExecutionPolicy} from './host-policy.js';
+import type {HostCapacityPolicy, HostLookupExecutionPolicy, HostRequestValuePolicyVerifier} from './host-policy.js';
 import type {HostObservationConnection} from './observation.js';
 export type {HostCapacityPolicy, HostLookupExecutionPolicy,
   HostRequestValuePolicySubject, HostRequestValuePolicyValue,
@@ -133,6 +133,7 @@ export type HostInstallation = Readonly<{
    * owner funds actual demand. Explicit row limits may narrow this selection.
    * Reopen with the same installation selection for original Saved reads. */
   requestMemory?: Readonly<{retainedBytes: number; executionBytes: number}>;
+  verifyRequestValuePolicy?: HostRequestValuePolicyVerifier;
   resolveSourceSecret?: (...args: any[]) => any;
   resolveEffectSecret?: (...args: any[]) => any;
   authorization?: LocalHostAuthorization;

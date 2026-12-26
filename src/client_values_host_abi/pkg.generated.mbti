@@ -2938,6 +2938,7 @@ pub(all) struct InstalledLocalOptionsSelection {
   request_limits : @physical_resources.LedgerLimits
   source_free_max_work : Int32?
   registered_sdk : Bool
+  verify_request : InstalledLocalOptions?
 }
 
 pub(all) enum InstalledLocalProfileSelection {
@@ -2985,6 +2986,7 @@ pub(all) struct InstalledLocalRuntimeSelection {
   capacity_policy : @json.Json?
   request_limits : @physical_resources.LedgerLimits
   source_free_max_work : Int32?
+  verify_request : InstalledLocalOptions?
   registered_sdk : Bool
   project : @run_publication_host.ClientProjectConfiguration?
   mock_project : (String, () -> String)?

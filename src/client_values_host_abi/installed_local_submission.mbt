@@ -465,8 +465,9 @@ fn InstalledLocalSubmission::request_source_context(
 }
 
 ///|
-fn InstalledLocalSubmission::prepare(
+async fn InstalledLocalSubmission::prepare(
   self : Self,
+  signal : @js_async.AbortSignal?,
   journal : @installed_host.NativeLocalJournalCapture,
   input : InstalledLocalSubmissionInput,
   environment : @checked.CheckEnvironment,
@@ -485,7 +486,7 @@ fn InstalledLocalSubmission::prepare(
     (String, String)?,
   ),
   InstalledLocalSubmissionIssue,
-] {
+] noraise {
   try {
     let file_sources = self.file.declared_sources()
     guard self.parent is Some(parent) else { return Err(Configuration) }
@@ -493,20 +494,70 @@ fn InstalledLocalSubmission::prepare(
       self.scope.enter().map_err(issue => RequestScope(issue)),
     )
     self.entered = true
+    let intent = input.intent()
+    let rows = installation.source_free.bind(values => values.values_max_rows)
+    let checked = match owner.verify_request {
+      None =>
+        @installed_host.prepare_native_client_authored_request_input(
+          parent,
+          input,
+          intent,
+          environment,
+          publication,
+          verify_request_value_policy=file_sources.map(sources => {
+            subject => sources.verify_request_value_policy(subject)
+          }),
+          values_max_rows=rows,
+        )
+      Some(callback) => {
+        let count = require_installed_local_submission(
+          @installed_host.begin_native_client_submitted_request_input(
+            parent,
+            input,
+            intent,
+            environment,
+            publication,
+            true,
+            values_max_rows=rows,
+          ).map_err(issue => Preparation(issue)),
+        )
+        for index in 0..<count {
+          let subject = @client.request_computation_policy_subject(
+            parent, input, environment, index,
+          ) catch {
+            issue => return Err(Preparation(Request(issue)))
+          }
+          let verified = match
+            installed_request_policy_answer(callback, subject, signal) {
+            Ok(answer) => answer
+            Err(_) => return Err(Configuration)
+          }
+          if file_sources.bind(sources => {
+              sources.verify_request_value_policy(subject)
+            })
+            is Some(original) &&
+            verified is Some(policy) &&
+            policy != original {
+            return Err(Configuration)
+          }
+          @client.bind_request_computation_policy_subject(
+            parent, input, environment, index, verified,
+          ) catch {
+            issue => return Err(Preparation(Request(issue)))
+          }
+        }
+        @client.finish_request_computation_policy_subjects(
+          parent, input, environment,
+        ) catch {
+          issue => return Err(Preparation(Request(issue)))
+        }
+        @installed_host.finish_native_client_authored_request_input(
+          parent, input, intent, environment, publication,
+        )
+      }
+    }
     let (prepared, body, authoring) = require_installed_local_submission(
-      @installed_host.prepare_native_client_authored_request_input(
-        parent,
-        input,
-        input.intent(),
-        environment,
-        publication,
-        verify_request_value_policy=file_sources.map(sources => {
-          subject => sources.verify_request_value_policy(subject)
-        }),
-        values_max_rows=installation.source_free.bind(values => {
-          values.values_max_rows
-        }),
-      ).map_err(issue => Preparation(issue)),
+      checked.map_err(issue => Preparation(issue)),
     )
     self.body = Some(body)
     let model_http = owner.runtime is Some(runtime) &&
@@ -1878,6 +1929,7 @@ async fn submit_installed_local(
         original,
         lease,
         SubmitOriginal(authority, wire, request_body),
+        signal=Some(signal),
         now(),
         physical,
         yield_turn,
@@ -1905,6 +1957,7 @@ async fn run_installed_local_submission(
   original : InstalledLocalRuntime,
   lease : @host.ClientLocalConnectionLease,
   entry : InstalledLocalSubmissionEntry,
+  signal~ : @js_async.AbortSignal? = None,
   now : Double,
   physical : InstalledLocalSourcePorts,
   yield_turn : async () -> Bool noraise,
@@ -2242,6 +2295,7 @@ async fn run_installed_local_submission(
           .map_err(issue => Journal(issue)),
         )
         let prepared = submission.prepare(
+          signal,
           journal,
           input,
           environment,

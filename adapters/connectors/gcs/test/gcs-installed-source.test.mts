@@ -14,7 +14,7 @@ import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {connect as connectRemote} from '../../../../packages/sdk/index.mjs';
 import type {HostLookupExecutionPolicy} from '../../../../packages/local-node/host-policy.js';
-import type {LocalRunObserver} from '@actql/local-node';
+import type {HostRequestValuePolicyVerifier, HostRequestValuePolicySubject, LocalRunObserver} from '@actql/local-node';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {gcsSourceFixtureData, gcsSourceFixtureEnvironment} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
@@ -147,7 +147,7 @@ type ConfiguredHostFixture = Readonly<
 
 async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture,
   {lookup = true, lookupPolicy = hostLookupExecutionPolicy, results = ['files'], onConfigured,
-    observe}: {lookup?: boolean; lookupPolicy?: HostLookupExecutionPolicy; results?: readonly string[];
+    verifyRequestValuePolicy, observe}: {verifyRequestValuePolicy?: HostRequestValuePolicyVerifier; lookup?: boolean; lookupPolicy?: HostLookupExecutionPolicy; results?: readonly string[];
     onConfigured?: (fixture: ConfiguredHostFixture) => void; observe?: LocalRunObserver} = {}) {
   const {directory, siteFile} = value;
   let client: Client | undefined;
@@ -176,7 +176,7 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
     const {connect: connectLocal} = await import('@actql/node');
     onConfigured?.({entrance, directory});
     client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory, resolveSourceSecret: value.resolveSecret,
+      installation: {directory, verifyRequestValuePolicy, resolveSourceSecret: value.resolveSecret,
         ...(observe === undefined ? {} : {authorization: {observe}})}})
       .catch(error => installationFailure(t, error));
   } else {
@@ -186,7 +186,7 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
     setDefaultCACertificates([...previousCertificates, ca.toString('utf8')]);
     onConfigured?.({entrance, directory, account: account.toString('base64'), realization,
       key: key.toString('utf8'), cert: cert.toString('utf8'), ca: ca.toString('utf8')});
-    host = await openInstalledRemoteHttpHost({directory, resolveSourceSecret: value.resolveSecret,
+    host = await openInstalledRemoteHttpHost({directory, verifyRequestValuePolicy, resolveSourceSecret: value.resolveSecret,
       authenticate: header => header === 'Bearer gcs-fixture' ? 'operator' : undefined,
       authorization: {principal: 'operator', connection: 'cli', realization,
         currentAccount: principal => principal === 'operator' ? account : undefined,
@@ -270,7 +270,14 @@ test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation 
     reply.writeHead(500).end();
   });
   let cold: ConfiguredHostFixture | undefined;
-  const client = await connectFixture(t, entrance, value, {lookup: false, onConfigured: input => {cold = input;}});
+  const verified: HostRequestValuePolicySubject[] = [];
+  const client = await connectFixture(t, entrance, value, {lookup: false, onConfigured: input => {cold = input;},
+    async verifyRequestValuePolicy(subject, {signal}) {
+      await Promise.resolve();
+      signal?.throwIfAborted();
+      verified.push(subject);
+      return undefined;
+    }});
   const expectedColumns = [{name: 'name', contract: {type: 'string', nullable: false}}];
   const originals = [];
   for (const [format, source] of [
@@ -301,6 +308,12 @@ test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation 
     const refused = await client.check(source, {kind: 'text', scope: 'bound_input', format: 'sql'});
     assert.notEqual(('report' in refused ? refused.report.verdict : undefined), 'verified', inspect(refused, {depth: 8}));
     await assert.rejects(client.startSource(source, {format: 'sql'}), {code: 'SubmissionNotAccepted'});
+  }
+  assert.equal(verified.length, originals.length);
+  for (const subject of verified) {
+    assert.deepEqual(subject.request.paths, []);
+    assert.equal(subject.origins.paths, 'literal');
+    assert.match(subject.request_cid, /^sha256:[a-f0-9]{64}$/u);
   }
   assert.equal(value.secretCalls(), 0, 'empty exact selection performs no GCS operation');
   assert.equal(requests, 0);

@@ -167,6 +167,7 @@ pub(all) struct InstalledLocalOptionsSelection {
   request_limits : @resources.LedgerLimits
   source_free_max_work : Int32?
   registered_sdk : Bool
+  verify_request : InstalledLocalOptions?
 }
 
 ///|
@@ -221,6 +222,7 @@ pub fn client_admit_installed_local_options(
   let mut capacity_policy = None
   let mut source_free_max_work = None
   let mut sdk_registrations = false
+  let mut verify_request = None
   let mut registered_transport = false
   for key in installed_local_option_keys(options) {
     match key {
@@ -274,6 +276,9 @@ pub fn client_admit_installed_local_options(
             "resolveSourceSecret" | "resolveEffectSecret" if installed_local_option_is_callback(
                 value,
               ) => ()
+            "verifyRequestValuePolicy" if installed_local_option_is_callback(
+                value,
+              ) => verify_request = Some(value)
             "sourceProfilePath" if installed_local_option_is_directory(value) =>
               source_profile = Some(installed_local_option_text(value))
             "modelSdkRegistrations" if installed_local_sdk_registrations_shape(
@@ -378,5 +383,6 @@ pub fn client_admit_installed_local_options(
     request_limits,
     source_free_max_work,
     registered_sdk: sdk_registrations,
+    verify_request,
   })
 }

@@ -152,6 +152,32 @@ pub fn[I] prepare_native_client_authored_request_input(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  finish_native_client_authored_request_input(
+    owner,
+    input,
+    intent,
+    environment,
+    publication,
+    with_authoring~,
+  )
+}
+
+///|
+pub fn[I] finish_native_client_authored_request_input(
+  owner : @local.ClientRequestPreparation[I],
+  input : I,
+  intent : @host.ClientSubmittedIntent,
+  environment : @checked.CheckEnvironment,
+  publication : @source_publication.PreparedPublishedQueryEnvironment,
+  with_authoring~ : Bool = true,
+) -> Result[
+  (
+    NativeClientSubmittedPreparation,
+    NativeClientSubmittedRequestBody,
+    (@host.ClientLocalNormalization, @host.ClientAuthoringContextPreparation)?,
+  ),
+  NativeClientSubmittedPreparationIssue,
+] {
   let kind = @local.finish_request_checked_computation(
     owner, input, environment, publication,
   ) catch {
@@ -230,35 +256,20 @@ pub fn[I] check_native_client_submitted_request_input(
   verify_request_value_policy~ : ((String) -> String?)? = None,
   values_max_rows~ : Int32? = None,
 ) -> Result[Unit, NativeClientSubmittedPreparationIssue] {
-  let program_limits = match
-    @local.check_request_retained_submitted_intent(
+  let count = match
+    begin_native_client_submitted_request_input(
       owner,
       input,
       intent,
       environment,
       publication,
-      public_primary=true,
+      verify_request_value_policy is Some(_),
       values_max_rows~,
     ) {
-    Ok(limits) => limits
-    Err(InvalidInput) => return Err(InvalidSubmittedInput)
-    Err(Preparation(issue)) => return Err(RequestPreparation(issue))
-    Err(Request(issue)) => return Err(Request(issue))
-    Err(StructuralRefusal(refusal)) => return Err(StructuralRefusal(refusal))
+    Ok(count) => count
+    Err(issue) => return Err(issue)
   }
   if verify_request_value_policy is Some(verify) {
-    // The original semantic check is complete; no compiler has run yet.
-    // Retain the same funded subject inventory through every Host callback.
-    // An explicit decline still consumes its own original index. Core's
-    // binder observes reentry/currentness before admitting that exact answer.
-    let count = @local.prepare_request_computation_policy_subjects(
-      owner,
-      input,
-      environment,
-      program_limits.checking.compilation,
-    ) catch {
-      issue => return Err(Request(issue))
-    }
     for index in 0..<count {
       let subject = @local.request_computation_policy_subject(
         owner, input, environment, index,
@@ -277,4 +288,51 @@ pub fn[I] check_native_client_submitted_request_input(
     }
   }
   Ok(())
+}
+
+///|
+// Both synchronous and asynchronous Hosts borrow the same funded inventory.
+// A callback may suspend after this check, before finishing the computation.
+pub fn[I] begin_native_client_submitted_request_input(
+  owner : @local.ClientRequestPreparation[I],
+  input : I,
+  intent : @host.ClientSubmittedIntent,
+  environment : @checked.CheckEnvironment,
+  publication : @source_publication.PreparedPublishedQueryEnvironment,
+  verify_policies : Bool,
+  values_max_rows~ : Int32? = None,
+) -> Result[Int32, NativeClientSubmittedPreparationIssue] {
+  let program_limits = match
+    @local.check_request_retained_submitted_intent(
+      owner,
+      input,
+      intent,
+      environment,
+      publication,
+      public_primary=true,
+      values_max_rows~,
+    ) {
+    Ok(limits) => limits
+    Err(InvalidInput) => return Err(InvalidSubmittedInput)
+    Err(Preparation(issue)) => return Err(RequestPreparation(issue))
+    Err(Request(issue)) => return Err(Request(issue))
+    Err(StructuralRefusal(refusal)) => return Err(StructuralRefusal(refusal))
+  }
+  if verify_policies {
+    // The original semantic check is complete; no compiler has run yet.
+    // Retain the same funded subject inventory through every Host callback.
+    // An explicit decline still consumes its own original index. Core's
+    // binder observes reentry/currentness before admitting that exact answer.
+    let count = @local.prepare_request_computation_policy_subjects(
+      owner,
+      input,
+      environment,
+      program_limits.checking.compilation,
+    ) catch {
+      issue => return Err(Request(issue))
+    }
+    Ok(count)
+  } else {
+    Ok(0)
+  }
 }
