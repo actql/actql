@@ -23,7 +23,7 @@ type Current = () => void | (object & Readonly<{then?: never}>);
 type DescriptorDuty = {fd: number; consumed: boolean; unknown: unknown};
 type NativeImage = Readonly<{operations: object; assertCurrent(): void}>;
 type ImageEntry = {
-  root: string; pathKey: string; ordinary: boolean; sha256: string; bytes: number; runtimeCurrent: Current; temporaryDirectory: string;
+  root: string; pathKey: string; sha256: string; bytes: number; runtimeCurrent: Current; temporaryDirectory: string;
   source: DescriptorDuty | undefined; writer: DescriptorDuty | undefined; reader: DescriptorDuty | undefined;
   directory: string | undefined; path: string | undefined; identity: BigIntStats | undefined;
   module: {exports: object} | undefined; loadAttempted: boolean; failed: boolean;
@@ -80,13 +80,6 @@ const call = <Name extends keyof FileOperations>(name: Name, args: Parameters<Fi
 const same = (a: BigIntStats, b: BigIntStats) => a.dev === b.dev && a.ino === b.ino && a.size === b.size &&
   a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 
-function loadHostJournalDirectoryNative(packageRoot: unknown, expected: unknown, limits: unknown, assertRuntimeCurrent: Current): NativeImage {
-  if (processOriginal.platform !== 'darwin' || processOriginal.arch !== 'arm64' ||
-      processOriginal.versions.node !== '22.22.0') fail('HostJournalNativeImageUnavailable');
-  return loadDirectoryNative(packageRoot, expected, limits, assertRuntimeCurrent,
-    '_build/native/directory-darwin-arm64.node', false);
-}
-
 function loadOrdinaryLocalFilesNative(packageRoot: unknown, images: unknown, limits: unknown, assertRuntimeCurrent: Current): NativeImage {
   const {platform, arch} = processOriginal;
   const path = platform === 'darwin' && (arch === 'arm64' || arch === 'x64')
@@ -99,11 +92,11 @@ function loadOrdinaryLocalFilesNative(packageRoot: unknown, images: unknown, lim
   if (matching.length !== 1) fail('HostJournalNativeImageUnavailable');
   // The ordinary caller has checked its exact engine and retained the package
   // inventory. This selection supplies only the separately held native image.
-  return loadDirectoryNative(packageRoot, matching[0], limits, assertRuntimeCurrent, path, true);
+  return loadDirectoryNative(packageRoot, matching[0], limits, assertRuntimeCurrent, path);
 }
 
 function loadDirectoryNative(packageRoot: unknown, expected: unknown, limits: unknown, assertRuntimeCurrent: Current,
-  expectedPath: string, ordinary: boolean): NativeImage {
+  expectedPath: string): NativeImage {
   const path = own(expected, 'path'), bytes = own(expected, 'bytes'), sha256 = own(expected, 'sha256');
   const maxImageBytes = own(limits, 'maxImageBytes');
   const temporaryDirectory = own(limits, 'temporaryDirectory');
@@ -118,7 +111,7 @@ function loadDirectoryNative(packageRoot: unknown, expected: unknown, limits: un
   }
   currentBindings();
   if (selected !== undefined) {
-    if (selected.root !== packageRoot || selected.pathKey !== path || selected.ordinary !== ordinary ||
+    if (selected.root !== packageRoot || selected.pathKey !== path ||
         selected.sha256 !== sha256 || selected.bytes !== bytes ||
         selected.temporaryDirectory !== temporaryDirectory ||
         selected.runtimeCurrent !== assertRuntimeCurrent) fail('HostJournalNativeImageForeign');
@@ -127,7 +120,7 @@ function loadDirectoryNative(packageRoot: unknown, expected: unknown, limits: un
     apply(assertRuntimeCurrent, undefined, []);
     return selected.view;
   }
-  const entry: ImageEntry = selected = {root: packageRoot, pathKey: path, ordinary, sha256, bytes, runtimeCurrent: assertRuntimeCurrent,
+  const entry: ImageEntry = selected = {root: packageRoot, pathKey: path, sha256, bytes, runtimeCurrent: assertRuntimeCurrent,
     temporaryDirectory,
     source: undefined, writer: undefined, reader: undefined, directory: undefined, path: undefined,
     identity: undefined, module: undefined, loadAttempted: false, failed: false, failure: undefined, view: undefined};
@@ -249,23 +242,14 @@ function loadDirectoryNative(packageRoot: unknown, expected: unknown, limits: un
     if (status().pending) fail('HostJournalNativeImageCleanupPending');
     const native = own(entry.module, 'exports') as object;
     const captured: Record<string, unknown> = {};
-    const required = ordinary
-      ? ['openFileRoot', 'fileRootCurrent', 'fileRootClose', 'openFileDirectory']
-      : ['open', 'next', 'current', 'close'];
+    const required = ['openFileRoot', 'fileRootCurrent', 'fileRootClose', 'openFileDirectory'];
     for (const name of required) {
       const operation = own(native, name);
       if (typeof operation !== 'function') fail('HostJournalNativeImageUnavailable');
       captured[name] = operation;
     }
-    if (!ordinary) {
-      for (const name of ['openFileRoot', 'fileRootCurrent', 'fileRootClose']) {
-        const operation = descriptor(native, name)?.value;
-        if (typeof operation === 'function') captured[name] = operation;
-      }
-    }
-    // Ordinary Local Files borrows the entire verified addon. Preserve
-    // that exact export table for its lifetime.
-    if (ordinary) freeze(native);
+    // Preserve the verified Local Files export table for its lifetime.
+    freeze(native);
     fence();
     entry.view = freeze({operations: native, assertCurrent() {
       fence();
@@ -287,7 +271,7 @@ function loadDirectoryNative(packageRoot: unknown, expected: unknown, limits: un
 }
 const ordinaryLocalFilesImageByteLimit = 8 * 1024 * 1024;
 const published = module.exports = {
-  loadHostJournalDirectoryNative, loadOrdinaryLocalFilesNative, ordinaryLocalFilesImageByteLimit,
+  loadOrdinaryLocalFilesNative, ordinaryLocalFilesImageByteLimit,
 };
 freeze(module.exports);
 export = published;
