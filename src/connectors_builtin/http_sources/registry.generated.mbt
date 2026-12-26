@@ -151,7 +151,9 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         selected_files: Some(@sheets.sheets_source_selected_files),
         project_profile_parameters: [],
         reader: Custom(Configured, @sheets.admit_sheets_source),
-        publication: None,
+        publication: Some(
+          @local.Observed(@sheets.publish_installed_sheets_profile),
+        ),
       },
     ),
     (

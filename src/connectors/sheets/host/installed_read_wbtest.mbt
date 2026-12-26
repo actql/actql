@@ -160,6 +160,62 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
   let append_sources =
     #|[{"target":"text","field":"message","null_behavior":"reject"},{"target":"amount","field":"number","null_behavior":"reject"}]
   let sources_cursor = sheets_adoption_cursor(append_sources)
+  let append_profile = sheets_adoption_cursor(
+    "{\"sources\":" + append_sources + "}",
+  )
+  let publication_site = sheets_adoption_cursor(
+    "{\"spreadsheetId\":\"book\",\"appendSheetId\":7,\"gridRange\":" +
+    grid +
+    ",\"columns\":" +
+    columns +
+    "}",
+  )
+  let publishing = publish_installed_sheets_profile({
+    connector_id: "sheet-book",
+    principal: "owner",
+    profile: append_profile,
+    effect: true,
+    site: source_site,
+    site_fields: @decode.open_object(publication_site).unwrap(),
+  }).unwrap()
+  assert_eq(publishing.connection, "sheets:sheet.example:8443/book")
+  assert_eq(publishing.reads.length(), 1)
+  assert_eq(publishing.reads[0].resource, "rows")
+  assert_eq(publishing.reads[0].request.operation, "sheets:grid:read")
+  let appearance = (publishing.observe)(
+    {
+      run_invocation_cid: "invocation",
+      dispatch_request_cid: "dispatch",
+      occurrence: "metadata",
+    },
+    [
+      {
+        use_cid: "use",
+        response: {
+          accepted: true,
+          status: 200,
+          headers: [],
+          body: b"{\"spreadsheetId\":\"book\",\"sheets\":[{\"properties\":{\"sheetId\":0,\"sheetType\":\"GRID\",\"gridProperties\":{\"rowCount\":4,\"columnCount\":2}}},{\"properties\":{\"sheetId\":7,\"sheetType\":\"GRID\",\"gridProperties\":{\"rowCount\":4,\"columnCount\":2}}}]}",
+        },
+      },
+    ],
+  ).unwrap()
+  let saved = (appearance.seal)(Some("environment")).unwrap()
+  let original_bytes = @utf8.decode(saved.original)
+  let input : @installed_effect.InstalledHttpEffectPublishedOriginalInput = {
+    connector_id: "sheet-book",
+    site: effect_site,
+    writes: sources_cursor,
+    publication: sheets_adoption_cursor(original_bytes),
+    publication_bytes: saved.original,
+    fund: (_, _) => true,
+  }
+  guard installed_sheets_append_declaration(input, _ => true)
+    is Ok(Some((declared_append, [mapping_body]))) else {
+    fail("the adopted publication must restore its original append Mapping")
+  }
+  assert_eq(declared_append.catalog_cid, original.catalog_cid)
+  assert_eq(appearance.mappings, [mapping_body])
   let restored_append = restore_installed_sheets_append(
     wire,
     "sheet-book",

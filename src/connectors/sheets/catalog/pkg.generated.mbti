@@ -17,6 +17,8 @@ pub fn admit_range_binding(String, String, String, String, Limits) -> Result[Ran
 
 pub fn admit_range_request(RangeBinding, RangeRequest) -> Result[Unit, RangeFailure]
 
+pub fn admit_sheets_publication_site(@decode_core.ObjectView, Limits) -> SheetsPublicationSite?
+
 pub fn append_request(Int32, Array[Column], Array[@json.Json], Limits) -> Result[String, Issue]
 
 pub fn append_request_document(Int32, Array[@json.Json]) -> @json.Json
@@ -300,6 +302,15 @@ pub struct SheetTabsPage {
   // private fields
 }
 
+pub struct SheetsPublicationSite {
+  spreadsheet_id : String
+  range : GridRange
+  append_sheet_id : Int32
+  columns : Array[Column]
+}
+pub fn SheetsPublicationSite::views(Self, Bool) -> @json.Json
+pub fn SheetsPublicationSite::with_catalog(Self, String) -> SheetsSourcePublication
+
 pub struct SheetsSourcePublication {
   spreadsheet_id : String
   range : GridRange
@@ -312,6 +323,7 @@ pub fn SheetsSourcePublication::columns_wire(Self) -> String
 pub fn SheetsSourcePublication::matches_range_catalog(Self, String, String, Array[String], Bool, Limits) -> Bool
 pub fn SheetsSourcePublication::range_binding(Self, String) -> @json.Json
 pub fn SheetsSourcePublication::restore_range_command(Self, String, String, Array[String], Bool, Limits) -> (String, String)?
+pub fn SheetsSourcePublication::seal(Self, String, String, Limits) -> (@json.Json, String)?
 pub fn SheetsSourcePublication::views(Self, Bool) -> @json.Json
 
 // Type aliases

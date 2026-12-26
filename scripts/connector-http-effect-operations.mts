@@ -6,7 +6,7 @@ import type {ConnectorManifestEntry} from './connector-manifest-selection.mjs';
 const handlerFields = {
   Create: ['site_version', 'originals', 'target', 'admit', 'declaration', 'publish_mappings'],
   SavedMutation: ['profile_fields', 'admit', 'declaration', 'delivery'],
-  PublishedMutation: ['admits_writes', 'declaration', 'delivery', 'credential_command', 'admit_target', 'catalog_connection', 'project_catalog'],
+  PublishedMutation: ['admits_writes', 'declaration', 'delivery'],
   LinkedMutation: ['select_source', 'site_reference', 'check_publication'],
 } as const;
 
@@ -15,12 +15,15 @@ const linkedOriginalFields = {
   source: ['authentication', 'declaration', 'delivery'],
 } as const;
 
+const observedCatalogFields = ['admit_target', 'catalog_connection', 'project_catalog'] as const;
+
 type EffectHandler = {
   mode: keyof typeof handlerFields;
   package: string;
   bindings: Record<string, string>;
   siteFields?: string[];
   catalogPackage?: string;
+  writeFields?: string[];
   original?: keyof typeof linkedOriginalFields;
 };
 export type HttpEffectOperation = {
@@ -72,30 +75,37 @@ export function readHttpEffectOperations(value: unknown, wire: string, path: str
       operations.push({name, mappingKind, resource, implementation: handler.implementation});
       continue;
     }
-    if (!only(handler, ['mode', 'package', 'bindings', 'siteFields', 'catalogPackage', 'original']) ||
+    if (!only(handler, ['mode', 'package', 'bindings', 'siteFields', 'catalogPackage', 'original', 'writeFields']) ||
         typeof handler.mode !== 'string' || !Object.hasOwn(handlerFields, handler.mode) ||
         !identifier(handler.package) || !record(handler.bindings)) throw invalid();
     const mode = handler.mode as keyof typeof handlerFields;
     if (handler.original !== undefined && (mode !== 'LinkedMutation' ||
         (handler.original !== 'source' && handler.original !== 'publication'))) throw invalid();
     const original = mode === 'LinkedMutation' ? handler.original === 'source' ? 'source' : 'publication' : undefined;
-    const fields = [...handlerFields[mode], ...(original === undefined ? [] : linkedOriginalFields[original])];
-    const {bindings, catalogPackage, siteFields} = handler;
+    const {bindings, catalogPackage, siteFields, writeFields} = handler;
+    if (catalogPackage !== undefined && (mode !== 'PublishedMutation' ||
+        !identifier(catalogPackage) || !hasPackage(path, catalogPackage))) throw invalid();
+    if (writeFields !== undefined && (mode !== 'PublishedMutation' || !Array.isArray(writeFields) ||
+        writeFields.length === 0 || !writeFields.every(field => typeof field === 'string' &&
+          /^[a-z][A-Za-z0-9]*$/.test(field) &&
+          !['version', 'connectorId', 'accountConfigurationWire', 'siteProfilePath', 'publicationPath'].includes(field)) ||
+        new Set(writeFields).size !== writeFields.length)) throw invalid();
+    const command = mode === 'PublishedMutation' && Object.hasOwn(bindings, 'credential_command');
+    const fields = [...handlerFields[mode], ...(original === undefined ? [] : linkedOriginalFields[original]),
+      ...(catalogPackage === undefined ? [] : observedCatalogFields), ...(command ? ['credential_command'] : [])];
     const defaultPackage = handler.package;
     if (!only(bindings, fields) || !fields.every(field => {
       const reference = bindingReference(bindings[field], defaultPackage);
       return reference !== undefined && hasPackage(path, reference.packageName);
     })) throw invalid();
-    if (mode === 'PublishedMutation' ? !identifier(catalogPackage) ||
-        !hasPackage(path, catalogPackage) :
-        catalogPackage !== undefined) throw invalid();
     if (mode === 'Create' ? mappingKind !== 'create' || !Array.isArray(siteFields) ||
         siteFields.length === 0 || !siteFields.every(field =>
           typeof field === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(field)) ||
         new Set(siteFields).size !== siteFields.length : siteFields !== undefined) throw invalid();
     operations.push({name, mappingKind, resource, implementation: name,
       handler: {mode, package: handler.package, bindings: bindings as Record<string, string>,
-        siteFields: siteFields as string[] | undefined, catalogPackage: catalogPackage as string | undefined, original}});
+        siteFields: siteFields as string[] | undefined, catalogPackage: catalogPackage as string | undefined,
+        writeFields: writeFields as string[] | undefined, original}});
   }
   for (const operation of operations) {
     const implementation = operations.find(candidate => candidate.name === operation.implementation)?.handler;
@@ -138,13 +148,25 @@ export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEn
       if (handler.mode === 'SavedMutation' || handler.mode === 'PublishedMutation') {
         declarations.push(`  source_profile: @http_sources.installed_http_source_profile_version(${literal(name)}),`);
       }
-      const renderBinding = (field: string, indent: string) => {
+      const renderBinding = (field: string, indent: string, optional = false) => {
         const {packageName, symbol: member} = bindingReference(handler.bindings[field], handler.package)!;
         const alias = name + '_' + packageName;
         imports.add(`  "actql/actql/connectors/${name}/${packageName}" @${alias},`);
-        declarations.push(`${indent}${field}: @${alias}.${member},`);
+        const reference = `@${alias}.${member}`;
+        declarations.push(`${indent}${field}: ${optional ? `Some(${reference})` : reference},`);
       };
       for (const field of handlerFields[handler.mode]) renderBinding(field, '  ');
+      if (handler.mode === 'PublishedMutation') {
+        declarations.push(`  write_fields: ${literal(handler.writeFields ?? ['writes'])},`);
+        if (handler.bindings.credential_command === undefined) declarations.push('  credential_command: None,');
+        else renderBinding('credential_command', '  ', true);
+        if (handler.catalogPackage === undefined) declarations.push('  catalog: None,');
+        else {
+          declarations.push('  catalog: Some({');
+          for (const field of observedCatalogFields) renderBinding(field, '    ');
+          declarations.push('  }),');
+        }
+      }
       if (handler.original !== undefined) {
         const original = handler.original === 'source' ? 'Source' : 'Publication';
         declarations.push(`  original: ${original}({`);

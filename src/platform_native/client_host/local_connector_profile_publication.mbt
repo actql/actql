@@ -52,7 +52,12 @@ pub fn read_native_local_connector_publication_profile(
     return Err(unsupported)
   }
   if effect {
-    fields.push("writes")
+    if @http_effects.installed_published_effect_mutation(registration)
+      is Some(handler) {
+      fields.append(handler.write_fields)
+    } else {
+      fields.push("writes")
+    }
   } else {
     fields.push("limits")
     fields.push("queryAliases")

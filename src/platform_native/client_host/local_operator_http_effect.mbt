@@ -431,7 +431,12 @@ fn validate_registered_effect_profile(
           guard registered_effect_profile_account_matches(
               profile_cursor, account,
             ) &&
-            local_published_effect_profile(profile_cursor) is Some(profile) &&
+            local_published_effect_profile(
+              profile_cursor,
+              mutation.write_fields,
+            )
+            is Some(profile) &&
+            (mutation.admits_writes)(profile.writes) &&
             @http_sources.installed_http_source_registration(
               mutation.source_profile,
             )
@@ -456,8 +461,17 @@ fn validate_registered_effect_profile(
             site.origin == row.operation.resource_origin else {
             return Err(CustodyLost)
           }
+          guard mutation.catalog is Some(catalog) else {
+            guard row.profile_selection.bind(profile => {
+                profile.saved_mutation_row
+              })
+              is Some(_) else {
+              return Err(CustodyLost)
+            }
+            return Ok(default_operator_effect_read_resources)
+          }
           local_operator_http_effect_cursor(publication.body, fund).bind(published => {
-            (mutation.admit_target)({
+            (catalog.admit_target)({
               connector_id: profile.connector_id,
               writes: profile.writes,
               site: {
@@ -470,6 +484,7 @@ fn validate_registered_effect_profile(
                 fields: original.fields,
               },
               publication: published,
+              publication_bytes: publication.body,
               operation: row.operation.operation,
               path: row.operation.path,
               environment_cid: @host.prepared_client_effect_computation_environment_cid(
@@ -971,6 +986,7 @@ fn NativeLocalJournalCapture::select_saved_create_in_original_read(
           documents: installation,
           saved_member,
           saved_mutation_row: None,
+          member_read_matches: None,
         },
         codec,
         site,

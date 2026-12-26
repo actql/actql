@@ -53,10 +53,24 @@ let salesforce_effect_0 : InstalledHttpEffectRegistration = PublishedMutation({
   admits_writes: @salesforce_host.salesforce_catalog_effect_writes,
   declaration: @salesforce_host.installed_salesforce_effect_declaration,
   delivery: @salesforce_host.installed_salesforce_effect_mutation,
-  credential_command: @salesforce_host.installed_salesforce_effect_command,
-  admit_target: @salesforce_host.admit_installed_salesforce_effect_target,
-  catalog_connection: @salesforce_host.installed_effect_catalog_connection,
-  project_catalog: @salesforce_host.project_installed_effect_catalog,
+  write_fields: ["writes"],
+  credential_command: Some(@salesforce_host.installed_salesforce_effect_command),
+  catalog: Some({
+    admit_target: @salesforce_host.admit_installed_salesforce_effect_target,
+    catalog_connection: @salesforce_host.installed_effect_catalog_connection,
+    project_catalog: @salesforce_host.project_installed_effect_catalog,
+  }),
+})
+
+///|
+let sheets_effect_0 : InstalledHttpEffectRegistration = PublishedMutation({
+  source_profile: @http_sources.installed_http_source_profile_version("sheets"),
+  admits_writes: @sheets_host.admits_installed_sheets_append,
+  declaration: @sheets_host.installed_sheets_append_declaration,
+  delivery: @sheets_host.installed_sheets_append_delivery,
+  write_fields: ["sources"],
+  credential_command: None,
+  catalog: None,
 })
 
 ///|
@@ -149,6 +163,18 @@ let installed_http_effect_operations : Map[
         resource: None,
         implementation: "record.create",
         handler: salesforce_effect_0,
+      },
+    ],
+  ),
+  (
+    "sheets",
+    [
+      {
+        name: "row.append",
+        mapping_kind: "create",
+        resource: Some("append_rows"),
+        implementation: "row.append",
+        handler: sheets_effect_0,
       },
     ],
   ),

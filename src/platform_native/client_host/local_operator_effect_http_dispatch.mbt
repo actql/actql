@@ -623,6 +623,12 @@ struct NativeRegisteredEffectProfileSelection {
   documents : NativeLocalAdoptedHttpsEffectDocuments
   saved_member : NativeRegisteredEffectRecoveryMember
   saved_mutation_row : ((Int32) -> NativeRegisteredEffectHttpRow?)?
+  member_read_matches : ((
+    Int32,
+    String,
+    NativeOperatorEffectHttpRequest,
+    @credential_resource.NativeCredentialOperation,
+  ) -> Bool)?
 }
 
 ///|
@@ -862,12 +868,22 @@ fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_
                 let resources = selected.custody
                   .linked_source()
                   .map(source => source.read_resources)
+                let declared_member = match occurrence {
+                  MemberCheck(index) =>
+                    row.profile_selection
+                    .bind(profile => profile.member_read_matches)
+                    .map_or(false, check => {
+                      check(index, read.resource, read.request, read.operation)
+                    })
+                  RowCheck(_, ..) => false
+                }
                 guard registered_effect_check_resource_matches(
                     occurrence,
                     row.resource,
                     read.resource,
                     resources,
                   ) ||
+                  declared_member ||
                   registered_declared_target_read_matches(
                     occurrence,
                     read.resource,

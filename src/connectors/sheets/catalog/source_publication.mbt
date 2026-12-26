@@ -8,6 +8,78 @@ pub struct SheetsSourcePublication {
 }
 
 ///|
+pub struct SheetsPublicationSite {
+  spreadsheet_id : String
+  range : GridRange
+  append_sheet_id : Int32
+  columns : Array[Column]
+}
+
+///|
+pub fn admit_sheets_publication_site(
+  fields : @decode.ObjectView,
+  limits : Limits,
+) -> SheetsPublicationSite? {
+  guard @decode.nonempty_text_field(fields, "spreadsheetId") is Some(spreadsheet_id) &&
+    valid_spreadsheet_id(spreadsheet_id) &&
+    @decode.lookup(fields, "gridRange").bind(source_site_grid) is Some(range) &&
+    @decode.lookup(fields, "appendSheetId").bind(value => @decode.int32(value).to_option()) is Some(append_sheet_id) &&
+    append_sheet_id >= 0 &&
+    @decode.lookup(fields, "columns").bind(value => @decode.elements(value).to_option()) is Some(entries) &&
+    entries.length() <= 64 else {
+    return None
+  }
+  let columns = []
+  for entry in entries {
+    guard source_site_column(entry) is Some(column) else { return None }
+    columns.push(column)
+  }
+  guard check_range(range, columns, limits) is Ok(_) else { return None }
+  Some({ spreadsheet_id, range, append_sheet_id, columns, })
+}
+
+///|
+pub fn SheetsPublicationSite::views(self : Self, command : Bool) -> Json {
+  sheets_publication_views(self.columns, command)
+}
+
+///|
+pub fn SheetsPublicationSite::with_catalog(
+  self : Self,
+  catalog_cid : String,
+) -> SheetsSourcePublication {
+  {
+    spreadsheet_id: self.spreadsheet_id,
+    range: self.range,
+    append_sheet_id: self.append_sheet_id,
+    columns: self.columns,
+    catalog_cid,
+  }
+}
+
+///|
+/// Return the existing adopted publication document and its original wire.
+pub fn SheetsSourcePublication::seal(
+  self : Self,
+  connector_id : String,
+  origin : String,
+  limits : Limits,
+) -> (Json, String)? {
+  let record : Map[String, Json] = Map([
+    ("version", "actql-sheets-publication/0.1"),
+    ("connectorId", Json(connector_id)),
+    ("catalogCid", Json(self.catalog_cid)),
+    ("binding", self.range_binding(origin)),
+  ])
+  guard range_content_cid(Json::object(record), limits) is Ok(cid) else {
+    return None
+  }
+  record["publication_cid"] = Json(cid)
+  let document = Json::object(record)
+  range_canonical(document, limits).to_option().map(wire => (document, wire))
+}
+
+///|
 pub fn SheetsSourcePublication::columns_json(self : Self) -> Json {
   range_columns_json(self.columns)
 }
@@ -19,19 +91,24 @@ pub fn SheetsSourcePublication::columns_wire(self : Self) -> String {
 
 ///|
 pub fn SheetsSourcePublication::views(self : Self, command : Bool) -> Json {
+  sheets_publication_views(self.columns, command)
+}
+
+///|
+fn sheets_publication_views(columns : Array[Column], command : Bool) -> Json {
   if !command {
     return {
       "views": [
         {
           "resource": "rows",
           "resource_kind": "sheet_rows",
-          "fields": range_columns_json(self.columns),
+          "fields": range_columns_json(columns),
         },
       ],
     }
   }
   let schema : Map[String, Json] = Map([])
-  for column in self.columns {
+  for column in columns {
     let kind = match column.cell_type {
       Text => "string"
       Number => "number"

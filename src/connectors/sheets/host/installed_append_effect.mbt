@@ -279,6 +279,17 @@ pub fn restore_installed_sheets_append(
     Err(Limits) => return Err(ConfigurationCapacity)
     Err(_) => return Err(InvalidConfiguration)
   }
+  prepare_installed_sheets_append_mapping(publication, declaration, sources, fund)
+  .map(mapping => { publication, declaration, mapping, })
+}
+
+///|
+fn prepare_installed_sheets_append_mapping(
+  publication : @catalog.SheetsSourcePublication,
+  declaration : @rows.RowDeclaration,
+  sources : Array[@rows.RowMappingSource],
+  fund : (Int64, Int64) -> Bool,
+) -> Result[@rows.RowMapping, @installed_effect.InstalledHttpEffectDeclarationIssue] {
   let columns = publication.columns.map(column => Json(column.name))
   let writes = (
     {
@@ -315,6 +326,87 @@ pub fn restore_installed_sheets_append(
     return Err(ConfigurationCapacity)
   }
   @rows.prepare_row_mapping(declaration, writes, "append_rows", sources)
-  .map(mapping => { publication, declaration, mapping, })
   .map_err(_ => InvalidConfiguration)
+}
+
+///|
+pub fn admits_installed_sheets_append(sources : @decode.Cursor) -> Bool {
+  installed_sheets_append_sources(sources) is Some(_)
+}
+
+///|
+fn read_published_sheets_append(
+  input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
+) -> Result[
+  InstalledSheetsAppendOriginal,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
+] {
+  let bytes = input.publication_bytes.length()
+  guard bytes > 0 && bytes <= 1048576 else { return Err(InvalidConfiguration) }
+  guard @execution.preparation_representation_cost({
+      record_headers: 1L,
+      reference_slots: 0L,
+      scalar_words: 0L,
+      owned_utf16_units: bytes.to_int64(),
+      owned_wire_bytes: 0L,
+    })
+    is Some(decode_bytes) &&
+    (input.fund)(0L, decode_bytes) else {
+    return Err(ConfigurationCapacity)
+  }
+  let wire = @utf8.decode(input.publication_bytes) catch {
+    _ => return Err(InvalidConfiguration)
+  }
+  restore_installed_sheets_append(
+    wire,
+    input.connector_id,
+    input.site,
+    input.writes,
+    input.fund,
+  )
+}
+
+///|
+pub fn installed_sheets_append_declaration(
+  input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
+  visible : (String) -> Bool,
+) -> Result[
+  (@rows.RowDeclaration, Array[String])?,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
+] {
+  read_published_sheets_append(input).map(original => {
+    if visible(original.mapping.resource) {
+      Some((original.declaration, [original.mapping.body]))
+    } else {
+      None
+    }
+  })
+}
+
+///|
+pub fn installed_sheets_append_delivery(
+  input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
+  _environment : @environment.WireEnvironment,
+  kind : String,
+  selection : @installed_effect.InstalledEffectMappingSelection,
+  _binding_units : Int32,
+) -> Result[
+  @installed_effect.InstalledEffectMutationCodec,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
+] {
+  read_published_sheets_append(input).bind(original => {
+    let mapping = original.mapping
+    guard kind == "create" &&
+      selection.resource == mapping.resource &&
+      selection.mapping_ref == mapping.mapping_ref &&
+      selection.mapping_cid == mapping.mapping_cid else {
+      return Err(InvalidConfiguration)
+    }
+    installed_sheets_append_codec(
+      original.publication,
+      input.site.origin,
+      input.connector_id,
+      selection,
+    )
+  })
 }

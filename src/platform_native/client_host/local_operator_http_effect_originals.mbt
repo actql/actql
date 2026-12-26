@@ -18,19 +18,21 @@ priv struct NativeLocalPublishedEffectProfile {
 ///|
 fn local_published_effect_profile(
   cursor : @decode.Cursor,
+  write_fields : Array[String],
 ) -> NativeLocalPublishedEffectProfile? {
-  guard @decode.closed_object(cursor, [
-      "version", "connectorId", "accountConfigurationWire", "siteProfilePath", "publicationPath",
-      "writes",
-    ])
-    is Ok(fields) &&
+  let names = [
+    "version", "connectorId", "accountConfigurationWire", "siteProfilePath", "publicationPath",
+  ]
+  names.append(write_fields)
+  guard @decode.closed_object(cursor, names) is Ok(fields) &&
     @decode.nonempty_text_field(fields, "connectorId") is Some(connector_id) &&
     @decode.nonempty_text_field(fields, "siteProfilePath") is Some(site_path) &&
     @decode.nonempty_text_field(fields, "publicationPath")
-    is Some(publication_path) &&
-    @decode.required(fields, "writes") is Ok(writes) else {
+    is Some(publication_path) else {
     return None
   }
+  let selected = write_fields.filter_map(name => @decode.lookup(fields, name))
+  guard selected is [writes] else { return None }
   Some({ connector_id, site_path, publication_path, writes, })
 }
 
@@ -49,7 +51,8 @@ fn local_sdk_https_effect_registration(cursor : @decode.Cursor) -> String? {
         registration,
       )
       is Some(mutation) &&
-      local_published_effect_profile(cursor) is Some(profile) &&
+      local_published_effect_profile(cursor, mutation.write_fields)
+      is Some(profile) &&
       (mutation.admits_writes)(profile.writes) => Some(registration)
     _ => None
   }
@@ -628,9 +631,11 @@ fn select_local_operator_http_effect_originals(
     Some(registration) if @http_effects.installed_published_effect_mutation(
         registration,
       )
-      is Some(_) => {
+      is Some(mutation) => {
       guard registered_effect_profile_account_matches(cursor, account) &&
-        local_published_effect_profile(cursor) is Some(profile) &&
+        local_published_effect_profile(cursor, mutation.write_fields)
+        is Some(profile) &&
+        (mutation.admits_writes)(profile.writes) &&
         profile.site_path == source_path + "/" + effect.site &&
         profile.publication_path == source_path + "/" + effect.publication else {
         return Err(CustodyLost)

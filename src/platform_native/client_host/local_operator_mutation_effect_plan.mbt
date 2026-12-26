@@ -426,8 +426,8 @@ fn registered_published_effect_material(
       let (credential_environment, credential_command) = match site.secret {
         Environment(name) => (Some(name), None)
         Resolver => {
-          guard (registration.credential_command)(original.input.site)
-            is Some(command) else {
+          guard registration.credential_command is Some(credential_command) &&
+            credential_command(original.input.site) is Some(command) else {
             return Err(CustodyLost)
           }
           (None, Some(command))

@@ -748,6 +748,7 @@ pub fn admit_installed_salesforce_effect_target(
         writes: input.writes,
         site: input.site,
         publication: input.publication,
+        publication_bytes: input.publication_bytes,
         fund: input.fund,
       },
       input.environment_cid,

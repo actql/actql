@@ -742,7 +742,7 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
       #|{"version":"fixture-effect/0.1","connectorId":"crm","siteProfilePath":"/install/site.json","publicationPath":"/install/publication.json","accountConfigurationWire":"{\"account\":\"original\"}","writes":[{"resource":"Account","kind":"update","fields":["Name"]}]}
     ),
   )
-  let original = local_published_effect_profile(profile).unwrap()
+  let original = local_published_effect_profile(profile, ["writes"]).unwrap()
   assert_eq(original.site_path, "/install/site.json")
   assert_eq(original.publication_path, "/install/publication.json")
   assert_true(

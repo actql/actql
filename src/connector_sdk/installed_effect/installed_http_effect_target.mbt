@@ -304,6 +304,7 @@ pub(all) struct InstalledHttpEffectPublishedOriginalInput {
   writes : @decode.Cursor
   site : InstalledHttpEffectPublishedSite
   publication : @decode.Cursor
+  publication_bytes : Bytes
   fund : (Int64, Int64) -> Bool
 }
 
@@ -315,6 +316,7 @@ pub(all) struct InstalledHttpEffectPublishedTargetInput {
   writes : @decode.Cursor
   site : InstalledHttpEffectPublishedSite
   publication : @decode.Cursor
+  publication_bytes : Bytes
   operation : String
   path : String
   environment_cid : String

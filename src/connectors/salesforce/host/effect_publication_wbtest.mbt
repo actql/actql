@@ -101,6 +101,7 @@ test "published Salesforce Effect restores the installed mapping without provide
     writes: test_effect_publication_writes(test_effect_publication_profile),
     site: test_published_effect_site(),
     publication: test_effect_publication_cursor(test_effect_publication),
+    publication_bytes: @utf8.encode(test_effect_publication),
     fund: (_, _) => true,
   }
   guard installed_salesforce_effect_declaration(input, _ => true)

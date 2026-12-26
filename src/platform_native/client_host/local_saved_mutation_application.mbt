@@ -273,10 +273,6 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
     Ok(rows) => rows
     Err(issue) => return Err(issue)
   }
-  let profile = {
-    ..profile,
-    saved_mutation_row: Some(ordinal => rows.get(ordinal).map(row => row.wire)),
-  }
   let physical = match
     (transport.lend)(
       native_registered_create_http(
@@ -344,6 +340,16 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
         },
       })
     }
+  }
+  let profile = {
+    ..profile,
+    saved_mutation_row: Some(ordinal => rows.get(ordinal).map(row => row.wire)),
+    member_read_matches: Some((index, resource, request, operation) => {
+      guard member_checks.get(index) is Some(read) else { return false }
+      read.resource == resource &&
+      physical_equal(read.request, request) &&
+      physical_equal(read.operation, operation)
+    }),
   }
   Ok({
     extent: extents.mutation,

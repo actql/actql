@@ -25,10 +25,25 @@
         ]
       },
       "keylessResource": "rows",
-      "selectedFiles": "sheets_source_selected_files"
+      "selectedFiles": "sheets_source_selected_files",
+      "profilePublication": "publish_installed_sheets_profile"
     }
   },
   "effect": {
+    "operations": {
+      "row.append": {
+        "mappingKind": "create",
+        "resource": "append_rows",
+        "mode": "PublishedMutation",
+        "package": "host",
+        "writeFields": ["sources"],
+        "bindings": {
+          "admits_writes": "admits_installed_sheets_append",
+          "declaration": "installed_sheets_append_declaration",
+          "delivery": "installed_sheets_append_delivery"
+        }
+      }
+    },
     "profileVersion": "actql-installed-sheets-effect/0.1"
   }
 }

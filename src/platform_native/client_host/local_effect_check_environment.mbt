@@ -209,7 +209,9 @@ fn adopted_published_effect_original(
 ) -> Result[NativeRegisteredPublishedOriginal, NativeLocalAdoptionIssue] {
   local_operator_http_effect_cursor(profile.body, fund).bind(cursor => {
     guard registered_effect_profile_account_matches(cursor, account) &&
-      local_published_effect_profile(cursor) is Some(profile) &&
+      local_published_effect_profile(cursor, registration.write_fields)
+      is Some(profile) &&
+      (registration.admits_writes)(profile.writes) &&
       @http_sources.installed_http_source_registration(
         registration.source_profile,
       )
@@ -228,7 +230,7 @@ fn adopted_published_effect_original(
     })
     .bind(site => {
       let credential = site.site.credential
-      local_operator_http_effect_cursor(publication.body, fund).map(publication => {
+      local_operator_http_effect_cursor(publication.body, fund).map(published => {
         site,
         input: {
           connector_id: profile.connector_id,
@@ -242,7 +244,8 @@ fn adopted_published_effect_original(
             origin: site.site.origin,
             fields: site.fields,
           },
-          publication,
+          publication: published,
+          publication_bytes: publication.body,
           fund,
         },
       })

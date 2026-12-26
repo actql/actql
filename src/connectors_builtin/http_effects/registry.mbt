@@ -25,6 +25,7 @@ pub struct InstalledCreateRegistration {
 ///|
 pub struct InstalledPublishedMutationRegistration {
   source_profile : String
+  write_fields : Array[String]
   admits_writes : (@decode.Cursor) -> Bool
   declaration : (
     @installed_effect.InstalledHttpEffectPublishedOriginalInput,
@@ -43,7 +44,12 @@ pub struct InstalledPublishedMutationRegistration {
     @installed_effect.InstalledEffectMutationCodec,
     @installed_effect.InstalledHttpEffectDeclarationIssue,
   ]
-  credential_command : (@installed_effect.InstalledHttpEffectPublishedSite) -> @local.InstalledHttpSourceCommandCredential?
+  credential_command : ((@installed_effect.InstalledHttpEffectPublishedSite) -> @local.InstalledHttpSourceCommandCredential?)?
+  catalog : InstalledPublishedMutationCatalog?
+}
+
+///|
+pub struct InstalledPublishedMutationCatalog {
   admit_target : (@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[
     @installed_effect.InstalledHttpEffectMissingTarget?,
     @installed_effect.InstalledHttpEffectDeclarationIssue,

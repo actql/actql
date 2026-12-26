@@ -339,6 +339,7 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
         documents: profile,
         saved_member: selected_effect,
         saved_mutation_row: None,
+        member_read_matches: None,
       })
     },
     current,

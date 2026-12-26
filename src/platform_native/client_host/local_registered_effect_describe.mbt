@@ -106,7 +106,8 @@ fn NativeLocalFileEffectWork::lend_registered_effect_describe(
       site.connector_registration,
     )
     is Some(registration) &&
-    (registration.catalog_connection)(site) is Some(connection) &&
+    registration.catalog is Some(catalog) &&
+    (catalog.catalog_connection)(site) is Some(connection) &&
     site.principal == policy.principal &&
     site.run_invocation_cid ==
     @publication.publication_contract_identity(invocation) else {
@@ -150,7 +151,7 @@ fn NativeLocalFileEffectWork::lend_registered_effect_describe(
       sync_occurrence: site.sync_occurrence,
     }
 
-    (registration.project_catalog)(
+    (catalog.project_catalog)(
       sync,
       binding,
       resource,
