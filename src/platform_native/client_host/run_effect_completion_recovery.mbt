@@ -455,8 +455,8 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
       request,
       observed_at,
       limits.max_nodes,
-      16,
-      1000,
+      @publication.STORED_READ_VALIDATION_QUANTUM,
+      @publication.STORED_READ_VALIDATION_ROUNDS,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Observation(Candidate(issue)))

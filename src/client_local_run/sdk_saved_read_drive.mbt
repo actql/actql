@@ -228,9 +228,6 @@ struct LocalSavedReadPlan {
 }
 
 ///|
-const SAVED_READ_ADVANCE_QUANTUM : Int32 = 250000
-
-///|
 pub fn local_saved_read_plan(
   owner : @publication.PublicationCommitPreparation,
   request : LocalSavedReadRequest,
@@ -242,7 +239,7 @@ pub fn local_saved_read_plan(
     delivery_started: false,
     delivery: None,
     observing: false,
-    state: PlanningSavedRead(SAVED_READ_ADVANCE_QUANTUM),
+    state: PlanningSavedRead(@publication.STORED_READ_VALIDATION_ROUNDS),
   }
 }
 
@@ -356,7 +353,7 @@ pub fn LocalSavedReadPlan::advance(
     self.owner.advance_stored_read(
       self.view,
       remaining,
-      SAVED_READ_ADVANCE_QUANTUM,
+      @publication.STORED_READ_VALIDATION_ROUNDS,
     ) {
     @publication.StoredReadPending(view, left) => {
       self.view = view

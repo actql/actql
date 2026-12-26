@@ -173,8 +173,8 @@ fn NativeFileEffectPreparedPublication::observe_committed_run(
       prepared.pending,
       now,
       prepared.limits.max_nodes,
-      16,
-      1000,
+      @publication.STORED_READ_VALIDATION_QUANTUM,
+      @publication.STORED_READ_VALIDATION_ROUNDS,
     ) {
     Ok(value) => value
     Err(issue) => raise FileEffectObservationFailed(issue)

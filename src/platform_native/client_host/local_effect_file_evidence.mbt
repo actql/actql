@@ -219,6 +219,38 @@ fn NativeLocalFileEffectEvidence::identify(
 }
 
 ///|
+// The checked occurrence census determines multiplicity. The separate
+// protocol limits bound each evidence body and the final observation.
+fn file_effect_source_evidence_bytes(count : Int32) -> Int64? {
+  // Source logical and physical evidence, final observation and Invocation
+  // coexist. Include returned arrays, the Common issuer's joined input view
+  // and nominal wrappers, while the actual captured rows stay on their Reads.
+  let copies = 2L * count.to_int64() + 2L
+  guard count > 0 &&
+    copies <= 2147483647L &&
+    @execution.preparation_array_representation(8L, 8L * count.to_int64(), true)
+    is Some(arrays) &&
+    @execution.preparation_representation_cost({
+      record_headers: 19L + arrays.record_headers + 4L * count.to_int64(),
+      reference_slots: 44L + arrays.reference_slots + 8L * count.to_int64(),
+      scalar_words: 20L + arrays.scalar_words + 4L * count.to_int64(),
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(controls) &&
+    @host.client_protocol_metadata_construction_bytes(
+      16384,
+      1024L,
+      copies=copies.to_int(),
+      extra_controls=controls,
+    )
+    is Some((metadata, _)) else {
+    return None
+  }
+  Some(metadata)
+}
+
+///|
 fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
   first : Self,
   run : @local.ClientInstalledManagedRun,
@@ -239,7 +271,6 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
     let prepared = first.materials.prepared
     guard first._retained_models.is_empty() &&
       count > 0 &&
-      count <= 1024 &&
       captured_inputs.length() == input_originals.length() &&
       (catalog.is_empty() || captured_inputs.is_empty()) &&
       @local.prepared_installed_effect_source_occurrences(
@@ -251,30 +282,7 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
       @host.client_direct_acquisition_occurrence_count(occurrences) == count else {
       return Err(Coverage)
     }
-    // Source logical and physical evidence, final observation and Invocation
-    // coexist. Include returned arrays, the Common issuer's joined input view
-    // and nominal wrappers, while the actual captured rows stay on their Reads.
-    guard @execution.preparation_array_representation(
-        8L,
-        8L * count.to_int64(),
-        true,
-      )
-      is Some(arrays) &&
-      @execution.preparation_representation_cost({
-        record_headers: 19L + arrays.record_headers + 4L * count.to_int64(),
-        reference_slots: 44L + arrays.reference_slots + 8L * count.to_int64(),
-        scalar_words: 20L + arrays.scalar_words + 4L * count.to_int64(),
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      })
-      is Some(controls) &&
-      @host.client_protocol_metadata_construction_bytes(
-        16384,
-        1024L,
-        copies=2 * count + 2,
-        extra_controls=controls,
-      )
-      is Some((metadata, _)) else {
+    guard file_effect_source_evidence_bytes(count) is Some(metadata) else {
       return Err(Coverage)
     }
     let held = first.reserve_file_effect_evidence(run, metadata, retain)

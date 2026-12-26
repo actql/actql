@@ -82,6 +82,15 @@ pub fn PublicationCommitPreparation::advance_observed_commit(
 }
 
 ///|
+/// Both terminal publication and a later Read validate the same committed
+/// originals. Each phase has its own ceiling and stops on actual completion.
+/// These bounds neither enlarge the stored wire nor grant another Read.
+pub const STORED_READ_VALIDATION_ROUNDS : Int32 = 250000
+
+///|
+pub const STORED_READ_VALIDATION_QUANTUM : Int32 = 256
+
+///|
 /// Bounded progress of a stored publication's two immutable checks.
 pub(all) enum PublicationStoredReadProgress {
   StoredReadPending(PublicationCommitReadView?, Int32)
@@ -112,8 +121,9 @@ pub fn PublicationCommitPreparation::advance_stored_read(
   // still yield with the same per-phase work ceiling.
   for _ in 0..<8 {
     let result = match view {
-      None => owner.advance(256)
-      Some(original) => owner.advance_observed_commit(original, 256)
+      None => owner.advance(STORED_READ_VALIDATION_QUANTUM)
+      Some(original) =>
+        owner.advance_observed_commit(original, STORED_READ_VALIDATION_QUANTUM)
     }
     match result {
       Err(_) =>

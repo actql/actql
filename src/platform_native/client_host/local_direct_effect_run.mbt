@@ -312,7 +312,9 @@ fn NativeLocalEffectCompilation::prepare_direct_file_plan(
     installations,
     contracts,
     {
-      max_columns: 100,
+      // The File capacity recipe consumes only the page geometry. Each
+      // field needs a value node. Actual row admission uses the checked schema.
+      max_columns: limits.page.max_nodes,
       max_order_work: limits.max_work,
       max_bytes: limits.page.max_bytes,
       max_nodes: limits.page.max_nodes,
