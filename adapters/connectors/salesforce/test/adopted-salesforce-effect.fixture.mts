@@ -174,9 +174,13 @@ async function stopAfterApproval(fixture: Awaited<ReturnType<typeof holdAdoptedS
     // The child loses the reply after COMMIT, before the Run claims dispatch.
     let request: Parameters<UpdateClient['resolveCheckpoints']>[0] | undefined;
     await assert.rejects(client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer}), error => {
-      const reply = error as {code?: string; signed?: Parameters<UpdateClient['resolveCheckpoints']>[0]};
+      const reply = error as {code?: string; cause?: {code?: string};
+        signed?: Parameters<UpdateClient['resolveCheckpoints']>[0]};
       assert.equal(reply.code, 'ResolutionUnknown');
       assert.ok(reply.signed);
+      // An HTTP error can also leave the resolution unknown. It did not
+      // disconnect at COMMIT, so let the owner close the still-live child.
+      assert.equal(reply.cause?.code, 'ClientTransportUnknown');
       request = reply.signed;
       return true;
     });
