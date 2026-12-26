@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import type {JsonValue} from './historical-json.mjs';
 import {vectorScalarFactsWire, vectorScalarFactsCid, vectorScalarSchemaWire,
-  vectorScalarSchemaCid} from './fixtures/vector-scalar-installed-source.mjs';
+  vectorScalarSchemaCid} from './fixtures/vector-scalar-source-declaration.mjs';
 
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const canonical = (value: JsonValue): string => Array.isArray(value)
@@ -42,8 +42,9 @@ test('independent declaration preimages retain historical no-key facts', () => {
 });
 
 test('trusted Source declaration adds real guarantee without rewriting original oracle or schema', () => {
-  assert.equal(digest(readFileSync('scripts/fixtures/vector-scalar-source-input.mjs')),
-    '9717e6a803428dadf392562f891687bad8ddbb88691cfbbe6e37137e0fff804f');
+  // Pin the authored oracle independently of the TypeScript emitter.
+  assert.equal(digest(readFileSync('scripts/fixtures/vector-scalar-source-input.mts')),
+    'a1441422bfd3b2bc0f31978cddd0138acbfe48f81199d96a884a9a9cd3c98b67');
   assert.equal('sha256:' + digest(vectorScalarSchemaWire), vectorScalarSchemaCid);
   assert.deepEqual(JSON.parse(vectorScalarFactsWire), {relation_keys: {candidate_keys: [['id']]}});
 });
