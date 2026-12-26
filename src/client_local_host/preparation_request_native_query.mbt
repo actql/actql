@@ -140,6 +140,10 @@ fn[I, T] prepare_request_native_query_input(
     Some(value) =>
       match
         @source_publication.admit_captured_query_declarations(value, reader) {
+        Err(QueryDeclaration(issue)) => {
+          owner.phase = ProgramJsonFailed
+          raise Preparation(ParameterDeclarations(issue))
+        }
         Err(issue) => {
           owner.phase = ProgramJsonFailed
           raise Publication(Publication(issue))

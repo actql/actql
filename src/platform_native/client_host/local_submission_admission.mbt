@@ -397,6 +397,9 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
     Request(Preparation(ProgramCheck(EffectCompilation(Static(issue))))) if @stage_results.effect_static_mapping_input_invalid(
         issue,
       ) => Some(("ClientProgramRejected", "operation_failed"))
+    Request(
+      Preparation(ParameterDeclarations(ParameterIssue(EmptyDeclarations, ..))),
+    ) => Some(("ClientParametersInvalid", "invalid_input"))
     Request(Preparation(ProgramCheck(Compilation(ValuesProfileUnsupported)))) =>
       Some(("ClientProgramUnsupported", "implementation_limit"))
     Request(
