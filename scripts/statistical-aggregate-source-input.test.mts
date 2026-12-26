@@ -73,11 +73,11 @@ test('ordinary packed corpus includes statistical aggregates and narrow acceptan
   }
   const scopes = fixture.match(/const scopeOnly = ([^;]+);/u)?.[1];
   assert.ok(scopes?.split(' || ').includes('statisticalAggregateOnly'));
-  assert.ok(fixture.includes('statisticalAggregateOnly ? {successes: statisticalAggregateSuccesses'));
+  assert.match(fixture, /statisticalAggregateOnly\s*\?\s*\{\s*successes:\s*statisticalAggregateSuccesses,\s*refusals:\s*statisticalAggregateRefusals,\s*executionFailures:\s*statisticalAggregateExecutionFailures\s*\}/u);
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_STATISTICAL_AGGREGATE_ONLY = '1'"));
   assert.ok(driver.includes("['scripts/fixtures/statistical-aggregate-source-input.mjs', 'statistical-aggregate-source-input.mjs']"));
-  const narrow = driver.slice(driver.indexOf('const narrowPublicQuery =')).split('];')[0];
-  assert.ok(narrow.includes("'--statistical-aggregate-only'"));
+  const narrow = driver.match(/const narrowPublicQuery = ([^;]+);/u)?.[1];
+  assert.ok(narrow?.includes("'--statistical-aggregate-only'"));
   const end = driver.slice(driver.indexOf('if (plannerSelectionOnly || twoSourceExampleOnly ||'));
   assert.match(end, /process\.argv\.includes\('--statistical-aggregate-only'\).*?return;/su);
 });
