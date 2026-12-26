@@ -470,6 +470,10 @@ function assertColdSourceRun(original: string, observed: string, names: readonly
   assert.deepEqual(observedPublication, originalPublication, 'The original Manifest bytes and Run definition stay fixed');
   const before: RunState = JSON.parse(originalState);
   const after: RunState = JSON.parse(observedState);
+  assertSourceAvailability(before, after, names, verifyAvailability);
+}
+
+function assertSourceAvailability(before: RunState, after: RunState, names: readonly string[], verifyAvailability: boolean) {
   const results = names.toSorted();
   function assertAvailability(state: RunState) {
     const {next_action, result_available: available, result_availability, revision, updated_at, ...run} = state;
@@ -1512,7 +1516,10 @@ async function checkLocalProjectCsvExtent() {
     '--submission-ref-file', submission, '--operation-attempt-id', 'large-project-csv']);
   const nativeState = JSON.parse(native.stdout);
   assert.equal(nativeState.status, 'succeeded');
-  assert.equal(nativeState.result_available, true);
+  assert.equal(nativeState.control.physical_stop, 'confirmed');
+  const status = cliCall('status', ['status', nativeState.run_id, '--json']);
+  assert.notEqual(status.pid, native.pid);
+  assertSourceAvailability(nativeState, JSON.parse(status.stdout), ['main'], true);
   const lookup = JSON.parse(cliCall('lookup', ['lookup-submission', '--submission-ref-file', submission]).stdout);
   assert.equal(lookup.phase, 'ready');
 
