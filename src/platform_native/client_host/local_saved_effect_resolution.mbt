@@ -121,7 +121,7 @@ fn NativeLocalSavedEffectReview::resolve_initial_original(
   self
   .sign_initial_effect_answer(action, host_configuration_file)
   .bind(signed => {
-    commit_saved_effect_reviewer_resolution(
+    self.commit_saved_effect_reviewer_resolution(
       signed.authenticated,
       signed.materials,
       signed.approval_wire,
@@ -698,7 +698,7 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
     state.status == @publication.WaitingCheckpoint else {
     return Err(SavedResolutionUnavailable)
   }
-  commit_saved_effect_reviewer_resolution(
+  self.commit_saved_effect_reviewer_resolution(
     authenticated,
     materials,
     approval_evidence_wire,
@@ -749,7 +749,8 @@ fn prepare_saved_checkpoint_attestation(
 }
 
 ///|
-fn commit_saved_effect_reviewer_resolution(
+fn NativeLocalSavedEffectReview::commit_saved_effect_reviewer_resolution(
+  self : Self,
   authenticated : NativeLocalAuthenticatedEffectReviewer,
   materials : NativeLocalReviewerProofMaterials,
   approval_evidence_wire : String?,
@@ -766,9 +767,26 @@ fn commit_saved_effect_reviewer_resolution(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let observation = self.capture
+    .installed_run_observation()
+    .map(observer => (observer, (observer.now)()))
   let record = match signing.sign_and_admit_original_resolution() {
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionHost(issue))
+  }
+  if observation is Some((observer, started)) {
+    (observer.emit)(
+      {
+        namespace_id: self.namespace_id,
+        authority_scope_cid: @host.client_request_authority_scope_cid(
+          record.request,
+        ),
+        definition_cid: @publication.publication_contract_identity(
+          record.definition,
+        ),
+      },
+      ObservedCheckpointResolved((observer.now)() - started),
+    )
   }
   let continuation = if retain_resume &&
     materials.original.artifact.checkpoint.kind == @checkpoint.EffectSet {

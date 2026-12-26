@@ -101,6 +101,22 @@ test "installed Run observation ABI preserves task duration and admitted owner r
     records[11],
     ("approval", "checkpoint_resolved", "{\"outcome\":\"committed\"}", 3.5, ""),
   )
+  emit(ObservedEffectApplication(WaitingCheckpoint))
+  emit(ObservedEffectApplication(Cancelled))
+  emit(ObservedEffectApplication(Succeeded))
+  emit(ObservedEffectApplication(NeedsReconciliation))
+  assert_eq(records.length(), 14)
+  assert_eq(
+    records[12],
+    ("effect", "application_observed", "{\"outcome\":\"committed\"}", -1.0, ""),
+  )
+  assert_eq(
+    records[13],
+    (
+      "effect", "application_observed", "{\"outcome\":\"needs_reconciliation\"}",
+      -1.0, "",
+    ),
+  )
 }
 
 ///|

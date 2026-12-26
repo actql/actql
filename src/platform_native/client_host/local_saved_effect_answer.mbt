@@ -490,6 +490,20 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
         )
     }
     self.registered_terminal = Some(terminal)
+    if terminal is RegisteredTerminalState(saved) &&
+      journal.installed_run_observation() is Some(observer) &&
+      saved.owner_observation() is Some(owner) {
+      (observer.emit)(
+        {
+          namespace_id: installation.namespace_id,
+          authority_scope_cid: @host.client_request_authority_scope_cid(request),
+          definition_cid: @publication.publication_contract_identity(
+            approval.materials.run_definition,
+          ),
+        },
+        ObservedEffectApplication(owner.status),
+      )
+    }
     Ok(terminal.state())
   } catch {
     NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
