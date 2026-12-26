@@ -475,4 +475,95 @@ test "restore the installed CLI Account's original control in the Node Values po
     )
     is Err(InvalidOriginal),
   )
+  let transport_scope = "sha256:" + @sha.hex(b"fresh HTTPS")
+  fn reopen(
+    caller : String,
+    peer : String,
+    current : @authorization.AdmittedAccountConfiguration,
+    wire : Bytes,
+    restore : Bool,
+  ) -> Result[
+    (ClientLocalNodeValuesInstalledPolicy, String),
+    ClientLocalRunPolicyProfileIssue,
+  ] {
+    select_client_local_node_values_installed_policy(
+      installation,
+      originals,
+      wire,
+      sdk_read,
+      caller,
+      Some(peer),
+      adoption,
+      bootstrap=ConfiguredHttpsHost,
+      restore_https_installation=restore,
+      https_scope=Some(transport_scope),
+      current_account=Some(current),
+    )
+  }
+  let (mounted, _) = reopen(principal, connection, account, profile, true).unwrap()
+  assert_eq(mounted.saved_policy(), selected.saved_policy())
+  assert_eq(mounted.referenced_scope("sha256:" + @sha.hex(scope)), CurrentScope)
+  assert_eq(mounted.referenced_scope(transport_scope), ForeignScope)
+  assert_eq(
+    mounted.configured_https_adoption_account(
+      account,
+      "sha256:" + @sha.hex(adoption),
+    ),
+    Some(account.account_id()),
+  )
+  assert_eq(
+    mounted.configured_https_adoption_account(account, transport_scope),
+    None,
+  )
+  assert_eq(
+    selected.configured_https_adoption_account(
+      account,
+      "sha256:" + @sha.hex(adoption),
+    ),
+    None,
+  )
+  assert_true(
+    client_local_node_values_allows_submission(
+      mounted, account, "unused-realization",
+    ),
+  )
+  let denied = @authorization.admit_account_configuration_json(
+    (
+      #|{"version":"actql-execution-account-config/0.1","account_id":"local-cli","entries":[]}
+    ),
+  ).unwrap()
+  let foreign = @authorization.admit_account_configuration_json(
+    (
+      #|{"version":"actql-execution-account-config/0.1","account_id":"other","entries":[]}
+    ),
+  ).unwrap()
+  assert_false(
+    client_local_node_values_allows_submission(
+      mounted, denied, "unused-realization",
+    ),
+  )
+  assert_true(
+    reopen(principal, connection, foreign, profile, true)
+    is Err(InvalidOriginal),
+  )
+  assert_true(
+    reopen("other", connection, account, profile, true) is Err(InvalidOriginal),
+  )
+  assert_true(
+    reopen(principal, "other", account, profile, true) is Err(InvalidOriginal),
+  )
+  assert_true(
+    reopen(
+      principal,
+      connection,
+      account,
+      @utf8.encode(@utf8.decode(profile) + " "),
+      true,
+    )
+    is Err(ForeignProfile),
+  )
+  assert_true(
+    reopen(principal, connection, account, profile, false)
+    is Err(ForeignProfile),
+  )
 }

@@ -56,7 +56,7 @@ pub fn ClientLocalNodeValuesInstalledPolicy::configured_https_adoption_account(
   account : @authorization.AdmittedAccountConfiguration,
   adoption_cid : String,
 ) -> String? {
-  guard self.profile.bootstrap is ConfiguredHttpsHost &&
+  guard self.profile.bootstrap is (ConfiguredHttpsHost | StandardLocal) &&
     !self.retained_https_read_only &&
     !self.accountless_checkpoints &&
     self.adoption_cid == adoption_cid &&
@@ -77,6 +77,7 @@ pub fn select_client_local_node_values_installed_policy(
   expected_connection : String?,
   adoption : Bytes,
   bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
+  restore_https_installation~ : Bool = false,
   https_scope~ : String? = None,
   retained_other_transport_scope~ : String? = None,
   local_source_scope~ : String? = None,
@@ -111,6 +112,26 @@ pub fn select_client_local_node_values_installed_policy(
     ) else {
     return Err(InvalidOriginal)
   }
+  let named_connection = @publication.local_sdk_requested_named_result_read_candidate_connection(
+    sdk_read_wire,
+  )
+  // An existing CLI installation owns the installed-result read and its
+  // adoption scope. The configured transport supplies only the live Account.
+  let restore_cli = restore_https_installation && named_connection is None
+  if restore_cli {
+    let (principal, connection) = client_local_product_default_control()
+    guard bootstrap is ConfiguredHttpsHost &&
+      !accountless_checkpoints && !source_submission &&
+      retained_other_transport_scope is None && local_source_scope is None &&
+      observed_principal == principal && expected_connection == Some(connection) &&
+      installation.account.bootstrap_profile() is None &&
+      current_account is Some(current) &&
+      current.account_id() == installation.account.account_id() else {
+      return Err(InvalidOriginal)
+    }
+  }
+  let bootstrap = if restore_cli { StandardLocal } else { bootstrap }
+  let https_scope = if restore_cli { None } else { https_scope }
   // Cross-transport reads can restore the other admitted profile only when
   // the caller already owns the corresponding retained scope.
   let retained_alternate = retained_other_transport_scope.bind(_ => {
@@ -136,10 +157,7 @@ pub fn select_client_local_node_values_installed_policy(
   }
   let bootstrap = profile.bootstrap
   let profile_cid = client_local_run_policy_profile_cid(profile)
-  let (principal, connection, read) = match
-    @publication.local_sdk_requested_named_result_read_candidate_connection(
-      sdk_read_wire,
-    ) {
+  let (principal, connection, read) = match named_connection {
     Some(connection) => {
       guard @publication.admit_local_sdk_result_read_selection(
           read_text,
@@ -221,8 +239,8 @@ pub fn select_client_local_node_values_installed_policy(
     _ => return Err(InvalidOriginal)
   }
   let account = match bootstrap {
-    StandardLocal => OriginalConfiguration
-    ConfiguredHost | ConfiguredHttpsHost =>
+    StandardLocal if !restore_cli => OriginalConfiguration
+    StandardLocal | ConfiguredHost | ConfiguredHttpsHost =>
       ConfiguredAccount(installation.account)
   }
   Ok(

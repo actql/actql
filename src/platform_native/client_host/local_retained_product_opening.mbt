@@ -395,6 +395,7 @@ pub fn NativeLocalRetainedProductOpening::observe_configured_https_policy(
           Some(connection),
           physical.markers.journal,
           bootstrap=@host.ConfiguredHttpsHost,
+          restore_https_installation=true,
           https_scope=Some(scope),
           current_account=Some(current_account),
         )
