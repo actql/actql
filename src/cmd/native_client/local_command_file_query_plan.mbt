@@ -26,6 +26,7 @@ fn[I] prepare_local_native_model_file_request_module(
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local_compute.ManagedProvider)?,
+  site_readers~ : @local_host.NativeLocalRequestSourceReaders?,
 ) -> @local_values.ClientInstalledManagedCapturePlan raise ClientStop {
   match
     file.prepare_original_local_file_model_module(
@@ -42,6 +43,7 @@ fn[I] prepare_local_native_model_file_request_module(
       component_factory,
       components_factory,
       managed_root~,
+      site_readers~,
     ) {
     Ok(selected) => selected
     Err(ModelFileSourceSelection(issue)) => {

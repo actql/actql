@@ -438,7 +438,7 @@ fn InstalledLocalSubmission::prepare(
   source : @installed_host.NativeLocalInstalledSources?,
   owner : InstalledLocalRuntime,
   installation : @client.ClientLocalRunInstallationData,
-  site : Bool,
+  site : @installed_host.NativeLocalSiteSources?,
 ) -> Result[
   (
     @installed_host.NativeClientSubmittedPreparation,
@@ -1183,6 +1183,19 @@ async fn InstalledLocalSubmission::run_computation(
       @engine.installed_engine_read(physical.engine, registration)
     }
     let model = if selected is Some(Model(source)) {
+      let site_readers = if source is Some(SiteModelSource(site)) {
+        Some(
+          self.file.request_source_readers(
+            adopted_sources,
+            journal,
+            Some(site),
+            declarations=self.file.declared_sources(),
+            cooperative=Some(cooperative_read),
+          ),
+        )
+      } else {
+        None
+      }
       match
         self.prepare_original_model_request(
           journal,
@@ -1195,6 +1208,7 @@ async fn InstalledLocalSubmission::run_computation(
           runtime_assets.1,
           source,
           cooperative_read,
+          site_readers,
         ) {
         Ok(value) => Some(value)
         Err(ModelWork(Transport(cause)) as issue) => {
@@ -2196,7 +2210,7 @@ async fn run_installed_local_submission(
           context.source,
           original,
           installation,
-          physical.site is Some(_),
+          physical.site,
         )
         let refusal = match prepared {
           Err(Preparation(Request(CheckOutcome(_)))) if context.source.bind(source => {

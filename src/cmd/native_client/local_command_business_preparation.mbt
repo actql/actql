@@ -29,6 +29,7 @@ priv struct LocalCommandBusinessPreparation {
   file_source : @local_host.NativeLocalDeclaredFileSources?
   site : @local_host.NativeLocalSiteSources?
   resident_source : @local_host.NativeLocalResidentSourceSettingsOriginal?
+  model_source : @local_host.NativeLocalModelSource?
   installed_contracts : @local_values.ClientInstalledSequenceContracts
   assets : @run_host.ClientLocalProductAssets
   submission : LocalRunSubmission?
@@ -289,7 +290,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             supplied,
             model_installed=model is Some(_),
             use_supplied_runtime_budget=false,
-            site=http_ports is Some(_),
+            site=http_ports,
             project_sources=self.file.has_project_source_inputs(),
           ) {
           Ok(value) => value
@@ -358,6 +359,11 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       None
     },
     resident_source,
+    model_source: if inputs is Some(Model(source)) {
+      source
+    } else {
+      None
+    },
     installed_contracts: runtime.installed_contracts,
     assets: runtime.assets,
     submission: original_input.map(value => value.0),

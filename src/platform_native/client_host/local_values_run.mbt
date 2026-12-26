@@ -900,6 +900,7 @@ pub enum NativeLocalInstalledPureInputs {
 pub(all) enum NativeLocalModelSource {
   DeclaredModelSource(NativeLocalDeclaredFileSources)
   ResidentModelSource(NativeLocalResidentSourceSettingsOriginal)
+  SiteModelSource(NativeLocalSiteSources)
 }
 
 ///|
@@ -934,9 +935,15 @@ fn select_native_local_source_inputs(
   file : NativeLocalDeclaredFileSources?,
   normalization : @host.ClientLocalNormalization?,
   model : Bool,
-  site : Bool,
+  site : NativeLocalSiteSources?,
+  project_sources : Bool,
 ) -> NativeLocalInstalledPureInputs? {
-  if (file is Some(_) || site || (model && resident is Some(_))) &&
+  if (
+      file is Some(_) ||
+      site is Some(_) ||
+      project_sources ||
+      (model && resident is Some(_))
+    ) &&
     normalization is Some(normalization) {
     let graph = @host.prepared_client_graph(prepared)
     if @strategy.graph_result_count(graph) > 0 &&
@@ -951,6 +958,9 @@ fn select_native_local_source_inputs(
       ) {
       if !model {
         return Some(Sources(normalization))
+      }
+      if site is Some(original) && original.supplies_model_input(prepared) {
+        return Some(Model(Some(SiteModelSource(original))))
       }
       if file is Some(declarations) {
         return Some(Model(Some(DeclaredModelSource(declarations))))
@@ -986,7 +996,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
   model_installed~ : Bool,
   use_supplied_runtime_budget~ : Bool,
   source_free_max_work~ : Int32? = None,
-  site~ : Bool,
+  site~ : NativeLocalSiteSources?,
   project_sources~ : Bool,
 ) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue] {
   let has_sources = @host.prepared_client_has_checked_sources(prepared)
@@ -1004,7 +1014,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
       file,
       normalization,
       model,
-      (site && source.bind(original => original.https_site()) is Some(_)) ||
+      site.filter(_ => source.bind(original => original.https_site()) is Some(_)),
       project_sources,
     )
     return match selected {

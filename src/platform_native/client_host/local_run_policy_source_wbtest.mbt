@@ -1,8 +1,8 @@
 ///|
 // Original checked row Source inputs. Declaration generation only supplies
 // fixture evidence; no Source I/O, execution permission or capacity is issued.
-fn source_policy_environment() -> @checked.CheckEnvironment raise {
-  let declaration = @rows.generate_row_declaration(
+fn source_policy_declaration() -> @rows.RowDeclaration {
+  @rows.generate_row_declaration(
     "policy-source",
     "fixture",
     "fixture/0.1",
@@ -21,6 +21,12 @@ fn source_policy_environment() -> @checked.CheckEnvironment raise {
       max_fields: 1,
     },
   ).unwrap()
+}
+
+///|
+fn source_policy_environment(
+  declaration~ : @rows.RowDeclaration = source_policy_declaration(),
+) -> @checked.CheckEnvironment raise {
   let original =
     #|{"command_contracts":[],"connector_capabilities":[],"connector_catalogs":[],"contract_registry":[],"evidence_bundle_cid":"sha256:aa727ea3fb169143aa8b774d7ee16679166cdae133c990a128921eaad0c3d904","host_policy_profile":{"capacity":{"max_aggregate_array_items":1000,"max_artifact_bytes":1000,"max_artifact_rows":1000,"max_effect_items":1000,"max_graph_input_edges":1000,"max_graph_input_nodes":1000,"max_graph_output_rows":1000,"max_graph_paths":1000,"max_infer_items":1000,"max_model_input_tokens_per_item":1000,"max_model_request_bytes_per_item":1000,"max_model_total_duration_ms":1000,"max_nested_value_bytes":1000,"max_nested_value_depth":1000,"max_relation_output_rows":1000,"max_temporal_matches_per_key":1000,"max_temporal_output_rows":1000,"version":"actql-capacity-host-policy/0.1"}},"mapping_contracts":[],"model_task_contracts":[],"schema_snapshots":[],"source_views":[],"version":"actql-check-environment/0.1"}
   let parsed = @json.parse(original)
@@ -77,7 +83,9 @@ fn source_policy_members(bodies : Array[String]) -> Json raise {
 }
 
 ///|
-fn source_policy_preparation() -> (
+fn source_policy_preparation(
+  declaration~ : @rows.RowDeclaration = source_policy_declaration(),
+) -> (
   @host.ClientSubmittedIntent,
   NativeClientSubmittedPreparation,
   @host.PreparedClientProgram,
@@ -92,7 +100,7 @@ fn source_policy_preparation() -> (
   ).unwrap()
   let preparation = prepare_native_client_submitted_program(
     intent,
-    source_policy_environment(),
+    source_policy_environment(declaration~),
     None,
     [],
     @host.client_standard_effect_computation_limits(),
@@ -102,6 +110,71 @@ fn source_policy_preparation() -> (
   }
   assert_eq(@host.prepared_client_acquisition_count(prepared), 1)
   (intent, preparation, prepared)
+}
+
+///|
+test "Model Source selection borrows the same classified Site View" {
+  let schema = "{\"id\":{\"nullable\":false,\"type\":\"number\"}}"
+  let view : @rows.RowRelationViewSpec = {
+    resource: "records",
+    resource_kind: "record",
+    schema_wire: schema,
+    schema_cid: "sha256:" + @sha.hex(@utf8.encode(schema)),
+    request_schema_wire: None,
+    facts_wire: None,
+    acquisition_wire: None,
+  }
+  let make_declaration = classification => {
+    @rows.generate_relation_row_declaration(
+      "policy-source",
+      "fixture",
+      "fixture/0.1",
+      [view],
+      {
+        max_bytes: 1000000,
+        max_nodes: 100000,
+        max_depth: 100,
+        max_views: 1,
+        max_fields: 1,
+      },
+      classifications=Some([classification]),
+    ).unwrap()
+  }
+  let original = make_declaration(@environment.Internal)
+  let other = make_declaration(@environment.Public)
+  let (_, _, prepared) = source_policy_preparation(declaration=original)
+  let physical_calls = Ref(0)
+  let describe = declaration => {
+    fn(reference) {
+      @rows.row_declaration_view(declaration, reference).map(_ => NativeLocalSiteProfile::{
+        connection: "policy-source",
+        account: None,
+        standard_account: None,
+        declaration,
+        provider: None,
+        listing_report: None,
+        input_limits: @local.installed_row_input_policy(1, 1000, 100, 8, 1),
+        transfer_bytes: 1000L,
+        execution_bytes: 1000L,
+      })
+    }
+  }
+  let site : NativeLocalSiteSources = {
+    collections: [],
+    describe: describe(original),
+    read: _ => {
+      physical_calls.val += 1
+      { capture: None, close: () => true, stopped: true, failure: None, }
+    },
+    read_keyed: _ => {
+      physical_calls.val += 1
+      { capture: None, close: () => true, stopped: true, failure: None, }
+    },
+  }
+  assert_true(site.supplies_model_input(prepared))
+  let different_policy = { ..site, describe: describe(other), }
+  assert_false(different_policy.supplies_model_input(prepared))
+  assert_eq(physical_calls.val, 0)
 }
 
 ///|

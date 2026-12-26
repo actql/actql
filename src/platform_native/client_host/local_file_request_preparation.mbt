@@ -81,6 +81,30 @@ fn NativeLocalSiteSources::checked_profile(
 }
 
 ///|
+fn NativeLocalSiteSources::supplies_model_input(
+  self : Self,
+  prepared : @host.PreparedClientProgram,
+) -> Bool {
+  let checked = @strategy.graph_program(@host.prepared_client_graph(prepared))
+  for index in 0..<@checked.source_execution_count(checked) {
+    let execution = @checked.source_execution_at(checked, index).unwrap()
+    let subject = @checked.source_execution_subject(execution)
+    if @checked.source_execution_kind(execution) is @checked.CarrierResponse &&
+      subject.request is @sourceviews.Direct(_, _) {
+      let source = subject.source
+      let declaration = @sourceviews.declaration(source)
+      let reference = "connector://\{declaration.connector}/\{declaration.resource}#\{@sourceviews.selected_name(source)}"
+      // The original View CID also binds its Source data-policy CID.
+      if self.checked_profile(reference, @sourceviews.selected_cid(source))
+        is Some(_) {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
 priv enum NativeLocalRequestReadPort {
   DeclaredRows(NativeLocalDeclaredFileSources)
   SiteRows(NativeLocalSiteSources)
@@ -1056,6 +1080,8 @@ fn NativeLocalModelSource::request_readers(
     DeclaredModelSource(files) => files.request_source_readers()
     ResidentModelSource(original) =>
       { ports: [CatalogRows({ original, physical, })], compute: Ok(None), }
+    SiteModelSource(site) =>
+      native_local_declared_request_readers(None, Some(site))
   }
 }
 
@@ -1125,6 +1151,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
   ) -> @compute_local.ManagedProvider)?,
   managed_root~ : String? = None,
   cooperative~ : @resident.ResidentCooperativeSourceRead? = None,
+  site_readers~ : NativeLocalRequestSourceReaders? = None,
 ) -> Result[
   @local.ClientInstalledManagedCapturePlan,
   NativeLocalFileModelPreparationIssue,
@@ -1136,7 +1163,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     parent,
     input,
     request,
-    whole_model=source is ResidentModelSource(_),
+    whole_model=source is (ResidentModelSource(_) | SiteModelSource(_)),
   ) catch {
     issue => return Err(ModelFileSourceSelection(issue))
   }
@@ -1157,7 +1184,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
   }
   let material = collect_native_local_whole_model_inputs(
     prepared,
-    source.request_readers(physical),
+    site_readers.unwrap_or_else(() => source.request_readers(physical)),
     contracts,
     occurrences,
     originals,

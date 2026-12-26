@@ -33,17 +33,14 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
   compiled : @run_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   managed_root : String?,
+  site_readers : @local_host.NativeLocalRequestSourceReaders?,
 ) -> @local_host.NativeLocalModelModule raise ClientStop {
   let (providers, component_factory, components_factory) = model.plan.managed_provider_factories(
     () => business.model_work,
     () => business.model_run.map(model => model.owner),
     issue => self.original.retain_primary(CommandBusinessModel(issue)),
   )
-  let source : @local_host.NativeLocalModelSource? = match self.file_source {
-    Some(files) => Some(DeclaredModelSource(files))
-    None => self.resident_source.map(source => ResidentModelSource(source))
-  }
-  match source {
+  match self.model_source {
     Some(sources) => {
       let selected = prepare_local_native_model_file_request_module(
         self.original,
@@ -61,6 +58,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         providers,
         component_factory,
         components_factory,
+        site_readers~,
       )
       FileModelModule(selected)
     }
@@ -116,10 +114,23 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
   } else {
     None
   }
+  let site_readers = if self.model_source is Some(SiteModelSource(site)) {
+    Some(
+      business.file.request_source_readers(
+        Some(self.configuration.sources),
+        self.capture,
+        Some(site),
+        declarations=business.file.declared_sources(),
+      ),
+    )
+  } else {
+    None
+  }
   self.original.with_business_request(self.capture, () => {
     let count = model.plan.graphs.length()
     let selected = self.prepare_model_module(
       business, parent, input, model, request, compiled, definition, managed_root,
+      site_readers,
     )
     let requirements = match selected {
       SourceFreeModelModule(original) =>

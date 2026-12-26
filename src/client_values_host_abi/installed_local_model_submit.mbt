@@ -4,6 +4,7 @@ priv struct InstalledLocalModelRequest {
   approval : @installed_host.NativeLocalModelApproval?
   source : @installed_host.NativeLocalModelSource?
   catalog : (String, @engine.InstalledEngineSourceRead)?
+  site_readers : @installed_host.NativeLocalRequestSourceReaders?
 }
 
 ///|
@@ -21,6 +22,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   contracts : @client.ClientInstalledSequenceContracts,
   source : @installed_host.NativeLocalModelSource?,
   read : (String) -> @engine.InstalledEngineSourceRead,
+  site_readers : @installed_host.NativeLocalRequestSourceReaders?,
 ) -> Result[InstalledLocalModelRequest, InstalledLocalSubmissionIssue] {
   let catalog = if source is Some(ResidentModelSource(selected)) {
     guard journal.managed_root_path_in_original_read() is Ok(Some(root)) else {
@@ -146,7 +148,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
         issue => ModelWork(Transport(issue)),
         issue => Compilation(issue),
       )
-      .map(plan => { plan, approval, source, catalog, })
+      .map(plan => { plan, approval, source, catalog, site_readers, })
     })
   })
 }
