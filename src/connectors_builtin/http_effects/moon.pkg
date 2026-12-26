@@ -11,6 +11,7 @@ import {
   "actql/actql/connectors/gcs/catalog" @gcs_catalog,
   "actql/actql/connectors/github/catalog" @github_catalog,
   "actql/actql/connectors/hubspot/catalog" @hubspot_catalog,
+  "actql/actql/connectors/hubspot/host" @hubspot_host,
   "actql/actql/connectors/salesforce/host" @salesforce_host,
   "actql/actql/connectors/salesforce/catalog",
 }

@@ -19,21 +19,7 @@ pub fn admit_hubspot_source_definition(
     Err(issue) => return Err(issue)
   }
   let declaration = match
-    @rows.generate_funded_relation_row_declaration(
-      profile.connector_id,
-      "hubspot",
-      "hubspot/0.1",
-      routes.views,
-      units => {
-        if @execution.preparation_representation_cost(units) is Some(bytes) &&
-          (adoption.fund)(bytes, bytes) {
-          Ok(())
-        } else {
-          Err(@local.InstalledHttpSourceInstallationIssue::Limits)
-        }
-      },
-      _ => @local.InstalledHttpSourceInstallationIssue::Profile,
-    ) {
+    hubspot_row_declaration(profile, routes.views, adoption.fund) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -60,5 +46,26 @@ pub fn admit_hubspot_source_definition(
       installed_hubspot_read_preparation(profile, catalog, columns, segment)
     },
     metadata_limit_fields=hubspot_metadata_limit_fields,
+  )
+}
+
+///|
+fn hubspot_row_declaration(
+  profile : HubSpotInstalledProfile,
+  views : Array[@rows.RowRelationViewSpec],
+  fund : (Int64, Int64) -> Bool,
+) -> Result[@rows.RowDeclaration, @local.InstalledHttpSourceInstallationIssue] {
+  @rows.generate_funded_relation_row_declaration(
+    profile.connector_id,
+    "hubspot",
+    "hubspot/0.1",
+    views,
+    units => {
+      guard @execution.preparation_representation_cost(units) is Some(bytes) && fund(bytes, bytes) else {
+        return Err(@local.InstalledHttpSourceInstallationIssue::Limits)
+      }
+      Ok(())
+    },
+    _ => @local.InstalledHttpSourceInstallationIssue::Profile,
   )
 }

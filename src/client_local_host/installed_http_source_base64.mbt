@@ -14,12 +14,22 @@ pub fn InstalledHttpSourceAdoption::decode_base64_body(
   maximum_bytes : Int32,
   quote : (Int32, Int32) -> @execution.ExecutionCapacity?,
 ) -> Result[Bytes, InstalledHttpSourceBase64Issue] {
+  decode_funded_installed_http_base64(encoded, maximum_bytes, quote, self.fund)
+}
+
+///|
+pub fn decode_funded_installed_http_base64(
+  encoded : String,
+  maximum_bytes : Int32,
+  quote : (Int32, Int32) -> @execution.ExecutionCapacity?,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[Bytes, InstalledHttpSourceBase64Issue] {
   let size = match installed_http_base64_extent(encoded, maximum_bytes) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   guard quote(size, encoded.length()) is Some(capacity) &&
-    (self.fund)(capacity.retained_bytes, capacity.execution_bytes) else {
+    fund(capacity.retained_bytes, capacity.execution_bytes) else {
     return Err(Capacity)
   }
   decode_canonical_installed_http_base64(encoded)

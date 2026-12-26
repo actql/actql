@@ -82,6 +82,7 @@ pub fn native_local_file_check_environment(
   lookup_policy : Json?,
   before_admit~ : () -> Unit = () => (),
   registered~ : Array[(@rows.RowDeclaration, Array[@rows.RowMapping])] = [],
+  linked~ : Array[(@rows.RowDeclaration, Array[String])] = [],
 ) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
   try {
     let writer = @encode.writer(4000000, 400000, 64)
@@ -193,6 +194,12 @@ pub fn native_local_file_check_environment(
       append_declaration(declaration, value => value)
       for mapping in writes {
         mappings.push(native_local_file_environment_json(mapping.body))
+      }
+    }
+    for (declaration, writes) in linked {
+      append_declaration(declaration, value => value)
+      for wire in writes {
+        mappings.push(native_local_file_environment_json(wire))
       }
     }
     for

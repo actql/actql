@@ -636,6 +636,8 @@ pub fn[I] continue_request_program_preparation(ClientRequestPreparation[I], I) -
 
 pub fn declared_http_list_issue(@declared_list.ListIssue) -> InstalledHttpSourceCodecIssue
 
+pub fn decode_funded_installed_http_base64(String, Int32, (Int32, Int32) -> @execution_relation.ExecutionCapacity?, (Int64, Int64) -> Bool) -> Result[Bytes, InstalledHttpSourceBase64Issue]
+
 pub fn[I] discard_original_effect_run_explanation(ClientRequestEffectRunExplanation[I], @run_publication.PublicationContract, reclaim? : Bool) -> Result[Unit, ClientRequestStaticContextIssue]
 
 pub fn[Output] drive_local_task_execution_scope(LocalValuesTaskExecutionScope[Output]) -> Result[Output, LocalValuesExecutionFailure]

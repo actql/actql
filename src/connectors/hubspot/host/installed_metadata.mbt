@@ -39,9 +39,24 @@ pub fn load_hubspot_source_original(
   Array[HubSpotInstalledObject],
   @local.InstalledHttpSourceInstallationIssue,
 ] {
+  guard adoption.files.get(profile.metadata_path) is Some(file) else {
+    return Err(Profile)
+  }
+  load_hubspot_metadata(profile, file.cursor, origin, adoption.fund)
+}
+
+///|
+fn load_hubspot_metadata(
+  profile : HubSpotInstalledProfile,
+  document : @decode.Cursor,
+  origin : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  Array[HubSpotInstalledObject],
+  @local.InstalledHttpSourceInstallationIssue,
+] {
   let text = @decode.nonempty_text_field
-  guard adoption.files.get(profile.metadata_path) is Some(file) &&
-    @decode.closed_object(file.cursor, [
+  guard @decode.closed_object(document, [
       "version", "connectorId", "portalId", "apiOrigin", "accountBody", "objects",
     ])
     is Ok(metadata) &&
@@ -57,7 +72,7 @@ pub fn load_hubspot_source_original(
   }
   let limits = profile.metadata_limits
   let body = match
-    adoption.decode_base64_body(encoded_account, limits.max_bytes, (size, units) => {
+    @local.decode_funded_installed_http_base64(encoded_account, limits.max_bytes, (size, units) => {
       @catalog.account_initialization_construction_capacity(
         size,
         units,
@@ -66,7 +81,7 @@ pub fn load_hubspot_source_original(
         limits.max_nodes,
         limits.max_depth,
       )
-    }) {
+    }, fund) {
     Ok(body) => body
     Err(issue) => return Err(hubspot_metadata_body_issue(issue))
   }
@@ -93,7 +108,7 @@ pub fn load_hubspot_source_original(
       return Err(Profile)
     }
     let body = match
-      adoption.decode_base64_body(encoded, limits.max_bytes, (size, units) => {
+      @local.decode_funded_installed_http_base64(encoded, limits.max_bytes, (size, units) => {
         @catalog.object_initialization_construction_capacity(
           size,
           units,
@@ -105,7 +120,7 @@ pub fn load_hubspot_source_original(
           profile.declaration_nodes,
           limits.max_depth,
         )
-      }) {
+      }, fund) {
       Ok(body) => body
       Err(issue) => return Err(hubspot_metadata_body_issue(issue))
     }

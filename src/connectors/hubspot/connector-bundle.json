@@ -30,7 +30,8 @@
           "recovery_kind": "registered_update_recovery_kind",
           "recovery_rows": "registered_update_recovery_rows",
           "bind_row": "bind_registered_update_request",
-          "transports": "registered_update_transport"
+          "transports": "registered_update_transport",
+          "declaration": "host.installed_hubspot_update_declaration"
         }
       }
     },

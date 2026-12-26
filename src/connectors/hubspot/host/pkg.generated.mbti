@@ -3,13 +3,18 @@ package "actql/actql/connectors/hubspot/host"
 
 import {
   "actql/actql/client_local_host",
+  "actql/actql/client_row_source_host",
+  "actql/actql/connector_sdk/installed_effect",
   "actql/actql/connectors/hubspot/catalog",
+  "actql/actql/decode_core",
 }
 
 // Values
 pub fn admit_hubspot_source_definition(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn hubspot_source_selected_files(@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
+
+pub fn installed_hubspot_update_declaration(@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, String, (String) -> Bool, (Int64, Int64) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[String])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn load_hubspot_source_original(HubSpotInstalledProfile, @client_local_host.InstalledHttpSourceAdoption, String) -> Result[Array[HubSpotInstalledObject], @client_local_host.InstalledHttpSourceInstallationIssue]
 

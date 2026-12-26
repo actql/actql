@@ -25,14 +25,8 @@ priv struct HubSpotInstalledReadRoutes {
 }
 
 ///|
-fn prepare_hubspot_read_routes(
-  profile : @local.InstalledHttpSourceProfile,
-  originals : Array[HubSpotInstalledObject],
-) -> Result[
-  HubSpotInstalledReadRoutes,
-  @local.InstalledHttpSourceInstallationIssue,
-] {
-  let specs : Array[@rows.RowRelationViewSpec] = originals.map(original => {
+fn hubspot_relation_views(originals : Array[HubSpotInstalledObject]) -> Array[@rows.RowRelationViewSpec] {
+  originals.map(original => {
     resource: original.resource,
     resource_kind: "object",
     schema_wire: original.schema_wire,
@@ -41,6 +35,16 @@ fn prepare_hubspot_read_routes(
     facts_wire: Some(@catalog.object_relation_facts_wire()),
     acquisition_wire: None,
   })
+}
+
+///|
+fn prepare_hubspot_read_routes(
+  profile : @local.InstalledHttpSourceProfile,
+  originals : Array[HubSpotInstalledObject],
+) -> Result[
+  HubSpotInstalledReadRoutes,
+  @local.InstalledHttpSourceInstallationIssue,
+] {
   let account_path = @catalog.account_details_http_read_path()
   let properties_paths = Map([])
   let objects_paths = Map([])
@@ -69,7 +73,7 @@ fn prepare_hubspot_read_routes(
     response_headers: [],
   }
   Ok({
-    views: specs,
+    views: hubspot_relation_views(originals),
     operations: [
       operation(
         ACCOUNT_OPERATION,

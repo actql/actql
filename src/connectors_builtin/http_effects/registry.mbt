@@ -77,6 +77,17 @@ pub struct InstalledLinkedMutationRegistration {
     @http.CredentialRequestHeaders?,
     @http.CredentialResponseHeaderNames?,
   ) -> Bool
+  declaration : (
+    @decode.Cursor,
+    @decode.Cursor,
+    @decode.Cursor,
+    String,
+    (String) -> Bool,
+    (Int64, Int64) -> Bool,
+  ) -> Result[
+    (@rows.RowDeclaration, Array[String])?,
+    @installed_effect.InstalledHttpEffectDeclarationIssue,
+  ]
 }
 
 ///|

@@ -109,6 +109,80 @@ test "HubSpot binds adopted account and exact object metadata before projection"
 }
 
 ///|
+test "HubSpot builds a linked UPDATE Mapping from the adopted original" {
+  let account = @base64.encode(b"{\"portalId\":7}".exact_view())
+  let writable = b"{\"results\":[{\"name\":\"name\",\"type\":\"string\",\"fieldType\":\"text\",\"calculated\":false,\"modificationMetadata\":{\"readOnlyValue\":false}}]}"
+  let metadata = hubspot_fixture_metadata(account).replace(
+    old=@base64.encode(contact_properties.exact_view()),
+    new=@base64.encode(writable.exact_view()),
+  )
+  let origin = "https://hubspot.invalid"
+  let profile = hubspot_fixture_cursor(profile_wire)
+  let original = hubspot_fixture_cursor(metadata)
+  let effect_wire : String =
+    #|{"version":"actql-installed-hubspot-effect/0.1","connectorId":"workspace","sourceProfilePath":"/adopted/hubspot-source.json","writes":[{"resource":"contact_records","fields":["name"],"markerProperty":"marker"}]}
+  let effect = hubspot_fixture_cursor(effect_wire)
+  let (catalog, bodies) = installed_hubspot_update_declaration(
+      effect,
+      profile,
+      original,
+      origin,
+      resource => resource == "contact_records",
+      (_, _) => true,
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(catalog.connector_id, "workspace")
+  assert_eq(catalog.views.length(), 2)
+  guard bodies is [body] else {
+    fail("the selected UPDATE must declare one Mapping")
+  }
+  assert_true(
+    body.contains("\"target_ref\":\"connector://workspace/contact_records\""),
+  )
+  assert_true(body.contains("\"effect_kind\":\"update\""))
+  assert_true(body.contains("\"writable_fields\":[\"name\"]"))
+  assert_true(
+    body.contains(
+      "\"connector_manifest_cid\":\"" + catalog.manifest_entry_cid + "\"",
+    ),
+  )
+  assert_true(
+    installed_hubspot_update_declaration(
+      effect,
+      profile,
+      original,
+      origin,
+      _ => false,
+      (_, _) => true,
+    )
+    is Ok(None),
+  )
+  assert_true(
+    installed_hubspot_update_declaration(
+      effect,
+      profile,
+      original,
+      "https://foreign.invalid",
+      _ => true,
+      (_, _) => true,
+    )
+    is Err(InvalidConfiguration),
+  )
+  assert_true(
+    installed_hubspot_update_declaration(
+      effect,
+      profile,
+      original,
+      origin,
+      _ => true,
+      (_, _) => false,
+    )
+    is Err(ConfigurationCapacity),
+  )
+}
+
+///|
 test "HubSpot declares exact fields and preserves the original text conversions" {
   let profile = read_hubspot_source_profile(
     @local.installed_http_source_profile(hubspot_fixture_cursor(profile_wire)),

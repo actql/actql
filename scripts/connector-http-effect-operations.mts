@@ -8,7 +8,7 @@ const handlerFields = {
   SavedMutation: ['profile_fields', 'admit'],
   PublishedMutation: ['admits_writes', 'admit_target', 'catalog_connection', 'project_catalog'],
   LinkedMutation: ['select_source', 'site_reference', 'check_publication', 'mapping', 'mapping_path',
-    'recovery_kind', 'recovery_rows', 'bind_row', 'transports'],
+    'recovery_kind', 'recovery_rows', 'bind_row', 'transports', 'declaration'],
 } as const;
 
 type EffectHandler = {
@@ -34,6 +34,15 @@ const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 const only = (value: Record<string, unknown>, keys: readonly string[]) =>
   Object.keys(value).every(key => keys.includes(key));
+const hasPackage = (path: string, name: string) =>
+  lstatSync(join(dirname(path), name, 'moon.pkg'), {throwIfNoEntry: false})?.isFile() === true;
+
+function bindingReference(value: unknown, defaultPackage: string) {
+  if (typeof value !== 'string') return undefined;
+  const parts = value.split('.');
+  const [packageName, symbol] = parts.length === 1 ? [defaultPackage, parts[0]] : parts;
+  return parts.length <= 2 && identifier(packageName) && identifier(symbol) ? {packageName, symbol} : undefined;
+}
 
 export function readHttpEffectOperations(value: unknown, wire: string, path: string, connector: string): HttpEffectOperation[] {
   const invalid = () => new Error(`Invalid shared HTTP Effect operations: ${path}`);
@@ -64,10 +73,13 @@ export function readHttpEffectOperations(value: unknown, wire: string, path: str
     const mode = handler.mode as keyof typeof handlerFields;
     const fields = handlerFields[mode];
     const {bindings, catalogPackage, siteFields} = handler;
-    if (!only(bindings, fields) || !fields.every(field => identifier(bindings[field])) ||
-        !lstatSync(join(dirname(path), handler.package, 'moon.pkg'), {throwIfNoEntry: false})?.isFile()) throw invalid();
+    const defaultPackage = handler.package;
+    if (!only(bindings, fields) || !fields.every(field => {
+      const reference = bindingReference(bindings[field], defaultPackage);
+      return reference !== undefined && hasPackage(path, reference.packageName);
+    })) throw invalid();
     if (mode === 'PublishedMutation' ? !identifier(catalogPackage) ||
-        !lstatSync(join(dirname(path), catalogPackage, 'moon.pkg'), {throwIfNoEntry: false})?.isFile() :
+        !hasPackage(path, catalogPackage) :
         catalogPackage !== undefined) throw invalid();
     if (mode === 'Create' ? mappingKind !== 'create' || !Array.isArray(siteFields) ||
         siteFields.length === 0 || !siteFields.every(field =>
@@ -105,8 +117,6 @@ export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEn
       operations.findIndex(candidate => candidate.name === operation);
     for (const {name: operation, handler} of operations) {
       if (handler === undefined) continue;
-      const alias = name + '_' + handler.package;
-      imports.add(`  "actql/actql/connectors/${name}/${handler.package}" @${alias},`);
       if (handler.catalogPackage !== undefined) {
         catalogPackages.add(`  "actql/actql/connectors/${name}/${handler.catalogPackage}" @catalog,`);
       }
@@ -120,7 +130,10 @@ export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEn
         declarations.push(`  source_profile: @http_sources.installed_http_source_profile_version(${literal(name)}),`);
       }
       for (const field of handlerFields[handler.mode]) {
-        declarations.push(`  ${field}: @${alias}.${handler.bindings[field]},`);
+        const {packageName, symbol: member} = bindingReference(handler.bindings[field], handler.package)!;
+        const alias = name + '_' + packageName;
+        imports.add(`  "actql/actql/connectors/${name}/${packageName}" @${alias},`);
+        declarations.push(`  ${field}: @${alias}.${member},`);
       }
       declarations.push('})', '');
     }

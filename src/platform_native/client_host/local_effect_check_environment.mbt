@@ -120,6 +120,40 @@ pub fn NativeLocalRegisteredEffectCheck::without_creates(
 }
 
 ///|
+fn local_effect_declaration_issue(
+  issue : @installed_effect.InstalledHttpEffectDeclarationIssue,
+) -> NativeLocalAdoptionIssue {
+  match issue {
+    ConfigurationCapacity => ConfigurationLimit
+    InvalidConfiguration => CustodyLost
+  }
+}
+
+///|
+fn adopted_linked_effect_declaration(
+  linked : NativeLocalLinkedEffectSource,
+  profile : NativeLocalSelectedFile,
+  publication : NativeLocalSelectedFile,
+  visible : (String, String) -> Bool,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[(@rows.RowDeclaration, Array[String])?, NativeLocalAdoptionIssue] {
+  guard @http_effects.installed_linked_effect_mutation(linked.registration)
+    is Some(registration) else {
+    return Err(CustodyLost)
+  }
+  local_operator_http_effect_cursor(profile.body, fund).bind(profile => {
+    local_operator_http_effect_cursor(linked.profile, fund).bind(source => {
+      local_operator_http_effect_cursor(publication.body, fund).bind(metadata => {
+        (registration.declaration)(
+          profile, source, metadata, linked.original_site.origin,
+          resource => visible(linked.original_site.connection, resource), fund,
+        ).map_err(local_effect_declaration_issue)
+      })
+    })
+  })
+}
+
+///|
 /// The shared installer constructs registered write declarations from the
 /// same adopted documents that will be selected again for planning and replay.
 pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
@@ -132,7 +166,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
   .adopted_sdk_https_effects_in_original_read()
   .bind(documents => {
     let documents = documents.filter(document => {
-      document.uses_installed_create()
+      document.uses_installed_create() || document.linked_source is Some(_)
     })
     if documents.is_empty() {
       return Ok(NativeLocalRegisteredEffectCheck::without_creates(environment))
@@ -142,13 +176,29 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
         return Err(ConfigurationLimit)
       }
       let declarations = Array(capacity=documents.length())
+      let linked_declarations = Array(capacity=documents.length())
       for document in documents {
         guard physical_equal(
             document.settings_original,
             host.session.settings.original,
           ) &&
           document.selected.select_originals(host.session.settings)
-          is Some((profile, site, publication)) &&
+          is Some((profile, site, publication)) else {
+          return Err(CustodyLost)
+        }
+        if document.linked_source is Some(linked) {
+          guard linked.matches(document.selected) &&
+            host.session.linked_effect_sources.any(original => physical_equal(original, linked)) else {
+            return Err(CustodyLost)
+          }
+          match adopted_linked_effect_declaration(linked, profile, publication, visible, fund) {
+            Ok(Some(declaration)) => linked_declarations.push(declaration)
+            Ok(None) => ()
+            Err(issue) => return Err(issue)
+          }
+          continue
+        }
+        guard
           @http_effects.installed_create_registration(document.registration)
           is Some(registration) else {
           return Err(CustodyLost)
@@ -175,13 +225,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
                     publication,
                     resource => visible(site.connection, resource),
                     fund,
-                  ).map_err(issue => {
-                    match issue {
-                      @installed_effect.ConfigurationCapacity =>
-                        ConfigurationLimit
-                      InvalidConfiguration => CustodyLost
-                    }
-                  })
+                  ).map_err(local_effect_declaration_issue)
                 })
               })
             })
@@ -193,7 +237,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
           Err(issue) => return Err(issue)
         }
       }
-      if declarations.is_empty() {
+      if declarations.is_empty() && linked_declarations.is_empty() {
         return Ok(
           NativeLocalRegisteredEffectCheck::without_creates(environment),
         )
@@ -225,6 +269,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
         [],
         None,
         registered=declarations,
+        linked=linked_declarations,
       )
       .map(environment => { environment, create_mappings, })
       .map_err(_ => CustodyLost)
