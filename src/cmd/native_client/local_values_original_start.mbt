@@ -332,11 +332,8 @@ async fn local_run_prepared_computation(
       } else {
         None
       },
-      file: if (
-          selection.file_source is Some(_) ||
-          selection.resident_source is Some(_) ||
-          selection.site is Some(_)
-        ) &&
+      file: if source &&
+        !profile.special &&
         selection.normalization is Some(normalization) {
         Some({
           stop: None,
