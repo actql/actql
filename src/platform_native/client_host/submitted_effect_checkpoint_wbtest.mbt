@@ -367,23 +367,48 @@ test "Native Effect waiting uses one original operation for its transaction read
   )
   let calls : Array[String] = []
   let access = journal_test_operation_access(database, calls)
+  let key = @host.client_request_scope_cid(request)
+  let binding : @checkpoint.ResumeBinding = {
+    authorization_context_cid: "sha256:" + "a".repeat(64),
+    environment_binding_cid: "sha256:" + "b".repeat(64),
+  }
+  assert_true(
+    journal.wait_effect_checkpoint_with_operations(
+      request,
+      allowed,
+      persisted,
+      before.revision,
+      binding,
+      [],
+      "2026-10-10T00:00:30.000Z",
+      () => !journal.transaction_active,
+      operations=access,
+    )
+    is Err(AuthorizationDenied),
+  )
+  assert_true(calls.contains("insert:client_effect_custody:" + key))
+  assert_true(calls.contains("rollback"))
+  assert_false(calls.contains("compare_exchange:client_runs:" + key))
+  assert_true(database.scan_after("client_effect_custody", "") is Err(NotFound))
+  guard journal.lookup(request, true) is Ok(Retained(original)) else {
+    fail("original Run missing after authority withdrawal")
+  }
+  assert_eq(original.revision, before.revision)
+  assert_true(original.checkpoint is None)
+  calls.clear()
   let waiting = journal
     .wait_effect_checkpoint_with_operations(
       request,
       allowed,
       persisted,
       before.revision,
-      {
-        authorization_context_cid: "sha256:" + "a".repeat(64),
-        environment_binding_cid: "sha256:" + "b".repeat(64),
-      },
+      binding,
       [],
       "2026-10-10T00:00:30.000Z",
       () => true,
       operations=access,
     )
     .unwrap()
-  let key = @host.client_request_scope_cid(request)
   assert_eq(waiting.revision, before.revision + 1L)
   assert_true(calls.contains("begin"))
   assert_true(calls.contains("commit"))
@@ -400,10 +425,7 @@ test "Native Effect waiting uses one original operation for its transaction read
     allowed,
     persisted,
     waiting.revision,
-    {
-      authorization_context_cid: "sha256:" + "a".repeat(64),
-      environment_binding_cid: "sha256:" + "b".repeat(64),
-    },
+    binding,
     [],
     "2026-10-10T00:00:31.000Z",
     () => false,

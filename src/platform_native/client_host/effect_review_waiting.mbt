@@ -41,7 +41,9 @@ pub fn NativeClientEffectSourceWork::wait_review_checkpoint(
     binding,
     unknown_effects,
     observed_at,
-    () => self.require_current() is Ok(_),
+    // The waiting transaction validates the original Run and CAS. Its
+    // post-staging callback only rechecks current authority and time.
+    () => self.require_current_authority() is Ok(_),
   )
   .map_err(issue => Journal(issue))
 }

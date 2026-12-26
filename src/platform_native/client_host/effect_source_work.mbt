@@ -228,7 +228,7 @@ fn open_native_client_effect_source_work_in_original(
 }
 
 ///|
-fn NativeClientEffectSourceWork::require_current(
+fn NativeClientEffectSourceWork::require_current_authority(
   self : NativeClientEffectSourceWork,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   if !(self.current_authorization)() {
@@ -241,6 +241,16 @@ fn NativeClientEffectSourceWork::require_current(
   }
   if !@host.client_effect_run_start_current(self.allowed, self.definition, now) {
     return Err(OriginalRunNotCurrent)
+  }
+  Ok(())
+}
+
+///|
+fn NativeClientEffectSourceWork::require_current(
+  self : NativeClientEffectSourceWork,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  if self.require_current_authority() is Err(issue) {
+    return Err(issue)
   }
   require_native_client_work_current(
     self.journal,
