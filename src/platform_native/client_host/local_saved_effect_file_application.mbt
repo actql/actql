@@ -595,7 +595,23 @@ fn NativeLocalSavedEffectFileWork::confirm_pending_file_response(
     head,
     receipt,
   })
+  // Consume the held ACK only after the Journal confirms and returns its
+  // receipt. A lost reply retains this response for one later confirmation.
   self.response_pending = None
+  let definition = continuation.record.definition
+  if operation.receiver.capture.installed_run_observation() is Some(observer) &&
+    @publication.run_definition_namespace(definition) is Some(namespace_id) {
+    (observer.emit)(
+      {
+        namespace_id,
+        authority_scope_cid: @host.client_request_authority_scope_cid(
+          dispatch.request,
+        ),
+        definition_cid: @publication.publication_contract_identity(definition),
+      },
+      ObservedEffectFileWrite,
+    )
+  }
 }
 
 ///|

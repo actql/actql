@@ -117,6 +117,8 @@ test "installed Run observation ABI preserves task duration and admitted owner r
       -1.0, "",
     ),
   )
+  emit(ObservedEffectFileWrite)
+  assert_eq(records[14], ("effect", "write_observed", "{}", -1.0, ""))
 }
 
 ///|

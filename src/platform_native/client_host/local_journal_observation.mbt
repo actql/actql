@@ -8,6 +8,7 @@ pub(all) enum NativeInstalledRunFact {
   ObservedResultCommit
   ObservedCancellationAccepted(Int64)
   ObservedCheckpointResolved(Double)
+  ObservedEffectFileWrite
   ObservedEffectApplication(@publication.RunOutcomeStatus)
   ObservedSourceAttemptStarted
   ObservedModelAttemptStarted(String)
@@ -83,6 +84,8 @@ pub fn NativeInstalledRunFact::emit_projection(
         outcome: Some("committed"),
       })
       |> ignore
+    ObservedEffectFileWrite =>
+      emit(record("effect", "write_observed")) |> ignore
     ObservedEffectApplication(status) => {
       let outcome = match status {
         Succeeded => "committed"

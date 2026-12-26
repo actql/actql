@@ -1763,6 +1763,7 @@ pub(all) enum NativeInstalledRunFact {
   ObservedResultCommit
   ObservedCancellationAccepted(Int64)
   ObservedCheckpointResolved(Double)
+  ObservedEffectFileWrite
   ObservedEffectApplication(@actql/actql/run_publication.RunOutcomeStatus)
   ObservedSourceAttemptStarted
   ObservedModelAttemptStarted(String)
