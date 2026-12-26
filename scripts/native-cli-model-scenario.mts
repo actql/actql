@@ -889,7 +889,9 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       try {
         // Reference issuance, lookup and cancellation use the adopted operator.
         // Check, Run and supported Saved reads also select the Project.
-        const operatorOnly = ['adopt', 'new-submission', 'lookup-submission', 'cancel'].includes(args[0]);
+        // Decision Tasks are already in the adopted CheckEnvironment. The
+        // state-only Project supplies no portable Model declaration.
+        const operatorOnly = decision || ['adopt', 'new-submission', 'lookup-submission', 'cancel'].includes(args[0]);
         const projectSelection = operatorOnly ? [] : ['--config', 'actql.config.json'];
         const result = await captureNativeMockCommand(binary, [...config, ...projectSelection, ...args], {
           cwd, env: confirmations ?
