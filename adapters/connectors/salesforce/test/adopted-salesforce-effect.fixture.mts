@@ -878,13 +878,36 @@ export function registerSalesforceApprovalTests() {
   test('adopted HTTPS retries the Salesforce credential Journal close after recovery', async t => {
     const id = 'a00000000000001';
     const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-credential-journal-close', {valuesIds: [id]});
-    const {credentialJournal, held, hostInput, open, org, run, writes} = fixture;
+    const {directory, held, hostInput, open, org, run, writes} = fixture;
     await stopAfterApproval(fixture);
     assert.deepEqual(writes(), []);
     const host = await open('https');
     const original = await host.client.attach(run.ref);
     assert.deepEqual(original.ref, run.ref);
+
+    // Capture the connection that committed this PATCH's credential outcome.
+    // A read-only observer of the same combined database cannot satisfy this cut.
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const journal = join(directory, stateDirectory, journalDatabaseFile);
+    const execute = DatabaseSync.prototype.exec;
+    let credentialOwner: DatabaseSync | undefined;
+    const capture = t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      const result = execute.call(this, sql);
+      if (!credentialOwner && sql === 'COMMIT' && writes().length === 1 && this.location('main') === journal) {
+        const outcome = this.prepare(`SELECT 1 FROM actql_claims c
+          JOIN actql_records u ON u.namespace = c.namespace AND u.record_key = c.claim_key
+          JOIN actql_records o ON o.namespace = replace(c.namespace, 'native-credential-use:', 'native-credential-outcome:')
+            AND o.record_key = c.claim_key
+          JOIN actql_records m ON m.namespace = 'client_effect_response_meta'
+            AND substr(m.body, 1, instr(m.body, char(10))) = substr(u.body, 1, instr(u.body, char(10)))
+          WHERE c.namespace GLOB 'native-credential-use:*' AND CAST(o.body AS TEXT) = ?`).get('succeeded\n204');
+        if (outcome) credentialOwner = this;
+      }
+      return result;
+    });
     const state = await original.reconcile({signal: AbortSignal.timeout(12_000)});
+    capture.mock.restore();
+    assert.ok(credentialOwner);
     assert.equal(state.run_id, held.run_id);
     assert.equal(state.status, 'succeeded');
     assert.equal(state.control?.physical_stop, 'confirmed');
@@ -898,7 +921,7 @@ export function registerSalesforceApprovalTests() {
     const failedClose = new Error('InjectedSalesforceCredentialJournalCloseFailure');
     const owners: DatabaseSync[] = [];
     const fault = t.mock.method(DatabaseSync.prototype, 'close', function (this: DatabaseSync) {
-      if (this.isOpen && this.location('main') === credentialJournal) {
+      if (this === credentialOwner) {
         owners.push(this);
         if (owners.length === 1) throw failedClose;
       }
