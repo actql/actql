@@ -320,22 +320,22 @@ test "Structured provider codecs preserve checked Int64 token options" {
 test "portable provider registrations own unique modes and codecs" {
   let modes : Set[String] = Set([])
   let codecs : Set[String] = Set([])
-  for provider in portable_generation_http_providers() {
-    assert_false(modes.contains(provider.api_mode()))
-    assert_false(codecs.contains(provider.codec_id()))
-    modes.insert(provider.api_mode())
-    codecs.insert(provider.codec_id())
+  for provider in portable_model_http_providers() {
+    assert_false(modes.contains(provider.route().api_mode))
+    assert_false(codecs.contains(provider.route().codec_id))
+    modes.insert(provider.route().api_mode)
+    codecs.insert(provider.route().codec_id)
     assert_true(
-      portable_generation_http_by_mode(provider.api_mode()) == Some(provider),
+      portable_model_http_by_mode(provider.route().api_mode) == Some(provider),
     )
     assert_true(
-      portable_generation_http_by_codec(provider.codec_id()) == Some(provider),
+      portable_model_http_by_codec(provider.route().codec_id) == Some(provider),
     )
-    assert_false(provider.headers().credential_name().is_empty())
+    assert_false(provider.route().headers.credential_name().is_empty())
   }
   assert_true(modes.contains(default_portable_generation_http().api_mode()))
-  assert_true(portable_generation_http_by_mode("unknown") is None)
-  assert_true(portable_generation_http_by_codec("unknown") is None)
+  assert_true(portable_model_http_by_mode("unknown") is None)
+  assert_true(portable_model_http_by_codec("unknown") is None)
 }
 
 ///|

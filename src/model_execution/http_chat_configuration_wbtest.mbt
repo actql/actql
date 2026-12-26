@@ -24,7 +24,10 @@ test "portable Model HTTP route requires the same adopted file identities" {
   assert_eq(route.selector, "authored-alias")
   assert_eq(route.model_id, "deployed-model")
   assert_eq(route.endpoint, "https://models.example/v1/chat/completions")
-  for mode in ["responses", "anthropic-messages", "gemini-generate-content"] {
+  for
+    mode in [
+      "typesafe-decision", "responses", "anthropic-messages", "gemini-generate-content",
+    ] {
     let same_original = @utf8.encode(
       wire.replace(old="chat-completions", new=mode),
     )

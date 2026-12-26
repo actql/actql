@@ -503,13 +503,28 @@ pub fn model_saved_http_chat_outcome(
       )
     }
   }
-  model_saved_raw_chat_response(receipt, result, None).map(response => {
-    PhysicalMeasuredHttp(
-      receipt,
-      uploaded,
-      downloaded,
-      PhysicalChatResponse(response),
-    )
+  model_saved_raw_chat_response(receipt, result, None).bind(response => {
+    guard receipt.original.call.original_binding is Some(binding) &&
+      binding.plan.invocation is AsynchronousMeasuredHttpChat(prepared, _) else {
+      return Err(ForeignCall)
+    }
+    let outcome : ModelPhysicalCallPoll = match prepared.decision {
+      None => PhysicalChatResponse(response)
+      Some(original) => {
+        guard prepared.provider.decision_probability() is Some(probability) &&
+          model_physical_saved_native_response(
+            response,
+            original,
+            prepared.provider.original,
+            probability,
+          )
+          is Ok(observed) else {
+          return Err(ForeignCall)
+        }
+        observed
+      }
+    }
+    Ok(PhysicalMeasuredHttp(receipt, uploaded, downloaded, outcome))
   })
 }
 

@@ -32,7 +32,7 @@ priv enum NativeDecisionProjectionPhase {
   FindState(Int32, Int32)
   CheckState(@admitted.Value)
   StateWire(@encode.Writer, @admitted.WireEmitCursor)
-  Questions(String, @encode.Writer)
+  Questions(String?, @encode.Writer)
   Ready(NativeDecisionRequest)
   Failed(NativeDecisionProjectionIssue)
   Retired
@@ -54,9 +54,16 @@ struct NativeDecisionProjection {
   max_work : Int32
   mut work : Int32
   mut state_nodes : Int32
+  http : (@llm_wire.PortableDecisionHttp, String)?
   state_frames : Array[NativeStateFrame]
   question_frames : Array[NativeQuestionFrame]
   mut phase : NativeDecisionProjectionPhase
+}
+
+///|
+priv enum NativeDecisionPayload {
+  SdkOptions(String, String)
+  HttpBody(Bytes)
 }
 
 ///|
@@ -67,8 +74,7 @@ struct NativeDecisionRequest {
   mut request : ModelRequest?
   mut decision : @environment.DecisionContract?
   mut questions : @decode.Cursor?
-  mut state_wire : String?
-  mut questions_wire : String?
+  mut payload : NativeDecisionPayload?
 }
 
 ///|
@@ -112,6 +118,29 @@ pub fn start_native_decision_projection(
   max_frames : Int32,
   max_work : Int32,
 ) -> Result[NativeDecisionProjection, NativeDecisionProjectionIssue] {
+  start_decision_projection(
+    provider,
+    request,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    max_frames,
+    max_work,
+    None,
+  )
+}
+
+///|
+fn start_decision_projection(
+  provider : AdmittedModelProvider,
+  request : ModelRequest,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_frames : Int32,
+  max_work : Int32,
+  http : (@llm_wire.PortableDecisionHttp, String)?,
+) -> Result[NativeDecisionProjection, NativeDecisionProjectionIssue] {
   let task = @environment.model_execution_task(provider.execution)
   let prompt = @environment.single_attempt_model_prompt(provider.dependencies)
   if !physical_equal(task, request.task) ||
@@ -149,6 +178,7 @@ pub fn start_native_decision_projection(
     max_work,
     work: 0,
     state_nodes: 0,
+    http,
     state_frames: [],
     question_frames: [],
     phase: FindState(0, 0),
@@ -191,16 +221,15 @@ pub fn retire_native_decision_request(value : NativeDecisionRequest) -> Unit {
   value.request = None
   value.decision = None
   value.questions = None
-  value.state_wire = None
-  value.questions_wire = None
+  value.payload = None
 }
 
 ///|
 pub fn native_decision_request_wires(
   value : NativeDecisionRequest,
 ) -> (String, String)? {
-  match (value.state_wire, value.questions_wire) {
-    (Some(state), Some(questions)) => Some((state, questions))
+  match value.payload {
+    Some(SdkOptions(state, questions)) => Some((state, questions))
     _ => None
   }
 }
@@ -354,6 +383,13 @@ pub fn advance_native_decision_projection(
             cursor.max_nodes,
             cursor.max_depth,
           )
+          if cursor.http is Some((_, model)) {
+            cursor.work += @llm_wire.begin_decision_http_request(
+              writer,
+              model,
+              cursor.max_work - cursor.work,
+            )
+          }
           cursor.phase = StateWire(
             writer,
             @admitted.start_wire_emit(state, writer),
@@ -410,12 +446,19 @@ pub fn advance_native_decision_projection(
           return native_decision_projection_fail(cursor, Limit)
         }
         if @admitted.advance_wire_emit(emission) {
-          let state_wire = @encode.finish(writer)
-          let questions_writer = @encode.writer(
-            cursor.max_bytes,
-            cursor.max_nodes,
-            cursor.max_depth,
-          )
+          let (state_wire, questions_writer) = if cursor.http is Some(_) {
+            @llm_wire.begin_decision_http_questions(writer)
+            (None, writer)
+          } else {
+            (
+              Some(@encode.finish(writer)),
+              @encode.writer(
+                cursor.max_bytes,
+                cursor.max_nodes,
+                cursor.max_depth,
+              ),
+            )
+          }
           @encode.begin_ordered_object(questions_writer)
           cursor.question_frames.push(Question(0))
           cursor.phase = Questions(state_wire, questions_writer)
@@ -429,8 +472,15 @@ pub fn advance_native_decision_projection(
             request: cursor.request,
             decision: cursor.decision,
             questions: cursor.questions,
-            state_wire: Some(state_wire),
-            questions_wire: Some(@encode.finish(writer)),
+            payload: Some(
+              match state_wire {
+                Some(state) => SdkOptions(state, @encode.finish(writer))
+                None => {
+                  @encode.end_object(writer)
+                  HttpBody(@utf8.encode(@encode.finish(writer)))
+                }
+              },
+            ),
           }
           cursor.phase = Ready(value)
           return Ok(Some(value))
@@ -447,7 +497,11 @@ pub fn advance_native_decision_projection(
               }
               cursor.question_frames.push(Question(index + 1))
               cursor.question_frames.push(EndObject)
-              cursor.question_frames.push(TextStart(kind))
+              let wire_kind = match cursor.http {
+                Some((protocol, _)) => protocol.question_type(kind)
+                None => kind
+              }
+              cursor.question_frames.push(TextStart(wire_kind))
               cursor.question_frames.push(KeyStart("type"))
               cursor.question_frames.push(TextStart(instructions))
               cursor.question_frames.push(KeyStart("instructions"))

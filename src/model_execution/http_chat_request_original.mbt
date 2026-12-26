@@ -5,14 +5,21 @@ pub struct PreparedModelHttpChatRequest {
   priv request : ModelRequest
   priv provider : AdmittedStructuredModelProvider
   priv body : Bytes
+  priv decision : NativeDecisionRequest?
 }
 
 ///|
 /// A funded preflight child on one selected physical model and checked Request.
-/// The existing Chat cursor owns all temporary projection state.
+/// Only the selected protocol owns temporary projection state.
 pub struct ModelHttpChatProjection {
   priv provider : AdmittedStructuredModelProvider
-  priv cursor : ChatProjection
+  priv cursor : ModelHttpProjectionCursor
+}
+
+///|
+priv enum ModelHttpProjectionCursor {
+  Generate(ChatProjection, PortableGenerationHttp)
+  Decide(NativeDecisionProjection)
 }
 
 ///|
@@ -29,14 +36,7 @@ pub fn admit_original_model_http_provider(
   dependencies : @environment.SingleAttemptModelDependencies,
   installation : @environment.ModelResponseProfileInstallation,
 ) -> AdmittedStructuredModelProvider? {
-  guard @environment.check_model_response_profile_binding(
-      response,
-      @environment.model_execution_task(execution),
-      installation,
-      None,
-    )
-    is Ok(_) &&
-    register_structured_model_capability(
+  guard register_structured_model_capability(
       implementation, binding, configuration_wire, resolved, response, true, true,
     )
     is Ok(capability) &&
@@ -46,7 +46,16 @@ pub fn admit_original_model_http_provider(
       execution,
       dependencies,
       installation,
-      (_, prompt) => @environment.model_chat_instructions(prompt) is Some(_),
+      (task, prompt) => {
+        match @environment.model_task_kind(task) {
+          @environment.StructuredGenerate =>
+            @environment.model_chat_instructions(prompt) is Some(_)
+          @environment.Decision =>
+            @environment.single_attempt_model_decision(dependencies)
+            is Some(decision) &&
+            @environment.decision_contract_matches(decision, task, prompt)
+        }
+      },
     )
     is Ok(provider) &&
     model_http_chat_installation_matches(provider, installation) else {
@@ -63,16 +72,16 @@ pub fn model_http_chat_installation_matches(
   installation : @environment.ModelResponseProfileInstallation,
 ) -> Bool {
   let selected = provider.capability
-  guard portable_generation_http_mode(selected.resolved.api_mode) is Some(mode) else {
+  guard portable_model_http_mode(selected.resolved.api_mode) is Some(mode) else {
     return false
   }
   selected.resolved.adapter_kind == "portable-http" &&
-  portable_generation_http_profile_mode(selected.profile) == Some(mode) &&
-  installation.codec_id == mode.codec_id() &&
+  portable_model_http_profile_mode(selected.profile) == Some(mode) &&
+  installation.codec_id == mode.route().codec_id &&
   installation.sdk is None &&
   installation.http_method == "POST" &&
   !installation.streaming &&
-  installation.completion_basis == "generation_finish" &&
+  installation.completion_basis == mode.completion_basis() &&
   selected.resolved.endpoint.has_prefix("https://") &&
   check_structured_model_selection(
     selected,
@@ -122,6 +131,24 @@ pub fn start_model_http_chat_request_projection(
     return Err(ForeignRequest)
   }
   let bounds = @environment.model_response_profile_limits(selected.profile)
+  guard portable_model_http_mode(selected.resolved.api_mode) is Some(mode) else {
+    return Err(Unsupported)
+  }
+  if mode.decision() is Some(protocol) {
+    return start_decision_projection(
+        provider.original,
+        request,
+        bounds.request_bytes,
+        bounds.parse_nodes,
+        bounds.parse_depth,
+        max_frames,
+        bounds.parse_work,
+        Some((protocol, selected.resolved.model_id)),
+      )
+      .map(cursor => { provider, cursor: Decide(cursor), })
+      .map_err(decision_projection_issue)
+  }
+  guard mode.generation() is Some(generation) else { return Err(Unsupported) }
   start_chat_projection(
     provider.original,
     request,
@@ -130,7 +157,18 @@ pub fn start_model_http_chat_request_projection(
     bounds.parse_depth,
     max_frames,
     bounds.parse_work,
-  ).map(cursor => { provider, cursor, })
+  ).map(cursor => { provider, cursor: Generate(cursor, generation), })
+}
+
+///|
+fn decision_projection_issue(
+  issue : NativeDecisionProjectionIssue,
+) -> ChatProjectionIssue {
+  match issue {
+    ForeignRequest => ForeignRequest
+    Unsupported => Unsupported
+    Limit => Limit
+  }
 }
 
 ///|
@@ -139,34 +177,52 @@ pub fn start_model_http_chat_request_projection(
 pub fn advance_model_http_chat_request_projection(
   value : ModelHttpChatProjection,
 ) -> Result[PreparedModelHttpChatRequest?, ChatProjectionIssue] {
-  let cursor = value.cursor
-  match advance_chat_projection(cursor) {
-    Ok(None) => Ok(None)
-    Ok(Some(_)) => {
-      guard cursor.request is Some(request) else {
-        retire_chat_projection(cursor)
-        return Err(ForeignRequest)
-      }
-      let provider = value.provider
-      let model_id = provider.capability.resolved.model_id
-      guard portable_generation_http_mode(provider.capability.resolved.api_mode)
-        is Some(mode) else {
-        retire_chat_projection(cursor)
-        return Err(Unsupported)
-      }
-      finish_http_chat_projection(cursor, model_id, mode).bind(material => {
-        let body = @utf8.encode(material.0)
-        if body.length() > cursor.max_bytes {
-          Err(Limit)
-        } else {
-          Ok(Some({ request, provider, body, }))
+  let provider = value.provider
+  match value.cursor {
+    Decide(cursor) =>
+      match advance_native_decision_projection(cursor) {
+        Ok(None) => Ok(None)
+        Ok(Some(original)) => {
+          defer retire_native_decision_projection(cursor)
+          guard original.request is Some(request) &&
+            original.payload is Some(HttpBody(body)) &&
+            native_decision_request_matches(
+              original,
+              provider.original,
+              request,
+            ) else {
+            return Err(ForeignRequest)
+          }
+          if body.length() > cursor.max_bytes {
+            return Err(Limit)
+          }
+          Ok(Some({ request, provider, body, decision: Some(original), }))
         }
-      })
-    }
-    Err(issue) => {
-      retire_chat_projection(cursor)
-      Err(issue)
-    }
+        Err(issue) => Err(decision_projection_issue(issue))
+      }
+    Generate(cursor, mode) =>
+      match advance_chat_projection(cursor) {
+        Ok(None) => Ok(None)
+        Ok(Some(_)) => {
+          guard cursor.request is Some(request) else {
+            retire_chat_projection(cursor)
+            return Err(ForeignRequest)
+          }
+          let model_id = provider.capability.resolved.model_id
+          finish_http_chat_projection(cursor, model_id, mode).bind(material => {
+            let body = @utf8.encode(material.0)
+            if body.length() > cursor.max_bytes {
+              Err(Limit)
+            } else {
+              Ok(Some({ request, provider, body, decision: None, }))
+            }
+          })
+        }
+        Err(issue) => {
+          retire_chat_projection(cursor)
+          Err(issue)
+        }
+      }
   }
 }
 
@@ -174,7 +230,10 @@ pub fn advance_model_http_chat_request_projection(
 pub fn retire_model_http_chat_request_projection(
   value : ModelHttpChatProjection,
 ) -> Unit {
-  retire_chat_projection(value.cursor)
+  match value.cursor {
+    Generate(cursor, _) => retire_chat_projection(cursor)
+    Decide(cursor) => retire_native_decision_projection(cursor)
+  }
 }
 
 ///|
@@ -224,7 +283,7 @@ fn model_http_original_credential(
 ) -> @publication_host.ClientModelHttpCredential? {
   let selected = provider.capability
   if selected.resolved.adapter_kind != "portable-http" ||
-    portable_generation_http_mode(selected.resolved.api_mode) is None {
+    portable_model_http_mode(selected.resolved.api_mode) is None {
     return None
   }
   @publication_host.select_client_model_http_credential(
@@ -297,18 +356,36 @@ fn prepare_original_model_http_chat_plan(
     is Err(_) {
     return Err(InvalidProvider)
   }
+  let invocation : ModelPhysicalInvocation = if measured_transfer {
+    guard start is Some(start) else { return Err(InvalidProvider) }
+    AsynchronousMeasuredHttpChat(original, entry => start(original, entry))
+  } else {
+    AsynchronousHttpChat(original, start)
+  }
+  let wire_bytes = original.body.length().to_int64()
+  if original.decision is Some(decision) {
+    guard original.provider.decision_probability() is Some(probability) else {
+      return Err(InvalidProvider)
+    }
+    return prepare_native_decision_physical_plan(
+      original.request,
+      decision,
+      original.provider.original,
+      wire_bytes,
+      quantities,
+      capability.profile,
+      installation,
+      probability,
+      invocation,
+    )
+  }
   prepare_structured_model_physical_plan(
     original.request,
-    original.body.length().to_int64(),
+    wire_bytes,
     quantities,
     capability.profile,
     installation,
-    if measured_transfer {
-      guard start is Some(start) else { return Err(InvalidProvider) }
-      AsynchronousMeasuredHttpChat(original, entry => start(original, entry))
-    } else {
-      AsynchronousHttpChat(original, start)
-    },
+    invocation,
     None,
     [],
   )

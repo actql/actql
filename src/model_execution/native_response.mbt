@@ -20,14 +20,13 @@ fn model_native_response_original(
   guard state.requests.get(entry.slot) is Some(prepared) &&
     state.source is Provider(provider) &&
     physical_equal(provider, response.provider.provider) &&
-    native_decision_request_matches(
+    state.physical_plans.get(entry.slot) is Some(plan) &&
+    physical_equal(plan.request, prepared.request) &&
+    plan.invocation.matches_decision(
       response.original,
       response.provider,
       prepared.request,
     ) &&
-    state.physical_plans.get(entry.slot) is Some(plan) &&
-    physical_equal(plan.request, prepared.request) &&
-    plan.invocation is Asynchronous(_) &&
     plan.response_profile is Some(profile) else {
     return false
   }

@@ -1,6 +1,7 @@
 ///|
 test "Responses sends only the original input and strict schema without provider storage" {
-  let provider = portable_generation_http_by_mode("responses").unwrap()
+  let entry = portable_model_http_by_mode("responses").unwrap()
+  let provider = entry.generation().unwrap()
   let input : HttpGenerationRequest = {
     model: "bound",
     instructions: "system",
@@ -12,8 +13,8 @@ test "Responses sends only the original input and strict schema without provider
   }
   assert_true(provider.request_work(input) is Some(_))
   assert_eq(provider.request_work({ ..input, seed: Some(1L), }), None)
-  assert_eq(provider.headers().credential_name(), "authorization")
-  assert_eq(provider.headers().credential_prefix(), "Bearer ")
+  assert_eq(entry.route().headers.credential_name(), "authorization")
+  assert_eq(entry.route().headers.credential_prefix(), "Bearer ")
   let emit = fn(writer : @encode.Writer) -> Unit raise @encode.EncodeFailure {
     provider.emit_request(writer, input, out => {
       @encode.emit_json({ "type": "object" }, out)

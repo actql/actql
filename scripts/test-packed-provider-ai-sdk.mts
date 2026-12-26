@@ -12,7 +12,7 @@ import {publicConsumerEnvironment, publicInstallCommand, releaseConsumerDestinat
   verifyPublicConsumer} from './release-public-install.mjs';
 import {nodeReleaseIncludesProvider, verifyPackageRelease} from './package-release.mjs';
 import {runLocalCheck} from './local-checks-guard.mjs';
-import {adoptedDirectModelCases, adoptedDirectModelProfile, directProviderRefusalBody, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
+import {adoptedDirectModelCases, adoptedDirectModelProfile, directProviderRefusalBody, expectedDirectModelResult, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
 
 type ReleaseManifest = Awaited<ReturnType<typeof verifyPackageRelease>>;
 type Command = typeof execute;
@@ -336,16 +336,10 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       const result = value.directResult as {ref?: {namespaceId?: unknown}} | undefined;
       const namespaceId = result?.ref?.namespaceId;
       assert(typeof namespaceId === 'string' && namespaceId.length > 0);
-      const text = {type: 'string', nullable: false};
       assert.deepEqual(result, {
         ref: {namespaceId, authorityScopeCid: value.originalAuthorityScopeCid,
           runDefinitionCid: value.originalRunDefinitionCid},
-        resultName: 'answer',
-        columns: [{name: 'id', contract: text}, {name: 'outcome', contract: text},
-          {name: 'value', contract: {type: 'object', nullable: true, additional_properties: false,
-            fields: {answer: {type: 'boolean', nullable: false}}}}],
-        rows: [completeRefusal ? {id: 'original-text', outcome: rateLimited ? 'failed:rate_limit' : 'failed:provider_error', value: null}
-          : {id: 'original-text', outcome: 'ok', value: {answer: true}}],
+        ...expectedDirectModelResult(caseId),
       });
     }
     assert.equal(value.directPeerClosedBeforeFirstClose, unknown && !cold ? true : undefined);

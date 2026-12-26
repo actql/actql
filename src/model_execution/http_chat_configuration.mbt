@@ -106,7 +106,7 @@ pub fn read_portable_model_http_chat_file_route(
       @decode.text(value).to_option()
     })
     is Some(api_mode) &&
-    portable_generation_http_mode(api_mode) is Some(_) &&
+    portable_model_http_mode(api_mode) is Some(_) &&
     @decode.lookup(object, "selector").bind(value => {
       @decode.text(value).to_option()
     })

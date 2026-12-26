@@ -11,6 +11,7 @@ import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {Duplex} from 'node:stream';
 import {join} from 'node:path';
 import {canonicalText} from './check-canonical-json.mjs';
+import {checkDecisionRequest, decisionPeerAnswers, expectedDecisionValue} from './fixtures/direct-model-physical.fixture.mjs';
 import {nativeFileModelEffect, requireNativeFileModelEffectTrace} from './fixtures/native-file-model-effect.mjs';
 import {nativeFileModelEffectPolicy} from './fixtures/native-file-model-effect-policy.mjs';
 import {nativeJoinedModelRun, requireModelAttempts, requireNativeJoinedDelivery} from './fixtures/native-joined-model-run.mjs';
@@ -39,7 +40,7 @@ const knownReferenceStatusRequiresResultStore = true;
 
 type PrepareProject = (path: string) => Promise<{configuration: readonly string[]}>;
 type DependentMode = 'completed' | 'rate-limited' | 'lost-reply';
-type ModelApiMode = 'chat-completions' | 'responses' | 'anthropic-messages' | 'gemini-generate-content';
+type ModelApiMode = 'chat-completions' | 'typesafe-decision' | 'responses' | 'anthropic-messages' | 'gemini-generate-content';
 type StandardProviderApiMode = Exclude<ModelApiMode, 'chat-completions'>;
 export const nativeStandardModelApiModes = ['responses', 'anthropic-messages', 'gemini-generate-content'] as const;
 type ModelSelection = {
@@ -48,13 +49,14 @@ type ModelSelection = {
 };
 type ModelTask = {
   task_id: string; connector_id: string; input_contract: unknown; input_schema_cid: string; output_schema_cid: string;
-  generation_config: Record<string, unknown>; contract_cid?: string;
+  generation_config?: Record<string, unknown>; contract_cid?: string;
 };
 type TaskFixture = {
   task: ModelTask; output_schema: Parameters<typeof nativeDependentModelInput>[0]; document: string; prompt: unknown;
   profile: {model_defaults: {default_model: string; models: [{model: string}, ...{model: string}[]]}};
 };
-type ResponseProfile = {adapter: object; completion: object; operation: {endpoint: string}; task: object; limits: object};
+type ResponseProfile = {adapter: {sdk: unknown}; completion: {basis: string}; operation: {endpoint: string};
+  task: {kind: string}; limits: object; probability?: {source: string} | null};
 type ConfigureModelTask = {
   project: string; endpoint: string; certPath: string; dataPolicy: string; runtimeSha256: string;
   selection: ModelSelection; itemCount: number; projectRegistry: boolean;
@@ -168,6 +170,8 @@ const sharedProvider = 'models/http';
 const modelProtocols = {
   'chat-completions': {codec: 'actql/openai-chat-envelope', builder: 'actql/native-portable-chat',
     credentialHeader: 'authorization', credentialPrefix: 'Bearer ', type: 'openai'},
+  'typesafe-decision': {codec: 'actql/typesafe-decision-envelope', builder: 'actql/native-portable-http',
+    credentialHeader: 'authorization', credentialPrefix: 'Bearer ', type: 'typesafe'},
   responses: {codec: 'actql/openai-responses-envelope', builder: 'actql/native-portable-http',
     credentialHeader: 'authorization', credentialPrefix: 'Bearer ', type: 'openai'},
   'anthropic-messages': {codec: 'actql/anthropic-messages-envelope', builder: 'actql/native-portable-http',
@@ -178,6 +182,7 @@ const modelProtocols = {
 function modelRequestPath(selection: ModelSelection) {
   switch (selection.apiMode) {
     case 'chat-completions': return '/v1/chat/completions';
+    case 'typesafe-decision': return '/systemone';
     case 'responses': return '/v1/responses';
     case 'anthropic-messages': return '/v1/messages';
     case 'gemini-generate-content': return `/v1beta/models/${selection.model}:generateContent`;
@@ -231,6 +236,9 @@ function modelReply(selection: ModelSelection, n: number, reply: unknown, usage:
     ...(usage.input_tokens === null ? {} : {input_tokens: usage.input_tokens}),
     ...(usage.output_tokens === null ? {} : {output_tokens: usage.output_tokens}),
   };
+  if (selection.apiMode === 'typesafe-decision') {
+    return {id, model: selection.model, answers: decisionPeerAnswers, usage: tokenUsage};
+  }
   if (selection.apiMode === 'responses') {
     return {id, model: selection.model, status: 'completed', incomplete_details: null,
       output: [{type: 'message', role: 'assistant', content: [{type: 'output_text', text}]}], usage: tokenUsage};
@@ -258,6 +266,33 @@ const seal = <Body extends object,>(body: Body) => ({...body, self_cid: cid(body
 const json = async <Value,>(path: string | URL): Promise<Value> => JSON.parse(await readFile(path, 'utf8')) as Value;
 const write = (path: string, body: unknown, flag = 'wx') => writeFile(path, canonicalText(body), {mode: 0o600, flag});
 
+// Use the admitted Decision contracts directly. The public generation
+// shorthand has no Decision prompt, probability profile or distribution.
+async function controlledDecisionTask(base: ModelTask) {
+  const {task} = await json<{task: {
+    schema: string; task_kind: string; decision_config: object; output_contract: {fields: Record<string, object>};
+  }}>(new URL('../portability/corpus/decision-contracts.json', import.meta.url));
+  const fields = task.output_contract.fields;
+  const output = {...task.output_contract, fields: {
+    routing: fields['__proto__'], priority: fields.constructor, enabled: fields.enabled,
+  }};
+  const input = {type: 'object', nullable: false, additional_properties: false,
+    fields: {text: {type: 'string', nullable: false}}};
+  const prompt = seal({version: 'actql-model-prompt/0.1', payload: {
+    format: 'actql.decision_prompt/0.1', state_input: 'text', questions: [
+      {id: 'routing', type: 'choice', instructions: 'Select a route.',
+        options: [{id: 'send', description: 'Send'}, {id: 'hold', description: 'Hold'}]},
+      {id: 'priority', type: 'score', instructions: 'Score priority.', levels: ['low', 'high']},
+      {id: 'enabled', type: 'boolean', instructions: 'Is this enabled?'},
+    ],
+  }});
+  const original = {...base};
+  delete original.generation_config;
+  return {task: {...original, schema: task.schema, task_kind: task.task_kind, decision_config: task.decision_config,
+    input_contract: input, input_schema_cid: cid(input), output_contract: output,
+    output_schema_cid: cid(output), prompt_template_cid: prompt.self_cid}, prompt};
+}
+
 export async function configureModelTask({
   project, endpoint, certPath, dataPolicy, runtimeSha256, selection, itemCount, projectRegistry, originalTask,
   executionLimits,
@@ -266,10 +301,14 @@ export async function configureModelTask({
   const file = (suffix: string) => `${prefix}-${suffix}.json`;
   const keyFile = `${prefix}.key`;
   const fixture = await json<TaskFixture>(new URL('./fixtures/public-model-task-signed64.json', import.meta.url));
-  const task = {...(originalTask?.task ?? fixture.task), task_id: taskId, version: taskId, connector_id: provider,
-    authored_model_selector: model, max_items: itemCount,
-    generation_config: (executionLimits && originalTask?.task.generation_config) ??
-      {...fixture.task.generation_config, max_output_tokens: 100}};
+  const decision = selection.apiMode === 'typesafe-decision';
+  const original: Pick<TaskFixture, 'task' | 'prompt'> = decision ? await controlledDecisionTask(fixture.task) : originalTask ?? fixture;
+  const task = {...original.task, task_id: taskId, version: taskId, connector_id: provider,
+    authored_model_selector: model, max_items: itemCount};
+  if (!decision) {
+    task.generation_config = (executionLimits && originalTask?.task.generation_config) ??
+      {...fixture.task.generation_config, max_output_tokens: 100};
+  }
   const dependentInput = selection.receivesModelOutput ? nativeDependentModelInput(fixture.output_schema) : undefined;
   if (dependentInput) {
     task.input_contract = dependentInput;
@@ -279,12 +318,15 @@ export async function configureModelTask({
   const boundTask = Object.assign(task, {contract_cid: cid(task)});
 
   const vendor = providerBindingOriginals(provider, {selector: model, endpoint});
-  const responseFixture = await json<{cases: [{body: ResponseProfile}, ...unknown[]]}>(
+  const responseFixture = await json<{cases: {accepted: boolean; body: ResponseProfile}[]}>(
     new URL('../portability/corpus/model-response-profiles.json', import.meta.url));
-  const responseProfile = responseFixture.cases[0].body;
+  const responseProfile = responseFixture.cases.find(({accepted, body}) => accepted && (decision
+    ? body.task.kind === 'decision' && body.completion.basis === 'native_decision' && body.probability?.source === 'native'
+    : body.task.kind === 'structured_generate' && body.completion.basis === 'generation_finish' && body.adapter.sdk === null))?.body;
+  assert(responseProfile, 'Missing admitted response profile for the selected model operation');
   const artifactIdentity = 'sha256:' + runtimeSha256;
   const protocol = modelProtocols[selection.apiMode];
-  Object.assign(responseProfile.adapter, {builder_id: protocol.builder,
+  Object.assign(responseProfile.adapter, {builder_id: protocol.builder, sdk: null,
     codec_id: protocol.codec, build_artifact_cid: artifactIdentity});
   Object.assign(responseProfile.completion, {validator_id: protocol.codec,
     validator_artifact_cid: artifactIdentity});
@@ -318,9 +360,9 @@ export async function configureModelTask({
       installation_revision_cid: vendor.installationRevision.cid,
       configuration_contract_cid: vendor.configurationContract.cid,
       response_profile_cid: profile.self_cid, model_id: model, credential_ref: `file:${keyFile}`,
-      adapter_kind: 'portable-http', api_mode: selection.apiMode, model_defaults: defaults},
+      adapter_kind: 'portable-http', api_mode: selection.apiMode, ...(decision ? {} : {model_defaults: defaults})},
     [file('execution')]: {contract_cid: execution.self_cid, contract: canonicalText(execution),
-      prompt: canonicalText(originalTask?.prompt ?? fixture.prompt), retry_policy: canonicalText(retry), backoff: canonicalText(backoff)},
+      prompt: canonicalText(original.prompt), retry_policy: canonicalText(retry), backoff: canonicalText(backoff)},
     [file('policy')]: {ca_path: certPath, connect_timeout_ms: Math.min(1500, durationMs),
       operation_timeout_ms: Math.min(4000, durationMs),
       credential_expires_at_ms: Date.now() + 172800000, max_projection_frames: 1000,
@@ -366,6 +408,7 @@ export async function configureModelTask({
 async function configureModelProject({project, endpoints, certPath, assets, runtimeSha256, selections,
   joined, dependent, fileEffect, omitUsageRead = false, itemCount = 1,
   mismatchedProviderKind = false, adoptedTasks = false}: ConfigureModelProject) {
+  const decision = selections.some(selection => selection.apiMode === 'typesafe-decision');
   const environmentPath = join(project, 'environment.json');
   const environment = await json<BundledEnvironment>(environmentPath);
   assert.deepEqual(environment.model_task_contracts, []);
@@ -391,7 +434,7 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
     const endpoint = endpoints.get(selection.provider);
     assert(endpoint);
     configured.push(await configureModelTask({project, endpoint, certPath, dataPolicy, runtimeSha256,
-      selection, itemCount, projectRegistry: fileEffect === undefined}));
+      selection, itemCount, projectRegistry: fileEffect === undefined && !decision}));
   }
   const originals = configured.map(({task, installation, binding}) => ({
     task: task.contract_cid, profile: installation.response_profile_cid, binding, outputSchema: task.output_schema_cid,
@@ -402,7 +445,7 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
     await write(path, {...await json<Record<string, unknown>>(path),
       upstream_model_outputs: nativeDependentModelOutputPolicy(originals[0], originals[1])}, 'w');
   }
-  if (fileEffect || adoptedTasks) {
+  if (fileEffect || adoptedTasks || decision) {
     environment.model_task_contracts = configured.map(({task}) => task)
       .sort((left, right) => cid(left).localeCompare(cid(right)));
   }
@@ -473,6 +516,9 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
     for (const [name, body] of Object.entries(fileEffect.fixture.files)) {
       await writeFile(join(project, name), body, {mode: 0o600, flag: 'wx'});
     }
+  } else if (decision) {
+    await write(join(project, 'actql.config.json'), {version: 'actql-config/0.1',
+      state_dir: './' + localSqliteFormat.storeLocation.stateDirectory});
   } else {
     await write(join(project, 'actql.config.json'), {version: 'actql-config/0.1',
       state_dir: './' + localSqliteFormat.storeLocation.stateDirectory, model_tasks: './model-tasks.json'});
@@ -501,11 +547,12 @@ export async function prepareControlledNativeFileModelEffect({
   return {fixture, policy, original, configuration: [...configuration, '--host-config', join(project, 'host.json')]};
 }
 
-function program(contract: string, n: number) {
+function program(contract: string, n: number, decision = false) {
   const rows = [{id: `row${n}`, notes: `original input ${n}`, active_users: String(n), trend: 'stable'}];
   const infer: {contract: string; key: string; input: Record<string, {field: string}>; on_non_success?: 'fail'} = {
     contract, key: 'id', input: {notes: {field: 'notes'}, active_users: {field: 'active_users'}, trend: {field: 'trend'}},
   };
+  if (decision) infer.input = {text: {field: 'notes'}};
   return {version: 'actql/0.1', id: 'native-direct-model-qualification', stages: [
     {id: 'model', inputs: {}, steps: [
       {values: {schema: {id: {type: 'string', nullable: false}, notes: {type: 'string', nullable: false},
@@ -634,6 +681,11 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       dependent && index === 0 ? 'chat-completions' : standardApiMode ?? 'chat-completions',
     token: 'synthetic-controlled-model-' + randomUUID(),
   }));
+  const decision = standardApiMode === 'typesafe-decision';
+  if (decision) {
+    assert(!joinedFile && !dependent && !fileModelEffect);
+    selections[0].model = 'jev-latest';
+  }
   const taskIds = selections.map(({taskId}) => taskId);
   const receiverRateLimited = dependent === 'rate-limited';
   const dependentRun = dependent ? nativeDependentModelRun(taskIds[0], taskIds[1], {receiverRateLimited}) : null;
@@ -676,7 +728,10 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       const observedPeer = peers.get(peer);
       observedPeer!.posts++;
       let notesMatch;
-      if (joined || effect) {
+      if (selected.apiMode === 'typesafe-decision') {
+        checkDecisionRequest(body, selected.model, `original input ${n}`);
+        notesMatch = true;
+      } else if (joined || effect) {
         const input: unknown = structuredModelRequestInput(body, selected);
         const expected = selected?.receivesModelOutput ? dependentRun!.expectedReceiverInput : joined?.expectedInput ?? effect?.input;
         assert.deepEqual(input, expected);
@@ -921,7 +976,7 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       'local_host_adopted');
     if (mismatchedProviderKind) {
       const file = 'mismatched-provider.json';
-      await write(join(project, file), program(selections[0].taskId, 1));
+      await write(join(project, file), program(selections[0].taskId, 1, decision));
       const refusal = await cli('run-mismatched-provider', ['run', file, '--format', 'json'],
         {expectedFailure: 'actql-native-client: LocalProjectBindingsUnavailable'});
       assert.deepEqual(refusal.events, []);
@@ -1034,7 +1089,7 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       ['status', '--ref-file', file, '--submission-ref-file', 'submission.json', '--json'];
     if (missingCredentialValue) {
       const file = 'missing-credential-value.json';
-      await write(join(project, file), program(selections[0].taskId, 1));
+      await write(join(project, file), program(selections[0].taskId, 1, decision));
       const selected = await prepareReference('mk1-missing-model-credential');
       requireSends(0);
       const attempted = await cli('run-missing-credential-value',
@@ -1145,10 +1200,10 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
     if (terminal) {
       assert(custodyOptions);
       const file = 'terminal.json';
-      const authored = program(selections[0].taskId, 1);
+      const authored = program(selections[0].taskId, 1, decision);
       authored.stages[0].steps[2].infer.on_non_success = 'fail';
       if (terminal.items === 2) {
-        authored.stages[0].steps[0].values.rows.push(program(selections[0].taskId, 2).stages[0].steps[0].values.rows[0]);
+        authored.stages[0].steps[0].values.rows.push(program(selections[0].taskId, 2, decision).stages[0].steps[0].values.rows[0]);
       }
       await write(join(project, file), authored);
       const checked = await cli('check-1', ['check', file, '--format', 'json', '--json']);
@@ -1316,8 +1371,8 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
     }
     const programs = joined ? [{file: 'joined.json', program: joined.program, rows: joined.expectedRows,
       sends: expectedSends}] : [1, 2, 3].map(n => ({
-      file: `infer-${n}.json`, program: program(selections[0].taskId, n),
-      rows: [{id: `row${n}`, outcome: 'ok', value: answer(n)}], sends: 1,
+      file: `infer-${n}.json`, program: program(selections[0].taskId, n, decision),
+      rows: [{id: `row${n}`, outcome: 'ok', value: decision ? expectedDecisionValue : answer(n)}], sends: 1,
     }));
     let sends = 0;
     for (const [index, scenario] of programs.entries()) {

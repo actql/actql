@@ -526,13 +526,14 @@ fn NativeClientModelHttpWork::raw_registration(
   let raw = self.installation.run_policy.raw
   let response = self.installation.response
   let profile = self.installation.profile
+  let probability = self.installation.provider.decision_probability()
   let policy = match
     @host.issue_client_model_raw_capture_policy(
       dispatch,
       scope,
       response,
       profile,
-      None,
+      probability,
       store,
       raw.retention,
       raw.metadata,
@@ -553,7 +554,7 @@ fn NativeClientModelHttpWork::raw_registration(
     policy,
     response,
     profile,
-    None,
+    probability,
     account,
     at,
     store,

@@ -191,8 +191,8 @@ pub fn NativeModelHttpConfiguration::matches_project_provider(
 
 ///|
 fn native_model_http_provider_matches(api_mode : String, kind : String) -> Bool {
-  @model.portable_generation_http_mode(api_mode)
-  .map(mode => mode.project_provider_kind() == kind)
+  @model.portable_model_http_mode(api_mode)
+  .map(mode => mode.route().project_provider_kind == kind)
   .unwrap_or(false)
 }
 
@@ -766,12 +766,12 @@ pub fn select_native_model_http_configuration(
 fn native_model_http_installation_profile(
   manifest_sha256 : String,
   endpoint : String,
-  mode : @model.PortableGenerationHttp,
+  mode : @model.PortableModelHttp,
 ) -> @environment.ModelResponseProfileInstallation {
   let artifact = "sha256:" + manifest_sha256
-  let codec_id = mode.codec_id()
+  let codec_id = mode.route().codec_id
   {
-    builder_id: mode.builder_id(),
+    builder_id: mode.route().builder_id,
     builder_revision: "1",
     codec_id,
     codec_revision: "1",
@@ -783,7 +783,7 @@ fn native_model_http_installation_profile(
     validator_id: codec_id,
     validator_revision: "1",
     validator_artifact_cid: artifact,
-    completion_basis: "generation_finish",
+    completion_basis: mode.completion_basis(),
   }
 }
 
@@ -921,7 +921,7 @@ fn NativeLocalJournalCapture::admit_model_http_original_in_original_read(
     let response = configuration.response
     let resolved = configuration.route
     let selected = configuration.selected
-    guard @model.portable_generation_http_mode(resolved.api_mode) is Some(mode) else {
+    guard @model.portable_model_http_mode(resolved.api_mode) is Some(mode) else {
       return Err(CustodyLost)
     }
     let profile_layout : @execution.PreparationRepresentationUnits = {
@@ -1041,7 +1041,7 @@ fn NativeLocalJournalCapture::admit_model_http_original_in_original_read(
         response,
         profile,
         post_headers: native_model_http_post_headers_by_mode.get(
-          mode.api_mode(),
+          mode.route().api_mode,
         ),
         credential,
         run_policy,
@@ -1432,15 +1432,15 @@ let native_model_http_post_headers_by_mode : Map[
   @http.ProjectedJsonPostHeaders,
 ] = {
   let result = Map([])
-  for mode in @model.portable_generation_http_providers() {
-    let headers = mode.headers()
+  for mode in @model.portable_model_http_providers() {
+    let headers = mode.route().headers
     if @http.projected_json_post_headers(
         headers.credential_name(),
         headers.credential_prefix(),
         headers.provider_header(),
       )
       is Some(validated) {
-      result[mode.api_mode()] = validated
+      result[mode.route().api_mode] = validated
     }
   }
   result

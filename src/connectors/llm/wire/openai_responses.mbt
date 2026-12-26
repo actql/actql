@@ -1,10 +1,12 @@
 ///|
 let openai_responses_http : PortableGenerationHttp = {
-  api_mode: "responses",
-  codec_id: "actql/openai-responses-envelope",
-  project_provider_kind: "openai",
-  builder_id: "actql/native-portable-http",
-  headers: openai_http_headers(),
+  route: {
+    api_mode: "responses",
+    codec_id: "actql/openai-responses-envelope",
+    project_provider_kind: "openai",
+    builder_id: "actql/native-portable-http",
+    headers: openai_http_headers(),
+  },
   request_fragments: 64L,
   request_work: input => if input.seed is None { Some(64) } else { None },
   emit_request: emit_openai_responses_request,

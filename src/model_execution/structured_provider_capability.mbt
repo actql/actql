@@ -11,7 +11,7 @@ pub(all) struct ResolvedStructuredModel {
 }
 
 ///|
-/// Typed support for structured generation on one installed Provider and one
+/// Typed support for structured output on one installed Provider and one
 /// resolved model. This declaration grants no transport, budget or authority.
 pub struct StructuredModelCapability {
   priv provider : ModelProvider
@@ -157,6 +157,33 @@ pub fn bind_admitted_structured_model_provider(
 }
 
 ///|
+let portable_decision_probability : @environment.DecisionProbabilityProfile = @environment.initial_jev_decision_profile()
+
+///|
+fn StructuredModelCapability::decision_probability(
+  capability : Self,
+) -> @environment.DecisionProbabilityProfile? {
+  let selected = capability.resolved
+  guard selected.adapter_kind == "portable-http" &&
+    portable_model_http_mode(selected.api_mode) is Some(mode) &&
+    mode.decision() is Some(_) &&
+    mode.route().codec_id ==
+    @environment.model_response_profile_codec_id(capability.profile) else {
+    return None
+  }
+  Some(portable_decision_probability)
+}
+
+///|
+/// Raw admission and decoding must use the same probability profile that
+/// was checked against this installation and Task.
+pub fn AdmittedStructuredModelProvider::decision_probability(
+  self : Self,
+) -> @environment.DecisionProbabilityProfile? {
+  self.capability.decision_probability()
+}
+
+///|
 fn check_structured_model_selection(
   capability : StructuredModelCapability,
   selected : ResolvedStructuredModel,
@@ -168,8 +195,10 @@ fn check_structured_model_selection(
     @environment.model_task_model_selector(task) != selected.selector {
     return Err(ChangedSelection)
   }
+  let probability = capability.decision_probability()
   if !capability.adapter_supports ||
-    @environment.model_task_kind(task) != @environment.StructuredGenerate {
+    (@environment.model_task_kind(task) == @environment.Decision) !=
+    (probability is Some(_)) {
     return Err(UnsupportedAdapter)
   }
   if !capability.model_supports {
@@ -180,7 +209,7 @@ fn check_structured_model_selection(
       capability.profile,
       task,
       installation,
-      None,
+      probability,
     )
     is Err(_) {
     return Err(ForeignProfile)

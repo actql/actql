@@ -38,13 +38,12 @@ pub fn prepare_model_original_http_use(
   raw : @publication_host.ClientModelRawCaptureRegistration,
 ) -> Result[ModelOriginalHttpUse, ModelPhysicalDispatchReadIssue] {
   let capability = original.provider.capability
-  guard portable_generation_http_mode(capability.resolved.api_mode)
-    is Some(mode) else {
+  guard portable_model_http_mode(capability.resolved.api_mode) is Some(mode) else {
     return Err(Dispatch(CallEntryRefused))
   }
   take_prepared_model_http_chat_dispatch_entry(call, original, raw).map(entry => {
     let dispatch = original_model_http_dispatch(call, raw, entry)
-    let headers = mode.headers()
+    let headers = mode.route().headers
     let public_headers = [("content-type", "application/json")]
     if headers.provider_header() is Some(header) {
       public_headers.push(header)

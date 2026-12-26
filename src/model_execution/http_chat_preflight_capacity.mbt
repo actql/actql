@@ -12,26 +12,60 @@ pub fn model_http_chat_preflight_capacity(
       bounds.parse_depth,
     )
     is Some(writer) &&
-    @contract.json_schema_emission_bounded_construction_extent(max_frames)
-    is Some(schema) &&
     @admitted.wire_emit_bounded_construction_inventory(max_frames)
     is Some(input) else {
     return None
   }
   let bytes = bounds.request_bytes.to_int64()
-  // The provider envelopes build a few fixed Json fragments before emitting
-  // them, and one closure to write the original checked contract in place.
-  guard portable_generation_http_profile_mode(profile) is Some(mode) else {
+  guard portable_model_http_profile_mode(profile) is Some(mode) &&
+    mode.completion_basis() ==
+    @environment.model_response_profile_completion_basis(profile) else {
     return None
   }
-  let portable_extra = mode.request_fragments()
+  let decision = mode.decision() is Some(_)
+  let (records, references, words, text) = if mode.generation()
+    is Some(generation) {
+    guard @contract.json_schema_emission_bounded_construction_extent(max_frames)
+      is Some(schema) else {
+      return None
+    }
+    let fragments = generation.request_fragments()
+    (
+      Int64::max(schema.record_headers, input.record_headers) + fragments,
+      Int64::max(schema.reference_slots, input.reference_slots) + 2L * fragments,
+      Int64::max(schema.scalar_words, input.scalar_words) + fragments,
+      3L * bytes,
+    )
+  } else {
+    // State validation, emission and positional question emission run in
+    // sequence. Both stack backings can survive their high-water marks.
+    // The active stack has at most one frame per slot, plus a key/text
+    // cursor, positional key scratch and the enclosing HTTP projection.
+    let slots = 2L * (max_frames.to_int64() + 1L)
+    (
+      input.record_headers + slots + 12L,
+      input.reference_slots + 3L * slots + 20L,
+      input.scalar_words + slots + 12L,
+      2L * bytes + 32L,
+    )
+  }
   @relation.preparation_execution_capacity({
     // The preflight pair and closures, retired projection shells, Plan and
     // invocation variant/closure, empty attachment vector, prepared body and
     // returned carriers. The body has a single no-BOM UTF8 backing.
     retained: {
-      record_headers: 14L,
-      reference_slots: 40L,
+      // Decision retains the original question view and payload variant.
+      // Its HTTP body aliases the same single backing as the prepared Plan.
+      record_headers: if decision {
+        17L
+      } else {
+        14L
+      },
+      reference_slots: if decision {
+        49L
+      } else {
+        41L
+      },
       scalar_words: 20L,
       owned_utf16_units: 0L,
       owned_wire_bytes: bytes,
@@ -43,20 +77,11 @@ pub fn model_http_chat_preflight_capacity(
       // The fixed remainder covers projection phases/results, generation,
       // the two-message array and pair records, and the UTF8 view.
       // The bound original-startup guard and result can overlap this call.
-      record_headers: writer.record_headers +
-      Int64::max(schema.record_headers, input.record_headers) +
-      22L +
-      portable_extra,
-      reference_slots: writer.reference_slots +
-      Int64::max(schema.reference_slots, input.reference_slots) +
-      40L +
-      2L * portable_extra,
-      scalar_words: writer.scalar_words +
-      Int64::max(schema.scalar_words, input.scalar_words) +
-      28L +
-      portable_extra,
+      record_headers: writer.record_headers + records + 23L,
+      reference_slots: writer.reference_slots + references + 42L,
+      scalar_words: writer.scalar_words + words + 28L,
       owned_utf16_units: writer.owned_utf16_units +
-      3L * bytes +
+      text +
       input.owned_utf16_units,
       owned_wire_bytes: 0L,
     },

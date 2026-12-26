@@ -8,6 +8,7 @@ struct NativeOriginalCallFixture {
   registration : @publication_host.ClientModelRawCaptureRegistration
   provider : @model.AdmittedModelProvider
   views : Map[Int32, @model.NativeDecisionRequest]
+  requests : Map[Int32, @model.PreparedModelHttpChatRequest]
   calls : Map[Int32, @model.ModelPhysicalCall]
   responses : Map[Int32, @model.ModelPhysicalCallPoll]
   current : Ref[@authorization.AdmittedAccountConfiguration]
@@ -111,7 +112,33 @@ fn native_original_call_start_with(
 }
 
 ///|
-fn native_original_call_fixture() -> NativeOriginalCallFixture raise {
+fn native_original_call_fixture(
+  portable~ : Bool = false,
+) -> NativeOriginalCallFixture raise {
+  let profile = if portable {
+    decision_portable_profile()
+  } else {
+    native_call_profile()
+  }
+  let installation = if portable {
+    {
+      ..native_call_installation(),
+      builder_id: "actql/native-portable-http",
+      codec_id: "actql/typesafe-decision-envelope",
+      validator_id: "actql/typesafe-decision-envelope",
+      sdk: None,
+    }
+  } else {
+    native_call_installation()
+  }
+  let configuration =
+    #|{"adapter_kind":"portable-http","api_mode":"typesafe-decision","credential_ref":"file:jev.secret","endpoint":"https://fixture.invalid/systemone","model_id":"jev-latest","provider_id":"models/fixture","selector":"fixture-native"}
+  let provider_original = if portable {
+    Some(structured_raw_fixture_binding(configuration))
+  } else {
+    None
+  }
+  let requests : Map[Int32, @model.PreparedModelHttpChatRequest] = Map([])
   let sent = Ref(0)
   let current = Ref(
     evidence_account(@authorization.Allow, operations=[
@@ -131,6 +158,7 @@ fn native_original_call_fixture() -> NativeOriginalCallFixture raise {
     now,
     Ref(Some({ ..egress_fixture_observation(), region: "fixture", })),
     start_original=Some(native_original_call_start),
+    provider_original?,
     configure=active => {
       let execution = @publication_host.client_infer_plan_graph_execution_contract(
         active.plan.unwrap(),
@@ -160,7 +188,61 @@ fn native_original_call_fixture() -> NativeOriginalCallFixture raise {
         limits: { tokens: 256L, cost_units: 0L, duration_ms: 1000L, },
         per_attempt: { tokens: 128L, cost_units: 0L, duration_ms: 500L, },
       }).unwrap()
+      let http = provider_original.map(original => {
+        let selected : @model.ResolvedStructuredModel = {
+          selector: "fixture-native",
+          model_id: "jev-latest",
+          adapter_kind: "portable-http",
+          api_mode: "typesafe-decision",
+          endpoint: installation.endpoint,
+        }
+        @model.admit_original_model_http_provider(
+          installed,
+          original.0,
+          configuration,
+          selected,
+          profile,
+          execution,
+          deps,
+          installation,
+        ).unwrap()
+      })
       bind_physical_preflight(active, request => {
+        let start = entry => {
+          let call = @model.model_physical_call(
+            entry,
+            holder.val.unwrap(),
+            () => responses.get(request.slot).unwrap_or(@model.PhysicalPending),
+            () => (),
+            _ => release.val,
+          )
+          if call is Some(value) {
+            calls[request.slot] = value
+            sent.val += 1
+          }
+          call
+        }
+        if http is Some(admitted_http) {
+          return @model.start_model_http_chat_preflight(
+            admitted_http,
+            request,
+            installation,
+            { tokens: 128L, cost_units: 0L, duration_ms: 500L, },
+            100,
+            capacity => {
+              if @relation.execution_capacity_execution_bytes(capacity) > 0L {
+                Ok(())
+              } else {
+                Err(@model.RequestLimit)
+              }
+            },
+            Some((prepared, entry) => {
+              requests[request.slot] = prepared
+              start(entry)
+            }),
+            measured_transfer=true,
+          )
+        }
         let projection = @model.start_native_decision_projection(
           provider, request, 10000, 1000, 40, 100, 10000,
         ).unwrap()
@@ -187,24 +269,7 @@ fn native_original_call_fixture() -> NativeOriginalCallFixture raise {
               native_call_profile(),
               native_call_installation(),
               @environment.initial_jev_decision_profile(),
-              entry => {
-                let call = @model.model_physical_call(
-                  entry,
-                  holder.val.unwrap(),
-                  () => {
-                    responses
-                    .get(request.slot)
-                    .unwrap_or(@model.PhysicalPending)
-                  },
-                  () => (),
-                  _ => release.val,
-                )
-                if call is Some(value) {
-                  calls[request.slot] = value
-                  sent.val += 1
-                }
-                call
-              },
+              start,
             ).map(plan => Some(plan))
           },
           cleanup: () => {
@@ -224,13 +289,9 @@ fn native_original_call_fixture() -> NativeOriginalCallFixture raise {
   let registration = @publication_host.register_client_model_raw_capture(
     admission,
     @model.prepared_model_scope(prepared).unwrap(),
-    raw_registration_policy(
-      active,
-      prepared,
-      response_profile=native_call_profile(),
-    ),
-    native_call_profile(),
-    native_call_installation(),
+    raw_registration_policy(active, prepared, response_profile=profile),
+    profile,
+    installation,
     Some(@environment.initial_jev_decision_profile()),
     current.val,
     now.val,
@@ -244,14 +305,16 @@ fn native_original_call_fixture() -> NativeOriginalCallFixture raise {
     _ => abort("native original must await its actual entered call")
   }
   assert_eq(sent.val, 1)
-  assert_false(@model.prepared_model_awaits_portable_http(prepared))
-  assert_eq(views.length(), 2)
+  assert_eq(@model.prepared_model_awaits_portable_http(prepared), portable)
+  assert_eq(views.length(), if portable { 0 } else { 2 })
+  assert_eq(requests.length(), if portable { 1 } else { 0 })
   {
     active,
     prepared,
     registration,
     provider,
     views,
+    requests,
     calls,
     responses,
     current,
@@ -293,16 +356,88 @@ fn native_original_answer() -> String {
 
 ///|
 test "native original Entry and saved raw advance existing Model to typed result without another send" {
-  let f = native_original_call_fixture()
+  check_native_decision_result(native_original_call_fixture())
+}
+
+///|
+test "portable Decision HTTP spends each Entry once and settles only its own measured Raw" {
+  check_native_decision_result(native_original_call_fixture(portable=true))
+}
+
+///|
+fn check_native_decision_result(f : NativeOriginalCallFixture) -> Unit raise {
   let mut work = f.work
+  let portable = @model.prepared_model_awaits_portable_http(f.prepared)
   for slot in 0..<2 {
-    let raw = native_original_saved_response(f, slot, native_original_answer())
-    f.responses[slot] = @model.model_physical_saved_native_response(
-      raw,
-      f.views.get(slot).unwrap(),
-      f.provider,
-      @environment.initial_jev_decision_profile(),
-    ).unwrap()
+    if portable {
+      assert_eq(f.requests.length(), slot + 1)
+      let prepared = f.requests.get(slot).unwrap()
+      let call = f.calls.get(slot).unwrap()
+      let http = @model.prepare_model_original_http_use(
+        call,
+        prepared,
+        f.registration,
+      ).unwrap()
+      assert_true(
+        @model.prepare_model_original_http_use(call, prepared, f.registration)
+        is Err(_),
+      )
+      assert_eq(http.request.path, "https://fixture.invalid/systemone")
+      assert_eq(http.credential_header, "authorization")
+      assert_eq(http.credential_prefix, "Bearer ")
+      let body = @utf8.decode(http.request.body)
+      assert_true(body.contains("\"type\":\"noul\""))
+      assert_false(body.contains("messages"))
+      let dispatch = http.dispatch()
+      let receipt : @io.Receipt = {
+        use_cid: http.use_cid,
+        response: {
+          accepted: true,
+          status: 200,
+          headers: [],
+          body: @utf8.encode(native_original_answer()),
+        },
+      }
+      assert_true(
+        dispatch.observe_raw_receipt(receipt, f.now.val, @sha.digest) is Err(_),
+      )
+      dispatch.authorize_invoke().unwrap()
+      let (_, raw) = dispatch
+        .observe_raw_receipt(receipt, f.now.val, @sha.digest)
+        .unwrap()
+      assert_true(
+        dispatch.observe_raw_receipt(receipt, f.now.val, @sha.digest) is Err(_),
+      )
+      let saved = @model.acknowledge_saved_model_raw_capture(raw).unwrap()
+      let outcome = @model.model_saved_http_chat_outcome(
+        saved,
+        receipt.response.body,
+        http.request.body.length().to_int64(),
+        receipt.response.body.length().to_int64(),
+      ).unwrap()
+      assert_true(
+        outcome
+        is @model.PhysicalMeasuredHttp(
+          _,
+          _,
+          _,
+          @model.PhysicalNativeResponse(_),
+        ),
+      )
+      f.responses[slot] = @model.PhysicalIoQuiescent(call, outcome)
+    } else {
+      let raw = native_original_saved_response(
+        f,
+        slot,
+        native_original_answer(),
+      )
+      f.responses[slot] = @model.model_physical_saved_native_response(
+        raw,
+        f.views.get(slot).unwrap(),
+        f.provider,
+        @environment.initial_jev_decision_profile(),
+      ).unwrap()
+    }
     guard native_original_finish(f.active, work) is Settling(actual, work=next) else {
       abort("native answer must reach original settlement")
     }
@@ -712,4 +847,17 @@ test "native original incomplete nullable usage retains reservation and immutabl
   assert_true(!cleanup(f.active).unwrap())
   assert_true(cleanup(f.active).unwrap())
   assert_eq(f.sent.val, 1)
+}
+
+///|
+// Same independent Decision Task and limits, bound to the portable codec.
+fn decision_portable_profile() -> @environment.ModelResponseProfile {
+  let wire =
+    #|{"adapter":{"build_artifact_cid":"sha256:12b1a34ce23743c38303cc50fb4eb040689c50f37c1a594b1382d754a4c578a2","builder_id":"actql/native-portable-http","builder_revision":"1","codec_id":"actql/typesafe-decision-envelope","codec_revision":"1","port_abi":"model-physical-port/1","sdk":null},"completion":{"basis":"native_decision","endpoint_envelope":true,"output_contract":true,"transport_eof":true,"validator_artifact_cid":"sha256:9dde7d7e6c108739d709824371c425f8d26afd8451d470d7477ef2ac8ecffacd","validator_id":"actql/typesafe-decision-envelope","validator_revision":"1"},"controls":{"cache":false,"fallback":false,"hedging":false,"media_fetch":false,"model_requests":1,"redirect":false,"repair":false,"retry":false,"sdk_telemetry":false,"tools":false,"workflow_restore":false},"limits":{"active_slots":4,"adapter_holding_bytes":4096,"adapter_workspace_bytes":2048,"chunk_bytes":512,"chunks":16,"header_bytes":256,"metadata_bytes":128,"metadata_depth":4,"metadata_nodes":16,"parse_depth":16,"parse_nodes":256,"parse_work":8192,"request_bytes":1000,"response_bytes":2048,"unsettled_slots":4},"observations":["provider_request_id","provider_reported_model_id","finish_reason","input_tokens","output_tokens","provider_metadata"],"operation":{"endpoint":"https://fixture.invalid/systemone","method":"POST","streaming":false},"probability":{"source":"native","validation_profile_cid":"sha256:55dae6c0400f1d8da79714cd232f94c2fa05334078f86278244e1c6935ff3e7f"},"self_cid":"sha256:87a70bddd9f6141432e0f0f4ce37ea7d3bbaa8b857c68da96cfb6f9374292d47","task":{"contract_cid":"sha256:def45fa15b898ea3ae17c7920d24ea8c11af6cfc7dee7b5a39ef7566d5e96d4e","input_schema_cid":"sha256:3b945d01674c1d9006497d459e110bfde9e836e5686fcca3b6dd1fc7b82f9466","kind":"decision","output_schema_cid":"sha256:4ce8bfaf60dd4fe01d0f7df2cc73fb8303c9daef9c06adb09e72385be34ff3f9"},"version":"actql-model-response-profile/0.1"}
+  @environment.read_model_response_profile(
+    @utf8.encode(wire),
+    "sha256:87a70bddd9f6141432e0f0f4ce37ea7d3bbaa8b857c68da96cfb6f9374292d47",
+    { max_bytes: 10000, max_nodes: 1000, max_depth: 30, max_members: 1000, },
+    100000,
+  ).unwrap()
 }

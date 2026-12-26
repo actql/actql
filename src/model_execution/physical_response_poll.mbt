@@ -349,9 +349,16 @@ fn settle_model_http_observation(
   let (status, eof, _) = @publication.model_raw_response_transport_facts(
     raw.response,
   )
+  guard call.original_binding is Some(binding) &&
+    binding.plan.invocation is AsynchronousMeasuredHttpChat(request, _) else {
+    return Ok(PhysicalUnknown({ input_tokens: None, output_tokens: None, }))
+  }
   let matching_outcome = match result {
     PhysicalChatResponse(response) =>
-      physical_equal(response.saved_raw, receipt)
+      request.decision is None && physical_equal(response.saved_raw, receipt)
+    PhysicalNativeResponse(response) =>
+      physical_equal(response.raw.saved_raw, receipt) &&
+      model_native_response_original(response, call)
     PhysicalRejected(failure, usage) =>
       eof &&
       failure == model_http_rejected_response_failure(status) &&
@@ -362,10 +369,8 @@ fn settle_model_http_observation(
     _ => false
   }
   // A foreign view cannot publish its answer or redeem the entered ceiling.
-  guard call.original_binding is Some(binding) &&
-    call.io_observation is Some(observed) &&
+  guard call.io_observation is Some(observed) &&
     physical_equal(observed, binding) &&
-    binding.plan.invocation is AsynchronousMeasuredHttpChat(request, _) &&
     physical_equal(raw.call, call) &&
     call.raw_capture is Some(original) &&
     physical_equal(original, raw) &&

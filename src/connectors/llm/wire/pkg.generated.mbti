@@ -9,6 +9,10 @@ import {
 // Values
 pub fn anthropic_messages_http_headers() -> ProviderHttpHeaders
 
+pub fn begin_decision_http_questions(@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
+
+pub fn begin_decision_http_request(@encode_core.Writer, String, Int32) -> Int32 raise @encode_core.EncodeFailure
+
 pub fn default_portable_generation_http() -> PortableGenerationHttp
 
 pub fn emit_anthropic_messages_request_with_schema(@encode_core.Writer, String, String, String, Int64, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure, Double) -> Unit raise @encode_core.EncodeFailure
@@ -23,11 +27,11 @@ pub fn optional_response_text(@decode_core.Cursor) -> Result[String?, Unit]
 
 pub fn optional_response_tokens(@decode_core.Cursor) -> Result[Int64?, Unit]
 
-pub fn portable_generation_http_by_codec(String) -> PortableGenerationHttp?
+pub fn portable_model_http_by_codec(String) -> PortableModelHttp?
 
-pub fn portable_generation_http_by_mode(String) -> PortableGenerationHttp?
+pub fn portable_model_http_by_mode(String) -> PortableModelHttp?
 
-pub fn portable_generation_http_providers() -> Iter[PortableGenerationHttp]
+pub fn portable_model_http_providers() -> Iter[PortableModelHttp]
 
 pub fn project_anthropic_messages_response(@decode_core.Cursor) -> StructuredResponse
 
@@ -60,27 +64,42 @@ pub struct IncrementalHttpResponse {
 pub fn IncrementalHttpResponse::advance(Self) -> StructuredResponse?
 pub fn IncrementalHttpResponse::usage(Self) -> ReportedTokenUsage
 
+pub struct PortableDecisionHttp {
+  route : PortableModelHttpRoute
+  boolean_type : String
+}
+pub fn PortableDecisionHttp::question_type(Self, String) -> String
+
 pub struct PortableGenerationHttp {
-  api_mode : String
-  codec_id : String
-  project_provider_kind : String
-  builder_id : String
-  headers : ProviderHttpHeaders
+  route : PortableModelHttpRoute
   request_fragments : Int64
   request_work : (HttpGenerationRequest) -> Int32?
   emit_request : (@encode_core.Writer, HttpGenerationRequest, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure) -> Unit raise @encode_core.EncodeFailure
   response : HttpResponseProjection
 }
 pub fn PortableGenerationHttp::api_mode(Self) -> String
-pub fn PortableGenerationHttp::builder_id(Self) -> String
-pub fn PortableGenerationHttp::codec_id(Self) -> String
 pub fn PortableGenerationHttp::emit_request(Self, @encode_core.Writer, HttpGenerationRequest, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure) -> Unit raise @encode_core.EncodeFailure
-pub fn PortableGenerationHttp::headers(Self) -> ProviderHttpHeaders
-pub fn PortableGenerationHttp::project_provider_kind(Self) -> String
 pub fn PortableGenerationHttp::request_fragments(Self) -> Int64
 pub fn PortableGenerationHttp::request_work(Self, HttpGenerationRequest) -> Int32?
 pub fn PortableGenerationHttp::response(Self) -> HttpResponseProjection
-pub impl Eq for PortableGenerationHttp
+
+pub enum PortableModelHttp {
+  Generation(PortableGenerationHttp)
+  Decision(PortableDecisionHttp)
+}
+pub fn PortableModelHttp::completion_basis(Self) -> String
+pub fn PortableModelHttp::decision(Self) -> PortableDecisionHttp?
+pub fn PortableModelHttp::generation(Self) -> PortableGenerationHttp?
+pub fn PortableModelHttp::route(Self) -> PortableModelHttpRoute
+pub impl Eq for PortableModelHttp
+
+pub struct PortableModelHttpRoute {
+  api_mode : String
+  codec_id : String
+  project_provider_kind : String
+  builder_id : String
+  headers : ProviderHttpHeaders
+}
 
 type ProviderHttpHeaders
 pub fn ProviderHttpHeaders::credential_name(Self) -> String

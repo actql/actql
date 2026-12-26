@@ -27,7 +27,7 @@ test "Native Model HTTP keeps the resolved route from the adopted provider" {
   let installed = native_model_http_installation_profile(
     manifest,
     route.endpoint,
-    @model.portable_generation_http_mode("chat-completions").unwrap(),
+    @model.portable_model_http_mode("chat-completions").unwrap(),
   )
   assert_eq(installed.endpoint, "https://models.example/v1/chat/completions")
   assert_eq(installed.build_artifact_cid, "sha256:" + manifest)
@@ -40,15 +40,15 @@ test "Native Model HTTP keeps the resolved route from the adopted provider" {
   for
     (mode, codec) in [
       (
-        @model.portable_generation_http_mode("responses").unwrap(),
+        @model.portable_model_http_mode("responses").unwrap(),
         "actql/openai-responses-envelope",
       ),
       (
-        @model.portable_generation_http_mode("anthropic-messages").unwrap(),
+        @model.portable_model_http_mode("anthropic-messages").unwrap(),
         "actql/anthropic-messages-envelope",
       ),
       (
-        @model.portable_generation_http_mode("gemini-generate-content").unwrap(),
+        @model.portable_model_http_mode("gemini-generate-content").unwrap(),
         "actql/gemini-generate-content-envelope",
       ),
     ] {
@@ -62,10 +62,19 @@ test "Native Model HTTP keeps the resolved route from the adopted provider" {
     assert_eq(selected.build_artifact_cid, installed.build_artifact_cid)
     assert_eq(selected.endpoint, installed.endpoint)
   }
+  let decision = native_model_http_installation_profile(
+    manifest,
+    "https://models.example/systemone",
+    @model.portable_model_http_mode("typesafe-decision").unwrap(),
+  )
+  assert_eq(decision.codec_id, "actql/typesafe-decision-envelope")
+  assert_eq(decision.validator_id, decision.codec_id)
+  assert_eq(decision.completion_basis, "native_decision")
+  assert_true(decision.sdk is None)
   let replaced = native_model_http_installation_profile(
     "b".repeat(64),
     route.endpoint,
-    @model.portable_generation_http_mode("chat-completions").unwrap(),
+    @model.portable_model_http_mode("chat-completions").unwrap(),
   )
   assert_true(replaced.build_artifact_cid != installed.build_artifact_cid)
   assert_true(
@@ -79,10 +88,11 @@ test "Native Model HTTP requires the Project provider to match the installed mod
     (mode, expected) in [
       ("chat-completions", "openai"),
       ("responses", "openai"),
+      ("typesafe-decision", "typesafe"),
       ("anthropic-messages", "anthropic"),
       ("gemini-generate-content", "google"),
     ] {
-    for kind in ["openai", "anthropic", "google", "mock"] {
+    for kind in ["openai", "anthropic", "google", "typesafe", "mock"] {
       assert_eq(
         native_model_http_provider_matches(mode, kind),
         kind == expected,

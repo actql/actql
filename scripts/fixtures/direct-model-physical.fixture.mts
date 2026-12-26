@@ -10,6 +10,7 @@ export const directModelMetadataPeer = 'direct-effect-reviewer';
 
 export const adoptedDirectModelCases = [
   'direct-project', 'direct-project-https', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal', 'direct-anthropic', 'direct-gemini',
+  'direct-jev', 'direct-jev-response-loss', 'direct-jev-rate-limit', 'direct-jev-complete-refusal',
   'direct-responses', 'direct-responses-response-loss', 'direct-responses-rate-limit', 'direct-responses-complete-refusal',
   'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',
   'direct-gemini-response-loss', 'direct-gemini-rate-limit', 'direct-gemini-complete-refusal',
@@ -45,7 +46,52 @@ export const directChatResponse = JSON.stringify({id: 'installed-1', object: 'ch
 
 export const adoptedDirectModelCredential = 'actql-synthetic-project-credential';
 
+// The peer reports positional keys out of order. The expected public value
+// uses the authored question and option names, including an exact zero.
+export const decisionPeerAnswers = {
+  q0000000002: {type: 'noul', noul: 0.25},
+  q0000000001: {type: 'score', score: 0.75, probabilities: {'1': 0.75, '0': 0.25}},
+  q0000000000: {type: 'choice', choice: 'o0000000001', probabilities: {o0000000001: 1, o0000000000: 0}},
+};
+export const expectedDecisionValue = {
+  routing: {choice: 'hold', probabilities: [{option: 'send', probability: 0}, {option: 'hold', probability: 1}]},
+  priority: {score: 0.75, probabilities: [{level: 0, probability: 0.25}, {level: 1, probability: 0.75}]},
+  enabled: {probability: 0.25},
+};
+
+export function checkDecisionRequest(body: unknown, model: string, state: string) {
+  assert.deepEqual(body, {model, state, questions: {
+    q0000000000: {type: 'choice', instructions: 'Select a route.', criteria: {o0000000000: 'Send', o0000000001: 'Hold'}},
+    q0000000001: {type: 'score', instructions: 'Score priority.', criteria: ['low', 'high']},
+    q0000000002: {type: 'noul', instructions: 'Is this enabled?'},
+  }});
+}
+
+const text = {type: 'string', nullable: false};
+const number = {type: 'number', nullable: false};
+const object = (fields: object) => ({type: 'object', nullable: false, additional_properties: false, fields});
+const distribution = (field: object) => ({type: 'array', nullable: true, items: object({...field, probability: number})});
+const decisionFields = {
+  routing: object({choice: text, probabilities: distribution({option: text})}),
+  priority: object({score: number, probabilities: distribution({level: number})}),
+  enabled: object({probability: number}),
+};
+
+export function expectedDirectModelResult(caseId: typeof adoptedDirectModelCases[number]) {
+  const decision = adoptedDirectModelProfile(caseId).apiMode === 'typesafe-decision';
+  const rate = caseId.endsWith('-rate-limit'), refused = rate || caseId.endsWith('-complete-refusal');
+  const fields = decision ? decisionFields : {answer: {type: 'boolean', nullable: false}};
+  return {resultName: 'answer', columns: [{name: 'id', contract: text}, {name: 'outcome', contract: text},
+    {name: 'value', contract: {...object(fields), nullable: true}}],
+  rows: [refused ? {id: 'original-text', outcome: rate ? 'failed:rate_limit' : 'failed:provider_error', value: null}
+    : {id: 'original-text', outcome: 'ok', value: decision ? expectedDecisionValue : {answer: true}}]};
+}
+
 const adoptedDirectModelProfiles = {
+  jev: {apiMode: 'typesafe-decision', model: 'jev-latest', path: '/systemone',
+    credentialHeader: 'authorization', credentialPrefix: 'Bearer ',
+    response: JSON.stringify({id: 'installed-1', model: 'jev-latest', answers: decisionPeerAnswers,
+      usage: {input_tokens: 2, output_tokens: 3}})},
   chat: {apiMode: 'chat-completions', model: 'fixture-chat', path: '/v1/chat/completions',
     credentialHeader: 'authorization', credentialPrefix: 'Bearer ', response: directChatResponse},
   responses: {apiMode: 'responses', model: 'fixture-responses', path: '/v1/responses',
@@ -66,6 +112,7 @@ const adoptedDirectModelProfiles = {
 } as const;
 
 export function adoptedDirectModelProfile(caseId: typeof adoptedDirectModelCases[number]) {
+  if (caseId.startsWith('direct-jev')) return adoptedDirectModelProfiles.jev;
   if (caseId.startsWith('direct-responses')) return adoptedDirectModelProfiles.responses;
   if (caseId.startsWith('direct-anthropic')) return adoptedDirectModelProfiles.anthropic;
   if (caseId.startsWith('direct-gemini')) return adoptedDirectModelProfiles.gemini;
@@ -88,7 +135,9 @@ export function checkAdoptedDirectModelRequest(profile: ReturnType<typeof adopte
   assert.equal(request.tools, undefined);
   assert.notEqual(request.stream, true);
   const system = 'Return the exact boolean.', input = '{"text":"first"}';
-  if (profile.apiMode === 'responses') {
+  if (profile.apiMode === 'typesafe-decision') {
+    checkDecisionRequest(request, profile.model, 'first');
+  } else if (profile.apiMode === 'responses') {
     assert.deepEqual(request, {model: profile.model,
       input: [{role: 'system', content: system}, {role: 'user', content: [{type: 'input_text', text: input}]}],
       temperature: 0, top_p: 1, max_output_tokens: 100, store: false,

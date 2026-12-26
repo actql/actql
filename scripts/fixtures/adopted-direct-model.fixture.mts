@@ -13,7 +13,7 @@ import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {signCheckpointAnswer} from '@actql/sdk';
 import {fileURLToPath} from 'node:url';
 import {adoptedDirectModelProfile, adoptedDirectModelProgram as task, checkAdoptedDirectModelRequest,
-  directModelMetadataPeer, directPartialResponseBody, directProviderRefusalBody,
+  directModelMetadataPeer, directPartialResponseBody, directProviderRefusalBody, expectedDirectModelResult,
   installedDirectDependencyClosure, isAdoptedDirectModelCase} from './direct-model-physical.fixture.mjs';
 import {countAdoptedDirectWork, readAdoptedDirectModel} from './adopted-direct-model-observation.fixture.mjs';
 import {observeOwnScopedStateFds} from './conformance.mjs';
@@ -95,12 +95,6 @@ async function withDirectModelHttpsClient<T>(directory: string,
   }
 }
 
-const expectedRow = refused ? {id: 'original-text', outcome: rateLimited ? 'failed:rate_limit' : 'failed:provider_error', value: null}
-  : {id: 'original-text', outcome: 'ok', value: {answer: true}};
-const text = {type: 'string', nullable: false};
-const columns = [{name: 'id', contract: text}, {name: 'outcome', contract: text},
-  {name: 'value', contract: {type: 'object', nullable: true, additional_properties: false,
-    fields: {answer: {type: 'boolean', nullable: false}}}}];
 if (fresh) {
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'provider.key',
     '-out', 'provider.crt', '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
@@ -335,7 +329,7 @@ try {
     const rows = await result.all();
     const description = await result.describe();
     directResult = {ref: description.ref, resultName: description.resultName, columns: description.columns, rows};
-    assert.deepEqual(directResult, {ref, resultName: 'answer', columns, rows: [expectedRow]});
+    assert.deepEqual(directResult, {ref, ...expectedDirectModelResult(caseId)});
   }
   const lookup = await client.lookupSubmission(submissionRef);
   assert.equal(lookup.kind, 'ready');

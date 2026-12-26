@@ -36,12 +36,25 @@ pub(all) enum HttpResponseProjection {
 }
 
 ///|
-pub struct PortableGenerationHttp {
+/// Authentication and installation identity belong to the same protocol as
+/// the codec. A decision never exposes a generation request or response.
+pub struct PortableModelHttpRoute {
   api_mode : String
   codec_id : String
   project_provider_kind : String
   builder_id : String
   headers : ProviderHttpHeaders
+}
+
+///|
+pub enum PortableModelHttp {
+  Generation(PortableGenerationHttp)
+  Decision(PortableDecisionHttp)
+}
+
+///|
+pub struct PortableGenerationHttp {
+  route : PortableModelHttpRoute
   request_fragments : Int64
   request_work : (HttpGenerationRequest) -> Int32?
   emit_request : (
@@ -53,17 +66,51 @@ pub struct PortableGenerationHttp {
 }
 
 ///|
-pub impl Eq for PortableGenerationHttp with fn equal(self, other) {
-  self.api_mode == other.api_mode
+pub impl Eq for PortableModelHttp with fn equal(self, other) {
+  self.route().api_mode == other.route().api_mode
+}
+
+///|
+pub fn PortableModelHttp::route(self : Self) -> PortableModelHttpRoute {
+  match self {
+    Generation(value) => value.route
+    Decision(value) => value.route
+  }
+}
+
+///|
+pub fn PortableModelHttp::completion_basis(self : Self) -> String {
+  match self {
+    Generation(_) => "generation_finish"
+    Decision(_) => "native_decision"
+  }
+}
+
+///|
+pub fn PortableModelHttp::generation(self : Self) -> PortableGenerationHttp? {
+  match self {
+    Generation(value) => Some(value)
+    Decision(_) => None
+  }
+}
+
+///|
+pub fn PortableModelHttp::decision(self : Self) -> PortableDecisionHttp? {
+  match self {
+    Decision(value) => Some(value)
+    Generation(_) => None
+  }
 }
 
 ///|
 let default_http_generation_provider : PortableGenerationHttp = {
-  api_mode: "chat-completions",
-  codec_id: "actql/openai-chat-envelope",
-  project_provider_kind: "openai",
-  builder_id: "actql/native-portable-chat",
-  headers: openai_http_headers(),
+  route: {
+    api_mode: "chat-completions",
+    codec_id: "actql/openai-chat-envelope",
+    project_provider_kind: "openai",
+    builder_id: "actql/native-portable-chat",
+    headers: openai_http_headers(),
+  },
   request_fragments: 0L,
   request_work: input => Some(if input.seed is Some(_) { 45 } else { 43 }),
   emit_request: emit_openai_http_request,
@@ -71,15 +118,18 @@ let default_http_generation_provider : PortableGenerationHttp = {
 }
 
 ///|
-let portable_generation_http_registry : Array[PortableGenerationHttp] = [
-  default_http_generation_provider,
-  openai_responses_http,
-  {
-    api_mode: "anthropic-messages",
-    codec_id: "actql/anthropic-messages-envelope",
-    project_provider_kind: "anthropic",
-    builder_id: "actql/native-portable-http",
-    headers: anthropic_messages_http_headers(),
+let portable_model_http_registry : Array[PortableModelHttp] = [
+  Generation(default_http_generation_provider),
+  Generation(openai_responses_http),
+  Decision(typesafe_decision_http),
+  Generation({
+    route: {
+      api_mode: "anthropic-messages",
+      codec_id: "actql/anthropic-messages-envelope",
+      project_provider_kind: "anthropic",
+      builder_id: "actql/native-portable-http",
+      headers: anthropic_messages_http_headers(),
+    },
     request_fragments: 64L,
     request_work: input => {
       if input.seed is None && input.top_p == 1.0 {
@@ -100,13 +150,15 @@ let portable_generation_http_registry : Array[PortableGenerationHttp] = [
       )
     },
     response: Whole(project_anthropic_messages_response),
-  },
-  {
-    api_mode: "gemini-generate-content",
-    codec_id: "actql/gemini-generate-content-envelope",
-    project_provider_kind: "google",
-    builder_id: "actql/native-portable-http",
-    headers: gemini_generate_content_http_headers(),
+  }),
+  Generation({
+    route: {
+      api_mode: "gemini-generate-content",
+      codec_id: "actql/gemini-generate-content-envelope",
+      project_provider_kind: "google",
+      builder_id: "actql/native-portable-http",
+      headers: gemini_generate_content_http_headers(),
+    },
     request_fragments: 64L,
     request_work: input => if input.seed is None { Some(64) } else { None },
     emit_request: (writer, input, schema) => {
@@ -121,7 +173,7 @@ let portable_generation_http_registry : Array[PortableGenerationHttp] = [
       )
     },
     response: Whole(project_gemini_generate_content_response),
-  },
+  }),
 ]
 
 ///|
@@ -130,57 +182,27 @@ pub fn default_portable_generation_http() -> PortableGenerationHttp {
 }
 
 ///|
-pub fn portable_generation_http_providers() -> Iter[PortableGenerationHttp] {
-  portable_generation_http_registry.iter()
+pub fn portable_model_http_providers() -> Iter[PortableModelHttp] {
+  portable_model_http_registry.iter()
 }
 
 ///|
-pub fn portable_generation_http_by_mode(
-  mode : String,
-) -> PortableGenerationHttp? {
-  for provider in portable_generation_http_registry {
-    if provider.api_mode == mode {
-      return Some(provider)
-    }
-  }
-  None
+pub fn portable_model_http_by_mode(mode : String) -> PortableModelHttp? {
+  portable_model_http_registry
+  .iter()
+  .find_first(entry => entry.route().api_mode == mode)
 }
 
 ///|
-pub fn portable_generation_http_by_codec(
-  codec : String,
-) -> PortableGenerationHttp? {
-  for provider in portable_generation_http_registry {
-    if provider.codec_id == codec {
-      return Some(provider)
-    }
-  }
-  None
+pub fn portable_model_http_by_codec(codec : String) -> PortableModelHttp? {
+  portable_model_http_registry
+  .iter()
+  .find_first(entry => entry.route().codec_id == codec)
 }
 
 ///|
 pub fn PortableGenerationHttp::api_mode(self : Self) -> String {
-  self.api_mode
-}
-
-///|
-pub fn PortableGenerationHttp::codec_id(self : Self) -> String {
-  self.codec_id
-}
-
-///|
-pub fn PortableGenerationHttp::project_provider_kind(self : Self) -> String {
-  self.project_provider_kind
-}
-
-///|
-pub fn PortableGenerationHttp::builder_id(self : Self) -> String {
-  self.builder_id
-}
-
-///|
-pub fn PortableGenerationHttp::headers(self : Self) -> ProviderHttpHeaders {
-  self.headers
+  self.route.api_mode
 }
 
 ///|

@@ -2068,6 +2068,9 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       const standardProviders = requireDependentModel ?
         await observeInstalledModel({...installedModel, root: join(root, 'controlled-standard-providers'),
           joinedFile: true, standardProviderPair: true}) : undefined;
+      const standardDecision = requireDependentModel ?
+        await observeInstalledModel({...installedModel, root: join(root, 'controlled-jev-completed'),
+          standardApiMode: 'typesafe-decision'}) : undefined;
       const standardResponses = requireDependentModel ?
         await observeInstalledModel({...installedModel, root: join(root, 'controlled-responses-completed'),
           dependent: 'completed', standardApiMode: 'responses'}) : undefined;
@@ -2092,7 +2095,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
         await observeInstalledModel({...installedModel, root: join(root, 'controlled-query-endpoint-refusal'),
           queryEndpoint: true}) : undefined;
       return {...standalone, joined, named, fileEffect, ...(requireModelTerminal ? {terminal, fileEffectTerminal, credentialRefusal} : {}),
-        ...(requireDependentModel ? {dependent, standardProviders, standardResponses, standardProviderFailures,
+        ...(requireDependentModel ? {dependent, standardProviders, standardResponses, standardDecision, standardProviderFailures,
           standardProviderMismatch, queryEndpointRefusal} : {})};
     });
     const journalExhaustion = await phase('journal-exhaustion', async () => observeNativeJournalExhaustion({project: join(root, 'journal-exhaustion'),

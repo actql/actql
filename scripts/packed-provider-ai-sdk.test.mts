@@ -11,7 +11,7 @@ import {prepareHealthPackages} from './health-monitor-adapters.mjs';
 import {runPackedProviderAI, checkPackedProviderObservation,
   registeredAuthorityAcceptanceCases, registeredProviderAcceptanceCases} from './test-packed-provider-ai-sdk.mjs';
 
-import {adoptedDirectModelCases, adoptedDirectModelProfile, directProviderRefusalBody, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
+import {adoptedDirectModelCases, adoptedDirectModelProfile, directProviderRefusalBody, expectedDirectModelResult, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
 import {observeEnteredCancellation} from './fixtures/normal-provider-diagnostics.fixture.mjs';
 
 type Observation = Parameters<typeof checkPackedProviderObservation>[0]['observation'];
@@ -272,14 +272,8 @@ function directObservation(caseId: typeof adoptedDirectModelCases[number], phase
   const resolved = !cold && !lost ? 1 : 0;
   const originalRunDefinitionCid = 'sha256:' + (lost ? '1' : partial ? '0' : '2').repeat(64);
   const originalAuthorityScopeCid = 'sha256:' + '3'.repeat(64);
-  const text = {type: 'string', nullable: false};
   const directResult = {ref: {namespaceId: 'local', authorityScopeCid: originalAuthorityScopeCid,
-    runDefinitionCid: originalRunDefinitionCid}, resultName: 'answer',
-    columns: [{name: 'id', contract: text}, {name: 'outcome', contract: text},
-      {name: 'value', contract: {type: 'object', nullable: true, additional_properties: false,
-        fields: {answer: {type: 'boolean', nullable: false}}}}],
-    rows: [refusal ? {id: 'original-text', outcome: rateLimited ? 'failed:rate_limit' : 'failed:provider_error', value: null}
-      : {id: 'original-text', outcome: 'ok', value: {answer: true}}]};
+    runDefinitionCid: originalRunDefinitionCid}, ...expectedDirectModelResult(caseId)};
   return {phase, directHttp: true, adoptedProject: true,
     calls: count, peerTcpAccepts: count, peerTlsHandshakes: count,
     peerSocketCloses: count, modelCredentialReads: count, originalModelStarts: count,
@@ -344,8 +338,8 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
     child.push({caseId, phase, pid, cwd: options!.cwd!});
     return {pid, stdout: JSON.stringify(observation)};
   }) as ProviderCommand;
-  const execute = (root: string) => withFixtureGitHubSource(f.source.sha, () =>
-    runPackedProviderAI(join(f.root, root), {...f, cases, command}));
+  const execute = (root: string, selected: readonly string[] = cases) => withFixtureGitHubSource(f.source.sha, () =>
+    runPackedProviderAI(join(f.root, root), {...f, cases: selected, command}));
   const result = await execute('direct');
   assert.equal(result.complete, true);
   assert.equal(new Set(installed).size, cases.length);
@@ -355,25 +349,25 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
     assert.equal(warm.cwd, cold.cwd); assert.notEqual(warm.pid, cold.pid);
   }
   replacedScope = 'direct-response-loss';
-  await assert.rejects(execute('replaced-scope'));
+  await assert.rejects(execute('replaced-scope', [replacedScope]));
   const refused = JSON.parse(await readFile(join(f.root, 'replaced-scope/summary.json'), 'utf8')) as ProviderReport;
   assert.equal(refused.complete, false);
   assert.equal(refused.phases.find(row => row.case === replacedScope && row.phase === 'cold')!.status, 'failed');
   replacedScope = undefined;
   replacedAttempt = 'direct-response-loss';
-  await assert.rejects(execute('replaced-attempt'));
+  await assert.rejects(execute('replaced-attempt', [replacedAttempt]));
   const substituted = JSON.parse(await readFile(join(f.root, 'replaced-attempt/summary.json'), 'utf8')) as ProviderReport;
   assert.equal(substituted.complete, false);
   assert.equal(substituted.phases.find(row => row.case === replacedAttempt && row.phase === 'cold')!.status, 'failed');
   replacedAttempt = undefined;
   replacedDependencyClosure = 'direct-project';
-  await assert.rejects(execute('replaced-dependency-closure'));
+  await assert.rejects(execute('replaced-dependency-closure', [replacedDependencyClosure]));
   const changed = JSON.parse(await readFile(join(f.root, 'replaced-dependency-closure/summary.json'), 'utf8')) as ProviderReport;
   assert.equal(changed.complete, false);
   assert.equal(changed.phases.find(row => row.case === replacedDependencyClosure && row.phase === 'cold')!.status, 'failed');
   replacedDependencyClosure = undefined;
   replacedRaw = 'direct-partial-raw';
-  await assert.rejects(execute('replaced-raw'));
+  await assert.rejects(execute('replaced-raw', [replacedRaw]));
   const foreign = JSON.parse(await readFile(join(f.root, 'replaced-raw/summary.json'), 'utf8')) as ProviderReport;
   assert.equal(foreign.complete, false);
   assert.equal(foreign.phases.find(row => row.case === replacedRaw && row.phase === 'cold')!.status, 'failed');
@@ -383,6 +377,7 @@ test('direct HTTPS evidence refuses missing Raw or retirement, cold credentials 
   for (const [caseId, phase, change] of [
     ['direct-project', 'direct-project', {adoptedProject: false}],
     ['direct-complete-refusal', 'cold', {usageCaptures: 1}],
+    ['direct-jev', 'cold', {directResult: (directObservation('direct-project', 'cold') as {directResult: object}).directResult}],
     ['direct-anthropic', 'direct-anthropic', {directRaw: directObservation('direct-gemini', 'direct-gemini').directRaw}],
     ['direct-gemini', 'cold', {directRaw: directObservation('direct-anthropic', 'cold').directRaw}],
     ['direct-response-loss', 'direct-response-loss', {adoptedProject: false}],

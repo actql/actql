@@ -402,9 +402,11 @@ pub fn portable_generation_http_mode(String) -> @wire.PortableGenerationHttp?
 
 pub fn portable_generation_http_profile_mode(@check_environment.ModelResponseProfile) -> @wire.PortableGenerationHttp?
 
-pub fn portable_generation_http_providers() -> Iter[@wire.PortableGenerationHttp]
-
 pub fn portable_model_http_configuration_construction_extent(Int32, Int32, Int32, Int32, normalize_keys? : Bool) -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn portable_model_http_mode(String) -> @wire.PortableModelHttp?
+
+pub fn portable_model_http_providers() -> Iter[@wire.PortableModelHttp]
 
 pub fn portable_model_saved_http_outcome(ModelRawCaptureSave, ModelPhysicalCall, Bytes, Int32, Int64, Int64) -> Result[ModelPhysicalCallPoll, ModelRawCaptureSaveIssue]
 
@@ -622,6 +624,7 @@ pub struct AdmittedModelProvider {
 pub struct AdmittedStructuredModelProvider {
   // private fields
 }
+pub fn AdmittedStructuredModelProvider::decision_probability(Self) -> @check_environment.DecisionProbabilityProfile?
 
 type CaptureExportState
 
@@ -1343,5 +1346,7 @@ pub type ModelPhysicalPreflight = (ModelRequest) -> Result[ModelRequestPreflight
 pub type ModelSavedSdkReport = (String?, String, Int64?, Int64?, String?, String?, String?, Bool?, String?, String?)
 
 pub using @wire {type PortableGenerationHttp}
+
+pub using @wire {type PortableModelHttp}
 
 // Traits

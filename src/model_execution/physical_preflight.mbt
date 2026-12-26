@@ -183,12 +183,67 @@ pub fn model_async_native_decision_request_plan(
   probability : @environment.DecisionProbabilityProfile,
   start : (ModelCallEntry) -> ModelPhysicalCall?,
 ) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue] {
-  if !native_decision_request_matches(original, provider, request) ||
-    !(provider.provider.invocation is AsynchronousPhysical) ||
-    @environment.model_task_kind(request.task) != @environment.Decision ||
-    @environment.model_response_profile_completion_basis(profile) !=
-    "native_decision" ||
-    @environment.check_model_response_profile_binding(
+  prepare_native_decision_physical_plan(
+    request,
+    original,
+    provider,
+    wire_bytes,
+    quantities,
+    profile,
+    installation,
+    probability,
+    Asynchronous(entry => {
+      // A retired/foreign borrowed view cannot re-enter the fixed adapter.
+      // If retirement is observed after durable Entry, None preserves that
+      // original entered Unknown responsibility; it is not an unsent proof.
+      if native_decision_request_matches(original, provider, request) {
+        start(entry)
+      } else {
+        None
+      }
+    }),
+  )
+}
+
+///|
+/// Match both the positional question map and the exact buffer retained by
+/// portable preflight. The SDK path borrows its two original option wires.
+fn ModelPhysicalInvocation::matches_decision(
+  invocation : Self,
+  original : NativeDecisionRequest,
+  provider : AdmittedModelProvider,
+  request : ModelRequest,
+) -> Bool {
+  if !native_decision_request_matches(original, provider, request) {
+    return false
+  }
+  match invocation {
+    Asynchronous(_) => original.payload is Some(SdkOptions(_, _))
+    AsynchronousHttpChat(prepared, _)
+    | AsynchronousMeasuredHttpChat(prepared, _) =>
+      prepared.decision is Some(view) &&
+      physical_equal(view, original) &&
+      physical_equal(prepared.request, request) &&
+      physical_equal(prepared.provider.original, provider) &&
+      original.payload is Some(HttpBody(body)) &&
+      physical_equal(body, prepared.body)
+    _ => false
+  }
+}
+
+///|
+fn prepare_native_decision_physical_plan(
+  request : ModelRequest,
+  original : NativeDecisionRequest,
+  provider : AdmittedModelProvider,
+  wire_bytes : Int64,
+  quantities : @resources.QuantityAmounts,
+  profile : @environment.ModelResponseProfile,
+  installation : @environment.ModelResponseProfileInstallation,
+  probability : @environment.DecisionProbabilityProfile,
+  invocation : ModelPhysicalInvocation,
+) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue] {
+  if @environment.check_model_response_profile_binding(
       profile,
       request.task,
       installation,
@@ -205,16 +260,7 @@ pub fn model_async_native_decision_request_plan(
     request,
     wire_bytes,
     quantities,
-    Asynchronous(entry => {
-      // A retired/foreign borrowed view cannot re-enter the fixed adapter.
-      // If retirement is observed after durable Entry, None preserves that
-      // original entered Unknown responsibility; it is not an unsent proof.
-      if native_decision_request_matches(original, provider, request) {
-        start(entry)
-      } else {
-        None
-      }
-    }),
+    invocation,
     Some(profile),
     None,
     [],
@@ -257,9 +303,8 @@ fn prepare_model_physical_plan(
       // missing generation config into an admitted Decision transport. Preserve
       // the exact original view and native profile checks without a Plan field.
       guard native_original is Some((original, provider)) &&
-        invocation is Asynchronous(_) &&
+        invocation.matches_decision(original, provider, request) &&
         response_profile is Some(profile) &&
-        native_decision_request_matches(original, provider, request) &&
         provider.provider.invocation is AsynchronousPhysical &&
         @environment.model_task_kind(request.task) == @environment.Decision &&
         @environment.model_response_profile_completion_basis(profile) ==
