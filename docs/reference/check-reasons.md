@@ -57,7 +57,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: The analysis budget was exhausted. Ask the checking-context owner to review the analysis budget.
 
-Independent acceptance: [an exhausted analysis budget is undetermined, not invalid or failed](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [an exhausted analysis budget is undetermined, not invalid or failed (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## binding_json_invalid
 
@@ -91,7 +91,7 @@ For `{"document":["parameters","parameter_declarations"],"issue":"duplicate_key"
 
 For `{"document":["parameters","parameter_declarations"],"issue":"trailing_content"}`: Unexpected content follows the binding JSON value. Submit one complete JSON value without trailing content.
 
-Independent acceptance: [JSON parser location survives parameters failure](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [JSON parser location survives parameters failure (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## bound_values_missing
 
@@ -101,7 +101,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: Required bound inputs are missing. Supply the declared inputs and check again.
 
-Independent acceptance: [typed Requirement frontiers retain context and ignore presentation order](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [typed Requirement frontiers retain context and ignore presentation order (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## calendar_profile_required
 
@@ -145,7 +145,7 @@ Known public checking-context selection only; no selected policy values, private
 
 Default: Required checking-context inputs are missing. Review the disclosed Requirement with the checking-context owner; supplying an unrelated parameter does not fulfill it.
 
-Independent acceptance: [Missing public Host capacity selection stays undetermined; supplying a new admitted environment triggers ordinary rechecking.](../../adapters/host-node/client-check.test.mjs), [Missing admitted numeric profile stays undetermined until ordinary rechecking in a supplied checking context.](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [Missing public Host capacity selection stays undetermined; supplying a new admitted environment triggers ordinary rechecking. (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs), [Missing admitted numeric profile stays undetermined until ordinary rechecking in a supplied checking context. (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## expression_domain_mismatch
 
@@ -173,7 +173,7 @@ For `{"expected_type":"boolean"}`: An expression argument must have boolean type
 
 For `{"expected_type":"string"}`: An expression argument must have string type. Use an expression with string type for the rejected argument.
 
-Independent acceptance: [expression type facts retain protected-source equivalence](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [expression type facts retain protected-source equivalence (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## graph_operation_invalid
 
@@ -187,7 +187,7 @@ For `{"operation":"components","issue":"invalid_output_rows"}`: The components o
 
 For `{"operation":"subgraph","issue":"invalid_node_selector"}`: The Subgraph node selector is invalid. Provide one selector: nonempty ids, a named Relation with an id field, or a node where predicate.
 
-Independent acceptance: [Graph components expose typed argument violations](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [Graph components expose typed argument violations (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## host_capacity_policy_required
 
@@ -197,7 +197,7 @@ Known public checking-context selection only; no selected policy values, private
 
 Default: The checking context has no selected Host capacity policy. Ask the checking-context owner to supply a policy admitted by the referenced schema, then check the complete bound input again.
 
-Independent acceptance: [Missing public Host capacity selection stays undetermined; supplying a new admitted environment triggers ordinary rechecking.](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [Missing public Host capacity selection stays undetermined; supplying a new admitted environment triggers ordinary rechecking. (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## implementation_limit
 
@@ -209,7 +209,7 @@ Default: This checking implementation cannot discharge an obligation. Ask the ch
 
 For `{"issue":"function_lowering_unresolved"}`: The expression lowerer cannot classify or support this function form. Ask the checking-context owner to review function support at the original expression; this is not a proven function-name violation.
 
-Independent acceptance: [unsupported function lowering remains an implementation limit](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [unsupported function lowering remains an implementation limit (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## numeric_reduction_profile_required
 
@@ -219,7 +219,7 @@ Only the public repository-pinned profile admission condition; no contributor va
 
 Default: The checking context has no admitted numeric reduction profile for this aggregate. Ask the checking-context owner to install the referenced pinned profile, then check the complete bound input again. Profile membership does not select a reduction member or authorize execution.
 
-Independent acceptance: [SUM and AVG require the installed pinned numeric profile; COUNT does not. Selecting the profile triggers ordinary whole-input rechecking.](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [SUM and AVG require the installed pinned numeric profile; COUNT does not. Selecting the profile triggers ordinary whole-input rechecking. (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## operation_parameter_invalid
 
@@ -245,7 +245,7 @@ For `{"domain":"signed_milliseconds"}`: An operation parameter must be signed sa
 
 For `{"domain":"timestamp"}`: An operation parameter must be an admitted timestamp value. Supply a non-null timestamp value admitted by the timestamp declaration contract.
 
-Independent acceptance: [operation parameter violations explain owned domains and input origins](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [operation parameter violations explain owned domains and input origins (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## parameter_consumer_condition
 
@@ -265,7 +265,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: The parameter declarations are invalid. Correct the supplied declarations.
 
-Independent acceptance: [invalid declarations retain only their owned submitted locations](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [invalid declarations retain only their owned submitted locations (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## parameter_default_type_mismatch
 
@@ -275,7 +275,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: A parameter default does not match its declared type. Correct the default to match the declared type, then check again.
 
-Independent acceptance: [default type violations retain declaration input and the owned leaf type](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [default type violations retain declaration input and the owned leaf type (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## parameter_undeclared
 
@@ -285,7 +285,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: The query refers to an undeclared parameter. Declare the parameter or correct its reference; a value alone cannot declare it.
 
-Independent acceptance: [undeclared references keep authored semantic locations](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [undeclared references keep authored semantic locations (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## parameter_unused
 
@@ -295,7 +295,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: A declared parameter is not used by the complete Program. Remove the unused declaration or reference the parameter in the Program, then check again.
 
-Independent acceptance: [complete Programs reject unused Parameter declarations](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [complete Programs reject unused Parameter declarations (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## parameter_value_required
 
@@ -305,7 +305,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: A declared parameter value is missing. Supply the declared value and check the complete bound input again.
 
-Independent acceptance: [missing parameter Requirements expose admitted recursive declaration conditions](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [missing parameter Requirements expose admitted recursive declaration conditions (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## program_invalid
 
@@ -315,7 +315,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: The input violates the checked Program contract. Correct the input under the selected contract.
 
-Independent acceptance: [unused Parameter explanations retain original custody without exposing values](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [unused Parameter explanations retain original custody without exposing values (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## program_structure_invalid
 
@@ -341,7 +341,7 @@ Requires original unfiltered installed-registration completeness and a fresh nam
 
 Default: No query alias matching this reference is registered in the checked namespace. Correct the reference or ask the Host administrator to check the namespace registrations, then check again. This does not establish Provider Resource absence or grant execution.
 
-Independent acceptance: [a complete empty namespace discloses only an authorized original alias absence](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [a complete empty namespace discloses only an authorized original alias absence (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## query_expression_invalid
 
@@ -359,7 +359,7 @@ For `{"issue":"invalid_arguments"}`: Expression arguments violate the selected o
 
 For `{"issue":"invalid_number"}`: A numeric expression is outside the admitted numeric domain. Use a finite number in the admitted precision and signed-zero domain.
 
-Independent acceptance: [non-Boolean predicates retain the common checker's requirement](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [non-Boolean predicates retain the common checker's requirement (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## query_frame_invalid
 
@@ -369,7 +369,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: The analytic ROWS frame boundaries do not form a valid interval. For two PRECEDING boundaries, the start distance must be at least the end distance; for two FOLLOWING boundaries, it must be at most the end distance.
 
-Independent acceptance: [check explains owned invalid frame bounds](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [check explains owned invalid frame bounds (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## query_invalid
 
@@ -379,7 +379,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: The query violates its language or name-resolution contract. Correct the query using its declared names and visible context.
 
-Independent acceptance: [unresolved column expressions retain authored source positions](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [unresolved column expressions retain authored source positions (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## query_lexical_invalid
 
@@ -405,7 +405,7 @@ For `{"issue":"invalid_number"}`: A numeric token has invalid spelling. Correct 
 
 For `{"issue":"invalid_parameter"}`: A parameter reference lacks a valid name. Provide a valid parameter name after @.
 
-Independent acceptance: [typed lexical explanations retain the submitted token position](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [typed lexical explanations retain the submitted token position (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## query_syntax_invalid
 
@@ -453,7 +453,7 @@ For `{"constraint":"array_length"}`: A supplied value violates a declared constr
 
 For `{"constraint":"array_size"}`: A supplied value violates a declared constraint. Supply an array within the declared maximum item count.
 
-Independent acceptance: [supplied constraint locations retain the binder path without private values](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [supplied constraint locations retain the binder path without private values (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## supplied_value_invalid
 
@@ -463,7 +463,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: A supplied value violates its declaration. Correct the value to satisfy its declared contract.
 
-Independent acceptance: [supplied constraint locations retain the binder path without private values](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [supplied constraint locations retain the binder path without private values (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## supplied_value_type_mismatch
 
@@ -473,7 +473,7 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: A supplied value has the wrong type. Supply a value of the declared type.
 
-Independent acceptance: [nested supplied type facts follow the submitted contract and path](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [nested supplied type facts follow the submitted contract and path (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).
 
 ## text_time_input_ceiling
 
@@ -513,4 +513,4 @@ Only the existing pre-serialization projection may emit this reason; actual valu
 
 Default: Source resolution cannot be established from the disclosed context. Ask the Source or checking-context owner to review the published context.
 
-Independent acceptance: [absent and denied sources give the same public outcome](../../adapters/host-node/client-check.test.mjs).
+Independent acceptance: [absent and denied sources give the same public outcome (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs).

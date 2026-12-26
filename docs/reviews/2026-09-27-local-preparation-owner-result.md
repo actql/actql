@@ -55,7 +55,7 @@ The replacement is not removal of those comparisons in isolation:
 - Local no longer depends on the separately packaged Run Host Core runtime.
   Its standalone entry and private handle ownership remain supported.
 
-See [Local adapter](../../adapters/host-node/local-values-plan.mjs),
+See [Local adapter at the time](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/local-values-plan.mts),
 [common owner](../../src/run_publication_host/client_compiled_run.mbt), and
 [environment admission](../../src/run_publication_host/client_environment.mbt).
 

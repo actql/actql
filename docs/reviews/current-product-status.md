@@ -53,7 +53,7 @@ execution, recovery, packaged availability, or live-service acceptance.
   [`publishSource` and `publishEffect`](../../packages/local-node/index.mjs).
   Embedded `connect()` and the HTTP Host restore both publications from the
   same Host root. The Host
-  [composes checked declarations and verifies physical bindings](../../adapters/host-node/installed-check-environment.mjs);
+  [composes checked declarations and verifies physical bindings](../../src/platform_native/client_host/local_effect_check_environment.mbt);
   Source-read and Effect-commit authorization remain separate. The
   [co-installation report](2026-09-28-source-effect-coinstallation.md)
   covers Local/HTTP and repository-external tarballs. Its exclusion of a
@@ -78,7 +78,7 @@ execution, recovery, packaged availability, or live-service acceptance.
   is immediately allowed or denied; read deferral within this Effect profile
   remains unsupported. Commit approval may wait across Host restarts. The
   [shared computation owner](../../src/platform_native/client_host/local_direct_effect_run.mbt)
-  and [Salesforce source adapter](../../adapters/connectors/salesforce/host/installed-salesforce-source.mjs)
+  and [Salesforce source adapter](../../src/connectors/salesforce/host/installed_read.mbt)
   use the checked captured owner; this is not a second execution engine.
 - **Fixed-SHA public/packed acceptance:** the
   [Salesforce acceptance](2026-09-29-salesforce-read-compute-effect.md#current-status)
