@@ -254,6 +254,52 @@ test "historical independent INFER scopes resolve the same checked Source by its
       expected.source_data_policy_cid,
     )
   }
+
+  let (capture, identity, requirement, evidence, logical) = pure_three_source_capture(
+    prepared,
+    0,
+    Ref(true),
+  )
+  let original = admit_client_infer_composed_sources(
+    occurrences[0],
+    [capture],
+    [identity],
+    [requirement],
+    [logical],
+    [evidence],
+    "sha256:" + "a".repeat(64),
+    "2026-11-11T00:00:00.000Z",
+    "2026-11-11T00:00:02.000Z",
+  ).unwrap()
+  let sibling = bind_client_infer_composed_sibling(original, occurrences[1]).unwrap()
+  assert_true(client_infer_composed_sources_matches(sibling, occurrences[1]))
+  assert_eq(sibling.inputs[0].name, "items")
+  assert_true(physical_equal(sibling.inputs[0].source, capture))
+  assert_true(physical_equal(sibling.inputs[0].identity, identity))
+  assert_true(
+    physical_equal(
+      sibling.inputs[0].observation,
+      original.inputs[0].observation,
+    ),
+  )
+  assert_true(
+    sibling.inputs[0].original is Query(query) &&
+    physical_equal(query, requirement),
+  )
+  let foreign = prepare_effect_free_client_program(
+    document,
+    Json,
+    client_composed_effect_test_environment(base),
+    None,
+    client_standard_program_preparation_limits(),
+  ).unwrap()
+  assert_true(
+    bind_client_infer_composed_sibling(
+      original,
+      prepared_client_composed_infer_occurrences(foreign).unwrap()[1],
+    )
+    is Err(ForeignInput),
+  )
 }
 
 ///|

@@ -396,7 +396,7 @@ fn NativeClientRelationFileWork::admit_managed_whole_model_sources(
   bindings.push(original)
   for index in 1..<graphs.length() {
     match
-      @host.bind_client_infer_composed_whole_sibling(
+      @host.bind_client_infer_composed_sibling(
         original,
         graphs[index].occurrence,
       ) {

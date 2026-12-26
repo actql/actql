@@ -3525,6 +3525,12 @@ fn original_composed_keyed_consumer(
     assert_eq(graphs.length(), 2)
     let second = graphs[1].occurrence
     assert_true(
+      @publication_host.bind_client_infer_composed_sibling(
+        source_closure, second,
+      )
+      is Err(@publication_host.UnsupportedBindings),
+    )
+    assert_true(
       @publication_host.select_client_effect_composed_model_keyed_acquisition(
         prepared,
         graphs[1],

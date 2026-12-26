@@ -73,6 +73,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
   guard models.get(0) is Some(first) else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
+  // A keyed scope can lend its original lookup to the first Model. Until
+  // the dependent Result can carry that lookup's proof, refuse before opening
+  // any scheduled Model; a later missing binding cannot justify the first send.
+  if capture_keyed is Some(_) && models.get(1) is Some(_) {
+    require_model_effect_sibling_sources(Err(@host.UnsupportedBindings))
+  }
   let captured = ports.with_request(journal, () => {
     self.open_effect_model_source_unit_host(
       run,
@@ -394,7 +400,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_following_effect_model_task(
       .require_model_effect_source_identity()
     let (retained, execution) = model_effect_initial_read_extent(
       limits,
-      self.acquisition.captured_inputs.length(),
+      first.held.captures.length(),
     ).require_original_effect_model_source_input()
     // Keep the declared group partition as the one-shot start. Fund the
     // receiving Source links on that same child before binding them.
@@ -415,23 +421,14 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_following_effect_model_task(
       physical_equal(original, read) else {
       refuse_model_effect_input("LocalOriginalNextModelScopeUnavailable")
     }
-    let sources = match first.sources {
-      None => None
-      Some(original) =>
-        Some(
-          match
-            @host.bind_client_infer_composed_whole_sibling(
-              original,
-              work.graph.occurrence,
-            ) {
-            Ok(value) => value
-            Err(_) =>
-              refuse_model_effect_input(
-                "LocalOriginalNextModelSourceUnavailable",
-              )
-          },
-        )
-    }
+    let sources = first.sources.map(original => {
+      require_model_effect_sibling_sources(
+        @host.bind_client_infer_composed_sibling(
+          original,
+          work.graph.occurrence,
+        ),
+      )
+    })
     let sequence = @local.prepared_installed_effect_model_sequence(
         first.plan,
         work.graph,
@@ -462,4 +459,14 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_following_effect_model_task(
       }
     })
   })
+}
+
+///|
+fn[T] require_model_effect_sibling_sources(
+  result : Result[T, @host.ClientInferCallScopeIssue],
+) -> T raise NativeLocalFileEffectModelIssue {
+  result.map_err(issue => {
+    NativeClientMockModelIssue::Model(@infer.CallScope(issue))
+  })
+  |> require_model_effect_step
 }

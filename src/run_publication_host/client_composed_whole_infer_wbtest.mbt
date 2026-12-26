@@ -142,7 +142,7 @@ test "Whole Model siblings bind the same ordered observations at their own recei
     "2026-11-12T00:00:00.000Z",
     "2026-11-12T00:00:02.000Z",
   ).unwrap()
-  let second = bind_client_infer_composed_whole_sibling(first, siblings[1]).unwrap()
+  let second = bind_client_infer_composed_sibling(first, siblings[1]).unwrap()
   for source in first.inputs {
     assert_true(
       @publication.model_source_observation_matches_authority(
@@ -207,12 +207,10 @@ test "Whole Model siblings bind the same ordered observations at their own recei
   let copied = client_composed_whole_sibling_test_program()
   let foreign = prepared_client_composed_infer_occurrences(copied).unwrap()[1]
   assert_true(
-    bind_client_infer_composed_whole_sibling(first, foreign)
-    is Err(ForeignInput),
+    bind_client_infer_composed_sibling(first, foreign) is Err(ForeignInput),
   )
   assert_true(
-    bind_client_infer_composed_whole_sibling(first, siblings[0])
-    is Err(ForeignInput),
+    bind_client_infer_composed_sibling(first, siblings[0]) is Err(ForeignInput),
   )
 }
 

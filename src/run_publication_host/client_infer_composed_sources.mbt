@@ -594,18 +594,18 @@ pub fn client_infer_composed_sources_matches(
 }
 
 ///|
-/// Bind the same admitted Whole observations at the sibling's own checked
-/// receiving ports. Every physical capture and observation is borrowed; the
-/// returned occurrence owns only its port links. No Source is read again.
-pub fn bind_client_infer_composed_whole_sibling(
+/// Bind the same admitted Whole or Catalog Query observations at the sibling's
+/// checked receiving ports. Only the port links change.
+pub fn bind_client_infer_composed_sibling(
   original : ClientInferComposedSources,
   occurrence : ClientInferOccurrence,
 ) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
-  guard client_infer_composed_whole_sources_original(
-      original,
-      original.occurrence,
-    ) &&
+  if original.keyed is Some(_) {
+    return Err(UnsupportedBindings)
+  }
+  guard !original.inputs.is_empty() &&
     physical_equal(original.occurrence.owner, occurrence.owner) &&
+    client_infer_occurrence_matches(original.occurrence, occurrence.owner) &&
     client_infer_occurrence_matches(occurrence, occurrence.owner) &&
     client_infer_occurrence_coordinates(original.occurrence) !=
     client_infer_occurrence_coordinates(occurrence) else {

@@ -506,7 +506,7 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     let selected_sources = if index == 0 {
       sources
     } else {
-      bind_client_infer_composed_whole_sibling(sources, occurrence).unwrap()
+      bind_client_infer_composed_sibling(sources, occurrence).unwrap()
     }
     let prefix = @local_query_time.prepare_client_composed_infer_prefix(
       prepared,

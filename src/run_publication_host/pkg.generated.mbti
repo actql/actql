@@ -375,7 +375,7 @@ pub fn bind_client_effect_source_dispatch(ClientEffectRunMaterials, @remote_site
 
 pub fn bind_client_effect_unit_artifact_run_context(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue) -> Result[Unit, ClientEffectLocalResultArtifactIssue]
 
-pub fn bind_client_infer_composed_whole_sibling(ClientInferComposedSources, ClientInferOccurrence) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
+pub fn bind_client_infer_composed_sibling(ClientInferComposedSources, ClientInferOccurrence) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
 
 pub fn bind_client_journal_fact_generation(ClientJournalPhysicalConnection) -> ClientJournalFactGeneration
 
