@@ -1,7 +1,7 @@
 ///|
 test "Calendar uses the adopted Site classification for exactly its registered View" {
-  let registration = installed_http_source_registration(
-    installed_http_source_profile_version("calendar"),
+  let registration = @http_sources.installed_http_source_registration(
+    @http_sources.installed_http_source_profile_version("calendar"),
   ).unwrap()
   let reader = registration.reader.prepare().unwrap()
   let decode = wire => {
@@ -53,5 +53,7 @@ test "Calendar uses the adopted Site classification for exactly its registered V
   assert_eq(admitted.data_policy_cid, again.data_policy_cid)
   assert_eq(absent.classification, "unknown")
   assert_eq(absent.view_cid, unrelated.view_cid)
+  assert_eq(absent.data_policy_cid, unrelated.data_policy_cid)
   assert_true(admitted.view_cid != absent.view_cid)
+  assert_true(admitted.data_policy_cid != absent.data_policy_cid)
 }

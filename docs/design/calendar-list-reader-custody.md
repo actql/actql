@@ -31,6 +31,14 @@ uses the size of the adopted CA file. An operation that reads metadata has a
 separate resource in the profile's `metadataResources` map, keyed by the
 operation name. The Host authorizes that resource at each physical request.
 
+An operator can set `"resourceClassifications": {"calendars": "internal"}`
+in the adopted Site document. An omitted resource keeps its connector
+classification. Calendar's `calendars` resource defaults to `unknown`, which
+prevents its rows from being sent to a Model. Site policy can strengthen a
+known classification. The Host binds the resulting policy to the Source
+View CID when it issues the declaration. Existing publications keep their
+original View and policy CIDs when read again.
+
 The original Run Journal retains one signed credential grant for the Source's
 selected dispatch and a separate use for each request. The use record holds its
 exact encoded target. The Account is checked at claim, at physical entry and

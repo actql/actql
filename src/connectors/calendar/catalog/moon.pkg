@@ -16,3 +16,8 @@ import {
 import {
   "actql/actql/connector_io" @http,
 } for "wbtest"
+
+import {
+  "actql/actql/client_local_host" @local,
+  "actql/actql/connectors_builtin/http_sources",
+} for "test"
