@@ -26,7 +26,7 @@ type Provider = NonNullable<SitePolicyOptions['transferProvider']>;
 type CopyOptions = NonNullable<Parameters<Provider['copy']>[0]>;
 type SiteInput = NonNullable<Parameters<typeof executionSiteCandidate>[0]>['inputs'][number];
 type TransferEvent = readonly [string, ...(number | bigint | boolean)[]];
-type AuthorizationFixture = typeof import('../host-node/authorization-fixture.mjs');
+type AuthorizationFixture = typeof import('./transfer-authorization.fixture.mjs');
 type Authorization = Awaited<ReturnType<AuthorizationFixture['fixtureAuthorization']>>;
 type Decide = NonNullable<NonNullable<Parameters<AuthorizationFixture['fixtureAuthorization']>[1]>['decide']>;
 type TestDecide = (view: Parameters<Decide>[0]) => ReturnType<Decide>;
@@ -34,14 +34,13 @@ type AuthorizationFailure = ExecutionAuthorizationError & {
   authorization: Awaited<ReturnType<Authorization['authorize']>>;
 };
 
-// Only the selected authorization cases need this fixture's release builder.
-// Pure cleanup cases must not import it and start an unrelated Common build.
+// Load the compiled runtime only for authorization cases.
 let accountEntry: AuthorizationFixture['accountEntry'];
 let fixtureAuthorization: AuthorizationFixture['fixtureAuthorization'];
 let captureCheckpointWrites: AuthorizationFixture['captureCheckpointWrites'];
 async function loadAuthorizationFixture() {
   ({accountEntry, fixtureAuthorization, captureCheckpointWrites} = await import(
-    '../host-node/authorization-fixture.mjs'));
+    './transfer-authorization.fixture.mjs'));
 }
 
 const estimate = Object.freeze({
