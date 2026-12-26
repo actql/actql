@@ -571,10 +571,7 @@ fn encode_client_infer_original_inventory(
           limits.max_evidence_nodes,
           limits.max_evidence_depth,
           keyed_native_read=graph.keyed.map(component => {
-            (
-              component.original.fragments.acquisition,
-              component.original.profile,
-            )
+            (component.original.fragments.acquisition, component.profile)
           }),
         ) {
         Ok(value) => value
@@ -598,9 +595,7 @@ fn encode_client_infer_original_inventory(
       @encode.key(writer, "execution_contract_json")
       @encode.string_value(writer, @encode.finish(body))
       if graph.keyed is Some(component) {
-        let kind = @publication.publication_contract_name(
-          component.original.profile,
-        )
+        let kind = @publication.publication_contract_name(component.profile)
         guard kind == "native_file_content_read" ||
           kind == "declared_file_content_read" ||
           kind == "installed_row_source_read" else {
@@ -610,7 +605,7 @@ fn encode_client_infer_original_inventory(
         @encode.key(writer, "native_read_profile")
         @encode.string_value(
           writer,
-          @publication.publication_contract_json(component.original.profile),
+          @publication.publication_contract_json(component.profile),
         )
         @encode.key(writer, "native_read_profile_kind")
         @encode.string_value(writer, kind)

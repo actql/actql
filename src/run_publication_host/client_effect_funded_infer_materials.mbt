@@ -58,7 +58,7 @@ fn client_funded_infer_inventory(
     if graph.keyed is Some(keyed) {
       guard @execution.checked_preparation_add_product(
           units,
-          @publication.publication_contract_json(keyed.original.profile)
+          @publication.publication_contract_json(keyed.profile)
           .length()
           .to_int64(),
           1L,
@@ -116,9 +116,7 @@ fn client_funded_infer_inventory(
       @encode.key(writer, "execution_contract_json")
       @encode.string_value(writer, body)
       if graph.keyed is Some(component) {
-        let kind = @publication.publication_contract_name(
-          component.original.profile,
-        )
+        let kind = @publication.publication_contract_name(component.profile)
         guard kind == "native_file_content_read" ||
           kind == "declared_file_content_read" ||
           kind == "installed_row_source_read" else {
@@ -127,7 +125,7 @@ fn client_funded_infer_inventory(
         @encode.key(writer, "native_read_profile")
         @encode.string_value(
           writer,
-          @publication.publication_contract_json(component.original.profile),
+          @publication.publication_contract_json(component.profile),
         )
         @encode.key(writer, "native_read_profile_kind")
         @encode.string_value(writer, kind)
@@ -182,9 +180,7 @@ fn client_effect_funded_graph_original_bindings(
         guard !lookup &&
           graph.keyed is Some(component) &&
           @canonical.object_field(node, "barrier") is Some(body) &&
-          @publication.file_read_profile_contract_bindings(
-            component.original.profile,
-          )
+          @publication.file_read_profile_contract_bindings(component.profile)
           is Some((source, request, response)) &&
           @planning.keyed_source_evidence_facts(
             component.original.fragments.acquisition.facts,

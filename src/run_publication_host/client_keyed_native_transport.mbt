@@ -8,7 +8,7 @@ fn check_client_keyed_native_read_profile(
     client_composed_keyed_original_component(original) is Some(component) {
     guard physical_equal(original.keyed, lookup.left.acquisition) &&
       physical_equal(component.original.fragments.acquisition, original.keyed) &&
-      physical_equal(component.original.profile, profile) else {
+      physical_equal(component.profile, profile) else {
       return Err(Assembly("foreign_native_read_profile"))
     }
     return Ok(())

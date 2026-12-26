@@ -85,7 +85,7 @@ pub fn prepare_client_keyed_native_raw_response(
   // An explicit Native codec ceiling still governs which wire is accepted.
   // The reservation prices the construction inputs, independently of it.
   let codec_bytes = if @publication.read_profile_uses_installed_rows(
-      component.original.profile,
+      component.profile,
     ) {
     quote_bytes
   } else {

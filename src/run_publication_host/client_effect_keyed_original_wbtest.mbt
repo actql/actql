@@ -98,7 +98,7 @@ test "Source-only keyed construction retains the actual Effect join without a Mo
     fail("real Native Source-only plan")
   }
   assert_true(physical_equal(component.original.fragments.acquisition, keyed))
-  assert_true(physical_equal(component.original.profile, profile))
+  assert_true(physical_equal(component.profile, profile))
   assert_eq(
     component.original.fragments.final_step,
     @acquisition.keyed_join_step(keyed.binding.join),

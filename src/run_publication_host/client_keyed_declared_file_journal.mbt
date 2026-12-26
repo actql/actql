@@ -236,7 +236,7 @@ pub fn prepare_client_keyed_declared_file_retention(
     client_composed_keyed_original_component(original) is Some(component) &&
     original.keyed.program is KeyedEffect(prepared) &&
     prepared_client_effect_request_scope(prepared, request) is Ok(_) &&
-    @publication.read_profile_uses_installed_rows(component.original.profile) else {
+    @publication.read_profile_uses_installed_rows(component.profile) else {
     return Err(Assembly("foreign_declared_file_retention"))
   }
   lookup.identifying = true
@@ -356,14 +356,14 @@ pub fn start_client_keyed_declared_file_request_plan(
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   guard lookup.left.composed is Some(original) &&
     client_composed_keyed_original_component(original) is Some(component) &&
-    @publication.read_profile_uses_installed_rows(component.original.profile) &&
+    @publication.read_profile_uses_installed_rows(component.profile) &&
     lookup.native_sources is Some(sources) &&
     sources.relation is Some(_) else {
     return Err(Assembly("missing_declared_file_plan_originals"))
   }
   start_client_keyed_lookup_request_plan(
     lookup,
-    native_read_profile=Some(component.original.profile),
+    native_read_profile=Some(component.profile),
     native_start=Some((recorded_at, now_ms, issuer)),
   )
 }
@@ -628,7 +628,7 @@ pub fn prepare_client_keyed_declared_file_raw_capture(
     physical_equal(original.compiled, compiled) &&
     physical_equal(original.definition, definition) &&
     client_composed_keyed_original_component(original) is Some(component) &&
-    @publication.read_profile_uses_installed_rows(component.original.profile) &&
+    @publication.read_profile_uses_installed_rows(component.profile) &&
     client_keyed_acquisition_source_evidence_facts(original.keyed)
     is Some(facts) &&
     state.planned_requests is Some(requests) &&
@@ -846,7 +846,7 @@ pub fn bind_client_keyed_declared_file_physical_source(
     state.physical_source is None &&
     lookup.left.composed is Some(original) &&
     client_composed_keyed_original_component(original) is Some(component) &&
-    @publication.read_profile_uses_installed_rows(component.original.profile) else {
+    @publication.read_profile_uses_installed_rows(component.profile) else {
     return Err(Assembly("foreign_declared_file_source_body"))
   }
   // Getter/Some/original-pair controls only. The immutable String belongs to
@@ -889,12 +889,12 @@ pub fn bind_client_keyed_declared_file_physical_source(
   for declaration in declarations {
     if @row_host.row_declaration_file_read_physical_source(
         declaration,
-        component.original.profile,
+        component.profile,
       )
       is Some(body) {
       guard selected is None &&
         @publication.file_read_profile_physical_source_contract_cid(
-          component.original.profile,
+          component.profile,
         ) ==
         Some(body.0) else {
         return Err(Assembly("foreign_declared_file_source_body"))

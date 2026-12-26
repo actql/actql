@@ -295,10 +295,13 @@ test "generic Source-only keyed compiler retains real file-content inputs withou
     keyed,
     generic=true,
   ).unwrap()
-  assert_eq(native_geometry.record_headers, generic_geometry.record_headers)
+  assert_eq(
+    native_geometry.record_headers,
+    generic_geometry.record_headers + 1L,
+  )
   assert_eq(
     native_geometry.reference_slots,
-    generic_geometry.reference_slots + 1L,
+    generic_geometry.reference_slots + 2L,
   )
 }
 

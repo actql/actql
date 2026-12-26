@@ -482,7 +482,7 @@ fn client_infer_required_profiles(
 pub fn client_infer_plan_native_keyed_read_profile(
   value : ClientInferPlanGraph,
 ) -> @publication.PublicationContract? {
-  value.keyed.map(component => component.original.profile)
+  value.keyed.map(component => component.profile)
 }
 
 ///|
@@ -531,7 +531,7 @@ fn issue_client_infer_plan_graph_for_occurrence(
         (None, None) => true
         (Some(original), Some((acquisition, profile))) =>
           physical_equal(original.profile, profile) &&
-          physical_equal(original.fragments.acquisition, acquisition)
+          physical_equal(original.data.fragments.acquisition, acquisition)
         _ => false
       }) &&
       (match (original.serialization, serialization) {

@@ -72,14 +72,16 @@ fn client_keyed_plan_metadata_storage_original(
   let fields = @schema.field_count(left_schema).to_int64() +
     @schema.field_count(right_schema).to_int64()
   guard @shape.collection_construction_extent({
-      // Fragment inputs (8 references/4 words), barrier inputs (14 references),
-      // component (5 refs including original barrier document), lookup Fragment
+      // Fragment inputs (8 references/4 words), common barrier (13 references),
+      // optional physical wrapper (2 references), component (6 references
+      // including the original barrier document and profile slot), lookup Fragment
       // (6 refs), acquisition/Effect view,
       // the selected pair/Option and each role tuple/two possible Options.
-      records: 10L + 3L * roles,
+      records: 10L + 3L * roles + (if physical_profile { 1L } else { 0L }),
       record_references: 8L +
-      (if physical_profile { 14L } else { 13L }) +
-      5L +
+      13L +
+      (if physical_profile { 2L } else { 0L }) +
+      6L +
       6L +
       16L +
       4L +

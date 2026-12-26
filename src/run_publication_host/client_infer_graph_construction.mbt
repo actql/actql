@@ -90,7 +90,7 @@ pub fn measure_installed_client_composed_infer_graph_construction(
       Some(
         match
           measure_client_keyed_plan_fragments(
-            original.fragments,
+            original.data.fragments,
             max_wire_bytes,
             max_nodes,
             max_depth,
@@ -106,7 +106,10 @@ pub fn measure_installed_client_composed_infer_graph_construction(
       Some(
         match
           measure_client_keyed_plan_barrier(
-            original, max_wire_bytes, max_nodes, max_depth,
+            original.data,
+            max_wire_bytes,
+            max_nodes,
+            max_depth,
           ) {
           Ok(value) => value
           Err(issue) => return Err(issue)
@@ -212,16 +215,21 @@ pub fn measure_installed_client_composed_infer_graph_construction(
         let (left, joined) = keyed_fragments.unwrap()
         fragments.push(left)
         fragments.push(joined)
-        pipeline_inputs.push(original.fragments.left)
-        pipeline_inputs.push(original.fragments.joined)
+        pipeline_inputs.push(original.data.fragments.left)
+        pipeline_inputs.push(original.data.fragments.joined)
         nodes.push(left.fragment)
         nodes.push(lookup.unwrap().1)
         nodes.push(joined.fragment)
         for
           (from_node, from_port, to_node, to_port) in [
-            (left.node_id, left.output_port, original.barrier_id, "input_0"),
+            (
+              left.node_id,
+              left.output_port,
+              original.data.barrier_id,
+              "input_0",
+            ),
             (left.node_id, left.output_port, joined.node_id, "input_0"),
-            (original.barrier_id, "rows", joined.node_id, "input_1"),
+            (original.data.barrier_id, "rows", joined.node_id, "input_1"),
           ] {
           let writer = @encode.measuring_writer(
             max_wire_bytes, max_nodes, max_depth,

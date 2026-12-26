@@ -16,7 +16,7 @@ priv enum ClientEffectKeyedPlanComponent {
 ///|
 priv enum ClientEffectKeyedPlanInput {
   NativeKeyedConstruction(ClientKeyedPlanBarrierInput)
-  GenericKeyedConstruction(ClientGenericKeyedPlanBarrierInput)
+  GenericKeyedConstruction(ClientKeyedPlanBarrierData)
 }
 
 ///|
@@ -53,50 +53,15 @@ pub fn measure_client_effect_keyed_plan_construction(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientEffectKeyedPlanConstruction, ClientInferPlanGraphIssue] {
-  guard client_keyed_acquisition_matches_effect_program(acquisition, effect) &&
-    prepared_client_effect_infer_occurrences(effect) is Some([]) &&
-    client_keyed_acquisition_coordinates(acquisition) is Some((_, task, join)) else {
-    return Err(UnsupportedProgram)
-  }
-  let fragments = match
-    prepare_client_keyed_plan_fragment_inputs_original(
-      client_effect_program_view(effect),
-      acquisition.owner,
-      task,
-      join,
-      acquisition,
-      sequence_limits,
-      max_nodes,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  let input = match
-    prepare_client_keyed_plan_barrier_input(
-      fragments, profile, 1000000, max_bytes, max_nodes, max_depth,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  let (left, joined) = match
-    measure_client_keyed_plan_fragments(
-      fragments, max_bytes, max_nodes, max_depth,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  let (barrier, node) = match
-    measure_client_keyed_plan_barrier(input, max_bytes, max_nodes, max_depth) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  Ok({
-    owner: effect,
-    original: NativeKeyedConstruction(input),
-    fragments: [left, joined],
-    barrier,
-    node,
-  })
+  measure_client_effect_keyed_plan(
+    effect,
+    acquisition,
+    Some(profile),
+    sequence_limits,
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
 }
 
 ///|
@@ -121,6 +86,27 @@ pub fn measure_client_effect_generic_keyed_plan_construction(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientEffectKeyedPlanConstruction, ClientInferPlanGraphIssue] {
+  measure_client_effect_keyed_plan(
+    effect,
+    acquisition,
+    None,
+    sequence_limits,
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+fn measure_client_effect_keyed_plan(
+  effect : PreparedClientEffectComputation,
+  acquisition : ClientKeyedAcquisition,
+  profile : @publication.PublicationContract?,
+  sequence_limits : @lower.SequenceLimits,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[ClientEffectKeyedPlanConstruction, ClientInferPlanGraphIssue] {
   guard client_keyed_acquisition_matches_effect_program(acquisition, effect) &&
     prepared_client_effect_infer_occurrences(effect) is Some([]) &&
     client_keyed_acquisition_coordinates(acquisition) is Some((_, task, join)) else {
@@ -139,12 +125,23 @@ pub fn measure_client_effect_generic_keyed_plan_construction(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let input = match
-    prepare_client_generic_keyed_plan_barrier_input(
-      fragments, 1000000, max_bytes, max_nodes, max_depth,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
+  let original = match profile {
+    Some(profile) =>
+      match
+        prepare_client_keyed_plan_barrier_input(
+          fragments, profile, 1000000, max_bytes, max_nodes, max_depth,
+        ) {
+        Err(issue) => return Err(issue)
+        Ok(value) => NativeKeyedConstruction(value)
+      }
+    None =>
+      match
+        prepare_client_generic_keyed_plan_barrier_input(
+          fragments, 1000000, max_bytes, max_nodes, max_depth,
+        ) {
+        Err(issue) => return Err(issue)
+        Ok(value) => GenericKeyedConstruction(value)
+      }
   }
   let (left, joined) = match
     measure_client_keyed_plan_fragments(
@@ -153,20 +150,16 @@ pub fn measure_client_effect_generic_keyed_plan_construction(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
+  let data = match original {
+    NativeKeyedConstruction(value) => value.data
+    GenericKeyedConstruction(value) => value
+  }
   let (barrier, node) = match
-    measure_client_generic_keyed_plan_barrier(
-      input, max_bytes, max_nodes, max_depth,
-    ) {
+    measure_client_keyed_plan_barrier(data, max_bytes, max_nodes, max_depth) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  Ok({
-    owner: effect,
-    original: GenericKeyedConstruction(input),
-    fragments: [left, joined],
-    barrier,
-    node,
-  })
+  Ok({ owner: effect, original, fragments: [left, joined], barrier, node, })
 }
 
 ///|
@@ -188,8 +181,12 @@ pub fn issue_client_effect_keyed_plan_graph(
       }
     GenericKeyedConstruction(input) =>
       match
-        issue_client_generic_keyed_plan_component(
-          input, max_bytes, max_nodes, max_depth,
+        issue_client_keyed_plan_component_data(
+          input,
+          (),
+          max_bytes,
+          max_nodes,
+          max_depth,
         ) {
         Err(issue) => return Err(issue)
         Ok(value) => GenericKeyedPlan(value)

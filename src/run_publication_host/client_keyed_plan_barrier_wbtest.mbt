@@ -298,7 +298,11 @@ test "actual checked left lookup and joined Fragments retain genuine ports and r
     input, profile, 1000000, 1000000, 100000, 100,
   ).unwrap()
   let (barrier, original_body) = issue_client_keyed_plan_barrier(
-    original, left, 1000000, 100000, 100,
+    original.data,
+    left,
+    1000000,
+    100000,
+    100,
   ).unwrap()
   let node = parse_plan_identity_value(barrier.wire, 1000000, 100000, 100).unwrap()
   let body = @canonical.object_field(node, "barrier").unwrap()
@@ -329,7 +333,9 @@ test "actual checked left lookup and joined Fragments retain genuine ports and r
     client_keyed_plan_test_text(body, "effective_response_data_policy_cid"),
     Some(@checked.source_execution_subject(keyed.check).response_policy_cid),
   )
-  assert_true(original.response_policy_cid != original.response_data_policy_cid)
+  assert_true(
+    original.data.response_policy_cid != original.data.response_data_policy_cid,
+  )
   let mapping = @canonical.object_field(body, "request_mapping").unwrap()
   assert_eq(
     client_keyed_plan_test_text(
@@ -435,10 +441,10 @@ test "keyed first Plan refuses foreign original occurrence profile and codec exh
   ).unwrap()
   let (left, _) = issue_client_keyed_plan_fragments(input, 1000000, 100000, 100).unwrap()
   assert_true(
-    issue_client_keyed_plan_barrier(original, left, 1, 100000, 100)
+    issue_client_keyed_plan_barrier(original.data, left, 1, 100000, 100)
     is Err(Encoding),
   )
-  assert_true(physical_equal(original.policies.original, keyed.check))
+  assert_true(physical_equal(original.data.policies.original, keyed.check))
 }
 
 ///|
@@ -483,7 +489,7 @@ test "keyed Model construction retains original imported Result as its direct le
       let barrier = prepare_client_keyed_plan_barrier_input(
         input, profile, 1000000, 1000000, 100000, 100,
       ).unwrap()
-      assert_true(physical_equal(barrier.fragments, input))
+      assert_true(physical_equal(barrier.data.fragments, input))
       assert_eq(joined.output_port, input.joined.output)
     }
     Err(_) => fail("original imported Result left fragment is unsupported")

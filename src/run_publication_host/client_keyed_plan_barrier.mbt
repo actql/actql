@@ -2,9 +2,8 @@
 // Retained compiler originals of the checked lookup boundary. This is neither
 // a completed Artifact nor a SourceRead/Model permission. Its construction is
 // part of the enclosing Request's before-constructor geometry.
-priv struct ClientKeyedPlanBarrierInput {
+priv struct ClientKeyedPlanBarrierData {
   fragments : ClientKeyedPlanFragmentInputs
-  profile : @publication.PublicationContract
   policies : @checked.KeyedAcquisitionSourcePolicies
   output_policy : @checked.PublicationSourcePolicy
   request_policy_cid : String
@@ -17,6 +16,12 @@ priv struct ClientKeyedPlanBarrierInput {
   left_fields : Array[String]
   right_fields : Array[String]
   barrier_id : String
+}
+
+///|
+priv struct ClientKeyedPlanBarrierInput {
+  data : ClientKeyedPlanBarrierData
+  profile : @publication.PublicationContract
 }
 
 ///|
@@ -52,8 +57,24 @@ fn prepare_client_keyed_plan_barrier_input(
 ) -> Result[ClientKeyedPlanBarrierInput, ClientInferPlanGraphIssue] {
   let acquisition = fragments.acquisition
   guard check_client_keyed_native_acquisition_profile(acquisition, profile)
-    is Ok(_) &&
-    client_keyed_plan_program_matches(acquisition, fragments.program) &&
+    is Ok(_) else {
+    return Err(ForeignExecution)
+  }
+  prepare_client_keyed_plan_barrier_data(
+    fragments, max_work, max_wire_bytes, max_nodes, max_depth,
+  ).map(data => { data, profile, })
+}
+
+///|
+fn prepare_client_keyed_plan_barrier_data(
+  fragments : ClientKeyedPlanFragmentInputs,
+  max_work : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[ClientKeyedPlanBarrierData, ClientInferPlanGraphIssue] {
+  let acquisition = fragments.acquisition
+  guard client_keyed_plan_program_matches(acquisition, fragments.program) &&
     physical_equal(acquisition.owner, fragments.preparation) &&
     @environment.lookup_execution_policy(
       @acquisition.lookup_bounds_policy(acquisition.binding.bounds),
@@ -147,7 +168,6 @@ fn prepare_client_keyed_plan_barrier_input(
   )
   Ok({
     fragments,
-    profile,
     policies,
     output_policy,
     request_policy_cid,
@@ -201,7 +221,7 @@ fn emit_client_keyed_plan_names(
 // One canonical preimage for both measurement and the actual first Plan. All
 // role, null, cardinality and policy facts come from the original checked join.
 fn emit_client_keyed_plan_barrier_body(
-  value : ClientKeyedPlanBarrierInput,
+  value : ClientKeyedPlanBarrierData,
   cid : String?,
   writer : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
@@ -310,8 +330,7 @@ fn emit_client_keyed_plan_barrier_body(
   @encode.key(writer, "egress_requirements")
   @encode.begin_object(writer)
   @encode.key(writer, "kind")
-  // The same admitted Native local-file implementation was bound above. This
-  // says no network egress; the original SourceRead still authorizes each read.
+  // The original SourceRead authorizes each acquisition.
   @encode.string_value(writer, "not_required")
   @encode.end_object(writer)
   @encode.key(writer, "input_artifact_fields")
@@ -394,7 +413,7 @@ fn emit_client_keyed_plan_barrier_body(
 
 ///|
 fn[B] emit_client_keyed_plan_node_body(
-  original : ClientKeyedPlanBarrierInput,
+  original : ClientKeyedPlanBarrierData,
   barrier : B,
   emit_barrier : (B, @encode.Writer) -> Unit raise @encode.EncodeFailure,
   input_contract_cid : String,
@@ -437,7 +456,7 @@ fn[B] emit_client_keyed_plan_node_body(
 // The containing private issuer constructs the actual prefix from these same
 // retained inputs. Fragment DATA is not accepted as an input authorization.
 fn issue_client_keyed_plan_barrier(
-  original : ClientKeyedPlanBarrierInput,
+  original : ClientKeyedPlanBarrierData,
   left : ClientTaskFragmentNode,
   max_wire_bytes : Int32,
   max_nodes : Int32,
@@ -481,13 +500,22 @@ fn issue_client_keyed_plan_barrier(
 }
 
 ///|
-priv struct ClientKeyedPlanComponent {
-  original : ClientKeyedPlanBarrierInput
+priv struct ClientKeyedPlanComponentOf[P] {
+  original : ClientKeyedPlanBarrierData
+  profile : P
   left : ClientTaskFragmentNode
   barrier : ClientTaskFragmentNode
   barrier_body : @encode.EncodedDocument
   joined : ClientTaskFragmentNode
 }
+
+///|
+type ClientKeyedPlanComponent = ClientKeyedPlanComponentOf[
+  @publication.PublicationContract,
+]
+
+///|
+type ClientGenericKeyedPlanComponent = ClientKeyedPlanComponentOf[Unit]
 
 ///|
 fn prepare_client_keyed_plan_input(
@@ -513,7 +541,7 @@ fn prepare_client_keyed_plan_input(
 
 ///|
 fn measure_client_keyed_plan_barrier(
-  original : ClientKeyedPlanBarrierInput,
+  original : ClientKeyedPlanBarrierData,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -543,6 +571,23 @@ fn issue_client_keyed_plan_component(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientKeyedPlanComponent, ClientInferPlanGraphIssue] {
+  issue_client_keyed_plan_component_data(
+    original.data,
+    original.profile,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+fn[P] issue_client_keyed_plan_component_data(
+  original : ClientKeyedPlanBarrierData,
+  profile : P,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[ClientKeyedPlanComponentOf[P], ClientInferPlanGraphIssue] {
   let (left, joined) = match
     issue_client_keyed_plan_fragments(
       original.fragments,
@@ -560,7 +605,7 @@ fn issue_client_keyed_plan_component(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  Ok({ original, left, barrier, barrier_body, joined, })
+  Ok({ original, profile, left, barrier, barrier_body, joined, })
 }
 
 ///|
