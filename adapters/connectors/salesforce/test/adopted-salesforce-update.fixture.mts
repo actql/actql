@@ -276,7 +276,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
     return original;
   };
   const credentialJournal = join(siteOriginal.journalRoot, 'credential-journal.sqlite3');
-  return {directory, hostInput, mapping, open, org, credentialJournal};
+  return {directory, configurationDirectory: source, hostInput, mapping, open, org, credentialJournal};
 }
 
 async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, options: UpdateOptions = {},
@@ -306,6 +306,20 @@ async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, option
   const signer = await salesforceUpdateSigner(directory, run.ref.authorityScopeCid);
 
   return {...fixture, document, ids, run, held, writes, signer, submissionRef};
+}
+
+type Column = {type: string; nullable?: boolean; precision?: number; scale?: number; items?: Column};
+type Schema = Readonly<Record<string, Column>>;
+
+// A Values Program whose one Unit writes `rows` through each named Effect.
+export function effectProgram(effects: Record<string, unknown>, rows: readonly unknown[], schema: Schema = {id: {type: 'string',
+  nullable: false}}, fields = Object.keys(schema)) {
+  return {version: 'actql/0.1', id: 'client-values', stages: [{
+    id: 'source', inputs: {},
+    steps: [{values: {schema, rows}, as: 'selected'}],
+    results: {rows: {from: 'selected', fields}},
+    effects}],
+    results: {answer: {from: {stage: 'source', result: 'rows'}}}};
 }
 
 function salesforceValuesUpdateDocument(mappingRef: string, ids: readonly string[], targetResource = resource) {

@@ -62,7 +62,7 @@ const {probe} = await import(reconciliationReceiver) as
   {probe: {selected(): void; beforeReconcile(): Promise<void> | undefined}};
 probe.selected = () => reconciliationProbe?.selected();
 probe.beforeReconcile = () => reconciliationProbe?.beforeReconcile();
-const {effectProgram} = await import('../connectors/salesforce/test/installed-salesforce-provider.fixture.mjs');
+const {effectProgram} = await import('../connectors/salesforce/test/adopted-salesforce-update.fixture.mjs');
 test.after(() => hooks.deregister());
 
 test('Effect publication keeps Store exceptions and issues no receipt while waiting', async () => {

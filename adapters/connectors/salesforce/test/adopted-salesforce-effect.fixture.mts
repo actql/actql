@@ -26,9 +26,8 @@ import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, ex
   multiSelectSalesforceUpdateProgram, temporalSalesforceUpdateFields, temporalSalesforceUpdateProgram,
   typedSalesforceUpdateFields, typedSalesforceUpdateProgram}
   from './read-compute-effect.program.fixture.mjs';
-import {effectProgram} from './installed-salesforce-provider.fixture.mjs';
 import {numberText, temporalValues, typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
-import {holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate, openUpdateClient, openUpdateHost,
+import {effectProgram, holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate, openUpdateClient, openUpdateHost,
   resource, salesforceUpdateSigner, salesforceValuesUpdateDocument, terminalStates, token,
   type Transport, type UpdateHost, type UpdateOptions}
   from './adopted-salesforce-update.fixture.mjs';

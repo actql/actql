@@ -245,7 +245,10 @@ fn SalesforceEffectPublication::write_mutation_codec(
           request_cid: planned.request_cid,
           body: @catalog.single_write_request_body(planned.original),
         },
-        recovery_wire: row.dispatch_key_cid + "/" + planned.request_cid,
+        recovery_wire: salesforce_effect_request_wire(
+          row.dispatch_key_cid,
+          planned.request_cid,
+        ),
         request: planned.request,
         project: (identity, reply) => {
           (planned.project)(identity, reply).bind(wire => {

@@ -276,12 +276,78 @@ fn restore_salesforce_publication_declaration(
     raise ForeignSalesforceEffectPublication
   }
   let evidence = require_effect_publication(
-    @decode.required(fields, "evidence").bind(cursor => {
-      @decode.closed_object(cursor, [
-        "version", "names", "outcomes", "describeBodyBase64", "describeUseCids",
-        "describeResponseSha256", "describeLimits", "maxObservationBytes", "observationJson",
-      ])
-    }),
+    @decode.required(fields, "evidence"),
+  )
+  let named = restore_named_effect_observation(
+    site, binding, evidence, connector_id, resources, declaration_limits, fund,
+  )
+  let observation = named.observation
+  guard observation.cid == effect_publication_text(fields, "observation_cid") else {
+    raise ForeignSalesforceEffectPublication
+  }
+  guard initialization_declaration_construction_capacity(
+      @catalog.catalog_observation_construction_dimensions(observation),
+      named.observation_units,
+      named.name_lengths,
+      named.binding_units,
+      connector_id.length(),
+      connector_revision.length(),
+      named.describe_limits,
+      named.observation_bytes,
+      declaration_limits,
+      resource_catalog~,
+    )
+    is Some(quote) &&
+    fund(quote) else {
+    raise SalesforceEffectPublicationCapacity
+  }
+  match
+    restore_installed_salesforce_declaration(
+      site,
+      observation,
+      connector_id,
+      effect_publication_text(fields, "catalog_cid"),
+      declaration_limits,
+    ) {
+    Ok(declaration) =>
+      {
+        declaration,
+        observation,
+        describe_bytes: named.describe_bytes,
+        describe_limits: named.describe_limits,
+        max_observation_bytes: named.max_observation_bytes,
+      }
+    Err(issue) => raise SalesforceEffectEvidence(issue)
+  }
+}
+
+///|
+priv struct RestoredNamedEffectObservation {
+  observation : @catalog.CatalogObservation
+  describe_bytes : Array[Int32]
+  describe_limits : @catalog.DescribeLimits
+  max_observation_bytes : Int32
+  observation_bytes : Int32
+  observation_units : Int32
+  name_lengths : Array[Int32]
+  binding_units : Int32
+}
+
+///|
+fn restore_named_effect_observation(
+  site : InstalledSalesforceSite,
+  binding : @catalog.CatalogObservationBinding,
+  evidence : @decode.Cursor,
+  connector_id : String,
+  resources : Array[String],
+  declaration_limits : @catalog.DeclarationLimits,
+  fund : (@execution.ExecutionCapacity) -> Bool,
+) -> RestoredNamedEffectObservation raise SalesforceEffectPublicationIssue {
+  let evidence = require_effect_publication(
+    @decode.closed_object(evidence, [
+      "version", "names", "outcomes", "describeBodyBase64", "describeUseCids", "describeResponseSha256",
+      "describeLimits", "maxObservationBytes", "observationJson",
+    ]),
   )
   guard effect_publication_text(evidence, "version") ==
     "actql-salesforce-named-evidence/0.1" &&
@@ -375,42 +441,15 @@ fn restore_salesforce_publication_declaration(
     Ok(value) => value
     Err(issue) => raise SalesforceEffectEvidence(Recovery(issue))
   }
-  guard observation.cid == effect_publication_text(fields, "observation_cid") else {
-    raise ForeignSalesforceEffectPublication
-  }
-  guard initialization_declaration_construction_capacity(
-      @catalog.catalog_observation_construction_dimensions(observation),
-      observation_wire.length(),
-      name_lengths,
-      binding_units,
-      connector_id.length(),
-      connector_revision.length(),
-      describe_limits,
-      observation_bytes,
-      declaration_limits,
-      resource_catalog~,
-    )
-    is Some(quote) &&
-    fund(quote) else {
-    raise SalesforceEffectPublicationCapacity
-  }
-  match
-    restore_installed_salesforce_declaration(
-      site,
-      observation,
-      connector_id,
-      effect_publication_text(fields, "catalog_cid"),
-      declaration_limits,
-    ) {
-    Ok(declaration) =>
-      {
-        declaration,
-        observation,
-        describe_bytes: bodies.map(body => body.map(Bytes::length).unwrap_or(0)),
-        describe_limits,
-        max_observation_bytes: maximum,
-      }
-    Err(issue) => raise SalesforceEffectEvidence(issue)
+  {
+    observation,
+    describe_bytes: bodies.map(body => body.map(Bytes::length).unwrap_or(0)),
+    describe_limits,
+    max_observation_bytes: maximum,
+    observation_bytes,
+    observation_units: observation_wire.length(),
+    name_lengths,
+    binding_units,
   }
 }
 

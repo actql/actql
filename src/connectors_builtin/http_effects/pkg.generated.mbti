@@ -78,6 +78,8 @@ pub struct InstalledPublishedMutationRegistration {
   declaration : (@installed_effect.InstalledHttpEffectPublishedOriginalInput, (String) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[String])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
   delivery : (@installed_effect.InstalledHttpEffectPublishedOriginalInput, @check_environment.WireEnvironment, String, @installed_effect.InstalledEffectMappingSelection, Int32) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
   credential_command : (@installed_effect.InstalledHttpEffectPublishedSite) -> @client_local_host.InstalledHttpSourceCommandCredential?
+  prior_recovery_kind : String
+  recover_requests : (@installed_effect.InstalledHttpEffectPublishedOriginalInput, @check_environment.WireEnvironment, @installed_effect.InstalledHttpEffectPublishedRecoveryInput) -> Result[Map[String, String], @installed_effect.InstalledHttpEffectDeclarationIssue]
   admit_target : (@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[@installed_effect.InstalledHttpEffectMissingTarget?, @installed_effect.InstalledHttpEffectDeclarationIssue]
   catalog_connection : (@catalog.CatalogObservationBinding) -> String?
   project_catalog : (@catalog.CatalogSync, @catalog.LocalCatalogObservationBinding, String, String, String, String, Int32) -> @catalog.CatalogObservation?

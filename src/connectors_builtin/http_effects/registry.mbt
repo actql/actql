@@ -44,6 +44,15 @@ pub struct InstalledPublishedMutationRegistration {
     @installed_effect.InstalledHttpEffectDeclarationIssue,
   ]
   credential_command : (@installed_effect.InstalledHttpEffectPublishedSite) -> @local.InstalledHttpSourceCommandCredential?
+  prior_recovery_kind : String
+  recover_requests : (
+    @installed_effect.InstalledHttpEffectPublishedOriginalInput,
+    @environment.WireEnvironment,
+    @installed_effect.InstalledHttpEffectPublishedRecoveryInput,
+  ) -> Result[
+    Map[String, String],
+    @installed_effect.InstalledHttpEffectDeclarationIssue,
+  ]
   admit_target : (@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[
     @installed_effect.InstalledHttpEffectMissingTarget?,
     @installed_effect.InstalledHttpEffectDeclarationIssue,

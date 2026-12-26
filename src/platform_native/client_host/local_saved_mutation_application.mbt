@@ -7,6 +7,27 @@ priv struct NativeEffectMutationPreparedRow {
 }
 
 ///|
+priv enum NativeMutationRecoveryRequests {
+  Encoded(@decode.Cursor)
+  Prior(Map[String, String])
+}
+
+///|
+fn NativeMutationRecoveryRequests::saved_row(
+  self : Self,
+  row : NativeRegisteredEffectRecoveryRow,
+) -> (String, String?)? {
+  match self {
+    Encoded(requests) =>
+      @decode.element_at(requests, row.source_index).bind(
+        installed_mutation_recovery_row,
+      )
+    Prior(requests) =>
+      requests.get(row.dispatch_key_cid).map(wire => (wire, None))
+  }
+}
+
+///|
 fn NativeRegisteredMutationOriginal::prepare_saved_rows(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -43,10 +64,7 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
           preview, 0, ordinal,
         )
         is Some(selector_wire) &&
-        @decode.element_at(requests, row.source_index).bind(
-          installed_mutation_recovery_row,
-        )
-        is Some((saved_wire, target_recovery_wire)) else {
+        requests.saved_row(row) is Some((saved_wire, target_recovery_wire)) else {
         return Err(CustodyLost)
       }
       let value = @publication.effect_preview_ordered_row_intended_value_wire(
@@ -118,15 +136,25 @@ fn NativeRegisteredMutationOriginal::saved_request_rows(
   self : Self,
   input : NativeRegisteredEffectRecoveryRead,
   fund : (Int64, Int64) -> Bool,
-) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
+) -> Result[NativeMutationRecoveryRequests, NativeLocalAdoptionIssue] {
   let envelope = registered_effect_recovery_cursor(
     input.recovery.wire,
     input.wire_limits,
     fund,
   )
   envelope.bind(envelope => {
+    if input.recovery.kind != self.codec.recovery.kind {
+      guard self.prior_recovery is Some(previous) &&
+        input.recovery.kind == previous.kind else {
+        return Err(CustodyLost)
+      }
+      return (previous.read)(envelope, input, fund).map(requests => {
+        Prior(requests)
+      })
+    }
     let selected = input.selected_effect
-    guard input.recovery.kind == self.codec.recovery.kind &&
+    guard @sha.text_hex(input.recovery.wire).map(hash => "sha256:" + hash) ==
+      Ok(input.recovery.observation_cid) &&
       @decode.closed_object(envelope, [
         "version", "binding", "member", "requests",
       ])
@@ -155,7 +183,7 @@ fn NativeRegisteredMutationOriginal::saved_request_rows(
       @decode.array_length(requests) == Some(input.rows.length()) else {
       return Err(CustodyLost)
     }
-    Ok(requests)
+    Ok(Encoded(requests))
   })
 }
 
@@ -237,9 +265,7 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
       input.recovery.wire,
       self.codec.recipe.max_recovery_bytes,
     )
-    is Ok(_) &&
-    @sha.text_hex(input.recovery.wire).map(hash => "sha256:" + hash) ==
-    Ok(input.recovery.observation_cid) else {
+    is Ok(_) else {
     return Err(HostAttestationOriginal(CustodyLost))
   }
   let profile = match (input.bind_profile)(self.installation) {

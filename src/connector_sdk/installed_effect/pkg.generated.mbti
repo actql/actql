@@ -196,6 +196,16 @@ pub(all) struct InstalledHttpEffectPublishedOriginalInput {
   fund : (Int64, Int64) -> Bool
 }
 
+pub(all) struct InstalledHttpEffectPublishedRecoveryInput {
+  original : @decode_core.Cursor
+  observation_cid : String
+  invocation_cid : String
+  kind : String
+  selection : InstalledEffectMappingSelection
+  row_count : Int32
+  fund : (Int64, Int64) -> Bool
+}
+
 pub(all) struct InstalledHttpEffectPublishedSite {
   namespace_id : String
   principal : String

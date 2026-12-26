@@ -372,9 +372,9 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
           return Err(SavedEffectAnswerResume(HostAttestationOriginal(issue)))
       }
       match (mutation, transport, legacy) {
-        (Some(original), Some(physical), _) if recovery.kind ==
-          original.codec.recovery.kind =>
-          original.prepare_saved_mutation(journal, input, physical)
+        (Some(original), Some(physical), _) if original.accepts_recovery(
+            recovery.kind,
+          ) => original.prepare_saved_mutation(journal, input, physical)
         (_, _, Some(borrow)) => borrow(input)
         _ => Err(HostAttestationUnavailable)
       }
