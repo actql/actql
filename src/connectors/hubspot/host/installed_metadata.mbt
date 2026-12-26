@@ -72,16 +72,21 @@ fn load_hubspot_metadata(
   }
   let limits = profile.metadata_limits
   let body = match
-    @local.decode_funded_installed_http_base64(encoded_account, limits.max_bytes, (size, units) => {
-      @catalog.account_initialization_construction_capacity(
-        size,
-        units,
-        profile.portal_id.length(),
-        limits.max_bytes,
-        limits.max_nodes,
-        limits.max_depth,
-      )
-    }, fund) {
+    @local.decode_funded_installed_http_base64(
+      encoded_account,
+      limits.max_bytes,
+      (size, units) => {
+        @catalog.account_initialization_construction_capacity(
+          size,
+          units,
+          profile.portal_id.length(),
+          limits.max_bytes,
+          limits.max_nodes,
+          limits.max_depth,
+        )
+      },
+      fund,
+    ) {
     Ok(body) => body
     Err(issue) => return Err(hubspot_metadata_body_issue(issue))
   }
@@ -108,19 +113,24 @@ fn load_hubspot_metadata(
       return Err(Profile)
     }
     let body = match
-      @local.decode_funded_installed_http_base64(encoded, limits.max_bytes, (size, units) => {
-        @catalog.object_initialization_construction_capacity(
-          size,
-          units,
-          object_type.length(),
-          limits,
-          profile.max_columns,
-          limits.max_name_units,
-          profile.declaration_bytes,
-          profile.declaration_nodes,
-          limits.max_depth,
-        )
-      }, fund) {
+      @local.decode_funded_installed_http_base64(
+        encoded,
+        limits.max_bytes,
+        (size, units) => {
+          @catalog.object_initialization_construction_capacity(
+            size,
+            units,
+            object_type.length(),
+            limits,
+            profile.max_columns,
+            limits.max_name_units,
+            profile.declaration_bytes,
+            profile.declaration_nodes,
+            limits.max_depth,
+          )
+        },
+        fund,
+      ) {
       Ok(body) => body
       Err(issue) => return Err(hubspot_metadata_body_issue(issue))
     }

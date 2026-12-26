@@ -61,7 +61,8 @@ fn hubspot_row_declaration(
     "hubspot/0.1",
     views,
     units => {
-      guard @execution.preparation_representation_cost(units) is Some(bytes) && fund(bytes, bytes) else {
+      guard @execution.preparation_representation_cost(units) is Some(bytes) &&
+        fund(bytes, bytes) else {
         return Err(@local.InstalledHttpSourceInstallationIssue::Limits)
       }
       Ok(())

@@ -30,7 +30,12 @@ fn read_installed_sheets_effect_publication(
     return Err(ConfigurationCapacity)
   }
   guard @catalog.read_sheets_source_publication(
-      wire, origin, connector_id, site_fields, limits, max_page_rows=100,
+      wire,
+      origin,
+      connector_id,
+      site_fields,
+      limits,
+      max_page_rows=100,
     )
     is Some(publication) else {
     return Err(InvalidConfiguration)
@@ -76,14 +81,21 @@ pub fn restore_installed_sheets_range(
     max_cells: 6400,
   }
   guard @rows.project_relation_declaration_input(
-      publication.views(true), limits.max_bytes, limits.max_nodes, limits.max_depth,
+      publication.views(true),
+      limits.max_bytes,
+      limits.max_nodes,
+      limits.max_depth,
     )
     is Ok(views) else {
     return Err(InvalidConfiguration)
   }
   let declaration = match
     @rows.restore_funded_relation_row_declaration(
-      connector_id, "sheets", "sheets/0.1", views, None,
+      connector_id,
+      "sheets",
+      "sheets/0.1",
+      views,
+      None,
       units => {
         guard @execution.preparation_representation_cost(units) is Some(bytes) &&
           fund(bytes, bytes) else {
@@ -113,7 +125,11 @@ pub fn restore_installed_sheets_range(
     return Err(ConfigurationCapacity)
   }
   guard publication.restore_range_command(
-      connector_id, declaration.catalog, declaration.contracts, clear, limits,
+      connector_id,
+      declaration.catalog,
+      declaration.contracts,
+      clear,
+      limits,
     )
     is Some((mapping_ref, mapping_cid)) &&
     sheets_range_original_binding(publication, origin, site, limits)

@@ -121,7 +121,10 @@ pub fn admit_sheets_source(
       return Err(Limits)
     }
     guard sheets_range_original_binding(
-        publication, adoption.origin, original, limits,
+        publication,
+        adoption.origin,
+        original,
+        limits,
       )
       is Some(binding) &&
       @catalog.range_reference(
