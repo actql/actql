@@ -287,16 +287,49 @@ pub fn execute_retained_effect_local_tasks_guarded(
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(setup),
   )
+  let graph = @strategy.captured_dag_graph(run)
   if !physical_equal(run, @strategy.captured_effect_run_dag(captured)) ||
-    !@strategy.graph_program_has_effects(@strategy.captured_dag_graph(run)) {
+    !@strategy.graph_program_has_effects(graph) {
     return Err(failed_local_values_execution(UnsupportedGraph))
+  }
+  let first = @strategy.graph_captured_prefix(graph)
+  if first > 0 && first == @strategy.graph_task_count(graph) {
+    if finalization_quantum <= 0 || max_finalization_rounds <= 0 {
+      return Err(failed_local_values_execution(InvalidLimits))
+    }
+    let cleanup = () => close_local_values_tasks(run, [])
+    for task in 0..<first {
+      if !@strategy.captured_task_completed(run, task) {
+        return Err({
+          issue: UnsupportedGraph,
+          task: Some(task),
+          cleanup,
+          cleaned: cleanup(),
+        })
+      }
+    }
+    if !@strategy.bind_captured_effect_input_current(run, require_current) {
+      return Err(failed_local_values_execution(Fenced))
+    }
+    if !require_current() {
+      return Err({ issue: Fenced, task: None, cleanup, cleaned: cleanup(), })
+    }
+    // The Effect exports the existing Source pins from this same DAG.
+    // No Local Compute task or managed row reader owns those outputs.
+    return Ok({
+      run,
+      primary: None,
+      available: Ref(true),
+      require_current,
+      tasks: (_ => None, cleanup),
+    })
   }
   execute_local_tasks_guarded(
     setup,
     finalization_quantum,
     max_finalization_rounds,
     require_current,
-    first=@strategy.graph_captured_prefix(@strategy.captured_dag_graph(run)),
+    first~,
     retained_effect=Some(captured),
   )
 }
