@@ -1544,7 +1544,7 @@ async function checkLocalProjectCsvExtent() {
       version: 'actql-model-tasks/0.1', tasks: {}, providers: {},
     })),
     writeFile(program, 'SELECT id, payload FROM local.records ORDER BY id\n'),
-    writeFile(expectedFile, JSON.stringify(rows)),
+    writeFile(expectedFile, JSON.stringify(rows.map(({id, payload}) => ({id: String(id), payload})))),
     writeFile(csv, body),
   ]);
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
