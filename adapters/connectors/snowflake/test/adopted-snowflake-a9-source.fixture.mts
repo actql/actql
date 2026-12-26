@@ -7,12 +7,12 @@ import {dirname, join} from 'node:path';
 import type {TestContext} from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {gzipSync} from 'node:zlib';
-import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {decimal38, metadataBody, pending, readLimits, resultBody} from './snowflake-response.fixture.mjs';
 import originalConfiguration from './snowflake-public-alias.fixture.json' with {type: 'json'};
+import declaration from './snowflake-read-declaration.fixture.json' with {type: 'json'};
 
 const consumerDirectory = process.env.ACTQL_TEST_SNOWFLAKE_CONSUMER;
 const nativeBinary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
@@ -46,30 +46,8 @@ type Scenario = 'post-refused' | 'observe-refused' | 'observe-lost' | 'empty-par
   'preissued-keypair' | 'signed-empty-partition';
 
 async function sourceEnvironment() {
-  const [moon, runtimeResult, base]: [
-    {
-      clientProgramRowSourceRestoreRelationDeclaration(connector: string, registration: string,
-        version: string, views: string, expectedCatalogCid: string | undefined): unknown;
-      clientProgramRowSourceDeclarationJson(declaration: unknown): string;
-    },
-    typeof import('../../../host-common/runtime-result.mjs'), string,
-  ] = await Promise.all([
-    import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', local).href),
-    import(new URL('adapters/host-common/runtime-result.mjs', local).href),
-    readFile(new URL('spec/local-check-environment.json', local), 'utf8'),
-  ]);
-  const schema = canonicalJson({
-    ACCOUNT_ID: {type: 'string', nullable: false},
-    ACTIVE_USERS: {type: 'decimal', precision: 38, scale: 0, nullable: false},
-    TREND: {type: 'string', nullable: true},
-  });
-  const original = runtimeResult.checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
-    selected.connectorId, 'snowflake', 'snowflake/0.1', JSON.stringify({views: [{
-      resource, resource_kind: 'relation', schema_wire: schema,
-      schema_cid: 'sha256:' + createHash('sha256').update(schema).digest('hex'),
-    }]}), undefined));
-  return declaredSourceFixtureEnvironment(base.trimEnd(),
-    JSON.parse(moon.clientProgramRowSourceDeclarationJson(original))).wire;
+  const base = (await readFile(new URL('spec/local-check-environment.json', local), 'utf8')).trimEnd();
+  return declaredSourceFixtureEnvironment(base, declaration).wire;
 }
 
 export async function adopt(t: TestContext, scenario: Scenario, {resultName = 'records'} = {}) {

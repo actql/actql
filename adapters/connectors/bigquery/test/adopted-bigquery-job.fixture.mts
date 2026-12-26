@@ -1,7 +1,7 @@
 import {declaredSourceFixtureEnvironment, combineSourceFixtureEnvironments} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {generateKeyPairSync} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
@@ -15,6 +15,7 @@ import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {residentSourceFixturePermission} from '../../../../scripts/test-native-local-source-result.mjs';
 import {observeRecordApprovalDescriptors} from '../../../../scripts/fixtures/record-approval/scoped-fds.fixture.mjs';
 import {fields, jobBody, metadataBody, resultBody, statement} from './bigquery-provider-data.fixture.mjs';
+import declarations from './bigquery-read-declaration.fixture.json' with {type: 'json'};
 
 const consumer = process.env.ACTQL_TEST_BIGQUERY_CONSUMER;
 const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
@@ -48,31 +49,11 @@ const expected = [
 const invoke = promisify(execFile);
 
 async function environment(withPeer: boolean) {
-  const [moon, runtimeResult, base]: [
-    typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'),
-    typeof import('../../../host-common/runtime-result.mjs'), string,
-  ] = await Promise.all([
-    import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', local).href),
-    import(new URL('adapters/host-common/runtime-result.mjs', local).href),
-    readFile(new URL('spec/local-check-environment.json', local), 'utf8'),
-  ]);
-  const schema = canonicalJson({
-    ACCOUNT_ID: {type: 'string', nullable: false},
-    ACTIVE_USERS: {type: 'int64', nullable: false},
-    TREND: {type: 'string', nullable: true},
-  });
-  const declaration = (selected: typeof target) => {
-    const original = runtimeResult.checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
-      selected.connectorId, 'bigquery', 'bigquery/0.1', JSON.stringify({views: [{
-        resource: selected.resource, resource_kind: 'relation', schema_wire: schema,
-        schema_cid: 'sha256:' + createHash('sha256').update(schema).digest('hex'),
-      }]}), undefined));
-    return declaredSourceFixtureEnvironment(base.trimEnd(),
-      JSON.parse(moon.clientProgramRowSourceDeclarationJson(original))).wire;
-  };
-  const original = declaration(target);
+  const base = (await readFile(new URL('spec/local-check-environment.json', local), 'utf8')).trimEnd();
+  const original = declaredSourceFixtureEnvironment(base, declarations.selected).wire;
   if (!withPeer) return original;
-  return combineSourceFixtureEnvironments(base, original, declaration(peer));
+  const sibling = declaredSourceFixtureEnvironment(base, declarations.peer).wire;
+  return combineSourceFixtureEnvironments(base, original, sibling);
 }
 
 async function adopt(t: TestContext, scenario: FixtureCase = 'success') {

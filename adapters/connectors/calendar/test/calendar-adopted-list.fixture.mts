@@ -15,7 +15,6 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import type {CheckOutcome, Client, Execution, RunReference, RunState, SubmissionReference} from '@actql/sdk';
-import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {testAdoptedHttpSourceContract, unorderedSourceTarget, type AdoptedHttpSourceProbe}
@@ -30,10 +29,7 @@ import {inspectNativeLocalSourceFixture, residentSourceFixturePermission, select
   '../../../../scripts/test-native-local-source-result.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {fileRowsReachedJoin, observeDuckDbCompute} from './duckdb-compute-observation.fixture.mjs';
-
-type Common = typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
-type RowDeclaration = Pick<Common,
-  'clientProgramRowSourceRestoreRelationDeclaration' | 'clientProgramRowSourceDeclarationJson'>;
+import declaration from './calendar-read-declaration.fixture.json' with {type: 'json'};
 
 const execute = promisify(execFile);
 const consumer = process.env.ACTQL_TEST_CALENDAR_CONSUMER;
@@ -50,9 +46,6 @@ const resource = 'calendars';
 const resultName = 'calendars';
 const fields = ['id', 'summary', 'time_zone', 'access_role'];
 const columns = fields.map(name => ({name, contract: {nullable: false, type: 'string'}}));
-// Exact Catalog projection of src/connectors/calendar/calendars-list.json.
-const schemaWire = '{"access_role":{"nullable":false,"type":"string"},"id":{"nullable":false,"type":"string"},"summary":{"nullable":false,"type":"string"},"time_zone":{"nullable":false,"type":"string"}}';
-const factsWire = '{"relation_keys":{"candidate_keys":[["id"]]}}';
 const cursor = 'opaque/+ =';
 const rows = [{id: 'one', summary: 'First calendar', time_zone: 'UTC', access_role: 'reader'},
   {id: 'two', summary: 'Second calendar', time_zone: 'UTC', access_role: 'reader'}];
@@ -73,16 +66,7 @@ const limits = {maxResponseBytes: 4096, maxTotalResponseBytes: 8192, maxNodes: 5
   maxDeclarationBytes: 4096, maxDeclarationNodes: 1000, maxSecretBytes: 128, maxCaBytes: 16384};
 
 async function calendarEnvironment(graphConstruction = false) {
-  const [common, base]: [RowDeclaration, string] = await Promise.all([
-    import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', localPackage).href),
-    readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8'),
-  ]);
-  const declaration = checked(common.clientProgramRowSourceRestoreRelationDeclaration(
-    connectorId, 'calendar', 'calendar/0.1', JSON.stringify({views: [{
-      resource, resource_kind: 'calendar_list', schema_wire: schemaWire,
-      schema_cid: 'sha256:' + createHash('sha256').update(schemaWire).digest('hex'),
-      facts_wire: factsWire,
-    }]}), undefined));
+  const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
   let environment = base.trimEnd();
   if (graphConstruction) {
     const original = JSON.parse(environment);
@@ -92,8 +76,7 @@ async function calendarEnvironment(graphConstruction = false) {
     };
     environment = JSON.stringify({...original, evidence_bundle_cid: nativeFixtureContractCid(original)});
   }
-  return declaredSourceFixtureEnvironment(environment,
-    JSON.parse(common.clientProgramRowSourceDeclarationJson(declaration))).wire;
+  return declaredSourceFixtureEnvironment(environment, declaration).wire;
 }
 
 function listProgram(id: string) {
@@ -276,8 +259,6 @@ async function adoptCalendarWithDatabase({directory, scratch, runtime, profile, 
 }) {
   const packageDirectory = fileURLToPath(localPackage);
   const base = (await readFile(new URL('spec/local-check-environment.json', localPackage), 'utf8')).trimEnd();
-  const moon: Common = await import(
-    new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', localPackage).href);
   const fixture = await inspectNativeLocalSourceFixture();
   const database = join(scratch, 'records.duckdb');
   const instance = await createRequire(join(consumer!, 'package.json'))('@duckdb/node-api').DuckDBInstance.create(database);
