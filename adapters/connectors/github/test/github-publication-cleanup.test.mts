@@ -2,28 +2,22 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import fs, {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
-import {tmpdir, userInfo} from 'node:os';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
-import {publishInstalledEffectProfile} from '../../../host-node/installed-effect.mjs';
-import {publishHttpSourceDeclaration} from '../../../host-node/installed-source-publication.mjs';
 import {readBoundedConfigurationText} from '../../../host-node/source-profile-json.mjs';
 import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION,
-  githubRegistration, type GitHubEffectPublication, type GitHubPublication} from './github-publication.fixture.mjs';
+  type GitHubEffectPublication, type GitHubPublication} from './github-publication.fixture.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
 import type {TestContext} from 'node:test';
 
-type Options = Parameters<typeof publishHttpSourceDeclaration>[1];
 type Failure = Readonly<{
   code: string; primaryFailure: Readonly<{code: string}>; cleanupPending?: boolean;
   cleanupHandle?: Readonly<{status(): Readonly<{owners: readonly string[]; pending: boolean}>; retry(): Promise<unknown>}>;
 }>;
-const runtimeUrl = new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
-const moon = await import(runtimeUrl.href) as Options['moon'];
-const providerMoon = await import(new URL('../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href) as Options['providerMoon'];
 
 async function setup(t: TestContext, outcome: 'allow' | 'deny') {
   const world = {repositories: new Map([['R_original', {databaseId: 1296269,
@@ -31,6 +25,7 @@ async function setup(t: TestContext, outcome: 'allow' | 'deny') {
   names: new Map([['octocat/hello', 'R_original']])};
   const api = await openHttpsExchangeFixture(t, {routes: [graphqlRoute(() => world)]});
   const root = await mkdtemp(join(tmpdir(), 'actql-github-publication-cleanup-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
   const {privateKey} = generateKeyPairSync('ed25519');
   const key = join(root, 'credential.key');
   await writeFile(key, privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600});
@@ -48,10 +43,13 @@ async function setup(t: TestContext, outcome: 'allow' | 'deny') {
         exclusions: [], principal: {all: true},
         connection: {any_of: [`github:${new URL(api.origin).host}/octocat/hello`]},
         resource: {any_of: ['issues']}, operation: {any_of: ['read']}}]})};
-  return {root, profile, api, publish: async () => (await publishHttpSourceDeclaration(profile,
-    {root: join(root, 'state'), principalId: userInfo().username, moon, providerMoon,
-      runtimeBundleCid: `sha256:${'a'.repeat(64)}`, installation: githubRegistration,
-      resolveSecret: async () => 'test-only-token'})).publication as GitHubPublication};
+  const sourceProfilePath = join(root, 'source.json');
+  await writeFile(sourceProfilePath, canonicalJson(profile));
+  const {publishSource} = await import('@actql/local-node');
+  return {root, profile, api, publish: () => publishSource({
+    directory: join(root, 'state'), sourceProfilePath,
+    resolveSourceSecret: async () => 'test-only-token',
+  }) as Promise<GitHubPublication>};
 }
 
 // Inject before the real close, preserving the exact original DatabaseSync
@@ -128,7 +126,6 @@ test('GitHub publication still returns its durable original after confirmed clos
 
 test('GitHub Effect publishes the Mapping from its durable repository Catalog', async t => {
   const fixture = await setup(t, 'allow');
-  t.after(() => rm(fixture.root, {recursive: true, force: true}));
   const profilePath = join(fixture.root, 'effect.json');
   await writeFile(profilePath, JSON.stringify({
     ...fixture.profile, version: 'actql-installed-github-effect/0.1',
@@ -137,12 +134,10 @@ test('GitHub Effect publishes the Mapping from its durable repository Catalog', 
       {target: 'body', field: 'comment', null_behavior: 'reject'},
     ]}],
   }));
-  const baseEnvironmentWire = await readFile(new URL('../../../../spec/local-check-environment.json',
-    import.meta.url), 'utf8');
-  const {mappings, ...published} = await publishInstalledEffectProfile(profilePath, {
-    root: join(fixture.root, 'state'), principalId: userInfo().username,
-    moon: moon as Parameters<typeof publishInstalledEffectProfile>[1]['moon'], runtimeUrl,
-    baseEnvironmentWire, resolveSecret: async () => 'test-only-token',
+  const {publishEffect} = await import('@actql/local-node');
+  const {mappings, ...published} = await publishEffect({
+    directory: join(fixture.root, 'state'), effectProfilePath: profilePath,
+    resolveEffectSecret: async () => 'test-only-token',
   }) as GitHubEffectPublication;
   assert.deepEqual(published, JSON.parse(await readFile(fixture.profile.publicationPath, 'utf8')));
   assert.equal(published.repository.node_id, 'R_original');
