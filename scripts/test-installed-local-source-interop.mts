@@ -50,7 +50,8 @@ import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
 assert(duckdbLibrary && extra.length === 0 &&
   (selection === undefined || selection === '--ordered-file-model-effect' ||
-    selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage'),
+    selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
+    selection === '--file-create-from-model'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a Model Effect case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -2170,7 +2171,9 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   approval: 'sdk' | 'cli' | 'crash' | 'source-failure' | 'cancel-request' | 'cancel-run'
     | 'cancel-prepared' | 'overlap' = 'sdk', decision?: 'permit' | 'reject',
   createFromSource?: ReturnType<typeof fileCreateMockProject>) {
-  const name = createFromSource ? 'create-from-source-' + mode : decision === undefined
+  const name = createFromSource
+    ? (createFromSource.model ? 'create-from-model-' : 'create-from-source-') + mode
+    : decision === undefined
     ? approval === 'sdk' ? mode : approval + '-' + mode
     : 'decision-' + decision + '-' + mode;
   const project = join(scratch.path, 'direct-file-effect-' + name);
@@ -2202,7 +2205,10 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   const effectInput = overlap ? {
     documentPath: overlap.programFile, format: 'json', resultName: 'updates', overlappingTargets: true,
   } : createFromSource ? {
-    documentPath: createFromSource.programFile, format: 'aql-json',
+    ...(createFromSource.model
+      ? {mockModelProject: true, modelDocumentPath: createFromSource.programFile, format: 'json',
+        countDelegateReplacements: true}
+      : {documentPath: createFromSource.programFile, format: 'aql-json'}),
     resultName: createFromSource.resultName, expectedRows: createFromSource.rows,
   } : {...effectDefinition.effect, decision, cancelRequestName: cancellation ? 'paused-file-effect' : undefined};
   const step = (phase: 'submit' | 'approve' | 'approve-crash' | 'recover' | 'cold' | 'fail-source' | 'cold-failed'
@@ -2283,7 +2289,15 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
     assert.equal((await stat(target, {bigint: true})).ino, applied.ino);
   } else {
     approved = step('approve');
-    assert.deepEqual(JSON.parse(approved.stdout), JSON.parse(first.stdout));
+    if (createFromSource?.model) {
+      const submitted = JSON.parse(first.stdout);
+      const applied = JSON.parse(approved.stdout);
+      assert.equal(submitted.replacements, 0);
+      assert.equal(applied.replacements, 1);
+      assert.deepEqual(applied.ref, submitted.ref);
+      assert.equal(applied.state.run_id, submitted.state.run_id);
+      assert.deepEqual(applied.rows, createFromSource.rows);
+    } else assert.deepEqual(JSON.parse(approved.stdout), JSON.parse(first.stdout));
   }
   assert.notEqual(approved.pid, first.pid);
   const applied = await readFile(target, 'utf8');
@@ -2295,7 +2309,27 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   await rename(target, target + '.withheld');
   const cold = step('cold');
   assert.notEqual(cold.pid, approved.pid);
-  assert.deepEqual(JSON.parse(cold.stdout), JSON.parse(first.stdout));
+  if (createFromSource?.model) {
+    const applied = JSON.parse(approved.stdout);
+    const restored = JSON.parse(cold.stdout);
+    assert.deepEqual(restored.ref, applied.ref);
+    assert.equal(restored.state.run_id, applied.state.run_id);
+    assert.equal(restored.replacements, 0);
+    assert.deepEqual(restored.rows, applied.rows);
+    const journal = new DatabaseSync(database, {readOnly: true});
+    try {
+      const counts = journal.prepare(`SELECT entry.record_key,
+        (SELECT count(*) AS rows FROM actql_records AS settlement
+          WHERE settlement.namespace = 'client_model_call_settlements'
+            AND settlement.record_key = entry.record_key) AS settlements
+        FROM actql_records AS entry
+        WHERE entry.namespace = 'client_model_call_originals'
+          AND json_extract(CAST(entry.body AS TEXT), '$.run_definition_cid') = ?`)
+        .all(applied.ref.runDefinitionCid);
+      assert.equal(counts.length, 1);
+      assert.equal(counts[0].settlements, 1);
+    } finally { journal.close(); }
+  } else assert.deepEqual(JSON.parse(cold.stdout), JSON.parse(first.stdout));
   const reopened = await stat(database);
   assert.equal(reopened.dev, original.dev);
   assert.equal(reopened.ino, original.ino);
@@ -2889,6 +2923,7 @@ async function checkInstalledSourceInterop() {
     checkDirectFileEffect('local', 'sdk', 'reject'), checkDirectFileEffect('remote', 'sdk', 'reject'),
     checkDirectFileEffect('local', 'cli'), checkDirectFileEffect('local', 'crash'),
     checkDirectFileEffect('local', 'cli', undefined, fileCreateMockProject({fromSource: true})),
+    checkDirectFileEffect('local', 'sdk', undefined, fileCreateMockProject({fromModel: true})),
     checkDirectFileEffect('local', 'source-failure'), checkDirectFileEffect('remote', 'source-failure'),
     checkDirectFileEffect('local', 'overlap'),
     checkDirectFileEffect('local', 'cancel-run'), checkDirectFileEffect('remote', 'cancel-request'),
@@ -2932,6 +2967,8 @@ try {
     await checkOrderedMockFileEffect(2);
   } else if (selection === '--ordered-mock-model-effect-three-stage') {
     await checkOrderedMockFileEffect(3);
+  } else if (selection === '--file-create-from-model') {
+    await checkDirectFileEffect('local', 'sdk', undefined, fileCreateMockProject({fromModel: true}));
   } else {
     await checkInstalledSourceInterop();
   }

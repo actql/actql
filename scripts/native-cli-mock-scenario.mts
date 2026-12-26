@@ -776,7 +776,11 @@ export async function runNativeFileCreateMockScenarios<Command extends CommandRe
   const sourceBacked = await runNativeSharedFileMutation({project: join(root, 'native-source-backed-create'),
     fixture: sourceFixture, expected: sharedMockExpectation(sourceFixture, sourceFixture.changes),
     decision: 'approve', run, launcherTimings});
-  return {decisions, sourceBacked};
+  const modelFixture = fileCreateMockProject({fromModel: true});
+  const modelBacked = await runNativeSharedFileMutation({project: join(root, 'native-model-backed-create'),
+    fixture: modelFixture, expected: sharedMockExpectation(modelFixture, modelFixture.changes),
+    decision: 'approve', run, launcherTimings});
+  return {decisions, sourceBacked, modelBacked};
 }
 
 export async function runNativeOrderedFileMockScenarios<Command extends CommandRecord>(
@@ -831,7 +835,7 @@ async function runNativeSharedFileMutation<Command extends CommandRecord>(
   assert.equal(before.bytes, fixture.before);
   await invoke('adoption', projectInitialAdoptionArguments({configuration, stateDirectory}));
   const original = runState(await invoke('prepare', ['run', fixture.programFile,
-    '--format', fixture.model === undefined ? 'aql-json' : 'aql', '--stop-before', 'commit', '--json']), 'waiting_checkpoint');
+    '--format', fixture.programFile.endsWith('.aql') ? 'aql' : 'aql-json', '--stop-before', 'commit', '--json']), 'waiting_checkpoint');
   const runId = original.run_id, checkpoint = checkpointId(original);
   await unlink(join(project, fixture.programFile));
   if (fixture.model !== undefined) await unlink(join(project, fixture.model.answersFile));

@@ -99,7 +99,7 @@ if (countReplacements) {
   assert(modeled && mode === 'local');
   assert(['submit', 'approve', 'cold', 'replay'].includes(phase));
   assert(!input.accountAllow || phase === 'submit' || phase === 'cold');
-  const target = fs.realpathSync(join(project, 'mock/data.json'));
+  const target = join(fs.realpathSync(join(project, 'mock')), 'data.json');
   fs.renameSync = (from, to) => {
     renameSync(from, to);
     if (fs.realpathSync(to) === target) replacements++;
