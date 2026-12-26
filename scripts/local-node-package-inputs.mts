@@ -37,6 +37,7 @@ const hostAdapters = [
   'adapters/host-node/verified-model-sdk.mjs',
   'adapters/host-node/in-process-result.mjs',
   'adapters/host-node/installed-host-cleanup.mjs',
+  'adapters/host-common/installed-sdk-port.mjs',
   'adapters/host-common/runtime-result.mjs',
   'adapters/host-common/credential-scope-fields.generated.mjs',
 ];
