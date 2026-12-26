@@ -23,11 +23,18 @@ test('manifest discovery includes new SDK and CLI outside fixed product director
   ]);
 });
 
-test('current normal package roots include all thirteen products, not only normal4', () => {
+test('normal package roots include every current product entrance', () => {
   const roots = npmInterfaceRoots(process.cwd());
-  assert(roots.length >= 13);
-  for (const name of ['@actql/provider-http', '@actql/provider-ai-sdk', '@actql/explorer-ui',
-    '@actql/coordinator-core', '@actql/transfer-core', '@actql/otel-node', 'actql']) {
-    assert(roots.some(value => value.name === name), `Missing normal product: ${name}`);
-  }
+  assert.deepEqual(roots.map(value => value.name).sort(), [
+    '@actql/client-wire',
+    '@actql/explorer',
+    '@actql/explorer-ui',
+    '@actql/local-node',
+    '@actql/node',
+    '@actql/otel-node',
+    '@actql/provider-ai-sdk',
+    '@actql/provider-http',
+    '@actql/sdk',
+    'actql',
+  ]);
 });
