@@ -1374,7 +1374,7 @@ try {
 async function checkLocalProjectFileDiagnostic() {
   const native = process.platform === 'darwin' ? `directory-darwin-${process.arch}.node` : 'local-files-linux-x64.node';
   const addon = join(localNode, '_build', 'native', native);
-  const runtime = join(localNode, '_build', 'local-runtime');
+  const runtime = platformPackage;
   for (const format of ['csv', 'iceberg']) {
     const directory = join(scratch.path, 'project-file-' + format);
     const source = await writeFiniteValuesOperatorFixture({artifactDirectory: platformPackage, artifact, directory});
