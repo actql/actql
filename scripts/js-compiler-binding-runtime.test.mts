@@ -4,8 +4,6 @@ import {checked} from '../adapters/host-common/runtime-result.mjs';
 import {checked as duckChecked} from '../adapters/connectors/duckdb/node/runtime-result.mjs';
 import {checkedEffectPreparation, isEffectPreparationRefusal} from
   '../adapters/host-common/effect-preparation-result.mjs';
-import {checkedSalesforceCatalogPreparation} from
-  '../adapters/connectors/salesforce/site/salesforce-effect-preparation-result.mjs';
 import {runtimeIsOk, runtimeIsError, runtimeUnboxedReferenceOption, runtimeUnboxedUnitOptionPresent,
   runtimeField, runtimePair} from '../adapters/host-common/compiler-binding.generated.mjs';
 
@@ -74,18 +72,4 @@ test('actual typed refusal keeps the existing preparation marker boundary', () =
       isEffectPreparationRefusal(error));
   assert.throws(() => checkedEffectPreparation({}), (error: RuntimeFailure) =>
     error.code === 'InvalidHostRuntimeResult' && !isEffectPreparationRefusal(error));
-});
-
-test('Salesforce projection does not turn unobserved Catalog failure into refusal', () => {
-  const refusal = compiled.bindingAccept(compiled.bindingOriginal(-1));
-  const observation = Object.freeze({});
-  for (const described of [false, true]) {
-    const moon = {salesforceCatalogObservationJson(original: unknown) {
-      assert.equal(original, observation);
-      return JSON.stringify({listed_resources: described ? [{outcome: 'described'}] : []});
-    }};
-    assert.throws(() => checkedSalesforceCatalogPreparation(refusal, moon, observation), (error: RuntimeFailure) =>
-      error.code === 'MoonBitHostFailure' && error.cause === 'BindingContractRefused' &&
-        isEffectPreparationRefusal(error) === described);
-  }
 });

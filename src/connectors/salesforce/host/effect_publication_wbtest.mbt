@@ -268,6 +268,15 @@ test "published Salesforce Source lends the original funded Catalog" {
     )
     assert_false(funded.val)
   }
+  let encoded_body = "\"describeBodyBase64\":[\""
+  let start = source_wire.find(encoded_body).unwrap() + encoded_body.length()
+  let end = start + source_wire[start:].to_owned().find("\"").unwrap()
+  for invalid in ["Zh==", "Zm9=", "Zg", "Zg==\\n", "===="] {
+    let altered = source_wire[:start].to_owned() +
+      invalid +
+      source_wire[end:].to_owned()
+    assert_true(restore(altered, 1, resources, _ => true) is Err(_))
+  }
   let changed_digest = source_wire.replace(
     old="9f3f1fbd930b5b17b9175bf557192d159a6d69f92c8094752f2d46f7cda3e5b6",
     new="f".repeat(64),
