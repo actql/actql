@@ -824,6 +824,7 @@ export function registerSalesforceApprovalTests() {
     deadline.addEventListener('abort', onTimeout, {once: true});
     hold = true;
     let answer;
+    let closing;
     try {
       [answer] = await Promise.all([client.approve(checkpoint.checkpointId), entered.promise]);
       assert.deepEqual(answer.results.map(item => item.status), ['committed']);
@@ -836,12 +837,19 @@ export function registerSalesforceApprovalTests() {
       assert.deepEqual((await client.resolveCheckpoints([foreign])).results.map(item => item.status), ['invalid']);
       assert.equal((await original.status()).revision, resuming.revision);
       assert.deepEqual(signingRows(), activeRows);
+
+      // The confirmed answer has handed the GET to the Host. Closing the
+      // answering connection must let that one Work return the response.
+      closing = close();
     } finally {
       hold = false;
       deadline.removeEventListener('abort', onTimeout);
       returnRead.resolve();
     }
-    const after = await original.wait({signal: AbortSignal.timeout(15_000)});
+    await closing;
+    const reader = await open('local');
+    const reopened = await reader.client.attach(ref);
+    const after = await reopened.wait({signal: AbortSignal.timeout(15_000)});
     assert.equal(after.run_id, held.run_id);
     assert.equal(after.status, 'waiting_checkpoint', JSON.stringify(after));
     assert.equal(after.checkpoint?.kind, 'effect_set', JSON.stringify(after));
@@ -849,7 +857,7 @@ export function registerSalesforceApprovalTests() {
     assert.notEqual(after.checkpoint.checkpoint_cid, checkpoint.checkpointCid);
     const target = '/services/data/v62.0/sobjects/' + resource;
     assert.deepEqual(traffic(), [['GET', target + '/describe'], ['GET', target + '/' + id]]);
-    await close();
+    await reader.close();
 
     const observed = org.seen.length;
     const signed = signingRows();

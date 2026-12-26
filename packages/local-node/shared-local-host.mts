@@ -300,7 +300,9 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
     const decisionPort = (signal?: AbortSignal) => decide === undefined ? undefined :
       bindHostDecision(decide, signal === undefined || signal === lifetime.signal ? lifetime.signal :
         AbortSignal.any([signal, lifetime.signal]));
-    const requestPorts = (signal = lifetime.signal): CheckpointPorts => ({
+    // Submit and reconcile pass their caller signals. A committed resolution
+    // hands the Site and engine to Host-owned work with its own stop port.
+    const requestPorts = (signal?: AbortSignal): CheckpointPorts => ({
       site: requestSite(signal),
       engine: loadInstalledNodeEngine(signal),
       decide: decisionPort(signal),
