@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {sign} from 'node:crypto';
-import {channel} from 'node:diagnostics_channel';
-import {once, type EventEmitter} from 'node:events';
+import {once} from 'node:events';
 import {appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, writeSync} from 'node:fs';
 import type {IncomingMessage} from 'node:http';
-import type {AddressInfo, Socket} from 'node:net';
+import type {AddressInfo} from 'node:net';
 import {join} from 'node:path';
 import {mock} from 'node:test';
 import {setImmediate as nextIoTurn} from 'node:timers/promises';
@@ -20,7 +19,7 @@ import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adop
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 import {assertRetainedCapacityQueryState, observeNativeSubmissions, verifyNativeModelCapacity}
   from './packed-native-model-capacity.mjs';
-import {readCommittedModelRunState, readFirstModelEntryBeforeSettlement, readModelStartWithoutEntry, readOriginalModelCalls,
+import {observeModelProvider, readCommittedModelRunState, readFirstModelEntryBeforeSettlement, readModelStartWithoutEntry, readOriginalModelCalls,
   stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 import {holdOriginalSnapshot} from './graph-original-carrier-cleanup.mjs';
 import {graphGraftSourceSuccesses} from './graph-graft-source-input.mjs';
@@ -234,12 +233,7 @@ const peer = packedInferHttpPeer(tls, async input => {
 const {server} = peer;
 const evidence = {authorized: 0, captured: 0, recorded: 0};
 const usageSelected = approval && !approvalStop;
-const modelConnections = channel('undici:client:connected');
-let providerSocket: Socket | undefined;
-function observeProviderSocket(message: unknown) {
-  const {socket} = message as {socket: Socket};
-  if (socket.remotePort === (server.address() as AddressInfo).port) providerSocket = socket;
-}
+let provider: ReturnType<typeof observeModelProvider> | undefined;
 let carrierFault: ReturnType<typeof holdOriginalSnapshot> | undefined;
 let verifiedCarrierOverlap = false;
 try {
@@ -250,7 +244,7 @@ try {
       server.listen(port, '127.0.0.1', done);
     });
     if (concurrentAdmission || mode === 'cancel' || mode === 'approval-stop-cancel') {
-      modelConnections.subscribe(observeProviderSocket);
+      provider = observeModelProvider((server.address() as AddressInfo).port);
     }
   }
   if (!reopening) {
@@ -384,7 +378,7 @@ try {
     }
   }
 } finally {
-  modelConnections.unsubscribe(observeProviderSocket);
+  provider?.dispose();
   liveObserver?.stop();
   releasePeer.resolve();
   server.closeAllConnections();
@@ -1126,33 +1120,14 @@ async function admitWhileModelIsHeld(client: Client, model: Awaited<ReturnType<C
   }
 }
 
-// Holding the peer's reply does not retain the caller's socket. A real abort
-// can close it before the next status request arrives. Delay only the original
-// socket's close notification until that request observes the pending stop.
-function holdProviderClose() {
-  assert(providerSocket && !providerSocket.destroyed);
-  const socket: EventEmitter = providerSocket;
-  const emit = socket.emit.bind(socket);
-  let deliver: (() => void) | undefined;
-  const held = mock.method(socket, 'emit', (event: string | symbol, ...args: unknown[]) => {
-    if (event !== 'close') return emit(event, ...args);
-    assert.equal(deliver, undefined);
-    deliver = () => emit(event, ...args);
-    return true;
-  });
-  return () => {
-    held.mock.restore();
-    deliver?.();
-  };
-}
-
 async function cancelHeldRun(run: Awaited<ReturnType<Client['attach']>>, signal: AbortSignal,
   {runId, returned}: {runId?: string; returned?: () => Promise<void>}) {
   const active = await run.status({signal});
   if (runId !== undefined) assert.equal(active.run_id, runId);
   assert.equal(active.result_available, false);
   assert.ok(active.control);
-  const deliverClose = holdProviderClose();
+  assert(provider);
+  const deliverClose = provider.holdProviderClose();
   let beforeStop;
   try {
     const reply = await run.cancel({expectedRevision: active.control.revision, signal});
@@ -1183,7 +1158,7 @@ async function cancelHeldRun(run: Awaited<ReturnType<Client['attach']>>, signal:
   }
   // The real HTTP response was held until cancellation. The host fenced Raw
   // capture, so physical retirement confirms stop while the attempt is unknown.
-  assert.equal(providerSocket?.closed, true);
+  assert.equal(provider.closed, true);
   assert.equal(stopped.status, 'needs_reconciliation', JSON.stringify(stopped));
   assert.deepEqual(stopped.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
   assert.equal(stopped.run_id, beforeStop.run_id);

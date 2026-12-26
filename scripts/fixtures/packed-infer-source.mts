@@ -9,7 +9,7 @@ import {ClientError, connect} from '@actql/node';
 import type {Execution, RunState} from '@actql/sdk';
 import {program as originalModelProgram} from './installed-infer-fixture.mjs';
 import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
-import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
+import {observeModelProvider, stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 import {expectedColumns, expectedRows, sourceCases, sourceRefusals, sourceRuntimeRefusals}
   from './infer-source-expectation.mjs';
 
@@ -105,12 +105,14 @@ const peer = createServer(tls, async (request, response) => {
     response.destroy();
   }
 });
+let provider: ReturnType<typeof observeModelProvider> | undefined;
 try {
   const port = replay ? new URL(JSON.parse(readFileSync(endpointFile, 'utf8'))).port : '0';
   await new Promise<void>((done, reject) => {
     peer.once('error', reject);
     peer.listen(Number(port), '127.0.0.1', done);
   });
+  if (phase === 'cancel' && declaredFile) provider = observeModelProvider((peer.address() as AddressInfo).port);
   const endpoint = `https://localhost:${(peer.address() as AddressInfo).port}/v1/chat/completions`;
   if (!replay) {
     const adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER;
@@ -323,6 +325,7 @@ try {
     }
   });
 } finally {
+  provider?.dispose();
   if (fileWithheld) renameSync(withheldSourceFile, sourceFile);
   peer.closeAllConnections();
   if (peer.listening) await new Promise<void>((done, reject) =>
@@ -412,14 +415,21 @@ async function exerciseDeclaredFileModel(client: Awaited<ReturnType<typeof conne
         const run = await client.attach(lookup.ref, {signal});
         const active = await run.status({signal});
         assert.equal(active.status, 'running');
-        const cancelled = await client.cancelRequest(requestId, {signal});
-        assert.equal(cancelled.kind, 'accepted');
-        assert.deepEqual(cancelled.ref, run.ref);
-        const pending = await run.status({signal});
-        assert.equal(pending.control?.cancellation_requested, true);
-        assert.equal(pending.control?.physical_stop, 'unknown');
-        assert(pending.control && active.control);
-        assert.ok(pending.control.revision > active.control.revision);
+        assert(provider);
+        const deliverClose = provider.holdProviderClose();
+        let pending;
+        try {
+          const cancelled = await client.cancelRequest(requestId, {signal});
+          assert.equal(cancelled.kind, 'accepted');
+          assert.deepEqual(cancelled.ref, run.ref);
+          pending = await run.status({signal});
+          assert.equal(pending.control?.cancellation_requested, true);
+          assert.equal(pending.control?.physical_stop, 'unknown');
+          assert(pending.control && active.control);
+          assert.ok(pending.control.revision > active.control.revision);
+        } finally {
+          deliverClose();
+        }
         releasePeer.resolve();
         await peerRetired.promise;
         await outcome;

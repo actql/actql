@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import {channel} from 'node:diagnostics_channel';
+import type {EventEmitter} from 'node:events';
+import type {Socket} from 'node:net';
+import {mock} from 'node:test';
 import {createHash} from 'node:crypto';
 import type {IncomingMessage} from 'node:http';
 import {setImmediate as nextIoTurn} from 'node:timers/promises';
@@ -181,4 +185,40 @@ export function readModelStartWithoutEntry(path: string) {
   } finally {
     database.close();
   }
+}
+
+export function observeModelProvider(port: number) {
+  const modelConnections = channel('undici:client:connected');
+  let providerSocket: Socket | undefined;
+  function observeProviderSocket(message: unknown) {
+    const {socket} = message as {socket: Socket};
+    if (socket.remotePort === port) providerSocket = socket;
+  }
+
+  // Holding the peer's reply does not retain the caller's socket. A real abort
+  // can close it before the next status request arrives. Delay only the original
+  // socket's close notification until that request observes the pending stop.
+  function holdProviderClose() {
+    assert(providerSocket && !providerSocket.destroyed);
+    const socket: EventEmitter = providerSocket;
+    const emit = socket.emit.bind(socket);
+    let deliver: (() => void) | undefined;
+    const held = mock.method(socket, 'emit', (event: string | symbol, ...args: unknown[]) => {
+      if (event !== 'close') return emit(event, ...args);
+      assert.equal(deliver, undefined);
+      deliver = () => emit(event, ...args);
+      return true;
+    });
+    return () => {
+      held.mock.restore();
+      deliver?.();
+    };
+  }
+
+  modelConnections.subscribe(observeProviderSocket);
+  return {
+    holdProviderClose,
+    get closed() { return providerSocket?.closed; },
+    dispose() { modelConnections.unsubscribe(observeProviderSocket); },
+  };
 }
