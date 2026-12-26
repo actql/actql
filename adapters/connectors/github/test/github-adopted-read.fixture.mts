@@ -19,7 +19,8 @@ import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-s
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
 import {observeGithubSourcePublication} from './github-source-publication-journal.fixture.mjs';
-import {restoreGitHubDeclaration, type GitHubDeclarationRuntime} from './github-publication.fixture.mjs';
+import {githubSourceFixtureLimits, restoreGitHubDeclaration,
+  type GitHubDeclarationRuntime} from './github-publication.fixture.mjs';
 import {githubSourceFixtureClose} from './github-standard-host-cleanup.fixture.mjs';
 
 const consumer = process.env.ACTQL_TEST_GITHUB_CONSUMER;
@@ -146,14 +147,7 @@ async function adopt(t: TestContext, scenario: Scenario, resource: string, obser
         resource: {any_of: [resource]}, operation: {any_of: ['read']}, exclusions: []}]}),
     // Leave room for the second listing and for an additional physical request.
     // The negative cases must stop because of quota, not these capacities.
-    limits: {maxResponseBytes: 65_536, maxTotalResponseBytes: 262_144,
-      maxNodes: 4_096, maxDepth: 32, maxRows: 3, maxPages: 3,
-      maxRequests: scenario === 'comments' ? 8 : scenario === 'host-request-limit' ? 2 : 4,
-      perPage: 1, maxRequestBytes: 16_384,
-      maxCursorBytes: 3_072, maxIdentityBytes: 65_536, maxTargetBytes: 1_024,
-      maxValueNodes: 4_096, maxValueTextBytes: 65_536,
-      maxRowsWireBytes: 65_536, maxRowsWireNodes: 4_096, maxRowsWireDepth: 32,
-      maxDeclarationBytes: 12_288, maxDeclarationNodes: 16_384, maxSecretBytes: 128, maxCaBytes: 16_384},
+    limits: githubSourceFixtureLimits(scenario === 'comments' ? 8 : scenario === 'host-request-limit' ? 2 : 4),
   };
   const expectedPublication = {version: 'actql-github-publication/0.1', connectorId, catalogCid, apiOrigin: provider.origin,
     owner: 'octo', repo: 'hello', repository: {id: repository.databaseId, node_id: 'R_original'}};

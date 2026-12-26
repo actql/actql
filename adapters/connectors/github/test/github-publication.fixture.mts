@@ -11,6 +11,15 @@ type GitHubDeclarationCodec = Readonly<{installedHttpSourcePublicationDefinition
 export const INSTALLED_GITHUB_SITE_VERSION = 'actql-installed-github-site/0.1';
 export const INSTALLED_GITHUB_SOURCE_VERSION = 'actql-installed-github-source/0.1';
 export const githubRegistration = Object.freeze({registration: 'github', revision: 'github/0.1'});
+export function githubSourceFixtureLimits(maxRequests = 4) {
+  return {maxResponseBytes: 65_536, maxTotalResponseBytes: 262_144,
+    maxNodes: 4_096, maxDepth: 32, maxRows: 3, maxPages: 3, maxRequests,
+    perPage: 1, maxRequestBytes: 16_384,
+    maxCursorBytes: 3_072, maxIdentityBytes: 65_536, maxTargetBytes: 1_024,
+    maxValueNodes: 4_096, maxValueTextBytes: 65_536,
+    maxRowsWireBytes: 65_536, maxRowsWireNodes: 4_096, maxRowsWireDepth: 32,
+    maxDeclarationBytes: 12_288, maxDeclarationNodes: 16_384, maxSecretBytes: 128, maxCaBytes: 16_384};
+}
 export type GitHubPublication = Readonly<{
   version: 'actql-github-publication/0.1'; apiOrigin: string; owner: string; repo: string;
   repository: Readonly<{id: number; node_id: string}>;
