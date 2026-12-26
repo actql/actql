@@ -33,6 +33,7 @@ import {
   "actql/actql/source_frontend" @frontend,
   "actql/actql/source_value" @source,
   "actql/actql/decode_core" @decode,
+  "actql/actql/decode_scalar",
   "actql/actql/execution_relation" @execution,
   "actql/actql/physical_strategy_host" @strategy,
   "actql/actql/query_planning" @planning,

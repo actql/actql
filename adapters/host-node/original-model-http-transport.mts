@@ -22,13 +22,23 @@ type OriginalFetchOptions = Readonly<{
   physicalAcquisitionLimits: unknown; transportTimeouts?: unknown; registeredCredential?: unknown;
   certificateAuthority?: Buffer;
 }>;
-interface OriginalInstallation {
-  endpoint: string; origin: string; path: string; method: OriginalHttpMethod | 'DELETE';
-  maxBytes: number; maxHeaderBytes: number; maxHeaders: number;
+interface OriginalTransportSelection {
+  origin: string; path: string; method: OriginalHttpMethod | 'DELETE';
   limits: FixedResponseLimits; acquisition: PhysicalAcquisitionLimits;
   timeouts?: PhysicalTransportTimeouts;
   credential?: CredentialBinding;
   certificateAuthority?: Buffer;
+}
+interface OriginalInstallation extends OriginalTransportSelection {
+  endpoint: string;
+  maxBytes: number; maxHeaderBytes: number; maxHeaders: number;
+}
+interface OriginalTransportRequest {
+  body: string | undefined;
+  signal: AbortSignal;
+  controller: AbortController | undefined;
+  headers: string[];
+  credential?: Readonly<{index: number; headerBytes: number; maxHeaderBytes: number}>;
 }
 interface Acquisition {
   reads: number; backingBytes: number; backings: WeakSet<object> | undefined; refused: boolean;
@@ -332,7 +342,7 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
   }
   const credential = original.credential;
   let headerBytes = 0;
-  let headers: string[] | undefined = [];
+  const headers: string[] = [];
   let credentialIndex: number | undefined;
   for (const pair of init.headers as unknown[]) {
     if (!Array.isArray(pair) || pair.length !== 2 || pair.some(value => typeof value !== 'string')) {
@@ -351,6 +361,19 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
   if (credential !== undefined && credentialIndex === undefined) {
     throw issue('UndiciOriginalRequestMismatch');
   }
+  return prepareOriginalUndiciTransport(original, {
+    body: requestBody as string | undefined, signal: init.signal, controller, headers,
+    ...(credentialIndex === undefined ? {} : {credential: {
+      index: credentialIndex, headerBytes, maxHeaderBytes: original.maxHeaderBytes,
+    }}),
+  });
+}
+
+function prepareOriginalUndiciTransport(original: OriginalTransportSelection, input: OriginalTransportRequest) {
+  const {credential, limits} = original;
+  const {body: requestBody, signal, controller} = input;
+  const credentialHeader = input.credential;
+  let headers: string[] | undefined = input.headers;
   // These are acquisition/backpressure controls, NOT hard socket/TLS/chunk or
   // whole-heap bounds. Parser/native/header/backing overlap remains in C's sum.
   // Client.destroy() can acknowledge before an in-progress connector returns.
@@ -421,7 +444,6 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
   // SSL/BIO/handshake native and queued/copy controls remain explicit holdings.
   // A custom connector does not inherit Client.connectTimeout. Bind the
   // selected connect setting directly to this SAME connector's existing timer.
-  const signal = init.signal;
   const lookup: LookupFunction = (hostname, options, callback) => {
     if (stopping || signal.aborted || lookupFinished !== undefined) {
       callback(issue('UndiciOriginalLookupUnavailable'), '');
@@ -482,28 +504,29 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
       maxHeaderSize: limits.maxHeaderBytes, maxResponseSize: limits.maxBytes,
       headersTimeout: original.timeouts.headersMs, bodyTimeout: original.timeouts.bodyMs} as Client.Options);
   let request: object | undefined = Object.freeze({path: original.path, method: original.method,
-    headers: credentialIndex === undefined ? Object.freeze(headers) : headers, body: init.body, signal: init.signal,
+    headers: credentialHeader === undefined ? Object.freeze(headers) : headers, body: requestBody, signal,
     highWaterMark: limits.maxChunkBytes, idempotent: false});
-  if (credentialIndex === undefined) headers = undefined;
+  if (credentialHeader === undefined) headers = undefined;
   const method = client.request;
   let pending: Promise<void> | undefined;
   let body: Dispatcher.ResponseData['body'] | undefined;
   let bodyClosed: Promise<boolean> | undefined;
   let destroying: Promise<boolean> | undefined;
   let retired = false;
-  const bindCredential = credentialIndex === undefined ? undefined : () => {
-    if (retired || destroying !== undefined || pending !== undefined || headers === undefined || (init.signal as AbortSignal).aborted) {
+  const bindCredential = credentialHeader === undefined ? undefined : () => {
+    if (retired || destroying !== undefined || pending !== undefined || headers === undefined || signal.aborted) {
       throw issue(credential!.unavailable);
     }
     // The SDK has already supplied the exact placeholder in its selected
     // header. The suspended SDK never sees the value read for this Call.
     const key = process.env[credential!.reference];
     if (typeof key !== 'string' || key.length === 0 || key.length > credential!.maxBytes ||
-        headerBytes - credential!.marker.length + credential!.prefix.length + key.length > original.maxHeaderBytes ||
+        credentialHeader.headerBytes - credential!.marker.length + credential!.prefix.length + key.length >
+          credentialHeader.maxHeaderBytes ||
         !/^[\x21-\x7e]+$/u.test(key)) {
       throw issue(credential!.missing);
     }
-    headers[credentialIndex] = credential!.prefix + key;
+    headers[credentialHeader.index] = credential!.prefix + key;
     Object.freeze(headers);
     headers = undefined;
   };
@@ -601,39 +624,29 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
 // The common Host has already selected and funded the TLS authority and
 // assembled the request. Preparing this one Call does not start its transport.
 export async function prepareInstalledModelHttp(
-  ca: Uint8Array, connectMs: number, operationMs: number, maxRequestBytes: number,
+  ca: Uint8Array, connectMs: number, operationMs: number, _maxRequestBytes: number,
   maxResponseBytes: number, maxChunkBytes: number, maxChunks: number, maxHeaderBytes: number,
   observedHeaders: string[], method: string, endpoint: string, names: string[], values: string[], body: string,
 ) {
   if (method !== 'POST' || names.length !== values.length) throw issue('UndiciOriginalRequestMismatch');
-  const responseLimits = {maxBytes: maxResponseBytes, maxChunkBytes, maxChunks, maxHeaderBytes, observedHeaders};
-  const controller = new AbortController();
-  const installed = createOriginalUndiciFetch({
-    endpoint, method, requestLimits: {maxBytes: maxRequestBytes, maxHeaderBytes, maxHeaders: 32},
-    responseLimits, physicalAcquisitionLimits: standardOriginalModelAcquisitionLimits,
-    transportTimeouts: {connectMs, headersMs: operationMs, bodyMs: operationMs, callMs: operationMs},
-    certificateAuthority: Buffer.from(ca.buffer, ca.byteOffset, ca.byteLength),
+  const url = checkedOriginalHttpEndpoint(endpoint, 'UndiciOriginalEndpointUnavailable', true);
+  if (url.protocol !== 'https:' || ca.byteLength === 0) throw issue('UndiciOriginalTlsAuthorityUnavailable');
+  const limits = fixedInferResponseLimits({
+    maxBytes: maxResponseBytes, maxChunkBytes, maxChunks, maxHeaderBytes, observedHeaders,
   });
-  const transport = prepareOriginalUndiciFetch(installed, endpoint, {
-    method, body, redirect: 'error', signal: controller.signal, headers: names.map((name, index) => [name, values[index]]),
-  }, responseLimits, controller);
-  if (transport === undefined) throw issue('UndiciOriginalRequestNotPrepared');
-  return transport;
-}
-
-// The adopted Model supplies its own credential loan and a transport selected
-// for the same endpoint. This port only translates the original HTTP request.
-export function bindOriginalUndiciRequestPort(fetch: unknown, endpoint: string,
-  responseLimits: ResponseLimits, controller: AbortController,
-  borrowHeader: () => readonly [string, string]) {
-  return async (method: string, path: string, names: string[], values: string[], body: string) => {
-    const headers = names.map((name, index) => [name, values[index]]);
-    headers.push([...borrowHeader()]);
-    const transport = prepareOriginalUndiciFetch(fetch, new URL(path, endpoint).href,
-      {method, body, redirect: 'error', signal: controller.signal, headers}, responseLimits, controller);
-    if (transport === undefined) throw issue('UndiciOriginalRequestNotPrepared');
-    return transport;
-  };
+  const timeouts = fixedOriginalTransportTimeouts({
+    connectMs, headersMs: operationMs, bodyMs: operationMs, callMs: operationMs,
+  })!;
+  const controller = new AbortController();
+  const headers: string[] = [];
+  for (let index = 0; index < names.length; index++) {
+    headers.push(names[index], values[index]);
+  }
+  return prepareOriginalUndiciTransport({
+    origin: url.origin, path: url.pathname, method, limits,
+    acquisition: standardOriginalModelAcquisitionLimits, timeouts,
+    certificateAuthority: Buffer.from(ca.buffer, ca.byteOffset, ca.byteLength),
+  }, {body, signal: controller.signal, controller, headers});
 }
 
 // The installed physical connector supplies its own credential resolution.

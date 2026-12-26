@@ -61,6 +61,13 @@ fn bind_installed_local_model_http(
     guard token is Ok(value) else { return refused }
     let request = physical.request
     let header = physical.credential_prefix + value
+    guard installed_model_http_headers_fit(
+      request.headers,
+      (physical.credential_header, header),
+      physical.max_header_bytes,
+    ) else {
+      return { ..refused, start: HttpRefused(PreparationUnavailable), }
+    }
     let mut authorization_refused = false
     let observed = @js_http.observe_guarded_js_original_http(
       request,
@@ -116,6 +123,36 @@ fn bind_installed_local_model_http(
       }),
     }
   }
+}
+
+///|
+/// Admit the public headers and the one credential header in the same
+/// request budget. Keep the credential outside the original public Request.
+fn installed_model_http_headers_fit(
+  public_headers : Array[(String, String)],
+  credential : (String, String),
+  maximum : Int32,
+) -> Bool {
+  if public_headers.length() >= 32 {
+    return false
+  }
+  guard @decode_scalar.utf8_length_within(credential.0, maximum)
+    is Some(name_bytes) &&
+    @decode_scalar.utf8_length_within(credential.1, maximum - name_bytes)
+    is Some(value_bytes) else {
+    return false
+  }
+  let mut remaining = maximum - name_bytes - value_bytes
+  for header in public_headers {
+    guard @decode_scalar.utf8_length_within(header.0, remaining)
+      is Some(name_bytes) &&
+      @decode_scalar.utf8_length_within(header.1, remaining - name_bytes)
+      is Some(value_bytes) else {
+      return false
+    }
+    remaining = remaining - name_bytes - value_bytes
+  }
+  true
 }
 
 ///|
