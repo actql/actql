@@ -118,23 +118,53 @@ async fn InstalledEvaluation::allowed(
 }
 
 ///|
+async fn InstalledEvaluation::record_publication(
+  self : Self,
+  subject : Json,
+  target : String,
+  manifest : async (Bool) -> Json noraise,
+) -> Unit noraise {
+  let owns_capture = !self.pending
+  if owns_capture {
+    self.pending = true
+  }
+  defer (if owns_capture { self.pending = false })
+  let receipt : Json = {
+    "subject": subject,
+    "target": target,
+    "manifest": manifest(owns_capture),
+  }
+  ignore(invoke_evaluation(self.record, receipt.stringify()).wait()) catch {
+    _ => ()
+  }
+}
+
+///|
 async fn InstalledEvaluation::publish(
   self : Self,
   work : @installed_host.NativeClientMockModelWork,
 ) -> Unit noraise {
-  guard !self.pending &&
-    work.evaluation_inventory() is Some(view) &&
+  guard work.evaluation_inventory() is Some(view) &&
     self.targets.contains(view.target) else {
     return
-  }
-  self.pending = true
-  defer {
-    self.pending = false
   }
   let subject : Json = {
     "runDefinitionCid": view.definition,
     "authorityScopeCid": view.authority,
   }
+  self.record_publication(subject, view.target, owns_capture => {
+    self.publication_manifest(work, view, subject, owns_capture)
+  })
+}
+
+///|
+async fn InstalledEvaluation::publication_manifest(
+  self : Self,
+  work : @installed_host.NativeClientMockModelWork,
+  view : @installed_host.NativeEvaluationInventory,
+  subject : Json,
+  owns_capture : Bool,
+) -> Json noraise {
   let policy : Json = {
     "kind": view.policy.0,
     "cid": view.policy.1,
@@ -160,7 +190,11 @@ async fn InstalledEvaluation::publish(
   for entry in view.slots {
     total += entry.geometry.0.to_int64()
   }
-  let mut failure = if total > self.max_bytes.to_int64() {
+  // A busy capture still records the selected Run's incomplete manifest.
+  // Only the original capture owner can lend private evidence to the sink.
+  let mut failure = if !owns_capture {
+    "RequiredEvidenceUnavailable"
+  } else if total > self.max_bytes.to_int64() {
     "EvaluationBudgetExceeded"
   } else if !work.evaluation_current() ||
     !self.allowed(scope) ||
@@ -253,12 +287,5 @@ async fn InstalledEvaluation::publish(
   if manifest is Object(fields) && failure != "" {
     fields["reason"] = Json::string(failure)
   }
-  let receipt : Json = {
-    "subject": subject,
-    "target": view.target,
-    "manifest": manifest,
-  }
-  ignore(invoke_evaluation(self.record, receipt.stringify()).wait()) catch {
-    _ => ()
-  }
+  manifest
 }
