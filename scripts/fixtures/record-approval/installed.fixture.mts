@@ -131,8 +131,6 @@ export async function adoptRecordApprovalSite(
   const stateRoot = join(root, 'host'), credentialRoot = join(root, 'credentials');
   const home = join(root, 'home'), operator = join(home, '.config', 'actql');
   await mkdir(operator, {recursive: true, mode: 0o700});
-  const hostConfiguration = canonicalJson({version: 'actql-host/0.1'});
-  await writeFile(join(operator, 'host.json'), hostConfiguration, privateFile);
   let fixtureSourceSchema: ReturnType<typeof assertRecordApprovalSourceSchema> | undefined;
   const local = new URL('./', import.meta.resolve('@actql/local-node'));
   assert(connectorId === 'hubspot' || connectorId === 'kintone');
@@ -150,7 +148,19 @@ export async function adoptRecordApprovalSite(
   const sourceDirectory = join(stateRoot, 'source');
   const sourcePath = (file: string) => join(sourceDirectory, file);
   await writeFile(join(root, 'credential.key'), pem(credential.privateKey), privateFile);
-  await writeFile(join(root, 'reviewer.key'), pem(reviewer.privateKey), privateFile);
+  // The SDK supplies an external proof. Its adopted Host must select that
+  // same reviewer and verify the public key for the Effect checkpoint.
+  const reviewerKey = join(root, 'reviewer.key');
+  const reviewerPublicKey = pem(reviewer.publicKey);
+  const hostConfiguration = canonicalJson({version: 'actql-host/0.1', signers: {
+    [reviewerId]: {principal, key_id: reviewerId, private_key: reviewerKey,
+      public_key: './reviewer.pub.pem', checkpoint_kinds: ['effect_set']},
+  }});
+  await Promise.all([
+    writeFile(reviewerKey, pem(reviewer.privateKey), privateFile),
+    writeFile(join(operator, 'reviewer.pub.pem'), reviewerPublicKey, privateFile),
+    writeFile(join(operator, 'host.json'), hostConfiguration, privateFile),
+  ]);
   const site = {version: `actql-installed-${connectorId}-site/0.1`, apiOrigin: tls.origin,
     credentialAuthorityId: issuer, credentialKeyId: 'key',
     credentialPrivateKeyPath: join(root, 'credential.key'), environment: 'test', journalRoot: credentialRoot,
@@ -218,7 +228,7 @@ export async function adoptRecordApprovalSite(
       }}};
       const reviewerConfig = {version: 'actql-config/0.1', native: {effect_reviewer: {
         enabled: true, principal, connection: 'cli', key_id: reviewerId, reviewer_id: reviewerId,
-        public_key_pem: pem(reviewer.publicKey),
+        public_key_pem: reviewerPublicKey,
       }}};
       await Promise.all([
         writeFile(configPath, canonicalJson(config), {mode: 0o600}),

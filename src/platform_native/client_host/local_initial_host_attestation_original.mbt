@@ -106,7 +106,7 @@ fn NativeLocalHostConnection::check_initial_host_attestation_grant_after_submiss
   }
   guard body is Ok(body) &&
     body == file.body &&
-    initial_reviewer_host_configuration(body) else {
+    self.attestation_configuration_matches(file, scope.checkpoint_kind) else {
     return Err(CustodyLost)
   }
   // Compare actual raw keys and file identities. The Reviewer separation
@@ -127,6 +127,27 @@ fn NativeLocalHostConnection::check_initial_host_attestation_grant_after_submiss
     return Err(CustodyLost)
   }
   self.check_binding().map_err(_ => CustodyLost)
+}
+
+///|
+// The initialized Host also attests answers signed by an adopted operator.
+// Historical custody checks the registered key and kind without granting
+// Resolve. The live answer still verifies the proof and both current Accounts.
+fn NativeLocalHostConnection::attestation_configuration_matches(
+  self : Self,
+  file : NativeLocalSelectedFile,
+  kind : @checkpoint.CheckpointKind,
+) -> Bool {
+  if file.name != "host.json" || !self.uses_operator_signers() {
+    return initial_reviewer_host_configuration(file.body)
+  }
+  guard self.session.operator_settings is Some((settings, _, _)) &&
+    settings.reviewer_file is Some(name) &&
+    self.session.selected_configuration(name) is Ok(bytes) &&
+    self.selected_checkpoint_reviewer(kind, name, bytes) is Ok(registered) else {
+    return false
+  }
+  registered.operator_effect_selection(kind, None) is Some(_)
 }
 
 ///|

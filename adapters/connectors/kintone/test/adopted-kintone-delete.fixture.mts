@@ -97,11 +97,27 @@ async function resume(root: string, step: string, held: Held) {
     const settled = await run.reconcile({signal: AbortSignal.timeout(15_000)});
     assert.equal(settled.run_id, held.runId);
     assert.equal(settled.status, 'succeeded', JSON.stringify(settled));
-    assert.equal(settled.result_available, true);
+    // Reconciliation can commit before the Store has confirmed the Result.
+    // A pending observation must become available on this same Run.
+    assert.deepEqual(settled.result_availability, {deleted: {
+      state: settled.result_available ? 'available' : 'unknown',
+      reason: settled.result_available ? 'confirmed_present' : 'verification_pending',
+      observed_at: settled.updated_at,
+    }});
     assert.equal(settled.control?.physical_stop, 'confirmed');
     assert.deepEqual(await run.result('deleted').all(), displayed.map(row => ({id: row.id, previous_name: row.name})));
+    const observed = await run.status();
+    assert.equal(observed.run_id, held.runId);
+    assert.equal(observed.status, 'succeeded');
+    assert.equal(observed.result_available, true);
+    assert.equal(observed.result_availability.deleted?.state, 'available');
+    assert.equal(observed.result_availability.deleted?.reason, 'confirmed_present');
+    assert.ok(observed.revision >= settled.revision);
     assert.equal(secretUses, 0);
-    if (step === 'cold') assert.equal(settled.revision, before.revision);
+    if (step === 'cold') {
+      assert.equal(settled.revision, before.revision);
+      assert.equal(observed.revision, before.revision);
+    }
   } finally { await client.close(); }
 }
 
