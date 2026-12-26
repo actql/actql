@@ -694,8 +694,9 @@ for (const [reopening, name] of debugCases) test(name, async t => {
       assert(paused.run_state.status === 'paused' && typeof paused.run_state.expires_at === 'string');
       assert(expireTask, 'The parked task scheduled its retained deadline');
       t.mock.timers.setTime(Date.parse(paused.run_state.expires_at) + 1);
+      // The awakened task rechecks the original deadline asynchronously.
+      // Keep the clock advanced through stop confirmation until t.after.
       expireTask();
-      t.mock.timers.reset();
     }
     await expectStoppedDebug(run, reopening === 'task-cancel' ? 'cancelled' : 'failed');
     assert.equal(physicalStarts, 1);
