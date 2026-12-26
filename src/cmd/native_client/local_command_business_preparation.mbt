@@ -266,20 +266,13 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       stop("LocalOriginalModelHttpEffectUnavailable")
     }
   }
-  let model_compilation = match
-    (
-      settings.model_http_installations,
-      @local_host.native_client_submitted_preparation(preparation),
-    ) {
+  let submitted = @local_host.native_client_submitted_preparation(preparation)
+  let model_compilation = match (settings.model_http_installations, submitted) {
     (Some(installation), Computation(prepared)) =>
       self.prepare_model_compilation(capture, prepared, installation, runtime)
     _ => Ok(None)
   }
-  let inputs = match
-    (
-      model_compilation,
-      @local_host.native_client_submitted_preparation(preparation),
-    ) {
+  let inputs = match (model_compilation, submitted) {
     (Err(_), _) => None
     (Ok(model), Computation(prepared)) => {
       guard normalization is Some(_) else {
@@ -375,7 +368,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     normalization,
     authoring,
     file_source,
-    site: if inputs is Some(Sources(_)) {
+    site: if inputs is Some(Sources(_)) || submitted is EffectComputation(_) {
       http_ports
     } else {
       None
