@@ -645,7 +645,6 @@ test "strict Model terminal diagnostic requires the exact retained HTTP Attempt 
     ).unwrap()
     assert_eq(inspected.val, 1)
     assert_eq(restored.wire(), saved)
-    assert_eq(restored.state_wire(), wire)
     let metadata_proof = metadata
       .resolve(
         resolve_model_failure=Some((attempt, raw) => {
@@ -750,5 +749,9 @@ test "strict Model terminal diagnostic requires the exact retained HTTP Attempt 
     )
     assert_false(cleanup(active).unwrap())
     assert_true(cleanup(active).unwrap())
+    assert_true(
+      @model.retired_model_call_settlement_failure(settlement) is None,
+    )
+    assert_eq(restored.state_wire(), wire)
   }
 }

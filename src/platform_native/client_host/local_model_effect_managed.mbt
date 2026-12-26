@@ -135,7 +135,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       current,
       scheduled_model=Some(driver),
       cleanup_ready=Some(() => {
-        models.all(work => work.effect_model_output is None)
+        // Task rejection tries cleanup before the File owner can bind the
+        // stopped Attempt and Raw. Let close_request retire them after binding.
+        models.all(work => {
+          work.effect_model_output is None &&
+          !work.closed_http_failure_observed()
+        })
       }),
     ) {
     Ok(value) => value
