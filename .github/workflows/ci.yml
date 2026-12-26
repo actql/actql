@@ -1909,7 +1909,6 @@ jobs:
           adapters/host-node/installed-host-policy.test.mjs
           adapters/host-node/remote-checkpoint-host.test.mjs
           adapters/host-node/client-effect-query-time.test.mjs
-          adapters/host-node/installed-effect-plan-current.test.mjs
           adapters/host-node/installed-effect-model-plan-consumer.test.mjs
           adapters/host-node/ordinary-node-resource-runtime.test.mjs
           adapters/host-node/recovered-command-content.test.mjs

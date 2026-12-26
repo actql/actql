@@ -6,7 +6,6 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {parse} from 'acorn';
 import {installNodeContentRun} from './installed-content-run.mjs';
-import {finishInstalledEffectModelScope} from './installed-effect-managed-run.mjs';
 import {contentGenerationControl, runtimeCore} from '../host-common/runtime-core.mjs';
 import {createContentPublicationControls} from '../host-common/runtime-content-publication-control.mjs';
 import {localOutputLimits, localContractLimits} from './local-values-plan.mjs';
