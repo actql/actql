@@ -327,7 +327,7 @@ test "reconciliation reports an unobserved physical start without changing the R
   let start = claim_native_client_retained_work_first_start_with_operations(
     journal,
     request,
-    () => true,
+    () => Ok(()),
     operations~,
   ).unwrap()
   let run_key = @host.client_request_scope_cid(request)

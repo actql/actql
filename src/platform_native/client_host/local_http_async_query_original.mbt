@@ -101,7 +101,9 @@ fn prepare_original_http_async_query(
   match
     access.in_original_read(
       (operations, current) => {
-        guard current() else { return Err(AuthorizationDenied) }
+        if current() is Err(issue) {
+          return Err(issue)
+        }
         observe_original_http_async_query(access.host.journal, operations, key).map_err(issue => {
             Journal(issue)
           },
@@ -148,7 +150,9 @@ fn original_http_async_query_record(
         journal
         .transaction_with_reads(
           () => {
-            guard current() else { return Err(AuthorizationDenied) }
+            if current() is Err(issue) {
+              return Err(issue.journal_authorization_issue(AuthorizationDenied))
+            }
             let run = match
               journal.retained(input.identity, reads~, observe_fresh_run=true) {
               Ok(Some(value)) => value
@@ -172,7 +176,7 @@ fn original_http_async_query_record(
           },
           reads~,
         )
-        .map_err(issue => Journal(issue))
+        .map_err(issue => issue.values_authorization_issue())
       },
       source=scope.access.source,
     )

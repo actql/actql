@@ -290,7 +290,10 @@ test "configured HTTPS records a named write only in its authorized original Rea
       }
       current_account.val = Some(account)
       let source = ResidentSourceRefs(["duckdb:records"])
-      if write.authority.configured_https_source_current(source, journal) {
+      guard write.authority.configured_https_source_authorization(
+          source, journal,
+        )
+        is Err(AccountDenied(_)) else {
         abort("a realization write did not authorize the Source")
       }
       current_account.val = Some(
@@ -300,13 +303,17 @@ test "configured HTTPS records a named write only in its authorized original Rea
           ),
         ),
       )
-      if !write.authority.configured_https_source_current(source, journal) {
+      guard write.authority.configured_https_source_authorization(
+          source, journal,
+        )
+        is Ok(_) else {
         abort("the current Account authorized both original operations")
       }
-      if write.authority.configured_https_source_current(
+      guard write.authority.configured_https_source_authorization(
           ResidentSourceRefs(["duckdb:other"]),
           journal,
-        ) {
+        )
+        is Err(AccountDenied(_)) else {
         abort("a different Source must have its own read permission")
       }
       current_account.val = Some(
@@ -316,7 +323,10 @@ test "configured HTTPS records a named write only in its authorized original Rea
           ),
         ),
       )
-      if write.authority.configured_https_source_current(source, journal) {
+      guard write.authority.configured_https_source_authorization(
+          source, journal,
+        )
+        is Err(OtherDenied) else {
         abort("a Source read did not authorize the realization")
       }
       current_account.val = Some(account)

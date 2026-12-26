@@ -56,7 +56,7 @@ fn NativeClientWorkFirstStart::placed_cleanup_current(
   guard self.observe_original_claim(
       journal,
       request,
-      current,
+      () => native_source_work_authorization(current()),
       reads=Some(reads),
       observe_fresh_run=true,
     )

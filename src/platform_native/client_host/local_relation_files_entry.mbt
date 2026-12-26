@@ -239,7 +239,7 @@ fn[T] NativeLocalHttpSourceAccess::with_original_read_authorization(
     physical_equal(scope.access.base.operation.receiver.capture, journal) else {
     return Err(AuthorizationDenied)
   }
-  scope.access.base.in_original_read_with_authorization(
+  scope.access.base.in_original_read(
     (_, authorized) => {
       scope.phase = OriginalReadBorrowed
       defer {
@@ -284,7 +284,7 @@ fn NativeLocalHttpSourceAccess::metadata_current(
         _ => false
       }
     OriginalReadBorrowed =>
-      scope.access.base.in_original_read_with_authorization(
+      scope.access.base.in_original_read(
         (_, authorized) => Ok(check(authorized)),
         source=scope.access.source,
         metadata=Some(metadata),

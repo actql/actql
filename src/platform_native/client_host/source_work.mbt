@@ -175,9 +175,20 @@ fn claim_native_client_retained_work_first_start(
   claim_native_client_retained_work_first_start_with_operations(
     journal,
     request,
-    current_authorization,
+    () => native_source_work_authorization(current_authorization()),
     operations=standalone_journal_access(journal.database),
   )
+}
+
+///|
+fn native_source_work_authorization(
+  allowed : Bool,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  if allowed {
+    Ok(())
+  } else {
+    Err(AuthorizationDenied)
+  }
 }
 
 ///|
@@ -200,21 +211,21 @@ fn NativeClientWorkFirstStart::observe_managed_work_cleanup(
 fn claim_native_client_retained_work_first_start_with_operations(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
-  current_authorization : () -> Bool,
+  current_authorization : () -> Result[Unit, NativeClientSourceWorkIssue],
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientWorkFirstStart, NativeClientSourceWorkIssue] {
   let reads = Some(operations.reads)
   // Recheck after callbacks and each durable boundary. A reservation alone
   // cannot authorize acquisition, and a false claim never opens another owner.
-  if !current_authorization() {
-    return Err(AuthorizationDenied)
+  if current_authorization() is Err(issue) {
+    return Err(issue)
   }
   match journal.reserve_dispatch_with_operations(request, true, operations~) {
     Ok(_) => ()
     Err(issue) => return Err(Journal(issue))
   }
-  if !current_authorization() {
-    return Err(AuthorizationDenied)
+  if current_authorization() is Err(issue) {
+    return Err(issue)
   }
   let physical_start_revision = match
     journal.claim_physical_start_action(request, true, operations~) {
@@ -223,8 +234,8 @@ fn claim_native_client_retained_work_first_start_with_operations(
     Ok(PhysicalStartUnavailable) => return Err(NeedsOriginalReconciliation)
     Err(issue) => return Err(Journal(issue))
   }
-  if !current_authorization() {
-    return Err(AuthorizationDenied)
+  if current_authorization() is Err(issue) {
+    return Err(issue)
   }
   // A callback may observe or admit cancellation itself. Confirm the original
   // retained start/fence facts after that callback, before opening acquisition.
@@ -264,7 +275,7 @@ fn NativeClientWorkFirstStart::observe_original_claim(
   self : NativeClientWorkFirstStart,
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
-  current : () -> Bool,
+  current : () -> Result[Unit, NativeClientSourceWorkIssue],
   reads~ : NativeClientJournalReadAccess? = None,
   observe_fresh_run~ : Bool = false,
 ) -> Result[NativeClientRunRecord, NativeClientSourceWorkIssue] {
@@ -273,8 +284,8 @@ fn NativeClientWorkFirstStart::observe_original_claim(
     is @host.SameRequest) {
     return Err(Journal(ForeignRun))
   }
-  if !current() {
-    return Err(AuthorizationDenied)
+  if current() is Err(issue) {
+    return Err(issue)
   }
   let record = match
     journal.lookup_with_reads(request, true, reads~, observe_fresh_run~) {
@@ -301,6 +312,24 @@ fn NativeClientWorkFirstStart::require_current(
   current : () -> Bool,
   reads~ : NativeClientJournalReadAccess? = None,
   observe_fresh_run~ : Bool = false,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  self.require_current_with_authorization(
+    journal,
+    request,
+    () => native_source_work_authorization(current()),
+    reads~,
+    observe_fresh_run~,
+  )
+}
+
+///|
+fn NativeClientWorkFirstStart::require_current_with_authorization(
+  self : Self,
+  journal : NativeClientRunJournal,
+  request : @host.ClientRequestIdentity,
+  current : () -> Result[Unit, NativeClientSourceWorkIssue],
+  reads~ : NativeClientJournalReadAccess?,
+  observe_fresh_run~ : Bool,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   self
   .observe_original_claim(journal, request, current, reads~, observe_fresh_run~)

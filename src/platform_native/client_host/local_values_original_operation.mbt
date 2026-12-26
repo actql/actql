@@ -22,6 +22,13 @@ priv enum NativeLocalWorkSourceOriginal {
 }
 
 ///|
+priv enum NativeLocalWorkSourceRefusal {
+  AccountDenied(@authorization.DenyReason?)
+  DelegationUnavailable
+  OtherDenied
+}
+
+///|
 priv struct NativeLocalValuesOriginalAccess {
   operation : NativeLocalStoreOperation
   host : NativeLocalHostConnection
@@ -71,50 +78,13 @@ fn NativeLocalValuesOriginalAccess::routing_issue(
 // reentry; current predicates inside this operation use the direct same-Read
 // material below instead of attempting another flight or borrowing Allow.
 fn[T] NativeLocalValuesOriginalAccess::in_original_read(
-  self : NativeLocalValuesOriginalAccess,
-  call : (NativeClientJournalOperationAccess, () -> Bool) -> Result[
-    T,
-    NativeClientValuesWorkIssue,
-  ],
-  source~ : NativeLocalWorkSourceOriginal = SourceFree,
-  metadata~ : NativeLocalSiteReadMetadata? = None,
-) -> Result[T, NativeClientValuesWorkIssue] {
-  self.in_original_read_with_authorization(
-    (operations, authorize) => {
-      let mut source_denied = false
-      let result = call(operations, () => {
-        let decision = authorize()
-        if decision is Err(SourceAccountDenied) {
-          source_denied = true
-        }
-        decision is Ok(_)
-      })
-      if source_denied &&
-        result
-        is Err(
-          AuthorizationDenied
-          | Journal(AuthorizationDenied)
-          | Start(AuthorizationDenied),
-        ) {
-        Err(SourceAccountDenied)
-      } else {
-        result
-      }
-    },
-    source~,
-    metadata~,
-  )
-}
-
-///|
-fn[T] NativeLocalValuesOriginalAccess::in_original_read_with_authorization(
-  self : NativeLocalValuesOriginalAccess,
+  self : Self,
   call : (
     NativeClientJournalOperationAccess,
     () -> Result[Unit, NativeClientValuesWorkIssue],
   ) -> Result[T, NativeClientValuesWorkIssue],
-  source~ : NativeLocalWorkSourceOriginal,
-  metadata~ : NativeLocalSiteReadMetadata?,
+  source~ : NativeLocalWorkSourceOriginal = SourceFree,
+  metadata~ : NativeLocalSiteReadMetadata? = None,
 ) -> Result[T, NativeClientValuesWorkIssue] {
   guard self.operation.receiver.domain is StoreBusinessDomain(execution) else {
     return Err(self.retain(OriginalOperation(None, StoreOperationUnavailable)))
@@ -191,21 +161,14 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read_with_authorization(
       if outcome is Err(SourceAccountDenied) {
         return outcome
       }
-      let mut source_denied = false
-      guard self.work_allowed_in_original_read(
-        source,
-        captured,
-        host,
-        material,
-        on_source_denied=() => source_denied = true,
-      ) else {
-        return if source_denied {
-          Err(SourceAccountDenied)
-        } else {
-          Err(NativeClientValuesWorkIssue::AuthorizationDenied)
-        }
+      match
+        self.work_authorization_in_original_read(
+          source, captured, host, material,
+        ) {
+        Ok(_) => outcome
+        Err(AccountDenied(_)) => Err(SourceAccountDenied)
+        Err(_) => Err(AuthorizationDenied)
       }
-      outcome
     }
 
     // The existing Journal operations invoke current before their read or
@@ -419,40 +382,75 @@ fn NativeLocalValuesOriginalAccess::require_execution_scope(
 ///|
 fn NativeLocalValuesOriginalAccess::current(
   self : NativeLocalValuesOriginalAccess,
+  source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Bool {
-  self.in_original_read((_operations, current) => {
-    if current() {
-      Ok(())
-    } else {
-      Err(AuthorizationDenied)
-    }
-  })
-  is Ok(_)
+  self.in_original_read((_operations, current) => current(), source~) is Ok(_)
 }
 
 ///|
 fn NativeLocalValuesOriginalAccess::lookup(
   self : NativeLocalValuesOriginalAccess,
+  source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Result[NativeClientRunLookup, NativeClientValuesWorkIssue] {
-  self.in_original_read((operations, current) => {
-    self.host.journal
-    .lookup_with_reads(self.request, current(), reads=Some(operations.reads))
-    .map_err(issue => Journal(issue))
-  })
+  self.in_original_read(
+    (operations, current) => {
+      current().bind(_ => {
+        self.host.journal
+        .lookup_with_reads(self.request, true, reads=Some(operations.reads))
+        .map_err(issue => Journal(issue))
+      })
+    },
+    source~,
+  )
+}
+
+///|
+fn NativeClientSourceWorkIssue::values_start_issue(
+  self : Self,
+) -> NativeClientValuesWorkIssue {
+  match self {
+    OriginalOperation(issue) => issue
+    _ => Start(self)
+  }
+}
+
+///|
+fn NativeClientValuesWorkIssue::journal_authorization_issue(
+  self : Self,
+  fallback : NativeClientRunJournalIssue,
+) -> NativeClientRunJournalIssue {
+  match self {
+    SourceAccountDenied => SourceAccountDenied
+    _ => fallback
+  }
+}
+
+///|
+fn NativeClientRunJournalIssue::values_authorization_issue(
+  self : Self,
+) -> NativeClientValuesWorkIssue {
+  match self {
+    SourceAccountDenied => SourceAccountDenied
+    _ => Journal(self)
+  }
 }
 
 ///|
 fn NativeLocalValuesOriginalAccess::claim(
   self : NativeLocalValuesOriginalAccess,
+  source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Result[NativeClientWorkFirstStart, NativeClientValuesWorkIssue] {
-  self.in_original_read((operations, current) => {
-    claim_native_client_retained_work_first_start_with_operations(
-      self.host.journal,
-      self.request,
-      current,
-      operations~,
-    ).map_err(issue => Start(issue))
-  })
+  self.in_original_read(
+    (operations, current) => {
+      claim_native_client_retained_work_first_start_with_operations(
+        self.host.journal,
+        self.request,
+        () => current().map_err(issue => OriginalOperation(issue)),
+        operations~,
+      ).map_err(issue => issue.values_start_issue())
+    },
+    source~,
+  )
 }
 
 ///|
@@ -465,14 +463,14 @@ fn NativeLocalValuesOriginalAccess::require_start_current(
   self.in_original_read(
     (operations, current) => {
       start
-      .require_current(
+      .require_current_with_authorization(
         self.host.journal,
         self.request,
-        current,
+        () => current().map_err(issue => OriginalOperation(issue)),
         reads=Some(operations.reads),
         observe_fresh_run~,
       )
-      .map_err(issue => Start(issue))
+      .map_err(issue => issue.values_start_issue())
     },
     source~,
   )
@@ -519,10 +517,14 @@ fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
           owner,
           binding,
           operations.reads,
-          current,
+          fallback => {
+            current().map_err(issue => {
+              issue.journal_authorization_issue(fallback)
+            })
+          },
           at,
         )
-        .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
+        .map_err(issue => issue.values_authorization_issue())
         .map(
           // Work uses the checked Request that built its plan. The separately
           // read claim still owns Journal authorization and continuation.
@@ -554,10 +556,12 @@ fn NativeLocalValuesOriginalAccess::require_resumed_values_current(
         start.owner,
         start.binding,
         operations.reads,
-        current,
+        fallback => {
+          current().map_err(issue => issue.journal_authorization_issue(fallback))
+        },
         at,
       )
-      .map_err(issue => NativeClientValuesWorkIssue::Journal(issue))
+      .map_err(issue => issue.values_authorization_issue())
     },
     source~,
   )
@@ -889,28 +893,27 @@ fn configured_https_work_publisher_authority(
 }
 
 ///|
-fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
+fn NativeLocalValuesOriginalAccess::work_authorization_in_original_read(
   self : Self,
   source : NativeLocalWorkSourceOriginal,
   capture : NativeLocalJournalCapture,
   host : NativeLocalHostConnection,
   material : NativeLocalAdoptionMaterial,
   require_local_submit~ : Bool = true,
-  on_source_denied~ : () -> Unit = () => (),
-) -> Bool {
+) -> Result[Unit, NativeLocalWorkSourceRefusal] {
   let scope = @host.client_request_authority_scope_cid(self.request)
   let delegated = self.source_delegation.map(original => {
     (self.request, original)
   })
   if self.configured_https is Some(authority) {
-    return physical_equal(authority.host, host) &&
-      authority.scope == scope &&
-      authority.configured_https_source_current(
-        source,
-        capture,
-        delegated~,
-        on_source_denied~,
-      )
+    guard physical_equal(authority.host, host) && authority.scope == scope else {
+      return Err(OtherDenied)
+    }
+    return authority.configured_https_source_authorization(
+      source,
+      capture,
+      delegated~,
+    )
   }
   if require_local_submit &&
     !(capture.original_submit_allowed(
@@ -921,22 +924,21 @@ fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
       scope,
     )
     is Ok(true)) {
-    return false
+    return Err(OtherDenied)
   }
-  native_local_work_source_allowed(self.principal, self.connection, source, (
+  authorize_native_local_work_source(self.principal, self.connection, source, (
     tuple,
     site,
   ) => {
     match capture.operation_account(host, material, tuple) {
       Ok(outcome) =>
-        capture.work_source_read_allowed(
+        capture.work_source_read_authorization(
           material.account,
           tuple,
           capture.site_read_outcome(material.account, site, tuple, outcome),
           delegated,
-          on_source_denied,
         )
-      Err(_) => false
+      Err(_) => Err(OtherDenied)
     }
   })
 }
@@ -944,7 +946,7 @@ fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
 ///|
 /// One current Account supplies both the retained realization decision and
 /// the selected Source decisions. Credential grants and uses stay at the Site.
-fn NativeLocalPolicyAuthority::configured_https_source_current(
+fn NativeLocalPolicyAuthority::configured_https_source_authorization(
   self : Self,
   source : NativeLocalWorkSourceOriginal,
   capture : NativeLocalJournalCapture,
@@ -952,16 +954,15 @@ fn NativeLocalPolicyAuthority::configured_https_source_current(
     @host.ClientRequestIdentity,
     @host.ClientSourceDelegationOriginal,
   )? = None,
-  on_source_denied~ : () -> Unit = () => (),
-) -> Bool {
+) -> Result[Unit, NativeLocalWorkSourceRefusal] {
   guard self.configured_https_write_account() is Some(account) else {
-    return false
+    return Err(OtherDenied)
   }
-  native_local_work_source_allowed(self.principal, self.connection, source, (
+  authorize_native_local_work_source(self.principal, self.connection, source, (
     tuple,
     site,
   ) => {
-    capture.work_source_read_allowed(
+    capture.work_source_read_authorization(
       account,
       tuple,
       capture.site_read_outcome(
@@ -971,13 +972,12 @@ fn NativeLocalPolicyAuthority::configured_https_source_current(
         capture.evaluate_read_account(account, tuple),
       ),
       delegated,
-      on_source_denied,
     )
   })
 }
 
 ///|
-fn NativeLocalJournalCapture::work_source_read_allowed(
+fn NativeLocalJournalCapture::work_source_read_authorization(
   self : Self,
   account : @authorization.AdmittedAccountConfiguration,
   tuple : @authorization.AccessTuple,
@@ -986,10 +986,9 @@ fn NativeLocalJournalCapture::work_source_read_allowed(
     @host.ClientRequestIdentity,
     @host.ClientSourceDelegationOriginal,
   )?,
-  on_source_denied : () -> Unit,
-) -> Bool {
+) -> Result[Unit, NativeLocalWorkSourceRefusal] {
   match outcome {
-    @authorization.Allow(_) => true
+    @authorization.Allow(_) => Ok(())
     @authorization.Delegate(_) => {
       guard delegated is Some((request, original)) &&
         self.installed_source_answering_authorities(
@@ -998,14 +997,15 @@ fn NativeLocalJournalCapture::work_source_read_allowed(
           tuple.resource,
         )
         is Some(authorities) else {
-        return false
+        return Err(DelegationUnavailable)
       }
-      original.permits_current_read(request, account, tuple, authorities)
+      if original.permits_current_read(request, account, tuple, authorities) {
+        Ok(())
+      } else {
+        Err(DelegationUnavailable)
+      }
     }
-    @authorization.Deny(_) => {
-      on_source_denied()
-      false
-    }
+    @authorization.Deny(reason) => Err(AccountDenied(Some(reason)))
   }
 }
 
@@ -1018,8 +1018,7 @@ fn NativeLocalJournalCapture::original_source_read_refusal_before_admission(
   source : NativeLocalWorkSourceOriginal,
 ) -> Result[String?, NativeLocalAdoptionIssue] {
   let refusal = account => {
-    let mut problem = @authorization.ACCOUNT_DENIED_CODE
-    let allowed = native_local_work_source_allowed(
+    let authorized = authorize_native_local_work_source(
       policy.principal,
       policy.connection,
       source,
@@ -1034,28 +1033,24 @@ fn NativeLocalJournalCapture::original_source_read_refusal_before_admission(
                 site.bind(original => original.account),
                 tuple,
               ) {
-              Some(reason) => {
-                problem = @authorization.deny_reason_error_code(reason)
-                false
-              }
-              None => true
+              Some(reason) => Err(AccountDenied(Some(reason)))
+              None => Ok(())
             }
-          @authorization.Delegate(_) => {
+          @authorization.Delegate(_) =>
             // This admission path has no answering authority for File or Site reads.
-            problem = @authorization.DELEGATION_UNAVAILABLE_CODE
-            false
-          }
-          @authorization.Deny(reason) => {
-            problem = @authorization.deny_reason_error_code(reason)
-            false
-          }
+            Err(DelegationUnavailable)
+          @authorization.Deny(reason) => Err(AccountDenied(Some(reason)))
         }
       },
     )
-    if allowed {
-      None
-    } else {
-      Some(problem)
+    match authorized {
+      Ok(_) => None
+      Err(AccountDenied(Some(reason))) =>
+        Some(@authorization.deny_reason_error_code(reason))
+      Err(DelegationUnavailable) =>
+        Some(@authorization.DELEGATION_UNAVAILABLE_CODE)
+      Err(AccountDenied(None) | OtherDenied) =>
+        Some(@authorization.ACCOUNT_DENIED_CODE)
     }
   }
   match policy.https_write {
@@ -1086,79 +1081,99 @@ fn native_local_site_source_read_denial(
 ///|
 /// The checked Plan supplies the Source tuple. The physical caller cannot
 /// substitute a different resource or infer authority from a write decision.
-fn native_local_work_source_allowed(
+fn authorize_native_local_work_source(
   principal : String,
   connection : String,
   source : NativeLocalWorkSourceOriginal,
-  allows : (@authorization.AccessTuple, NativeLocalSiteSourceAuthority?) -> Bool,
-) -> Bool {
+  authorize : (@authorization.AccessTuple, NativeLocalSiteSourceAuthority?) -> Result[
+    Unit,
+    NativeLocalWorkSourceRefusal,
+  ],
+) -> Result[Unit, NativeLocalWorkSourceRefusal] {
   match source {
-    SourceFree => true
-    ResidentSourceRefs(sources) =>
-      !sources.is_empty() &&
-      sources.all(source_ref => {
-        allows(
+    SourceFree => Ok(())
+    ResidentSourceRefs(sources) => {
+      guard !sources.is_empty() else { return Err(OtherDenied) }
+      for source_ref in sources {
+        let decision = authorize(
           { principal, connection, resource: source_ref, operation: "read", },
           None,
         )
-      })
-    RegisteredEffectSources(sources) =>
-      !sources.is_empty() &&
-      sources.all(source => {
+        if decision is Err(_) {
+          return decision
+        }
+      }
+      Ok(())
+    }
+    RegisteredEffectSources(sources) => {
+      guard !sources.is_empty() else { return Err(OtherDenied) }
+      for source in sources {
         let tuple : @authorization.AccessTuple = {
           principal,
           connection: source.profile.connection,
           resource: source.resource,
           operation: "read",
         }
-        native_local_site_source_read_denial(source.profile.account, tuple)
-        is None &&
-        allows(tuple, None)
-      })
+        if native_local_site_source_read_denial(source.profile.account, tuple)
+          is Some(_) {
+          return Err(AccountDenied(None))
+        }
+        let decision = authorize(tuple, None)
+        if decision is Err(_) {
+          return decision
+        }
+      }
+      Ok(())
+    }
     ManagedRelationFiles(_, sources) => {
+      guard !sources.is_empty() else { return Err(OtherDenied) }
       for source in sources {
         if source.physical is CatalogQuery(original) {
-          if !allows(
-              {
-                principal,
-                connection,
-                resource: @planning.query_requirement_source(
-                  original.requirement(),
-                ).0,
-                operation: "read",
-              },
-              None,
-            ) {
-            return false
+          let decision = authorize(
+            {
+              principal,
+              connection,
+              resource: @planning.query_requirement_source(
+                original.requirement(),
+              ).0,
+              operation: "read",
+            },
+            None,
+          )
+          if decision is Err(_) {
+            return decision
           }
           continue
         }
         guard source.row is Some((declaration, acquisition)) else {
-          return false
+          return Err(OtherDenied)
         }
         let (read_connection, site_account) = match source.physical {
           SiteRow(_, original, _, _) => (original.connection, Some(original))
           FileRow(_, _, _) => (declaration.connector_id, None)
-          CatalogQuery(_) => return false
+          CatalogQuery(_) => return Err(OtherDenied)
         }
         let requirement = @rows.row_acquisition_requirement(acquisition)
         guard @rows.check_row_acquisition_original(
             acquisition, declaration, requirement,
           )
-          is Ok(_) &&
-          allows(
-            {
-              principal,
-              connection: read_connection,
-              resource: @rows.row_query_acquisition_target_resource(acquisition),
-              operation: "read",
-            },
-            site_account,
-          ) else {
-          return false
+          is Ok(_) else {
+          return Err(OtherDenied)
         }
-        if source.physical is SiteRow(_, _, _, Some(right)) &&
-          !allows(
+        let decision = authorize(
+          {
+            principal,
+            connection: read_connection,
+            resource: @rows.row_query_acquisition_target_resource(acquisition),
+            operation: "read",
+          },
+          site_account,
+        )
+        if decision is Err(_) {
+          return decision
+        }
+        if source.physical is SiteRow(_, _, _, Some(right)) {
+          let decision = authorize(
             {
               principal,
               connection: right.authority.connection,
@@ -1166,13 +1181,16 @@ fn native_local_work_source_allowed(
               operation: "read",
             },
             Some(right.authority),
-          ) {
-          return false
+          )
+          if decision is Err(_) {
+            return decision
+          }
         }
       }
-      !sources.is_empty()
+      Ok(())
     }
     ManagedWholeRelationFiles(_, sources) => {
+      guard !sources.is_empty() else { return Err(OtherDenied) }
       for source in sources {
         let acquisition = @local.installed_whole_source_acquisition(
           source.capacity,
@@ -1184,24 +1202,29 @@ fn native_local_work_source_allowed(
           CatalogInput(binding) => (connection, binding.source.source_ref, None)
           CapturedCatalogInput(source_ref, _) => (connection, source_ref, None)
           FileInput(_, _, _, _) => {
-            guard source.declaration is Some(declaration) else { return false }
+            guard source.declaration is Some(declaration) else {
+              return Err(OtherDenied)
+            }
             (declaration.connector_id, resource, None)
           }
         }
-        if !source.matches_original(acquisition) ||
-          !allows(
-            {
-              principal,
-              connection: read_connection,
-              resource,
-              operation: "read",
-            },
-            site_account,
-          ) {
-          return false
+        guard source.matches_original(acquisition) else {
+          return Err(OtherDenied)
+        }
+        let decision = authorize(
+          {
+            principal,
+            connection: read_connection,
+            resource,
+            operation: "read",
+          },
+          site_account,
+        )
+        if decision is Err(_) {
+          return decision
         }
       }
-      !sources.is_empty()
+      Ok(())
     }
     RelationFile(declaration, requirement, acquisition) => {
       guard @rows.check_row_acquisition_original(
@@ -1209,9 +1232,9 @@ fn native_local_work_source_allowed(
         )
         is Ok(_) &&
         @rows.row_source_target(declaration, requirement) is Ok((resource, _)) else {
-        return false
+        return Err(OtherDenied)
       }
-      allows(
+      authorize(
         {
           principal,
           connection: declaration.connector_id,

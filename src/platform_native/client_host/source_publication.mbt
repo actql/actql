@@ -707,8 +707,24 @@ fn NativeClientRunJournal::bind_publication(
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  if !current() {
-    return Err(AuthorizationDenied)
+  self.bind_publication_with_authorization(
+    request,
+    binding,
+    () => if current() { Ok(()) } else { Err(AuthorizationDenied) },
+    operations,
+  )
+}
+
+///|
+fn NativeClientRunJournal::bind_publication_with_authorization(
+  self : Self,
+  request : @host.ClientRequestIdentity,
+  binding : String,
+  current : () -> Result[Unit, NativeClientRunJournalIssue],
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  if current() is Err(issue) {
+    return Err(issue)
   }
   let reads = Some(operations.reads)
   self.transaction_with_reads(
@@ -718,8 +734,8 @@ fn NativeClientRunJournal::bind_publication(
         Ok(None) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
       }
-      if !current() {
-        return Err(AuthorizationDenied)
+      if current() is Err(issue) {
+        return Err(issue)
       }
       if run.cancellation_requested() {
         return Err(ChangedIntent)

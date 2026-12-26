@@ -74,28 +74,31 @@ async test "registered Effect Source grants apply to the exact resource of one a
   )
   let calls = []
   let check = (source : NativeLocalEffectSiteSource, host_account) => {
-    native_local_work_source_allowed(
+    authorize_native_local_work_source(
       "operator",
       "cli",
       RegisteredEffectSources([source]),
       (tuple, _) => {
         calls.push((tuple.connection, tuple.resource))
-        @authorization.evaluate_account(host_account, tuple)
-        is @authorization.Allow(_)
+        match @authorization.evaluate_account(host_account, tuple) {
+          @authorization.Allow(_) => Ok(())
+          @authorization.Deny(reason) => Err(AccountDenied(Some(reason)))
+          _ => Err(OtherDenied)
+        }
       },
     )
   }
   let channels = selected.get("channels").unwrap()
   let messages = selected.get("messages").unwrap()
-  assert_true(check(channels, both_account))
-  assert_false(check(messages, both_account))
+  assert_true(check(channels, both_account) is Ok(_))
+  assert_true(check(messages, both_account) is Err(AccountDenied(None)))
   assert_eq(calls, [("fixture:workspace", "channels")])
   let authorized = {
     ..messages,
     profile: { ..profile, account: Some(both_account), },
   }
-  assert_false(check(authorized, channel_account))
-  assert_true(check(authorized, both_account))
+  assert_true(check(authorized, channel_account) is Err(AccountDenied(Some(_))))
+  assert_true(check(authorized, both_account) is Ok(_))
   assert_eq(calls, [
     ("fixture:workspace", "channels"),
     ("fixture:workspace", "messages"),
@@ -195,7 +198,7 @@ async test "registered Effect Source grants apply to the exact resource of one a
   let current = fn(
     source : NativeLocalEffectSiteSource,
   ) -> Result[Unit, NativeClientSourceWorkIssue] {
-    if check(source, both_account) {
+    if check(source, both_account) is Ok(_) {
       Ok(())
     } else {
       Err(AuthorizationDenied)
