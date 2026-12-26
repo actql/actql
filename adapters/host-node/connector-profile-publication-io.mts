@@ -78,7 +78,8 @@ function readOriginal(path: string, maximum: number, pending: Set<number>) {
   }
 }
 
-function openPublicationJournal(io: LocalIo, root: string, name: string): Reply<unknown> {
+function openPublicationJournal(io: LocalIo, root: string, name: string,
+  pending: Set<number>): Reply<unknown> {
   try {
     mkdirSync(root, {recursive: true, mode: 0o700});
     const parent = lstatSync(root);
@@ -90,7 +91,15 @@ function openPublicationJournal(io: LocalIo, root: string, name: string): Reply<
     if (file !== undefined && (!file.isFile() || file.uid !== parent.uid || file.nlink !== 1)) {
       throw new ClientError('ConnectorPublicationJournalUnavailable');
     }
-    return io.openNodeLocalJournal(path, file === undefined, BigInt(installedConfigurationByteLimit));
+    if (file === undefined) {
+      const descriptor = openSync(path,
+        constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW | constants.O_WRONLY, 0o600);
+      pending.add(descriptor);
+      closeSync(descriptor);
+      pending.delete(descriptor);
+    }
+    return io.openNodeLocalJournal(path, file === undefined || file.size === 0,
+      BigInt(installedConfigurationByteLimit));
   } catch (cause) {
     return {$tag: 0, _0: cause};
   }
@@ -167,7 +176,7 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
     prepared, filesystem, crypto, componentCid,
     prepare, resolveCredential, typeof resolveSecret === 'function',
     transport.runInstalledSourceCredentialCommand, transport.decodeInstalledSourceGzip,
-    (directory, name) => openPublicationJournal(io, directory, name),
+    (directory, name) => openPublicationJournal(io, directory, name, pending),
     async path => Buffer.from(await readBoundedConfigurationUtf8(path, siteLimit)),
     observed, () => !signal?.aborted, () => signal?.reason,
     stop => {

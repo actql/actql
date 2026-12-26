@@ -210,6 +210,9 @@ fn[PhysicalIssue, Issue] NativeLocalPreparedConnectorPublication::open_metadata_
     "connector-publication.sqlite3",
   ).bind(database => {
     cleanup.retain(() => database.close_checked() is Ok(_))
+    guard admit_connector_publication_journal(database) is Ok(_) else {
+      return Err(unavailable())
+    }
     @credential_resource.bind_native_source_read_original_key(
       database,
       physical.crypto,
@@ -226,5 +229,24 @@ fn[PhysicalIssue, Issue] NativeLocalPreparedConnectorPublication::open_metadata_
       pair.0
     })
     .map_err(_ => unavailable())
+  })
+}
+
+///|
+/// A dedicated publication credential Journal has no Run admission. Admit
+/// the canonical catalog or initialize a pristine file in one owner Write.
+fn admit_connector_publication_journal(
+  database : @sqlite.Database,
+) -> Result[Unit, @sqlite.NativeSqliteIssue] {
+  database
+  .begin_journal_write()
+  .map_err(failure => failure.issue)
+  .bind(_ => {
+    if database.read_local_journal_catalog() is Err(_) &&
+      database.initialize_local_journal_catalog() is Err(issue) {
+      ignore(database.rollback_journal_write())
+      return Err(issue)
+    }
+    database.commit_journal_write().map_err(failure => failure.primary.issue)
   })
 }

@@ -154,3 +154,25 @@ async test "registered profile publication uses the authorized metadata target a
   assert_eq(retained_causes, ["transport lost"])
   assert_eq(saves.length(), 1)
 }
+
+///|
+#cfg(target="js")
+test "first publication credential Journal initializes once and restores its use inventory" {
+  let (path, remove) = prepare_test_pinned_journal_path(
+    "publication-credential",
+  )
+  defer remove()
+  let database = @local_journal.open_host_journal(path, true, 65536L).unwrap()
+  assert_true(database.read_local_journal_catalog() is Err(_))
+  admit_connector_publication_journal(database).unwrap()
+  let stored = database
+    .insert("credential-use-fixture", "original", b"used")
+    .unwrap()
+  database.close_checked().unwrap()
+  let restored = @local_journal.open_host_journal(path, false, 65536L).unwrap()
+  admit_connector_publication_journal(restored).unwrap()
+  let observed = restored.read("credential-use-fixture", "original").unwrap()
+  assert_eq(observed.revision, stored)
+  assert_eq(observed.body, b"used")
+  restored.close_checked().unwrap()
+}
