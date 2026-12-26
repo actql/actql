@@ -1,7 +1,6 @@
-import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {generateKeyPairSync} from 'node:crypto';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -22,6 +21,7 @@ import {kintoneApprovalInstallation} from '../../../../scripts/fixtures/kintone-
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {residentSourceFixturePermission} from '../../../../scripts/test-native-local-source-result.mjs';
 import {originalForm, record} from './kintone-records.fixture.mjs';
+import {kintoneCheckEnvironment} from './kintone-check-environment.fixture.mjs';
 
 const consumer = process.env.ACTQL_TEST_KINTONE_CONSUMER;
 const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
@@ -56,26 +56,6 @@ const expected = ids.map((id, index) => ({
 }));
 const extra = record('9007199254740995', 'APP-10');
 
-async function environment(schemaContracts: Record<string, object> = contracts) {
-  const [moon, runtimeResult, base]: [
-    typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'),
-    typeof import('../../../host-common/runtime-result.mjs'), string,
-  ] = await Promise.all([
-    import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', local).href),
-    import(new URL('adapters/host-common/runtime-result.mjs', local).href),
-    readFile(new URL('spec/local-check-environment.json', local), 'utf8'),
-  ]);
-  const schema = canonicalJson(schemaContracts);
-  const declaration = runtimeResult.checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
-    'kintone', 'kintone', 'kintone/0.1', JSON.stringify({views: [{
-      resource: 'inquiries', resource_kind: 'relation', schema_wire: schema,
-      schema_cid: 'sha256:' + createHash('sha256').update(schema).digest('hex'),
-      facts_wire: '{"relation_keys":{"candidate_keys":[["$id"]]}}',
-    }]}), undefined));
-  return declaredSourceFixtureEnvironment(base.trimEnd(),
-    JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration))).wire;
-}
-
 type ReadCase = 'exact' | 'form-denied' | 'records-denied' | 'form-drift' | 'duplicate-id' |
   'last-request' | 'last-page-full' | 'row-limit-empty' | 'row-limit-extra' | 'lost-page' |
   'provider-denied' | 'cancel-denied';
@@ -84,7 +64,7 @@ async function adopt(t: TestContext, scenario: ReadCase, guest = false, holdReco
   probe?: AdoptedHttpSourceProbe) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'adopted-kintone-', label: 'Adopted Kintone Source'});
-  const env = await environment();
+  const env = await kintoneCheckEnvironment(local);
   const snapshots = JSON.parse(env).schema_snapshots as {
     source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string;
   }[];
@@ -566,8 +546,7 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
   const configuration = join(directory, 'source');
   const name = (file: string) => 'kintone-' + file + '.json';
   const file = (kind: string) => join(configuration, name(kind));
-  const env = await environment({$id: contracts.$id, Computed: contracts.Subject,
-    Subject: contracts.Subject, Tags: contracts.Tags});
+  const env = await kintoneCheckEnvironment(local, 'update');
   const view = JSON.parse(env).schema_snapshots.find((entry: {source_ref: string}) =>
     entry.source_ref === 'connector://kintone/inquiries#records');
   assert(view);
