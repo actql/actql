@@ -258,3 +258,43 @@ test "a changed memory directory ends the active scan and allows a new scan" {
   assert_true(seen.contains("answer") && seen.contains("child"))
   root.close().unwrap()
 }
+
+///|
+test "memory ownership survives publication allocation and distinguishes the same path in another table" {
+  let cid = (digit : String) => "sha256:" + digit.repeat(64)
+  let request = @payload.prepare_publication_payload_request(
+    cid("1"),
+    cid("2"),
+    cid("3"),
+    cid("4"),
+    cid("5"),
+    cid("6"),
+    cid("7"),
+    cid("8"),
+    1024L,
+    2L,
+  ).unwrap()
+  let name = @payload.prepare_publication_payload_allocation_name(request, 1L)
+  let own = fn() raise {
+    let fs = fixture_filesystem()
+    (fs.mkdir)("/payload", 0o700U).unwrap()
+    let stat = (fs.name_info)("/payload").unwrap().unwrap()
+    let identity : @payload.PublicationPayloadOwnership = {
+      device: stat.device,
+      inode: stat.inode,
+    }
+    let body = @payload.encode_publication_payload_allocation(
+      name,
+      Some(identity),
+    )
+    let saved = @payload.admit_publication_payload_allocation(request, body).unwrap()
+    assert_eq(
+      @payload.publication_payload_allocation_ownership(saved),
+      Some(identity),
+    )
+    identity
+  }
+  let first = own()
+  let second = own()
+  assert_true(first.device != second.device)
+}

@@ -7,6 +7,11 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
+#cfg(target="js")
+import {
+  "actql/actql/publication_payload" @payload,
+} for "wbtest"
+
 options(
   targets: { "original_read_wbtest.mbt": [ "js" ] },
 )

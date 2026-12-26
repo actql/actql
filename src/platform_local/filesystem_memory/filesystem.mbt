@@ -58,7 +58,12 @@ priv struct MemoryFilesystem {
 ///|
 // IDs are allocated in one linked runtime. Separate tables never resolve the
 // same descriptor or report the same device/inode pair.
-let next_device : Ref[UInt64] = Ref(0xffffffffffffffffUL)
+// Both fields must round-trip through the existing decimal payload allocation
+// record. Use 48-bit identities and fail on exhaustion before reusing one.
+const MAX_MEMORY_ID : UInt64 = 0xffffffffffffUL
+
+///|
+let next_device : Ref[UInt64] = Ref(MAX_MEMORY_ID)
 
 ///|
 let last_descriptor : Ref[Int32] = Ref(0)
@@ -90,7 +95,7 @@ pub fn new_filesystem(
   read_effective_account~ : (Bytes) -> Int32,
 ) -> Result[@filesystem.LocalRootPrimitives, @filesystem.NativeFilesystemIssue] {
   let device = next_device.val
-  guard device > 0x8000000000000000UL else { return Err(CapacityExceeded) }
+  guard device > 0UL else { return Err(CapacityExceeded) }
   next_device.val = device - 1UL
   let self : MemoryFilesystem = {
     root: new_entry(Directory({ members: {}, version: 0L, }), 0o040700U, 1UL, {
@@ -163,7 +168,7 @@ fn MemoryFilesystem::allocate(
   kind : UInt32,
   mode : UInt32,
 ) -> Result[Entry, Issue] {
-  guard self.last_inode < 0xffffffffffffffffUL else {
+  guard self.last_inode < MAX_MEMORY_ID else {
     return Err(CapacityExceeded)
   }
   self.last_inode += 1UL
