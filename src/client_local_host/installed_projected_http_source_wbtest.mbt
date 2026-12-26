@@ -415,4 +415,5 @@ test "an adopted HTTP publication keeps its classified View and rejects a change
     original.catalog_cid,
   )
   assert_true(with_site("restricted") is Err(Profile))
+  assert_true(with_site("unknown") is Err(Profile))
 }

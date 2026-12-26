@@ -37,7 +37,8 @@ classification. Calendar's `calendars` resource defaults to `unknown`, which
 prevents its rows from being sent to a Model. Site policy can strengthen a
 known classification. The Host binds the resulting policy to the Source
 View CID when it issues the declaration. Existing publications keep their
-original View and policy CIDs when read again.
+original View and policy CIDs when read again. The Host refuses to read a saved
+publication whose classification fails the adopted Site policy.
 
 The original Run Journal retains one signed credential grant for the Source's
 selected dispatch and a separate use for each request. The use record holds its

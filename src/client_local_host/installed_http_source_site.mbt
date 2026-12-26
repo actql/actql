@@ -150,13 +150,18 @@ pub fn InstalledHttpSourceSite::admit_classified_source(
   }
   admit({ ..adoption, profile, }).bind(admitted => {
     for view in admitted.definition.declaration.views {
-      if self.resource_classifications.get(view.resource) is Some(minimum) &&
-        minimum != @environment.Unknown {
+      if self.resource_classifications.get(view.resource) is Some(minimum) {
         guard @environment.data_classification_from_name(view.classification)
           is Some(actual) &&
-          actual != @environment.Unknown &&
-          @environment.data_classification_rank(actual) >=
-          @environment.data_classification_rank(minimum) else {
+          (
+            actual == minimum ||
+            (
+              actual != @environment.Unknown &&
+              minimum != @environment.Unknown &&
+              @environment.data_classification_rank(actual) >=
+              @environment.data_classification_rank(minimum)
+            )
+          ) else {
           return Err(Profile)
         }
       }
