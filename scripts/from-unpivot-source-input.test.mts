@@ -35,10 +35,14 @@ test('FROM UNPIVOT independently fixes NULL duplicate ordering and bounded JOIN 
   }
   assert.deepEqual(requireCase('from-unpivot-empty').expected, []);
   assert.deepEqual(requireCase('from-unpivot-empty').columns, include.columns);
+  const text = requireCase('from-unpivot-text-projection');
+  assert.deepEqual(text.expected,
+    [{label: 'feb'}, {label: 'feb'}, {label: 'feb'}, {label: 'jan'}, {label: 'jan'}, {label: 'jan'}]);
+  assert.deepEqual(text.columns, [{name: 'label', contract: {type: 'string', nullable: false}}]);
   assert.deepEqual(include.columns, [{name: 'id', contract: {type: 'number', nullable: false}},
     {name: 'amount', contract: {type: 'number', nullable: true}},
     {name: 'month', contract: {type: 'string', nullable: false}}]);
-  assert.equal(fromUnpivotSuccesses.length, 9);
+  assert.equal(fromUnpivotSuccesses.length, 10);
   assert.equal(fromUnpivotRefusals.length, 6);
   const valueTable = fromUnpivotRefusals.find(item => item.name.endsWith('value-table'));
   assert.ok(valueTable);
@@ -49,7 +53,7 @@ test('FROM UNPIVOT independently fixes NULL duplicate ordering and bounded JOIN 
 });
 
 test('FROM UNPIVOT joins ordinary public acceptance and retains actual completion observations', async () => {
-  const fixture = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
+  const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
   for (const [kind, group] of [['successes', 'fromUnpivotSuccesses'], ['refusals', 'fromUnpivotRefusals']]) {
     assert.ok(fixture.includes(`scopeInputs.${kind}.push(...${group})`));

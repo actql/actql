@@ -84,7 +84,11 @@ fn evaluate_completed_body(
       Ok(PresenceTable({ ..table, id, names, rows, }))
     }
   }
-  if input is RowTable(_) || !projection {
+  let generic_rows = match input {
+    RowTable(_) | ColumnTable(_) => true
+    NumberTable(_) | AdmittedTable(_) | PresenceTable(_) => false
+  }
+  if generic_rows || !projection {
     return evaluate_row_body(
       body,
       input,

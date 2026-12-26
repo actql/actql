@@ -32,7 +32,7 @@ function control(includeNulls: boolean) {
     results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 }
 const success = <Extra extends Partial<PublicQuerySuccess> = Record<never, never>>(
-  name: string, text: string, expected: typeof included, extra = {} as Extra) => ({name: 'from-unpivot-' + name,
+  name: string, text: string, expected: readonly unknown[], extra = {} as Extra) => ({name: 'from-unpivot-' + name,
   format: 'aql-text', text, expected, columns, parameterDeclarations: declarations,
   parameters: {rows}, sourceReadCount: 0, sourceReadSessionCount: 0, ...extra});
 const joined = [{id: 2, amount: null, month: 'feb', marker: 100},
@@ -54,6 +54,9 @@ export const fromUnpivotSuccesses = [
     {columns: [...columns, {name: 'marker', contract: number(false)}]}),
   success('right-join-port', `SELECT shaped.id,shaped.amount,shaped.month,p.marker FROM (SELECT 2 AS id,100 AS marker) p JOIN ${wide} ${include} shaped ON p.id=shaped.id MAX_OUTPUT_ROWS 10 ORDER BY id,month`, joined,
     {columns: [...columns, {name: 'marker', contract: number(false)}]}),
+  success('text-projection', `FROM ${wide} ${include} AS shaped |> SELECT shaped.month AS label |> ORDER BY label`,
+    [{label: 'feb'}, {label: 'feb'}, {label: 'feb'}, {label: 'jan'}, {label: 'jan'}, {label: 'jan'}],
+    {columns: [{name: 'label', contract: {type: 'string', nullable: false}}]}),
 ];
 export const fromUnpivotRefusals = [
   {name: 'old-range', text: `SELECT original.id FROM ${wide} original ${include} shaped`},

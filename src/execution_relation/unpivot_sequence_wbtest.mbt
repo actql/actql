@@ -134,3 +134,102 @@ test "unpivot accepts exact shared work and rejects one-short execution" {
     is Err(_),
   )
 }
+
+///|
+test "generated producer supplies UNPIVOT labels to a following projection" {
+  let producer = unpivot_sequence_owner()
+  let input = capture_input(
+    producer,
+    0,
+    [input_cursor("{\"id\":1,\"jan\":10,\"feb\":null}")],
+    max_rows=1,
+    run_limits().input_values,
+  ).unwrap()
+  let limits : SequenceExecutionLimits = {
+    rows: run_limits(),
+    max_work: 100000,
+    max_frames: 100,
+  }
+  let generated = unpivot_generated(producer)
+  let control = { remaining: limits.max_work, max_frames: limits.max_frames, }
+  let invocation = prepare_sequence_with_importers(
+    generated.contracts,
+    generated.sequence,
+    [input],
+    generated.retained_ids,
+    limits.rows,
+    control,
+    captured => {
+      // Select admitted input storage for the fixture; the real expansion
+      // and completion below create the column table supplied to the consumer.
+      let names = Array::makei(@schema.field_count(captured.schema), i => {
+        @schema.reference_name(
+          @schema.field_at(captured.schema, i).unwrap().name,
+        )
+      })
+      Ok(
+        AdmittedTable({
+          owner: captured.owner,
+          id: @lower.input_id(@lower.bound_preparation(producer), 0).unwrap(),
+          names,
+          rows: captured.rows,
+          projection_measure: None,
+        }),
+      )
+    },
+    fn(_, _, _) { Err(InvalidRows) },
+    reserve_storage=Some(reserve_completed_storage),
+    produced=[],
+    fragments=Some(generated.contexts),
+    ordered={ contexts: [], max_bytes: 0, max_nodes: 0, max_depth: 0, },
+  ).unwrap()
+  let completion = run_completed_sequence_backend(
+    invocation,
+    _ => Err(InvalidRows),
+    (kernel, rows, logical) => {
+      evaluate_completed_rows(
+        kernel,
+        rows,
+        limits.rows.max_rows,
+        control,
+        invocation.output_budget,
+        row_workspace(limits.rows.operation_entries),
+        logical,
+      )
+    },
+    store => PhysicalStore(store),
+  ).unwrap()
+  let source = completed_output(completion, Step(0)).unwrap()
+  assert_true(source.table is Some(ColumnTable(_)))
+  let receiver = typed_receiver(
+    producer,
+    "[{\"select\":[{\"label\":\"metric\"},{\"value\":\"amount\"}]}]",
+    target=Step(0),
+  )
+  let consumer = prepare_generated_sequence(
+    registered_relation_contracts(),
+    prepared_sequence(receiver),
+    [],
+    ["select_0"],
+    100000,
+    10000,
+  ).unwrap()
+  let binding = bind_completed_input(receiver, 0, producer, source).unwrap()
+  let projected = match
+    execute_generated_sequence(consumer, [], limits, produced=[binding]) {
+    Ok(value) => value
+    Err(Rows(_, InvalidRows)) =>
+      fail("UNPIVOT ColumnTable projection returned InvalidRows")
+    Err(_) => fail("generated UNPIVOT projection failed")
+  }
+  let result = completed_output(projected, Step(0)).unwrap()
+  assert_eq(completed_column_name(result, 0), Some("label"))
+  assert_eq(completed_column_name(result, 1), Some("value"))
+  assert_eq(completed_row_count(result), 3)
+  assert_true(completed_cell(result, 0, 0) is Some(Text("jan")))
+  assert_true(completed_cell(result, 0, 1) is Some(Number(10)))
+  assert_true(completed_cell(result, 1, 0) is Some(Text("feb")))
+  assert_true(completed_cell(result, 1, 1) is Some(Null))
+  assert_true(completed_cell(result, 2, 0) is Some(Text("jan")))
+  assert_true(completed_cell(result, 2, 1) is Some(Number(10)))
+}
