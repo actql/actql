@@ -58,7 +58,7 @@ type FixtureArguments = {
 };
 type Run = Awaited<ReturnType<Client['attach']>>;
 type ErrorDetail = Error & {code?: string; cancelRef?: object; cause?: {message?: string; code?: string}};
-type Observation = {name: string; detail: {slot?: number; retainedInputs?: number; code?: string; issue?: string;
+type Observation = {name: string; detail: {slot?: number; code?: string; issue?: string;
   message?: string; ref?: RunReference}};
 type SubmissionReference = ReturnType<Client['newSubmission']>;
 type RunSubject = Extract<CheckpointSummary['subject'], {kind: 'run_unit'}>;
@@ -435,7 +435,7 @@ if (phase === 'refuse-stopped-settlement') {
     return statement;
   };
 }
-if (options.combined && phase === 'immediate-crash-saved') {
+if (phase === 'immediate-crash-saved' || phase === 'approve-crash-saved') {
   // Use the real pre-captured SQLite call. The ordinary Host configuration
   // has no Checkpoint hooks. A composed Run only stops after its overrun
   // settlement, allowing the other scope to establish its durable originals.
@@ -1171,8 +1171,8 @@ const execute = async () => { try {
     assert.equal(review.displayed_scope.model_invocation_scope_cid, summary.requiredArtifact.cid);
     assert.equal(review.displayed_scope.model_call_slot_cids.length, count);
     if (options.assertModelInputReleased) {
-      await until(() => observations.filter(value => value.name === 'model_input_custody_changed')
-        .at(-1)?.detail.retainedInputs === 0);
+      await until(() => observations.find(value => value.name === 'dispatch_cleanup_completed' &&
+        value.detail.ref?.runDefinitionCid === run!.ref.runDefinitionCid));
     }
     const state = await run!.status();
     assert.equal(state.run_id, (summary.subject as RunSubject).runId);
@@ -1287,10 +1287,6 @@ const execute = async () => { try {
         const current = await run!.status();
         return current.status === 'needs_reconciliation' ? current : undefined;
       });
-      if (options.assertModelInputReleased) {
-        await until(() => observations.filter(value => value.name === 'model_input_custody_changed')
-          .at(-1)?.detail.retainedInputs === 0);
-      }
       output({runId: state.run_id, status: state.status});
     } else if (phase === 'approve-then-wait') {
       const previous = read<CheckpointSummary>('model_invocation-summary.json');
