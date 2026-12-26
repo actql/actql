@@ -639,6 +639,30 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     artifact.wire,
   ).unwrap()
   let review_wire = @publication.run_evidence_value_json(review)
+  let frame = @utf8.encode(
+    artifact.checkpoint.checkpoint_id + "\n" + review_wire,
+  )
+  let charges = []
+  fn reserve_review(bytes : Int32) -> Bool {
+    charges.push(bytes)
+    true
+  }
+  for limit in [-2147483648, frame.length() - 1] {
+    assert_true(
+      client_checkpoint_review_body(artifact, review, limit, reserve_review)
+      is Err(InvalidMaterial),
+    )
+  }
+  assert_eq(
+    client_checkpoint_review_body(
+      artifact,
+      review,
+      frame.length(),
+      reserve_review,
+    ),
+    Ok(frame),
+  )
+  assert_eq(charges, [frame.length()])
   // Supply the answered original at the data boundary. This fixture concerns
   // the two saved proofs and the real receipt planner, not decision signing.
   let answered = ClosedEffect({

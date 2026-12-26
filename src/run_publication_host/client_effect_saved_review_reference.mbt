@@ -182,6 +182,22 @@ pub fn ClientEffectCaptureOriginal::effect_checkpoint_review_body(
 }
 
 ///|
+/// Fund the complete private frame. Check the locator before subtracting it
+/// so even a negative Int32 limit cannot wrap into a positive allowance.
+fn fund_checkpoint_review_body(
+  prefix : String,
+  wire : String,
+  maximum : Int32,
+  fund : (Int32) -> Bool,
+) -> Bool {
+  guard @scalar.admit_utf8_length(prefix, maximum) is Ok(locator) &&
+    @scalar.admit_utf8_length(wire, maximum - locator) is Ok(body) else {
+    return false
+  }
+  fund(locator + body)
+}
+
+///|
 /// Prefix the already matched Review with its exact Checkpoint locator.
 /// The prefix belongs to private custody and is not part of the Review.
 pub fn client_checkpoint_review_body(
@@ -192,8 +208,7 @@ pub fn client_checkpoint_review_body(
 ) -> Result[Bytes, ClientCheckpointJournalIssue] {
   let wire = @publication.run_evidence_value_json(review)
   let prefix = artifact.checkpoint.checkpoint_id + "\n"
-  guard @scalar.admit_utf8_length(wire, maximum - prefix.length()) is Ok(bytes) &&
-    fund(bytes + prefix.length()) else {
+  guard fund_checkpoint_review_body(prefix, wire, maximum, fund) else {
     return Err(InvalidMaterial)
   }
   Ok(@utf8.encode(prefix + wire))
@@ -229,8 +244,7 @@ pub fn client_effect_target_checkpoint_review_body(
   let prefix = artifact.checkpoint.checkpoint_id + "\n"
   guard artifact.checkpoint.kind == @checkpoint.ReadAccess &&
     artifact.checkpoint.subject is @checkpoint.RunUnit(..) &&
-    @scalar.admit_utf8_length(wire, maximum - prefix.length()) is Ok(bytes) &&
-    fund(bytes + prefix.length()) &&
+    fund_checkpoint_review_body(prefix, wire, maximum, fund) &&
     @sha.text_hex(wire) is Ok(digest) &&
     "sha256:" + digest == artifact.checkpoint.review_projection_cid else {
     return Err(InvalidMaterial)

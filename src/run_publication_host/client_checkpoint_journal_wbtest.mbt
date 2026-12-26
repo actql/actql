@@ -1053,12 +1053,29 @@ test "a Run target read admits its own authorization without granting an Effect 
   )
   assert_eq(client_checkpoint_journal_row_body(restored), Ok(body))
 
+  let expected = @utf8.encode("run-target-0\n" + review)
+  let funded = []
+  fn fund(bytes : Int32) -> Bool {
+    funded.push(bytes)
+    true
+  }
+  for limit in [-2147483648, -1, 0, expected.length() - 1] {
+    assert_true(
+      client_effect_target_checkpoint_review_body(artifact, review, limit, fund)
+      is Err(InvalidMaterial),
+    )
+  }
+  assert_eq(funded.length(), 0)
   assert_eq(
-    client_effect_target_checkpoint_review_body(artifact, review, 65536, _ => {
-      true
-    }),
-    Ok(@utf8.encode("run-target-0\n" + review)),
+    client_effect_target_checkpoint_review_body(
+      artifact,
+      review,
+      expected.length(),
+      fund,
+    ),
+    Ok(expected),
   )
+  assert_eq(funded, [expected.length()])
   assert_true(
     client_effect_target_checkpoint_review_body(artifact, review + " ", 65536, _ => {
       true
