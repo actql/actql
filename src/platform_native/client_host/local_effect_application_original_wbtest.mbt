@@ -123,25 +123,53 @@ test "saved File requests use the original execution order for measurement and d
   for ordinal, (target, guard_byte, request_cid) in expected {
     let row = native_effect_ordered_row_original(preview, root, 0, ordinal).unwrap()
     let projection = (codec.project)(
-      preview, 0, ordinal, row, definition, binding, mapping, "update", false,
+      preview,
+      0,
+      ordinal,
+      row,
+      definition,
+      binding,
+      mapping,
+      Update,
+      false,
     ).unwrap()
-    let (bytes, nodes, depth) = (projection.measure)(316, 32, 8).unwrap()
+    let (bytes, nodes, depth) = (projection.measure)({
+      max_wire_bytes: 316,
+      max_nodes: 32,
+      max_depth: 8,
+    }).unwrap()
     assert_eq(bytes, 316)
-    let (request, cid, identity, changes, version) = (projection.materialize)(
-      bytes, nodes, depth,
-    ).unwrap()
-    assert_eq(@utf8.encode(request).length(), bytes)
-    assert_eq(cid, request_cid)
-    assert_eq(identity, target)
-    assert_eq(changes, "{\"value\":2}")
-    assert_eq(version, "sha256:" + guard_byte.repeat(64))
-    assert_true((projection.measure)(bytes - 1, nodes, depth) is None)
-    assert_true((projection.materialize)(bytes - 1, nodes, depth) is None)
-    assert_true((projection.measure)(bytes, nodes - 1, depth) is None)
-    assert_true((projection.materialize)(bytes, nodes, depth - 1) is None)
+    let limits : @checkpoint.WireLimits = {
+      max_wire_bytes: bytes,
+      max_nodes: nodes,
+      max_depth: depth,
+    }
+    let request = (projection.materialize)(limits).unwrap()
+    assert_eq(@utf8.encode(request.request_wire).length(), bytes)
+    assert_eq(request.request_cid, request_cid)
+    assert_eq(request.identity, target)
+    assert_eq(request.changes_wire, "{\"value\":2}")
+    assert_eq(request.version, "sha256:" + guard_byte.repeat(64))
+    let fewer_bytes = { ..limits, max_wire_bytes: bytes - 1, }
+    assert_true((projection.measure)(fewer_bytes) is None)
+    assert_true((projection.materialize)(fewer_bytes) is None)
+    assert_true(
+      (projection.measure)({ ..limits, max_nodes: nodes - 1, }) is None,
+    )
+    assert_true(
+      (projection.materialize)({ ..limits, max_depth: depth - 1, }) is None,
+    )
     assert_true(
       (codec.project)(
-        preview, 0, ordinal, row, definition, binding, mapping, "update", true,
+        preview,
+        0,
+        ordinal,
+        row,
+        definition,
+        binding,
+        mapping,
+        Update,
+        true,
       )
       is None,
     )

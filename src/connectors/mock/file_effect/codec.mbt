@@ -14,7 +14,7 @@ pub let file_effect_codec : @installed_effect.InstalledFileEffectCodec = {
     definition,
     binding,
     mapping,
-    kind,
+    operation,
     ordered_key,
   ) => {
     guard file_request_from_preview(
@@ -25,17 +25,15 @@ pub let file_effect_codec : @installed_effect.InstalledFileEffectCodec = {
         definition,
         binding,
         mapping,
-        kind,
+        operation,
         ordered_key~,
       )
       is Some(original) else {
       return None
     }
     Some({
-      measure: (bytes, nodes, depth) => original.measure(bytes, nodes, depth),
-      materialize: (bytes, nodes, depth) => {
-        original.materialize(bytes, nodes, depth)
-      },
+      measure: limits => original.measure(limits),
+      materialize: limits => original.materialize(limits),
     })
   },
   outcome: file_outcome_wire,

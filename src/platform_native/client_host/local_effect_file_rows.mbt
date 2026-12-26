@@ -245,6 +245,11 @@ fn NativeLocalJournalCapture::prepare_effect_file_rows_in_original_read(
     @host.prepared_client_effect_computation_candidate(materials.prepared),
   )
   let policy = @host.client_standard_effect_computation_limits()
+  let request_limits : @checkpoint.WireLimits = {
+    max_wire_bytes: local_project_mock_relation_wire_bytes,
+    max_nodes: local_project_mock_relation_wire_nodes,
+    max_depth: local_project_mock_relation_wire_depth,
+  }
   let mut demand : (@execution.ExecutionCapacity, Int64)? = None
   let mut retained_units = 0L
   for member_index in 0..<@publication.effect_preview_member_count(preview) {
@@ -292,8 +297,13 @@ fn NativeLocalJournalCapture::prepare_effect_file_rows_in_original_read(
     if rows == 0 {
       continue
     }
+    let outcome_limits : @checkpoint.WireLimits = {
+      max_wire_bytes: row_binding.limits.page.max_bytes,
+      max_nodes: row_binding.limits.page.max_nodes,
+      max_depth: row_binding.limits.page.max_depth,
+    }
     for row_ordinal in 0..<rows {
-      let (request_wire, request_cid, identity, changes_wire, version) = self
+      let { request_wire, request_cid, identity, changes_wire, version, } = self
         .prepare_application_file_request_in_original_read(
           original,
           current,
@@ -302,11 +312,7 @@ fn NativeLocalJournalCapture::prepare_effect_file_rows_in_original_read(
           installation,
           retained_units,
           retained_rows.length(),
-          {
-            max_wire_bytes: local_project_mock_relation_wire_bytes,
-            max_nodes: local_project_mock_relation_wire_nodes,
-            max_depth: local_project_mock_relation_wire_depth,
-          },
+          request_limits,
           ordered_key=row_binding.provider.has_ordered_key(),
         )
         .unwrap_or_else(() => {
@@ -377,9 +383,7 @@ fn NativeLocalJournalCapture::prepare_effect_file_rows_in_original_read(
         } else {
           None
         },
-        row_binding.limits.page.max_bytes,
-        row_binding.limits.page.max_nodes,
-        row_binding.limits.page.max_depth,
+        outcome_limits,
       ).unwrap_or_else(() => {
         raise NativeLocalSavedEffectFileRowsIssue::OutcomeUnavailable
       })

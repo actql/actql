@@ -23,7 +23,7 @@ fn file_request_from_preview(
   run_definition : @publication.PublicationContract,
   binding : String,
   mapping : String,
-  kind : String,
+  operation : @installed_effect.InstalledFileEffectOperation,
   ordered_key~ : Bool,
 ) -> FileRequest? {
   guard @canonical.object_field(row, "target_row_identity") is Some(target) &&
@@ -32,10 +32,11 @@ fn file_request_from_preview(
     @canonical.object_field(row, "target_guard") is Some(target_guard) else {
     return None
   }
-  guard (kind != "upsert" || ordered_key) && (kind != "create" || !ordered_key) else {
+  guard (!(operation is Upsert) || ordered_key) &&
+    (!(operation is Create) || !ordered_key) else {
     return None
   }
-  let selected_identity = if kind == "create" {
+  let selected_identity = if operation is Create {
     ""
   } else {
     match target {
@@ -54,7 +55,7 @@ fn file_request_from_preview(
   }
   let absent = @canonical.object_field(before, "state")
     is Some(@canonical.String("absent"))
-  let guarded = if kind == "create" || (kind == "upsert" && absent) {
+  let guarded = if operation is Create || (operation is Upsert && absent) {
     guard absent &&
       @canonical.object_field_count(before) == Some(1) &&
       @canonical.object_field(target_guard, "state")
@@ -75,7 +76,7 @@ fn file_request_from_preview(
     }
     Some((full_before, version))
   }
-  if kind == "upsert" {
+  if operation is Upsert {
     guard @canonical.object_field(row, "after") is Some(after) &&
       @canonical.object_field(after, "state")
       is Some(@canonical.String("present")) else {
@@ -83,15 +84,15 @@ fn file_request_from_preview(
     }
   }
   let original_value = @canonical.object_field(intended, "value")
-  match kind {
-    "create" | "update" | "upsert" => {
+  match operation {
+    Create | Update | Upsert => {
       guard @canonical.object_field(intended, "state")
         is Some(@canonical.String("present")) &&
         original_value is Some(_) else {
         return None
       }
     }
-    "delete" => {
+    Delete => {
       guard @canonical.object_field_count(intended) == Some(1) &&
         @canonical.object_field(intended, "state")
         is Some(@canonical.String("not_applicable")) &&
@@ -103,11 +104,10 @@ fn file_request_from_preview(
         return None
       }
     }
-    _ => return None
   }
   let identity = match guarded {
     Some(_) => selected_identity
-    None if kind == "upsert" => selected_identity
+    None if operation is Upsert => selected_identity
     None => {
       guard @publication.effect_file_create_storage_key_from_preview(
           preview,
@@ -122,7 +122,7 @@ fn file_request_from_preview(
       identity
     }
   }
-  let ordered_target = if kind == "upsert" && absent {
+  let ordered_target = if operation is Upsert && absent {
     Some(target)
   } else {
     None
@@ -174,12 +174,14 @@ fn FileRequest::emit(
 /// Measure the canonical body without allocating its text or issuing a CID.
 fn FileRequest::measure(
   self : Self,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
+  limits : @checkpoint.WireLimits,
 ) -> (Int32, Int32, Int32)? {
   try {
-    let writer = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
+    let writer = @encode.measuring_writer(
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
     guard self.emit(writer) else { return None }
     Some(@encode.finish_measurement_usage(writer))
   } catch {
@@ -192,12 +194,14 @@ fn FileRequest::measure(
 /// has funded the measured request, changes and digest.
 fn FileRequest::materialize(
   self : Self,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> (String, String, String, String, String)? {
+  limits : @checkpoint.WireLimits,
+) -> @installed_effect.InstalledFileEffectRequest? {
   let request = try {
-    let writer = @encode.writer(max_bytes, max_nodes, max_depth)
+    let writer = @encode.writer(
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
     guard self.emit(writer) else { return None }
     @encode.finish(writer)
   } catch {
@@ -206,7 +210,12 @@ fn FileRequest::materialize(
   let changes_wire = match self.value {
     None => ""
     Some(changes) =>
-      @canonical.stringify_value(changes, max_bytes, max_nodes, max_depth) catch {
+      @canonical.stringify_value(
+        changes,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      ) catch {
         _ => return None
       }
   }
@@ -215,5 +224,11 @@ fn FileRequest::materialize(
     None => ""
     Some((_, original)) => original
   }
-  Some((request, "sha256:" + digest, self.identity, changes_wire, version))
+  Some({
+    request_wire: request,
+    request_cid: "sha256:" + digest,
+    identity: self.identity,
+    changes_wire,
+    version,
+  })
 }

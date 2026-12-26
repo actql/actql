@@ -8,24 +8,16 @@ fn file_preview_request_wire(
   value : Json,
   before : Json,
   version : String,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  deleting : Bool,
-  inserting : Bool,
+  limits : @checkpoint.WireLimits,
+  operation : @installed_effect.InstalledFileEffectTargetChange,
 ) -> Result[String, Unit] {
-  if (deleting && !(value is Null)) ||
-    (
-      inserting &&
-      (
-        deleting ||
-        !version.is_empty() ||
-        !(before is Null) ||
-        !(target is Array(_)) ||
-        !(value is Object(_))
-      )
-    ) {
-    return Err(())
+  match operation {
+    Delete if !(value is Null) => return Err(())
+    Insert if !version.is_empty() ||
+      !(before is Null) ||
+      !(target is Array(_)) ||
+      !(value is Object(_)) => return Err(())
+    _ => ()
   }
   let request : Json = {
     "binding": Json::string(binding),
@@ -35,19 +27,22 @@ fn file_preview_request_wire(
     "version": Json::string(version),
     "before": before,
   }
-  if deleting && request is Object(fields) {
-    ignore(fields.remove("value"))
-  }
-  if inserting && request is Object(fields) {
-    ignore(fields.remove("before"))
-    ignore(fields.remove("version"))
+  if request is Object(fields) {
+    match operation {
+      Delete => ignore(fields.remove("value"))
+      Insert => {
+        ignore(fields.remove("before"))
+        ignore(fields.remove("version"))
+      }
+      Update => ()
+    }
   }
   // Preserve the combined admission limits and normalization.
   let root = @canonical.from_json(
     request,
-    max_nodes,
-    max_depth,
-    max_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    limits.max_wire_bytes,
     data_keys=true,
   ) catch {
     _ => return Err(())
@@ -60,16 +55,16 @@ fn file_preview_request_wire(
     return Err(())
   }
   let original_value = @canonical.object_field(root, "value")
-  if inserting {
+  if operation is Insert {
     guard original_value is Some(value) else { return Err(()) }
     return file_insert_request_wire(
       original_binding,
       original_mapping,
       "",
       value,
-      max_bytes,
-      max_nodes,
-      max_depth,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
       ordered_target=Some(original_target),
     )
   }
@@ -78,12 +73,19 @@ fn file_preview_request_wire(
     is Some(@canonical.String(original_version)) else {
     return Err(())
   }
-  if deleting != (original_value is None) {
+  if (operation is Delete) != (original_value is None) {
     return Err(())
   }
   file_request_wire(
-    original_binding, original_mapping, original_target, original_value, original_before,
-    original_version, max_bytes, max_nodes, max_depth,
+    original_binding,
+    original_mapping,
+    original_target,
+    original_value,
+    original_before,
+    original_version,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
   )
 }
 
@@ -93,15 +95,17 @@ fn file_preview_request_wire(
 fn file_outcome_wire(
   identity : String,
   ordered_identity : @canonical.CanonicalValue?,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
+  limits : @checkpoint.WireLimits,
 ) -> String? {
   try {
     let writer = match ordered_identity {
-      None => @encode.writer(max_bytes, 8, 3)
+      None => @encode.writer(limits.max_wire_bytes, 8, 3)
       Some(@canonical.Array(_)) =>
-        @encode.writer(max_bytes, max_nodes, max_depth)
+        @encode.writer(
+          limits.max_wire_bytes,
+          limits.max_nodes,
+          limits.max_depth,
+        )
       _ => return None
     }
     @encode.begin_object(writer)

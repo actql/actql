@@ -3,6 +3,7 @@ supported_targets = "+js+wasm+native"
 import {
   "actql/actql/connector_sdk/installed_effect",
   "actql/actql/canonical_json" @canonical,
+  "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/sha256" @sha,
   "actql/actql/encode_core" @encode,
   "actql/actql/run_publication" @publication,

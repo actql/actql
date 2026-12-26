@@ -1,4 +1,11 @@
 ///|
+let file_projection_test_limits : @checkpoint.WireLimits = {
+  max_wire_bytes: 4096,
+  max_nodes: 64,
+  max_depth: 8,
+}
+
+///|
 // Independent literal six-field JSON preimage; not a target observation or ACK.
 test "Native warm and saved Mock request projection preserves the complete original" {
   let actual = (file_effect_codec.preview_request)(
@@ -15,11 +22,8 @@ test "Native warm and saved Mock request projection preserves the complete origi
       "StageName": Json::string("Proposal"),
     },
     "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-    4096,
-    64,
-    8,
-    false,
-    false,
+    file_projection_test_limits,
+    Update,
   ).unwrap()
   assert_eq(
     actual, "{\"before\":{\"Id\":\"row-1\",\"NextStep\":null,\"StageName\":\"Proposal\"},\"binding\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mapping\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"target\":\"row-1\",\"value\":{\"NextStep\":\"é\\r\\nnext\",\"StageName\":\"Negotiation\"},\"version\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}",
@@ -39,11 +43,8 @@ test "Native Mock request projection preserves explicit null and omitted fields 
     { "field": Json::null() },
     {},
     "version",
-    4096,
-    64,
-    8,
-    false,
-    false,
+    file_projection_test_limits,
+    Update,
   ).unwrap()
   let absent = (file_effect_codec.preview_request)(
     "binding",
@@ -52,11 +53,8 @@ test "Native Mock request projection preserves explicit null and omitted fields 
     {},
     {},
     "version",
-    4096,
-    64,
-    8,
-    false,
-    false,
+    file_projection_test_limits,
+    Update,
   ).unwrap()
   assert_true(present != absent)
   assert_eq(
@@ -77,21 +75,22 @@ test "Native saved Mock outcomes retain the ordered file key as an array" {
     #|{"result":{"id":["west","9223372036854775807"]},"state":"applied"}
   let identity = "[\"west\",\"9223372036854775807\"]"
   assert_eq(
-    (file_effect_codec.outcome)(identity, Some(key), 4096, 64, 8),
-    Some(expected),
-  )
-  assert_eq(
     (file_effect_codec.outcome)(
       identity,
       Some(key),
-      expected.length() - 1,
-      64,
-      8,
+      file_projection_test_limits,
     ),
+    Some(expected),
+  )
+  assert_eq(
+    (file_effect_codec.outcome)(identity, Some(key), {
+      ..file_projection_test_limits,
+      max_wire_bytes: expected.length() - 1,
+    }),
     None,
   )
   assert_eq(
-    (file_effect_codec.outcome)("west", None, 4096, 64, 8),
+    (file_effect_codec.outcome)("west", None, file_projection_test_limits),
     Some("{\"result\":{\"id\":\"west\"},\"state\":\"applied\"}"),
   )
 }
@@ -107,11 +106,8 @@ test "Native UPSERT request differentiates completed absence from the guarded or
     value,
     Json::null(),
     "",
-    4096,
-    64,
-    8,
-    false,
-    true,
+    file_projection_test_limits,
+    Insert,
   ).unwrap()
   assert_eq(
     absent, "{\"binding\":\"binding\",\"mapping\":\"mapping\",\"target\":[\"west\",\"9223372036854775807\"],\"value\":{\"Name\":\"After\"}}",
@@ -123,11 +119,8 @@ test "Native UPSERT request differentiates completed absence from the guarded or
     value,
     { "Name": "Before" },
     "version",
-    4096,
-    64,
-    8,
-    false,
-    false,
+    file_projection_test_limits,
+    Update,
   ).unwrap()
   assert_eq(
     present, "{\"before\":{\"Name\":\"Before\"},\"binding\":\"binding\",\"mapping\":\"mapping\",\"target\":[\"west\",\"9223372036854775807\"],\"value\":{\"Name\":\"After\"},\"version\":\"version\"}",
@@ -140,11 +133,8 @@ test "Native UPSERT request differentiates completed absence from the guarded or
       value,
       Json::null(),
       "version",
-      4096,
-      64,
-      8,
-      false,
-      true,
+      file_projection_test_limits,
+      Insert,
     )
     is Err(_),
   )
@@ -156,23 +146,25 @@ test "Native UPSERT request differentiates completed absence from the guarded or
       value,
       Json::null(),
       "",
-      4096,
-      64,
-      8,
-      false,
-      true,
+      file_projection_test_limits,
+      Insert,
     )
     is Err(_),
   )
 }
 
 ///|
-test "the registered delete codec omits a value and refuses conflicting insert data" {
+test "the registered delete codec omits values and rejects a supplied value" {
   let request = file_effect_codec.preview_request
   let before : Json = { "id": "A" }
   let expected =
     #|{"before":{"id":"A"},"binding":"binding","mapping":"mapping","target":"A","version":"v"}
   let bytes = expected.length()
+  let limits : @checkpoint.WireLimits = {
+    max_wire_bytes: bytes,
+    max_nodes: 32,
+    max_depth: 8,
+  }
   assert_eq(
     request(
       "binding",
@@ -181,11 +173,8 @@ test "the registered delete codec omits a value and refuses conflicting insert d
       Json::null(),
       before,
       "v",
-      bytes,
-      32,
-      8,
-      true,
-      false,
+      limits,
+      Delete,
     ).unwrap(),
     expected,
   )
@@ -197,17 +186,8 @@ test "the registered delete codec omits a value and refuses conflicting insert d
       Json::null(),
       before,
       "v",
-      bytes - 1,
-      32,
-      8,
-      true,
-      false,
-    )
-    is Err(_),
-  )
-  assert_true(
-    request(
-      "binding", "mapping", "A", before, before, "v", 4096, 32, 8, true, false,
+      { ..limits, max_wire_bytes: bytes - 1, },
+      Delete,
     )
     is Err(_),
   )
@@ -215,15 +195,12 @@ test "the registered delete codec omits a value and refuses conflicting insert d
     request(
       "binding",
       "mapping",
-      ["A"],
+      "A",
       before,
-      Json::null(),
-      "",
-      4096,
-      32,
-      8,
-      true,
-      true,
+      before,
+      "v",
+      { ..limits, max_wire_bytes: 4096, },
+      Delete,
     )
     is Err(_),
   )

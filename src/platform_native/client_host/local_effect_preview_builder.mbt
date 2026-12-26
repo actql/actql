@@ -562,12 +562,14 @@ fn build_native_local_effect_preview(
             let (changes, requests, retained) = construction.prepare_file_create_preview(
               selected.codec,
               entry.rows,
-              (
-                run_cid,
-                selected.binding,
-                @host.client_effect_local_identity_cid(identity),
-                descriptor.5,
-              ),
+              {
+                run_definition_cid: run_cid,
+                installation_cid: selected.binding,
+                effect_identity_cid: @host.client_effect_local_identity_cid(
+                  identity,
+                ),
+                mapping_cid: descriptor.5,
+              },
               pending,
               { max_wire_bytes: max_bytes, max_nodes, max_depth, },
               draft_row_bytes,
@@ -1076,7 +1078,7 @@ fn NativeLocalEffectCaptureConstruction::prepare_file_create_preview(
   self : Self,
   codec : @installed_effect.InstalledFileEffectCodec,
   rows : Array[(String, String)],
-  originals : (String, String, String, String),
+  create_identity : @installed_effect.InstalledFileEffectCreateIdentity,
   pending : String,
   limits : @checkpoint.WireLimits,
   prior : Int64,
@@ -1091,9 +1093,13 @@ fn NativeLocalEffectCaptureConstruction::prepare_file_create_preview(
   for (index, correlation_wire) in inventory {
     let wire = rows[index].1
     retained = self.fund_preview_target_row(wire, retained, report)
-    let (run, binding, identity, mapping) = originals
     let request = native_file_effect_request_json_capacity(
-      "", wire, "", binding, mapping, "",
+      "",
+      wire,
+      "",
+      create_identity.installation_cid,
+      create_identity.mapping_cid,
+      "",
     )
     self
     .prepare_body_result(
@@ -1106,14 +1112,12 @@ fn NativeLocalEffectCaptureConstruction::prepare_file_create_preview(
       }),
     )
     .require_native_local_preview_proposal(report)
-    let (change, request_cid) = (codec.create_preview)(
+    let { change, request_cid, } = (codec.create_preview)(
       native_local_effect_preview_json(wire),
       native_local_effect_preview_json(correlation_wire),
-      (run, binding, identity, mapping),
+      create_identity,
       pending,
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      limits.max_depth,
+      limits,
     ).unwrap_or_else(() => {
       raise NativeLocalEffectPreviewIssue::TargetUnavailable
     })

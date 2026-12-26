@@ -258,6 +258,11 @@ pub fn observe_native_local_file_effect_targets(
     ),
   ) -> Unit raise Error {
     let (installation, binding, deleting, upserting) = target
+    let limits : @checkpoint.WireLimits = {
+      max_wire_bytes: local_project_mock_relation_wire_bytes,
+      max_nodes: local_project_mock_relation_wire_nodes,
+      max_depth: local_project_mock_relation_wire_depth,
+    }
     for row_index, proposal in rows {
       if row_index > 0 {
         require_progress()
@@ -554,11 +559,14 @@ pub fn observe_native_local_file_effect_targets(
           value,
           before,
           version,
-          local_project_mock_relation_wire_bytes,
-          local_project_mock_relation_wire_nodes,
-          local_project_mock_relation_wire_depth,
-          deleting,
-          inserting,
+          limits,
+          if inserting {
+            Insert
+          } else if deleting {
+            Delete
+          } else {
+            Update
+          },
         ).unwrap_or_else(() => {
           raise NativeLocalFileEffectTargetIssue::RequestUnavailable
         })

@@ -2,14 +2,47 @@
 /// Data borrowed from one admitted row. The Host measures first and funds
 /// the bounded canonical output before asking for the request and digest.
 pub(all) struct InstalledFileEffectProjection {
-  measure : (Int32, Int32, Int32) -> (Int32, Int32, Int32)?
-  materialize : (Int32, Int32, Int32) -> (
-    String,
-    String,
-    String,
-    String,
-    String,
-  )?
+  measure : (@checkpoint.WireLimits) -> (Int32, Int32, Int32)?
+  materialize : (@checkpoint.WireLimits) -> InstalledFileEffectRequest?
+}
+
+///|
+pub(all) struct InstalledFileEffectRequest {
+  request_wire : String
+  request_cid : String
+  identity : String
+  changes_wire : String
+  version : String
+}
+
+///|
+pub(all) struct InstalledFileEffectCreateIdentity {
+  run_definition_cid : String
+  installation_cid : String
+  effect_identity_cid : String
+  mapping_cid : String
+}
+
+///|
+pub(all) struct InstalledFileEffectCreatePreview {
+  change : Json
+  request_cid : String
+}
+
+///|
+pub(all) enum InstalledFileEffectOperation {
+  Create
+  Update
+  Delete
+  Upsert
+}
+
+///|
+/// The versioned target read resolves UPSERT to an insert or an update.
+pub(all) enum InstalledFileEffectTargetChange {
+  Insert
+  Update
+  Delete
 }
 
 ///|
@@ -25,21 +58,16 @@ pub(all) struct InstalledFileEffectCodec {
     Json,
     Json,
     String,
-    Int32,
-    Int32,
-    Int32,
-    Bool,
-    Bool,
+    @checkpoint.WireLimits,
+    InstalledFileEffectTargetChange,
   ) -> Result[String, Unit]
   create_preview : (
     Json,
     Json,
-    (String, String, String, String),
+    InstalledFileEffectCreateIdentity,
     String,
-    Int32,
-    Int32,
-    Int32,
-  ) -> Result[(Json, String), Unit]
+    @checkpoint.WireLimits,
+  ) -> Result[InstalledFileEffectCreatePreview, Unit]
   project : (
     @publication.EffectPreviewIdentity,
     Int32,
@@ -48,8 +76,8 @@ pub(all) struct InstalledFileEffectCodec {
     @publication.PublicationContract,
     String,
     String,
-    String,
+    InstalledFileEffectOperation,
     Bool,
   ) -> InstalledFileEffectProjection?
-  outcome : (String, @canonical.CanonicalValue?, Int32, Int32, Int32) -> String?
+  outcome : (String, @canonical.CanonicalValue?, @checkpoint.WireLimits) -> String?
 }

@@ -4,6 +4,7 @@ package "actql/actql/connector_sdk/installed_effect"
 import {
   "actql/actql/canonical_json",
   "actql/actql/check_environment",
+  "actql/actql/checkpoint_runtime",
   "actql/actql/connector_io",
   "actql/actql/decode_core",
   "actql/actql/execution_relation",
@@ -171,15 +172,48 @@ pub(all) enum InstalledEffectTargetObservation {
 pub(all) struct InstalledFileEffectCodec {
   registration : String
   revision : String
-  preview_request : (String, String, @json.Json, @json.Json, @json.Json, String, Int32, Int32, Int32, Bool, Bool) -> Result[String, Unit]
-  create_preview : (@json.Json, @json.Json, (String, String, String, String), String, Int32, Int32, Int32) -> Result[(@json.Json, String), Unit]
-  project : (@run_publication.EffectPreviewIdentity, Int32, Int32, @canonical_json.CanonicalValue, @run_publication.PublicationContract, String, String, String, Bool) -> InstalledFileEffectProjection?
-  outcome : (String, @canonical_json.CanonicalValue?, Int32, Int32, Int32) -> String?
+  preview_request : (String, String, @json.Json, @json.Json, @json.Json, String, @checkpoint_runtime.WireLimits, InstalledFileEffectTargetChange) -> Result[String, Unit]
+  create_preview : (@json.Json, @json.Json, InstalledFileEffectCreateIdentity, String, @checkpoint_runtime.WireLimits) -> Result[InstalledFileEffectCreatePreview, Unit]
+  project : (@run_publication.EffectPreviewIdentity, Int32, Int32, @canonical_json.CanonicalValue, @run_publication.PublicationContract, String, String, InstalledFileEffectOperation, Bool) -> InstalledFileEffectProjection?
+  outcome : (String, @canonical_json.CanonicalValue?, @checkpoint_runtime.WireLimits) -> String?
+}
+
+pub(all) struct InstalledFileEffectCreateIdentity {
+  run_definition_cid : String
+  installation_cid : String
+  effect_identity_cid : String
+  mapping_cid : String
+}
+
+pub(all) struct InstalledFileEffectCreatePreview {
+  change : @json.Json
+  request_cid : String
+}
+
+pub(all) enum InstalledFileEffectOperation {
+  Create
+  Update
+  Delete
+  Upsert
 }
 
 pub(all) struct InstalledFileEffectProjection {
-  measure : (Int32, Int32, Int32) -> (Int32, Int32, Int32)?
-  materialize : (Int32, Int32, Int32) -> (String, String, String, String, String)?
+  measure : (@checkpoint_runtime.WireLimits) -> (Int32, Int32, Int32)?
+  materialize : (@checkpoint_runtime.WireLimits) -> InstalledFileEffectRequest?
+}
+
+pub(all) struct InstalledFileEffectRequest {
+  request_wire : String
+  request_cid : String
+  identity : String
+  changes_wire : String
+  version : String
+}
+
+pub(all) enum InstalledFileEffectTargetChange {
+  Insert
+  Update
+  Delete
 }
 
 pub(all) struct InstalledHttpEffectCreate {

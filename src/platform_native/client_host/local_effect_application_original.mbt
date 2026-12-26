@@ -460,7 +460,7 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
   request_limits : @checkpoint.WireLimits,
   ordered_key~ : Bool,
 ) -> Result[
-  (String, String, String, String, String),
+  @installed_effect.InstalledFileEffectRequest,
   NativeLocalInitialHostAttestationIssue,
 ] {
   let binding = installation.binding
@@ -483,6 +483,13 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
     is Some(kind) &&
     original.ordered_row_original(member_index, row_ordinal) is Some(row) else {
     return Err(HostAttestationUnavailable)
+  }
+  let operation : @installed_effect.InstalledFileEffectOperation = match kind {
+    "create" => Create
+    "update" => Update
+    "delete" => Delete
+    "upsert" => Upsert
+    _ => return Err(HostAttestationUnavailable)
   }
   let limits = request_limits
   // A request adds three structural scalar fields to the admitted data
@@ -514,7 +521,7 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
   }
   // The CREATE key borrows a fixed 128-byte, three-node correlation wire.
   // Include its canonical admission and bounded key emitter before reading it.
-  let key = if kind == "create" {
+  let key = if operation is Create {
     guard @decode.preserving_json_admission_construction_inventory(128, 3, 1)
       is Some(parsed) &&
       @encode.hash_writer_construction_inventory(7, 1) is Some(writer) else {
@@ -561,16 +568,11 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
       original.materials.run_definition,
       binding,
       mapping,
-      kind,
+      operation,
       ordered_key,
     )
     is Some(projection) &&
-    (projection.measure)(
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      limits.max_depth,
-    )
-    is Some((bytes, nodes, depth)) else {
+    (projection.measure)(limits) is Some((bytes, nodes, depth)) else {
     return Err(HostAttestationUnavailable)
   }
   guard @execution.checked_preparation_add_product(
@@ -581,7 +583,7 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
     is Some(owned_units) &&
     @execution.checked_preparation_add_product(
       owned_units,
-      if kind == "create" {
+      if operation is Create {
         334L
       } else {
         270L
@@ -626,12 +628,7 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
   if !current() {
     return Err(HostAttestationUnavailable)
   }
-  guard (projection.materialize)(
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      limits.max_depth,
-    )
-    is Some(result) else {
+  guard (projection.materialize)(limits) is Some(result) else {
     return Err(HostAttestationUnavailable)
   }
   Ok(result)
