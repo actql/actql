@@ -2715,6 +2715,7 @@ export function registerSalesforceAuthorizationTests() {
     const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
     assert.equal(queries().length, 1);
     assert.equal(org.records()![0]!.Name, 'changed-outside');
+    assert.ok(orgFixture.credentialRequests() > 0);
     const signed = await stopAfterApproval(fixture);
     assert.deepEqual(writes(), []);
 
@@ -3788,8 +3789,24 @@ export function registerSalesforceWireAndPolicyTests() {
       await assertNoLegacyModelDatabases(directory);
     });
   }
+  test('a coinstalled Salesforce Source and Effect admit the same Site and Catalog before provider I/O', async t => {
+    const {open, org, mapping, credentialRequests} = await installAdoptedSalesforceUpdate(t, {withSource: true});
+    const requests = org.seen.length;
+    for (const transport of ['local', 'https'] as const) {
+      const {client, close} = await open(transport);
+      try {
+        const checked = await client.check(JSON.parse(readComputeEffectProgram(mapping.mappingRef)),
+          {kind: 'program', scope: 'bound_input'});
+        assert.equal(checked.outcome, 'completed');
+        assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
+      } finally {await close();}
+      assert.equal(credentialRequests(), 0);
+      assert.equal(org.seen.length, requests);
+    }
+  });
+
   test('equal coinstalled Salesforce Catalogs cannot mask another adopted Site binding', async t => {
-    const {open, org} = await installAdoptedSalesforceUpdate(t, {withSource: true, conflictingSite: true});
+    const {open, org, credentialRequests} = await installAdoptedSalesforceUpdate(t, {withSource: true, conflictingSite: true});
     const requests = org.seen.length;
     await assert.rejects(open(), error => {
       const failure = error as {code?: string; cleanupPending?: boolean; cause?: {code?: string; cause?: unknown}};
@@ -3799,22 +3816,29 @@ export function registerSalesforceWireAndPolicyTests() {
       assert.equal(failure.cause?.cause, 'ConnectorBinding');
       return true;
     });
+    await assert.rejects(open('local'), {code: 'InstalledCheckEnvironmentConflict', cause: 'ConnectorBinding'});
+    assert.equal(credentialRequests(), 0);
     assert.equal(org.seen.length, requests);
   });
 
   test('adopted Salesforce Source and Effect on the same Site reject unequal Catalogs before provider I/O', async t => {
-    const {open, org} = await installAdoptedSalesforceUpdate(t, {withSource: true, conflictingCatalog: true});
+    const {open, org, credentialRequests} = await installAdoptedSalesforceUpdate(t, {withSource: true, conflictingCatalog: true});
     const requests = org.seen.length;
     for (let attempt = 0; attempt < 2; attempt++) {
       await assert.rejects(open('https'), error => {
-        const failure = error as {code?: string; cleanupPending?: boolean; cause?: {code?: string}};
+        const failure = error as {code?: string; cleanupPending?: boolean; cause?: {code?: string; cause?: unknown}};
         assert.equal(failure.code, 'InstalledHostInitializationFailed');
         assert.equal(failure.cleanupPending, false);
         assert.equal(failure.cause?.code, 'InstalledCheckEnvironmentConflict');
+        assert.equal(failure.cause?.cause, 'ConflictingSelector');
         return true;
       });
+      assert.equal(credentialRequests(), 0);
       assert.equal(org.seen.length, requests);
     }
+    await assert.rejects(open('local'), {code: 'InstalledCheckEnvironmentConflict', cause: 'ConflictingSelector'});
+    assert.equal(credentialRequests(), 0);
+    assert.equal(org.seen.length, requests);
   });
 
   for (const transport of ['local', 'https'] as const) {

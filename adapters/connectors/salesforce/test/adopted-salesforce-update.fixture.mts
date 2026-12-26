@@ -43,11 +43,12 @@ const token = 'operator-token';
 const secret = async () => 'test-only-secret';
 const terminalStates = ['cancelled', 'failed', 'needs_reconciliation', 'succeeded'];
 
-async function openUpdateHost({directory, key, cert, accountPath, source = false}: UpdateHost) {
+async function openUpdateHost({directory, key, cert, accountPath, source = false}: UpdateHost,
+    resolveSecret = secret) {
   const account = await readFile(accountPath);
   return openAdoptedSalesforceHttps({directory,
     authenticate: header => header === `Bearer ${token}` ? principal : undefined,
-    resolveEffectSecret: secret, ...(source ? {resolveSourceSecret: secret} : {}),
+    resolveEffectSecret: resolveSecret, ...(source ? {resolveSourceSecret: resolveSecret} : {}),
     authorization: {principal, connection, realization: source ? salesforceSourceRealization : realization,
       currentAccount: (name: string) => name === principal ? account : undefined}}, {key, cert});
 }
@@ -62,14 +63,15 @@ type PublishedSource = Readonly<{declared: Omit<FixtureSourceDeclaration, 'view_
   catalog_cid: string; source_views: readonly string[]; evidence: {observationJson: string};
 }}>;
 
-async function openUpdateClient(input: UpdateHost, transport: Transport, decide?: HostDecider) {
+async function openUpdateClient(input: UpdateHost, transport: Transport, decide?: HostDecider,
+    resolveSecret = secret) {
   if (transport === 'local') {
     const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory: input.directory, resolveSourceSecret: secret, resolveEffectSecret: secret,
+      installation: {directory: input.directory, resolveSourceSecret: resolveSecret, resolveEffectSecret: resolveSecret,
         ...(decide === undefined ? {} : {authorization: {decide}})}});
     return {client, close: () => client.close()};
   }
-  const host = await openUpdateHost(input);
+  const host = await openUpdateHost(input, resolveSecret);
   try {
     const client = await host.client(token);
     return {client, async close() {
@@ -310,12 +312,17 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   setDefaultCACertificates([...priorCa, ca.toString('utf8')]);
   const hostInput = {directory, accountPath, ca: ca.toString('utf8'), cert: cert.toString('utf8'), key: key.toString('utf8'),
     source: withSource};
+  let credentialRequests = 0;
   const open = async (transport: Transport = 'https', input = hostInput, decide?: HostDecider) => {
-    const original = await openUpdateClient(input, transport, decide);
+    const original = await openUpdateClient(input, transport, decide, () => {
+      credentialRequests++;
+      return secret();
+    });
     closeHosts.push(original.close);
     return original;
   };
-  return {directory, configurationDirectory: source, hostInput, mapping, open, org, model};
+  return {directory, configurationDirectory: source, hostInput, mapping, open, org, model,
+    credentialRequests: () => credentialRequests};
 }
 
 async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, options: UpdateOptions = {},
