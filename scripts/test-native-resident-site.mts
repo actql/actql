@@ -49,7 +49,7 @@ import {openSqliteTransferJournal} from
   '../adapters/site-node/sqlite-transfer-journal.mjs';
 import {createLocalRetainedStore} from '../adapters/store-local/files.mjs';
 
-type Coordinator = typeof import('../packages/coordinator-core/index.mjs');
+type Coordinator = typeof import('./fixtures/resident-host.mjs')['residentHost'];
 type RunHost = typeof import('../packages/run-host-core/index.mjs');
 type PreparedProgram = ReturnType<RunHost['prepare']>;
 type TaskCompilation = ReturnType<RunHost['compileTasks']>;
@@ -235,29 +235,20 @@ try {
     () => prepareNativeResidentPortableCore(repository, {
       preparation: portablePreparation,
       sqlite: true,
+      coordinator: true,
       prepare: () => execFileSync(moon, nativeResidentPortableCoreBuildArgs,
         {cwd: repository, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']}),
     }),
   );
-  if (portablePreparation === undefined) {
-    timedResidentPreparation('portable-owner-build', () => execFileSync(process.execPath, ['scripts/build-runtime-packages.mjs',
-      'coordinator-core', 'run-host-core', ...(retainedConsumerMode ? ['transfer-core'] : [])],
-    {cwd: repository, stdio: 'inherit'}));
-  }
   const bundleTool = timedResidentPreparation('bundle-command', () => prepareNativeRuntimeBundle(repository,
     join(root, 'runtime-bundle-producer')));
   const bundleLibraries = timedResidentPreparation('bundle-components', () => prepareNativeRuntimeBundleLibraries(repository,
     join(root, 'runtime-bundle-components')));
   const moonModule = await import(pathToFileURL(portableCorePath).href);
-  const coordinatorModule = process.env.ACTQL_TEST_COORDINATOR_CORE_MODULE ??
-    join(repository, 'packages/coordinator-core/index.mjs');
-  const coordinator = await import(pathToFileURL(coordinatorModule).href) as Coordinator;
+  const {residentHost: coordinator} = await import('./fixtures/resident-host.mjs');
   const runHost = await import(pathToFileURL(
     process.env.ACTQL_TEST_RUN_HOST_CORE_MODULE ??
       join(repository, 'packages/run-host-core/index.mjs')).href) as RunHost;
-  const retainedTransferOwner = retainedConsumerMode
-    ? await import(pathToFileURL(join(repository, 'packages/transfer-core/index.mjs')).href) as typeof import('../packages/transfer-core/index.mjs')
-    : undefined;
   const siteControl = remoteSiteControl(moonModule);
 
   // The Gateway authenticates the control peer separately from Direct Transfer.
@@ -495,7 +486,7 @@ try {
     return JSON.stringify(program);
   };
   const programText = retainedPlacedBranchMode ? placedBranchProgram() : effectComputationMode ? await readFile(join(repository,
-    'packages/run-host-core/fixtures/source-compute-effect.program.json'), 'utf8') : retainedChainMode ? retainedChainProgram : retainedConsumerMode ? retainedSourceProgram : sourceMode ? sourceProgram : await readFile(join(repository,
+    'scripts/fixtures/resident-source-compute-effect.program.json'), 'utf8') : retainedChainMode ? retainedChainProgram : retainedConsumerMode ? retainedSourceProgram : sourceMode ? sourceProgram : await readFile(join(repository,
     'packages/sdk/fixtures/values.json'), 'utf8');
   const environmentWire = effectComputationMode ? await residentEffectSourceEnvironment(repository)
     : sourceMode ? (await residentSourceEnvironment(repository)).wire
@@ -1360,15 +1351,12 @@ try {
         const receipts = retainedJournalRows('remote_transfer_destination_receipt');
         if (retainedHandoffInterruption === 'transfer-pending') {
           assert.equal(transfers.length, 1, 'one original Transfer before receiver commit');
-          const durable = retainedTransferOwner!.admitDurableJson(transfers[0].body, limits);
-          const record = retainedTransferOwner!.restoreDurable(durable);
-          assert.equal(retainedTransferOwner!.durableRequestCid(durable),
+          const original = coordinator.transferCustodyFacts(transfers[0].body, limits);
+          assert.equal(original.requestCid,
             runHost.retainedInputPlanFacts(plan).transfer.cid);
-          assert.equal(retainedTransferOwner!.directProgress(record), 1, 'Transfer is still copying');
-          assert.equal(retainedTransferOwner!.recordIsDestinationCommitted(record), false);
-          assert.ok(allocations.length < retainedTransferOwner!.chunks(
-            retainedTransferOwner!.recordRequest(record)).length,
-          'unwritten chunks remain at the interrupted boundary');
+          assert.equal(original.copying, true, 'Transfer is still copying');
+          assert.equal(original.committed, false);
+          assert.ok(allocations.length < original.chunks, 'unwritten chunks remain at the interrupted boundary');
           assert.deepEqual(receipts, [], 'no receiver commit receipt at the interrupted boundary');
           assert.deepEqual(readers, [], 'no input borrower before receiver commit');
         }
@@ -1552,14 +1540,11 @@ try {
           const transfers = retainedJournalRows('remote_transfer');
           assert.equal(transfers.length, 1, 'reconstruction resumes the original Transfer');
           assert.equal(transfers[0].record_key, interruptedReceiver!.transfers[0].record_key);
-          const durable = retainedTransferOwner!.admitDurableJson(transfers[0].body, limits);
-          assert.equal(retainedTransferOwner!.durableRequestCid(durable),
+          const resumed = coordinator.transferCustodyFacts(transfers[0].body, limits);
+          assert.equal(resumed.requestCid,
             runHost.retainedInputPlanFacts(plan).transfer.cid);
-          assert.equal(retainedTransferOwner!.recordIsDestinationCommitted(
-            retainedTransferOwner!.restoreDurable(durable)), true);
-          assert.equal(resumedAllocations.length, retainedTransferOwner!.chunks(
-            retainedTransferOwner!.recordRequest(retainedTransferOwner!.restoreDurable(durable))).length,
-          'only the original manifest chunks are completed');
+          assert.equal(resumed.committed, true);
+          assert.equal(resumedAllocations.length, resumed.chunks, 'only the original manifest chunks are completed');
           assert.equal(retainedJournalRows('remote_transfer_destination_receipt').length, 1);
           assert.equal((await entries()).length, 1, 'reconstruction cannot start Source or consumer again');
           for (const kind of ['holder-paused', 'holder-killed']) {
@@ -2492,7 +2477,7 @@ try {
       await writeFile(inputPath, JSON.stringify({observation: value, expected}));
       const child = spawn(process.execPath, [join(repository,
         'scripts/fixtures/output-report-receiver-crash.mjs'),
-        coordinatorModule, coordinatorRoot, coordinatorAuthority, inputPath],
+        coordinatorRoot, coordinatorAuthority, inputPath],
       {stdio: ['ignore', 'pipe', 'pipe']});
       running.add(child);
       let diagnostics = '';

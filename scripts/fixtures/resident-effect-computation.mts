@@ -11,8 +11,8 @@ import type {residentRetainedInput} from './resident-retained-input.mjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 
 type RunHost = typeof import('../../packages/run-host-core/index.mjs');
-type Coordinator = typeof import('../../packages/coordinator-core/index.mjs');
-type SiteControl = ReturnType<typeof import('../../adapters/host-common/runtime-core.mjs')['runtimeCore']>['remoteSiteControl'];
+type Coordinator = typeof import('./resident-host.mjs')['residentHost'];
+type SiteControl = ReturnType<typeof import('../../adapters/host-common/remote-site-control.mjs')['remoteSiteControl']>;
 type Dispatch = ReturnType<SiteControl['admitJson']>;
 type Scope = Parameters<RunHost['prepareRetainedTaskInput']>[3];
 type QueryReply = {state: readonly number[]; subject?: Parameters<SiteControl['managedOutputSubjectProjection']>[0]};
@@ -58,7 +58,7 @@ export const residentEffectSourceContractCid =
 // Declare the installed process-evidence contract on the exact Effect Source.
 export async function residentEffectSourceEnvironment(repository: string) {
   const environment: Environment = JSON.parse(await readFile(join(repository,
-    'packages/run-host-core/fixtures/source-compute-effect.environment.json'), 'utf8'));
+    'scripts/fixtures/resident-source-compute-effect.environment.json'), 'utf8'));
   const evidence = JSON.parse(await readFile(join(repository,
     'spec/contracts/actql-query-process-evidence.json'), 'utf8'));
   const cid = (body: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(body)).digest('hex');

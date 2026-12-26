@@ -153,6 +153,8 @@ type Receiver = {
   coordinatorTransitionDurableJson(durable: unknown, transition: unknown): Result<string>;
   coordinatorTransitionExpectedRevision(transition: unknown): number;
   coordinatorTransitionIsReplay(transition: unknown): boolean;
+  coordinatorTransferCustodyFacts(body: string, maxChunks: number,
+    maxManifestBytes: number, maxReferencedBytes: bigint): Result<string[]>;
 };
 
 export const receiver: Receiver = await import(new URL(
@@ -216,6 +218,11 @@ export const residentHost = Object.freeze({
   restoreDurableOutput: call(receiver.coordinatorRestoreDurableOutput),
   transitionDurableJson: call(receiver.coordinatorTransitionDurableJson),
   transitionIsReplay: receiver.coordinatorTransitionIsReplay,
+  transferCustodyFacts: (wire: string, bounds: Bounds) => {
+    const [requestCid, copying, committed, chunks] = call(receiver.coordinatorTransferCustodyFacts)(
+      wire, bounds.maxChunks, bounds.maxManifestBytes, bounds.maxReferencedBytes);
+    return {requestCid, copying: copying === 'true', committed: committed === 'true', chunks: Number(chunks)};
+  },
   admitCheckedOutputPlan: (durable: unknown, poll: string, plan: string, result: string, bounds: Bounds) =>
     call(receiver.coordinatorAdmitCheckedOutputPlan)(durable, poll, plan, result,
       bounds.maxChunks, bounds.maxManifestBytes, bounds.maxReferencedBytes),
