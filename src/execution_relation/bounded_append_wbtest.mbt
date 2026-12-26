@@ -39,6 +39,7 @@ fn bounded_append_fixture(
   output_values~ : ValueLimits = run_limits().output_values,
   selected~ : Bool = false,
   left_live~ : Ref[Bool]? = None,
+  right_live~ : Ref[Bool]? = None,
   reserve~ : ((Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
   ceiling~ : Int64? = None,
 ) -> (
@@ -58,6 +59,10 @@ fn bounded_append_fixture(
     right_rows,
     schema=right_schema,
   )
+  let right_output = match right_live {
+    Some(live) => restrict_completed_output(right_output, fn() { live.val })
+    None => right_output
+  }
   let left_producer = @pipeline.produced_input(
     @lower.pipeline(@lower.bound_preparation(left_owner)),
     @pipeline.Step(0),
@@ -598,4 +603,92 @@ test "bounded Append refuses original output funding before persistent row trans
   assert_eq(output.buffer.budget.retention_funded, 0L)
   assert_true(cleanup_bounded_append(execution).unwrap())
   assert_false(bounded_append_cleanup_pending(execution))
+}
+
+///|
+test "bounded Append reclaims unaccepted output when its sibling retires during funding" {
+  for funding_left in [false, true] {
+    for revoke in [false, true] {
+      for quantum in [1, 1000] {
+        let left_live = Ref(true)
+        let right_live = Ref(true)
+        let active : Ref[BoundedAppendExecution?] = Ref(None)
+        let requests : Array[Int64] = []
+        let (_, started, inputs) = bounded_append_fixture(
+          left_rows=if funding_left { "[{\"id\":1}]" } else { "[]" },
+          right_rows=if funding_left { "[]" } else { "[{\"id\":3}]" },
+          left_live=Some(left_live),
+          right_live=Some(right_live),
+          reserve=Some(bytes => {
+            if active.val is Some(running) &&
+              running.state.phase is CommitRow &&
+              running.state.on_left == funding_left {
+              requests.push(bytes)
+              if revoke {
+                let sibling = if funding_left { right_live } else { left_live }
+                sibling.val = false
+              }
+            }
+            Ok(())
+          }),
+        )
+        let execution = started.unwrap()
+        active.val = Some(execution)
+        let state = execution.state
+        let output = state.output.unwrap()
+        let mut continued = 0
+        let mut terminal = false
+        for _ in 0..<1000 {
+          match advance_bounded_append(execution, quantum).unwrap() {
+            BoundedAppendContinue(..) => continued += 1
+            BoundedAppendComplete(completed, progress~, ..) => {
+              assert_false(revoke)
+              assert_eq(progress, 1L)
+              assert_eq(completed_row_count(completed), 1)
+              let expected = if funding_left { 1.0 } else { 3.0 }
+              assert_true(
+                completed_cell(completed, 0, 0) is Some(Number(id)) &&
+                id == expected,
+              )
+              terminal = true
+              break
+            }
+            BoundedAppendFailed(InvalidExecution, ..) => {
+              assert_true(revoke)
+              // Funding can finish a private row before the next check. Only
+              // accepted output can hand a row store to the receiver.
+              assert_false(state.accepted.val)
+              assert_true(state.rows.val is None)
+              terminal = true
+              break
+            }
+            _ => fail("unexpected Append outcome after funding")
+          }
+        }
+        active.val = None
+        assert_true(terminal)
+        assert_true(requests.length() > 0)
+        assert_true(requests[0] > 0L)
+        if quantum == 1 {
+          assert_true(continued > 0)
+        }
+        assert_eq(producer_read_available(inputs[0]), funding_left || !revoke)
+        assert_eq(producer_read_available(inputs[1]), !funding_left || !revoke)
+        assert_true(cleanup_bounded_append(execution).unwrap())
+        assert_false(bounded_append_cleanup_pending(execution))
+        assert_eq(state.workspace.live, 0)
+        assert_true(state.input_scan.frames.is_empty())
+        assert_true(state.output is None)
+        assert_false(cleanup_bounded_append(execution).unwrap())
+        if revoke {
+          assert_true(state.rows.val is None)
+          assert_true(output.buffer.rows.is_empty())
+          assert_true(output.buffer.presence_rows.is_empty())
+          assert_false(output.buffer.open)
+          assert_false(output.buffer.reading)
+          assert_false(state.live.val)
+        }
+      }
+    }
+  }
 }
