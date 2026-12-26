@@ -36,6 +36,12 @@ fn native_project_csv_sources(
       select(source).map(pair => {
         let (declaration, quote) = pair
         let rows = quote.max_rows.to_int()
+        let input_limits = @local.installed_materialized_row_input_policy({
+          max_bytes: project_csv_limits.max_page_bytes,
+          max_nodes: 100000,
+          max_depth: 16,
+          max_rows: rows,
+        })
         {
           connection: declaration.connector_id,
           account: Some(project.account),
@@ -43,13 +49,10 @@ fn native_project_csv_sources(
           declaration,
           provider: @execution.execution_capacity(0L, 0L),
           listing_report: None,
-          input_limits: @local.installed_row_input_policy(
-            rows,
-            project_csv_limits.max_page_bytes,
-            100000,
-            16,
-            rows,
-          ),
+          input_limits: {
+            ..input_limits,
+            max_rows: Int32::min(rows, input_limits.max_rows),
+          },
           transfer_bytes: quote.transfer_bytes,
           execution_bytes: quote.execution_bytes,
         }
@@ -121,7 +124,7 @@ fn read_project_csv(
     @rows.begin_row_run_with_page_limits(
       run,
       limits.page,
-      transport.max_rows.to_int(),
+      Int32::min(transport.max_rows.to_int(), limits.max_rows),
     )
     is Ok(_) &&
     @rows.borrow_row_input_run_responses(run, acquisition) is Ok(borrow) &&
@@ -241,11 +244,13 @@ fn read_project_csv(
   }
   while (input.current)() {
     match @rows.advance_row_capture(run, 1024) {
-      Ok((true, _)) =>
-        return {
-          ..refused,
-          capture: @local.capture_installed_whole_source_read(read).to_option(),
+      Ok((true, _)) => {
+        guard @local.capture_installed_whole_source_read(read) is Ok(capture) &&
+          @rows.retire_row_run_response_workspace(borrow) is Ok(_) else {
+          return refused
         }
+        return { ..refused, capture: Some(capture), }
+      }
       Ok((false, _)) => ()
       Err(_) => return refused
     }
