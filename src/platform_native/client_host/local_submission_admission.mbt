@@ -541,6 +541,23 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
               Program(
                 Pipeline(
                   _,
+                  {
+                    kind: Operation(
+                      InvalidAggregateArgument("string pivot column"),
+                    ),
+                    ..
+                  },
+                ),
+              ),
+            ),
+          ),
+        ) => Some(native_local_query_input_problem(environment))
+        Source(
+          SourceView(
+            Program(
+              Program(
+                Pipeline(
+                  _,
                   { kind: Operation(Expression(TypeMismatch(_))), .. },
                 ),
               ),
