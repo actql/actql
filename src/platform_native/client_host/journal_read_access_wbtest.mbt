@@ -168,7 +168,7 @@ test "routed delivery commits one exact terminal successor to the pinned SQLite 
     },
     reads=Some(reads),
     return_refused_write=false,
-    delivery_commit_plan=Some(plan),
+    commit_successor=() => Some(plan),
   )
   .unwrap()
   assert_eq(calls, ["fenced", "begin", "commit"])

@@ -392,7 +392,6 @@ fn NativeLocalResidentSourceEntry::attach_source_work(
     self.original.install_execution_decision_recorder(
       run,
       self.definition,
-      decision_store,
       source=all_sources,
     )
   })

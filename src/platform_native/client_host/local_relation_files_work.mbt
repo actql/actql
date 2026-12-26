@@ -844,7 +844,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     !access.base.install_execution_decision_recorder(
       run,
       definition,
-      store,
       source=access.source,
       resumption=match start {
         ResumedModelValuesStart(original) => Some(original)

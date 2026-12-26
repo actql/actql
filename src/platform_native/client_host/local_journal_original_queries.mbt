@@ -883,7 +883,7 @@ pub fn[Issue, Cause] compare_exchange_native_journal_plan(
         },
         reads=Some(queries.access()),
         return_refused_write=false,
-        delivery_commit_plan=delivery_reservation.map(_ => plan),
+        commit_successor=() => delivery_reservation.map(_ => plan),
       )
       let receipt = match result {
         Ok(_) => JournalCommitAcknowledged

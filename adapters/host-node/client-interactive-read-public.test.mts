@@ -152,7 +152,9 @@ for (const entrance of ['local', 'https'] as const) {
 }
 
 test('Local confirms a lost execution attempt reply and completes the same Run', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-execution-attempt-commit-'));
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-execution-attempt-commit-'));
+  const directory = join(root, 'host');
+  await adoptValuesHost(directory, {resultNames: ['main']});
   const namespace = 'client_run_execution_decisions';
   const execute = DatabaseSync.prototype.exec;
   const write = StatementSync.prototype.run;
@@ -190,8 +192,8 @@ test('Local confirms a lost execution attempt reply and completes the same Run',
     DatabaseSync.prototype.exec = execute;
     StatementSync.prototype.run = write;
     StatementSync.prototype.get = point;
-    if (completed) await rm(directory, {recursive: true, force: true});
-    else t.diagnostic(`Failure custody retained at ${directory}`);
+    if (completed) await rm(root, {recursive: true, force: true});
+    else t.diagnostic(`Failure custody retained at ${root}`);
   });
   const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
   try {

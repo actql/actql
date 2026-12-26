@@ -496,7 +496,6 @@ fn prepare_native_client_local_values_work(
     !access.install_execution_decision_recorder(
       run,
       definition,
-      store,
       resumption=resumed,
     ) {
     return Err(values_unstarted_failure(run, original_access, Configuration))

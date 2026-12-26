@@ -864,7 +864,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
         guard operation.install_registered_effect_execution_decision_recorder(
           start,
           policy,
-          store,
           @strategy.captured_effect_run_dag(captured),
           self.first.definition,
           source.map(site => site.sources).unwrap_or([]),

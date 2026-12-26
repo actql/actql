@@ -30,7 +30,6 @@ fn NativeLocalStoreOperation::install_registered_effect_execution_decision_recor
   self : Self,
   start : NativeClientWorkFirstStart,
   policy : NativeLocalRunPolicyBinding,
-  store : @publication_store.Store,
   run : @strategy.CapturedDAG,
   definition : @publication.PublicationContract,
   sources : Array[NativeLocalEffectSiteSource],
@@ -43,7 +42,6 @@ fn NativeLocalStoreOperation::install_registered_effect_execution_decision_recor
   access.install_execution_decision_recorder(
     run,
     definition,
-    store,
     source=if sources.is_empty() {
       SourceFree
     } else {
@@ -55,13 +53,12 @@ fn NativeLocalStoreOperation::install_registered_effect_execution_decision_recor
 
 ///|
 /// Uses the same original Read-to-Write exchange as the physical start claim.
-/// A failed reply can inspect the exact mutation on the original Store's
-/// fenced read. The original owner still decides whether Compute may proceed.
+/// A lost reply can confirm the exact committed row before the original
+/// journal gives up its Write. Compute still needs the same current Run.
 fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
   self : Self,
   run : @strategy.CapturedDAG,
   definition : @publication.PublicationContract,
-  store : @publication_store.Store,
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
   resumption~ : NativeResumedValuesStart? = None,
   first_start~ : (NativeClientWorkFirstStart, () -> Bool)? = None,
@@ -97,8 +94,7 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
           first_start.map(start => (start.1)()).unwrap_or(true)
         }
         let reads = Some(operations.reads)
-        journal
-        .transaction_with_reads(
+        let result = journal.transaction_with_commit_policy(
           () => {
             if !current() {
               return Err(AuthorizationDenied)
@@ -302,30 +298,26 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
             }
           },
           reads~,
+          return_refused_write=false,
+          commit_successor=() => staged.val,
         )
-        .map_err(issue => Journal(issue))
+        match result {
+          Err(JournalStepFailed(CommitSuccessorObserved(_), None)) => {
+            guard current() &&
+              staged.val is Some(plan) &&
+              plan.guards is [parent] &&
+              (operations.matches_row)(parent.namespace_name, parent.row)
+              is Ok(true) else {
+              return Err(Journal(CustodyLost))
+            }
+            Ok(())
+          }
+          _ => result.map_err(issue => Journal(issue))
+        }
       },
       source~,
     )
-    let confirmed = if committed is Ok(_) {
-      true
-    } else if journal.fenced && staged.val is Some(plan) {
-      store.observe_saved_result_commit(journal.database, plan.mutations, rows => {
-        plan.matches_successor((table, key, revision, body) => {
-          table == plan.mutations[0].target.namespace_name &&
-          rows[0] is Some(row) &&
-          row.key == key &&
-          row.revision == revision &&
-          row.body == body
-        })
-      })
-      is Ok(true)
-    } else {
-      false
-    }
-    // A positive exact read authenticates the append. A fenced original
-    // cannot give this task current execution authority, even after lookup.
-    if confirmed && !journal.fenced {
+    if committed is Ok(_) && !journal.fenced {
       Ok(())
     } else {
       Err(@strategy.managed_strategy_recording_refused())
