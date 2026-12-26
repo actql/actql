@@ -2,6 +2,8 @@ import {createAuthorizationGate} from './authorization-gate.mjs';
 
 type GateOptions = NonNullable<Parameters<typeof createAuthorizationGate>[0]>;
 type Deferral = NonNullable<GateOptions['deferral']>;
+const runtimeUrl = new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+  import.meta.url);
 type FixtureSelectors = Readonly<Partial<Record<
   'principal' | 'connection' | 'resource' | 'operation', string | readonly string[]
 >>>;
@@ -47,7 +49,7 @@ export function accountConfiguration(entries: readonly ReturnType<typeof account
 
 export async function fixtureAuthorization(entries: readonly ReturnType<typeof accountEntry>[],
   options: Omit<GateOptions, 'runtime'> = {}) {
-  const runtime = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+  const runtime: NonNullable<GateOptions['runtime']> = await import(runtimeUrl.href);
   return createAuthorizationGate({configuration: accountConfiguration(entries), context: FIXTURE_CONTEXT,
     ...options, runtime});
 }
