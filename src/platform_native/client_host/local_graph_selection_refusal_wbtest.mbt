@@ -71,3 +71,55 @@ test "Graph row selector failures retain typed invalid input diagnostics" {
     assert_true(@checked.diagnostic_category(diagnostic) is InvalidInput)
   }
 }
+
+
+///|
+test "File declaration preserves the original Graph profile selection" {
+  let wire = runtime_operator_fixture(
+    @host.client_local_product_assets().environment.replace(
+      old="\"capacity\":{",
+      new="\"capacity\":{\"max_graph_construction_edges\":1000,\"max_graph_construction_input_rows\":1000,\"max_graph_construction_nodes\":1000,",
+    ),
+  )
+  guard @json.parse(wire) is Object(fields) &&
+    fields.get("evidence_bundle_cid") is Some(String(evidence)) else {
+    fail("expected the Graph Check Environment evidence")
+  }
+  let entry =
+    #|{"data":[{"items_path":["files/people/fixture","records","rows"],"key_path":["files/people/fixture","records","key"],"primary_identity":"key","resource":"records"}],"query_aliases":[{"name":"records","resource":"records"}],"views":[{"data_classification":"internal","facts":{"relation_keys":{"candidate_keys":[["key"]]}},"resource":"records","resource_kind":"record","schema":{"key":{"nullable":false,"type":"string"}}}]}
+  let connection = "files/people/fixture"
+  let catalog = "{\"connections\":{\"" + connection + "\":" + entry + "}}"
+  let source = prepare_local_project_file_declaration(
+    connection, connection, catalog, entry, "/project/rows.json",
+  ).unwrap()
+  for graph in [false, true] {
+    let original = @host.admit_local_relation_check_environment(
+      wire,
+      evidence,
+      graph~,
+    ).unwrap()
+    let selected = native_local_file_check_environment(original, [source], None).unwrap()
+    let profile = @checked.checking_environment_profile_selection(selected)
+    assert_eq(profile.graph, graph)
+    assert_eq(profile.operations.sga, graph)
+    let (published, _) = native_local_file_source_publication(
+      selected, [source], [],
+    ).unwrap()
+    let (lowered, source_catalog) = @source_publication.lower_prepared_published_query(
+      published,
+      selected,
+      "WITH n AS (SELECT key FROM records), g AS (GRAPH (NODE TABLES (n AS N KEY (key) LABEL Person NO PROPERTIES))) FROM GRAPH g |> MATCH (a:Person) |> SELECT 1 AS found |> RESULT people",
+      @frontend.Sql,
+      None,
+      public_primary=true,
+    ).unwrap()
+    let checked = @host.prepare_parsed_effect_free_client_program(
+      lowered.program.unwrap(),
+      selected,
+      None,
+      @host.client_standard_program_preparation_limits(),
+      source_catalog=Some(source_catalog),
+    )
+    assert_eq(checked is Ok(_), graph)
+  }
+}
