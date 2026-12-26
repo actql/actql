@@ -1625,7 +1625,7 @@ pub fn client_local_journal_installation_state(ClientLocalJournalInstallationOri
 
 pub fn client_local_journal_installation_store_id(ClientLocalJournalInstallationOriginal) -> ClientLocalStoreId
 
-pub fn client_local_journal_settings_file_point(String) -> ClientJournalPhysicalBodyTarget
+pub fn client_local_journal_settings_file_point(ClientLocalOriginalConfigurationFile) -> ClientJournalPhysicalBodyTarget
 
 pub fn client_local_journal_settings_manifest_point() -> ClientJournalPhysicalBodyTarget
 

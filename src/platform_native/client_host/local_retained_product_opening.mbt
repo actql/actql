@@ -308,6 +308,31 @@ pub fn NativeLocalRetainedProductOpening::observe(
 }
 
 ///|
+// Select the measured body of the admitted installation's generation-zero row.
+fn retained_product_settings_file(
+  queries : NativeLocalJournalReadQueries,
+  expected : @host.ClientLocalOriginalConfigurationFile,
+) -> Result[Bytes, NativeLocalAdoptionIssue] {
+  let target = @host.client_local_journal_settings_file_point(expected)
+  queries
+  .funded_row(
+    @host.ReadKey(target.key),
+    target.max_body_bytes,
+    NativeLocalJournalReadQueries::fund_bounded_row,
+  )
+  .map_err(issue => NativeLocalAdoptionIssue::Physical(issue))
+  .bind(row => {
+    if row.revision == 0L &&
+      row.body.length().to_int64() == expected.size &&
+      "sha256:" + @sha.hex(row.body) == expected.content_cid {
+      Ok(row.body)
+    } else {
+      Err(CustodyLost)
+    }
+  })
+}
+
+///|
 /// Select the configured policy from the same original installation snapshot
 /// that opens the retained Journal. The current Account is a separate input.
 pub fn NativeLocalRetainedProductOpening::observe_configured_https_policy(
@@ -341,29 +366,19 @@ pub fn NativeLocalRetainedProductOpening::observe_configured_https_policy(
           return Err(ForeignAccount)
         }
         let files = retained_product_value(
-          @host.client_local_retained_product_manifest_files(manifest).map_err(_ => {
-            CustodyLost
-          }),
+          @host.client_local_retained_product_manifest_descriptions(manifest).map_err(_ => {
+              CustodyLost
+            },
+          ),
         )
         fn original(name : String) -> Bytes raise RetainedProductOpeningStop {
-          guard files.iter().find_first(file => file.0 == name)
-            is Some((_, expected)) else {
+          guard files.iter().find_first(file => file.name == name)
+            is Some(expected) else {
             raise RetainedProductOpeningStop(CustodyLost)
           }
-          let target = @host.client_local_journal_settings_file_point(name)
-          let row = retained_product_value(
-            queries
-            .funded_row(
-              @host.ReadKey(target.key),
-              target.max_body_bytes,
-              NativeLocalJournalReadQueries::fund_bounded_row,
-            )
-            .map_err(issue => Physical(issue)),
+          retained_product_value(
+            retained_product_settings_file(queries, expected),
           )
-          guard row.revision == 0L && "sha256:" + @sha.hex(row.body) == expected else {
-            raise RetainedProductOpeningStop(CustodyLost)
-          }
-          row.body
         }
         let settings = @host.client_local_product_sdk_settings()
         @host.select_client_local_node_values_installed_policy(

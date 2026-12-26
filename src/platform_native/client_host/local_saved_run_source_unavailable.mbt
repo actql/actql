@@ -1,30 +1,4 @@
 ///|
-// Read the generation-zero configuration row in the already admitted
-// installation snapshot. The retained body supplies custody, never a Source.
-fn retained_saved_run_settings_file(
-  queries : NativeLocalJournalReadQueries,
-  expected : @host.ClientLocalOriginalConfigurationFile,
-) -> Result[Bytes, NativeLocalAdoptionIssue] {
-  let target = @host.client_local_journal_settings_file_point(expected.name)
-  queries
-  .funded_row(
-    @host.ReadKey(target.key),
-    target.max_body_bytes,
-    NativeLocalJournalReadQueries::fund_bounded_row,
-  )
-  .map_err(issue => NativeLocalAdoptionIssue::Physical(issue))
-  .bind(row => {
-    if row.revision == 0L &&
-      row.body.length().to_int64() == expected.size &&
-      "sha256:" + @sha.hex(row.body) == expected.content_cid {
-      Ok(row.body)
-    } else {
-      Err(CustodyLost)
-    }
-  })
-}
-
-///|
 fn NativeLocalRetainedProductOpening::restore_unavailable_source(
   self : Self,
   queries : NativeLocalJournalReadQueries,
@@ -49,7 +23,7 @@ fn NativeLocalRetainedProductOpening::restore_unavailable_source(
       return Err(CustodyLost)
     }
     let body = retained_product_value(
-      retained_saved_run_settings_file(queries, operator),
+      retained_product_settings_file(queries, operator),
     )
     let wire = @utf8.decode(body)
     let funding = Some((retained, execution) => {
@@ -64,12 +38,7 @@ fn NativeLocalRetainedProductOpening::restore_unavailable_source(
         },
       })
     })
-    let cursor = native_local_operator_settings_cursor(
-      funding,
-      wire,
-      max_input_bytes=65536,
-      max_nodes=8192,
-    )
+    let cursor = native_local_operator_settings_cursor(funding, wire)
     guard @decode.lookup_original_field(cursor, "native")
       .bind(native => @decode.lookup_original_field(native, "local"))
       .bind(operator_settings => {
@@ -86,7 +55,7 @@ fn NativeLocalRetainedProductOpening::restore_unavailable_source(
       return Err(CustodyLost)
     }
     let bytes = retained_product_value(
-      retained_saved_run_settings_file(queries, original),
+      retained_product_settings_file(queries, original),
     )
     let generation : @filesystem.NativeFileGeneration = {
       device: original.device,

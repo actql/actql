@@ -11,14 +11,14 @@ pub fn client_local_journal_settings_manifest_point() -> ClientJournalPhysicalBo
 
 ///|
 pub fn client_local_journal_settings_file_point(
-  name : String,
+  original : ClientLocalOriginalConfigurationFile,
 ) -> ClientJournalPhysicalBodyTarget {
   {
     key: {
       namespace_name: CLIENT_LOCAL_SETTINGS_NAMESPACE,
-      key: CLIENT_LOCAL_SETTINGS_FILE_KEY_PREFIX + name,
+      key: CLIENT_LOCAL_SETTINGS_FILE_KEY_PREFIX + original.name,
     },
-    max_body_bytes: 65536L,
+    max_body_bytes: original.size,
   }
 }
 
