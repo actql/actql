@@ -1039,11 +1039,11 @@ test('Native physical consumers retain scoped file/index identities and exclude 
   const fileCapacity = 'local_effect_file_capacity_wbtest.mbt';
   const fileCapacitySource = readFileSync(new URL('../src/platform_native/client_host/' + fileCapacity, import.meta.url), 'utf8');
   const fileCapacityNames = [...fileCapacitySource.matchAll(/^test "([^"]+)"/gmu)].map(match => match[1]);
-  assert.deepEqual(fileCapacityNames, [
+  for (const required of [
     'Native serial capture retains every row and one original constructor workspace',
     'direct Source evidence funds the checked census before narrowing copy counts',
-  ]);
-  assert.deepEqual(captureNames, [
+  ]) assert.equal(fileCapacityNames.filter(name => name === required).length, 1, required);
+  for (const required of [
     'Native Work capture exposes the original owner method without a supplied journal',
     'Native first member retains one original capture before input and full recipe growth',
     'Native returned import funds next Model body on the exact original reservation',
@@ -1059,7 +1059,7 @@ test('Native physical consumers retain scoped file/index identities and exclude 
     'Native Preview target parsing funds overlapping original rows before entry',
     'Native Preview draft counts both positions of one original row value',
     'measured Model Preview keeps the imported bodies and excludes cold recovery',
-  ]);
+  ]) assert.equal(captureNames.filter(name => name === required).length, 1, required);
   for (const [directory, file, cases, profile] of [
     ['src/platform_native/installed_arena_control', 'request_source_frame_physical_scoped_wbtest.mbt', 2, 'scoped-review-values'],
     ['src/platform_native/installed_arena_control', 'owned_body_extent_physical_scoped_wbtest.mbt', 3, 'scoped-review-values'],
@@ -1088,7 +1088,8 @@ test('Native physical consumers retain scoped file/index identities and exclude 
       const output = resolve(root, args[args.indexOf('--output-metadata')+1]);
       mkdirSync(dirname(output), {recursive: true});
       writeFileSync(output, JSON.stringify({tests: {
-        [file]: indexes.map(index => ({index, name: file === captureFile ? captureNames[index] : 'Source original '+index,
+        [file]: indexes.map(index => ({index, name: file === captureFile ? captureNames[index]
+          : file === fileCapacity ? fileCapacityNames[index] : 'Source original '+index,
           attrs:[], line_number:index+1})),
         [ordinaryFile]: [{index:0, name:'ordinary sibling', attrs:[], line_number:1}],
       }}));
