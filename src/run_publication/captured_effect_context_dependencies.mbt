@@ -18,13 +18,10 @@ fn effect_context_dependency_roots(
       evidence_string_array(relations) is Some(relations) else {
       return Err(InvalidBody)
     }
-    // A standalone Values Effect can record the original Result's closure
-    // (including its accepted Policy). The inventory-free Values form stays
-    // valid. Only the captured Result's own declared entry selects a root.
+    // Check each Values member against its own recorded Result, even when
+    // several members borrow that Result. Deduplicate only after comparing
+    // the full body. Values with no recorded dependencies keep no root.
     let recorded = if observations.is_empty() && relations.is_empty() {
-      if local_sources.length() != 1 {
-        continue
-      }
       match
         effect_context_recorded_source_free_result(source, inventory, work) {
         Ok(Some(body)) => Some(body)
@@ -277,7 +274,7 @@ fn captured_effect_dependency_source_values_match(
       return false
     }
     let source_free = observations.is_empty() && relations.is_empty()
-    if source_free && (count != 1 || expected.is_empty()) {
+    if source_free && expected.is_empty() {
       continue
     }
     guard @json.object_field(source, "artifact") is Some(artifact) &&
