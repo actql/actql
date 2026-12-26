@@ -2,8 +2,10 @@
 package "actql/actql/connectors/bigquery/catalog"
 
 import {
+  "actql/actql/check_environment",
   "actql/actql/client_row_source_host",
   "actql/actql/execution_relation",
+  "actql/actql/lowering_relation",
   "actql/actql/value_admission",
   "actql/actql/value_contract",
   "moonbitlang/core/debug",
@@ -33,6 +35,8 @@ pub fn description_matches_target(TableDescription, TableTarget) -> Bool
 pub fn description_original(TableDescription) -> (String, String, String)
 
 pub fn generate_read_declaration(ReadProjection, String, String, String, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @client_row_source_host.RowHostIssue]
+
+pub fn prefilter_read_projection(ReadProjection, @lowering_relation.Expression, Int32) -> Result[(ReadProjection, @check_environment.PushdownDecision), @check_environment.PushdownResidualReason]
 
 pub fn prepare_query_job_material(ReadProjection, QueryJob, Int64, Int32) -> Result[QueryJobMaterial, QueryIssue]
 
