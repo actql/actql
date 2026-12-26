@@ -24,5 +24,6 @@ export const ledgerUsageFields = Object.freeze([
   Object.freeze({"name":"reserved_execution_bytes","bits":64}),
   Object.freeze({"name":"peak_retention_bytes","bits":64}),
 ]);
+export const ledgerResourceObservationAttributes = Object.freeze(["actql.resource.scope","actql.resource.limit.planning_work","actql.resource.limit.attempts","actql.resource.limit.holdings","actql.resource.limit.transfer_bytes","actql.resource.limit.retained_bytes","actql.resource.limit.execution_bytes","actql.resource.usage.planning","actql.resource.usage.attempts","actql.resource.usage.reserved_attempts","actql.resource.usage.holdings","actql.resource.usage.live_reservations","actql.resource.usage.live_delegations","actql.resource.usage.transferred","actql.resource.usage.uncertain","actql.resource.usage.reserved_transfer","actql.resource.usage.held_bytes","actql.resource.usage.reserved_retention","actql.resource.usage.reserved_execution","actql.resource.usage.peak_retention"]);
 // The cleared fields of the actual Core pending-resource predicate.
 export const ledgerUsageSpentFields = Object.freeze(["planning_work","attempts","transferred_bytes","peak_retention_bytes"]);

@@ -4,7 +4,7 @@ import {createHostObservationConnection, installHostObservation,
   observationTraceParent, snapshotObservationContext,
   projectEffectApplication, projectEffectPreflightFailure, captureManagedRunObservation} from './observation.mjs';
 import type {ObservationStorage} from './observation.mjs';
-import type {SynchronousRuntimeData} from './runtime-result.mjs';
+import {ledgerResourceObservationAttributes} from './ledger-contract.generated.mjs';
 import type {ObservationRecord} from '../../packages/local-node/observation.js';
 
 type Projection = NonNullable<ReturnType<typeof installHostObservation>>;
@@ -607,13 +607,20 @@ test('managed usage retains one original reader and operation correlation across
   const observer = installHostObservation(connection, {journal: {observationStorage: () => ({
     consume(value) {charges.push(value); return {accepted: true};},
   } as ConsumeOnlyStorage as ObservationStorage)}})!;
-  const values = [7n, 2n, 3n, 64n, 128n, 256n, 1n, 2n, 0n, 3n, 2n, 1n, 4n, 0n, 0n, 8n, 0n, 0n, 16n];
+  let wire = JSON.stringify({
+    ...managedResourceAttributes(),
+    'actql.resource.limit.retained_bytes': '128',
+    'actql.resource.usage.held_bytes': '8',
+    'actql.resource.usage.peak_retention': '16',
+    'actql.resource.usage.live_reservations': '2',
+    'actql.resource.usage.live_delegations': '1',
+  });
   let reads = 0, complete!: NonNullable<ReturnType<typeof captureManagedRunObservation>>;
   await observer.run('read', trace, () => {
-    complete = captureManagedRunObservation(observer, ref, () => {reads++; return values;})!;
+    complete = captureManagedRunObservation(observer, ref, () => {reads++; return wire;})!;
     assert.equal(reads, 0, 'No speculative sample before the actual row response finishes');
   });
-  complete(); complete(); values.fill(999n);
+  complete(); complete(); wire = '';
   await observer.close();
   const usage = records.filter(record => record.event === 'resources_observed');
   assert.equal(reads, 1); assert.equal(usage.length, 1);
@@ -631,6 +638,11 @@ test('managed usage retains one original reader and operation correlation across
   assert(connection.configuration().measurements.available.includes('resources'));
 });
 
+function managedResourceAttributes() {
+  return {...Object.fromEntries(ledgerResourceObservationAttributes.map(name => [name, '0'])),
+    'actql.resource.scope': 'managed-run-ledger'};
+}
+
 test('managed usage refuses foreign readers and missing or retired observations without zero fill', async () => {
   const records: ObservationRecord[] = [];
   const observer = installHostObservation(createHostObservationConnection({deliver: (value => records.push(value)) as CaptureRecord}))!;
@@ -638,11 +650,20 @@ test('managed usage refuses foreign readers and missing or retired observations 
   assert.equal(captureManagedRunObservation({captureManagedRun() {foreign++;}}, ref, () => []), undefined);
   assert.equal(foreign, 0);
   assert.equal(captureManagedRunObservation(observer, ref, undefined), undefined);
-  for (const value of [undefined, Array(16).fill(0n), Array(19).fill(0), Array(18).fill(0n), Array(19).fill(-1n)]) {
+  const attrs = managedResourceAttributes();
+  const missing: Record<string, string> = {...attrs};
+  delete missing['actql.resource.usage.held_bytes'];
+  let reads = 0;
+  const retired = Object.defineProperty(Array(19).fill(0n), '8', {get() {reads++; return 0n;}});
+  for (const value of [undefined, retired, '{', JSON.stringify(missing),
+    JSON.stringify({...attrs, unknown: '0'}),
+    JSON.stringify({...attrs, 'actql.resource.usage.held_bytes': 0}),
+    JSON.stringify({...attrs, 'actql.resource.usage.held_bytes': 'private data'})]) {
     captureManagedRunObservation(observer, ref, () => value)!();
   }
   captureManagedRunObservation(observer, ref, () => {throw new Error('Retired');})!();
-  assert.equal(observer.status().loss.resourceUnavailable, 7);
+  assert.equal(reads, 0);
+  assert.equal(observer.status().loss.resourceUnavailable, 9);
   assert.equal(records.length, 0);
   const excluded = installHostObservation(createHostObservationConnection({deliver() {},
     measurements: {exclude: ['resources']}}))!;
@@ -954,60 +975,6 @@ test('excluding required metadata suppresses a record instead of emitting a misl
   assert.equal(observer.status().loss.requiredAttributeExcluded, 2);
 });
 
-
-async function accountingRecords(value: SynchronousRuntimeData) {
-  const records: ObservationRecord[]=[];
-  const observer=installHostObservation(createHostObservationConnection({deliver:(record=>records.push(record)) as CaptureRecord}),{
-    journal:{observationStorage:()=>({consume:()=>({accepted:true})} as ConsumeOnlyStorage as ObservationStorage)},
-  })!;
-  await observer.run('read',trace,()=>captureManagedRunObservation(observer,ref,()=>value)!());
-  await observer.close();
-  return {records:records.filter(record=>record.event==='resources_observed'),loss:observer.status().loss};
-}
-
-test('managed accounting maps every canonical Core field to its unchanged public attribute',async()=>{
-  const {records,loss}=await accountingRecords([
-    31n,32n,33n,9007199254740993n,35n,36n,
-    41n,42n,43n,44n,45n,46n,9007199254740995n,48n,49n,50n,51n,52n,9223372036854775807n,
-  ]);
-  assert.equal(records.length,1);assert.deepEqual(loss,{});
-  const actual=Object.fromEntries(Object.entries(records[0].attributes).filter(([key])=>key.startsWith('actql.resource.')));
-  assert.deepEqual(actual,{
-    'actql.resource.scope':'managed-run-ledger',
-    'actql.resource.limit.planning_work':'31','actql.resource.limit.attempts':'32',
-    'actql.resource.limit.holdings':'33','actql.resource.limit.transfer_bytes':'9007199254740993',
-    'actql.resource.limit.retained_bytes':'35','actql.resource.limit.execution_bytes':'36',
-    'actql.resource.usage.planning':'41','actql.resource.usage.attempts':'42',
-    'actql.resource.usage.reserved_attempts':'43','actql.resource.usage.holdings':'44',
-    'actql.resource.usage.live_reservations':'45','actql.resource.usage.live_delegations':'46',
-    'actql.resource.usage.transferred':'9007199254740995','actql.resource.usage.uncertain':'48',
-    'actql.resource.usage.reserved_transfer':'49','actql.resource.usage.held_bytes':'50',
-    'actql.resource.usage.reserved_retention':'51','actql.resource.usage.reserved_execution':'52',
-    'actql.resource.usage.peak_retention':'9223372036854775807',
-  });
-});
-
-test('managed accounting derives each primitive refusal from Core width without zero fill',async()=>{
-  for(const [index,value]of[[0,2147483648n],[8,2147483648n],[10,2147483648n],
-    [11,2147483648n],[3,9223372036854775808n],[12,9223372036854775808n],[18,9223372036854775808n]]){
-    const values=Array(19).fill(0n);values[index as number]=value;
-    const {records,loss}=await accountingRecords(values);
-    assert.equal(records.length,0);assert.equal(loss.resourceUnavailable,1);
-  }
-});
-
-test('managed accounting refuses holes accessors and extra own metadata without invoking getters',async()=>{
-  let reads=0;
-  const accessor=Array(19).fill(0n);
-  Object.defineProperty(accessor,8,{get(){reads++;return 0n;},enumerable:true,configurable:true});
-  const hole=Array(19).fill(0n);delete hole[10];
-  const extra=Array(19).fill(0n) as bigint[] & {not_a_ledger_counter?: bigint};extra.not_a_ledger_counter=0n;
-  for(const values of[accessor,hole,extra]){
-    const {records,loss}=await accountingRecords(values);
-    assert.equal(records.length,0);assert.equal(loss.resourceUnavailable,1);
-  }
-  assert.equal(reads,0);
-});
 
 test('effect preflight diagnostics carry only the retained typed failure without invented task coordinates', async () => {
   const records: ObservationRecord[] = [], observer = installHostObservation(createHostObservationConnection({

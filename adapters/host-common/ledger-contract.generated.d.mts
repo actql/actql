@@ -23,4 +23,5 @@ export declare const ledgerUsageFields: readonly [
   {readonly name: "reserved_execution_bytes"; readonly bits: 64},
   {readonly name: "peak_retention_bytes"; readonly bits: 64},
 ];
+export declare const ledgerResourceObservationAttributes: readonly ["actql.resource.scope","actql.resource.limit.planning_work","actql.resource.limit.attempts","actql.resource.limit.holdings","actql.resource.limit.transfer_bytes","actql.resource.limit.retained_bytes","actql.resource.limit.execution_bytes","actql.resource.usage.planning","actql.resource.usage.attempts","actql.resource.usage.reserved_attempts","actql.resource.usage.holdings","actql.resource.usage.live_reservations","actql.resource.usage.live_delegations","actql.resource.usage.transferred","actql.resource.usage.uncertain","actql.resource.usage.reserved_transfer","actql.resource.usage.held_bytes","actql.resource.usage.reserved_retention","actql.resource.usage.reserved_execution","actql.resource.usage.peak_retention"];
 export declare const ledgerUsageSpentFields: readonly ["planning_work","attempts","transferred_bytes","peak_retention_bytes"];

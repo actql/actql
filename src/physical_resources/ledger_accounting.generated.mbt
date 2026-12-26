@@ -3,8 +3,14 @@
 
 ///|
 pub fn ledger_limits_usage_values(ledger : Ledger) -> Array[Int64] {
-  let limits = ledger_limits(ledger)
-  let usage = ledger_usage(ledger)
+  ledger_accounting_values(ledger_limits(ledger), ledger_usage(ledger))
+}
+
+///|
+fn ledger_accounting_values(
+  limits : LedgerLimits,
+  usage : LedgerUsage,
+) -> Array[Int64] {
   [
     limits.planning_work.to_int64(),
     limits.attempts.to_int64(),
@@ -45,4 +51,38 @@ pub fn ledger_usage_values(usage : LedgerUsage) -> FixedArray[Int64] {
     usage.reserved_execution_bytes,
     usage.peak_retention_bytes,
   ]
+}
+
+///|
+let ledger_resource_attribute_names : FixedArray[String] = [
+  "actql.resource.limit.planning_work", "actql.resource.limit.attempts", "actql.resource.limit.holdings",
+  "actql.resource.limit.transfer_bytes", "actql.resource.limit.retained_bytes", "actql.resource.limit.execution_bytes",
+  "actql.resource.usage.planning", "actql.resource.usage.attempts", "actql.resource.usage.reserved_attempts",
+  "actql.resource.usage.holdings", "actql.resource.usage.live_reservations", "actql.resource.usage.live_delegations",
+  "actql.resource.usage.transferred", "actql.resource.usage.uncertain", "actql.resource.usage.reserved_transfer",
+  "actql.resource.usage.held_bytes", "actql.resource.usage.reserved_retention", "actql.resource.usage.reserved_execution",
+  "actql.resource.usage.peak_retention",
+]
+
+///|
+/// Project the original managed Ledger counters as exact decimal attributes.
+pub fn ledger_resource_observation_json(
+  limits : LedgerLimits,
+  usage : LedgerUsage,
+) -> String? {
+  let values = ledger_accounting_values(limits, usage)
+  let wire = StringBuilder()
+  wire.write_string("{\"actql.resource.scope\":\"managed-run-ledger\"")
+  for index, value in values {
+    if value < 0L {
+      return None
+    }
+    wire.write_string(",\"")
+    wire.write_string(ledger_resource_attribute_names[index])
+    wire.write_string("\":\"")
+    wire.write_string(value.to_string())
+    wire.write_char('"')
+  }
+  wire.write_char('}')
+  Some(wire.to_string())
 }

@@ -73,8 +73,8 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
     resourceObserver() {
       const original = projection;
       if (!original?.canMeasureResources()) return undefined;
-      return (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, values: readonly bigint[]) =>
-        original.captureManagedRun(reference(namespaceId, authorityScopeCid, runDefinitionCid), () => values)?.();
+      return (namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, wire: string | undefined) =>
+        original.captureManagedRun(reference(namespaceId, authorityScopeCid, runDefinitionCid), () => wire)?.();
     },
     accepted(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, requestId: string) {
       const ref = reference(namespaceId, authorityScopeCid, runDefinitionCid);

@@ -40,10 +40,13 @@ test('adding a Core field mechanically reaches the generated transport without a
   // projection. No handwritten replacement codec or field schema is supplied.
   writeFileSync(join(scratch.path, 'host-node/process-accounting.mjs'), readFileSync(
     new URL('../adapters/host-node/process-accounting.mjs', import.meta.url)));
-  const module = await import(pathToFileURL(join(scratch.path, 'host-common/ledger-contract.generated.mjs')).href) as {ledgerUsageFields: readonly unknown[]};
+  const module = await import(pathToFileURL(join(scratch.path, 'host-common/ledger-contract.generated.mjs')).href) as {
+    ledgerUsageFields: readonly unknown[]; ledgerResourceObservationAttributes: readonly string[];
+  };
   assert.deepEqual(module.ledgerUsageFields[0], {name: 'future_count', bits: 32});
   assert.match(renderLedgerTransportDeclaration(changed), /readonly name: "future_count"; readonly bits: 32/u);
   assert.equal(module.ledgerUsageFields.length, 14);
+  assert.equal(module.ledgerResourceObservationAttributes[7], 'actql.resource.usage.future_count');
   assert(Object.isFrozen(module.ledgerUsageFields));
   assert(module.ledgerUsageFields.every(Object.isFrozen));
   const codec = await import(pathToFileURL(join(scratch.path, 'host-node/process-accounting.mjs')).href) as UncheckedFixtureCodec;
@@ -93,6 +96,7 @@ test('complete Core accounting snapshot uses declared order and exact primitive 
   const changed = core.replace('pub(all) struct LedgerUsage {', 'pub(all) struct LedgerUsage {\n  future_count : Int');
   const after = renderLedgerAccountingValues(changed);
   assert.match(after, /usage\.future_count\.to_int64\(\)/u);
+  assert.match(after, /"actql\.resource\.usage\.future_count"/u);
   assert(after.indexOf('usage.future_count.to_int64()') < after.indexOf('usage.planning_work.to_int64()'));
   assert.throws(() => renderLedgerAccountingValues(core.replace('reserved_attempts : Int', 'reserved_attempts : String')), /Core ledger/u);
 });

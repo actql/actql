@@ -37,4 +37,41 @@ test "complete accounting DATA snapshot preserves declared order and exact Int64
   assert_eq(next[3], 9007199254740993L)
   assert_eq(next[18], 9223372036854775807L)
   assert_eq(ledger_usage(ledger), original)
+  let attributes = (
+    #|{"actql.resource.scope":"managed-run-ledger"
+    #|"actql.resource.limit.planning_work":"31"
+    #|"actql.resource.limit.attempts":"32"
+    #|"actql.resource.limit.holdings":"33"
+    #|"actql.resource.limit.transfer_bytes":"9007199254740993"
+    #|"actql.resource.limit.retained_bytes":"35"
+    #|"actql.resource.limit.execution_bytes":"36"
+    #|"actql.resource.usage.planning":"41"
+    #|"actql.resource.usage.attempts":"42"
+    #|"actql.resource.usage.reserved_attempts":"43"
+    #|"actql.resource.usage.holdings":"44"
+    #|"actql.resource.usage.live_reservations":"45"
+    #|"actql.resource.usage.live_delegations":"46"
+    #|"actql.resource.usage.transferred":"9007199254740995"
+    #|"actql.resource.usage.uncertain":"48"
+    #|"actql.resource.usage.reserved_transfer":"49"
+    #|"actql.resource.usage.held_bytes":"50"
+    #|"actql.resource.usage.reserved_retention":"51"
+    #|"actql.resource.usage.reserved_execution":"52"
+    #|"actql.resource.usage.peak_retention":"9223372036854775807"}
+  ).replace_all(old="\n", new=",")
+  let limits = ledger_limits(ledger)
+  assert_eq(
+    ledger_resource_observation_json(limits, original),
+    Some(attributes),
+  )
+  assert_eq(ledger_usage(ledger), original)
+  ledger.usage = { ..original, reserved_attempts: -1, }
+  assert_eq(
+    ledger_resource_observation_json(limits, ledger_usage(ledger)),
+    None,
+  )
+  assert_eq(
+    ledger_resource_observation_json(limits, original),
+    Some(attributes),
+  )
 }

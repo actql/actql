@@ -4,7 +4,7 @@
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {randomUUID, createHash} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
-import {ledgerLimitsFields, ledgerUsageFields} from './ledger-contract.generated.mjs';
+import {ledgerResourceObservationAttributes} from './ledger-contract.generated.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
 import type {HostObservationConnection, ObservationContext, ObservationCorrelation, ObservationLimits,
   ObservationMeasurement, ObservationOperation, ObservationRecord, ObservationSelection,
@@ -69,7 +69,7 @@ type JournalPort = Readonly<{
   observationStorage(): ObservationStorage | undefined; closeObservationStorage?(): SynchronousRuntimeData;
   observationCleanupPending?(): boolean;
 }>;
-type ManagedUsageReader = () => SynchronousRuntimeData;
+type ManagedResourceReader = () => SynchronousRuntimeData;
 type ObservationProjection = NonNullable<ReturnType<typeof installHostObservation>>;
 
 export const observationVersion = 'actql-observation/0.1';
@@ -101,28 +101,9 @@ const attributeNames = ['actql.operation', 'actql.event', 'actql.observation.ver
   'actql.logical_boundary.phase', 'actql.logical_boundary.reason'];
 const logicalBoundaryMarker = Symbol('installed logical observation shape');
 const mandatoryAttributes = ['actql.operation', 'actql.event', 'actql.observation.version'];
-// These are presentation-only public spellings. Field membership, primitive
-// width and private snapshot order belong to the actual Core declaration.
-const resourceUsageAttributeAliases = Object.freeze({
-  planning_work: 'planning', transferred_bytes: 'transferred',
-  uncertain_transfer_bytes: 'uncertain', reserved_transfer_bytes: 'reserved_transfer',
-  reserved_retention_bytes: 'reserved_retention', reserved_execution_bytes: 'reserved_execution',
-  peak_retention_bytes: 'peak_retention',
-});
-const resourceFields = Object.freeze([
-  ...ledgerLimitsFields.map(field => Object.freeze({...field,
-    attribute: `actql.resource.limit.${field.name}`})),
-  ...ledgerUsageFields.map(field => Object.freeze({...field,
-    attribute: `actql.resource.usage.${Object.hasOwn(resourceUsageAttributeAliases, field.name)
-      ? resourceUsageAttributeAliases[field.name as keyof typeof resourceUsageAttributeAliases] : field.name}`})),
-].map(field => Object.freeze({...field, maximum: (1n << BigInt(field.bits - 1)) - 1n})));
-if (new Set(resourceFields.map(field => field.attribute)).size !== resourceFields.length ||
-    Object.keys(resourceUsageAttributeAliases).some(name => !ledgerUsageFields.some(field => field.name === name))) {
-  throw new TypeError('InvalidManagedResourceObservationPresentation');
-}
 const managedResourceSnapshots = new WeakSet<object>();
 const selectedRowSnapshots = new WeakMap<object, string | undefined>();
-attributeNames.push('actql.resource.scope', ...resourceFields.map(field => field.attribute));
+attributeNames.push(...ledgerResourceObservationAttributes);
 attributeNames.push(...['owner', 'selection', 'kind', 'returned', 'unrelated', 'coverage']
   .map(name => `actql.rows.${name}`));
 function bindSelectedRequestRows(detail: SelectedRowDetail, binding: SelectedRequestBinding | undefined) {
@@ -196,22 +177,19 @@ function accumulateSelectedRows(context: ObservationFrame | undefined, detail: S
   previous.returnedRows = returned; previous.unrelatedRows = unrelated;
   return true;
 }
-function managedRunResources(values: unknown) {
-  if (!Array.isArray(values)) return undefined;
-  const length = Object.getOwnPropertyDescriptor(values, 'length');
-  if (length?.value !== resourceFields.length ||
-      Reflect.ownKeys(values).length !== resourceFields.length + 1) return undefined;
-  const snapshot: Record<string, string> = {'actql.resource.scope': 'managed-run-ledger'};
-  for (let index = 0; index < resourceFields.length; index++) {
-    const descriptor = Object.getOwnPropertyDescriptor(values, String(index));
-    if (!descriptor || !Object.hasOwn(descriptor, 'value')) return undefined;
-    const value = descriptor.value, field = resourceFields[index];
-    if (typeof value !== 'bigint' || value < 0n || value > field.maximum) return undefined;
-    snapshot[field.attribute] = value.toString();
+function managedRunResources(wire: unknown) {
+  if (typeof wire !== 'string' || wire.length > observationLimits.recordBytes) return undefined;
+  const snapshot = JSON.parse(wire) as Record<string, unknown> | null;
+  if (snapshot === null || typeof snapshot !== 'object' || Array.isArray(snapshot) ||
+      Object.keys(snapshot).length !== ledgerResourceObservationAttributes.length) return undefined;
+  for (const name of ledgerResourceObservationAttributes) {
+    if (!Object.hasOwn(snapshot, name)) return undefined;
+    const value = snapshot[name];
+    if (name === 'actql.resource.scope' ? value !== 'managed-run-ledger' :
+        typeof value !== 'string' || !/^(?:0|[1-9][0-9]{0,18})$/u.test(value)) return undefined;
   }
-  // Exact copied decimal scalars from the same Core Ledger. The distinct
-  // producer capability fixes this declaration-order layout; no old same-size
-  // layout is guessed. This never supplies admission or a physical-stop ACK.
+  // Common supplies the closed projection from the original Ledger. Retain
+  // membership so a generic emit cannot substitute arbitrary attributes.
   Object.freeze(snapshot);
   managedResourceSnapshots.add(snapshot);
   return snapshot;
@@ -382,9 +360,9 @@ export function projectEffectPreflightFailure(projection: unknown, ref: RunRefer
 
 // The installed Host supplies a captured original Core reader. Public callers
 // cannot acquire a Ledger or execution authority through this projection.
-export function captureManagedRunObservation(projection: unknown, ref: RunReference, readUsage?: ManagedUsageReader) {
+export function captureManagedRunObservation(projection: unknown, ref: RunReference, readAttributes?: ManagedResourceReader) {
   if (!projections.has(projection as object)) return undefined;
-  return (projection as ObservationProjection).captureManagedRun(ref, readUsage);
+  return (projection as ObservationProjection).captureManagedRun(ref, readAttributes);
 }
 
 export function installHostObservation(connection: ObservationConnection | undefined, {journal, runId}: Readonly<{
@@ -834,9 +812,9 @@ export function installHostObservation(connection: ObservationConnection | undef
     applicationCallbackState: () => callbackState,
     canMeasureResources: () => !closed && config.allowed.has('compute') && config.measurements.has('resources'),
     canMeasureRows: () => !closed && observeRows,
-    captureManagedRun(ref: RunReference, readUsage?: ManagedUsageReader) {
+    captureManagedRun(ref: RunReference, readAttributes?: ManagedResourceReader) {
       if (closed || !config.allowed.has('compute') || !config.measurements.has('resources')) return undefined;
-      if (!cid(ref?.runDefinitionCid) || typeof readUsage !== 'function') {
+      if (!cid(ref?.runDefinitionCid) || typeof readAttributes !== 'function') {
         drop('resourceUnavailable'); return undefined;
       }
       // A row response is consumed after ingress returns. Retain this same
@@ -849,7 +827,7 @@ export function installHostObservation(connection: ObservationConnection | undef
         if (observed || closed) return;
         observed = true;
         let resources;
-        try {resources = managedRunResources(readUsage());}
+        try {resources = managedRunResources(readAttributes());}
         catch {drop('resourceUnavailable'); return;}
         if (resources === undefined) {drop('resourceUnavailable'); return;}
         contexts.run(context, () => emit('compute', 'resources_observed',

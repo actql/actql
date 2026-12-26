@@ -76,7 +76,7 @@ extern "js" fn InstalledLocalRunObserver::observe_cleanup(
 ///|
 extern "js" fn InstalledLocalRunObserver::observe_resources(
   self : Self,
-) -> ((String, String, String, FixedArray[Int64]) -> Unit)? = "(ports) => ports.resourceObserver?.()"
+) -> ((String, String, String, String?) -> Unit)? = "(ports) => ports.resourceObserver?.()"
 
 ///|
 extern "js" fn InstalledLocalRunObserver::observe_check(
@@ -288,10 +288,12 @@ fn InstalledLocalRuntime::install_run_observer(
         @resources.ledger_usage_values(@resources.ledger_usage(ledger)),
       )
       if observer.observe_resources() is Some(emit) {
-        let values = FixedArray::from_array(
-          @resources.ledger_limits_usage_values(ledger),
-        )
-        project(() => emit(namespace_id, scope, definition, values))
+        let limits = @resources.ledger_limits(ledger)
+        let usage = @resources.ledger_usage(ledger)
+        project(() => {
+          let wire = @resources.ledger_resource_observation_json(limits, usage)
+          emit(namespace_id, scope, definition, wire)
+        })
       }
       if observe_cleanup is Some(emit) {
         project(() => emit(namespace_id, scope, definition))
