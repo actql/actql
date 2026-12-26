@@ -1406,7 +1406,8 @@ jobs:
           cp --parents scripts/owned-scratch.mjs scripts/fixtures/committed-effect-approval.fixture.mjs \
             adapters/store-local/local-sqlite-format.generated.mjs \
             adapters/connectors/kintone/test/{kintone-delete-rows,adopted-kintone-delete}.fixture.mjs "$approval"
-          node --test --test-concurrency=1 \
+          # Keep failures from a stuck Kintone fixture visible and let later connector checks run.
+          timeout --kill-after=10s 120s node --test --test-concurrency=1 \
             adapters/connectors/kintone/test/adopted-kintone-source.fixture.mjs \
             adapters/connectors/kintone/test/installed-mutation-http.test.mjs \
             "$approval/adapters/connectors/kintone/test/adopted-kintone-delete.fixture.mjs"
