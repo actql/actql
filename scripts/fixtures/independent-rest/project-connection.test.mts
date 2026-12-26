@@ -76,6 +76,8 @@ async function restProject() {
     });
   const openLocal = (restConnectors?: RestConnectorOptions) => connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: {directory, restConnectors}});
+  const openValue = (project: Record<string, unknown>) => connect({mode: 'local', project,
+    installation: {directory, restConnectors: {projectDirectory: scratch.path}}});
   const select = (alias: string, connection: Awaited<ReturnType<typeof sampleProvider>>['connection']) =>
     writeFile(join(scratch.path, 'connectors.json'), JSON.stringify({
       version: 'actql-connectors/0.1', connections: {[alias]: connection},
@@ -128,7 +130,7 @@ async function restProject() {
   };
 
   const publish = () => publishSource({directory, projectDirectory: scratch.path});
-  return {scratch, directory, consumer, native, openLocal, select, submit, submitViaCli, readCold, publish};
+  return {scratch, directory, consumer, native, openLocal, openValue, select, submit, submitViaCli, readCold, publish};
 }
 
 test('the public Project retains a two-page Run and cancels a later read at the held second page', async t => {
@@ -228,6 +230,19 @@ test('a definition-only REST connection reads two pages through Native CLI and L
   assert.deepEqual(provider.targetsSeen(), targets);
   assert.deepEqual(await project.readCold(original), rows);
   assert.deepEqual(provider.targetsSeen(), targets, 'Cold Result read issues no additional Source requests');
+
+  const value = JSON.parse(await readFile(join(project.scratch.path, 'actql.config.json'), 'utf8'));
+  await writeFile(join(project.scratch.path, 'different.json'), JSON.stringify({
+    version: 'actql-connectors/0.1', connections: {another_api: provider.connection},
+  }), {mode: 0o600, flag: 'wx'});
+  await assert.rejects(project.openValue({...value, connectors: './different.json'}),
+    {code: 'LocalAccountJournalOriginalChanged'});
+  {
+    await using client = await project.openValue(value);
+    const saved = await client.attach(original.run);
+    assert.deepEqual(await saved.result('entries').all(), rows);
+  }
+  assert.deepEqual(provider.targetsSeen(), targets, 'Project comparison and replay issue no Source requests');
 
   const native = await project.submitViaCli('entries.sql');
   assert.notDeepEqual(native.run, original.run);

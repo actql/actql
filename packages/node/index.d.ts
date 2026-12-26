@@ -59,6 +59,8 @@ export type EmbeddedLocalOptions = Readonly<{
   consentRefs?: readonly string[];
   /** Original project profile override; unavailable physical suppliers refuse before Host I/O. */
   profile?: string;
+  /** Project file data, with relative paths rooted at restConnectors.projectDirectory or cwd. */
+  project?: Readonly<Record<string, unknown>>;
   installation?: EmbeddedHostInstallation;
 }>;
 

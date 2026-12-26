@@ -3217,7 +3217,7 @@ pub fn NativeLocalJournalCapture::admit_registered_sdk_model_in_original_read(Se
 pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(Self, String, String) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue]
 pub fn NativeLocalJournalCapture::admit_saved_model_http_installation_in_original_read(Self, NativeLocalPackagedRuntime, NativeModelHttpExecution, @run_publication_host.ClientInferOccurrence, @check_environment.Limits) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::adopt_model_http_configurations_in_original_read(Self, Array[NativeModelHttpConfiguration]) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(Self, String, @run_publication_host.ClientProjectConnections, String, standard_account? : String?, read_definition? : (String) -> String?, decode_page? : (String) -> ((String) -> String?)?) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(Self, String, @run_publication_host.ClientProjectConnections, String, standard_account? : String?, read_definition? : (String) -> String?, decode_page? : (String) -> ((String) -> String?)?, preserve_original? : Bool) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_operator_https_source_in_original_read(Self, NativeLocalInstalledSources, String, @program_check.CheckEnvironment) -> Result[NativeLocalAdoptedRequestEnvironment?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_https_effects_in_original_read(Self) -> Result[Array[NativeLocalAdoptedHttpsEffectDocuments], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_authorization_in_original_read(Self) -> Result[(LocalHostSettings, NativeLocalModelAuthorizationOriginal)?, NativeLocalAdoptionIssue]
@@ -4076,7 +4076,7 @@ pub(all) struct NativeLocalResultDeliveryGeometry {
 
 type NativeLocalRetainedProductOpening
 pub fn NativeLocalRetainedProductOpening::admit_connector_publication(Self, String, (Bytes) -> Unit) -> Result[Unit, NativeLocalAdoptionIssue]
-pub async fn NativeLocalRetainedProductOpening::adopt_sdk_project_rest(Self, NativeLocalJournalCapture, String, (String) -> ((String) -> String?)?) -> Result[Unit, NativeLocalAdoptionIssue] noraise
+pub async fn NativeLocalRetainedProductOpening::adopt_sdk_project_rest(Self, NativeLocalJournalCapture, String, (String) -> ((String) -> String?)?, project? : @run_publication_host.ClientProjectConfiguration?) -> Result[Unit, NativeLocalAdoptionIssue] noraise
 pub fn NativeLocalRetainedProductOpening::check_connector_publication_current(Self, account_wire? : Bytes?) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::close(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::has_operator_http_effect(Self) -> Bool
@@ -4085,7 +4085,7 @@ pub fn NativeLocalRetainedProductOpening::matches_sdk_source_profile(Self, Strin
 pub fn NativeLocalRetainedProductOpening::metadata_retained(Self) -> Int64
 pub fn NativeLocalRetainedProductOpening::observe(Self, source_access? : NativeLocalSourceAccess?) -> Result[@run_publication_host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::observe_configured_https_policy(Self, String, String, String, Bytes) -> Result[@run_publication_host.ClientLocalNodeValuesInstalledPolicy?, NativeLocalAdoptionIssue]
-pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(Self, (Bytes) -> Int32, (NativeLocalAdoptionCapture) -> Unit, (NativeLocalJournalCapture) -> Unit, operator_home~ : String, source_profile~ : String?, require_mock~ : Bool, https~ : NativeLocalConfiguredHttpsOpening?, fresh_at? : String?, mock_project? : (String, () -> String)?) -> Result[String?, NativeLocalAdoptedSdkOpenIssue]
+pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(Self, (Bytes) -> Int32, (NativeLocalAdoptionCapture) -> Unit, (NativeLocalJournalCapture) -> Unit, operator_home~ : String, source_profile~ : String?, require_mock~ : Bool, https~ : NativeLocalConfiguredHttpsOpening?, fresh_at? : String?, project? : @run_publication_host.ClientProjectConfiguration?, mock_project? : (String, () -> String)?) -> Result[String?, NativeLocalAdoptedSdkOpenIssue]
 pub fn NativeLocalRetainedProductOpening::open_initial_configured_https_journal(Self, String, String, String, String, String, Bytes, String, Double, Int32, Int64, Int64, (Bytes) -> Int32, (NativeLocalAdoptionCapture) -> Unit) -> Result[(NativeLocalJournalCapture, @run_publication_host.ClientLocalNodeValuesInstalledPolicy), NativeLocalAdoptionCaptureIssue]
 pub fn NativeLocalRetainedProductOpening::open_sdk_journal(Self, (Bytes) -> Int32, (NativeLocalAdoptionCapture) -> Unit, operator_home? : String, require_mock? : Bool, model_http_limits? : @check_environment.Limits?, configured_https? : NativeLocalConfiguredHttpsJournalSelection?) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue]
 pub fn NativeLocalRetainedProductOpening::operator_model_http_installations(Self) -> ArrayView[LocalModelHttpInstallationSettings]?

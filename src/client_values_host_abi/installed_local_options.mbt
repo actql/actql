@@ -1,4 +1,30 @@
 ///|
+/// Snapshot plain Project data without invoking accessors or toJSON hooks.
+/// Project keys and locator semantics belong to the shared Project reader.
+extern "js" fn installed_project_wire(value : InstalledLocalOptions) -> String =
+  #| value => {
+  #|   let remaining = 65536;
+  #|   function copy(item, depth) {
+  #|     if (typeof item === 'string') {
+  #|       if ((remaining -= item.length) < 0) throw 0;
+  #|       return item;
+  #|     }
+  #|     if (!depth || item === null || typeof item !== 'object') throw 0;
+  #|     const proto = Object.getPrototypeOf(item);
+  #|     if (proto !== null && proto !== Object.prototype) throw 0;
+  #|     const result = Object.create(null);
+  #|     for (const key of Reflect.ownKeys(item)) {
+  #|       const d = Object.getOwnPropertyDescriptor(item, key);
+  #|       if (typeof key !== 'string' || !d?.enumerable || !Object.hasOwn(d, 'value') ||
+  #|           (remaining -= key.length + 1) < 0) throw 0;
+  #|       result[key] = copy(d.value, depth - 1);
+  #|     }
+  #|     return result;
+  #|   }
+  #|   try { return JSON.stringify(copy(value, 16)); } catch { return ''; }
+  #| }
+
+///|
 #external
 pub type InstalledLocalOptions
 
@@ -136,6 +162,7 @@ fn installed_local_option_capacity_policy(
 
 ///|
 pub(all) struct InstalledLocalOptionsSelection {
+  project : @host.ClientProjectConfiguration?
   profile : InstalledLocalProfileSelection
   source_profile : String?
   capacity_policy : Json?
@@ -189,6 +216,7 @@ pub fn client_admit_installed_local_options(
   guard installed_local_option_is_record(options) else {
     return Err(unsupported_installed_local_option("options"))
   }
+  let mut project_wire = None
   let mut profile = AdoptedInstallation
   let mut memory = None
   let mut source_profile = None
@@ -199,6 +227,10 @@ pub fn client_admit_installed_local_options(
   for key in installed_local_option_keys(options) {
     match key {
       "mode" | "owner" => ()
+      "project" =>
+        project_wire = Some(
+          installed_project_wire(installed_local_option_own(options, key)),
+        )
       "profile" => {
         guard installed_local_option_text(
             installed_local_option_own(options, key),
@@ -296,6 +328,34 @@ pub fn client_admit_installed_local_options(
       _ => return Err(unsupported_installed_local_option(key))
     }
   }
+  let project = match project_wire {
+    None => None
+    Some(wire) => {
+      let requested = if profile is AdoptedMockInstallation {
+        Some("mock")
+      } else {
+        None
+      }
+      guard @installed_host.native_local_select_project_metadata(
+          wire, requested,
+        )
+        is Ok((metadata, selected, _)) else {
+        return Err(("InvalidProjectConfiguration", "project"))
+      }
+      if selected == Some("mock") {
+        profile = AdoptedMockInstallation
+      } else if selected is Some(_) ||
+        metadata.mock_catalog_file() is Some(_) ||
+        metadata.mock_data_file() is Some(_) ||
+        metadata.mock_answer_count() != 0 {
+        return Err(unsupported_installed_local_option("project"))
+      }
+      if metadata.lock_file() is Some(_) {
+        return Err(unsupported_installed_local_option("project"))
+      }
+      Some(metadata)
+    }
+  }
   if registered_transport && !sdk_registrations {
     return Err(unsupported_installed_local_option("installation.llm"))
   }
@@ -313,6 +373,7 @@ pub fn client_admit_installed_local_options(
     return Err(("InvalidInstalledRequestMemory", "installation.requestMemory"))
   }
   Ok({
+    project,
     profile,
     source_profile,
     capacity_policy,

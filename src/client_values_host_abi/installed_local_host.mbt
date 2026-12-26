@@ -13,6 +13,7 @@ pub(all) struct InstalledLocalRuntimeSelection {
   request_limits : @resources.LedgerLimits
   source_free_max_work : Int32?
   registered_sdk : Bool
+  project : @host.ClientProjectConfiguration?
   mock_project : (String, () -> String)?
 }
 
@@ -364,6 +365,7 @@ struct InstalledLocalRuntime {
   mut registered_sdk : InstalledRegisteredSdk?
   mut run_observer : InstalledLocalRunObserver?
   mut check_context_key : Bytes?
+  project : @host.ClientProjectConfiguration?
   project_files_enabled : Bool
   mut project_files : @installed_host.NativeLocalProjectFiles?
   mut project_http : @installed_host.NativeLocalProjectHttpSources?
@@ -498,6 +500,7 @@ fn open_installed_local_runtime(
       registered_sdk: None,
       run_observer: None,
       check_context_key: None,
+      project: selection.project,
       project_files_enabled: selection.profile_selection is AdoptedInstallation,
       project_files: None,
     }
@@ -632,6 +635,7 @@ fn InstalledLocalRuntime::open(
     https~,
     fresh_at~,
     mock_project=selection.mock_project,
+    project=selection.project,
   )
   .map(scope => self.configured_https_scope = scope)
   .map_err(issue => {
@@ -839,6 +843,19 @@ pub fn client_open_installed_local_sdk(
   now : () -> Double,
   project_directory : String,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
+  let state_parent = if state_parent.is_empty() &&
+    options.project is Some(project) {
+    guard @installed_host.native_local_project_absolute_path(
+        project_directory,
+        project.state_directory(),
+      )
+      is Some(state) else {
+      return Err(opening_refused(Adoption(InvalidInput)))
+    }
+    state
+  } else {
+    state_parent
+  }
   let fresh_at = if options.registered_sdk {
     None
   } else {
@@ -1069,6 +1086,7 @@ fn open_installed_local_packaged_sdk(
       capacity_policy: options.capacity_policy,
       request_limits: limits,
       source_free_max_work: options.source_free_max_work,
+      project: options.project,
       mock_project,
       registered_sdk: options.registered_sdk,
       diagnostic_ceiling: 4096,
@@ -1124,6 +1142,7 @@ pub fn client_open_retained_connector_publication(
     directory,
     "",
     {
+      project: None,
       profile: AdoptedInstallation,
       source_profile: None,
       capacity_policy: None,

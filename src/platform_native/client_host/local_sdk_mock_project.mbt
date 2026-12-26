@@ -67,9 +67,10 @@ fn NativeLocalRetainedProductOpening::prepare_sdk_mock_project(
   self : Self,
   root : String,
   clock : () -> String,
+  supplied : @host.ClientProjectConfiguration?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self.resources.stage(@arena.HostRead, () => {
-    self.read_sdk_mock_project_in_original_read(root, clock)
+    self.read_sdk_mock_project_in_original_read(root, clock, supplied)
   })
 }
 
@@ -78,36 +79,41 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
   self : Self,
   root : String,
   clock : () -> String,
+  supplied : @host.ClientProjectConfiguration?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let limits = @host.client_local_model_task_limits()
   let fund = (retained, execution) => {
     self.fund_mock_project(retained, execution)
   }
   try {
-    guard native_local_input_file_location(
-        root,
-        NATIVE_REGISTERED_MODEL_PROJECT_FILE,
-        ordinary_file=false,
-      )
-      is Some((directory, name)) else {
-      return Err(MockProjectInput(InvalidPath))
-    }
-    let project_wire = retained_product_value(
-      self.mock_project_text(directory, name).map_err(_ => CustodyLost),
-    )
-    guard @host.client_project_model_environment_read_inventory(project_wire).bind(
-        @execution.preparation_representation_cost,
-      )
-      is Some(project_extent) &&
-      fund(project_extent, project_extent) else {
-      return Err(ConfigurationLimit)
-    }
-    let project = match
-      native_local_select_project_metadata(project_wire, Some("mock")) {
-      Ok((project, Some("mock"), _)) => project
-      Err(ProjectConfiguration) =>
-        return Err(MockProjectInput(InvalidConfiguration))
-      _ => return Err(MockProjectInput(InvalidProfile))
+    let project = match supplied {
+      Some(value) => value
+      None => {
+        guard native_local_input_file_location(
+            root,
+            NATIVE_REGISTERED_MODEL_PROJECT_FILE,
+            ordinary_file=false,
+          )
+          is Some((directory, name)) else {
+          return Err(MockProjectInput(InvalidPath))
+        }
+        let project_wire = retained_product_value(
+          self.mock_project_text(directory, name).map_err(_ => CustodyLost),
+        )
+        guard @host.client_project_model_environment_read_inventory(
+            project_wire,
+          ).bind(@execution.preparation_representation_cost)
+          is Some(project_extent) &&
+          fund(project_extent, project_extent) else {
+          return Err(ConfigurationLimit)
+        }
+        match native_local_select_project_metadata(project_wire, Some("mock")) {
+          Ok((project, Some("mock"), _)) => project
+          Err(ProjectConfiguration) =>
+            return Err(MockProjectInput(InvalidConfiguration))
+          _ => return Err(MockProjectInput(InvalidProfile))
+        }
+      }
     }
     if self.parent_path.is_empty() {
       guard native_local_project_absolute_path(root, project.state_directory())

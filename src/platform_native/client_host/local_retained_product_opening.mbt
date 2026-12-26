@@ -957,13 +957,14 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
   require_mock~ : Bool,
   https~ : NativeLocalConfiguredHttpsOpening?,
   fresh_at~ : String? = None,
+  project~ : @host.ClientProjectConfiguration? = None,
   mock_project~ : (String, () -> String)? = None,
 ) -> Result[String?, NativeLocalAdoptedSdkOpenIssue] {
   if mock_project is Some((root, clock)) {
     guard require_mock && https is None && source_profile is None else {
       return Err(AdoptedSdkObservation(UninstalledBootstrapProfile))
     }
-    match self.prepare_sdk_mock_project(root, clock) {
+    match self.prepare_sdk_mock_project(root, clock, project) {
       Ok(_) => ()
       Err(issue) => return Err(AdoptedSdkObservation(issue))
     }

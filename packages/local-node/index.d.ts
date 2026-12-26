@@ -144,6 +144,8 @@ export type HostInstallation = Readonly<{
 export type LocalHostInstallation = Readonly<Pick<HostInstallation,
   'authorization' | 'directory' | 'sourceProfilePath' | 'hostCapacityPolicy' | 'requestMemory' | 'observation' | 'restConnectors'>>;
 type LocalConnectionOptions = Readonly<{
+  /** Same data as actql.config.json. Paths use restConnectors.projectDirectory or cwd. */
+  project?: Readonly<Record<string, unknown>>;
   mode: 'local'; owner?: 'local'; runtime?: 'embedded'; durability?: 'volatile' | 'durable';
   consentRefs?: readonly string[]; profile?: string; installation?: LocalHostInstallation;
 }>;

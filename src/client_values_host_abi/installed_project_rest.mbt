@@ -36,14 +36,20 @@ pub fn client_configure_installed_project_rest(
       select_installed_rest_decoder(select, connection)
     }
     original.project_rest_decoders = Some(decode_page)
-    if directory.is_empty() {
+    if directory.is_empty() ||
+      (original.project is Some(_) && !original.project_files_enabled) {
       Ok(true)
     } else {
       guard original.retained is Some(retained) else {
         return Err("InstalledSourceInitializationUnavailable")
       }
       retained
-      .adopt_sdk_project_rest(journal, directory, decode_page)
+      .adopt_sdk_project_rest(
+        journal,
+        directory,
+        decode_page,
+        project=original.project,
+      )
       .map(_ => true)
       .map_err(issue => {
         match issue {
@@ -51,6 +57,7 @@ pub fn client_configure_installed_project_rest(
             @installed_host.local_project_source_connection_code(issue)
           HttpSourceConfiguration(issue) =>
             @installed_host.local_http_source_configuration_code(issue)
+          SourceChanged => "LocalAccountJournalOriginalChanged"
           ConfigurationLimit => "ConfigurationLimit"
           _ => "InstalledSourceInitializationUnavailable"
         }

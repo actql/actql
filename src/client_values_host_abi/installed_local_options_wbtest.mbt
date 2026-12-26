@@ -247,3 +247,62 @@ test "installed Local selects the supplied Request memory before Host admission"
     )
   }
 }
+
+///|
+test "installed Local Project values use file metadata and explicit profiles" {
+  let wire =
+    #|{"version":"actql-config/0.1","state_dir":"./store","connectors":"./defs/sites.json"}
+  let selected = client_admit_installed_local_options(
+    local_options_fixture("{\"mode\":\"local\",\"project\":" + wire + "}"),
+  ).unwrap()
+  let project = selected.project.unwrap()
+  guard @installed_host.native_local_select_project_metadata(wire, None)
+    is Ok((file, None, false)) else {
+    fail("file rejected")
+  }
+  assert_eq(project.connectors_file(), file.connectors_file())
+  assert_eq(project.state_directory(), file.state_directory())
+  assert_eq(
+    @installed_host.native_local_project_absolute_path(
+      "/project",
+      project.state_directory(),
+    ),
+    Some("/project/store"),
+  )
+  let explicit = client_admit_installed_local_options(
+    local_options_fixture(
+      (
+        #|{"project":{"version":"actql-config/0.1","profile":"live","profiles":{"live":{"state_dir":"prod"},"mock":{"state_dir":"test","mock":{"catalog":"c","data":"d"}}}},"mode":"local","profile":"mock"}
+      ),
+    ),
+  ).unwrap()
+  assert_true(explicit.profile is AdoptedMockInstallation)
+  assert_eq(explicit.project.unwrap().state_directory(), "test")
+}
+
+///|
+extern "js" fn local_project_accessor() -> InstalledLocalOptions =
+  #| () => ({mode:'local', project:{version:'actql-config/0.1', get state_dir(){ return 'must-not-read'; }}})
+
+///|
+test "installed Local Project rejects authority and non-data properties" {
+  for
+    options in [
+      local_project_accessor(),
+      local_options_fixture(
+        (
+          #|{"mode":"local","project":{"version":"actql-config/0.1","run_policy":"allow"}}
+        ),
+      ),
+      local_options_fixture(
+        (
+          #|{"mode":"local","project":{"version":"actql-config/0.1","hostCapacityPolicy":{}}}
+        ),
+      ),
+    ] {
+    assert_true(
+      client_admit_installed_local_options(options)
+      is Err(("InvalidProjectConfiguration", "project")),
+    )
+  }
+}

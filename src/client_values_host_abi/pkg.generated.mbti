@@ -2931,6 +2931,7 @@ pub(all) struct InstalledLocalOpeningRefusal {
 pub type InstalledLocalOptions
 
 pub(all) struct InstalledLocalOptionsSelection {
+  project : @run_publication_host.ClientProjectConfiguration?
   profile : InstalledLocalProfileSelection
   source_profile : String?
   capacity_policy : @json.Json?
@@ -2985,6 +2986,7 @@ pub(all) struct InstalledLocalRuntimeSelection {
   request_limits : @physical_resources.LedgerLimits
   source_free_max_work : Int32?
   registered_sdk : Bool
+  project : @run_publication_host.ClientProjectConfiguration?
   mock_project : (String, () -> String)?
 }
 

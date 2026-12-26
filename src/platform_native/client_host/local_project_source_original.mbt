@@ -345,6 +345,7 @@ fn NativeLocalHostConnection::adopt_project_source_document(
   self : Self,
   body : Bytes,
   operations : NativeClientJournalOperationAccess,
+  preserve_original~ : Bool = false,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let bytes = body.length().to_int64()
   guard bytes > 0L && bytes <= local_project_source_document_max_bytes else {
@@ -370,6 +371,9 @@ fn NativeLocalHostConnection::adopt_project_source_document(
       self.select_project_source_original_locked(
         original,
         (previous, selected) => {
+          if preserve_original && previous is Some(_) && !selected {
+            return Err(record_failure(SourceChanged))
+          }
           let reclaimed = match previous {
             Some(cid) =>
               self.reclaim_unreferenced_project_sources(
@@ -437,6 +441,7 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
   standard_account~ : String? = None,
   read_definition~ : (String) -> String? = _ => None,
   decode_page~ : (String) -> @list.RestPageTransform? = _ => None,
+  preserve_original~ : Bool = false,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let wire = connections.original_wire()
   guard directory.has_prefix("/") &&
@@ -561,7 +566,7 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
         standard_account == Some(material.account.configuration_cid()) else {
         return Err(CustodyLost)
       }
-      host.adopt_project_source_document(body, operations)
+      host.adopt_project_source_document(body, operations, preserve_original~)
     },
     installation_written=Some(written),
   )

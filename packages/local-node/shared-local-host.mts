@@ -187,7 +187,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
   const {host, componentCid} = await loadInstalledNodeHostAbi<HostPort>();
   const openFailure = (code: string, cause: unknown) => new ClientError(code, {cause});
   const selected = requireInstalledHostOperation(host.clientAdmitInstalledLocalOptions(options), openFailure);
-  const restConnectors = selectedRestConnectors(options.installation?.restConnectors);
+  const hasProject = Object.getOwnPropertyDescriptor(options, 'project')?.value !== undefined;
+  const restConnectors = selectedRestConnectors(options.installation?.restConnectors ?? (hasProject ? {} : undefined));
   const authorization = options.installation === undefined ? undefined :
     Object.getOwnPropertyDescriptor(options.installation, 'authorization')?.value;
   const observation = options.installation === undefined ? undefined :
@@ -196,9 +197,9 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
     Object.getOwnPropertyDescriptor(authorization, 'observe')?.value;
   const decide: HostDecider | undefined = authorization === undefined ? undefined :
     Object.getOwnPropertyDescriptor(authorization, 'decide')?.value;
-  const projectDirectory = options.profile === 'mock' ? process.cwd() : '';
+  const projectDirectory = (restConnectors?.directory || (hasProject || options.profile === 'mock' ? process.cwd() : ''));
   const stateDirectory = options.installation?.directory ?? process.env.ACTQL_LOCAL_STATE_DIR;
-  const directory = options.profile === 'mock' && stateDirectory === undefined
+  const directory = (options.profile === 'mock' || hasProject) && stateDirectory === undefined
     ? '' : resolve(stateDirectory ?? resolve(homedir(), '.actql-node'));
   const [{runtime, io, artifact, filesystem}, {authorizedLocalResultFrames}] = await Promise.all([
     loadInstalledNodeRuntimeOriginals(), import(frames.href) as Promise<ResultFrames>,
@@ -219,7 +220,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
     installProjectDirectory(host, original);
     if (restConnectors !== undefined) {
       const configured = await host.clientConfigureInstalledProjectRest(
-        original, restConnectors.directory, restConnectors.select);
+        original, hasProject ? projectDirectory : restConnectors.directory, restConnectors.select);
       requireInstalledHostOperation(configured, openFailure);
     }
     const siteModule = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);

@@ -123,6 +123,14 @@ test "explicit project source adoption selects new bytes in the same Store" {
     host.database.read("client_local_settings", key).unwrap(),
     None,
   ).unwrap()
+  assert_true(
+    host.adopt_project_source_document(
+      @utf8.encode(second),
+      operations,
+      preserve_original=true,
+    )
+    is Err(SourceChanged),
+  )
   let compare_exchange_failed = {
     ..operations,
     compare_exchange: (_, _, _, _) => Err(@sqlite.Collision),
