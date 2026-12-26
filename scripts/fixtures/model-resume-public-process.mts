@@ -5,7 +5,7 @@ import crypto, {generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
 import fs, {appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
-import type {CheckpointSummary, CheckpointSigner, Client, RunReference}
+import type {CheckpointSummary, CheckpointSigner, Client, ResultReference, RunReference}
   from '@actql/node';
 import type {openInstalledRemoteHttpHost as openRemoteHost} from '@actql/local-node/http-host';
 import type {createNodeHostObservability} from '@actql/otel-node';
@@ -27,6 +27,7 @@ type FixtureArguments = {
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
     'contextManager' | 'journalObserver', string>;
   root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
+  projectFiles?: boolean;
   adopted?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
   checkpointTtlMs?: number; checkpointNowMs?: number; leaseMs?: number; maxReviewBytes?: number; resumeAfterAnswer?: boolean;
@@ -299,6 +300,41 @@ if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true
 const journal = options.observeSourceModelBoundary
   ? (await import(runtime.journalObserver) as typeof import('./packed-query-journal.mjs')).observePackedQueryJournal()
   : undefined;
+// Follow the real native listing cursor rooted in the fixture's Project data.
+const projectSource = options.projectFiles ? {sourceReadSessions: 0} : undefined;
+if (projectSource !== undefined) {
+  const data = join(options.root, 'data');
+  const load = process.dlopen;
+  const sourceDirectories = new WeakSet<object>();
+  const listings = new WeakSet<object>();
+  process.dlopen = function(...args) {
+    // Preserve the omitted flags argument so Node can select its default mode.
+    load.apply(process, args);
+    const [module] = args;
+    const native = (module as NodeJS.Module).exports;
+    if (typeof native.fileRootNext !== 'function') return;
+    const {openFileRoot, openFileDirectory, fileRootNext} = native;
+    const observedOpenRoot = (path: string) => {
+      const handle = openFileRoot(path);
+      if (path === data) sourceDirectories.add(handle);
+      return handle;
+    };
+    const observedOpenDirectory = (parent: object, ...args: unknown[]) => {
+      const handle = openFileDirectory(parent, ...args);
+      if (sourceDirectories.has(parent)) sourceDirectories.add(handle);
+      return handle;
+    };
+    const observedListingNext = (directory: object) => {
+      if (sourceDirectories.has(directory) && !listings.has(directory)) {
+        listings.add(directory);
+        projectSource.sourceReadSessions++;
+      }
+      return fileRootNext(directory);
+    };
+    (module as NodeJS.Module).exports = Object.freeze({...native,
+      openFileRoot: observedOpenRoot, openFileDirectory: observedOpenDirectory, fileRootNext: observedListingNext});
+  };
+}
 const {connect} = await import(runtime.client) as typeof import('@actql/node');
 const {getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, signCheckpointAnswer} = await import('@actql/sdk');
 const {openInstalledRemoteHttpHost} = await import(runtime.httpHost) as {openInstalledRemoteHttpHost: typeof openRemoteHost};
@@ -404,10 +440,11 @@ let server: Server | undefined;
 let provider: ReturnType<typeof packedInferHttpPeer> | undefined;
 let metadataAccount: Buffer | undefined;
 const observations: Observation[] = [];
+let projectSourceReport: {ref: ResultReference; inventory: unknown} | undefined;
 const output = (value: object) => {
   const databases = journal?.databaseFiles(path('host'));
   save(`${phase}-result.json`, {...value, calls: calls().length,
-    observations, retainedModelReads, source: sourceObservation?.snapshot(),
+    observations, retainedModelReads, source: projectSource ?? sourceObservation?.snapshot(), projectFiles: projectSourceReport,
     sourceRestoreReads: sourceRestoreReads?.counts, databases,
     ...(journal === undefined ? {} : {journal: journal.counts(path('host'))}),
     ...(journal !== undefined && options.sourceCaptureReadAs !== undefined
@@ -704,6 +741,7 @@ async function openAdoptedModelProvider() {
       transport === 'https' ? 'remote' : 'local', certPath, '--result-answer',
       `--base-environment=${runtime.environment}`,
       `--model-items=${count}`,
+      ...(options.projectFiles ? ['--project-files'] : []),
       ...(options.immediate ? [] : ['--delegate-model']),
       ...(phase === 'preparation-delegate' ? ['--delegate-preparation'] : []),
       ...(options.modelMetadataPeer ? ['--model-metadata-peer'] : []),
@@ -767,6 +805,15 @@ const execute = async () => { try {
   };
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
+  if (options.projectFiles) {
+    const ref = phase === 'wait'
+      ? (await client!.sql('SELECT path FROM LIST_FILES(files)')).ref
+      : read<ResultReference>('file-result.json');
+    if (phase === 'wait') save('file-result.json', ref);
+    const inventory = await (await client!.attach(ref.run)).result(ref.resultName).all();
+    assert.deepEqual(inventory, [{path: 'alpha'}]);
+    projectSourceReport = {ref, inventory};
+  }
   const signer = checkpointSigner();
   if (options.expectCaptureReleased) {
     const stopped = read<{runId: string}>('source-capture-stopped.json');

@@ -70,7 +70,7 @@ async function fixture(t, settings = {}) {
       const result = spawnSync(process.execPath, [processFixture], {
         input: JSON.stringify({...options, runtime: acceptance.runtime, root, phase, ...changes}),
         encoding: 'utf8', timeout: phase === 'evidence-capacity' ? 180_000 : 45_000, maxBuffer: 4 * 1024 * 1024,
-        env, cwd: options.projectFiles ? root : undefined,
+        env,
       });
       const reportPath = join(root, `${phase}-result.json`);
       const report = existsSync(reportPath) ? read(`${phase}-result.json`) : undefined;
@@ -1176,7 +1176,7 @@ test('public Source and Model local: Project files survive approval and cold reo
   }));
   writeFileSync(join(f.root, 'connectors.json'), JSON.stringify({
     version: 'actql-connectors/0.1',
-    connections: {files: {connector: 'local', root: './data', tables: {}}},
+    connections: {files: {connector: 'local', root: '../../data', tables: {}}},
   }));
 
   const waiting = f.phase('wait');

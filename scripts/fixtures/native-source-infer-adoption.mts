@@ -35,6 +35,7 @@ assert(!restrictedSource || acquiredDatabase !== undefined);
 const {installation} = acquiredDatabase === undefined ? configuration(base) : acquiredConfiguration(base);
 const [original] = JSON.parse(installation.environmentWire).model_task_contracts;
 const inputLimit = options.includes('--host-infer-items');
+const projectFiles = options.includes('--project-files');
 const declaredFile = options.includes('--declared-file');
 const heldProvider = options.includes('--hold-provider');
 const observeHeldProvider = options.includes('--observe-held-provider');
@@ -72,6 +73,7 @@ const source = acquired !== undefined
     storeObjects: 32 * retainedRuns, cancellation: options.includes('--allow-run-cancellation'),
     ...(options.includes('--delegate-preparation') ? {computeOutcome: 'delegate'} : {}),
     ...(options.includes('--result-answer') ? {resultName: 'answer'} : {}),
+    ...(projectFiles ? {resultNames: ['answer', 'main']} : {}),
     ...(secondModelScope ? {resultNames: ['answer', 'other']} : {}),
   });
 if (options.includes('--signing-only')) {
@@ -146,6 +148,19 @@ config.native.local.model_authorization_file = authorization.file;
 config.native.local.installation_files.push(...configured.files, ...authorization.files);
 config.native.local.installation_files.sort();
 const account = await read(join(source, 'account.json'));
+if (projectFiles) {
+  for (const name of ['actql.config.json', 'connectors.json']) {
+    await writeFile(join(source, name), canonicalText(await read(join(directory, '..', name))), {flag: 'wx'});
+    config.native.local.installation_files.push(name);
+  }
+  config.native.local.installation_files.sort();
+  const readInstallation = await read(join(source, 'read-installation.json'));
+  const {data_policy_cids: _, ...resultRead} = readInstallation.native.result_read;
+  readInstallation.native.result_read = {...resultRead, accepted_run_policy: true};
+  await writeFile(join(source, 'read-installation.json'), canonicalText(readInstallation));
+  account.entries.push({...residentSourceFixturePermission('read-project-files', 'files', 'read'),
+    connection: {any_of: ['files']}});
+}
 if (filePolicy !== undefined) {
   // Use the existing Native File Model's declared View and raw-policy original.
   const text = {type: 'string', nullable: false};
