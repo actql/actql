@@ -285,6 +285,9 @@ function loadDirectoryNative(packageRoot: unknown, expected: unknown, limits: un
     throw entry.failure;
   }
 }
-const published = module.exports = {loadHostJournalDirectoryNative, loadOrdinaryLocalFilesNative};
+const ordinaryLocalFilesImageByteLimit = 8 * 1024 * 1024;
+const published = module.exports = {
+  loadHostJournalDirectoryNative, loadOrdinaryLocalFilesNative, ordinaryLocalFilesImageByteLimit,
+};
 freeze(module.exports);
 export = published;

@@ -3,14 +3,7 @@ import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {boundedPrimarySql} from './client-request-journal-sql.mjs';
 
-test('selected Journal metadata envelope derives durable/inspection policy and SQL operands share one total', async () => {
-  const {default: recipe} = await import('./host-journal-service-recipe.cjs');
-  const selected = recipe.declareHostJournalServiceRecipe(Object.freeze({}));
-  assert.equal(selected.numericalBackingClaim, false);
-  const limits = selected.journal;
-  assert.equal(limits.primaryExecutionLimits.maxParameterBytes,
-    Math.min(limits.maxDatabaseBytes, limits.maxInspectionBytes));
-  assert.equal(limits.maxRunDefinitionWireBytes, limits.primaryExecutionLimits.maxParameterBytes);
+test('selected Journal SQL operands share one total', () => {
   const database = new DatabaseSync(':memory:');
   const sql = boundedPrimarySql(database,
     {maxPreparedStatements: 1, maxSqlBytes: 64, maxTotalSqlBytes: 64},

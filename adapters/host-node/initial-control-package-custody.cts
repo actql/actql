@@ -700,12 +700,11 @@ function prepareOrdinaryModelSdkInstallation(source: unknown) {
         eager: false, libraries: Object.freeze({...process.versions})});
       inspectOrdinaryInitialControlPhaseEnvelope(imageInventory, envelope, runtime, externalPackages);
       const root = join(__dirname, '../..');
-      const {declareHostJournalServiceRecipe} = require('./host-journal-service-recipe.cjs') as typeof import('./host-journal-service-recipe.cjs');
-      const {loadOrdinaryLocalFilesNative} = require('./host-journal-native-image.cjs') as typeof import('./host-journal-native-image.cjs');
-      const {directoryLimits} = declareHostJournalServiceRecipe(envelope);
+      const {loadOrdinaryLocalFilesNative, ordinaryLocalFilesImageByteLimit} =
+        require('./host-journal-native-image.cjs') as typeof import('./host-journal-native-image.cjs');
       nativeOriginal = freeze({root, images: own(imageInventory, 'nativeImages'),
         load: loadOrdinaryLocalFilesNative,
-        limits: freeze({maxImageBytes: directoryLimits.maxImageBytes, temporaryDirectory: tmpdir()})});
+        limits: freeze({maxImageBytes: ordinaryLocalFilesImageByteLimit, temporaryDirectory: tmpdir()})});
       capturing = true;
       ordinarySdkImages = captureOrdinaryInitialControlPackageCustody(imageInventory, root, process.argv[1],
         registrations.values());
