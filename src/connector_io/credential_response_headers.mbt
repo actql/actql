@@ -32,11 +32,29 @@ pub(all) struct CredentialObservedHeader {
 pub fn CredentialResponseHeaderNames::observe_fields(
   self : CredentialResponseHeaderNames,
   received : Array[(String, String)],
+  combined~ : Bool = false,
 ) -> Array[CredentialObservedHeader]? {
   let selected = []
   for entry in received {
     let (name, value) = entry
     if self.names.search(name.to_lower()) is Some(index) {
+      // Fetch joins repeated fields with comma + SP. A comma alone can
+      // occur in a single ETag or URI. HTTP dates include the separator
+      // itself, so require the complete date when it is present.
+      let field = self.names[index]
+      if combined && singleton_response_header(field) && value.contains(", ") {
+        match field {
+          "retry-after"
+          | "expires"
+          | "if-modified-since"
+          | "if-unmodified-since"
+          | "last-modified" =>
+            if retry_after_date(value) is None {
+              return None
+            }
+          _ => return None
+        }
+      }
       selected.push((index, value))
     }
   }

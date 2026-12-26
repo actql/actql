@@ -244,7 +244,7 @@ type CredentialResponseHeaderNames
 pub fn CredentialResponseHeaderNames::capture(Self) -> CredentialResponseHeaderCapture
 pub fn CredentialResponseHeaderNames::names(Self) -> Array[String]
 pub fn CredentialResponseHeaderNames::observe(Self, Array[(Int32, String)]) -> Array[CredentialObservedHeader]?
-pub fn CredentialResponseHeaderNames::observe_fields(Self, Array[(String, String)]) -> Array[CredentialObservedHeader]?
+pub fn CredentialResponseHeaderNames::observe_fields(Self, Array[(String, String)], combined? : Bool) -> Array[CredentialObservedHeader]?
 
 pub(all) enum HttpAcquisitionEnd {
   NotStarted

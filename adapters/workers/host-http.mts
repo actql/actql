@@ -18,6 +18,13 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
   let timer: ReturnType<typeof setTimeout> | undefined;
   let finished = false;
   let started = false;
+  const release = () => {
+    reader?.releaseLock();
+    reader = undefined;
+  };
+  const requireActive = () => {
+    if (stopping || controller.signal.aborted) throw new Error('OriginalHttpStopped');
+  };
   return {
     async invoke() {
       if (started || stopping || controller.signal.aborted) throw new Error('OriginalHttpUnavailable');
@@ -27,58 +34,57 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
       timer = setTimeout(() => controller.abort(), remaining);
       invocation = fetch(request);
       response = await invocation;
-      if (controller.signal.aborted) throw new Error('OriginalHttpStopped');
+      requireActive();
       const {headers, status, body} = response;
-      // Headers folds repeated fields. Never infer an occurrence count
-      // from a comma-separated value. Reject inside the awaited invocation
-      // so the common owner still receives the cleanup handle.
+      // Fetch supplies combined values. Only the original declaration
+      // can decide whether the field requires a count.
       const fields = new Map<string, string>();
       for (const name of observed) {
         const value = headers.get(name);
         if (value === null) continue;
-        if (value.includes(',')) throw new Error('OriginalHeaderOccurrencesUnavailable');
         fields.set(name, value);
       }
       return {status, headers: {
         get: (name: string) => fields.get(name),
-        raw: (name: string) => fields.has(name) ? [fields.get(name)!] : [],
+        combined: true,
       }, body: {getReader() {
+        requireActive();
         if (body === null) finished = true;
         else reader = body.getReader({mode: 'byob'});
         return {
           async read() {
+            requireActive();
             if (finished) return {done: true};
             const chunk = await reader!.read(new Uint8Array(quantum));
+            // A cancelled BYOB pull may resolve with done just like EOF.
+            requireActive();
             if (chunk.done) finished = true;
             return chunk;
           },
-          releaseLock() {
-            reader?.releaseLock();
-            reader = undefined;
-          },
+          releaseLock: release,
         };
       }}};
     },
     cleanup() {
-      return stopping ??= (async () => {
+      return stopping ??= Promise.resolve().then(async () => {
         clearTimeout(timer);
         if (!invocation || finished) return true;
         try {
           if (!response) controller.abort();
           if (reader) {
-            await reader.cancel();
-            reader.releaseLock();
-            reader = undefined;
+            try { await reader.cancel(); }
+            finally { release(); }
           } else {
             const received = response ?? await invocation.catch(() => undefined);
             await received?.body?.cancel();
           }
           return true;
         } catch {
-          stopping = undefined;
+          // A second cancel on an already closed stream cannot confirm
+          // that the underlying source acknowledged the first one.
           return false;
         }
-      })();
+      });
     },
   };
 }

@@ -75,6 +75,9 @@ extern "js" fn JsOriginalHttpResponse::header(
 ) -> String? = "(response, name) => response.headers.get(name) ?? undefined"
 
 ///|
+extern "js" fn JsOriginalHttpResponse::combined_headers(self : Self) -> Bool = "response => response.headers.combined === true"
+
+///|
 extern "js" fn JsOriginalHttpResponse::header_values(
   self : Self,
   name : String,
@@ -260,14 +263,21 @@ pub async fn observe_guarded_js_original_http(
         let headers = match counted_headers {
           Some(declaration) => {
             let values : Array[(String, String)] = []
+            let combined = response.combined_headers()
             for name in declaration.names() {
-              for value in response.header_values(name) {
-                values.push((name, value))
+              if combined {
+                if response.header(name) is Some(value) {
+                  values.push((name, value))
+                }
+              } else {
+                for value in response.header_values(name) {
+                  values.push((name, value))
+                }
               }
             }
-            guard declaration.observe_fields(values) is Some(items) else {
+            guard declaration.observe_fields(values, combined~) is Some(items) else {
               raise Failure::Failure(
-                "original response headers exceeded their declared bounds",
+                "original response headers could not be admitted",
               )
             }
             counted = items

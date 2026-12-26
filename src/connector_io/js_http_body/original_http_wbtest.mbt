@@ -13,7 +13,10 @@ extern "js" fn original_http_fixture(
   #|      if (++calls !== 1) throw Error('second send');
   #|      if (mode === 'lost' || mode === 'lost-pending') throw Error('reply lost');
   #|      const headers = new Map([['retry-after', '1'], ['other', 'no']]);
-  #|      headers.raw = name => name === 'retry-after' ? ['1', '4'] : [];
+  #|      if (mode === 'combined') {
+  #|        headers.combined = true;
+  #|        headers.set('retry-after', '1, 4');
+  #|      } else headers.raw = name => name === 'retry-after' ? ['1', '4'] : [];
   #|      return {status: 429, headers,
   #|        body: {getReader: () => ({async read() {
   #|          if (++reads > 2) return {done: true};
@@ -129,6 +132,20 @@ async test "guarded Node HTTP reports zero entries on refusal and keeps the orig
   assert_eq(header.name, "retry-after")
   assert_eq(header.value, "1")
   assert_eq(header.occurrences, 2)
+  let folded = observe_guarded_js_original_http(
+    request,
+    use_cid,
+    2,
+    3,
+    original_http_fixture("combined", () => sends.val += 1),
+    () => true,
+    counted_headers=Some(names),
+  )
+  assert_true(folded.observation.result is Err(OriginalHttpTransport(_)))
+  assert_true(folded.observation.stopped)
+  assert_true(folded.observation.cleanup_pending is None)
+  assert_true(folded.response_headers.is_empty())
+  assert_eq(sends.val, 2)
 }
 
 ///|

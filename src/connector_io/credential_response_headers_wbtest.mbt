@@ -79,3 +79,27 @@ test "native credential capture refuses embedded NUL in a declared field" {
   capture.accept(b"ETag: cannot\x00be truncated\r\n")
   assert_true(capture.observed() is None)
 }
+
+///|
+test "combined fields retain Link lists, single opaque tags and complete retry dates" {
+  let names = credential_response_header_names(["link", "etag", "retry-after"]).unwrap()
+  let links = "</items?page=2>; rel=\"next\", </items?page=5>; rel=\"last\""
+  let date = "Sat, 01 Jan 2000 00:00:00 GMT"
+  let observed = names
+    .observe_fields(
+      [("Link", links), ("ETag", "W/\"a,b\""), ("Retry-After", date)],
+      combined=true,
+    )
+    .unwrap()
+  assert_eq(observed.map(h => h.value), [links, "W/\"a,b\"", date])
+  assert_eq(retry_after_delay_ms(observed, 946684799000L), Some(1000L))
+  for
+    entry in [
+      ("etag", "\"a\", \"b\""),
+      ("retry-after", "1, 4"),
+      ("retry-after", date + ", 4"),
+      ("retry-after", date + ", " + date),
+    ] {
+    assert_true(names.observe_fields([entry], combined=true) is None)
+  }
+}

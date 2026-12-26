@@ -185,3 +185,61 @@ test('the installed SDK on workerd admits linked originals before borrowing stor
     assert.deepEqual(await unsupported.json(), {code: 'MoonBitHostFailure'});
   } finally { await runtime.dispose(); }
 });
+
+test('Workerd cancellation during a BYOB pull never publishes a partial response as EOF', async () => {
+  const {outputFiles} = await build({
+    stdin: {resolveDir: import.meta.dirname, contents: `
+      import {prepareWorkerdFetch} from './host-http.mjs';
+      async function interrupt(fail) {
+        let pending, pulls = 0, releases = 0, cancellations = 0;
+        const waiting = new Promise(resolve => { pending = resolve; });
+        const stream = new ReadableStream({
+          type: 'bytes',
+          pull(controller) {
+            if (++pulls === 1) controller.enqueue(new Uint8Array([7, 8]));
+            else pending();
+          },
+          cancel() {
+            cancellations++;
+            if (fail) throw new Error('Unconfirmed');
+          },
+        });
+        const response = new Response(stream);
+        const open = response.body.getReader.bind(response.body);
+        response.body.getReader = options => {
+          const original = open(options);
+          const release = original.releaseLock.bind(original);
+          original.releaseLock = () => { releases++; release(); };
+          return original;
+        };
+        globalThis.fetch = async () => response;
+        const controller = new AbortController();
+        const request = new Request('https://original.invalid/', {signal: controller.signal});
+        const port = prepareWorkerdFetch(request, controller, Date.now() + 10000, 2, []);
+        const reader = (await port.invoke()).body.getReader();
+        const first = await reader.read();
+        const result = reader.read().then(item => item.done ? first.value.length : -1, error => {
+          if (error.message !== 'OriginalHttpStopped') throw error;
+          return 0;
+        })
+          .finally(() => reader.releaseLock());
+        await waiting;
+        const stopped = await port.cleanup();
+        return {first: first.value.length, adopted: await result, stopped, again: await port.cleanup(),
+          locked: response.body.locked, releases, cancellations};
+      }
+      export default {async fetch() {
+        return Response.json([await interrupt(false), await interrupt(true)]);
+      }};
+    `},
+    bundle: true, write: false, platform: 'browser', format: 'esm',
+  });
+  const runtime = createTestRuntime(outputFiles[0].text);
+  try {
+    const response = await runtime.dispatchFetch('http://worker.test/');
+    if (!response.ok) assert.fail(await response.text());
+    assert.deepEqual(await response.json(), [true, false].map(stopped => ({
+      first: 2, adopted: 0, stopped, again: stopped, locked: false, releases: 1, cancellations: 1,
+    })));
+  } finally { await runtime.dispose(); }
+});
