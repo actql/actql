@@ -286,20 +286,29 @@ function sourceGrantUses(directory: string) {
 
 async function installSourceGrantFixture(t: TestContext, options: UpdateOptions) {
   const uses: ReturnType<typeof sourceGrantUses> = [];
+  const targetUses: ReturnType<typeof sourceGrantUses>[] = [];
+  let observing = true;
   const fixture = await installAdoptedSalesforceUpdate(t, {...options, withSource: true,
     sourceProvider: {...options.sourceProvider, onQueryRequest() {
       // Observe the actual signed grants before the provider returns the query.
       uses.push(...sourceGrantUses(fixture.directory));
+      options.sourceProvider?.onQueryRequest?.();
+    }, onTargetRead(id) {
+      // The later signed application has its own credential owner.
+      if (observing) targetUses.push(sourceGrantUses(fixture.directory).filter(use => use.outcome === null));
+      return options.sourceProvider?.onTargetRead?.(id);
     }}});
   return {...fixture, assertReturnedSourceGrantsRetired() {
+    observing = false;
     assert.ok(uses.some(use => use.outcome === null), 'the query used a signed grant before receiving its reply');
+    for (const records of targetUses) assert.ok(records.length, 'the preview read used a signed grant');
     readSourceJournal(fixture.directory, database => {
       const row = database.prepare(`SELECT count(*) AS count FROM actql_records
         WHERE namespace = 'credential-source-read-grants-v1'`).get();
       assert.equal(row?.count, 0, 'the returned Source keeps no active grant row');
       const claim = database.prepare('SELECT ordinal FROM actql_claims WHERE namespace = ? AND claim_key = ?');
       const records = database.prepare('SELECT count(*) AS count FROM actql_records WHERE namespace IN (?, ?)');
-      for (const {cid, claim_key, ordinal} of uses) {
+      for (const {cid, claim_key, ordinal} of [...uses, ...targetUses.flat()]) {
         const namespace = `native-credential-use:${cid}`;
         assert.equal(claim.get(namespace, claim_key)?.ordinal, ordinal, 'the consumed use remains fenced');
         assert.equal(records.get(namespace, `native-credential-outcome:${cid}`)?.count, 0,

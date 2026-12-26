@@ -787,6 +787,7 @@ async fn NativeRegisteredCreateSubmission::observe_target(
       dispatch_request_cid: dispatch,
     }
     let confirmed = operation.observe_registered_effect_preparation_http(
+      input,
       issuer,
       declared,
       scope,
@@ -809,6 +810,7 @@ async fn NativeRegisteredCreateSubmission::observe_target(
 /// response while the operation still owns its backing.
 async fn[T] NativeLocalStoreOperation::observe_registered_effect_preparation_http(
   self : Self,
+  input : NativeLocalRegisteredEffectTargetInput,
   issuer : @credential_resource.NativeSourceReadCredentialIssuer,
   declared : @credential_resource.NativeCredentialOperation,
   scope : @credential_resource.NativeCredentialScope,
@@ -874,6 +876,12 @@ async fn[T] NativeLocalStoreOperation::observe_registered_effect_preparation_htt
   let returned = return_transport()
   guard @local.retire_installed_effect_operation(body, returned) is Ok(true) else {
     raise CleanupPending
+  }
+  // A target observation borrows the same single-use Source credential as
+  // other physical reads. Hand it to this Run's stop transaction only after
+  // transport return, even when projection refuses the received evidence.
+  if grant.returned(declared.verb) is Some(held) {
+    input.returned_source_credentials.push(held)
   }
   match projected {
     Ok(Some(value)) => value

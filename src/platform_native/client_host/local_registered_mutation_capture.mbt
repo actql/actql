@@ -335,6 +335,7 @@ async fn NativeRegisteredMutationSubmission::observe_target(
       logical,
     ])
     let projected = operation.observe_registered_effect_preparation_http(
+      input,
       issuer,
       declared,
       {

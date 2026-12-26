@@ -70,6 +70,9 @@ priv struct NativeLocalRegisteredEffectTargetInput {
   invocation : @publication.PublicationContract
   current : () -> Bool
   target_reads : NativeLocalEffectReadPermits?
+  returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ]
 }
 
 ///|
@@ -1211,6 +1214,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
           invocation,
           current: capture_current,
           target_reads: self.target_reads,
+          returned_source_credentials: self.acquisition.returned_source_credentials,
         }
         let selected_member = members[member_index]
         let runtime = match selected_member {
