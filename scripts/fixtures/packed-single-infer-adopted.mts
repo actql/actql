@@ -191,14 +191,28 @@ const secondPeerEntered = Promise.withResolvers<void>();
 const releasePeer = Promise.withResolvers<void>();
 let liveObserver: {observe(): void; result: Promise<void>; stop(): void} | undefined;
 let calls = 0;
+// A cold observation never dispatches. Only the explicit same-ref start
+// below can continue the two untouched slots of this Allow fixture.
+let continuing: {original: ReturnType<typeof readOriginalModelCalls>; runDefinitionCid: string;
+  attempts: string[]} | undefined;
 let decisions = 0;
 let decisionArtifact: string | null | undefined;
 const peer = packedInferHttpPeer(tls, async input => {
-  const slot = slots[metadataPoll || concurrentCapacity ? 0 : calls];
+  const slot = slots[metadataPoll || concurrentCapacity ? 0 : continuing ? calls + 1 : calls];
   calls++;
-  assert.ok(!waiting && !cold && !captureUnstarted, 'Provider dispatch requires a live Model attempt');
+  assert.ok(!waiting && (!cold || continuing !== undefined) && !captureUnstarted, 'Provider dispatch requires a live Model attempt');
   assert.ok(slot, 'a call must match an authored slot');
   assert.equal(input, slot.text);
+  if (continuing) {
+    const current = readOriginalModelCalls(join(directory, 'state/client.sqlite3'),
+      continuing.runDefinitionCid, slots.length);
+    assert.equal(current.runId, continuing.original.runId);
+    assert.deepEqual(current.calls[0], continuing.original.calls[0]);
+    assert.equal(continuing.original.calls[calls]?.kind, 'unsent');
+    const entry = current.calls[calls]!;
+    assert.equal(entry.kind, 'unknown');
+    continuing.attempts.push(entry.attemptCid);
+  }
   appendFileSync(join(parent, 'provider-calls.jsonl'),
     JSON.stringify({mode: firstUnknown ? captureMode : mode, transport,
       ...(acquired || interrupted ? {input} : {})}) + '\n');
@@ -385,7 +399,7 @@ try {
   try {
     if (server.listening) await new Promise<void>((done, reject) => server.close(error => error ? reject(error) : done()));
   } finally {setDefaultCACertificates(priorCertificates);}
-  if (cold) assert.equal(calls, 0, 'cold replay must not send to the provider');
+  if (cold && !continuing) assert.equal(calls, 0, 'cold replay must not send to the provider');
   if (decisionMode) assert.equal(decisions, mode === 'decision-allow' ? 0 : 1);
   peer.assertHealthy();
 }
@@ -792,6 +806,20 @@ async function exercise(client: Client) {
     }
     return;
   }
+  if (mode === 'replay-partial') {
+    assert(beforeReplay && captured);
+    assert.equal(calls, 0);
+    const account = read<{entries: {entry_id: string; outcome: string}[]}>('source/account.json');
+    assert.deepEqual(read('state/account.json'), account);
+    const execution = read<{contract: string}>('source/model-execution.json');
+    const task = JSON.parse(execution.contract).model_task_contract_cid;
+    assert.deepEqual(account.entries.find(entry => entry.entry_id === 'model-infer'), {
+      entry_id: 'model-infer', outcome: 'allow', principal: {any_of: ['operator']},
+      connection: {any_of: ['models/packed']}, resource: {any_of: [task]},
+      operation: {any_of: ['infer']}, exclusions: [],
+    });
+    continuing = {original: beforeReplay, runDefinitionCid: captured.runDefinitionCid, attempts: []};
+  }
   let run;
   try {
     run = await client.start(submittedProgram, {submissionRef, signal});
@@ -891,7 +919,7 @@ async function exercise(client: Client) {
   }
   const terminal = observed === undefined || (captureReplay && observed.status === 'running')
     ? await run.wait({until: 'terminal', signal}) : observed;
-  if (interrupted) {
+  if (interrupted && !continuing) {
     assert(beforeReplay && captured);
     assert.equal(terminal.status, 'needs_reconciliation');
     assert.equal(terminal.control?.physical_stop, 'unknown');
@@ -944,7 +972,23 @@ async function exercise(client: Client) {
     await assert.rejects(run.result('answer').all({signal}));
   } else if (overrun) await assert.rejects(run.result('answer').all({signal}));
   else assert.deepEqual(await run.result('answer').all({signal}), expectedRows);
-  assert.equal(calls, cold ? 0 : slots.length);
+  if (continuing) {
+    assert.equal(terminal.control?.physical_stop, 'confirmed');
+    assert.equal(calls, slots.length - 1);
+    const settled = readOriginalModelCalls(journal, run.ref.runDefinitionCid, slots.length);
+    assert.equal(settled.runId, continuing.original.runId);
+    assert.deepEqual(settled.calls[0], continuing.original.calls[0]);
+    assert.deepEqual(settled.calls.map(call => call.kind), slots.map(() => 'saved'));
+    assert.deepEqual(settled.calls.slice(1).map(call => {
+      assert.equal(call.kind, 'saved');
+      return call.attemptCid;
+    }), continuing.attempts);
+    const duplicate = await client.start(submittedProgram, {submissionRef, signal});
+    assert.deepEqual(duplicate.ref, run.ref);
+    assert.deepEqual(await duplicate.result('answer').all({signal}), expectedRows);
+    assert.equal(calls, slots.length - 1);
+    assert.deepEqual(readOriginalModelCalls(journal, run.ref.runDefinitionCid, slots.length), settled);
+  } else assert.equal(calls, cold ? 0 : slots.length);
   if (firstOwnerCompletes) {
     const first = JSON.parse(readFileSync(boundaryPath, 'utf8')) as CaptureBoundary;
     assert.equal(first.pid, process.pid);

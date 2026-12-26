@@ -62,7 +62,7 @@ async ({root, directory, run, recordTarball}) => {
         ['success', 'cancel', 'failure', ...Array<string>(26).fill('metadata-poll'),
           'capture', 'approval-approve', 'approval-stop-cancel'];
       if (!approvalOnly) modes.push('settled-cancel');
-      if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'capture-partial',
+      if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'capture-partial', 'replay-partial',
         'capture-unknown', 'capture-first-unknown', ...Array<string>(3).fill('complete-first-owner'),
         'replay-unstarted', 'decision-allow', 'decision-permit',
         'concurrent-capacity', 'concurrent-capacity');
@@ -70,10 +70,12 @@ async ({root, directory, run, recordTarball}) => {
         modes.push('concurrent-admission', 'concurrent-carrier-return');
       }
       if (transport === 'http' && withAcquired) modes.push('model-during-body-receive');
-      const expected = modes.flatMap(mode => mode === 'capture-unknown'
-        ? [{mode, transport, input: 'urgent'}, {mode, transport, input: 'routine'}]
-        : [{mode, transport, ...(mode === 'capture-partial' || mode === 'capture-first-unknown'
-          ? {input: 'urgent'} : {})}]);
+      const expected = modes.flatMap(mode => mode === 'replay-partial'
+        ? [{mode, transport, input: 'routine'}, {mode, transport, input: 'moderate'}]
+        : mode === 'capture-unknown'
+          ? [{mode, transport, input: 'urgent'}, {mode, transport, input: 'routine'}]
+          : [{mode, transport, ...(mode === 'capture-partial' || mode === 'capture-first-unknown'
+            ? {input: 'urgent'} : {})}]);
       // The DuckDB case records the verified provider input in the ledger.
       return withAcquired ? [...expected, {mode: 'settled-cancel', transport, input: 'urgent'}] : expected;
     });
