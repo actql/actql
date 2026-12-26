@@ -208,16 +208,6 @@ fn Parser::consume_ascii(
 }
 
 ///|
-fn Parser::parse_number(
-  self : Parser,
-  path : Array[PathSegment],
-) -> Node raise ParseAbort {
-  let start = self.point()
-  let number = self.parse_number_value(path)
-  { value: Number(number), span: self.span(start), }
-}
-
-///|
 fn Parser::parse_number_value(
   self : Parser,
   path : Array[PathSegment],

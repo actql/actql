@@ -1290,3 +1290,80 @@ test "File target projects 1000 distinct identities with linear work" {
     is Err(InvalidPage),
   )
 }
+
+///|
+fn projected_scalar_codec_row(
+  row : String,
+  work : Int32,
+) -> (Result[Array[@admitted.CheckedValue], RowSourceIssue], Int32) raise {
+  let bytes = @utf8.encode("{\"rows\":[" + row + "]}")
+  let parser = @source.start_json_array_projection(
+    bytes,
+    { max_input_bytes: bytes.length(), max_nodes: 100, max_depth: 10, },
+    ["rows"],
+    30,
+    bytes.length(),
+    collect_rows=true,
+  ).unwrap()
+  let projected = while true {
+    guard @source.advance_json_parse(parser, 8).unwrap()
+      is JsonParseContinue(..) else {
+      fail("expected a projected object")
+    }
+    if @source.take_json_projected_row(parser) is Some(row) {
+      break row
+    }
+  } nobreak {
+    fail("unreachable")
+  }
+  let columns = ["id", "label", "n"]
+  let slots = Map([("id", 0), ("label", 1), ("n", 2)])
+  let contracts = [
+    @contract.primitive(@contract.Signed64Type, nullable=false),
+    @contract.primitive(@contract.StringType, nullable=true),
+    @contract.primitive(@contract.NumberType, nullable=true),
+  ]
+  let remaining = Ref(work)
+  let result = Ok(
+    relation_document_projected_scalars(
+      projected,
+      slots,
+      [-1, -1, -1],
+      columns,
+      contracts,
+      bytes,
+      { max_nodes: 100, max_depth: 10, max_text_bytes: 100, },
+      remaining,
+    ),
+  ) catch {
+    RelationDocumentStop(issue) => Err(issue)
+  }
+  (result, remaining.val)
+}
+
+///|
+test "projected scalar codec preserves exact signed tokens NULL and refusal order" {
+  let valid = "{\"n\":null,\"id\":9223372036854775807,\"label\":\"é😀\"}"
+  let (checked, remaining) = projected_scalar_codec_row(valid, 22)
+  let values = checked.unwrap()
+  assert_eq(remaining, 0)
+  assert_true(values[0].value is @admitted.Signed64(9223372036854775807L))
+  assert_true(values[1].value is @admitted.Text("é😀"))
+  assert_true(values[2].value is @admitted.Null)
+  let (short, _) = projected_scalar_codec_row(valid, 21)
+  assert_true(short is Err(Value("n")))
+  for
+    (row, name) in [
+      ("{\"id\":1e0,\"label\":null,\"n\":null}", "id"),
+      ("{\"id\":9223372036854775808,\"label\":null,\"n\":null}", "id"),
+      ("{\"id\":1,\"n\":null}", "label"),
+      ("{\"id\":1,\"label\":[],\"n\":null}", "label"),
+    ] {
+    let (result, _) = projected_scalar_codec_row(row, 100)
+    assert_true(result is Err(Value(actual)) && actual == name)
+  }
+  let (unknown, _) = projected_scalar_codec_row(
+    "{\"unknown\":0,\"id\":1e0,\"label\":null,\"n\":null}", 100,
+  )
+  assert_true(unknown is Err(InvalidPage))
+}

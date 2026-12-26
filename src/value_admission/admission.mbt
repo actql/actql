@@ -78,6 +78,23 @@ fn number(cursor : @decode.Cursor) -> Double raise Abort {
 }
 
 ///|
+fn admitted_text_matches_lengths(
+  text : String,
+  bytes : Int32,
+  bounds : @contract.TextLimits,
+) -> Bool {
+  if bounds.max_utf8_bytes is Some(n) && bytes.to_int64() > n {
+    return false
+  }
+  if bounds.min_length is None && bounds.max_codepoints is None {
+    return true
+  }
+  let count = @scalar.unicode_scalar_count(text).unwrap().to_int64()
+  !(bounds.min_length is Some(n) && count < n) &&
+  !(bounds.max_codepoints is Some(n) && count > n)
+}
+
+///|
 /// Shared non-null scalar admission. Container readers must not call `view`
 /// merely to discover a scalar mismatch: that would copy a complete child map.
 fn read_scalar(
@@ -89,11 +106,8 @@ fn read_scalar(
   match shape {
     @contract.Text(bounds) => {
       let text = decoded(@decode.text(cursor))
-      let bytes = text_size(text, cursor, budget).to_int64()
-      let count = @scalar.unicode_scalar_count(text).unwrap().to_int64()
-      if (bounds.min_length is Some(n) && count < n) ||
-        (bounds.max_codepoints is Some(n) && count > n) ||
-        (bounds.max_utf8_bytes is Some(n) && bytes > n) {
+      let bytes = text_size(text, cursor, budget)
+      if !admitted_text_matches_lengths(text, bytes, bounds) {
         fail(cursor, StringConstraint)
       }
       if !defer_text_enum && !text_enum_accepts(text, bounds) {

@@ -47,6 +47,8 @@ priv struct JsonDocument {
   frames : Array[Frame]
   mut need_value : Bool
   mut completed : Node?
+  mut completed_projected_field : Bool
+  mut completed_projected_row : JsonProjectedRow?
   mut discarded_child : Bool
   mut discard_value : Bool
   mut string : (JsonString, Bool)?
@@ -65,6 +67,9 @@ priv struct JsonArrayProjection {
   mut element_start : Int32
   mut consumed_through : Int32
   mut item : Node?
+  collect_rows : Bool
+  mut active_row : JsonProjectedRow?
+  mut row : JsonProjectedRow?
 }
 
 ///|
@@ -83,6 +88,8 @@ fn JsonDocument::make(parser : Parser) -> JsonDocument {
     frames: [],
     need_value: true,
     completed: None,
+    completed_projected_field: false,
+    completed_projected_row: None,
     discarded_child: false,
     discard_value: false,
     string: None,
@@ -178,6 +185,15 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
           span.start_byte,
           self.projection_window.unwrap().retired_bytes,
         )
+      } else if document.active_projected_object() is Some(row) {
+        let frame = frames[frames.length() - 1]
+        frame.append_json_projected_field(
+          row,
+          String(text),
+          span,
+          Some(cursor.decoded_utf8_bytes(span)),
+        )
+        document.completed_projected_field = true
       } else {
         document.completed = Some({ value: String(text), span, })
       }
@@ -242,6 +258,12 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
           }
           ArrayItems([])
         } else {
+          if document.projection is Some(projection) &&
+            projection.collect_rows &&
+            projection.depth == frames.length() &&
+            projection.depth > 0 {
+            projection.active_row = Some({ fields: [], span: None, nodes: 0, })
+          }
           ObjectFields([], @shape.key_admission())
         }
         ignore(self.advance_scalar(self.path))
@@ -284,7 +306,8 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
             self.projection_window.unwrap().retired_bytes,
           )
         } else {
-          document.completed = Some(self.parse_number(self.path))
+          let number = self.parse_number_value(self.path)
+          document.finish_leaf(Number(number), self.span(start))
         }
       None => self.fail(UnexpectedEnd, self.path)
       _ => self.fail(UnexpectedToken, self.path)
@@ -293,7 +316,10 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
     // or attaching a scalar and inspecting its parent's closing delimiter.
     return None
   }
-  if document.completed is Some(_) || document.discarded_child {
+  if document.completed is Some(_) ||
+    document.discarded_child ||
+    document.completed_projected_field ||
+    document.completed_projected_row is Some(_) {
     if frames.is_empty() {
       if lookahead != None {
         self.fail(TrailingContent, self.path)
@@ -305,25 +331,31 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
     match parent.container {
       ArrayItems(items) => {
         parent.next_index += 1
-        if document.completed is Some(node) {
-          if document.projection is Some(projection) &&
-            projection.depth == frames.length() {
-            projection.item = Some(node)
-            let window = self.projection_window.unwrap()
-            window.retired_nodes += self.nodes - projection.element_start
-            window.retired_bytes += self.byte_offset -
-              projection.consumed_through
-            projection.consumed_through = self.byte_offset
-            yielded = true
-          } else {
-            items.push(node)
-          }
+        if document.projection is Some(projection) &&
+          projection.depth == frames.length() &&
+          (
+            document.completed is Some(_) ||
+            document.completed_projected_row is Some(_)
+          ) {
+          projection.item = document.completed
+          projection.row = document.completed_projected_row
+          let window = self.projection_window.unwrap()
+          window.retired_nodes += self.nodes - projection.element_start
+          window.retired_bytes += self.byte_offset - projection.consumed_through
+          projection.consumed_through = self.byte_offset
+          yielded = true
+        } else if document.completed is Some(node) {
+          items.push(node)
         }
       }
       ObjectFields(fields, _) => {
         if document.completed is Some(node) && !parent.skip_key {
-          let (key, key_span) = parent.key.unwrap()
-          fields.push({ key, key_span, value: node, })
+          if document.active_projected_object() is Some(row) {
+            parent.append_json_projected_field(row, node.value, node.span, None)
+          } else {
+            let (key, key_span) = parent.key.unwrap()
+            fields.push({ key, key_span, value: node, })
+          }
         }
         parent.key = None
         parent.skip_key = false
@@ -332,6 +364,8 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
     ignore(self.path.pop())
     parent.phase = AfterValue
     document.completed = None
+    document.completed_projected_field = false
+    document.completed_projected_row = None
     document.discarded_child = false
     if yielded {
       return None
@@ -353,11 +387,27 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
     if frame.discard {
       document.discard_child(frame.start.byte, frame.retired_bytes_at_open)
     } else {
-      let value = match frame.container {
-        ArrayItems(items) => Array(items)
-        ObjectFields(fields, _) => Object(fields)
+      match frame.container {
+        ArrayItems(items) =>
+          document.completed = Some({
+            value: Array(items),
+            span: self.span(frame.start),
+          })
+        ObjectFields(fields, _) =>
+          if document.projection is Some(projection) &&
+            projection.depth == frames.length() &&
+            projection.active_row is Some(row) {
+            projection.active_row = None
+            row.span = Some(self.span(frame.start))
+            row.nodes = self.nodes - projection.element_start
+            document.completed_projected_row = Some(row)
+          } else {
+            document.completed = Some({
+              value: Object(fields),
+              span: self.span(frame.start),
+            })
+          }
       }
-      document.completed = Some({ value, span: self.span(frame.start), })
     }
     return None
   }
@@ -404,6 +454,48 @@ fn JsonDocument::finish_scalar(
       parser.projection_window.unwrap().retired_bytes,
     )
   } else {
-    document.completed = Some({ value, span: parser.span(start), })
+    document.finish_leaf(value, parser.span(start))
+  }
+}
+
+///|
+fn Frame::append_json_projected_field(
+  frame : Frame,
+  row : JsonProjectedRow,
+  value : Value,
+  span : Span,
+  text_bytes : Int32?,
+) -> Unit {
+  let (key, key_span) = frame.key.unwrap()
+  row.fields.push({ key, key_span, value, span, text_bytes, })
+}
+
+///|
+fn JsonDocument::finish_leaf(
+  document : JsonDocument,
+  value : Value,
+  span : Span,
+) -> Unit {
+  if document.active_projected_object() is Some(row) {
+    document.frames
+    .last()
+    .unwrap()
+    .append_json_projected_field(row, value, span, None)
+    document.completed_projected_field = true
+  } else {
+    document.completed = Some({ value, span, })
+  }
+}
+
+///|
+fn JsonDocument::active_projected_object(
+  document : JsonDocument,
+) -> JsonProjectedRow? {
+  if document.projection is Some(projection) &&
+    projection.active_row is Some(_) &&
+    document.frames.length() == projection.depth + 1 {
+    projection.active_row
+  } else {
+    None
   }
 }

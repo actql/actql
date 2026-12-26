@@ -78,6 +78,11 @@ pub fn accept_charged_projected_relation_input(
     if !fund_window(1, 1) {
       raise RelationDocumentStop(InvalidPage)
     }
+    let columns = prepared.columns
+    let collect_rows = columns.all(name => {
+      @schema.lookup_reference(prepared.schema, name) is Some(field) &&
+      @admitted.projected_source_scalar_contract(field.contract)
+    })
     let parser = @source.start_json_array_projection(
       bytes,
       {
@@ -90,12 +95,14 @@ pub fn accept_charged_projected_relation_input(
       1,
       fund_window=Some(fund_window),
       key_path~,
+      collect_rows~,
     ).unwrap_or_else(() => raise RelationDocumentStop(InvalidPage))
     progress.parser = Some(parser)
     let identity = prepared.identity_index
-    let columns = prepared.columns
     let mut contracts : Array[@contract.Contract] = []
     let mut field_order = None
+    let field_slots : Map[String, Int32] = Map([])
+    let positions : Array[Int32] = []
     let (indices, _) = relation_document_columns(
       read,
       columns,
@@ -136,18 +143,38 @@ pub fn accept_charged_projected_relation_input(
         // window. Charge the semantic nodes on delivery, not grammar turns.
         JsonParseContinue(..) => ()
       }
-      if @source.take_json_projected_array_item(parser) is Some(item) {
+      let projected = @source.take_json_projected_row(parser)
+      let item = @source.take_json_projected_array_item(parser)
+      if projected is Some(_) || item is Some(_) {
+        let span = match projected {
+          Some(row) => @source.json_projected_row_span(row)
+          None => item.unwrap().span
+        }
+        let row_bytes = span.end_byte - span.start_byte
         if !row_input_read_current(run, read) ||
-          item.span.end_byte - item.span.start_byte > window.max_bytes ||
+          row_bytes > window.max_bytes ||
           read.rows >= original.limits.max_rows.to_int64() {
           raise RelationDocumentStop(InvalidPage)
         }
-        let cursor = @decode.admit(item, decode).unwrap_or_else(() => {
-          raise RelationDocumentStop(InvalidPage)
+        let cursor = item.map(value => {
+          @decode.admit(value, decode).unwrap_or_else(() => {
+            raise RelationDocumentStop(InvalidPage)
+          })
         })
-        let nodes = @decode.admission_usage(cursor).nodes
+        // A preserving grammar has already validated Unicode and duplicate
+        // keys. Their decoded text cannot exceed the original row bytes.
+        // The live parser bound and the actual syntax node count still apply.
+        let nodes = match projected {
+          Some(row) => {
+            let nodes = @source.json_projected_row_nodes(row)
+            if nodes > decode.max_nodes {
+              raise RelationDocumentStop(InvalidPage)
+            }
+            nodes
+          }
+          None => @decode.admission_usage(cursor.unwrap()).nodes
+        }
         relation_document_work(work, nodes)
-        let row_bytes = item.span.end_byte - item.span.start_byte
         let new_rows = read.rows + 1L
         if row_bytes > widest || nodes > largest {
           widest = Int32::max(widest, row_bytes)
@@ -192,11 +219,31 @@ pub fn accept_charged_projected_relation_input(
           contracts = columns.map(name => {
             @schema.lookup_reference(read.schema, name).unwrap().contract
           })
-          field_order = relation_document_field_order(cursor, columns)
+          if cursor is Some(value) {
+            field_order = relation_document_field_order(value, columns)
+          } else {
+            for index, name in columns {
+              field_slots[name] = index
+              positions.push(-1)
+            }
+          }
         }
-        let row = relation_document_row(
-          cursor, columns, contracts, field_order, bytes, values, work,
-        )
+        let row = match projected {
+          Some(row) =>
+            relation_document_projected_scalars(
+              row, field_slots, positions, columns, contracts, bytes, values, work,
+            )
+          None =>
+            relation_document_row(
+              cursor.unwrap(),
+              columns,
+              contracts,
+              field_order,
+              bytes,
+              values,
+              work,
+            )
+        }
         let key = relation_target_identity_part(row[identity], work)
         if identities.contains(key) {
           raise RelationDocumentStop(InvalidPage)

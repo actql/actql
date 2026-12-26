@@ -61,6 +61,7 @@ pub fn start_json_array_projection(
   max_live_bytes : Int32,
   fund_window~ : ((Int32, Int32) -> Bool)? = None,
   key_path~ : Array[String]? = None,
+  collect_rows~ : Bool = false,
 ) -> Result[JsonParse, ParseError] {
   if max_live_nodes < 1 ||
     max_live_bytes < 1 ||
@@ -92,6 +93,9 @@ pub fn start_json_array_projection(
       element_start: 0,
       consumed_through: 0,
       item: None,
+      collect_rows,
+      active_row: None,
+      row: None,
     })
     cursor
   })
@@ -215,7 +219,7 @@ pub fn advance_json_parse(
   let mut used = 0
   while used < quantum {
     if cursor.document.projection is Some(projection) &&
-      projection.item is Some(_) {
+      (projection.item is Some(_) || projection.row is Some(_)) {
       return Ok(JsonParseContinue(work=used))
     }
     used += 1
@@ -259,6 +263,8 @@ pub fn cancel_json_parse(cursor : JsonParse) -> Unit {
   cursor.document.frames.clear()
   cursor.document.parser.path.clear()
   cursor.document.completed = None
+  cursor.document.completed_projected_field = false
+  cursor.document.completed_projected_row = None
   cursor.document.string = None
   cursor.document.projection = None
   cursor.document.parser.source = ""
