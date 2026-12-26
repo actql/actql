@@ -86,3 +86,27 @@ fn codec_storage(
   }
   Some({ retained, workspace, })
 }
+
+///|
+// The original checked object, its field-ordering scratch and the emission
+// stack are live with the projected schema or typed request.
+fn codec_object_fields(
+  fields : Int32,
+  name_units : Int32,
+  emission_nodes : Int32,
+) -> @execution.PreparationRepresentationUnits? {
+  guard @contract.object_construction_inventory(fields, name_units)
+    is Some(object) &&
+    @contract.checked_emission_construction_extent(emission_nodes)
+    is Some(emitter) else {
+    return None
+  }
+  @execution.preparation_layout_units(
+    [
+      Instances(1L, object.retained, copies=1L),
+      Instances(1L, object.scratch, copies=1L),
+      Instances(1L, emitter, copies=1L),
+    ],
+    [OwnedText(object.scratch_utf16_units, copies=1L)],
+  )
+}

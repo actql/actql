@@ -17,6 +17,8 @@ import {
 // Values
 pub fn add_execution_capacity(@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
 
+pub fn batch_record_request_capacity(@source_value.ParseLimits, @source_value.ParseLimits, @source_value.ParseLimits, @source_value.ParseLimits, value_nodes~ : Int32, name_bytes~ : Int32, value_text_bytes~ : Int32, fields~ : Int32, field_units~ : Int32, binding_units~ : Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn compose_preparation_representation(Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn conditional_path_capacity(Int32) -> @execution_relation.ExecutionCapacity?
@@ -37,7 +39,11 @@ pub fn execution_capacity_inventory(Array[@execution_relation.ExecutionCapacityI
 
 pub fn generated_identity_reply_units(Int32, @source_value.ParseLimits) -> @execution_relation.PreparationRepresentationUnits?
 
+pub fn identified_target_capacity(@source_value.ParseLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn indexed_rows_reply_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn indexed_target_capacity(@source_value.ParseLimits, @source_value.ParseLimits, value_nodes~ : Int32, value_text_bytes~ : Int32, fields~ : Int32, field_units~ : Int32, binding_units~ : Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_binding_capacity(InstalledBindingShape, methods~ : Int32, member_operations? : Int32, row_operations? : Int32, credentials? : Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -50,6 +56,10 @@ pub fn installed_opaque_collection_effect_footprint(String, String, String, Stri
 pub fn installed_opaque_row_effect_footprint(String, String, String, String, String) -> @json.Json?
 
 pub fn installed_row_effect_capability_value(String, String, String, String, String, String, String, String, Array[@json.Json]) -> @json.Json
+
+pub fn marked_batch_capacity(@execution_relation.ExecutionCapacity, Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn path_record_request_capacity(@source_value.ParseLimits, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn preparation_branch_capacity(Array[@execution_relation.ExecutionCapacity], outputs? : Array[@execution_relation.ExecutionCapacity]?) -> @execution_relation.ExecutionCapacity?
 

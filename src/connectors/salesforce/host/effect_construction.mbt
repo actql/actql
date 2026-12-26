@@ -65,94 +65,19 @@ pub fn effect_request_construction_capacity(
     resource_units < 1 {
     return None
   }
-  let b = body.max_bytes.to_int64()
-  let n = Int32::min(body.max_bytes, body.max_nodes)
-  let f = fields.to_int64()
-  let t = request.max_target_bytes.to_int64()
-  guard @execution.preparation_indexed_json_parse_units(
-      body.max_bytes,
-      n,
-      body.max_depth,
-      false,
-    )
-    is Some(parsed) &&
-    @execution.preparation_json_writer_units(
-      body.max_bytes,
-      n,
-      body.max_depth,
-      copies=2,
-      retained_outputs=2,
-    )
-    is Some(writer) &&
-    @execution.preparation_hash_writer_units(16, 2) is Some(hash) &&
-    // The existing NFC+LF inventory contains every original NFC URI phase.
-    // LF is unused here; this is an upper constructor envelope, not another
-    // transformation of the target or of any body DATA.
-    @execution.preparation_normalization_units(request.max_target_bytes)
-    is Some((uri, _)) else {
-    return None
-  }
-  // The prefix is constructed BEFORE the final path-byte refusal. Do not
-  // replace its original immutable API/resource lengths by max_path_bytes.
-  let prefix = "/services/data//sobjects//".length().to_int64() +
-    api_units.to_int64() +
-    resource_units.to_int64()
-  let suffix = field_name_units.to_int64() + 1L + t
-  let path = prefix + suffix
-  guard @execution.preparation_count([(2L, 1L)], escaped_utf16=[(t, 1L)])
-    is Some(target_json) else {
-    return None
-  }
-  let child = @decode.indexed_child_construction_extent()
-  guard @execution.preparation_layout_units(
-      [
-        // Binding, WriteProjection, external Some, WriteBody, request, target
-        // alternative, and the bounded request-CID/target export carriers.
-        // fieldsOf input, Native field names/selection, and returned copy.
-        // Their field metadata and String payloads borrow the original Catalog.
-        // Five distinct returned Strings include the two body spellings.
-        Records(1L, headers=8L + 5L, references=32L, words=16L),
-        ReferenceArrays(1L, arrays=4L, items=0L),
-        ReferenceArrays(f, arrays=0L, items=4L),
-      ],
-      [
-        OwnedText(b, copies=2L),
-        OwnedText(path, copies=1L),
-        OwnedText(target_json, copies=1L),
-        OwnedText(71L, copies=1L),
-      ],
-    )
-    is Some(output) &&
-    @execution.preparation_layout_units(
-      [
-        // Current lookup/cell/array item, Date/Decimal conversion, and typed
-        // refusal alternatives. These close before the next field is emitted.
-        // Object-name vector, sorted field copy, active writer pair, and
-        // multipicklist scalar traversal. No F independent full input copies.
-        Records(1L, headers=16L, references=24L, words=32L),
-        Instances(1L, child, copies=8L),
-        ReferenceArrays(1L, arrays=4L, items=4L),
-        ReferenceArrays(n.to_int64(), arrays=0L, items=1L),
-        ReferenceArrays(f, arrays=0L, items=1L),
-        ScalarArrays(1L, arrays=1L, items=0L),
-      ],
-      [
-        // Temporary path construction and decoded input coexist with the
-        // returned body even when the final HTTP path check fails.
-        OwnedText(b, copies=1L),
-        OwnedText(prefix, copies=2L),
-        OwnedText(suffix, copies=2L),
-        OwnedText(target_json, copies=2L),
-        OwnedText(128L, copies=1L),
-        OwnedWire(t, copies=1L),
-      ],
-    )
-    is Some(controls) else {
-    return None
-  }
-  @execution.preparation_workspace_capacity(output, [
-    parsed, writer, hash, uri, controls,
-  ])
+  @installed_effect.path_record_request_capacity(
+    {
+      max_input_bytes: body.max_bytes,
+      max_nodes: body.max_nodes,
+      max_depth: body.max_depth,
+    },
+    request.max_target_bytes,
+    fields,
+    field_name_units,
+    "/services/data//sobjects//".length(),
+    api_units,
+    resource_units,
+  )
 }
 
 ///|
@@ -165,86 +90,15 @@ pub fn effect_target_construction_capacity(
   limits : @catalog.TargetObservationLimits,
   fields : Int32,
 ) -> @execution.ExecutionCapacity? {
-  if limits.max_bytes < 1 ||
-    limits.max_nodes < 1 ||
-    limits.max_depth < 1 ||
-    limits.max_identity_bytes < 1 ||
-    fields < 1 {
-    return None
-  }
-  let nodes = Int32::min(limits.max_bytes, limits.max_nodes)
-  let b = limits.max_bytes.to_int64()
-  let identity = limits.max_identity_bytes.to_int64()
-  guard @execution.preparation_indexed_json_parse_units(
-      limits.max_bytes,
-      nodes,
-      limits.max_depth,
-      false,
-    )
-    is Some(parsed) &&
-    @execution.preparation_json_writer_units(
-      limits.max_bytes,
-      nodes,
-      limits.max_depth,
-      retained_outputs=1,
-    )
-    is Some(before) &&
-    @execution.preparation_json_writer_units(
-      limits.max_identity_bytes,
-      2,
-      1,
-      retained_outputs=1,
-    )
-    is Some(target) &&
-    @execution.preparation_hash_writer_units(64, 2) is Some(digest) &&
-    @execution.preparation_hash_writer_units(0, 0) is Some(physical_digest) else {
-    return None
-  }
-  let child = @decode.indexed_child_construction_extent()
-  guard @execution.preparation_layout_units(
-      [
-        // TargetObservation(9R), TargetPreviewRow(5R), expected/observed and
-        // later Preview target identities(3R each), plus the original returned
-        // bridge field vector and observed-target/Result alternatives.
-        Records(1L, headers=10L + 13L, references=32L, words=8L),
-        ReferenceArrays(1L, arrays=1L, items=5L),
-      ],
-      [
-        // Expected and observed triples, version digest and preview target.
-        OwnedText(b, copies=1L),
-        OwnedText(identity, copies=1L),
-        OwnedText(71L, copies=10L),
-        OwnedText(64L, copies=1L),
-      ],
-    )
-    is Some(output) &&
-    @execution.preparation_layout_units(
-      [
-        // Current field/Id/external target lookups, emit_write_cell conversion
-        // and typed refusal carriers. Ordered fields borrow Catalog metadata;
-        // current decoded array traversal cannot exceed original JSON nodes.
-        // Two borrowed metadata lookups (cursor/Some), two byte-span tuples,
-        // returned digest Result and loop/error carriers. Hash scratch is
-        // sequential with the raw digest; its original block is already below.
-        Records(1L, headers=23L, references=27L, words=36L),
-        Instances(1L, child, copies=10L),
-        ReferenceArrays(1L, arrays=5L, items=16L),
-        ReferenceArrays(nodes.to_int64(), arrays=0L, items=1L),
-        ReferenceArrays(fields.to_int64(), arrays=0L, items=1L),
-      ],
-      [
-        // Scalar spellings and the record-state digest coexist until the
-        // version writer returns.
-        OwnedText(b, copies=1L),
-        OwnedText(192L, copies=1L),
-      ],
-    )
-    is Some(controls) else {
-    return None
-  }
-  @execution.preparation_workspace_capacity(output, [
-    parsed, before, target, digest, physical_digest, controls,
-  ])
+  @installed_effect.identified_target_capacity(
+    {
+      max_input_bytes: limits.max_bytes,
+      max_nodes: limits.max_nodes,
+      max_depth: limits.max_depth,
+    },
+    limits.max_identity_bytes,
+    fields,
+  )
 }
 
 ///|
