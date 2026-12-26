@@ -100,23 +100,38 @@ export declare function nodeStartupStateRoot(
   resolvePath: (path: string) => string, resolveHome: (relative: string) => string,
 ): string | null;
 export declare function nodeStartupFilePlatform(os: string, arch: string): 'darwin-arm64' | 'darwin-x64' | 'linux-x64-gnu' | null;
-type ObservationWireLimits = Readonly<{
-  recordBytes: number; queueRecords: number; queueBytes: number;
-  requestRecords: number; runRecords: number; runBytes: number;
-  segmentRecords: number; activeSegments: number; shutdownMs: number; journalRuns: number;
+type ObservationLimit<T> = Readonly<{name: string; value: T}>;
+type ObservationSelection = Readonly<{
+  keys: readonly string[];
+  requested: readonly string[] | undefined;
+  removed: readonly string[] | undefined;
 }>;
-export declare function hostObservationProfile(): Readonly<{
-  limits: ObservationWireLimits; requiredAttributes: readonly string[];
-  availableMeasurements: readonly ('duration' | 'resources' | 'rows')[];
+type ObservationInput = Readonly<{
+  keys: readonly string[];
+  scope: string | undefined;
+  revision: string | undefined;
+  limits: readonly ObservationLimit<number>[] | undefined;
+  operations: ObservationSelection | undefined;
+  correlationDisabled: boolean;
+  correlations: ObservationSelection | undefined;
+  measurements: ObservationSelection | undefined;
+  attributes: ObservationSelection | undefined;
+  events: Readonly<{keys: readonly string[]; level: string | undefined}> | undefined;
 }>;
-export declare function validHostObservationKeys(keys: readonly string[]): boolean;
-export declare function selectHostObservation(
-  settings: Readonly<{scope: unknown; revision: unknown; limits: unknown;
-    include: unknown; exclude: unknown; correlation: unknown}>,
-  ledgerAttributes: readonly string[], measurements: () => unknown, attributes: () => unknown, events: () => unknown,
-): 'InvalidHostObservationConfiguration' | 'InvalidHostObservationSelection' | 'InvalidHostObservationLimit'
-  | 'UnsupportedObservationCostSource'
-  | Readonly<{scope: string; revision: string; limits: ObservationWireLimits;
-    correlation: boolean; externalTrace: boolean;
+type ObservationLimits = readonly ObservationLimit<number>[];
+type ObservationAdmission = Readonly<{$tag: 0; _0:
+  'InvalidHostObservationConfiguration' | 'InvalidHostObservationSelection' |
+  'InvalidHostObservationLimit' | 'UnsupportedObservationCostSource'}> |
+  Readonly<{$tag: 1; _0: Readonly<{
+    scope: string; revision: string; limits: ObservationLimits;
     operations: readonly string[]; correlations: readonly string[]; measurements: readonly string[];
-    attributeExclusions: readonly string[]; eventLevel: 'lifecycle' | 'diagnostic'}>;
+    correlation: boolean; externalTrace: boolean; attributeExclusions: readonly string[];
+    eventLevel: 'lifecycle' | 'diagnostic';
+  }>}>;
+export declare function hostObservationProfile(ledgerAttributes: readonly string[]): Readonly<{
+  limits: ObservationLimits;
+  requiredAttributes: readonly string[];
+  availableMeasurements: readonly ('duration' | 'resources' | 'rows')[];
+  maxOperations: number; maxCorrelations: number; maxMeasurements: number; maxAttributes: number;
+  select(input: ObservationInput | undefined): ObservationAdmission;
+}>;

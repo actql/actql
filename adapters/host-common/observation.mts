@@ -4,7 +4,7 @@
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {randomUUID, createHash} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
-import {hostObservationProfile, validHostObservationKeys, selectHostObservation} from '@actql/client-wire';
+import {hostObservationProfile} from '@actql/client-wire';
 import {ledgerResourceObservationAttributes} from './ledger-contract.generated.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
 import type {HostObservationConnection, ObservationContext, ObservationCorrelation, ObservationLimits,
@@ -65,8 +65,11 @@ type JournalPort = Readonly<{
 type ManagedResourceReader = () => SynchronousRuntimeData;
 
 export const observationVersion = 'actql-observation/0.1';
-const profile = hostObservationProfile();
-export const observationLimits = Object.freeze(profile.limits);
+const profile = hostObservationProfile(ledgerResourceObservationAttributes);
+function observationLimitSnapshot(entries: typeof profile.limits) {
+  return Object.freeze(Object.fromEntries(entries.map(({name, value}) => [name, value]))) as Readonly<ObservationLimits>;
+}
+export const observationLimits = observationLimitSnapshot(profile.limits);
 const connections = new WeakMap<ObservationConnection, ConnectionConfig>();
 const contexts = new AsyncLocalStorage<ObservationFrame | undefined>();
 const cid = (value: unknown): value is string => typeof value === 'string' && /^sha256:[a-f0-9]{64}$/u.test(value);
@@ -146,24 +149,73 @@ export function observationTraceParent(headers: Readonly<{traceparent?: unknown}
     traceFlags: Number.parseInt(match[3], 16)}) || undefined;
 }
 
-export function createHostObservationConnection(options: Partial<ConnectionOptions> = {}): ObservationConnection {
-  if (options === null || typeof options !== 'object' || Array.isArray(options) ||
-      !validHostObservationKeys(Object.keys(options))) {
-    throw new TypeError('InvalidHostObservationConfiguration');
+type ObservationInput = NonNullable<Parameters<typeof profile.select>[0]>;
+const dataObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+// Snapshot only typed data. The profile distinguishes malformed groups from
+// omitted lists and supplies the upper bound before any array is copied.
+function selectionNames(value: unknown, maximum: number) {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return null;
+  const count = value.length;
+  if (count > maximum) return null;
+  const names: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const name: unknown = value[i];
+    if (typeof name !== 'string') return null;
+    names.push(name);
   }
-  const {deliver, currentContext, scope: scopeInput, revision: revisionInput,
-    limits, include, exclude, correlation} = options;
+  return names;
+}
+
+function selectionData(value: unknown = {}, maximum: number, operations = false): ObservationInput['operations'] {
+  if (!dataObject(value)) return undefined;
+  const {include, exclude} = value;
+  const requested = selectionNames(operations ? include : include ?? undefined, maximum);
+  const removed = selectionNames(operations ? exclude : exclude ?? undefined, maximum);
+  if (requested === null || removed === null) return undefined;
+  return {keys: Object.keys(value), requested, removed};
+}
+
+function limitData(value: unknown = {}): ObservationInput['limits'] {
+  if (!dataObject(value)) return undefined;
+  const keys = Object.keys(value);
+  if (keys.length > profile.limits.length) return undefined;
+  return keys.map(name => {
+    const amount = value[name];
+    return {name, value: typeof amount === 'number' ? amount : Number.NaN};
+  });
+}
+
+function eventData(value: unknown = {}): ObservationInput['events'] {
+  if (!dataObject(value)) return undefined;
+  const level = value.level ?? undefined;
+  if (level !== undefined && typeof level !== 'string') return undefined;
+  return {keys: Object.keys(value), level};
+}
+
+export function createHostObservationConnection(options: Partial<ConnectionOptions> = {}): ObservationConnection {
+  if (!dataObject(options)) throw new TypeError('InvalidHostObservationConfiguration');
+  const {deliver, currentContext, scope: requestedScope, revision: requestedRevision,
+    limits, include, exclude, correlation, measurements, attributes, events} = options;
   if (typeof deliver !== 'function' || currentContext !== undefined && typeof currentContext !== 'function') {
     throw new TypeError('InvalidHostObservationConfiguration');
   }
-  // Only the data settings cross this boundary. Read the later groups lazily so
-  // that a rejection never evaluates the next application accessor.
-  const settings = selectHostObservation({
-    scope: scopeInput, revision: revisionInput, limits, include, exclude, correlation,
-  }, ledgerResourceObservationAttributes, () => options.measurements, () => options.attributes, () => options.events);
-  if (typeof settings === 'string') throw new TypeError(settings);
+  const result = profile.select(
+    (requestedScope === undefined || typeof requestedScope === 'string') &&
+    (requestedRevision === undefined || typeof requestedRevision === 'string') ? {
+      keys: Object.keys(options), scope: requestedScope, revision: requestedRevision, limits: limitData(limits),
+      operations: selectionData({include, exclude}, profile.maxOperations, true),
+      correlationDisabled: correlation === false,
+      correlations: selectionData(typeof correlation === 'boolean' ? undefined : correlation, profile.maxCorrelations),
+      measurements: selectionData(measurements, profile.maxMeasurements),
+      attributes: selectionData(attributes, profile.maxAttributes), events: eventData(events),
+    } : undefined);
+  if (result.$tag === 0) throw new TypeError(result._0);
+  const settings = result._0;
   const {scope, revision, attributeExclusions, eventLevel} = settings;
-  const selected = Object.freeze(settings.limits);
+  const selected = observationLimitSnapshot(settings.limits);
   const allowed = new Set(settings.operations as readonly ObservationOperation[]);
   const selectedCorrelation = settings.correlations as readonly ObservationCorrelation[];
   const selectedMeasurements = settings.measurements as readonly ObservationMeasurement[];

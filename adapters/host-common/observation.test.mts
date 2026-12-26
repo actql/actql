@@ -62,79 +62,62 @@ test('observation admission preserves the public defaults and ordered revision',
   }
 });
 
-test('admission snapshots settings in order without invoking delivery or context callbacks', () => {
-  const reads: string[] = [];
-  const limits = {get recordBytes() {reads.push('bytes'); return 1024;},
-    get queueRecords() {reads.push('count'); return 2;}};
+test('an admitted configuration keeps its own data and public revision without invoking callbacks', () => {
+  let calls = 0;
+  const excluded = ['actql.rows.returned', 'actql.resource.scope', 'actql.event'];
+  const limits = {recordBytes: 1024, queueRecords: 2};
   const options = {
-    deliver() { assert.fail('Unexpected delivery'); },
-    currentContext(): never { return assert.fail('Unexpected context'); },
+    deliver() { calls++; },
+    currentContext() { calls++; return undefined; },
     scope: 'branch.A', revision: 'config/v1', limits,
     include: ['source', 'run', 'effect'], exclude: ['effect'],
     correlation: {include: ['attempt', 'external_trace', 'task'], exclude: ['task']},
     measurements: {include: ['tokens', 'cost', 'requests'], exclude: ['cost']},
-    attributes: {exclude: ['actql.rows.returned', 'actql.resource.scope', 'actql.event']},
-    events: {level: 'diagnostic'},
+    attributes: {exclude: excluded}, events: {level: 'diagnostic'},
   } as const;
-  const selected = createHostObservationConnection(new Proxy(options, {
-    get(object, key, receiver) { reads.push(String(key)); return Reflect.get(object, key, receiver); },
-  })).configuration();
-  assert.deepEqual(reads, ['deliver', 'currentContext', 'scope', 'revision', 'limits', 'include', 'exclude',
-    'correlation', 'measurements', ...Array(8).fill('attributes'), ...Array(6).fill('events'), 'bytes', 'count']);
+  const connection = createHostObservationConnection(options);
+  const selected = connection.configuration();
   assert.equal(selected.revision, '2bf4c1ef00d7ec37713f66ef0f761a18bcb10dc253b5863ead59f03779c3882f');
   assert.deepEqual(selected.operations, ['source', 'run']);
   assert.deepEqual(selected.correlations, ['attempt', 'external_trace']);
   assert.deepEqual(selected.measurements.selected, ['tokens', 'requests']);
-  assert.deepEqual(selected.attributes.exclude, options.attributes.exclude);
+  assert.deepEqual(selected.attributes.exclude, excluded);
   assert.equal(selected.events.level, 'diagnostic');
   const reordered = createHostObservationConnection({...options, include: ['run', 'source']}).configuration();
   assert.equal(reordered.revision, selected.revision);
   assert.deepEqual(reordered.operations, ['run', 'source']);
+  excluded.length = 0;
+  limits.recordBytes = 1;
+  assert.deepEqual(connection.configuration(), selected);
+  assert.equal(calls, 0);
 });
 
-test('indexed selections are read in admission order across the limit snapshot', () => {
-  const reads: string[] = [];
-  function item<T extends string>(key: string, value: T): readonly T[] {
-    return Object.defineProperty([value], 0, {get() { reads.push(key); return value; }});
-  }
-  const selected = createHostObservationConnection({
-    deliver() { assert.fail('Unexpected delivery'); },
-    include: item('allow', 'source'), exclude: item('deny', 'run'),
-    measurements: {include: item('measure', 'rows'), exclude: item('skip', 'duration')},
-    limits: {get recordBytes() { reads.push('limits'); return 1024; }},
-  }).configuration();
-  assert.deepEqual(reads, ['allow', 'deny', 'allow', 'deny',
-    'measure', 'measure', 'skip', 'skip', 'measure', 'skip', 'limits', 'allow', 'deny']);
-  assert.deepEqual(selected.operations, ['source']);
-  assert.deepEqual(selected.measurements.selected, ['rows']);
-});
-
-test('observation refusals stop before later accessors and preserve their public causes', () => {
-  const unexpected = (): never => assert.fail('Read past the refused setting');
+test('observation admission preserves configuration, selection, cost and limit refusals', () => {
+  let calls = 0;
+  const callbacks = {deliver() { calls++; }, currentContext() { calls++; return undefined; }};
   const refuse = (value: object, message: string) => {
     assert.throws(() => createHostObservationConnection(value), {name: 'TypeError', message});
   };
   const invalid = 'InvalidHostObservationConfiguration';
-  const selection = 'InvalidHostObservationSelection';
-  refuse({unknown: true, get deliver() {return unexpected();}}, invalid);
-  refuse({currentContext: unexpected, get measurements() {return unexpected();}}, invalid);
-  for (const option of [{scope: 'project/a'}, {revision: 'a'.repeat(65)}, {exclude: ['run', 'run']},
-    {include: ['dispatch']}, {limits: {maxBytes: 1}}]) {
-    refuse({deliver: unexpected, ...option, get measurements() {return unexpected();}}, invalid);
+  refuse({}, invalid);
+  for (const option of [{unknown: true}, {currentContext: 0}, {scope: 'project/a'}, {scope: 5},
+    {revision: 'a'.repeat(65)}, {revision: null}, {exclude: ['run', 'run']}, {include: 'run'},
+    {include: [1]}, {include: ['dispatch']}, {limits: {maxBytes: 1}}, {limits: []}]) {
+    refuse({...callbacks, ...option}, invalid);
   }
-  const late = {deliver: unexpected, limits: {get queueBytes() {return unexpected();}}};
-  refuse({...late, correlation: {exclude: ['foreign']}, get measurements() {return unexpected();}}, selection);
-  refuse({...late, measurements: {include: ['cost']}, get attributes() {return unexpected();}},
-    'UnsupportedObservationCostSource');
-  refuse({...late, measurements: {include: ['cost', 'cost']}}, selection);
-  refuse({...late, attributes: {exclude: ['actql.private']}, get events() {return unexpected();}}, selection);
-  refuse({...late, attributes: {include: []}}, selection);
-  refuse({...late, events: {level: 'trace'}}, selection);
+  for (const option of [{correlation: {exclude: ['foreign']}}, {correlation: 'run'},
+    {measurements: {include: ['cost', 'cost']}}, {measurements: {exclude: [2]}},
+    {attributes: {exclude: ['actql.private']}}, {attributes: {include: []}},
+    {events: {level: 'trace'}}, {events: {level: 1}}, {events: {foreign: true}}]) {
+    refuse({...callbacks, ...option}, 'InvalidHostObservationSelection');
+  }
+  refuse({...callbacks, measurements: {include: ['cost']}}, 'UnsupportedObservationCostSource');
   for (const [key, max] of Object.entries(observationLimits)) {
     for (const value of [0, 1.5, max + 1, NaN, Infinity, '1']) {
-      refuse({deliver: unexpected, limits: {[key]: value}}, 'InvalidHostObservationLimit');
+      refuse({...callbacks, limits: {[key]: value}}, 'InvalidHostObservationLimit');
     }
   }
+  assert.equal(calls, 0);
 });
 
 test('logical boundary metadata preserves the original key separately from physical task ordinal', async () => {

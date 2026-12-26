@@ -1,3 +1,7 @@
+function _M0TP35actql5actql20client__wire__policy16ObservationLimitGiE(param0, param1) {
+  this.name = param0;
+  this.value = param1;
+}
 function _M0TP35actql5actql13connector__io8RestAuth(param0, param1) {
   this.name = param0;
   this.prefix = param1;
@@ -21,14 +25,14 @@ function _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmission
   this._0 = param0;
 }
 _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE2Ok.prototype.$tag = 1;
-function _M0DTPB6ResultGAssE3Err(param0) {
+function _M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE3Err(param0) {
   this._0 = param0;
 }
-_M0DTPB6ResultGAssE3Err.prototype.$tag = 0;
-function _M0DTPB6ResultGAssE2Ok(param0) {
+_M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE3Err.prototype.$tag = 0;
+function _M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE2Ok(param0) {
   this._0 = param0;
 }
-_M0DTPB6ResultGAssE2Ok.prototype.$tag = 1;
+_M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE2Ok.prototype.$tag = 1;
 function $oob() {
   throw new Error("Index out of bounds");
 }
@@ -51,11 +55,11 @@ function _M0TPB4IterGcE(param0, param1) {
   this.f = param0;
   this.size_hint = param1;
 }
-function _M0TPB4IterGRP45actql5actql20client__wire__policy6export9WireValueE(param0, param1) {
+function _M0TPB4IterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(param0, param1) {
   this.f = param0;
   this.size_hint = param1;
 }
-function _M0TPB4IterGsE(param0, param1) {
+function _M0TPB4IterGRP45actql5actql20client__wire__policy6export9WireValueE(param0, param1) {
   this.f = param0;
   this.size_hint = param1;
 }
@@ -73,12 +77,12 @@ function _M0DTPC16option6OptionGRP45actql5actql20client__wire__policy6export9Wir
   this._0 = param0;
 }
 _M0DTPC16option6OptionGRP45actql5actql20client__wire__policy6export9WireValueE4Some.prototype.$tag = 1;
-function _M0TPB9ArrayViewGRP45actql5actql20client__wire__policy6export9WireValueE(param0, param1, param2) {
+function _M0TPB9ArrayViewGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(param0, param1, param2) {
   this.buf = param0;
   this.start = param1;
   this.end = param2;
 }
-function _M0TPB9ArrayViewGsE(param0, param1, param2) {
+function _M0TPB9ArrayViewGRP45actql5actql20client__wire__policy6export9WireValueE(param0, param1, param2) {
   this.buf = param0;
   this.start = param1;
   this.end = param2;
@@ -92,6 +96,40 @@ function $make_array_len_and_init(a, b) {
   const arr = new Array(a);
   arr.fill(b);
   return arr;
+}
+function _M0TPB9ArrayViewGsE(param0, param1, param2) {
+  this.buf = param0;
+  this.start = param1;
+  this.end = param2;
+}
+function _M0TP35actql5actql20client__wire__policy19ObservationSettings(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9) {
+  this.scope = param0;
+  this.revision = param1;
+  this.limits = param2;
+  this.operations = param3;
+  this.correlations = param4;
+  this.correlation = param5;
+  this.externalTrace = param6;
+  this.measurements = param7;
+  this.attributeExclusions = param8;
+  this.eventLevel = param9;
+}
+function _M0TP35actql5actql20client__wire__policy16ObservationNames(param0, param1, param2, param3, param4) {
+  this.operations = param0;
+  this.correlations = param1;
+  this.measurements = param2;
+  this.default_measurements = param3;
+  this.attributes = param4;
+}
+function _M0TP35actql5actql20client__wire__policy22HostObservationProfile(param0, param1, param2, param3, param4, param5, param6, param7) {
+  this.limits = param0;
+  this.requiredAttributes = param1;
+  this.availableMeasurements = param2;
+  this.maxOperations = param3;
+  this.maxCorrelations = param4;
+  this.maxMeasurements = param5;
+  this.maxAttributes = param6;
+  this.select = param7;
 }
 function _M0TP35actql5actql24https__server__operation10BodyBudget(param0, param1) {
   this.maximum = param0;
@@ -196,21 +234,6 @@ var _M0FP45actql5actql20client__wire__policy6export21observed__owner__view = own
 var _M0FP45actql5actql20client__wire__policy6export23observed__owner__vector = owner => ({owner});
 var _M0FP45actql5actql20client__wire__policy6export23observed__owner__record = (view, vector) => ({view, vector});
 var _M0FP45actql5actql20client__wire__policy6export25unmatched__owner__cursors = indices => indices.map(index => ({index, kind:'unavailable'}));
-var _M0FP45actql5actql20client__wire__policy6export19observation__object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-var _M0FP45actql5actql20client__wire__policy6export18observation__false = value => value === false;
-var _M0FP45actql5actql20client__wire__policy6export19observation__string = value => value;
-var _M0FP45actql5actql20client__wire__policy6export19observation__record = () => ({});
-var _M0FP45actql5actql20client__wire__policy6export17observation__copy = (base, value) => ({...base, ...value});
-var _M0FP45actql5actql20client__wire__policy6export18observation__names = value => value;
-var _M0FP45actql5actql20client__wire__policy6export26observation__unique__count = items => new Set(items).size;
-var _M0FP45actql5actql20client__wire__policy6export19observation__fields = (read, allowed) => read() === undefined || !!read() && typeof read() === 'object' &&
-  !Array.isArray(read()) && Object.keys(read()).every(allowed);
-var _M0FP45actql5actql20client__wire__policy6export29observation__operation__items = (requested, removed) => [...requested, ...removed];
-var _M0FP45actql5actql20client__wire__policy6export17observation__some = (items, rejected) => items.some(rejected);
-var _M0FP45actql5actql20client__wire__policy6export20observation__members = (items, keep) => items.filter(keep);
-var _M0FP45actql5actql20client__wire__policy6export21observation__contains = (items, item) => items.includes(item);
-var _M0FP45actql5actql20client__wire__policy6export23observation__projection = (scope, revision, limits, operations, correlations, correlation, externalTrace, measurements, attributeExclusions, eventLevel) =>
-  ({scope, revision, limits, operations, correlations, correlation, externalTrace, measurements, attributeExclusions, eventLevel});
 var _M0FP45actql5actql20client__wire__policy6export10wire__text = (value, read, invalid) => typeof value === 'string' ? read(value) : invalid();
 var _M0FP45actql5actql20client__wire__policy6export10body__port = (accept, received, readCount) => Object.freeze({accept, received, readCount});
 function $i64_trunc_f64(a) {
@@ -241,36 +264,37 @@ var _M0FP45actql5actql20client__wire__policy6export34response__header__names__va
 var _M0FP45actql5actql20client__wire__policy6export20rejected__attachment = kind => ({kind});
 var _M0FP45actql5actql20client__wire__policy6export20accepted__attachment = admission => ({kind: 'admitted', admission});
 var _M0FP092moonbitlang_2fcore_2fbuiltin_2fStringBuilder_24as_24_40moonbitlang_2fcore_2fbuiltin_2eLogger = { method_0: _M0IPB13StringBuilderPB6Logger13write__string, method_1: _M0IP016_24default__implPB6Logger16write__substringGRPB13StringBuilderE, method_2: _M0IPB13StringBuilderPB6Logger11write__view, method_3: _M0IPB13StringBuilderPB6Logger11write__char, method_4: _M0IP016_24default__implPB6Logger28write__string__interpolationGRPB13StringBuilderE, method_5: _M0IP016_24default__implPB6Logger5writeGRPB13StringBuilderE };
-var _M0MPB4Iter4nextN6constrS216GcE = 0;
-var _M0MPB4Iter4nextN6constrS217GcE = 0;
-var _M0MPB4Iter4nextN6constrS224GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
-var _M0MPB4Iter4nextN6constrS225GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
-var _M0MPB4Iter4nextN6constrS232GsE = 0;
-var _M0MPB4Iter4nextN6constrS233GsE = 0;
-var _M0MPB4Iter4IterN6constrS250GcE = 0;
-var _M0MPB4Iter4IterN6constrS256GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
-var _M0MPB4Iter4IterN6constrS262GsE = 0;
-var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS589 = { _0: "recordBytes", _1: 4096 };
-var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS590 = { _0: "queueRecords", _1: 256 };
-var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS591 = { _0: "queueBytes", _1: 1048576 };
-var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS592 = { _0: "requestRecords", _1: 128 };
-var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS593 = { _0: "runRecords", _1: 2048 };
-var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS594 = { _0: "runBytes", _1: 1048576 };
-var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS595 = { _0: "segmentRecords", _1: 512 };
-var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS596 = { _0: "activeSegments", _1: 64 };
-var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS597 = { _0: "shutdownMs", _1: 1000 };
-var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS598 = { _0: "journalRuns", _1: 1024 };
-var _M0FP35actql5actql13connector__io18rest__bearer__authN6recordS646 = new _M0TP35actql5actql13connector__io8RestAuth("authorization", "Bearer ");
-var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS656 = new _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue14RequestHeaders(0);
-var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS657 = new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS656);
-var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS732 = "darwin-arm64";
-var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS733 = "linux-x64-gnu";
-var _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS735 = "darwin-x64";
-var _M0FP45actql5actql20client__wire__policy6export30observation__selection_2einnerN6constrS970 = new _M0DTPB6ResultGAssE3Err("UnsupportedObservationCostSource");
-var _M0FP45actql5actql20client__wire__policy6export30observation__selection_2einnerN6constrS971 = new _M0DTPB6ResultGAssE3Err("InvalidHostObservationSelection");
-var _M0FP45actql5actql20client__wire__policy6export30observation__selection_2einnerN6constrS972 = new _M0DTPB6ResultGAssE3Err("InvalidHostObservationSelection");
-var _M0MPB4Iter4dropN6constrS536GcE = 0;
-var _M0FP35actql5actql20client__wire__policy27client__public__http__errorN5tupleS628 = { _0: 500, _1: "ClientHostFailure" };
+var _M0MPB4Iter4nextN6constrS226GcE = 0;
+var _M0MPB4Iter4nextN6constrS227GcE = 0;
+var _M0MPB4Iter4nextN6constrS234GRP35actql5actql20client__wire__policy16ObservationLimitGdEE = 0;
+var _M0MPB4Iter4nextN6constrS235GRP35actql5actql20client__wire__policy16ObservationLimitGdEE = 0;
+var _M0MPB4Iter4nextN6constrS242GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
+var _M0MPB4Iter4nextN6constrS243GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
+var _M0MPB4Iter4IterN6constrS268GcE = 0;
+var _M0MPB4Iter4IterN6constrS274GRP35actql5actql20client__wire__policy16ObservationLimitGdEE = 0;
+var _M0MPB4Iter4IterN6constrS280GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
+var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS664 = new _M0TP35actql5actql20client__wire__policy16ObservationLimitGiE("recordBytes", 4096);
+var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS665 = new _M0TP35actql5actql20client__wire__policy16ObservationLimitGiE("queueRecords", 256);
+var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS666 = new _M0TP35actql5actql20client__wire__policy16ObservationLimitGiE("queueBytes", 1048576);
+var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS667 = new _M0TP35actql5actql20client__wire__policy16ObservationLimitGiE("requestRecords", 128);
+var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS668 = new _M0TP35actql5actql20client__wire__policy16ObservationLimitGiE("runRecords", 2048);
+var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS669 = new _M0TP35actql5actql20client__wire__policy16ObservationLimitGiE("runBytes", 1048576);
+var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS670 = new _M0TP35actql5actql20client__wire__policy16ObservationLimitGiE("segmentRecords", 512);
+var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS671 = new _M0TP35actql5actql20client__wire__policy16ObservationLimitGiE("activeSegments", 64);
+var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS672 = new _M0TP35actql5actql20client__wire__policy16ObservationLimitGiE("shutdownMs", 1000);
+var _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS673 = new _M0TP35actql5actql20client__wire__policy16ObservationLimitGiE("journalRuns", 1024);
+var _M0FP35actql5actql13connector__io18rest__bearer__authN6recordS793 = new _M0TP35actql5actql13connector__io8RestAuth("authorization", "Bearer ");
+var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS803 = new _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue14RequestHeaders(0);
+var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS804 = new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS803);
+var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS879 = "darwin-arm64";
+var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS880 = "linux-x64-gnu";
+var _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS882 = "darwin-x64";
+var _M0MP35actql5actql20client__wire__policy16ObservationNames6selectN6constrS703 = new _M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE3Err("UnsupportedObservationCostSource");
+var _M0MP35actql5actql20client__wire__policy16ObservationNames6selectN6constrS704 = new _M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE3Err("InvalidHostObservationLimit");
+var _M0MP35actql5actql20client__wire__policy16ObservationNames6selectN7invalidS705 = "InvalidHostObservationConfiguration";
+var _M0MP35actql5actql20client__wire__policy16ObservationNames6selectN18invalid__selectionS706 = "InvalidHostObservationSelection";
+var _M0MPB4Iter4dropN6constrS583GcE = 0;
+var _M0FP35actql5actql20client__wire__policy27client__public__http__errorN5tupleS775 = { _0: 500, _1: "ClientHostFailure" };
 function _M0MPC15array10FixedArray12unsafe__blitGRPB17UnsafeMaybeUninitGRP45actql5actql20client__wire__policy6export9WireValueEE(dst, dst_offset, src, src_offset, len) {
   if (dst === src && dst_offset < src_offset) {
     let _tmp = 0;
@@ -728,13 +752,29 @@ function _M0MPB4Iter4nextGcE(self) {
   const result = _func();
   const _bind = self.size_hint;
   if (result === -1) {
-    self.size_hint = _M0MPB4Iter4nextN6constrS217GcE;
+    self.size_hint = _M0MPB4Iter4nextN6constrS227GcE;
   } else {
     if (_bind === undefined) {
     } else {
       const _Some = _bind;
       const _n = _Some;
-      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS216GcE;
+      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS226GcE;
+    }
+  }
+  return result;
+}
+function _M0MPB4Iter4nextGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(self) {
+  const _func = self.f;
+  const result = _func();
+  const _bind = self.size_hint;
+  if (result === undefined) {
+    self.size_hint = _M0MPB4Iter4nextN6constrS235GRP35actql5actql20client__wire__policy16ObservationLimitGdEE;
+  } else {
+    if (_bind === undefined) {
+    } else {
+      const _Some = _bind;
+      const _n = _Some;
+      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS234GRP35actql5actql20client__wire__policy16ObservationLimitGdEE;
     }
   }
   return result;
@@ -748,26 +788,10 @@ function _M0MPB4Iter4nextGRP45actql5actql20client__wire__policy6export9WireValue
     } else {
       const _Some = _bind;
       const _n = _Some;
-      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS224GRP45actql5actql20client__wire__policy6export9WireValueE;
+      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS242GRP45actql5actql20client__wire__policy6export9WireValueE;
     }
   } else {
-    self.size_hint = _M0MPB4Iter4nextN6constrS225GRP45actql5actql20client__wire__policy6export9WireValueE;
-  }
-  return result;
-}
-function _M0MPB4Iter4nextGsE(self) {
-  const _func = self.f;
-  const result = _func();
-  const _bind = self.size_hint;
-  if (result === undefined) {
-    self.size_hint = _M0MPB4Iter4nextN6constrS233GsE;
-  } else {
-    if (_bind === undefined) {
-    } else {
-      const _Some = _bind;
-      const _n = _Some;
-      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS232GsE;
-    }
+    self.size_hint = _M0MPB4Iter4nextN6constrS243GRP45actql5actql20client__wire__policy6export9WireValueE;
   }
   return result;
 }
@@ -781,9 +805,20 @@ function _M0MPB4Iter4IterGcE(f, size_hint) {
   } else {
     const _Some = size_hint;
     const _n = _Some;
-    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS250GcE;
+    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS268GcE;
   }
   return new _M0TPB4IterGcE(f, size_hint$2);
+}
+function _M0MPB4Iter4IterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(f, size_hint) {
+  let size_hint$2;
+  if (size_hint === undefined) {
+    size_hint$2 = undefined;
+  } else {
+    const _Some = size_hint;
+    const _n = _Some;
+    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS274GRP35actql5actql20client__wire__policy16ObservationLimitGdEE;
+  }
+  return new _M0TPB4IterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(f, size_hint$2);
 }
 function _M0MPB4Iter4IterGRP45actql5actql20client__wire__policy6export9WireValueE(f, size_hint) {
   let size_hint$2;
@@ -792,20 +827,9 @@ function _M0MPB4Iter4IterGRP45actql5actql20client__wire__policy6export9WireValue
   } else {
     const _Some = size_hint;
     const _n = _Some;
-    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS256GRP45actql5actql20client__wire__policy6export9WireValueE;
+    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS280GRP45actql5actql20client__wire__policy6export9WireValueE;
   }
   return new _M0TPB4IterGRP45actql5actql20client__wire__policy6export9WireValueE(f, size_hint$2);
-}
-function _M0MPB4Iter4IterGsE(f, size_hint) {
-  let size_hint$2;
-  if (size_hint === undefined) {
-    size_hint$2 = undefined;
-  } else {
-    const _Some = size_hint;
-    const _n = _Some;
-    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS262GsE;
-  }
-  return new _M0TPB4IterGsE(f, size_hint$2);
 }
 function _M0MPC16string10StringView9to__owned(self) {
   return self.str.substring(self.start, self.end);
@@ -988,7 +1012,7 @@ function _M0MPB4Iter9to__arrayGsE(self) {
     result = _M0MPC15array5Array13Array_2einnerGsE(_n);
   }
   while (true) {
-    const _bind$2 = _M0MPB4Iter4nextGsE(self);
+    const _bind$2 = _M0MPB4Iter4nextGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(self);
     if (_bind$2 === undefined) {
       break;
     } else {
@@ -1003,6 +1027,19 @@ function _M0MPB4Iter9to__arrayGsE(self) {
 function _M0IPC13int3IntPB4Show10to__string(self) {
   return _M0MPC13int3Int18to__string_2einner(self, 10);
 }
+function _M0MPC15array9ArrayView4iterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(self) {
+  const i = new _M0TPB8MutLocalGiE(0);
+  const len = self.end - self.start | 0;
+  return _M0MPB4Iter4IterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(() => {
+    if (i.val < len) {
+      const elem = self.buf[self.start + i.val | 0];
+      i.val = i.val + 1 | 0;
+      return elem;
+    } else {
+      return undefined;
+    }
+  }, len);
+}
 function _M0MPC15array9ArrayView4iterGRP45actql5actql20client__wire__policy6export9WireValueE(self) {
   const i = new _M0TPB8MutLocalGiE(0);
   const len = self.end - self.start | 0;
@@ -1016,27 +1053,14 @@ function _M0MPC15array9ArrayView4iterGRP45actql5actql20client__wire__policy6expo
     }
   }, len);
 }
-function _M0MPC15array9ArrayView4iterGsE(self) {
-  const i = new _M0TPB8MutLocalGiE(0);
-  const len = self.end - self.start | 0;
-  return _M0MPB4Iter4IterGsE(() => {
-    if (i.val < len) {
-      const elem = self.buf[self.start + i.val | 0];
-      i.val = i.val + 1 | 0;
-      return elem;
-    } else {
-      return undefined;
-    }
-  }, len);
+function _M0MPC15array10FixedArray4iterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(self) {
+  return _M0MPC15array9ArrayView4iterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(new _M0TPB9ArrayViewGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(self, 0, self.length));
 }
 function _M0MPC15array10FixedArray4iterGRP45actql5actql20client__wire__policy6export9WireValueE(self) {
   return _M0MPC15array9ArrayView4iterGRP45actql5actql20client__wire__policy6export9WireValueE(new _M0TPB9ArrayViewGRP45actql5actql20client__wire__policy6export9WireValueE(self, 0, self.length));
 }
-function _M0MPC15array10FixedArray4iterGsE(self) {
-  return _M0MPC15array9ArrayView4iterGsE(new _M0TPB9ArrayViewGsE(self, 0, self.length));
-}
 function _M0MPC15array5Array4iterGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(self) {
-  return _M0MPC15array9ArrayView4iterGsE(new _M0TPB9ArrayViewGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(self.buf, 0, self.len));
+  return _M0MPC15array9ArrayView4iterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(new _M0TPB9ArrayViewGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(self.buf, 0, self.len));
 }
 function _M0MPC15array10FixedArray11from__arrayGRP45actql5actql20client__wire__policy6export9WireValueE(array) {
   const _p = array.end - array.start | 0;
@@ -1117,7 +1141,7 @@ function _M0MPC15array10FixedArray10from__iterGsE(iter) {
 function _M0MPC15array9ArrayView9rev__iterGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(self) {
   const len = self.end - self.start | 0;
   const i = new _M0TPB8MutLocalGiE(len);
-  return _M0MPB4Iter4IterGsE(() => {
+  return _M0MPB4Iter4IterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(() => {
     if (i.val > 0) {
       i.val = i.val - 1 | 0;
       return self.buf[self.start + i.val | 0];
@@ -1163,25 +1187,6 @@ function _M0MPC15array10FixedArray8containsGsE(self, value) {
   }
   return false;
 }
-function _M0MPC15array10FixedArray3allGRP45actql5actql20client__wire__policy6export9WireValueE(self, f) {
-  const _p = new _M0TPB9ArrayViewGRP45actql5actql20client__wire__policy6export9WireValueE(self, 0, self.length);
-  const _p$2 = _p.end - _p.start | 0;
-  let _tmp = 0;
-  while (true) {
-    const _p$3 = _tmp;
-    if (_p$3 < _p$2) {
-      const _p$4 = _p.buf[_p.start + _p$3 | 0];
-      if (!f(_p$4)) {
-        return false;
-      }
-      _tmp = _p$3 + 1 | 0;
-      continue;
-    } else {
-      break;
-    }
-  }
-  return true;
-}
 function _M0MPC15array10FixedArray3allGsE(self, f) {
   const _p = new _M0TPB9ArrayViewGsE(self, 0, self.length);
   const _p$2 = _p.end - _p.start | 0;
@@ -1201,6 +1206,15 @@ function _M0MPC15array10FixedArray3allGsE(self, f) {
   }
   return true;
 }
+function _M0MPC16option6Option10unwrap__orGAsE(self, default$$) {
+  if (self === undefined) {
+    return default$$;
+  } else {
+    const _Some = self;
+    const _t = _Some;
+    return _t;
+  }
+}
 function _M0MPC16option6Option3mapGlRP35actql5actql24https__server__operation10BodyBudgetE(self, f) {
   if (self === undefined) {
     return undefined;
@@ -1211,9 +1225,9 @@ function _M0MPC16option6Option3mapGlRP35actql5actql24https__server__operation10B
   }
 }
 function _M0MPB4Iter6filterGsE(self, f) {
-  return _M0MPB4Iter4IterGsE(() => {
+  return _M0MPB4Iter4IterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(() => {
     while (true) {
-      const _bind = _M0MPB4Iter4nextGsE(self);
+      const _bind = _M0MPB4Iter4nextGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(self);
       if (_bind === undefined) {
         return undefined;
       } else {
@@ -1236,7 +1250,7 @@ function _M0MPB4Iter4dropGcE(self, n) {
   } else {
     const _Some = _bind;
     const _len = _Some;
-    size_hint = n <= 0 ? _len : n < _len ? _len - n | 0 : _M0MPB4Iter4dropN6constrS536GcE;
+    size_hint = n <= 0 ? _len : n < _len ? _len - n | 0 : _M0MPB4Iter4dropN6constrS583GcE;
   }
   return new _M0TPB4IterGcE(() => {
     while (true) {
@@ -1254,9 +1268,9 @@ function _M0MPB4Iter4dropGcE(self, n) {
     }
   }, size_hint);
 }
-function _M0MPB4Iter11find__firstGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(self, f) {
+function _M0MPB4Iter11find__firstGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(self, f) {
   while (true) {
-    const _bind = _M0MPB4Iter4nextGsE(self);
+    const _bind = _M0MPB4Iter4nextGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(self);
     if (_bind === undefined) {
       return undefined;
     } else {
@@ -1269,11 +1283,94 @@ function _M0MPB4Iter11find__firstGURP45actql5actql20client__wire__policy6export1
     }
   }
 }
+function _M0MPB4Iter11find__firstGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(self, f) {
+  while (true) {
+    const _bind = _M0MPB4Iter4nextGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(self);
+    if (_bind === undefined) {
+      return undefined;
+    } else {
+      const _Some = _bind;
+      const _x = _Some;
+      if (f(_x)) {
+        return _x;
+      }
+      continue;
+    }
+  }
+}
+function _M0MPC15array10FixedArray23unsafe__make__and__blitGRP35actql5actql20client__wire__policy16ObservationLimitGiEE(src, allocate_len, init, src_offset, dst_offset, blit_len) {
+  const dst = $make_array_len_and_init(allocate_len, init);
+  _M0MPC15array10FixedArray12unsafe__blitGRPB17UnsafeMaybeUninitGsEE(dst, dst_offset, src, src_offset, blit_len);
+  return dst;
+}
+function _M0MPC15array10FixedArray23make__and__blit_2einnerGRP35actql5actql20client__wire__policy16ObservationLimitGiEE(src, allocate_len, init, len, src_offset, dst_offset) {
+  let _tmp;
+  if (allocate_len >= 0) {
+    let _tmp$2;
+    if (len >= 0) {
+      let _tmp$3;
+      const _p = src.length;
+      if (src_offset >= 0 && src_offset <= (_p - len | 0)) {
+        _tmp$3 = dst_offset >= 0 && dst_offset <= (allocate_len - len | 0);
+      } else {
+        _tmp$3 = false;
+      }
+      _tmp$2 = _tmp$3;
+    } else {
+      _tmp$2 = false;
+    }
+    _tmp = _tmp$2;
+  } else {
+    _tmp = false;
+  }
+  if (_tmp) {
+    return _M0MPC15array10FixedArray23unsafe__make__and__blitGRP35actql5actql20client__wire__policy16ObservationLimitGiEE(src, allocate_len, init, src_offset, dst_offset, len);
+  } else {
+    const _string_builder = _M0MPB13StringBuilder21StringBuilder_2einner(8);
+    const _p = "bounds check failed: allocate_len = ";
+    _string_builder.val = `${_string_builder.val}${_p}`;
+    _M0MPB13StringBuilder13write__objectGiE(_string_builder, allocate_len);
+    const _p$2 = ", src_offset = ";
+    _string_builder.val = `${_string_builder.val}${_p$2}`;
+    _M0MPB13StringBuilder13write__objectGiE(_string_builder, src_offset);
+    const _p$3 = ", dst_offset = ";
+    _string_builder.val = `${_string_builder.val}${_p$3}`;
+    _M0MPB13StringBuilder13write__objectGiE(_string_builder, dst_offset);
+    const _p$4 = ", len = ";
+    _string_builder.val = `${_string_builder.val}${_p$4}`;
+    _M0MPB13StringBuilder13write__objectGiE(_string_builder, len);
+    const _p$5 = ", src.length = ";
+    _string_builder.val = `${_string_builder.val}${_p$5}`;
+    _M0MPB13StringBuilder13write__objectGiE(_string_builder, src.length);
+    return $panic(_string_builder.val);
+  }
+}
+function _M0MPC15array10FixedArray4copyGRP35actql5actql20client__wire__policy16ObservationLimitGiEE(self) {
+  const len = self.length;
+  return len === 0 ? [] : _M0MPC15array10FixedArray23make__and__blit_2einnerGRP35actql5actql20client__wire__policy16ObservationLimitGiEE(self, len, 0 >>> 0 < self.length ? self[0] : $oob(), len, 0, 0);
+}
 function _M0MPC16double6Double7to__int(self) {
   return self !== self ? 0 : self >= 2147483647 ? 2147483647 : self <= -2147483648 ? -2147483648 : self | 0;
 }
 function _M0MPC16double6Double5floor(_tmp) {
   return Math.floor(_tmp);
+}
+function _M0MPC15array9ArrayView8containsGsE(self, value) {
+  const _bind = self.end - self.start | 0;
+  let _tmp = 0;
+  while (true) {
+    const _ = _tmp;
+    if (_ < _bind) {
+      const v = self.buf[self.start + _ | 0];
+      if (v === value) {
+        return true;
+      }
+      _tmp = _ + 1 | 0;
+      continue;
+    } else {
+      return false;
+    }
+  }
 }
 function _M0MPC15array5Array17reserve__capacityGsE(self, capacity) {
   if (_M0MPC15array5Array8capacityGsE(self) >= capacity) {
@@ -1329,7 +1426,7 @@ function _M0MPC15array5Array10push__iterGsE(self, iter) {
     _M0MPC15array5Array17reserve__capacityGsE(self, self.len + _n | 0);
   }
   while (true) {
-    const _bind$2 = _M0MPB4Iter4nextGsE(iter);
+    const _bind$2 = _M0MPB4Iter4nextGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(iter);
     if (_bind$2 === undefined) {
       return;
     } else {
@@ -1364,7 +1461,7 @@ function _M0FP35actql5actql20client__wire__policy21valid__wait__revision(value) 
   return value >= 0 && (value <= 9007199254740991 && _M0MPC16double6Double5floor(value) === value);
 }
 function _M0FP35actql5actql20client__wire__policy25host__observation__limits() {
-  return [_M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS589, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS590, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS591, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS592, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS593, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS594, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS595, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS596, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS597, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN5tupleS598];
+  return [_M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS664, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS665, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS666, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS667, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS668, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS669, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS670, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS671, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS672, _M0FP35actql5actql20client__wire__policy25host__observation__limitsN6recordS673];
 }
 function _M0FP35actql5actql20client__wire__policy25valid__observation__limit(value, maximum) {
   return value >= 1 && (value <= maximum + 0 && _M0MPC16double6Double5floor(value) === value);
@@ -1445,99 +1542,340 @@ function _M0FP35actql5actql20client__wire__policy25valid__observation__label(val
   }
   return true;
 }
-function _M0FP35actql5actql20client__wire__policy33required__observation__attributes() {
-  return ["actql.operation", "actql.event", "actql.observation.version"];
-}
-function _M0FP35actql5actql20client__wire__policy36available__observation__measurements() {
-  return ["duration", "resources", "rows"];
-}
-function _M0MP35actql5actql20client__wire__policy16ObservationGroup13names_2einner(self, resources) {
-  switch (self) {
-    case 0: {
-      return ["run", "check", "planning", "source", "compute", "infer", "effect", "approval", "checkpoint", "recovery", "publication", "cleanup"];
+function _M0FP35actql5actql20client__wire__policy25valid__observation__names(values, admitted) {
+  if (values.length > admitted.length) {
+    return false;
+  }
+  const _bind = values.length;
+  let _tmp = 0;
+  while (true) {
+    const i = _tmp;
+    if (i < _bind) {
+      const value = values[i];
+      let _tmp$2;
+      const _bind$2 = values.length;
+      const _bind$3 = i < 0 ? 0 : i > _bind$2 ? _bind$2 : i;
+      if (_M0MPC15array9ArrayView8containsGsE(new _M0TPB9ArrayViewGsE(values, 0, _bind$3), value)) {
+        _tmp$2 = true;
+      } else {
+        _tmp$2 = !_M0MPC15array10FixedArray8containsGsE(admitted, value);
+      }
+      if (_tmp$2) {
+        return false;
+      }
+      _tmp = i + 1 | 0;
+      continue;
+    } else {
+      break;
     }
-    case 1: {
-      return ["run", "task", "attempt", "external_trace"];
+  }
+  return true;
+}
+function _M0MP35actql5actql20client__wire__policy20ObservationSelection6select(self, names, defaults) {
+  const requested = _M0MPC16option6Option10unwrap__orGAsE(self.requested, defaults);
+  const removed = _M0MPC16option6Option10unwrap__orGAsE(self.removed, []);
+  return _M0MPC15array10FixedArray3allGsE(self.keys, (key) => key === "include" || key === "exclude") && (_M0FP35actql5actql20client__wire__policy25valid__observation__names(requested, names) && _M0FP35actql5actql20client__wire__policy25valid__observation__names(removed, names)) ? _M0MPC15array10FixedArray10from__iterGsE(_M0MPB4Iter6filterGsE(_M0MPC15array10FixedArray4iterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(requested), (name) => !_M0MPC15array10FixedArray8containsGsE(removed, name))) : undefined;
+}
+function _M0FP35actql5actql20client__wire__policy23valid__observation__key(key) {
+  switch (key) {
+    case "deliver": {
+      return true;
     }
-    case 2: {
-      return ["duration", "rows", "bytes", "requests", "tokens", "resources", "cost"];
+    case "currentContext": {
+      return true;
+    }
+    case "scope": {
+      return true;
+    }
+    case "revision": {
+      return true;
+    }
+    case "limits": {
+      return true;
+    }
+    case "include": {
+      return true;
+    }
+    case "exclude": {
+      return true;
+    }
+    case "correlation": {
+      return true;
+    }
+    case "measurements": {
+      return true;
+    }
+    case "attributes": {
+      return true;
+    }
+    case "events": {
+      return true;
     }
     default: {
-      const _self = new _M0TPB5ArrayGsE([], 0);
-      _M0MPC15array5Array10push__iterGsE(_self, _M0MPC15array10FixedArray4iterGsE(_M0FP35actql5actql20client__wire__policy33required__observation__attributes()));
-      _M0MPC15array5Array4pushGsE(_self, "actql.outcome");
-      _M0MPC15array5Array4pushGsE(_self, "actql.check.verdict");
-      _M0MPC15array5Array4pushGsE(_self, "actql.task.ordinal");
-      _M0MPC15array5Array4pushGsE(_self, "actql.attempt.ordinal");
-      _M0MPC15array5Array4pushGsE(_self, "actql.model.slot.ordinal");
-      _M0MPC15array5Array4pushGsE(_self, "actql.owner.revision");
-      _M0MPC15array5Array4pushGsE(_self, "actql.cleanup.pending");
-      _M0MPC15array5Array4pushGsE(_self, "actql.physical_stop");
-      _M0MPC15array5Array4pushGsE(_self, "actql.run.definition_cid");
-      _M0MPC15array5Array4pushGsE(_self, "actql.run.id");
-      _M0MPC15array5Array4pushGsE(_self, "actql.model.attempt_cid");
-      _M0MPC15array5Array4pushGsE(_self, "http.request.method");
-      _M0MPC15array5Array4pushGsE(_self, "http.route");
-      _M0MPC15array5Array4pushGsE(_self, "http.response.status_code");
-      _M0MPC15array5Array4pushGsE(_self, "error.type");
-      _M0MPC15array5Array4pushGsE(_self, "service.name");
-      _M0MPC15array5Array4pushGsE(_self, "service.version");
-      _M0MPC15array5Array4pushGsE(_self, "deployment.environment.name");
-      _M0MPC15array5Array4pushGsE(_self, "actql.failure.phase");
-      _M0MPC15array5Array4pushGsE(_self, "actql.failure.kind");
-      _M0MPC15array5Array4pushGsE(_self, "actql.unit.ordinal");
-      _M0MPC15array5Array4pushGsE(_self, "actql.step.ordinal");
-      _M0MPC15array5Array4pushGsE(_self, "actql.logical_step.key");
-      _M0MPC15array5Array4pushGsE(_self, "actql.logical_boundary.phase");
-      _M0MPC15array5Array4pushGsE(_self, "actql.logical_boundary.reason");
-      _M0MPC15array5Array4pushGsE(_self, "actql.rows.owner");
-      _M0MPC15array5Array4pushGsE(_self, "actql.rows.selection");
-      _M0MPC15array5Array4pushGsE(_self, "actql.rows.kind");
-      _M0MPC15array5Array4pushGsE(_self, "actql.rows.returned");
-      _M0MPC15array5Array4pushGsE(_self, "actql.rows.unrelated");
-      _M0MPC15array5Array4pushGsE(_self, "actql.rows.coverage");
-      _M0MPC15array5Array10push__iterGsE(_self, _M0MPC15array10FixedArray4iterGsE(resources));
-      return _M0MPC15array10FixedArray11from__arrayGsE(new _M0TPB9ArrayViewGsE(_self.buf, 0, _self.len));
+      return false;
     }
   }
 }
-function _M0MP35actql5actql20client__wire__policy16ObservationGroup5names(self, resources$46$opt) {
-  let resources;
-  if (resources$46$opt === undefined) {
-    resources = [];
-  } else {
-    const _Some = resources$46$opt;
-    resources = _Some;
-  }
-  return _M0MP35actql5actql20client__wire__policy16ObservationGroup13names_2einner(self, resources);
-}
-function _M0MP35actql5actql20client__wire__policy16ObservationGroup9supported(self, name) {
-  let _tmp;
-  if (self === 2) {
-    _tmp = name === "cost";
-  } else {
-    _tmp = false;
-  }
-  return !_tmp;
-}
-function _M0MP35actql5actql20client__wire__policy16ObservationGroup8defaults(self) {
+function _M0MP35actql5actql20client__wire__policy16ObservationNames6select(self, input, maxima) {
   _L: {
-    switch (self) {
-      case 3: {
-        return [];
-      }
-      case 0: {
+    if (input === undefined) {
+      break _L;
+    } else {
+      const _Some = input;
+      const _data = _Some;
+      if (_M0MPC15array10FixedArray3allGsE(_data.keys, _M0FP35actql5actql20client__wire__policy23valid__observation__key)) {
+        const _bind = _data.limits;
+        if (_bind === undefined) {
+          break _L;
+        } else {
+          const _Some$2 = _bind;
+          const _limits = _Some$2;
+          const _bind$2 = _data.operations;
+          if (_bind$2 === undefined) {
+            break _L;
+          } else {
+            const _Some$3 = _bind$2;
+            const _requested = _Some$3;
+            const scope = _M0MPC16option6Option10unwrap__orGAsE(_data.scope, "local");
+            const revision = _M0MPC16option6Option10unwrap__orGAsE(_data.revision, "metadata/0.1");
+            _L$2: {
+              if (_M0FP35actql5actql20client__wire__policy25valid__observation__label(scope, false)) {
+                if (_M0FP35actql5actql20client__wire__policy25valid__observation__label(revision, true)) {
+                  const _bind$3 = _M0MP35actql5actql20client__wire__policy20ObservationSelection6select(_requested, self.operations, self.operations);
+                  if (_bind$3 === undefined) {
+                    break _L$2;
+                  } else {
+                    const _Some$4 = _bind$3;
+                    const _operations = _Some$4;
+                    let _tmp;
+                    let _p;
+                    _L$3: {
+                      _L$4: {
+                        if (_limits.length === 0) {
+                          _p = [];
+                          break _L$4;
+                        }
+                        const _p$2 = _limits.length;
+                        const _p$3 = _limits[0];
+                        const _p$4 = $make_array_len_and_init(_p$2, _p$3.name);
+                        let _tmp$2 = 1;
+                        while (true) {
+                          const _p$5 = _tmp$2;
+                          if (_p$5 < _p$2) {
+                            const _p$6 = _limits[_p$5];
+                            _p$4[_p$5] = _p$6.name;
+                            _tmp$2 = _p$5 + 1 | 0;
+                            continue;
+                          } else {
+                            break;
+                          }
+                        }
+                        _tmp = _p$4;
+                        break _L$3;
+                      }
+                      _tmp = _p;
+                    }
+                    const _tmp$2 = _tmp;
+                    let _tmp$3;
+                    let _p$2;
+                    _L$4: {
+                      _L$5: {
+                        if (maxima.length === 0) {
+                          _p$2 = [];
+                          break _L$5;
+                        }
+                        const _p$3 = maxima.length;
+                        const _p$4 = maxima[0];
+                        const _p$5 = $make_array_len_and_init(_p$3, _p$4.name);
+                        let _tmp$4 = 1;
+                        while (true) {
+                          const _p$6 = _tmp$4;
+                          if (_p$6 < _p$3) {
+                            const _p$7 = maxima[_p$6];
+                            _p$5[_p$6] = _p$7.name;
+                            _tmp$4 = _p$6 + 1 | 0;
+                            continue;
+                          } else {
+                            break;
+                          }
+                        }
+                        _tmp$3 = _p$5;
+                        break _L$4;
+                      }
+                      _tmp$3 = _p$2;
+                    }
+                    if (_M0FP35actql5actql20client__wire__policy25valid__observation__names(_tmp$2, _tmp$3)) {
+                      let correlations;
+                      if (_data.correlationDisabled) {
+                        correlations = [];
+                      } else {
+                        _L$5: {
+                          _L$6: {
+                            const _bind$4 = _data.correlations;
+                            if (_bind$4 === undefined) {
+                              break _L$6;
+                            } else {
+                              const _Some$5 = _bind$4;
+                              const _group = _Some$5;
+                              const _bind$5 = _M0MP35actql5actql20client__wire__policy20ObservationSelection6select(_group, self.correlations, self.correlations);
+                              if (_bind$5 === undefined) {
+                                break _L$6;
+                              } else {
+                                const _Some$6 = _bind$5;
+                                correlations = _Some$6;
+                              }
+                            }
+                            break _L$5;
+                          }
+                          return new _M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE3Err(_M0MP35actql5actql20client__wire__policy16ObservationNames6selectN18invalid__selectionS706);
+                        }
+                      }
+                      _L$5: {
+                        const _bind$4 = _data.measurements;
+                        if (_bind$4 === undefined) {
+                          break _L$5;
+                        } else {
+                          const _Some$5 = _bind$4;
+                          const _group = _Some$5;
+                          const _bind$5 = _M0MP35actql5actql20client__wire__policy20ObservationSelection6select(_group, self.measurements, self.default_measurements);
+                          if (_bind$5 === undefined) {
+                            break _L$5;
+                          } else {
+                            const _Some$6 = _bind$5;
+                            const _measurements = _Some$6;
+                            if (_M0MPC15array10FixedArray8containsGsE(_measurements, "cost")) {
+                              return _M0MP35actql5actql20client__wire__policy16ObservationNames6selectN6constrS703;
+                            }
+                            _L$6: {
+                              const _bind$6 = _data.attributes;
+                              if (_bind$6 === undefined) {
+                                break _L$6;
+                              } else {
+                                const _Some$7 = _bind$6;
+                                const _attributes = _Some$7;
+                                if (_M0MPC15array10FixedArray3allGsE(_attributes.keys, (key) => key === "exclude")) {
+                                  const _bind$7 = _data.events;
+                                  if (_bind$7 === undefined) {
+                                    break _L$6;
+                                  } else {
+                                    const _Some$8 = _bind$7;
+                                    const _events = _Some$8;
+                                    if (_M0MPC15array10FixedArray3allGsE(_events.keys, (key) => key === "level")) {
+                                      const exclusions = _M0MPC16option6Option10unwrap__orGAsE(_attributes.removed, []);
+                                      const level = _M0MPC16option6Option10unwrap__orGAsE(_events.level, "lifecycle");
+                                      if (_M0FP35actql5actql20client__wire__policy25valid__observation__names(exclusions, self.attributes) && (level === "lifecycle" || level === "diagnostic")) {
+                                        const selected = _M0MPC15array10FixedArray4copyGRP35actql5actql20client__wire__policy16ObservationLimitGiEE(maxima);
+                                        const _bind$8 = maxima.length;
+                                        let _tmp$4 = 0;
+                                        while (true) {
+                                          const i = _tmp$4;
+                                          if (i < _bind$8) {
+                                            const entry = maxima[i];
+                                            const _bind$9 = _M0MPB4Iter11find__firstGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(_M0MPC15array10FixedArray4iterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(_limits), (item) => item.name === entry.name);
+                                            if (_bind$9 === undefined) {
+                                            } else {
+                                              const _Some$9 = _bind$9;
+                                              const _supplied = _Some$9;
+                                              if (_M0FP35actql5actql20client__wire__policy25valid__observation__limit(_supplied.value, entry.value)) {
+                                                if (i >>> 0 < selected.length) {
+                                                  selected[i] = new _M0TP35actql5actql20client__wire__policy16ObservationLimitGiE(entry.name, _M0MPC16double6Double7to__int(_supplied.value));
+                                                } else {
+                                                  $oob();
+                                                }
+                                              } else {
+                                                return _M0MP35actql5actql20client__wire__policy16ObservationNames6selectN6constrS704;
+                                              }
+                                            }
+                                            _tmp$4 = i + 1 | 0;
+                                            continue;
+                                          } else {
+                                            break;
+                                          }
+                                        }
+                                        return new _M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE2Ok(new _M0TP35actql5actql20client__wire__policy19ObservationSettings(scope, revision, selected, _operations, correlations, !(correlations.length === 0), _M0MPC15array10FixedArray8containsGsE(correlations, "external_trace"), _measurements, exclusions, level));
+                                      } else {
+                                        return new _M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE3Err(_M0MP35actql5actql20client__wire__policy16ObservationNames6selectN18invalid__selectionS706);
+                                      }
+                                    } else {
+                                      break _L$6;
+                                    }
+                                  }
+                                } else {
+                                  break _L$6;
+                                }
+                              }
+                            }
+                            return new _M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE3Err(_M0MP35actql5actql20client__wire__policy16ObservationNames6selectN18invalid__selectionS706);
+                          }
+                        }
+                      }
+                      return new _M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE3Err(_M0MP35actql5actql20client__wire__policy16ObservationNames6selectN18invalid__selectionS706);
+                    } else {
+                      return new _M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE3Err(_M0MP35actql5actql20client__wire__policy16ObservationNames6selectN7invalidS705);
+                    }
+                  }
+                } else {
+                  break _L$2;
+                }
+              } else {
+                break _L$2;
+              }
+            }
+            return new _M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE3Err(_M0MP35actql5actql20client__wire__policy16ObservationNames6selectN7invalidS705);
+          }
+        }
+      } else {
         break _L;
-      }
-      case 1: {
-        break _L;
-      }
-      default: {
-        return _M0MPC15array10FixedArray10from__iterGsE(_M0MPB4Iter6filterGsE(_M0MPC15array10FixedArray4iterGsE(_M0MP35actql5actql20client__wire__policy16ObservationGroup5names(self, undefined)), (name) => _M0MP35actql5actql20client__wire__policy16ObservationGroup9supported(self, name)));
       }
     }
   }
-  return _M0MP35actql5actql20client__wire__policy16ObservationGroup5names(self, undefined);
+  return new _M0DTPB6ResultGRP35actql5actql20client__wire__policy19ObservationSettingssE3Err(_M0MP35actql5actql20client__wire__policy16ObservationNames6selectN7invalidS705);
+}
+function _M0FP35actql5actql20client__wire__policy26host__observation__profile(resources) {
+  const maxima = _M0FP35actql5actql20client__wire__policy25host__observation__limits();
+  const required = ["actql.operation", "actql.event", "actql.observation.version"];
+  const operations = ["run", "check", "planning", "source", "compute", "infer", "effect", "approval", "checkpoint", "recovery", "publication", "cleanup"];
+  const correlations = ["run", "task", "attempt", "external_trace"];
+  const measurements = ["duration", "rows", "bytes", "requests", "tokens", "resources", "cost"];
+  const _self = new _M0TPB5ArrayGsE([], 0);
+  _M0MPC15array5Array10push__iterGsE(_self, _M0MPC15array10FixedArray4iterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(required));
+  _M0MPC15array5Array4pushGsE(_self, "actql.outcome");
+  _M0MPC15array5Array4pushGsE(_self, "actql.check.verdict");
+  _M0MPC15array5Array4pushGsE(_self, "actql.task.ordinal");
+  _M0MPC15array5Array4pushGsE(_self, "actql.attempt.ordinal");
+  _M0MPC15array5Array4pushGsE(_self, "actql.model.slot.ordinal");
+  _M0MPC15array5Array4pushGsE(_self, "actql.owner.revision");
+  _M0MPC15array5Array4pushGsE(_self, "actql.cleanup.pending");
+  _M0MPC15array5Array4pushGsE(_self, "actql.physical_stop");
+  _M0MPC15array5Array4pushGsE(_self, "actql.run.definition_cid");
+  _M0MPC15array5Array4pushGsE(_self, "actql.run.id");
+  _M0MPC15array5Array4pushGsE(_self, "actql.model.attempt_cid");
+  _M0MPC15array5Array4pushGsE(_self, "http.request.method");
+  _M0MPC15array5Array4pushGsE(_self, "http.route");
+  _M0MPC15array5Array4pushGsE(_self, "http.response.status_code");
+  _M0MPC15array5Array4pushGsE(_self, "error.type");
+  _M0MPC15array5Array4pushGsE(_self, "service.name");
+  _M0MPC15array5Array4pushGsE(_self, "service.version");
+  _M0MPC15array5Array4pushGsE(_self, "deployment.environment.name");
+  _M0MPC15array5Array4pushGsE(_self, "actql.failure.phase");
+  _M0MPC15array5Array4pushGsE(_self, "actql.failure.kind");
+  _M0MPC15array5Array4pushGsE(_self, "actql.unit.ordinal");
+  _M0MPC15array5Array4pushGsE(_self, "actql.step.ordinal");
+  _M0MPC15array5Array4pushGsE(_self, "actql.logical_step.key");
+  _M0MPC15array5Array4pushGsE(_self, "actql.logical_boundary.phase");
+  _M0MPC15array5Array4pushGsE(_self, "actql.logical_boundary.reason");
+  _M0MPC15array5Array4pushGsE(_self, "actql.rows.owner");
+  _M0MPC15array5Array4pushGsE(_self, "actql.rows.selection");
+  _M0MPC15array5Array4pushGsE(_self, "actql.rows.kind");
+  _M0MPC15array5Array4pushGsE(_self, "actql.rows.returned");
+  _M0MPC15array5Array4pushGsE(_self, "actql.rows.unrelated");
+  _M0MPC15array5Array4pushGsE(_self, "actql.rows.coverage");
+  _M0MPC15array5Array10push__iterGsE(_self, _M0MPC15array10FixedArray4iterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(resources));
+  const groups = new _M0TP35actql5actql20client__wire__policy16ObservationNames(operations, correlations, measurements, _M0MPC15array10FixedArray10from__iterGsE(_M0MPB4Iter6filterGsE(_M0MPC15array10FixedArray4iterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(measurements), (name) => {
+    const _p = "cost";
+    return !(name === _p);
+  })), _M0MPC15array10FixedArray11from__arrayGsE(new _M0TPB9ArrayViewGsE(_self.buf, 0, _self.len)));
+  return new _M0TP35actql5actql20client__wire__policy22HostObservationProfile(maxima, required, ["duration", "resources", "rows"], operations.length, correlations.length, measurements.length, _self.len, (input) => _M0MP35actql5actql20client__wire__policy16ObservationNames6select(groups, input, maxima));
 }
 function _M0FP35actql5actql20client__wire__policy27authorization__code__family(code, prefix) {
   if (!_M0MPC16string6String11has__prefix(code, new _M0TPC16string10StringView(prefix, 0, prefix.length)) || code.length === prefix.length) {
@@ -1800,7 +2138,7 @@ function _M0FP35actql5actql20client__wire__policy27client__public__http__error(c
     if (code === "ResultReadFailed") {
       return { _0: 500, _1: code };
     } else {
-      return _M0FP35actql5actql20client__wire__policy27client__public__http__errorN5tupleS628;
+      return _M0FP35actql5actql20client__wire__policy27client__public__http__errorN5tupleS775;
     }
   } else {
     return { _0: status, _1: code };
@@ -1920,7 +2258,7 @@ function _M0FP35actql5actql13connector__io23http__read__poll__delay(boundary, co
   }
 }
 function _M0FP35actql5actql13connector__io32credential__http__header__counts(request_count, response_count) {
-  return request_count < 0 || request_count > 16 ? _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS657 : response_count < 0 || response_count > 16 ? new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue19ResponseHeaderNames__) : new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE2Ok(undefined);
+  return request_count < 0 || request_count > 16 ? _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS804 : response_count < 0 || response_count > 16 ? new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue19ResponseHeaderNames__) : new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE2Ok(undefined);
 }
 function _M0MP35actql5actql24https__server__operation10BodyBudget3new(maximum) {
   return new _M0TP35actql5actql24https__server__operation10BodyBudget(maximum, 0n);
@@ -2100,10 +2438,10 @@ function _M0FP45actql5actql20physical__operations7startup21node__state__location
 function _M0FP45actql5actql20physical__operations7startup24compiled__platform__name(observed) {
   switch (observed) {
     case 1: {
-      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS732;
+      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS879;
     }
     case 2: {
-      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS733;
+      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS880;
     }
     default: {
       return undefined;
@@ -2119,7 +2457,7 @@ function _M0FP45actql5actql20physical__operations7startup27node__files__platform
             return _M0FP45actql5actql20physical__operations7startup24compiled__platform__name(1);
           }
           case "x64": {
-            return _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS735;
+            return _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS882;
           }
           default: {
             break _L;
@@ -2373,7 +2711,7 @@ function _M0FP45actql5actql20client__wire__policy6export25valid__owner__wire__re
           const _p = _M0MPC15array5Array4iterGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(vectors);
           let _tmp$3;
           while (true) {
-            const _p$2 = _M0MPB4Iter4nextGsE(_p);
+            const _p$2 = _M0MPB4Iter4nextGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(_p);
             if (_p$2 === undefined) {
               _tmp$3 = false;
               break;
@@ -2546,20 +2884,20 @@ function _M0FP45actql5actql20client__wire__policy6export17owner__disclosure(valu
 function _M0FP45actql5actql20client__wire__policy6export19owner__wire__fields(value, fields) {
   const actual = _M0FP45actql5actql20client__wire__policy6export18wire__object__keys(value);
   if (actual.length === fields.length) {
-    const _p = _M0MPC15array10FixedArray4iterGsE(actual);
+    const _p = _M0MPC15array10FixedArray4iterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(actual);
     let _tmp;
     while (true) {
-      const _p$2 = _M0MPB4Iter4nextGsE(_p);
+      const _p$2 = _M0MPB4Iter4nextGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(_p);
       if (_p$2 === undefined) {
         _tmp = true;
         break;
       } else {
         const _p$3 = _p$2;
         const _p$4 = _p$3;
-        const _p$5 = _M0MPC15array10FixedArray4iterGsE(fields);
+        const _p$5 = _M0MPC15array10FixedArray4iterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(fields);
         let _tmp$2;
         while (true) {
-          const _p$6 = _M0MPB4Iter4nextGsE(_p$5);
+          const _p$6 = _M0MPB4Iter4nextGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(_p$5);
           if (_p$6 === undefined) {
             _tmp$2 = false;
             break;
@@ -2590,10 +2928,10 @@ function _M0FP45actql5actql20client__wire__policy6export16owner__host__key(value
   const fields = ["kind", "scopeCid", "streamCid"];
   let _tmp;
   if (_M0FP45actql5actql20client__wire__policy6export19owner__wire__fields(value, fields)) {
-    const _p = _M0MPC15array10FixedArray4iterGsE(fields);
+    const _p = _M0MPC15array10FixedArray4iterGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(fields);
     let _tmp$2;
     while (true) {
-      const _p$2 = _M0MPB4Iter4nextGsE(_p);
+      const _p$2 = _M0MPB4Iter4nextGRP35actql5actql20client__wire__policy16ObservationLimitGdEE(_p);
       if (_p$2 === undefined) {
         _tmp$2 = true;
         break;
@@ -2829,206 +3167,8 @@ function _M0FP45actql5actql20client__wire__policy6export21owner__cursor__expiry(
   const expiry = now + max_age;
   return _M0FP35actql5actql20client__wire__policy21valid__wait__revision(expiry) ? expiry : -1;
 }
-function _M0FP45actql5actql20client__wire__policy6export25host__observation__limits() {
-  const result = _M0FP45actql5actql20client__wire__policy6export19observation__record();
-  const _bind = _M0FP35actql5actql20client__wire__policy25host__observation__limits();
-  const _bind$2 = _bind.length;
-  let _tmp = 0;
-  while (true) {
-    const _ = _tmp;
-    if (_ < _bind$2) {
-      const entry = _bind[_];
-      _M0FP45actql5actql20client__wire__policy6export9wire__set(result, entry._0, _M0FP45actql5actql20client__wire__policy6export19wire__number__value(entry._1 + 0));
-      _tmp = _ + 1 | 0;
-      continue;
-    } else {
-      break;
-    }
-  }
-  return result;
-}
-function _M0FP45actql5actql20client__wire__policy6export26host__observation__profile() {
-  const profile = _M0FP45actql5actql20client__wire__policy6export19observation__record();
-  _M0FP45actql5actql20client__wire__policy6export9wire__set(profile, "limits", _M0FP45actql5actql20client__wire__policy6export25host__observation__limits());
-  _M0FP45actql5actql20client__wire__policy6export9wire__set(profile, "requiredAttributes", _M0FP45actql5actql20client__wire__policy6export18observation__names(_M0FP35actql5actql20client__wire__policy33required__observation__attributes()));
-  _M0FP45actql5actql20client__wire__policy6export9wire__set(profile, "availableMeasurements", _M0FP45actql5actql20client__wire__policy6export18observation__names(_M0FP35actql5actql20client__wire__policy36available__observation__measurements()));
-  return profile;
-}
-function _M0FP45actql5actql20client__wire__policy6export30valid__host__observation__keys(keys) {
-  return _M0MPC15array10FixedArray3allGsE(keys, (key) => {
-    switch (key) {
-      case "deliver": {
-        return true;
-      }
-      case "currentContext": {
-        return true;
-      }
-      case "scope": {
-        return true;
-      }
-      case "revision": {
-        return true;
-      }
-      case "limits": {
-        return true;
-      }
-      case "include": {
-        return true;
-      }
-      case "exclude": {
-        return true;
-      }
-      case "correlation": {
-        return true;
-      }
-      case "measurements": {
-        return true;
-      }
-      case "attributes": {
-        return true;
-      }
-      case "events": {
-        return true;
-      }
-      default: {
-        return false;
-      }
-    }
-  });
-}
-function _M0FP45actql5actql20client__wire__policy6export20observation__default(value, fallback) {
-  return _M0FP45actql5actql20client__wire__policy6export15wire__undefined(value) ? fallback : value;
-}
-function _M0FP45actql5actql20client__wire__policy6export21observation__included(requested, removed) {
-  return _M0FP45actql5actql20client__wire__policy6export20observation__members(requested, (item) => !_M0FP45actql5actql20client__wire__policy6export21observation__contains(removed, item));
-}
-function _M0FP45actql5actql20client__wire__policy6export24valid__observation__list(items, names) {
-  return _M0FP45actql5actql20client__wire__policy6export15wire__is__array(items) && (_M0FP45actql5actql20client__wire__policy6export11wire__array(items).length <= names.length && (_M0FP45actql5actql20client__wire__policy6export26observation__unique__count(items) === _M0FP45actql5actql20client__wire__policy6export11wire__array(items).length && !_M0FP45actql5actql20client__wire__policy6export17observation__some(items, (item) => !_M0MPC15array10FixedArray8containsGsE(names, _M0FP45actql5actql20client__wire__policy6export12wire__string(item)))));
-}
-function _M0FP45actql5actql20client__wire__policy6export15observation__or(value, fallback) {
-  return _M0FP45actql5actql20client__wire__policy6export10wire__null(value) || _M0FP45actql5actql20client__wire__policy6export15wire__undefined(value) ? fallback : value;
-}
-function _M0FP45actql5actql20client__wire__policy6export30observation__selection_2einner(group, value, resources) {
-  _L: {
-    _L$2: {
-      if (_M0FP45actql5actql20client__wire__policy6export15wire__undefined(value)) {
-        break _L$2;
-      } else {
-        if (group === 1) {
-          if (_M0FP45actql5actql20client__wire__policy6export10wire__true(value)) {
-            break _L$2;
-          }
-        }
-      }
-      break _L;
-    }
-    return new _M0DTPB6ResultGAssE2Ok(_M0MP35actql5actql20client__wire__policy16ObservationGroup8defaults(group));
-  }
-  if (group === 1) {
-    if (_M0FP45actql5actql20client__wire__policy6export18observation__false(value)) {
-      return new _M0DTPB6ResultGAssE2Ok([]);
-    }
-  }
-  if (_M0FP45actql5actql20client__wire__policy6export19observation__object(value) && _M0MPC15array10FixedArray3allGsE(_M0FP45actql5actql20client__wire__policy6export18wire__object__keys(value), (key) => key === "include" || key === "exclude")) {
-    const names = _M0MP35actql5actql20client__wire__policy16ObservationGroup13names_2einner(group, resources);
-    const requested = _M0FP45actql5actql20client__wire__policy6export15observation__or(_M0FP45actql5actql20client__wire__policy6export11wire__field(value, "include"), _M0FP45actql5actql20client__wire__policy6export18observation__names(_M0MP35actql5actql20client__wire__policy16ObservationGroup8defaults(group)));
-    const removed = _M0FP45actql5actql20client__wire__policy6export15observation__or(_M0FP45actql5actql20client__wire__policy6export11wire__field(value, "exclude"), _M0FP45actql5actql20client__wire__policy6export18observation__names([]));
-    if (_M0FP45actql5actql20client__wire__policy6export24valid__observation__list(requested, names) && _M0FP45actql5actql20client__wire__policy6export24valid__observation__list(removed, names)) {
-      const selected = _M0FP45actql5actql20client__wire__policy6export21observation__included(requested, removed);
-      if (group === 2) {
-        if (!_M0MPC15array10FixedArray3allGsE(selected, (name) => _M0MP35actql5actql20client__wire__policy16ObservationGroup9supported(group, name))) {
-          return _M0FP45actql5actql20client__wire__policy6export30observation__selection_2einnerN6constrS970;
-        }
-      }
-      return new _M0DTPB6ResultGAssE2Ok(selected);
-    } else {
-      return _M0FP45actql5actql20client__wire__policy6export30observation__selection_2einnerN6constrS971;
-    }
-  } else {
-    return _M0FP45actql5actql20client__wire__policy6export30observation__selection_2einnerN6constrS972;
-  }
-}
-function _M0FP45actql5actql20client__wire__policy6export22observation__selection(group, value, resources$46$opt) {
-  let resources;
-  if (resources$46$opt === undefined) {
-    resources = [];
-  } else {
-    const _Some = resources$46$opt;
-    resources = _Some;
-  }
-  return _M0FP45actql5actql20client__wire__policy6export30observation__selection_2einner(group, value, resources);
-}
-function _M0FP45actql5actql20client__wire__policy6export25select__host__observation(options, resources, measurements, attributes, events) {
-  const scope = _M0FP45actql5actql20client__wire__policy6export12wire__string(_M0FP45actql5actql20client__wire__policy6export20observation__default(_M0FP45actql5actql20client__wire__policy6export11wire__field(options, "scope"), _M0FP45actql5actql20client__wire__policy6export19observation__string("local")));
-  const revision = _M0FP45actql5actql20client__wire__policy6export12wire__string(_M0FP45actql5actql20client__wire__policy6export20observation__default(_M0FP45actql5actql20client__wire__policy6export11wire__field(options, "revision"), _M0FP45actql5actql20client__wire__policy6export19observation__string("metadata/0.1")));
-  const limits = _M0FP45actql5actql20client__wire__policy6export20observation__default(_M0FP45actql5actql20client__wire__policy6export11wire__field(options, "limits"), _M0FP45actql5actql20client__wire__policy6export19observation__record());
-  const names = _M0MP35actql5actql20client__wire__policy16ObservationGroup5names(0, undefined);
-  const requested = _M0FP45actql5actql20client__wire__policy6export20observation__default(_M0FP45actql5actql20client__wire__policy6export11wire__field(options, "include"), _M0FP45actql5actql20client__wire__policy6export18observation__names(names));
-  const removed = _M0FP45actql5actql20client__wire__policy6export20observation__default(_M0FP45actql5actql20client__wire__policy6export11wire__field(options, "exclude"), _M0FP45actql5actql20client__wire__policy6export18observation__names([]));
-  const maxima = _M0FP45actql5actql20client__wire__policy6export25host__observation__limits();
-  if (_M0FP35actql5actql20client__wire__policy25valid__observation__label(scope, false) && (_M0FP35actql5actql20client__wire__policy25valid__observation__label(revision, true) && (_M0FP45actql5actql20client__wire__policy6export15wire__is__array(requested) && (_M0FP45actql5actql20client__wire__policy6export15wire__is__array(removed) && (_M0FP45actql5actql20client__wire__policy6export11wire__array(requested).length <= names.length && (_M0FP45actql5actql20client__wire__policy6export11wire__array(removed).length <= names.length && (_M0FP45actql5actql20client__wire__policy6export26observation__unique__count(requested) === _M0FP45actql5actql20client__wire__policy6export11wire__array(requested).length && (_M0FP45actql5actql20client__wire__policy6export26observation__unique__count(removed) === _M0FP45actql5actql20client__wire__policy6export11wire__array(removed).length && (_M0MPC15array10FixedArray3allGRP45actql5actql20client__wire__policy6export9WireValueE(_M0FP45actql5actql20client__wire__policy6export29observation__operation__items(requested, removed), (item) => _M0MPC15array10FixedArray8containsGsE(names, _M0FP45actql5actql20client__wire__policy6export12wire__string(item))) && (_M0FP45actql5actql20client__wire__policy6export19observation__object(limits) && _M0MPC15array10FixedArray3allGsE(_M0FP45actql5actql20client__wire__policy6export18wire__object__keys(limits), (key) => _M0FP45actql5actql20client__wire__policy6export9wire__has(maxima, key)))))))))))) {
-    const _bind = _M0FP45actql5actql20client__wire__policy6export22observation__selection(1, _M0FP45actql5actql20client__wire__policy6export11wire__field(options, "correlation"), undefined);
-    let correlations;
-    if (_bind.$tag === 1) {
-      const _Ok = _bind;
-      correlations = _Ok._0;
-    } else {
-      const _Err = _bind;
-      const _issue = _Err._0;
-      return _M0FP45actql5actql20client__wire__policy6export19observation__string(_issue);
-    }
-    const _bind$2 = _M0FP45actql5actql20client__wire__policy6export22observation__selection(2, measurements(), undefined);
-    let measured;
-    if (_bind$2.$tag === 1) {
-      const _Ok = _bind$2;
-      measured = _Ok._0;
-    } else {
-      const _Err = _bind$2;
-      const _issue = _Err._0;
-      return _M0FP45actql5actql20client__wire__policy6export19observation__string(_issue);
-    }
-    if (!_M0FP45actql5actql20client__wire__policy6export15wire__undefined(attributes())) {
-      const copied = _M0FP45actql5actql20client__wire__policy6export17observation__copy(_M0FP45actql5actql20client__wire__policy6export19observation__record(), attributes());
-      const _bind$3 = _M0FP45actql5actql20client__wire__policy6export30observation__selection_2einner(3, copied, resources);
-      if (_bind$3.$tag === 0) {
-        const _Err = _bind$3;
-        const _issue = _Err._0;
-        return _M0FP45actql5actql20client__wire__policy6export19observation__string(_issue);
-      }
-    }
-    if (_M0FP45actql5actql20client__wire__policy6export19observation__fields(attributes, (key) => key === "exclude")) {
-      const exclusions = _M0FP45actql5actql20client__wire__policy6export21optional__wire__field(attributes(), "exclude");
-      const level = _M0FP45actql5actql20client__wire__policy6export21optional__wire__field(events(), "level");
-      const event_level = _M0FP45actql5actql20client__wire__policy6export15wire__undefined(level) || _M0FP45actql5actql20client__wire__policy6export10wire__null(level) ? "lifecycle" : _M0FP45actql5actql20client__wire__policy6export12wire__string(level);
-      if (_M0FP45actql5actql20client__wire__policy6export19observation__fields(events, (key) => key === "level") && (event_level === "lifecycle" || event_level === "diagnostic")) {
-        const selected = _M0FP45actql5actql20client__wire__policy6export17observation__copy(maxima, limits);
-        const _bind$3 = _M0FP45actql5actql20client__wire__policy6export18wire__object__keys(selected);
-        const _bind$4 = _bind$3.length;
-        let _tmp = 0;
-        while (true) {
-          const _ = _tmp;
-          if (_ < _bind$4) {
-            const key = _bind$3[_];
-            if (_M0FP45actql5actql20client__wire__policy6export9wire__has(maxima, key) && _M0FP35actql5actql20client__wire__policy25valid__observation__limit(_M0FP45actql5actql20client__wire__policy6export12wire__number(_M0FP45actql5actql20client__wire__policy6export11wire__field(selected, key)), _M0MPC16double6Double7to__int(_M0FP45actql5actql20client__wire__policy6export12wire__number(_M0FP45actql5actql20client__wire__policy6export11wire__field(maxima, key))))) {
-            } else {
-              return _M0FP45actql5actql20client__wire__policy6export19observation__string("InvalidHostObservationLimit");
-            }
-            _tmp = _ + 1 | 0;
-            continue;
-          } else {
-            break;
-          }
-        }
-        return _M0FP45actql5actql20client__wire__policy6export23observation__projection(scope, revision, selected, _M0FP45actql5actql20client__wire__policy6export21observation__included(requested, removed), correlations, !(correlations.length === 0), _M0MPC15array10FixedArray8containsGsE(correlations, "external_trace"), measured, _M0FP45actql5actql20client__wire__policy6export15observation__or(exclusions, _M0FP45actql5actql20client__wire__policy6export18observation__names([])), event_level);
-      } else {
-        return _M0FP45actql5actql20client__wire__policy6export19observation__string("InvalidHostObservationSelection");
-      }
-    } else {
-      return _M0FP45actql5actql20client__wire__policy6export19observation__string("InvalidHostObservationSelection");
-    }
-  } else {
-    return _M0FP45actql5actql20client__wire__policy6export19observation__string("InvalidHostObservationConfiguration");
-  }
+function _M0FP45actql5actql20client__wire__policy6export26host__observation__profile(resources) {
+  return _M0FP35actql5actql20client__wire__policy26host__observation__profile(resources);
 }
 function _M0FP45actql5actql20client__wire__policy6export27valid__inspect__host__input(valid_ref, valid_limits) {
   return valid_ref && valid_limits();
@@ -3184,7 +3324,7 @@ function _M0FP45actql5actql20client__wire__policy6export40credential__http__auth
   let selection;
   switch (presentation) {
     case "bearer": {
-      selection = _M0FP35actql5actql13connector__io18rest__bearer__authN6recordS646;
+      selection = _M0FP35actql5actql13connector__io18rest__bearer__authN6recordS793;
       break;
     }
     case "kintone-api-token": {
@@ -3207,7 +3347,7 @@ function _M0FP45actql5actql20client__wire__policy6export40credential__http__auth
   return [[_name, `${_prefix}${secret}`]];
 }
 function _M0FP45actql5actql20client__wire__policy6export32credential__http__bearer__prefix() {
-  return _M0MP35actql5actql13connector__io8RestAuth6header(_M0FP35actql5actql13connector__io18rest__bearer__authN6recordS646)._1;
+  return _M0MP35actql5actql13connector__io8RestAuth6header(_M0FP35actql5actql13connector__io18rest__bearer__authN6recordS793)._1;
 }
 function _M0FP45actql5actql20client__wire__policy6export24admit__attach__reference(value, check_shape) {
   return check_shape(value) ? value : _M0FP45actql5actql20client__wire__policy6export19missing__attachment();
@@ -3221,4 +3361,4 @@ function _M0FP45actql5actql20client__wire__policy6export20admit__attached__run(v
   }
   return _M0FP45actql5actql20client__wire__policy6export20accepted__attachment(value);
 }
-export { _M0FP45actql5actql20client__wire__policy6export25valid__wait__wire__fields as validWaitWireFields, _M0FP45actql5actql20client__wire__policy6export26node__startup__state__root as nodeStartupStateRoot, _M0FP45actql5actql20client__wire__policy6export29node__startup__file__platform as nodeStartupFilePlatform, _M0FP45actql5actql20client__wire__policy6export19owner__wire__limits as ownerWireLimits, _M0FP45actql5actql20client__wire__policy6export29default__owner__wire__request as defaultOwnerWireRequest, _M0FP45actql5actql20client__wire__policy6export27valid__owner__wire__request as validOwnerWireRequest, _M0FP45actql5actql20client__wire__policy6export25valid__owner__wire__reply as validOwnerWireReply, _M0FP45actql5actql20client__wire__policy6export24owner__snapshot__matches as ownerSnapshotMatches, _M0FP45actql5actql20client__wire__policy6export23owner__snapshot__checks as ownerSnapshotChecks, _M0FP45actql5actql20client__wire__policy6export24project__owner__snapshot as projectOwnerSnapshot, _M0FP45actql5actql20client__wire__policy6export17owner__disclosure as ownerDisclosure, _M0FP45actql5actql20client__wire__policy6export16owner__host__key as ownerHostKey, _M0FP45actql5actql20client__wire__policy6export22valid__owner__position as validOwnerPosition, _M0FP45actql5actql20client__wire__policy6export27valid__owner__host__cursors as validOwnerHostCursors, _M0FP45actql5actql20client__wire__policy6export23prepare__owner__sources as prepareOwnerSources, _M0FP45actql5actql20client__wire__policy6export20plan__owner__history as planOwnerHistory, _M0FP45actql5actql20client__wire__policy6export23project__owner__history as projectOwnerHistory, _M0FP45actql5actql20client__wire__policy6export24project__observed__owner as projectObservedOwner, _M0FP45actql5actql20client__wire__policy6export30set__unmatched__owner__cursors as setUnmatchedOwnerCursors, _M0FP45actql5actql20client__wire__policy6export22fit__owner__projection as fitOwnerProjection, _M0FP45actql5actql20client__wire__policy6export19owner__cursor__time as ownerCursorTime, _M0FP45actql5actql20client__wire__policy6export27valid__owner__cursor__clock as validOwnerCursorClock, _M0FP45actql5actql20client__wire__policy6export21owner__cursor__expiry as ownerCursorExpiry, _M0FP45actql5actql20client__wire__policy6export26host__observation__profile as hostObservationProfile, _M0FP45actql5actql20client__wire__policy6export30valid__host__observation__keys as validHostObservationKeys, _M0FP45actql5actql20client__wire__policy6export25select__host__observation as selectHostObservation, _M0FP45actql5actql20client__wire__policy6export27valid__inspect__host__input as validInspectHostInput, _M0FP45actql5actql20client__wire__policy6export28read__bounded__inspect__wire as readBoundedInspectWire, _M0FP45actql5actql20client__wire__policy6export25valid__run__inspect__view as validRunInspectView, _M0FP45actql5actql20client__wire__policy6export29valid__inspect__legacy__state as validInspectLegacyState, _M0FP45actql5actql20client__wire__policy6export18inspect__has__park as inspectHasPark, _M0FP45actql5actql20client__wire__policy6export28https__request__body__budget as httpsRequestBodyBudget, _M0FP45actql5actql20client__wire__policy6export27https__declared__body__fits as httpsDeclaredBodyFits, _M0FP45actql5actql20client__wire__policy6export19https__exact__route as httpsExactRoute, _M0FP45actql5actql20client__wire__policy6export20https__route__prefix as httpsRoutePrefix, _M0FP45actql5actql20client__wire__policy6export27https__exact__request__body as httpsExactRequestBody, _M0FP45actql5actql20client__wire__policy6export21https__listener__port as httpsListenerPort, _M0FP45actql5actql20client__wire__policy6export25https__listener__progress as httpsListenerProgress, _M0FP45actql5actql20client__wire__policy6export25https__response__progress as httpsResponseProgress, _M0FP45actql5actql20client__wire__policy6export34accepted__credential__http__status as acceptedCredentialHttpStatus, _M0FP45actql5actql20client__wire__policy6export27client__error__http__status as clientErrorHttpStatus, _M0FP45actql5actql20client__wire__policy6export27client__public__http__error as clientPublicHttpError, _M0FP45actql5actql20client__wire__policy6export35wait__after__http__read__follow__up as waitAfterHttpReadFollowUp, _M0FP45actql5actql20client__wire__policy6export33wait__after__http__read__response as waitAfterHttpReadResponse, _M0FP45actql5actql20client__wire__policy6export40own__credential__response__header__names as ownCredentialResponseHeaderNames, _M0FP45actql5actql20client__wire__policy6export40credential__http__request__header__limit as credentialHttpRequestHeaderLimit, _M0FP45actql5actql20client__wire__policy6export40credential__http__authorization__headers as credentialHttpAuthorizationHeaders, _M0FP45actql5actql20client__wire__policy6export32credential__http__bearer__prefix as credentialHttpBearerPrefix, _M0FP45actql5actql20client__wire__policy6export24admit__attach__reference as admitAttachReference, _M0FP45actql5actql20client__wire__policy6export20admit__attached__run as admitAttachedRun }
+export { _M0FP45actql5actql20client__wire__policy6export25valid__wait__wire__fields as validWaitWireFields, _M0FP45actql5actql20client__wire__policy6export26node__startup__state__root as nodeStartupStateRoot, _M0FP45actql5actql20client__wire__policy6export29node__startup__file__platform as nodeStartupFilePlatform, _M0FP45actql5actql20client__wire__policy6export19owner__wire__limits as ownerWireLimits, _M0FP45actql5actql20client__wire__policy6export29default__owner__wire__request as defaultOwnerWireRequest, _M0FP45actql5actql20client__wire__policy6export27valid__owner__wire__request as validOwnerWireRequest, _M0FP45actql5actql20client__wire__policy6export25valid__owner__wire__reply as validOwnerWireReply, _M0FP45actql5actql20client__wire__policy6export24owner__snapshot__matches as ownerSnapshotMatches, _M0FP45actql5actql20client__wire__policy6export23owner__snapshot__checks as ownerSnapshotChecks, _M0FP45actql5actql20client__wire__policy6export24project__owner__snapshot as projectOwnerSnapshot, _M0FP45actql5actql20client__wire__policy6export17owner__disclosure as ownerDisclosure, _M0FP45actql5actql20client__wire__policy6export16owner__host__key as ownerHostKey, _M0FP45actql5actql20client__wire__policy6export22valid__owner__position as validOwnerPosition, _M0FP45actql5actql20client__wire__policy6export27valid__owner__host__cursors as validOwnerHostCursors, _M0FP45actql5actql20client__wire__policy6export23prepare__owner__sources as prepareOwnerSources, _M0FP45actql5actql20client__wire__policy6export20plan__owner__history as planOwnerHistory, _M0FP45actql5actql20client__wire__policy6export23project__owner__history as projectOwnerHistory, _M0FP45actql5actql20client__wire__policy6export24project__observed__owner as projectObservedOwner, _M0FP45actql5actql20client__wire__policy6export30set__unmatched__owner__cursors as setUnmatchedOwnerCursors, _M0FP45actql5actql20client__wire__policy6export22fit__owner__projection as fitOwnerProjection, _M0FP45actql5actql20client__wire__policy6export19owner__cursor__time as ownerCursorTime, _M0FP45actql5actql20client__wire__policy6export27valid__owner__cursor__clock as validOwnerCursorClock, _M0FP45actql5actql20client__wire__policy6export21owner__cursor__expiry as ownerCursorExpiry, _M0FP45actql5actql20client__wire__policy6export26host__observation__profile as hostObservationProfile, _M0FP45actql5actql20client__wire__policy6export27valid__inspect__host__input as validInspectHostInput, _M0FP45actql5actql20client__wire__policy6export28read__bounded__inspect__wire as readBoundedInspectWire, _M0FP45actql5actql20client__wire__policy6export25valid__run__inspect__view as validRunInspectView, _M0FP45actql5actql20client__wire__policy6export29valid__inspect__legacy__state as validInspectLegacyState, _M0FP45actql5actql20client__wire__policy6export18inspect__has__park as inspectHasPark, _M0FP45actql5actql20client__wire__policy6export28https__request__body__budget as httpsRequestBodyBudget, _M0FP45actql5actql20client__wire__policy6export27https__declared__body__fits as httpsDeclaredBodyFits, _M0FP45actql5actql20client__wire__policy6export19https__exact__route as httpsExactRoute, _M0FP45actql5actql20client__wire__policy6export20https__route__prefix as httpsRoutePrefix, _M0FP45actql5actql20client__wire__policy6export27https__exact__request__body as httpsExactRequestBody, _M0FP45actql5actql20client__wire__policy6export21https__listener__port as httpsListenerPort, _M0FP45actql5actql20client__wire__policy6export25https__listener__progress as httpsListenerProgress, _M0FP45actql5actql20client__wire__policy6export25https__response__progress as httpsResponseProgress, _M0FP45actql5actql20client__wire__policy6export34accepted__credential__http__status as acceptedCredentialHttpStatus, _M0FP45actql5actql20client__wire__policy6export27client__error__http__status as clientErrorHttpStatus, _M0FP45actql5actql20client__wire__policy6export27client__public__http__error as clientPublicHttpError, _M0FP45actql5actql20client__wire__policy6export35wait__after__http__read__follow__up as waitAfterHttpReadFollowUp, _M0FP45actql5actql20client__wire__policy6export33wait__after__http__read__response as waitAfterHttpReadResponse, _M0FP45actql5actql20client__wire__policy6export40own__credential__response__header__names as ownCredentialResponseHeaderNames, _M0FP45actql5actql20client__wire__policy6export40credential__http__request__header__limit as credentialHttpRequestHeaderLimit, _M0FP45actql5actql20client__wire__policy6export40credential__http__authorization__headers as credentialHttpAuthorizationHeaders, _M0FP45actql5actql20client__wire__policy6export32credential__http__bearer__prefix as credentialHttpBearerPrefix, _M0FP45actql5actql20client__wire__policy6export24admit__attach__reference as admitAttachReference, _M0FP45actql5actql20client__wire__policy6export20admit__attached__run as admitAttachedRun }

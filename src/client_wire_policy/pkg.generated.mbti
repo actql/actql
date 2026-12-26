@@ -1,20 +1,16 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "actql/actql/client_wire_policy"
 
-// Values
-pub fn available_observation_measurements() -> FixedArray[String]
+import {
+  "moonbitlang/core/debug",
+}
 
+// Values
 pub fn client_error_http_status(String) -> Int32
 
 pub fn client_public_http_error(String) -> (Int32, String)
 
-pub fn host_observation_limits() -> FixedArray[(String, Int32)]
-
-pub fn required_observation_attributes() -> FixedArray[String]
-
-pub fn valid_observation_label(String, revision~ : Bool) -> Bool
-
-pub fn valid_observation_limit(Double, Int32) -> Bool
+pub fn host_observation_profile(FixedArray[String]) -> HostObservationProfile
 
 pub fn valid_wait_condition_text(String) -> Bool
 
@@ -23,15 +19,59 @@ pub fn valid_wait_revision(Double) -> Bool
 // Errors
 
 // Types and methods
-pub(all) enum ObservationGroup {
-  Operations
-  Correlations
-  Measurements
-  Attributes
+pub(all) struct HostObservationProfile {
+  limits : FixedArray[ObservationLimit[Int32]]
+  requiredAttributes : FixedArray[String]
+  availableMeasurements : FixedArray[String]
+  maxOperations : Int32
+  maxCorrelations : Int32
+  maxMeasurements : Int32
+  maxAttributes : Int32
+  select : (ObservationInput?) -> Result[ObservationSettings, String]
 }
-pub fn ObservationGroup::defaults(Self) -> FixedArray[String]
-pub fn ObservationGroup::names(Self, resources? : FixedArray[String]) -> FixedArray[String]
-pub fn ObservationGroup::supported(Self, String) -> Bool
+
+pub(all) struct ObservationEvents {
+  keys : FixedArray[String]
+  level : String?
+}
+
+pub(all) struct ObservationInput {
+  keys : FixedArray[String]
+  scope : String?
+  revision : String?
+  limits : FixedArray[ObservationLimit[Double]]?
+  operations : ObservationSelection?
+  correlationDisabled : Bool
+  correlations : ObservationSelection?
+  measurements : ObservationSelection?
+  attributes : ObservationSelection?
+  events : ObservationEvents?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ObservationLimit[T] {
+  name : String
+  value : T
+}
+
+pub(all) struct ObservationSelection {
+  keys : FixedArray[String]
+  requested : FixedArray[String]?
+  removed : FixedArray[String]?
+}
+
+pub(all) struct ObservationSettings {
+  scope : String
+  revision : String
+  limits : FixedArray[ObservationLimit[Int32]]
+  operations : FixedArray[String]
+  correlations : FixedArray[String]
+  correlation : Bool
+  externalTrace : Bool
+  measurements : FixedArray[String]
+  attributeExclusions : FixedArray[String]
+  eventLevel : String
+}
 
 #derive(Eq)
 pub(all) struct RunReferenceFacts {
