@@ -158,6 +158,8 @@ async fn[PhysicalIssue, Issue] NativeLocalPreparedConnectorPublication::send_met
     ExactPath,
     current,
     send,
+    // A named Source observation records an absent resource in its Catalog.
+    allow_missing_target=self.plan is Observed(_, None),
   )
   let response = exchange(request, 0, current, _ => ())
   if !(transport.finish)() {

@@ -230,6 +230,7 @@ fn[PhysicalIssue, Observation] native_local_http_source_exchange(
   route : @connector_io.CredentialReadRoute,
   current : () -> Bool,
   physical : NativeBoundedSourceHttpExchange[PhysicalIssue],
+  allow_missing_target~ : Bool = false,
 ) -> NativeLocalObservedHttpSourceExchange[
   NativeLocalHttpSourceExchangeIssue[PhysicalIssue],
   Observation,
@@ -260,6 +261,7 @@ fn[PhysicalIssue, Observation] native_local_http_source_exchange(
         })
       },
       meter,
+      allow_missing_target~,
     )
     response
     .map_err(issue => NativeLocalHttpSourceExchangeIssue::Credential(issue))
