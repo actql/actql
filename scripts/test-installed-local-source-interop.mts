@@ -1422,8 +1422,8 @@ let starts = 0;
 const client = await connect({mode: 'local', durability: 'durable',
   installation: {directory, ...(small ? {requestMemory: {
     retainedBytes: 512 * 1024 * 1024, executionBytes: 96 * 1024 * 1024,
-  }} : {})},
-  authorization: {observe(event) {if (event === 'physical_start_reserved') starts++;}},
+  }} : {}),
+    authorization: {observe(event) {if (event === 'physical_start_reserved') starts++;}}},
 });
 async function terminal(run, refused) {
   const state = await run.wait();
