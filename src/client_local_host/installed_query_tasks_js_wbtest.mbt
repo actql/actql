@@ -2127,6 +2127,7 @@ async fn check_pending_query_source_cancellation(
   )
   let current = Ref(true)
   let after_source_attempts = Ref(0)
+  let physical : Array[Int32] = []
   let selected : Array[Int32] = []
   let cleanups : Array[@resources.LedgerUsage] = []
   observe_installed_managed_run_cleanup(value.owner, usage => {
@@ -2141,10 +2142,41 @@ async fn check_pending_query_source_cancellation(
     10000,
     () => current.val,
     async fn(slot, original, ledger) noraise {
+      guard physical_equal(original, value.owner) &&
+        physical_equal(ledger, value.ledger) &&
+        physical_equal(original.request, value.plan.request) &&
+        selected.last() == Some(slot.task) else {
+        return Err(MissingOutput)
+      }
       let capture = try! (value.acquire)(
         slot.occurrence,
         Some((slot, original, ledger)),
       )
+      physical.push(slot.occurrence)
+      if slot.occurrence == 0 {
+        guard original.reads[slot.occurrence] is Some(read) &&
+          read.acquisition is Some(acquisition) &&
+          read.ledger is Some(child) &&
+          value.plan.captures[slot.occurrence].provider is Some((_, provider)) else {
+          return Err(MissingOutput)
+        }
+        let before = @resources.ledger_usage(child)
+        let duplicate = start_installed_source_read_provider_rows(
+          read,
+          acquisition,
+          Some(provider),
+          "query-original-" + slot.occurrence.to_string(),
+          _ => true,
+          4096L,
+          4096L,
+        )
+        guard before.live_reservations > 0 &&
+          before.held_bytes > 0L &&
+          duplicate is Err(AlreadyStarted) &&
+          before == @resources.ledger_usage(child) else {
+          return Err(MissingOutput)
+        }
+      }
       if slot.occurrence == after_occurrence {
         // The selected physical wait has a valid capture to return. The
         // original scope loses currentness before that return is observed.
@@ -2174,19 +2206,52 @@ async fn check_pending_query_source_cancellation(
     selected.push(task)
     Ok(())
   }
+  let committed : Array[Int32] = []
+  let after_commit : async (Int32) -> Bool noraise = async fn(task) noraise {
+    // Exercise the same stop between committed tasks as an entry Step.
+    // The next Source is ready, but has no Read until this loan returns.
+    guard task == 0 &&
+      @strategy.captured_task_completed(dag, task) &&
+      @strategy.next_captured_task(dag) == Some(1) &&
+      installed_pending_source_capture_original(value.owner, task) is Some(left) &&
+      physical_equal(left, value.captures[0]) &&
+      value.owner.reads[task] is Some(read) &&
+      read.ledger is Some(child) else {
+      return false
+    }
+    let before = @resources.ledger_usage(child)
+    @async.pause()
+    guard before.live_reservations > 0 &&
+      before.held_bytes > 0L &&
+      before == @resources.ledger_usage(child) &&
+      physical == [0] &&
+      selected == [0] &&
+      value.owner.reads[1] is None &&
+      !@strategy.captured_task_completed(dag, 1) else {
+      return false
+    }
+    committed.push(task)
+    true
+  }
   let result = drive_scheduled_local_task_execution(
     scope,
     1,
     authorize,
     () => 0.0,
     () => true,
+    after_commit=Some(after_commit),
   )
+  assert_eq(committed, if after_occurrence == 0 { [] } else { [0] })
   guard result is Err((failure, None)) else {
     fail("the stopped scope cannot return a Compute Result")
   }
   assert_true(local_values_execution_failure_issue(failure) is Fenced)
   let next = after_occurrence + 1
   assert_eq(selected, if after_occurrence == 0 { [0] } else { [0, 1] })
+  assert_eq(physical, selected)
+  if after_occurrence == 0 {
+    assert_true(value.owner.reads[1] is None)
+  }
   assert_eq(value.captures.length(), next)
   assert_true(@strategy.captured_task_completed(dag, after_occurrence))
   assert_false(@strategy.captured_task_completed(dag, next))
