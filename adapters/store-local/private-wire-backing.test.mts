@@ -6,24 +6,23 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
+import {openPhysicalPublication} from './fixtures/physical-store.fixture.mjs';
 
 const cid = (bytes: crypto.BinaryLike) => `sha256:${crypto.createHash('sha256').update(bytes).digest('hex')}`;
 
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-wire-backing-'));
-  const store = await openCombinedWorkspaceContent({directory,
-    capacityBytes: 1048576, maxObjectBytes: 16384, maxObjects: 32,
-    maxContractNodes: 4096, maxContractDepth: 64}, {privateEvidence: true});
+  const {content: store, raw: publication, close} = await openPhysicalPublication({directory, namespace: 'publication-private',
+    capacityBytes: 1048576, maxObjectBytes: 16384, maxObjects: 32, privateEvidenceKey: Buffer.alloc(32, 7)});
   const prepared: Awaited<ReturnType<typeof store.preparePrivateEvidence>>[] = [];
   let passed = false;
   t.after(async () => {
     for (const object of prepared) await object.prepared.release();
-    assert.equal(await store.close(), true);
+    assert.equal(await close(), true);
     if (passed) await rm(directory, {recursive: true, force: true});
     else t.diagnostic(`Preserved original wire-backing failure: ${directory}`);
   });
-  return {store, prepared, pass() { passed = true; }};
+  return {store, publication, prepared, pass() { passed = true; }};
 }
 
 function observeCryptoInput(t: TestContext) {
@@ -82,7 +81,7 @@ test('private raw bytes still borrow the same original view without a wire snaps
     byteCount: 3, contentCid: cid(bytes)};
   const probe = observeCryptoInput(t);
   try {
-    f.prepared.push(...await f.store.prepareModelRawEvidence(binding, bytes));
+    f.prepared.push(...await f.publication.prepareModelRawEvidence(binding, bytes));
     assert.equal(probe.observed.length, 2);
     assert.equal(probe.observed[0], bytes);
     assert.equal(probe.observed[0].buffer, original.buffer);

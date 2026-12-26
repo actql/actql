@@ -20,15 +20,12 @@ import {bindCombinedMockSeedStore} from '../host-node/combined-mock-seed-store.m
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {acquireInstalledMockSeed, installedMockSeedStatus} from '../local-node/installed-mock-seed-read.mjs';
 import type {NodeKeyedRunJournalWrite} from '../host-common/runtime-core.mjs';
+import {combinedPrimaryOptions, combinedTestDatabaseBytes, openPhysicalIndex, profile, seedUsage}
+  from './fixtures/physical-store.fixture.mjs';
 
 type Rows = ReturnType<typeof bindLocalSqliteRecordRows>;
 const target = {namespace: 'client_test', key: 'issued'};
 const wire = new Uint8Array([42]);
-const profile = {maxReservations: 10n};
-
-function seedUsage(rows: Rows): undefined {
-  rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null});
-}
 
 function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'actql-local-sqlite-store-'));
@@ -1142,43 +1139,18 @@ test('an admitted Write returns its pre-mutation stamp only after its original C
   assert.equal(peer.isOpen, false);
 });
 
-const combinedTestDatabaseBytes = 1024 * 1024;
-
-function combinedPrimaryOptions(path: string, file: {device: bigint; inode: bigint}) {
-  return {file, maxDatabaseBytes: combinedTestDatabaseBytes,
-    limits: {maxPreparedStatements: 60, maxSqlBytes: 4096, maxTotalSqlBytes: 24000},
-    executionLimits: {maxParameters: 7, maxParameterBytes: 1024,
-      maxResultRows: localSqliteCombinedFormat.catalog.length + 1},
-    walFrames: boundedJournalWalFrames(100000, lstatSync(path).size, combinedTestDatabaseBytes)!};
-}
-
 function combinedPhysicalFixture(t: TestContext, maxEntries = 2) {
   const directory = mkdtempSync(join(tmpdir(), 'actql-combined-physical-'));
   const path = join(directory, 'client.sqlite3');
-  const owners: ReturnType<typeof createJournalPrimaryConnection>[] = [];
+  const owners: ReturnType<typeof openPhysicalIndex>[] = [];
   t.after(() => {
     for (const owner of owners) owner.close();
     rmSync(directory, {recursive: true});
   });
   function open(kind: 'fresh' | 'existing') {
-    const owner = createJournalPrimaryConnection(path, () => undefined);
-    owners.push(owner);
-    const readIdentity = () => {
-      const {dev: device, ino: inode} = lstatSync(path, {bigint: true});
-      return {device, inode};
-    };
-    const file = kind === 'fresh' ? owner.selectFreshFile() : readIdentity();
-    const options = combinedPrimaryOptions(path, file);
-    const store = kind === 'fresh'
-      ? owner.openStore({...options, selection: {role: 'combined', kind, profile, seed: seedUsage}})
-      : owner.openStore({...options, selection: {role: 'combined', kind, profile}, inspection: {
-        maxSourceBytes: combinedTestDatabaseBytes,
-        validateSource() {
-          const current = readIdentity();
-          return current.device === file.device && current.inode === file.inode;
-        },
-      }});
-    return {...store.bindPhysicalObjects!(maxEntries, 4096), close: () => owner.close()};
+    const index = openPhysicalIndex(path, kind, maxEntries, 4096);
+    owners.push(index);
+    return index;
   }
   return {path, open};
 }

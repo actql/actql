@@ -15,7 +15,7 @@ import {
 } from './durable-result-payload.mjs';
 import {runtimeCore} from './runtime-core.mjs';
 import {withNodeInferResult} from '../host-node/infer-result-custody.mjs';
-import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
+import {openPhysicalPublication} from '../store-local/fixtures/physical-store.fixture.mjs';
 
 type PayloadControl = Parameters<typeof storeCompletedResultPublicationPayload>[1];
 type PublicationOptions = Parameters<typeof storeCompletedResultPublicationPayload>[5];
@@ -68,13 +68,11 @@ const limits = Object.freeze({
 const payloadProgress = runtimeCore(moon).outputExportControl as Pick<PayloadControl, 'payloadFailureAction' | 'cleanupOwnerAction'>;
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-public-payload-'));
-  const physical = await openCombinedWorkspaceContent({
-    directory,
+  const {raw, content: physical, close} = await openPhysicalPublication({
+    directory, namespace: 'content',
     capacityBytes: 1024 * 1024,
     maxObjectBytes: 64 * 1024,
     maxObjects: 100,
-    maxContractNodes: 1000,
-    maxContractDepth: 64,
   });
   const writers: ReturnType<typeof physical.createPreparedObjectWriter>[] = [];
   const holdings = new Map<string, string>();
@@ -90,12 +88,12 @@ async function fixture(t: TestContext) {
       const retired = await physical.retirePhysicalHolding(holdingCid);
       assert.equal(retired.cleanup.status().pending, false);
     }
-    await physical.close();
+    assert.equal(await close(), true);
     await rm(directory, {recursive: true, force: true});
   });
   return {
-    storeAuthorityCid: physical.storeAuthorityCid,
-    status: physical.status,
+    storeAuthorityCid: raw.storeAuthorityCid,
+    usage: raw.usage,
     assertNoReservations() {
       for (const writer of writers) assert.equal(writer.status().reservationHeld, false);
     },
@@ -395,13 +393,13 @@ test('Result evidence is issued before its durable payload becomes visible',
       error => (error as DurableResultPayloadError).code === 'DurableResultPayloadFailed' &&
         ((error as DurableResultPayloadError).primaryFailure as Error | undefined)?.message === 'evidence rejected',
     );
-    assert.equal(store.status().objectCount, 2);
-    assert.equal(store.status().storedBytes, Buffer.byteLength(text) + Buffer.byteLength(defaultSchemaWire));
+    assert.equal(store.usage().objects, 2n);
+    assert.equal(store.usage().bytes, BigInt(Buffer.byteLength(text) + Buffer.byteLength(defaultSchemaWire)));
     store.assertNoReservations();
     assert.equal(await stored.prepared!.release(), true);
     assert.equal(stored.prepared!.status().pending, false);
-    assert.equal(store.status().objectCount, 0);
-    assert.equal(store.status().storedBytes, 0);
+    assert.equal(store.usage().objects, 0n);
+    assert.equal(store.usage().bytes, 0n);
   });
 
 test('canonical batches stream to one durable object without whole-array input',
@@ -472,8 +470,8 @@ test('identity mismatch and cancellation cannot leave a sealed object',
             ((error as DurableResultPayloadError).primaryFailure as Error | undefined)?.name === 'AbortError',
       );
       assert.equal(cancelled, 1);
-      assert.equal(store.status().storedBytes, 0);
-      assert.equal(store.status().objectCount, 0);
+      assert.equal(store.usage().bytes, 0n);
+      assert.equal(store.usage().objects, 0n);
       store.assertNoReservations();
     }
   });

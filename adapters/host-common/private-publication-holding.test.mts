@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
+import {openPhysicalPublication} from '../store-local/fixtures/physical-store.fixture.mjs';
 import {preparePrivatePublicationHolding} from './private-publication-holding.mjs';
 
 type HoldingStore = Parameters<typeof preparePrivatePublicationHolding>[0];
@@ -19,20 +19,19 @@ const binding = Object.freeze({
 
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-private-owner-'));
-  const store = await openCombinedWorkspaceContent({directory,
+  const {content: store, raw: publication, close} = await openPhysicalPublication({directory, namespace: 'publication-private',
     capacityBytes: 1024 * 1024, maxObjectBytes: 4096,
-    maxObjects: 20, maxContractNodes: 200, maxContractDepth: 16,
-  }, {privateEvidence: true});
+    maxObjects: 20, privateEvidenceKey: Buffer.alloc(32, 7)});
   t.after(async () => {
-    assert.equal(await store.close(), true);
+    assert.equal(await close(), true);
     await rm(directory, {recursive: true, force: true});
   });
-  return store;
+  return {store, publication};
 }
 
 test('private holding reconciles a lost durable commit acknowledgement',
   async t => {
-    const store = await fixture(t);
+    const {store} = await fixture(t);
     let prepares = 0;
     let commits = 0;
     const observed: HoldingStore = {
@@ -64,7 +63,7 @@ test('private holding reconciles a lost durable commit acknowledgement',
 
 test('private holding retains one preparation across failed commit retry',
   async t => {
-    const store = await fixture(t);
+    const {store} = await fixture(t);
     let prepares = 0;
     let commits = 0;
     const observed: HoldingStore = {
@@ -96,7 +95,7 @@ test('private holding retains one preparation across failed commit retry',
   });
 
 test('private holding abort requires confirmed non-commit', async t => {
-  const store = await fixture(t);
+  const {store} = await fixture(t);
   const owner = preparePrivatePublicationHolding(store, binding);
   assert.equal(await owner.abort(), true);
   await assert.rejects(owner.commit(),
@@ -107,7 +106,7 @@ test('private holding abort requires confirmed non-commit', async t => {
 
 test('source observation custody survives a failed write without replacement',
   async t => {
-    const store = await fixture(t);
+    const {store} = await fixture(t);
     const source = {...binding, name: 'source_evidence' as const};
     let preparations = 0;
     let commits = 0;
@@ -136,7 +135,7 @@ test('source observation custody survives a failed write without replacement',
   });
 
 test('private holding abort reclaims an uncommitted preparation', async t => {
-  const store = await fixture(t);
+  const {store, publication} = await fixture(t);
   const observed: HoldingStore = {
     confirmPrivateEvidence: value => store.confirmPrivateEvidence(value),
     preparePrivateEvidence: (...args) =>
@@ -150,6 +149,6 @@ test('private holding abort reclaims an uncommitted preparation', async t => {
   assert.equal(await first, true);
   assert.equal(owner.status().preparedPending, false);
   // The combined owner reports stored and reserved bytes as one charge.
-  assert.equal(store.status().storedBytes, 0);
-  assert.equal(store.status().objectCount, 0);
+  assert.equal(publication.usage().bytes, 0n);
+  assert.equal(publication.usage().objects, 0n);
 });

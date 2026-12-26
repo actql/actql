@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
+import {openPhysicalPublication} from '../store-local/fixtures/physical-store.fixture.mjs';
 import {preparePrivatePublicationHolding} from './private-publication-holding.mjs';
 
 type HoldingStore = Parameters<typeof preparePrivatePublicationHolding>[0];
@@ -27,9 +27,8 @@ async function fixture(t: TestContext, lostReply: boolean, originalFailure?: Ori
   const primary = originalFailure ?? Object.freeze(Object.assign(new Error('OriginalPrivateCommitFailure'),
     {code: 'OriginalPrivateCommitFailure'}));
   const secondary = Object.freeze(new Error('OriginalPrivateReconciliationFailure'));
-  const store = await openCombinedWorkspaceContent({directory,
-    capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
-    maxContractNodes: 256, maxContractDepth: 32}, {privateEvidence: true});
+  const {content: store, close} = await openPhysicalPublication({directory, namespace: 'publication-private',
+    capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8, privateEvidenceKey: Buffer.alloc(32, 7)});
   let injected = true, afterCommit = false;
   const counts = {prepare: 0, commit: 0, confirm: 0};
   const owner = preparePrivatePublicationHolding({
@@ -59,7 +58,7 @@ async function fixture(t: TestContext, lostReply: boolean, originalFailure?: Ori
     if (await store.inspectPhysicalHolding(binding.holdingCid) !== undefined) {
       await store.retirePhysicalHolding(binding.holdingCid);
     }
-    assert.equal(await store.close(), true);
+    assert.equal(await close(), true);
     await rm(directory, {recursive: true, force: true});
   });
   return {store, owner, binding, primary, secondary, counts,

@@ -7,8 +7,8 @@ import {createHash} from 'node:crypto';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openCombinedWorkspaceContent, interceptContentDirectorySync} from
-  '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
+import {openPhysicalPublication} from '../store-local/fixtures/physical-store.fixture.mjs';
+import {interceptContentDirectorySync} from '../store-local/fixtures/publication-sync.fixture.mjs';
 import {preparePrivatePublicationHolding} from './private-publication-holding.mjs';
 import {cidHex, exactUtf8WireMatches, PublicationStoreError} from '../store-local/publication-store-io.mjs';
 import {createPrivatePublicationEvidence} from '../store-local/publication-store-private-evidence.mjs';
@@ -34,9 +34,8 @@ async function fixture(t: TestContext, raw: boolean) {
   const ownerBinding = binding as FixtureBinding;
   const lostAck = Object.assign(new Error('IndependentDirectoryAckFailure'), {code: 'EIO'});
   let failSync = false;
-  const store = await openCombinedWorkspaceContent({directory,
-    capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
-    maxContractNodes: 256, maxContractDepth: 32}, {privateEvidence: true});
+  const {content: store, raw: publication, close} = await openPhysicalPublication({directory, namespace: 'publication-private',
+    capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8, privateEvidenceKey: Buffer.alloc(32, 7)});
   interceptContentDirectorySync(t, directory, 'physical-holdings', async sync => {
     if (failSync) throw lostAck;
     await sync();
@@ -59,7 +58,7 @@ async function fixture(t: TestContext, raw: boolean) {
     failSync = false;
     await store.commitPhysicalHolding(record, []);
     await store.retirePhysicalHolding(binding.holdingCid);
-    assert.equal(await store.close(), true);
+    assert.equal(await close(), true);
     await rm(directory, {recursive: true, force: true});
   });
   const counts = {prepare: 0, commit: 0};
@@ -81,7 +80,7 @@ async function fixture(t: TestContext, raw: boolean) {
     assert.deepEqual(await readFile(objectPath), originalBytes);
     assert.deepEqual(await readFile(holdingPath), originalHolding);
     assert.equal(object.prepared.status().pending, true);
-    await assert.rejects(store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
+    await assert.rejects(publication.close(), {code: 'PublicationStoreCleanupPending'});
   };
   const reconcile = async () => {
     failSync = false;

@@ -969,6 +969,21 @@ jobs:
       - name: Test publication object writer cleanup owner
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/store-local/object-writer-owner.test.mjs
+      - name: Test physical Store opening, holdings and close
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
+        run: >-
+          node scripts/local-checks.mjs test node --
+          adapters/host-common/private-publication-holding-frozen-failure.test.mjs
+          adapters/host-common/private-publication-holding-pending.test.mjs
+          adapters/host-common/private-publication-holding.test.mjs
+          adapters/store-local/close-retirement.test.mjs
+          adapters/store-local/installation-publication-custody.test.mjs
+          adapters/store-local/object-writer-false-close-custody.test.mjs
+          adapters/store-local/opening-custody.test.mjs
+          adapters/store-local/opening-directory-close.test.mjs
+          adapters/store-local/prepared-cleanup-bounded-diagnostics.test.mjs
+          adapters/store-local/private-wire-backing.test.mjs
+          adapters/store-local/semantic-read-work.test.mjs
       - name: Test portable publication control with the durable Store
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/host-common/publication-contract-control.test.mjs adapters/host-common/durable-result-payload.test.mjs adapters/host-common/publication-yield.test.mjs adapters/host-common/captured-computation-retention.test.mjs adapters/host-common/publication-capacity.test.mjs adapters/host-common/publication-capacity-common.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs
@@ -1087,10 +1102,10 @@ jobs:
       - name: Test packed Run Host compilation package
         if: ${{ !cancelled() && steps.run-host-preparation.outcome == 'success' }}
         run: node scripts/test-packed-run-host-core.mjs
-      - name: Test Local filesystem scan budgets before listing admission
+      - name: Test Local filesystem admission, Store reads and owner exclusion
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: >-
-          node --test --test-name-pattern 'Local (enumeration charges examined names|listing enforces its duration)'
+          node --test --test-name-pattern 'Local (enumeration charges examined names|listing enforces its duration)|actual Local stored Content|SQLite Store lock'
           adapters/connectors/local/site/root-filesystem-native.test.mjs
       - name: Test ordinary Local Content and Result delivery
         if: ${{ !cancelled() && steps.host-native-local.outcome == 'success' }}

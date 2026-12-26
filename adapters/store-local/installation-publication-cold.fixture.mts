@@ -1,16 +1,16 @@
 // Physical cold-read probe only. The caller supplies an explicit semantic
 // binding fixture, not an installation observation, grant or Common issuer.
 import {createHash} from 'node:crypto';
-import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
+import {openPhysicalPublication} from './fixtures/physical-store.fixture.mjs';
 
 type ColdInput = Readonly<{
-  configuration: Parameters<typeof openCombinedWorkspaceContent>[0];
+  configuration: Parameters<typeof openPhysicalPublication>[0];
   binding: Readonly<{name: string; semanticCid: string; holdingCid: string}>;
   keyByte: number | null;
 }>;
 const {configuration, binding, keyByte} = JSON.parse(process.argv[2]) as ColdInput;
-const store = await openCombinedWorkspaceContent(configuration,
-  {privateEvidence: keyByte === null ? false : Buffer.alloc(32, keyByte)});
+const {content: store, close} = await openPhysicalPublication({...configuration,
+  namespace: 'publication-private', privateEvidenceKey: keyByte === null ? undefined : Buffer.alloc(32, keyByte)}, 'existing');
 try {
   const bytes = await store.readPrivateEvidence(binding.name,
     binding.semanticCid, binding.holdingCid);
@@ -20,5 +20,5 @@ try {
     digest: createHash('sha256').update(bytes).digest('hex'),
     holdingCid: record!.holding_cid}));
 } finally {
-  if (await store.close() !== true) throw new Error('ColdPublicationStoreClosePending');
+  if (await close() !== true) throw new Error('ColdPublicationStoreClosePending');
 }

@@ -15,8 +15,8 @@ import {assertStoreOwnerAvailable, assertStoreOwnerHeld} from
 import {createInstalledHostShutdown,
   retainInstalledHostInitializationFailure} from
   './installed-host-cleanup.mjs';
-import {interceptContentDirectorySync, openCombinedWorkspaceContent} from
-  './fixtures/workspace-combined-content-store.fixture.mjs';
+import {openPhysicalPublication} from '../store-local/fixtures/physical-store.fixture.mjs';
+import {interceptContentDirectorySync} from '../store-local/fixtures/publication-sync.fixture.mjs';
 
 const journalKeys = generateKeyPairSync('ed25519');
 const journalAuthorization = Object.freeze({
@@ -332,24 +332,23 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
       await Promise.allSettled([readFlight, handled, closing]);
       fsPromises.open = originalOpen;
       syncBuiltinESMExports();
-      if (store !== undefined && !store.status().closed) await store.close();
+      if (store !== undefined) await store.close();
       if (server !== undefined) {
         server.closeAllConnections();
         await new Promise(resolve => server.close(resolve));
       }
       await rm(directory, {recursive: true, force: true});
     });
-    store = await openCombinedWorkspaceContent({directory, capacityBytes: 1024 * 1024,
-      maxObjectBytes: 65536, maxObjects: 100, maxContractNodes: 4096,
-      maxContractDepth: 64});
+    store = await openPhysicalPublication({directory, namespace: 'content', capacityBytes: 1024 * 1024,
+      maxObjectBytes: 65536, maxObjects: 100});
     const wire = '{"answer":{"nullable":false,"type":"string"}}';
     const identity = 'sha256:' + createHash('sha256').update(wire).digest('hex');
     const holding = `sha256:${'c'.repeat(64)}`;
     const bytes = Buffer.from(wire);
-    const writer = store.createPreparedObjectWriter(bytes.byteLength);
+    const writer = store.content.createPreparedObjectWriter(bytes.byteLength);
     await writer.append(bytes);
     const prepared = await writer.seal(identity);
-    await store.commitPhysicalHolding({version: 'actql-local-physical-holding/0.1',
+    await store.content.commitPhysicalHolding({version: 'actql-local-physical-holding/0.1',
       namespace: 'content', holding_cid: holding, manifest_cid: identity,
       objects: [{cid: prepared.cid, byte_count: prepared.bytes}]}, [prepared.prepared]);
     const selected = join(directory, 'publication', 'objects', prepared.cid.slice(7));
@@ -369,7 +368,8 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
     syncBuiltinESMExports();
 
     const {bindRemoteHttpTransport, createClientHttpHandler} = await import('./client-http.mjs');
-    const {instantiateInstalledNodeHost} = await import('./installed-host-component.mjs');
+    const {instantiateInstalledNodeHost} = await import(
+      '../../packages/local-node/adapters/host-node/installed-host-component.mjs');
     const {host: runtime} = await instantiateInstalledNodeHost();
     const shutdown = createInstalledHostShutdown({
       stop() {}, drain() {}, retire() {}, checkpoint() {}, journal() {}, source() {}, effect() {},
@@ -392,7 +392,7 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
             assert.equal(terminal, 'returned');
             finishes++;
             const chunks = [];
-            readFlight = store.consumePhysicalHolding(holding, 0, chunk => chunks.push(Buffer.from(chunk)));
+            readFlight = store.content.consumePhysicalHolding(holding, 0, chunk => chunks.push(Buffer.from(chunk)));
             await readFlight;
             assert.equal(Buffer.concat(chunks).toString(), wire);
           },
@@ -433,7 +433,7 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
     assert.equal(finishes, 1);
     assert.equal(storeCloses, 1, 'the first Host close succeeds without cleanup retry');
     assert.equal(fdAtStoreClose, -1, 'the original FD closes before Store retirement');
-    assert.equal(store.status().closed, true);
+    await assert.rejects(store.raw.capturedContent(), {code: 'PublicationStoreClosed'});
     assert.deepEqual(shutdown.status().pending, []);
   });
 
@@ -450,12 +450,10 @@ test('real Store deletion owner completes before Host close retry',
       directory,
       capacityBytes: 1024 * 1024,
       maxObjectBytes: 64 * 1024,
-      maxObjects: 100,
-      maxContractNodes: 4096,
-      maxContractDepth: 64,
+      maxObjects: 100
     };
     let failDeletionSync = false;
-    const store = await openCombinedWorkspaceContent(configuration);
+    const store = await openPhysicalPublication(configuration);
     interceptContentDirectorySync(t, directory, 'objects', async sync => {
       if (failDeletionSync) {
         failDeletionSync = false;
@@ -472,13 +470,13 @@ test('real Store deletion owner completes before Host close retry',
       await rm(directory, {recursive: true, force: true});
     });
     const bytes = Buffer.from(schemaWire);
-    const writer = store.createPreparedObjectWriter(bytes.byteLength);
+    const writer = store.content.createPreparedObjectWriter(bytes.byteLength);
     await writer.append(bytes);
     schema = await writer.seal(schemaCid);
     failDeletionSync = true;
     await assert.rejects(schema.prepared.release(), {code: 'EIO'});
     assert.equal(schema.prepared.status().pending, true);
-    assert.equal(store.status().objectCount, 1);
+    assert.equal(store.raw.usage().objects, 1n);
     const calls = [];
     const shutdown = createInstalledHostShutdown({
       stop: () => calls.push('stop'),
@@ -507,16 +505,16 @@ test('real Store deletion owner completes before Host close retry',
       assert.deepEqual(error.cleanupHandle.status().pending, ['store']);
       return true;
     });
-    assert.equal(store.status().closed, false);
+    await assert.rejects(store.raw.close(), {code: 'PublicationStoreCleanupPending'});
     assert.equal((await schema.prepared.retry()).pending, false);
-    assert.equal(store.status().objectCount, 0);
+    assert.equal(store.raw.usage().objects, 0n);
     assert.equal((await pending.cleanupHandle.retry()).storeCleanupPending,
       false);
     assert.deepEqual(shutdown.status().pending, []);
     assert.deepEqual(calls, ['stop', 'drain', 'retire', 'checkpoint',
       'journal', 'source', 'effect', 'store', 'store', 'store']);
-    reopened = await openCombinedWorkspaceContent(configuration);
-    assert.equal(reopened.status().closed, false);
+    reopened = await openPhysicalPublication(configuration, 'existing');
+    assert.deepEqual(reopened.raw.usage(), {objects: 0n, bytes: 0n});
   });
 
 test('Host shutdown retains both installations behind a failed drain',

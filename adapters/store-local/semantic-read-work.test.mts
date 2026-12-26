@@ -5,15 +5,15 @@ import {syncBuiltinESMExports} from 'node:module';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
+import {openPhysicalPublication} from './fixtures/physical-store.fixture.mjs';
 
 test('semantic Store reads hash the acquired original once, with no cross-read cache', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-work-'));
   const digest = (value: string) => 'sha256:' + crypto.createHash('sha256').update(value).digest('hex');
-  const store = await openCombinedWorkspaceContent({directory, capacityBytes: 65536,
-    maxObjectBytes: 4096, maxObjects: 16, maxContractNodes: 4096, maxContractDepth: 64});
+  const {raw: store, close} = await openPhysicalPublication({directory, capacityBytes: 65536,
+    maxObjectBytes: 4096, maxObjects: 16});
   t.after(async () => {
-    assert.equal(await store.close(), true);
+    assert.equal(await close(), true);
     await rm(directory, {recursive: true});
   });
   const originals = ['retention_contract', 'metadata_retention_policy', 'clock_contract', 'data_policy']

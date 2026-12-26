@@ -7,16 +7,15 @@ import {syncBuiltinESMExports} from 'node:module';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
+import {openPhysicalPublication} from './fixtures/physical-store.fixture.mjs';
 
 const cid = (value: string | Uint8Array) => 'sha256:' + createHash('sha256').update(value).digest('hex');
 
 async function fixture(t: TestContext) {
   const directory = await fs.mkdtemp(join(tmpdir(), 'actql-prepared-bounded-errors-'));
   const bytes = Buffer.from('original finite prepared bytes\n');
-  const store = await openCombinedWorkspaceContent({directory,
-    capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
-    maxContractNodes: 256, maxContractDepth: 32});
+  const {content: store, raw: publication, close} = await openPhysicalPublication({directory,
+    capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8});
   const originalUnlink = fs.unlink;
   type Writer = ReturnType<typeof store.createPreparedObjectWriter>;
   type Prepared = Awaited<ReturnType<Writer['seal']>>['prepared'];
@@ -26,7 +25,7 @@ async function fixture(t: TestContext) {
     syncBuiltinESMExports();
     try {
       if (prepared?.status().pending) await prepared.release();
-      assert.equal(await store.close(), true);
+      assert.equal(await close(), true);
       if (passed) await fs.rm(directory, {recursive: true, force: true});
       else t.diagnostic('Failed bounded-diagnostic fixture retained: ' + directory);
     } catch { t.diagnostic('Original prepared cleanup retained: ' + directory); }
@@ -36,7 +35,7 @@ async function fixture(t: TestContext) {
   const physical = await writer.seal(cid(bytes));
   prepared = physical.prepared;
   const objectPath = join(directory, 'publication', 'objects', cid(bytes).slice(7));
-  return {store, bytes, prepared, objectPath,
+  return {publication, close, bytes, prepared, objectPath,
     setFault(fault: () => void | Promise<void>) {
       fs.unlink = async path => String(path) === objectPath ? fault() : originalUnlink(path);
       syncBuiltinESMExports();
@@ -72,10 +71,10 @@ test('prepared cleanup retains first/latest errors, immutable snapshots and exac
       assert.equal(snapshots[old].errors.length, old === 0 ? 1 : 2);
       assert.equal(snapshots[old].errors.at(-1), failures[old]);
     }
-    assert.equal(f.store.status().storedBytes, 31);
-    assert.equal(f.store.status().objectCount, 1);
+    assert.equal(f.publication.usage().bytes, 31n);
+    assert.equal(f.publication.usage().objects, 1n);
     assert.deepEqual(await fs.readFile(f.objectPath), f.bytes);
-    await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
+    await assert.rejects(f.publication.close(), {code: 'PublicationStoreCleanupPending'});
   }
   f.restore();
   assert.equal(await f.prepared.release(), true);
@@ -83,11 +82,11 @@ test('prepared cleanup retains first/latest errors, immutable snapshots and exac
   assert.equal(f.prepared.status().errors[0], failures[0]);
   assert.equal(f.prepared.status().errors[1], failures[3]);
   assert.equal(await f.prepared.release(), false);
-  assert.equal(f.store.status().storedBytes, 0);
-  assert.equal(f.store.status().objectCount, 0);
+  assert.equal(f.publication.usage().bytes, 0n);
+  assert.equal(f.publication.usage().objects, 0n);
   assert.equal(calls, 4);
   await assert.rejects(fs.readFile(f.objectPath), {code: 'ENOENT'});
-  assert.equal(await f.store.close(), true);
+  assert.equal(await f.close(), true);
   f.passed();
 });
 
@@ -106,7 +105,7 @@ test('reusing the same error keeps both positional diagnostic roles without dedu
     assert.equal(status.errors[0], failure);
     assert.equal(status.errors[1], failure);
     assert.equal(first.errors.length, 1);
-    assert.equal(f.store.status().storedBytes, 31);
+    assert.equal(f.publication.usage().bytes, 31n);
   }
   f.restore();
   const completed = await f.prepared.retry();
@@ -115,7 +114,7 @@ test('reusing the same error keeps both positional diagnostic roles without dedu
   assert.equal(completed.errors[0], failure);
   assert.equal(completed.errors[1], failure);
   assert.equal(await f.prepared.release(), false);
-  assert.equal(f.store.status().storedBytes, 0);
-  assert.equal(await f.store.close(), true);
+  assert.equal(f.publication.usage().bytes, 0n);
+  assert.equal(await f.close(), true);
   f.passed();
 });

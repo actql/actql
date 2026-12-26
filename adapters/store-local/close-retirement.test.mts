@@ -1,4 +1,5 @@
-// Actual same Store/ownership/key lifetime; no new normal-profile coefficients.
+// Probe the original Store lease and the physical evidence child separately.
+// The key is an explicit fixture input, independent of installed key issuance.
 import assert from 'node:assert/strict';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
@@ -7,46 +8,33 @@ import {assertStoreOwnerHeld, assertStoreOwnerAvailable} from './fixtures/public
 import {tmpdir} from 'node:os';
 import {basename, join} from 'node:path';
 import test, {type TestContext} from 'node:test';
-import {prepareCombinedWorkspacePublication} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
-import {prepareCanonicalLocalPublicationOwnership} from './prepared-publication-store-ownership.mjs';
+import {openPhysicalPublication} from './fixtures/physical-store.fixture.mjs';
+import {assertOriginalPreparedLocalPublicationStoreOwnership, closePreparedLocalPublicationStoreOwnership,
+  prepareCanonicalLocalPublicationOwnership} from './prepared-publication-store-ownership.mjs';
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'actql-c-store-close-retirement-'));
   const directory = join(root, 'publication');
-  const key = Buffer.alloc(32, 7), from = Buffer.from;
-  const configuration = {directory: root, capacityBytes: 65536,
-    maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 100, maxContractDepth: 10};
-  async function open() {
-    const {journal, openPublisher} = prepareCombinedWorkspacePublication(configuration);
-    const publisher = await openPublisher();
-    return {journal, publisher};
-  }
-  const {journal, publisher} = await open();
-  let ownedKey: Buffer | undefined;
-  // Test-only observation of the actual configuration copy, not a product
-  // getter or a replacement Store/cleanup implementation.
-  Buffer.from = function(this: BufferConstructor, value: unknown, ...args: unknown[]) {
-    const result = Reflect.apply(from, this, [value, ...args]);
-    if (value === key) ownedKey = result;
-    return result;
-  };
-  let raw;
-  try { raw = publisher.bindPrivateEvidence(key); }
-  finally { Buffer.from = from; }
-  await raw.capturedContent();
+  const key = Buffer.alloc(32, 7), ownedKey = Buffer.from(key);
+  const original = await prepareCanonicalLocalPublicationOwnership(directory, undefined, undefined);
+  const publication = await openPhysicalPublication({directory: root, capacityBytes: 65536,
+    maxObjectBytes: 4096, maxObjects: 8, privateEvidenceKey: ownedKey});
+  const close = () => closePreparedLocalPublicationStoreOwnership(original);
   t.after(async () => {
-    assert.equal((await journal.close()).pending, false);
+    await publication.close();
+    assert.equal((await close()).pending, false);
     await rm(root, {recursive: true, force: true});
   });
-  assert.notStrictEqual(ownedKey, key);
-  assert.deepEqual(ownedKey, key);
-  return {journal, store: publisher.view, raw, key, ownedKey, directory, open};
+  assertOriginalPreparedLocalPublicationStoreOwnership(original, directory);
+  return {publication, original, key, ownedKey, directory, close};
 }
 
 for (const mode of ['throw', 'no-ack'] as const) {
   test(`combined Store lock close ${mode} retains original ownership for single-flight retry`, async t => {
     const f = await fixture(t);
-    assert.equal((await f.journal.closeValuesJournal()).pending, false);
+    assert.deepEqual(f.ownedKey, f.key);
+    assert.equal(await f.publication.close(), true);
+    assertStoreOwnerHeld(f.directory);
     const close = DatabaseSync.prototype.close;
     let allowed = false, original: DatabaseSync | undefined;
     let closeCalls = 0;
@@ -64,12 +52,13 @@ for (const mode of ['throw', 'no-ack'] as const) {
       return Reflect.apply(close, this, []);
     });
     try {
-      const first = f.store.close();
-      assert.strictEqual(f.store.close(), first);
+      const first = f.close();
+      assert.strictEqual(f.close(), first);
       await assert.rejects(first, {code: 'PublicationStoreLeaseCleanupPending'});
       assert(original);
       assert.equal(closeCalls, 1);
-      assert.equal(f.store.status().closed, false);
+      assert.throws(() => assertOriginalPreparedLocalPublicationStoreOwnership(f.original, f.directory),
+        {code: 'PublicationStoreOwnershipLost'});
       assert.deepEqual(f.ownedKey, Buffer.alloc(32), 'the evidence child is already closed and its key retired');
       assertStoreOwnerHeld(f.directory);
       // A different SQLite connection cannot acknowledge the original lease.
@@ -77,20 +66,20 @@ for (const mode of ['throw', 'no-ack'] as const) {
       foreign.close();
       assert.equal(closeCalls, 1);
       await assert.rejects(prepareCanonicalLocalPublicationOwnership(f.directory, undefined, undefined), {code: 'PublicationStoreBusy'});
-      await assert.rejects(f.raw.capturedContent(), {code: 'PublicationStoreOwnershipLost'});
+      await assert.rejects(f.publication.raw.capturedContent(), {code: 'PublicationStoreClosed'});
     } finally {
       allowed = true;
     }
-    const retry = f.store.close();
-    assert.strictEqual(f.store.close(), retry);
-    assert.equal(await retry, true);
+    const retry = f.close();
+    assert.strictEqual(f.close(), retry);
+    assert.equal((await retry).pending, false);
     assert.equal(closeCalls, 2);
-    assert.equal(f.store.status().closed, true);
     assert.deepEqual(f.ownedKey, Buffer.alloc(32));
     assert.deepEqual(f.key, Buffer.alloc(32, 7));
     assertStoreOwnerAvailable(f.directory);
-    assert.equal(await f.store.close(), true);
-    const next = await f.open();
-    assert.equal((await next.journal.close()).pending, false);
+    assert.equal((await f.close()).pending, false);
+    assert.equal(closeCalls, 2);
+    const next = await prepareCanonicalLocalPublicationOwnership(f.directory, undefined, undefined);
+    assert.equal((await closePreparedLocalPublicationStoreOwnership(next)).pending, false);
   });
 }

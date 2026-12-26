@@ -8,20 +8,19 @@ import {syncBuiltinESMExports} from 'node:module';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {openCombinedWorkspaceContent} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
+import {openPhysicalPublication} from './fixtures/physical-store.fixture.mjs';
 import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
 
-type Store = Awaited<ReturnType<typeof openCombinedWorkspaceContent>>;
+type Store = Awaited<ReturnType<typeof openPhysicalPublication>>['content'];
 const cid = (value: string | Buffer) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
 // The combined Store owns the staging file and native FD. The fixture
 // controls only observations from that writer's handle.
 async function fixture(t: TestContext, {primary}: {primary?: unknown} = {}) {
   const directory = await fs.mkdtemp(join(tmpdir(), 'actql-c-writer-false-close-'));
-  const store = await openCombinedWorkspaceContent({directory, capacityBytes: 1048576,
-    maxObjectBytes: 16384, maxObjects: 40, maxContractNodes: 1000,
-    maxContractDepth: 30}, {privateEvidence: true});
+  const {content: store, raw: publication, close} = await openPhysicalPublication({directory, namespace: 'publication-private', capacityBytes: 1048576,
+    maxObjectBytes: 16384, maxObjects: 40, privateEvidenceKey: Buffer.alloc(32, 7)});
   const originalOpen = fs.open;
   let handle: FileHandle | undefined, path: Parameters<typeof fs.open>[0] | undefined,
     writer: ReturnType<Store['createPreparedObjectWriter']> | undefined,
@@ -66,7 +65,7 @@ async function fixture(t: TestContext, {primary}: {primary?: unknown} = {}) {
     // directly only in teardown, never as product cleanup/retirement evidence.
     if ((handle?.fd as number) >= 0) await handle!.close();
     try {
-      assert.equal(await store.close(), true);
+      assert.equal(await close(), true);
       if (passed) await fs.rm(directory, {recursive: true});
       else t.diagnostic(`Preserved false-close failure: ${directory}`);
     } catch (error) {
@@ -74,7 +73,7 @@ async function fixture(t: TestContext, {primary}: {primary?: unknown} = {}) {
       if (passed) throw error;
     }
   });
-  return {store, counts: () => ({opens, writes, stats, closes}), fd: () => handle?.fd,
+  return {publication, counts: () => ({opens, writes, stats, closes}), fd: () => handle?.fd,
     published: () => fs.readdir(join(directory, 'publication', 'objects')),
     path: () => path, allowClose() { blocked = false; },
     writer() { writer = store.createPreparedObjectWriter(3); return writer; },
@@ -94,8 +93,8 @@ test('writer cancellation keeps the same live FD and reservation after explicit 
   assert.equal((await fs.stat(f.path()!)).size, 3);
   assert.equal(writer.status().cleanupPending, true);
   assert.equal(writer.status().reservationHeld, true);
-  assert.equal(f.store.status().storedBytes, 3);
-  await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
+  assert.equal(f.publication.usage().bytes, 3n);
+  await assert.rejects(f.publication.close(), {code: 'PublicationStoreCleanupPending'});
   const before = f.counts();
   f.allowClose();
   assert.deepEqual(await Promise.all([writer.cancel(), writer.cancel()]), [true, false]);
@@ -103,8 +102,8 @@ test('writer cancellation keeps the same live FD and reservation after explicit 
   assert.deepEqual(f.counts(), {...before, closes: before.closes + 1});
   assert.equal(writer.status().cleanupPending, false);
   assert.equal(writer.status().reservationHeld, false);
-  assert.equal(f.store.status().storedBytes, 0);
-  assert.equal(f.store.status().objectCount, 0);
+  assert.equal(f.publication.usage().bytes, 0n);
+  assert.equal(f.publication.usage().objects, 0n);
   assert.equal(await writer.cancel(), false);
   f.pass();
 });
@@ -117,16 +116,16 @@ test('seal cannot publish or return capacity while its actual writer FD close is
   assert.equal(writer.status().cleanupPending, true);
   assert.equal(writer.status().reservationHeld, true);
   assert.deepEqual(await f.published(), []);
-  assert.equal(f.store.status().storedBytes, 3);
+  assert.equal(f.publication.usage().bytes, 3n);
   assert.deepEqual(f.counts(), {opens: 1, writes: 1, stats: 1, closes: 2});
-  await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
+  await assert.rejects(f.publication.close(), {code: 'PublicationStoreCleanupPending'});
   const before = f.counts();
   f.allowClose();
   assert.equal(await writer.cancel(), true);
   assert.equal(f.fd(), -1);
   assert.deepEqual(f.counts(), {...before, closes: before.closes + 1});
-  assert.equal(f.store.status().storedBytes, 0);
-  assert.equal(f.store.status().objectCount, 0);
+  assert.equal(f.publication.usage().bytes, 0n);
+  assert.equal(f.publication.usage().objects, 0n);
   f.pass();
 });
 
@@ -143,8 +142,8 @@ test('encrypted private parent preserves frozen write cause and same false-close
   assert((f.fd() as number) >= 0);
   assert.equal(parent.status().committed, false);
   assert.equal(parent.status().preparedPending, true);
-  assert.equal(f.store.status().storedBytes, 132);
-  await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
+  assert.equal(f.publication.usage().bytes, 132n);
+  await assert.rejects(f.publication.close(), {code: 'PublicationStoreCleanupPending'});
   const before = f.counts();
   f.allowClose();
   const first = parent.abort();
@@ -154,8 +153,8 @@ test('encrypted private parent preserves frozen write cause and same false-close
   assert.deepEqual(f.counts(), {...before, closes: before.closes + 1});
   assert.equal(parent.status().preparedPending, false);
   assert.equal(parent.status().committed, false);
-  assert.equal(f.store.status().storedBytes, 0);
-  assert.equal(f.store.status().objectCount, 0);
+  assert.equal(f.publication.usage().bytes, 0n);
+  assert.equal(f.publication.usage().objects, 0n);
   await parent.abort();
   assert.equal(f.counts().closes, before.closes + 1);
   f.pass();
@@ -172,17 +171,17 @@ test('encrypted private seal keeps original parent pending until confirmed close
   assert((f.fd() as number) >= 0);
   assert.equal(parent.status().committed, false);
   assert.equal(parent.status().preparedPending, true);
-  assert.equal(f.store.status().storedBytes, 132);
+  assert.equal(f.publication.usage().bytes, 132n);
   assert.deepEqual(await f.published(), []);
   assert.deepEqual(f.counts(), {opens: 1, writes: 1, stats: 1, closes: 3});
-  await assert.rejects(f.store.closeContentStore(), {code: 'PublicationStoreCleanupPending'});
+  await assert.rejects(f.publication.close(), {code: 'PublicationStoreCleanupPending'});
   const before = f.counts();
   f.allowClose();
   assert.equal(await parent.abort(), true);
   assert.equal(f.fd(), -1);
   assert.deepEqual(f.counts(), {...before, closes: before.closes + 1});
   assert.equal(parent.status().preparedPending, false);
-  assert.equal(f.store.status().storedBytes, 0);
-  assert.equal(f.store.status().objectCount, 0);
+  assert.equal(f.publication.usage().bytes, 0n);
+  assert.equal(f.publication.usage().objects, 0n);
   f.pass();
 });

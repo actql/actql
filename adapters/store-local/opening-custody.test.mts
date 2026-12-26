@@ -2,13 +2,14 @@ import {DatabaseSync} from 'node:sqlite';
 import {isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
 import {assertStoreOwnerHeld, assertStoreOwnerAvailable} from './fixtures/publication-owner-lock.fixture.mjs';
 import assert from 'node:assert/strict';
-import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readdir, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {basename, join} from 'node:path';
 import test, {type TestContext} from 'node:test';
-import {retainStoreOpeningFailure as retain} from './publication-store-io.mjs';
-import {prepareCanonicalLocalPublicationOwnership} from './prepared-publication-store-ownership.mjs';
-import {prepareCombinedWorkspacePublication} from '../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
+import {syncDirectoryPath, retainStoreOpeningFailure as retain} from './publication-store-io.mjs';
+import {prepareCanonicalLocalPublicationOwnership, closePreparedLocalPublicationStoreOwnership}
+  from './prepared-publication-store-ownership.mjs';
+import {recoverPublicationObjectStaging} from './publication-store-bootstrap.mjs';
 import {retainInstalledHostInitializationFailure} from '../host-node/installed-host-cleanup.mjs';
 
 type OpeningFailure = Readonly<{
@@ -20,13 +21,13 @@ type OpeningFailure = Readonly<{
 }>;
 type InitializationFailure = Awaited<ReturnType<typeof retainInstalledHostInitializationFailure>>;
 
-function assertOnlyJournalClosePending(status: ReturnType<InitializationFailure['cleanupHandle']['status']>,
+function assertOnlyOwnershipClosePending(status: ReturnType<InitializationFailure['cleanupHandle']['status']>,
     attempts: number) {
   assert.equal(status.pending, true);
-  assert.deepEqual(status.owners, ['journal']);
+  assert.deepEqual(status.owners, ['publication-ownership']);
   assert.equal(status.errors.length, attempts);
   for (const issue of status.errors as readonly {owner: string; error: NodeJS.ErrnoException}[]) {
-    assert.equal(issue.owner, 'journal');
+    assert.equal(issue.owner, 'publication-ownership');
     assert.equal(issue.error.code, 'PublicationStoreLeaseCleanupPending');
   }
 }
@@ -35,17 +36,16 @@ async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'actql-c-store-opening-custody-'));
   const directory = join(root, 'publication');
   t.after(() => rm(root, {recursive: true, force: true}));
-  const configuration = {directory: root,
-    capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
-    maxContractNodes: 100, maxContractDepth: 10};
+  const staging = join(directory, 'staging');
+  await mkdir(staging, {recursive: true});
   async function open() {
-    const {journal, openPublisher} = prepareCombinedWorkspacePublication(configuration);
+    const original = await prepareCanonicalLocalPublicationOwnership(directory, undefined, undefined);
+    const publicationOwnership = {close: () => closePreparedLocalPublicationStoreOwnership(original)};
     try {
-      const publisher = await openPublisher();
-      await publisher.bindPrivateEvidence(undefined).capturedContent();
-      return journal;
+      await recoverPublicationObjectStaging(staging, readdir, syncDirectoryPath);
+      return publicationOwnership;
     } catch (cause) {
-      const failure = await retainInstalledHostInitializationFailure(cause, {journal});
+      const failure = await retainInstalledHostInitializationFailure(cause, {publicationOwnership});
       throw failure.cleanupPending ? failure : cause;
     }
   }
@@ -84,7 +84,7 @@ test('actual Store failed opening cleanup retains exact ownership for same-handl
     await assert.rejects(f.open(), error => {
       failure = error as InitializationFailure;
       assert.equal((failure.primaryFailure as NodeJS.ErrnoException).code, 'InvalidPublicationStagingObject');
-      assertOnlyJournalClosePending(failure.cleanupHandle.status(), 1);
+      assertOnlyOwnershipClosePending(failure.cleanupHandle.status(), 1);
       return true;
     });
     assert(original && failure);
@@ -92,7 +92,7 @@ test('actual Store failed opening cleanup retains exact ownership for same-handl
     assertStoreOwnerHeld(f.directory);
     const first = failure.cleanupHandle.retry();
     assert.strictEqual(failure.cleanupHandle.retry(), first);
-    assertOnlyJournalClosePending(await first, 2);
+    assertOnlyOwnershipClosePending(await first, 2);
     await assert.rejects(prepareCanonicalLocalPublicationOwnership(f.directory, undefined, undefined),
       {code: 'PublicationStoreBusy'});
   } finally {

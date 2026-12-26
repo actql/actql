@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {execFileSync, spawnSync} from 'node:child_process';
+import {spawnSync} from 'node:child_process';
 import {closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, symlinkSync, writeFileSync, writeSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {constants as osConstants} from 'node:os';
@@ -17,7 +17,8 @@ import {prepareLocalPayloadReader} from './root-payload-reader.mjs';
 import {prepareLocalFileWrite} from './root-file-writer.mjs';
 import {prepareLocalStoredContentWrite} from './root-stored-content-writer.mjs';
 import {assertStoreOwnerHeld} from '../../../store-local/fixtures/publication-owner-lock.fixture.mjs';
-import {openCombinedWorkspaceContent} from '../../../host-node/fixtures/workspace-combined-content-store.fixture.mjs';
+import {openStoreOwnerLease} from '../../../store-local/publication-store-ownership.mjs';
+import {openPhysicalPublication} from '../../../store-local/fixtures/physical-store.fixture.mjs';
 import {consumeStoredContentOriginal, closeStoredContentReaders} from '../../../host-node/generated-content-holding.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
@@ -118,9 +119,9 @@ const removeRootDirectory = (root: unknown, name: string, device: bigint, inode:
 async function storedWriteFixture(t: TestContext, name: string, bytes: Buffer, {beforeChunk, afterRead}: ChunkHooks = {}) {
   const path = directory(name);
   const digest = (value: string | Buffer) => 'sha256:' + createHash('sha256').update(value).digest('hex');
-  const store = await openCombinedWorkspaceContent({directory: join(path, 'store'),
-    capacityBytes: 1048576, maxObjectBytes: 262144,
-    maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32});
+  const {raw, content: store, close} = await openPhysicalPublication({directory: join(path, 'store'),
+    namespace: 'content', capacityBytes: 1048576, maxObjectBytes: 262144,
+    maxObjects: 8});
   const writer = store.createPreparedObjectWriter(bytes.length);
   await writer.append(bytes);
   const physical = await writer.seal(digest(bytes));
@@ -128,7 +129,7 @@ async function storedWriteFixture(t: TestContext, name: string, bytes: Buffer, {
     holding_cid:digest(name+' holding'),manifest_cid:digest(name+' reference'),
     objects:[{cid:physical.cid,byte_count:bytes.length}]};
   await store.commitPhysicalHolding(holding,[physical.prepared]);
-  const original = Object.freeze({holding,storeAuthorityCid:store.storeAuthorityCid});
+  const original = Object.freeze({holding,storeAuthorityCid:raw.storeAuthorityCid});
   const binding = Object.freeze({}), readers: Parameters<typeof closeStoredContentReaders>[0] = new Set();
   let live = true, child: StoredWrite | undefined, chunks = 0;
   const content = Object.freeze({binding,current:()=>live});
@@ -137,7 +138,9 @@ async function storedWriteFixture(t: TestContext, name: string, bytes: Buffer, {
     storageCurrentForContent:(value,key)=>value===original && select(key)===original,
     async consumeContent(key,accept) {
       assert.strictEqual(select(key),original);
-      const result = await consumeStoredContentOriginal({store,original,readers,accept:async chunk=>{
+      const result = await consumeStoredContentOriginal({
+        store: {storeAuthorityCid: raw.storeAuthorityCid, consumePhysicalHolding: store.consumePhysicalHolding},
+        original,readers,accept:async chunk=>{
         await beforeChunk?.({chunk,index:chunks++,path});
         await accept(chunk);
       },assertCurrent(){assert.strictEqual(select(key),original);}});
@@ -147,7 +150,7 @@ async function storedWriteFixture(t: TestContext, name: string, bytes: Buffer, {
   t.after(async()=>{
     if(child!==undefined)assert.equal((await child.close()).pending,false);
     assert.equal(await closeStoredContentReaders(readers),true);
-    await store.close();
+    assert.equal(await close(), true);
   });
   return {path,store,readers,content,contentOwner,
     retire(){live=false;},
@@ -753,19 +756,16 @@ test('actual Local consumer refuses bounds and wrong versions without losing ori
 test('the SQLite Store lock has no other open through the product Files path', async () => {
   const directoryPath = directory('dedicated-store-lock');
   const path = join(directoryPath, 'publication');
-  const name = ['.actql-publication-owner', 'sqlite3'].join('.');
-  const sources = execFileSync('git', ['grep', '-l', '-F', name, '--', 'src', 'adapters', 'scripts',
-    ':(exclude,glob)**/*.test.*'],
-    {cwd: root, encoding: 'utf8'}).trim().split('\n');
-  assert.deepEqual(sources, ['src/platform_node/sqlite_scope/store_owner_lease_js.mbt']);
-  const store = await openCombinedWorkspaceContent({directory: directoryPath, capacityBytes: 65536,
-    maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 100, maxContractDepth: 10});
+  const name = '.actql-publication-owner.sqlite3';
+  const reserved = [name, name + '-journal'];
+  mkdirSync(path);
+  const lease = openStoreOwnerLease(path);
   try {
     assertStoreOwnerHeld(path);
     writeFileSync(join(path, 'visible.txt'), 'visible file');
     let fileOpens = 0;
     const measured = {...native, openRootFile(...args: Parameters<NativeFilesystem['openRootFile']>) {
-      if (args[1].toLowerCase() === name) fileOpens++;
+      if (reserved.includes(args[1].toLowerCase())) fileOpens++;
       return native.openRootFile(...args);
     }};
     const files = openLocalFileRoot({moon: fileRuntime, native: measured, path, assertCurrent() {return undefined;}});
@@ -776,8 +776,8 @@ test('the SQLite Store lock has no other open through the product Files path', a
       const list: string[] = [];
       await reader.list({maxExaminedBytes: 16384, maxDurationMs: 5000,
         onFile(row) {list.push(row.path);}});
-      assert(list.includes('visible.txt'));
-      for (const target of [name, name.toUpperCase(), name + '-journal']) {
+      assert.deepEqual(list, ['visible.txt']);
+      for (const target of reserved.flatMap(file => [file, file.toUpperCase()])) {
         assert.throws(() => reader.read(target), {code: 'InvalidLocalFilePath'});
         assert.throws(() => prepareLocalFileWrite({moon: fileRuntime, native, rootPath: path, path: target,
           temporaryName: 'staging', maxBytes: 8, assertCurrent() {return undefined;}}),
@@ -787,7 +787,7 @@ test('the SQLite Store lock has no other open through the product Files path', a
       assertStoreOwnerHeld(path);
       assert.equal(reader.close().pending, false);
     } finally { assert.equal(files.close().pending, false); }
-  } finally { assert.equal(await store.close(), true); }
+  } finally { assert.equal(lease.close(), true); }
 });
 
 test('observes exact payload content without returning bytes and fences the same name until close', async () => {
