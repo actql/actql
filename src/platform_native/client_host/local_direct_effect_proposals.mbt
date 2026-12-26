@@ -611,11 +611,27 @@ pub fn prepare_native_local_direct_effect_proposals(
         is Ok(Some(occurrences)) &&
         @host.client_direct_acquisition_occurrence_count(occurrences) == 1 &&
         @host.client_direct_acquisition_occurrence_at(occurrences, 0)
-        is Some((source_stage, _, _)) &&
+        is Some((source_stage, _, source_task)) &&
         source_stage == stage &&
-        stage < unit &&
-        acquisition.input_originals is [QueryEffectInput(_, _)] else {
+        stage < unit else {
         raise NativeLocalEffectProposalStop::ImportsUnavailable
+      }
+      if !(acquisition.input_originals is [QueryEffectInput(_, _)]) {
+        // Borrow the original Resident input through the same checked handoff.
+        guard acquisition.input_originals.is_empty() &&
+          first.borrow_file_effect_captured_inputs(
+            run,
+            [],
+            acquisition.catalog_captures,
+          )
+          is Ok([source]) &&
+          @strategy.captured_task_source_original_matches(
+            @strategy.captured_effect_run_dag(captured),
+            source_task,
+            source,
+          ) else {
+          raise NativeLocalEffectProposalStop::ImportsUnavailable
+        }
       }
       stage
     }
