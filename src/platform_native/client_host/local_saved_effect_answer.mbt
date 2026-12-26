@@ -381,10 +381,6 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
   installation : @local.ClientLocalRunInstallationData,
   now : () -> Double,
   transport : NativeRegisteredCreateTransport[Cause]?,
-  legacy~ : ((NativeRegisteredEffectRecoveryRead) -> Result[
-    NativeRegisteredEffectApplication[Cause],
-    NativeLocalInitialHostAttestationIssue,
-  ])? = None,
   stop~ : (() -> Unit)? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] noraise {
   guard self.continuation is Some(continuation) else {
@@ -418,9 +414,7 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       .map_err(issue => SavedEffectAnswerPublication(issue)),
     )
     let registered = require_saved_effect_answer(
-      continuation.borrow_saved_registered_effect(
-        approval, journal, transport, legacy,
-      ),
+      continuation.borrow_saved_registered_effect(approval, journal, transport),
     )
     guard self.application is Some(work) &&
       self.scope.retained_execution() is Some(execution) &&

@@ -4185,7 +4185,7 @@ pub(all) enum NativeLocalSalesforcePreparationIssue {
 type NativeLocalSavedEffectAnswer
 pub fn NativeLocalSavedEffectAnswer::close_after_store(Self) -> Result[Unit, NativeLocalSavedEffectAnswerIssue]
 pub fn NativeLocalSavedEffectAnswer::configured_action(Self, @physical_resources.LedgerLimits, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalPackagedRuntime, NativeLocalSavedEffectOriginal, NativeLocalCheckpointSelection, NativeLocalConfiguredEffectAction, Double) -> Result[NativeLocalSavedEffectAnswerResult, NativeLocalSavedEffectAnswerIssue]
-pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_original_read(Self, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, () -> Double, NativeRegisteredCreateTransport[Cause]?, legacy? : ((NativeRegisteredEffectRecoveryRead) -> Result[NativeRegisteredEffectApplication[Cause], NativeLocalInitialHostAttestationIssue])?, stop? : (() -> Unit)?) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] noraise
+pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_original_read(Self, NativeLocalJournalCapture, NativeLocalStoreOperation, @publication_store.Store, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, () -> Double, NativeRegisteredCreateTransport[Cause]?, stop? : (() -> Unit)?) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] noraise
 pub fn NativeLocalSavedEffectAnswer::has_returned_registered_unsent_refusal(Self, NativeClientSavedRunState) -> Bool
 pub fn NativeLocalSavedEffectAnswer::new(@installed_arena_control.InstalledLocalRequestScope[Unit]) -> Self
 pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(Self, NativeLocalJournalCapture, NativeLocalCheckpointSelection, (String, () -> Bytes?)?) -> Result[NativeClientSavedRunState?, NativeLocalAdoptionIssue]
@@ -5224,18 +5224,6 @@ pub(all) struct NativeRegisteredCreateTransport[Cause] {
 }
 pub fn[Cause] NativeRegisteredCreateTransport::capture_transport(Self[Cause]) -> Self[Unit]
 
-pub(all) struct NativeRegisteredEffectApplication[Cause] {
-  extent : @client_local_host.ClientInstalledEffectOperationExtent
-  confirmation_extent : @client_local_host.ClientInstalledEffectOperationExtent?
-  member_checks : FixedArray[NativeRegisteredEffectRead[Bool, Cause]]
-  row_checks : FixedArray[NativeRegisteredEffectRowCheck[Cause]]
-  request : (Int32) -> Result[NativeRegisteredEffectHttpRow, NativeLocalInitialHostAttestationIssue]
-  exchange : (Int32, String, String) -> async (@credential_resource.NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise
-  unsent : Cause
-  project : async (Int32, NativeRegisteredEffectSavedResponse) -> Result[NativeRegisteredEffectProjection[Cause], NativeLocalInitialHostAttestationIssue] noraise
-  return_transport : async () -> Bool noraise
-}
-
 pub(all) struct NativeRegisteredEffectHttpRow {
   authority : String
   registration : String
@@ -5271,45 +5259,6 @@ pub(all) struct NativeRegisteredEffectRead[Reply, Cause] {
   extent : @client_local_host.ClientInstalledEffectOperationExtent
   exchange : async (@credential_resource.NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise
   project : (@credential_resource.NativeCredentialResponse) -> Reply?
-}
-
-pub(all) struct NativeRegisteredEffectRecoveryMember {
-  member_index : Int32
-  member_cid : String
-  invocation_cid : String
-  effect_id : String
-  kind : String
-  binding_cid : String
-  capability_cid : String
-  target : String
-  mapping : String
-  mapping_cid : String
-}
-
-pub(all) struct NativeRegisteredEffectRecoveryRead {
-  selected_effect : NativeRegisteredEffectRecoveryMember
-  recovery : @review.EffectConnectorRecovery
-  rows : FixedArray[NativeRegisteredEffectRecoveryRow]
-  after_value_wire : (Int32) -> String?
-  after_value : (Int32) -> @canonical_json.CanonicalValue?
-  preview_wire : String
-  wire_limits : @checkpoint_runtime.WireLimits
-  checked_preview : () -> @actql/actql/run_publication.EffectPreviewIdentity?
-  bind_profile : (NativeLocalAdoptedHttpsEffectDocuments) -> Result[NativeRegisteredEffectProfileSelection, NativeLocalAdoptionIssue]
-  current : () -> Bool
-  reserve : (@client_local_host.ClientInstalledEffectOperationExtent, Int32) -> Bool
-}
-
-pub(all) struct NativeRegisteredEffectRecoveryRow {
-  source_index : Int32
-  dispatch_key_cid : String
-  guard_version_cid : String?
-}
-
-pub(all) struct NativeRegisteredEffectRowCheck[Cause] {
-  extent : @client_local_host.ClientInstalledEffectOperationExtent
-  checks_target : Bool
-  prepare : (Int32, NativeRegisteredEffectHttpRow) -> Result[NativeRegisteredEffectRead[Bool, Cause], NativeLocalInitialHostAttestationIssue]
 }
 
 pub(all) struct NativeRegisteredEffectSavedResponse {

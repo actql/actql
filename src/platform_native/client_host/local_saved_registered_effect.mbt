@@ -1,5 +1,5 @@
 ///|
-pub(all) struct NativeRegisteredEffectRecoveryMember {
+priv struct NativeRegisteredEffectRecoveryMember {
   member_index : Int32
   member_cid : String
   invocation_cid : String
@@ -13,7 +13,7 @@ pub(all) struct NativeRegisteredEffectRecoveryMember {
 }
 
 ///|
-pub(all) struct NativeRegisteredEffectRecoveryRow {
+priv struct NativeRegisteredEffectRecoveryRow {
   source_index : Int32
   dispatch_key_cid : String
   guard_version_cid : String?
@@ -32,13 +32,11 @@ priv struct NativeRegisteredEffectSavedCreateMaterial {
 ///|
 /// Lend the admitted member and its rows in original dispatch order.
 /// The caller reserves the recovery extent before projecting row values.
-pub(all) struct NativeRegisteredEffectRecoveryRead {
+priv struct NativeRegisteredEffectRecoveryRead {
   selected_effect : NativeRegisteredEffectRecoveryMember
   recovery : @mock_review.EffectConnectorRecovery
   rows : FixedArray[NativeRegisteredEffectRecoveryRow]
-  after_value_wire : (Int32) -> String?
   after_value : (Int32) -> @canonical.CanonicalValue?
-  preview_wire : String
   wire_limits : @checkpoint.WireLimits
   checked_preview : () -> @publication.EffectPreviewIdentity?
   bind_profile : (NativeLocalAdoptedHttpsEffectDocuments) -> Result[
@@ -50,7 +48,7 @@ pub(all) struct NativeRegisteredEffectRecoveryRead {
 }
 
 ///|
-pub(all) struct NativeRegisteredEffectRowCheck[Cause] {
+priv struct NativeRegisteredEffectRowCheck[Cause] {
   extent : @local.ClientInstalledEffectOperationExtent
   checks_target : Bool
   prepare : (Int32, NativeRegisteredEffectHttpRow) -> Result[
@@ -60,7 +58,7 @@ pub(all) struct NativeRegisteredEffectRowCheck[Cause] {
 }
 
 ///|
-pub(all) struct NativeRegisteredEffectApplication[Cause] {
+priv struct NativeRegisteredEffectApplication[Cause] {
   extent : @local.ClientInstalledEffectOperationExtent
   confirmation_extent : @local.ClientInstalledEffectOperationExtent?
   member_checks : FixedArray[NativeRegisteredEffectRead[Bool, Cause]]
@@ -191,10 +189,6 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
   original : NativeLocalSavedEffectApprovalOriginal,
   journal : NativeLocalJournalCapture,
   transport : NativeRegisteredCreateTransport[Cause]?,
-  legacy : ((NativeRegisteredEffectRecoveryRead) -> Result[
-    NativeRegisteredEffectApplication[Cause],
-    NativeLocalInitialHostAttestationIssue,
-  ])?,
 ) -> Result[NativeRegisteredEffectSet[Cause], NativeLocalSavedEffectAnswerIssue] {
   if journal.prepare_model_entry_construction(
       None,
@@ -223,7 +217,6 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
     },
     () => !self.retired,
     transport,
-    legacy,
   )
 }
 
@@ -246,10 +239,6 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
   evidence : NativeRegisteredEffectEvidence,
   current : () -> Bool,
   transport : NativeRegisteredCreateTransport[Cause]?,
-  legacy : ((NativeRegisteredEffectRecoveryRead) -> Result[
-    NativeRegisteredEffectApplication[Cause],
-    NativeLocalInitialHostAttestationIssue,
-  ])?,
 ) -> Result[NativeRegisteredEffectSet[Cause], NativeLocalSavedEffectAnswerIssue] {
   let total = match
     registered_effect_set_row_count(
@@ -285,7 +274,7 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
   for member_index in 0..<size {
     let (physical, count) = match
       journal.prepare_registered_effect_member(
-        evidence, member_index, current, transport, legacy,
+        evidence, member_index, current, transport,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -333,10 +322,6 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_member(
   member_index : Int32,
   current : () -> Bool,
   transport : NativeRegisteredCreateTransport[Cause]?,
-  legacy : ((NativeRegisteredEffectRecoveryRead) -> Result[
-    NativeRegisteredEffectApplication[Cause],
-    NativeLocalInitialHostAttestationIssue,
-  ])?,
 ) -> Result[
   (NativeRegisteredEffectApplication[Cause], Int32),
   NativeLocalSavedEffectAnswerIssue,
@@ -476,22 +461,8 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_member(
     selected_effect,
     recovery,
     rows,
-    preview_wire,
     wire_limits,
     after_value,
-    after_value_wire: ordinal => {
-      guard after_value(ordinal) is Some(value) else { return None }
-      Some(
-        @canonical.stringify_value(
-          value,
-          wire_limits.max_wire_bytes,
-          wire_limits.max_nodes,
-          wire_limits.max_depth,
-        ),
-      ) catch {
-        _ => None
-      }
-    },
     checked_preview: () => {
       if reserved && current() {
         Some(preview)
@@ -538,12 +509,11 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_member(
         Err(issue) =>
           return Err(SavedEffectAnswerResume(HostAttestationOriginal(issue)))
       }
-      match (mutation, transport, legacy) {
-        (Some(original), _, _) if recovery.kind != original.codec.recovery.kind =>
+      match (mutation, transport) {
+        (Some(original), _) if recovery.kind != original.codec.recovery.kind =>
           Err(HostAttestationOriginal(CustodyLost))
-        (Some(original), Some(physical), _) =>
+        (Some(original), Some(physical)) =>
           original.prepare_saved_mutation(journal, input, physical)
-        (None, _, Some(borrow)) => borrow(input)
         _ => Err(HostAttestationUnavailable)
       }
     }

@@ -562,7 +562,6 @@ fn NativeLocalFileEffectWork::prepare_direct_registered_rows(
     },
     () => self.read_lifetime.is_live(),
     Some(target.transport),
-    None,
   )
   let registered = match ready {
     Ok(value) => value
