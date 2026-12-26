@@ -211,3 +211,52 @@ test "a Host signer name selects only its registered principal key and Checkpoin
   )
   assert_false(initial_reviewer_host_configuration(body))
 }
+
+///|
+test "Run policy only answers the original delegated preparation in its active scope" {
+  let wire =
+    #|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"values","outcome":"delegate","exclusions":[],"principal":{"all":true},"connection":{"any_of":["local"]},"resource":{"any_of":["source-free-values"]},"operation":{"any_of":["write"]}}]}
+  let account = @authorization.admit_account_configuration_json(wire).unwrap()
+  let tuple : @authorization.AccessTuple = {
+    principal: "owner",
+    connection: "local",
+    resource: "source-free-values",
+    operation: "write",
+  }
+  let policy =
+    #|{"version":"actql-host/0.1","run_policy":{"principal":"owner","namespace":"local","decision":"allow","expires_at":"2027-01-01T00:00:00.000Z","policy_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+  let intent = "sha256:" + "b".repeat(64)
+  let scope = "sha256:" + "c".repeat(64)
+  let expires = @values.timestamp_epoch_milliseconds("2027-01-01T00:00:00.000Z").unwrap()
+  let decide = (
+    decision : String,
+    principal : String,
+    namespace_id : String,
+    at : Int64,
+  ) => {
+    let body = @utf8.encode(policy.replace(old="allow", new=decision))
+    guard native_operator_policy(body) is Ok({ run: Some(run), .. }) &&
+      @authorization.evaluate_account(account, { ..tuple, principal, })
+      is Delegate(matched) else {
+      abort("invalid fixture")
+    }
+    run.decide(
+      matched,
+      account.configuration_cid(),
+      namespace_id,
+      intent,
+      scope,
+      at,
+    )
+  }
+  assert_true(decide("allow", "owner", "local", expires - 1L) is PermitRun)
+  assert_true(decide("allow", "owner", "local", expires) is RejectRun)
+  assert_true(decide("allow", "other", "local", expires - 1L) is RejectRun)
+  assert_true(decide("allow", "owner", "foreign", expires - 1L) is RejectRun)
+  assert_true(decide("review", "owner", "local", expires - 1L) is ReviewRun)
+  assert_true(decide("deny", "owner", "local", expires - 1L) is RejectRun)
+  assert_true(
+    @authorization.evaluate_account(account, { ..tuple, operation: "submit", })
+    is Deny(_),
+  )
+}

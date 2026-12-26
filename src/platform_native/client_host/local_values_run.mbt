@@ -247,7 +247,19 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
         operation: "write",
       })
     })
+    let delegated = match decision {
+      Ok(@authorization.Delegate(matched)) =>
+        policy.delegated_run_decision(
+          matched,
+          selection.namespace_id,
+          selection.request,
+        )
+      _ => ReviewRun
+    }
     let problem = match decision {
+      Ok(@authorization.Delegate(_)) if delegated is RejectRun =>
+        Some(@authorization.DELEGATION_REJECTED_CODE)
+      Ok(@authorization.Delegate(_)) if delegated is PermitRun => None
       Ok(@authorization.Allow(_) | @authorization.Deny(NoMatch)) => None
       Ok(@authorization.Delegate(_)) =>
         Some(@authorization.DELEGATION_UNAVAILABLE_CODE)

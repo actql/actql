@@ -2,6 +2,7 @@
 // Project only decisions carried by the exact operator original. The Account
 // and its adopted configuration still own which tuples can be delegated.
 struct NativeOperatorPolicy {
+  run : NativeOperatorRunPolicy?
   account_file : String?
   effect : NativeOperatorDecision?
 }
@@ -25,7 +26,7 @@ pub fn native_operator_policy(
       max_nodes=8192,
     )
     guard @decode.closed_object(cursor, [
-        "version", "calendar", "account_config", "effect_policy", "signers",
+        "version", "calendar", "account_config", "run_policy", "effect_policy", "signers",
       ])
       is Ok(fields) else {
       return Err(InvalidInput)
@@ -74,7 +75,47 @@ pub fn native_operator_policy(
         Some(name)
       }
     }
-    Ok({ account_file, effect, })
+    let run = match @decode.field(fields, "run_policy") {
+      Missing => None
+      ExplicitNull => return Err(InvalidInput)
+      Present(value) => {
+        guard @decode.closed_object(value, [
+            "decision", "policy_contract_cid", "principal", "namespace", "expires_at",
+          ])
+          is Ok(policy) &&
+          @decode.required(policy, "policy_contract_cid").bind(value => {
+            @decode.text(value)
+          })
+          is Ok(cid) &&
+          @publication.valid_contract_cid(cid) &&
+          @decode.required(policy, "principal").bind(value => {
+            @decode.text(value)
+          })
+          is Ok(principal) &&
+          !principal.is_empty() &&
+          @decode.required(policy, "namespace").bind(value => {
+            @decode.text(value)
+          })
+          is Ok(namespace_id) &&
+          !namespace_id.is_empty() &&
+          @decode.required(policy, "expires_at").bind(value => {
+            @decode.text(value)
+          })
+          is Ok(at) &&
+          @values.timestamp_epoch_milliseconds(at) is Some(expires_at) else {
+          return Err(InvalidInput)
+        }
+        let decision = match
+          @decode.required(policy, "decision").bind(value => @decode.text(value)) {
+          Ok("allow") => PermitRun
+          Ok("review") => ReviewRun
+          Ok("deny") => RejectRun
+          _ => return Err(InvalidInput)
+        }
+        Some({ decision, cid, principal, namespace_id, expires_at, })
+      }
+    }
+    Ok({ run, account_file, effect, })
   } catch {
     _ => Err(InvalidInput)
   }
@@ -162,4 +203,85 @@ fn NativeLocalOperatorHostOriginal::bind_operator_account(
     Ok(_) => Err(ForeignAccount)
     Err(issue) => Err(issue)
   }
+}
+
+///|
+priv enum NativeOperatorRunDecision {
+  PermitRun
+  ReviewRun
+  RejectRun
+}
+
+///|
+priv struct NativeOperatorRunPolicy {
+  principal : String
+  namespace_id : String
+  expires_at : Int64
+  cid : String
+  decision : NativeOperatorRunDecision
+}
+
+///|
+// Use the same Preparing intent, authority scope and claim as the pre-Run
+// Checkpoint. A permit never substitutes for submit, publish or read.
+fn NativeOperatorRunPolicy::decide(
+  self : Self,
+  matched : @authorization.DelegatedMatch,
+  account_cid : String,
+  namespace_id : String,
+  intent : String,
+  scope : String,
+  now : Int64,
+) -> NativeOperatorRunDecision {
+  guard matched.tuple.principal == self.principal &&
+    matched.tuple.operation == "write" &&
+    self.namespace_id == namespace_id &&
+    now < self.expires_at else {
+    return RejectRun
+  }
+  guard self.decision is PermitRun else { return self.decision }
+  guard @authorization.prepare_decision_request(
+      matched,
+      configuration_cid=account_cid,
+      boundary=Preparation,
+      subject_cid=intent,
+      context_cid=scope,
+      answering_authorities=[self.cid],
+      required_claims=["invocation_scope_approved"],
+    )
+    is Ok(request) &&
+    @authorization.admit_host_answer(
+      request,
+      Permit({ subject: request.subject(), authority: self.cid, }, [
+        "invocation_scope_approved",
+      ]),
+    )
+    is Ok(AuthorizedForDispatch(_)) else {
+    return RejectRun
+  }
+  PermitRun
+}
+
+///|
+fn NativeLocalRunPolicyBinding::delegated_run_decision(
+  self : Self,
+  matched : @authorization.DelegatedMatch,
+  namespace_id : String,
+  request : @host.ClientRequestIdentity,
+) -> NativeOperatorRunDecision {
+  guard self.host.session.settings.operator_host is Some(operator) else {
+    return ReviewRun
+  }
+  guard operator.policy is Ok(policy) && operator.check_current() is Ok(_) else {
+    return RejectRun
+  }
+  guard policy.run is Some(run) else { return ReviewRun }
+  run.decide(
+    matched,
+    self.host.session.configuration.configuration_cid(),
+    namespace_id,
+    @host.client_request_intent_cid(request),
+    @host.client_request_authority_scope_cid(request),
+    @env.now().reinterpret_as_int64(),
+  )
 }
