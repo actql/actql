@@ -9,6 +9,9 @@ priv struct NativeLocalTargetReadClaim {
   clock : () -> Int64
   mut entered : Bool
   mut ledger_revision : Int64?
+  // The predecessor's authenticated locator revision and its acknowledged
+  // successor's CID. A staged or ambiguous Write conveys neither.
+  mut replaced_wait : (Int64, String)?
 }
 
 ///|
@@ -194,7 +197,8 @@ fn NativeLocalJournalCapture::wait_after_target_read(
   stage : () -> Result[Unit, NativeClientRunJournalIssue],
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   let reads = Some(queries.access())
-  host.journal.transaction_with_reads(
+  host.journal
+  .transaction_with_reads(
     () => {
       if !current() {
         return Err(AuthorizationDenied)
@@ -252,13 +256,17 @@ fn NativeLocalJournalCapture::wait_after_target_read(
           saved.binding == next_binding &&
           saved.state == replacement.next.state &&
           saved.effect_authorization == replacement.next.effect_authorization =>
-          Ok(record)
+          Ok((record, replacement.prior_waiting_revision))
         Ok(_) => Err(CustodyLost)
         Err(issue) => Err(issue)
       }
     },
     reads~,
   )
+  .map(pair => {
+    claim.replaced_wait = Some((pair.1, persisted.artifact.checkpoint_cid))
+    pair.0
+  })
 }
 
 ///|
@@ -524,6 +532,7 @@ fn NativeLocalJournalCapture::claim_target_start(
           clock,
           entered: false,
           ledger_revision: None,
+          replaced_wait: None,
         }),
       }
       retain(start)

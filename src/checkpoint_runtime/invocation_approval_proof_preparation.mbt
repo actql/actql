@@ -26,6 +26,17 @@ pub fn prepare_model_approval_proof(
 }
 
 ///|
+fn SealedCheckpoint::preflight_approval_scope(self : Self) -> String? {
+  let request = self.checkpoint
+  guard request.phase == Preflight &&
+    request.kind is (RunScope | ReadAccess) &&
+    request.requirements == [InvocationScopeApproved] else {
+    return None
+  }
+  Some(request.required_artifact_cid)
+}
+
+///|
 /// The read artifact names a read scope. The owner supplies the separate
 /// PreparedInvocation from the restored admission. Run Scope names it directly.
 /// Model reviews always require their bound invocation scope above.
@@ -36,9 +47,7 @@ pub fn prepare_preflight_approval_proof(
   limits : WireLimits,
 ) -> Result[PreparedInvocationApprovalProof, ResolutionIssue] {
   let request = checkpoint.checkpoint
-  guard request.phase == Preflight &&
-    request.kind is (RunScope | ReadAccess) &&
-    request.requirements == [InvocationScopeApproved] else {
+  guard checkpoint.preflight_approval_scope() is Some(_) else {
     return Err(EvidenceMismatch("checkpoint_kind"))
   }
   guard valid_cid(prepared_invocation_cid) &&
@@ -158,12 +167,8 @@ pub fn AdmittedResolution::matches_preflight_scope(
   artifact : SealedCheckpoint,
   scope_cid : String,
 ) -> Bool {
-  let request = artifact.checkpoint
   guard self.checkpoint_cid == artifact.checkpoint_cid &&
-    request.kind is (RunScope | ReadAccess) &&
-    request.phase == Preflight &&
-    request.requirements == [InvocationScopeApproved] &&
-    request.required_artifact_cid == scope_cid else {
+    artifact.preflight_approval_scope() == Some(scope_cid) else {
     return false
   }
   if self.decision == Rejected {

@@ -327,6 +327,7 @@ fn NativeLocalHostConnection::same_signing_operation_locked(
         if proof.approval_proof_materials(
             evidence,
             @host.client_request_authority_scope_cid(original.request),
+            preflight_scope=preflight_approval_scope(saved.subject),
           ) !=
           Ok((saved.key_id, saved.preimage, signature)) {
           return Err(Checkpoint(NeedsOriginalContinuation))

@@ -368,7 +368,7 @@ pub fn PreparedInvocationApprovalProof::signing_target(Self) -> (String, String)
 
 type PreparedResolutionProof
 pub fn PreparedResolutionProof::actor(Self) -> String
-pub fn PreparedResolutionProof::approval_proof_materials(Self, String, String) -> Result[(String, String, String), ResolutionIssue]
+pub fn PreparedResolutionProof::approval_proof_materials(Self, String, String, preflight_scope? : String?) -> Result[(String, String, String), ResolutionIssue]
 pub fn PreparedResolutionProof::checkpoint(Self) -> SealedCheckpoint
 pub fn PreparedResolutionProof::decision(Self) -> ResolutionDecision
 pub fn PreparedResolutionProof::preimage(Self) -> String

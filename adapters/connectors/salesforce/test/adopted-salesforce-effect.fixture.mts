@@ -361,10 +361,11 @@ type HeldLocalUpdate = {ref: RunReference; submissionRef: SubmissionReference; h
 type LocalUpdateStep = {host: UpdateHost} & (
   {kind: 'submit'; document: string} |
   {kind: 'approve'; original: HeldLocalUpdate} |
-  {kind: 'resume'; original: HeldLocalUpdate; answer: SignedCheckpointAnswer}
+  {kind: 'resume' | 'replay-read'; original: HeldLocalUpdate; answer: SignedCheckpointAnswer}
 );
 type LocalUpdateStepReply = ({kind: 'submit'} & HeldLocalUpdate) |
   {kind: 'approve'; answer: SignedCheckpointAnswer} |
+  {kind: 'replay-read'; state: RunState; pid: number} |
   {kind: 'resume'; state: RunState; rows: readonly unknown[]};
 
 async function runLocalUpdateStep(input: LocalUpdateStep): Promise<LocalUpdateStepReply> {
@@ -423,10 +424,14 @@ async function runLocalUpdateRestartChild(input: LocalUpdateStep) {
       }
       const duplicate = await client.resolveCheckpoints([input.answer]);
       assert.deepEqual(duplicate.results.map(result => result.status), ['duplicate']);
-      const state = await run.reconcile({signal: AbortSignal.timeout(12_000)});
-      assert.equal(state.status, 'succeeded');
-      assert.equal(state.run_id, held.run_id);
-      reply = {kind: 'resume', state, rows: await run.result('answer').all()};
+      if (input.kind === 'replay-read') {
+        reply = {kind: input.kind, state: await run.status(), pid: process.pid};
+      } else {
+        const state = await run.reconcile({signal: AbortSignal.timeout(12_000)});
+        assert.equal(state.status, 'succeeded');
+        assert.equal(state.run_id, held.run_id);
+        reply = {kind: 'resume', state, rows: await run.result('answer').all()};
+      }
     }
   } finally {await close();}
   process.send!(reply);
@@ -693,6 +698,103 @@ export function registerSalesforceApprovalTests() {
     const traffic = org.seen.length;
     assert.deepEqual(await resume(), completed);
     assert.equal(org.seen.length, traffic);
+  });
+
+  test('a signed Salesforce target read resumes only its original Run across the CLI and a cold SDK', async t => {
+    const id = 'a00000000000001';
+    // Keep the three authenticated read holdings alongside the six objects
+    // for the waiting UPDATE, including its separate Effect review.
+    const options = {initialTransport: 'local', valuesIds: [id], targetReadOutcome: 'delegate',
+      effectReviewReaders: [principal], storeObjects: 9} as const;
+    const installation = await installAdoptedSalesforceUpdate(t, options);
+    const {org, hostInput: host, open, directory} = installation;
+    const initial = org.seen.length;
+    const traffic = () => org.seen.slice(initial).map(({method, path}) => [method, path?.split('?')[0]]);
+    const signingRows = () => readSourceJournal(directory, database => database.prepare(`
+      SELECT namespace, record_key, revision FROM actql_records
+      WHERE namespace IN ('client_local_grant_originals', 'client_local_signing_candidate_originals',
+                          'client_local_signing_result_originals')
+      ORDER BY namespace, record_key
+    `).all());
+    const {run: {ref}, held, submissionRef, signer} = await holdAdoptedSalesforceUpdate(t,
+      'salesforce-preflight-original', options, installation);
+    assert.equal(held.checkpoint?.kind, 'read_access', JSON.stringify(held));
+    assert.deepEqual(traffic(), []);
+    assert.deepEqual(signingRows(), []);
+
+    const refFile = join(directory, 'run.json');
+    const submissionFile = join(directory, 'submission.json');
+    await writeFile(refFile, canonicalJson(ref), {mode: 0o600, flag: 'wx'});
+    await writeFile(submissionFile, canonicalJson(submissionRef), {mode: 0o600, flag: 'wx'});
+    const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+    assert(cli);
+    const runtime = await nativeLocalAdoptionRuntimeForTest(fileURLToPath(new URL(
+      './_build/local-runtime', salesforceLocalPackage)));
+    const status = (): RunState => {
+      const saved = JSON.parse(execFileSync(cli, ['--mode', 'local', '--config-root',
+        installation.configurationDirectory, '--config-file', 'config.json', '--input-root', directory,
+        'status', '--ref-file', 'run.json', '--submission-ref-file', 'submission.json', '--json'],
+      {cwd: directory, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}, encoding: 'utf8', timeout: 15_000}));
+      assert.deepEqual(saved.ref, ref);
+      assert.deepEqual(saved.submissionRef, submissionRef);
+      return saved.state;
+    };
+    const {client, close} = await open('local');
+    const original = await client.attach(ref);
+    assert.deepEqual((await original.status()).checkpoint, held.checkpoint);
+    const {items} = await client.checkpoints({checkpointId: held.checkpoint.checkpoint_id});
+    assert.equal(items.length, 1);
+    const [checkpoint] = items;
+    assert.equal(checkpoint.kind, 'read_access');
+    assert.equal(checkpoint.checkpointCid, held.checkpoint.checkpoint_cid);
+    assert.equal(checkpoint.phase, 'preflight');
+    const projection = JSON.parse(Buffer.from((await client.reviewCheckpoint(checkpoint)).bytes).toString('utf8'));
+    assert.equal(projection.scope.run_definition_cid, ref.runDefinitionCid);
+    assert.equal(projection.scope.authority_scope_cid, ref.authorityScopeCid);
+    assert.deepEqual(projection.scope.target.readTuple,
+      {connection: 'salesforce:' + org.orgId, resource, operation: 'read'});
+
+    // A valid signature over the same ID and reviewer but another scope
+    // cannot satisfy this Checkpoint or advance the provider.
+    const foreign = await signCheckpointAnswer({...checkpoint,
+      requiredArtifact: {...checkpoint.requiredArtifact, cid: ref.runDefinitionCid}}, 'approved', signer);
+    const refused = await client.resolveCheckpoints([foreign]);
+    assert.deepEqual(refused.results.map(item => item.status), ['invalid']);
+    assert.deepEqual((await original.status()).checkpoint, held.checkpoint);
+    assert.deepEqual(traffic(), []);
+    assert.deepEqual(signingRows(), []);
+
+    const answer = await client.approve(checkpoint.checkpointId);
+    assert.deepEqual(answer.results.map(item => item.status), ['committed']);
+    assert.equal(answer.signed.length, 1);
+    const after = await original.wait({signal: AbortSignal.timeout(15_000)});
+    assert.equal(after.run_id, held.run_id);
+    assert.equal(after.status, 'waiting_checkpoint', JSON.stringify(after));
+    assert.equal(after.checkpoint?.kind, 'effect_set', JSON.stringify(after));
+    assert.equal(after.control?.physical_stop, 'confirmed');
+    assert.notEqual(after.checkpoint.checkpoint_cid, checkpoint.checkpointCid);
+    const target = '/services/data/v62.0/sobjects/' + resource;
+    assert.deepEqual(traffic(), [['GET', target + '/describe'], ['GET', target + '/' + id]]);
+    await close();
+
+    const observed = org.seen.length;
+    const signed = signingRows();
+    assert(signed.some(row => row.namespace === 'client_local_signing_result_originals'));
+    const replay = await runLocalUpdateStep({host, kind: 'replay-read', original: {ref, held, submissionRef},
+      answer: answer.signed[0]});
+    assert.equal(replay.kind, 'replay-read');
+    assert.notEqual(replay.pid, process.pid);
+    assert.equal(replay.state.run_id, held.run_id);
+    assert.deepEqual(replay.state.checkpoint, after.checkpoint);
+    assert.deepEqual(replay.state.control, after.control);
+    const cold = status();
+    assert.equal(cold.run_id, held.run_id);
+    assert.deepEqual(cold.checkpoint, after.checkpoint);
+    assert.deepEqual(cold.control, after.control);
+    assert.deepEqual(signingRows(), signed);
+    assert.equal(org.seen.length, observed);
+    t.diagnostic(JSON.stringify({sdkPid: process.pid, coldSdkPid: replay.pid, runId: held.run_id,
+      approved: traffic(), additionalProviderRequests: org.seen.length - observed}));
   });
 
   for (const transport of ['local', 'https'] as const) {

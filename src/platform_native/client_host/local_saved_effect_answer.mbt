@@ -643,8 +643,13 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         effect_current_account~,
       ) {
       Ok(value) => value
-      Err(Resolution(SavedResolutionEncoding | SavedResolutionReviewer(_))) if answer
-        is SignedAnswer(_, _, _, emit) =>
+      Err(
+        Resolution(
+          SavedResolutionEncoding
+          | SavedResolutionReviewer(_)
+          | SavedResolutionProof(ProofBody(CheckpointBindingMismatch(_))),
+        ),
+      ) if answer is SignedAnswer(_, _, _, emit) =>
         return Ok(emit(SavedEffectReviewerRejected))
       Err(Observation(issue) | Restoration(issue)) =>
         return Err(SavedEffectAnswerAdoption(issue))

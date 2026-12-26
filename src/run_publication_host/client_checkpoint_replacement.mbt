@@ -13,6 +13,7 @@ pub(all) enum ClientCheckpointReplacementIssue {
 pub struct ClientCheckpointReplacement {
   priv plan : ClientJournalPhysicalWritePlan
   priv lease_expires_ms : Int64
+  prior_waiting_revision : Int64
   next : ClientCheckpointJournalRecord
 }
 
@@ -224,6 +225,7 @@ pub fn prepare_client_checkpoint_replacement(
           mutations: FixedArray::from_array(mutations),
         },
         lease_expires_ms: intent.lease_expires_ms,
+        prior_waiting_revision: waiting_revision,
         next: step.record,
       })
     }
@@ -355,6 +357,7 @@ pub fn prepare_client_checkpoint_replacement(
       exact_replacement: None,
     },
     lease_expires_ms: intent.lease_expires_ms,
+    prior_waiting_revision: waiting_revision,
     next: waiting,
   })
 }

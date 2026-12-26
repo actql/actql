@@ -172,15 +172,27 @@ fn NativeLocalJournalCapture::evaluate_read_account(
 fn original_read_resource_visibility(
   account : @authorization.AccountDecisionMemo?,
   principal : String,
+  preparing_effect~ : Bool = false,
 ) -> (String, String) -> Bool {
   match account {
     None => (_, _) => false
     Some(memo) =>
       (connection, resource) => {
         observe_read_account_evaluations(memo, () => {
-          memo.evaluate({ principal, connection, resource, operation: "read", })
+          let tuple : @authorization.AccessTuple = {
+            principal,
+            connection,
+            resource,
+            operation: "read",
+          }
+          match memo.evaluate(tuple) {
+            Allow(_) => true
+            Delegate(_) if preparing_effect =>
+              memo.evaluate({ ..tuple, operation: "effect", })
+              is (Allow(_) | Delegate(_))
+            Deny(_) | Delegate(_) => false
+          }
         })
-        is @authorization.Allow(_)
       }
   }
 }

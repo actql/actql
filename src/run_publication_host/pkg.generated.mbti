@@ -5050,6 +5050,7 @@ pub(all) struct ClientCheckpointPendingRow {
 pub fn ClientCheckpointPendingRow::read(Self, String, String) -> ClientJournalPhysicalRow?
 
 pub struct ClientCheckpointReplacement {
+  prior_waiting_revision : Int64
   next : ClientCheckpointJournalRecord
   // private fields
 }

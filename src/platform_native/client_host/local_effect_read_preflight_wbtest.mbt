@@ -183,6 +183,50 @@ test "a target preflight persists one original gate with the accepted Effect and
     purpose: @credential.ReviewerProof,
   }
   assert_true(invocation_proof_matches_original(scope, proof))
+  // The second signature may consume only the preceding signed evidence
+  // for this scope. The dummy bytes check framing, not authentication.
+  let signature = "A".repeat(86) + "=="
+  let (evidence, evidence_cid) = @checkpoint.seal_prepared_invocation_approval_proof(
+    proof,
+    reviewer.key_id,
+    signature,
+  ).unwrap()
+  let answer = @encode.writer(
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  )
+  emit_saved_effect_resolution(
+    answer,
+    original,
+    reviewer.reviewer_id,
+    "approved",
+    created,
+    approval_evidence_cid=Some(evidence_cid),
+  )
+  let resolution = @checkpoint.prepare_resolution_proof(
+    original,
+    @encode.finish(answer),
+    limits,
+  ).unwrap()
+  assert_eq(
+    resolution.approval_proof_materials(
+      evidence,
+      scope.authority_scope_cid,
+      preflight_scope=Some(read_scope_cid),
+    ),
+    Ok((reviewer.key_id, proof.preimage(), signature)),
+  )
+  for mismatch in [None, Some(other), Some(prepared_invocation_cid)] {
+    assert_true(
+      resolution.approval_proof_materials(
+        evidence,
+        scope.authority_scope_cid,
+        preflight_scope=mismatch,
+      )
+      is Err(_),
+    )
+  }
   assert_true(
     checkpoint_replay_scope_matches(
       scope,
@@ -241,4 +285,44 @@ test "a target preflight persists one original gate with the accepted Effect and
     )
   }
   database.close_checked().unwrap()
+}
+
+///|
+test "a submitted Mapping can reach read preflight without exposing delegated Check metadata" {
+  let wire =
+    #|{"version":"actql-execution-account-config/0.1","account_id":"fixture","entries":[
+    #|{"entry_id":"a","outcome":"allow","principal":{"any_of":["owner"]},"connection":{"any_of":["site"]},"resource":{"any_of":["open"]},"operation":{"any_of":["read"]},"exclusions":[]},
+    #|{"entry_id":"b","outcome":"delegate","principal":{"any_of":["owner"]},"connection":{"any_of":["site"]},"resource":{"any_of":["direct","held","hidden","missing"]},"operation":{"any_of":["read"]},"exclusions":[]},
+    #|{"entry_id":"c","outcome":"allow","principal":{"any_of":["owner"]},"connection":{"any_of":["site"]},"resource":{"any_of":["blocked","direct","no-read"]},"operation":{"any_of":["effect"]},"exclusions":[]},
+    #|{"entry_id":"d","outcome":"delegate","principal":{"any_of":["owner"]},"connection":{"any_of":["site"]},"resource":{"any_of":["held"]},"operation":{"any_of":["effect"]},"exclusions":[]},
+    #|{"entry_id":"e","outcome":"deny","principal":{"any_of":["owner"]},"connection":{"any_of":["site"]},"resource":{"any_of":["hidden"]},"operation":{"any_of":["effect"]},"exclusions":[]},
+    #|{"entry_id":"f","outcome":"deny","principal":{"any_of":["owner"]},"connection":{"any_of":["site"]},"resource":{"any_of":["blocked"]},"operation":{"any_of":["read"]},"exclusions":[]}
+    #|]}
+  let account = @authorization.admit_account_configuration_json(wire).unwrap()
+  let memo = Some(@authorization.AccountDecisionMemo::new(account))
+  let check = original_read_resource_visibility(memo, "owner")
+  let submit = original_read_resource_visibility(
+    memo,
+    "owner",
+    preparing_effect=true,
+  )
+  for target in ["open", "held", "direct"] {
+    assert_true(submit("site", target))
+    assert_eq(check("site", target), target == "open")
+    assert_false(submit("other", target))
+  }
+  for target in ["hidden", "no-read", "missing", "blocked", "unknown"] {
+    assert_false(submit("site", target))
+    assert_false(check("site", target))
+  }
+  assert_false(
+    original_read_resource_visibility(memo, "other", preparing_effect=true)(
+      "site", "held",
+    ),
+  )
+  assert_false(
+    original_read_resource_visibility(None, "owner", preparing_effect=true)(
+      "site", "held",
+    ),
+  )
 }

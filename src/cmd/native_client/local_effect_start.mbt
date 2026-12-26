@@ -321,6 +321,7 @@ fn local_command_registered_effect_check(
   settings : LocalHostSettings,
   environment : @checked.CheckEnvironment,
   observing~ : Bool = false,
+  preparing~ : @local_host.NativeLocalRunPolicyBinding? = None,
 ) -> @local_host.NativeLocalRegisteredEffectCheck raise ClientStop {
   guard capture is Some(original) else {
     return @local_host.NativeLocalRegisteredEffectCheck::without_creates(
@@ -330,14 +331,18 @@ fn local_command_registered_effect_check(
   local_host_result(
     original.registered_effect_check_in_original_read(
       environment,
-      (connection, resource) => {
-        original.authorize_in_original_read({
-          principal: settings.principal,
-          connection,
-          resource,
-          operation: "read",
-        })
-        is Ok(Allow(_))
+      match preparing {
+        Some(policy) => policy.effect_preparation_visibility(original)
+        None =>
+          (connection, resource) => {
+            original.authorize_in_original_read({
+              principal: settings.principal,
+              connection,
+              resource,
+              operation: "read",
+            })
+            is Ok(Allow(_))
+          }
       },
       observing~,
     ),

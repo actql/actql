@@ -178,6 +178,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       Some(capture),
       settings,
       environment,
+      preparing=configuration.adopted_sdk().map(value => value.policy),
     ).environment
   let authored_http = local_host_result(
     capture.prepare_project_http_sources_in_original_read(

@@ -97,6 +97,7 @@ type UpdateOptions = Readonly<{
   create?: boolean; upsert?: boolean;
   sourceProvider?: SourceProviderOptions;
   sourceReadOutcome?: 'deny' | 'delegate';
+  targetReadOutcome?: 'allow' | 'delegate';
   commitOutcome?: 'allow' | 'delegate' | 'deny';
   independentEffect?: boolean;
   sourceResultName?: string;
@@ -113,7 +114,8 @@ type UpdateOptions = Readonly<{
 async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catalogDatabase, inferQuery, loseWriteReplyOnce, sourceProvider,
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite,
   requestMemory, storeObjects, secondUpdateMapping = false, selectedUpdateResource = resource, effectFields = ['Name'],
-  create = false, upsert = false, commitOutcome = 'delegate', effectReviewReaders}: UpdateOptions) {
+  create = false, upsert = false, commitOutcome = 'delegate', targetReadOutcome = 'allow',
+  effectReviewReaders}: UpdateOptions) {
   const org = await openSalesforceEffectSiteFixture(t, {statefulRecords: true, loseWriteReplyOnce,
     ...(upsert ? {writeOperation: 'upsert'} : {}),
     ...(withSource ? {storedRecords: storedRecords.map(record => ({...record}))} : {}), ...sourceProvider,
@@ -199,8 +201,13 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   ].map(entry => ({...entry, principal: {any_of: [principal]}}))
     .concat(modelAccess)
     .sort((left, right) => left.entry_id.localeCompare(right.entry_id));
+  // Publishing the Describe has its own explicit read permission. The
+  // installation below selects the runtime policy before its first adoption.
   const configuration = canonicalJson(account);
-  await writeFile(accountPath, configuration, {mode: 0o600});
+  const runtimeAccount = targetReadOutcome === 'allow' ? configuration : canonicalJson({...account,
+    entries: account.entries.map((entry: {entry_id: string}) =>
+      entry.entry_id === 'salesforce-target-read' ? {...entry, outcome: targetReadOutcome} : entry)});
+  await writeFile(accountPath, runtimeAccount, {mode: 0o600});
 
   const profileFile = 'salesforce-effect.json', siteFile = 'salesforce-site.json';
   const publicationFile = 'salesforce-publication.json';
@@ -211,7 +218,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
     await writeFile(join(source, effectSiteFile), canonicalJson({...siteOriginal, cliAlias: 'another-explicit-alias'}));
   }
   const profile = join(source, profileFile);
-  await writeFile(profile, canonicalJson({
+  const effectProfile = {
     version: 'actql-installed-salesforce-effect/0.1', connectorId: 'crm-main',
     siteProfilePath: join(source, effectSiteFile), publicationPath: join(source, publicationFile),
     accountConfigurationWire: configuration, writes: [create
@@ -220,10 +227,14 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
       : upsert ? {resource, kind: 'upsert', key: 'External_Key__c', fields: effectFields}
         : {resource, kind: 'update', fields: effectFields}, ...(secondUpdateMapping
       ? [{resource: 'Other_Record__c', kind: 'update', fields: effectFields}] : [])],
-  }));
+  };
+  await writeFile(profile, canonicalJson(effectProfile));
   const published = await publishEffect({effectProfilePath: profile, directory, resolveEffectSecret: secret}) as {
     mappings: readonly PublishedMapping[];
   };
+  if (targetReadOutcome === 'delegate') {
+    await writeFile(profile, canonicalJson({...effectProfile, accountConfigurationWire: runtimeAccount}));
+  }
   assert.equal(published.mappings.length, secondUpdateMapping ? 2 : 1);
   const mapping = published.mappings.find(candidate => candidate.resource === selectedUpdateResource);
   assert.ok(mapping);

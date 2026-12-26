@@ -216,9 +216,16 @@ pub fn PreparedResolutionProof::approval_proof_materials(
   self : PreparedResolutionProof,
   evidence_wire : String,
   authority_scope_cid : String,
+  preflight_scope~ : String? = None,
 ) -> Result[(String, String, String), ResolutionIssue] {
-  if self.decision != Approved || self.checkpoint.checkpoint.kind != EffectSet {
-    return Err(EvidenceRequired)
+  guard self.decision == Approved else { return Err(EvidenceRequired) }
+  // A preflight Resolution may only follow the exact, already signed
+  // approval of its original scope. A Model needs its own bound invocation.
+  match preflight_scope {
+    None if self.checkpoint.checkpoint.kind == EffectSet => ()
+    Some(scope) if self.checkpoint.preflight_approval_scope() == Some(scope) =>
+      ()
+    _ => return Err(EvidenceRequired)
   }
   try {
     let identity = cid_field(self.body, "approval_evidence_cid", "")
@@ -229,7 +236,7 @@ pub fn PreparedResolutionProof::approval_proof_materials(
       self.actor,
       authority_scope_cid,
       self.limits,
-      None,
+      preflight_scope,
     )
     let { key_id, preimage, signature, .. } = approval_evidence_proof_materials(
       evidence,

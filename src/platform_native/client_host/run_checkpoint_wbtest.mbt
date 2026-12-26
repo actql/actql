@@ -133,6 +133,7 @@ fn waiting_effect_test_producer(
     checkpoint_cid: checkpoint.artifact.checkpoint_cid,
     state_wire: checkpoint.state.wire,
     kind: @checkpoint.EffectSet,
+    prior_waiting_revision: None,
   }
 }
 

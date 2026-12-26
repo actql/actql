@@ -641,6 +641,7 @@ test "claimed read atomically archives the signed original before another target
       replacement.write_plan(clock + 1000L) is Err(ReplacementLeaseEnded),
     )
     let plan = replacement.write_plan(clock).unwrap()
+    assert_eq(replacement.prior_waiting_revision, 2L)
     assert_eq(replacement.next.artifact, next)
     assert_eq(replacement.next.state.status, @publication.WaitingCheckpoint)
     assert_true(replacement.next.verified_wire is None)
@@ -659,6 +660,7 @@ test "claimed read atomically archives the signed original before another target
       revision: 1L,
       body: plan.mutations[0].body,
     }).unwrap()
+    assert_eq(archive.waiting_revision, replacement.prior_waiting_revision)
     assert_true(
       archive.state is ArchivedCheckpointLocator(stored) && stored == prior,
     )

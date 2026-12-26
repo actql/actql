@@ -447,16 +447,41 @@ pub fn NativeLocalFileRun::declared_sources(
 }
 
 ///|
+fn NativeLocalRunPolicyBinding::original_read_account(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+) -> @authorization.AccountDecisionMemo? {
+  match self.https_write {
+    Some(write) => write.authority.configured_read_account
+    None => Some(capture.read_account_memo(self.host.session.configuration))
+  }
+}
+
+///|
 /// Borrow field visibility from the Account admitted in the current Run Read.
 pub fn NativeLocalRunPolicyBinding::source_diagnostic_visibility(
   self : Self,
   capture : NativeLocalJournalCapture,
 ) -> (String, String) -> Bool {
-  let account = match self.https_write {
-    Some(write) => write.authority.configured_read_account
-    None => Some(capture.read_account_memo(self.host.session.configuration))
-  }
-  original_read_resource_visibility(account, self.principal)
+  original_read_resource_visibility(
+    self.original_read_account(capture),
+    self.principal,
+  )
+}
+
+///|
+/// Preparing a submitted Effect can bind an adopted Mapping before the
+/// target read is answered. This grants no Source or Check visibility. The
+/// per-member preflight still has to authorize every physical target read.
+pub fn NativeLocalRunPolicyBinding::effect_preparation_visibility(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+) -> (String, String) -> Bool {
+  original_read_resource_visibility(
+    self.original_read_account(capture),
+    self.principal,
+    preparing_effect=true,
+  )
 }
 
 ///|

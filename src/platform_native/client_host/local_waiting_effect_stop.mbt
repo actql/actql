@@ -7,6 +7,7 @@ priv struct NativeWaitingCheckpointProducer {
   checkpoint_cid : String
   state_wire : String
   kind : @checkpoint.CheckpointKind
+  prior_waiting_revision : Int64?
 }
 
 ///|
@@ -29,6 +30,19 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
     waiting.publication_binding is Some(binding) else {
     return Err(Journal(CustodyLost))
   }
+  let prior_waiting_revision = match start.target_claim {
+    None => None
+    Some(claim) => {
+      guard physical_equal(claim.lease.journal, host.journal) &&
+        claim.lease.request == start.request &&
+        claim.replaced_wait is Some((revision, cid)) &&
+        cid == checkpoint.artifact.checkpoint_cid &&
+        waiting.revision == start.observed_revision + 1L else {
+        return Err(Journal(CustodyLost))
+      }
+      Some(revision)
+    }
+  }
   self.retain_waiting_checkpoint_stop_after_return(
     reference,
     {
@@ -39,6 +53,7 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
       checkpoint_cid: checkpoint.artifact.checkpoint_cid,
       state_wire: checkpoint.state.wire,
       kind: checkpoint.artifact.checkpoint.kind,
+      prior_waiting_revision,
     },
     policy.subjects(),
     policy.configured_https_write().map(pair => pair.1),
@@ -182,8 +197,22 @@ fn NativeClientRunJournal::retain_waiting_checkpoint_stop(
           returned_source_credentials, operations,
         )
       }
-      guard submitted.run_state_original is None &&
-        @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64())
+      // A resumed target read can stop again at the next preflight or
+      // EffectSet. Only replace the Running observation of the archived
+      // producer whose locator was checked by that exact replacement.
+      if submitted.run_state_original is Some(_) {
+        guard waiting.prior_waiting_revision is Some(prior) &&
+          prior < waiting.revision &&
+          submitted.restored_state_original.bind(saved => {
+            saved.checkpoint_producer_stopped_revision(checkpoint)
+          }) ==
+          Some(prior) else {
+          return Err(CustodyLost)
+        }
+      }
+      guard @values.epoch_milliseconds_timestamp(
+          @env.now().reinterpret_as_int64(),
+        )
         is Some(at) else {
         return Err(CustodyLost)
       }

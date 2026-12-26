@@ -6,8 +6,7 @@ fn original_effect_checkpoint_continuation(
   plain : Bytes,
   max_bytes : Int64,
 ) -> Result[String, NativePublicationStoreIssue] {
-  guard checkpoint.checkpoint.subject is @checkpoint.RunUnit(..) &&
-    checkpoint.checkpoint.kind == @checkpoint.EffectSet &&
+  guard @run_host.client_effect_run_checkpoint(checkpoint) &&
     max_bytes > 0L &&
     plain.length().to_int64() <= max_bytes else {
     return Err(InvalidConfiguration)

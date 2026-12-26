@@ -171,6 +171,7 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
               checkpoint_cid: waiting.projection.0,
               state_wire: waiting.projection.2.wire,
               kind: @checkpoint.ModelInvocation,
+              prior_waiting_revision: None,
             },
             (work.principal, connection),
             policy.bind(value => {

@@ -45,6 +45,46 @@ test "original Checkpoint continuation preserves exact values and line endings" 
 }
 
 ///|
+test "the Store restores an original Run target read but never a Source or another ordinal's bytes" {
+  let plain = @utf8.encode("original binding")
+  let original = original_continuation_test_checkpoint(plain)
+  let seal = id => {
+    @checkpoint.seal_checkpoint(
+      {
+        ..original.checkpoint,
+        checkpoint_id: id,
+        phase: @checkpoint.Preflight,
+        kind: @checkpoint.ReadAccess,
+        requirements: [@checkpoint.InvocationScopeApproved],
+      },
+      { max_wire_bytes: 4096, max_nodes: 100, max_depth: 16, },
+    ).unwrap()
+  }
+  let target = seal("original-run-target-0")
+  assert_eq(
+    original_effect_checkpoint_continuation(target, plain, 4096L).unwrap(),
+    "original binding",
+  )
+  assert_true(
+    original_effect_checkpoint_continuation(
+      target,
+      @utf8.encode("other binding"),
+      4096L,
+    )
+    is Err(DigestMismatch),
+  )
+  for
+    id in [
+      "original-run-source-0", "other-run-target-0", "original-run-target-00",
+    ] {
+    assert_true(
+      original_effect_checkpoint_continuation(seal(id), plain, 4096L)
+      is Err(InvalidConfiguration),
+    )
+  }
+}
+
+///|
 test "original Checkpoint continuation rejects substituted or normalized bytes" {
   let plain = @utf8.encode("e\u0301\r\n")
   let checkpoint = original_continuation_test_checkpoint(plain)
