@@ -199,8 +199,10 @@ async function adoptCalendar(t: TestContext, {
       if (target === targets[0]) await holdFirstReply?.();
       return probe ? probe.page('items', () => ({body: page})) : {body: page};
     }}]});
-  t.after(() => scratch.close());
+  const modelPeer = model === undefined ? undefined : await openCalendarModel(t, scratch.path);
   t.after(() => t.diagnostic(JSON.stringify({requests: provider.seen().map(({method, path}) => ({method, path}))})));
+  // Closing an unconfirmed scratch throws. Both HTTPS listeners must close first.
+  t.after(() => scratch.close());
 
   const directory = join(scratch.path, 'public-host');
   const configuration = join(directory, 'source');
@@ -248,7 +250,6 @@ async function adoptCalendar(t: TestContext, {
       ...limits, maxRequests: probe?.maxRequests ?? limits.maxRequests,
     },
   };
-  const modelPeer = model === undefined ? undefined : await openCalendarModel(t, scratch.path);
   const prepareOperator = modelPeer === undefined ? undefined : (source: string) =>
     adoptCalendarModel(source, modelPeer, snapshot, classified, model === 'delegated',
       nativeArtifact.localRuntime.sha256);
@@ -1035,7 +1036,12 @@ async function testNativeCalendarModel(t: TestContext) {
     ...refArgs, '--request-id', nonce, '--operation-attempt-id', nonce);
   const pid = started.child.pid;
   assert(pid !== undefined);
-  await started;
+  await started.catch(issue => {
+    const counts = modelPeer.counts();
+    t.diagnostic(JSON.stringify({stage: 'native-run', calendarGets: requests().length,
+      modelConnections: counts.connections, modelTls: counts.tls, modelPosts: counts.posts}));
+    throw issue;
+  });
   const found = JSON.parse((await native('lookup-submission', ...refArgs)).stdout);
   assert(found.ref, 'The Native submission must retain its original Run reference');
   assert.deepEqual(found.submissionRef, submission);
