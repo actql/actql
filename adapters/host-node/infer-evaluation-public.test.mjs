@@ -365,10 +365,13 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         signed = receipt.signed;
       }
       const deadline = Date.now() + 10000;
-      // Only an explicit reconciliation can resume a detached approval.
-      // status() and wait() observe the retained Run without claiming it.
-      let terminal = deferred === 'retry' || deferred === 'settlement'
-        ? await attached.reconcile({signal: AbortSignal.timeout(10000)}) : await attached.status();
+      // Reconciliation drives the detached claim. Compare status projections
+      // on both sides of Result access, replay and the final cold open.
+      if (deferred === 'retry' || deferred === 'settlement') {
+        const recovered = await attached.reconcile({signal: AbortSignal.timeout(10000)});
+        assert.equal(recovered.run_id, waiting.run_id);
+      }
+      let terminal = await attached.status();
       while (['resuming', 'running'].includes(terminal.status) && Date.now() < deadline) {
         await new Promise(resolve => setTimeout(resolve, 20));
         terminal = await attached.status();
@@ -395,6 +398,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       assert.deepEqual(saved.calls.map(call => call.kind), scope.model_call_slot_cids.map(() => 'saved'));
       const duplicate = await reopened.resolveCheckpoints(signed);
       assert.equal(duplicate.results[0].status, 'duplicate');
+      assert.equal((await attached.status()).revision, terminal.revision);
       const retained = await reopen();
       const restored = await retained.attach(run.ref);
       assert.equal((await restored.status()).revision, terminal.revision);
