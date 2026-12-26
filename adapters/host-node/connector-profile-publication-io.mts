@@ -10,7 +10,7 @@ import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening,
   from './installed-host-cleanup.mjs';
 import type * as Transport from './installed-source-http-transport.mjs';
 import {openLocalAdvisoryLock} from './local-files-native.mjs';
-import {installedConfigurationByteLimit, readBoundedConfigurationUtf8} from './source-profile-json.mjs';
+import {readBoundedConfigurationUtf8} from './source-profile-json.mjs';
 
 type Reply<T> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: unknown}>;
 type SourceHttp = ReturnType<typeof Transport.bindInstalledSourceHttp>;
@@ -23,6 +23,7 @@ type PublicationHost = Readonly<{
     filesystem: unknown, crypto: unknown, journal: unknown): InstalledRuntimeOpening<unknown>;
   clientCheckRetainedConnectorPublicationAccount(original: unknown, accountWire: Uint8Array): Reply<unknown>;
   clientCloseInstalledLocalRuntime(original: unknown): Promise<Reply<unknown>>;
+  clientConnectorPublicationInputLimits(): Readonly<{profile: number; site: number}>;
   clientReadConnectorPublicationProfile(wire: Uint8Array, effect: boolean): Reply<unknown>;
   clientConnectorPublicationProfileSitePath(profile: unknown): string;
   clientConnectorPublicationProfileNeedsEnvironment(profile: unknown): boolean;
@@ -31,7 +32,8 @@ type PublicationHost = Readonly<{
   clientPublishInstalledConnectorProfile(prepared: unknown, filesystem: unknown, crypto: unknown, runtime: string,
     prepare: SourceHttp['prepare'], resolve: SourceHttp['resolve'], hasSecretResolver: boolean,
     runCommand: typeof Transport.runInstalledSourceCredentialCommand, decode: typeof Transport.decodeInstalledSourceGzip,
-    journal: (root: string, name: string) => Reply<unknown>, ca: (path: string) => Promise<Uint8Array>,
+    journal: (root: string, name: string, maxBodyBytes: bigint) => Reply<unknown>,
+    ca: (path: string, maxBytes: number) => Promise<Uint8Array>,
     readCurrent: (account: string) => Originals | undefined, live: () => boolean, cancellation: () => unknown,
     onStop: OnStop, stageWrite: (path: string, bytes: Uint8Array) => Promise<CommitFile>, close: () => Promise<void>,
     retain: (cause: unknown, retryHttp: () => boolean) => Promise<unknown>): Promise<unknown>;
@@ -78,7 +80,7 @@ function readOriginal(path: string, maximum: number, pending: Set<number>) {
   }
 }
 
-function openPublicationJournal(io: LocalIo, root: string, name: string,
+function openPublicationJournal(io: LocalIo, root: string, name: string, maxBodyBytes: bigint,
   pending: Set<number>): Reply<unknown> {
   try {
     mkdirSync(root, {recursive: true, mode: 0o700});
@@ -98,8 +100,7 @@ function openPublicationJournal(io: LocalIo, root: string, name: string,
       closeSync(descriptor);
       pending.delete(descriptor);
     }
-    return io.openNodeLocalJournal(path, file === undefined || file.size === 0,
-      BigInt(installedConfigurationByteLimit));
+    return io.openNodeLocalJournal(path, file === undefined || file.size === 0, maxBodyBytes);
   } catch (cause) {
     return {$tag: 0, _0: cause};
   }
@@ -113,7 +114,6 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
   }
   const root = directory === undefined ? localStateRoot() : resolve(directory);
   const principal = userInfo().username;
-  const siteLimit = {maxBytes: 1024 * 1024};
   const filesystemUrl = new URL('../../_build/js/release/build/platform_node/local_filesystem/local_filesystem.js',
     import.meta.url);
   const [{host, componentCid}, io, transport] = await Promise.all([
@@ -121,10 +121,11 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
     import('./installed-source-http-transport.mjs'),
   ]);
   if (componentCid === undefined) throw new ClientError('LocalRuntimeComponentObservationUnavailable');
-  const original = Buffer.from(await readBoundedConfigurationUtf8(profilePath, {maxBytes: installedConfigurationByteLimit}));
+  const limits = host.clientConnectorPublicationInputLimits();
+  const original = Buffer.from(await readBoundedConfigurationUtf8(profilePath, {maxBytes: limits.profile}));
   const profile = checked(host.clientReadConnectorPublicationProfile(original, effect));
   const sitePath = host.clientConnectorPublicationProfileSitePath(profile);
-  const originalSite = Buffer.from(await readBoundedConfigurationUtf8(sitePath, siteLimit));
+  const originalSite = Buffer.from(await readBoundedConfigurationUtf8(sitePath, {maxBytes: limits.site}));
   const environment = host.clientConnectorPublicationProfileNeedsEnvironment(profile)
     ? await readFile(new URL('../../spec/local-check-environment.json', import.meta.url))
     : new Uint8Array(0);
@@ -176,8 +177,8 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
     prepared, filesystem, crypto, componentCid,
     prepare, resolveCredential, typeof resolveSecret === 'function',
     transport.runInstalledSourceCredentialCommand, transport.decodeInstalledSourceGzip,
-    (directory, name) => openPublicationJournal(io, directory, name, pending),
-    async path => Buffer.from(await readBoundedConfigurationUtf8(path, siteLimit)),
+    (directory, name, maxBodyBytes) => openPublicationJournal(io, directory, name, maxBodyBytes, pending),
+    async (path, maxBytes) => Buffer.from(await readBoundedConfigurationUtf8(path, {maxBytes})),
     observed, () => !signal?.aborted, () => signal?.reason,
     stop => {
       signal?.addEventListener('abort', stop, {once: true});

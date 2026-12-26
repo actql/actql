@@ -13,7 +13,6 @@ interface ReadOptions {
 }
 interface CleanupCarrier {message?: unknown; cleanupHandle?: unknown; cleanupPending?: unknown}
 
-export const installedConfigurationByteLimit = 8 * 1024 * 1024;
 const chunkBytes = 64 * 1024;
 const applyOriginal = Reflect.apply;
 

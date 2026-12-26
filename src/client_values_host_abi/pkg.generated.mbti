@@ -75,6 +75,8 @@ pub fn client_close_installed_local_sdk(InstalledLocalSdkLease) -> @js_async.Pro
 
 pub fn client_configure_installed_project_rest(InstalledLocalRuntime, String, (String, ((String, (String) -> Unit) -> Unit) -> Unit) -> Unit) -> @js_async.Promise[Result[Bool, String]]
 
+pub fn client_connector_publication_input_limits() -> ConnectorPublicationValue
+
 pub fn client_connector_publication_profile_needs_environment(@client_host.NativeLocalConnectorPublicationProfile) -> Bool
 
 pub fn client_connector_publication_profile_site_path(@client_host.NativeLocalConnectorPublicationProfile) -> String
@@ -219,7 +221,7 @@ pub fn client_prepare_connector_profile_publication(@client_host.NativeLocalConn
 
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
-pub fn client_publish_installed_connector_profile(@client_host.NativeLocalPreparedConnectorPublication, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, String, (Bytes?, Int32, Int32, String, String, Bytes, JsInstalledSourceCredentialHeader, Double, Int32, String, FixedArray[String], FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport], (@client_local_host.InstalledHttpSourceSecret, Int32, Double, @credential_resource.NativeCredentialScope, String, JsInstalledSourceKeyPair) -> @js_async.Promise[JsInstalledSourceCredentialResolution], Bool, (String, FixedArray[String], FixedArray[String], FixedArray[String], Int32, Int32) -> @js_async.Promise[Bytes?], (Bytes, Int32) -> JsInstalledHttpSourceDecodedBody, (String, String) -> Result[@sqlite.Database, ConnectorPublicationValue], (String) -> @js_async.Promise[ConnectorPublicationValue], (String) -> ConnectorPublicationValue, () -> Bool, () -> ConnectorPublicationValue, (() -> Unit) -> () -> Unit, (String, Bytes) -> @js_async.Promise[ConnectorPublicationValue], () -> @js_async.Promise[ConnectorPublicationValue], (ConnectorPublicationValue, () -> Bool) -> @js_async.Promise[ConnectorPublicationValue]) -> @js_async.Promise[ConnectorPublicationValue]
+pub fn client_publish_installed_connector_profile(@client_host.NativeLocalPreparedConnectorPublication, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, String, (Bytes?, Int32, Int32, String, String, Bytes, JsInstalledSourceCredentialHeader, Double, Int32, String, FixedArray[String], FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport], (@client_local_host.InstalledHttpSourceSecret, Int32, Double, @credential_resource.NativeCredentialScope, String, JsInstalledSourceKeyPair) -> @js_async.Promise[JsInstalledSourceCredentialResolution], Bool, (String, FixedArray[String], FixedArray[String], FixedArray[String], Int32, Int32) -> @js_async.Promise[Bytes?], (Bytes, Int32) -> JsInstalledHttpSourceDecodedBody, (String, String, Int64) -> Result[@sqlite.Database, ConnectorPublicationValue], (String, Int32) -> @js_async.Promise[ConnectorPublicationValue], (String) -> ConnectorPublicationValue, () -> Bool, () -> ConnectorPublicationValue, (() -> Unit) -> () -> Unit, (String, Bytes) -> @js_async.Promise[ConnectorPublicationValue], () -> @js_async.Promise[ConnectorPublicationValue], (ConnectorPublicationValue, () -> Bool) -> @js_async.Promise[ConnectorPublicationValue]) -> @js_async.Promise[ConnectorPublicationValue]
 
 pub fn client_read_connector_publication_profile(Bytes, Bool) -> Result[@client_host.NativeLocalConnectorPublicationProfile, String]
 

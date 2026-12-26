@@ -78,6 +78,10 @@ import {
 }
 
 // Values
+pub const CONNECTOR_PUBLICATION_PROFILE_MAX_BYTES : Int32 = 8388608
+
+pub const CONNECTOR_PUBLICATION_SITE_MAX_BYTES : Int32 = 1048576
+
 pub const SOURCE_CREDENTIAL_COMMAND_OUTPUT_BYTES : Int32 = 65536
 
 pub const SOURCE_CREDENTIAL_COMMAND_TIMEOUT_MS : Int32 = 30000
@@ -2017,8 +2021,8 @@ pub(all) struct NativeLocalConnectorPublicationHttp[PhysicalIssue, Issue] {
   crypto : @signature.Library
   diagnostics : Int32
   runtime_cid : String
-  open_journal : (String, String) -> Result[@sqlite.Database, Issue]
-  read_ca : async (String) -> Result[Bytes, Issue] noraise
+  open_journal : (String, String, Int64) -> Result[@sqlite.Database, Issue]
+  read_ca : async (String, Int32) -> Result[Bytes, Issue] noraise
   prepare : (NativeLocalHttpSourcePhysical) -> NativeLocalHttpSourceTransport[PhysicalIssue]
   has_secret_resolver : Bool
   current : () -> Bool

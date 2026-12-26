@@ -45,6 +45,22 @@ async fn complete_connector_publication(
 }
 
 ///|
+extern "js" fn connector_publication_input_limits(
+  profile : Int32,
+  site : Int32,
+) -> ConnectorPublicationValue =
+  #|(profile, site) => Object.freeze({profile, site})
+
+///|
+#export_name("clientConnectorPublicationInputLimits")
+pub fn client_connector_publication_input_limits() -> ConnectorPublicationValue {
+  connector_publication_input_limits(
+    @installed_host.CONNECTOR_PUBLICATION_PROFILE_MAX_BYTES,
+    @installed_host.CONNECTOR_PUBLICATION_SITE_MAX_BYTES,
+  )
+}
+
+///|
 #export_name("clientReadConnectorPublicationProfile")
 pub fn client_read_connector_publication_profile(
   wire : Bytes,
@@ -131,11 +147,11 @@ pub fn client_publish_installed_connector_profile(
   has_secret_resolver : Bool,
   run_command : JsRunSourceCredentialCommand,
   decode : JsDecodeInstalledHttpSourceBody,
-  open_journal : (String, String) -> Result[
+  open_journal : (String, String, Int64) -> Result[
     @profile_sqlite.Database,
     ConnectorPublicationValue,
   ],
-  read_ca : (String) -> @js_async.Promise[ConnectorPublicationValue],
+  read_ca : (String, Int32) -> @js_async.Promise[ConnectorPublicationValue],
   read_current : (String) -> ConnectorPublicationValue,
   live : () -> Bool,
   cancellation : () -> ConnectorPublicationValue,
@@ -181,8 +197,8 @@ pub fn client_publish_installed_connector_profile(
       diagnostics: 1024,
       runtime_cid,
       open_journal,
-      read_ca: async fn(path) noraise {
-        complete_connector_publication(() => read_ca(path)).map(value => {
+      read_ca: async fn(path, max_bytes) noraise {
+        complete_connector_publication(() => read_ca(path, max_bytes)).map(value => {
           value.as_bytes()
         })
       },

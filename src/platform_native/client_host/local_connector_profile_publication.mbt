@@ -1,4 +1,10 @@
 ///|
+pub const CONNECTOR_PUBLICATION_PROFILE_MAX_BYTES : Int32 = 8 * 1024 * 1024
+
+///|
+pub const CONNECTOR_PUBLICATION_SITE_MAX_BYTES : Int32 = 1024 * 1024
+
+///|
 pub struct NativeLocalConnectorPublicationProfile {
   registration : String
   connector_id : String
@@ -30,7 +36,10 @@ pub fn read_native_local_connector_publication_profile(
   let fields = [
     "version", "connectorId", "accountConfigurationWire", "publicationPath", "siteProfilePath",
   ]
-  guard decode_connector_publication_input(wire, 8 * 1024 * 1024)
+  guard decode_connector_publication_input(
+      wire,
+      CONNECTOR_PUBLICATION_PROFILE_MAX_BYTES,
+    )
     is Some(original) &&
     @decode.lookup_original_field(original, "version").bind(value => {
       @decode.text(value).to_option()
@@ -153,7 +162,10 @@ pub fn NativeLocalConnectorPublicationProfile::prepare(
     source.reader.prepare() is Ok(reader) else {
     return Err(unsupported)
   }
-  guard decode_connector_publication_input(site_wire, 1024 * 1024)
+  guard decode_connector_publication_input(
+      site_wire,
+      CONNECTOR_PUBLICATION_SITE_MAX_BYTES,
+    )
     is Some(site_document) &&
     @local.admit_installed_http_source_site_with_fields(
       site_document,

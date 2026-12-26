@@ -6,8 +6,8 @@ pub(all) struct NativeLocalConnectorPublicationHttp[PhysicalIssue, Issue] {
   crypto : @crypto.Library
   diagnostics : Int32
   runtime_cid : String
-  open_journal : (String, String) -> Result[@sqlite.Database, Issue]
-  read_ca : async (String) -> Result[Bytes, Issue] noraise
+  open_journal : (String, String, Int64) -> Result[@sqlite.Database, Issue]
+  read_ca : async (String, Int32) -> Result[Bytes, Issue] noraise
   prepare : (NativeLocalHttpSourcePhysical) -> NativeLocalHttpSourceTransport[
     PhysicalIssue,
   ]
@@ -46,7 +46,7 @@ async fn[PhysicalIssue, Issue] NativeLocalPreparedConnectorPublication::send_met
   let ca = match site.ca_path {
     None => None
     Some(path) =>
-      match (physical.read_ca)(path) {
+      match (physical.read_ca)(path, 1024 * 1024) {
         Ok(bytes) => Some(bytes)
         Err(issue) => return Err(issue)
       }
@@ -208,6 +208,7 @@ fn[PhysicalIssue, Issue] NativeLocalPreparedConnectorPublication::open_metadata_
   (physical.open_journal)(
     original.journal_root,
     "connector-publication.sqlite3",
+    8L * 1024L * 1024L,
   ).bind(database => {
     cleanup.retain(() => database.close_checked() is Ok(_))
     guard admit_connector_publication_journal(database) is Ok(_) else {
