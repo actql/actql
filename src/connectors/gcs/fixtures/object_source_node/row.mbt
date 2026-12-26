@@ -35,7 +35,22 @@ pub fn fixture_gcs_object_data_wire(
     Ok(value) => value
     Err(_) => return Err("FixtureObjectSchema")
   }
-  let row = match cursor(row_wire) {
+  let limits : @gcs_catalog.ObjectMetadataLimits = {
+    max_bytes: 32768,
+    max_nodes: 4096,
+    max_depth: 64,
+    max_metadata_entries: 16,
+  }
+  let page_wire = "{\"kind\":\"storage#objects\",\"items\":[" + row_wire + "]}"
+  guard @gcs_catalog.admit_object_metadata_page(
+      @utf8.encode(page_wire), "bucket", "in/", 1, limits,
+    )
+    is Ok(page) &&
+    @gcs_catalog.object_metadata_page_row_json(page, 0, 32768, limits)
+    is Ok(public_row) else {
+    return Err("FixtureObjectMetadata")
+  }
+  let row = match cursor(public_row) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

@@ -3,9 +3,9 @@ import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import * as moon from '../../../../_build/js/release/build/connectors/hubspot/host_node/host_node.js';
-import * as common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {sourceCatalogData} from '../../../../scripts/fixtures/assert-row-source-declaration.mjs';
+import {admitFixtureEnvironment, host} from '../../../../scripts/fixtures/source-program.fixture.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 
@@ -27,12 +27,11 @@ const project = () => checked(moon.hubspotProjectProperties(Buffer.from(JSON.str
 function declaration(catalog: unknown, resource = 'companies') {
   const schemaWire = checked(moon.hubspotObjectSchemaWire(catalog, ['amount', 'tags', 'external_key'],
     10, 100, 10000, 1000, 20)) as string;
-  const original = checked(common.clientProgramRowSourceRestoreRelationDeclaration('hubspot',
+  const declared = JSON.parse(sourceCatalogData('hubspot',
     'hubspot', 'hubspot/0.1', JSON.stringify({views: [{resource, resource_kind: 'object',
       schema_wire: schemaWire, schema_cid: `sha256:${createHash('sha256').update(schemaWire).digest('hex')}`,
       facts_wire: moon.hubspotObjectRelationFactsWire()}]}), undefined));
-  const declared = JSON.parse(common.clientProgramRowSourceDeclarationJson(original));
-  return {original, declared, manifest: hash(JSON.parse(declared.manifest_entry))};
+  return {declared, manifest: hash(JSON.parse(declared.manifest_entry))};
 }
 
 function mapping(catalog: unknown, declared: Pick<ReturnType<typeof declaration>, 'manifest'>, kind = 0,
@@ -48,8 +47,7 @@ async function environment(catalog: unknown, derived: readonly unknown[], resour
   const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
   const environment = declaredSourceFixtureEnvironment(base, declared,
     derived.map(value => moon.hubspotExecutionMappingBody(value)));
-  return common.clientProgramCheckEnvironment(environment.wire, environment.evidenceCid,
-    false, false, true, false, false, false, false);
+  return admitFixtureEnvironment(environment);
 }
 
 test('actual Common admits original full Decimal38/array create update upsert mapping contracts', async () => {
@@ -70,6 +68,8 @@ test('actual Common admits original full Decimal38/array create update upsert ma
     const suffix = hash(requestIdentity).slice(7, 23);
     assert.equal(value.mapping_ref, `mapping:hubspot/companies/${requestIdentity.kind}-${suffix}.v1`);
     assert.equal(actualCid, hash(preimage));
+    assert.equal(moon.hubspotExecutionMappingCid(prepared), actualCid);
+    assert.equal(moon.hubspotExecutionMappingRef(prepared), value.mapping_ref);
     assert.equal(value.connector_manifest_cid, original.manifest);
     assert.deepEqual(value.target_schema, index === 2 ? {...expectedSchema,
       fields: {...expectedSchema.fields, external_key: {type: 'string', nullable: true}}} : expectedSchema);
@@ -97,11 +97,10 @@ function effectProgram(prepared: unknown, kind = 0, target = 'connector://hubspo
     results: {answer: {from: {stage: 'source', result: 'rows'}}}});
 }
 
-function prepareEffect(environmentHandle: unknown, prepared: unknown, kind = 0, target = 'connector://hubspot/companies') {
-  const outcome = common.clientProgramPrepareEffectComputationWithParameters(
-    effectProgram(prepared, kind, target), 'json', environmentHandle, undefined, []);
-  return {value: common.clientProgramEffectPreparationReady(outcome),
-    issue: common.clientProgramEffectPreparationIssueCode(outcome)};
+function prepareEffect(environment: ReturnType<typeof admitFixtureEnvironment>, prepared: unknown,
+  kind = 0, target = 'connector://hubspot/companies') {
+  return host.clientValuesHostPrepareEffect(
+    effectProgram(prepared, kind, target), 'json', environment, undefined, undefined);
 }
 
 test('actual Common prepares and compiles Result-backed create update upsert with full typed values', async () => {
@@ -110,16 +109,15 @@ test('actual Common prepares and compiles Result-backed create update upsert wit
     const prepared = mapping(catalog, declared, kind);
     const environmentHandle = await environment(catalog, [prepared]);
     const result = prepareEffect(environmentHandle, prepared, kind);
-    assert.ok(result.value, `${kind}: ${result.issue}`);
-    assert.match(common.clientProgramEffectDefinitionCid(result.value), /^sha256:[0-9a-f]{64}$/);
-    const descriptor = checked(common.clientProgramEffectMemberDescriptor(result.value, 0, 'save', 1000));
-    assert.equal(runtimeField(descriptor, 4), moon.hubspotExecutionMappingRef(prepared));
-    assert.equal(runtimeField(descriptor, 5), moon.hubspotExecutionMappingCid(prepared));
-    const compiled = common.clientProgramCompileLocalEffects(result.value);
-    assert.equal(common.clientProgramEffectCompilationIssueCode(compiled), undefined);
-    assert.ok(checked(compiled));
+    assert.equal(result.$tag, 1);
+    const request = host.clientValuesHostEffectRequestIdentity(result._0, hash('scope'), 'hubspot');
+    assert.equal(request.$tag, 1);
+    assert.match(host.clientValuesHostRequestProgramCid(request._0), /^sha256:[0-9a-f]{64}$/);
+    const compiled = host.clientValuesHostCompileEffect(result._0, false);
+    assert.equal(compiled.$tag, 1);
+    assert.deepEqual(host.clientValuesHostEffectResultNames(compiled._0), ['answer']);
     for (const foreignKind of [0, 1, 2].filter(value => value !== kind)) {
-      assert.equal(prepareEffect(environmentHandle, prepared, foreignKind).value, undefined,
+      assert.equal(prepareEffect(environmentHandle, prepared, foreignKind).$tag, 0,
         `Mapping for ${kind} cannot authorize operation ${foreignKind}`);
     }
   }
@@ -138,7 +136,7 @@ test('original metadata/schema/manifest binding is neither mutable output nor a 
   // Common admission, not a fake new public reference, must refuse it.
   const foreign = mapping(catalog, {...declared, manifest: `sha256:${'e'.repeat(64)}`});
   const foreignEnvironment = await environment(catalog, [foreign]);
-  assert.equal(prepareEffect(foreignEnvironment, foreign).value, undefined);
+  assert.equal(prepareEffect(foreignEnvironment, foreign).$tag, 0);
 });
 
 test('actual Common admits declared logical aliases without changing the original physical object type', async () => {
@@ -147,11 +145,12 @@ test('actual Common admits declared logical aliases without changing the origina
   const prepared = mapping(catalog, declared, 0, ['amount', 'tags'], undefined, 'company_alias');
   const environmentHandle = await environment(catalog, [prepared], 'company_alias');
   const result = prepareEffect(environmentHandle, prepared, 0, 'connector://hubspot/company_alias');
-  assert.ok(result.value, result.issue);
-  const descriptor = checked(common.clientProgramEffectMemberDescriptor(result.value, 0, 'save', 1000));
-  assert.equal(runtimeField(descriptor, 3), 'connector://hubspot/company_alias');
-  assert.equal(runtimeField(descriptor, 4), moon.hubspotExecutionMappingRef(prepared));
-  assert.ok(checked(common.clientProgramCompileLocalEffects(result.value)));
+  assert.equal(result.$tag, 1);
+  assert.ok(checked(host.clientValuesHostCompileEffect(result._0, false)));
+  const contract = JSON.parse(moon.hubspotExecutionMappingBody(prepared));
+  assert.equal(contract.target_ref, 'connector://hubspot/company_alias');
+  assert.equal(contract.mapping_ref, moon.hubspotExecutionMappingRef(prepared));
+  assert.equal(prepareEffect(environmentHandle, prepared, 0, 'connector://hubspot/companies').$tag, 0);
   const body = checked(moon.hubspotPrepareExecutionWriteBody(prepared, catalog,
     Buffer.from(JSON.stringify(original)), 100, ...bodyLimits));
   const request = checked(moon.hubspotPrepareRecordBatch(catalog, 0, '',
@@ -164,5 +163,5 @@ test('actual Common admits declared logical aliases without changing the origina
   // Logical aliases do not change the original contract's target or permit
   // another connection. Common still checks the exact Mapping/manifest pair.
   assert.equal(prepareEffect(environmentHandle, prepared, 0,
-    'connector://foreign/company_alias').value === undefined, true);
+    'connector://foreign/company_alias').$tag, 0);
 });

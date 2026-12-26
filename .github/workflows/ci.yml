@@ -2729,7 +2729,7 @@ jobs:
       - name: Build private runtime prerequisites for recovery
         run: |
           node scripts/build-runtime-packages.mjs local-node sdk
-          node scripts/stage-node-runtime.mjs connectors_builtin_node
+          node scripts/stage-node-runtime.mjs client_values_host_abi
           node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
       - name: Prepare Local adapters for adopted Salesforce tests
         if: matrix.scope != 'provider-recovery'

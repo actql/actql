@@ -3,7 +3,6 @@
 import {createHash} from 'node:crypto';
 import {isAbsolute} from 'node:path';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
-import {checked} from '../../../host-common/runtime-result.mjs';
 
 export const INSTALLED_GCS_SOURCE_VERSION = 'actql-installed-gcs-source/0.1';
 export const GCS_REGISTRATION = 'gcs';
@@ -36,17 +35,11 @@ type SourceProfile = Readonly<{
   bucket: string; prefix: string; mediaType: string; siteProfilePath: string;
   accountConfigurationWire: string; limits: ProfileLimits;
 }>;
-type OriginalView = Readonly<{resource: string; carrier_schema_cid: string; source_ref: string;
+type OriginalView = Readonly<{resource: string; view_cid: string; carrier_schema_cid: string; source_ref: string;
   fields: readonly string[]}>;
-type OriginalDeclaration = Readonly<{
+export type OriginalDeclaration = Readonly<{
   catalog_cid: string; catalog: string; contracts: readonly string[]; views: readonly OriginalView[];
 }>;
-type DeclarationRuntime = Readonly<{
-  clientProgramRowSourceRestoreRelationDeclaration(connectorId: string, registration: string,
-    revision: string, wire: string, expectedCatalogCid: string | undefined): unknown;
-  clientProgramRowSourceDeclarationJson(declaration: unknown): string;
-}>;
-
 export function checkInstalledGcsSourceProfile(profile: unknown): SourceProfile {
   if (!closed(profile, profileKeys) || profile.version !== INSTALLED_GCS_SOURCE_VERSION ||
       !exact(profile.connectorId, 128) || !exact(profile.project, 128) ||
@@ -145,19 +138,4 @@ export function prepareGcsSourceDeclarationInputs(profile: unknown,
     return Object.freeze(finalViews.map(value => Object.freeze(value)));
   };
   return Object.freeze({connectorId: installed.connectorId, initialViews, deriveFinalViews, scopeCid, versionCid});
-}
-
-// Standalone declaration compatibility preserves the same TWO Common
-// restores. Installed load uses the bound common owner to fund/retain each.
-export function restoreGcsSourceDeclaration(moon: DeclarationRuntime, profile: unknown, expectedCatalogCid?: string,
-  {includeObjects = false, listingDurationMs}: CatalogOptions = {}) {
-  const inputs = prepareGcsSourceDeclarationInputs(profile, {includeObjects, listingDurationMs});
-  const restore = (views: ReturnType<typeof view>[] | readonly Readonly<ReturnType<typeof view>>[],
-    expected: string | undefined) => checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
-    inputs.connectorId, GCS_REGISTRATION, GCS_REVISION, JSON.stringify({views}), expected));
-  const preliminary = restore(inputs.initialViews, undefined);
-  const initial = JSON.parse(moon.clientProgramRowSourceDeclarationJson(preliminary)) as OriginalDeclaration;
-  const declaration = restore(inputs.deriveFinalViews(initial), expectedCatalogCid);
-  const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration)) as OriginalDeclaration;
-  return Object.freeze({declaration, declared, scopeCid: inputs.scopeCid, versionCid: inputs.versionCid});
 }

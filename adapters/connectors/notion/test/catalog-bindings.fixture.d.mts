@@ -73,18 +73,6 @@ export interface NotionCatalogBindings {
     max_work: number): unknown;
 }
 
-export interface CommonCatalogBindings {
-  clientProgramCheckEnvironment(body: string, evidence_bundle_cid: string, text_time: boolean, veca: boolean,
-    rela: boolean, sga: boolean, tea: boolean, calendar: boolean, text_rank: boolean): unknown;
-  clientProgramPreparationIssueCode(outcome: unknown): string | undefined;
-  clientProgramPreparationReady(outcome: unknown): unknown;
-  clientProgramPrepareSourceWithParameters(document: string, format: string, environment: unknown,
-    publication: string, declarations: string | undefined, parameters: string | undefined): unknown;
-  clientProgramRowSourceDeclarationJson(declaration: unknown): string;
-  clientProgramRowSourceRestoreRelationDeclaration(connector_id: string, connector_registration: string,
-    connector_version: string, views_json: string, expected_catalog_cid: string | undefined): unknown;
-}
-
 type BoundsAfterOriginal<Args extends readonly unknown[]> =
   Args extends readonly [unknown, ...infer Bounds] ? Bounds : never;
 export type NotionMetadataBounds = BoundsAfterOriginal<Parameters<NotionCatalogBindings['notionProjectDatabase']>>;

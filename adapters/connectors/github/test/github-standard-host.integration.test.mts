@@ -36,7 +36,8 @@ import {cleanUpGitHubSourceFixture, githubSourceFixtureClose} from './github-sta
 import {installedDuckDbFixtureProvider, observeTwoSourceProvider} from
   '../../../../scripts/fixtures/public-query-input.mjs';
 import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION,
-  restoreGitHubDeclaration, type GitHubDeclarationRuntime, type GitHubPublication as Publication} from './github-publication.fixture.mjs';
+  type GitHubPublication as Publication} from './github-publication.fixture.mjs';
+import {githubSourceCatalog} from './github-catalog.fixture.mjs';
 
 type Api = Awaited<ReturnType<typeof openHttpsExchangeFixture>>;
 type World = ReturnType<Parameters<typeof graphqlRoute>[0]>;
@@ -76,10 +77,6 @@ type Program = {version: string; id: string; stages: {
 type Setup = Awaited<ReturnType<typeof installation>>;
 type GraphQLReply = {body: {data: {node: {issues: {nodes: {body?: unknown}[]}}}}};
 
-const commonMoon: GitHubDeclarationRuntime = await import(new URL(
-  '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
-const githubPublicationCodec = await import(new URL(
-  '../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href);
 const repository = fileURLToPath(new URL('../../../../', import.meta.url));
 const scratch = join(repository, '_build', 'github-standard-host');
 await mkdir(scratch, {recursive: true});
@@ -255,8 +252,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
       maxDeclarationBytes: 1_048_576, maxDeclarationNodes: 131_072, maxSecretBytes: 128, maxCaBytes: 16_384}});
   const sourceEnvironment = async (input: typeof profile, base: string) => {
     const original = JSON.parse(await readFile(input.publicationPath, 'utf8')) as Publication;
-    const {declared} = restoreGitHubDeclaration(commonMoon,
-      githubPublicationCodec, input.connectorId, original.catalogCid);
+    const declared = githubSourceCatalog(input.connectorId, original.catalogCid);
     return declaredSourceFixtureEnvironment(base, declared).wire;
   };
   const adoptPublications = async (directory: string, inputs: readonly (typeof profile)[]) => {

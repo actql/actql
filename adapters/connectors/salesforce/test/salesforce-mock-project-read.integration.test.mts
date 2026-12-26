@@ -5,12 +5,10 @@ import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
-import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {publishSource} from '@actql/local-node';
 import {open} from '../../../../packages/node/index.mjs';
 import {getSubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import {scaffoldProject} from '../../../../packages/native-cli/lib/project-scaffold.mjs';
-import {checked} from '../../../host-common/runtime-result.mjs';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import {salesforceReadProfile} from './adopted-salesforce-source-adoption.fixture.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
@@ -23,6 +21,7 @@ const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const seedText = (records: readonly SeedRecord[]) => JSON.stringify({'crm-main': {Test_Record__c: records}});
 const seedCid = (body: string) => `sha256:${createHash('sha256').update(body).digest('hex')}`;
 
+// The admitted seed record is its exact text CID followed by the write bit.
 function seedStatus(stateDir: string) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journal = new DatabaseSync(join(stateDir, stateDirectory, journalDatabaseFile), {readOnly: true});
@@ -31,10 +30,7 @@ function seedStatus(stateDir: string) {
       .all('client_mock_seed_revisions');
     assert.equal(extra, undefined);
     assert(record?.body instanceof Uint8Array);
-    const runtime = commonMoon as typeof commonMoon & {clientProgramMockSeedRevisionStatus(body: Uint8Array): unknown};
-    const status = checked(runtime.clientProgramMockSeedRevisionStatus(record.body));
-    assert.equal(typeof status, 'string');
-    return {revision: record.revision, status: JSON.parse(status as string)};
+    return {revision: record.revision, body: Buffer.from(record.body)};
   } finally {journal.close();}
 }
 
@@ -102,7 +98,7 @@ test('public Node Mock reads a published Salesforce Catalog and reopens the seed
     client = undefined;
     assert.equal(await readFile(seedFile, 'utf8'), seedText(initial));
     const saved = seedStatus(stateDir);
-    assert.deepEqual(saved, {revision: 0, status: {digest: seedCid(seedText(initial)), has_writes: false}});
+    assert.deepEqual(saved, {revision: 0, body: Buffer.from(`${seedCid(seedText(initial))}0`)});
 
     await writeFile(configFile, plainConfig);
     await writeFile(connectorsFile, plainConnectors);
@@ -135,7 +131,7 @@ test('public Node Mock reads a published Salesforce Catalog and reopens the seed
     await client.close();
     client = undefined;
     const updated = seedStatus(stateDir);
-    assert.deepEqual(updated, {revision: 1, status: {digest: seedCid(seedText(changed)), has_writes: false}});
+    assert.deepEqual(updated, {revision: 1, body: Buffer.from(`${seedCid(seedText(changed))}0`)});
     await writeFile(join(project, 'published-secondary.json'), JSON.stringify(secondGeneration));
     for (const [name, connections] of [
       ['unknown field', {'crm-main': {...mockConnection, unexpected: true}}],

@@ -1,29 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
-import {inspect} from 'node:util';
-import {createHash} from 'node:crypto';
-import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {sourceCatalogData} from '../../../../scripts/fixtures/assert-row-source-declaration.mjs';
+import {admitFixtureEnvironment, host} from '../../../../scripts/fixtures/source-program.fixture.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {declaredSourceFixtureEnvironment, sourceFixtureLookupPolicy} from '../../../../scripts/fixtures/declared-source-environment.mjs';
-import {gcsFixtureReadLimits, checkInstalledGcsSourceProfile, restoreGcsSourceDeclaration} from './gcs-source-declaration.fixture.mjs';
+import {gcsFixtureReadLimits, checkInstalledGcsSourceProfile, prepareGcsSourceDeclarationInputs,
+  GCS_REGISTRATION, GCS_REVISION, type OriginalDeclaration} from './gcs-source-declaration.fixture.mjs';
 
 const objectFixture = await import(new URL(
   '../../../../_build/js/release/build/connectors/gcs/fixtures/object_source_node/object_source_node.js', import.meta.url).href) as {
     fixtureGcsObjectDataWire(schemaWire: string, rowWire: string): unknown;
   };
-type Declaration = ReturnType<typeof restoreGcsSourceDeclaration>;
-type CompleteDeclaration = Declaration['declared'] & Parameters<typeof declaredSourceFixtureEnvironment>[1];
+type CompleteDeclaration = OriginalDeclaration & Parameters<typeof declaredSourceFixtureEnvironment>[1];
 type Catalog = {source_views: {acquisition: {authority: string; kind: string; correlation?: unknown}}[]};
 type SchemaContract = {cid: string; body: {fields: Record<string, {type: string; nullable: boolean; precision?: number; scale?: number}>}};
 type ProjectStep = {from: string; as: string; filter?: string; select?: string[];
   assert_rows?: {unique_by: string[]}; sort?: Record<string, string>[]};
 
-function restore(...args: Parameters<typeof restoreGcsSourceDeclaration>) {
-  const original = restoreGcsSourceDeclaration(...args);
-  // The declaration is a complete Common wire document. The adapter only
-  // exposes the fields its own restoration logic uses.
-  return original as Declaration & {declared: CompleteDeclaration};
+function restore(profile: unknown, expectedCatalogCid?: string,
+  options?: Parameters<typeof prepareGcsSourceDeclarationInputs>[1]) {
+  const inputs = prepareGcsSourceDeclarationInputs(profile, options);
+  const project = (views: readonly object[], expected?: string) => JSON.parse(sourceCatalogData(
+    inputs.connectorId, GCS_REGISTRATION, GCS_REVISION, JSON.stringify({views}), expected)) as CompleteDeclaration;
+  const initial = project(inputs.initialViews);
+  const declared = project(inputs.deriveFinalViews(initial), expectedCatalogCid);
+  return {declared, scopeCid: inputs.scopeCid, versionCid: inputs.versionCid};
 }
 
 const baseWire = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
@@ -37,27 +39,45 @@ test('GCS two-view declaration binds current Query evidence and refuses old obje
   // on both Views without changing their Catalog identity. Keep the authored
   // duration in this pinned vector. The adopted Source tests use the current bound.
   const originalVector = {listingDurationMs: 10000};
-  const declared = restore(moon, profile(), undefined, originalVector).declared;
+  const declared = restore(profile(), undefined, originalVector).declared;
   const queryEvidenceCid = 'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3';
   assert.equal(declared.catalog_cid,
     'sha256:8f89f35c41829a021e74d721c0be3fb6b8512fb8fdc10e2647abc1c66eafc5cf');
-  assert.deepEqual(declared.evidence_capabilities.map(wire => JSON.parse(wire).capability_contract_cids),
-    [[queryEvidenceCid], [queryEvidenceCid]]);
-  assert.equal(createHash('sha256').update(JSON.stringify(declared)).digest('hex'),
-    'dc4a13e62afaa3f1f25fae96a203f16f54be63760ccc56dd80cbc38f12cbffdf');
+  const catalog = JSON.parse(declared.catalog) as {
+    source_views: {contract_cid: string; output: {data_policy: {cid: string}; schema: {cid: string}}}[];
+  };
+  // The Catalog pin covers both Views. Evidence is separately versioned.
+  assert.equal(declared.evidence_capabilities.length, 2);
+  assert.equal(declared.evidence_schemas.length, 2);
+  for (const resource of ['files', 'contents']) {
+    const index = declared.views.findIndex(value => value.resource === resource);
+    assert.notEqual(index, -1);
+    const source_ref = `connector://storage/${resource}#records`;
+    const view = catalog.source_views.find(value =>
+      value.contract_cid === declared.views[index].view_cid);
+    assert.ok(view);
+    const snapshot = {read_mode: 'snapshot', source_contract_cid: view.contract_cid,
+      source_ref, source_view_contract_cid: view.contract_cid};
+    assert.deepEqual(JSON.parse(declared.evidence_capabilities[index]), {
+      ...snapshot, capability_contract_cids: [queryEvidenceCid]});
+    assert.deepEqual(JSON.parse(declared.evidence_schemas[index]), {
+      ...snapshot, carrier_schema_contract_cid: view.output.schema.cid,
+      data_classification: 'unknown', output_carrier: 'relation',
+      source_data_policy_cid: view.output.data_policy.cid});
+  }
   const oldObjectsCatalog = 'sha256:ac2a85c1b2979f61a3d71cec092eeb5d5735b9a18ef789b8faa686dcda2e205d';
-  const current = restore(moon, profile(), undefined, {...originalVector, includeObjects: true});
+  const current = restore(profile(), undefined, {...originalVector, includeObjects: true});
   assert.notEqual(current.declared.catalog_cid, oldObjectsCatalog);
-  assert.throws(() => restore(moon, profile(), oldObjectsCatalog,
+  assert.throws(() => restore(profile(), oldObjectsCatalog,
     {...originalVector, includeObjects: true}), {code: 'MoonBitHostFailure'});
-  const same = restore(moon, profile(), current.declared.catalog_cid,
+  const same = restore(profile(), current.declared.catalog_cid,
     {...originalVector, includeObjects: true});
   assert.equal(same.declared.catalog, current.declared.catalog);
 });
 
 test('GCS declares listing and content as separate common Catalog acquisitions', () => {
   const input = profile();
-  const restored = restore(moon, input);
+  const restored = restore(input);
   const catalog: Catalog = JSON.parse(restored.declared.catalog);
   const listing = catalog.source_views.find(value => value.acquisition.authority === 'read_metadata');
   const capture = catalog.source_views.find(value => value.acquisition.authority === 'read_content');
@@ -72,16 +92,13 @@ test('GCS declares listing and content as separate common Catalog acquisitions',
   assert.deepEqual(capture.acquisition.correlation, {request_fields: ['resource', 'version'],
     response_fields: ['resource', 'version'], identity: ['resource', 'version'], cardinality: 'one'});
   const environment = declaredSourceFixtureEnvironment(baseWire.trimEnd(), restored.declared);
-  const checkedEnvironment = moon.clientProgramCheckEnvironment(environment.wire,
-    environment.evidenceCid, false, false, true, false, false, false, false);
-  assert.ok(checkedEnvironment);
+  const checkedEnvironment = admitFixtureEnvironment(environment);
   const document = {version: 'actql/0.1', id: 'gcs-declaration-check', stages: [{id: 'stage', inputs: {},
     steps: [{values: {schema: {id: {type: 'number', nullable: false}}, rows: [{id: 1}]}, as: 'rows'}],
     results: {r: {from: 'rows', fields: ['id']}}}], results: {r: {from: {stage: 'stage', result: 'r'}}}};
-  const prepared = moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(document), 'json',
-    checkedEnvironment, undefined);
-  assert.ok(moon.clientProgramPreparationReady(prepared));
-  const repeated = restore(moon, input, restored.declared.catalog_cid);
+  assert.ok(checked(host.clientValuesHostPrepare(
+    JSON.stringify(document), 'json', checkedEnvironment, undefined, undefined)));
+  const repeated = restore(input, restored.declared.catalog_cid);
   assert.equal(repeated.declared.catalog, restored.declared.catalog);
   assert.equal(repeated.scopeCid, restored.scopeCid);
   assert.deepEqual(repeated.declared.contracts, restored.declared.contracts);
@@ -89,16 +106,16 @@ test('GCS declares listing and content as separate common Catalog acquisitions',
 
 test('exact decomposed/composed GCS scope strings never share a declaration scope identity', () => {
   const input = profile();
-  const original = restore(moon, input);
-  const composed = restore(moon, {...input, prefix: 'test/é/'});
+  const original = restore(input);
+  const composed = restore({...input, prefix: 'test/é/'});
   assert.notEqual(original.scopeCid, composed.scopeCid);
   assert.notEqual(original.declared.catalog_cid, composed.declared.catalog_cid);
   assert.equal(original.versionCid, composed.versionCid);
 });
 
 test('ordinary objects declare exact signed64 contracts and genuine Sources beside the unchanged listing', () => {
-  const input = profile(), legacy = restore(moon, input);
-  const original = restore(moon, input, undefined, {includeObjects: true});
+  const input = profile(), legacy = restore(input);
+  const original = restore(input, undefined, {includeObjects: true});
   assert.equal(original.declared.views.length, 3);
   assert.deepEqual(original.declared.views.find(view => view.resource === 'files'),
     legacy.declared.views.find(view => view.resource === 'files'));
@@ -114,9 +131,7 @@ test('ordinary objects declare exact signed64 contracts and genuine Sources besi
   }
   assert.deepEqual(schema.body.fields.metadata, {nullable: true, type: 'json'});
   const environment = declaredSourceFixtureEnvironment(baseWire.trimEnd(), original.declared);
-  const checkedEnvironment = moon.clientProgramCheckEnvironment(environment.wire,
-    environment.evidenceCid, false, false, true, false, false, false, false);
-  assert.ok(checkedEnvironment);
+  const checkedEnvironment = admitFixtureEnvironment(environment);
   const steps: ProjectStep[] = [{from: 'objects', filter: 'name IS NOT NULL', as: 'listed'},
     {from: 'listed', select: ['resource', 'version', 'name', 'size', 'content_type', 'generation',
       'metageneration', 'storage_class', 'updated', 'md5', 'crc32c', 'metadata'], as: 'rows'}];
@@ -125,29 +140,26 @@ test('ordinary objects declare exact signed64 contracts and genuine Sources besi
     steps, results: {r: {from: 'rows', fields: ['name', 'size', 'generation', 'metageneration', 'metadata']}}};
   const document = {version: 'actql/0.1', id: 'gcs-real-object-source', stages: [stage],
     results: {r: {from: {stage: 's', result: 'r'}}}};
-  const unordered = moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(document),
-    'json', checkedEnvironment, undefined);
-  assert.equal(moon.clientProgramPreparationReady(unordered), undefined,
+  const prepare = () => checked(host.clientValuesHostPrepare(
+    JSON.stringify(document), 'json', checkedEnvironment, undefined, undefined));
+  assert.throws(prepare, {code: 'MoonBitHostFailure'},
     'a JSON-bearing Source Result cannot invent deterministic publication order');
   steps.push(
     {from: 'rows', assert_rows: {unique_by: ['name']}, as: 'unique_names'},
     {from: 'unique_names', sort: [{name: 'asc'}], as: 'ordered'});
   stage.results.r.from = 'ordered';
-  const prepared = moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(document),
-    'json', checkedEnvironment, undefined);
-  assert.ok(moon.clientProgramPreparationReady(prepared),
-    inspect(moon.clientProgramPreparationIssue(prepared), {depth: 8, maxStringLength: 1000}));
+  assert.ok(prepare());
   assert.equal(catalog.source_views.length, 3);
 });
 
 test('actual installed object contracts consume GCS Int64 in its own logical domain and metadata as exact JSON', async () => {
-  const original = restore(moon, profile(), undefined, {includeObjects: true});
+  const original = restore(profile(), undefined, {includeObjects: true});
   const objects = original.declared.views.find(view => view.resource === 'objects');
   assert.ok(objects);
   const schema = original.declared.contracts.map((wire): SchemaContract => JSON.parse(wire))
     .find(value => value.cid === objects.carrier_schema_cid);
   assert.ok(schema);
-  const row = JSON.stringify({generation: '9007199254740993', metageneration: '2',
+  const row = JSON.stringify({bucket: 'bucket', name: 'in/test.csv', generation: '9007199254740993', metageneration: '2',
     size: '9223372036854775807', metadata: {
       'actql-request': 'private', $json: 'user', 'e\u0301': 'e\u0301\r\n',
     }});
@@ -177,9 +189,9 @@ test('actual installed object contracts consume GCS Int64 in its own logical dom
 });
 
 test('ordinary contents declares five public fields and retains its original lookup identity', () => {
-  const input = profile(), legacy = restore(moon, input);
-  const ordinary = restore(moon, input, undefined, {includeObjects: true});
-  const carrier = (owner: Declaration, resource: string) => {
+  const input = profile(), legacy = restore(input);
+  const ordinary = restore(input, undefined, {includeObjects: true});
+  const carrier = (owner: ReturnType<typeof restore>, resource: string) => {
     const view = owner.declared.views.find(value => value.resource === resource);
     assert.ok(view);
     const contract = owner.declared.contracts.map((wire): SchemaContract => JSON.parse(wire))
@@ -232,14 +244,13 @@ test('the actual checker binds original resource/version lookup to public conten
   ], results: {r: {from: 'ordered', fields: ['name', 'media_type', 'content', 'version']}}}],
   results: {r: {from: {stage: 's', result: 'r'}}}};
   for (const includeObjects of [false, true]) {
-    const original = restore(moon, input, undefined, {includeObjects});
+    const original = restore(input, undefined, {includeObjects});
     const environment = declaredSourceFixtureEnvironment(selectedBase, original.declared);
-    const checkedEnvironment = moon.clientProgramCheckEnvironment(environment.wire,
-      environment.evidenceCid, false, false, true, false, false, false, false);
-    assert.ok(checkedEnvironment);
-    const prepared = moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(program), 'json', checkedEnvironment, undefined);
-    assert.equal(moon.clientProgramPreparationReady(prepared) !== undefined, includeObjects,
-      inspect(moon.clientProgramPreparationIssue(prepared), {depth:8,maxStringLength:200}));
+    const checkedEnvironment = admitFixtureEnvironment(environment);
+    const prepare = () => checked(host.clientValuesHostPrepare(
+      JSON.stringify(program), 'json', checkedEnvironment, undefined, undefined));
+    if (includeObjects) assert.ok(prepare());
+    else assert.throws(prepare, {code: 'MoonBitHostFailure'});
   }
 });
 

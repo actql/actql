@@ -3,37 +3,28 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 
-import {checked} from '../../../host-common/runtime-result.mjs';
-import {githubReadFixtureConnectorId, githubReadFixtureDeclaration, restoreGitHubDeclaration,
-  type GitHubDeclarationRuntime as Common} from './github-publication.fixture.mjs';
+import {sourceCatalogData} from '../../../../scripts/fixtures/assert-row-source-declaration.mjs';
+import {githubReadFixtureConnectorId, githubReadFixtureDeclaration} from './github-publication.fixture.mjs';
+import {githubSourceCatalog} from './github-catalog.fixture.mjs';
 
 type View = Readonly<{resource: string; fields: readonly string[]; facts_wire: string}>;
 type Declared = Readonly<{catalog_cid: string; views: readonly View[]; contracts: readonly string[]}>;
 type Contract = Readonly<{kind: string; body: Readonly<{fields: Readonly<Record<string, unknown>>}>}>;
-const moon = await import(new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href) as Common;
+const views = await readFile(new URL('../../../../src/connectors/github/source-views.json', import.meta.url), 'utf8');
+const declarationData = sourceCatalogData('github-original', 'github', 'github/0.1', views);
+const declared = JSON.parse(declarationData) as Declared;
 
 test('the packed GitHub fixture matches the current Source declaration', async () => {
   const expected = await githubReadFixtureDeclaration();
-  const wire = await readFile(new URL('../../../../src/connectors/github/source-views.json', import.meta.url), 'utf8');
-  const original = checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
-    githubReadFixtureConnectorId, 'github', 'github/0.1', wire, expected.catalog_cid));
-  const declaration = JSON.parse(moon.clientProgramRowSourceDeclarationJson(original)) as typeof expected;
+  const declaration = githubSourceCatalog(githubReadFixtureConnectorId, expected.catalog_cid, views);
   for (const key of Object.keys(expected) as (keyof typeof expected)[]) {
     assert.deepEqual(declaration[key], expected[key], key);
   }
 });
 
-test('the normal GitHub declaration admits a nullable milestone title', async () => {
-  const wire = await readFile(new URL('../../../../src/connectors/github/source-views.json',
-    import.meta.url), 'utf8');
-  const original = checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
-    'github-original', 'github', 'github/0.1', wire, undefined));
-  const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(original)) as Declared;
-  const provider = await import(new URL(
-    '../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href);
-  const published = restoreGitHubDeclaration(moon, provider, 'github-original', declared.catalog_cid);
-  assert.equal(moon.clientProgramRowSourceDeclarationJson(published.declaration),
-    moon.clientProgramRowSourceDeclarationJson(original));
+test('the normal GitHub declaration admits a nullable milestone title', () => {
+  const published = githubSourceCatalog('github-original', declared.catalog_cid);
+  assert.deepEqual(published, declared);
   assert.ok(declared.views[0].fields.includes('milestone'));
   const schemas = declared.contracts.map(JSON.parse as (text: string) => Contract)
     .filter(contract => contract.kind === 'carrier_schema');
@@ -43,18 +34,14 @@ test('the normal GitHub declaration admits a nullable milestone title', async ()
   assert.equal(milestones.length, 2);
   for (const schema of milestones) assert.deepEqual(schema!.body.fields.milestone,
     {type: 'string', nullable: true});
-  const restored = checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
-    'github-original', 'github', 'github/0.1', wire, declared.catalog_cid));
-  assert.equal(moon.clientProgramRowSourceDeclarationJson(restored),
-    moon.clientProgramRowSourceDeclarationJson(original));
+  assert.equal(sourceCatalogData('github-original', 'github', 'github/0.1', views,
+    declared.catalog_cid), declarationData);
+  assert.throws(() => githubSourceCatalog('gh-copy', declared.catalog_cid),
+    {code: 'MoonBitHostFailure'});
 });
 
 
-test('the ordinary Issue declaration keeps all fifteen exact contracts and its repository-scoped key', async () => {
-  const wire = await readFile(new URL('../../../../src/connectors/github/source-views.json', import.meta.url), 'utf8');
-  const original = checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
-    'github-original', 'github', 'github/0.1', wire, undefined));
-  const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(original)) as Declared;
+test('the ordinary Issue declaration keeps all fifteen exact contracts and its repository-scoped key', () => {
   assert.deepEqual([...declared.views[0].fields].sort(), ['number', 'node_id', 'title', 'state',
     'state_reason', 'body', 'author', 'assignees', 'labels', 'milestone', 'comments',
     'created_at', 'updated_at', 'closed_at', 'url'].sort());
@@ -66,11 +53,7 @@ test('the ordinary Issue declaration keeps all fifteen exact contracts and its r
   assert.deepEqual(schema!.body.fields.url, {nullable: false, type: 'string'});
 });
 
-test('the PullRequest declaration keeps native read types and an inapplicable nullable reason', async () => {
-  const wire = await readFile(new URL('../../../../src/connectors/github/source-views.json', import.meta.url), 'utf8');
-  const original = checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
-    'github-original', 'github', 'github/0.1', wire, undefined));
-  const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(original)) as Declared;
+test('the PullRequest declaration keeps native read types and an inapplicable nullable reason', () => {
   const view = declared.views.find(view => view.resource === 'pull_requests');
   assert.ok(view);
   const schema = declared.contracts.map(JSON.parse as (text: string) => Contract).find(value => value.kind === 'carrier_schema' && Object.hasOwn(value.body.fields, 'head'));
@@ -86,11 +69,7 @@ test('the PullRequest declaration keeps native read types and an inapplicable nu
 });
 
 
-test('the comment declaration keeps its six original read columns and numeric key apart from Node identity', async () => {
-  const wire = await readFile(new URL('../../../../src/connectors/github/source-views.json', import.meta.url), 'utf8');
-  const original = checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
-    'github-original', 'github', 'github/0.1', wire, undefined));
-  const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(original)) as Declared;
+test('the comment declaration keeps its six original read columns and numeric key apart from Node identity', () => {
   const view = declared.views.find(view => view.resource === 'issue_comments');
   assert.ok(view);
   assert.deepEqual([...view.fields].sort(), ['id', 'subject_number', 'author', 'body', 'created_at', 'updated_at'].sort());
@@ -100,6 +79,6 @@ test('the comment declaration keeps its six original read columns and numeric ke
     author: {nullable: true, type: 'string'}, body: {nullable: false, type: 'string'},
     created_at: {nullable: false, type: 'timestamp'}, updated_at: {nullable: false, type: 'timestamp'},
   });
-  const spec = (JSON.parse(wire) as {views: readonly View[]}).views.find(view => view.resource === 'issue_comments');
+  const spec = (JSON.parse(views) as {views: readonly View[]}).views.find(view => view.resource === 'issue_comments');
   assert.deepEqual(JSON.parse(spec!.facts_wire), {relation_keys: {candidate_keys: [['id']]}});
 });

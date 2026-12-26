@@ -24,7 +24,7 @@ function ordered(values: unknown[]) {
     .map(entry => entry.value);
 }
 
-function fixtureWire(body: FixtureEnvironment) {
+export function fixtureWire(body: FixtureEnvironment) {
   const evidenceCid = cid(body);
   return {wire: encode({...body, evidence_bundle_cid: evidenceCid}), evidenceCid};
 }

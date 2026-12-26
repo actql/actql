@@ -16,8 +16,6 @@ import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../../../
 import test, {after, type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
-import * as generatedCommon from
-  '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {getSubmissionOutcome, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import {connect as connectLocal} from '@actql/node';
 import {getSubmissionOutcome as getAdoptedSubmissionOutcome} from '@actql/sdk';
@@ -1875,14 +1873,6 @@ testAdoptedSource('a Number beyond its declared scale fails the acquisition, typ
     assert.equal(setup.queries().length, 1);
     await close();
   });
-
-test('the Salesforce runtime exposes only the shared capture owner', () => {
-  for (const name of ['clientProgramSalesforceBroadAttempt',
-    'clientProgramSalesforceAcquisitionStart', 'clientProgramSalesforceCapture',
-    'clientProgramSalesforceIssueSourceEvidence']) {
-    assert.equal(name in generatedCommon, false, name);
-  }
-});
 
 for (const fault of ['foreign field', 'incompatible value', 'missing Id', 'null Id'] as const) {
   testAdoptedSource(`Salesforce rejects a provider page with ${fault} before capture`,

@@ -2,15 +2,16 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import {sourceCatalogData} from '../../../../scripts/fixtures/assert-row-source-declaration.mjs';
+import {admitFixtureEnvironment, assertPublishedSourceProgram} from '../../../../scripts/fixtures/source-program.fixture.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 
-import type {CommonCatalogBindings,NotionCatalogBindings,NotionMetadataBounds,NotionDeclarationBounds,NotionDeclarationPrefix,CatalogDeclaredSource} from './catalog-bindings.fixture.mjs';
+import type {NotionCatalogBindings,NotionMetadataBounds,NotionDeclarationBounds,NotionDeclarationPrefix,CatalogDeclaredSource} from './catalog-bindings.fixture.mjs';
 
 type ConnectionVector = Readonly<{source:string;sourceCid:string;credentialKind:string;credentialReference:string;
   databases:Readonly<{sourceCid:string;entries:readonly Readonly<{source:string;sourceCid:string}>[]}>|null}>;
 
-const common:CommonCatalogBindings=await import(new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',import.meta.url).href);
 const provider:NotionCatalogBindings=await import(new URL('../../../../_build/js/release/build/connectors/notion/host_node/host_node.js',import.meta.url).href);
 
 const metadata:NotionMetadataBounds=[16384,2048,24,8,8,128,128];
@@ -70,15 +71,13 @@ test('the documented public connection retains task/account declarations through
   assert.equal(checked(provider.notionDatabaseReadDeclarationsSourceCid(declarations)),hash(databases));
   assert.equal(checked(provider.notionDatabaseReadDeclarationOriginalJson(entry(declarations,0),16384)),originalDeclaration);
   const specification=checked(provider.notionDatabaseReadSnapshotsRelationSpecification(aliases,snapshots,131072,16384,32,2,1000)) as string;
-  const declaration=checked(common.clientProgramRowSourceRestoreRelationDeclaration('public-notion-connection','notion','notion/0.1',specification,undefined));
-  const declared=JSON.parse(common.clientProgramRowSourceDeclarationJson(declaration)) as CatalogDeclaredSource;
+  const declared=JSON.parse(sourceCatalogData('public-notion-connection','notion','notion/0.1',specification)) as CatalogDeclaredSource;
   const environment=declaredSourceFixtureEnvironment(readFileSync(new URL('../../../../spec/local-check-environment.json',import.meta.url),'utf8'),declared);
-  const check=common.clientProgramCheckEnvironment(environment.wire,environment.evidenceCid,false,false,true,false,false,false,false);assert.ok(check);
+  const check=admitFixtureEnvironment(environment);
   const publication=JSON.stringify({environmentCid:environment.evidenceCid,aliases:declared.views.map(view=>({
     name:'notion.'+view.resource,sourceRef:view.source_ref,sourceViewContractCid:view.view_cid,schemaContractCid:view.carrier_schema_cid}))});
   for(const[format,text]of[['sql','SELECT id, title FROM notion.tasks'],['aql','FROM notion.accounts |> SELECT id, title']]){
-    const outcome=common.clientProgramPrepareSourceWithParameters(text,format,check,publication,undefined,undefined);
-    assert.ok(common.clientProgramPreparationReady(outcome),common.clientProgramPreparationIssueCode(outcome));
+    assertPublishedSourceProgram(text, format, check, publication);
   }
 });
 

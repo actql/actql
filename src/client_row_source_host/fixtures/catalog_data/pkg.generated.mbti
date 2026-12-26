@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/client_row_source_host/fixtures/catalog_data"
+
+import {
+  "actql/actql/client_row_source_host",
+}
+
+// Values
+pub fn fixture_catalog_data(String, String, String, String, String?) -> Result[String, @client_row_source_host.RowHostIssue]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

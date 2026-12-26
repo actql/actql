@@ -83,3 +83,40 @@ test "adopted GitHub refuses foreign repository or catalog material" {
   ) => true)
   assert_true(admit_github_source_definition(wrong_catalog) is Err(Profile))
 }
+
+///|
+test "GitHub comment publication binds its write permission and fields to the adopted Catalog" {
+  let declaration = @rows.restore_relation_row_declaration(
+    "gh-hello",
+    "github",
+    "github/0.1",
+    @catalog.installed_read_view_document(),
+    None,
+  ).unwrap()
+  let profile = id => {
+    let wire =
+      $|{"version":"actql-installed-github-effect/0.1","connectorId":"\{id}","accountConfigurationWire":"{}","siteProfilePath":"/site","publicationPath":"/publication","writes":[{"resource":"issue_comments","sources":[{"target":"subject_id","field":"node_id","null_behavior":"reject"},{"target":"body","field":"comment","null_behavior":"reject"}]}]}
+    github_read_fixture_cursor(wire)
+  }
+  let mappings = @catalog.publish_installed_comment_mappings(
+    profile("gh-hello"), declaration,
+  ).unwrap()
+  assert_eq(mappings.length(), 1)
+  let mapping = mappings[0]
+  assert_eq(mapping.resource, "issue_comments")
+  assert_eq(mapping.write_fields, ["body", "subject_id"])
+  assert_true(
+    mapping.body.contains(
+      "\"row_mapping\":{\"body\":{\"field\":\"comment\",\"null_behavior\":\"reject\"},\"subject_id\":{\"field\":\"node_id\",\"null_behavior\":\"reject\"}}",
+    ),
+  )
+  assert_true(
+    mapping.body.contains(
+      "\"permission_rules\":[{\"effect_kind\":\"create\",\"permissions\":[\"github:issues:comment:create\"],\"selector_class\":\"none\",\"write_fields\":[\"body\",\"subject_id\"]}]",
+    ),
+  )
+  assert_true(
+    @catalog.publish_installed_comment_mappings(profile("gh-copy"), declaration)
+    is Err(InvalidSpecification),
+  )
+}

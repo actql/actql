@@ -868,8 +868,8 @@ test('Salesforce CI gives adopted approval, adopted recovery and provider recove
     step.run?.split('\n').some(line => {
       const [command, script, ...owners] = line.trim().split(/\s+/u);
       return command === 'node' && script === 'scripts/stage-node-runtime.mjs' &&
-        owners.includes('connectors_builtin_node');
-    })), 'Every Salesforce scope needs the connector runtime before adapter preparation');
+        owners.includes('client_values_host_abi');
+    })), 'Every Salesforce scope needs the shared Host runtime before adapter preparation');
   assert.match(prepare.run, /stageNodeRuntime\('platform_node\/sqlite_scope',\s+fileURLToPath\(new URL\('platform_node\/sqlite_scope\/sqlite_scope.js', build\)\)\)/u);
   for (const [scope, steps] of Object.entries({
     'adopted-approval': ['Prepare Local adapters for adopted Salesforce tests',
