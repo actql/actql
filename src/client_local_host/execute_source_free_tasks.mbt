@@ -1300,13 +1300,30 @@ fn[Output] prepare_local_tasks_guarded(
           Err(issue) => return Err(reject(issue))
         }
       }
+      let shared = if supplied_whole &&
+        rows > 0 &&
+        !continuation &&
+        tasks.get(producer) is Some(Some(_)) {
+        let mut fenced = false
+        match
+          @local_driver.share_local_managed_original_input(transfer, () => {
+            fenced = !current()
+            !fenced
+          }) {
+          Ok(value) => value
+          Err(_) if fenced => return Err(reject(Fenced))
+          Err(issue) => return Err(reject_task(Driver(issue)))
+        }
+      } else {
+        false
+      }
       let transfer_quantum = if supplied_whole {
         finalization_quantum
       } else {
         rows
       }
       let mut observed_at = 0
-      for offset = 0; offset < rows; {
+      for offset = (if shared { rows } else { 0 }); offset < rows; {
         let end = offset + Int32::min(transfer_quantum, rows - offset)
         for row in offset..<end {
           match copy_row(row) {

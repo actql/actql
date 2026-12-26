@@ -1655,6 +1655,8 @@ pub fn sequence_failure_kind(SequenceRunIssue) -> SequenceFailureKind
 
 pub fn serialization_completed_producer_input(@lowering_relation.PreparedSerialization, ProducerRead) -> CompletedOutput?
 
+pub fn[T] share_managed_producer_typed_rows(ManagedProducerBridge[T], () -> Bool, (Int32, ValueUsage, Int64, Int32, Int64, Int64) -> Bool) -> Result[Bool, ManagedProducerBridgeIssue]
+
 pub fn start_admitted_input_row(AdmittedInput, Int32, (Int32) -> @value_admission.Value?) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue]
 
 pub fn start_admitted_input_wire_fold(AdmittedInput, RowWireLimits) -> Unit

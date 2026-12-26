@@ -446,6 +446,33 @@ fn return_unused_attempt(ledger : Ledger, reservation : Reservation) -> Unit {
 }
 
 ///|
+/// Observe whether an exact charge fits without calling for additional Host
+/// funding. The charge still checks currentness and the original reservation.
+pub fn transfer_charge_fits(
+  ledger : Ledger,
+  reservation : Reservation,
+  bytes : Int64,
+  grow~ : Bool = false,
+) -> Bool {
+  if !physical_equal(ledger, reservation.owner) ||
+    !reservation.open ||
+    reservation.completed_output is Some(_) ||
+    bytes < 0L {
+    return false
+  }
+  if bytes <= reservation.transfer {
+    return true
+  }
+  let usage = ledger.usage
+  grow &&
+  bytes - reservation.transfer <=
+  ledger.limits.transfer_bytes -
+  usage.transferred_bytes -
+  usage.uncertain_transfer_bytes -
+  usage.reserved_transfer_bytes
+}
+
+///|
 /// Charge the exact selected representation before send/accept. Even failure
 /// after this boundary does not refund the transfer. No estimate is accepted.
 pub fn charge_transfer(

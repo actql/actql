@@ -184,10 +184,20 @@ pub struct LocalManagedInputTransfer[T] {
 }
 
 ///|
+pub fn[T] share_local_managed_original_input(
+  transfer : LocalManagedInputTransfer[T],
+  current : () -> Bool,
+) -> Result[Bool, LocalDispatchIssue] {
+  let shared = Ref(false)
+  (transfer.append_original)(ShareOriginal(current, shared)).map(_ => shared.val)
+}
+
+///|
 priv enum LocalManagedTransferRow {
   WireRow(String)
   BindOriginal(@execution.CompletedOutput, @execution.RetainedRowDecodeLimits)
   AppendOriginal(Int32)
+  ShareOriginal(() -> Bool, Ref[Bool])
 }
 
 ///|
@@ -2031,6 +2041,81 @@ pub fn[T] start_local_managed_dispatch(
           }
           let limits = setup.imports.row
           let (measured, bytes) = match row {
+            ShareOriginal(current, result) => {
+              let mut refusal = Configuration(InputUnavailable)
+              let mut use_rows = false
+              let shared = @execution.share_managed_producer_typed_rows(
+                bridge,
+                current,
+                fn(rows, usage, backing, max_wire, scratch, transfer_bytes) {
+                  let limits = setup.imports
+                  // The retained fields are the complete observed prefix. One
+                  // bounded wire row above it covers the old in-flight text
+                  // and scratch quote at every prefix without reading the rows.
+                  guard rows <= limits.max_rows &&
+                    usage.nodes <= limits.values.max_nodes &&
+                    usage.text_bytes <= limits.values.max_text_bytes &&
+                    @local.local_import_next_typed_retention_extent(
+                      limits,
+                      rows.to_int64() - 1L,
+                      usage.nodes.to_int64(),
+                      usage.text_bytes.to_int64(),
+                      0L,
+                      max_wire.to_int64(),
+                      scratch,
+                    )
+                    is Some((_, _, _, reserved)) &&
+                    @execution.checked_preparation_add_product(
+                      import_extra.val,
+                      Int64::max(reserved, backing),
+                      1L,
+                    )
+                    is Some(next) else {
+                    use_rows = true
+                    return false
+                  }
+                  let ledger = @strategy.captured_dag_ledger(setup.run)
+                  let available = @resources.ledger_admission_limits(ledger).execution_bytes -
+                    @resources.ledger_usage(ledger).reserved_execution_bytes
+                  if next - import_extra.val > available ||
+                    !@strategy.task_execution_transfer_charge_fits(
+                      setup.run,
+                      execution,
+                      transfer_bytes,
+                      grow=meter_transfer,
+                    ) {
+                    use_rows = true
+                    return false
+                  }
+                  match charge_transfer(execution, transfer_bytes) {
+                    Ok(_) => ()
+                    Err(TransferLimit) => {
+                      use_rows = true
+                      return false
+                    }
+                    Err(issue) => {
+                      refusal = Execution(Physical(issue))
+                      return false
+                    }
+                  }
+                  match reserve_import(next, None) {
+                    Ok(_) => true
+                    Err(issue) => {
+                      refusal = issue
+                      false
+                    }
+                  }
+                },
+              )
+              return match shared {
+                Ok(value) => {
+                  result.val = value
+                  Ok(())
+                }
+                Err(_) if use_rows => Ok(())
+                Err(_) => Err(refusal)
+              }
+            }
             WireRow(text) =>
               match
                 managed_row_transfer_bytes(text, setup.imports.wire.max_bytes) {
@@ -2160,7 +2245,7 @@ pub fn[T] start_local_managed_dispatch(
               @execution.append_managed_producer_bridge_wire(
                 bridge, text, limits,
               )
-            BindOriginal(_, _) | AppendOriginal(_) =>
+            BindOriginal(_, _) | AppendOriginal(_) | ShareOriginal(_, _) =>
               @execution.append_managed_producer_typed_row(measured.unwrap())
           }
           match appended {

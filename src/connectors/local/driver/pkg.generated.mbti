@@ -124,6 +124,8 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(LocalDispatchModule, Array
 
 pub fn project_local_dispatch_js(LocalDispatchOperations) -> LocalDispatchJsOperations
 
+pub fn[T] share_local_managed_original_input(LocalManagedInputTransfer[T], () -> Bool) -> Result[Bool, LocalDispatchIssue]
+
 pub fn[C, E] start_local_dispatch(LocalDispatchModule, @physical_host_dispatch.DispatchHost[C, E], @physical_host_dispatch.PreparedTaskDispatch) -> Result[LocalDispatchOperations, LocalDispatchIssue]
 
 pub fn[T] start_local_managed_dispatch(LocalManagedDispatchConfiguration[T], retained_relation? : Bool, canonical_managed_rows? : Bool, on_relation_commit? : ((@execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput?) -> Unit)?) -> Result[LocalManagedDispatchOperations[T], LocalDispatchIssue]

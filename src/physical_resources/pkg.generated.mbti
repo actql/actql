@@ -793,6 +793,8 @@ pub fn take_imported_child_ledger(ImportedChildLedger) -> Result[(Ledger, Shared
 
 pub fn take_imported_original_child_ledger(ImportedChildLedger) -> Result[Ledger, ImportedChildLedgerIssue]
 
+pub fn transfer_charge_fits(Ledger, Reservation, Int64, grow? : Bool) -> Bool
+
 pub fn[I, P] transfer_preparation_capacity_to_run(PreparationCapacity[I, P], I, P, Ledger) -> Result[Unit, PreparationCapacityIssue]
 
 pub fn[I, P] transfer_preparation_retirement_to_run(PreparationCapacity[I, P], I, P, Ledger) -> Result[PreparationRetirement, PreparationCapacityIssue]

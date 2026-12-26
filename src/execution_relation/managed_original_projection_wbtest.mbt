@@ -664,3 +664,240 @@ test "original publication proves decimal and timestamp scalar wire bounds" {
     ),
   )
 }
+
+///|
+test "shared typed backing preserves independent accounting and cleanup" {
+  let owner = row_owner("")
+  let preparation = prepare_completion(
+    registered_relation_contracts(),
+    prepared_sequence(owner),
+    ["values_0"],
+    10000,
+    1000,
+  ).unwrap()
+  let admitted = prepare_admitted_output(
+    owner,
+    Step(0),
+    2,
+    stream_value_limits(),
+  ).unwrap()
+  for wire in ["{\"a\":1,\"b\":0}", "{\"a\":0,\"b\":1}"] {
+    append_admitted_output_wire(admitted, wire, retained_row_test_limits()).unwrap()
+  }
+  let rows = finish_admitted_output(admitted).unwrap()
+  let rows = {
+    ..rows,
+    projection_measure: Some(projection_storage_measure(rows, None)),
+  }
+  let backing = rows.rows
+  let port = prepare_trusted_output_port(preparation, Step(0), 1000, 10000, (
+    _ : Unit,
+  ) => Some(rows)).unwrap()
+  let original = complete_trusted_output(port, ()).unwrap()
+  let values = managed_projection_stream(owner, original)
+  let retention = prepare_managed_output_retention_port(values, receipt => {
+    Some((receipt, 7, 128L, () => true))
+  }).unwrap()
+  for row in 0..<2 {
+    append_completed_projection_managed_values(values, original, row).unwrap()
+  }
+  let receipt = finish_managed_output_values(values).unwrap()
+  // The funded flat lane omits the empty per-row reference lists.
+  // This unbudgeted Number fixture builds them before sealing.
+  receipt.reference_rows.clear()
+  let material = retain_managed_output(retention, receipt).unwrap()
+  let port = prepare_managed_completion_port(
+    selected_managed_execution_profile(),
+    preparation,
+    Step(0),
+    1000,
+    10000,
+    (_ : Unit) => Some(material),
+  ).unwrap()
+  let output = complete_managed_output(port, ()).unwrap()
+  let receiver = typed_receiver(
+    owner,
+    "[{\"select\":[\"a\",\"b\"]}]",
+    target=Step(0),
+  )
+  let input = prepare_managed_producer_read(
+    receiver, 0, owner, output, 1000, 10000,
+  ).unwrap()
+  let prepare = fn(limits) {
+    let bridge = prepare_managed_producer_bridge(
+      input,
+      2,
+      stream_value_limits(),
+      1000,
+      10000,
+      deferred_reclamation=true,
+    ).unwrap()
+    guard bind_managed_producer_typed_rows(bridge, original, limits, _ => true) else {
+      abort("the nominal producer must bind before sharing")
+    }
+    bridge
+  }
+
+  let limits = retained_row_test_limits()
+  let legacy = prepare(limits)
+  let mut transfer_bytes = 0L
+  for row in 0..<2 {
+    let measured = measure_managed_producer_typed_row(legacy, row).unwrap()
+    let (bytes, _, _, _) = measured_managed_producer_row_usage(measured)
+    assert_eq(bytes, 13L)
+    transfer_bytes += bytes
+    append_managed_producer_typed_row(measured).unwrap()
+  }
+  let legacy_usage = managed_producer_bridge_import_usage(legacy).unwrap()
+  assert_eq(legacy_usage, rows.usage)
+  let legacy_read = finish_managed_producer_bridge(legacy, 1000, 10000).unwrap()
+  let legacy_projection = legacy.rows.val.unwrap().projection_measure.unwrap()
+  guard legacy_projection.funding is ProjectionImported(bytes) else {
+    fail("expected the copied rows to fund their exact backing")
+  }
+  let backing_bytes = bytes
+  let paid = fn(count, usage, bytes, max_wire, scratch, transfer) {
+    count == 2 &&
+    usage == legacy_usage &&
+    bytes == backing_bytes &&
+    max_wire >= 13 &&
+    scratch > 0L &&
+    transfer == transfer_bytes &&
+    transfer == 26L
+  }
+  let check_original = fn() {
+    guard backing.length() == 2 &&
+      backing[0].length() == 2 &&
+      backing[1].length() == 2 &&
+      backing[0][0] is @admitted.Number(1.0) &&
+      backing[1][1] is @admitted.Number(1.0) else {
+      abort("the shared source backing was changed")
+    }
+  }
+
+  let limited = prepare({ ..limits, max_text_bytes: 1, })
+  assert_false(
+    share_managed_producer_typed_rows(limited, () => true, paid).unwrap(),
+  )
+  assert_true(measure_managed_producer_typed_row(limited, 0) is None)
+  assert_true(advance_close_managed_producer_bridge(limited, 1))
+
+  let rejected = prepare(limits)
+  assert_true(
+    share_managed_producer_typed_rows(rejected, () => true, (_, _, _, _, _, _) => {
+      false
+    })
+    is Err(Admission(CaptureLimit)),
+  )
+  assert_eq(rejected.imported_rows, 0)
+  assert_true(rejected.rows.val is None)
+  assert_true(advance_close_managed_producer_bridge(rejected, 1))
+  check_original()
+
+  let revoked = prepare(limits)
+  let current = Ref(true)
+  assert_true(
+    share_managed_producer_typed_rows(revoked, () => current.val, (
+      _,
+      _,
+      _,
+      _,
+      _,
+      _,
+    ) => {
+      current.val = false
+      true
+    })
+    is Err(Unavailable),
+  )
+  assert_eq(revoked.imported_rows, 0)
+  assert_true(revoked.rows.val is None)
+  assert_true(revoked.live.val)
+  assert_true(managed_completed_output_available(output))
+  assert_true(advance_close_managed_producer_bridge(revoked, 1))
+  check_original()
+
+  let stopped = prepare(limits)
+  assert_true(
+    share_managed_producer_typed_rows(stopped, () => true, (_, _, _, _, _, _) => {
+      close_managed_producer_bridge(stopped)
+      true
+    })
+    is Err(Unavailable),
+  )
+  assert_eq(stopped.imported_rows, 0)
+  assert_true(stopped.rows.val is None)
+  assert_true(advance_close_managed_producer_bridge(stopped, 1))
+  check_original()
+
+  let prepared = prepare(limits)
+  let refused_port = { ..prepared.port, verify: (_ : Unit) => None, }
+  let failed = { ..prepared, port: refused_port, }
+  assert_true(
+    share_managed_producer_typed_rows(failed, () => true, paid).unwrap(),
+  )
+  assert_true(failed.admitted.buffer.rows.is_empty())
+  assert_true(
+    finish_managed_producer_bridge(failed, 1000, 10000)
+    is Err(Completion(Unverified)),
+  )
+  assert_false(failed.admitted.buffer.open)
+  assert_false(failed.handed_off)
+  assert_true(advance_close_managed_producer_bridge(failed, 1))
+  assert_true(failed.rows.val is None)
+  check_original()
+
+  let shared = prepare(limits)
+  let observations = Ref(0)
+  assert_true(
+    share_managed_producer_typed_rows(
+      shared,
+      () => {
+        observations.val += 1
+        true
+      },
+      paid,
+    ).unwrap(),
+  )
+  assert_eq(observations.val, 2)
+  assert_eq(shared.imported_rows, 2)
+  assert_eq(managed_producer_bridge_import_usage(shared), Some(legacy_usage))
+  assert_true(shared.admitted.buffer.rows.is_empty())
+  let read = finish_managed_producer_bridge(shared, 1000, 10000).unwrap()
+  let shared_rows = shared.rows.val.unwrap()
+  assert_true(physical_equal(shared_rows.rows, backing))
+  assert_true(physical_equal(shared_rows.owner, shared.admitted.owner))
+  assert_true(physical_equal(shared_rows.schema, shared.admitted.buffer.schema))
+  assert_eq(producer_read_row_count(read), producer_read_row_count(legacy_read))
+  assert_true(producer_read_cell(read, 0, 0) is Some(Number(1.0)))
+  assert_true(producer_read_cell(read, 1, 1) is Some(Number(1.0)))
+  assert_true(advance_close_managed_producer_bridge(shared, 1))
+  assert_false(producer_read_available(read))
+  assert_true(admitted_output_cell(shared_rows, 1, 1) is Some(Number(1.0)))
+  // Dropping the bridge slot does not clear the already sealed rows.
+  shared.rows.val = None
+  guard read.bound.output.table is Some(AdmittedTable(handed_off)) else {
+    fail("expected the sealed admitted table")
+  }
+  assert_true(physical_equal(handed_off.rows, backing))
+  assert_true(handed_off.rows[1][1] is @admitted.Number(1.0))
+  assert_false(producer_read_available(read))
+  assert_true(managed_completed_output_available(output))
+  check_original()
+
+  let source_first = prepare(limits)
+  assert_true(
+    share_managed_producer_typed_rows(source_first, () => true, paid).unwrap(),
+  )
+  let source_first_read = finish_managed_producer_bridge(
+    source_first, 1000, 10000,
+  ).unwrap()
+  let source_first_rows = source_first.rows.val.unwrap()
+  close_consumed_managed_output(output)
+  assert_false(producer_read_available(source_first_read))
+  assert_true(advance_close_managed_producer_bridge(source_first, 1))
+  assert_true(
+    admitted_output_cell(source_first_rows, 0, 0) is Some(Number(1.0)),
+  )
+  check_original()
+}

@@ -237,6 +237,9 @@ pub fn[T] managed_producer_bridge_import_usage(
     bridge.admitted.buffer.reading {
     return None
   }
+  if bridge.rows.val is Some(rows) {
+    return Some(rows.usage)
+  }
   let budget = bridge.admitted.buffer.budget
   Some({ nodes: budget.nodes, text_bytes: budget.text, work: budget.work, })
 }
@@ -268,7 +271,9 @@ pub fn[T] finish_managed_producer_bridge(
       return Err(Admission(issue))
     }
   }
-  let rows = if typed {
+  let rows = if bridge.rows.val is Some(shared) {
+    shared
+  } else if typed {
     let budget = bridge.admitted.buffer.budget
     match measured_output_retention_bytes(budget, budget.nodes, budget.text) {
       Some(bytes) =>

@@ -195,3 +195,41 @@ test "measured transfer settles once on its entered reservation and keeps prior 
   assert_eq(usage.uncertain_transfer_bytes, 11L)
   assert_eq(usage.reserved_transfer_bytes, 0L)
 }
+
+///|
+test "dense transfer keeps the exact debit and the short quota prefix" {
+  for grow in [false, true] {
+    for limit in [25L, 26L] {
+      let ledger = create_ledger({
+        ..test_limits(),
+        transfer_bytes: limit + 10L,
+      }).unwrap()
+      let _other = reserve_attempt(ledger, 10L, 0L, 0L).unwrap()
+      let reservation = reserve_attempt(
+        ledger,
+        if grow {
+          1L
+        } else {
+          limit
+        },
+        0L,
+        0L,
+      ).unwrap()
+      let before = ledger_usage(ledger)
+      let whole = transfer_charge_fits(ledger, reservation, 26L, grow~)
+      assert_eq(whole, limit == 26L)
+      assert_eq(ledger_usage(ledger), before)
+      if whole {
+        charge_transfer(ledger, reservation, 26L, grow~).unwrap()
+        assert_eq(ledger_usage(ledger).transferred_bytes, 26L)
+      } else {
+        charge_transfer(ledger, reservation, 13L, grow~).unwrap()
+        assert_true(
+          charge_transfer(ledger, reservation, 13L, grow~) is Err(TransferLimit),
+        )
+        assert_eq(ledger_usage(ledger).transferred_bytes, 13L)
+      }
+      assert_eq(ledger_usage(ledger).attempts, 1)
+    }
+  }
+}

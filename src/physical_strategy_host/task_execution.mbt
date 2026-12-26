@@ -1026,6 +1026,25 @@ pub fn begin_task_execution_use(
 }
 
 ///|
+/// Read the existing task reservation's transfer room for a bulk handoff.
+pub fn task_execution_transfer_charge_fits(
+  run : CapturedDAG,
+  execution : TaskExecution,
+  bytes : Int64,
+  grow~ : Bool = false,
+) -> Bool {
+  task_execution_matches(run, execution) &&
+  !execution.disposed &&
+  !execution.execution_settled &&
+  @resources.transfer_charge_fits(
+    run.ledger,
+    execution.reservation,
+    bytes,
+    grow~,
+  )
+}
+
+///|
 pub fn charge_task_execution_transfer(
   run : CapturedDAG,
   execution : TaskExecution,

@@ -114,6 +114,147 @@ pub fn[T] bind_managed_producer_typed_rows(
 }
 
 ///|
+// The caller has proved that each row has all the same fields and only scalar
+// leaves. Sum their measured wire bytes and measure the shared row framing.
+fn managed_dense_transfer_bytes(receipt : ManagedOutputValueReceipt) -> Int64? {
+  let width = @schema.field_count(receipt.schema)
+  if receipt.rows < 0 || receipt.column_usage.length() != width {
+    return None
+  }
+  try {
+    let writer = @encode.measuring_writer(2147483647, 2147483647, 1)
+    @encode.begin_ordered_object(writer)
+    let mut cells = 0L
+    for index in 0..<width {
+      let (bytes, nodes) = receipt.column_usage[index]
+      guard nodes == receipt.rows &&
+        bytes >= 0 &&
+        @schema.field_reference_name_at(receipt.schema, index) is Some(name) else {
+        return None
+      }
+      cells += bytes.to_int64()
+      @encode.ordered_key(writer, name)
+      @encode.null_value(writer)
+    }
+    @encode.end_object(writer)
+    let (bytes, _, _) = @encode.finish_measurement_usage(writer)
+    let framing = bytes.to_int64() - 4L * width.to_int64()
+    checked_preparation_add_product(cells, framing, receipt.rows.to_int64())
+  } catch {
+    _ => None
+  }
+}
+
+///|
+fn managed_typed_row_construction_bytes(
+  width : Int32,
+  reference_arrays : Int64,
+  reference_entries : Int64,
+  retained_text : Int64,
+) -> Int64? {
+  guard preparation_array_representation(
+      3L + reference_arrays,
+      3L * width.to_int64() + reference_entries,
+      true,
+    )
+    is Some(arrays) &&
+    preparation_representation_cost({
+      ..arrays,
+      record_headers: arrays.record_headers + 2L * width.to_int64(),
+      reference_slots: arrays.reference_slots + 3L * width.to_int64(),
+    })
+    is Some(cells) else {
+    return None
+  }
+  execution_capacity_inventory_add(cells, DecodedTextBytes, retained_text, 1)
+}
+
+///|
+/// Share only the sealed scalar rows of the nominal checked producer. The
+/// receiving mutable buffer remains empty, including during failed handoff.
+pub fn[T] share_managed_producer_typed_rows(
+  bridge : ManagedProducerBridge[T],
+  current : () -> Bool,
+  fund : (Int32, ValueUsage, Int64, Int32, Int64, Int64) -> Bool,
+) -> Result[Bool, ManagedProducerBridgeIssue] {
+  guard bridge.typed_rows is Some(plan) &&
+    plan.positions is None &&
+    bridge.references is ReferenceFree &&
+    bridge.imported_rows == 0 &&
+    bridge.rows.val is None &&
+    plan.original.table is Some(AdmittedTable(table)) &&
+    table.projection_measure is Some(measure) else {
+    return Ok(false)
+  }
+  let original = plan.original
+  let receipt = bridge.input.output.material.receipt
+  let schema = bridge.admitted.buffer.schema
+  let width = @schema.field_count(schema)
+  let rows = receipt.rows
+  let usage = receipt.usage
+  let budget = bridge.admitted.buffer.budget
+  guard physical_equal(schema, receipt.schema) &&
+    physical_equal(schema, completed_output_relation_schema(original)) &&
+    flat_projection_storage_schema(schema) &&
+    rows > 0 &&
+    rows == table.rows.length() &&
+    rows <= bridge.admitted.buffer.max_rows &&
+    usage == measure.usage &&
+    usage.nodes.to_int64() == rows.to_int64() * (1L + width.to_int64()) &&
+    projection_usage_fits(measure, budget.limits) &&
+    budget.limits.max_depth >= 2 &&
+    1L + 2L * width.to_int64() <= plan.limits.max_nodes.to_int64() &&
+    plan.limits.max_depth >= 2 &&
+    managed_output_value_row_wire_bound(
+      receipt,
+      None,
+      width,
+      Int32::min(plan.limits.max_bytes, plan.limits.max_text_bytes),
+    )
+    is Some(max_wire) &&
+    receipt.storage_bytes is Some(backing) &&
+    managed_typed_row_construction_bytes(width, 0L, 0L, max_wire.to_int64())
+    is Some(scratch) &&
+    managed_dense_transfer_bytes(receipt) is Some(transfer_bytes) else {
+    return Ok(false)
+  }
+  if !current() ||
+    !managed_typed_bridge_available(bridge) ||
+    !completed_output_available(original) {
+    return Err(Unavailable)
+  }
+  if !fund(rows, usage, backing, max_wire, scratch, transfer_bytes) {
+    return Err(Admission(CaptureLimit))
+  }
+  if !current() ||
+    !managed_typed_bridge_available(bridge) ||
+    !completed_output_available(original) ||
+    !(bridge.typed_rows is Some(bound) && physical_equal(bound, plan)) ||
+    bridge.imported_rows != 0 ||
+    bridge.rows.val is Some(_) ||
+    !bridge.admitted.buffer.open ||
+    bridge.admitted.buffer.reading ||
+    !bridge.admitted.buffer.rows.is_empty() {
+    return Err(Unavailable)
+  }
+  let admitted = bridge.admitted
+  bridge.rows.val = Some({
+    owner: admitted.owner,
+    target: admitted.target,
+    schema,
+    rows: table.rows,
+    presence_rows: [],
+    usage,
+    projection_measure: Some({
+      ..measure,
+      funding: ProjectionImported(backing),
+    }),
+  })
+  bridge.imported_rows = rows
+  Ok(true)
+}
+
+///|
 /// The measured envelope and the copied DATA bound for one sequential row.
 struct MeasuredManagedProducerRow[T] {
   bridge : ManagedProducerBridge[T]

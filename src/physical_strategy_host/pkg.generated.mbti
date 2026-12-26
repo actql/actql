@@ -1263,6 +1263,8 @@ pub fn task_execution_numeric_reduction_slot_cid(CapturedDAG, TaskExecution, Int
 
 pub fn task_execution_registration_key(CapturedDAG, TaskExecution) -> String?
 
+pub fn task_execution_transfer_charge_fits(CapturedDAG, TaskExecution, Int64, grow? : Bool) -> Bool
+
 pub fn task_numeric_observation_family(@physical_strategy.TaskNumericObservation) -> @physical_strategy.NumericObservationFamily
 
 pub fn task_numeric_observation_name(@physical_strategy.TaskNumericObservation) -> String
