@@ -9,7 +9,6 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readConnectorConformanceInput} from '../../connector-conformance-input.mjs';
 import type {RecordApprovalConformanceInput} from '../../connector-conformance-input.mjs';
-import {isInstalledAuthoringToolkit, observeInstalledAuthoringToolkit} from '../../connector-authoring-toolkit.mjs';
 import {checkoutState} from '../../packed-client-packages.mjs';
 import {verifyNodeBenchmarkPackages} from '../../node-benchmark-evidence.mjs';
 import {packedRecordApprovalInvocation, stagePackedRecordApprovalFixtures} from '../../record-approval-ci-input.mjs';
@@ -23,9 +22,7 @@ const inputPath = process.env.ACTQL_RECORD_APPROVAL_CONFORMANCE_INPUT;
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const privateFile = {mode: 0o600, flag: 'wx'};
 
-async function toolkitOriginal(selection: RecordApprovalConformanceInput,
-  cohort: Awaited<ReturnType<typeof prepareExternalRestCohort>>) {
-  if (isInstalledAuthoringToolkit(root)) return observeInstalledAuthoringToolkit(root, cohort);
+function checkoutOriginal(selection: RecordApprovalConformanceInput) {
   const checkout = checkoutState(root);
   assert(checkout.clean, 'Record approval conformance requires the exact clean source');
   assert.equal(checkout.revision, selection.sourceSha);
@@ -55,7 +52,7 @@ test('ordinary installed authored Record approval and original cold Saved', asyn
     authoredCase.effect.resultName, authoredCase.read.resultName, ...Object.keys(authoredCase.effect.additionalResults ?? {}),
   ])]) : undefined;
   const cohort = await prepareExternalRestCohort(selection);
-  const authoring = await toolkitOriginal(selection, cohort);
+  const checkout = checkoutOriginal(selection);
   const installedModules = join(await realpath(consumerRoot), 'node_modules');
   assert((await lstat(installedModules)).isDirectory(), 'Select an ordinary installed node_modules directory');
   const verifyInstalled = () => verifyNodeBenchmarkPackages(cohort.manifest, cohort.artifactManifestPath, consumerRoot);
@@ -82,7 +79,7 @@ test('ordinary installed authored Record approval and original cold Saved', asyn
     assert.equal(await readlink(alias), installedModules);
     await unlink(alias);
     assert.deepEqual(await verifyInstalled(), installedBefore);
-    assert.deepEqual(await toolkitOriginal(selection, cohort), authoring);
+    assert.deepEqual(checkoutOriginal(selection), checkout);
     for (const original of cohort.originalBindings) assert.equal(sha256(await readFile(original.path)), original.sha256);
     assert.deepEqual(await readAuthoredCase(casePath, caseSha256), authoredCase);
     await verifyStagedCase();

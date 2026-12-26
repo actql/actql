@@ -959,24 +959,16 @@ inventory's finite adapter graph and static declarations. The destination and
 compiled directory stay inside the Host root. The harness supplies the local
 MoonBit workspace; these functions never download or install dependencies.
 
-The inventory separates physical source paths from distribution destinations,
-rejects ownership collisions, and places the selected installation table at
-the ordinary `adapters/connectors-builtin/installations.generated.mjs` path.
-The adapter graph stays within verified module roots. External helper modules
-stay beneath their registration's adapter directory; declared assets stay in
-its source directory. Supported external imports are Node built-ins and the
-existing ActQL package boundaries and the standard DuckDB dependency.
-Unsupported dependency shapes are explicit build-profile limits.
+The inventory separates physical source paths from distribution destinations
+and checks ownership. The physical-engine table is generated from the selected
+manifests. External engine helpers stay beneath their registration's adapter
+directory, and declared assets stay in its source directory. Supported
+external imports are Node built-ins, the declared ActQL package exports,
+and the standard DuckDB dependency.
 
-Authored Node installation adapters reuse
-`@actql/local-node/connector-installation`, a direct export of the common row,
-credential invocation and initialization-cleanup helpers. Common runtime
-handles and separately compiled provider handles keep their respective owners;
-the provider boundary exchanges the existing serializable values. Host profile
-validation, authorization, capture, publication, Effect claims, recovery and
-cleanup remain unchanged. See `scripts/fixtures/external-installed/README.md`
-and `scripts/test-packed-external-installed.mjs` for normal prepack and an
-external application consuming the resulting package set.
+Configure new REST Sources through a project definition. The Host applies
+the same admission and execution rules as for a built-in definition.
+[Connector authoring](contributing/connector-authoring.md#use-a-rest-definition-in-a-project)
 
 ## Bounded local execution
 

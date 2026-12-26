@@ -45,7 +45,6 @@ const allowedPaths = new Set([
   'packages/sdk/json-value-wire.generated.mjs',
   'packages/transfer-core/compiler-binding.generated.mjs',
   'scripts/fixtures/external-compute/consumer.mjs',
-  'scripts/fixtures/external-installed/consumer.mjs',
   'scripts/fixtures/external-rest/fixture-source/adapters/host-node/fixtures/installed-family-process.fixture.mjs',
   'scripts/fixtures/external-rest/fixture-source/adapters/host-node/fixtures/installed-family-read.fixture.mjs',
 ]);

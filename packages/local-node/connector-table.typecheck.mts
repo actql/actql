@@ -10,8 +10,8 @@ void open({stateDir: directory});
 
 // @ts-expect-error The Local client uses the Host's adopted registrations.
 void connect({mode: 'local', installation: {directory, connectorTable: {}}});
-// @ts-expect-error Local Source declarations come from adoption.
-void openLocalHost({mode: 'local', installation: {directory, sourceProfilePath: '/sources.json'}});
+// A text reference selects an already adopted Source.
+void openLocalHost({mode: 'local', installation: {directory, sourceProfilePath: 'source-installation.json'}});
 
 const httpsAcceptsTable: 'connectorTable' extends keyof InstalledRemoteHostOptions ? true : false = false;
 const connectAcceptsTable: 'connectorTable' extends keyof EmbeddedHostInstallation ? true : false = false;

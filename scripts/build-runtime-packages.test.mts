@@ -543,7 +543,6 @@ for (const name of Object.keys(packages)) {
       ['../../scripts/generate-credential-scope-binding.mjs', '--check'],
       runtime,
       ['../../scripts/build-local-node-adapters.mjs'],
-      ['../../scripts/build-connector-authoring.mjs'],
     ]);
   });
 }

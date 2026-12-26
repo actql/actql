@@ -50,7 +50,7 @@ function fixture(t: TestContext) {
   const coreProbe = join(core, 'adapters/host-node/probe.mjs');
   const providerProbe = join(provider, 'adapters/connectors/fixture/host/probe.mjs');
   const inputs = {coreRoot: core, buildInputs,
-    installationTable: {source: join(host, 'adapters/installations.mjs'), destination: 'adapters/installations.mjs'},
+    physicalEngines: {source: join(host, 'adapters/engines.mjs'), destination: 'adapters/engines.mjs'},
     installations: [{root: provider, name: 'fixture', assetSources: []}],
     runtimeFiles: ['admitted/admitted.js'], adapterInputs: []};
   const graph = (specifier: string, owner = 'core') => {
@@ -93,15 +93,15 @@ test('rewritten Core imports refuse missing dependency export or contradictory t
   }
 });
 
-test('package checks retain exact self, DuckDB and undeclared run-host-core boundaries', async t => {
+test('package checks retain exact DuckDB and ActQL dependency boundaries', async t => {
   const f = fixture(t);
   for (const specifier of ['@actql/sdk/host-port', '@actql/client-wire',
-    '@actql/local-node/connector-installation', '@duckdb/node-api', '@duckdb/node-api/package.json']) {
+    '@duckdb/node-api', '@duckdb/node-api/package.json']) {
     const graph = await f.graph(specifier, 'provider');
     assert(Object.values(graph.metafile.inputs).some(value =>
       value.imports.some(edge => edge.path === specifier && edge.external)));
   }
-  for (const specifier of ['@actql/run-host-core', '@actql/local-node/runtime',
+  for (const specifier of ['@actql/run-host-core', '@actql/local-node/runtime', '@actql/local-node/connector-installation',
     '@actql/local-node/unknown', '@duckdb/node-api/lib/hidden.js']) {
     await assert.rejects(f.graph(specifier, 'provider'), /UndeclaredLocalNodeDependency/);
   }

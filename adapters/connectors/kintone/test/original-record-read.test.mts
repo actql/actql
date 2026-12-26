@@ -10,7 +10,7 @@ import test from 'node:test';
 import type {TestContext} from 'node:test';
 import * as compiled from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
+import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 
 type Runtime = typeof compiled & {
   clientProgramKintoneRecordDeclaration(original: unknown): unknown;
@@ -59,7 +59,7 @@ async function preparation() {
     moon.clientProgramKintoneDeclarationLimits(200000, 20000, 32, 1, 8)));
   const declaration = moon.clientProgramKintoneRecordDeclaration(original);
   const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration));
-  const environment = rowSourceCheckEnvironment(await read('spec/local-check-environment.json'), declared);
+  const environment = declaredSourceFixtureEnvironment(await read('spec/local-check-environment.json'), declared);
   const check = moon.clientProgramCheckEnvironment(environment.wire, environment.evidenceCid,
     false, false, true, false, false, false, false);
   assert.ok(check);

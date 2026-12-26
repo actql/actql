@@ -121,13 +121,11 @@ mid-request.
 
 ### What each verification layer establishes
 
-- **Generation freshness:** from a repository checkout,
-  `node scripts/connector.mjs test <connector.json> <output>` checks the
-  generated package against its author input. It executes no Source or
-  Effect. The separate existing `node scripts/connector.mjs conformance
-  <normal-input.json> --timeout-seconds <seconds>` command selects an ordinary REST case with
-  explicit matching packages, Account and fresh output; see the
-  [author workflow](../contributing/connector-authoring.md#ordinary-conformance-and-author-effort).
+- **Definition and registration:** the independent REST check generates a
+  registration and reads two pages without changes to the common sources.
+  The public check runs a matching CLI and SDK and reopens the saved Result
+  in another process.
+  [Author workflow](../contributing/connector-authoring.md#ordinary-conformance-and-author-effort).
 - **Logical file Mock:** the [Mock profile](../guides/mock-models.md) reads
   the declared catalog, data and answers. Supported writes change the actual
   data file, so cases check the expected state and unchanged control records.

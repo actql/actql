@@ -302,22 +302,14 @@ for (const deal of [false, true] as const) {
   });
 }
 
-async function healthAuthoringBinFixture(consumer: string) {
+async function healthLocalPackageFixture(consumer: string) {
   const modules = join(consumer, 'node_modules');
   const local = join(modules, '@actql/local-node');
-  const relativeTarget = '_build/connector-authoring/scripts/connector.mjs';
-  const target = '../@actql/local-node/' + relativeTarget;
   const bin = join(modules, '.bin');
-  const path = '.bin/actql-connector';
-  await mkdir(dirname(join(local, relativeTarget)), {recursive: true});
-  await writeFile(join(local, 'package.json'), JSON.stringify({
-    name: '@actql/local-node', bin: {'actql-connector': relativeTarget},
-  }));
-  await writeFile(join(local, relativeTarget), '#!/usr/bin/env node\n', {mode: 0o755});
+  await mkdir(local, {recursive: true});
+  await writeFile(join(local, 'package.json'), JSON.stringify({name: '@actql/local-node'}));
   await mkdir(bin);
-  const alias = join(modules, path);
-  await symlink(target, alias);
-  return {modules, local, bin, alias, path, target};
+  return {modules, local, bin};
 }
 
 test('browser distribution invokes the installed esbuild executable and retains import refusals', async () => {
@@ -345,26 +337,19 @@ test('browser distribution invokes the installed esbuild executable and retains 
     return execute(executable, args, settings);
   };
   const root = join(scratch.path, 'success'); await mkdir(root);
-  const installed = await healthAuthoringBinFixture(consumer);
+  const installed = await healthLocalPackageFixture(consumer);
   const payload = await Promise.all(['sdk', 'client-wire', 'local-node'].map(name =>
     inventory(join(installed.modules, '@actql', name))));
   const result = await distributionMetrics({repository, prepared, root, command, source: {sha: 'a'.repeat(40)}});
   assert.equal(result.metrics.find(row => row.id === 'installed:node-local')!.value,
     payload.flat().reduce((sum, row) => sum + row.bytes, 0));
-  assert.deepEqual((await observeInstalledHealthNodeModules(consumer)).binLinks,
-    [{path: installed.path, target: installed.target}]);
-  await assert.rejects(inventory(installed.modules), /Release payload symlink: \.bin\/actql-connector/u);
-
+  assert.deepEqual((await observeInstalledHealthNodeModules(consumer)).binLinks, []);
   const collect = () => distributionMetrics({repository, prepared, root, command, source: {sha: 'a'.repeat(40)}});
-  const unexpected = join(installed.bin, 'undocumented');
-  await symlink(installed.target, unexpected);
-  await assert.rejects(collect(), /Unexpected or missing installed command link/u);
+  const unexpected = join(installed.bin, 'actql-connector');
+  await symlink('../@actql/local-node/package.json', unexpected);
+  await assert.rejects(inventory(installed.modules), /Release payload symlink: \.bin\/actql-connector/u);
+  await assert.rejects(collect(), /Unexpected installed command link/u);
   await unlink(unexpected);
-  await unlink(installed.alias);
-  await symlink('../@actql/local-node/package.json', installed.alias);
-  await assert.rejects(collect(), /Installed command points to the wrong target/u);
-  await unlink(installed.alias);
-  await symlink(installed.target, installed.alias);
   const payloadAlias = join(installed.local, 'linked-payload.mjs');
   await symlink('package.json', payloadAlias);
   await assert.rejects(collect(), /Release payload symlink: @actql\/local-node\/linked-payload.mjs/u);
@@ -736,7 +721,7 @@ test('Release methodology identity binds the original Node and Native collectors
     'packages/native-cli/lib/project-template.mjs', 'scripts/health-monitor-adapters.mts',
     'scripts/health-monitor.mjs', 'scripts/health-monitor-report.mts', 'scripts/measure-distribution-artifacts.mts',
     'scripts/package-release.mjs', 'scripts/package-inventory.mts', 'scripts/installed-connector-bin.mts',
-    'scripts/connector-authoring-toolkit.mts', 'scripts/operation-performance.mjs', 'scripts/operation-performance-sample-summary.mts', 'scripts/ordinary-operation-packages.mjs'];
+    'scripts/operation-performance.mjs', 'scripts/operation-performance-sample-summary.mts', 'scripts/ordinary-operation-packages.mjs'];
   const releaseOnly = ['scripts/benchmark-node-process-operations.mjs', 'scripts/benchmark-ordinary-processes.py',
     'scripts/health-monitor-release.mjs', 'scripts/health-release-artifacts.py', 'scripts/native-cli-release.mjs'];
   const files = [...quickFiles, ...releaseOnly];

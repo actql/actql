@@ -8,18 +8,7 @@
       "src/connectors/external_effect/writes.json",
       "src/connectors/external_effect/updates.json"
     ],
-    "responseHeaders": []
-  },
-  "effect": {
-    "node": {
-      "profileVersion": "actql-installed-external-effect/0.1",
-      "module": "adapters/connectors/external_effect/host/installation.mjs",
-      "exports": {
-        "check": "checkProfile",
-        "identityParts": "identityParts",
-        "publish": "publish",
-        "load": "load"
-      }
-    }
+    "responseHeaders": [],
+    "engineModule": "adapters/connectors/external_effect/node/engine.mjs"
   }
 }

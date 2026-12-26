@@ -2,23 +2,21 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import type {connect} from '@actql/node';
-import type {createInstalledConnectorTable} from '@actql/local-node';
 import type {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
 // No Provider is selected. The shared installation owns its connector
 // registrations, including when it has no Sources or Effects.
 export async function runInstalledConnectorTableAcceptance({
-  connect: connectClient, createInstalledConnectorTable: createTable, openInstalledRemoteHttpHost: openHttp,
+  connect: connectClient, openInstalledRemoteHttpHost: openHttp,
   directory, program,
 }: {
   connect: typeof connect;
-  createInstalledConnectorTable: typeof createInstalledConnectorTable;
   openInstalledRemoteHttpHost: typeof openInstalledRemoteHttpHost;
   directory: string;
   program: string;
 }) {
   let loaderCalls = 0;
-  const callerTable = createTable([{name: 'fixture', registration: 'fixture', revision: 'fixture/0.1',
+  const callerTable = Object.freeze([{name: 'fixture', registration: 'fixture', revision: 'fixture/0.1',
     source: {profileVersion: 'actql-installed-fixture-source/0.1',
       async load() { loaderCalls++; throw new Error('UnselectedConnectorLoaded'); },
     },
@@ -32,7 +30,7 @@ export async function runInstalledConnectorTableAcceptance({
   try {
     const first = await connectClient(configuration); clients.push(first);
     const sibling = await connectClient(configuration); clients.push(sibling);
-    // A supported table handle and a lookalike are both obsolete as Host inputs.
+    // The Host refuses caller-supplied tables before opening a provider.
     for (const installation of [withCallerTable, withForgedTable]) {
       await assert.rejects(connectClient({...configuration, installation}),
         {code: 'ClientExecutionProfileUnsupported'});

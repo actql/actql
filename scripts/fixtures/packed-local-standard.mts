@@ -1,20 +1,11 @@
 // A fresh external consumer process, with neither source-tree resolution nor
 // a substitute Host. Expected rows and columns are independent literals.
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
 import {mkdir, readFile, readdir, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire, registerHooks} from 'node:module';
 import {resolve} from 'node:path';
-import {canonicalJson} from '@actql/sdk/host-port';
-import type {EmbeddedLocalOptions, HostCapacityPolicy} from '@actql/node';
+import type {EmbeddedLocalOptions} from '@actql/node';
 import type {Client, RunReference, SubmissionReference} from '@actql/sdk';
-import type {InstallationFailure} from '@actql/local-node/connector-installation';
-
-type FixtureEnvironment = {host_policy_profile: {capacity: HostCapacityPolicy}; evidence_bundle_cid?: string};
-type MissingDependencyFailure = InstallationFailure & {
-  cause: Error & {code: string; cause: {code: string}};
-};
-
 const require = createRequire(import.meta.url);
 const local = createRequire(require.resolve('@actql/local-node'));
 for (const resolver of [require, local]) {
@@ -86,29 +77,8 @@ assert.equal(networkCalls, 0, 'Local Values and retained Results must not use th
 assert.deepEqual(physicalLoads, [], 'unselected DuckDB must not be resolved or loaded');
 hook.deregister();
 
-// Simulate an incomplete package installation separately from standard startup.
-// Selecting the installed Source must fail clearly. The missing database file
-// must never be opened and another execution method must not be selected.
-// Reach that dependency boundary with the authored Source and the SAME
-// explicitly selected Host policy, rather than an invalid Environment placeholder.
-const sourceEnvironment = JSON.parse(await readFile('source-environment.json', 'utf8')) as FixtureEnvironment;
-const baseEnvironment = JSON.parse(await readFile('base-environment.json', 'utf8')) as FixtureEnvironment;
-sourceEnvironment.host_policy_profile = baseEnvironment.host_policy_profile;
-delete sourceEnvironment.evidence_bundle_cid;
-sourceEnvironment.evidence_bundle_cid = 'sha256:' + createHash('sha256')
-  .update(canonicalJson(sourceEnvironment)).digest('hex');
-await writeFile('source-profile.json', JSON.stringify({
-  version: 'actql-installed-duckdb-source/0.1',
-  acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
-  database: resolve('not-opened.duckdb'), schema: 'main', table: 'records',
-  sourceRef: 'connector://crm/main/r#v', checkEnvironmentWire: canonicalJson(sourceEnvironment),
-  accountConfigurationWire: JSON.stringify({
-    version: 'actql-execution-account-config/0.1', account_id: 'missing-duckdb',
-    entries: [{entry_id: 'allow', outcome: 'allow', exclusions: [],
-      principal: {all: true}, connection: {all: true},
-      resource: {all: true}, operation: {all: true}}],
-  }),
-}));
+// The physical engine stays lazy until selected. Exercise a missing native
+// driver from the installed consumer without opening a database or using I/O.
 const failedDriver = registerHooks({resolve(specifier, context, next) {
   if (specifier === '@duckdb/node-api') throw Object.assign(
     Error("Cannot find package '@duckdb/node-api' in the incomplete test installation"),
@@ -117,24 +87,6 @@ const failedDriver = registerHooks({resolve(specifier, context, next) {
   return next(specifier, context);
 }});
 try {
-  let missingDependencyFailure: MissingDependencyFailure | undefined;
-  await assert.rejects(connect({mode: 'local', owner: 'local', installation: {
-    directory: resolve('missing-source-state'), sourceProfilePath: resolve('source-profile.json'),
-    hostCapacityPolicy: sourceEnvironment.host_policy_profile.capacity,
-  }}), (error: MissingDependencyFailure) => {
-    assert.equal(error.code, 'InstalledHostInitializationFailed');
-    assert.equal(error.primaryFailure, error.cause);
-    assert.equal(error.cause.code, 'DuckDBDependencyUnavailable');
-    assert.match(error.cause.message, /reinstall the standard Node package/u);
-    assert.equal(error.cause.cause.code, 'ERR_MODULE_NOT_FOUND');
-    missingDependencyFailure = error;
-    return true;
-  });
-  // The failed bound initializer may still own its original partial Source.
-  // Retry only that public continuation; fulfillment alone is not a close ACK.
-  const missingDependencyCleanup = missingDependencyFailure!.cleanupHandle;
-  if (missingDependencyCleanup.status().pending) await missingDependencyCleanup.retry();
-  assert.equal(missingDependencyCleanup.status().pending, false);
   const duckdbRuntime = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs',
     import.meta.resolve('@actql/local-node'));
   const {loadDuckDBCooperativeRuntime}: typeof import('../../adapters/connectors/duckdb/node/native-runtime.mjs') =
@@ -143,7 +95,7 @@ try {
   await assert.rejects(stat(resolve('not-opened.duckdb')), {code: 'ENOENT'});
   assert.equal(networkCalls, 0, 'missing DuckDB must not use the network');
 } finally {failedDriver.deregister();}
-console.log('Packed standard Local: Values, Result, close, attach, inline Source selection refusal and missing-driver refusal passed');
+console.log('Packed standard Local: Values, Result, close, attach, and missing physical-driver refusal passed');
 
 if (mode === 'initial') {
   const consumerRoot = process.cwd();

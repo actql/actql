@@ -10,11 +10,11 @@ const hook = registerHooks({resolve(specifier, context, next) {
   return next(specifier, context);
 }});
 try {
-  const [{connect}, {createInstalledConnectorTable}, {openInstalledRemoteHttpHost}] = await Promise.all([
+  const [{connect}, local, {openInstalledRemoteHttpHost}] = await Promise.all([
     import('@actql/node'), import('@actql/local-node'), import('@actql/local-node/http-host'),
   ]);
-  const result = await runInstalledConnectorTableAcceptance({connect,
-    createInstalledConnectorTable, openInstalledRemoteHttpHost,
+  assert.equal(Object.hasOwn(local, 'createInstalledConnectorTable'), false);
+  const result = await runInstalledConnectorTableAcceptance({connect, openInstalledRemoteHttpHost,
     directory: join(process.cwd(), 'connector-table-hosts'),
     program: await readFile(new URL('./values.json', import.meta.url), 'utf8')});
   assert.deepEqual(duckdbLoads, [], 'connector-table startup must leave DuckDB unloaded');

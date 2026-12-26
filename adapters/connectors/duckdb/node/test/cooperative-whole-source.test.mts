@@ -6,7 +6,7 @@ import test, {type TestContext} from 'node:test';
 import {DuckDBConnection, DuckDBInstance} from '@duckdb/node-api';
 import {bindCooperativeDuckDBRead} from '../cooperative-source.mjs';
 import {authorizeLocalDatabase} from '../session.mjs';
-import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
+import {fixtureSourceAccess} from './source-access.fixture.mjs';
 
 const limits = {maxRows: 20, maxCells: 20, maxTransportBytes: 10000, maxSqlBytes: 5000,
   maxParameters: 1, maxColumns: 1, maxChunkRows: 1, maxChunkBytes: 500,

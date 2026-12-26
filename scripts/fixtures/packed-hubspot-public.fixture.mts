@@ -8,6 +8,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {connect} from '@actql/node';
+import {canonicalJson} from '@actql/sdk/host-port';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import type {AddressInfo} from 'node:net';
 import type {TestContext} from 'node:test';
@@ -20,8 +21,6 @@ type Host = Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;
 type Observation = [name: string, detail: unknown];
 
 const local = new URL('./', import.meta.resolve('@actql/local-node'));
-const {canonicalJson}: typeof import('../../adapters/host-node/local-account-config.mjs') =
-  await import(new URL('adapters/host-node/local-account-config.mjs', local).href);
 export const expected = {id: '9007199254740993', amount: '9007199254740993.0100000000', tags: ['a', 'b']};
 const properties = {results: [
   {name: 'amount', type: 'number', fieldType: 'number'},

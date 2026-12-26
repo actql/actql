@@ -1,3 +1,4 @@
+import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
@@ -54,13 +55,11 @@ const expected = ids.map((id, index) => ({
 const extra = record('9007199254740995', 'APP-10');
 
 async function environment() {
-  const [moon, publication, runtimeResult, base]: [
+  const [moon, runtimeResult, base]: [
     typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'),
-    typeof import('../../../host-node/installed-row-source-environment.mjs'),
     typeof import('../../../host-common/runtime-result.mjs'), string,
   ] = await Promise.all([
     import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', local).href),
-    import(new URL('adapters/host-node/installed-row-source-environment.mjs', local).href),
     import(new URL('adapters/host-common/runtime-result.mjs', local).href),
     readFile(new URL('spec/local-check-environment.json', local), 'utf8'),
   ]);
@@ -70,7 +69,7 @@ async function environment() {
       schema_cid: 'sha256:' + createHash('sha256').update(schema).digest('hex'),
       facts_wire: '{"relation_keys":{"candidate_keys":[["$id"]]}}',
     }]}), undefined));
-  return publication.rowSourceCheckEnvironment(base.trimEnd(),
+  return declaredSourceFixtureEnvironment(base.trimEnd(),
     JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration))).wire;
 }
 

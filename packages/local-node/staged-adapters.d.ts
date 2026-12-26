@@ -69,6 +69,8 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export function clientNodeValidResultPublicationExtent(resultCount: number, maxRows: number,
     maxContractBytes: number, minimumResults: number): boolean;
 
+  export function clientProgramCheckEnvironment(wire: string, evidence: string, textTime: boolean,
+    veca: boolean, rela: boolean, sga: boolean, tea: boolean, calendar: boolean, textRank: boolean): unknown;
   export function clientProgramCheckInstalledDuckDBPlanning(value: unknown): unknown;
   // The clean TypeScript prepare runs before MoonBit emits this module. Use
   // the same narrow runtime ports as the installed adapters and their tests.
@@ -390,6 +392,8 @@ declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.
     max_fields: number, max_name_bytes: number, max_bytes: number, max_nodes: number, max_depth: number):
     unknown;
   export function hubspotMappingSource(target: string, field: string, null_behavior: string): unknown;
+  export function hubspotProjectProperties(body: Uint8Array, objectType: string, maxBytes: number,
+    maxNodes: number, maxDepth: number, maxProperties: number, maxNameUnits: number): unknown;
   export function hubspotObjectRelationFactsWire(): string;
   export function hubspotPropertyCatalogNames(catalog: unknown): readonly string[];
   export function hubspotObjectSchemaWire(catalog: unknown, names: readonly string[], maxColumns: number,

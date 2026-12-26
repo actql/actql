@@ -6,18 +6,7 @@
     "assets": [
       "src/connectors/external_read/source-views.json"
     ],
-    "responseHeaders": []
-  },
-  "acquisition": {
-    "node": {
-      "profileVersion": "actql-installed-external-read-source/0.1",
-      "module": "adapters/connectors/external_read/host/installation.mjs",
-      "exports": {
-        "check": "checkProfile",
-        "identityParts": "identityParts",
-        "publish": "publish",
-        "load": "load"
-      }
-    }
+    "responseHeaders": [],
+    "engineModule": "adapters/connectors/external_read/node/engine.mjs"
   }
 }

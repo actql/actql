@@ -7,8 +7,7 @@ import * as common from '../../../../_build/js/release/build/connectors_builtin_
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
-import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
-import {recordWriteFixture} from './hubspot-record-write.fixture.mjs';
+import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 
 const metadata = {results: [
   {name: 'amount', type: 'number', fieldType: 'number', calculated: false,
@@ -47,7 +46,7 @@ function mapping(catalog: unknown, declared: Pick<ReturnType<typeof declaration>
 async function environment(catalog: unknown, derived: readonly unknown[], resource = 'companies') {
   const {declared} = declaration(catalog, resource);
   const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
-  const environment = rowSourceCheckEnvironment(base, declared,
+  const environment = declaredSourceFixtureEnvironment(base, declared,
     derived.map(value => moon.hubspotExecutionMappingBody(value)));
   return common.clientProgramCheckEnvironment(environment.wire, environment.evidenceCid,
     false, false, true, false, false, false, false);
@@ -140,25 +139,6 @@ test('original metadata/schema/manifest binding is neither mutable output nor a 
   const foreign = mapping(catalog, {...declared, manifest: `sha256:${'e'.repeat(64)}`});
   const foreignEnvironment = await environment(catalog, [foreign]);
   assert.equal(prepareEffect(foreignEnvironment, foreign).value, undefined);
-});
-
-test('actual original mapped value reaches one Credential/Account/SQLite/TLS POST without decimal or array loss', async t => {
-  let derived;
-  const f = await recordWriteFixture(t, 'create', ['effect', 'read'], {metadataOverride: metadata,
-    requestFactory: ({catalog}) => {
-      const declared = declaration(catalog); derived = mapping(catalog, declared);
-      const body = checked(moon.hubspotPrepareExecutionWriteBody(derived, catalog,
-        Buffer.from(JSON.stringify(original)), 100, ...bodyLimits));
-      assert.equal(moon.hubspotWriteBodyValueJson(body), canonicalJson(original));
-      return checked(moon.hubspotPrepareRecordBatch(catalog, 0, '',
-        [moon.hubspotCreateRecordWriteInput(body, 'original-mapped-write')], 100, 100, 100, 4096, 1000, 20));
-    }});
-  const raw = await f.send();
-  assert.deepEqual(f.writeState.writes, ['{"inputs":[{"objectWriteTraceId":"original-mapped-write","properties":{"amount":"9007199254740993.0100000000","tags":"a;b"}}]}']);
-  assert.equal(f.state.requests.length, 3); assert.equal(f.state.charges, 3);
-  assert.equal(f.project(raw.observation).kind, 'typed-success-response');
-  assert.equal(moon.hubspotExecutionMappingFields(derived).length, 2);
-  f.row!.assertNoCapture();
 });
 
 test('actual Common admits declared logical aliases without changing the original physical object type', async () => {

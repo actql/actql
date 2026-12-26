@@ -70,8 +70,8 @@ for (const dependency of duckdb.filter(item => item === binding || !platformBind
   assert.equal(installed?.integrity, dependency.integrity);
 }
 assert.deepEqual((await readdir(modules)).filter(name =>
-  name !== '.package-lock.json').sort(), ['.bin', '@actql', '@duckdb', 'detect-libc', 'undici']);
-assert.equal((await inspectInstalledConnectorBins(modules, manifest)).length, 1);
+  name !== '.package-lock.json').sort(), ['@actql', '@duckdb', 'detect-libc', 'undici']);
+assert.equal((await inspectInstalledConnectorBins(modules, manifest)).length, 0);
 assert.equal(manifest.peerDependencies?.['@duckdb/node-api'], undefined);
 assert.equal(manifest.peerDependenciesMeta?.['@duckdb/node-api'], undefined);
 // No consumer install argument names DuckDB. The native transport must still run.
@@ -105,9 +105,6 @@ for (const name of ['packed-connector-table.mjs', 'installed-connector-table-acc
 const connectorOutput = run(process.execPath, ['packed-connector-table.mjs']);
 assert.match(connectorOutput, /PACKED_CONNECTOR_TABLE/);
 console.log(connectorOutput.trimEnd());
-await copyFile(join(repository, 'adapters/host-node/fixtures/query-amount-environment.json'),
-  join(root, 'source-environment.json'));
-await copyFile(join(repository, 'spec/local-check-environment.json'), join(root, 'base-environment.json'));
 await copyFile(join(repository, 'scripts/fixtures/packed-local-standard.mjs'),
   join(root, 'acceptance.mjs'));
 const mockTemplate = projectTemplateFiles('churn-risk-mock');

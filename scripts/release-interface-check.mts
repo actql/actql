@@ -12,8 +12,7 @@ import {verifyPackageRelease, inventory, unpack} from './package-release.mjs';
 import {npmInterfaceRoots} from './distribution-interface-roots.mjs';
 import {checkInterfaceOwners} from './check-interface-owners.mjs';
 import {installedInterfaceInventory} from './installed-interface-inventory.mjs';
-import {installedInterfaceCorrespondence, assertInstalledDependencyClosure, installedDeclarationEmits,
-  installedOriginalInputs} from './installed-interface-correspondence.mjs';
+import {installedInterfaceCorrespondence, assertInstalledDependencyClosure, installedDeclarationEmits} from './installed-interface-correspondence.mjs';
 import {typescriptInterfaceInputs} from './typescript-interface-inventory.mjs';
 import {runtimePackageInputs} from './runtime-package-inputs.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
@@ -21,8 +20,6 @@ import {buildLocalNodeAdapters, localNodeAdapterSourceInputs} from './build-loca
 import {buildLocalNodeAssets} from './build-local-node-assets.mjs';
 import {sourceInterfaceClosure} from './source-interface-closure.mjs';
 import {initialControlPackageOriginal} from './initial-control-package-images.mjs';
-import {buildConnectorAuthoring} from './build-connector-authoring.mjs';
-import {authoringBinPath, authoringToolkitPath} from './connector-authoring-toolkit.mjs';
 
 import type {BinaryLike} from 'node:crypto';
 
@@ -90,33 +87,10 @@ export async function releaseInterfaceCheck({repository, directory}: {repository
           await buildLocalNodeAdapters({root: repository, destination: original,
             producerPackageRoot: join(repository, packageSource), inputs, check: true});
           buildLocalNodeAssets({root: repository, destination: original, inputs, check: true});
-          const toolkitPrefix = authoringToolkitPath + '/';
-          const toolkitMembers = originalInventory.filter(file => file.path.startsWith(toolkitPrefix));
-          const originalMetadata = JSON.parse(await readFile(join(original, 'package.json')) as unknown as string);
-          if (toolkitMembers.length || originalMetadata.bin?.['actql-connector'] === authoringBinPath) {
-            // The toolkit is an exact authored-copy artifact. Its builder
-            // selects the command and normal consumer entries, and excludes
-            // producer-only imports from the distributed toolkit.
-            const expectedRoot = join(scratch, 'expected-authoring');
-            const {inputs: sourceFiles} = buildConnectorAuthoring(repository, expectedRoot);
-            const expected = await inventory(join(expectedRoot, authoringToolkitPath), toolkitPrefix);
-            assert.deepEqual(expected.map(file => file.path).sort(), sourceFiles.map(path => toolkitPrefix + path).sort());
-            assert.deepEqual(toolkitMembers, expected, 'Original connector authoring toolkit differs from the ordinary copy recipe');
-            const originalInput = installedOriginalInputs(repository, before.revision, sourceFiles);
-            for (const member of toolkitMembers) {
-              const path = member.path.slice(toolkitPrefix.length);
-              const {author, bytes} = originalInput(path);
-              assert.equal(member.sha256, hash(bytes), `Changed original connector authoring input: ${path}`);
-              localArtifacts.push({
-                module: member.path, sha256: member.sha256, sourceSha: before.revision,
-                target: 'node-connector-authoring-copy',
-                verification: {manifestSha256, originalSha256: item.originalSha256,
-                  build: 'scripts/build-connector-authoring.mjs', sourceFiles: [author],
-                  ...(author === path ? {} : {compiler: {configuration: 'tsconfig.tooling.json', emitted: path}}),
-                  qualification: 'ordinary authored-copy identity for the selected toolkit'},
-              });
-            }
-          }
+          const originalMetadata = JSON.parse(await readFile(join(original, 'package.json'), 'utf8'));
+          assert.equal(originalMetadata.bin?.['actql-connector'], undefined);
+          assert.ok(originalInventory.every(file => !file.path.startsWith('_build/connector-authoring/')),
+            'The released Local package contains the retired connector toolkit');
           // The normal builder has checked these bytes and their original
           // descriptor. Reuse the existing finite native input references;
           // a filename or the public manifest alone cannot register a binary.

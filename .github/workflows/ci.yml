@@ -400,14 +400,7 @@ jobs:
         if: needs.select-targets.outputs.profile != 'documentation'
         run: |
           node scripts/stage-node-runtime.mjs connectors_builtin_node connectors_builtin_node_rela connectors/gcs/host_node platform_node/sqlite_scope
-          node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- adapters/connectors/gcs/test/gcs-prefix-profile.test.mjs adapters/connectors/gcs/test/gcs-site-profile-bounds.test.mjs adapters/connectors/snowflake/test/snowflake-public-fixture.test.mjs
-          node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- \
-            adapters/connectors/gcs/test/gcs-effect-value-mutation.test.mjs \
-            adapters/connectors/gcs/test/gcs-effective-preview.test.mjs \
-            adapters/connectors/gcs/test/gcs-mutation-ledger-response.test.mjs \
-            adapters/connectors/gcs/test/gcs-mutation-request-child.test.mjs \
-            adapters/connectors/gcs/test/gcs-original-delete-target.test.mjs \
-            adapters/connectors/gcs/test/gcs-original-mutation-recovery.test.mjs
+          node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- adapters/connectors/gcs/test/gcs-prefix-profile.test.mjs adapters/connectors/snowflake/test/snowflake-public-fixture.test.mjs
   focused-tests:
     needs: [select-targets]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && (needs.select-targets.outputs.profile == 'focused-tests' || needs.select-targets.outputs.profile == 'draft-focused') }}
@@ -961,9 +954,8 @@ jobs:
           ACTQL_TEST_PROJECT_PROFILE_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
           ACTQL_TEST_ORIGINAL_MOCK_MODEL_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
         run: |
-          node scripts/local-checks.mjs test node -- adapters/host-node/installed-project-model-task-funding.actual.test.mjs adapters/host-node/account-construction.test.mjs adapters/host-node/model-task-candidate-binding.actual.test.mjs
+          node scripts/local-checks.mjs test node -- adapters/host-node/account-construction.test.mjs adapters/host-node/model-task-candidate-binding.actual.test.mjs
           node scripts/ci-rest-actual-common.mjs
-          node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- --test-name-pattern '^declared catalogue Common projection binds' adapters/local-node/declared-project-catalog.actual.test.mjs
       - name: Test Model HTTP and encrypted response ownership
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: |
@@ -1036,7 +1028,6 @@ jobs:
             adapters/host-node/embedded-managed-compute-lifecycle.test.mjs \
             adapters/host-node/installed-managed-source.test.mjs \
             adapters/host-node/row-source-credential-acquisition.test.mjs \
-            adapters/host-node/installed-row-json.test.mjs \
             adapters/host-node/in-process-result-observation.test.mjs \
             adapters/host-node/logical-task-observation.test.mjs \
             adapters/host-node/host-root-format.test.mjs || result=1
@@ -1133,10 +1124,6 @@ jobs:
       - name: Test retained row Source preparation
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/host-node/infer-cold-source-authorization.test.mjs
-      - name: Test actual bound connector initialization and cleanup
-        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
-        # Reuse the ordinary Local build above; external provider I/O is loopback-only.
-        run: node --test adapters/host-node/installed-bound-construction.actual.test.mjs adapters/host-node/installed-bound-construction-failures.actual.test.mjs adapters/host-node/installed-source-construction-geometry.test.mjs
       - name: Test ordinary Local Content and Result delivery
         if: ${{ !cancelled() && steps.host-native-local.outcome == 'success' }}
         env:
@@ -1945,12 +1932,7 @@ jobs:
           adapters/host-node/installed-host-policy.test.mjs
           adapters/host-node/remote-checkpoint-host.test.mjs
           adapters/host-node/client-effect-query-time.test.mjs
-          adapters/host-node/installed-effect-site.test.mjs
           adapters/host-node/installed-effect-plan-current.test.mjs
-          adapters/host-node/installed-effect-plan-consumer.test.mjs
-          adapters/host-node/installed-effect-plan.test.mjs
-          adapters/host-node/installed-row-effect-create-occurrence.test.mjs
-          adapters/host-node/installed-row-write.test.mjs
           adapters/host-node/installed-effect-model-plan-consumer.test.mjs
           adapters/host-node/ordinary-node-resource-runtime.test.mjs
           adapters/host-node/installed-update-targets.test.mjs
@@ -1970,7 +1952,6 @@ jobs:
           adapters/local-node/model-pause.test.mjs
           adapters/host-common/result-access-snapshot.test.mjs
           adapters/host-common/result-description.test.mjs
-          adapters/host-node/client-check.test.mjs
           adapters/host-node/client-publication-limit-projection.test.mjs
           adapters/local-node/managed-failure-public.test.mjs
           adapters/host-node/client-result-alias-routing.test.mjs
@@ -1995,22 +1976,15 @@ jobs:
           adapters/host-node/client-dispatch-owner.test.mjs
           adapters/host-node/infer-operation-approval.test.mjs
           adapters/host-node/installed-host-cleanup.test.mjs
-          adapters/host-node/installed-effect-profile-cleanup.test.mjs
-          adapters/host-node/installed-duckdb-source-owner.test.mjs
           adapters/host-node/client-request-journal.test.mjs
           adapters/host-node/host-journal-schema-support.test.mjs
           adapters/store-local/lookup-raw-evidence.test.mjs
-          adapters/host-node/ordinary-source-binding.test.mjs
-          adapters/host-node/installed-row-source-binding-originals.test.mjs
-          adapters/connectors/local/host/installed-project-files-managed.test.mjs
           adapters/host-node/client-mock-source-occurrences.test.mjs
           adapters/connectors/salesforce/test/adopted-mock-infer-egress.test.mjs
           adapters/host-node/embedded-values-cleanup.test.mjs
           adapters/host-node/client-query-time-journal.test.mjs
           adapters/host-node/client-request-record-loss.test.mjs
           adapters/host-node/client-program-bridge.test.mjs
-          adapters/host-node/public-source-preparation.test.mjs
-          adapters/host-node/public-store-source-preparation.test.mjs
           adapters/host-node/local-values-plan.test.mjs
           adapters/host-node/local-values-plan-policy.test.mjs
           packages/sdk/delivery-observation.test.mjs
@@ -2023,7 +1997,6 @@ jobs:
           adapters/host-node/client-pre-admission-refusal.test.mjs
           packages/sdk/submission-identity.test.mjs
           packages/sdk/submission-attempt.test.mjs
-          adapters/host-node/rest-source-metadata.test.mjs
           adapters/host-node/rest-source-initial-material.test.mjs
           scripts/fixtures/external-rest/marker-publication.test.mjs
           packages/provider-http/*.test.mjs
@@ -2112,15 +2085,8 @@ jobs:
           packages/sdk/index.test.mjs
           adapters/host-node/client-values-row-limit.test.mjs
           adapters/host-node/client-timestamp-pattern-refusal.test.mjs
-          scripts/connector-authoring.cli.test.mjs
           scripts/fixtures/external-rest/preparation.test.mjs
           adapters/host-node/client-workspace-installed.test.mjs
-      - name: Test declarative REST Sources through the public Host
-        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
-        env:
-          TMPDIR: ${{ github.workspace }}/_build
-          ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'
-        run: node --test scripts/fixtures/external-rest/adaptive-source-public.test.mjs
       - name: Test installed GCS listings through the public Host
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
@@ -2327,7 +2293,7 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/managed-output-mode.test.mjs adapters/host-node/request-model-source-ledger.test.mjs adapters/host-node/request-model-caller-lifetime.test.mjs adapters/host-common/content-output-demand.test.mjs adapters/host-node/request-content-caller.test.mjs adapters/host-node/effect-capture-connection.test.mjs adapters/host-node/effect-capture-resources.test.mjs adapters/host-node/result-transformation-control.test.mjs adapters/host-common/recovered-effect-capture-control.test.mjs adapters/host-node/effect-publication-binding.test.mjs adapters/host-common/deferred-catalog-control.test.mjs adapters/host-node/request-content-graph-resources.test.mjs adapters/host-node/request-keyed-prefix-execution.test.mjs adapters/host-node/acquired-effect-keyed-prefix.test.mjs adapters/host-node/acquired-effect-keyed-publication.test.mjs adapters/host-node/acquired-direct-publication.test.mjs adapters/host-node/original-retention-rebinding.test.mjs adapters/host-node/source-keyed-adoption-original.test.mjs adapters/host-node/local-file-keyed-effect-current.test.mjs adapters/store-local/private-evidence-consumer-lifetime.test.mjs adapters/host-node/content-execution-alias-retirement.test.mjs   adapters/host-node/installed-infer-compilation-selection.test.mjs adapters/host-node/client-interactive-plan.test.mjs  packages/explorer/test/static-explanation.actual.test.mjs packages/explorer-ui/test/read-model.actual.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/managed-output-mode.test.mjs adapters/host-node/request-model-source-ledger.test.mjs adapters/host-node/request-model-caller-lifetime.test.mjs adapters/host-common/content-output-demand.test.mjs adapters/host-node/request-content-caller.test.mjs adapters/host-node/effect-capture-connection.test.mjs adapters/host-node/effect-capture-resources.test.mjs adapters/host-node/result-transformation-control.test.mjs adapters/host-common/recovered-effect-capture-control.test.mjs adapters/host-node/effect-publication-binding.test.mjs adapters/host-common/deferred-catalog-control.test.mjs adapters/host-node/request-content-graph-resources.test.mjs adapters/host-node/request-keyed-prefix-execution.test.mjs adapters/host-node/acquired-effect-keyed-prefix.test.mjs adapters/host-node/source-keyed-adoption-original.test.mjs adapters/host-node/local-file-keyed-effect-current.test.mjs adapters/store-local/private-evidence-consumer-lifetime.test.mjs adapters/host-node/content-execution-alias-retirement.test.mjs   adapters/host-node/installed-infer-compilation-selection.test.mjs adapters/host-node/client-interactive-plan.test.mjs  packages/explorer/test/static-explanation.actual.test.mjs packages/explorer-ui/test/read-model.actual.test.mjs
       - name: Test distribution caller source-response-custody.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
@@ -2337,12 +2303,12 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-source-service-capture.test.mjs  adapters/host-node/source-profile-json.test.mjs adapters/host-node/source-profile-custody.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/source-profile-json.test.mjs
       - name: Test distribution caller installed-content-family-custody.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-content-family-custody.test.mjs adapters/host-node/table-owned-site-retirement.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-content-family-custody.test.mjs
   client-distribution-packed:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     needs: [select-targets, client-packages, native-cli-linux-local]

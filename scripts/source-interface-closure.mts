@@ -5,7 +5,6 @@ import {createHash} from 'node:crypto';
 import {existsSync, readFileSync, realpathSync} from 'node:fs';
 import {dirname, isAbsolute, join, relative, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {providerBundleUrl} from '../adapters/host-node/installed-connectors.mjs';
 import {build} from 'esbuild';
 import {npmInterfaceRoots} from './distribution-interface-roots.mjs';
 import {runtimePackageInputs} from './runtime-package-inputs.mjs';
@@ -17,14 +16,11 @@ import {isConnectorTestFixture} from './check-connector-dispatch-boundary.mjs';
 import {typescriptInterface, typescriptInterfaceClosure} from './typescript-interface-inventory.mjs';
 import {productionRuntimeModules} from '../adapters/workers/moon-runtime.mjs';
 import {pythonModuleInterfaces} from './python-interface-sources.mjs';
-import {authoringBinPath} from './connector-authoring-toolkit.mjs';
 
 import type {Metafile} from 'esbuild';
 import type {assertInterfaceCoverage} from './interface-inventory.mjs';
 
 type RuntimeReference = Parameters<NonNullable<NonNullable<Parameters<typeof javascriptInterface>[1]>['resolveRuntimeImport']>>[0];
-type SyntaxOrigin = Extract<RuntimeReference, {kind: 'owner-projection'}>['arguments'][number];
-type OwnerCallOrigin = Extract<SyntaxOrigin, {kind: 'owner-call'}>;
 type ModuleInterface = Parameters<typeof assertInterfaceCoverage>[0]['modules'][number];
 type SourceModule = ModuleInterface & {imports: readonly string[]};
 type ArtifactInput = {module: string; sourcePackages: readonly string[]; build: string;
@@ -34,7 +30,6 @@ type DistributionRoot = Pick<NpmRoot, 'name' | 'entrances'> & Partial<Omit<NpmRo
 type SourceOptions = {distributionRoots?: readonly DistributionRoot[];
   generatedInputs?: readonly ArtifactInput[]; reportUnresolvedEntrances?: boolean; authoredEntrances?: readonly string[]};
 type SourceAsset = {module: string; sha256: string; qualification: string};
-type ProviderEntry = {providerBundle?: string};
 
 export async function sourceInterfaceClosure(root: string, {distributionRoots = npmInterfaceRoots(root), generatedInputs = [],
   reportUnresolvedEntrances = false, authoredEntrances = []}: SourceOptions = {}) {
@@ -110,12 +105,6 @@ export async function sourceInterfaceClosure(root: string, {distributionRoots = 
   const copyReferences = new Map<string, {destination: string; source: string}>();
   function copiedSource(path: string) {
     const destination = relative(resolve(root, 'packages/local-node'), path);
-    if (destination === authoringBinPath) {
-      const source = 'scripts/connector.mjs';
-      assert(existsSync(resolve(root, source)), `Missing local-node copy source: ${source}`);
-      copyReferences.set(path, {destination: relative(root, path), source});
-      return resolve(root, source);
-    }
     if (!destination.startsWith('adapters/') && !destination.startsWith('src/')) return;
     const selected = modelHttpSources.find(value => value.path === destination)?.source ?? destination;
     const source = resolve(root, selected);
@@ -220,72 +209,6 @@ export async function sourceInterfaceClosure(root: string, {distributionRoots = 
         const target = roots.find(value => value.name === reference.specifier);
         if (!original?.dependencies!.includes(reference.specifier) || !target) return;
         targets = [reference.specifier];
-      } else if (reference.kind === 'owner-projection') {
-        const owner = 'adapters/host-node/installed-connectors.mjs';
-        const importedFrom = (value: SyntaxOrigin | RuntimeReference | undefined, expected: string) => (value as {source?: string} | undefined)?.source &&
-          relative(root, resolve(dirname(resolve(root, module)), (value as {source: string}).source)) === expected;
-        const ownerCall = (value: SyntaxOrigin | undefined, name: string) => value?.kind === 'owner-call' && value.name === name && importedFrom(value, owner);
-        if (!importedFrom(reference, owner) || reference.name !== 'providerBundleUrl' ||
-            ![1, 2].includes(reference.arguments?.length)) return;
-        // Reuse the actual installed table Owner and normal checked manifest
-        // inventory. No provider names, target patterns or alternate table.
-        assert(readFileSync(resolve(root, owner)).equals(readFileSync(new URL('../' + owner, import.meta.url))),
-          'Runtime dependency Owner differs from its checked source');
-        const declared = () => local?.providerBundles.map(entry => ({providerBundle: entry.package}));
-        const runtimeTable = (value: SyntaxOrigin | undefined): boolean | 0 => value?.kind === 'runtime-parameter' ||
-          value?.kind === 'alternatives' && value.values.length && value.values.every(runtimeTable);
-        function entries(value: SyntaxOrigin | undefined): ProviderEntry[] | undefined {
-          if (value?.kind === 'alternatives') {
-            const choices = value.values.map(entries);
-            return choices.every(Array.isArray) ? choices.flat() as ProviderEntry[] : undefined;
-          }
-          if (value?.kind === 'object') {
-            const bundle = value.properties.providerBundle;
-            return bundle === undefined ? [{}] : bundle.kind === 'value' && typeof bundle.value === 'string'
-              ? [{providerBundle: bundle.value}] : undefined;
-          }
-          if (value?.kind === 'import' && value.name === 'installedConnectors' &&
-              importedFrom(value, 'adapters/connectors-builtin/installations.generated.mjs')) return declared();
-          if (value?.kind === 'array') {
-            const parts = value.values.map(part => entries(part?.kind === 'spread' ? part.value : part));
-            return parts.every(Array.isArray) ? parts.flat() as ProviderEntry[] : undefined;
-          }
-          if ((ownerCall(value, 'installedEffectTable') || ownerCall(value, 'installedConnectorTable')) &&
-              (value as OwnerCallOrigin).arguments.length === 1) return entries((value as OwnerCallOrigin).arguments[0]);
-          if (ownerCall(value, 'installedConnectorForRegistration') &&
-              (value as OwnerCallOrigin).arguments.length === 3) return entries((value as OwnerCallOrigin).arguments[0]);
-          // Publication-only selection still returns an entry from the same
-          // table. Its optional purpose does not add a provider bundle.
-          if (ownerCall(value, 'installedBuiltinConnectorForProfile') &&
-              [4, 5].includes((value as OwnerCallOrigin).arguments.length)) return entries((value as OwnerCallOrigin).arguments[0]);
-          if (ownerCall(value, 'installedConnectorFor') && (value as OwnerCallOrigin).arguments.length >= 2 && (value as OwnerCallOrigin).arguments.length <= 3) {
-            return entries((value as OwnerCallOrigin).arguments[0]);
-          }
-          // Explicit tables are opaque, Owner-admitted runtime installations.
-          // Their selector's original role/handle obligation stays visible;
-          // this qualifies only the normal builder's finite compiled set, not
-          // an arbitrary foreign table or a new runtime installation.
-          if (ownerCall(value, 'installedConnectorForTable') && (value as OwnerCallOrigin).arguments.length >= 3 && (value as OwnerCallOrigin).arguments.length <= 4 &&
-              runtimeTable((value as OwnerCallOrigin).arguments[0]) &&
-              (value as OwnerCallOrigin).arguments[1]?.kind === 'value' && ['source', 'effect'].includes(((value as OwnerCallOrigin).arguments[1] as Extract<SyntaxOrigin, {kind: 'value'}>).value as string)) return declared();
-        }
-        const actualEntries = entries(reference.arguments[0]);
-        if (!actualEntries) return;
-        let base: string | URL = pathToFileURL(resolve(root, owner));
-        if (reference.arguments.length === 2) {
-          const actualBase = reference.arguments[1];
-          if (actualBase.kind === 'module-meta-url') base = pathToFileURL(resolve(root, module));
-          else if (actualBase.kind === 'value' && typeof actualBase.value === 'string') base = actualBase.value;
-          else return;
-        }
-        targets = [...new Set(actualEntries.flatMap(entry => {
-          const url = providerBundleUrl(entry, base);
-          if (url === undefined) return [];
-          const target = fileURLToPath(url);
-          assert(artifacts.has(target), `Unregistered provider runtime interface: ${target}`);
-          artifactReferences.add(target);
-          return [relative(dirname(resolve(root, module)), target).replace(/^(?!\.)/u, './')];
-        }))];
       }
       if (targets?.length) runtimeBindings.push({module, sourceSha256: sha256, reference, targets});
       return targets;

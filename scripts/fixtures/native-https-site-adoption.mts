@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
-import {dirname, join} from 'node:path';
+import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {canonicalJson} from '../../adapters/host-node/local-account-config.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
@@ -86,88 +86,11 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   return readFile(join(source, 'account.json'));
 }
 
-type Source = typeof import('../../adapters/host-node/installed-source.mjs');
-type InstalledSource = Awaited<ReturnType<Source['loadInstalledSource']>>;
-
-type SiteFixture = Readonly<{
-  profilePath: string; packageDirectory: string; principalId?: string; resolveSecret?: unknown;
-}>;
-type AdoptedSiteSource = Exclude<Parameters<Source['loadInstalledSource']>[0], string | undefined>;
-type AdoptedSiteInput = Omit<AdoptedSiteSource, 'current'>;
-
-export function withHttpsSiteSourceFixture<T>(input: SiteFixture & {adoptedSource?: AdoptedSiteInput},
-  use: (source: NonNullable<InstalledSource>) => T | Promise<T>): Promise<T> {
-  return withHttpsSiteFixture(input, parent => parent.source(input.adoptedSource ?? input.profilePath), use);
-}
-
-export function withHttpsSiteSourceInventoryFixture<T>(input: SiteFixture,
-  additionalPaths: readonly string[],
-  use: (source: NonNullable<Awaited<ReturnType<Source['loadInstalledSources']>>>) => T | Promise<T>): Promise<T> {
-  return withHttpsSiteFixture(input, parent => parent.sources(additionalPaths), use);
-}
-
-// Borrow the package's own declaration and physical runtime for Native adoption.
-async function withHttpsSiteFixture<Loaded, T>({profilePath, packageDirectory, principalId = 'operator',
-  resolveSecret}: SiteFixture, load: (parent: {
-  source(selection: string | AdoptedSiteInput): Promise<InstalledSource>;
-  sources(additionalPaths: readonly string[]): ReturnType<Source['loadInstalledSources']>;
-}) => Promise<Loaded | undefined>, use: (source: Loaded) => T | Promise<T>): Promise<T> {
-  const {createInstalledLoaderParent} = await import('../../adapters/host-node/fixtures/installed-loader-parent-with-ports.fixture.mjs');
-  type Ports = Parameters<typeof createInstalledLoaderParent>[0];
-  const at = (path: string) => pathToFileURL(join(packageDirectory, path));
-  const runtimeUrl = at('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
-  const [moon, preparationAdapter, servicePorts, sourceModule, resourceRuntime]: [
-    Ports['moon'] & Parameters<Source['loadInstalledSource']>[1]['moon'],
-    NonNullable<Ports['preparation']>, NonNullable<Ports['servicePorts']>, Source,
-    {default: NonNullable<Parameters<Ports['preparation']['openHostInitializationPreparation']>[5]>},
-  ] = await Promise.all([
-    import(runtimeUrl.href),
-    import('../../adapters/local-node/request-preparation-adapter.mjs'),
-    import(at('adapters/host-node/installed-host-services.mjs').href),
-    import(at('adapters/host-node/installed-source.mjs').href),
-    import(at('adapters/host-node/ordinary-node-resource-runtime.cjs').href),
-  ]);
-  // The fixture orchestrates preparation from the checkout. Admission and
-  // cleanup use the same physical Resource instance as the packaged MoonBit.
-  const preparation: Ports['preparation'] = {
-    openHostInitializationPreparation(state, runtime, input, current, childrenPending) {
-      return preparationAdapter.openHostInitializationPreparation(
-        state, runtime, input, current, childrenPending, resourceRuntime.default);
-    },
-    closeHostInitializationPreparation: preparationAdapter.closeHostInitializationPreparation,
-  };
-  const root = dirname(profilePath);
-  const baseEnvironmentWire = (await readFile(at('spec/local-check-environment.json'), 'utf8')).trimEnd();
-  let current = true;
-  const assertCurrent = () => {if (!current) throw new Error('ClosedSourceDeclarationFixture');};
-  const parent = createInstalledLoaderParent({root, principalId, moon, preparation, servicePorts, assertCurrent});
-  try {
-    parent.open();
-    const options = {root, principalId, moon, runtimeUrl, baseEnvironmentWire, resolveSecret};
-    const source = await load({
-      source(selection) {
-        return parent.load(sourceModule.loadInstalledSource,
-          typeof selection === 'string' ? selection : {...selection, current: assertCurrent}, options);
-      },
-      sources(additionalPaths) {
-        return parent.load(sourceModule.loadInstalledSources, [profilePath, ...additionalPaths], options);
-      },
-    });
-    if (source === undefined) throw new Error('Packed Source declaration unavailable');
-    return await use(source);
-  } finally { await parent.close(); current = false; }
-}
-
-// The packed consumer runs its fixture setup in the checkout process. Only
-// the adopted directory and Account wire cross into the installed consumer.
+// Keep adoption in a checkout subprocess when the test runs from a packed
+// consumer. The consumer's explicit fixture environment crosses the boundary.
 if (process.argv[1] !== undefined && pathToFileURL(process.argv[1]).href === import.meta.url) {
   type Adoption = Parameters<typeof adoptHttpsSiteForTest>[0];
-  const input: Adoption | (Omit<Adoption, 'environment'> & {profilePath: string; packageDirectory: string}) =
-    JSON.parse(await readFile(process.argv[2]!, 'utf8'));
-  if ('environment' in input) {
-    process.stdout.write(await adoptHttpsSiteForTest(input));
-  } else {
-    const environment = await withHttpsSiteSourceFixture(input, source => source.environmentWire);
-    process.stdout.write(await adoptHttpsSiteForTest({...input, environment}));
-  }
+  const input: Adoption = JSON.parse(await readFile(process.argv[2]!, 'utf8'));
+  assert.equal(typeof input.environment, 'string', 'Select the retained Source environment before adoption');
+  process.stdout.write(await adoptHttpsSiteForTest(input));
 }

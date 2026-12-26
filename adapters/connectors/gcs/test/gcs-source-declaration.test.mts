@@ -5,7 +5,7 @@ import {inspect} from 'node:util';
 import {createHash} from 'node:crypto';
 import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
+import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
 import {gcsFixtureReadLimits, checkInstalledGcsSourceProfile, restoreGcsSourceDeclaration} from './gcs-source-declaration.fixture.mjs';
 
@@ -14,7 +14,7 @@ const objectFixture = await import(new URL(
     fixtureGcsObjectDataWire(schemaWire: string, rowWire: string): unknown;
   };
 type Declaration = ReturnType<typeof restoreGcsSourceDeclaration>;
-type CompleteDeclaration = Declaration['declared'] & Parameters<typeof rowSourceCheckEnvironment>[1];
+type CompleteDeclaration = Declaration['declared'] & Parameters<typeof declaredSourceFixtureEnvironment>[1];
 type Catalog = {source_views: {acquisition: {authority: string; kind: string; correlation?: unknown}}[]};
 type SchemaContract = {cid: string; body: {fields: Record<string, {type: string; nullable: boolean; precision?: number; scale?: number}>}};
 type ProjectStep = {from: string; as: string; filter?: string; select?: string[];
@@ -72,7 +72,7 @@ test('GCS declares listing and content as separate common Catalog acquisitions',
   assert.equal(capture.acquisition.kind, 'fetch');
   assert.deepEqual(capture.acquisition.correlation, {request_fields: ['resource', 'version'],
     response_fields: ['resource', 'version'], identity: ['resource', 'version'], cardinality: 'one'});
-  const environment = rowSourceCheckEnvironment(baseWire.trimEnd(), restored.declared);
+  const environment = declaredSourceFixtureEnvironment(baseWire.trimEnd(), restored.declared);
   const checkedEnvironment = moon.clientProgramCheckEnvironment(environment.wire,
     environment.evidenceCid, false, false, true, false, false, false, false);
   assert.ok(checkedEnvironment);
@@ -114,7 +114,7 @@ test('ordinary objects declare exact signed64 contracts and genuine Sources besi
     assert.deepEqual(schema.body.fields[field], {nullable: false, type: 'int64'});
   }
   assert.deepEqual(schema.body.fields.metadata, {nullable: true, type: 'json'});
-  const environment = rowSourceCheckEnvironment(baseWire.trimEnd(), original.declared);
+  const environment = declaredSourceFixtureEnvironment(baseWire.trimEnd(), original.declared);
   const checkedEnvironment = moon.clientProgramCheckEnvironment(environment.wire,
     environment.evidenceCid, false, false, true, false, false, false, false);
   assert.ok(checkedEnvironment);
@@ -234,7 +234,7 @@ test('the actual checker binds original resource/version lookup to public conten
   results: {r: {from: {stage: 's', result: 'r'}}}};
   for (const includeObjects of [false, true]) {
     const original = restore(moon, input, undefined, {includeObjects});
-    const environment = rowSourceCheckEnvironment(selectedBase, original.declared);
+    const environment = declaredSourceFixtureEnvironment(selectedBase, original.declared);
     const checkedEnvironment = moon.clientProgramCheckEnvironment(environment.wire,
       environment.evidenceCid, false, false, true, false, false, false, false);
     assert.ok(checkedEnvironment);

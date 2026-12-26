@@ -10,7 +10,7 @@ import { authorizeLocalDatabase, withSourceDatabase, withComputeDatabase, DuckDB
 import {bindCooperativeDuckDBCompute} from '../cooperative-compute.mjs';
 import {type DuckDBCapacityRuntime, computePhysicalCapacity} from '../physical-capacity.mjs';
 import {physicalJsonScalarBytes} from '../physical-values.mjs';
-import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
+import {fixtureSourceAccess} from './source-access.fixture.mjs';
 
 import type {PhysicalScalar} from '../physical-values.mjs';
 import type {SourceAccounting, SourceChunk, SourceLimits, SourceParameters, SourceSession} from '../source-acquisition.mjs';
