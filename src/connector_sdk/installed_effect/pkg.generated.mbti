@@ -12,6 +12,24 @@ import {
 }
 
 // Values
+pub fn add_execution_capacity(@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
+
+pub fn checked_preparation_add_product(Int64, Int64, Int64) -> Int64?
+
+pub fn compose_preparation_representation(Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn[Field, Issue] decode_literal_scalar_record(Bytes, @source_value.ParseLimits, Array[Field], (Field) -> String, Issue, (String) -> Issue) -> Result[Array[@json.Json], Issue]
+
+pub fn execution_capacity(Int64, Int64) -> @execution_relation.ExecutionCapacity?
+
+pub fn execution_capacity_execution_bytes(@execution_relation.ExecutionCapacity) -> Int64
+
+pub fn execution_capacity_inventory(Array[@execution_relation.ExecutionCapacityItem], Array[@execution_relation.ExecutionCapacityItem], @execution_relation.ExecutionCapacityOverlap) -> @execution_relation.ExecutionCapacity?
+
+pub fn execution_capacity_inventory_add(Int64, @execution_relation.ExecutionCapacityUnit, Int64, Int32) -> Int64?
+
+pub fn execution_capacity_retained_bytes(@execution_relation.ExecutionCapacity) -> Int64
+
 pub fn installed_http_effect_site_context_cid(String, String, String) -> String?
 
 pub fn installed_http_effect_value_cid(@json.Json) -> String?
@@ -21,6 +39,14 @@ pub fn installed_opaque_collection_effect_footprint(String, String, String, Stri
 pub fn installed_opaque_row_effect_footprint(String, String, String, String, String) -> @json.Json?
 
 pub fn installed_row_effect_capability_value(String, String, String, String, String, String, String, String, Array[@json.Json]) -> @json.Json
+
+pub fn json_literal_construction_extent(Int32, Int32, Int32) -> @source_value.JsonLiteralConstructionExtent?
+
+pub fn json_tree_retained_construction_extent(Int32, Int32, Int32, Int32, Int64, keep_spans? : Bool) -> @source_value.JsonLiteralConstructionExtent?
+
+pub fn preparation_execution_capacity(@execution_relation.PreparationExecutionInventory) -> @execution_relation.ExecutionCapacity?
+
+pub fn preparation_representation_cost(@execution_relation.PreparationRepresentationUnits) -> Int64?
 
 // Errors
 
@@ -288,6 +314,14 @@ pub(all) struct InstalledLinkedEffectSourceReference {
 }
 
 // Type aliases
+pub using @execution_relation {type ExecutionCapacity}
+
+pub using @execution_relation {type ExecutionCapacityItem}
+
+pub using @execution_relation {type ExecutionCapacityOverlap}
+
+pub using @execution_relation {type ExecutionCapacityUnit}
+
 pub type InstalledHttpEffectCreateAdmitter = (InstalledHttpEffectCreateInput) -> (Map[String, @json.Json], InstalledHttpEffectCreate)?
 
 pub type InstalledHttpEffectOriginalsAdmitter = (@decode_core.Cursor) -> InstalledHttpEffectOriginals?
@@ -295,5 +329,11 @@ pub type InstalledHttpEffectOriginalsAdmitter = (@decode_core.Cursor) -> Install
 pub type InstalledHttpEffectSavedOriginalAdmitter = (@decode_core.ObjectView, Bytes, (Int64, Int64) -> Bool) -> Result[(InstalledHttpEffectSavedTarget) -> Bool, InstalledHttpEffectDeclarationIssue]
 
 pub type InstalledHttpEffectTargetAdmitter = (InstalledHttpEffectTargetInput) -> InstalledHttpEffectTarget?
+
+pub using @source_value {type ParseLimits}
+
+pub using @execution_relation {type PreparationExecutionInventory}
+
+pub using @execution_relation {type PreparationRepresentationUnits}
 
 // Traits

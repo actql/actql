@@ -1446,6 +1446,8 @@ pub fn prepare_installed_original_composed_keyed_host_input_left(ClientInstalled
 
 pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, async (ClientInstalledPendingSourceSlot, ClientInstalledManagedRun, @physical_resources.Ledger) -> Result[@client_row_source_host.RowSourceCapture, LocalValuesExecutionIssue] noraise, (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue, capture_received? : (() -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, keyed? : ClientInstalledPendingKeyedInput?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, select_placed? : ((Int32, @physical_cost.DurationEstimate?) -> Result[InstalledPlacedValuesTask?, LocalValuesExecutionIssue])?, observe_placed? : (async (Int32) -> Unit noraise)?, catalog_query? : ((Int32) -> (async (ClientInstalledPendingSourceSlot, @physical_resources.Ledger) -> Result[(@query_planning.QueryRequirement, @execution_query.CapturedInputSource, @physical_resources.Holding), LocalValuesExecutionIssue] noraise)?)?, compute? : LocalCapturedCompute?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
+pub fn prepare_installed_row_create_mapping(@client_row_source_host.RowDeclaration, String, String, Array[@client_row_source_host.RowMappingSource], (Int64, Int64) -> Bool) -> Result[@client_row_source_host.RowMapping, InstalledHttpSourceInstallationIssue]
+
 pub fn[I] prepare_installed_saved_model_recovery(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, String, @run_publication_host.ClientModelResumePreparationOriginal, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation, @run_publication_host.ClientCompiledRun) raise ClientRequestModelRecoveryMaterialsIssue
 
 pub fn prepare_installed_sequence_contracts(String, String, String?, String?) -> Result[ClientInstalledSequenceContracts, ClientInstalledManagedRunIssue]
@@ -2010,7 +2012,9 @@ pub fn restore_installed_effect_debug_map(ClientInstalledManagedRun, @run_public
 
 pub fn restore_installed_http_relation_views(InstalledHttpSourceAdoption, String, String, String, @json.Json) -> Result[InstalledProjectedHttpCatalog, InstalledHttpSourceInstallationIssue]
 
-pub fn restore_installed_primitive_row_declaration(String, String, String, String, String, (Int64, Int64) -> Bool) -> Result[@client_row_source_host.RowDeclaration, InstalledHttpSourceInstallationIssue]
+pub fn restore_installed_primitive_row_declaration(String, String, String, String, String?, (Int64, Int64) -> Bool) -> Result[@client_row_source_host.RowDeclaration, InstalledHttpSourceInstallationIssue]
+
+pub fn restore_installed_relation_row_declaration(String, String, String, @json.Json, Int32, Int32, Int32, (Int64, Int64) -> Bool) -> Result[@client_row_source_host.RowDeclaration, InstalledHttpSourceInstallationIssue]
 
 pub fn[I] restore_request_program_query_time_invocation(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)? raise ClientRequestProgramPlanIssue
 
@@ -4133,6 +4137,10 @@ pub type LocalCapturedComputeSelection = (Int32, (Int32) -> (@execution_relation
 pub type LocalScheduledModelDriver = (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?
 
 pub using @client_row_source_host {type RowDeclaration}
+
+pub using @client_row_source_host {type RowMapping}
+
+pub using @client_row_source_host {type RowMappingSource}
 
 pub using @client_row_source_host {type RowRelationViewSpec}
 

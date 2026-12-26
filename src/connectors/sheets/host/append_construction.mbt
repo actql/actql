@@ -7,7 +7,7 @@ pub fn sheets_decoded_construction(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
+) -> @installed_effect.PreparationRepresentationUnits? {
   guard @decode.preserving_json_admission_construction_inventory(
       bytes, nodes, depth,
     )
@@ -26,7 +26,7 @@ pub fn sheets_decoded_construction(
 ///|
 pub fn sheets_collection_units(
   original : @shape.CollectionConstructionExtent,
-) -> @execution.PreparationRepresentationUnits {
+) -> @installed_effect.PreparationRepresentationUnits {
   {
     record_headers: original.record_headers,
     reference_slots: original.reference_slots,
@@ -41,7 +41,7 @@ pub fn sheets_writer_units(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
+) -> @installed_effect.PreparationRepresentationUnits? {
   guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) else {
     return None
@@ -57,12 +57,13 @@ pub fn sheets_writer_units(
 
 ///|
 pub fn sheets_constructor_capacity(
-  parts : Array[@execution.PreparationRepresentationUnits],
-) -> @execution.ExecutionCapacity? {
-  guard @execution.compose_preparation_representation(parts) is Some(retained) else {
+  parts : Array[@installed_effect.PreparationRepresentationUnits],
+) -> @installed_effect.ExecutionCapacity? {
+  guard @installed_effect.compose_preparation_representation(parts)
+    is Some(retained) else {
     return None
   }
-  @execution.preparation_execution_capacity({
+  @installed_effect.preparation_execution_capacity({
     retained,
     workspace: {
       record_headers: 0L,
@@ -85,13 +86,14 @@ pub fn sheets_constructor_capacity(
 // Other Source constructors use sheets_constructor_capacity because their
 // native material can escape; this distinction does not change their limits.
 fn sheets_string_constructor_capacity(
-  parts : Array[@execution.PreparationRepresentationUnits],
+  parts : Array[@installed_effect.PreparationRepresentationUnits],
   output_units : Int32,
-) -> @execution.ExecutionCapacity? {
-  guard @execution.compose_preparation_representation(parts) is Some(workspace) else {
+) -> @installed_effect.ExecutionCapacity? {
+  guard @installed_effect.compose_preparation_representation(parts)
+    is Some(workspace) else {
     return None
   }
-  @execution.preparation_execution_capacity({
+  @installed_effect.preparation_execution_capacity({
     retained: {
       record_headers: 1L,
       reference_slots: 0L,
@@ -116,7 +118,7 @@ fn sheets_column_construction(
   schema_bytes : Int32,
   columns : Int32,
   depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
+) -> @installed_effect.PreparationRepresentationUnits? {
   let nodes = 1 + 4 * columns
   let cursor = @decode.cursor_construction_extent()
   let child = @decode.indexed_child_construction_extent()
@@ -142,7 +144,7 @@ fn sheets_column_construction(
     is Some(views) else {
     return None
   }
-  @execution.compose_preparation_representation([
+  @installed_effect.compose_preparation_representation([
     parsed,
     sheets_collection_units(collections),
     sheets_collection_units(views),
@@ -167,7 +169,7 @@ fn sheets_column_construction(
 pub fn sheets_target_projection_construction(
   nodes : Int32,
   _depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
+) -> @installed_effect.PreparationRepresentationUnits? {
   let n = nodes.to_int64()
   guard @shape.collection_construction_extent({
       records: 0L,
@@ -183,7 +185,7 @@ pub fn sheets_target_projection_construction(
     is Some(collections) else {
     return None
   }
-  @execution.compose_preparation_representation([
+  @installed_effect.compose_preparation_representation([
     sheets_collection_units(collections),
     // Root/sheets/sheet/properties/grid views and scalar lookups keep at most
     // sixteen Option/result/control carriers. Parser error paths are already
@@ -214,7 +216,11 @@ pub fn sheets_append_construction_profile(
   nodes : Int32,
   depth : Int32,
 ) -> Array[
-  (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+  (
+    @installed_effect.ExecutionCapacity,
+    @installed_effect.ParseLimits?,
+    @installed_effect.ParseLimits?,
+  ),
 ]? {
   sheets_append_request_construction_profile(
     schema_bytes, columns, input_wire_bytes, nodes, depth, request_bytes, response_bytes,
@@ -237,7 +243,11 @@ pub fn sheets_append_request_construction_profile(
   nodes : Int32,
   depth : Int32,
 ) -> Array[
-  (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+  (
+    @installed_effect.ExecutionCapacity,
+    @installed_effect.ParseLimits?,
+    @installed_effect.ParseLimits?,
+  ),
 ]? {
   if schema_bytes < 1 ||
     columns < 1 ||
@@ -308,7 +318,7 @@ pub fn sheets_append_request_construction_profile(
       map_entries: 0L,
     })
     is Some(values) &&
-    @source.json_tree_retained_construction_extent(
+    @installed_effect.json_tree_retained_construction_extent(
       body_nodes,
       6 + 2 * columns,
       4 + 2 * columns,
@@ -370,7 +380,7 @@ pub fn sheets_append_request_construction_profile(
       } : Json)
     .stringify()
     .length()
-  let response_export : @source.ParseLimits = {
+  let response_export : @installed_effect.ParseLimits = {
     max_input_bytes: refusal,
     max_nodes: 5,
     max_depth: 2,
@@ -395,7 +405,7 @@ pub fn sheets_append_request_construction_profile(
       None,
       Some({ max_input_bytes: outer.to_int(), max_nodes: 5, max_depth: 2, }),
     ),
-    (@execution.execution_capacity(0L, 0L).unwrap(), None, None),
+    (@installed_effect.execution_capacity(0L, 0L).unwrap(), None, None),
     (reply, None, Some(response_export)),
     (metadata, None, Some(response_export)),
   ])
@@ -415,7 +425,7 @@ pub fn sheets_grid_read_construction_capacity(
   end_row : Int32,
   start_column : Int32,
   end_column : Int32,
-) -> @execution.ExecutionCapacity? {
+) -> @installed_effect.ExecutionCapacity? {
   if schema_bytes < 1 || columns < 1 || columns > 64 {
     return None
   }
@@ -434,10 +444,10 @@ pub fn sheets_grid_read_construction_capacity(
     sheets_decoded_construction(b, 10, 4) is Some(validation) &&
     sheets_writer_units(b, 10, 4) is Some(body_writer) &&
     sheets_writer_units(o, 5, 2) is Some(output_writer) &&
-    @source.json_literal_construction_extent(o, 5, 2) is Some(host) else {
+    @installed_effect.json_literal_construction_extent(o, 5, 2) is Some(host) else {
     return None
   }
-  let envelope : @execution.PreparationRepresentationUnits = {
+  let envelope : @installed_effect.PreparationRepresentationUnits = {
     record_headers: host.record_headers + 2L,
     reference_slots: host.reference_slots,
     scalar_words: host.scalar_words,
@@ -466,9 +476,9 @@ pub fn sheets_grid_read_construction_capacity(
     is Some(output) else {
     return None
   }
-  @execution.execution_capacity(
-    @execution.execution_capacity_retained_bytes(output),
-    @execution.execution_capacity_execution_bytes(peak),
+  @installed_effect.execution_capacity(
+    @installed_effect.execution_capacity_retained_bytes(output),
+    @installed_effect.execution_capacity_execution_bytes(peak),
   )
 }
 
@@ -484,7 +494,7 @@ pub fn sheets_range_declaration_construction_capacity(
   range_bytes : Int32,
   connector_bytes : Int32,
   declared_bytes : Int32,
-) -> @execution.ExecutionCapacity? {
+) -> @installed_effect.ExecutionCapacity? {
   if range_bytes < 1 || declared_bytes < 1 {
     return None
   }
@@ -531,7 +541,11 @@ pub fn sheets_range_declaration_construction_capacity(
     @canonical.nfc_lf_construction_scratch_extent((d + c).to_int())
     is Some(normalization) &&
     sheets_writer_units(result.to_int(), n, depth) is Some(writer) &&
-    @source.json_literal_construction_extent(result.to_int(), n, depth)
+    @installed_effect.json_literal_construction_extent(
+      result.to_int(),
+      n,
+      depth,
+    )
     is Some(host) &&
     @shape.collection_construction_extent({
       records: native_nodes,
@@ -594,21 +608,17 @@ pub fn sheets_range_declaration_construction_capacity(
       },
     ])
     is Some(peak) &&
-    @execution.execution_capacity_inventory(
+    @installed_effect.execution_capacity_inventory(
       [
         // Returned Host definition forest plus the final outer declaration.
         // Replacing catalog/CID Strings adds no node; two new contract
         // Strings and command_bodies key/Array/String add five. The shared
         // commands Array, projected record and prepared record add three.
-        {
-          unit: @execution.ValueNodeSlots,
-          count: native_nodes + 8L,
-          copies: 1,
-        },
+        { unit: ValueNodeSlots, count: native_nodes + 8L, copies: 1, },
         // Final wire, its parsed declaration text, parsed definition text,
         // and the original captured columns/range wires remain co-held.
         {
-          unit: @execution.DecodedTextBytes,
+          unit: DecodedTextBytes,
           count: 2L * result +
           c +
           schema_bytes.to_int64() +
@@ -617,15 +627,18 @@ pub fn sheets_range_declaration_construction_capacity(
         },
       ],
       [],
-      @execution.RetainedAlongsideExecution,
+      RetainedAlongsideExecution,
     )
     is Some(output) else {
     return None
   }
-  let retained = @execution.execution_capacity_retained_bytes(output)
-  @execution.execution_capacity(
+  let retained = @installed_effect.execution_capacity_retained_bytes(output)
+  @installed_effect.execution_capacity(
     retained,
-    Int64::max(retained, @execution.execution_capacity_execution_bytes(peak)),
+    Int64::max(
+      retained,
+      @installed_effect.execution_capacity_execution_bytes(peak),
+    ),
   )
 }
 
@@ -636,7 +649,7 @@ pub fn sheets_range_declaration_construction_capacity(
 pub fn sheets_range_reference_construction_capacity(
   origin_bytes : Int32,
   spreadsheet_bytes : Int32,
-) -> @execution.ExecutionCapacity? {
+) -> @installed_effect.ExecutionCapacity? {
   guard @catalog.range_reference_construction_bounds(
       origin_bytes, spreadsheet_bytes,
     )
@@ -650,7 +663,7 @@ pub fn sheets_range_reference_construction_capacity(
     sheets_writer_units(bytes, nodes, depth) is Some(identity_writer) &&
     sheets_writer_units(bounds.reference_bytes, bounds.reference_nodes, 1)
     is Some(reference_writer) &&
-    @source.json_literal_construction_extent(
+    @installed_effect.json_literal_construction_extent(
       bounds.reference_bytes,
       bounds.reference_nodes,
       1,
@@ -717,7 +730,7 @@ pub fn sheets_range_read_construction_capacity(
   end_column : Int32,
   nodes : Int32,
   depth : Int32,
-) -> @execution.ExecutionCapacity? {
+) -> @installed_effect.ExecutionCapacity? {
   if nodes < 1 || depth < 1 || depth == 2147483647 {
     return None
   }
@@ -731,10 +744,11 @@ pub fn sheets_range_read_construction_capacity(
     sheets_column_construction(schema_bytes, columns, depth) is Some(schema) &&
     sheets_target_projection_construction(nodes, depth) is Some(target) &&
     sheets_writer_units(reply_bytes, 5, 2) is Some(writer) &&
-    @source.json_literal_construction_extent(reply_bytes, 5, 2) is Some(host) else {
+    @installed_effect.json_literal_construction_extent(reply_bytes, 5, 2)
+    is Some(host) else {
     return None
   }
-  let envelope : @execution.PreparationRepresentationUnits = {
+  let envelope : @installed_effect.PreparationRepresentationUnits = {
     record_headers: host.record_headers + 2L,
     reference_slots: host.reference_slots + 3L,
     scalar_words: host.scalar_words,
@@ -759,14 +773,14 @@ pub fn sheets_range_read_construction_capacity(
     is Some(output) else {
     return None
   }
-  @execution.execution_capacity(
+  @installed_effect.execution_capacity(
     Int64::max(
-      @execution.execution_capacity_retained_bytes(grid),
-      @execution.execution_capacity_retained_bytes(output),
+      @installed_effect.execution_capacity_retained_bytes(grid),
+      @installed_effect.execution_capacity_retained_bytes(output),
     ),
     Int64::max(
-      @execution.execution_capacity_execution_bytes(grid),
-      @execution.execution_capacity_execution_bytes(metadata),
+      @installed_effect.execution_capacity_execution_bytes(grid),
+      @installed_effect.execution_capacity_execution_bytes(metadata),
     ),
   )
 }

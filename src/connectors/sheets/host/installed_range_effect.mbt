@@ -26,23 +26,6 @@ fn sheets_clear_dispatch_marker(dispatch : String) -> String {
 }
 
 ///|
-fn sheets_saved_clear_marker(dispatch : String, saved : String?) -> String? {
-  guard saved is Some(saved) else {
-    return Some(sheets_clear_dispatch_marker(dispatch))
-  }
-  // The signed envelope also checks the exact reconstructed request CID.
-  // Recovery may lend the UUID from a request made before this codec.
-  let prefix = dispatch + "/"
-  let marker_start = prefix.length() + dispatch.length() + 1
-  guard saved.has_prefix(prefix) &&
-    saved.length() == marker_start + @catalog.clear_marker_text_units() &&
-    saved[marker_start - 1] == '/' else {
-    return None
-  }
-  Some(saved[marker_start:].to_owned())
-}
-
-///|
 /// The admitted ResourceRef remains the target for both the original bounded
 /// UpdateCells and the atomic values-only clear with its marker.
 pub fn installed_sheets_range_codec(
@@ -86,7 +69,7 @@ pub fn installed_sheets_range_codec(
   }
   let max_request_bytes = 300000
   let max_response_bytes = 2000000
-  let row_input : @source.ParseLimits = {
+  let row_input : @installed_effect.ParseLimits = {
     max_input_bytes: 100000,
     max_nodes: 10000,
     max_depth: 16,
@@ -153,7 +136,7 @@ pub fn installed_sheets_range_codec(
       limits.max_depth,
     )
     is Some(response) &&
-    @execution.execution_capacity(0L, 0L) is Some(no_target) &&
+    @installed_effect.execution_capacity(0L, 0L) is Some(no_target) &&
     @installed_effect.installed_opaque_collection_effect_footprint(
       "sheets",
       selection.resource,
@@ -173,7 +156,6 @@ pub fn installed_sheets_range_codec(
     value : String,
     selector : String,
     dispatch : String?,
-    saved : String?,
     reserve : (Int64, Int64) -> Bool,
   ) -> Result[
     PreparedSheetsRangeMutation,
@@ -221,12 +203,7 @@ pub fn installed_sheets_range_codec(
         }
         let marker = match dispatch {
           None => sheets_preview_clear_marker
-          Some(key) => {
-            guard sheets_saved_clear_marker(key, saved) is Some(marker) else {
-              return Err(InvalidConfiguration)
-            }
-            marker
-          }
+          Some(key) => sheets_clear_dispatch_marker(key)
         }
         let raw = if marker == sheets_preview_clear_marker {
           preview
@@ -267,7 +244,7 @@ pub fn installed_sheets_range_codec(
   }
   // A clear's logical request and its marker-bearing physical request may
   // coexist during finalization.
-  guard @execution.add_execution_capacity(
+  guard @installed_effect.add_execution_capacity(
       request,
       if clear {
         request
@@ -311,7 +288,7 @@ pub fn installed_sheets_range_codec(
       ],
     },
     candidate: (value, selector, reserve) => {
-      prepare(value, selector, None, None, reserve).map(prepared => {
+      prepare(value, selector, None, reserve).map(prepared => {
         logical_cid: prepared.original.logical_cid,
         footprint,
         checks: [],
@@ -322,7 +299,6 @@ pub fn installed_sheets_range_codec(
         row.value_wire,
         row.selector_wire,
         Some(row.dispatch_key_cid),
-        row.saved_request_wire,
         reserve,
       ).map(prepared => {
         let original = prepared.original

@@ -46,7 +46,7 @@ fn read_installed_sheets_effect_publication(
 ///|
 pub struct InstalledSheetsRangeOriginal {
   publication : @catalog.SheetsSourcePublication
-  declaration : @rows.RowDeclaration
+  declaration : @local.RowDeclaration
   command : @installed_effect.InstalledEffectMappingSelection
   binding_cid : String
 }
@@ -80,33 +80,20 @@ pub fn restore_installed_sheets_range(
     max_depth: 32,
     max_cells: 6400,
   }
-  guard @rows.project_relation_declaration_input(
+  let declaration = match
+    @local.restore_installed_relation_row_declaration(
+      connector_id,
+      "sheets",
+      "sheets/0.1",
       publication.views(true),
       limits.max_bytes,
       limits.max_nodes,
       limits.max_depth,
-    )
-    is Ok(views) else {
-    return Err(InvalidConfiguration)
-  }
-  let declaration = match
-    @rows.restore_funded_relation_row_declaration(
-      connector_id,
-      "sheets",
-      "sheets/0.1",
-      views,
-      None,
-      units => {
-        guard @execution.preparation_representation_cost(units) is Some(bytes) &&
-          fund(bytes, bytes) else {
-          return Err(@installed_effect.ConfigurationCapacity)
-        }
-        Ok(())
-      },
-      _ => @installed_effect.InvalidConfiguration,
+      fund,
     ) {
     Ok(declaration) => declaration
-    Err(issue) => return Err(issue)
+    Err(Limits) => return Err(ConfigurationCapacity)
+    Err(_) => return Err(InvalidConfiguration)
   }
   let declared : Json = {
     "catalog": Json(declaration.catalog),

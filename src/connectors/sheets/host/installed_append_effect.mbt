@@ -21,7 +21,7 @@ pub fn installed_sheets_append_codec(
   let nodes = 200000
   let depth = 32
   let cells = 6400
-  let row_input : @source.ParseLimits = {
+  let row_input : @installed_effect.ParseLimits = {
     max_input_bytes: 100000,
     max_nodes: 10000,
     max_depth: 16,
@@ -210,20 +210,20 @@ pub fn installed_sheets_append_codec(
 ///|
 pub struct InstalledSheetsAppendOriginal {
   publication : @catalog.SheetsSourcePublication
-  declaration : @rows.RowDeclaration
-  mapping : @rows.RowMapping
+  declaration : @local.RowDeclaration
+  mapping : @local.RowMapping
 }
 
 ///|
 pub fn installed_sheets_append_sources(
   sources : @decode.Cursor,
-) -> Array[@rows.RowMappingSource]? {
+) -> Array[@local.RowMappingSource]? {
   guard @decode.elements(sources) is Ok(entries) &&
     !entries.is_empty() &&
     entries.length() <= 64 else {
     return None
   }
-  let declared : Array[@rows.RowMappingSource] = Array(
+  let declared : Array[@local.RowMappingSource] = Array(
     capacity=entries.length(),
   )
   for entry in entries {
@@ -272,24 +272,28 @@ pub fn restore_installed_sheets_append(
       "sheets",
       "sheets/0.1",
       publication.views(false).stringify(),
-      publication.catalog_cid,
+      Some(publication.catalog_cid),
       fund,
     ) {
     Ok(value) => value
     Err(Limits) => return Err(ConfigurationCapacity)
     Err(_) => return Err(InvalidConfiguration)
   }
-  prepare_installed_sheets_append_mapping(publication, declaration, sources, fund)
-  .map(mapping => { publication, declaration, mapping, })
+  prepare_installed_sheets_append_mapping(
+    publication, declaration, sources, fund,
+  ).map(mapping => { publication, declaration, mapping, })
 }
 
 ///|
 fn prepare_installed_sheets_append_mapping(
   publication : @catalog.SheetsSourcePublication,
-  declaration : @rows.RowDeclaration,
-  sources : Array[@rows.RowMappingSource],
+  declaration : @local.RowDeclaration,
+  sources : Array[@local.RowMappingSource],
   fund : (Int64, Int64) -> Bool,
-) -> Result[@rows.RowMapping, @installed_effect.InstalledHttpEffectDeclarationIssue] {
+) -> Result[
+  @local.RowMapping,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
+] {
   let columns = publication.columns.map(column => Json(column.name))
   let writes = (
     {
@@ -311,22 +315,14 @@ fn prepare_installed_sheets_append_mapping(
         },
       ],
     } : Json).stringify()
-  let source_wire = Json::array(
-    sources.map(source => {
-      "target": Json(source.target),
-      "field": Json(source.field),
-      "null_behavior": Json(source.null_behavior),
-    }),
-  ).stringify()
-  guard @rows.row_update_mapping_construction_capacity(
-      declaration, writes, "append_rows", source_wire,
-    )
-    is Some(quote) &&
-    fund(quote.retained_bytes, quote.execution_bytes) else {
-    return Err(ConfigurationCapacity)
-  }
-  @rows.prepare_row_mapping(declaration, writes, "append_rows", sources)
-  .map_err(_ => InvalidConfiguration)
+  @local.prepare_installed_row_create_mapping(
+    declaration, writes, "append_rows", sources, fund,
+  ).map_err(issue => {
+    match issue {
+      Limits => ConfigurationCapacity
+      _ => InvalidConfiguration
+    }
+  })
 }
 
 ///|
@@ -343,7 +339,7 @@ fn read_published_sheets_append(
 ] {
   let bytes = input.publication_bytes.length()
   guard bytes > 0 && bytes <= 1048576 else { return Err(InvalidConfiguration) }
-  guard @execution.preparation_representation_cost({
+  guard @installed_effect.preparation_representation_cost({
       record_headers: 1L,
       reference_slots: 0L,
       scalar_words: 0L,
@@ -371,7 +367,7 @@ pub fn installed_sheets_append_declaration(
   input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
   visible : (String) -> Bool,
 ) -> Result[
-  (@rows.RowDeclaration, Array[String])?,
+  (@local.RowDeclaration, Array[String])?,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
   read_published_sheets_append(input).map(original => {

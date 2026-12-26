@@ -502,6 +502,18 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     assert_eq(candidate.logical_cid, request.original.logical_cid)
     assert_eq(recovered.original.request_cid, request.original.request_cid)
     assert_eq(recovered.request.body, request.request.body)
+    let foreign_recovery = selected_row.dispatch_key_cid +
+      "/" +
+      request.original.request_cid +
+      (if clear { "/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" } else { "/extra" })
+    assert_true(
+      codec.prepare_delivery(
+        codec.binding,
+        { ..selected_row, saved_request_wire: Some(foreign_recovery), },
+        (_, _) => true,
+      )
+      is Err(InvalidConfiguration),
+    )
     assert_eq(request.request.path, "/v4/spreadsheets/book:batchUpdate")
     assert_true(
       codec.prepare_candidate(value, "{}", (_, _) => true)

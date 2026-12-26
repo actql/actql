@@ -5,10 +5,8 @@ pub fn sheets_range_parsed_construction(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @decode.preserving_json_parser_construction_inventory(
-      bytes, nodes, depth,
-    )
+) -> @installed_effect.PreparationRepresentationUnits? {
+  guard @installed_effect.json_literal_construction_extent(bytes, nodes, depth)
     is Some(original) else {
     return None
   }
@@ -28,7 +26,7 @@ pub fn sheets_range_parsed_construction(
 pub fn sheets_range_json_inventory(
   bytes : Int32,
   nodes : Int32,
-) -> @execution.PreparationRepresentationUnits? {
+) -> @installed_effect.PreparationRepresentationUnits? {
   if bytes < 0 || nodes < 0 {
     return None
   }
@@ -66,11 +64,11 @@ pub fn sheets_range_json_inventory(
 pub fn sheets_range_json_retained_inventory(
   bytes : Int32,
   nodes : Int32,
-) -> @execution.PreparationRepresentationUnits? {
+) -> @installed_effect.PreparationRepresentationUnits? {
   if bytes < 0 || nodes < 1 {
     return None
   }
-  guard @source.json_tree_retained_construction_extent(
+  guard @installed_effect.json_tree_retained_construction_extent(
       nodes,
       nodes - 1,
       nodes,
@@ -99,8 +97,8 @@ pub fn sheets_range_native_parse_text(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @source.json_literal_construction_extent(bytes, nodes, depth)
+) -> @installed_effect.PreparationRepresentationUnits? {
+  guard @installed_effect.json_literal_construction_extent(bytes, nodes, depth)
     is Some(literal) else {
     return None
   }
@@ -122,7 +120,7 @@ pub fn sheets_range_installation_construction_capacity(
   columns : Int32,
   origin_bytes : Int32,
   spreadsheet_bytes : Int32,
-) -> @execution.ExecutionCapacity? {
+) -> @installed_effect.ExecutionCapacity? {
   if configuration_bytes < 1 || columns < 1 || columns > 64 {
     return None
   }
@@ -182,7 +180,7 @@ pub fn sheets_range_installation_construction_capacity(
     is Some(bound) else {
     return None
   }
-  @execution.add_execution_capacity(reference, bound)
+  @installed_effect.add_execution_capacity(reference, bound)
 }
 
 ///|
@@ -192,7 +190,7 @@ fn sheets_range_request_profile(
   input_nodes : Int32,
   input_depth : Int32,
   clear : Bool,
-) -> (@execution.ExecutionCapacity, @source.ParseLimits)? {
+) -> (@installed_effect.ExecutionCapacity, @installed_effect.ParseLimits)? {
   if input_bytes < 1 ||
     input_nodes < 1 ||
     input_depth < 1 ||
@@ -236,7 +234,7 @@ fn sheets_range_request_profile(
   let returned_nodes = Int64::min(n.to_int64(), output.body_nodes.to_int64()) +
     metadata.target_units.to_int64() +
     16L
-  let request_controls : @execution.PreparationRepresentationUnits = {
+  let request_controls : @installed_effect.PreparationRepresentationUnits = {
     record_headers: 3L,
     reference_slots: if clear {
       14L
@@ -294,7 +292,7 @@ fn sheets_range_request_profile(
   } else {
     facts_bytes
   }
-  let output_limits : @source.ParseLimits = {
+  let output_limits : @installed_effect.ParseLimits = {
     max_input_bytes: Int64::min(
       output_bytes,
       metadata.limits.max_bytes.to_int64(),
@@ -302,7 +300,7 @@ fn sheets_range_request_profile(
     max_nodes: Int64::min(returned_nodes, metadata.limits.max_nodes.to_int64()).to_int(),
     max_depth: metadata.limits.max_depth,
   }
-  let zero : @execution.PreparationRepresentationUnits = {
+  let zero : @installed_effect.PreparationRepresentationUnits = {
     record_headers: 0L,
     reference_slots: 0L,
     scalar_words: 0L,
@@ -318,7 +316,7 @@ fn sheets_range_request_profile(
       sheets_range_json_inventory(b, Int32::min(n, output.body_nodes))
     })
     is Some(retained_value) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       retained_value,
       {
         ..request_controls,
@@ -354,20 +352,22 @@ fn sheets_range_request_profile(
     metadata.origin_units.to_int64() * 3L +
     128L,
   }
-  guard @execution.compose_preparation_representation([original_text, target])
+  guard @installed_effect.compose_preparation_representation([
+      original_text, target,
+    ])
     is Some(target_source) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       original_text, native_target, target_canonical, target_writer,
     ])
     is Some(target_value) &&
-    @execution.compose_preparation_representation([original_text, input])
+    @installed_effect.compose_preparation_representation([original_text, input])
     is Some(value_source) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       original_text, native_input, native_input, validation, value_canonical, body_writer,
       facts_writer,
     ])
     is Some(value_request) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       // Facts use the SAME original value/target. Their trees are retained
       // above or by the binding; no second Source parser or input Json tree.
       original_text, native_output, facts_writer,
@@ -389,12 +389,12 @@ pub fn sheets_range_request_capacity(
   input_nodes : Int32,
   input_depth : Int32,
   clear : Bool,
-) -> @execution.ExecutionCapacity? {
+) -> @installed_effect.ExecutionCapacity? {
   guard sheets_range_request_profile(
       metadata, input_bytes, input_nodes, input_depth, clear,
     )
     is Some((native, output)) &&
-    @source.json_literal_construction_extent(
+    @installed_effect.json_literal_construction_extent(
       output.max_input_bytes,
       output.max_nodes,
       output.max_depth,
@@ -415,7 +415,7 @@ pub fn sheets_range_request_capacity(
   // Fresh rows get this Host constructor from the existing Core composer.
   // Direct recovery instead needs the complete native+Host quantity here.
   // Neither route constructs or prices the Host projection twice.
-  @execution.add_execution_capacity(native, host)
+  @installed_effect.add_execution_capacity(native, host)
 }
 
 ///|
@@ -425,7 +425,7 @@ pub fn sheets_range_request_capacity(
 // without a second Array of Cursors or a full decoded/indexed tree.
 fn sheets_range_ack_projection_construction(
   nodes : Int32,
-) -> @execution.PreparationRepresentationUnits? {
+) -> @installed_effect.PreparationRepresentationUnits? {
   guard @shape.collection_construction_extent({
       // Original map/field/Node/scalar lookup argument and Option carriers.
       // Include both finite-number/Int32 reader calls and all clear branches.
@@ -451,7 +451,7 @@ fn sheets_range_ack_projection_construction(
 // retains seventeen value/FrozenArray/pair records and the two field vectors.
 // Back its live depth-two BuildFrames, seen-key Maps and current sort scratch
 // through the SAME collection/iterator owners, not another parser/index.
-fn sheets_clear_ack_marker_construction() -> @execution.PreparationRepresentationUnits? {
+fn sheets_clear_ack_marker_construction() -> @installed_effect.PreparationRepresentationUnits? {
   guard @shape.collection_construction_extent({
       records: 17L + 5L + 1L + 6L,
       record_references: 24L + 15L + 8L,
@@ -469,7 +469,7 @@ fn sheets_clear_ack_marker_construction() -> @execution.PreparationRepresentatio
   }
   let iter = @shape.reference_map_iterator_construction_extent()
   let next = @shape.reference_map_iterator_next_construction_extent()
-  @execution.compose_preparation_representation([
+  @installed_effect.compose_preparation_representation([
     sheets_collection_units(body),
     {
       record_headers: 2L * iter.record_headers + next.record_headers,
@@ -486,7 +486,7 @@ pub fn sheets_range_response_capacity(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,
-) -> @execution.ExecutionCapacity? {
+) -> @installed_effect.ExecutionCapacity? {
   if bytes < 1 || nodes < 1 || depth < 1 || depth == 2147483647 {
     return None
   }
@@ -499,7 +499,7 @@ pub fn sheets_range_response_capacity(
     sheets_range_json_inventory(256, 8) is Some(marker) &&
     sheets_clear_ack_marker_construction() is Some(marker_projection) &&
     sheets_writer_units(256, 8, 2) is Some(marker_writer) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       input, projection, marker, marker_projection, marker_writer, writer,
     ])
     is Some(workspace) else {
@@ -509,7 +509,7 @@ pub fn sheets_range_response_capacity(
   // The original Source/maps and failure path do not escape. No second full
   // index or reply-Cursor forest is constructed by either classifier.
   // Common separately backs its declared64-byte Host output JSON projection.
-  @execution.preparation_execution_capacity({
+  @installed_effect.preparation_execution_capacity({
     retained: {
       record_headers: 1L,
       reference_slots: 0L,
@@ -533,7 +533,7 @@ pub fn sheets_range_response_capacity(
 pub fn sheets_range_canonical_construction(
   nodes : Int32,
   depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
+) -> @installed_effect.PreparationRepresentationUnits? {
   let n = nodes.to_int64()
   let d = Int32::min(nodes, depth).to_int64()
   let frames = 2L * d + 4L
@@ -554,7 +554,7 @@ pub fn sheets_range_canonical_construction(
   }
   let iter = @shape.reference_map_iterator_construction_extent()
   let next = @shape.reference_map_iterator_next_construction_extent()
-  @execution.compose_preparation_representation([
+  @installed_effect.compose_preparation_representation([
     sheets_collection_units(body),
     {
       record_headers: d * iter.record_headers + next.record_headers,
@@ -569,7 +569,7 @@ pub fn sheets_range_canonical_construction(
 ///|
 pub fn sheets_range_normalization_construction(
   bytes : Int32,
-) -> @execution.PreparationRepresentationUnits? {
+) -> @installed_effect.PreparationRepresentationUnits? {
   guard @canonical.nfc_lf_construction_extent(bytes) is Some(value) else {
     return None
   }
@@ -587,10 +587,10 @@ pub fn sheets_range_normalization_construction(
 // Their peak uses the common representation and tariff exactly once. Returned
 // material remains separate; no Resource, current observation or release ACK.
 pub fn sheets_range_capture_phase_capacity(
-  retained : @execution.PreparationRepresentationUnits,
-  phases : Array[@execution.PreparationRepresentationUnits],
-) -> @execution.ExecutionCapacity? {
-  let mut peak : @execution.PreparationRepresentationUnits = {
+  retained : @installed_effect.PreparationRepresentationUnits,
+  phases : Array[@installed_effect.PreparationRepresentationUnits],
+) -> @installed_effect.ExecutionCapacity? {
+  let mut peak : @installed_effect.PreparationRepresentationUnits = {
     record_headers: 0L,
     reference_slots: 0L,
     scalar_words: 0L,
@@ -603,7 +603,8 @@ pub fn sheets_range_capture_phase_capacity(
     // Compare their full shared-tariff costs, preserving every phase's input,
     // output, builder and refusal inventory. Component-wise maxima would
     // combine unrelated lifetimes into a fictitious simultaneous phase.
-    guard @execution.preparation_representation_cost(phase) is Some(bytes) else {
+    guard @installed_effect.preparation_representation_cost(phase)
+      is Some(bytes) else {
       return None
     }
     if bytes > peak_bytes {
@@ -611,7 +612,7 @@ pub fn sheets_range_capture_phase_capacity(
       peak_bytes = bytes
     }
   }
-  @execution.preparation_execution_capacity({
+  @installed_effect.preparation_execution_capacity({
     retained,
     workspace: peak,
     retained_nodes: 0L,
@@ -652,31 +653,31 @@ pub fn sheets_range_capture_normalization_inputs(
 pub fn sheets_range_recovery_metadata_text_units(
   metadata : @catalog.RangeConstructionMetadata,
 ) -> Int64? {
-  guard @execution.checked_preparation_add_product(
+  guard @installed_effect.checked_preparation_add_product(
       1024L,
       metadata.schema_bytes,
       1L,
     )
     is Some(total) &&
-    @execution.checked_preparation_add_product(
+    @installed_effect.checked_preparation_add_product(
       total,
       metadata.identity_units,
       1L,
     )
     is Some(total) &&
-    @execution.checked_preparation_add_product(
+    @installed_effect.checked_preparation_add_product(
       total,
       metadata.target_units.to_int64(),
       3L,
     )
     is Some(total) &&
-    @execution.checked_preparation_add_product(
+    @installed_effect.checked_preparation_add_product(
       total,
       metadata.origin_units.to_int64(),
       1L,
     )
     is Some(total) &&
-    @execution.checked_preparation_add_product(
+    @installed_effect.checked_preparation_add_product(
       total,
       metadata.spreadsheet_units.to_int64(),
       1L,
@@ -691,19 +692,19 @@ pub fn sheets_range_recovery_metadata_text_units(
 // Affine growth from the SAME Unicode Owner, not another byte tariff or cap.
 // Header/ref/fixed controls cancel; the maximum per-unit coordinate bounds
 // both normalization scratch and the separately retained normalized text.
-pub fn sheets_range_effect_id_capacity() -> @execution.ExecutionCapacity? {
+pub fn sheets_range_effect_id_capacity() -> @installed_effect.ExecutionCapacity? {
   guard @canonical.nfc_lf_construction_extent(0) is Some(zero) &&
     @canonical.nfc_lf_construction_extent(1) is Some(one) else {
     return None
   }
-  let none : @execution.PreparationRepresentationUnits = {
+  let none : @installed_effect.PreparationRepresentationUnits = {
     record_headers: 0L,
     reference_slots: 0L,
     scalar_words: 0L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }
-  @execution.preparation_execution_capacity({
+  @installed_effect.preparation_execution_capacity({
     retained: none,
     workspace: {
       record_headers: one.record_headers - zero.record_headers,
@@ -729,7 +730,7 @@ pub fn sheets_range_effect_id_capacity() -> @execution.ExecutionCapacity? {
 // proportional fresh/saved metadata workspace, with no new policy or grant.
 pub fn sheets_clear_recovery_marker_capacity(
   depth : Int32,
-) -> @execution.ExecutionCapacity? {
+) -> @installed_effect.ExecutionCapacity? {
   let units = @catalog.clear_marker_text_units()
   // The marker is ASCII, but preserve the general JSON escaping envelope.
   let bytes = 6 * units + 3
@@ -752,7 +753,7 @@ pub fn sheets_clear_recovery_marker_capacity(
       map_entries: 1L,
     })
     is Some(slots) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       parsed,
       native,
       native,
@@ -772,7 +773,7 @@ pub fn sheets_clear_recovery_marker_capacity(
     is Some(workspace) else {
     return None
   }
-  @execution.preparation_execution_capacity({
+  @installed_effect.preparation_execution_capacity({
     retained: {
       record_headers: 0L,
       reference_slots: 0L,
@@ -792,23 +793,23 @@ pub fn sheets_clear_recovery_marker_capacity(
 // Conditional same-owner phase proof, not a resource admission or allowance.
 // Failed arithmetic or an uncovered phase preserves the SAME old row rate.
 pub fn sheets_range_cofund_recovery_row(
-  fixed : @execution.ExecutionCapacity,
-  prefix : @execution.PreparationRepresentationUnits,
-  row : @execution.ExecutionCapacity,
-) -> @execution.ExecutionCapacity {
-  let workspace = @execution.execution_capacity_execution_bytes(row) -
-    @execution.execution_capacity_retained_bytes(row)
-  let peak = match @execution.preparation_representation_cost(prefix) {
+  fixed : @installed_effect.ExecutionCapacity,
+  prefix : @installed_effect.PreparationRepresentationUnits,
+  row : @installed_effect.ExecutionCapacity,
+) -> @installed_effect.ExecutionCapacity {
+  let workspace = @installed_effect.execution_capacity_execution_bytes(row) -
+    @installed_effect.execution_capacity_retained_bytes(row)
+  let peak = match @installed_effect.preparation_representation_cost(prefix) {
     Some(prefix) =>
       match
-        @execution.execution_capacity_inventory_add(
+        @installed_effect.execution_capacity_inventory_add(
           prefix,
           QuotedBytes,
-          @execution.execution_capacity_retained_bytes(fixed),
+          @installed_effect.execution_capacity_retained_bytes(fixed),
           1,
         ) {
         Some(held) =>
-          @execution.execution_capacity_inventory_add(
+          @installed_effect.execution_capacity_inventory_add(
             held,
             QuotedBytes,
             workspace,
@@ -819,9 +820,10 @@ pub fn sheets_range_cofund_recovery_row(
     None => None
   }
   match peak {
-    Some(peak) if peak <= @execution.execution_capacity_execution_bytes(fixed) => {
-      let retained = @execution.execution_capacity_retained_bytes(row)
-      @execution.execution_capacity(retained, retained).unwrap()
+    Some(peak) if peak <=
+      @installed_effect.execution_capacity_execution_bytes(fixed) => {
+      let retained = @installed_effect.execution_capacity_retained_bytes(row)
+      @installed_effect.execution_capacity(retained, retained).unwrap()
     }
     _ => row
   }
@@ -840,7 +842,7 @@ pub fn sheets_range_capture_profile(
   recovery_nodes : Int32,
   recovery_depth : Int32,
   clear : Bool,
-) -> Array[@execution.ExecutionCapacity]? {
+) -> Array[@installed_effect.ExecutionCapacity]? {
   if capture_bytes < 1 ||
     capture_nodes < 1 ||
     capture_depth < 1 ||
@@ -893,7 +895,7 @@ pub fn sheets_range_capture_profile(
     return None
   }
   let metadata_nodes = metadata_nodes.to_int()
-  let zero : @execution.PreparationRepresentationUnits = {
+  let zero : @installed_effect.PreparationRepresentationUnits = {
     record_headers: 0L,
     reference_slots: 0L,
     scalar_words: 0L,
@@ -971,7 +973,7 @@ pub fn sheets_range_capture_profile(
       map_entries: 0L,
     })
     is Some(output) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       sheets_collection_units(output),
       { ..zero, owned_utf16_units: binding_bytes.to_int64() + 128L, },
     ])
@@ -996,25 +998,27 @@ pub fn sheets_range_capture_profile(
   // completed first native tree survives; the second Source check and native
   // constructor are sequential. Both input Strings/encodings and every
   // complete failed-prefix constructor keep their original bounds.
-  guard @execution.compose_preparation_representation([inputs, input, native])
+  guard @installed_effect.compose_preparation_representation([
+      inputs, input, native,
+    ])
     is Some(parse_peak) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       inputs, native, native_build, native_text,
     ])
     is Some(native_parse_peak) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       inputs, native, native, entry_input,
     ])
     is Some(entry_peak) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       inputs, native, native, entry_build, entry_text,
     ])
     is Some(entry_native_peak) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       inputs, native, native, entry, metadata_native, normalized, normalization,
     ])
     is Some(normalize_peak) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       inputs,
       native,
       native,
@@ -1026,19 +1030,19 @@ pub fn sheets_range_capture_profile(
       { ..zero, owned_utf16_units: normalized_text.max_output_utf16_units, },
     ])
     is Some(canonical_peak) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       inputs, native, native, entry, metadata_input, metadata_native,
     ])
     is Some(expected_peak) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       inputs, metadata_input, metadata_native,
     ])
     is Some(metadata_parse_peak) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       inputs, metadata_native, metadata_normalized, metadata_normalization,
     ])
     is Some(metadata_normalize_peak) &&
-    @execution.compose_preparation_representation([
+    @installed_effect.compose_preparation_representation([
       inputs,
       metadata_native,
       metadata_normalized,
@@ -1071,7 +1075,7 @@ pub fn sheets_range_capture_profile(
     is Some(row_slots) &&
     sheets_constructor_capacity([sheets_collection_units(row_slots)])
     is Some(row_slots) &&
-    @execution.add_execution_capacity(row, row_slots) is Some(row) else {
+    @installed_effect.add_execution_capacity(row, row_slots) is Some(row) else {
     return None
   }
   let row = if clear {
@@ -1081,12 +1085,13 @@ pub fn sheets_range_capture_profile(
       // expected recovery material while constructing every row. Keep the
       // entire old per-marker envelope as retained, including conservative
       // parser/writer scratch; no part of that history is reused or retired.
-      @execution.execution_capacity(
-        @execution.execution_capacity_execution_bytes(marker),
-        @execution.execution_capacity_execution_bytes(marker),
+      @installed_effect.execution_capacity(
+        @installed_effect.execution_capacity_execution_bytes(marker),
+        @installed_effect.execution_capacity_execution_bytes(marker),
       )
       is Some(marker_history) &&
-      @execution.add_execution_capacity(row, marker_history) is Some(combined) else {
+      @installed_effect.add_execution_capacity(row, marker_history)
+      is Some(combined) else {
       return None
     }
     combined
@@ -1122,7 +1127,11 @@ pub fn sheets_range_construction_profile(
   response_nodes : Int32,
   response_depth : Int32,
 ) -> Array[
-  (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+  (
+    @installed_effect.ExecutionCapacity,
+    @installed_effect.ParseLimits?,
+    @installed_effect.ParseLimits?,
+  ),
 ]? {
   let metadata = @catalog.range_construction_metadata(binding)
   guard sheets_range_request_profile(
@@ -1151,7 +1160,11 @@ pub fn sheets_clear_construction_profile(
   response_nodes : Int32,
   response_depth : Int32,
 ) -> Array[
-  (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
+  (
+    @installed_effect.ExecutionCapacity,
+    @installed_effect.ParseLimits?,
+    @installed_effect.ParseLimits?,
+  ),
 ]? {
   let metadata = @catalog.clear_range_construction_metadata(binding)
   guard sheets_range_request_profile(
@@ -1182,7 +1195,7 @@ pub fn sheets_range_capture_construction_profile(
   recovery_bytes : Int32,
   recovery_nodes : Int32,
   recovery_depth : Int32,
-) -> Array[@execution.ExecutionCapacity]? {
+) -> Array[@installed_effect.ExecutionCapacity]? {
   sheets_range_capture_profile(
     @catalog.range_construction_metadata(binding),
     capture_bytes,
@@ -1210,7 +1223,7 @@ pub fn sheets_clear_capture_construction_profile(
   recovery_bytes : Int32,
   recovery_nodes : Int32,
   recovery_depth : Int32,
-) -> Array[@execution.ExecutionCapacity]? {
+) -> Array[@installed_effect.ExecutionCapacity]? {
   sheets_range_capture_profile(
     @catalog.clear_range_construction_metadata(binding),
     capture_bytes,

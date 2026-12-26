@@ -115,33 +115,53 @@ pub fn restore_installed_http_relation_views(
   views : Json,
 ) -> Result[InstalledProjectedHttpCatalog, InstalledHttpSourceInstallationIssue] {
   guard adoption.profile.dimensions is Some(size) else { return Err(Limits) }
+  restore_installed_relation_row_declaration(
+    connector_id,
+    registration,
+    revision,
+    views,
+    size.declaration_bytes,
+    size.declaration_nodes,
+    size.response_depth,
+    adoption.fund,
+  ).map(declaration => AdoptedDeclaration(declaration))
+}
+
+///|
+pub fn restore_installed_relation_row_declaration(
+  connector_id : String,
+  registration : String,
+  revision : String,
+  views : Json,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[RowDeclaration, InstalledHttpSourceInstallationIssue] {
   guard @row_source_host.project_relation_declaration_input(
-      views,
-      size.declaration_bytes,
-      size.declaration_nodes,
-      size.response_depth,
+      views, bytes, nodes, depth,
     )
     is Ok(wire) else {
     return Err(Profile)
   }
   restore_installed_http_relation(
-    adoption,
     connector_id,
     registration,
     revision,
     wire,
     None,
-  ).map(declaration => AdoptedDeclaration(declaration))
+    fund,
+  )
 }
 
 ///|
 fn restore_installed_http_relation(
-  adoption : InstalledHttpSourceAdoption,
   connector_id : String,
   registration : String,
   revision : String,
   wire : String,
   catalog_cid : String?,
+  fund : (Int64, Int64) -> Bool,
 ) -> Result[
   @row_source_host.RowDeclaration,
   InstalledHttpSourceInstallationIssue,
@@ -154,7 +174,7 @@ fn restore_installed_http_relation(
     catalog_cid,
     units => {
       guard @execution.preparation_representation_cost(units) is Some(bytes) &&
-        (adoption.fund)(bytes, bytes) else {
+        fund(bytes, bytes) else {
         return Err(Limits)
       }
       Ok(())
@@ -238,7 +258,7 @@ pub fn restore_installed_primitive_row_declaration(
   registration : String,
   revision : String,
   wire : String,
-  catalog_cid : String,
+  catalog_cid : String?,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
   @row_source_host.RowDeclaration,
@@ -260,11 +280,7 @@ pub fn restore_installed_primitive_row_declaration(
     return Err(Limits)
   }
   @row_source_host.restore_row_declaration(
-    connector_id,
-    registration,
-    revision,
-    wire,
-    Some(catalog_cid),
+    connector_id, registration, revision, wire, catalog_cid,
   ).map_err(_ => Profile)
 }
 
@@ -303,7 +319,7 @@ fn admit_installed_projected_http_reader(
           registration,
           revision,
           wire,
-          original_catalog_cid,
+          Some(original_catalog_cid),
           adoption.fund,
         ) {
         Ok(value) => value
@@ -318,12 +334,12 @@ fn admit_installed_projected_http_reader(
     ) =>
       match
         restore_installed_http_relation(
-          adoption,
           connector_id,
           registration,
           revision,
           wire,
           Some(original_catalog_cid),
+          adoption.fund,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
