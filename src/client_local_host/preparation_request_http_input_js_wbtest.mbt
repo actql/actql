@@ -116,3 +116,11 @@ test "HTTP native tree refuses a smaller original parent before construction and
   abort_request_preparation_after_cleanup(owner).unwrap()
   assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
 }
+
+///|
+test "HTTP reconciliation can observe a live transfer without opening a new submission" {
+  assert_true(client_http_request_body_lane("reconcile") is SourceControl)
+  assert_true(client_http_request_body_lane("status") is SourceControl)
+  assert_true(client_http_request_body_lane("resolve") is Independent)
+  assert_true(client_http_request_body_lane("submit-intent") is Submit)
+}

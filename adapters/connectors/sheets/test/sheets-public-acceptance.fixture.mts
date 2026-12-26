@@ -394,11 +394,17 @@ async function sheetsLocalSigner(directory: string) {
   return {keyId, reviewerId: owner, sign: (bytes: Uint8Array) => sign(null, bytes, key)};
 }
 
-async function approve(host: Connection, execution: Execution,
+async function approve(host: Connection, execution: Execution, held: RunState,
   command?: Readonly<{id: string; input: Readonly<{rows?: readonly RawRow[]}>}>) {
+  assert.ok(held.checkpoint);
   const reviewer = host.client ?? await host.as('reviewer-token');
-  const checkpoints = (await reviewer.checkpoints()).items;
-  assert.equal(checkpoints.length, 1, 'one Set approval, not one approval per row');
+  // The peer has metadata access to the requested checkpoint only.
+  if (!host.client) await assert.rejects(reviewer.checkpoints(), {code: 'ClientConnectionDenied'});
+  const checkpoints = (await reviewer.checkpoints(host.client ? {} :
+    {checkpointId: held.checkpoint.checkpoint_id})).items;
+  assert.equal(checkpoints.length, 1, 'one approval for the original Set');
+  assert.equal(checkpoints[0].checkpointCid, held.checkpoint.checkpoint_cid);
+  assert.equal(checkpoints[0].phase, 'commit');
   assert.equal(checkpoints[0].kind, 'effect_set');
   if (command !== undefined && host.client) {
     // Only the installed peer may read the sealed projection. The Local
@@ -441,7 +447,7 @@ async function approvedAppend(setup: Setup, rows: readonly RawRow[]) {
   assert.equal(setup.state.appended.length, 0);
   await initial.first.close();
   const reviewer = await setup.openEffect();
-  await approve(reviewer, initial.execution);
+  await approve(reviewer, initial.execution, initial.state);
   assert.equal(setup.state.appended.length, 0);
   await reviewer.close();
   return initial.execution;
@@ -466,7 +472,7 @@ test('Sheets clear Command retains original requests through Local and HTTPS app
     const resumedClient = resumed.client ?? await resumed.as('owner-token');
     const restored = await resumedClient.attach(execution.ref);
     assert.equal(setup.api.seen().length, capturedCalls, 'restore does not reacquire the target');
-    await approve(resumed, restored, {id: 'clear', input: {}});
+    await approve(resumed, restored, waiting, {id: 'clear', input: {}});
     assert.equal((await restored.reconcile()).run_id, waiting.run_id);
     const done = await until(async () => {
       const current = await restored.status();
@@ -494,9 +500,10 @@ test('Sheets clear keeps a lost response Unknown after cold restart without rese
   const first = await setup.openEffect(true), client = first.client;
   const execution = await client.startSource(clearProgram(command.commandRef), {
     format: 'json', submissionRef: client.newSubmission({nonce: 'clear-unknown'})});
-  assert.equal((await settled(execution)).status, 'waiting_checkpoint');
+  const waiting = await settled(execution);
+  assert.equal(waiting.status, 'waiting_checkpoint');
   assert.equal(setup.state.cleared!.length, 0);
-  await approve(first, execution);
+  await approve(first, execution, waiting);
   await execution.reconcile();
   let lastStatus: RunState['status'] | undefined;
   const unknown = await until(async () => {
@@ -562,7 +569,7 @@ test('Sheets range Command uses the real Local and HTTPS approval owners and ori
     const waiting = await settled(execution);
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
     assert.equal(setup.state.updated!.length, 0, 'metadata admission is not a write grant');
-    await approve(first, execution, {id: 'replace', input: {rows}});
+    await approve(first, execution, waiting, {id: 'replace', input: {rows}});
     assert.equal((await execution.reconcile()).run_id, waiting.run_id);
     const done = await until(async () => {
       const current = await execution.status();
@@ -592,9 +599,10 @@ test('Sheets range Command retains an unknown acknowledgement across process res
   const rows = [row, {...row, text: 'second', number: -2.5, flag: true}];
   const execution = await client.startSource(rangeProgram(command.commandRef, rows),
     {format: 'json', submissionRef: client.newSubmission({nonce: 'range-unknown'})});
-  assert.equal((await settled(execution)).status, 'waiting_checkpoint');
+  const waiting = await settled(execution);
+  assert.equal(waiting.status, 'waiting_checkpoint');
   assert.equal(setup.state.updated!.length, 0);
-  await approve(first, execution);
+  await approve(first, execution, waiting);
   await execution.reconcile();
   let lastStatus: RunState['status'] | undefined;
   const unknown = await until(async () => {
@@ -729,7 +737,7 @@ test('Sheets Local append approves a complete Set and retains equal rows as sepa
   assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(state));
   assert.equal(setup.state.appended.length, 0);
   const beforeApproval = setup.api.seen().length;
-  await approve(first, execution);
+  await approve(first, execution, state);
   // This executing Host resumes its committed answer through the existing Owner.
   // reconcile observes the original Run; it does not start a disabled continuation.
   assert.equal((await execution.reconcile()).run_id, state.run_id);
@@ -968,13 +976,7 @@ test('Sheets append keeps one common approval across restart and saves acknowled
   assert.equal(writes(), 0);
   await first.close();
   const second = await setup.openEffect();
-  const reviewer = await second.as('reviewer-token');
-  const checkpoints = (await reviewer.checkpoints()).items;
-  assert.equal(checkpoints.length, 1);
-  assert.equal(checkpoints[0].kind, 'effect_set');
-  const answer = await reviewer.resolveCheckpoints([{checkpoint: checkpoints[0], decision: 'approved'}],
-    {signer: {...signer, authorityScopeCid: execution.ref.authorityScopeCid}});
-  assert.deepEqual(answer.results.map(item => item.status), ['committed']);
+  await approve(second, execution, held);
   assert.equal(setup.state.appended.length, 0);
   await second.close();
   const third = await setup.openEffect();

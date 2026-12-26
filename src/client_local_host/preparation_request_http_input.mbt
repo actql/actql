@@ -29,6 +29,7 @@ pub fn client_http_request_body_lane(
     | "lookup-submission"
     | "attach"
     | "status"
+    | "reconcile"
     | "wait"
     | "read"
     | "checkpoints"
