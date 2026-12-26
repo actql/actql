@@ -183,10 +183,10 @@ async fn InstalledLocalSubmission::run_file_effect(
         values=installation.source_free,
       ) {
       Ok(compilation) => compilation
-      Err(NormalizationProfileNotInstalled) if origin
-        is SubmittedEffect(submitted, original) =>
+      Err(issue) if origin is SubmittedEffect(submitted, original) &&
+        issue.submission_refusal() is Some(problem) =>
         return installed_local_record_preparation_refusal(
-          journal, policy, original, submitted, "ClientProgramUnsupported",
+          journal, policy, original, submitted, problem,
         )
       Err(_) => return Err(UnsupportedProfile)
     }

@@ -4353,8 +4353,7 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
   }
   for (supplied_graphs, supplied_sources) in [(graphs, []), ([], sources)] {
     try first(supplied_graphs, supplied_sources) catch {
-      ClientStop(reason) =>
-        assert_eq(reason, "LocalEffectNormalizationProfileNotInstalled")
+      ClientStop(reason) => assert_eq(reason, "ClientProgramUnsupported")
     } noraise {
       _ => fail("missing original must refuse before Effect compilation")
     }

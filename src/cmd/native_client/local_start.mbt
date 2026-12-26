@@ -221,7 +221,7 @@ async fn local_submission_start(
           business.original.retain_primary(CommandBusinessModelHttp(issue))
           stop(saved)
         }
-        stop("LocalSubmissionPreparationFailed")
+        stop(local_preparation_refusal_message(record))
       }
       Ok(ExistingName(NamedSubmission(_, record))) =>
         match @local_host.native_local_submission_record_phase(record) {
@@ -231,7 +231,8 @@ async fn local_submission_start(
             return observe_retained(
               @local_host.native_client_submitted_intent_reference(record),
             )
-          PreparationRefused(_, _) => stop("LocalSubmissionPreparationFailed")
+          PreparationRefused(_, _) =>
+            stop(local_preparation_refusal_message(record))
           AwaitingAdmission => stop("LocalSubmissionAcceptanceUnknown")
         }
       Ok(ExistingName(_)) => stop("LocalSubmissionAcceptanceUnknown")
@@ -368,4 +369,17 @@ async fn local_submission_start(
       stop(local_run_submission_failure(selection, message, publication~))
     }
   }
+}
+
+///|
+fn local_preparation_refusal_message(
+  record : @local_host.NativeClientSubmittedIntentRecord,
+) -> String {
+  let normalization : @local_host.NativeLocalEffectCompilationIssue = NormalizationProfileNotInstalled
+  guard @local_host.native_local_submission_record_phase(record)
+    is PreparationRefused(code, classification) &&
+    normalization.submission_refusal() == Some((code, classification)) else {
+    return "LocalSubmissionPreparationFailed"
+  }
+  code
 }

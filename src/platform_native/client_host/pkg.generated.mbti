@@ -2249,6 +2249,7 @@ pub(all) enum NativeLocalEffectCompilationIssue {
   MaterialsUnavailable
   ModelWorkUnavailable
 }
+pub fn NativeLocalEffectCompilationIssue::submission_refusal(Self) -> (String, String)?
 
 pub struct NativeLocalEffectComputation {
   outputs : Array[@run_publication_host.PublicationOutputExport]

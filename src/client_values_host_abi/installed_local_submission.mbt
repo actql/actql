@@ -862,13 +862,13 @@ fn installed_local_record_preparation_refusal(
   policy : @installed_host.NativeLocalRunPolicyBinding,
   original : @installed_host.NativeClientSubmittedIntentRecord,
   submitted : InstalledLocalSubmissionReference,
-  code : String,
+  problem : (String, String),
 ) -> Result[String, InstalledLocalSubmissionIssue] {
   journal
   .record_local_preparation_refusal_in_original_read(
     policy,
     original,
-    (code, @host.client_submit_problem_classification(code)),
+    problem,
     () => @env.now().to_double(),
   )
   .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
@@ -1352,7 +1352,11 @@ async fn InstalledLocalSubmission::run_computation(
             return Err(issue)
           }
           return installed_local_record_preparation_refusal(
-            journal, policy, original, submitted, code,
+            journal,
+            policy,
+            original,
+            submitted,
+            (code, @host.client_submit_problem_classification(code)),
           )
         }
         Err(issue) => return Err(issue)

@@ -796,7 +796,9 @@ test "Native preparation refusal settles only the exact original preparing revis
       let policy = capture
         .bind_adopted_sdk_run_policy_in_original_read()
         .unwrap()
-      let problem = ("ClientProgramRejected", "operation_failed")
+      let unsupported = NativeLocalEffectCompilationIssue::NormalizationProfileNotInstalled
+      let problem = unsupported.submission_refusal().unwrap()
+      assert_eq(problem, ("ClientProgramUnsupported", "implementation_limit"))
       let refused_input : NativeLocalPreparedSubmission = {
         ..input,
         preparing_attempt: ("local", "preparation-refusal-attempt"),

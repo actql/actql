@@ -19,7 +19,7 @@ fn[T] local_effect_compilation_result(
           PreparationRequired => "LocalEffectPreparationRequired"
           RequestUnavailable => "LocalEffectRequestIdentityUnavailable"
           NormalizationProfileNotInstalled =>
-            "LocalEffectNormalizationProfileNotInstalled"
+            issue.submission_refusal().unwrap().0
           NormalizationUnavailable => "LocalOriginalNormalizationNotInstalled"
           CompilationUnavailable => "LocalEffectCompilationNotReady"
           RunUnavailable => "LocalEffectRunNotReady"
@@ -135,6 +135,7 @@ async fn local_effect_prepare_start(
     () => @env.now().to_double(),
     business~,
     submitted_input_cid~,
+    submitted=Some(submitted),
     target_recovery~,
   )
 }
@@ -155,6 +156,7 @@ async fn local_effect_prepare_start_with_clocks(
   business~ : LocalCommandBusinessPreparation? = None,
   target_recovery~ : @local_host.NativeLocalTargetReadRecovery? = None,
   submitted_input_cid~ : String? = None,
+  submitted~ : @local_host.NativeClientSubmittedIntentRecord? = None,
 ) -> LocalEffectPreflightStatus raise ClientStop {
   if !local_submit_allowed(host, settings, crypto, scope, business~) {
     stop("LocalSubmissionAuthorizationDenied")
@@ -244,19 +246,41 @@ async fn local_effect_prepare_start_with_clocks(
         request=Some(request),
       )
     Some(original) =>
-      original.compile_effect_first(
-        scope,
-        configuration_cid,
-        run.namespace_id,
-        request_id,
-        now,
-        until,
-        request,
-        utc_now,
-        settings.model_http_installations,
-        registered_effect~,
-        values=run.source_free,
-      )
+      match
+        original.compile_effect_first(
+          scope,
+          configuration_cid,
+          run.namespace_id,
+          request_id,
+          now,
+          until,
+          request,
+          utc_now,
+          settings.model_http_installations,
+          registered_effect~,
+          values=run.source_free,
+        ) {
+        Err(issue) if target_recovery is None &&
+          submitted is Some(record) &&
+          policy is Some(binding) &&
+          issue.submission_refusal() is Some(problem) => {
+          // Compilation has returned the Request loan. Now persist the
+          // refusal against the exact preparing Submission.
+          let failure : @local_host.NativeLocalCompiledRunIssue = match
+            original.capture.record_local_preparation_refusal_in_original_read(
+              binding, record, problem, epoch_now,
+            ) {
+            Ok(_) => SourcePreparationRefused(problem)
+            Err(cause) => SourceRefusalWrite(cause)
+          }
+          raise local_compiled_run_failure(
+            original,
+            failure,
+            ordinary_values=false,
+          )
+        }
+        outcome => local_effect_compilation_result(outcome)
+      }
   }
   if original.request != request {
     stop("LocalEffectSourceExecutionProfileNotSupported")

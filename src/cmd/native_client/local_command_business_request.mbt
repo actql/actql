@@ -409,7 +409,10 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   http_installations : Array[LocalModelHttpInstallationSettings]?,
   registered_effect~ : @local_host.NativeRegisteredEffectPlan? = None,
   values~ : @local_values.ClientLocalValuesInstallationData? = None,
-) -> @local_host.NativeLocalEffectCompilation raise ClientStop {
+) -> Result[
+  @local_host.NativeLocalEffectCompilation,
+  @local_host.NativeLocalEffectCompilationIssue,
+] raise ClientStop {
   guard self.original.business is Some(business) &&
     business.request_parent is Some(parent) &&
     business.request_input is Some(input) &&
@@ -534,7 +537,7 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
     }
   }
   self.original.with_business_request(self.capture, () => {
-    let first = local_effect_first_compilation(
+    let compiled = @local_host.compile_native_local_effect(
       self.preparation,
       scope,
       configuration_cid,
@@ -549,6 +552,7 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       registered_mapping=registered_effect is Some(_),
       values~,
     )
+    guard compiled is Ok(first) else { return compiled }
     if first.prepare_mock_effect_model_works(
         self.capture,
         business.model_work,
@@ -560,6 +564,6 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       self.original.retain_primary(CommandBusinessModel(issue))
       stop("LocalOriginalModelWorkUnavailable")
     }
-    first
+    Ok(first)
   })
 }
