@@ -158,11 +158,16 @@ async function fixture(t: TestContext) {
   await writeFile(join(repository, 'package.json'), '{"private":true,"type":"module"}');
   for (const name of [...CLIENT_PACKAGES, 'provider-ai-sdk']) {
     const pkg = join(repository, 'packages', name); await mkdir(pkg, {recursive: true});
+    const dependencies = name === 'provider-ai-sdk' ? {'eventsource-parser': '^3.0.8'} : {};
     await writeFile(join(pkg, 'package.json'), JSON.stringify({name: '@actql/' + name,
-      version: '0.0.0-development', private: true, files: ['index.mjs', 'npm-shrinkwrap.json'],
+      version: '0.0.0-development', dependencies, private: true, files: ['index.mjs', 'npm-shrinkwrap.json'],
       scripts: {prepack: 'node -e "process.stderr.write(\'original lifecycle\\n\')"'}}));
     await writeFile(join(pkg, 'index.mjs'), 'export const fixture = "' + name + '";\n');
-    await writeFile(join(pkg, 'npm-shrinkwrap.json'), '{"lockfileVersion":3}');
+    await writeFile(join(pkg, 'npm-shrinkwrap.json'), JSON.stringify({
+      name: '@actql/' + name, lockfileVersion: 3,
+      packages: {'': {name: '@actql/' + name, version: '0.0.0-development', dependencies},
+        ...(name === 'provider-ai-sdk' ? {'node_modules/eventsource-parser': {version: '3.1.1'}} : {})},
+    }));
     const stage = join(archives, name); await mkdir(stage);
     await cp(pkg, join(stage, 'package'), {recursive: true});
     execFileSync('tar', ['-czf', join(archives, 'actql-' + name + '-0.0.0-development.tgz'), '-C', stage, 'package']);
@@ -259,6 +264,12 @@ test('optional usage consumers retain separate fresh installations and warm shar
   assert.equal(process.env.GITHUB_SHA, original);
   assert.equal(result.complete, true); assert(result.phases.every(row => row.status === 'passed'));
   const [warm, cold] = f.phaseCalls.filter(row => row.case === 'warm');
+  const originalLock = JSON.parse(await readFile(join(warm.cwd, 'node_modules/@actql/provider-ai-sdk/npm-shrinkwrap.json'), 'utf8'));
+  const consumerLock = JSON.parse(await readFile(join(warm.cwd, 'package-lock.json'), 'utf8'));
+  assert.equal(consumerLock.lockfileVersion, originalLock.lockfileVersion);
+  const {'': consumerRoot, ...seededDependencies} = consumerLock.packages;
+  assert.deepEqual(seededDependencies, {'node_modules/eventsource-parser': {version: '3.1.1'}});
+  assert.equal(consumerRoot.dependencies['@actql/provider-ai-sdk'], 'file:../packages/actql-provider-ai-sdk-0.0.0-development.tgz');
   const usage = f.phaseCalls.filter(row => row.phase.startsWith('usage-'));
   assert.equal(warm.cwd, cold.cwd); assert.notEqual(warm.pid, cold.pid);
   assert.equal(warm.modulesInode, cold.modulesInode);

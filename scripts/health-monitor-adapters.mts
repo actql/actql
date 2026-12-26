@@ -54,7 +54,9 @@ type PackOptions = {repository: string; root: string; source: Source; retained?:
   normalLifecycle?: boolean; optionalProvider?: string; includeOptional?: boolean};
 type Prepared = Awaited<ReturnType<typeof prepareHealthPackages>>;
 type InstalledRow = Awaited<ReturnType<typeof installedModulesPayloadInventory>>[number];
-type PackagingMetadata = {name: string; version: string};
+type PackagingMetadata = {name: string; version: string; dependencies?: Record<string, string>};
+type ProviderShrinkwrap = {name: string; lockfileVersion: number;
+  packages: Record<string, unknown> & {'': PackagingMetadata}};
 
 type SampleKind = 'warm' | 'prepare-existing-state' | 'cold-existing-state' | 'cold-new-state';
 type SampleConfig = {kind: SampleKind; stateDir: string; output: string; consumer: string;
@@ -195,6 +197,7 @@ export async function prepareHealthPackages({repository, root, source, retained,
     await writeFile(retained, JSON.stringify(manifest, null, 2) + '\n', {flag: 'wx'});
   }
   assert.deepEqual(manifest.packages.map(row => row.name).sort(), CLIENT_PACKAGES.map(name => '@actql/' + name).sort());
+  let providerShrinkwrap: ProviderShrinkwrap | undefined;
   if (optionalProvider !== undefined) {
     assert(retained && normalLifecycle, 'Optional provider requires original normal packages and lifecycle');
     const originalBytes = await readFile(join(optionalProvider, 'packed-client-packages.json'));
@@ -211,6 +214,13 @@ export async function prepareHealthPackages({repository, root, source, retained,
     const metadata = JSON.parse(await readFile(join(unpacked, 'package.json')) as unknown as string) as PackagingMetadata;
     assert.equal(metadata.name, '@actql/provider-ai-sdk');
     assert.equal(metadata.version, '0.0.0-development');
+    const shrinkwrap = JSON.parse(await readFile(join(unpacked, 'npm-shrinkwrap.json'), 'utf8')) as ProviderShrinkwrap;
+    assert.equal(shrinkwrap.lockfileVersion, 3);
+    assert.equal(shrinkwrap.name, metadata.name);
+    assert.equal(shrinkwrap.packages['']?.name, metadata.name);
+    assert.equal(shrinkwrap.packages[''].version, metadata.version);
+    assert.deepEqual(shrinkwrap.packages[''].dependencies ?? {}, metadata.dependencies ?? {});
+    providerShrinkwrap = shrinkwrap;
     manifest = {...manifest, optionalManifestSha256: digest(originalBytes), packages: [...manifest.packages,
       {name: metadata.name, version: metadata.version, file, bytes: bytes.length, sha256: digest(bytes),
         integrity: 'sha512-' + createHash('sha512').update(bytes).digest('base64'), files: await inventory(unpacked)}]};
@@ -219,16 +229,27 @@ export async function prepareHealthPackages({repository, root, source, retained,
     await writeFile(retained, JSON.stringify(manifest, null, 2) + '\n', {flag: 'wx'});
   }
   const consumer = join(root, 'consumer'); await mkdir(consumer);
-  await writeFile(join(consumer, 'package.json'), '{"private":true,"type":"module"}\n');
+  const archives = manifest.packages.map(row => {
+    assert.equal(row.file, row.file.split('/').at(-1));
+    return resolve(dirname(retained!), row.file);
+  });
+  const dependencies = providerShrinkwrap === undefined ? undefined : Object.fromEntries(
+    manifest.packages.map((row, index) => [row.name, 'file:' + relative(consumer, archives[index])]));
+  await writeFile(join(consumer, 'package.json'), JSON.stringify({private: true, type: 'module', dependencies}) + '\n');
+  if (providerShrinkwrap !== undefined) {
+    // npm can resolve a local tarball's transitive dependencies afresh. Give
+    // the consumer the producer's lock entries before the normal install.
+    const {lockfileVersion, packages} = providerShrinkwrap;
+    await writeFile(join(consumer, 'package-lock.json'), JSON.stringify({lockfileVersion,
+      requires: true, packages: {...packages, '': {dependencies}}}) + '\n', {flag: 'wx'});
+  }
   // The monitor supplies a private npm_config_cache to every subprocess.
   // npm's explicit option selects the already-prefetched cache for this install.
   await command('npm', ['install', ...(optionalProvider === undefined ? ['--offline'] : []),
     ...(process.env.ACTQL_TEST_NPM_CACHE ? ['--cache', packedNpmCache(root)] : []),
     normalLifecycle ? '--ignore-scripts=false' : '--ignore-scripts',
     '--no-audit', '--no-fund', '--no-save', includeOptional ? '--include=optional' : '--omit=optional',
-    ...manifest.packages.map(row => {
-      assert.equal(row.file, row.file.split('/').at(-1)); return resolve(dirname(retained!), row.file);
-    })], {cwd: consumer, name: 'install-node'});
+    ...archives], {cwd: consumer, name: 'install-node'});
   await verifyNodeBenchmarkPackages(manifest, retained, consumer);
   return {manifest, manifestPath: retained, consumer};
 }
