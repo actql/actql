@@ -96,6 +96,29 @@ export type RestConnectorOptions = Readonly<{
   decodePage?: Readonly<Record<string, (rowsJson: string) => string>>;
 }>;
 
+export type SourcePublicationOptions = Readonly<{
+  directory?: string;
+  projectDirectory: string;
+  decodePage?: RestConnectorOptions['decodePage'];
+  signal?: AbortSignal;
+}> |
+  Readonly<{
+    directory?: string;
+    sourceProfilePath?: string;
+    resolveSourceSecret?: HostInstallation['resolveSourceSecret'];
+    signal?: AbortSignal;
+  }>;
+
+export type EffectPublicationOptions = Readonly<{
+  directory?: string;
+  effectProfilePath?: string;
+  resolveEffectSecret?: HostInstallation['resolveEffectSecret'];
+  signal?: AbortSignal;
+}>;
+
+export declare function publishSource(options?: SourcePublicationOptions): Promise<unknown>;
+export declare function publishEffect(options?: EffectPublicationOptions): Promise<unknown>;
+
 /** Select an adopted installation and supply its process-local callbacks. */
 export type HostInstallation = Readonly<{
   directory?: string;

@@ -50,6 +50,7 @@ async function restProject() {
   const consumer = resolve(installation);
   const locate = createRequire(join(consumer, 'package.json')).resolve;
   const {connect}: typeof import('@actql/node') = await import(pathToFileURL(locate('@actql/node')).href);
+  const {publishSource}: typeof import('@actql/local-node') = await import(pathToFileURL(locate('@actql/local-node')).href);
   const cli = join(consumer, 'node_modules', 'actql', 'bin', 'actql.mjs');
 
   const scratch = await createOwnedScratch({
@@ -121,7 +122,8 @@ async function restProject() {
     return (await cold).stdout.trimEnd().split('\n').map(line => JSON.parse(line));
   };
 
-  return {scratch, directory, native, openLocal, select, submit, submitViaCli, readCold};
+  const publish = () => publishSource({directory, projectDirectory: scratch.path});
+  return {scratch, directory, native, openLocal, select, submit, submitViaCli, readCold, publish};
 }
 
 test('a definition-only REST connection reads two pages through Native CLI and Local SDK', async t => {
@@ -213,6 +215,7 @@ test('external REST definitions use one adopted original in CLI and SDK and run 
   await writeFile(join(project.scratch.path, 'external.sql'), `${query}\n${' '.repeat(65_536)}`, {flag: 'wx'});
   await writeFile(definitionPath, JSON.stringify(definition));
   await project.native('adopt', '--json');
+  await project.publish();
   await unlink(definitionPath);
   assert.deepEqual(provider.targetsSeen(), []);
 

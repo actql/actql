@@ -3,12 +3,15 @@ package "actql/actql/connectors/github/host"
 
 import {
   "actql/actql/client_local_host",
+  "actql/actql/decode_core",
 }
 
 // Values
 pub fn admit_github_source_definition(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn github_source_selected_files(@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
+
+pub fn prepare_github_repository_publication(String, String, @decode_core.Cursor) -> Result[@client_local_host.InstalledHttpSourcePublication, String]
 
 // Errors
 

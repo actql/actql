@@ -3524,6 +3524,20 @@ pub(all) enum InstalledHttpSourceProjection {
   TypedRows(InstalledHttpSourceTypedPage)
 }
 
+pub(all) struct InstalledHttpSourcePublication {
+  connection : String
+  resource : String
+  revision : String
+  views : String
+  request : @connector_io.Request
+  observe : (String, @connector_io.Response) -> Result[InstalledHttpSourcePublicationObservation, String]
+}
+
+pub(all) struct InstalledHttpSourcePublicationObservation {
+  original : Bytes
+  document : @json.Json
+}
+
 pub struct InstalledHttpSourceQueryFilter {
   expression : @lowering_relation.Expression
   declaration : @check_environment.SourcePushdown?
@@ -4059,6 +4073,8 @@ pub type InstalledHttpAsyncQueryRecord = (InstalledHttpAsyncQueryObservation) ->
 pub type InstalledHttpSourceExchange[Issue] = async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), Issue] noraise
 
 pub type InstalledHttpSourceGzip = (Bytes, Int32) -> Result[Bytes, InstalledHttpSourceCodecIssue]
+
+pub type InstalledHttpSourcePublisher = (String, String, @decode_core.Cursor) -> Result[InstalledHttpSourcePublication, String]
 
 pub type InstalledHttpSourceResponseCapacity[Issue] = (InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply) -> Result[@execution_relation.ExecutionCapacity, Issue]
 

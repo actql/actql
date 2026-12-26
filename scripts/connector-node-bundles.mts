@@ -83,6 +83,7 @@ function renderHttpSourceRegistry(selection: readonly ConnectorManifestEntry[]) 
       `    selected_files: ${source.selectedFiles === undefined ? 'None' : `Some(${ref(source.selectedFiles)})`},`,
       `    project_profile_parameters: ${source.projectProfileParameters === undefined ? '[]' : ref(source.projectProfileParameters)},`,
       `    reader: Custom(${origin}, ${admit}),`,
+      `    publication: ${source.publication === undefined ? 'None' : `Some(${ref(source.publication)})`},`,
       '  }),'];
   });
   const registry = ['// Generated from HTTP Source declarations.', '', '///|',

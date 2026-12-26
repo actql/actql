@@ -621,10 +621,14 @@ pub fn NativeLocalRetainedProductOpening::admit_connector_publication(
 ///|
 pub fn NativeLocalRetainedProductOpening::check_connector_publication_current(
   self : Self,
+  account_wire~ : Bytes? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard self.publication_store is Some(settings) &&
     self.physical is Some(original) &&
     self.acquisition.source_root is Some(source) else {
+    return Err(CustodyLost)
+  }
+  if account_wire is Some(wire) && wire != original.account_original {
     return Err(CustodyLost)
   }
   self.resources.stage(@arena.HostRead, () => {

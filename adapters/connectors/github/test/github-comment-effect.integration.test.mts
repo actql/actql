@@ -42,6 +42,7 @@ import {commentSends, graphqlRoute} from './github-graphql.fixture.mjs';
 import type {GitHubEffectPublication as Published} from './github-publication.fixture.mjs';
 const {connect}: typeof import('@actql/sdk') = await import(resolveGithubClientPackage('@actql/sdk'));
 const {connect: connectLocal}: typeof import('@actql/node') = await import(resolveGithubClientPackage('@actql/node'));
+const {publishEffect}: typeof import('@actql/local-node') = await import(resolveGithubClientPackage('@actql/local-node'));
 const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
   await import(resolveGithubClientPackage('@actql/local-node/http-host'));
 const observer = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
@@ -308,15 +309,12 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     };
     return {as, close};
   };
-  const runtimeUrl = new URL(resolveGithubClientPackage('@actql/local-node/runtime'));
-  const bindings: Pick<typeof import('../../../host-node/installed-effect.mjs'), 'publishInstalledEffectProfile'> =
-    await import(new URL('./adapters/host-node/installed-effect.mjs', packageEntry).href);
-  const publishOptions = {
-    root: hostRoot, principalId: adoptedPrincipal, moon: await import(runtimeUrl.href),
-    runtimeUrl, resolveSecret: secret,
-    baseEnvironmentWire: await readFile(new URL('./spec/local-check-environment.json', packageEntry), 'utf8'),
-  };
-  const published = await bindings.publishInstalledEffectProfile(effectProfilePath, publishOptions) as Published;
+  const publish = (effectProfilePath: string) => publishEffect({
+    directory: join(root, 'publication-state'), effectProfilePath, resolveEffectSecret: secret,
+  }) as Promise<Published>;
+  const published = await publish(effectProfilePath);
+  const {mappings, ...repositoryPublication} = published;
+  assert.deepEqual(JSON.parse(await readFile(publicationPath, 'utf8')), repositoryPublication);
   const configFile = join(source, 'config.json');
   const config = JSON.parse(await readFile(configFile, 'utf8'));
   const originals = {profile_file: basename(effectProfilePath), site_file: basename(sitePath),
@@ -330,7 +328,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     const writes = profile.writes.map(write => ({...write, sources: write.sources.map(field =>
       field.target === 'body' ? {...field, field: 'feedback'} : field)}));
     await writeFile(otherProfilePath, canonicalJson({...profile, writes}));
-    const otherPublication = await bindings.publishInstalledEffectProfile(otherProfilePath, publishOptions) as Published;
+    const otherPublication = await publish(otherProfilePath);
     [otherMapping] = otherPublication.mappings;
     for (const file of Object.values(documents)) selectedFiles.add(file);
     config.native.local.effect_http_installation = [originals, documents];
@@ -371,7 +369,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     await client.close();
     await priorHost.close();
   }
-  const [mapping] = published.mappings;
+  const [mapping] = mappings;
   const openLocal = async () => {
     const client = await connectLocal({mode: 'local', durability: 'durable',
       installation: {directory: hostRoot, resolveEffectSecret: registeredSecret}});

@@ -769,6 +769,7 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
     selected_files: None,
     project_profile_parameters: [],
     reader: Custom(Configured, (_, _) => Err(Profile)),
+    publication: None,
   }
   let site =
     #|{"version":"fixture-site/0.1","apiOrigin":"https://example.invalid","revision":"revision-a","credentialAuthorityId":"issuer-a","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"/install/key","environment":"test","journalRoot":"/install/journal","namespaceId":"namespace-a","tenant":"tenant-a","siteGeneration":1,"siteKey":"service-site"}

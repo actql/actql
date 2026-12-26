@@ -37,6 +37,9 @@ Run `actql adopt` to use a definition-only connector from both the CLI and
 the Local SDK. Adoption retains the original definition. A later process
 uses that copy until the next explicit adoption.
 
+From `@actql/local-node`, `publishSource({directory, projectDirectory})`
+adopts the Project's definitions in the selected local state directory.
+
 A definition with a `transform` entry needs a Local SDK registration. Set
 `installation.restConnectors.projectDirectory` to adopt its Project and
 provide `installation.restConnectors.decodePage.dock` for the connection

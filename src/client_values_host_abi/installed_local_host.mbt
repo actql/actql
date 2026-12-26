@@ -1144,6 +1144,20 @@ pub fn client_check_retained_connector_publication(
 }
 
 ///|
+#export_name("clientCheckRetainedConnectorPublicationAccount")
+pub fn client_check_retained_connector_publication_account(
+  original : InstalledLocalRuntime,
+  account_wire : Bytes,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  guard original.retained is Some(opening) else {
+    return Err(Adoption(CustodyLost))
+  }
+  opening
+  .check_connector_publication_current(account_wire=Some(account_wire))
+  .map_err(issue => Adoption(issue))
+}
+
+///|
 #export_name("clientInstalledLocalConnect")
 pub fn client_installed_local_connect(
   lease : InstalledLocalSdkLease,

@@ -91,6 +91,7 @@ pub struct NativeLocalHttpSourceAccess {
 priv enum NativeLocalHttpSourceOwner {
   SourceRun(NativeLocalSiteReadScope)
   Discovery(NativeLocalHttpDiscoveryAccess)
+  Publication((() -> Unit) -> () -> Unit)
 }
 
 ///|
@@ -149,6 +150,11 @@ pub async fn[T] NativeLocalHttpSourceAccess::with_physical_stop(
   drive : async () -> T noraise,
 ) -> T noraise {
   match self.owner {
+    Publication(on_stop) => {
+      let unregister = on_stop(stop)
+      defer unregister()
+      drive()
+    }
     Discovery(discovery) => {
       let unregister = (discovery.on_stop)(stop)
       defer unregister()

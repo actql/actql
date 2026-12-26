@@ -27,6 +27,7 @@ const hostRuntimes = [
 const physicalEnginesPath = 'adapters/connectors-builtin/physical-engines.generated.mjs';
 const hostAdapters = [
   'adapters/host-node/compile-cache.mjs',
+  'adapters/host-node/connector-profile-publication-io.mjs',
   'adapters/host-node/configured-https-host.mjs',
   'adapters/host-node/installed-project-directory.mjs',
   'adapters/host-node/outbound-site-gateway.mjs',

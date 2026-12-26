@@ -1,0 +1,212 @@
+///|
+/// These operations bind original physical files and the existing HTTP
+/// transport. The publication supplies the single signed metadata use.
+pub(all) struct NativeLocalConnectorPublicationHttp[PhysicalIssue, Issue] {
+  filesystem : @filesystem.LocalRootPrimitives
+  crypto : @crypto.Library
+  diagnostics : Int32
+  runtime_cid : String
+  open_journal : (String, String) -> Result[@sqlite.Database, Issue]
+  read_ca : async (String) -> Result[Bytes, Issue] noraise
+  prepare : (NativeLocalHttpSourcePhysical) -> NativeLocalHttpSourceTransport[
+    PhysicalIssue,
+  ]
+  current : () -> Bool
+  on_stop : (() -> Unit) -> () -> Unit
+  refusal : (String) -> Issue
+  transport_failure : (PhysicalIssue) -> Issue
+}
+
+///|
+async fn[PhysicalIssue, Issue] NativeLocalPreparedConnectorPublication::send_metadata(
+  self : Self,
+  request : @connector_io.Request,
+  physical : NativeLocalConnectorPublicationHttp[PhysicalIssue, Issue],
+  cleanup : NativeLocalHttpSourceCleanup,
+) -> Result[@connector_io.Response, Issue] noraise {
+  let refuse = physical.refusal
+  let site = self.site
+  let source = site.credential
+  let current = physical.current
+  guard current() &&
+    (request.verb is Get || request.verb is Post) &&
+    request.max_request_bytes >= request.body.length() &&
+    request.max_response_bytes > 0 &&
+    @connector_io.credential_request_headers(request.headers) is Ok(headers) &&
+    @connector_io.credential_response_header_names(request.response_headers)
+    is Some(response_headers) else {
+    return Err(refuse("InvalidConnectorPublicationRequest"))
+  }
+  let ca = match site.ca_path {
+    None => None
+    Some(path) =>
+      match (physical.read_ca)(path) {
+        Ok(bytes) => Some(bytes)
+        Err(issue) => return Err(issue)
+      }
+  }
+  let issuer = match self.open_metadata_issuer(physical, cleanup) {
+    Ok(issuer) => issuer
+    Err(issue) => return Err(issue)
+  }
+  guard current() && physical.crypto.random_bytes(32) is Ok(nonce) else {
+    return Err(refuse("InstalledSourcePublicationUnavailable"))
+  }
+  let invocation = http_source_binding_cid([
+    "actql-connector-publication-exchange/0.1",
+    self.declaration.catalog_cid,
+    @sha.hex(nonce),
+  ])
+  let scope : @credential_resource.NativeCredentialScope = {
+    principal: self.principal,
+    namespace_id: source.namespace_id,
+    environment: source.environment,
+    site_key: source.site_key,
+    site_generation: source.site_generation,
+    runtime_bundle_cid: physical.runtime_cid,
+    connector_registration: self.declaration.connector_registration,
+    connector_revision: self.publication.revision,
+    resource_origin: site.origin,
+    operation: request.operation,
+    run_invocation_cid: invocation,
+    task_attempt: 0,
+    dispatch_request_cid: invocation,
+  }
+  let verb : @http.NativeHttpMethod = if request.verb is Get {
+    Get
+  } else {
+    Post
+  }
+  let operation : @credential_resource.NativeCredentialOperation = {
+    operation: request.operation,
+    resource_origin: site.origin,
+    path: request.path,
+    credential: match site.secret {
+      File(path) => SecretFile(path)
+      _ => HostResolver
+    },
+    verb,
+    max_request_bytes: request.max_request_bytes,
+    request_headers: Some(headers),
+    response_headers: Some(response_headers),
+  }
+  guard issuer.prepare(scope, 1) is Ok(held) else {
+    return Err(refuse("ConnectorPublicationCredentialUnavailable"))
+  }
+  let grant = held.grant()
+  guard @credential_resource.install_native_remote_credential_exchange_service(
+      issuer.database,
+      [operation],
+      _ => current(),
+      (claimed, use_id, _) => {
+        if !physical_equal(claimed, grant) {
+          return Err(AccessDenied)
+        }
+        held.retain_for_use(use_id, verb=Some(verb))
+      },
+      _ => Ok(()),
+    )
+    is Ok(service) else {
+    return Err(refuse("ConnectorPublicationCredentialUnavailable"))
+  }
+  let transport = (physical.prepare)({
+    origin: site.origin,
+    secret: site.secret,
+    command: None,
+    key_pair: None,
+    authentication: @connector_io.rest_bearer_auth(),
+    ca,
+    max_response_bytes: request.max_response_bytes,
+    max_secret_bytes: @host.client_standard_program_preparation_limits().checking.input.tree.max_string_bytes,
+  })
+  let access : NativeLocalHttpSourceAccess = {
+    live: current,
+    current,
+    owner: Publication(physical.on_stop),
+  }
+  let token : Ref[NativeLocalHttpSourceToken?] = Ref(None)
+  cleanup.retain(() => {
+    clear_native_local_http_source_token(token)
+    ignore(held.returned(verb))
+    true
+  })
+  cleanup.retain(transport.close)
+  let send = native_local_http_source_send(transport, scope, access, token)
+  let exchange = native_local_http_source_exchange(
+    service,
+    grant,
+    scope,
+    operation,
+    ExactPath,
+    current,
+    send,
+  )
+  let response = exchange(request, 0, current, _ => ())
+  if !(transport.finish)() {
+    return Err(refuse("ConnectorPublicationCleanupPending"))
+  }
+  clear_native_local_http_source_token(token)
+  response
+  .map(value => value.0.response.response)
+  .map_err(issue => {
+    match issue {
+      Credential(PossiblySent(issue)) | Credential(DefinitelyNotSent(issue)) =>
+        match issue {
+          @credential_resource.CredentialExchangePhysical(cause) =>
+            (physical.transport_failure)(cause)
+          _ => refuse("InstalledSourcePublicationUnavailable")
+        }
+      _ => refuse("InstalledSourcePublicationUnavailable")
+    }
+  })
+}
+
+///|
+fn[PhysicalIssue, Issue] NativeLocalPreparedConnectorPublication::open_metadata_issuer(
+  self : Self,
+  physical : NativeLocalConnectorPublicationHttp[PhysicalIssue, Issue],
+  cleanup : NativeLocalHttpSourceCleanup,
+) -> Result[@credential_resource.NativeSourceReadCredentialIssuer, Issue] {
+  let site = self.site
+  let original = site.credential
+  let unavailable = () => {
+    (physical.refusal)("ConnectorPublicationCredentialUnavailable")
+  }
+  guard site.public_key_path is None &&
+    cleanup.open_named_file(
+      original.signing_key_path,
+      physical.diagnostics,
+      true,
+      Some(physical.filesystem),
+    )
+    is Ok((parent, file)) &&
+    parent.adopt_private_file_projection(file) is Ok(key) &&
+    physical.crypto.project_original_ed25519_public_spki(key, None, close => {
+      cleanup.retain(close)
+    })
+    is Ok(public_key_pem) else {
+    return Err(unavailable())
+  }
+  (physical.open_journal)(
+    original.journal_root,
+    "connector-publication.sqlite3",
+  ).bind(database => {
+    cleanup.retain(() => database.close_checked() is Ok(_))
+    @credential_resource.bind_native_source_read_original_key(
+      database,
+      physical.crypto,
+      {
+        issuer_authority: original.issuer,
+        key_id: original.signing_key,
+        public_key_pem,
+        admit_new_grants: true,
+      },
+      key,
+    )
+    .map(pair => {
+      cleanup.retain(pair.1)
+      pair.0
+    })
+    .map_err(_ => unavailable())
+  })
+}

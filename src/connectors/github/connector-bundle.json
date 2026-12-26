@@ -24,7 +24,8 @@
         "owner",
         "repo"
       ],
-      "selectedFiles": "github_source_selected_files"
+      "selectedFiles": "github_source_selected_files",
+      "publication": "prepare_github_repository_publication"
     }
   },
   "effect": {

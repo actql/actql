@@ -607,6 +607,8 @@ pub fn prepare_registered_create_operation_demand(@run_publication_host.Prepared
 
 pub fn[E] read_funded_native_model_task_document(String, String, @check_environment.ModelTaskLimits, (Int64, Int64) -> Result[Unit, E], E, E) -> Result[@check_environment.PublicModelTaskDeclaration, E]
 
+pub fn read_native_local_connector_publication_profile(Bytes, Bool) -> Result[NativeLocalConnectorPublicationProfile, String]
+
 pub fn read_native_local_mock_project_declarations(@run_publication_host.ClientProjectConfiguration, String, @check_environment.ModelTaskLimits, (String, String) -> Result[String, @bounded_files.NativeBoundedTextFailure] raise?, (Int64, Int64) -> Bool, include_models? : Bool) -> Result[NativeLocalMockProjectDeclarations, NativeLocalMockProjectReadIssue] raise?
 
 pub fn read_native_local_packaged_product_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedProductReply
@@ -2006,6 +2008,30 @@ pub(all) enum NativeLocalConfiguredHttpsWriteIssue {
   ConfiguredHttpsWriteDecision(@execution_authorization.AccountOutcome)
 }
 pub fn NativeLocalConfiguredHttpsWriteIssue::refusal_code(Self) -> String?
+
+pub(all) struct NativeLocalConnectorPublicationHttp[PhysicalIssue, Issue] {
+  filesystem : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]
+  crypto : @signature.Library
+  diagnostics : Int32
+  runtime_cid : String
+  open_journal : (String, String) -> Result[@sqlite.Database, Issue]
+  read_ca : async (String) -> Result[Bytes, Issue] noraise
+  prepare : (NativeLocalHttpSourcePhysical) -> NativeLocalHttpSourceTransport[PhysicalIssue]
+  current : () -> Bool
+  on_stop : (() -> Unit) -> () -> Unit
+  refusal : (String) -> Issue
+  transport_failure : (PhysicalIssue) -> Issue
+}
+
+pub struct NativeLocalConnectorPublicationProfile {
+  registration : String
+  connector_id : String
+  site_path : String
+  publication_path : String
+  account_wire : String
+  // private fields
+}
+pub fn NativeLocalConnectorPublicationProfile::prepare(Self, Bytes, String) -> Result[NativeLocalPreparedConnectorPublication, String]
 
 type NativeLocalCooperativeResidentSourceInstallation
 pub fn NativeLocalCooperativeResidentSourceInstallation::original(Self) -> NativeLocalRuntimeSourceOriginal
@@ -3669,6 +3695,16 @@ type NativeLocalPreparationRawReader
 pub fn NativeLocalPreparationRawReader::authorize_return(Self, String) -> Result[Unit, NativeLocalPreparationRawReadIssue]
 pub fn NativeLocalPreparationRawReader::lookup(Self, String) -> Result[@credential_resource.NativeLocalPreparationRawRecovery, NativeLocalPreparationRawReadIssue]
 
+pub struct NativeLocalPreparedConnectorPublication {
+  site : @client_local_host.InstalledHttpSourceSite
+  publication : @client_local_host.InstalledHttpSourcePublication
+  declaration : @client_row_source_host.RowDeclaration
+  // private fields
+}
+pub fn NativeLocalPreparedConnectorPublication::account_wire(Self) -> String
+pub fn NativeLocalPreparedConnectorPublication::originals_current(Self, Bytes, Bytes) -> Bool
+pub async fn[PhysicalIssue, Failure] NativeLocalPreparedConnectorPublication::publish_http(Self, NativeLocalConnectorPublicationHttp[PhysicalIssue, Failure], async (String) -> Result[Unit, Failure], async (String, Bytes) -> Result[Unit, Failure], async () -> Result[Unit, Failure], async (Failure, () -> Bool) -> Result[Failure, Failure]) -> Result[@json.Json, Failure]
+
 pub(all) struct NativeLocalPreparedSubmission {
   authority : NativeLocalSubmissionAuthority
   scope : String
@@ -4026,7 +4062,7 @@ pub(all) struct NativeLocalResultDeliveryGeometry {
 type NativeLocalRetainedProductOpening
 pub fn NativeLocalRetainedProductOpening::admit_connector_publication(Self, String, (Bytes) -> Unit) -> Result[Unit, NativeLocalAdoptionIssue]
 pub async fn NativeLocalRetainedProductOpening::adopt_sdk_project_rest(Self, NativeLocalJournalCapture, String, (String) -> ((String) -> String?)?) -> Result[Unit, NativeLocalAdoptionIssue] noraise
-pub fn NativeLocalRetainedProductOpening::check_connector_publication_current(Self) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalRetainedProductOpening::check_connector_publication_current(Self, account_wire? : Bytes?) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::close(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::has_operator_http_effect(Self) -> Bool
 pub fn NativeLocalRetainedProductOpening::has_operator_site(Self) -> Bool

@@ -11,6 +11,7 @@ pub(all) struct InstalledHttpSourceRegistration {
   ])?
   project_profile_parameters : Array[@http.ProjectHttpProfileParameter]
   reader : InstalledHttpSourceReader
+  publication : @local.InstalledHttpSourcePublisher?
 }
 
 ///|
@@ -85,6 +86,7 @@ fn declared_rest_source_registration(
     selected_files: None,
     project_profile_parameters: [],
     reader: Rest(definition),
+    publication: None,
   }
 }
 
