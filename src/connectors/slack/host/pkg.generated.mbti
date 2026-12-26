@@ -3,6 +3,7 @@ package "actql/actql/connectors/slack/host"
 
 import {
   "actql/actql/client_local_host",
+  "actql/actql/connector_io",
   "actql/actql/connectors/slack/catalog",
 }
 
@@ -17,9 +18,13 @@ pub fn slack_history_followup_request(@catalog.SlackMessageHistoryRequest, Int32
 
 pub fn slack_message_followup_operations() -> FixedArray[@client_local_host.InstalledHttpSourceOperation]
 
+pub let slack_project_profile_parameters : Array[@connector_io.ProjectHttpProfileParameter]
+
 pub fn slack_replies_followup_request(@catalog.SlackMessageRepliesRequest, Int32, Int32) -> Result[@client_local_host.InstalledHttpSourceRequest, @catalog.SlackMessagePageIssue]
 
 pub fn slack_source_catalog(@client_local_host.InstalledHttpSourceAdoption, messages? : @client_local_host.InstalledHttpSourceRelationView) -> Result[@client_local_host.InstalledProjectedHttpSource, @client_local_host.InstalledHttpSourceInstallationIssue]
+
+pub let slack_source_origin : String
 
 pub fn slack_workspace_identity_operation() -> @client_local_host.InstalledHttpSourceOperation
 

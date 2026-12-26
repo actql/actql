@@ -17,7 +17,7 @@ fn NativeLocalProjectHttpConfiguration::site_for_adoption(
   }
   let store = host.adoption_cid
   let path = host.session.state_path
-  let extent = store.length().to_int64() +
+  let mut extent = store.length().to_int64() +
     path.length().to_int64() +
     self.registration.name.length().to_int64() +
     self.registration.site_version.length().to_int64() +
@@ -25,14 +25,18 @@ fn NativeLocalProjectHttpConfiguration::site_for_adoption(
     connection.origin.length().to_int64() +
     connection.ca_path.map(ca => ca.length().to_int64()).unwrap_or(0L) +
     credential_reference.length().to_int64()
+  for (name, value) in connection.profile_parameters {
+    extent += name.length().to_int64() + value.length().to_int64()
+  }
+  let parameter_count = connection.profile_parameters.length().to_int64()
   guard @execution.preparation_representation_cost(
-      operator_metadata_units(24L, 48L, 16L, 6L * extent),
+      operator_metadata_units(24L, 48L + 2L * parameter_count, 16L, 6L * extent),
     )
     is Some(bytes) &&
     fund(bytes, bytes) else {
     return Err(ConfigurationLimit)
   }
-  let site_key = http_source_binding_cid([
+  let site_key_parts = [
     "actql-project-http-site/0.1",
     store,
     self.registration.name,
@@ -41,7 +45,12 @@ fn NativeLocalProjectHttpConfiguration::site_for_adoption(
     connection.ca_path.unwrap_or(""),
     credential_name,
     credential_reference,
-  ])
+  ]
+  for (name, value) in connection.profile_parameters {
+    site_key_parts.push(name)
+    site_key_parts.push(value)
+  }
+  let site_key = http_source_binding_cid(site_key_parts)
   let key_id = http_source_binding_cid([
     "actql-project-source-grant-key/0.1", store,
   ])

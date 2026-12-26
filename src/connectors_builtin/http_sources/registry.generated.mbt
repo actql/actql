@@ -12,6 +12,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         keyless_resource: None,
         node_discovery: false,
         selected_files: Some(@bigquery.bigquery_source_selected_files),
+        project_profile_parameters: [],
         reader: Custom(Configured, @bigquery.admit_bigquery_http_source),
       },
     ),
@@ -31,6 +32,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         keyless_resource: None,
         node_discovery: false,
         selected_files: None,
+        project_profile_parameters: [],
         reader: Custom(
           Fixed(@gcs.gcs_source_origin),
           @gcs.admit_gcs_registered_http_source,
@@ -47,6 +49,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         keyless_resource: None,
         node_discovery: false,
         selected_files: Some(@github.github_source_selected_files),
+        project_profile_parameters: [],
         reader: Custom(Configured, (adoption, _) => {
           @github.admit_github_source_definition(adoption).map(
             @local.installed_http_source_admission,
@@ -64,6 +67,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         keyless_resource: None,
         node_discovery: false,
         selected_files: None,
+        project_profile_parameters: [],
         reader: Custom(Configured, (adoption, _) => {
           @gmail.admit_gmail_source_definition(adoption).map(
             @local.installed_http_source_admission,
@@ -81,6 +85,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         keyless_resource: None,
         node_discovery: false,
         selected_files: Some(@hubspot.hubspot_source_selected_files),
+        project_profile_parameters: [],
         reader: Custom(Configured, (adoption, _) => {
           @hubspot.admit_hubspot_source_definition(adoption).map(
             @local.installed_http_source_admission,
@@ -98,6 +103,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         keyless_resource: None,
         node_discovery: false,
         selected_files: Some(@kintone.kintone_source_selected_files),
+        project_profile_parameters: [],
         reader: Custom(Configured, (adoption, _) => {
           @kintone.admit_kintone_source_definition(adoption).map(
             @local.installed_http_source_admission,
@@ -123,6 +129,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         keyless_resource: None,
         node_discovery: true,
         selected_files: Some(@salesforce.salesforce_source_selected_files),
+        project_profile_parameters: [],
         reader: Custom(
           Configured,
           @salesforce.admit_installed_salesforce_http_source,
@@ -139,6 +146,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         keyless_resource: Some("rows"),
         node_discovery: false,
         selected_files: Some(@sheets.sheets_source_selected_files),
+        project_profile_parameters: [],
         reader: Custom(Configured, @sheets.admit_sheets_source),
       },
     ),
@@ -152,7 +160,8 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         keyless_resource: None,
         node_discovery: false,
         selected_files: None,
-        reader: Custom(Configured, (adoption, _) => {
+        project_profile_parameters: @slack.slack_project_profile_parameters,
+        reader: Custom(Default(@slack.slack_source_origin), (adoption, _) => {
           @slack.admit_slack_source_definition(adoption).map(
             @local.installed_http_source_admission,
           )
@@ -169,6 +178,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         keyless_resource: None,
         node_discovery: false,
         selected_files: Some(@snowflake.snowflake_source_selected_files),
+        project_profile_parameters: [],
         reader: Custom(Configured, @snowflake.admit_snowflake_http_source),
       },
     ),

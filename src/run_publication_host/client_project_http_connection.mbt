@@ -12,6 +12,7 @@ pub struct ClientProjectHttpConnection {
   origin : String
   ca_path : String?
   token : ClientProjectTokenReference
+  profile_parameters : Array[(String, String)]
 }
 
 ///|
@@ -147,6 +148,7 @@ pub fn[E] ClientProjectConnections::funded_http_connection(
   directory : String,
   grow : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
   invalid : (ClientProjectHttpConnectionIssue) -> E,
+  profile_parameters~ : Array[@http.ProjectHttpProfileParameter] = [],
 ) -> Result[ClientProjectHttpConnection, E] {
   guard self.at(index) is Some((connection_alias, _, wire)) else {
     return Err(invalid({ path: "connections", reason: Required, }))
@@ -156,11 +158,12 @@ pub fn[E] ClientProjectConnections::funded_http_connection(
     is Some(inventory) else {
     return Err(invalid({ path, reason: Capacity, }))
   }
+  let parameter_count = profile_parameters.length().to_int64()
   guard @execution.compose_preparation_representation([
       inventory,
       {
-        record_headers: 2L,
-        reference_slots: 2L,
+        record_headers: 3L + parameter_count,
+        reference_slots: 3L + 3L * parameter_count,
         scalar_words: 0L,
         owned_utf16_units: 2L * (directory.length().to_int64() + 1L),
         owned_wire_bytes: 0L,
@@ -174,11 +177,11 @@ pub fn[E] ClientProjectConnections::funded_http_connection(
       let value = project_metadata_cursor(@utf8.encode(wire)).unwrap_or_else(() => {
         raise ClientProjectHttpConnectionStop({ path, reason: Invalid, })
       })
-      let object = project_http_fields(
-        value,
-        ["connector", "api_origin", "ca_path", "credentials"],
-        path,
-      )
+      let keys = ["connector", "api_origin", "ca_path", "credentials"]
+      for parameter in profile_parameters {
+        keys.push(parameter.field)
+      }
+      let object = project_http_fields(value, keys, path)
       let origin_path = path + ".api_origin"
       let configured_origin = @decode.lookup(object, "api_origin").map(value => {
         project_http_text(value, origin_path)
@@ -197,7 +200,25 @@ pub fn[E] ClientProjectConnections::funded_http_connection(
         project_http_path(value, path + ".ca_path", directory)
       })
       let token = project_http_token(object, path, directory)
-      Ok({ connection_alias, origin, ca_path, token, })
+      let parameters = Array(capacity=profile_parameters.length())
+      for parameter in profile_parameters {
+        let parameter_path = path + "." + parameter.field
+        let value = project_http_text(
+          project_http_member(object, parameter.field, path),
+          parameter_path,
+        )
+        if !(parameter.accepts)(value) {
+          reject_project_http_connection(parameter_path, Invalid)
+        }
+        parameters.push((parameter.profile_key, value))
+      }
+      Ok({
+        connection_alias,
+        origin,
+        ca_path,
+        token,
+        profile_parameters: parameters,
+      })
     } catch {
       ClientProjectHttpConnectionStop(issue) => Err(invalid(issue))
     }

@@ -107,9 +107,14 @@ build Block Kit payloads.
 ```json
 "slack": {
   "connector": "slack",
-  "credentials": {"bot_token": {"env": "SLACK_BOT_TOKEN"}}
+  "workspace_id": "T0123456789",
+  "credentials": {"token": {"env": "SLACK_BOT_TOKEN"}}
 }
 ```
+
+Put the entry under `connections` in `connectors.json` and run `actql adopt`.
+`workspace_id` is the ID of the workspace where the app is installed. The Host
+checks the workspace reported by Slack before reading its lists.
 
 Install a Slack app in the workspace and use its bot token. Reading needs
 `channels:read`, `channels:history` (plus `groups:*` for private channels,

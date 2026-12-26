@@ -70,6 +70,8 @@ function renderHttpSourceRegistry(selection: readonly ConnectorManifestEntry[]) 
       : source.kind === 'pages'
         ? `(adoption, _) => ${ref(source.factory)}(adoption).map(@local.installed_http_source_admission)`
         : `(adoption, _) => @local.admit_installed_declared_http_list(adoption, ${ref(source.factory)}(), ()).map(@local.installed_http_source_admission)`;
+    const origin = source.origin === undefined ? 'Configured'
+      : `${source.origin.kind === 'fixed' ? 'Fixed' : 'Default'}(${ref(source.origin.member)})`;
     return [`  (installed_http_source_profile_version(${literal(name)}), {`,
       `    name: ${literal(name)},`,
       `    site_version: ${literal(`actql-installed-${name.replaceAll('_', '-')}-site/0.1`)},`,
@@ -78,7 +80,8 @@ function renderHttpSourceRegistry(selection: readonly ConnectorManifestEntry[]) 
       `    keyless_resource: ${source.keylessResource === undefined ? 'None' : `Some(${literal(source.keylessResource)})`},`,
       `    node_discovery: ${source.nodeDiscovery},`,
       `    selected_files: ${source.selectedFiles === undefined ? 'None' : `Some(${ref(source.selectedFiles)})`},`,
-      `    reader: Custom(${source.fixedOrigin === undefined ? 'Configured' : `Fixed(${ref(source.fixedOrigin)})`}, ${admit}),`,
+      `    project_profile_parameters: ${source.projectProfileParameters === undefined ? '[]' : ref(source.projectProfileParameters)},`,
+      `    reader: Custom(${origin}, ${admit}),`,
       '  }),'];
   });
   const registry = ['// Generated from HTTP Source declarations.', '', '///|',

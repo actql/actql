@@ -391,6 +391,12 @@ pub(all) enum OAuthRefreshIssue[Issue] {
   UnconfirmedRefresh
 }
 
+pub(all) struct ProjectHttpProfileParameter {
+  field : String
+  profile_key : String
+  accepts : (String) -> Bool
+}
+
 pub(all) enum QueryHttpIssue[Issue] {
   Host(Issue)
   Rejected

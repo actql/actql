@@ -12,7 +12,8 @@ export type MoonHttpSource = {
   package: string;
   factory: string;
   kind: 'read' | 'pages' | 'list' | 'rest';
-  fixedOrigin?: string;
+  origin?: {kind: 'default' | 'fixed'; member: string};
+  projectProfileParameters?: string;
   siteFields: string[];
   connection?: InstalledConnection;
   keylessResource?: string;
@@ -48,11 +49,11 @@ function sourceFieldNames(value: unknown): value is string[] {
 function moonHttpSource(value: unknown, path: string): MoonHttpSource {
   const invalid = () => new Error(`Invalid shared HTTP Source registration: ${path}`);
   if (!record(value) || !hasOnly(value, [
-    'package', 'factory', 'definition', 'kind', 'fixedOrigin', 'siteFields', 'connection',
-    'keylessResource', 'nodeDiscovery', 'selectedFiles', 'listAssets',
+    'package', 'factory', 'definition', 'kind', 'origin', 'siteFields', 'connection',
+    'keylessResource', 'nodeDiscovery', 'selectedFiles', 'listAssets', 'projectProfileParameters',
   ]) || !identifier(value.package) ||
     (value.kind !== 'read' && value.kind !== 'pages' && value.kind !== 'list' && value.kind !== 'rest') ||
-    (value.fixedOrigin !== undefined && !identifier(value.fixedOrigin)) ||
+    (value.projectProfileParameters !== undefined && !identifier(value.projectProfileParameters)) ||
     (value.selectedFiles !== undefined && !identifier(value.selectedFiles)) ||
     (value.keylessResource !== undefined && !identifier(value.keylessResource)) ||
     (value.nodeDiscovery !== undefined && typeof value.nodeDiscovery !== 'boolean')) throw invalid();
@@ -60,6 +61,13 @@ function moonHttpSource(value: unknown, path: string): MoonHttpSource {
   const ignoredMember = value.kind === 'rest' ? 'factory' : 'definition';
   if (!identifier(factory) || Object.hasOwn(value, ignoredMember)) throw invalid();
   if (value.kind === 'rest' && !hasOnly(value, ['package', 'kind', 'definition'])) throw invalid();
+  let origin: MoonHttpSource['origin'];
+  if (value.origin !== undefined) {
+    const selection = value.origin;
+    if (!record(selection) || !hasOnly(selection, ['kind', 'member']) ||
+      (selection.kind !== 'default' && selection.kind !== 'fixed') || !identifier(selection.member)) throw invalid();
+    origin = {kind: selection.kind, member: selection.member};
+  }
   const siteFields = value.siteFields === undefined ? [] : value.siteFields;
   if (!sourceFieldNames(siteFields)) throw invalid();
   const connection = value.connection;
@@ -76,7 +84,8 @@ function moonHttpSource(value: unknown, path: string): MoonHttpSource {
   return {
     package: value.package, factory, kind: value.kind,
     siteFields, nodeDiscovery: value.nodeDiscovery === true, listAssets,
-    ...(value.fixedOrigin === undefined ? {} : {fixedOrigin: value.fixedOrigin}),
+    ...(origin === undefined ? {} : {origin}),
+    ...(value.projectProfileParameters === undefined ? {} : {projectProfileParameters: value.projectProfileParameters}),
     ...(value.selectedFiles === undefined ? {} : {selectedFiles: value.selectedFiles}),
     ...(value.keylessResource === undefined ? {} : {keylessResource: value.keylessResource}),
     ...(connection === undefined ? {} : {connection: connection as InstalledConnection}),

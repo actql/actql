@@ -1415,6 +1415,11 @@ jobs:
           export ACTQL_TEST_NOTION_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_NOTION_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test adapters/connectors/notion/test/notion-adopted-users.fixture.mjs
+      - name: Exercise an adopted Slack project connection through the CLI and SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          ACTQL_TEST_SLACK_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+        run: node --test adapters/connectors/slack/test/project-slack-connection.fixture.mjs
       - name: Exercise installed GitHub Source Runs through the CLI, SDK, and HTTPS
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |

@@ -1,6 +1,7 @@
 ///|
-fn project_calendar_configuration_definition(
+fn project_http_configuration_definition(
   selected : NativeLocalProjectHttpConfiguration,
+  connector_id : String,
 ) -> @local.InstalledHttpSourceDefinition raise {
   let wire : Json = {
     "version": selected.registration.site_version,
@@ -26,11 +27,10 @@ fn project_calendar_configuration_definition(
     origin=selected.reader.origin,
   ).unwrap()
   selected
-  .admit(
-    { principal: "local-cli", site, managed_root: None, },
-    "installed-calendar",
-    (_, _) => true,
-  )
+  .admit({ principal: "local-cli", site, managed_root: None, }, connector_id, (
+    _,
+    _,
+  ) => true)
   .unwrap().definition
 }
 
@@ -51,7 +51,9 @@ test "project HTTP settings use the registered declaration and the adopted conne
   assert_eq(selected.connection.connection_alias, "work_calendar")
   assert_eq(selected.connection.origin, "https://www.googleapis.com")
   assert_true(selected.connection.token is File("/project/token"))
-  let definition = project_calendar_configuration_definition(selected)
+  let definition = project_http_configuration_definition(
+    selected, "installed-calendar",
+  )
   assert_eq(
     selected.registration.site_version,
     "actql-installed-calendar-site/0.1",
@@ -69,6 +71,61 @@ test "project HTTP settings use the registered declaration and the adopted conne
     )
     is Err(ProjectHttpConstructionCapacity),
   )
+}
+
+///|
+test "a Slack project connection admits the registered workspace views" {
+  let document =
+    #|{"version":"actql-connectors/0.1","connections":{"team":{"connector":"slack","workspace_id":"T-123","credentials":{"token":{"env":"SLACK_TOKEN"}}}}}
+  let connections = @host.admit_client_project_connections(document).unwrap()
+  let selected = prepare_native_local_project_http_configuration(
+    connections,
+    0,
+    "/project",
+    (_, _) => true,
+  ).unwrap()
+  assert_eq(selected.connection.connection_alias, "team")
+  assert_eq(selected.connection.origin, "https://slack.com")
+  assert_true(selected.connection.token is Environment("SLACK_TOKEN"))
+  let definition = project_http_configuration_definition(
+    selected, "installed-slack",
+  )
+  assert_eq(definition.connector_id, "installed-slack")
+  let resources = definition.declaration.views.map(view => view.resource)
+  assert_eq(resources.length(), 4)
+  assert_true(
+    ["channels", "conversations", "messages", "users"].all(resource => {
+      resources.contains(resource)
+    }),
+  )
+}
+
+///|
+test "Slack project connections report the workspace field before Site admission" {
+  for
+    (field, issue) in [
+      ("", @host.ClientProjectHttpConnectionRefusal::Required),
+      ("\"workspace_id\":\"T\\r123\",", Invalid),
+    ] {
+    let document = "{\"version\":\"actql-connectors/0.1\",\"connections\":{\"team\":{\"connector\":\"slack\"," +
+      field +
+      "\"credentials\":{\"token\":{\"env\":\"SLACK_TOKEN\"}}}}}"
+    let connections = @host.admit_client_project_connections(document).unwrap()
+    assert_true(
+      prepare_native_local_project_http_configuration(
+        connections,
+        0,
+        "/project",
+        (_, _) => true,
+      )
+      is Err(
+        ProjectHttpConnection(
+          { path: "connections.team.workspace_id", reason, },
+        ),
+      ) &&
+      reason == issue,
+    )
+  }
 }
 
 ///|
@@ -116,7 +173,9 @@ test "a project REST alias uses the Account's physical connection" {
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
-  let definition = project_calendar_configuration_definition(selected)
+  let definition = project_http_configuration_definition(
+    selected, "installed-calendar",
+  )
   let physical = "calendar:installed-calendar"
   let standard = @authorization.local_standard_account_configuration({
     account_id: "local-cli",

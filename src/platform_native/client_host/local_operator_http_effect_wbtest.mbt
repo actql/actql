@@ -768,6 +768,7 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
     keyless_resource: None,
     node_discovery: false,
     selected_files: None,
+    project_profile_parameters: [],
     reader: Custom(Configured, (_, _) => Err(Profile)),
   }
   let site =

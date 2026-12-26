@@ -14,6 +14,8 @@
       "package": "host",
       "kind": "pages",
       "factory": "admit_slack_source_definition",
+      "origin": {"kind": "default", "member": "slack_source_origin"},
+      "projectProfileParameters": "slack_project_profile_parameters",
       "listAssets": [
         {
           "input": "users-list.json",

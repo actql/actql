@@ -53,6 +53,7 @@ pub fn prepare_native_local_project_http_configuration(
         Ok(())
       },
       issue => ProjectHttpConnection(issue),
+      profile_parameters=registration.project_profile_parameters,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -70,22 +71,33 @@ fn NativeLocalProjectHttpConfiguration::prepare_profile(
   NativeLocalProjectHttpConfigurationIssue,
 ] {
   let connection = self.connection
+  let mut profile_text = "{\"connectorId\":\"\"}".length().to_int64() +
+    6L * connector_id.length().to_int64()
+  for (key, value) in connection.profile_parameters {
+    profile_text += 6L +
+      6L * (key.length().to_int64() + value.length().to_int64())
+  }
+  let count = connection.profile_parameters.length().to_int64()
   let profile_units = operator_metadata_units(
-    3L,
-    4L,
-    1L,
-    "{\"connectorId\":\"\"}".length().to_int64() +
-    6L * connector_id.length().to_int64(),
+    3L + 2L * count,
+    4L + 2L * count,
+    1L + count,
+    profile_text,
   )
   guard @execution.preparation_representation_cost(profile_units)
     is Some(profile_bytes) &&
     fund(profile_bytes, profile_bytes) else {
     return Err(ProjectHttpConstructionCapacity)
   }
-  let profile : Json = { "connectorId": Json::string(connector_id) }
+  let profile : Map[String, Json] = Map([
+    ("connectorId", Json::string(connector_id)),
+  ])
+  for (key, value) in connection.profile_parameters {
+    profile[key] = Json::string(value)
+  }
   let profile_cursor = native_local_operator_settings_cursor(
     Some(fund),
-    profile.stringify(),
+    Json::object(profile).stringify(),
     max_input_bytes=65536,
   ) catch {
     NativeLocalOperatorSettingsIssue("LocalCommandPreparationLayoutUnavailable") =>

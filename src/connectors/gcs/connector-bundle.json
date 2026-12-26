@@ -13,7 +13,7 @@
       "package": "catalog",
       "kind": "read",
       "factory": "admit_gcs_registered_http_source",
-      "fixedOrigin": "gcs_source_origin",
+      "origin": {"kind": "fixed", "member": "gcs_source_origin"},
       "connection": {
         "kind": "profilePair",
         "fields": [

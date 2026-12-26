@@ -5,6 +5,28 @@ const WORKSPACE_OPERATION = "slack:workspace:identity"
 const WORKSPACE_PATH = "/api/auth.test"
 
 ///|
+pub let slack_source_origin = "https://slack.com"
+
+///|
+fn slack_workspace_id_valid(workspace : String) -> Bool {
+  !workspace.is_empty() &&
+  !workspace
+  .iter()
+  .any(character => character.to_int() < 32 || character.to_int() == 127)
+}
+
+///|
+pub let slack_project_profile_parameters : Array[
+  @http.ProjectHttpProfileParameter,
+] = [
+  {
+    field: "workspace_id",
+    profile_key: "workspaceId",
+    accepts: slack_workspace_id_valid,
+  },
+]
+
+///|
 pub fn admit_slack_source_definition(
   adoption : @local.InstalledHttpSourceAdoption,
 ) -> Result[
@@ -45,9 +67,7 @@ fn slack_workspace_profile(
     is Ok(fields) &&
     @decode.nonempty_text_field(fields, "connectorId") is Some(connector_id) &&
     @decode.nonempty_text_field(fields, "workspaceId") is Some(workspace) &&
-    !workspace
-    .iter()
-    .any(character => character.to_int() < 32 || character.to_int() == 127) else {
+    slack_workspace_id_valid(workspace) else {
     return Err(Profile)
   }
   Ok((connector_id, workspace))
