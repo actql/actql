@@ -692,7 +692,7 @@ fn NativeLocalPolicyAuthority::belongs_to_original_read(
     None => true
     Some(expected) =>
       capture.read_operation.may_reuse() &&
-      capture.read_accounts is Some(current) &&
+      capture.configured_decisions is Some(current) &&
       physical_equal(expected, current)
   })
 }

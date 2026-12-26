@@ -57,6 +57,7 @@ struct NativeLocalJournalCapture {
   mut read_transfer : NativeLocalReadTransfer?
   mut configured_account_observation : NativeLocalConfiguredAccountObservation?
   mut read_accounts : @authorization.AccountDecisionMemo?
+  mut configured_decisions : @authorization.AccountDecisionMemo?
   mut read_configured_account : (
     Bytes,
     @authorization.AdmittedAccountConfiguration,
@@ -119,6 +120,7 @@ pub fn prepare_native_local_journal_capture(
     read_transfer: None,
     configured_account_observation: None,
     read_accounts: None,
+    configured_decisions: None,
     read_configured_account: None,
     read_bindings: [],
     read_committed_results: [],

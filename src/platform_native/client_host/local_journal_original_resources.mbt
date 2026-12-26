@@ -88,6 +88,7 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
     read_transfer: None,
     configured_account_observation: None,
     read_accounts: None,
+    configured_decisions: None,
     read_configured_account: None,
     read_bindings: [],
     read_committed_results: [],

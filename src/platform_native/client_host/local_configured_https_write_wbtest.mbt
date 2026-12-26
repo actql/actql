@@ -170,6 +170,22 @@ test "configured HTTPS records a named write only in its authorized original Rea
           "selected-realization",
         )
         .unwrap()
+      // Resuming a target also authenticates the original Run under the
+      // installed Account. Reading that distinct object must not displace
+      // the authenticated HTTPS Account bound to this same Read.
+      let installed = host.session.configuration
+      let selected = write.authority.configured_read_account.unwrap()
+      guard !selected.belongs_to(installed) &&
+        journal.evaluate_read_account(installed, {
+          principal,
+          connection,
+          resource: "run",
+          operation: "read",
+        })
+        is Deny(_) &&
+        write.current(journal, principal, connection, scope) else {
+        abort("an installed Run lookup displaced the current HTTPS Account")
+      }
       let stored = journal.record_submitted_intent_in_original_read(
         principal,
         connection,
@@ -309,6 +325,9 @@ test "configured HTTPS records a named write only in its authorized original Rea
         is Ok(_) else {
         abort("the current Account authorized both original operations")
       }
+      guard !write.matches_original_read(journal, principal, connection, scope) else {
+        abort("a different current Account retained the earlier write binding")
+      }
       guard write.authority.configured_https_source_authorization(
           ResidentSourceRefs(["duckdb:other"]),
           journal,
@@ -352,6 +371,7 @@ test "configured HTTPS records a named write only in its authorized original Rea
       )
     })
     .unwrap()
+  assert_true(journal.configured_decisions is None)
   assert_true(did_deny_read)
   assert_true(did_deny_other)
   let stored = stored.unwrap()

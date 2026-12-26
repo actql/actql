@@ -14,6 +14,7 @@ fn NativeLocalJournalCapture::clear_read_operation_facts(
   self.read_material = None
   self.read_transfer = None
   self.read_accounts = None
+  self.configured_decisions = None
   self.read_configured_account = None
   // Native Array.clear keeps removed elements in its backing buffer. Drop
   // those slots too: a read binding retains this capture and its original DB.
@@ -135,14 +136,26 @@ fn NativeLocalJournalCapture::read_account_memo(
   self : Self,
   account : @authorization.AdmittedAccountConfiguration,
 ) -> @authorization.AccountDecisionMemo {
-  match self.read_accounts {
-    Some(memo) if memo.belongs_to(account) => memo
-    _ => {
-      let memo = @authorization.AccountDecisionMemo::new(account)
-      self.read_accounts = Some(memo)
-      memo
-    }
+  // The configured authority is tied to its exact decision memo for
+  // this Read. An intervening check of the installed Account must neither
+  // replace it nor borrow its decisions, even for identical Account bytes.
+  let configured = self.read_configured_account is Some((_, current)) &&
+    physical_equal(current, account)
+  let saved = if configured {
+    self.configured_decisions
+  } else {
+    self.read_accounts
   }
+  if saved is Some(memo) && memo.belongs_to(account) {
+    return memo
+  }
+  let memo = @authorization.AccountDecisionMemo::new(account)
+  if configured {
+    self.configured_decisions = Some(memo)
+  } else {
+    self.read_accounts = Some(memo)
+  }
+  memo
 }
 
 ///|
