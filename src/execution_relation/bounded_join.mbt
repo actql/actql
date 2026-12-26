@@ -808,9 +808,17 @@ pub fn start_bounded_join(
   let rows : Ref[AdmittedOutputRows?] = Ref(None)
   let live = Ref(true)
   let accepted = Ref(false)
+  let completion = generated_completion_preparation(generated)
+  // The bounded Join binds its original operation ports above. A fused
+  // prefix can leave other inputs in the enclosing Stage.
+  let completion = if generated.selected_prefix_end == Some(step) {
+    { ..completion, selected_step: Some(step), }
+  } else {
+    completion
+  }
   let port_preparation = match
     start_trusted_output_preparation(
-      generated_completion_preparation(generated),
+      completion,
       @pipeline.Step(step),
       max_entries,
       max_name_bytes,
