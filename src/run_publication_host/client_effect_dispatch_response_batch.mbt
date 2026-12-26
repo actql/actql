@@ -148,7 +148,8 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_response(
 ///|
 /// Shared response plan for an already authenticated Checkpoint dispatch.
 /// The caller must hold its original bounded Read and apply the plan under
-/// the original Journal Write. No replay or dispatch authority is returned.
+/// the original Journal Write. An indexed prefix must travel with its
+/// independent custody row admitted by this same Write. Neither grants IO.
 pub fn[E] prepare_client_checkpoint_effect_http_response(
   row : ClientJournalPhysicalRow,
   run : ClientRunJournalEncoding,
@@ -162,7 +163,7 @@ pub fn[E] prepare_client_checkpoint_effect_http_response(
     Unit,
     ClientJournalEncodingIssue,
   ],
-  progress~ : ClientEffectLedgerProgress? = None,
+  progress~ : (ClientEffectLedgerProgress, ClientJournalPhysicalRow)? = None,
 ) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectDispatchWriteIssue[E]] {
   prepare_effect_ledger_batch_response(
     CheckpointLedgerOwner(checkpoint.artifact.checkpoint_cid),
@@ -196,7 +197,7 @@ fn[E] prepare_effect_ledger_batch_response(
     Unit,
     ClientJournalEncodingIssue,
   ],
-  progress~ : ClientEffectLedgerProgress? = None,
+  progress~ : (ClientEffectLedgerProgress, ClientJournalPhysicalRow)? = None,
 ) -> Result[
   (ClientJournalPhysicalWritePlan, String)?,
   ClientEffectDispatchWriteIssue[E],
@@ -225,21 +226,16 @@ fn[E] prepare_effect_ledger_batch_response(
   let mut suffix = ""
   let mut evidence_ordinal = -1
   let pending : Array[String] = []
-  let (prior, base) = if progress is Some(index) {
+  let (prior, base) = if progress is Some((index, original)) {
     guard checkpoint is Some(checkpoint) &&
       dispatches is [dispatch] &&
       index.dispatch_index(dispatch) is Some(ordinal) &&
       index.witness(run.request, run.definition, checkpoint) is Some(current) &&
-      current.key == row.key else {
+      current.key == row.key &&
+      original.key == current.key &&
+      original.body == current.body &&
+      original.revision == current.revision else {
       return Err(changed)
-    }
-    match
-      read("client_effect_custody", row.key, CLIENT_EFFECT_LEDGER_WITNESS_BYTES) {
-      Ok(Some(original)) if original.key == current.key &&
-        original.body == current.body &&
-        original.revision == current.revision => ()
-      Ok(_) => return Err(changed)
-      Err(issue) => return Err(DispatchRead(issue))
     }
     // A replay must still own exactly this stored pair. A missing member
     // cannot turn a saved response back into a pending insert.
@@ -372,7 +368,7 @@ fn[E] prepare_effect_ledger_batch_response(
   }
   // Only the caller's exclusive, discardable transaction prefix advances.
   // It becomes visible to another operation after the physical commit.
-  if progress is Some(index) {
+  if progress is Some((index, _)) {
     let dispatch = dispatches[0]
     index.responses[dispatch.cid] = (dispatch, digest)
     index.last_evidence = evidence_ordinal

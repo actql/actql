@@ -185,7 +185,9 @@ fn NativeClientRunJournal::record_effect_row_response_with_operations(
         return Err(CustodyLost)
       }
       let key = @host.client_request_scope_cid(record.request)
-      guard write.original is Some(original) && write.progress is Some(progress) else {
+      guard write.original is Some(original) &&
+        write.progress is Some(progress) &&
+        write.custody is Some(custody) else {
         return Err(CustodyLost)
       }
       let row : @host.ClientJournalPhysicalRow = {
@@ -240,7 +242,9 @@ fn NativeClientRunJournal::record_effect_row_response_with_operations(
               None => Ok(())
             }
           },
-          progress=Some(progress),
+          progress=Some(
+            (progress, { key, body: custody.body, revision: custody.revision, }),
+          ),
         ) {
         Ok(Some(value)) => value
         Ok(None) => return Ok(())
@@ -280,8 +284,15 @@ fn NativeClientRunJournal::stage_checkpoint_effect_http_response(
   write : NativeEffectLedgerWrite,
   dispatch : @effect.EffectLedgerEntry,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
+  // This transaction admitted the independent before-image, and no
+  // mutation has run since. Only the successor needs another observation.
   guard plan.exact_replacement is Some(witness) &&
-    witness.revision == witness.original.row.revision + 1L else {
+    write.custody is Some(prior) &&
+    witness.original.namespace_name == "client_effect_custody" &&
+    witness.original.row.key == @host.client_request_scope_cid(record.request) &&
+    witness.original.row.revision == prior.revision &&
+    witness.original.row.body == prior.body &&
+    witness.revision == prior.revision + 1L else {
     return Err(CustodyLost)
   }
   fn same(
@@ -308,7 +319,7 @@ fn NativeClientRunJournal::stage_checkpoint_effect_http_response(
       Err(issue) => Err(Physical(issue))
     }
   }
-  for original in plan.guards.iter().concat([witness.original].iter()) {
+  for original in plan.guards {
     match same(original) {
       Ok(true) => ()
       Ok(false) => return Err(CustodyLost)

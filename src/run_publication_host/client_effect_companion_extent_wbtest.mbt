@@ -604,19 +604,38 @@ test "saved response progress respects out-of-order originals and reads only the
       200,
       body,
       (namespace_name, key, _) => {
+        if indexed && namespace_name == "client_effect_custody" {
+          return Err("custody already admitted in this Write")
+        }
         if namespace_name == "client_effect_response_meta" {
           touched.push(key)
         }
         Ok(records.get({ namespace_name, key, }))
       },
       (_, _, _) => if fund { Ok(()) } else { Err(CapacityExceeded) },
-      progress=if indexed { Some(progress) } else { None },
+      progress=if indexed {
+        Some((progress, records[witness_key]))
+      } else {
+        None
+      },
     )
   }
   for index in [3, 0, 2, 1] {
     let dispatch = sent[index]
     let body = @utf8.encode("response-" + index.to_string())
     let prior = records[witness_key]
+    for
+      changed in [
+        { ..prior, key: dispatch.cid, },
+        { ..prior, revision: prior.revision + 1L, },
+        { ..prior, body: b"changed", },
+      ] {
+      records[witness_key] = changed
+      assert_true(
+        save(dispatch, body, true, true) is Err(DispatchOriginalChanged),
+      )
+    }
+    records[witness_key] = prior
     assert_true(
       save(dispatch, body, false, true)
       is Err(DispatchPlanRefused(EffectDispatchCapacity)),

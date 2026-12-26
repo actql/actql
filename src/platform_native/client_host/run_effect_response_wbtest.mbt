@@ -217,6 +217,12 @@ test "Native HTTP response does not read the unchanged Ledger companions after r
   // Use the installed Journal's invalidation rule with this SQLite fixture.
   let operations = {
     ..original,
+    matches_row: (table, row) => {
+      if table == "client_effect_custody" {
+        calls.push("match:" + table + ":" + row.key)
+      }
+      (original.matches_row)(table, row)
+    },
     compare_exchange: (table, key, revision, body) => {
       if @host.client_journal_snapshot_invalidation(Some(table))
         is @host.RunRows {
@@ -234,6 +240,15 @@ test "Native HTTP response does not read the unchanged Ledger companions after r
     operations,
   )
   .unwrap()
+  // Only admission and the independent successor observation use SQLite.
+  // The plan and the CAS both use the same admitted before-image.
+  let custody = "client_effect_custody:" +
+    @host.client_request_scope_cid(request)
+  assert_eq(calls.filter(call => call.has_suffix(custody)), [
+    "read-bounded:" + custody,
+    "compare_exchange:" + custody,
+    "read-bounded:" + custody,
+  ])
   // The global and target heads coincide. No older companion is read
   // before the response, and none is reacquired after replacing custody.
   let last = dispatches[1].dispatching
