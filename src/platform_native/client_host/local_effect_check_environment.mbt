@@ -28,22 +28,27 @@ pub fn NativeLocalJournalCapture::admit_effect_check_environment_in_original_rea
     self.retained_operator_settings() is Some(_) else {
     return Err(CustodyLost)
   }
-  let base = @checked.checking_environment_wire(context.environment)
-  let effect = @checked.checking_environment_wire(declaration)
   self
-  .project_effect_check_wire_in_original_read(base, Some(effect))
-  .bind(pair => self.admit_adopted_wire_text_in_original_read(pair.0, pair.1))
-  .bind(wire => {
-    let selected = @checked.checking_environment_profile_selection(
-      context.environment,
-    )
-    self.admit_adopted_check_wire_in_original_read(
-      wire,
-      graph=selected.graph,
-      calendar=selected.calendar_profile_cid is Some(_),
-    )
-  })
+  .extend_effect_check_environment_in_original_read(
+    context.environment,
+    @checked.checking_environment_wire(declaration),
+  )
   .map(environment => { ..context, environment, })
+}
+
+///|
+fn NativeLocalJournalCapture::extend_effect_check_environment_in_original_read(
+  self : Self,
+  base : @checked.CheckEnvironment,
+  declaration : @environment.WireEnvironment,
+) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
+  self
+  .project_effect_check_wire_in_original_read(
+    @checked.checking_environment_wire(base),
+    Some(declaration),
+  )
+  .bind(pair => self.admit_adopted_wire_text_in_original_read(pair.0, pair.1))
+  .bind(wire => self.extend_adopted_checker_in_original_read(base, wire))
 }
 
 ///|
@@ -330,9 +335,6 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
           })
           match declared {
             Ok(Some(saved)) => {
-              let selected = @checked.checking_environment_profile_selection(
-                adopted_environment,
-              )
               let original = @checked.checking_environment_wire(
                 adopted_environment,
               )
@@ -340,21 +342,9 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
                 @environment.cid(saved) {
                 Ok(adopted_environment)
               } else {
-                self
-                .project_effect_check_wire_in_original_read(
-                  original,
-                  Some(saved),
+                self.extend_effect_check_environment_in_original_read(
+                  adopted_environment, saved,
                 )
-                .bind(pair => {
-                  self.admit_adopted_wire_text_in_original_read(pair.0, pair.1)
-                })
-                .bind(wire => {
-                  self.admit_adopted_check_wire_in_original_read(
-                    wire,
-                    graph=selected.graph,
-                    calendar=selected.calendar_profile_cid is Some(_),
-                  )
-                })
               }
               match projected {
                 Ok(projected) => adopted_environment = projected

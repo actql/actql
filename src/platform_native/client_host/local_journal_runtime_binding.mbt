@@ -572,12 +572,10 @@ fn NativeLocalJournalCapture::admit_adopted_wire_text_in_original_read(
 }
 
 ///|
-fn NativeLocalJournalCapture::admit_adopted_check_wire_in_original_read(
+fn NativeLocalJournalCapture::fund_adopted_checker_in_original_read(
   self : Self,
   wire : @environment.WireEnvironment,
-  graph~ : Bool,
-  calendar~ : Bool = true,
-) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
+) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard @environment.model_tasks_admission_construction_extent(wire).bind(extent => {
       @execution.preparation_representation_cost(
         native_model_http_metadata_units(extent),
@@ -596,8 +594,41 @@ fn NativeLocalJournalCapture::admit_adopted_check_wire_in_original_read(
     ) else {
     return Err(ConfigurationLimit)
   }
-  if calendar &&
-    self
+  Ok(())
+}
+
+///|
+fn NativeLocalJournalCapture::extend_adopted_checker_in_original_read(
+  self : Self,
+  original : @checked.CheckEnvironment,
+  wire : @environment.WireEnvironment,
+  admit_model_tasks~ : Bool = false,
+) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
+  self
+  .fund_adopted_checker_in_original_read(wire)
+  .bind(_ => {
+    match
+      @checked.checking_environment_with_extended_wire(
+        original,
+        wire,
+        admit_model_tasks~,
+      ) {
+      Some(environment) => Ok(environment)
+      None => Err(CustodyLost)
+    }
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::admit_adopted_check_wire_in_original_read(
+  self : Self,
+  wire : @environment.WireEnvironment,
+  graph~ : Bool,
+) -> Result[@checked.CheckEnvironment, NativeLocalAdoptionIssue] {
+  if self.fund_adopted_checker_in_original_read(wire) is Err(issue) {
+    return Err(issue)
+  }
+  if self
     .retained_operator_settings()
     .bind(selected => selected.0.calendar_table)
     is Some(table) {

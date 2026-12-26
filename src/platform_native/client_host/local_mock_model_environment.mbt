@@ -65,7 +65,6 @@ pub fn NativeLocalJournalCapture::admit_mock_model_task_environment_in_original_
     self.fund_saved_result_read_metadata(bytes, bytes) else {
     return Err(ConfigurationLimit)
   }
-  let selected = @checked.checking_environment_profile_selection(base)
   @environment.project_public_model_task_environment(base_wire, tasks, {
     ..limits,
     contracts: bounds.contracts,
@@ -75,10 +74,10 @@ pub fn NativeLocalJournalCapture::admit_mock_model_task_environment_in_original_
   .bind(pair => self.admit_adopted_wire_text_in_original_read(pair.0, pair.1))
   .bind(wire => {
     before_admit()
-    self.admit_adopted_check_wire_in_original_read(
+    self.extend_adopted_checker_in_original_read(
+      base,
       wire,
-      graph=selected.graph,
-      calendar=selected.calendar_profile_cid is Some(_),
+      admit_model_tasks=true,
     )
   })
 }
