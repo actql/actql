@@ -1,9 +1,5 @@
 ///|
 #external
-type NodeRunPlanOriginal
-
-///|
-#external
 type NodeRunPlanWires
 
 ///|
@@ -30,24 +26,6 @@ fn bind_node_run_plan_wires(
     () => None,
   )
 }
-
-///|
-extern "js" fn node_run_plan_lookup(
-  lookup : () -> NodeRunPlanOriginal,
-  transfer : (
-    @publication.PublicationContract,
-    String,
-    @publication_host.ClientStoredRunPlanWires?,
-  ) -> @publication_host.ClientSavedRunPlan?,
-  plan : (NodeRunPlanWires) -> @publication_host.ClientStoredRunPlanWires?,
-  absent_plan : () -> @publication_host.ClientStoredRunPlanWires?,
-  absent : () -> @publication_host.ClientSavedRunPlan?,
-) -> @publication_host.ClientSavedRunPlan? =
-  #|(lookup, transfer, plan, absentPlan, absent) => {
-  #|  const row = lookup();
-  #|  return row === undefined ? absent() :
-  #|    transfer(row[0], row[1], row[2] === undefined ? absentPlan() : plan(row[2]));
-  #|}
 
 ///|
 extern "js" fn node_run_plan_success(
@@ -89,65 +67,4 @@ pub fn client_node_read_stored_run_plan(
     Ok(wire) => node_run_plan_success(wire)
     Err(issue) => @node_journal.operation_failure(node_stored_plan_error(issue))
   }
-}
-
-///|
-#export_name("clientNodeReadRunPlan")
-pub fn client_node_read_run_plan(
-  namespace_id : String,
-  authority_scope_cid : String,
-  run_definition_cid : String,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  authorize : () -> @js_async.Promise[Bool],
-  live : () -> Unit,
-  lookup : () -> NodeRunPlanOriginal,
-) -> @js_async.Promise[@node_journal.HostOperationOutcome] {
-  @js_async.Promise::from_async(() => {
-    let ports : @publication_host.ClientRunPlanReadPorts[
-      @node_journal.HostError,
-    ] = {
-      authorize: () => {
-        @node_journal.await_value(
-          authorize,
-          cause => cause,
-          @node_journal.coded_error("ClientOperationUnavailable"),
-        ).map(@node_journal.is_true)
-      },
-      require_live: () => @node_journal.attempt(live),
-      read_journal: () => {
-        @node_journal.attempt(() => {
-          node_run_plan_lookup(
-            lookup,
-            (definition, program_cid, plan) => {
-              Some({ definition, program_cid, plan, })
-            },
-            data => Some(bind_node_run_plan_wires(data)),
-            () => None,
-            () => None,
-          )
-        })
-      },
-    }
-    match
-      @publication_host.client_read_saved_run_plan(
-        namespace_id,
-        authority_scope_cid,
-        run_definition_cid,
-        (max_bytes, max_nodes, max_depth),
-        ports,
-      ) {
-      Ok(wire) => node_run_plan_success(wire)
-      Err(RunObservationAccessDenied) =>
-        @node_journal.operation_refusal("RunObservationAccessDenied")
-      Err(ClientOperationUnavailable) =>
-        @node_journal.operation_refusal("ClientOperationUnavailable")
-      Err(InvalidClientHostRunPlanView) =>
-        @node_journal.operation_refusal("InvalidClientHostRunPlanView")
-      Err(StoredPlan(issue)) =>
-        @node_journal.operation_failure(node_stored_plan_error(issue))
-      Err(RunPlanHostFailure(cause)) => @node_journal.operation_failure(cause)
-    }
-  })
 }

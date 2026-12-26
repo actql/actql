@@ -1026,7 +1026,6 @@ jobs:
           node --test \
             adapters/host-common/sqlite-format-inspection.test.mjs \
             adapters/host-node/client-run-inspect.test.mjs \
-            adapters/host-node/client-run-plan.test.mjs \
             adapters/host-node/client-run-observation-reuse.test.mjs \
             adapters/host-common/run-state-clock-order.test.mjs \
             adapters/host-node/embedded-managed-compute-lifecycle.test.mjs \

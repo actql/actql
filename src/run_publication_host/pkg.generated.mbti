@@ -2135,8 +2135,6 @@ pub async fn[Value, Failure] client_read_result(ClientResultReadPorts[Value, Fai
 
 pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(ClientSavedResultReadRequest, ClientOperationJournal[ClientSavedResultReadPlan[Mark], ClientSavedResultOriginal[Evidence], Mark, Evidence, Attempt, Cause, ClientSavedResultReadIssue[Cause]], ClientSavedResultMaterialPort[Evidence, Cause], ClientSavedResultSink[Cause], ClientSavedResultClock[Cause], () -> Bool) -> Result[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], ClientSavedResultReadIssue[Cause]] noraise
 
-pub async fn[Cause] client_read_saved_run_plan(String, String, String, (Int32, Int32, Int32), ClientRunPlanReadPorts[Cause]) -> Result[String, ClientRunPlanReadIssue[Cause]]
-
 pub async fn[Value, Cause] client_read_static_explanation(Double, Double, Double, ClientStaticExplanationPorts[Value, Cause]) -> Result[Value, ClientStaticExplanationIssue[Cause]]
 
 pub async fn[View, Value, Failure] client_read_static_plan(ClientStaticPlanReadPorts[View, Value, Failure]) -> Result[Value, Failure]
@@ -9696,20 +9694,6 @@ pub(all) enum ClientRunOpenIssue {
   Run(@physical_strategy_host.RunIssue)
 }
 
-pub(all) enum ClientRunPlanReadIssue[Cause] {
-  RunObservationAccessDenied
-  ClientOperationUnavailable
-  InvalidClientHostRunPlanView
-  StoredPlan(ClientStoredRunPlanIssue)
-  RunPlanHostFailure(Cause)
-}
-
-pub(all) struct ClientRunPlanReadPorts[Cause] {
-  authorize : async () -> Result[Bool, Cause]
-  require_live : () -> Result[Unit, Cause]
-  read_journal : () -> Result[ClientSavedRunPlan?, Cause]
-}
-
 pub(all) struct ClientRunPolicyCollectionFunding {
   before_collection : () -> Bool
   before_measure : (Int32, Int32) -> Bool
@@ -9891,12 +9875,6 @@ pub struct ClientSavedRunOriginal {
   evidence : ClientSavedRunPolicyEvidence
 }
 pub fn ClientSavedRunOriginal::policy_evidence(Self) -> ClientSavedRunPolicyEvidence
-
-pub(all) struct ClientSavedRunPlan {
-  definition : @run_publication.PublicationContract
-  program_cid : String
-  plan : ClientStoredRunPlanWires?
-}
 
 pub struct ClientSavedRunPolicyEvidence {
   reference : ClientSubmissionReferenceRecord

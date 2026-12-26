@@ -88,7 +88,6 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export function clientEffectRequestFactsAdmit(kind: string, facts: unknown): boolean;
   export const clientCompleteEffectRunPublication: import('../../adapters/host-node/effect-run-completion.mjs').NodeEffectRunPublication;
   export const clientNodeInspectRun: import('../../adapters/host-node/client-run-inspect.mjs').NodeInspectRun;
-  export const clientNodeReadRunPlan: import('../../adapters/host-common/runtime-run-plan-control.mjs').NodeRunPlan;
   export function clientNodeInspectProjection(): import('../../adapters/host-node/client-run-inspect.mjs').InspectProjection;
   export function clientNodeWaitRun<State extends import('@actql/client-wire').WireRunState>(
     request: Readonly<{until: unknown; since: unknown; signal?: AbortSignal}>,

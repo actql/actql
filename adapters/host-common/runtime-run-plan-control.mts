@@ -1,8 +1,7 @@
 import {checked} from './runtime-result.mjs';
 import {runtimeField, runtimeIsError} from './compiler-binding.generated.mjs';
-import type {WireControlOperationLookup, WireRunPlanView, WireRunSample, WireSampleCapture, WireSampleSelector,
+import type {WireControlOperationLookup, WireRunSample, WireSampleCapture, WireSampleSelector,
   WireSampleSource} from '../../packages/client-wire/interactive-control.generated.js';
-import type {WireRunRef} from '../../packages/client-wire/index.js';
 
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Contract = Readonly<{identity: string; wire: string}>;
@@ -13,18 +12,6 @@ type ControlHistoryJournal = Readonly<{
 }>;
 type PlanWires = Readonly<{compiledPlanWire: string; planViewWire: string}>;
 type RunPlanOutcome = {wire: string} | {failure: unknown};
-type RunPlanAuthorization = () => boolean | PromiseLike<boolean>;
-type RunPlanLive = () => undefined;
-export type RunPlanJournalOriginal<Definition = unknown> = Readonly<{
-  runDefinition: Definition;
-  programDefinitionCid: string;
-  runAdmissionEvidence?: Readonly<{logicalPlanOriginal?: PlanWires}>;
-}>;
-export type NodeRunPlan = (namespaceId: string, scopeCid: string, runDefinitionCid: string,
-  bytes: number, nodes: number, depth: number, authorize: RunPlanAuthorization, live: RunPlanLive,
-  lookup: () => readonly [unknown, string, PlanWires?] | undefined) => Promise<RunPlanOutcome>;
-export type ReadRunPlan = (ref: WireRunRef, limits: Limits, authorize: RunPlanAuthorization,
-  live: RunPlanLive, lookup: () => RunPlanJournalOriginal | undefined) => Promise<WireRunPlanView>;
 export type SavedRunPlanOriginal = Readonly<{definitionWire: string; programDefinitionCid: string;
   admissionEvidenceWire?: string; compiledPlanWire?: string; planViewWire?: string}>;
 export type RunSampleProducer = Readonly<{stepId: string; outputPortId: string; carrierContractCid: string}>;
@@ -92,7 +79,6 @@ type CommonRunPlanBindings = Readonly<{
   clientProgramCaptureRequestOriginalExplanation(original: unknown, compiled: unknown,
     definition: unknown): unknown;
   clientProgramCheckCompiledRunDefinition(compiled: unknown, definition: unknown): boolean;
-  clientNodeReadRunPlan: NodeRunPlan;
   clientNodeSelectRunSample(plan: string, selectorWire: string, next: boolean):
     ReturnType<RunSamplePortControl['selectRunSample']> | {failure: unknown};
   clientNodeBindRunSampleProducer(original: object, stepId: string, outputPortId: string,
@@ -354,17 +340,6 @@ export function createRunPlanControls(moon: CommonRunPlanBindings, {
       return moon.clientProgramSameSavedRunPlanOriginal(original.definitionWire, original.admissionEvidenceWire,
         original.programDefinitionCid, original.compiledPlanWire, original.planViewWire, current.definitionWire,
         current.admissionEvidenceWire, current.programDefinitionCid, current.compiledPlanWire, current.planViewWire);
-    },
-    async readRunPlan(ref: WireRunRef, limits: Limits, authorize: RunPlanAuthorization,
-        live: RunPlanLive, lookup: () => RunPlanJournalOriginal | undefined) {
-      const outcome = await moon.clientNodeReadRunPlan(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid,
-        limits.maxWireBytes, limits.maxNodes, limits.maxDepth, authorize, live, () => {
-          const original = lookup();
-          return original && [token(original.runDefinition), original.programDefinitionCid,
-            original.runAdmissionEvidence?.logicalPlanOriginal];
-        });
-      if ('failure' in outcome) throw outcome.failure;
-      return JSON.parse(outcome.wire) as WireRunPlanView;
     },
     selectRunSample(plan: string, selector: WireSampleSelector, next: boolean): ReturnType<RunSamplePortControl['selectRunSample']> {
       const result = moon.clientNodeSelectRunSample(plan, JSON.stringify(selector), next);

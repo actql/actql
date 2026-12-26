@@ -857,8 +857,6 @@ pub fn client_node_query_reader_pending(NodeQueryStatus) -> Bool
 
 pub fn client_node_query_status_authorized(NodeQueryStatus) -> Bool
 
-pub fn client_node_read_run_plan(String, String, String, Int32, Int32, Int32, () -> @js_async.Promise[Bool], () -> Unit, () -> NodeRunPlanOriginal) -> @js_async.Promise[@journal.HostOperationOutcome]
-
 pub fn client_node_read_static_explanation(Double, Double, Double, () -> @js_async.Promise[StaticExplanationJsValue], () -> Unit, StaticExplanationJsValue, () -> Bool, (StaticExplanationJsValue) -> @js_async.Promise[StaticExplanationJsValue], (String) -> @js_async.Promise[StaticExplanationJsValue]) -> @js_async.Promise[@journal.HostOperationOutcome]
 
 pub fn client_node_read_static_plan(Double, () -> @js_async.Promise[ExplorerHostValue], () -> Unit, ((() -> Unit) -> Unit) -> @js_async.Promise[ExplorerHostValue], (String) -> Int32, (String) -> ExplorerHostValue, (ExplorerHostValue) -> Bool, (ExplorerHostValue) -> Bool, () -> Bool, (ExplorerHostValue, () -> Unit) -> ExplorerHostValue) -> @js_async.Promise[@journal.HostOperationOutcome]
@@ -10930,8 +10928,6 @@ pub(all) struct NodeRetainedModelCapacityPorts {
   source_free_plan_available : () -> Bool
   retain_budget : (NodeInstalledModelBudget) -> Unit
 }
-
-type NodeRunPlanOriginal
 
 type NodeRunPlanWires
 
