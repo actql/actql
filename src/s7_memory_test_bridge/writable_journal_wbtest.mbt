@@ -9,6 +9,64 @@ let memory_submission_intent : String =
   #|{"input":{"format":"aql-text","text":"SELECT n FROM UNNEST([1,2,2,3]) AS n EXCEPT DISTINCT SELECT n FROM UNNEST([2,4]) AS n ORDER BY n"},"kind":"aql","parameters":null}
 
 ///|
+fn stage_memory_journal_plan(
+  memory : MemoryJournal,
+  plan : @publication_host.ClientJournalPhysicalWritePlan,
+) -> Result[Unit, String] {
+  guard !memory.closed && memory.writable && memory.transaction is Some(rows) else {
+    return Err("write transaction required")
+  }
+  let matches = (expected : @publication_host.ClientJournalPhysicalExactRow) => {
+    let target : @publication_host.ClientJournalPhysicalKey = {
+      namespace_name: expected.namespace_name,
+      key: expected.row.key,
+    }
+    memory_lookup(memory, @publication_host.ReadKey(target)) is Some(actual) &&
+    actual.revision == expected.row.revision &&
+    actual.body == expected.row.body
+  }
+  let conflict = "changed memory original"
+  plan.stage(
+    guards => if guards.all(matches) { Ok(()) } else { Err(conflict) },
+    replacement => {
+      let { original, revision, body, } = replacement
+      for index, entry in rows {
+        if entry.namespace_name == original.namespace_name &&
+          entry.row.key == original.row.key &&
+          entry.row.revision == original.row.revision &&
+          entry.row.body == original.row.body {
+          rows[index] = { ..entry, row: { ..entry.row, revision, body, }, }
+          memory.store.writes += 1
+          memory.generation += 1
+          return Ok(())
+        }
+      }
+      Err(conflict)
+    },
+    mutation => {
+      let observed = memory_lookup(
+        memory,
+        @publication_host.ReadKey(mutation.target),
+      )
+      match (mutation.expected_revision, observed) {
+        (None, None) =>
+          memory_insert(memory, mutation.target, mutation.body).map(_ => true)
+        (Some(revision), Some(row)) if row.revision == revision =>
+          memory_compare_exchange(
+            memory,
+            mutation.target,
+            revision,
+            mutation.body,
+          ).map(_ => true)
+        _ => Ok(false)
+      }
+    },
+    original => Ok(matches(original)),
+    conflict,
+  )
+}
+
+///|
 test "S7 memory recovers original compat-13 Preparing after commit reply loss without writes" {
   let token = @publication_host.admit_client_submission_epoch_token(
     memory_submission_token,
@@ -47,15 +105,23 @@ test "S7 memory recovers original compat-13 Preparing after commit reply loss wi
   let (usage_revision, usage) = @publication_host.client_submitted_journal_append_usage(
     append,
   ).unwrap()
-  assert_eq(
-    (port.compare_exchange)(memory, memory_issued_key, issued_revision, issued).unwrap(),
-    1L,
-  )
-  assert_eq(
-    (port.compare_exchange)(memory, memory_usage_key, usage_revision, usage).unwrap(),
-    1L,
-  )
-  assert_eq((port.insert)(memory, target, bytes).unwrap(), 0L)
+  stage_memory_journal_plan(memory, {
+    guards: [],
+    mutations: [
+      {
+        target: memory_issued_key,
+        expected_revision: Some(issued_revision),
+        body: issued,
+      },
+      {
+        target: memory_usage_key,
+        expected_revision: Some(usage_revision),
+        body: usage,
+      },
+      { target, expected_revision: None, body: bytes, },
+    ],
+    exact_replacement: None,
+  }).unwrap()
   memory.lose_next_commit_reply = true
   assert_true(
     memory_step_disposition(memory, port, Commit)
@@ -107,17 +173,22 @@ test "S7 memory recovers original compat-13 Preparing after commit reply loss wi
 test "S7 memory rolls back staged CAS and refuses a write through a read scope" {
   let memory = new_memory_submission_journal()
   let port = funded_memory_port()
+  let original : @publication_host.ClientJournalPhysicalExactRow = {
+    namespace_name: memory_issued_key.namespace_name,
+    row: { key: memory_issued_key.key, revision: 0L, body: b"0", },
+  }
+  let plan : @publication_host.ClientJournalPhysicalWritePlan = {
+    guards: [original],
+    mutations: [],
+    exact_replacement: Some({ original, revision: 1L, body: b"1", }),
+  }
   assert_true(
     memory_step_disposition(memory, port, BeginImmediate)
     is TransactionAcknowledged,
   )
-  assert_eq(
-    (port.compare_exchange)(memory, memory_issued_key, 0L, b"1").unwrap(),
-    1L,
-  )
+  stage_memory_journal_plan(memory, plan).unwrap()
   assert_true(
-    (port.compare_exchange)(memory, memory_issued_key, 0L, b"2")
-    is Err("changed memory row"),
+    stage_memory_journal_plan(memory, plan) is Err("changed memory original"),
   )
   assert_true(
     memory_step_disposition(memory, port, Rollback) is TransactionAcknowledged,
@@ -127,8 +198,7 @@ test "S7 memory rolls back staged CAS and refuses a write through a read scope" 
     is TransactionAcknowledged,
   )
   assert_true(
-    (port.insert)(memory, { namespace_name: "test", key: "row", }, b"no")
-    is Err("write transaction required"),
+    stage_memory_journal_plan(memory, plan) is Err("write transaction required"),
   )
   let issued = read_memory_submission_point(memory, ReadKey(memory_issued_key))
     .unwrap()

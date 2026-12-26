@@ -159,33 +159,38 @@ fn stage_write_records(
   retire : @publication_host.ClientJournalPhysicalExactRow?,
   allow_guards_only~ : Bool = false,
 ) -> Result[Unit, WriteStageIssue] {
-  for exact in plan.guards {
-    if !records.matches(exact.namespace_name, exact.row.key, {
-        revision: exact.row.revision,
-        body: exact.row.body,
-      }) {
-      return Err(WriteConflict)
-    }
+  let matches = (exact : @publication_host.ClientJournalPhysicalExactRow) => {
+    records.matches(exact.namespace_name, exact.row.key, {
+      revision: exact.row.revision,
+      body: exact.row.body,
+    })
   }
-  match plan.exact_replacement {
-    Some({ original: { namespace_name, row, }, revision, body, }) =>
-      if !records.replace_exact_at(
-          namespace_name,
-          row.key,
-          { revision: row.revision, body: row.body, },
-          revision,
-          body,
-        ) {
-        return Err(WriteConflict)
-      }
-    None =>
-      if plan.mutations.is_empty() &&
-        !(allow_guards_only && !plan.guards.is_empty()) {
-        return Err(EmptyPlan)
-      }
-  }
-  if @publication_host.stage_client_journal_mutations(
-      plan.mutations,
+  if plan.stage(
+      guards => {
+        if !guards.all(matches) {
+          return Err(WriteConflict)
+        }
+        if plan.exact_replacement is None &&
+          plan.mutations.is_empty() &&
+          !(allow_guards_only && !guards.is_empty()) {
+          return Err(EmptyPlan)
+        }
+        Ok(())
+      },
+      replacement => {
+        let { original: { namespace_name, row, }, revision, body, } = replacement
+        if records.replace_exact_at(
+            namespace_name,
+            row.key,
+            { revision: row.revision, body: row.body, },
+            revision,
+            body,
+          ) {
+          Ok(())
+        } else {
+          Err(WriteConflict)
+        }
+      },
       mutation => {
         let { namespace_name, key, } = mutation.target
         Ok(
@@ -201,14 +206,7 @@ fn stage_write_records(
           },
         )
       },
-      original => {
-        Ok(
-          records.matches(original.namespace_name, original.row.key, {
-            revision: original.row.revision,
-            body: original.row.body,
-          }),
-        )
-      },
+      original => Ok(matches(original)),
       WriteConflict,
     )
     is Err(issue) {

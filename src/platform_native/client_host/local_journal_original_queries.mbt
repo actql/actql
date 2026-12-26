@@ -787,23 +787,20 @@ fn NativeLocalJournalReadQueries::stage_journal_write_plan(
   self : Self,
   plan : @host.ClientJournalPhysicalWritePlan,
 ) -> Result[Unit, NativeJournalStageIssue] {
-  if self.match_journal_plan_guards(plan.guards) is Err(issue) {
-    return Err(issue)
-  }
-  if plan.exact_replacement is Some(replacement) {
-    (self.invalidate_snapshot)(Some(replacement.original.namespace_name))
-    let result = self.physical_sql(() => {
-      self.database.replace_pinned_journal_exact_record(replacement)
-    })
-    match result.map_err(issue => issue.sqlite_issue()) {
-      Ok(_) => ()
-      Err(@sqlite.Collision) =>
-        return Err(JournalStageConflict(Physical(@sqlite.Collision)))
-      Err(issue) => return Err(JournalStageFailed(Physical(issue)))
-    }
-  }
-  @host.stage_client_journal_mutations(
-    plan.mutations,
+  plan.stage(
+    guards => self.match_journal_plan_guards(guards),
+    replacement => {
+      (self.invalidate_snapshot)(Some(replacement.original.namespace_name))
+      let result = self.physical_sql(() => {
+        self.database.replace_pinned_journal_exact_record(replacement)
+      })
+      match result.map_err(issue => issue.sqlite_issue()) {
+        Ok(_) => Ok(())
+        Err(@sqlite.Collision) =>
+          Err(JournalStageConflict(Physical(@sqlite.Collision)))
+        Err(issue) => Err(JournalStageFailed(Physical(issue)))
+      }
+    },
     mutation => {
       match
         self.write_journal_row(

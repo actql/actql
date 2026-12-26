@@ -7363,6 +7363,7 @@ pub(all) struct ClientJournalPhysicalWritePlan {
   exact_replacement : ClientJournalPhysicalExactReplacement?
 }
 pub fn ClientJournalPhysicalWritePlan::matches_successor(Self, (String, String, Int64, Bytes) -> Bool) -> Bool
+pub fn[E] ClientJournalPhysicalWritePlan::stage(Self, (FixedArray[ClientJournalPhysicalExactRow]) -> Result[Unit, E], (ClientJournalPhysicalExactReplacement) -> Result[Unit, E], (ClientJournalPhysicalMutation) -> Result[Bool, E], (ClientJournalPhysicalExactRow) -> Result[Bool, E], E) -> Result[Unit, E]
 
 type ClientJournalPointFact
 pub fn[E] ClientJournalPointFact::lookup(Self, ClientJournalOriginalDataStamp, ClientJournalPhysicalKey, (Int64) -> Result[Unit, E]) -> Result[ClientJournalPointFactLookup, E]

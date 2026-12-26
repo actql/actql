@@ -120,6 +120,34 @@ pub(all) struct ClientJournalPhysicalWritePlan {
 }
 
 ///|
+/// Apply the selected guards and rows inside the backend's single Write.
+/// The backend owns the original transaction and reports its outcome.
+pub fn[E] ClientJournalPhysicalWritePlan::stage(
+  self : Self,
+  check_guards : (FixedArray[ClientJournalPhysicalExactRow]) -> Result[Unit, E],
+  replace : (ClientJournalPhysicalExactReplacement) -> Result[Unit, E],
+  mutate : (ClientJournalPhysicalMutation) -> Result[Bool, E],
+  match_exact : (ClientJournalPhysicalExactRow) -> Result[Bool, E],
+  conflict : E,
+) -> Result[Unit, E] {
+  check_guards(self.guards)
+  .bind(_ => {
+    match self.exact_replacement {
+      Some(replacement) => replace(replacement)
+      None => Ok(())
+    }
+  })
+  .bind(_ => {
+    stage_client_journal_mutations(
+      self.mutations,
+      mutate,
+      match_exact,
+      conflict,
+    )
+  })
+}
+
+///|
 /// Confirm the exact successor of a staged Write inside its same-attempt Read.
 pub fn ClientJournalPhysicalWritePlan::matches_successor(
   self : Self,
