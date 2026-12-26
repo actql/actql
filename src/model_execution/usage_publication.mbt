@@ -66,7 +66,7 @@ pub struct ModelUsageAction {
   mut publication : ModelUsagePublication?
   phase : ModelUsagePhase
   slot : Int32
-  mut wire : String?
+  mut wire : ModelEvaluationWires?
   mut bound : Bool
 }
 
@@ -171,11 +171,41 @@ pub fn begin_original_model_usage_publication(
 }
 
 ///|
+/// The live publication owns the loan until the same action is observed.
+/// Full disclosure charges all five original strings as one handoff.
+pub(all) enum ModelEvaluationWires {
+  UsageWire(String)
+  InputWire(String)
+  FullWires(String, String, String, String, String)
+}
+
+///|
+fn ModelEvaluationWires::bytes_within(self : Self, remaining : Int32) -> Int32? {
+  match self {
+    UsageWire(wire) | InputWire(wire) =>
+      @scalar.utf8_length_within(wire, remaining)
+    FullWires(input, output, rendered, context, validation) => {
+      let mut total = 0
+      for part in [input, output, rendered, context, validation] {
+        guard @scalar.utf8_length_within(part, remaining - total) is Some(bytes) else {
+          return None
+        }
+        total += bytes
+      }
+      Some(total)
+    }
+  }
+}
+
+///|
 /// Select portable order and completion in Common. The binding only executes
 /// the issued physical callback. No outstanding action may be advanced twice.
 pub fn next_original_model_usage_action(
   value : ModelUsagePublication,
-  borrow_input? : (Int32, Int32) -> String?,
+  borrow_input? : (Int32, Int32) -> Result[
+    ModelEvaluationWires,
+    ModelUsageCompletion,
+  ],
 ) -> Result[ModelUsageAction?, ModelExecutionIssue] {
   if value.phase == Done {
     return Ok(None)
@@ -199,13 +229,11 @@ pub fn next_original_model_usage_action(
     let capture = value.capture.unwrap()
     // The Host supplies only the borrowed input. Selection, byte accounting,
     // delivery and retirement belong to this same original publication.
-    let projected : Result[String, ModelUsageCompletion] = if remaining < 1 {
+    let projected : Result[ModelEvaluationWires, ModelUsageCompletion] = if remaining <
+      1 {
       Err(BudgetExceeded)
     } else if borrow_input is Some(borrow) {
-      match borrow(value.slot, remaining) {
-        Some(output) => Ok(output)
-        None => Err(RequiredUnavailable)
-      }
+      borrow(value.slot, remaining)
     } else {
       match
         project_original_model_capture_usage(
@@ -217,13 +245,12 @@ pub fn next_original_model_usage_action(
           value.execution_prefix,
           remaining,
         ) {
-        Ok((output, _, _)) => Ok(output)
+        Ok((output, _, _)) => Ok(UsageWire(output))
         Err(UsageOutputLimit) => Err(BudgetExceeded)
         Err(_) => Err(RequiredUnavailable)
       }
     }
-    if projected is Ok(output) &&
-      @scalar.utf8_length_within(output, remaining) is Some(bytes) {
+    if projected is Ok(output) && output.bytes_within(remaining) is Some(bytes) {
       value.copied_bytes += bytes
       wire = Some(output)
     } else {
@@ -447,6 +474,16 @@ pub fn original_model_usage_action_slot(action : ModelUsageAction) -> Int32? {
 
 ///|
 pub fn original_model_usage_action_wire(action : ModelUsageAction) -> String? {
+  match original_model_usage_action_wires(action) {
+    Some(UsageWire(wire)) | Some(InputWire(wire)) => Some(wire)
+    _ => None
+  }
+}
+
+///|
+pub fn original_model_usage_action_wires(
+  action : ModelUsageAction,
+) -> ModelEvaluationWires? {
   if model_usage_action_matches(action) {
     action.wire
   } else {

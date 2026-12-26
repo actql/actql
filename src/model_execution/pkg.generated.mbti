@@ -345,7 +345,7 @@ pub fn native_decision_request_matches(NativeDecisionRequest, AdmittedModelProvi
 
 pub fn native_decision_request_wires(NativeDecisionRequest) -> (String, String)?
 
-pub fn next_original_model_usage_action(ModelUsagePublication, borrow_input? : (Int32, Int32) -> String?) -> Result[ModelUsageAction?, ModelExecutionIssue]
+pub fn next_original_model_usage_action(ModelUsagePublication, borrow_input? : (Int32, Int32) -> Result[ModelEvaluationWires, ModelUsageCompletion]) -> Result[ModelUsageAction?, ModelExecutionIssue]
 
 pub fn observe_model_raw_capture(ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration, String, Int32, Int32, Bool, String) -> Result[ModelRawCaptureSave, ModelRawCaptureSaveIssue]
 
@@ -384,6 +384,8 @@ pub fn original_model_usage_action_kind(ModelUsageAction) -> String?
 pub fn original_model_usage_action_slot(ModelUsageAction) -> Int32?
 
 pub fn original_model_usage_action_wire(ModelUsageAction) -> String?
+
+pub fn original_model_usage_action_wires(ModelUsageAction) -> ModelEvaluationWires?
 
 pub fn original_model_usage_binding_matches(ModelUsageAction, String, String) -> Bool
 
@@ -845,6 +847,12 @@ pub(all) enum ModelEntryPersistenceObservation {
   Saved(ModelCallEntryAcknowledgement)
 }
 
+pub(all) enum ModelEvaluationWires {
+  UsageWire(String)
+  InputWire(String)
+  FullWires(String, String, String, String, String)
+}
+
 pub struct ModelExecution {
   session : @bounded_execution.Session[ModelState, ModelCaptureBundle, ModelExecutionIssue]
   mut token : @bounded_execution.Token
@@ -1201,7 +1209,7 @@ pub struct ModelUsageAction {
   mut publication : ModelUsagePublication?
   phase : ModelUsagePhase
   slot : Int32
-  mut wire : String?
+  mut wire : ModelEvaluationWires?
   mut bound : Bool
 }
 

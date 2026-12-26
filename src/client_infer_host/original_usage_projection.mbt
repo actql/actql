@@ -102,7 +102,10 @@ pub fn begin_original_infer_usage_publication(
 ///|
 pub fn next_original_infer_usage_action(
   value : OriginalInferUsagePublication,
-  borrow_input? : (Int32, Int32) -> String?,
+  borrow_input? : (Int32, Int32) -> Result[
+    @model.ModelEvaluationWires,
+    @model.ModelUsageCompletion,
+  ],
 ) -> Result[@model.ModelUsageAction?, Issue] {
   if value.advancing {
     return Err(Model(@model.OutputIdentity))

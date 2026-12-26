@@ -73,9 +73,9 @@ test "usage continuation holds same publication through record and pending child
         if slot == 0 &&
           remaining == 4096 &&
           expected != @model.RequiredUnavailable {
-          Some("入力")
+          Ok(@model.InputWire("入力"))
         } else {
-          None
+          Err(@model.RequiredUnavailable)
         }
       })
     } else {

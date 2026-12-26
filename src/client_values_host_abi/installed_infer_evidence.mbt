@@ -150,37 +150,34 @@ async fn InstalledEvaluation::record_publication(
 }
 
 ///|
-extern "js" fn evaluation_status(
-  value : InstalledLocalOptions,
-) -> InstalledLocalOptions =
-  #| value => {
-  #|   const field = Object.getOwnPropertyDescriptor(value, 'status');
-  #|   return field?.enumerable && Object.hasOwn(field, 'value') ? field.value : undefined;
-  #| }
-
-///|
 async fn InstalledEvaluation::capture_item(
   self : Self,
   binding : Json,
   current : () -> Bool,
+  retain : ((Json, Int64)) -> Unit,
 ) -> @model.ModelUsageObservation noraise {
   if !current() {
     return Denied
   }
-  let complete = try {
-    let answer = invoke_evaluation(self.capture, binding.stringify()).wait()
-    (self.is_proxy)(answer) == false &&
-    installed_local_option_is_record(answer) &&
-    installed_local_option_text(evaluation_status(answer)) == "complete"
-  } catch {
-    _ => false
+  let answer = invoke_evaluation(self.capture, binding.stringify()).wait() catch {
+    _ => return if current() { CaptureIncomplete } else { Denied }
   }
-  if !current() {
-    Denied
-  } else if complete {
+  guard current() else { return Denied }
+  guard self.receipt_record(answer) &&
+    installed_local_option_text(evaluation_field(answer, "status")) ==
+    "complete" else {
+    return CaptureIncomplete
+  }
+  if self.kind == "full" {
+    guard self.full_references(binding, answer) is Some(refs) else {
+      return CaptureIncomplete
+    }
+    retain(refs)
+  }
+  if current() {
     CaptureComplete
   } else {
-    CaptureIncomplete
+    Denied
   }
 }
 
@@ -273,6 +270,11 @@ async fn InstalledEvaluation::publication_manifest(
     }
     value
   }
+  let receipts : FixedArray[(Json, Int64)?]? = if self.kind == "full" {
+    Some(FixedArray::make(view.slots.length(), None))
+  } else {
+    None
+  }
   let statuses = FixedArray::make(
     view.slots.length(),
     @model.RequiredUnavailable,
@@ -280,14 +282,27 @@ async fn InstalledEvaluation::publication_manifest(
   let manifest = (fallback : @model.ModelUsageCompletion) => {
     let items : Array[Json] = []
     let mut failure = ""
+    let permitted = receipts is None || current()
     for index, entry in view.slots {
-      let reason = evaluation_reason(statuses[index])
+      let mut reason = evaluation_reason(statuses[index])
+      let item : Json = {
+        "modelCallSlotCid": entry.slot,
+        "attemptCid": entry.attempt,
+        "status": "complete",
+      }
+      if reason == "" && receipts is Some(retained) {
+        if !permitted {
+          reason = evaluation_reason(ReadDenied)
+        } else if retained[index] is Some((refs, until)) &&
+          @env.now().reinterpret_as_int64() < until &&
+          item is Object(fields) {
+          fields["references"] = refs
+        } else {
+          reason = evaluation_reason(RequiredUnavailable)
+        }
+      }
       if reason == "" {
-        items.push({
-          "modelCallSlotCid": entry.slot,
-          "attemptCid": entry.attempt,
-          "status": "complete",
-        })
+        items.push(item)
       } else {
         if failure == "" {
           failure = reason
@@ -378,19 +393,31 @@ async fn InstalledEvaluation::publication_manifest(
       }
       Some("capture") =>
         if @model.original_model_usage_action_slot(action) is Some(index) &&
-          @model.original_model_usage_action_wire(action) is Some(wire) &&
+          @model.original_model_usage_action_wires(action) is Some(wires) &&
           work.evaluation_semantic(index) is Some(semantic) {
           let outcome = self.capture_item(
             binding(
               index,
               semantic,
-              if self.kind == "usage" {
-                { "usage": wire }
-              } else {
-                { "typedInput": wire }
+              match wires {
+                UsageWire(wire) => { "usage": wire }
+                InputWire(wire) => { "typedInput": wire }
+                FullWires(input, output, rendered, context, validation) =>
+                  {
+                    "typedInput": input,
+                    "typedOutput": output,
+                    "renderedInput": rendered,
+                    "contextManifest": context,
+                    "validation": validation,
+                  }
               },
             ),
             current,
+            refs => {
+              if receipts is Some(retained) {
+                retained[index] = Some(refs)
+              }
+            },
           )
           if outcome is Denied {
             permission.val = Some(false)

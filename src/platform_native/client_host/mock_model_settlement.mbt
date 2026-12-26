@@ -38,6 +38,7 @@ priv struct NativeMockModelSettlement {
   mut store_complete : Bool
   mut journal_attempted : Bool
   mut journal_recorded : Bool
+  mut evaluation_wire : String?
 }
 
 ///|
@@ -267,6 +268,7 @@ pub fn NativeClientMockModelWork::prepare_settlement_export(
       store_complete: false,
       journal_attempted: false,
       journal_recorded: false,
+      evaluation_wire: None,
     }
     self.settlement = Some(saved)
     self.settlement_raw_funding = None

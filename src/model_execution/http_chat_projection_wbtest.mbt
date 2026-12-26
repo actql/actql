@@ -251,3 +251,13 @@ test "portable HTTP borrows only the paid codec result of the exact request and 
   assert_eq(invocations.val, 0)
   assert_eq(calls(), 0)
 }
+
+///|
+test "one full handoff charges the exact five UTF-8 wires together" {
+  let wires = ModelEvaluationWires::FullWires(
+    "入力", "output", "é", "context", "😀",
+  )
+  let size = @utf8.encode("入力outputécontext😀").length()
+  assert_eq(wires.bytes_within(size), Some(size))
+  assert_eq(wires.bytes_within(size - 1), None)
+}

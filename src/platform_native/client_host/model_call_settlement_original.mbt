@@ -274,6 +274,25 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
         match committed {
           Ok(_) => {
             saved.journal_recorded = true
+            // The exact acknowledged bundle outlives this settlement only
+            // for an opted-in full disclosure with its own retained funding.
+            if self.full_evaluation &&
+              self.evidence_slots is Some(_) &&
+              !saved.wire.is_empty() &&
+              self.capture.prepare_model_entry_construction(
+                None,
+                retain_output=true,
+                additional_controls=Some({
+                  record_headers: 1L,
+                  reference_slots: 2L,
+                  scalar_words: 0L,
+                  owned_utf16_units: saved.wire.length().to_int64(),
+                  owned_wire_bytes: 0L,
+                }),
+              )
+              is Ok(_) {
+              saved.evaluation_wire = Some(saved.wire)
+            }
             if self.capture.installed_run_observation() is Some(observer) &&
               (
                 @model.model_call_settlement_success_raw(saved.original)
@@ -485,6 +504,7 @@ pub fn NativeClientMockModelWork::acknowledge_saved_settlement(
         slot: saved.slot_cid,
         attempt: saved.attempt_cid,
         bundle: @publication.run_evidence_value_identity(bundle),
+        wire: saved.evaluation_wire,
         geometry,
       })
     }

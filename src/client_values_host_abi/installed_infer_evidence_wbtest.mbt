@@ -164,10 +164,11 @@ async test "capture checks current after await and accepts only enumerable data 
     assert_true(
       evaluation.authorize_item(scope, permission, () => live.val) is Authorized,
     )
-    let first = evaluation.capture_item(Json::null(), () => live.val)
+    let first = evaluation.capture_item(Json::null(), () => live.val, _ => ())
     let next = match
       evaluation.authorize_item(scope, permission, () => live.val) {
-      Authorized => evaluation.capture_item(Json::null(), () => live.val)
+      Authorized =>
+        evaluation.capture_item(Json::null(), () => live.val, _ => ())
       other => other
     }
     assert_eq(calls.val, 1)
@@ -175,6 +176,74 @@ async test "capture checks current after await and accepts only enumerable data 
       assert_true(first is Denied && next is Denied)
     } else {
       assert_true(first is CaptureIncomplete && next is CaptureComplete)
+    }
+  }
+}
+
+///|
+extern "js" fn evaluation_full_fixture(mode : String) -> InstalledLocalOptions =
+  #| mode => {
+  #|   const digest = async bytes => "sha256:" + Buffer.from(await globalThis.crypto.subtle.digest("SHA-256",bytes)).toString("hex");
+  #|   const canonical = obj => JSON.stringify(obj, (_,v) => v && typeof v === "object" ?
+  #|     Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v);
+  #|   return {mode:"local",installation:{inferEvidence:{target:"risk",destination:"local:test",maxBytes:4096,
+  #|     authorizeCapture:()=>true,sink:{async record(){},async capture({subject,attemptCid,original,policy,wires}){
+  #|       const references = {};
+  #|       for(const [part,wire] of Object.entries(wires)){
+  #|         const bytes = Buffer.from(wire);
+  #|         const body = {version:"evaluation-evidence-reference/0.1",kind:"model_capture",part,subject,
+  #|           attemptCid: mode==="other" ? "foreign" : attemptCid, original,policy,content:{
+  #|             cid:await digest(bytes),sizeBytes:bytes.length,truncated:false,
+  #|             expiresAt: mode==="expired"?"2001-01-01T00:00:00.000Z":"2099-01-01T00:00:00.000Z"}};
+  #|         references[part] = {...body,evidenceRefCid:await digest(Buffer.from(canonical(body)))};
+  #|       }
+  #|       if(mode==="missing")delete references.validation;
+  #|       if(mode==="changed")references.typedOutput.content.sizeBytes++;
+  #|       if(mode==="accessor")Object.defineProperty(references,"typedInput",{get(){throw Error("unexpected read")}});
+  #|       if(mode==="proxy")references.renderedInput = new Proxy(references.renderedInput,{getOwnPropertyDescriptor(){throw Error("unexpected trap")}});
+  #|       return {status:"complete",references};
+  #|     }}}}};
+  #| }
+
+///|
+async test "full evidence admits only five current references from the exact handoff" {
+  for
+    mode in [
+      "ok", "other", "expired", "changed", "missing", "accessor", "proxy",
+    ] {
+    let evaluation = client_admit_installed_local_options(
+      evaluation_full_fixture(mode),
+    ).unwrap().evaluation.unwrap()
+    let binding : Json = {
+      "subject": { "runDefinitionCid": "run", "authorityScopeCid": "scope" },
+      "attemptCid": "attempt",
+      "original": {
+        "captureBundleCid": "bundle",
+        "modelCallSlotCid": "slot",
+        "semanticRequestCid": "request",
+        "modelTaskCid": "task",
+      },
+      "policy": { "kind": "data_policy", "cid": "policy", "wire": "{}" },
+      "wires": {
+        "typedInput": "入力",
+        "typedOutput": "output",
+        "renderedInput": "文面",
+        "contextManifest": "context",
+        "validation": "validation",
+      },
+    }
+    let received = Ref(None)
+    let result = evaluation.capture_item(binding, () => true, refs => {
+      received.val = Some(refs)
+    })
+    if mode == "ok" {
+      assert_true(result is CaptureComplete)
+      assert_true(
+        received.val is Some((Object(parts), _)) && parts.length() == 5,
+      )
+    } else {
+      assert_true(result is CaptureIncomplete)
+      assert_true(received.val is None)
     }
   }
 }

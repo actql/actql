@@ -5,6 +5,7 @@ pub struct NativeEvaluationSlot {
   attempt : String
   bundle : String
   geometry : (Int32, Int32, Int32)
+  priv wire : String?
 }
 
 ///|
@@ -34,6 +35,13 @@ pub fn NativeClientMockModelWork::evaluation_current(self : Self) -> Bool {
   guard self.evidence_slots is Some(_) &&
     self.observation_original() is Some(_) &&
     self.scope is Some(scope) else {
+    return false
+  }
+  guard @values.timestamp_epoch_milliseconds(
+      @publication.model_invocation_scope_valid_until(scope),
+    )
+    is Some(until) &&
+    @env.now().reinterpret_as_int64() < until else {
     return false
   }
   let boundary = @publication.model_invocation_scope_boundary(scope)
@@ -161,7 +169,7 @@ pub fn NativeClientMockModelWork::evaluation_wire(
   index : Int32,
   kind : String,
   remaining : Int32,
-) -> String? {
+) -> Result[@model.ModelEvaluationWires, @model.ModelUsageCompletion] {
   guard self.evaluation_current() &&
     remaining > 0 &&
     self.evidence_slots is Some(slots) &&
@@ -172,59 +180,160 @@ pub fn NativeClientMockModelWork::evaluation_wire(
     @publication.model_invocation_scope_slot(scope, index)
     is Some((slot, _, semantic)) &&
     slot == entry.slot else {
-    return None
+    return Err(RequiredUnavailable)
   }
   guard @model.verified_model_capture_call_at(capture, index) is Some(original) &&
     @publication.run_evidence_value_identity(original) == slot else {
-    return None
+    return Err(RequiredUnavailable)
   }
-  let wire = {
-    let limit = Int32::min(65536, remaining)
-    guard kind == "typed-input" &&
-      self.prepared is Some(prepared) &&
-      @model.verified_model_capture_outcome(capture, index) == Some("ok") &&
-      @model.prepared_model_request(prepared, index) is Some(request) &&
-      request.slot_cid == slot &&
-      request.fixed_request_cid == semantic &&
-      @model.client_program_model_request_input_frame_geometry(request, limit)
-      is Ok(layout) &&
-      @local.client_effect_model_evidence_copy_capacity(
-        entry.geometry.0,
-        entry.geometry.1,
-        entry.geometry.2,
-        layout,
-        0,
-        1,
-      )
-      is Some(cost) else {
-      return None
+  let full = kind == "full"
+  let physical = if full {
+    guard self.full_evaluation &&
+      entry.wire is Some(_) &&
+      @infer.evaluation_request(active, index) is Some(pair) else {
+      return Err(RequiredUnavailable)
     }
-    // One copy window is reused after each awaited handoff.
-    guard @execution.checked_preparation_add_product(
-        self.publication_retained,
-        @execution.execution_capacity_retained_bytes(cost),
-        1L,
-      )
-      is Some(r) &&
-      @execution.checked_preparation_add_product(
-        self.publication_execution,
-        @execution.execution_capacity_execution_bytes(cost),
-        1L,
-      )
-      is Some(e) &&
-      @infer.grow_original_infer_publication_capacity(active, capacity, r, e)
-      is Ok(_) else {
-      return None
-    }
-    guard @model.client_program_model_request_input_frame_bounded(
-        request, limit,
-      )
-      is Some(wire) else {
-      return None
-    }
-    wire
+    Some(pair)
+  } else {
+    None
   }
-  Some(wire)
+  let units = physical
+    .map(pair => {
+      pair.1.rendered_input.length().to_int64() +
+      pair.1.context_manifest.length().to_int64()
+    })
+    .unwrap_or(0L)
+  if units > remaining.to_int64() {
+    return Err(BudgetExceeded)
+  }
+  let limit = Int32::min(65536, remaining)
+  guard (kind == "typed-input" || full) &&
+    self.prepared is Some(prepared) &&
+    @model.verified_model_capture_outcome(capture, index) == Some("ok") &&
+    @model.prepared_model_request(prepared, index) is Some(request) &&
+    request.slot_cid == slot &&
+    request.fixed_request_cid == semantic &&
+    @model.client_program_model_request_input_frame_geometry(request, limit)
+    is Ok(layout) &&
+    @local.client_effect_model_evidence_copy_capacity(
+      entry.geometry.0,
+      entry.geometry.1,
+      entry.geometry.2,
+      layout,
+      units.to_int(),
+      1,
+    )
+    is Some(cost) else {
+    return Err(RequiredUnavailable)
+  }
+  // One copy window is reused after each awaited handoff.
+  guard @execution.checked_preparation_add_product(
+      self.publication_retained,
+      @execution.execution_capacity_retained_bytes(cost),
+      1L,
+    )
+    is Some(r) &&
+    @execution.checked_preparation_add_product(
+      self.publication_execution,
+      @execution.execution_capacity_execution_bytes(cost),
+      1L,
+    )
+    is Some(e) &&
+    @infer.grow_original_infer_publication_capacity(active, capacity, r, e)
+    is Ok(_) else {
+    return Err(RequiredUnavailable)
+  }
+  guard @model.client_program_model_request_input_frame_bounded(request, limit)
+    is Some(wire) else {
+    return Err(RequiredUnavailable)
+  }
+  guard physical is Some((projected, evidence)) else {
+    return Ok(InputWire(wire))
+  }
+  guard physical_equal(projected, request) &&
+    entry.wire is Some(bundle) &&
+    @infer.invocation_evidence(active, index) is Some(invocation) else {
+    return Err(RequiredUnavailable)
+  }
+  entry.full_wires(bundle, invocation, original, wire, evidence, remaining)
+}
+
+///|
+/// Read the single-slot bundle selected at the Store and Journal ACK.
+/// The typed response and validation refer to this same physical attempt.
+fn NativeEvaluationSlot::full_wires(
+  self : Self,
+  bundle : String,
+  invocation : @publication.RunEvidenceValue,
+  call : @publication.RunEvidenceValue,
+  input : String,
+  physical : @model.ModelPhysicalRequestEvidence,
+  remaining : Int32,
+) -> Result[@model.ModelEvaluationWires, @model.ModelUsageCompletion] {
+  let (bytes, nodes, depth) = self.geometry
+  guard @publication.read_model_capture_bundle(
+      bundle,
+      self.bundle,
+      bytes,
+      nodes,
+      depth,
+    )
+    is Ok(read) else {
+    return Err(RequiredUnavailable)
+  }
+  defer ignore(@publication.release_model_capture_bundle_read(read))
+  guard @publication.model_capture_bundle_count(read) == 1 &&
+    @publication.model_capture_bundle_record(read, 0) is Ok(record) &&
+    @publication.run_evidence_value_identity(
+      @publication.model_capture_record_evidence(record),
+    ) ==
+    @publication.run_evidence_value_identity(invocation) &&
+    @publication.model_capture_record_text(
+      record, "validated_structured_output_cid",
+    )
+    is Some(cid) else {
+    return Err(RequiredUnavailable)
+  }
+  try {
+    let output = @encode.writer(remaining, nodes, depth)
+    @encode.begin_object(output)
+    @encode.key(output, "outcome")
+    @encode.string_value(output, "ok")
+    @encode.key(output, "validatedOutputCid")
+    @encode.string_value(output, cid)
+    @encode.key(output, "value")
+    @canonical.emit_value(
+      @publication.model_capture_record_response(record),
+      output,
+    )
+    @encode.end_object(output)
+    let typed = @encode.finish(output)
+    let validation = @encode.writer(remaining, nodes, depth)
+    @encode.begin_object(validation)
+    @encode.key(validation, "callWire")
+    @encode.string_value(validation, @publication.run_evidence_value_json(call))
+    @encode.key(validation, "captureBundleWire")
+    @encode.string_value(validation, bundle)
+    @encode.key(validation, "evidence")
+    @canonical.emit_value(
+      @publication.run_evidence_value_data(invocation),
+      validation,
+    )
+    @encode.key(validation, "outcome")
+    @encode.string_value(validation, "accepted")
+    @encode.end_object(validation)
+    Ok(
+      FullWires(
+        input,
+        typed,
+        physical.rendered_input,
+        physical.context_manifest,
+        @encode.finish(validation),
+      ),
+    )
+  } catch {
+    _ => Err(BudgetExceeded)
+  }
 }
 
 ///|
