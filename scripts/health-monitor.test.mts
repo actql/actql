@@ -430,7 +430,8 @@ test('early distribution failure retains independent installed before and after 
   for (const change of ['unchanged', 'payload', 'bin'] as const) {
     const root = join(scratch.path, change), report = await monitorReport('quick');
     const {prepared, product} = await monitorInstallation(root, report.source.sha);
-    const installed = await healthAuthoringBinFixture(prepared.consumer);
+    const installed = await healthLocalPackageFixture(prepared.consumer);
+    const unexpected = join(installed.bin, 'actql-connector');
     const before = await observeInstalledHealthNodeModules(prepared.consumer);
     const primary = Error('Original browser collector failure');
     const forbidden = () => assert.fail('No secondary collection after distribution fails');
@@ -441,7 +442,7 @@ test('early distribution failure retains independent installed before and after 
         assert.equal(input.installedInventory, report.installedInventoryBefore);
         assert.deepEqual(report.installedBinLinksBefore, before.binLinks);
         if (change === 'payload') await writeFile(join(product, 'index.mjs'), 'export const value = 2;\n');
-        if (change === 'bin') await unlink(installed.alias);
+        if (change === 'bin') await symlink('../@actql/local-node/package.json', unexpected);
         throw primary;
       },
     }}, ({executeMonitor}) => executeMonitor({mode: 'quick', options: {}, report, directory: root}));
@@ -453,7 +454,7 @@ test('early distribution failure retains independent installed before and after 
       assert.notEqual(report.installedPayloadsUnchanged, true);
       assert.equal(report.errors[1].target, 'package-after');
       assert.doesNotMatch(report.errors[1].message as string, /Received undefined/u);
-      if (change === 'bin') assert.match(report.errors[1].message as string, /Unexpected or missing installed command link/u);
+      if (change === 'bin') assert.match(report.errors[1].message as string, /Unexpected installed command link/u);
     } else {
       assert.equal(report.installedPayloadsUnchanged, true);
       assert.deepEqual(report.installedInventoryAfter, before.files);
