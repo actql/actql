@@ -1587,7 +1587,7 @@ pub enum NativeClientSubmittedIntentLookup {
 }
 
 type NativeClientSubmittedIntentRecord
-pub fn NativeClientSubmittedIntentRecord::held_request(Self, durability? : @run_publication_host.ClientJournalDurability) -> @json.Json?
+pub fn NativeClientSubmittedIntentRecord::held_request(Self, durability~ : @run_publication_host.ClientJournalDurability) -> @json.Json?
 pub fn NativeClientSubmittedIntentRecord::recorded_initial_refusal(Self) -> Bool
 
 type NativeClientSubmittedPreparation
@@ -2991,6 +2991,7 @@ pub fn NativeLocalHostConnection::epoch_authority(Self) -> Result[NativeClientEp
 pub fn NativeLocalHostConnection::install_effect_reviewer(Self, configuration_file? : String?) -> Result[NativeLocalInstalledEffectReviewer, NativeLocalEffectReviewerBindingIssue]
 pub fn NativeLocalHostConnection::install_initial_effect_reviewer(Self, NativeLocalInitialSigningOriginal, String, String, String, signer_name? : String?) -> Result[NativeLocalInstalledEffectReviewer, NativeLocalEffectReviewerBindingIssue]
 pub fn NativeLocalHostConnection::issue_worker_provisioning(Self, @installed_arena_control.InstalledArenaWorkerSelection, String, String) -> Result[NativeLocalWorkerProvisioningAttempt, NativeLocalWorkerProvisioningIssue]
+pub fn NativeLocalHostConnection::journal_durability(Self) -> @run_publication_host.ClientJournalDurability?
 pub fn NativeLocalHostConnection::lookup_original_checkpoint_by_id(Self, @signature.Library, String, String, String, Double) -> Result[NativeLocalCheckpointSelection?, NativeClientRunJournalIssue]
 pub fn NativeLocalHostConnection::lookup_preparation_grant_operation(Self, @signature.Library, String, String, String, NativeLocalPreparationGrantReference) -> Result[NativeLocalPreparationGrantLookup, NativeLocalSalesforcePreparationIssue]
 pub fn NativeLocalHostConnection::lookup_publication_policy_original(Self, @signature.Library, String, String, @run_publication_host.ClientRequestIdentity, String, String) -> Result[@actql/actql/run_publication.CapturedEffectDependencyBody, NativeClientRunJournalIssue]

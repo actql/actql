@@ -25,9 +25,11 @@ priv struct LocalStoppedRunReply {
 ///|
 fn LocalCommandPreparationOriginal::local_held_request_reply(
   self : Self,
+  host : @local_host.NativeLocalHostConnection,
   record : @local_host.NativeClientSubmittedIntentRecord,
 ) -> String raise ClientStop {
-  guard record.held_request() is Some(held) else {
+  guard host.journal_durability() is Some(durability) &&
+    record.held_request(durability~) is Some(held) else {
     stop("LocalSubmissionAcceptanceUnknown")
   }
   self.run_reply = Some(HeldRequest)

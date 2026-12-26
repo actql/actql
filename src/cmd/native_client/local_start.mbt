@@ -149,7 +149,7 @@ async fn local_submission_start(
     if observed is Submitted(record) &&
       @local_host.native_local_submission_record_phase(record)
       is HeldPreparation {
-      return business.original.local_held_request_reply(record)
+      return business.original.local_held_request_reply(host, record)
     }
     local_public_run_state_selection(
       host,
@@ -210,7 +210,7 @@ async fn local_submission_start(
       ) {
       Ok(PrepareRun(record)) => record
       Ok(ExistingPreparation(record)) =>
-        return business.original.local_held_request_reply(record)
+        return business.original.local_held_request_reply(host, record)
       Ok(ExistingRun(_, _, Some(saved))) => return saved.wire()
       Ok(ExistingRun(_, retained, None)) => return observe_retained(retained)
       Ok(RefusedPreparation(record, _)) => {
@@ -227,7 +227,7 @@ async fn local_submission_start(
       Ok(ExistingName(NamedSubmission(_, record))) =>
         match @local_host.native_local_submission_record_phase(record) {
           HeldPreparation =>
-            return business.original.local_held_request_reply(record)
+            return business.original.local_held_request_reply(host, record)
           AlreadyAdmitted(_) =>
             return observe_retained(
               @local_host.native_client_submitted_intent_reference(record),

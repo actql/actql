@@ -297,6 +297,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     point => read(point.key.namespace_name, point.key.key),
     (_, _, _) => Ok(()),
     "custody",
+    durability=Durable,
   ).unwrap()
   assert_eq(offer.guards[1].namespace_name, "client_submission_epoch")
   assert_eq(offer.guards[1].row.body, authority.body)
@@ -335,7 +336,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   ).unwrap()
   assert_eq(
     admission_wire,
-    client_saved_submission_admission_wire(committed).unwrap(),
+    client_saved_submission_admission_wire(committed, durability=Durable).unwrap(),
   )
   let matches = (namespace_name, key, revision, body) => {
     inventory_read(successor, namespace_name, key) is Ok(Some(row)) &&
@@ -444,6 +445,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       point => read(point.key.namespace_name, point.key.key),
       (_, _, _) => Err(CapacityExceeded),
       "custody",
+      durability=Durable,
     )
     is Err(Encoding(CapacityExceeded)),
   )
@@ -543,7 +545,12 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   let original_locator = inventory_row(locator.0, locator.1)
   fn admit(saved, physical_locator) {
     client_first_effect_saved_admission_wire(
-      snapshot, saved, materials, candidate, physical_locator,
+      snapshot,
+      saved,
+      materials,
+      candidate,
+      physical_locator,
+      durability=Durable,
     )
   }
   assert_true(admit(located, original_locator) is Ok(_))

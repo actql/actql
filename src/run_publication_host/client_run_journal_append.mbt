@@ -927,6 +927,7 @@ pub fn client_first_captured_task_saved_admission_wire(
   candidate : ClientCapturedTaskFirstRunRows,
   locator : ClientJournalPhysicalRow,
   by_id : ClientJournalPhysicalRow?,
+  durability~ : ClientJournalDurability,
 ) -> Result[String, ClientSavedSubmissionViewIssue] {
   guard client_first_captured_task_saved_rows_match(
       preparing, saved, materials, candidate, locator,
@@ -934,7 +935,7 @@ pub fn client_first_captured_task_saved_admission_wire(
     client_saved_run_id_locator_matches_successor(candidate.by_id, by_id) else {
     return Err(CustodyLost)
   }
-  client_saved_submission_admission_wire(saved)
+  client_saved_submission_admission_wire(saved, durability~)
 }
 
 ///|

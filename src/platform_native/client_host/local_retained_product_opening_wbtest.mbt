@@ -119,6 +119,7 @@ test "SDK Product retains its initial Account through one Journal and a cold Rea
   let filesystem = @node_filesystem.node_local_filesystem()
   let opens = []
   let account_cids = []
+  let connections : Array[NativeLocalHostConnection] = []
   for fresh_at in [Some("1970-01-01T00:00:01.000Z"), None] {
     let resources = open_fixed_test_read_resources()
     let (host, read, pair) = resources.originals().unwrap()
@@ -161,6 +162,12 @@ test "SDK Product retains its initial Account through one Journal and a cold Rea
       None,
     )
     let journal = journal.val.unwrap()
+    guard journal.opening is JournalAcquired(connection) else {
+      fail("Missing Journal")
+    }
+    assert_true(journal.journal_durability() is Some(Durable))
+    assert_true(connection.journal_durability() is Some(Durable))
+    connections.push(connection)
     let (account_id, account_cid) = journal
       .with_original_read(_ => {
         let account = journal.configuration_in_original_read().unwrap()
@@ -172,6 +179,9 @@ test "SDK Product retains its initial Account through one Journal and a cold Rea
     account_cids.push(account_cid)
   }
   assert_eq(opens, [true, false])
+  for connection in connections {
+    assert_true(connection.journal_durability() is None)
+  }
   assert_eq(account_cids.length(), 2)
   assert_eq(account_cids[0], account_cids[1])
 }

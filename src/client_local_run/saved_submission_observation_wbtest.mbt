@@ -119,7 +119,11 @@ test "saved Core observation binds full inventory and actual rows to original SQ
     (0L, 9L, 2L),
   )
   let admission = local_saved_submission_admission_wire(
-    observed, rows, plan, preparation,
+    observed,
+    rows,
+    plan,
+    preparation,
+    durability=Durable,
   ).unwrap()
   assert_true(admission.contains("\"namespaceId\":\"local\""))
   assert_true(
@@ -132,7 +136,13 @@ test "saved Core observation binds full inventory and actual rows to original SQ
   )
   let foreign = submitted_rows_preparation("/*😀*/\r\nSELECT 1 AS n")
   assert_eq(
-    local_saved_submission_admission_wire(observed, rows, plan, foreign),
+    local_saved_submission_admission_wire(
+      observed,
+      rows,
+      plan,
+      foreign,
+      durability=Durable,
+    ),
     Err(@host.CustodyLost),
   )
   // A later physical lookup cannot mutate this original observation.

@@ -1423,12 +1423,21 @@ fn check_file_named_result_first_run_rows(
   }
   let admit = (saved, index, id_row) => {
     @publication_host.client_first_captured_task_saved_admission_wire(
-      snapshot, saved, materials, candidate, index, id_row,
+      snapshot,
+      saved,
+      materials,
+      candidate,
+      index,
+      id_row,
+      durability=Durable,
     )
   }
   assert_eq(
     admit(first, locator, Some(id_row)).unwrap(),
-    @publication_host.client_saved_submission_admission_wire(first).unwrap(),
+    @publication_host.client_saved_submission_admission_wire(
+      first,
+      durability=Durable,
+    ).unwrap(),
   )
   assert_true(admit(first, locator, None) is Err(CustodyLost))
   assert_true(

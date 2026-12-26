@@ -11,10 +11,11 @@ pub(all) enum ClientSavedSubmissionViewIssue {
 /// Project the original saved admission after the existing retained-Run
 /// validator has accepted the same physical snapshot. This does no I/O and
 /// grants no current authority, dispatch, retry or publication permission.
-/// The trusted durable Host authenticates epoch/scope and rechecks current
+/// The installed Host authenticates epoch/scope and rechecks current
 /// authority around transfer; this view is not a physical COMMIT ACK.
 pub fn client_saved_submission_admission_wire(
   value : ClientSavedSubmissionSnapshot,
+  durability~ : ClientJournalDurability,
 ) -> Result[String, ClientSavedSubmissionViewIssue] {
   guard value.record.run_admission is Some(admission) else {
     return Err(NotAdmitted)
@@ -32,7 +33,12 @@ pub fn client_saved_submission_admission_wire(
     is Err(_) {
     return Err(CustodyLost)
   }
-  client_saved_run_admission_wire(run.request, run.definition, admission.2)
+  client_saved_run_admission_wire(
+    run.request,
+    run.definition,
+    admission.2,
+    durability~,
+  )
 }
 
 ///|
@@ -40,6 +46,7 @@ fn client_saved_run_admission_wire(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
   revision : Int64,
+  durability~ : ClientJournalDurability,
 ) -> Result[String, ClientSavedSubmissionViewIssue] {
   guard @publication.run_definition_namespace(definition) is Some(namespace_id) else {
     return Err(CustodyLost)
@@ -49,6 +56,7 @@ fn client_saved_run_admission_wire(
     client_request_authority_scope_cid(request),
     @publication.publication_contract_identity(definition),
     revision,
+    durability~,
   ).map(value => value.stringify())
 }
 
@@ -74,7 +82,7 @@ pub fn client_run_admission(
   scope : String,
   definition_cid : String,
   revision : Int64,
-  durability~ : ClientJournalDurability = Durable,
+  durability~ : ClientJournalDurability,
 ) -> Result[Json, ClientSavedSubmissionViewIssue] {
   // The public JSON value domain must carry the exact journal revision.
   guard revision >= 0L && revision <= 9007199254740991L else {

@@ -58,7 +58,10 @@ fn verify_node_values_submission_completion(
     only_preparing,
   )
   assert_eq(missing, None)
-  assert_true(client_saved_submission_admission_wire(outer) is Err(NotAdmitted))
+  assert_true(
+    client_saved_submission_admission_wire(outer, durability=Durable)
+    is Err(NotAdmitted),
+  )
   assert_true(read_original([rows[3]], namespace_id, true) is Err("physical"))
   assert_true(read_original(rows, "other", false) is Err("custody"))
   assert_true(
@@ -71,7 +74,8 @@ fn verify_node_values_submission_completion(
     accepted,
   )
   assert_true(
-    client_saved_submission_admission_wire(still_preparing) is Err(NotAdmitted),
+    client_saved_submission_admission_wire(still_preparing, durability=Durable)
+    is Err(NotAdmitted),
   )
   assert_eq(internal_run, Some((definition_cid, 2L)))
   assert_eq(points.map(p => p.0), [
@@ -190,7 +194,10 @@ fn verify_node_values_submission_completion(
     client_saved_submission_record(successor).run_state_observation,
     Some((0L, None)),
   )
-  let ready_wire = client_saved_submission_admission_wire(successor).unwrap()
+  let ready_wire = client_saved_submission_admission_wire(
+    successor,
+    durability=Durable,
+  ).unwrap()
   assert_true(ready_wire.has_suffix("\"revision\":0}"))
   advanced[3] = (table, { key, revision: generation + 1L, body, })
   let missing_floor = read_original(advanced, namespace_id, false)
@@ -250,7 +257,10 @@ fn verify_node_values_submission_completion(
   )
   let stored = read_original(advanced, namespace_id, false).unwrap().unwrap()
   let confirmed = confirm_client_local_node_values_ready_write(ready, stored).unwrap()
-  assert_eq(client_saved_submission_admission_wire(confirmed), Ok(ready_wire))
+  assert_eq(
+    client_saved_submission_admission_wire(confirmed, durability=Durable),
+    Ok(ready_wire),
+  )
   let observed_at = "2026-11-30T07:05:30.559Z"
   let lookup_ready = prepare_client_local_node_values_ready_write(
       accepted,

@@ -336,7 +336,7 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
       }
       match @local_host.native_local_submission_record_phase(record) {
         HeldPreparation =>
-          RetainedPreparation(self.local_held_request_reply(record))
+          RetainedPreparation(self.local_held_request_reply(host, record))
         PreparationRefused(code, classification) =>
           stop(@run_host.client_submission_problem_view(code, classification).0)
         AwaitingAdmission if name is Some(_) =>

@@ -330,11 +330,12 @@ pub fn local_saved_submission_admission_wire(
   rows : LocalSubmittedRunRows,
   plan : LocalRunPlan,
   preparation : @input.LocalSubmittedPreparation,
+  durability~ : @host.ClientJournalDurability,
 ) -> Result[String, @host.ClientSavedSubmissionViewIssue] {
   if !physical_equal(value.rows, rows) ||
     !physical_equal(value.plan, plan) ||
     !physical_equal(value.preparation, preparation) {
     return Err(@host.CustodyLost)
   }
-  @host.client_saved_submission_admission_wire(value.snapshot)
+  @host.client_saved_submission_admission_wire(value.snapshot, durability~)
 }

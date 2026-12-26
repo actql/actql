@@ -284,6 +284,7 @@ pub fn client_local_node_values_replay_admission(
   value : ClientLocalNodeValuesSubmission,
   namespace_id : String,
   authority_scope_cid : String,
+  durability~ : ClientJournalDurability,
 ) -> Result[(String, String)?, ClientSavedSubmissionViewIssue] {
   let snapshot = value.snapshot
   guard snapshot.record.run_admission is Some(_) &&
@@ -294,7 +295,7 @@ pub fn client_local_node_values_replay_admission(
     client_request_authority_scope_cid(original.request) == authority_scope_cid else {
     return Ok(None)
   }
-  client_saved_submission_admission_wire(snapshot).map(wire => {
+  client_saved_submission_admission_wire(snapshot, durability~).map(wire => {
     Some((client_submitted_intent_cid(snapshot.record.intent), wire))
   })
 }
@@ -474,6 +475,7 @@ pub fn[E] prepare_client_local_node_effect_first_write(
   ],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
   custody_lost : E,
+  durability~ : ClientJournalDurability,
 ) -> Result[
   (ClientLocalNodeValuesPendingStart, String, ClientJournalPhysicalWritePlan),
   ClientRunJournalAppendIssue[E],
@@ -505,7 +507,12 @@ pub fn[E] prepare_client_local_node_effect_first_write(
     return Err(ForeignRun)
   }
   let admission_wire = match
-    client_saved_run_admission_wire(candidate.request, candidate.definition, 0L) {
+    client_saved_run_admission_wire(
+      candidate.request,
+      candidate.definition,
+      0L,
+      durability~,
+    ) {
     Ok(wire) => wire
     Err(_) => return Err(Encoding(ClientJournalEncodingIssue::Encoding))
   }

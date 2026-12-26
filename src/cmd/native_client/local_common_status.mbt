@@ -10,6 +10,7 @@ priv struct LocalCommonStatusSelection {
   namespace_id : String
   authority : @local_host.NativeLocalPolicyAuthority
   revision : Int64?
+  durability : @run_host.ClientJournalDurability
 }
 
 ///|
@@ -45,6 +46,9 @@ fn LocalCommandPreparationOriginal::select_common_status(
 ) -> Result[LocalCommonStatusSelection, LocalCommonStatusIssue] {
   let settings = configuration.settings
   self.status_read_scope((_, capture) => {
+    guard capture.journal_durability() is Some(durability) else {
+      return Err(@run_host.StatusOriginalUnavailable)
+    }
     try {
       let authority = match
         capture.admit_run_read_in_original_read(
@@ -103,6 +107,7 @@ fn LocalCommandPreparationOriginal::select_common_status(
           namespace_id,
           authority,
           revision: Some(revision),
+          durability,
         })
       }
       let target = match optional(child, "run-id") {
@@ -140,7 +145,14 @@ fn LocalCommandPreparationOriginal::select_common_status(
         json_text(fields, "namespaceId") is Some(namespace_id) else {
         stop("LocalOriginalRunUnavailable")
       }
-      Ok({ original, reference, namespace_id, authority, revision: None, })
+      Ok({
+        original,
+        reference,
+        namespace_id,
+        authority,
+        revision: None,
+        durability,
+      })
     } catch {
       ClientStop(message) => {
         command_failure.val = Some(message)
@@ -245,6 +257,7 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
           selected.original.definition(),
         ),
         revision,
+        durability=selected.durability,
       ).unwrap_or_else(() => stop("LocalOriginalRunUnavailable"))
       encode_request_json(reply, 8192)
     } else if options is Some(options) {

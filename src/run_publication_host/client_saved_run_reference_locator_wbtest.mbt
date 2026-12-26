@@ -54,7 +54,7 @@ test "saved Run reference locator reads one selected original without unrelated 
   let calls : Array[String] = []
   let snapshot = saved_locator_read(rows, calls).unwrap()
   assert_eq(
-    client_saved_submission_admission_wire(snapshot).unwrap(),
+    client_saved_submission_admission_wire(snapshot, durability=Durable).unwrap(),
     saved_admission_public_wire,
   )
   assert_eq(client_saved_submission_revision(snapshot), 6L)

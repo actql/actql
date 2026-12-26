@@ -1287,11 +1287,11 @@ pub fn client_execution_material_template_wire(ClientExecutionMaterial) -> Strin
 
 pub fn client_execution_material_wire(ClientExecutionMaterial) -> String
 
-pub fn client_first_captured_task_saved_admission_wire(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, ClientCapturedTaskRunMaterials, ClientCapturedTaskFirstRunRows, ClientJournalPhysicalRow, ClientJournalPhysicalRow?) -> Result[String, ClientSavedSubmissionViewIssue]
+pub fn client_first_captured_task_saved_admission_wire(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, ClientCapturedTaskRunMaterials, ClientCapturedTaskFirstRunRows, ClientJournalPhysicalRow, ClientJournalPhysicalRow?, durability~ : ClientJournalDurability) -> Result[String, ClientSavedSubmissionViewIssue]
 
 pub fn client_first_captured_task_saved_rows(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, ClientCapturedTaskRunMaterials, ClientCapturedTaskFirstRunRows, ClientJournalPhysicalRow) -> Result[ClientCapturedTaskFirstSavedRows, ClientSavedSubmissionViewIssue]
 
-pub fn client_first_effect_saved_admission_wire(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, ClientEffectRunMaterials, ClientEffectRunJournalAppend, ClientJournalPhysicalRow) -> Result[String, ClientSavedSubmissionViewIssue]
+pub fn client_first_effect_saved_admission_wire(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, ClientEffectRunMaterials, ClientEffectRunJournalAppend, ClientJournalPhysicalRow, durability~ : ClientJournalDurability) -> Result[String, ClientSavedSubmissionViewIssue]
 
 pub fn client_first_file_effect_compilation_measurement(PreparedClientEffectComputation, ClientEffectNormalization) -> ClientEffectCompilationConstructionInput?
 
@@ -1707,7 +1707,7 @@ pub fn client_local_node_values_ready_write_matches_reference(ClientLocalNodeVal
 
 pub fn client_local_node_values_ready_write_successor(ClientLocalNodeValuesReadyWrite) -> ClientSavedSubmissionSnapshot
 
-pub fn client_local_node_values_replay_admission(ClientLocalNodeValuesSubmission, String, String) -> Result[(String, String)?, ClientSavedSubmissionViewIssue]
+pub fn client_local_node_values_replay_admission(ClientLocalNodeValuesSubmission, String, String, durability~ : ClientJournalDurability) -> Result[(String, String)?, ClientSavedSubmissionViewIssue]
 
 pub fn client_local_node_values_retention_parameters(ClientLocalNodeValuesInstalledPolicy, String) -> (String, String, String, String, String, String, String, String)?
 
@@ -2349,7 +2349,7 @@ pub fn client_retained_task_route_receipt(ClientRetainedTaskRoute) -> @remote_tr
 
 pub fn client_retained_task_route_transfer(ClientRetainedTaskRoute) -> @remote_transfer.RemoteTransferRequest
 
-pub fn client_run_admission(String, String, String, Int64, durability? : ClientJournalDurability) -> Result[@json.Json, ClientSavedSubmissionViewIssue]
+pub fn client_run_admission(String, String, String, Int64, durability~ : ClientJournalDurability) -> Result[@json.Json, ClientSavedSubmissionViewIssue]
 
 pub fn client_run_execution_attempts_wire(Array[ClientRunExecutionDecision], Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String?, ClientRunExecutionDecisionIssue]
 
@@ -2411,7 +2411,7 @@ pub fn client_saved_run_state_update_retention(Int64, Int64, Int64, Int64) -> In
 
 pub fn client_saved_run_state_update_row(ClientSavedRunStateUpdate) -> (String, Int64, Int64, Bytes)
 
-pub fn client_saved_submission_admission_wire(ClientSavedSubmissionSnapshot) -> Result[String, ClientSavedSubmissionViewIssue]
+pub fn client_saved_submission_admission_wire(ClientSavedSubmissionSnapshot, durability~ : ClientJournalDurability) -> Result[String, ClientSavedSubmissionViewIssue]
 
 pub fn client_saved_submission_preparation_failure_body(ClientSavedSubmissionSnapshot, ClientSubmittedIntent, (String, String), before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[Bytes, ClientSavedSubmissionViewIssue]
 
@@ -3715,7 +3715,7 @@ pub fn prepare_client_local_journal_settings_original(Array[ClientLocalJournalSe
 
 pub fn prepare_client_local_node_captured_task_first_write_materials(ClientCapturedTaskRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeCapturedTaskFirstWriteMaterials, ClientJournalEncodingIssue]
 
-pub fn[E] prepare_client_local_node_effect_first_write(ClientLocalNodeValuesSubmission, ClientEffectRunJournalAppend, ClientLocalNodeValuesInstalledPolicy, String, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E) -> Result[(ClientLocalNodeValuesPendingStart, String, ClientJournalPhysicalWritePlan), ClientRunJournalAppendIssue[E]]
+pub fn[E] prepare_client_local_node_effect_first_write(ClientLocalNodeValuesSubmission, ClientEffectRunJournalAppend, ClientLocalNodeValuesInstalledPolicy, String, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E, durability~ : ClientJournalDurability) -> Result[(ClientLocalNodeValuesPendingStart, String, ClientJournalPhysicalWritePlan), ClientRunJournalAppendIssue[E]]
 
 pub fn prepare_client_local_node_infer_first_write_materials(ClientCapturedInferRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeInferFirstWriteMaterials, ClientJournalEncodingIssue]
 

@@ -19,8 +19,12 @@ fn public_admission_snapshot(
 test "saved public admission uses original definition scope and admitted revision" {
   let snapshot = public_admission_snapshot("0")
   assert_eq(
-    client_saved_submission_admission_wire(snapshot).unwrap(),
+    client_saved_submission_admission_wire(snapshot, durability=Durable).unwrap(),
     saved_admission_public_wire,
+  )
+  assert_eq(
+    client_saved_submission_admission_wire(snapshot, durability=Volatile).unwrap(),
+    saved_admission_public_wire.replace(old="durable", new="volatile"),
   )
   assert_eq(
     client_saved_submission_run_row(snapshot).unwrap().revision,
@@ -34,6 +38,7 @@ test "saved public admission preserves maximal safe revision and refuses roundin
   assert_eq(
     client_saved_submission_admission_wire(
       public_admission_snapshot("9007199254740991"),
+      durability=Durable,
     ).unwrap(),
     saved_admission_public_wire.replace(
       old="\"revision\":0",
@@ -43,7 +48,7 @@ test "saved public admission preserves maximal safe revision and refuses roundin
   for revision in ["9007199254740992", "9007199254740993"] {
     let snapshot = public_admission_snapshot(revision)
     assert_eq(
-      client_saved_submission_admission_wire(snapshot),
+      client_saved_submission_admission_wire(snapshot, durability=Durable),
       Err(UnrepresentableRevision),
     )
     assert_eq(snapshot.record.run_admission.unwrap().2.to_string(), revision)
@@ -66,7 +71,10 @@ test "preparing observation cannot acquire a public Run admission" {
     )
     .unwrap()
     .unwrap()
-  assert_eq(client_saved_submission_admission_wire(snapshot), Err(NotAdmitted))
+  assert_eq(
+    client_saved_submission_admission_wire(snapshot, durability=Durable),
+    Err(NotAdmitted),
+  )
 }
 
 ///|
@@ -79,18 +87,24 @@ test "public admission cannot replace original validated Run or scope" {
     ).unwrap(),
   }
   assert_eq(
-    client_saved_submission_admission_wire({
-      ..snapshot,
-      inspection: Some(changed),
-    }),
+    client_saved_submission_admission_wire(
+      { ..snapshot, inspection: Some(changed), },
+      durability=Durable,
+    ),
     Err(CustodyLost),
   )
   assert_eq(
-    client_saved_submission_admission_wire({ ..snapshot, inspection: None, }),
+    client_saved_submission_admission_wire(
+      { ..snapshot, inspection: None, },
+      durability=Durable,
+    ),
     Err(CustodyLost),
   )
   assert_eq(
-    client_saved_submission_admission_wire({ ..snapshot, run: None, }),
+    client_saved_submission_admission_wire(
+      { ..snapshot, run: None, },
+      durability=Durable,
+    ),
     Err(CustodyLost),
   )
 }
@@ -150,7 +164,10 @@ test "saved admission namespace projection uses the public UTF16 bound without c
     let row = client_saved_submission_row(snapshot)
     let run = client_saved_submission_run_row(snapshot).unwrap()
     let definition = snapshot.inspection.unwrap().definition
-    let result = client_saved_submission_admission_wire(snapshot)
+    let result = client_saved_submission_admission_wire(
+      snapshot,
+      durability=Durable,
+    )
     if admitted {
       assert_true(
         result.unwrap().contains("\"namespaceId\":\"" + run_namespace + "\""),

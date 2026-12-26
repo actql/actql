@@ -585,9 +585,12 @@ fn local_submission_lookup_reply(
       )
       match @local_host.native_local_submission_record_phase(record) {
         HeldPreparation => {
+          guard host.journal_durability() is Some(durability) else {
+            stop("LocalSubmissionAcceptanceUnknown")
+          }
           fields["phase"] = "held"
           fields["held"] = record
-            .held_request()
+            .held_request(durability~)
             .unwrap_or_else(() => stop("LocalSubmissionAcceptanceUnknown"))
         }
         AwaitingAdmission => fields.set("phase", Json::string("preparing"))

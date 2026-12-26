@@ -49,7 +49,7 @@ fn NativeClientRunJournal::held_preparation_locked(
 ///|
 pub fn NativeClientSubmittedIntentRecord::held_request(
   self : Self,
-  durability~ : @host.ClientJournalDurability = Durable,
+  durability~ : @host.ClientJournalDurability,
 ) -> Json? {
   guard self.preparation_checkpoint is Some(record) &&
     self.preparation_checkpoint_cid == Some(record.artifact.checkpoint_cid) &&

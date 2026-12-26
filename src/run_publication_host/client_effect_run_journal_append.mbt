@@ -218,6 +218,7 @@ pub fn client_first_effect_saved_admission_wire(
   materials : ClientEffectRunMaterials,
   candidate : ClientEffectRunJournalAppend,
   locator : ClientJournalPhysicalRow,
+  durability~ : ClientJournalDurability,
 ) -> Result[String, ClientSavedSubmissionViewIssue] {
   let (key, body, _, _) = client_run_journal_append_rows(candidate.run)
   guard client_first_effect_saved_original_matches(
@@ -228,7 +229,7 @@ pub fn client_first_effect_saved_admission_wire(
     run_body == body else {
     return Err(CustodyLost)
   }
-  client_saved_submission_admission_wire(saved)
+  client_saved_submission_admission_wire(saved, durability~)
 }
 
 ///|

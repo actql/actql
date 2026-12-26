@@ -22,7 +22,15 @@ pub fn NativeLocalJournalCapture::journal_durability(
   guard !self.closing && self.opening is JournalAcquired(host) else {
     return None
   }
-  Some(host.database.journal_durability())
+  host.journal_durability()
+}
+
+///|
+pub fn NativeLocalHostConnection::journal_durability(
+  self : Self,
+) -> @host.ClientJournalDurability? {
+  guard !self.closed && !self.database_closed else { return None }
+  Some(self.database.journal_durability())
 }
 
 ///|
