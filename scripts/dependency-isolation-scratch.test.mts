@@ -2,11 +2,12 @@
 // checks separately exercise the unchanged product dependency assertions.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync,
+import {chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync,
   readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import test, {type TestContext} from 'node:test';
+import {fileURLToPath} from 'node:url';
 
 const scripts = ['check-node-without-duckdb.mjs',
   'check-core-without-connectors.mjs'];
@@ -46,6 +47,9 @@ export function copyProductionCore(root, isolated) {
 }`);
   writeFileSync(join(checkout, 'packages/client-wire/index.mjs'), 'export const originalWire = true;');
   if (script === scripts[0]) {
+    mkdirSync(join(checkout, 'node_modules'));
+    cpSync(dirname(fileURLToPath(import.meta.resolve('yaml/package.json'))),
+      join(checkout, 'node_modules/yaml'), {recursive: true});
     copyFileSync(new URL('build-sdk-package.mjs', import.meta.url), join(checkout, 'scripts/build-sdk-package.mjs'));
     mkdirSync(join(checkout, 'adapters/workers'), {recursive: true});
     writeFileSync(join(checkout, 'adapters/workers/moon-runtime.mjs'), `
@@ -65,10 +69,12 @@ export function adaptSharedHostRuntime(source) {
   writeFileSync(join(checkout, 'scripts/node-host-subset-fixture.mjs'), `
 import assert from 'node:assert/strict';
 import {originalWire} from '../packages/client-wire/index.mjs';
+import {parse} from 'yaml';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {bridge} from '../_build/workers/modules/bridge.mjs';
 if (!originalWire) throw new Error('missing original Client wire closure');
+assert.deepEqual(parse('originalWire: true'), {originalWire});
 const requireFromLinked = createRequire(new URL(
   '../_build/js/release/build/actql/actql/connectors_builtin_node/connectors_builtin_node.js', import.meta.url));
 assert.equal(requireFromLinked('../../../../../adapters/host-node/ordinary-node-resource-runtime.cjs'), true);
