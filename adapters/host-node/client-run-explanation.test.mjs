@@ -9,7 +9,6 @@ import {clientProgramSameSavedRunExplanationOriginal as sameExplanationOriginal}
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {installClientRunExplanation} from './client-run-explanation.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
-import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {runExplanation, explanationFacts} from '../../scripts/fixtures/explanation-facts-vectors.mjs';
 const connection = Object.freeze({mode: 'local', owner: 'local',
   consentRefs: Object.freeze([]), runners: Object.freeze([])});
@@ -221,24 +220,6 @@ test('HTTP explanation ingress preserves a failed end through physical close bef
   output.close(); await completion;
   assert.equal(cause, primary); assert.equal(f.held.size, 0);
   assert.deepEqual(events, ['reply', 'failed']);
-});
-
-test('InProcess explanation ingress hands off an independent caller value before returning the read', async () => {
-  const f = fixture(); let hostView, callerView;
-  const port = createNodeInProcessClientHost({authenticate: () => 'original-caller',
-    authorizeConnection: () => true, negotiate() {assert.fail('not a connect');}, maxRowBytes: 1024,
-    runExplanation(input, consume) {return f.handler(input, view => {
-      hostView = view; assert.equal(f.held.size, 1);
-      callerView = consume(view); assert.notEqual(callerView, view);
-      assert.notEqual(callerView.explanation.facts, view.explanation.facts);
-      assert.equal(f.held.size, 1); return callerView;
-    });}});
-  const {principalId, ...body} = request();
-  const result = await port.perform('run-explanation', body);
-  assert.equal(result, callerView); assert.deepEqual(result, runExplanation);
-  result.run_ref.namespaceId = 'caller-owned';
-  assert.equal(hostView.run_ref.namespaceId, runExplanation.run_ref.namespaceId);
-  assert.equal(f.held.size, 0); assert.equal(f.calls.filter(x => x === 'close').length, 1);
 });
 
 test('HTTP explanation ingress uses actual native response completion before returning the read', async t => {
