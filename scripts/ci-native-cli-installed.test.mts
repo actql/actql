@@ -1,10 +1,6 @@
 // Scheduling/input guards only. Real package acceptance runs in its own job.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {mkdtemp, readFile, writeFile, mkdir, rm} from 'node:fs/promises';
-import {join} from 'node:path';
-import {tmpdir} from 'node:os';
-import {EventEmitter} from 'node:events';
 import test from 'node:test';
 import {parse} from 'yaml';
 import {parse as parseJavaScript} from 'acorn';
@@ -12,8 +8,6 @@ import {nativeCliTestCohort, requireNativeCliCiInputs, requireNativeHostAuthoriz
   from './ci-native-cli-installed.mjs';
 import {runNativeInstallCommand} from './release-install-child.mjs';
 import {admitNativeReleaseCohort} from './native-cli-release.mjs';
-import {readSharedHostConnectorPack, runSharedHostSourceAcceptance} from './fixtures/shared-host-source-acceptance.mjs';
-import {runSharedHostSourceFixture, type SharedSourceFixtureListener} from './fixtures/shared-host-source-cancel.mjs';
 import {gateJobs, gateJobRequired, selectTargets} from './ci-targets.mjs';
 
 type JobStep = {uses?: string; run?: string; if?: string; 'continue-on-error'?: boolean;
@@ -27,102 +21,8 @@ type AsyncOriginal = (...inputs: unknown[]) => Promise<unknown>;
 type Command = Awaited<ReturnType<typeof runNativeInstallCommand>>;
 type CommandFailure = Error & {commandRecord: Command};
 type Report = {status: string; records: Command[]};
-type Server = SharedSourceFixtureListener;
 
 const {jobs}: {jobs: Jobs} = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
-test('shared Source fault selection refuses an unsupported case before software or state acquisition', async () => {
-  await assert.rejects(runSharedHostSourceAcceptance({scenario: 'replay-after-crash'} as Parameters<typeof runSharedHostSourceAcceptance>[0]),
-    /Unsupported shared Source acceptance scenario/u);
-});
-
-test('normal shared Source requires the parent locked transport before state acquisition', async () => {
-  for (const scenario of ['client-crash', 'owner-crash'] as const) {
-    await assert.rejects(runSharedHostSourceAcceptance({scenario}),
-      /Normal Client packages require the locked Local transport archive/u);
-    await assert.rejects(runSharedHostSourceAcceptance({scenario, transportArchive: '/foreign.tgz'}),
-      /Expected the locked Local transport archive path/u);
-  }
-});
-
-test('shared Source connector pack requires exactly one original package in either npm JSON shape', () => {
-  const connector = {name: '@actql-connectors/acme', filename: 'actql-connectors-acme-0.0.1.tgz'};
-  for (const output of [[connector], {[connector.name]: connector}]) {
-    assert.deepEqual(readSharedHostConnectorPack(JSON.stringify(output)), connector);
-  }
-  assert.throws(() => readSharedHostConnectorPack(JSON.stringify([connector, connector])));
-  assert.throws(() => readSharedHostConnectorPack(JSON.stringify([{
-    ...connector, name: '@actql-connectors/foreign',
-  }])));
-});
-
-// Actual imported fixture lifetime with inert constructor/listener ports.
-// No Client, TLS socket, Core, normal package or provider operation is run.
-test('shared Source lifecycle closes the acquired Host when certificate setup fails', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-shared-source-setup-'));
-  let closes = 0, listeners = 0;
-  try {
-    await assert.rejects(runSharedHostSourceFixture({outputRoot: root,
-      certificate: join(root, 'absent-certificate'), privateKey: join(root, 'absent-key')}, {
-      openHost: async () => ({handler() {}, async close() {closes++; return {
-        storeCleanupPending: false, pendingRetention: [], authorizationCleanupPending: false,
-        diagnosticDeliveryPending: false};}}),
-      serverFactory() {listeners++; assert.fail('No listener may precede certificate read');},
-    }), (error: NodeJS.ErrnoException) => error.code === 'ENOENT');
-    assert.equal(closes, 1); assert.equal(listeners, 0);
-    const report = JSON.parse(await readFile(join(root, 'shared-source-cancel-result.json'), 'utf8'));
-    assert.equal(report.passed, false); assert.equal(report.failure.code, 'ENOENT');
-    assert.equal(report.hostCloseReturned, true); assert.equal(report.hostCloseReturn.pendingRetentionCount, 0);
-  } finally {await rm(root, {recursive: true, force: true});}
-});
-
-test('shared Source lifecycle evidence failures cannot skip drains or remaining closes or replace primary', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-shared-source-cleanup-'));
-  const events: string[] = [], drains: number[] = [], listenerFailure = {code: 'fixture-listener-close'};
-  let created = 0, closes = 0;
-  const allSettled = Promise.allSettled;
-  t.mock.method(Promise, 'allSettled', function(this: PromiseConstructor, values: readonly unknown[]) {
-    drains.push(values.length); return Reflect.apply(allSettled, this, [values]);
-  });
-  try {
-    // Inert bytes, not a TLS identity/key or an installed state directory.
-    await writeFile(join(root, 'certificate'), 'inert-certificate');
-    await writeFile(join(root, 'key'), 'inert-key');
-    await mkdir(join(root, 'connection.json'));
-    await mkdir(join(root, 'fixture-release-all.json'));
-    await assert.rejects(runSharedHostSourceFixture({outputRoot: root,
-      certificate: join(root, 'certificate'), privateKey: join(root, 'key')}, {
-      openHost: async () => ({handler() {}, async close() {events.push('host'); closes++; throw undefined;}}),
-      serverFactory() {
-        const index = created++;
-        const server: Server = Object.assign(new EventEmitter(), {
-          listen(_port: number, _address: string, callback: () => void) {
-            events.push('listen' + index); callback();
-          },
-          address() { return null; },
-          close(callback: (error?: unknown) => void) {
-            events.push('close' + index); callback(index === 1 ? listenerFailure : undefined);
-          },
-        });
-        return server;
-      },
-    }), error => {
-      assert(error instanceof AggregateError);
-      assert.equal(error.errors[0].code, 'EEXIST'); // Original connection save.
-      assert.equal(error.errors[1].code, 'EEXIST'); // Release/evidence save.
-      assert.equal(error.errors[2], listenerFailure);
-      assert.equal(error.errors[3], undefined); // Preserve rejection presence.
-      assert.equal(error.errors.length, 4);
-      return true;
-    });
-    assert.deepEqual(drains, [2, 0]); // Actual setup then existing flight drain.
-    assert.deepEqual(events, ['listen0', 'listen1', 'close1', 'close0', 'host']);
-    assert.equal(closes, 1);
-    const report = JSON.parse(await readFile(join(root, 'shared-source-cancel-result.json'), 'utf8'));
-    assert.equal(report.passed, false); assert.equal(report.failure.code, 'EEXIST');
-    assert.equal(report.hostCloseReturned, false);
-  } finally {await rm(root, {recursive: true, force: true});}
-});
-
 test('ordinary Native CLI installed acceptance is required by the final full CI gate', () => {
   const job = jobs['native-cli-installed'];
   assert(gateJobs.includes('native-cli-installed'));

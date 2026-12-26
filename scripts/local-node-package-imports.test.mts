@@ -3,13 +3,15 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {rewriteLocalNodePackageImports} from './local-node-package-imports.mjs';
 
-test('nested Salesforce adapter uses the public exact-value SDK export', () => {
-  const path = 'adapters/connectors/salesforce/host/installed-salesforce-site.mjs';
+test('shared owner observations use the public exact-value SDK export', () => {
+  const path = 'adapters/host-node/client-owner-observations.mjs';
   const source = readFileSync(path, 'utf8');
   const result = rewriteLocalNodePackageImports(source, path);
   assert.match(result, /^import \{\s*canonicalJson as canonicalValueJson\s*\} from '@actql\/sdk\/host-port';$/mu);
   assert.doesNotMatch(result, /(?:\.\.\/)+packages\//u);
-  assert.equal(result.replace("'@actql/sdk/host-port'", "'../../../../packages/sdk/host-port.mjs'"), source);
+  assert.equal(result, source
+    .replace("'../../packages/sdk/host-port.mjs'", "'@actql/sdk/host-port'")
+    .replace("'../../packages/client-wire/index.mjs'", "'@actql/client-wire'"));
 });
 
 test('shallow and nested imports keep quotes and unknown package paths fail', () => {

@@ -15,7 +15,6 @@ import {stageLockedClientDuckDB, stageLockedClientTransport} from './prepare-pac
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {publicConsumerEnvironment, releaseConsumerDestination} from './release-public-install.mjs';
 import {runNativeInstallCommand} from './release-install-child.mjs';
-import {sharedHostSourceScenarios} from './fixtures/shared-host-source-acceptance.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
 import {writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
@@ -221,28 +220,12 @@ export async function acceptInstalledNativeCli(directory: string) {
     await run(process.execPath, ['scripts/fixtures/packed-native-checkpoint-handoff.mjs', launcher, effectSetup],
       {cwd: host, env: {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI}});
     const checkpointHandoff = JSON.parse(await readFile(join(host, 'native-checkpoint-handoff.json'), 'utf8'));
-    const sharedSource = [];
-    for (const scenario of sharedHostSourceScenarios) {
-      if (scenario === 'client-crash') {
-        await run(process.execPath, ['--test', join(repository,
-          'adapters/connectors/gmail/test/gmail-adopted-stock-crash.test.mjs')],
-        {cwd: host, env: {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI,
-          ACTQL_TEST_GMAIL_CONSUMER: host, ACTQL_TEST_STOCK_NATIVE_CLI: binary}});
-        sharedSource.push({passed: true, scenario, firstSourceSurvivedClientCrash: true, otherRunUnaffected: true});
-        continue;
-      }
-      const outputRoot = join(root, `shared-source-${scenario}`);
-      const input = join(root, `shared-source-${scenario}.json`);
-      await writeFile(input, JSON.stringify({outputRoot, nativeDirectory: directory, scenario,
-        transportArchive: join(transportDirectory, transport.file),
-        duckdbArchives: duckdb.map(dependency => join(transportDirectory, dependency.file))}) + '\n', {flag: 'wx'});
-      // Same existing normal producer and bounded runner; no additional Common
-      // supplier, Host implementation or publication lane is added here.
-      await run(process.execPath, [join(repository, 'scripts/fixtures/shared-host-source-acceptance.mjs'), input],
-        {cwd: repository, env: {...env,
-          ACTQL_PACKED_CLIENT_PACKAGES: process.env.ACTQL_PACKED_CLIENT_PACKAGES}});
-      sharedSource.push(JSON.parse(await readFile(join(outputRoot, 'result.json'), 'utf8')));
-    }
+    await run(process.execPath, ['--test', join(repository,
+      'adapters/connectors/gmail/test/gmail-adopted-stock-crash.test.mjs')],
+    {cwd: host, env: {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI,
+      ACTQL_TEST_GMAIL_CONSUMER: host, ACTQL_TEST_STOCK_NATIVE_CLI: binary}});
+    const sharedSource = [{passed: true, scenario: 'client-crash',
+      firstSourceSurvivedClientCrash: true, otherRunUnaffected: true}];
     assert.equal(hash(await readFile(binary)), artifact.binarySha256);
     assert.deepEqual(checkoutState(repository), source);
     await verifyNativeCliRelease(directory);

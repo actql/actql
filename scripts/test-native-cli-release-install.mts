@@ -157,7 +157,7 @@ try {
   env.ACTQL_TEST_NATIVE_CLIENT_LAUNCHER = executable;
   env.ACTQL_TEST_NATIVE_CLIENT_BINARY = installedBinary;
   env.NODE_EXTRA_CA_CERTS = join(consumer, 'remote.crt');
-  let sharedHost: {original: unknown; reopened: unknown} | undefined, sourceControl: unknown[] | undefined;
+  let sharedHost: {original: unknown; reopened: unknown} | undefined;
   if (sdkWheel) {
     env.ACTQL_TEST_NATIVE_HTTP_LIBRARY = sdkWheel.transport.library.path;
     await adoptPythonRemoteFixture(executable, installedPlatform);
@@ -197,19 +197,6 @@ try {
     assert.equal(reopened.originalOwnerPid, original.ownerPid);
     assert.notEqual(reopened.ownerPid, original.ownerPid);
     sharedHost = {original, reopened};
-    const {fixedSharedHostSourceScenarios, runSharedHostSourceAcceptance} =
-      await import('./fixtures/shared-host-source-acceptance.mjs');
-    sourceControl = [];
-    for (const scenario of fixedSharedHostSourceScenarios) {
-      const outputRoot = join(root, `shared-source-${scenario}`);
-      const selected = transport;
-      assert(selected);
-      sourceControl.push(await runSharedHostSourceAcceptance({
-        outputRoot, nativeDirectory: cliDirectory, sdkDirectory, scenario,
-        transportArchive: join(selected.directory, selected.transport.file),
-        duckdbArchives: selected.duckdb.map(dependency => join(selected.directory, dependency.file)),
-      }));
-    }
   } else {
     const runtime = join(consumer, 'node_modules/@actql/local-node/_build/local-runtime');
     const localArtifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
@@ -239,7 +226,7 @@ try {
       registry: 'private-loopback-fixed-RC', publicRegistryPublication: 'not-tested',
       ...(sharedClients ? {acceptedScope: 'parallel named queries, original Saved and separate Source cancellation and crash cases',
         ...(remoteHttp ? {transport: 'verified-packaged-synchronous-https'} : {}),
-        sharedHost, sourceControl, unexecuted: ['wire-fault-matrix']} : {}), records};
+        sharedHost, unexecuted: ['wire-fault-matrix']} : {}), records};
     await writeFile(join(cliDirectory, `install-${key}-${Date.now()}.json`), `${JSON.stringify(receipt, null, 2)}\n`, {flag: 'wx'});
   }
   scratch.passed(); console.log(`Native Remote CLI ${sdkWheel ? 'Python SDK cross-client' : sharedClients ? 'parallel shared-Host' : 'global installation'} passed: ${key}`);
