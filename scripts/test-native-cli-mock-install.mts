@@ -297,7 +297,8 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
     NO_PROXY: '127.0.0.1,localhost'} as NodeJS.ProcessEnv & {HOME: string; TMPDIR: string};
   const execute = promisify(execFile);
   let receipt: Receipt | undefined, primary: unknown, failed = false;
-  async function run(command: string, args: readonly string[], cwd = root, timeoutMs = 120_000) {
+  async function run(command: string, args: readonly string[], cwd = root, timeoutMs = 120_000,
+    acceptance?: 'model-confirmations') {
     const started = process.hrtime.bigint();
     const resources = measureResources && command === process.execPath && args[1] === 'approve'
       ? join(root, `approval-resources-${records.length}.txt`) : undefined;
@@ -305,7 +306,9 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
     const observed = nativeApprovalObservedCommand(command, args, {platform: process.platform, resources, syscalls});
     let result: ChildResult;
     try {
-      const options = {cwd, env, timeout: timeoutMs, killSignal: 'SIGKILL' as const, maxBuffer: 8 * 1024 * 1024};
+      const childEnvironment = acceptance === undefined ? env
+        : {...env, ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: acceptance};
+      const options = {cwd, env: childEnvironment, timeout: timeoutMs, killSignal: 'SIGKILL' as const, maxBuffer: 8 * 1024 * 1024};
       const captured = command === process.execPath
         ? await captureNativeMockCommand(observed.command, observed.args,
           {...options, stderrPath: join(root, `command-${records.length}.stderr`)})
@@ -401,7 +404,9 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       metadata, environment: launchEnvironment,
       platformFacts: {glibc, macOS: process.platform === 'darwin' ? macOSProductVersion() : undefined}});
     const saveCancellation = sharedFileMock ? undefined : await observe('save-time-cancellation', async () => {
-      const locked = await observeInstalledCancellationWhileStoreLocked(root, runScenarioCommand);
+      const locked = await observeInstalledCancellationWhileStoreLocked(root, (args, cwd) =>
+        run(process.execPath, [launcher, ...args], cwd, undefined,
+          diagnoseSyscalls && args[0] === 'run' ? 'model-confirmations' : undefined));
       const live = await runNativeSaveCancellationScenario({root, binary: installedNative,
         environment: nativeEnvironment, run: runScenarioCommand, crash: false});
       await runNativeAtomicPublicationCrashScenario({root, binary: installedNative,

@@ -146,9 +146,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     Ok(value) => value
     Err(issue) => {
       self.suffix_failure = Some(issue)
-      raise NativeLocalDirectFileEffectIssue::Execution(
-        @local.local_values_execution_failure_issue(issue),
-      )
+      raise native_managed_effect_model_failure(issue)
     }
   }
   let mut first_input : NativePreparedEffectModelInput? = None
@@ -298,9 +296,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       if cause is Some(original) {
         raise original
       }
-      raise NativeLocalDirectFileEffectIssue::Execution(
-        @local.local_values_execution_failure_issue(issue),
-      )
+      raise native_managed_effect_model_failure(issue)
     }
     Ok((suffix, _)) => {
       self.suffix = Some(suffix)
@@ -310,6 +306,70 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       }
     }
   }
+}
+
+///|
+// Closed diagnostic tags for the managed boundary that otherwise collapses
+// into the public Effect proposal refusal. Expected approval waiting has no
+// refusal tag. Neither the cause's payload nor its addresses are observed.
+fn managed_effect_model_failure_reason(
+  issue : @local.LocalValuesExecutionIssue,
+) -> Int32 {
+  match issue {
+    ModelApprovalPending(_) => 0
+    Fenced => 1
+    UnsupportedGraph => 2
+    MissingOutput => 3
+    MissingLocalModule => 4
+    InvalidLimits => 5
+    FinalizationLimit => 6
+    ModelActivationRefused => 7
+    ModelDispatchRefused(_) => 8
+    Estimate(_) => 9
+    Compute(_) => 10
+    Driver(Configuration(InputUnavailable)) => 11
+    Driver(Configuration(Execution(InputSet))) => 12
+    Driver(Configuration(Execution(InputOwnership))) => 13
+    Driver(Configuration(Execution(InputExecutionEvidencePending(_)))) => 14
+    Driver(Configuration(Execution(InputRepresentationRequired(_)))) => 15
+    Driver(Configuration(Execution(InputLimit))) => 16
+    Driver(Configuration(Execution(_))) => 17
+    Driver(Configuration(_)) => 18
+    Driver(Preparation(_)) => 19
+    Driver(Dispatch(_)) => 20
+    Driver(Execution(NotReady)) => 21
+    Driver(Execution(ForeignCandidate)) => 22
+    Driver(Execution(Binding(_))) => 23
+    Driver(Execution(Read(_))) => 24
+    Driver(Execution(Physical(_))) => 25
+    Driver(Execution(_)) => 26
+    Driver(Search(_)) => 27
+    Driver(
+      ManagedValues(_)
+      | ManagedCopy(_)
+      | ManagedRetention(_)
+      | ManagedCompletion(_),
+    ) => 28
+    Driver(IdentityExport(_) | CarrierSnapshot(_)) => 29
+    Driver(ExecutionCapacityRefusal(_, _, _, _)) => 30
+    Driver(
+      ControlWorkLimit(_)
+      | LogicalWorkLimit(_, _, _)
+      | CaptureWorkRefusal(_, _, _, _),
+    ) => 31
+  }
+}
+
+///|
+fn native_managed_effect_model_failure(
+  failure : @local.LocalValuesExecutionFailure,
+) -> NativeLocalDirectFileEffectIssue {
+  let issue = @local.local_values_execution_failure_issue(failure)
+  let reason = managed_effect_model_failure_reason(issue)
+  if reason != 0 {
+    native_model_dependency_failure(14, reason)
+  }
+  Execution(issue)
 }
 
 ///|
