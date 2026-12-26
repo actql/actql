@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createHostObservationConnection, installHostObservation, projectEffectPreflightFailure} from '../host-common/observation.mjs';
+import {createHostObservationConnection, installHostObservation} from '../host-common/observation.mjs';
 import {workflowWorkObservation, workflowObservationComplete} from './fixtures/work-observation.fixture.mjs';
 import {mockProjectWorkflowChecks} from './fixtures/mock-project-effect-protocol.fixture.mjs';
 import {multipleTargetMockProjectFiles, multipleTargetMockExpectedBytes, multipleTargetMockWriteCount} from './fixtures/mock-multiple-targets.fixture.mjs';
@@ -447,11 +447,11 @@ test('work collector binds typed preflight failure only to the same original Run
   const ref = {namespaceId: 'local', authorityScopeCid: 'sha256:' + 'a'.repeat(64), runDefinitionCid: 'sha256:' + 'b'.repeat(64)};
   const foreign = {...ref, runDefinitionCid: 'sha256:' + 'c'.repeat(64)};
   const failure = {code: 'EffectTargetVersionMismatch', kind: 'target_version_mismatch', phase: 'effect_apply_preflight'};
-  projectEffectPreflightFailure(projection, foreign, failure);
-  projectEffectPreflightFailure(projection, ref, {...failure, kind: 'unknown'});
+  projection.emit('effect', 'dispatch_failed', {ref: foreign, primaryDiagnostic: failure});
+  projection.emit('effect', 'dispatch_failed', {ref, primaryDiagnostic: {...failure, kind: 'unknown'}});
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(work.forOriginal(ref).effectPreflightFailure, undefined);
-  projectEffectPreflightFailure(projection, ref, failure);
+  projection.emit('effect', 'dispatch_failed', {ref, primaryDiagnostic: failure});
   await projection.close();
   const observed = work.forOriginal(ref);
   assert.equal(observed.complete, true);

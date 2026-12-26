@@ -62,7 +62,6 @@ type JournalPort = Readonly<{
   observationCleanupPending?(): boolean;
 }>;
 type ManagedResourceReader = () => SynchronousRuntimeData;
-type ObservationProjection = NonNullable<ReturnType<typeof installHostObservation>>;
 
 export const observationVersion = 'actql-observation/0.1';
 export const observationLimits = Object.freeze({
@@ -72,7 +71,6 @@ export const observationLimits = Object.freeze({
   journalRuns: 1024,
 });
 const connections = new WeakMap<ObservationConnection, ConnectionConfig>();
-const projections = new WeakSet<object>();
 const contexts = new AsyncLocalStorage<ObservationFrame | undefined>();
 const cid = (value: unknown): value is string => typeof value === 'string' && /^sha256:[a-f0-9]{64}$/u.test(value);
 const outcomes = new Set(['running', 'resuming', 'succeeded', 'failed', 'cancelled',
@@ -150,7 +148,6 @@ const events = Object.freeze({
   model_call_replayed: ['recovery', 'attempt_replayed'],
   checkpoint_resolved: ['approval', 'checkpoint_resolved'],
   effect_application_observed: ['effect', 'application_observed'],
-  effect_preflight_failed: ['effect', 'dispatch_failed'],
   effect_write_observed: ['effect', 'write_observed'],
 });
 const recordEvents = new Set(['segment_started', 'segment_ended', 'check_completed',
@@ -253,34 +250,6 @@ export function createHostObservationConnection(options: Partial<ConnectionOptio
       events: Object.freeze({level: eventLevel})})});
   connections.set(token, config);
   return token;
-}
-
-export const isHostObservationProjection = (value: unknown): value is ObservationProjection => projections.has(value as object);
-
-// Copy only the common receipt/publication Owner's returned disposition. This
-// does not interpret transport errors or call an arbitrary completion hook.
-export function projectEffectApplication(projection: unknown, ref: RunReference, result: Readonly<{status: string}>) {
-  if (!projections.has(projection as object)) return;
-  try {
-    const outcome = ({published: 'committed', waiting: 'waiting_checkpoint',
-      needs_reconciliation: 'needs_reconciliation', failed: 'failed'} as Readonly<Record<string, string | undefined>>)[result.status];
-    if (outcome !== undefined) (projection as ObservationProjection).diagnostic('effect_application_observed', {ref, outcome});
-  } catch { /* Optional metadata cannot change receipt or cleanup custody. */ }
-}
-
-// Same failed Core preflight metadata only. No observation can create a
-// semantic outcome, repeat validation or settle the original cleanup owner.
-export function projectEffectPreflightFailure(projection: unknown, ref: RunReference, primaryDiagnostic?: PrimaryDiagnostic) {
-  if (!projections.has(projection as object) || primaryDiagnostic === undefined) return;
-  try {(projection as ObservationProjection).diagnostic('effect_preflight_failed', {ref, primaryDiagnostic});}
-  catch { /* Optional delivery cannot replace the original failure. */ }
-}
-
-// The installed Host supplies a captured original Core reader. Public callers
-// cannot acquire a Ledger or execution authority through this projection.
-export function captureManagedRunObservation(projection: unknown, ref: RunReference, readAttributes?: ManagedResourceReader) {
-  if (!projections.has(projection as object)) return undefined;
-  return (projection as ObservationProjection).captureManagedRun(ref, readAttributes);
 }
 
 export function installHostObservation(connection: ObservationConnection | undefined, {journal, runId, openSelectedRows}: Readonly<{
@@ -758,7 +727,7 @@ export function installHostObservation(connection: ObservationConnection | undef
       if (mapping) emit(mapping[0] as ObservationOperation, mapping[1], {ref: detail?.ref,
         task: detail?.task, attempt: detail?.attempt, slot: detail?.slot,
         attemptCid: detail?.attemptCid, outcome: detail?.outcome,
-        ...(['dispatch_failed', 'effect_preflight_failed'].includes(name) ? {primaryDiagnostic: detail?.primaryDiagnostic} : {})});
+        ...(name === 'dispatch_failed' ? {primaryDiagnostic: detail?.primaryDiagnostic} : {})});
     },
     status: () => Object.freeze({...counts, queued: queue.length,
       queuedBytes, active: pending.size, activeSegments, closed,
@@ -801,7 +770,6 @@ export function installHostObservation(connection: ObservationConnection | undef
       }
     },
   });
-  projections.add(projection);
   config.status = projection.status;
   return projection;
 }

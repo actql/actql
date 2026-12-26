@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHostObservationConnection, installHostObservation,
-  observationTraceParent, snapshotObservationContext,
-  projectEffectApplication, projectEffectPreflightFailure, captureManagedRunObservation} from './observation.mjs';
+  observationTraceParent, snapshotObservationContext} from './observation.mjs';
 import type {ObservationStorage, SelectedRunRowsPort} from './observation.mjs';
 import {ledgerResourceObservationAttributes} from './ledger-contract.generated.mjs';
 import type {ObservationRecord} from '../../packages/local-node/observation.js';
@@ -481,9 +480,9 @@ test('managed usage retains one original reader and operation correlation across
     'actql.resource.usage.live_reservations': '2',
     'actql.resource.usage.live_delegations': '1',
   });
-  let reads = 0, complete!: NonNullable<ReturnType<typeof captureManagedRunObservation>>;
+  let reads = 0, complete!: NonNullable<ReturnType<Projection['captureManagedRun']>>;
   await observer.run('read', trace, () => {
-    complete = captureManagedRunObservation(observer, ref, () => {reads++; return wire;})!;
+    complete = observer.captureManagedRun(ref, () => {reads++; return wire;})!;
     assert.equal(reads, 0, 'No speculative sample before the actual row response finishes');
   });
   complete(); complete(); wire = '';
@@ -509,13 +508,10 @@ function managedResourceAttributes() {
     'actql.resource.scope': 'managed-run-ledger'};
 }
 
-test('managed usage refuses foreign readers and missing or retired observations without zero fill', async () => {
+test('managed usage refuses missing or retired observations without zero fill', async () => {
   const records: ObservationRecord[] = [];
   const observer = installHostObservation(createHostObservationConnection({deliver: (value => records.push(value)) as CaptureRecord}))!;
-  let foreign = 0;
-  assert.equal(captureManagedRunObservation({captureManagedRun() {foreign++;}}, ref, () => []), undefined);
-  assert.equal(foreign, 0);
-  assert.equal(captureManagedRunObservation(observer, ref, undefined), undefined);
+  assert.equal(observer.captureManagedRun(ref, undefined), undefined);
   const attrs = managedResourceAttributes();
   const missing: Record<string, string> = {...attrs};
   delete missing['actql.resource.usage.held_bytes'];
@@ -525,17 +521,17 @@ test('managed usage refuses foreign readers and missing or retired observations 
     JSON.stringify({...attrs, unknown: '0'}),
     JSON.stringify({...attrs, 'actql.resource.usage.held_bytes': 0}),
     JSON.stringify({...attrs, 'actql.resource.usage.held_bytes': 'private data'})]) {
-    captureManagedRunObservation(observer, ref, () => value)!();
+    observer.captureManagedRun(ref, () => value)!();
   }
-  captureManagedRunObservation(observer, ref, () => {throw new Error('Retired');})!();
+  observer.captureManagedRun(ref, () => {throw new Error('Retired');})!();
   assert.equal(reads, 0);
   assert.equal(observer.status().loss.resourceUnavailable, 9);
   assert.equal(records.length, 0);
   const excluded = installHostObservation(createHostObservationConnection({deliver() {},
     measurements: {exclude: ['resources']}}))!;
-  assert.equal(captureManagedRunObservation(excluded, ref, () => {throw new Error('MustNotRead');}), undefined);
+  assert.equal(excluded.captureManagedRun(ref, () => {throw new Error('MustNotRead');}), undefined);
   await excluded.close();
-  const afterClose = captureManagedRunObservation(observer, ref, () => {throw new Error('MustNotReadAfterClose');});
+  const afterClose = observer.captureManagedRun(ref, () => {throw new Error('MustNotReadAfterClose');});
   await observer.close(); afterClose!();
   assert.equal(records.length, 0);
 });
@@ -544,11 +540,9 @@ test('internal Effect projection uses the active scope and defers delivery', asy
   const records: ObservationRecord[] = [];
   const observer = installHostObservation(createHostObservationConnection({
     deliver: (record => records.push(record)) as CaptureRecord}))!;
-  projectEffectApplication({diagnostic() { throw new Error('must not call a foreign hook'); }},
-    undefined!, {status: 'published'});
   await observer.run('submit', trace, () => {
-    projectEffectApplication(observer, undefined!,
-      {status: 'needs_reconciliation', receipt: 'SECRET_SENTINEL'} as Parameters<typeof projectEffectApplication>[2]);
+    observer.diagnostic('effect_application_observed',
+      {outcome: 'needs_reconciliation', receipt: 'SECRET_SENTINEL'} as DiagnosticFacts);
     assert.equal(records.length, 0, 'no processor runs inside completion');
   });
   await observer.close();
@@ -846,7 +840,7 @@ test('effect preflight diagnostics carry only the retained typed failure without
   const records: ObservationRecord[] = [], observer = installHostObservation(createHostObservationConnection({
     include: ['effect'], correlation: {include: ['task']}, events: {level: 'diagnostic'}, deliver: (record => records.push(record)) as CaptureRecord}), {journal: {observationStorage: () => ({consume: () => ({accepted: true})} as ConsumeOnlyStorage as ObservationStorage)}})!;
   const failure = Object.freeze({code: 'EffectTargetVersionMismatch', kind: 'target_version_mismatch', phase: 'effect_apply_preflight'});
-  projectEffectPreflightFailure(observer, ref, failure);
+  observer.emit('effect', 'dispatch_failed', {ref, primaryDiagnostic: failure});
   await observer.close();
   assert.equal(records.length, 1); assert.equal(records[0].operation, 'effect');
   assert.equal(records[0].event, 'dispatch_failed');
@@ -859,14 +853,13 @@ test('effect preflight diagnostics carry only the retained typed failure without
   assert.deepEqual(observer.status().loss, {});
 });
 
-test('effect preflight diagnostic absence, disabled selection and failed delivery cannot manufacture an outcome', async () => {
+test('disabled selection and failed delivery cannot manufacture an effect preflight outcome', async () => {
   const failure = {code: 'EffectTargetVersionMismatch', kind: 'target_version_mismatch', phase: 'effect_apply_preflight'};
-  projectEffectPreflightFailure({diagnostic() {assert.fail('Foreign projection is not callable');}}, ref, failure);
-  for (const selected of ['absent', 'disabled', 'delivery-failed']) {
+  for (const selected of ['disabled', 'delivery-failed']) {
     const records: ObservationRecord[] = [], observer = installHostObservation(createHostObservationConnection({
       include: selected === 'disabled' ? ['source'] : ['effect'], events: {level: 'diagnostic'},
       deliver(record) {if (selected === 'delivery-failed') throw new Error('Optional delivery failed'); records.push(record);}}), {journal: {observationStorage: () => ({consume: () => ({accepted: true})} as ConsumeOnlyStorage as ObservationStorage)}})!;
-    assert.doesNotThrow(() => projectEffectPreflightFailure(observer, ref, selected === 'absent' ? undefined : failure));
+    assert.doesNotThrow(() => observer.emit('effect', 'dispatch_failed', {ref, primaryDiagnostic: failure}));
     await observer.close(); assert.deepEqual(records, []);
     if (selected === 'delivery-failed') assert.equal(observer.status().deliveryFailed, 1);
   }

@@ -36,7 +36,7 @@ function publicFacadeFixture(t: TestContext, name: string) {
   return {root, directory, manifest, load};
 }
 
-test('public observation facade retains the two original typed values and private nominal helpers', async t => {
+test('public observation facade exposes the two original typed values and rejects foreign connections', async t => {
   const {root, manifest, load} = publicFacadeFixture(t, 'local-node');
   const selected = manifest.exports['./observation'].default;
   const exposed = await load(selected);
@@ -44,9 +44,9 @@ test('public observation facade retains the two original typed values and privat
   assert(manifest.files.includes(selected.slice(2)));
   const original = await import(pathToFileURL(join(root, 'adapters/host-common/observation.mjs')).href) as UncheckedNamespace;
   for (const name of Object.keys(exposed)) assert.equal(exposed[name], original[name]);
-  assert.equal(typeof original.installHostObservation, 'function');
-  assert.equal((original.isHostObservationProjection as (value: unknown) => unknown)({}), false);
-  assert.equal((original.isHostObservationProjection as (value: unknown) => unknown)(Object.freeze({})), false);
+  const install = original.installHostObservation as (connection: unknown) => unknown;
+  assert.throws(() => install({}), {message: 'ForeignHostObservationConnection'});
+  assert.throws(() => install(Object.freeze({})), {message: 'ForeignHostObservationConnection'});
 });
 
 test('ordinary runtime builder consumes the same side-effect-free input reader', () => {
