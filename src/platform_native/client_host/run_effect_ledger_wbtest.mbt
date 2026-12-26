@@ -1276,3 +1276,105 @@ test "Native registered Effect saves possible dispatch outcomes past the inline 
     is Some({ state: @effect.Unknown, .. }),
   )
 }
+
+///|
+#cfg(target="native")
+test "approved row appends recheck both heads and reject damaged middle history" {
+  for external in [false, true] {
+    let file = "client-row-prefix-" + external.to_string()
+    let database = epoch_test_database(file)
+    let (journal, request, _) = resume_test_approved(database)
+    let claim = effect_row_test_claim(journal, request)
+    let access = standalone_journal_access(database)
+    let slots : Array[String] = []
+    let reads = {
+      ..access.reads,
+      read: (table, key) => {
+        if table == effect_ledger_entry_table {
+          slots.push(key)
+        }
+        (access.reads.read)(table, key)
+      },
+      read_bounded: (table, key, bound) => {
+        if table == effect_ledger_entry_table {
+          slots.push(key)
+        }
+        (access.reads.read_bounded)(table, key, bound)
+      },
+    }
+    fn issue(name : String) {
+      let (locator, key, basis) = effect_row_test_binding(request, row=name)
+      journal.record_effect_row_dispatch_with_operations(
+        claim,
+        locator,
+        key,
+        basis,
+        () => true,
+        () => 1001L,
+        { ..access, reads, },
+      )
+    }
+    for name in ["first", "second", "last"] {
+      assert_true(issue(name) is Ok(DispatchRecorded(_)))
+    }
+    let scope = @host.client_request_scope_cid(request)
+    let run = database.read("client_runs", scope).unwrap()
+    let custody = database.read("client_effect_custody", scope).unwrap()
+    guard journal.lookup(request, true) is Ok(Retained(record)) else {
+      fail("Run missing")
+    }
+    let checkpoint = record.checkpoint.unwrap()
+    let ledger = checkpoint.effect_ledger
+    fn slot(previous : Int32) {
+      @host.client_effect_ledger_entry_key(
+        scope,
+        claim.checkpoint_cid,
+        ledger[previous].cid,
+      )
+    }
+    slots.clear()
+    assert_true(
+      issue("first") is Ok(OriginalRowRetained(original)) &&
+      original.cid == ledger[1].cid,
+    )
+    assert_eq(slots, [slot(4), slot(0)])
+    slots.clear()
+    assert_true(
+      issue("last") is Ok(OriginalRowRetained(original)) &&
+      original.cid == ledger[5].cid,
+    )
+    assert_eq(slots, [slot(4)])
+    let writer = if external { epoch_test_database(file) } else { database }
+    writer.begin_immediate().unwrap()
+    let middle = writer.read(effect_ledger_entry_table, slot(1)).unwrap()
+    writer
+    .remove_exact(
+      effect_ledger_entry_table,
+      slot(1),
+      middle.revision,
+      middle.body,
+    )
+    .unwrap()
+    writer.commit().unwrap()
+    if external {
+      writer.close_checked().unwrap()
+    }
+    assert_true(issue("fresh") is Err(CustodyLost))
+    let restored = open_native_client_run_journal(database, 8).unwrap()
+    assert_true(restored.lookup(request, true) is Err(CustodyLost))
+    assert_eq(database.read("client_runs", scope).unwrap().body, run.body)
+    assert_eq(
+      database.read("client_runs", scope).unwrap().revision,
+      run.revision,
+    )
+    assert_eq(
+      database.read("client_effect_custody", scope).unwrap().body,
+      custody.body,
+    )
+    assert_eq(
+      database.read("client_effect_custody", scope).unwrap().revision,
+      custody.revision,
+    )
+    database.close_checked().unwrap()
+  }
+}

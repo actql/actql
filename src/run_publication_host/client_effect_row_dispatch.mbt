@@ -65,14 +65,17 @@ pub fn client_plan_effect_row_dispatch(
   key : @effect.EffectDispatchKey,
   basis : @effect.EffectLedgerBasis,
   admit_new : () -> Bool,
+  progress~ : ClientEffectLedgerProgress? = None,
 ) -> Result[
   ClientEffectRowDispatch[Array[@effect.EffectLedgerEntry]],
   ClientEffectRowDispatchIssue,
 ] {
-  let prior = client_checkpoint_ledger_head(
-    checkpoint.effect_ledger,
-    locator.cid,
-  )
+  let prior = match progress {
+    Some(index) if index.scope == client_request_scope_cid(request) &&
+      index.matches(checkpoint) => index.head(locator.cid)
+    Some(_) => return Err(InvalidEffectDispatch)
+    None => client_checkpoint_ledger_head(checkpoint.effect_ledger, locator.cid)
+  }
   match
     effect_row_dispatch_transition(
       client_request_scope_cid(request),
@@ -92,11 +95,19 @@ pub fn client_plan_effect_row_dispatch(
         ) {
         return Err(EffectDispatchCapacity)
       }
-      let entries = checkpoint.effect_ledger.copy()
-      if persist_prepared {
-        entries.push(prepared)
+      let delta = if persist_prepared {
+        [prepared, dispatching]
+      } else {
+        [dispatching]
       }
-      entries.push(dispatching)
+      let entries = match progress {
+        None => checkpoint.effect_ledger + delta
+        Some(index) =>
+          match index.append(delta) {
+            Some(next) => next
+            None => return Err(InvalidEffectDispatch)
+          }
+      }
       Ok(AppendEffectDispatch(entries, dispatching))
     }
     Err(issue) => Err(issue)

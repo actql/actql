@@ -390,3 +390,105 @@ test "Checkpoint and custody commit the same ordered bundle, including middle he
   )
   assert_true(restore(legacy, entries) is Err(InvalidMaterial))
 }
+
+///|
+test "incremental Effect dispatch retains row history and matches one complete replay" {
+  let (original, definition) = checkpoint_journal_test_original()
+  let request = journal_encoding_original().request
+  let empty = { ..original, effect_ledger: [], }
+  let mut retained = None
+  let invalid = ClientCheckpointJournalIssue::InvalidMaterial
+  client_effect_ledger_witness(
+    request,
+    definition,
+    empty,
+    _ => Ok(None),
+    _ => Err(invalid),
+    invalid,
+    retain=Some(index => retained = Some(index)),
+  ).unwrap()
+  |> ignore
+  guard retained is Some(progress) else { fail("not retained") }
+  let mut current = empty
+  let slots : Map[String, @effect.EffectLedgerEntry] = Map([])
+  let mut previous = original.artifact.checkpoint_cid
+  let mut first = ""
+  for index in 0..<7 {
+    let claim = checkpoint_journal_dispatch_claim(request, empty, index, "f")
+    let old = previous
+    guard client_plan_effect_row_dispatch(
+        request,
+        current,
+        claim.locator,
+        claim.key,
+        claim.basis,
+        () => true,
+        progress=Some(progress),
+      )
+      is Ok(AppendEffectDispatch(entries, dispatching)) else {
+      fail("row missing")
+    }
+    let prepared = entries[2 * index]
+    slots[old] = prepared
+    slots[prepared.cid] = dispatching
+    previous = dispatching.cid
+    if index == 0 {
+      first = dispatching.cid
+    }
+    current = { ..current, effect_ledger: entries, }
+    let encoded = client_checkpoint_journal_companion_row_body(
+      current,
+      progress=Some(progress),
+    ).unwrap()
+    assert_eq(
+      encoded,
+      client_checkpoint_journal_companion_row_body(current).unwrap(),
+    )
+    let expected = client_effect_ledger_witness(
+      request,
+      definition,
+      current,
+      _ => Ok(None),
+      _ => Err(invalid),
+      invalid,
+    ).unwrap()
+    let observed = progress.witness(request, definition, current).unwrap()
+    assert_eq(observed.body, expected.0)
+    assert_eq(observed.revision, expected.1)
+  }
+  assert_eq(empty.effect_ledger.length(), 0)
+  let claim = checkpoint_journal_dispatch_claim(request, empty, 0, "f")
+  let read : Array[String] = []
+  progress
+  .confirm_heads(
+    claim.locator.cid,
+    key => {
+      read.push(key)
+      Ok(slots[key])
+    },
+    invalid,
+  )
+  .unwrap()
+  assert_eq(read, [current.effect_ledger[12].cid, current.effect_ledger[0].cid])
+  assert_true(
+    progress.confirm_heads(
+      claim.locator.cid,
+      _ => Ok(current.effect_ledger[13]),
+      invalid,
+    )
+    is Err(InvalidMaterial),
+  )
+  assert_true(
+    client_plan_effect_row_dispatch(
+      request,
+      current,
+      claim.locator,
+      claim.key,
+      claim.basis,
+      () => false,
+      progress=Some(progress),
+    )
+    is Ok(RetainEffectDispatch(entry)) &&
+    entry.cid == first,
+  )
+}

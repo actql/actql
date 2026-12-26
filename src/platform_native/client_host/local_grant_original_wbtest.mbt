@@ -473,6 +473,7 @@ test "Native grant original append requires the actual retained resume fence ins
     resolution_cid: "sha256:" + "2".repeat(64),
     intent_id: scope.fence_intent_cid,
     lease_ms: 1L,
+    ledger_tip: Ref(None),
     acknowledged_expiry_ms: 0L,
     claim: {
       claimant: scope.fence_claimant,

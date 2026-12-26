@@ -164,6 +164,7 @@ fn NativeClientRunRecord::cancellation_requested(self : Self) -> Bool {
 ///|
 fn run_record_body(
   record : NativeClientRunRecord,
+  progress~ : @host.ClientEffectLedgerProgress? = None,
   before_companion_construction~ : ((Int64, Int64, Int64) -> Result[
     Unit,
     NativeClientRunJournalIssue,
@@ -184,9 +185,10 @@ fn run_record_body(
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }
-        @host.client_checkpoint_journal_companion_row_body(value).map_err(_ => {
-          NativeClientCheckpointIssue::InvalidMaterial
-        })
+        @host.client_checkpoint_journal_companion_row_body(value, progress~).map_err(_ => {
+            NativeClientCheckpointIssue::InvalidMaterial
+          },
+        )
       } else {
         checkpoint_record_body(value)
       }
@@ -976,9 +978,10 @@ fn NativeClientRunJournal::retained(
   requested : @host.ClientRequestIdentity,
   reads~ : NativeClientJournalReadAccess? = None,
   observe_fresh_run~ : Bool = false,
+  ledger_write~ : NativeEffectLedgerWrite? = None,
 ) -> Result[NativeClientRunRecord?, NativeClientRunJournalIssue] {
   self
-  .retained_with_issuance(requested, reads~, observe_fresh_run~)
+  .retained_with_issuance(requested, reads~, observe_fresh_run~, ledger_write~)
   .map(value => value.0)
 }
 
@@ -991,6 +994,7 @@ fn NativeClientRunJournal::retained_with_issuance(
   requested : @host.ClientRequestIdentity,
   reads~ : NativeClientJournalReadAccess? = None,
   observe_fresh_run~ : Bool = false,
+  ledger_write~ : NativeEffectLedgerWrite? = None,
 ) -> Result[
   (NativeClientRunRecord?, (Int32, Int64)?),
   NativeClientRunJournalIssue,
@@ -1001,7 +1005,8 @@ fn NativeClientRunJournal::retained_with_issuance(
   if self.fenced || client_journal_transaction_fenced(self.database, reads) {
     return Err(Fenced)
   }
-  if self.operation_active &&
+  if ledger_write is None &&
+    self.operation_active &&
     self.operation_record is Some(original) &&
     @host.client_request_scope_cid(requested) ==
     @host.client_request_scope_cid(original.request) {
@@ -1026,7 +1031,7 @@ fn NativeClientRunJournal::retained_with_issuance(
   // A different connection can commit cancellation during File Work.
   // Reobserve the physical row. The normal admission can still reuse a
   // charged record when the key, revision and body all match that observation.
-  let cached_row = if observe_fresh_run {
+  let cached_row = if observe_fresh_run || ledger_write is Some(_) {
     None
   } else {
     self.operation_row(key)
@@ -1041,22 +1046,45 @@ fn NativeClientRunJournal::retained_with_issuance(
         Err(issue) => return Err(Physical(issue))
       }
   }
-  let retained = match self.admit_retained_record(key, row, reads~) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let resumed = match (ledger_write, reads) {
+    (Some(write), Some(access)) if self.transaction_active =>
+      match write.reuse_prefix(key, row, access) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+    (Some(_), _) => return Err(CustodyLost)
+    (None, _) => None
+  }
+  let retained = match resumed {
+    Some(original) => original
+    None =>
+      match self.admit_retained_record(key, row, reads~) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
   }
   match
     confirm_task_material_original_custody(self.database, retained, reads~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match confirm_effect_ledger_custody(self.database, retained, reads~) {
+  match
+    confirm_effect_ledger_custody(
+      self.database,
+      retained,
+      reads~,
+      ledger_write~,
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   match @host.client_request_identity_relation(requested, retained.request) {
     SameRequest => {
-      if self.operation_active {
+      if ledger_write is Some(write) {
+        // A no-op observation can return the same admitted prefix on COMMIT.
+        // A later Run CAS in this transaction replaces this tentative tip.
+        write.staged = Some((retained, row.body))
+      } else if self.operation_active {
         self.operation_record = Some(retained)
       }
       Ok((Some(retained), Some(issuance)))
@@ -1448,6 +1476,7 @@ fn NativeClientRunJournal::read_run_before_save(
   self : NativeClientRunJournal,
   record : NativeClientRunRecord,
   reads : NativeClientJournalReadAccess?,
+  ledger_write~ : NativeEffectLedgerWrite? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if !self.transaction_active {
     return Err(CustodyLost)
@@ -1459,6 +1488,15 @@ fn NativeClientRunJournal::read_run_before_save(
       @host.client_request_scope_cid(record.request),
       reads,
     ) {
+    Ok(current) if ledger_write is Some(write) &&
+      write.original is Some(original) =>
+      if current.revision == record.revision &&
+        current.revision == original.revision &&
+        current.body == original.body {
+        Ok(record)
+      } else {
+        Err(Physical(@sqlite.Collision))
+      }
     Ok(current) if current.revision == record.revision =>
       self.admit_retained_record(
         @host.client_request_scope_cid(record.request),
@@ -1480,6 +1518,7 @@ fn NativeClientRunJournal::save_observed_run(
   record : NativeClientRunRecord,
   before : NativeClientRunRecord,
   operations : NativeClientJournalOperationAccess,
+  ledger_write~ : NativeEffectLedgerWrite? = None,
   accepted_cancellation~ : @host.ClientCancellationJournalAppend[
     NativeClientRunRecord,
   ]? = None,
@@ -1552,7 +1591,8 @@ fn NativeClientRunJournal::save_observed_run(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match confirm_effect_ledger_custody(self.database, record, reads~) {
+  match
+    confirm_effect_ledger_custody(self.database, record, reads~, ledger_write~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -1562,6 +1602,7 @@ fn NativeClientRunJournal::save_observed_run(
       before,
       record,
       operations,
+      ledger_write~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -1570,6 +1611,7 @@ fn NativeClientRunJournal::save_observed_run(
   let body = match
     run_record_body(
       record,
+      progress=ledger_write.bind(write => write.progress),
       before_companion_construction=run_metadata_construction(
         self.database,
         reads,
@@ -1635,6 +1677,9 @@ fn NativeClientRunJournal::save_observed_run(
             next,
           ),
         )
+      }
+      if ledger_write is Some(write) {
+        write.staged = Some((next, body))
       }
       Ok(next)
     }

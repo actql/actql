@@ -157,6 +157,7 @@ fn entered_target_read_test(
         intent_id: entered.resume_intent_id.unwrap(),
         claim,
         lease_ms: 30000L,
+        ledger_tip: Ref(None),
         acknowledged_expiry_ms: now.val + 30000L,
         approval: @checkpoint.resumed_approval(answer.wire, limits).unwrap(),
       },

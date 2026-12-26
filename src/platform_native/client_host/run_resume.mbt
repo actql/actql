@@ -11,6 +11,7 @@ struct NativeClientEffectResumeClaim {
   claim : @checkpoint.ResumeClaim
   lease_ms : Int64
   mut acknowledged_expiry_ms : Int64
+  ledger_tip : Ref[NativeEffectLedgerTip?]
   // The SAME permission parsed after cryptographic admission above. Retain
   // it on this claim rather than reparsing its immutable wire per target/IO.
   approval : @checkpoint.ResumedApproval
@@ -173,6 +174,7 @@ fn NativeClientRunJournal::claim_effect_resume_with_operations(
         claim: { claimant, generation, },
         lease_ms,
         acknowledged_expiry_ms: expires,
+        ledger_tip: Ref(None),
         approval,
       }
       Ok(if settlement_only { SettlementOnly(claim) } else { Claimed(claim) })
@@ -187,6 +189,7 @@ fn NativeClientRunJournal::observe_effect_resume_locked(
   claim : NativeClientEffectResumeClaim,
   now_ms : Int64,
   reads~ : NativeClientJournalReadAccess? = None,
+  ledger_write~ : NativeEffectLedgerWrite? = None,
 ) -> Result[NativeClientEffectResumeObservation, NativeClientRunJournalIssue] {
   if now_ms < 0L || now_ms > 9007199254740991L {
     return Err(Checkpoint(Resume(InvalidClock)))
@@ -194,7 +197,7 @@ fn NativeClientRunJournal::observe_effect_resume_locked(
   if !physical_equal(self, claim.journal) {
     return Ok(ResumeStale)
   }
-  let record = match self.retained(claim.request, reads~) {
+  let record = match self.retained(claim.request, reads~, ledger_write~) {
     Ok(Some(value)) => value
     Ok(None) => return Err(CustodyLost)
     Err(issue) => return Err(issue)

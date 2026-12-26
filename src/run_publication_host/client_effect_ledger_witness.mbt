@@ -218,21 +218,42 @@ pub fn[E] client_effect_ledger_witness(
     E,
   ],
   custody_lost : E,
+  retain~ : ((ClientEffectLedgerProgress) -> Unit)? = None,
 ) -> Result[(Bytes, Int64), E] {
-  guard client_effect_ledger_base_text(request, definition, checkpoint)
-    is Some(base) else {
+  let owner = CheckpointLedgerOwner(checkpoint.artifact.checkpoint_cid)
+  let bundle = client_effect_ledger_bundle(
+    owner.companion_cid(),
+    checkpoint.effect_ledger,
+  )
+  if bundle is None && !checkpoint.effect_ledger.is_empty() {
     return Err(custody_lost)
   }
+  let base = client_effect_ledger_witness_header(
+    owner, request, definition, bundle,
+  )
   client_effect_ledger_original_suffix(
     checkpoint.effect_ledger,
     read_response,
     read_receipt,
     custody_lost,
   ).map(evidence => {
-    (
-      @utf8.encode(base + evidence.0),
-      client_effect_ledger_witness_revision(Some(checkpoint), evidence.1),
+    let revision = client_effect_ledger_witness_revision(
+      Some(checkpoint),
+      evidence.1,
     )
+    if retain is Some(save) {
+      save(
+        client_effect_ledger_progress(
+          checkpoint,
+          client_request_scope_cid(request),
+          @publication.publication_contract_identity(definition),
+          bundle,
+          evidence.0,
+          revision,
+        ),
+      )
+    }
+    (@utf8.encode(base + evidence.0), revision)
   })
 }
 

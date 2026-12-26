@@ -424,6 +424,9 @@ fn NativeLocalJournalReadQueries::access(
         @host.SubmittedNameSchema,
       ).unwrap_or(-1)
     },
+    read_data_version: () => {
+      self.query(() => self.database.read_data_version()).bind(value => value)
+    },
     _observed_census: () => {
       self.query(() => self.database.submitted_name_census()).unwrap_or(-1L)
     },

@@ -60,6 +60,7 @@ fn effect_ledger_custody_with_responses(
   database : @sqlite.Database,
   record : NativeClientRunRecord,
   reads~ : NativeClientJournalReadAccess? = None,
+  retain~ : ((@host.ClientEffectLedgerProgress) -> Unit)? = None,
 ) -> Result[(Bytes, Int64), NativeClientRunJournalIssue] {
   guard native_effect_witness_checkpoint(record) is Some(checkpoint) else {
     return Err(CustodyLost)
@@ -87,6 +88,7 @@ fn effect_ledger_custody_with_responses(
     },
     entry => read_client_effect_receipt(database, entry, reads~),
     CustodyLost,
+    retain~,
   )
 }
 

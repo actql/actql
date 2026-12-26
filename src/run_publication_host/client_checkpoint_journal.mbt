@@ -412,14 +412,16 @@ pub fn client_checkpoint_journal_row_body(
 /// originals together with the referring Run. The bundle grants no access.
 pub fn client_checkpoint_journal_companion_row_body(
   record : ClientCheckpointJournalRecord,
+  progress~ : ClientEffectLedgerProgress? = None,
 ) -> Result[String, ClientCheckpointJournalIssue] {
-  client_checkpoint_journal_row_body_in_format(record, true)
+  client_checkpoint_journal_row_body_in_format(record, true, progress~)
 }
 
 ///|
 fn client_checkpoint_journal_row_body_in_format(
   record : ClientCheckpointJournalRecord,
   companion : Bool,
+  progress~ : ClientEffectLedgerProgress? = None,
 ) -> Result[String, ClientCheckpointJournalIssue] {
   if record.declared_results.length() > 128 ||
     record.unknown_effects.length() > 128 ||
@@ -432,13 +434,17 @@ fn client_checkpoint_journal_row_body_in_format(
     return Err(InvalidMaterial)
   }
   let ledger = if companion {
-    guard client_effect_ledger_bundle(
-        record.artifact.checkpoint_cid,
-        record.effect_ledger,
-      )
-      is Some(bundle) else {
-      return Err(InvalidMaterial)
+    let retained = match progress {
+      Some(index) if index.matches(record) &&
+        physical_equal(index.entries, record.effect_ledger) => index.bundle
+      Some(_) => return Err(InvalidMaterial)
+      None =>
+        client_effect_ledger_bundle(
+          record.artifact.checkpoint_cid,
+          record.effect_ledger,
+        )
     }
+    guard retained is Some(bundle) else { return Err(InvalidMaterial) }
     Some(bundle.wire())
   } else {
     None

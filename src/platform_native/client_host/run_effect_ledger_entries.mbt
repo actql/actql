@@ -230,6 +230,7 @@ fn persist_native_client_effect_ledger_entries(
   before : NativeClientRunRecord,
   next : NativeClientRunRecord,
   operations : NativeClientJournalOperationAccess,
+  ledger_write~ : NativeEffectLedgerWrite? = None,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
   guard next.checkpoint is Some(checkpoint) &&
     !checkpoint.effect_ledger.is_empty() else {
@@ -253,17 +254,22 @@ fn persist_native_client_effect_ledger_entries(
     prior.effect_ledger.length() <= entries.length() else {
     return Err(CustodyLost)
   }
-  for index in 0..<prior.effect_ledger.length() {
-    if @effect.effect_ledger_entry_cid(prior.effect_ledger[index]) !=
-      @effect.effect_ledger_entry_cid(entries[index]) {
-      return Err(CustodyLost)
+  let prefix = match ledger_write {
+    Some(write) if write.progress is Some(_) &&
+      write.custody is Some(_) &&
+      write.count <= entries.length() => write.count
+    Some(_) => return Err(CustodyLost)
+    None => {
+      for index in 0..<prior.effect_ledger.length() {
+        if @effect.effect_ledger_entry_cid(prior.effect_ledger[index]) !=
+          @effect.effect_ledger_entry_cid(entries[index]) {
+          return Err(CustodyLost)
+        }
+      }
+      prior.effect_ledger.length()
     }
   }
-  let start = if before.checkpoint_companion {
-    prior.effect_ledger.length()
-  } else {
-    0
-  }
+  let start = if before.checkpoint_companion { prefix } else { 0 }
   let limits = native_client_effect_ledger_limits()
   let reserve = run_metadata_construction(database, Some(operations.reads))
   for index in start..<entries.length() {

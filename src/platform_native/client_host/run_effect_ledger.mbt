@@ -61,6 +61,7 @@ fn confirm_effect_ledger_custody(
   database : @sqlite.Database,
   record : NativeClientRunRecord,
   reads~ : NativeClientJournalReadAccess? = None,
+  ledger_write~ : NativeEffectLedgerWrite? = None,
 ) -> Result[Array[@effect.EffectLedgerEntry]?, NativeClientRunJournalIssue] {
   let key = @host.client_request_scope_cid(record.request)
   let read_original = match reads {
@@ -123,14 +124,31 @@ fn confirm_effect_ledger_custody(
       Ok(_) => Err(CustodyLost)
     }
   }
-  let (body, revision) = match
-    effect_ledger_custody_with_responses(database, record, reads~) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let (body, revision) = if ledger_write is Some(write) &&
+    write.progress is Some(progress) {
+    guard progress.witness(record.request, record.definition, checkpoint)
+      is Some(expected) else {
+      return Err(CustodyLost)
+    }
+    (expected.body, expected.revision)
+  } else {
+    let retain = ledger_write.map(write => {
+      progress => write.progress = Some(progress)
+    })
+    match
+      effect_ledger_custody_with_responses(database, record, reads~, retain~) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
   }
   match stored {
-    Ok(saved) if saved.body == body && saved.revision == revision =>
+    Ok(saved) if saved.body == body && saved.revision == revision => {
+      if ledger_write is Some(write) && write.custody is None {
+        write.custody = Some(saved)
+        write.count = checkpoint.effect_ledger.length()
+      }
       Ok(Some(checkpoint.effect_ledger))
+    }
     Err(@sqlite.NotFound) => Err(CustodyLost)
     Err(issue) => Err(Physical(issue))
     _ => Err(CustodyLost)
@@ -143,31 +161,47 @@ fn NativeClientRunJournal::save_effect_ledger(
   original : NativeClientRunRecord,
   checkpoint : @host.ClientCheckpointJournalRecord,
   operations~ : NativeClientJournalOperationAccess,
+  ledger_write~ : NativeEffectLedgerWrite? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
 
-  match confirm_effect_ledger_custody(self.database, original, reads~) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
   let next = { ..original, checkpoint: Some(checkpoint), }
-  let (body, _) = match
-    effect_ledger_custody_with_responses(self.database, next, reads~) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   let key = @host.client_request_scope_cid(original.request)
-  let witness = match
-    read_client_journal_value(
-      self.database,
-      "client_effect_custody",
-      key,
-      reads,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Physical(issue))
+  let (body, witness) = match ledger_write {
+    Some(write) => {
+      guard write.custody is Some(prior) &&
+        write.progress is Some(progress) &&
+        progress.witness(original.request, original.definition, checkpoint)
+        is Some(current) &&
+        current.revision == prior.revision + 1L else {
+        return Err(CustodyLost)
+      }
+      (current.body, prior)
+    }
+    None => {
+      match confirm_effect_ledger_custody(self.database, original, reads~) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+      let (body, _) = match
+        effect_ledger_custody_with_responses(self.database, next, reads~) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let witness = match
+        read_client_journal_value(
+          self.database,
+          "client_effect_custody",
+          key,
+          reads,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Physical(issue))
+      }
+      (body, witness)
+    }
   }
-  let before = match self.read_run_before_save(original, reads) {
+  let before = match self.read_run_before_save(original, reads, ledger_write~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -184,7 +218,7 @@ fn NativeClientRunJournal::save_effect_ledger(
     Ok(_) => ()
     Err(issue) => return Err(Physical(issue))
   }
-  self.save_observed_run(next, before, operations)
+  self.save_observed_run(next, before, operations, ledger_write~)
 }
 
 ///|
@@ -235,77 +269,85 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
   if !current() {
     return Err(AuthorizationDenied)
   }
-  self.transaction_with_reads(
-    () => {
-      let at = clock()
-      if !current() {
-        return Err(AuthorizationDenied)
-      }
-      match self.effect_resume_fence_locked(claim, at, reads~) {
-        Ok(Current) => ()
-        Ok(SettlementOnly) => return Ok(NoSend)
-        Ok(Stale) => return Err(Checkpoint(StaleRevision))
-        Err(issue) => return Err(issue)
-      }
-      let record = match self.retained(claim.request, reads~) {
-        Ok(Some(value)) => value
-        Ok(None) => return Err(CustodyLost)
-        Err(issue) => return Err(issue)
-      }
-      guard record.checkpoint is Some(checkpoint) else {
-        return Err(CustodyLost)
-      }
-      let (entries, dispatching) = match
-        @host.client_plan_effect_row_dispatch(
-          claim.request,
-          checkpoint,
-          locator,
-          key,
-          basis,
-          () => {
-            @values.epoch_milliseconds_timestamp(at) is Some(timestamp) &&
-            @checkpoint.resumed_approval_current(claim.approval, timestamp)
-          },
-        ) {
-        Ok(AppendEffectDispatch(entries, dispatching)) => (entries, dispatching)
-        Ok(RetainEffectDispatch(original)) =>
-          return Ok(OriginalRowRetained(original))
-        Ok(NoEffectDispatch) => return Ok(NoSend)
-        Err(EffectDispatchLedger(issue)) =>
-          return Err(Checkpoint(Ledger(issue)))
-        Err(EffectDispatchCapacity) => return Err(CapacityExceeded)
-        Err(InvalidEffectDispatch | EffectDispatchNeedsReconciliation) =>
-          return Err(Checkpoint(InvalidMaterial))
-      }
-      // Only the proposed new dispatch can stage a grant. Both writes
-      // roll back together if either custody update is refused.
-      if retain_resume_grant is Some(retain) {
-        match retain(operations, dispatching) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
-        }
-      }
-      match
-        self.save_effect_ledger(
-          record,
-          { ..checkpoint, effect_ledger: entries, },
-          operations~,
-        ) {
+  self.with_effect_ledger_write(claim.ledger_tip, locator.cid, operations, write => {
+    let ledger_write = Some(write)
+    let at = clock()
+    if !current() {
+      return Err(AuthorizationDenied)
+    }
+    let record = match
+      self.observe_effect_resume_locked(claim, at, reads~, ledger_write~) {
+      Ok(ResumeCurrent(record)) => record
+      Ok(ResumeSettlementOnly) => return Ok(NoSend)
+      Ok(ResumeStale) => return Err(Checkpoint(StaleRevision))
+      Err(issue) => return Err(issue)
+    }
+    guard record.checkpoint is Some(checkpoint) && write.progress is Some(_) else {
+      return Err(CustodyLost)
+    }
+    let (entries, dispatching) = match
+      @host.client_plan_effect_row_dispatch(
+        claim.request,
+        checkpoint,
+        locator,
+        key,
+        basis,
+        () => {
+          @values.epoch_milliseconds_timestamp(at) is Some(timestamp) &&
+          @checkpoint.resumed_approval_current(claim.approval, timestamp)
+        },
+        progress=write.progress,
+      ) {
+      Ok(AppendEffectDispatch(entries, dispatching)) => (entries, dispatching)
+      Ok(RetainEffectDispatch(original)) =>
+        return Ok(OriginalRowRetained(original))
+      Ok(NoEffectDispatch) => return Ok(NoSend)
+      Err(EffectDispatchLedger(issue)) => return Err(Checkpoint(Ledger(issue)))
+      Err(EffectDispatchCapacity) => return Err(CapacityExceeded)
+      Err(InvalidEffectDispatch | EffectDispatchNeedsReconciliation) =>
+        return Err(Checkpoint(InvalidMaterial))
+    }
+    // The verified prefix says nothing about this newly derived dispatch.
+    // Neither a response nor an orphan File body can predate its first send.
+    match
+      read_client_effect_response_record(
+        self.database,
+        claim.request,
+        dispatching.cid,
+        reads~,
+      ) {
+      Ok(None) => ()
+      Ok(Some(_)) => return Err(CustodyLost)
+      Err(issue) => return Err(issue)
+    }
+    // Only the proposed new dispatch can stage a grant. Both writes
+    // roll back together if either custody update is refused.
+    if retain_resume_grant is Some(retain) {
+      match retain(operations, dispatching) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
-      Ok(
-        DispatchRecorded({
-          journal: self,
-          request: claim.request,
-          checkpoint_cid: claim.checkpoint_cid,
-          resolution_cid: claim.resolution_cid,
-          dispatching,
-        }),
-      )
-    },
-    reads~,
-  )
+    }
+    match
+      self.save_effect_ledger(
+        record,
+        { ..checkpoint, effect_ledger: entries, },
+        operations~,
+        ledger_write~,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+    Ok(
+      DispatchRecorded({
+        journal: self,
+        request: claim.request,
+        checkpoint_cid: claim.checkpoint_cid,
+        resolution_cid: claim.resolution_cid,
+        dispatching,
+      }),
+    )
+  })
 }
 
 ///|

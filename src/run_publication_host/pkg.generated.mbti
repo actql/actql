@@ -691,7 +691,7 @@ pub fn client_check_retained_run_plan_limits(ClientRunObservationPlan, @run_publ
 
 pub fn client_checkpoint_installation_resume_binding(ClientCheckpointInstallationBinding) -> @checkpoint_runtime.ResumeBinding?
 
-pub fn client_checkpoint_journal_companion_row_body(ClientCheckpointJournalRecord) -> Result[String, ClientCheckpointJournalIssue]
+pub fn client_checkpoint_journal_companion_row_body(ClientCheckpointJournalRecord, progress? : ClientEffectLedgerProgress?) -> Result[String, ClientCheckpointJournalIssue]
 
 pub fn client_checkpoint_journal_row_body(ClientCheckpointJournalRecord) -> Result[String, ClientCheckpointJournalIssue]
 
@@ -1047,7 +1047,7 @@ pub fn client_effect_ledger_slot(String, Array[@effect_application.EffectLedgerE
 
 pub fn client_effect_ledger_wire_limits() -> @checkpoint_runtime.WireLimits
 
-pub fn[E] client_effect_ledger_witness(ClientRequestIdentity, @run_publication.PublicationContract, ClientCheckpointJournalRecord, (@effect_application.EffectLedgerEntry) -> Result[Bytes?, E], (@effect_application.EffectLedgerEntry) -> Result[@run_publication.PublicationContract, E], E) -> Result[(Bytes, Int64), E]
+pub fn[E] client_effect_ledger_witness(ClientRequestIdentity, @run_publication.PublicationContract, ClientCheckpointJournalRecord, (@effect_application.EffectLedgerEntry) -> Result[Bytes?, E], (@effect_application.EffectLedgerEntry) -> Result[@run_publication.PublicationContract, E], E, retain? : ((ClientEffectLedgerProgress) -> Unit)?) -> Result[(Bytes, Int64), E]
 
 pub fn client_effect_local_artifact_definition_cid(ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody]) -> String
 
@@ -2085,7 +2085,7 @@ pub fn client_pending_captured_content_storage(String, Bytes, Int32) -> ClientCa
 
 pub fn client_pending_checkpoint_locator_key(Bytes) -> String?
 
-pub fn client_plan_effect_row_dispatch(ClientRequestIdentity, ClientCheckpointJournalRecord, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, () -> Bool) -> Result[ClientEffectRowDispatch[Array[@effect_application.EffectLedgerEntry]], ClientEffectRowDispatchIssue]
+pub fn client_plan_effect_row_dispatch(ClientRequestIdentity, ClientCheckpointJournalRecord, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, () -> Bool, progress? : ClientEffectLedgerProgress?) -> Result[ClientEffectRowDispatch[Array[@effect_application.EffectLedgerEntry]], ClientEffectRowDispatchIssue]
 
 pub async fn[State, Issue] client_poll_run_until(async () -> Result[State?, Issue], (State) -> Result[Bool, Issue], async () -> Result[Unit, Issue], () -> Result[Unit, Issue]) -> Result[State, Issue]
 
@@ -5842,6 +5842,12 @@ pub struct ClientEffectKeyedPlanGraph {
 }
 
 type ClientEffectKeyedSourceUnit
+
+pub struct ClientEffectLedgerProgress {
+  // private fields
+}
+pub fn[E] ClientEffectLedgerProgress::confirm_heads(Self, String, (String) -> Result[@effect_application.EffectLedgerEntry, E], E) -> Result[Unit, E]
+pub fn ClientEffectLedgerProgress::witness(Self, ClientRequestIdentity, @run_publication.PublicationContract, ClientCheckpointJournalRecord) -> ClientJournalPhysicalRow?
 
 type ClientEffectLocalArtifactCustody
 
