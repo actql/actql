@@ -769,6 +769,7 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
     selected_files: None,
     project_profile_parameters: [],
     reader: Custom(Configured, (_, _) => Err(Profile)),
+    publication_profile_fields: [],
     publication: None,
   }
   let site =
