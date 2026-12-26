@@ -163,6 +163,13 @@ fn State::index_evidence(
 }
 
 ///|
+fn valid_scope_cid(key : StringView) -> Bool {
+  key.length() == 71 &&
+  key.has_prefix("sha256:") &&
+  key[7:].iter().all(c => ('0' <= c && c <= '9') || ('a' <= c && c <= 'f'))
+}
+
+///|
 fn Connection::evidence_usage(
   self : Connection,
   publication : Bool,
@@ -179,10 +186,7 @@ fn Connection::evidence_usage(
     return Err(InvalidLimit)
   }
   let index = if publication {
-    guard self.writable &&
-      key.length() == 71 &&
-      key.has_prefix("sha256:") &&
-      key[7:].iter().all(c => ('0' <= c && c <= '9') || ('a' <= c && c <= 'f')) else {
+    guard self.writable && valid_scope_cid(key[:]) else {
       return Err(InvalidName)
     }
     EvidenceIndex::ByScope(key)

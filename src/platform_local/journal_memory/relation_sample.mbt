@@ -30,8 +30,12 @@ fn State::index_sample(
     ordinals = ordinals.remove(original.journal_receipt_ordinal)
   }
   if next is Some(row) {
-    guard sample(row) is Some(value) &&
-      value.run_definition_cid + "/" + value.sample_ref_cid == key &&
+    // The physical key selects a request. The Host checks the definition
+    // in the adoption against the start retained under that request.
+    guard key.split_once("/") is Some((scope, reference)) &&
+      valid_scope_cid(scope) &&
+      sample(row) is Some(value) &&
+      reference == value.sample_ref_cid[:] &&
       !ordinals.contains(value.journal_receipt_ordinal) else {
       return Err(Collision)
     }

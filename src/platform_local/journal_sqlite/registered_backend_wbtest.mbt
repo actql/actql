@@ -40,7 +40,9 @@ fn exercise_registered_connections(
 
 ///|
 #cfg(target="js")
-test "registered Journal rolls back the Control CAS with a conflicting Run insert" {
+fn exercise_registered_stores(
+  exercise : (@journal.Backend, String) -> Unit raise,
+) -> Unit raise {
   let root = new_pager_fixture()
   defer close_pager_fixture(root)
   let path = root + "/journal.sqlite3"
@@ -48,8 +50,16 @@ test "registered Journal rolls back the Control CAS with a conflicting Run inser
     registration(),
     @journal_memory.registration(),
   ]).unwrap()
-  for name in ["memory", "sqlite"] {
+  for name in ["sqlite", "memory"] {
     let backend = registered.select({ control: name, run: name, }).unwrap()
+    exercise(backend, path)
+  }
+}
+
+///|
+#cfg(target="js")
+test "registered Journal rolls back the Control CAS with a conflicting Run insert" {
+  exercise_registered_stores((backend, path) => {
     let db = backend.open(path, true, 512L).unwrap()
     let write = db.enter_store_operation(None).unwrap()
     db.begin_journal_write().unwrap()
@@ -85,7 +95,7 @@ test "registered Journal rolls back the Control CAS with a conflicting Run inser
     }
     reopened.commit().unwrap()
     reopened.close_checked().unwrap()
-  }
+  })
 }
 
 ///|
@@ -389,55 +399,114 @@ test "registered Journal validates submitted-name custody and rolls back the ret
 
 ///|
 #cfg(target="js")
-test "registered Journal keeps the Sample ordinal and the selected Run together" {
-  exercise_registered_connections(db => {
+test "registered Journal preserves Sample request scope and Run definition across reopen" {
+  exercise_registered_stores((backend, path) => {
     let first = "sha256:" + "1".repeat(64)
     let second = "sha256:" + "2".repeat(64)
     let generation = "sha256:" + "3".repeat(64)
     let reference = "sha256:" + "4".repeat(64)
     let port = "sha256:" + "5".repeat(64)
-    for (run, ordinal) in [(first, 1L), (second, 2L)] {
-      (db.transaction_step)(BeginImmediate).result.unwrap()
+    let definition = "sha256:" + "8".repeat(64)
+    let start : @host.ClientRelationSampleStart = {
+      run_definition_cid: definition,
+      authority_scope_cid: "sha256:" + "9".repeat(64),
+      submitted_intent_cid: "sha256:" + "a".repeat(64),
+      control_admission_cid: "sha256:" + "b".repeat(64),
+      resolved_profile_cid: "sha256:" + "c".repeat(64),
+      namespace_id: "local",
+      start_revision: 5,
+    }
+    let started = @host.encode_client_relation_sample_start(start).unwrap()
+    let starts = @host.CLIENT_RELATION_SAMPLE_STARTS
+    let samples = @host.CLIENT_RELATION_SAMPLE_ADOPTIONS
+    let db = backend.open(path, true, 512L).unwrap()
+    let write = db.enter_store_operation(None).unwrap()
+    db.begin_journal_write().unwrap()
+    db.initialize_local_journal_catalog().unwrap()
+    for scope in [first, second] {
+      assert_eq(write.insert(starts, scope, started).unwrap(), 0L)
+    }
+    db.commit_journal_write().unwrap()
+    // Both requests use the same definition, generation, port and Sample.
+    let adoption : @host.ClientRelationSampleAdoption = {
+      run_definition_cid: definition,
+      sample_ref_cid: reference,
+      output_port_id: port,
+      source_generation_cid: generation,
+      original_capture_cid: "sha256:" + "6".repeat(64),
+      emission_provenance_cid: "sha256:" + "7".repeat(64),
+      expires_at: 1L,
+      journal_receipt_ordinal: 1L,
+      run_receipt_ordinal: 1L,
+    }
+    for (scope, ordinal) in [(first, 1L), (second, 2L)] {
+      db.begin_journal_write().unwrap()
       let body = @host.encode_client_relation_sample_adoption(
-        {
-          run_definition_cid: run,
-          sample_ref_cid: reference,
-          output_port_id: port,
-          source_generation_cid: generation,
-          original_capture_cid: "sha256:" + "6".repeat(64),
-          emission_provenance_cid: "sha256:" + "7".repeat(64),
-          expires_at: 1L,
-          journal_receipt_ordinal: ordinal,
-          run_receipt_ordinal: 1L,
-        },
+        { ..adoption, journal_receipt_ordinal: ordinal, },
         b"receipt",
-        None,
+        Some({
+          source_generation: b"G",
+          capture: b"C",
+          emission: b"E",
+          reference: b"F",
+          relation: b"R",
+        }),
       ).unwrap()
-      let key : @host.ClientJournalPhysicalKey = {
-        namespace_name: @host.CLIENT_RELATION_SAMPLE_ADOPTIONS,
-        key: run + "/" + reference,
-      }
+      let key = scope + "/" + reference
       assert_eq(
-        (db.sample_append_position)(run, generation).unwrap(),
+        db.sample_append_position(scope, generation).unwrap(),
         (ordinal - 1L, 0L),
       )
-      (db.mutate_record)(InsertRecord, key, body, body.length().to_int64()).unwrap()
-      |> ignore
+      assert_true(write.insert(samples, key, body) is Ok(0L))
       assert_true(
-        (db.sample_append_position)(run, generation) is Err(Collision),
+        db.sample_append_position(scope, generation) is Err(Collision),
       )
-      assert_eq((db.sample_port_keys)(run, port).unwrap(), [key.key])
-      (db.transaction_step)(if run == first { Commit } else { Rollback }).result.unwrap()
+      assert_eq(db.sample_port_keys(scope, port).unwrap(), [key])
+      if scope == first {
+        db.commit_journal_write().unwrap()
+      } else {
+        db.rollback_journal_write().unwrap()
+      }
     }
-    (db.transaction_step)(BeginImmediate).result.unwrap()
+    db.close_checked().unwrap()
+    let reopened = backend.open(path, false, 512L).unwrap()
+    reopened.begin_deferred().unwrap()
+    let original = reopened.read_with_body_limit(starts, first, 512L).unwrap()
+    assert_true(
+      @host.decode_client_relation_sample_start(original.body) == Some(start),
+    )
+    let key = first + "/" + reference
+    assert_eq(reopened.sample_port_keys(first, port).unwrap(), [key])
+    let saved = reopened.read_with_body_limit(samples, key, 512L).unwrap()
+    let prefix = @host.CLIENT_RELATION_SAMPLE_ADOPTION_PREFIX_BYTES
+    let header = @host.decode_client_relation_sample_adoption_header(
+      saved.body[:prefix],
+      saved.body.length().to_int64(),
+    ).unwrap()
+    assert_true(header.adoption == adoption)
+    assert_eq(saved.body[prefix:].to_owned(), b"receiptGCEFR")
+    for absent in [second, definition] {
+      assert_eq(reopened.sample_port_keys(absent, port).unwrap(), [])
+      assert_true(
+        reopened.read_with_body_limit(samples, absent + "/" + reference, 512L)
+        is Err(NotFound),
+      )
+    }
+    assert_true(
+      reopened.read_with_body_limit(samples, first + "/" + generation, 512L)
+      is Err(NotFound),
+    )
+    reopened.commit().unwrap()
+    reopened.begin_immediate().unwrap()
     assert_eq(
-      (db.sample_append_position)(second, generation).unwrap(),
+      reopened.sample_append_position(second, generation).unwrap(),
       (1L, 0L),
     )
-    assert_eq((db.sample_port_keys)(second, port).unwrap(), [])
-    assert_eq((db.sample_port_keys)(first, port).unwrap(), [
-      first + "/" + reference,
-    ])
-    (db.transaction_step)(Commit).result.unwrap()
+    assert_eq(
+      reopened.sample_append_position(first, reference).unwrap(),
+      (1L, 1L),
+    )
+    reopened.commit().unwrap()
+    reopened.close_checked().unwrap()
   })
 }

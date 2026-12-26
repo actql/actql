@@ -153,3 +153,47 @@ test "lost memory COMMIT fences the original and exposes only its stored success
   reopened.close_checked().unwrap()
   assert_eq(commits.val, 2)
 }
+
+///|
+test "memory refuses malformed request scopes and crossed Sample references before indexing" {
+  let (_, db) = opened_memory()
+  let scope = "sha256:" + "1".repeat(64)
+  let reference = "sha256:" + "2".repeat(64)
+  let definition = "sha256:" + "3".repeat(64)
+  let body = @host.encode_client_relation_sample_adoption(
+    {
+      run_definition_cid: definition,
+      sample_ref_cid: reference,
+      output_port_id: definition,
+      source_generation_cid: definition,
+      original_capture_cid: definition,
+      emission_provenance_cid: definition,
+      expires_at: 1L,
+      journal_receipt_ordinal: 1L,
+      run_receipt_ordinal: 1L,
+    },
+    b"receipt",
+    None,
+  ).unwrap()
+  (db.transaction_step)(BeginImmediate).result.unwrap()
+  for
+    key in [
+      reference,
+      "sha256:" + "g".repeat(64) + "/" + reference,
+      scope + "/" + definition,
+      scope + "//" + reference,
+    ] {
+    let target : @host.ClientJournalPhysicalKey = {
+      namespace_name: @host.CLIENT_RELATION_SAMPLE_ADOPTIONS,
+      key,
+    }
+    assert_true(
+      (db.mutate_record)(InsertRecord, target, body, body.length().to_int64())
+      is Err(Collision),
+    )
+    assert_true((db.observe_header)(ReadKey(target)).unwrap() is None)
+  }
+  assert_eq((db.sample_append_position)(scope, definition).unwrap(), (0L, 0L))
+  (db.transaction_step)(Rollback).result.unwrap()
+  (db.close)().unwrap()
+}
