@@ -91,8 +91,6 @@ fn native_model_output_declaration(
 }
 
 ///|
-/// Admit only the existing closed wire. The caller funds the selected array
-/// against its known receiving inventory (or the bounded adoption document).
 fn read_native_model_output_policy(
   cursor : @decode.Cursor,
   max_declarations : Int32,
@@ -102,12 +100,23 @@ fn read_native_model_output_policy(
       "inputs", "receiving_profile_cid", "receiving_task_cid", "version",
     ])
     is Ok(fields) &&
-    native_model_output_policy_cid(fields, "receiving_task_cid")
+    native_model_http_policy_text(fields, "version", 64) ==
+    Some("actql-local-model-output-policy/0.1") else {
+    return None
+  }
+  read_native_model_output_policy_inputs(fields, max_declarations, fund)
+}
+
+///|
+fn read_native_model_output_policy_inputs(
+  fields : @decode.ObjectView,
+  max_declarations : Int32,
+  fund : (Int32) -> Bool,
+) -> NativeModelOutputPolicy? {
+  guard native_model_output_policy_cid(fields, "receiving_task_cid")
     is Some(receiving_task) &&
     native_model_output_policy_cid(fields, "receiving_profile_cid")
     is Some(receiving_profile) &&
-    native_model_http_policy_text(fields, "version", 64) ==
-    Some("actql-local-model-output-policy/0.1") &&
     @decode.lookup(fields, "inputs") is Some(inputs) &&
     @decode.array_length(inputs) is Some(count) &&
     count > 0 &&
@@ -132,6 +141,94 @@ fn read_native_model_output_policy(
     declarations.push(declaration)
   }
   Some({ receiving_task, receiving_profile, declarations, })
+}
+
+///|
+/// The old form has an implicit receiving occurrence and must match at most
+/// once. Explicit receivers are indexed by checked stage and step, so the
+/// same Task and profile may be reused at different occurrences.
+priv enum NativeMockOutputPolicy {
+  Single(NativeModelOutputPolicy)
+  ByOccurrence(Map[(Int32, Int32), NativeModelOutputPolicy])
+}
+
+///|
+fn read_native_mock_output_policy(
+  cursor : @decode.Cursor,
+  max_declarations : Int32,
+  fund : (@execution.PreparationRepresentationUnits) -> Bool,
+) -> NativeMockOutputPolicy? {
+  let fund_inputs = count => {
+    fund(native_model_output_policy_construction(count))
+  }
+  guard @decode.closed_object(cursor, ["receivers", "version"]) is Ok(fields) else {
+    return read_native_model_output_policy(
+      cursor,
+      max_declarations,
+      fund=fund_inputs,
+    ).map(policy => NativeMockOutputPolicy::Single(policy))
+  }
+  guard native_model_http_policy_text(fields, "version", 64) ==
+    Some("actql-local-model-output-policy/0.1") &&
+    @decode.lookup(fields, "receivers") is Some(receivers) &&
+    @decode.array_length(receivers) is Some(count) &&
+    count > 0 &&
+    count <= max_declarations else {
+    return None
+  }
+  // Each receiver reserves its table entry, coordinate and temporary selected
+  // Work reference before constructing the table. Inputs use the original
+  // representation quote and a single aggregate limit for this document.
+  let extent = count.to_int64()
+  guard @shape.collection_construction_extent({
+      records: 2L + 3L * extent,
+      record_references: 4L + 4L * extent,
+      record_words: 2L + 2L * extent,
+      reference_arrays: 1L,
+      reference_items: extent,
+      scalar_arrays: 0L,
+      scalar_items: 0L,
+      maps: 1L,
+      map_entries: extent,
+    })
+    is Some(table) &&
+    fund({
+      record_headers: table.record_headers,
+      reference_slots: table.reference_slots,
+      scalar_words: table.scalar_words,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    }) else {
+    return None
+  }
+  let policies = Map([], capacity=count)
+  let mut remaining = max_declarations
+  for index in 0..<count {
+    guard @decode.element_at(receivers, index) is Some(receiver) &&
+      @decode.closed_object(receiver, [
+        "inputs", "receiving_profile_cid", "receiving_stage", "receiving_step", "receiving_task_cid",
+      ])
+      is Ok(receiver) &&
+      native_model_http_policy_integer(
+        receiver, "receiving_stage", 0L, 2147483647L,
+      )
+      is Some(stage) &&
+      native_model_http_policy_integer(
+        receiver, "receiving_step", 0L, 2147483647L,
+      )
+      is Some(step) else {
+      return None
+    }
+    let coordinate = (stage.to_int(), step.to_int())
+    guard !policies.contains(coordinate) &&
+      read_native_model_output_policy_inputs(receiver, remaining, fund_inputs)
+      is Some(policy) else {
+      return None
+    }
+    remaining -= policy.declarations.length()
+    policies[coordinate] = policy
+  }
+  Some(ByOccurrence(policies))
 }
 
 ///|
@@ -199,10 +296,10 @@ fn NativeModelPendingEgress::matches_original_producers(
 ///|
 fn NativeClientMockModelWork::mock_output_declaration_matches(
   self : Self,
-  profile : @environment.ModelMockProfile,
   declaration : NativeModelOutputDeclaration,
+  fund~ : (String) -> Bool = _ => true,
 ) -> Bool {
-  self.mock_provider_output_identity(profile)
+  self.mock_provider_output_identity(fund~)
   is Ok((task, binding, profile, schema)) &&
   (task, binding, profile, schema) ==
   (
@@ -225,6 +322,29 @@ fn native_model_output_policy_construction(
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }
+}
+
+///|
+/// The Work may retain its existing Binding before scope admission. The
+/// policy read funds that overlap on the same original Read.
+fn native_mock_policy_binding_retained(
+  provider : String,
+) -> @execution.PreparationRepresentationUnits? {
+  guard @host.measure_client_model_provider_binding_construction(provider)
+    is Some((bytes, nodes, depth)) &&
+    @canonical.source_conversion_construction_extent(
+      nodes, nodes, nodes, nodes, depth, bytes,
+    )
+    is Some(binding) else {
+    return None
+  }
+  Some({
+    record_headers: binding.retained.record_headers + 4L,
+    reference_slots: binding.retained.reference_slots + 5L,
+    scalar_words: binding.retained.scalar_words + 3L,
+    owned_utf16_units: binding.retained_utf16_units + bytes.to_int64() + 71L,
+    owned_wire_bytes: 0L,
+  })
 }
 
 ///|
@@ -255,7 +375,7 @@ pub fn native_model_output_policy_valid(
   limits : @environment.Limits,
 ) -> Bool {
   native_model_output_policy_cursor(body, limits).bind(cursor => {
-    read_native_model_output_policy(cursor, limits.max_members)
+    read_native_mock_output_policy(cursor, limits.max_members, _ => true)
   })
   is Some(_)
 }
@@ -291,20 +411,34 @@ fn NativeLocalJournalCapture::select_mock_model_output_policy_in_original_read(
         return Err(CustodyLost)
       }
       let mut funding_issue = None
-      guard read_native_model_output_policy(cursor, limits.max_members, fund=count => {
-          let units = native_model_output_policy_construction(count)
-          match fund_native_model_http_configuration(operations, units, units) {
-            Ok(_) => true
-            Err(issue) => {
-              funding_issue = Some(issue)
-              false
-            }
+      let fund = units => {
+        match fund_native_model_http_configuration(operations, units, units) {
+          Ok(_) => true
+          Err(issue) => {
+            funding_issue = Some(issue)
+            false
           }
-        })
+        }
+      }
+      guard read_native_mock_output_policy(cursor, limits.max_members, fund)
         is Some(policy) else {
         return Err(funding_issue.unwrap_or(CustodyLost))
       }
-      let mut selected = None
+      let fund_binding = provider => {
+        guard native_mock_policy_binding_retained(provider) is Some(units) else {
+          funding_issue = Some(ConfigurationLimit)
+          return false
+        }
+        fund(units)
+      }
+      let selected : Array[
+        (NativeClientMockModelWork, NativeModelPendingEgress),
+      ] = Array(
+        capacity=match policy {
+          Single(_) => 1
+          ByOccurrence(policies) => policies.length()
+        },
+      )
       for index, receiver in models {
         guard physical_equal(receiver.capture, self) &&
           receiver.provider_role is Mock(profile) &&
@@ -316,8 +450,18 @@ fn NativeLocalJournalCapture::select_mock_model_output_policy_in_original_read(
           receiver.graph,
         )
         let task = @environment.model_execution_task(execution)
-        if @environment.model_task_identity(task).2 != policy.receiving_task {
-          continue
+        let task_cid = @environment.model_task_identity(task).2
+        let (_, stage, step) = @host.client_infer_occurrence_coordinates(
+          receiver.graph.occurrence,
+        )
+        let receiving = match policy {
+          Single(declared) if task_cid == declared.receiving_task => declared
+          Single(_) => continue
+          ByOccurrence(policies) =>
+            match policies.get((stage, step)) {
+              Some(declared) if declared.receiving_task == task_cid => declared
+              _ => continue
+            }
         }
         let region = @environment.model_task_region_at(task, 0).unwrap_or("")
         let pending = match
@@ -336,17 +480,19 @@ fn NativeLocalJournalCapture::select_mock_model_output_policy_in_original_read(
           Ok(@host.EgressPending(pending)) => pending
           Err(_) => return Err(CustodyLost)
         }
-        guard receiver.mock_provider_output_identity(profile)
+        guard receiver.mock_provider_output_identity(fund=fund_binding)
           is Ok((task_cid, binding, profile_cid, _)) &&
-          policy.matches_receiving(pending, task_cid, profile_cid, binding) &&
-          selected is None else {
+          receiving.matches_receiving(pending, task_cid, profile_cid, binding) else {
+          return Err(funding_issue.unwrap_or(CustodyLost))
+        }
+        if policy is Single(_) && !selected.is_empty() {
           return Err(CustodyLost)
         }
         let original : NativeModelPendingEgress = {
           selection: pending,
           settings,
           original,
-          policy,
+          policy: receiving,
         }
         guard original.matches_original_producers(
           receiver.graph,
@@ -354,14 +500,15 @@ fn NativeLocalJournalCapture::select_mock_model_output_policy_in_original_read(
           models.length(),
           producer => models[producer].graph,
           (producer, declaration) => {
-            let work = models[producer]
-            work.provider_role is Mock(upstream) &&
-            work.mock_output_declaration_matches(upstream, declaration)
+            models[producer].mock_output_declaration_matches(
+              declaration,
+              fund=fund_binding,
+            )
           },
         ) else {
-          return Err(CustodyLost)
+          return Err(funding_issue.unwrap_or(CustodyLost))
         }
-        selected = Some((receiver, original))
+        selected.push((receiver, original))
       }
       // The same Project may contain other Programs. A policy for a Task not
       // selected by this Program cannot admit a different receiving Work.
@@ -370,7 +517,7 @@ fn NativeLocalJournalCapture::select_mock_model_output_policy_in_original_read(
   })
   .map_err(issue => NativeClientMockModelIssue::Original(issue))
   .map(selection => {
-    if selection is Some((work, pending)) {
+    for (work, pending) in selection {
       work.mock_output_policy = Some(pending)
     }
   })

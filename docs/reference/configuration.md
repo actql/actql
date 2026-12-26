@@ -65,6 +65,16 @@ and Result verification as HTTP Models. An omitted declaration leaves the
 dependent Model input unclassified. An existing installation cannot change
 the selected policy through a project edit.
 
+For multiple receiving Models, use a document with `version` and a nonempty
+`receivers` array. Each receiver contains `receiving_stage` and
+`receiving_step` (zero-based checked Program coordinates),
+`receiving_task_cid`, `receiving_profile_cid`, and `inputs`. Each input keeps
+the original producer coordinates, Task, provider binding, profile, schema,
+receiving binding, and classification. Receiver coordinates must be unique.
+A Task reused at different coordinates needs its own receiver declaration at
+each dependent occurrence. The single-receiver document remains valid for
+a Program with one matching dependent occurrence.
+
 ## Host configuration
 
 `~/.config/actql/host.json`, created by `actql init`, or the file named with

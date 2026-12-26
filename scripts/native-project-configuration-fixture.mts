@@ -41,9 +41,8 @@ export function nativeModelLeadingDeleteFiles() {
   return files;
 }
 
-// The second Mock consumes the first Unit under the original policy selected
-// by explicit Project adoption.
-export function nativeOrderedMockModelDeleteFixture() {
+// Each dependent occurrence uses the original policy selected at adoption.
+export function nativeOrderedMockModelDeleteFixture(modelCount: 2 | 3 = 2) {
   const files = nativeModelLeadingDeleteFiles();
   const firstTask = 'model-task:churn-risk.v1';
   const secondTask = 'model-task:churn-confirm.v1';
@@ -61,10 +60,17 @@ export function nativeOrderedMockModelDeleteFixture() {
   };
   const outputPolicyFile = 'mock/upstream-model-outputs.json';
   config.mock.upstream_model_outputs = './' + outputPolicyFile;
-  files[outputPolicyFile] = wire(nativeDependentModelOutputPolicy(
-    {...mockOriginal, task: 'sha256:a2e6d0fb65739f1a0a9fe6b26c1017e6350e28067d22d170c0bddb1ef0bcb450'},
-    {...mockOriginal, task: 'sha256:cb49368fde554c3c86e777fdbcd8dafe0ac7fd55915da24d6b0504751880c062'},
-  ));
+  const first = {...mockOriginal,
+    task: 'sha256:a2e6d0fb65739f1a0a9fe6b26c1017e6350e28067d22d170c0bddb1ef0bcb450'};
+  const second = {...mockOriginal,
+    task: 'sha256:cb49368fde554c3c86e777fdbcd8dafe0ac7fd55915da24d6b0504751880c062'};
+  const {version, ...receiver} = nativeDependentModelOutputPolicy(first, second);
+  files[outputPolicyFile] = wire(modelCount === 2 ? {version, ...receiver} : {version, receivers: [
+    {...receiver, receiving_stage: 2, receiving_step: 1},
+    {...receiver, receiving_stage: 3, receiving_step: 1, inputs: receiver.inputs.map(input => ({
+      ...input, producer_stage: 2, producer_task_cid: second.task,
+    }))},
+  ]});
   files['actql.config.json'] = wire(config);
   files['model-tasks.json'] = wire(registry);
   files['model-tasks/churn-confirm.v1.yaml'] =
@@ -89,16 +95,19 @@ export function nativeOrderedMockModelDeleteFixture() {
       {select: ['id'], as: 'selected'},
     ], results: {rows: {from: 'selected', fields: ['id']}},
   });
+  const finalStage = modelCount === 2 ? 'confirm' : 'final';
+  const models = [model('review', firstTask, 'source')];
+  if (modelCount === 3) models.push(model('confirm', secondTask, 'review'));
   const programFile = 'ordered-mock-model-effect.json';
   files[programFile] = wire({version: 'actql/0.1', id: 'ordered-mock-model-effect', stages: [
     {id: 'source', inputs: {accounts: {connector: 'salesforce', resource: 'Account'}}, steps: [
       {filter: "id = '001Acme'"}, {select: ['id'], as: 'selected'},
     ], results: {rows: {from: 'selected', fields: ['id']}}},
-    model('review', firstTask, 'source'),
-    {...model('confirm', secondTask, 'review'), effects: {remove: {delete: {
+    ...models,
+    {...model(finalStage, secondTask, modelCount === 2 ? 'review' : 'confirm'), effects: {remove: {delete: {
       target, mapping, from: {result: 'rows'}, id: 'id',
     }}}},
-  ], results: {updates: {from: {stage: 'confirm', result: 'rows'}}}});
+  ], results: {updates: {from: {stage: finalStage, result: 'rows'}}}});
   const before = files['mock/data.json'];
   const after = JSON.parse(before);
   const rows = after.salesforce.Account.rows as {id: string}[];

@@ -15,6 +15,7 @@ struct NativeClientMockModelWork {
   provider_role : NativeClientModelWorkProvider
   mut scheduled_mock_store : @publication_store.Store?
   mut mock_output_policy : NativeModelPendingEgress?
+  mut retained_mock_binding : @publication.RunEvidenceValue?
   mut output_dependencies : NativeRetainedModelDependencies?
   mut effect_model_input : ((Array[@compute_local.ManagedProviderInput]) -> Result[
     @infer.Execution,
@@ -166,6 +167,7 @@ fn prepare_native_client_model_work(
     provider_role,
     scheduled_mock_store: None,
     mock_output_policy: None,
+    retained_mock_binding: None,
     output_dependencies: None,
     effect_model_input: None,
     effect_model_output: None,
@@ -915,27 +917,45 @@ fn native_mock_model_invocation_scope(
 ///|
 fn NativeClientMockModelWork::mock_provider_binding(
   self : Self,
-  profile : @environment.ModelMockProfile,
+  fund~ : (String) -> Bool = _ => true,
 ) -> Result[@publication.RunEvidenceValue, NativeClientMockModelIssue] {
-  guard @environment.model_mock_profile_originals(profile) is Some(originals) else {
+  guard self.provider_role is Mock(profile) &&
+    @environment.model_mock_profile_current(profile) else {
     return Err(ForeignOriginal)
+  }
+  if self.retained_mock_binding is Some(binding) {
+    return Ok(binding)
   }
   let task = @environment.model_execution_task(
     @host.client_infer_plan_graph_execution_contract(self.graph),
   )
+  let connection = @environment.model_task_connector(task)
+  if !fund(connection) {
+    return Err(Original(ConfigurationLimit))
+  }
+  // Borrow the originals after funding so a refusal cannot retain a Binding.
+  guard @environment.model_mock_profile_originals(profile) is Some(originals) else {
+    return Err(ForeignOriginal)
+  }
   @host.issue_client_model_provider_binding(
-    @environment.model_task_connector(task),
+    connection,
     originals.0,
     originals.2,
     originals.4,
-  ).map_err(issue => Evidence(issue))
+  )
+  .map_err(issue => NativeClientMockModelIssue::Evidence(issue))
+  .map(binding => {
+    self.retained_mock_binding = Some(binding)
+    binding
+  })
 }
 
 ///|
 fn NativeClientMockModelWork::mock_provider_output_identity(
   self : Self,
-  profile : @environment.ModelMockProfile,
+  fund~ : (String) -> Bool = _ => true,
 ) -> Result[(String, String, String, String), NativeClientMockModelIssue] {
+  guard self.provider_role is Mock(profile) else { return Err(ForeignOriginal) }
   let task = @environment.model_execution_task(
     @host.client_infer_plan_graph_execution_contract(self.graph),
   )
@@ -946,7 +966,7 @@ fn NativeClientMockModelWork::mock_provider_output_identity(
     return Err(ForeignOriginal)
   }
   self
-  .mock_provider_binding(profile)
+  .mock_provider_binding(fund~)
   .map(binding => {
     (
       task_cid,
@@ -994,7 +1014,7 @@ fn NativeClientMockModelWork::bind_prepared(
       _ => return Err(Account(outcome))
     }
     let provider = match self.provider_role {
-      Mock(profile) => mock_model_require(self.mock_provider_binding(profile))
+      Mock(_) => mock_model_require(self.mock_provider_binding())
       PortableHttp(work) => work.installation.binding
     }
     guard @publication.model_provider_binding_configuration_cids(provider)
@@ -1524,6 +1544,7 @@ fn NativeClientMockModelWork::retire_output_dependencies(self : Self) -> Unit {
   }
   self.output_dependencies = None
   self.mock_output_policy = None
+  self.retained_mock_binding = None
 }
 
 ///|
@@ -1698,7 +1719,7 @@ pub fn native_client_mock_model_work_construction() -> @execution.PreparationRep
     // Include the provider arm, pre-entry refusal, physical wait state and
     // the bound source-free cancellation stage.
     record_headers: 16L,
-    reference_slots: 71L,
+    reference_slots: 72L,
     scalar_words: 23L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,

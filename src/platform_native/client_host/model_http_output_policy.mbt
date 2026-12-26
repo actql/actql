@@ -948,9 +948,9 @@ fn NativeClientMockModelWork::model_dependency_producer_matches(
         declaration,
         upstream.installation,
       )
-    (Mock(_), Mock(profile)) =>
+    (Mock(_), Mock(_)) =>
       effect_store is Some(_) &&
-      producer.mock_output_declaration_matches(profile, declaration)
+      producer.mock_output_declaration_matches(declaration)
     _ => false
   }
 }

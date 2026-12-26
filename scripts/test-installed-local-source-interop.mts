@@ -48,7 +48,8 @@ import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
 
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
 assert(duckdbLibrary && extra.length === 0 &&
-  (selection === undefined || selection === '--ordered-file-model-effect' || selection === '--ordered-mock-model-effect'),
+  (selection === undefined || selection === '--ordered-file-model-effect' ||
+    selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a Model Effect case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -1952,11 +1953,12 @@ async function checkTerminalContent() {
   }
 }
 
-async function checkOrderedMockFileEffect() {
-  const fixture = nativeOrderedMockModelDeleteFixture();
+async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
+  const fixture = nativeOrderedMockModelDeleteFixture(modelCount);
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
   assert(runtime);
-  for (const entry of ['cli', 'sdk', 'sdk-return-refused'] as const) {
+  const entries = modelCount === 2 ? ['cli', 'sdk', 'sdk-return-refused'] as const : ['cli', 'sdk'] as const;
+  for (const entry of entries) {
     const project = join(scratch.path, 'ordered-mock-effect-' + entry);
     const home = join(project, 'home');
     await mkdir(home, {recursive: true, mode: 0o700});
@@ -1997,26 +1999,35 @@ async function checkOrderedMockFileEffect() {
           WHERE entry.namespace = 'client_model_call_originals'
             AND json_extract(CAST(entry.body AS TEXT), '$.run_definition_cid') = ?
           ORDER BY entry.record_key`).all(definition);
-        assert.equal(attempts.length, 2);
-        assert.equal(new Set(attempts.map(row => row.scope)).size, 2);
+        assert.equal(attempts.length, modelCount);
+        assert.equal(new Set(attempts.map(row => row.scope)).size, modelCount);
         assert.equal(new Set(attempts.map(row => row.task)).size, 2);
         assert(attempts.every(row => typeof row.scope === 'string' && typeof row.task === 'string' &&
           row.slot === 0 && row.revision === 0));
-        const first = attempts.find(row => row.dependency === null);
-        const second = attempts.find(row => typeof row.dependency === 'string');
-        assert(first && second && typeof second.dependency === 'string');
-        const proof = JSON.parse(second.dependency);
-        assert.equal(proof.scope_cid, second.scope);
-        assert.deepEqual(proof.producers, [{
-          scope_cid: first.scope,
-          slots: [{attempt_cid: first.attempt, bundle_cid: first.bundle, raw_cid: null, slot: 0}],
-        }]);
-        assert.equal(proof.ports.length, 1);
-        const [port] = proof.ports;
-        assert.deepEqual([port.input, port.stage, port.step, port.producer_scope_cid],
-          [0, 1, 1, first.scope]);
-        assert.match(port.artifact_cid, /^sha256:[0-9a-f]{64}$/u);
-        assert.match(port.manifest_cid, /^sha256:[0-9a-f]{64}$/u);
+        const independent = attempts.filter(row => row.dependency === null);
+        assert.equal(independent.length, 1);
+        const dependent = attempts.flatMap(row => typeof row.dependency === 'string'
+          ? [{row, proof: JSON.parse(row.dependency)}] : []);
+        assert.equal(dependent.length, modelCount - 1);
+        let [producer] = independent;
+        for (let stage = 1; stage < modelCount; stage++) {
+          const consumers = dependent.filter(({proof}) => proof.ports[0]?.producer_scope_cid === producer.scope);
+          assert.equal(consumers.length, 1);
+          const [{row, proof}] = consumers;
+          assert.equal(proof.scope_cid, row.scope);
+          assert.deepEqual(proof.producers, [{
+            scope_cid: producer.scope,
+            slots: [{attempt_cid: producer.attempt, bundle_cid: producer.bundle, raw_cid: null, slot: 0}],
+          }]);
+          assert.equal(proof.ports.length, 1);
+          const [port] = proof.ports;
+          assert.deepEqual([port.input, port.stage, port.step, port.producer_scope_cid],
+            [0, stage, 1, producer.scope]);
+          assert.match(port.artifact_cid, /^sha256:[0-9a-f]{64}$/u);
+          assert.match(port.manifest_cid, /^sha256:[0-9a-f]{64}$/u);
+          if (stage > 1) assert.equal(row.task, producer.task);
+          producer = row;
+        }
         const writes = database.prepare(
           "SELECT count(*) AS rows FROM actql_records WHERE namespace = 'client_effect_row_receipt'",
         ).get()!.rows;
@@ -2063,8 +2074,9 @@ async function checkOrderedMockFileEffect() {
       assert(display.includes('    Row: "001Acme"'));
       assert(display.includes('      After: {"state":"absent"}'));
       const [observed] = nativeProjectAcceptanceObservations(started.stderr);
-      assert.deepEqual(observed.events.map(event => event.tag), [0, 1, 2, 0, 1, 2]);
-      assert.equal(new Set(observed.events.filter(event => event.tag === 1).map(event => event.identity)).size, 2);
+      assert.deepEqual(observed.events.map(event => event.tag),
+        Array.from({length: modelCount}, () => [0, 1, 2]).flat());
+      assert.equal(new Set(observed.events.filter(event => event.tag === 1).map(event => event.identity)).size, modelCount);
       const lookup = JSON.parse(native('lookup', ['lookup-submission', '--submission-ref-file', basename(referenceFile)]).stdout);
       assert.equal(lookup.phase, 'ready');
       ref = lookup.ref;
@@ -2112,7 +2124,7 @@ async function checkOrderedMockFileEffect() {
     assert.equal(await readFile(target, 'utf8'), appliedFile);
     assert.equal((await stat(target, {bigint: true})).ino, written.ino);
     assert.deepEqual(count(ref.runDefinitionCid), {attempts: before.attempts, writes: 1});
-    report.push({case: 'ordered-mock-model-effect', entry, runId, modelAttempts: 2,
+    report.push({case: 'ordered-mock-model-effect', entry, runId, modelAttempts: modelCount,
       beforeApprovalWrites: 0, writes: 1, coldAdds: 0, preview: entry === 'cli'});
   }
 }
@@ -2880,7 +2892,9 @@ try {
   if (selection === '--ordered-file-model-effect') {
     await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {ordered: true});
   } else if (selection === '--ordered-mock-model-effect') {
-    await checkOrderedMockFileEffect();
+    await checkOrderedMockFileEffect(2);
+  } else if (selection === '--ordered-mock-model-effect-three-stage') {
+    await checkOrderedMockFileEffect(3);
   } else {
     await checkInstalledSourceInterop();
   }
