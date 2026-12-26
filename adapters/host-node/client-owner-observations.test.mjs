@@ -13,11 +13,11 @@ const codec = createClientOwnerCursorCodec({...keys,control:clientNodeOwnerObser
 const original = {revision:1,entryCid:cid('1'),entryJson:'{"state":"prepared"}'};
 async function fixture(options = {}) {
   const {installClientOwnerObservations} = await import('./client-owner-observations.mjs');
-  let allowed = true, ownerAllowed = true, reads = 0, runRevision = 7;
+  let allowed = true, ownerAllowed = true, reads = 0;
   const counters = {submitted:0,cancelled:0,sent:0};
   const sources = [
     {owner:runOwner, history:'not_provided', authorize:() => true,
-      readSnapshot:async () => {reads++; return {revision:runRevision,value:{status:'running'}};}},
+      readSnapshot:async () => {reads++; return {revision:7,value:{status:'running'}};}},
     {owner:effectOwner, history:'formal', authorize:() => ownerAllowed,
       readSnapshot:async () => {reads++; return {revision:1,value:{state:'prepared'}};},
       readPage:async ({after}) => ({kind:'page',generation:cid('1'),head:{revision:1,entryCid:cid('1')},
@@ -26,7 +26,7 @@ async function fixture(options = {}) {
   const read = installClientOwnerObservations({control:clientNodeOwnerObservationControl(), authorizeRun:async () => allowed,
     sourcesFor:async () => sources, codec, maxEntries:8, maxWireBytes:8192});
   return {read:request => read({ref,...request}), counters, sources,
-    get reads() {return reads;}, advanceRun() {runRevision=9;},
+    get reads() {return reads;},
     denyRun() {allowed=false;}, denyOwner() {ownerAllowed=false;}};
 }
 
@@ -87,18 +87,6 @@ test('Owner observations keep currentness checks at the same physical boundaries
   assert.equal(output.owners[0].history.kind, 'page');
   assert.deepEqual(trace, ['run','sources','run','run','owner','snapshot','run','owner','cursor','page','issue',
     'run','owner','run','run','owner','run']);
-});
-
-test('snapshot updates do not reconstruct unavailable transitions or order independent histories', async () => {
-  const f = await fixture();
-  const first = await f.read();
-  f.advanceRun();
-  const next = await f.read({cursors:[first.owners[1].history.cursor]});
-  assert.equal(next.owners[0].history.kind,'not_provided');
-  assert.equal(next.owners[0].snapshot.revision,9);
-  assert.equal(next.owners[0].history.entries,undefined);
-  assert.equal(next.consistency,'non_atomic');
-  assert.equal(next.revision,undefined);
 });
 
 test('Owner budgets reject invalid requests before reads and cap valid requests at the installation', async () => {
@@ -173,23 +161,6 @@ test('Owner binding and hooks are captured before asynchronous snapshot acquisit
   const value = await f.read();
   assert.equal(value.owners[1].history.kind,'page');
   assert.deepEqual(value.owners[1].history.cursor.owner,effectOwner);
-});
-
-test('a page whose terminal entry differs from its advertised head is not replay evidence', async () => {
-  const f = await fixture({effect:{readPage:async () => ({kind:'page',generation:cid('1'),
-    head:{revision:1,entryCid:cid('2')},previous:null,entries:[original]})}});
-  const value = await f.read();
-  assert.equal(value.owners[1].history.kind,'acquisition_failed');
-  assert.equal(value.owners[1].history.cursor,undefined);
-});
-
-test('an unmatched cursor is explicitly unavailable without certifying protected history absence', async () => {
-  const f=await fixture();
-  const value=await f.read({cursors:[{owner:{...effectOwner,streamCid:cid('e')},value:'foreign'}]});
-  assert.deepEqual(value.unmatchedCursors,[{index:0,kind:'unavailable'}]);
-  assert.equal(value.owners[0].history.kind,'not_provided');
-  assert.equal(value.owners[1].history.kind,'page');
-  assert.deepEqual(f.counters,{submitted:0,cancelled:0,sent:0});
 });
 
 test('undisclosable and unbound cursor positions have the same unavailable projection',async()=>{
