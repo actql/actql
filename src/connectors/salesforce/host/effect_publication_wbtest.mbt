@@ -432,10 +432,6 @@ test "published Salesforce UPDATE lends the checked request and rechecks the exa
     "/services/data/v61.0/sobjects/Test_Record__c/a00000000000001AAA",
   )
   assert_eq(prepared.request.body, b"{\"Name\":\"After\"}")
-  assert_eq(
-    prepared.describe.path,
-    "/services/data/v61.0/sobjects/Test_Record__c/describe",
-  )
   assert_true(
     prepare(mapping_cid, "create", "{\"Name\":\"After\"}", _ => true)
     is Err(InvalidConfiguration),
@@ -471,17 +467,9 @@ test "published Salesforce UPDATE lends the checked request and rechecks the exa
     body: bytes,
   }
   let use_cid = "sha256:" + "b".repeat(64)
-  assert_eq((prepared.recheck_catalog)(describe, use_cid), Some(true))
   let changed = @utf8.decode(bytes).replace(
     old="\"updateable\":true",
     new="\"updateable\":false",
-  )
-  assert_eq(
-    (prepared.recheck_catalog)(
-      { ..describe, body: @utf8.encode(changed), },
-      use_cid,
-    ),
-    Some(false),
   )
   let (target, observe) = prepared.target.unwrap()
   assert_eq(target.verb.name(), "GET")
@@ -548,15 +536,26 @@ test "published Salesforce UPDATE lends the checked request and rechecks the exa
     })
     .unwrap()
   assert_eq(candidate.logical_cid, prepared.request_cid)
-  assert_eq(candidate.checks[0].request.path, prepared.describe.path)
-  assert_true(
-    (candidate.checks[0].project)({ response: describe, use_cid, })
-    is Some(Verified),
+  let describe_read = codec.describe[0]
+  assert_eq(
+    describe_read.request.path,
+    "/services/data/v61.0/sobjects/Test_Record__c/describe",
   )
   assert_true(
-    (candidate.checks[0].project)({ response: describe, use_cid: "", }) is None,
+    (describe_read.project)({ response: describe, use_cid, }) is Some(Verified),
   )
-  guard (candidate.checks[1].project)({ response: read, use_cid, })
+  assert_true(
+    (describe_read.project)({ response: describe, use_cid: "", }) is None,
+  )
+  assert_true(
+    (describe_read.project)({
+      response: { ..describe, body: @utf8.encode(changed), },
+      use_cid,
+    })
+    is None,
+  )
+  assert_eq(candidate.checks[0].request.path, prepared.request.path)
+  guard (candidate.checks[0].project)({ response: read, use_cid, })
     is Some(Before(projected_before, projected_guard)) else {
     fail("the installed codec must retain the provider's original Before")
   }

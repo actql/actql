@@ -46,7 +46,11 @@ fn SalesforceEffectPublication::write_mutation_codec(
     salesforce_effect_operation(kind, mapping.operation) &&
     restored.observation.binding is @catalog.SiteCatalog(binding) &&
     site.fields.get("apiVersion").bind(value => @decode.text(value).to_option())
-    is Some(api_version) else {
+    is Some(api_version) &&
+    @catalog.prepare_catalog_http_endpoint(api_version) is Some(endpoint) &&
+    @catalog.catalog_http_path(endpoint, Some(selection.resource))
+    is Some(describe_path) &&
+    restored.prepare_record_projection(binding, mapping) is Ok(projection) else {
     return Err(InvalidConfiguration)
   }
   let fields = mapping.fields
@@ -84,12 +88,37 @@ fn SalesforceEffectPublication::write_mutation_codec(
     is Some(describe_capacity) else {
     return Err(ConfigurationCapacity)
   }
-  let describe_recipe : @installed_effect.InstalledEffectMutationReadRecipe = {
-    operation: "salesforce:catalog:describe",
-    max_request_bytes: 0,
-    max_response_bytes: restored.describe_limits.max_bytes,
+  let describe : @installed_effect.InstalledEffectMutationRead = {
+    resource,
     checks_target: false,
+    request: {
+      operation: "salesforce:catalog:describe",
+      verb: Get,
+      path: describe_path,
+      headers: [("accept", "application/json")],
+      response_headers: [],
+      body: b"",
+      max_request_bytes: 0,
+      max_response_bytes: restored.describe_limits.max_bytes,
+    },
     capacity: describe_capacity,
+    project: receipt => {
+      let response = receipt.response
+      guard @catalog.refresh_named_catalog_http_observation(
+          restored.observation,
+          resource,
+          response.status,
+          response.body,
+          receipt.use_cid,
+          restored.describe_limits,
+          restored.max_observation_bytes,
+        )
+        is Ok(current) &&
+        @catalog.recheck_write_projection(projection, current) is Ok(_) else {
+        return None
+      }
+      Some(Verified)
+    },
   }
   let observe_recipe : @installed_effect.InstalledEffectMutationReadRecipe = {
     operation: @catalog.target_observation_grant_operation,
@@ -100,9 +129,9 @@ fn SalesforceEffectPublication::write_mutation_codec(
   }
   let checks : FixedArray[@installed_effect.InstalledEffectMutationReadRecipe] = if kind ==
     "create" {
-    [describe_recipe]
+    []
   } else {
-    [describe_recipe, observe_recipe]
+    [observe_recipe]
   }
   let prepare = (value, selector, reserve) => {
     restored.prepare_record_request(
@@ -119,7 +148,7 @@ fn SalesforceEffectPublication::write_mutation_codec(
   Ok({
     revision: connector_revision,
     site_scope: binding.org_id,
-    describe: [],
+    describe: [describe],
     target_read_recipes: checks,
     recipe: {
       operation: @catalog.write_grant_operation(mapping.operation),
@@ -166,26 +195,11 @@ fn SalesforceEffectPublication::write_mutation_codec(
           is Some(footprint) else {
           return Err(InvalidConfiguration)
         }
-        let describe : @installed_effect.InstalledEffectMutationRead = {
-          resource,
-          checks_target: false,
-          request: planned.describe,
-          capacity: describe_capacity,
-          project: receipt => {
-            if (planned.recheck_catalog)(receipt.response, receipt.use_cid) ==
-              Some(true) {
-              Some(Verified)
-            } else {
-              None
-            }
-          },
-        }
         let reads : FixedArray[@installed_effect.InstalledEffectMutationRead] = match
           planned.target {
-          None => [describe]
+          None => []
           Some((request, project)) =>
             [
-              describe,
               {
                 resource,
                 checks_target: true,

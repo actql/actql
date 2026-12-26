@@ -5,8 +5,6 @@ pub struct SalesforcePublishedWriteRequest {
   priv original : @catalog.SingleWriteRequest
   request : @http.Request
   request_cid : String
-  describe : @http.Request
-  recheck_catalog : (@http.Response, String) -> Bool?
   target : (@http.Request, (@http.Response) -> SalesforcePublishedTarget?)?
   project : (String, @http.Response) -> String?
 }
@@ -65,9 +63,7 @@ pub fn SalesforceEffectPublication::prepare_record_request(
 ] {
   guard self.mapping(mapping_ref, mapping_cid) is Some(mapping) &&
     mapping.resource == resource &&
-    self.observation.binding is @catalog.SiteCatalog(binding) &&
-    @catalog.prepare_catalog_http_endpoint(api_version) is Some(endpoint) &&
-    @catalog.catalog_http_path(endpoint, Some(resource)) is Some(describe_path) else {
+    self.observation.binding is @catalog.SiteCatalog(binding) else {
     return Err(InvalidConfiguration)
   }
   guard salesforce_effect_operation(kind, mapping.operation) else {
@@ -94,15 +90,7 @@ pub fn SalesforceEffectPublication::prepare_record_request(
     fund(capacity) else {
     return Err(ConfigurationCapacity)
   }
-  guard @catalog.prepare_write_projection(
-      self.observation,
-      binding,
-      resource,
-      expected_operation,
-      fields,
-      fields.length(),
-    )
-    is Ok(projection) &&
+  guard self.prepare_record_projection(binding, mapping) is Ok(projection) &&
     @catalog.recover_single_write_request(
       projection,
       value_wire,
@@ -127,16 +115,12 @@ pub fn SalesforceEffectPublication::prepare_record_request(
       @http.Patch
   }
   let headers = [("accept", "application/json")]
-  let describe = self.describe_limits
   let target_limits = salesforce_effect_target_limits
   let request : @http.Request = {
     operation: @catalog.single_write_request_grant_operation(write),
     verb,
     path: @catalog.single_write_request_path(write),
-    headers: [
-      ("accept", "application/json"),
-      ("content-type", "application/json"),
-    ],
+    headers,
     response_headers: [],
     body: @utf8.encode(@catalog.single_write_request_body(write)),
     max_request_bytes: request_limits.max_body_bytes,
@@ -190,31 +174,6 @@ pub fn SalesforceEffectPublication::prepare_record_request(
     original: write,
     request,
     request_cid,
-    describe: {
-      operation: "salesforce:catalog:describe",
-      verb: Get,
-      path: describe_path,
-      headers,
-      response_headers: [],
-      body: b"",
-      max_request_bytes: 0,
-      max_response_bytes: describe.max_bytes,
-    },
-    recheck_catalog: (response, use_cid) => {
-      guard @catalog.refresh_named_catalog_http_observation(
-          self.observation,
-          resource,
-          response.status,
-          response.body,
-          use_cid,
-          describe,
-          self.max_observation_bytes,
-        )
-        is Ok(current) else {
-        return None
-      }
-      Some(@catalog.recheck_single_write_request(write, current) is Ok(_))
-    },
     target,
     project: (row_preview_cid, response) => {
       guard @catalog.classify_single_write_observation(
@@ -280,4 +239,20 @@ fn salesforce_effect_operation(
     | ("upsert", @catalog.WriteUpsertByExternalId(_)) => true
     _ => false
   }
+}
+
+///|
+fn SalesforceEffectPublication::prepare_record_projection(
+  self : Self,
+  binding : @catalog.CatalogObservationBinding,
+  mapping : @catalog.ExecutionMapping,
+) -> Result[@catalog.WriteProjection, @catalog.WriteProjectionIssue] {
+  @catalog.prepare_write_projection(
+    self.observation,
+    binding,
+    mapping.resource,
+    mapping.operation,
+    mapping.fields,
+    mapping.fields.length(),
+  )
 }

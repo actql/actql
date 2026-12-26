@@ -3,6 +3,7 @@ priv struct NativeRegisteredMutationOriginal {
   installation : NativeLocalAdoptedHttpsEffectDocuments
   connector_id : String
   binding_units : Int64
+  publication_cid : String?
   site : NativeRegisteredCreateSite
   codec : @installed_effect.InstalledEffectMutationCodec
   selection : @installed_effect.InstalledEffectMappingSelection
@@ -311,6 +312,7 @@ fn registered_linked_effect_material(
               installation,
               connector_id: linked.connector_id,
               binding_units: binding_units.to_int64(),
+              publication_cid: None,
               selection,
               codec,
               site: {
@@ -381,6 +383,10 @@ fn registered_published_effect_material(
       guard site.secret is Environment(credential_environment) else {
         return Ok(None)
       }
+      guard installed_effect_publication_cid(publication.body, fund)
+        is Some(publication_cid) else {
+        return Err(ConfigurationLimit)
+      }
       (registration.delivery)(
         original.input,
         environment,
@@ -394,6 +400,7 @@ fn registered_published_effect_material(
           installation,
           connector_id,
           binding_units: binding_units.to_int64(),
+          publication_cid: Some(publication_cid),
           codec,
           selection,
           site: {
@@ -410,6 +417,32 @@ fn registered_published_effect_material(
 }
 
 ///|
+/// Hash the adopted publication body while it is borrowed. A retained
+/// Published Catalog may be larger than the signed recovery envelope.
+fn installed_effect_publication_cid(
+  wire : Bytes,
+  fund : (Int64, Int64) -> Bool,
+) -> String? {
+  guard @encode.hash_writer_construction_inventory(0, 0) is Some(hash) &&
+    @execution.preparation_representation_cost({
+      record_headers: hash.record_headers + 1L,
+      reference_slots: hash.reference_slots,
+      scalar_words: hash.scalar_words,
+      owned_utf16_units: hash.owned_utf16_units + 71L,
+      owned_wire_bytes: hash.owned_wire_bytes,
+    })
+    is Some(working) &&
+    @execution.preparation_representation_cost(
+      operator_metadata_units(1L, 0L, 0L, 71L),
+    )
+    is Some(retained) &&
+    fund(retained, working) else {
+    return None
+  }
+  Some("sha256:" + @sha.hex(wire))
+}
+
+///|
 /// Reproduce the Site binding before consuming a saved request. The runtime,
 /// signed configuration files and checked Environment supply the preimage.
 fn NativeRegisteredMutationOriginal::recovery_binding(
@@ -422,7 +455,11 @@ fn NativeRegisteredMutationOriginal::recovery_binding(
   let installed = self.installation
   let limits = native_checkpoint_limits()
   let units = installed.site.length().to_int64() +
-    installed.publication.length().to_int64()
+    (if self.publication_cid is None {
+      installed.publication.length().to_int64()
+    } else {
+      0L
+    })
   guard units <= limits.max_wire_bytes.to_int64() &&
     native_local_effect_dependency_body_capacity(
       units.to_int(),
@@ -433,15 +470,20 @@ fn NativeRegisteredMutationOriginal::recovery_binding(
     fund(capacity.retained_bytes, capacity.execution_bytes) else {
     return None
   }
-  let (site, metadata) = (
+  let (site, metadata_cid) = (
     native_local_effect_preview_json(@utf8.decode(installed.site)),
-    native_local_effect_preview_json(@utf8.decode(installed.publication)),
+    match self.publication_cid {
+      Some(cid) => Some(cid)
+      None =>
+        @installed_effect.installed_http_effect_value_cid(
+          native_local_effect_preview_json(@utf8.decode(installed.publication)),
+        )
+    },
   ) catch {
     _ => return None
   }
   let recovery = self.codec.recovery
-  guard @installed_effect.installed_http_effect_value_cid(metadata)
-    is Some(metadata_cid) &&
+  guard metadata_cid is Some(metadata_cid) &&
     @installed_effect.installed_http_effect_value_cid({
       "version": Json(recovery.site_binding_version),
       "contextCid": Json(context_cid),

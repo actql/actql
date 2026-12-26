@@ -208,8 +208,6 @@ pub(all) enum SalesforcePublishedTarget {
 pub struct SalesforcePublishedWriteRequest {
   request : @connector_io.Request
   request_cid : String
-  describe : @connector_io.Request
-  recheck_catalog : (@connector_io.Response, String) -> Bool?
   target : (@connector_io.Request, (@connector_io.Response) -> SalesforcePublishedTarget?)?
   project : (String, @connector_io.Response) -> String?
   // private fields
