@@ -41,8 +41,10 @@ if (process.argv[2] === resultReader) {
     const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
     assert(binary && nativeSource, 'The representative needs its verified Native CLI artifact');
     assert.equal(nativeSource, artifact.sourceSha);
+    const id = 'a00000000000001AAA';
     const fixture = await holdAdoptedSalesforceUpdate(t, 'native-salesforce-approval', {
-      valuesIds: ['a00000000000001AAA'], initialTransport: 'local',
+      valuesIds: [id], initialTransport: 'local',
+      sourceProvider: {storedRecords: [{Id: id, Name: 'record-1', External_Key__c: 'key-1'}]},
     });
     const {configurationDirectory, directory, held, ids, org, run, writes} = fixture;
     assert.ok(held.checkpoint);
@@ -86,7 +88,16 @@ console.log(JSON.stringify({status: 0, result}));
       const [reported] = await answer as [{pid: number} & Awaited<ReturnType<typeof readSavedResult>>];
       const {pid, ...cold} = reported;
       assert.notEqual(pid, process.pid);
-      assert.deepEqual(cold, saved);
+      // Status rechecks availability at the new observation time. The Run,
+      // revision, Result identity and every other saved field stay unchanged.
+      const availability = (at: string) => ({
+        answer: {state: 'available', reason: 'confirmed_present', observed_at: at},
+      });
+      assert.deepEqual(saved.status.result_availability, availability(saved.status.updated_at));
+      const at = cold.status.updated_at;
+      assert.ok(Date.parse(at) >= Date.parse(saved.status.updated_at));
+      assert.deepEqual(cold, {...saved, status: {...saved.status,
+        updated_at: at, result_availability: availability(at)}});
       assert.deepEqual(await exited, [0, null]);
     } finally {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
