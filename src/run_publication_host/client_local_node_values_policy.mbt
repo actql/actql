@@ -266,6 +266,19 @@ pub fn select_client_local_node_values_installed_policy(
 }
 
 ///|
+/// Only a restored Local installation pairs the standard profile and the
+/// original Result selector with a transport-supplied current Account.
+pub fn ClientLocalNodeValuesInstalledPolicy::uses_restored_local_result_authority(
+  self : Self,
+) -> Bool {
+  self.profile.bootstrap is StandardLocal &&
+  self.account is ConfiguredAccount(_) &&
+  @publication.local_sdk_result_read_selection_uses_installed_result_authority(
+    self.read,
+  )
+}
+
+///|
 /// The immutable scope selected with the original adopted SDK control subject.
 pub fn client_local_node_values_installed_scope_cid(
   selected : ClientLocalNodeValuesInstalledPolicy,

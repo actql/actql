@@ -390,7 +390,18 @@ fn NativeLocalJournalCapture::admit_configured_https_operation_in_original_read(
     resource,
     operation,
   }
-  let allowed = if operation == "read" &&
+  let allowed = if purpose is ReadResultPolicy(_) &&
+    host.configured_https_policy is Some(policy) &&
+    policy.uses_restored_local_result_authority() {
+    // The subject and scope came from this policy. Only the live Account
+    // can authorize its selected Result. The saved Run and exact name are
+    // checked by the original-read binding before description or delivery.
+    self.read_transfer is None &&
+    self.observation_allowed(account, { ..tuple, resource: "run", }) &&
+    observe_read_account_evaluations(memo, () => {
+      memo.local_result_read_authority_resource(tuple, true) is Some(_)
+    })
+  } else if operation == "read" &&
     purpose is (ReadRunMaterials | ReadResultPolicy(_)) {
     self.observation_allowed(account, tuple)
   } else {

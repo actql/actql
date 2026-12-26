@@ -7860,6 +7860,7 @@ pub fn ClientLocalNodeValuesInstalledPolicy::require_published_result(Self) -> S
 pub fn ClientLocalNodeValuesInstalledPolicy::retained_https_read_only(Self) -> Bool
 pub fn ClientLocalNodeValuesInstalledPolicy::saved_policy(Self) -> (ClientLocalRunPolicyProfile, String, String)
 pub fn[Cause] ClientLocalNodeValuesInstalledPolicy::unpublished_result_read_issue(Self) -> ClientSavedResultReadIssue[Cause]
+pub fn ClientLocalNodeValuesInstalledPolicy::uses_restored_local_result_authority(Self) -> Bool
 
 type ClientLocalNodeValuesObservedStartStep
 pub fn ClientLocalNodeValuesObservedStartStep::revision(Self) -> Int64

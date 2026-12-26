@@ -501,6 +501,23 @@ test "restore the installed CLI Account's original control in the Node Values po
     )
   }
   let (mounted, _) = reopen(principal, connection, account, profile, true).unwrap()
+  assert_false(selected.uses_restored_local_result_authority())
+  assert_true(mounted.uses_restored_local_result_authority())
+  let named : @authorization.AccessTuple = {
+    principal,
+    connection,
+    resource: "result/calendars",
+    operation: "read",
+  }
+  let current = @authorization.AccountDecisionMemo::new(account)
+  assert_true(current.evaluate(named) is Deny(NoMatch))
+  assert_eq(
+    current.local_result_read_authority_resource(
+      named,
+      mounted.uses_restored_local_result_authority(),
+    ),
+    Some("result"),
+  )
   assert_eq(mounted.saved_policy(), selected.saved_policy())
   assert_eq(mounted.referenced_scope("sha256:" + @sha.hex(scope)), CurrentScope)
   assert_eq(mounted.referenced_scope(transport_scope), ForeignScope)
@@ -532,6 +549,13 @@ test "restore the installed CLI Account's original control in the Node Values po
       #|{"version":"actql-execution-account-config/0.1","account_id":"local-cli","entries":[]}
     ),
   ).unwrap()
+  assert_eq(
+    @authorization.AccountDecisionMemo::new(denied).local_result_read_authority_resource(
+      named,
+      mounted.uses_restored_local_result_authority(),
+    ),
+    None,
+  )
   let foreign = @authorization.admit_account_configuration_json(
     (
       #|{"version":"actql-execution-account-config/0.1","account_id":"other","entries":[]}
