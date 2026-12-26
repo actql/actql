@@ -64,5 +64,6 @@ fn file_create_preview_row(
       "row_idempotency_key": Json::string(pending),
     },
     request_cid: "sha256:" + digest,
+    storage_key: key,
   })
 }

@@ -211,6 +211,69 @@ fn native_local_effect_preview_change(
 }
 
 ///|
+// Compare the same physical collection even when actors use different
+// installation bindings, Mapping CIDs, aliases or write permissions. The
+// declared path is structural, so a key containing "/" stays one component.
+fn native_file_effect_footprint(
+  selected : @row_file.NativeRelationFileSelection,
+  primary_identity : Json,
+  row_keys : Array[Json],
+  digest : (Json) -> String raise NativeLocalEffectPreviewIssue,
+) -> Json raise NativeLocalEffectPreviewIssue {
+  guard selected.key_path is Some(key_path) else {
+    raise NativeLocalEffectPreviewIssue::TargetUnavailable
+  }
+  // Consume the funded selector array in place. Both existing rows and
+  // Create use their physical key. An ordered tuple stays a JSON array.
+  for index, key in row_keys {
+    row_keys[index] = Json::string(digest(key))
+  }
+  let boundary = digest({
+    "backend_kind": "json_file",
+    "directory": Json(selected.directory),
+    "name": Json(selected.name),
+    "items_path": Json::array(selected.items_path.map(item => Json(item))),
+  })
+  let scheme = digest({
+    "version": "actql-installed-row-effect-identity-scheme/0.1",
+    "key_path": Json::array(key_path.map(item => Json(item))),
+    "primary_identity": primary_identity,
+  })
+  {
+    "kind": "exact_targets",
+    "provider_namespace": "json_file",
+    "provider_boundary_cid": Json(boundary),
+    "resource_kind": Json(selected.resource),
+    "resource_identity_scheme_cid": Json(scheme),
+    "provider_object_identity_cids": Json::array(row_keys),
+  }
+}
+
+///|
+// The exact row digests stay live with the rest of the draft until encoding.
+// The binding and Mapping still belong to the original capability evidence.
+fn native_file_effect_footprint_backing(count : Int32) -> Int64? {
+  let rows = count.to_int64()
+  guard @execution.preparation_array_representation(1L, rows, false)
+    is Some(vector) else {
+    return None
+  }
+  // One JSON string per row and a new physical boundary CID. The scheme
+  // replaces the existing scheme value and the resource text is borrowed.
+  let strings = rows + 1L
+  @execution.compose_preparation_representation([
+    vector,
+    {
+      record_headers: 2L * strings,
+      reference_slots: strings,
+      scalar_words: strings,
+      owned_utf16_units: 71L * strings,
+      owned_wire_bytes: 0L,
+    },
+  ]).bind(@execution.preparation_representation_cost)
+}
+
+///|
 // Build the Preview from the original captured Result and closed target reads.
 // Original Source or Model evidence is supplied by the selected caller inside
 // this Request frame, after the existing construction workspace is available.
@@ -581,10 +644,31 @@ fn build_native_local_effect_preview(
           )
         }
         FilePreviewTarget(selected, owner, mapping) => {
+          guard selected.target_row() is Some(row_binding) &&
+            mapping.get("primary_identity") is Some(primary_identity) else {
+            raise NativeLocalEffectPreviewIssue::TargetUnavailable
+          }
+          guard native_file_effect_footprint_backing(entry.rows.length())
+            is Some(backing) &&
+            @execution.checked_preparation_add_product(
+              draft_row_bytes, backing, 1L,
+            )
+            is Some(retained) else {
+            report(Managed(InsufficientCapacity))
+            raise NativeLocalEffectPreviewIssue::TargetUnavailable
+          }
+          draft_row_bytes = retained
+          construction
+          .prepare_body_result(
+            @execution.execution_capacity(0L, draft_row_bytes),
+          )
+          .require_native_local_preview_proposal(report)
+          let row_keys : Array[Json] = Array(capacity=entry.rows.length())
           let (changes, requests) = if creating {
             let (changes, requests, retained) = construction.prepare_file_create_preview(
               selected.codec,
               entry.rows,
+              row_keys,
               {
                 run_definition_cid: run_cid,
                 installation_cid: selected.binding,
@@ -645,6 +729,7 @@ fn build_native_local_effect_preview(
               }
               target_index += 1
               requests.push(Json::string(request_cid))
+              row_keys.push(target_value)
               let proposal : Json? = if deleting {
                 None
               } else {
@@ -685,25 +770,13 @@ fn build_native_local_effect_preview(
               requests,
             ),
           )
-          let scheme = digest({
-            "version": "actql-installed-row-effect-identity-scheme/0.1",
-            "connector_registration": Json::string(registration),
-            "resource": Json::string(selected.write.mapping.resource),
-            "mapping_cid": Json::string(descriptor.5),
-            "primary_identity": mapping["primary_identity"],
-          })
-          (
-            changes,
-            capability,
-            {
-              "kind": "opaque",
-              "provider_namespace": "local-mock-file",
-              "provider_boundary_cid": Json::string(selected.binding),
-              "resource_kind": Json::string(selected.write.mapping.resource),
-              "resource_identity_scheme_cid": Json::string(scheme),
-              "provider_object_identity_cids": [],
-            },
+          let footprint = native_file_effect_footprint(
+            row_binding._retained_selection,
+            primary_identity,
+            row_keys,
+            digest,
           )
+          (changes, capability, footprint)
         }
       }
       if changes.length() > max_nodes - row_count {
@@ -1123,6 +1196,7 @@ fn NativeLocalEffectCaptureConstruction::prepare_file_create_preview(
   self : Self,
   codec : @installed_effect.InstalledFileEffectCodec,
   rows : Array[(String, String)],
+  row_keys : Array[Json],
   create_identity : @installed_effect.InstalledFileEffectCreateIdentity,
   pending : String,
   limits : @checkpoint.WireLimits,
@@ -1157,7 +1231,7 @@ fn NativeLocalEffectCaptureConstruction::prepare_file_create_preview(
       }),
     )
     .require_native_local_preview_proposal(report)
-    let { change, request_cid, } = (codec.create_preview)(
+    let { change, request_cid, storage_key, } = (codec.create_preview)(
       native_local_effect_preview_json(wire),
       native_local_effect_preview_json(correlation_wire),
       create_identity,
@@ -1168,6 +1242,9 @@ fn NativeLocalEffectCaptureConstruction::prepare_file_create_preview(
     })
     changes.push(change)
     requests.push(Json::string(request_cid))
+    // The create correlation is a logical receipt identity. Compare the
+    // allocated physical key with the same selectors as update and delete.
+    row_keys.push(Json::string(storage_key))
   }
   (changes, requests, retained)
 }

@@ -302,6 +302,7 @@ pub(all) struct InstalledFileEffectCreateIdentity {
 pub(all) struct InstalledFileEffectCreatePreview {
   change : @json.Json
   request_cid : String
+  storage_key : String
 }
 
 pub(all) enum InstalledFileEffectOperation {

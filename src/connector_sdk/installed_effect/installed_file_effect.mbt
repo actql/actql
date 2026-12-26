@@ -27,6 +27,7 @@ pub(all) struct InstalledFileEffectCreateIdentity {
 pub(all) struct InstalledFileEffectCreatePreview {
   change : Json
   request_cid : String
+  storage_key : String
 }
 
 ///|

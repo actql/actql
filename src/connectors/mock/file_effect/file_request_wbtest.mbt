@@ -198,8 +198,12 @@ test "Native file CREATE preview binds duplicate values to distinct original ins
   let requests = [
     "sha256:23a00a374859db7ccb0c94132175f032c8028b8036c329a8a8e62b1f51009056", "sha256:49fb10fef1da246e539ca472e1217ea4e8905c623779be4421a728171be86dc7",
   ]
+  // Independent storage keys from the original create-key preimages.
+  let keys = [
+    "973740aaf232245c9e8f35a268d6e76efee6a8f11132ce710797c17594c80824", "d70eeda4a220489fc61367246147375979a9ca8b51d5f3e0eeb761d2f93ea44e",
+  ]
   for index, (_, correlation) in rows {
-    let { change, request_cid, } = (file_effect_codec.create_preview)(
+    let { change, request_cid, storage_key, } = (file_effect_codec.create_preview)(
       @json.parse(after),
       @json.parse(correlation),
       original,
@@ -207,6 +211,7 @@ test "Native file CREATE preview binds duplicate values to distinct original ins
       file_projection_test_limits,
     ).unwrap()
     assert_eq(request_cid, requests[index])
+    assert_eq(storage_key, keys[index])
     guard change is Object(fields) else { fail("Expected a CREATE row") }
     assert_eq(fields["before"], { "state": "absent" })
     assert_eq(fields["target_guard"], { "state": "not_applicable" })

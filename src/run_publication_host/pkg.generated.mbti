@@ -961,14 +961,6 @@ pub fn client_effect_direct_sources_publication_observation(ClientEffectDirectSo
 
 pub fn client_effect_explanation_compilation_for_run(PreparedClientEffectComputation, ClientEffectAllowedRun, @run_publication.PublicationContract) -> ClientEffectCompilation?
 
-pub fn client_effect_file_preview_draft_json(ClientEffectFilePreviewDraftHeader, @json.Json, Array[@json.Json]) -> @json.Json
-
-pub fn client_effect_file_preview_member_json(ClientEffectFilePreviewMemberDraft, String, Array[@json.Json], @json.Json) -> @json.Json
-
-pub fn client_effect_file_preview_row(@json.Json, String, String, String, deleting~ : Bool) -> @json.Json?
-
-pub fn client_effect_file_preview_row_capacity(@source_value.JsonSourceGeometry) -> (Int64, Int64)?
-
 pub fn client_effect_file_request_wire(String, String, @canonical_json.CanonicalValue, @canonical_json.CanonicalValue?, @canonical_json.CanonicalValue, String, Int32, Int32, Int32) -> Result[String, Unit]
 
 pub fn client_effect_first_start_step_row(ClientEffectFirstStartStep) -> (ClientJournalPhysicalRow, Bytes)
@@ -5734,54 +5726,6 @@ pub(all) struct ClientEffectFileJournalWrite {
   key : String
   before : ClientJournalPhysicalRow?
   successor : Bytes
-}
-
-pub(all) struct ClientEffectFilePreviewDraftHeader {
-  check_environment_cid : String
-  compiled_plan_cid : String
-  invocation_cid : String
-  program_definition_cid : String
-  program_semantics_cid : String
-  run_cid : String
-  pending_cid : String
-  barriers : Array[String]
-  model_task : String?
-  model_invocations : Array[String]
-  model_responses : Array[String]
-}
-
-pub(all) struct ClientEffectFilePreviewIdentity {
-  capability_cid : String
-  resource_identity_cid : String
-}
-
-pub(all) struct ClientEffectFilePreviewInstallation {
-  connector_registration : String
-  connector_revision : String
-  runtime_bundle_cid : String
-  binding_cid : String
-  connection : String
-  resource : String
-  mapping_cid : String
-  primary_identity : String
-}
-
-pub(all) struct ClientEffectFilePreviewMemberDraft {
-  effect_id : String
-  effect_kind : String
-  target : String
-  mapping : String
-  mapping_cid : String
-  effect_identity_cid : String
-  source_result : String
-  result_artifact_cid : String
-  binding_cid : String
-  authority_scope_cid : String
-  capabilities : ClientEffectFilePreviewIdentity
-  on_item_failure : String
-  resource_kind : String
-  plan_cid : String?
-  count : Int32
 }
 
 pub struct ClientEffectFirstStartStep {
