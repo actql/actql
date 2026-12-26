@@ -146,9 +146,11 @@ traverse. MATCH coverage does not imply natural syntax for every SGA operation.
 
 The [Graph profile classification](../../scripts/fixtures/graph-profile-classification.json)
 records current supported/refused boundaries. In the historical last column, Host refers
-to [standard-host.test.mjs](../../adapters/connectors/duckdb/node/test/standard-host.test.mjs)
+to [the Local Host driver](../../adapters/connectors/duckdb/node/test/standard-host.test.mts)
 and integration referred to `local_carrier_graph_wbtest.mbt`, now available
-only in Git history. Current constructor and MATCH/TRAIL resource evidence
+only in Git history. The [shared Local driver tests](../../src/client_local_run/graph_cancellation_wbtest.mbt)
+check cancellation and release of the original Graph and Delta inputs.
+Current constructor and MATCH/TRAIL resource evidence
 uses [Graph construction](../../src/query_integration/graph_construction_wbtest.mbt)
 and [TRAIL resources](../../src/query_integration/graph_trail_resource_wbtest.mbt).
 Historical successes do not establish current execution or packed acceptance

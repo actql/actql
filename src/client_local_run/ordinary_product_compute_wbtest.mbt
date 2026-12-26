@@ -353,9 +353,20 @@ test "shared Local driver waits for failed Graph snapshot custody to return" {
 }
 
 ///|
-fn exercise_packaged_graph_scope(fail_reload : Bool) -> Unit raise {
-  let text =
-    #|WITH n AS (SELECT 1 AS node_key, 7 AS p), g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)))) FROM GRAPH g |> MATCH WALK (a:Node) |> SELECT a.p AS value |> RESULT answer
+fn open_packaged_graph_scope(
+  source : @input.LocalInput,
+  body : Ref[String?],
+  snapshots : Ref[Int32],
+  fail_reload~ : Bool = false,
+  drive~ : ((
+    @strategy.CapturedDAG,
+    Int32,
+    @managed.LocalManagedDispatchOperations[Int32],
+  ) -> Result[Unit, @local.LocalValuesExecutionIssue])? = None,
+) -> (
+  @strategy.CapturedDAG,
+  @local.LocalValuesTaskExecutionScope[@local.LocalValuesExecution],
+) raise {
   let assets = @host.client_local_product_assets()
   let selected = s7_local_memory_environment
   guard @json.parse(selected) is Object(fields) &&
@@ -368,7 +379,7 @@ fn exercise_packaged_graph_scope(fail_reload : Bool) -> Unit raise {
     graph=true,
   ).unwrap()
   let input = @input.prepare_local_input_material(
-    Aql(text),
+    source,
     environment,
     None,
     Some(
@@ -422,13 +433,14 @@ fn exercise_packaged_graph_scope(fail_reload : Bool) -> Unit raise {
     provider_factory=@installed_families.providers,
   ).unwrap()
   let run = @driver.dispatch_driver_run(@builtin.configured_host_driver(setup))
-  let mut snapshots = 0
-  let body : Ref[String?] = Ref(None)
   let scope = @local.open_source_free_local_tasks_guarded(
     setup,
     32,
     10000,
     () => true,
+    drive_task=drive.map(hook => {
+      (task, operations) => hook(run, task, operations)
+    }),
     cleanup_ready=Some(() => body.val is None),
     carrier_storage=Some(_ => {
       Some({
@@ -446,7 +458,7 @@ fn exercise_packaged_graph_scope(fail_reload : Bool) -> Unit raise {
             _ => Err(@local.UnsupportedGraph)
           } noraise {
             _ => {
-              snapshots += 1
+              snapshots.val += 1
               Ok(())
             }
           }
@@ -465,9 +477,24 @@ fn exercise_packaged_graph_scope(fail_reload : Bool) -> Unit raise {
       })
     }),
   ).unwrap()
+  (run, scope)
+}
+
+///|
+fn exercise_packaged_graph_scope(fail_reload : Bool) -> Unit raise {
+  let text =
+    #|WITH n AS (SELECT 1 AS node_key, 7 AS p), g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)))) FROM GRAPH g |> MATCH WALK (a:Node) |> SELECT a.p AS value |> RESULT answer
+  let snapshots = Ref(0)
+  let body : Ref[String?] = Ref(None)
+  let (run, scope) = open_packaged_graph_scope(
+    Aql(text),
+    body,
+    snapshots,
+    fail_reload~,
+  )
   match @local.drive_local_task_execution_scope(scope) {
     Ok(result) if !fail_reload => {
-      assert_true(snapshots > 0)
+      assert_true(snapshots.val > 0)
       assert_eq(result.rows().unwrap(), ["{\"value\":7}"])
       assert_true(result.close())
     }
