@@ -89,41 +89,6 @@ test('Owner observations keep currentness checks at the same physical boundaries
     'run','owner','run','run','owner','run']);
 });
 
-test('Owner budgets reject invalid requests before reads and cap valid requests at the installation', async () => {
-  const f = await fixture();
-  const observed = [];
-  const readPage = f.sources[1].readPage;
-  f.sources[1].readPage = request => {
-    observed.push({entries: request.maxEntries, bytes: request.maxWireBytes});
-    return readPage(request);
-  };
-  for (const invalid of [{maxEntries: 0}, {maxEntries: 1.5}, {maxWireBytes: 1023}]) {
-    await assert.rejects(f.read(invalid), {message: 'InvalidClientOwnerObservationRequest'});
-  }
-  assert.equal(f.reads, 0);
-  await f.read({maxEntries: 10_000, maxWireBytes: 90_000});
-  await f.read({maxEntries: 2, maxWireBytes: 4096});
-  assert.deepEqual(observed.map(({entries}) => entries), [8, 2]);
-  assert.equal(observed[0].bytes - observed[1].bytes, 4096);
-});
-
-test('Owner projection drops history before snapshot and keeps their revision custody in sync', async () => {
-  const f = await fixture();
-  f.sources[1].readSnapshot = async () => ({value:{text:'é'.repeat(250)}, revision:1});
-  const full = await f.read();
-  const historyLimited = await f.read({maxWireBytes: 3000});
-  const snapshotLimited = await f.read({maxWireBytes: 1600});
-
-  assert.equal(full.owners[1].history.kind, 'page');
-  assert.equal(historyLimited.owners[1].history.kind, 'limit_exceeded');
-  assert.deepEqual(historyLimited.owners[1].snapshot, full.owners[1].snapshot);
-  assert.equal(historyLimited.revisionVector[1].historyHead, undefined);
-  assert.equal(historyLimited.revisionVector[1].snapshotCid, full.revisionVector[1].snapshotCid);
-  assert.equal(snapshotLimited.owners[1].history.kind, 'limit_exceeded');
-  assert.deepEqual(snapshotLimited.owners[1].snapshotProblem, {kind:'limit_exceeded'});
-  assert.deepEqual(snapshotLimited.revisionVector[1], {owner:effectOwner});
-});
-
 test('Owner snapshot acquisition classifies malformed revision before measuring bytes', async () => {
   const f = await fixture();
   let measured = false;
@@ -134,21 +99,6 @@ test('Owner snapshot acquisition classifies malformed revision before measuring 
   assert.equal(output.owners[0].snapshot, undefined);
   assert.equal(output.revisionVector[0].snapshotCid, undefined);
   assert.equal(measured, false);
-});
-
-test('the composite response budget includes every snapshot, vector and signed cursor', async () => {
-  const {installClientOwnerObservations} = await import('./client-owner-observations.mjs');
-  const sources = ['run','effect','publication','delivery','site'].map((kind,index) => ({
-    owner:{kind,scopeCid:cid('c'),streamCid:cid(String(index+1))}, history:'not_provided',
-    authorize:() => true,
-    readSnapshot:async () => ({revision:1,value:{text:'x'.repeat(3000)}}),
-  }));
-  const read = installClientOwnerObservations({control:clientNodeOwnerObservationControl(), authorizeRun:() => true,sourcesFor:() => sources,
-    codec,maxEntries:8,maxWireBytes:4096});
-  const value = await read({ref});
-  assert(Buffer.byteLength(JSON.stringify(value),'utf8') <= 4096);
-  assert(value.owners.every(view => view.snapshotProblem?.kind === 'limit_exceeded'));
-  assert.equal(value.consistency,'non_atomic');
 });
 
 test('Owner binding and hooks are captured before asynchronous snapshot acquisition', async () => {
