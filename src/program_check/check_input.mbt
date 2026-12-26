@@ -51,6 +51,62 @@ pub fn checking_environment(
 }
 
 ///|
+/// Extend the checked catalog without changing the installed checker selection.
+/// Nominal profile and ModelTask owners must still name the new wire.
+pub fn checking_environment_with_catalog_wire(
+  original : CheckEnvironment,
+  wire : @environment.WireEnvironment,
+) -> CheckEnvironment? {
+  let calendar = match original.calendar {
+    None => None
+    Some(previous) => {
+      guard physical_equal(
+          @environment.calendar_selection_environment(
+            @environment.selected_calendar_selection(previous),
+          ),
+          original.wire,
+        ) &&
+        @environment.rebind_selected_calendar_profile(previous, wire)
+        is Some(profile) else {
+        return None
+      }
+      Some(profile)
+    }
+  }
+  let text_rank = match original.text_rank {
+    None => None
+    Some(previous) => {
+      guard physical_equal(
+          @environment.text_rank_selection_environment(
+            @environment.selected_text_rank_selection(previous),
+          ),
+          original.wire,
+        ) &&
+        @environment.rebind_selected_text_rank_profile(previous, wire)
+        is Some(profile) else {
+        return None
+      }
+      Some(profile)
+    }
+  }
+  let model_tasks = match original.model_tasks {
+    None => None
+    Some(previous) => {
+      guard physical_equal(
+          @environment.model_tasks_environment(previous),
+          original.wire,
+        ) &&
+        @environment.original_model_tasks_admission_limits(wire) is Some(limits) &&
+        @environment.check_model_tasks(wire, limits) is Ok(tasks) else {
+        return None
+      }
+      Some(tasks)
+    }
+  }
+  Some({ ..original, wire, calendar, text_rank, model_tasks, })
+}
+
+///|
 /// Return the exact ModelTask owner selected for this checker. The owner is
 /// retained by every CheckedProgram produced from this environment; callers
 /// must not replace it with a same-shaped task registry later.

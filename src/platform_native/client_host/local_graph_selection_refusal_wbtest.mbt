@@ -96,11 +96,14 @@ test "File declaration preserves the original Graph profile selection" {
       wire,
       evidence,
       graph~,
+      tea=true,
     ).unwrap()
     let selected = native_local_file_check_environment(original, [source], None).unwrap()
     let profile = @checked.checking_environment_profile_selection(selected)
+    let previous = @checked.checking_environment_profile_selection(original)
+    assert_eq(profile.operations, previous.operations)
+    assert_eq(profile.expressions, previous.expressions)
     assert_eq(profile.graph, graph)
-    assert_eq(profile.operations.sga, graph)
     let (published, _) = native_local_file_source_publication(
       selected,
       [source],

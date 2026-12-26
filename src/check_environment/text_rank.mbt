@@ -133,3 +133,21 @@ pub fn selected_text_rank_profile(
 ) -> @lexical.Profile {
   v.profile
 }
+
+///|
+/// Reuse the admitted lexical Profile only under the same selected pin.
+pub fn rebind_selected_text_rank_profile(
+  original : SelectedTextRankProfile,
+  environment : WireEnvironment,
+) -> SelectedTextRankProfile? {
+  let bound = rebound_profile_selection_work(
+    original.selection.environment,
+    environment,
+    original.selection.work,
+  )
+  guard read_text_rank_selection(environment, bound) is Ok(selection) &&
+    selection.profile_bytes_cid == original.selection.profile_bytes_cid else {
+    return None
+  }
+  Some({ selection, profile: original.profile, })
+}

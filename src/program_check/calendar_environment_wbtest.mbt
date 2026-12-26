@@ -301,3 +301,46 @@ test "Calendar supplementation does not invent a missing optional selection" {
   assert_true(original.calendar is None)
   assert_true(physical_equal(original.wire, wire))
 }
+
+///|
+test "catalog extension rebinds the selected Calendar artifact to its own wire" {
+  let base = calendar_environment_fixture()
+  let selected = checking_environment_with_calendar_artifact(
+    base,
+    calendar_environment_bytes(),
+    calendar_environment_limits(),
+    max_selection_work=10000,
+  ).unwrap()
+  let next = calendar_environment_fixture().wire
+  assert_false(physical_equal(base.wire, next))
+  let rebuilt = checking_environment_with_catalog_wire(selected, next).unwrap()
+  let profile = checking_environment_profile_selection(rebuilt)
+  let original = checking_environment_profile_selection(selected)
+  assert_eq(profile.operations, original.operations)
+  assert_eq(profile.expressions, original.expressions)
+  assert_eq(profile.graph, original.graph)
+  assert_eq(profile.calendar_profile_cid, original.calendar_profile_cid)
+  assert_eq(profile.numeric_profile_cid, original.numeric_profile_cid)
+  assert_eq(profile.model_tasks, original.model_tasks)
+  let calendar = rebuilt.calendar.unwrap()
+  assert_true(
+    physical_equal(
+      @environment.calendar_selection_environment(
+        @environment.selected_calendar_selection(calendar),
+      ),
+      next,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @environment.selected_calendar_profile(calendar),
+      @environment.selected_calendar_profile(selected.calendar.unwrap()),
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @environment.model_tasks_environment(rebuilt.model_tasks.unwrap()),
+      next,
+    ),
+  )
+}

@@ -193,6 +193,8 @@ pub fn checking_environment_wire(CheckEnvironment) -> @check_environment.WireEnv
 
 pub fn checking_environment_with_calendar_artifact(CheckEnvironment, Bytes, @calendar_profile.Limits, max_selection_work~ : Int32) -> Result[CheckEnvironment, CalendarEnvironmentIssue]
 
+pub fn checking_environment_with_catalog_wire(CheckEnvironment, @check_environment.WireEnvironment) -> CheckEnvironment?
+
 pub fn checking_environment_with_request_value_policies(CheckEnvironment, Array[HostRequestValuePolicyEvidence]) -> CheckEnvironment
 
 pub fn clear_parsed_source_registration(ParsedSourceRegistration) -> Unit

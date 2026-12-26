@@ -150,3 +150,33 @@ pub fn selected_calendar_profile(
 ) -> @calendar.Profile {
   v.profile
 }
+
+///|
+/// Reuse the admitted table when a catalog extension keeps its selected pin.
+pub fn rebind_selected_calendar_profile(
+  original : SelectedCalendarProfile,
+  environment : WireEnvironment,
+) -> SelectedCalendarProfile? {
+  let bound = rebound_profile_selection_work(
+    original.selection.environment,
+    environment,
+    original.selection.work,
+  )
+  guard read_calendar_selection(environment, bound) is Ok(selection) &&
+    selection.table_bytes_cid == original.selection.table_bytes_cid &&
+    selection.tzdb_version == original.selection.tzdb_version else {
+    return None
+  }
+  Some({ selection, profile: original.profile, })
+}
+
+///|
+fn rebound_profile_selection_work(
+  before : WireEnvironment,
+  after : WireEnvironment,
+  work : Int32,
+) -> Int32 {
+  let added = @decode.object_length(after.policy).unwrap() -
+    @decode.object_length(before.policy).unwrap()
+  Int64::min(work.to_int64() + Int32::max(0, added).to_int64(), 2147483647L).to_int()
+}

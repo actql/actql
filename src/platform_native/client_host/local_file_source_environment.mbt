@@ -233,8 +233,10 @@ pub fn native_local_file_check_environment(
       },
     )
     before_admit()
-    let graph = @checked.checking_environment_profile_selection(base).graph
-    match @host.admit_local_relation_check_environment(wire, cid, graph~) {
+    match
+      @host.admit_client_check_environment_wire(wire, cid).bind(wire => {
+        @checked.checking_environment_with_catalog_wire(base, wire)
+      }) {
       Some(prepared) => Ok(prepared)
       None => Err(Environment)
     }

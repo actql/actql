@@ -838,6 +838,10 @@ pub fn read_text_rank_selection(WireEnvironment, Int32) -> Result[TextRankSelect
 
 pub fn read_text_time(WireEnvironment, @text_time_policy.Limits) -> Result[TextTime, TextTimeIssue]
 
+pub fn rebind_selected_calendar_profile(SelectedCalendarProfile, WireEnvironment) -> SelectedCalendarProfile?
+
+pub fn rebind_selected_text_rank_profile(SelectedTextRankProfile, WireEnvironment) -> SelectedTextRankProfile?
+
 pub fn reference_catalog(CatalogReference) -> Catalog
 
 pub fn reference_construction_observation_work(CatalogContents) -> Int64
