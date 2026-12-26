@@ -375,6 +375,16 @@ slot, first attempt and original issuer. It does not acknowledge an attempt,
 Journal entry, successful response or adopted page. Closed metadata and its
 holding name are funded by the existing lookup reservation before construction.
 
+The same adopted Read lends the Store its original private evidence key.
+The `lookup_raw_content` and `lookup_raw_descriptor` purposes both bind the
+admitted response CID. Each bounded content leaf uses the existing AES-GCM
+operation. The file contains only ciphertext and keeps the exact response
+length. The encrypted descriptor binds the original metadata and the ordered
+nonce and tag of each leaf. Pending and retired rows hold only the holding ID.
+A saved read must authenticate that descriptor, verify each leaf and check the
+original byte count and digest before reporting custody. The Source transfers
+the key loan to the Store child before I/O and retains the policy until close.
+
 The Source grows its own original capacity reservation for the existing
 `CapturedContentCustody` raw alternative before creating the Store child,
 retains that child before persistence, verifies exact bytes and retires its

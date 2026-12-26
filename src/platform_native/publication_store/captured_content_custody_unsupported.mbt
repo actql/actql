@@ -2,10 +2,23 @@
 type CapturedContentCustody
 
 ///|
+type NativeLookupRawProtection
+
+///|
+pub fn Store::prepare_lookup_raw_protection(
+  _self : Store,
+  _crypto : @signature.Library,
+  _key : Bytes,
+) -> Result[NativeLookupRawProtection, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::prepare_lookup_raw_custody(
   _self : Store,
   _original : @publication.PublicationContract,
   _holding : String,
+  _protection : NativeLookupRawProtection,
 ) -> Result[CapturedContentCustody, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }

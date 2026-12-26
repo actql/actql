@@ -72,13 +72,35 @@ pub fn Store::lookup_raw_custody_construction_inventory(
   chunk_bytes : Int32,
   original : @publication.PublicationContract,
 ) -> @execution.PreparationRepresentationUnits? {
-  guard @publication.lookup_raw_response_content(original) is Some(_) else {
+  guard @publication.lookup_raw_response_content(original) is Some((_, count)) &&
+    lookup_raw_extent(original, count) is Some(extent) &&
+    private_evidence_custody_construction(extent.descriptor) is Some(cipher) &&
+    cipher.envelope_bytes <= self.max_record_bytes &&
+    self.captured_payload_construction_inventory(
+      chunk_bytes,
+      None,
+      envelope=extent.envelope,
+    )
+    is Some(custody) else {
     return None
   }
-  self.captured_payload_construction_inventory(
-    chunk_bytes,
-    Some(@publication.publication_contract_json(original)),
-  )
+  // The encrypted descriptor and ordered leaf headers survive until cleanup.
+  // One content leaf overlaps the original read window, input slice, AEAD
+  // scratch, status/result, managed output and detached ciphertext. All leaf
+  // buffers are reused or released before the next leaf.
+  let leaf = Int32::min(extent.content, @publication.EvidenceLeaf.limit()).to_int64()
+  @execution.compose_preparation_representation([
+    custody,
+    cipher.retained,
+    cipher.workspace,
+    {
+      record_headers: 24L,
+      reference_slots: 32L,
+      scalar_words: 24L,
+      owned_utf16_units: 512L,
+      owned_wire_bytes: extent.descriptor.to_int64() + 5L * leaf + 1024L,
+    },
+  ])
 }
 
 ///|
@@ -86,14 +108,22 @@ fn Store::captured_payload_construction_inventory(
   self : Store,
   chunk_bytes : Int32,
   wire : String?,
+  envelope? : Int32,
   retiring~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
   if self.closed || self.retiring {
     return None
   }
-  let record = match wire {
-    None => None
-    Some(wire) => {
+  let record = match (wire, envelope) {
+    (_, Some(length)) => {
+      guard captured_content_record_extent(length, self.max_record_bytes)
+        is Some(bytes) else {
+        return None
+      }
+      Some(bytes)
+    }
+    (None, None) => None
+    (Some(wire), None) => {
       guard captured_content_record_bound(
           wire,
           self.max_record_bytes,
@@ -127,6 +157,15 @@ fn captured_content_record_bound(
   maximum : Int32,
   retiring~ : Bool = false,
 ) -> Int32? {
+  captured_content_record_extent(wire.length(), maximum, retiring~)
+}
+
+///|
+fn captured_content_record_extent(
+  wire_length : Int32,
+  maximum : Int32,
+  retiring~ : Bool = false,
+) -> Int32? {
   if maximum <= 0 {
     return None
   }
@@ -138,11 +177,10 @@ fn captured_content_record_bound(
     71L +
     state.length().to_int64() +
     3L * 20L
-  @execution.checked_preparation_add_product(
-    fixed,
-    wire.length().to_int64(),
-    6L,
-  ).map(bytes => Int64::min(bytes, maximum.to_int64()).to_int())
+  @execution.checked_preparation_add_product(fixed, wire_length.to_int64(), 6L).map(bytes => {
+      Int64::min(bytes, maximum.to_int64()).to_int()
+    },
+  )
 }
 
 ///|
@@ -172,6 +210,16 @@ pub fn CapturedContentCustody::retained_inventory(
     is Some(registration) else {
     return None
   }
+  let raw = match self.original {
+    LookupRaw(custody) => {
+      guard custody.protection is None && custody.descriptor is None else {
+        return None
+      }
+      // LookupRawCustody and the four numeric extents, with borrowed original.
+      1L
+    }
+    _ => 0L
+  }
   @execution.compose_preparation_representation([
     {
       record_headers: registration.record_headers,
@@ -186,9 +234,9 @@ pub fn CapturedContentCustody::retained_inventory(
       // three owned names H3; two retained record Bytes H2. Candidate wire,
       // holding/digest and Store are borrowed, not copied by this child.
       // A removed Map entry does NOT mean its bucket backing was freed.
-      record_headers: 2L + 2L + 3L + 2L,
-      reference_slots: 16L + 1L,
-      scalar_words: 9L + 4L,
+      record_headers: 2L + 2L + 3L + 2L + 2L * raw,
+      reference_slots: 16L + 1L + 4L * raw,
+      scalar_words: 9L + 4L + 4L * raw,
       owned_utf16_units: self.key.length().to_int64() +
       self.staging.length().to_int64() +
       self.name.length().to_int64(),

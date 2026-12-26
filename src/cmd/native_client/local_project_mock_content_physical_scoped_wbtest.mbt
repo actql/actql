@@ -248,7 +248,15 @@ test "Native lookup raw Store preserves exact bytes and original purpose through
   assert_true(
     store.lookup_raw_custody_construction_inventory(2, raw) is Some(_),
   )
-  let child = store.prepare_lookup_raw_custody(raw, holding).unwrap()
+  let crypto = @local_crypto.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  let key = Bytes::makei(32, i => i.to_byte())
+  let protection = store.prepare_lookup_raw_protection(crypto, key).unwrap()
+  let child = store
+    .prepare_lookup_raw_custody(raw, holding, protection)
+    .unwrap()
   assert_false(child.matches_lookup_raw_confirmed(raw))
   assert_true(child.persist(b"xxxxxx") is Err(@local_store.DigestMismatch))
   assert_eq(
@@ -276,7 +284,17 @@ test "Native lookup raw Store preserves exact bytes and original purpose through
     65536L,
     diagnostic_ceiling=Some(128),
   ).unwrap()
-  let retained = reopened.prepare_lookup_raw_custody(raw, holding).unwrap()
+  assert_true(
+    reopened.prepare_lookup_raw_custody(raw, holding, protection)
+    is Err(@local_store.StateCollision),
+  )
+  let retained = reopened
+    .prepare_lookup_raw_custody(
+      raw,
+      holding,
+      reopened.prepare_lookup_raw_protection(crypto, key).unwrap(),
+    )
+    .unwrap()
   retained.restore().unwrap()
   retained.confirm(1).unwrap()
   assert_true(retained.matches_lookup_raw_confirmed(raw))
@@ -994,6 +1012,21 @@ fn native_mock_readme_content_join_adopt(
   let facts = @run_host.client_keyed_acquisition_source_evidence_facts(keyed).unwrap()
   let raw_store = @env.get_env_var("ACTQL_TEST_NATIVE_RAW_STORE") == Some("1")
   let scope_cid = @run_host.client_request_authority_scope_cid(first.request)
+  let raw_crypto = if raw_store {
+    Some(
+      @local_crypto.load_library(
+        @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
+      ).unwrap(),
+    )
+  } else {
+    None
+  }
+  defer (if raw_crypto is Some(crypto) { crypto.close_checked().unwrap() })
+  let raw_protection = raw_crypto.map(crypto => {
+    store
+    .prepare_lookup_raw_protection(crypto, Bytes::makei(32, i => i.to_byte()))
+    .unwrap()
+  })
   let raw_retention = if raw_store {
     let cid = "sha256:" + "d".repeat(64)
     let leaves = if @env.get_env_var("ACTQL_TEST_NATIVE_LOOKUP_CLOSURE") ==
@@ -1437,9 +1470,12 @@ fn native_mock_readme_content_join_adopt(
     )
     if raw_retention is Some(retention) {
       content
-      .bind_lookup_raw_retention(retention)
+      .bind_lookup_raw_retention(retention, raw_protection.unwrap())
       .native_content_join_stage("original raw retention")
-      assert_true(content.bind_lookup_raw_retention(retention) is Err(_))
+      assert_true(
+        content.bind_lookup_raw_retention(retention, raw_protection.unwrap())
+        is Err(_),
+      )
       // No physical attempt has started; metadata cannot bypass that original.
       assert_true(
         @run_host.prepare_client_keyed_native_raw_response(

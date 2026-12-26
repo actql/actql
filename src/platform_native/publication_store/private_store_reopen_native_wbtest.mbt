@@ -46,12 +46,18 @@ fn check_reopened_receipt(
 #cfg(target="native")
 fn check_reopened_lookup(
   store : Store,
+  crypto : @signature.Library,
+  key : Bytes,
   holding : String,
   expected_record : String,
 ) -> Unit raise {
   let original = lookup_store_metadata(store.authority_cid, 1)
   let other = lookup_store_metadata(store.authority_cid, 2)
-  let conflict = store.prepare_lookup_raw_custody(other, holding).unwrap()
+  let protection = store.prepare_lookup_raw_protection(crypto, key).unwrap()
+  check_wrong_lookup_key(store, crypto, original, holding)
+  let conflict = store
+    .prepare_lookup_raw_custody(other, holding, protection)
+    .unwrap()
   assert_true(conflict.restore() is Err(StateCollision))
   assert_true(conflict.retry_cleanup().unwrap())
   let content = native_content_candidate(
@@ -78,8 +84,11 @@ fn check_reopened_lookup(
     })
     is Err(Database(@sqlite.NotFound)),
   )
-  let retained = store.prepare_lookup_raw_custody(original, holding).unwrap()
+  let retained = store
+    .prepare_lookup_raw_custody(original, holding, protection)
+    .unwrap()
   retained.restore().unwrap()
+  check_private_lookup_storage(retained, original, protection)
   assert_false(retained.matches_lookup_raw_confirmed(original))
   retained.confirm(3).unwrap()
   assert_true(retained.matches_lookup_raw_confirmed(original))
@@ -175,6 +184,8 @@ fn check_reopened_store(root : String) -> Unit raise {
   )
   check_reopened_lookup(
     store,
+    crypto,
+    key,
     env("ACTQL_TEST_LOOKUP_HOLDING"),
     env("ACTQL_TEST_LOOKUP_RECEIPT"),
   )
@@ -236,7 +247,11 @@ async test "another process restores the original private receipts after lost St
     .unwrap()
   let holding = native_payload_cid("lookup-original")
   let lookup = store
-    .prepare_lookup_raw_custody(lookup_store_metadata(authority, 1), holding)
+    .prepare_lookup_raw_custody(
+      lookup_store_metadata(authority, 1),
+      holding,
+      store.prepare_lookup_raw_protection(crypto, key).unwrap(),
+    )
     .unwrap()
   let commits = []
   store.observe_allocation(step => {

@@ -162,6 +162,8 @@ pub struct NativeLocalPreparationRawObservation {
   body_digest : String
 }
 
+type NativeLookupRawProtection
+
 pub struct NativeModelWaitingSourceCapture {
   cid : String
   body : Bytes
@@ -440,7 +442,8 @@ pub fn Store::prepare_effect_source_custody(Self, @run_publication.PublicationCo
 pub fn Store::prepare_first_delivery_evidence(Self, @run_publication_host.ClientRequestIdentity, String, String, String, String, String, Int32) -> Result[NativePublicationFirstDeliveryEvidence, NativePublicationStoreIssue]
 pub fn Store::prepare_generated_content_custody(Self, @run_publication.GeneratedContentReference, String) -> Result[CapturedContentCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_local_preparation_raw_observation(Self, @remote_credential.LocalPreparationCredentialGrant, @remote_credential.LocalPreparationCredentialUse, @http_client.Client, @signature.Library, Bytes) -> Result[LocalPreparationRawCustody, NativePublicationStoreIssue]
-pub fn Store::prepare_lookup_raw_custody(Self, @run_publication.PublicationContract, String) -> Result[CapturedContentCustody, NativePublicationStoreIssue]
+pub fn Store::prepare_lookup_raw_custody(Self, @run_publication.PublicationContract, String, NativeLookupRawProtection) -> Result[CapturedContentCustody, NativePublicationStoreIssue]
+pub fn Store::prepare_lookup_raw_protection(Self, @signature.Library, Bytes) -> Result[NativeLookupRawProtection, NativePublicationStoreIssue]
 pub fn Store::prepare_model_evidence_custody(Self, @run_publication.PublicationContract, String, String, String, @run_publication.RunEvidenceValue, @signature.Library, Bytes, raw_descriptor? : @run_publication.BoundModelRawResponse?) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_model_raw_evidence_custody(Self, @run_publication.BoundModelRawResponse, Bytes, @signature.Library, Bytes, retain? : (ModelEvidenceCustody) -> Unit) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_run_observation_construction(Self, @sqlite.NativeStoreOperationOriginal, Int64, Int64, Int64) -> Result[Unit, NativePublicationStoreIssue]

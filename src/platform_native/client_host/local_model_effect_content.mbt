@@ -339,6 +339,32 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_original_read
     )
     |> ignore
   })
+  let protection = if rows == 0 {
+    None
+  } else {
+    guard physical_equal(work.capture, journal) else {
+      refuse_model_effect_content("LocalOriginalRawRetentionUnavailable")
+    }
+    let key = match work.lookup_raw_key_in_original_read(store) {
+      Ok(key) => key
+      Err(issue) =>
+        raise NativeLocalFileEffectContentIssue::Model(
+          "LocalOriginalRawRetentionUnavailable", issue,
+        )
+    }
+    Some(
+      ports.with_request(journal, () => {
+        match store.prepare_lookup_raw_protection(journal.crypto, key) {
+          Ok(protection) => protection
+          Err(issue) =>
+            raise NativeLocalFileEffectContentIssue::Model(
+              "LocalOriginalRawRetentionUnavailable",
+              Store(issue),
+            )
+        }
+      }),
+    )
+  }
   for _ in 0..<rows {
     let (request, file, binding) = ports.with_request(journal, () => {
       let row = @host.client_keyed_lookup_next_planned_row(lookup).unwrap_or_else(() => {
@@ -510,7 +536,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_original_read
         }
       }
       content
-      .bind_lookup_raw_retention(installation.retention)
+      .bind_lookup_raw_retention(installation.retention, protection.unwrap())
       .unwrap_or_else(() => {
         refuse_model_effect_content("LocalOriginalRawRetentionUnavailable")
       })
@@ -619,4 +645,52 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_original_read
       },
     )
   })
+}
+
+///|
+// Acquire one loan before the first physical lookup. The Raw response and
+// Model paths require the same claimed, uncancelled Run and exact Store.
+// Per-request authorization and activation still precede each Source read.
+fn NativeClientMockModelWork::lookup_raw_key_in_original_read(
+  self : Self,
+  store : @publication_store.Store,
+) -> Result[Bytes, NativeClientMockModelIssue] {
+  guard !self.closed && !self.closing && self.first_start is Some(_) else {
+    return Err(ForeignOriginal)
+  }
+  if self.original_model_store() is Some(expected) &&
+    !physical_equal(store, expected) {
+    return Err(ForeignOriginal)
+  }
+  let (bytes, nodes, depth) = native_private_evidence_read_codec_limits
+  match
+    self.capture.prepare_model_entry_construction(
+      Some(bytes),
+      nodes~,
+      depth~,
+      additional=Some((32, 1, 1)),
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(Original(issue))
+  }
+  let (authority, device, inode) = match store.custody_location() {
+    Ok(value) => value
+    Err(issue) => return Err(Store(issue))
+  }
+  let binding = match
+    installed_publication_binding(self.namespace_id, authority, device, inode) {
+    Ok(value) => value
+    Err(issue) => return Err(Original(Journal(issue)))
+  }
+  self.capture
+  .with_current_adoption_material_in_original_read((host, _, access) => {
+    native_model_raw_run_current(
+      host,
+      self.request,
+      self.definition,
+      binding,
+      access.reads,
+    ).bind(_ => native_content_evidence_key(host, access.reads))
+  })
+  .map_err(issue => Original(issue))
 }

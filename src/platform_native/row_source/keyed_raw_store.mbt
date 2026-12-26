@@ -1,10 +1,19 @@
 ///|
+// Keep the policy through document admission. Transfer the key loan to the
+// original Store child as soon as this capture has retained that child.
+priv struct NativeFileRawRetention {
+  policy : @publication.PublicationContract
+  mut protection : @store.NativeLookupRawProtection?
+}
+
+///|
 /// Select the actual Host retention before this original Source starts I/O.
 /// Fixed fields/Some and the bounded bind frame are already part of this
 /// capture's construction reservation. This is DATA, not a permission or ACK.
 pub fn NativeRelationFileCapture::bind_lookup_raw_retention(
   self : Self,
   retention : @publication.PublicationContract,
+  protection : @store.NativeLookupRawProtection,
 ) -> Result[Unit, NativeRelationFileIssue] {
   guard !self.advancing &&
     self.phase is Prepared &&
@@ -27,7 +36,10 @@ pub fn NativeRelationFileCapture::bind_lookup_raw_retention(
     is Ok("available") else {
     return Err(Unavailable)
   }
-  content.raw_retention = Some(retention)
+  content.raw_retention = Some({
+    policy: retention,
+    protection: Some(protection),
+  })
   Ok(())
 }
 
@@ -64,7 +76,7 @@ fn NativeRelationFileCapture::advance_raw_response(
           input.compiled,
           input.definition,
           input.request,
-          retention,
+          retention.policy,
           input.binding_wire,
           cid,
           bytes.length(),
@@ -83,7 +95,8 @@ fn NativeRelationFileCapture::advance_raw_response(
       content.phase = PrepareRawStore
     }
     PrepareRawStore => {
-      guard content.raw_response is Some(original) else {
+      guard content.raw_response is Some(original) &&
+        retention.protection is Some(protection) else {
         return Err(Unavailable)
       }
       match
@@ -99,12 +112,14 @@ fn NativeRelationFileCapture::advance_raw_response(
         input.store.prepare_lookup_raw_custody(
           original.metadata,
           original.holding,
+          protection,
         ) {
         Ok(value) => value
         Err(issue) => return Err(Store(issue))
       }
       // Retain the SAME child before the first fallible physical operation.
       content.raw_custody = Some(child)
+      retention.protection = None
       content.phase = PersistRaw
     }
     PersistRaw => {

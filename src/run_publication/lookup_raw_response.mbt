@@ -26,3 +26,19 @@ pub fn lookup_raw_response_attempt(
   }
   Some((slot, attempt, at))
 }
+
+///|
+/// The two existing Store purposes authenticate the same admitted attempt.
+/// Neither a content digest alone nor an arbitrary publication selects them.
+pub fn lookup_raw_response_evidence_aad(
+  original : PublicationContract,
+) -> (Bytes, Bytes)? {
+  guard lookup_raw_response_content(original) is Some(_) else { return None }
+  let cid = publication_contract_identity(original)
+  guard private_evidence_role_aad("lookup_raw_descriptor", cid)
+    is Some(descriptor) &&
+    private_evidence_role_aad("lookup_raw_content", cid) is Some(content) else {
+    return None
+  }
+  Some((descriptor, content))
+}

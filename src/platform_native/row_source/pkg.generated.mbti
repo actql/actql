@@ -125,7 +125,7 @@ pub(all) enum NativeManagedFileRowsInput {
 type NativeRelationFileCapture
 pub fn NativeRelationFileCapture::advance(Self, Int32) -> Result[Bool, NativeRelationFileFailure]
 pub fn NativeRelationFileCapture::advance_listing(Self, Int32, Int64) -> Result[Bool, NativeRelationFileFailure]
-pub fn NativeRelationFileCapture::bind_lookup_raw_retention(Self, @run_publication.PublicationContract) -> Result[Unit, NativeRelationFileIssue]
+pub fn NativeRelationFileCapture::bind_lookup_raw_retention(Self, @run_publication.PublicationContract, @publication_store.NativeLookupRawProtection) -> Result[Unit, NativeRelationFileIssue]
 pub fn NativeRelationFileCapture::capture(Self) -> Result[@client_row_source_host.RowSourceCapture, NativeRelationFileIssue]
 pub fn NativeRelationFileCapture::close(Self) -> Result[Bool, NativeRelationFileIssue]
 pub fn NativeRelationFileCapture::close_transport_for_cleanup(Self) -> Result[Bool, NativeRelationFileIssue]

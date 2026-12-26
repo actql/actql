@@ -37,7 +37,7 @@ priv enum CapturedPayloadOriginal {
   Content(@publication.CapturedContentReference)
   Generated(@publication.GeneratedContentReference)
   SavedGenerated(@publication.StoredGeneratedContentReference)
-  LookupRaw(@publication.PublicationContract)
+  LookupRaw(LookupRawCustody)
 }
 
 ///|
@@ -73,14 +73,28 @@ fn captured_content_generation(
   holding : String,
   wire : String,
   max_bytes : Int32,
+  raw? : LookupRawCustody,
 ) -> Result[@filesystem.NativeFileGeneration, NativePublicationStoreIssue] {
-  guard captured_content_record_bound(wire, max_bytes) is Some(bound) else {
+  let wire_size = match raw {
+    None => wire.length()
+    Some(lookup) => lookup.extent.envelope
+  }
+  guard captured_content_record_extent(wire_size, max_bytes) is Some(bound) else {
     return Err(StateCollision)
   }
   match
     @run_host.read_client_captured_content_record(holding, 1L, body, bound) {
-    Some(CapturedContentSealed(observed, device, inode, size)) if observed ==
-      wire => Ok({ device, inode, size, })
+    Some(CapturedContentSealed(observed, device, inode, size)) => {
+      let matches = match raw {
+        None => observed == wire
+        Some(lookup) => lookup.restore_descriptor(observed)
+      }
+      if matches {
+        Ok({ device, inode, size, })
+      } else {
+        Err(StateCollision)
+      }
+    }
     _ => Err(StateCollision)
   }
 }
@@ -183,6 +197,7 @@ pub fn Store::prepare_lookup_raw_custody(
   self : Store,
   original : @publication.PublicationContract,
   holding : String,
+  protection : NativeLookupRawProtection,
 ) -> Result[CapturedContentCustody, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -190,14 +205,22 @@ pub fn Store::prepare_lookup_raw_custody(
   if self.retiring {
     return Err(CleanupPending)
   }
-  guard @publication.lookup_raw_response_content(original)
-    is Some((digest, count)) else {
+  guard physical_equal(self, protection.store) &&
+    @publication.lookup_raw_response_content(original) is Some((digest, count)) &&
+    lookup_raw_extent(original, count) is Some(extent) else {
     return Err(StateCollision)
   }
+  // Pending and retired records carry only the already public holding key.
+  // The terminal gets the authenticated descriptor after the last file leaf.
   self.prepare_captured_payload_custody(
-    LookupRaw(original),
+    LookupRaw({
+      original,
+      extent,
+      protection: Some(protection),
+      descriptor: None,
+    }),
     holding,
-    @publication.publication_contract_json(original),
+    holding,
     digest,
     count,
   )
@@ -420,9 +443,17 @@ fn CapturedContentCustody::persist_in_scope(
     }
   }
   let writer = self.writer.unwrap()
-  match filesystem(writer.append(bytes, length=count)) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let wire = match self.original {
+    LookupRaw(raw) =>
+      match raw.write(writer, bytes) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+    _ =>
+      match filesystem(writer.append(bytes, length=count)) {
+        Ok(_) => self.wire
+        Err(issue) => return Err(issue)
+      }
   }
   let generation = match filesystem(writer.seal(self.name)) {
     Ok(value) => value
@@ -435,7 +466,7 @@ fn CapturedContentCustody::persist_in_scope(
   let terminal = match
     captured_content_record(
       self.holding,
-      self.wire,
+      wire,
       SealedContent(captured_content_mark(generation)),
       self.store.max_record_bytes,
     ) {
@@ -493,6 +524,10 @@ fn CapturedContentCustody::confirm_record_in_scope(
       self.holding,
       self.wire,
       self.store.max_record_bytes,
+      raw?=match self.original {
+        LookupRaw(raw) => Some(raw)
+        _ => None
+      },
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -556,21 +591,31 @@ pub fn CapturedContentCustody::confirm(
     }
     let reader = self.reader.unwrap()
     let hash = @sha.hasher()
-    let mut received = 0L
-    while true {
-      let chunk = match filesystem(reader.next(chunk_bytes)) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      received += chunk.bytes.length().to_int64()
-      if received > self.bytes {
-        return Err(DigestMismatch)
-      }
-      @sha.update(hash, chunk.bytes) catch {
-        _ => return Err(DigestMismatch)
-      }
-      if chunk.eof {
-        break
+    let received = match self.original {
+      LookupRaw(raw) =>
+        match raw.read_digest(reader, chunk_bytes, hash) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+      _ => {
+        let mut received = 0L
+        while true {
+          let chunk = match filesystem(reader.next(chunk_bytes)) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
+          }
+          received += chunk.bytes.length().to_int64()
+          if received > self.bytes {
+            return Err(DigestMismatch)
+          }
+          @sha.update(hash, chunk.bytes) catch {
+            _ => return Err(DigestMismatch)
+          }
+          if chunk.eof {
+            break
+          }
+        }
+        received
       }
     }
     match filesystem(reader.finish()) {
@@ -647,7 +692,7 @@ pub fn CapturedContentCustody::matches_lookup_raw_confirmed(
   original : @publication.PublicationContract,
 ) -> Bool {
   self.original is LookupRaw(retained) &&
-  physical_equal(retained, original) &&
+  physical_equal(retained.original, original) &&
   self.confirmed_bytes_current()
 }
 
@@ -802,6 +847,10 @@ fn CapturedContentCustody::retire_generated_or_close(
       if self.registered {
         self.store.active_writers.remove(self.key) |> ignore
         self.registered = false
+      }
+      if self.original is LookupRaw(raw) {
+        raw.protection = None
+        raw.descriptor = None
       }
       self.closed = true
       Ok(true)

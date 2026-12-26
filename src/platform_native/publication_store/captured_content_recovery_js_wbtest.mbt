@@ -4,6 +4,7 @@ fn captured_recovery_store(
   path : String,
   authority : String,
   initialize~ : Bool,
+  payload_bytes~ : Int64 = 64L,
   run : (Store) -> Unit raise,
 ) -> Unit raise {
   let primitives = {
@@ -63,7 +64,7 @@ fn captured_recovery_store(
     Some(original),
     path + "/results",
     authority,
-    64L,
+    payload_bytes,
     4L,
     65536L,
     existing=true,

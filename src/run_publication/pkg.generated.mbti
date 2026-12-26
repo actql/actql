@@ -1010,6 +1010,8 @@ pub fn lookup_raw_response_attempt(PublicationContract) -> (String, Int64, Strin
 
 pub fn lookup_raw_response_content(PublicationContract) -> (String, Int64)?
 
+pub fn lookup_raw_response_evidence_aad(PublicationContract) -> (Bytes, Bytes)?
+
 pub fn lookup_request_key_set_tuple_count(PublicationContract) -> Int32?
 
 pub fn manifest_read_grant_allows_bytes(PublicationContract, Int64) -> Bool

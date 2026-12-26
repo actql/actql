@@ -94,7 +94,7 @@ priv struct NativeRelationFileContent {
   mut bytes : Bytes?
   mut raw_snapshot : Bytes?
   mut raw_snapshot_cid : String?
-  mut raw_retention : @publication.PublicationContract?
+  mut raw_retention : NativeFileRawRetention?
   mut raw_response : @publication_host.ClientKeyedNativeRawResponse?
   mut raw_custody : @store.CapturedContentCustody?
   mut captured_page : @publication_host.ClientKeyedNativeCapturedPage?
@@ -261,13 +261,16 @@ fn native_relation_file_content_capacity(
         // reference and actual Some carrier on this same Content reservation.
         // Raw retention/response/custody: three field refs, three Some
         // carriers H3/R3/W3, and bind/advance Result/clock frames H4/R5/W4.
+        // The raw policy owner, its optional protection and the loan of
+        // Store/crypto/key add H3/R6/W1 before the first physical read.
         // Captured-page field+Some adds1H2R1W. Its fixed pre-entry
         // call frame6R6W and two Result carriers add3H8R8W. Phase quote
         // inputs add two optional storage variants and their backing
         // references, one workspace variant, and resize/quote frames
         // and results H9/R16/W14.
         // Dynamic identity/protocol bodies are backed by the original lookup.
-        record_headers: 11L +
+        record_headers: 3L +
+        11L +
         1L +
         8L +
         7L +
@@ -276,7 +279,8 @@ fn native_relation_file_content_capacity(
         9L +
         9L +
         (if input.read_profile is Some(_) { 1L } else { 0L }),
-        reference_slots: 21L +
+        reference_slots: 6L +
+        21L +
         8L +
         8L +
         10L +
@@ -285,7 +289,8 @@ fn native_relation_file_content_capacity(
         1L +
         16L +
         (if input.read_profile is Some(_) { 1L } else { 0L }),
-        scalar_words: 16L +
+        scalar_words: 1L +
+        16L +
         4L +
         8L +
         3L +
@@ -688,8 +693,18 @@ fn native_relation_file_content_retained_capacity(
         // remains borrowed. Actual raw Bytes and its one digest stay live
         // after derived-page/parser retirement: two headers, exact bytes,
         // and the 71 UTF16 units. No codec ceiling or borrowed spare room.
-        record_headers: 3L + 1L + 8L + 7L + 2L,
-        reference_slots: 6L + 8L + 8L + 10L,
+        // The retained policy owner has already transferred its key loan.
+        record_headers: 3L +
+        1L +
+        8L +
+        7L +
+        2L +
+        (if content.raw_retention is Some(_) { 1L } else { 0L }),
+        reference_slots: 6L +
+        8L +
+        8L +
+        10L +
+        (if content.raw_retention is Some(_) { 2L } else { 0L }),
         scalar_words: 3L + 4L + 8L + 3L,
         owned_utf16_units: 71L,
         owned_wire_bytes: raw.length().to_int64(),
