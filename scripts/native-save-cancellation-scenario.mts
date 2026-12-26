@@ -1060,18 +1060,14 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
       assert.equal(originalRun.length, 1);
       writer.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'client_runs' AND record_key = ?")
         .run(Buffer.from('{}'), originalRun[0]!.record_key!);
-      const observed = await command(['--mode', 'local', 'status', ...selector, '--json']);
-      // Both commands must confirm the durable epoch watermark. This
-      // unfinished Write owns the SQLite writer so their epoch CAS refuses.
-      assert.equal(observed.signal, null, observed.stderr);
-      assert.equal(observed.code, 1, observed.stderr);
-      assert.equal(observed.stdout, '');
-      assert.match(observed.stderr, /Local(?:OriginalRunStateCustodyUnavailable|RunStateLookupUnknown)/u);
+      assert.deepEqual(await status(), before);
+      // Lookup still needs to confirm the durable epoch watermark.
       const lookedUp = await command(lookupArgs);
       assert.equal(lookedUp.signal, null, lookedUp.stderr);
       assert.equal(lookedUp.code, 1, lookedUp.stderr);
       assert.equal(lookedUp.stdout, '');
       assert.match(lookedUp.stderr, /LocalSubmissionLookupUnavailable/u);
+      assert.deepEqual(runRows(db), initialRows, 'the observer sees only the committed rows');
     } finally {
       writer.exec('ROLLBACK');
       writer.close();
@@ -1103,7 +1099,12 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
     const stopped = await original.completed;
     if (crash) {
       assert.equal(stopped.signal, 'SIGKILL');
-      assert.deepEqual(await status(), accepted);
+      const interrupted = await status();
+      assert.deepEqual(interrupted, {
+        ...accepted,
+        state: {...accepted.state, status: 'needs_reconciliation',
+          next_action: {kind: 'reconcile_run', reason: 'execution_unknown'}},
+      });
       assert.equal((await stat(payload.path, {bigint: true})).size, payload.size);
       assert(payload.sealed.length > 0);
       for (const {path} of payload.sealed) assert((await stat(path)).isFile());
