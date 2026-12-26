@@ -149,8 +149,9 @@ run(process.execPath, [join(repository, 'node_modules/typescript/bin/tsc'),
   '--typeRoots', join(repository, 'node_modules/@types'), installationTypecheck], application);
 await copyFile(join(repository, 'scripts/fixtures/packed-installed-connectors.mjs'),
   join(application, 'acceptance.mjs'));
-await copyFile(join(repository, 'scripts/fixtures/declared-source-environment.mjs'),
-  join(application, 'declared-source-environment.mjs'));
+for (const file of ['declared-source-environment.mjs', 'configuration-wire.mjs']) {
+  await copyFile(join(repository, 'scripts/fixtures', file), join(application, file));
+}
 const declaration = 'github-read-declaration.fixture.json';
 await copyFile(join(repository, 'adapters/connectors/github/test', declaration), join(application, declaration));
 const setup = join(repository, 'scripts/fixtures/native-github-inventory-adoption.mjs');
