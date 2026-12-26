@@ -159,3 +159,25 @@ export declare function hostObservationProfile(ledgerAttributes: readonly string
   project(settings: ObservationSettings, facts: ObservationFacts): readonly ObservationAttribute[];
   select(input: ObservationInput | undefined): ObservationAdmission;
 }>;
+
+type RequestLimits = Readonly<{
+  formats: readonly ('json' | 'yaml' | 'aql-json' | 'aql-yaml' | 'aql' | 'aql-text' | 'sql')[];
+  checkpoints: Readonly<{maxPageItems: number; maxCursorLength: number; maxReviewBytes: number; maxResolveItems: number}>;
+  resources: Readonly<{maxQueryLength: number; maxListItems: number; maxInspectBytes: number;
+    maxPeekFields: number; maxPeekRows: number; maxPeekBytes: number}>;
+  description: Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
+}>;
+type RequestShape = (value: unknown) => boolean;
+type RequestShapes = Readonly<{
+  keys(operation: string, body: unknown): readonly string[] | undefined;
+  optional(operation: string, body: unknown): boolean;
+  connection: RequestShape; run: RequestShape; submission: RequestShape;
+  restart(value: unknown, fresh: unknown): boolean;
+  submissionName: RequestShape; attempt: RequestShape; sample: RequestShape;
+  control: RequestShape; command: RequestShape; resolve: RequestShape; cursor: RequestShape;
+  cancellation: RequestShape;
+}>;
+export declare function clientRequestLimits(): RequestLimits;
+export declare function clientWorkspaceAssertion(asserted: unknown, installed: unknown): boolean;
+export declare function validClientSubmissionLabel(text: string, bytes: number): boolean;
+export declare function admitClientRequest(limits: RequestLimits, shapes: RequestShapes, operation: string, body: unknown): boolean;

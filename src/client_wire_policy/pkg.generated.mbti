@@ -12,13 +12,52 @@ pub fn client_public_http_error(String) -> (Int32, String)
 
 pub fn host_observation_profile(FixedArray[String]) -> HostObservationProfile
 
+pub fn request_limits() -> RequestLimits
+
+pub fn request_text(String, maximum? : Int32) -> Bool
+
+pub fn valid_submission_label(String, Int32) -> Bool
+
 pub fn valid_wait_condition_text(String) -> Bool
 
 pub fn valid_wait_revision(Double) -> Bool
 
+pub fn workspace_matches(String?, String) -> Bool
+
 // Errors
 
 // Types and methods
+pub(all) struct CheckpointLimits {
+  maxPageItems : Int32
+  maxCursorLength : Int32
+  maxReviewBytes : Int32
+  maxResolveItems : Int32
+}
+
+pub(all) enum ClientRequest {
+  Submit(String, ProgramInput)
+  Intent(String, String, String, ProgramInput, Bool)
+  Check(String, ProgramInput, Bool)
+  Plan(ProgramInput, Bool, RequestExtent)
+  Interactive(RunReferenceFacts, RunRead, RequestExtent)
+  RequestId(String)
+  Resources(String, String, Double)
+  Inspect(String, String, Double)
+  Peek(String, String, Double, Double, Int32, (Int32) -> String)
+  Checkpoints(String, Double)
+  Review(String, Double)
+  Resolve(Int32, (Int32) -> String)
+  Cancel(String)
+  Delivery(String, String)
+  Read(String, String, String, RequestExtent?)
+}
+
+pub(all) struct DescriptionLimits {
+  maxWireBytes : Int32
+  maxNodes : Int32
+  maxDepth : Int32
+}
+
 pub(all) struct HostObservationProfile {
   limits : FixedArray[ObservationLimit[Int32]]
   requiredAttributes : FixedArray[String]
@@ -122,6 +161,42 @@ pub(all) struct ObservationSettings {
   measurements : FixedArray[String]
   attributeExclusions : FixedArray[String]
   eventLevel : String
+}
+
+pub(all) enum ProgramInput {
+  Document
+  Source(String, String, Bool, Bool)
+  Invalid
+}
+
+pub(all) struct RequestExtent {
+  bytes : Double
+  nodes : Double
+  depth : Double
+}
+
+pub(all) struct RequestLimits {
+  formats : FixedArray[String]
+  checkpoints : CheckpointLimits
+  resources : ResourceLimits
+  description : DescriptionLimits
+}
+pub fn RequestLimits::accepts(Self, ClientRequest) -> Bool
+
+pub(all) struct ResourceLimits {
+  maxQueryLength : Int32
+  maxListItems : Int32
+  maxInspectBytes : Int32
+  maxPeekFields : Int32
+  maxPeekRows : Int32
+  maxPeekBytes : Int32
+}
+
+pub(all) enum RunRead {
+  View
+  Sample(Bool, String, String, Bool)
+  LookupControl(RunReferenceFacts, String)
+  Resume(RunReferenceFacts, String, String, Bool, String)
 }
 
 #derive(Eq)

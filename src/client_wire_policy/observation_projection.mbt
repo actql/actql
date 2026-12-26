@@ -160,20 +160,6 @@ pub(all) enum ObservationAttribute {
 }
 
 ///|
-fn observation_cid(value : String) -> Bool {
-  if value.length() != 71 || !value.has_prefix("sha256:") {
-    return false
-  }
-  for i in 7..<71 {
-    match value[i] {
-      'a'..<='f' | '0'..<='9' => ()
-      _ => return false
-    }
-  }
-  true
-}
-
-///|
 fn observation_run_id(value : String) -> Bool {
   value.length() <= 128
 }
@@ -272,13 +258,13 @@ fn ObservationSettings::project(
   }
   if self.correlations.contains("run") &&
     facts.definition is Some(cid) &&
-    observation_cid(cid) {
+    wire_cid(cid) {
     text("actql.run.definition_cid", cid)
     if facts.runId is Some(id) && observation_run_id(id) {
       text("actql.run.id", id)
     }
   }
-  if attempt && facts.attemptCid is Some(cid) && observation_cid(cid) {
+  if attempt && facts.attemptCid is Some(cid) && wire_cid(cid) {
     text("actql.model.attempt_cid", cid)
   }
   if facts.ingress {

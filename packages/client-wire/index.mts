@@ -3,8 +3,8 @@ import {validWireRunViewShape, validWireSampleSelectorShape, validWireControlCom
 import type {WireControlCommand, WireControlOperationLookup, WireControlOperationRef} from './interactive-control.generated.js';
 import type * as Public from './index.js';
 import {admitAttachReference as admitWireAttachReference, admitAttachedRun as admitWireAttachedRun,
-  ownerWireLimits, validRunInspectView as validInspectReply, validOwnerWireReply, validOwnerWireRequest,
-  validWaitWireFields} from './client-host.generated.js';
+  ownerWireLimits, validRunInspectView as validInspectReply, validOwnerWireReply, admitClientRequest,
+  clientRequestLimits, clientWorkspaceAssertion, validClientSubmissionLabel} from './client-host.generated.js';
 export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, inspectHasPark, ownerSnapshotChecks, ownerSnapshotMatches}
   from './client-host.generated.js';
 export {ownerHostKey, validOwnerPosition, validOwnerHostCursors, prepareOwnerSources, projectOwnerSnapshot,
@@ -19,7 +19,6 @@ type Field<T, K extends PropertyKey> = T extends unknown ? K extends keyof T ? T
 type Fields<T> = {[K in UnionKeys<T>]: Field<T, K>};
 type RequestFields = Fields<Public.WireClientBody>;
 type SubmissionAttemptFields = Fields<Public.WireSubmissionAttempt>;
-type TextInputFields = Extract<Public.WireClientBodyByOperation['submit'], {kind: 'aql'}>['input'];
 type SnapshotObserver = Parameters<typeof Public.snapshotClientRequest>[1];
 export {acceptedCredentialHttpStatus} from './client-host.generated.js';
 export {hostObservationProfile} from './client-host.generated.js';
@@ -30,7 +29,7 @@ export * from './interactive-control.generated.js';
 // identities, authorization, state transitions, publication and retry.
 import {validDeliveryAttempt, validDeliveryRecord,
   validHostReleaseReceipt} from './publication.generated.js';
-import {clientHostOperations, clientHostRequestKeys, validClientRequestOptionalFields,
+import {clientHostRequestKeys, validClientRequestOptionalFields,
   validProfileContract, validAdmissionContract, validCancellationShape,
   validCancellationRefShape, validCancellationLookupShape, validCheckpointReviewShape,
   validCheckpointSummaryShape, validConnectionShape, validHeldContract,
@@ -52,38 +51,21 @@ export {clientErrorHttpStatus, clientPublicHttpError, httpsRequestBodyBudget, ht
   httpsListenerProgress, httpsResponseProgress} from './client-host.generated.js';
 // Legacy JSON/YAML spellings remain accepted by the transport Client. The
 // named spellings select the corresponding installed source frontend.
-export const clientSourceFormats: typeof Public.clientSourceFormats = Object.freeze([
-  'json', 'yaml', 'aql-json', 'aql-yaml', 'aql', 'aql-text', 'sql',
-]);
+const requestLimits = clientRequestLimits();
+export const clientSourceFormats: typeof Public.clientSourceFormats = Object.freeze([...requestLimits.formats]);
 const cid = /^sha256:[0-9a-f]{64}$/u;
 const exact = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => value !== null && typeof value === 'object' &&
   !Array.isArray(value) && Object.keys(value).sort().join('\0') ===
   [...keys].sort().join('\0');
-// Bounds of the Checkpoint operations. A Host may apply tighter ones.
-export const checkpointLimits: typeof Public.checkpointLimits = Object.freeze({
-  maxPageItems: 100,
-  maxCursorLength: 512,
-  maxReviewBytes: 1024 * 1024,
-  maxResolveItems: 16,
-});
-// Bounds of the Resource discovery operations. A Host may apply tighter ones.
-export const resourceLimits: typeof Public.resourceLimits = Object.freeze({
-  maxQueryLength: 255,
-  maxListItems: 1000,
-  maxInspectBytes: 1024 * 1024,
-  maxPeekFields: 100,
-  maxPeekRows: 200,
-  maxPeekBytes: 4 * 1024 * 1024,
-});
+export const checkpointLimits: typeof Public.checkpointLimits = Object.freeze({...requestLimits.checkpoints});
+export const resourceLimits: typeof Public.resourceLimits = Object.freeze({...requestLimits.resources});
 const boundedText = (value: unknown, maximum = 256): value is string => typeof value === 'string' &&
   value.length > 0 && value.length <= maximum &&
   !/[\u0000-\u001f\u007f]/u.test(value);
 
 // Whole response limits, including the envelope and nested type descriptors.
 // These are UTF-8 JSON wire bytes and structural budgets, not payload limits.
-export const resultDescriptionLimits: typeof Public.resultDescriptionLimits = Object.freeze({
-  maxWireBytes: 1024 * 1024, maxNodes: 10000, maxDepth: 64,
-});
+export const resultDescriptionLimits: typeof Public.resultDescriptionLimits = Object.freeze({...requestLimits.description});
 export function withinResultDescriptionLimits(value: unknown,
   limits: typeof resultDescriptionLimits = resultDescriptionLimits): boolean {
   if (!(Object.keys(resultDescriptionLimits) as (keyof typeof resultDescriptionLimits)[]).every(key =>
@@ -157,17 +139,17 @@ export function validSubmissionEpoch(value: unknown): value is Public.WireSubmis
     value.expiresAt > value.notBefore;
 }
 
+function submissionLabel(value: string) {
+  return value.isWellFormed() && value.normalize('NFC') === value &&
+    validClientSubmissionLabel(value, new TextEncoder().encode(value).byteLength);
+}
+
 export function validSubmissionRef(value: unknown): value is Public.WireSubmissionRef {
-  return validSubmissionRefShape(value) && validSubmissionEpoch(value.epoch) &&
-    value.nonce.isWellFormed() && value.nonce.normalize('NFC') === value.nonce &&
-    !/[\u0080-\u009f]/u.test(value.nonce) &&
-    new TextEncoder().encode(value.nonce).byteLength <= 256;
+  return validSubmissionRefShape(value) && validSubmissionEpoch(value.epoch) && submissionLabel(value.nonce);
 }
 
 export function validSubmissionName(value: unknown): value is Public.WireSubmissionName {
-  return validSubmissionNameShape(value) && value.isWellFormed() &&
-    value.normalize('NFC') === value && !/[\u0080-\u009f]/u.test(value) &&
-    new TextEncoder().encode(value).byteLength <= 256;
+  return validSubmissionNameShape(value) && submissionLabel(value);
 }
 
 export function sameSubmissionRef(left: unknown, right: unknown): boolean {
@@ -278,9 +260,7 @@ export const validClientConnection: typeof Public.validClientConnection = validC
 // a caller's connection or Run reference. No assertion preserves the existing
 // endpoint contract; a Host with no binding cannot accept an asserted target.
 export const clientWorkspaceMatches: typeof Public.clientWorkspaceMatches = (connection, authenticatedWorkspaceId) =>
-  connection.workspaceId === undefined ||
-  boundedText(authenticatedWorkspaceId) &&
-    connection.workspaceId === authenticatedWorkspaceId;
+  clientWorkspaceAssertion(connection.workspaceId, authenticatedWorkspaceId);
 
 // Native brands are captured once; inspecting a caller's prototype or
 // Symbol.toStringTag would add observable getters/Proxy traps to the snapshot.
@@ -411,168 +391,21 @@ export function prepareClientHostRequest(operation: Public.ClientHostOperation, 
   return Object.freeze({body, connection});
 }
 
-// Program size belongs to the selected Host preparation owner, whose one
-// snapshot observer reserves actual demand. This closed envelope does not add
-// an independent UTF-16 support ceiling or relax transport ingress policy.
-function validProgramInput(body: RequestFields) {
-  return (body.kind === 'aql' &&
-    (exact(body.input, ['text', 'format']) ||
-      exact(body.input, ['text', 'format', 'parameterDeclarations'])) &&
-    typeof body.input.text === 'string' &&
-    body.input.text.length > 0 &&
-    !body.input.text.includes('\u0000') &&
-    clientSourceFormats.includes(body.input.format as Public.ClientSourceFormat) &&
-    (body.input.parameterDeclarations === undefined ||
-      ['aql', 'aql-text', 'sql'].includes(body.input.format as string) &&
-      body.input.parameterDeclarations !== null &&
-      typeof body.input.parameterDeclarations === 'object' &&
-      !Array.isArray(body.input.parameterDeclarations)) ||
-    body.kind === 'program' && body.input !== null &&
-    typeof body.input === 'object' && !Array.isArray(body.input));
-}
+// Borrow the generated guards and original DTOs. The common admission policy
+// selects operations and budgets without serializing the Program or invoking
+// a second submit path for an intent.
+const requestShapes: Parameters<typeof admitClientRequest>[1] = {
+  keys: clientHostRequestKeys, optional: validClientRequestOptionalFields,
+  connection: validClientConnection, run: validRunRefShape, submission: validSubmissionRef,
+  restart: (value, fresh) => validSubmissionRestart(value, fresh as Public.WireSubmissionRef),
+  submissionName: validSubmissionName, attempt: value => validOperationAttemptRef(value),
+  sample: validWireSampleSelectorShape, control: validWireControlOperationRefShape,
+  command: validWireControlCommandShape, resolve: validResolveItemShape,
+  cursor: validOwnerCursorShape, cancellation: value => validCancellationRef(value),
+};
 
 export function validClientBody<O extends Public.ClientHostOperation>(operation: O, body: unknown): body is Public.WireClientBodyByOperation[O] {
-  const bodyKeys = clientHostRequestKeys(operation, body);
-  // Template requests contain no submitted bindings. The scope is selected
-  // before input admission; even null or an empty binding object is refused.
-  const selectedKeys = operation === 'check' && (body as RequestFields | undefined)?.scope === 'template_only'
-    ? bodyKeys?.filter(key => key !== 'parameters') : bodyKeys;
-  if (selectedKeys === undefined || !exact(body, selectedKeys) ||
-      !validClientConnection((body as RequestFields).connection) ||
-      !validClientRequestOptionalFields(operation, body)) return false;
-  if (operation === 'connect') return true;
-  if (operation === 'submit-intent' || operation === 'submit-named-intent' || operation === 'restart-intent') {
-    if (!validSubmissionRef((body as RequestFields).submissionRef) || !cid.test((body as RequestFields).intentCid) ||
-        !validOperationAttemptRef((body as RequestFields).attemptRef) || (body as RequestFields).attemptRef.operation !== 'submit') return false;
-    if (operation === 'restart-intent' && !validSubmissionRestart((body as RequestFields).unresolvedHistory, (body as RequestFields).submissionRef)) return false;
-    if (operation === 'submit-named-intent' && !validSubmissionName((body as RequestFields).requestName)) return false;
-    return validClientBody('submit', {connection: (body as RequestFields).connection,
-      requestId: (body as RequestFields).submissionRef.nonce, kind: (body as RequestFields).kind,
-      input: (body as RequestFields).input, parameters: (body as RequestFields).parameters,
-      ...(Object.hasOwn(body, 'stopBefore') ? {stopBefore: (body as RequestFields).stopBefore} : {}),
-      ...(Object.hasOwn(body, 'readOnly') ? {readOnly: (body as RequestFields).readOnly} : {}),
-      ...(Object.hasOwn(body, 'executionProfile') ? {executionProfile: (body as RequestFields).executionProfile} : {})}) &&
-      ((body as RequestFields).parameters === null || typeof (body as RequestFields).parameters === 'object' &&
-        !Array.isArray((body as RequestFields).parameters));
-  }
-  if (operation === 'lookup-submission') return validSubmissionRef((body as RequestFields).submissionRef);
-  if (operation === 'inspect-run' || operation === 'run-plan' ||
-      operation === 'run-explanation' || operation === 'run-explanation-context' || operation === 'run-sample' ||
-      operation === 'lookup-control-operation' || operation === 'resume-run') {
-    const fields = body as RequestFields;
-    return validRunRef(fields.ref) &&
-      (operation !== 'run-sample' || validWireSampleSelectorShape(fields.selector) &&
-        (!Object.hasOwn(body, 'nextRevision') || fields.selector.role === 'input' &&
-          fields.selector.step.by === 'id' && fields.selector.input_port_id !== undefined)) &&
-      (operation !== 'lookup-control-operation' || validWireControlOperationRefShape(fields.operationRef) &&
-        boundedText(fields.operationRef.operation_id) && sameRunRef(fields.ref, fields.operationRef.run_ref)) &&
-      (operation !== 'resume-run' || validWireControlCommandShape(fields.command) &&
-        fields.command.operation === 'resume' && boundedText(fields.command.operation_id) &&
-        sameRunRef(fields.ref, fields.command.run_ref) && fields.command.interval?.guards === null &&
-        ['step', 'terminal'].includes(fields.command.interval.until)) &&
-      Number.isSafeInteger((body as RequestFields).maxWireBytes) && (body as RequestFields).maxWireBytes >= 1024 && (body as RequestFields).maxWireBytes <= 65536 &&
-      Number.isSafeInteger((body as RequestFields).maxNodes) && (body as RequestFields).maxNodes > 0 && (body as RequestFields).maxNodes <= 10000 &&
-      Number.isSafeInteger((body as RequestFields).maxDepth) && (body as RequestFields).maxDepth > 0 && (body as RequestFields).maxDepth <= 64;
-  }
-  if (operation === 'plan' || operation === 'static-explanation') {
-    return validProgramInput(body as RequestFields) &&
-      ((body as RequestFields).parameters === null || typeof (body as RequestFields).parameters === 'object' &&
-        !Array.isArray((body as RequestFields).parameters)) &&
-      Number.isSafeInteger((body as RequestFields).maxWireBytes) && (body as RequestFields).maxWireBytes > 0 && (body as RequestFields).maxWireBytes <= 65536 &&
-      Number.isSafeInteger((body as RequestFields).maxNodes) && (body as RequestFields).maxNodes > 0 && (body as RequestFields).maxNodes <= 10000 &&
-      Number.isSafeInteger((body as RequestFields).maxDepth) && (body as RequestFields).maxDepth > 0 && (body as RequestFields).maxDepth <= 64;
-  }
-  if (operation === 'submit') {
-    return boundedText((body as RequestFields).requestId) && validProgramInput(body as RequestFields);
-  }
-  // This validates the closed request envelope only. Program/language meaning
-  // belongs to the same common checker selected by the Host.
-  if (operation === 'check') {
-    if (!['template_only', 'bound_input'].includes((body as RequestFields).scope) ||
-        !['text', 'program'].includes((body as RequestFields).kind) ||
-        (body as RequestFields).scope === 'bound_input' && !((body as RequestFields).parameters === null ||
-          (body as RequestFields).parameters !== null && typeof (body as RequestFields).parameters === 'object' &&
-          !Array.isArray((body as RequestFields).parameters))) return false;
-    if ((body as RequestFields).kind === 'program') return (body as RequestFields).input !== null &&
-      typeof (body as RequestFields).input === 'object' && !Array.isArray((body as RequestFields).input);
-    return (exact((body as RequestFields).input, ['text', 'format']) ||
-        exact((body as RequestFields).input, ['text', 'format', 'parameterDeclarations'])) &&
-      typeof ((body as RequestFields).input as TextInputFields).text === 'string' &&
-      ((body as RequestFields).input as TextInputFields).text.length > 0 &&
-      ((body as RequestFields).input as TextInputFields).text.isWellFormed() &&
-      !((body as RequestFields).input as TextInputFields).text.includes('\u0000') &&
-      ['aql', 'aql-text', 'sql'].includes(((body as RequestFields).input as TextInputFields).format) &&
-      (((body as RequestFields).input as TextInputFields).parameterDeclarations === undefined ||
-        ((body as RequestFields).input as TextInputFields).parameterDeclarations !== null &&
-        typeof ((body as RequestFields).input as TextInputFields).parameterDeclarations === 'object' &&
-        !Array.isArray(((body as RequestFields).input as TextInputFields).parameterDeclarations));
-  }
-  if (operation === 'lookup-request' || operation === 'cancel-request') {
-    return boundedText((body as RequestFields).requestId);
-  }
-  if (operation === 'resources') {
-    return boundedText((body as RequestFields).resourceConnection) &&
-      typeof (body as RequestFields).query === 'string' &&
-      (body as RequestFields).query.length <= resourceLimits.maxQueryLength &&
-      !/[\u0000-\u001f\u007f]/u.test((body as RequestFields).query) &&
-      Number.isSafeInteger((body as RequestFields).limit) && (body as RequestFields).limit > 0 &&
-      (body as RequestFields).limit <= resourceLimits.maxListItems;
-  }
-  if (operation === 'resource-inspect') {
-    return boundedText((body as RequestFields).resourceConnection) && boundedText((body as RequestFields).resource) &&
-      Number.isSafeInteger((body as RequestFields).maxBytes) && (body as RequestFields).maxBytes > 0 &&
-      (body as RequestFields).maxBytes <= resourceLimits.maxInspectBytes;
-  }
-  if (operation === 'resource-peek') {
-    return boundedText((body as RequestFields).resourceConnection) && boundedText((body as RequestFields).resource) &&
-      Array.isArray((body as RequestFields).fields) && (body as RequestFields).fields.length > 0 &&
-      (body as RequestFields).fields.length <= resourceLimits.maxPeekFields &&
-      (body as RequestFields).fields.every(field => boundedText(field)) &&
-      new Set((body as RequestFields).fields).size === (body as RequestFields).fields.length &&
-      Number.isSafeInteger((body as RequestFields).maxRows) && (body as RequestFields).maxRows > 0 &&
-      (body as RequestFields).maxRows <= resourceLimits.maxPeekRows &&
-      Number.isSafeInteger((body as RequestFields).maxBytes) && (body as RequestFields).maxBytes > 0 &&
-      (body as RequestFields).maxBytes <= resourceLimits.maxPeekBytes;
-  }
-  if (operation === 'checkpoints') {
-    return Number.isSafeInteger((body as RequestFields).limit) && (body as RequestFields).limit > 0 &&
-      (body as RequestFields).limit <= checkpointLimits.maxPageItems &&
-      ((body as RequestFields).after === '' ||
-        boundedText((body as RequestFields).after, checkpointLimits.maxCursorLength));
-  }
-  if (operation === 'checkpoint-review') {
-    return typeof (body as RequestFields).checkpointCid === 'string' &&
-      cid.test((body as RequestFields).checkpointCid) &&
-      Number.isSafeInteger((body as RequestFields).maxBytes) && (body as RequestFields).maxBytes > 0 &&
-      (body as RequestFields).maxBytes <= checkpointLimits.maxReviewBytes;
-  }
-  if (operation === 'resolve') {
-    return Array.isArray((body as RequestFields).items) && (body as RequestFields).items.length > 0 &&
-      (body as RequestFields).items.length <= checkpointLimits.maxResolveItems &&
-      (body as RequestFields).items.every(validResolveItemShape) &&
-      new Set((body as RequestFields).items.map(item => item.checkpointCid)).size ===
-        (body as RequestFields).items.length;
-  }
-  if (!validRunRef((body as RequestFields).ref)) return false;
-  if (operation === 'owner-observations') return validOwnerWireRequest(body, validOwnerCursor);
-  if (operation === 'cancel' || operation === 'lookup-cancellation') {
-    if (operation === 'cancel' && (!validOperationAttemptRef((body as RequestFields).attemptRef) ||
-        (body as RequestFields).attemptRef.operation !== 'cancel')) return false;
-    return validCancellationRef({...(body as RequestFields).ref, cancelId: (body as RequestFields).cancelId,
-      expectedRevision: (body as RequestFields).expectedRevision});
-  }
-  if (operation === 'result-describe') return boundedText((body as RequestFields).resultName) &&
-    boundedText((body as RequestFields).attemptId) && ['json', 'jsonl', 'csv'].includes((body as RequestFields).format) &&
-    (Object.keys(resultDescriptionLimits) as (keyof typeof resultDescriptionLimits)[]).every(key =>
-      Number.isSafeInteger(body[key]) && (body[key] as number) > 0 &&
-      (body[key] as number) <= resultDescriptionLimits[key]);
-  if (operation === 'read') return boundedText((body as RequestFields).resultName) &&
-    boundedText((body as RequestFields).attemptId) &&
-    ['json', 'jsonl', 'csv'].includes((body as RequestFields).format);
-  if (operation === 'delivery-attempt') return boundedText((body as RequestFields).resultName) &&
-    boundedText((body as RequestFields).attemptId);
-  if (operation === 'wait') return validWaitWireFields((body as RequestFields).until, (body as RequestFields).since);
-  return true;
+  return admitClientRequest(requestLimits, requestShapes, operation, body);
 }
 
 // The caller admits the closed static response before checking its original bindings.

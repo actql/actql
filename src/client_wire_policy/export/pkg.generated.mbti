@@ -12,9 +12,15 @@ pub fn admit_attach_reference(WireValue, (WireValue) -> Bool) -> WireValue
 
 pub fn admit_attached_run(WireValue, WireValue, WireValue, (WireValue, WireValue) -> Bool) -> WireValue
 
+pub fn admit_client_request(@client_wire_policy.RequestLimits, RequestShapes, String, WireValue) -> Bool
+
 pub fn client_error_http_status(String) -> Int32
 
 pub fn client_public_http_error(String) -> WireValue
+
+pub fn client_request_limits() -> @client_wire_policy.RequestLimits
+
+pub fn client_workspace_assertion(WireValue, WireValue) -> Bool
 
 pub fn credential_http_authorization_headers(String, String) -> FixedArray[FixedArray[String]]
 
@@ -80,6 +86,8 @@ pub fn read_bounded_inspect_wire(WireValue, Double, (String) -> Double, (String)
 
 pub fn set_unmatched_owner_cursors(WireValue, FixedArray[Int32]) -> Unit
 
+pub fn valid_client_submission_label(String, Int32) -> Bool
+
 pub fn valid_inspect_host_input(Bool, () -> Bool) -> Bool
 
 pub fn valid_inspect_legacy_state(WireValue) -> Bool
@@ -107,6 +115,23 @@ pub fn wait_after_http_read_response(Double, Int32, (Int32) -> WireValue) -> Wir
 // Types and methods
 #derive(Eq)
 type OwnerIdentity
+
+pub(all) struct RequestShapes {
+  keys : (String, WireValue) -> FixedArray[String]?
+  optional : (String, WireValue) -> Bool
+  connection : (WireValue) -> Bool
+  run : (WireValue) -> Bool
+  submission : (WireValue) -> Bool
+  restart : (WireValue, WireValue) -> Bool
+  submissionName : (WireValue) -> Bool
+  attempt : (WireValue) -> Bool
+  sample : (WireValue) -> Bool
+  control : (WireValue) -> Bool
+  command : (WireValue) -> Bool
+  resolve : (WireValue) -> Bool
+  cursor : (WireValue) -> Bool
+  cancellation : (WireValue) -> Bool
+}
 
 type WireValue
 

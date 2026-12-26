@@ -296,7 +296,7 @@ pub fn host_observation_profile(
     limits: maxima,
     requiredAttributes: required,
     version: observation_version,
-    validCid: observation_cid,
+    validCid: wire_cid,
     validRunId: observation_run_id,
     diagnostic: (settings, name, phase) => {
       settings.diagnostic(diagnostics, name, phase)
