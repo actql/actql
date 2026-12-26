@@ -1907,7 +1907,7 @@ jobs:
           adapters/host-node/acquired-effect-computation.test.mjs
           adapters/host-node/remote-acquisition-checkpoint.test.mjs
           adapters/host-node/duckdb-import-boundary.test.mjs
-          adapters/host-node/embedded-installation.test.mjs
+          adapters/host-node/public-star-replace-order.test.mjs
           adapters/host-node/installed-infer-capture.test.mjs
           adapters/host-node/model-resume-public.test.mjs
           adapters/host-node/model-current-resource-store.test.mjs
