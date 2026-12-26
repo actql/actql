@@ -14,6 +14,59 @@ import {readBoundedInferResponse as http} from '../packages/provider-http/_inter
 // Every fixture settles its original operations in teardown, never pretending
 // that a permanently unresponsive implementation has physically retired.
 for (const [name, read] of [['Common', common], ['AI SDK copy', ai], ['independent HTTP copy', http]] as const) {
+  const limits = {maxBytes: 8, maxChunkBytes: 4, maxChunks: 2, maxHeaderBytes: 16};
+
+  test(`${name} retires an errored stream and preserves the accepted prefix`, async () => {
+    let pulls = 0;
+    const stream = new ReadableStream<Uint8Array>({pull(controller) {
+      if (pulls++ === 0) controller.enqueue(Uint8Array.of(65));
+      else controller.error(new Error('ReadFailed'));
+    }}, {highWaterMark: 0});
+    const response = new Response(stream);
+    const observed = await read(response, limits);
+    assert.deepEqual(observed.body, Uint8Array.of(65));
+    assert.equal(observed.transportComplete, false);
+    assert.equal(observed.issue, 'InferResponseReadFailed');
+    assert.equal(await observed.readerRetirement, true);
+    assert.equal(await observed.retryReaderRetirement(), true);
+    assert.equal(stream.locked, false);
+  });
+
+  test(`${name} retires the original stream after copying a detached chunk fails`, async () => {
+    const chunk = Uint8Array.of(65);
+    const stream = new ReadableStream<Uint8Array>({start(controller) {
+      controller.enqueue(chunk);
+      structuredClone(chunk.buffer, {transfer: [chunk.buffer]});
+      controller.close();
+    }});
+    const observed = await read(new Response(stream), limits);
+    assert.equal(observed.body.byteLength, 0);
+    assert.equal(observed.transportComplete, false);
+    assert.equal(observed.issue, 'InferResponseChunkInvalid');
+    assert.equal(await observed.readerRetirement, true);
+    assert.equal(stream.locked, false);
+  });
+
+  test(`${name} retains a physical reader when its cancel has no acknowledgement`, async () => {
+    const failure = Object.assign(new Error('PendingClose'), {code: 'UndiciOriginalBodyCleanupPending'});
+    let closed = false;
+    let releases = 0;
+    const reader = {
+      read: () => Promise.reject(failure),
+      cancel: () => closed ? Promise.resolve() : Promise.reject(failure),
+      releaseLock() { releases++; },
+    };
+    const response = {status: 200, headers: new Headers(), body: {getReader: () => reader}};
+    const observed = await read(response, limits);
+    assert.equal(observed.issue, 'InferResponseReadFailed');
+    assert.equal(await observed.readerRetirement, false);
+    assert.equal(await observed.retryReaderRetirement(), false);
+    assert.equal(releases, 0);
+    closed = true;
+    assert.equal(await observed.retryReaderRetirement(), true);
+    assert.equal(releases, 1);
+  });
+
   test(`${name} abort exposes exact prefix but cancel alone cannot retire pending read`, async () => {
     const controller = new AbortController();
     let finishRead: ((value: {done: boolean; value?: Uint8Array}) => void) | undefined;
@@ -33,8 +86,7 @@ for (const [name, read] of [['Common', common], ['AI SDK copy', ai], ['independe
       };
     }}};
     let observed: Awaited<ReturnType<typeof common>> | undefined;
-    const operation = read(response, {maxBytes: 8, maxChunkBytes: 4, maxChunks: 2,
-      maxHeaderBytes: 16}, controller.signal).then(value => { observed = value; return value; });
+    const operation = read(response, limits, controller.signal).then(value => { observed = value; return value; });
     try {
       for (let i = 0; i < 8 && finishRead === undefined; i++) await turn();
       assert.equal(reads, 2);

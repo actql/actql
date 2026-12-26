@@ -41,17 +41,17 @@ export function fixedInferResponseLimits({
 export async function readBoundedInferResponse(response: PhysicalResponse, inputLimits: ResponseLimits, signal?: AbortSignal) {
   const {maxBytes, maxChunkBytes, maxChunks, observedHeaders, maxHeaderBytes} =
     fixedInferResponseLimits(inputLimits);
+  const {status, headers: originalHeaders, body} = response ?? {};
   if ((signal !== undefined && !(signal instanceof AbortSignal)) ||
-      !Number.isInteger(response?.status) || response.status < 200 ||
-      response.status > 599 || typeof response.headers?.get !== 'function' ||
-      (response.body !== null && typeof response.body?.getReader !== 'function')) {
+      !Number.isInteger(status) || status < 200 || status > 599 ||
+      typeof originalHeaders?.get !== 'function' ||
+      (body !== null && typeof body?.getReader !== 'function')) {
     fail('InvalidInferResponseReader');
   }
-  const status = response.status;
   const headers: (readonly [string, string])[] = [];
   let headerBytes = 0;
   for (const name of observedHeaders) {
-    const value = response.headers.get(name);
+    const value = originalHeaders.get(name);
     if (value === null) continue;
     if (typeof value !== 'string' || value.length > maxHeaderBytes) {
       fail('InferResponseHeaderLimit');
@@ -61,7 +61,7 @@ export async function readBoundedInferResponse(response: PhysicalResponse, input
     headerBytes += bytes;
     headers.push(Object.freeze([name, value]));
   }
-  if (response.body === null) {
+  if (body === null) {
     // An actually empty HTTP body is not a NULL answer or an adopted success.
     return Object.freeze({status, headers: Object.freeze(headers),
       body: new Uint8Array(0), observedBytes: 0, transportComplete: true,
@@ -71,10 +71,12 @@ export async function readBoundedInferResponse(response: PhysicalResponse, input
   // Content-Length is never used as the decoded-body bound. Do not call
   // text/json/arrayBuffer, clone or tee before the finite byte check.
   const backing = new Uint8Array(maxBytes);
-  const reader = response.body.getReader();
+  const reader = body.getReader();
+  const webReader = reader instanceof ReadableStreamDefaultReader;
   let heldReader: ReaderPort | undefined = reader;
   let retiring: Promise<boolean> | undefined;
   let pendingRead: Promise<ReadObservation> | undefined;
+  let terminalReadFailure: {error: unknown} | undefined;
   let wakeRead: ((value: ReadObservation) => void) | undefined;
   const retryReaderRetirement = () => {
     if (heldReader === undefined) return Promise.resolve(true);
@@ -84,11 +86,16 @@ export async function readBoundedInferResponse(response: PhysicalResponse, input
     catch { cancellation = Promise.reject(new Error('InferReaderCancelFailed')); }
     // An abort-ignoring read remains an original physical obligation even
     // when cancel resolves. Never report reader retirement from cancel alone.
-    retiring = Promise.resolve(cancellation).then(() => pendingRead).then(() => {
+    retiring = Promise.resolve(cancellation).catch(error => {
+      // An errored Web stream rejects cancel with its read failure. The
+      // Undici port still needs its own physical close acknowledgement.
+      if (!webReader || pendingRead !== undefined || terminalReadFailure === undefined ||
+          !Object.is(error, terminalReadFailure.error)) throw error;
+    }).then(() => pendingRead).then(() => {
       try {
         heldReader!.releaseLock();
         heldReader = undefined;
-        pendingRead = undefined;
+        terminalReadFailure = undefined;
         return true;
       } catch { return false; }
     }, () => false).finally(() => { retiring = undefined; });
@@ -112,8 +119,14 @@ export async function readBoundedInferResponse(response: PhysicalResponse, input
       // Preserve the same physical read, including its late rejection/value.
       // Cancellation can expose an incomplete prefix without waiting for a
       // read that ignores abort; cleanup still owns that pending operation.
-      pendingRead = Promise.resolve(reader.read()).then(next => ({next}),
-        () => ({failed: true}));
+      pendingRead = Promise.resolve(reader.read()).then(next => {
+        pendingRead = undefined;
+        return {next};
+      }, error => {
+        pendingRead = undefined;
+        terminalReadFailure = {error};
+        return {failed: true};
+      });
       if (aborted) { issue = 'InferResponseReadCancelled'; break; }
       observed = signal === undefined ? await pendingRead
         : await new Promise<ReadObservation>(resolve => {
@@ -123,7 +136,6 @@ export async function readBoundedInferResponse(response: PhysicalResponse, input
       wakeRead = undefined;
     } catch { issue = 'InferResponseReadFailed'; break; }
     if (aborted) { issue = 'InferResponseReadCancelled'; break; }
-    pendingRead = undefined;
     if (observed.failed) { issue = 'InferResponseReadFailed'; break; }
     const next = observed.next!;
     if (next.done) {
@@ -151,7 +163,8 @@ export async function readBoundedInferResponse(response: PhysicalResponse, input
         ? 'InferResponseChunkLimit' : 'InferResponseByteLimit';
       break;
     }
-    backing.set(chunk, length);
+    try { backing.set(chunk, length); }
+    catch { issue = 'InferResponseChunkInvalid'; break; }
     length += chunk.byteLength;
   }
   signal?.removeEventListener('abort', abort);

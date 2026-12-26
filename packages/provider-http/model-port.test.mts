@@ -166,6 +166,30 @@ test('independent HTTP cancelled prefix remains incomplete while original read r
   assert.deepEqual(raw!.body, new Uint8Array([65]));
   assert.equal(raw!.transportComplete, false);
 });
+test('independent HTTP preserves the failed response prefix and releases its Fetch reader', async () => {
+  let pulls = 0;
+  let sends = 0;
+  const stream = new ReadableStream<Uint8Array>({pull(controller) {
+    if (pulls++ === 0) controller.enqueue(Uint8Array.of(65));
+    else controller.error(new Error('ReadFailed'));
+  }}, {highWaterMark: 0});
+  const f = fixture({fetch() {
+    sends++;
+    return new Response(stream);
+  }});
+  const plan = f.port.preflight.advance()._1!;
+  const call = plan.start(f.entry)!;
+  await until(() => call.poll(), value => value.kind === 'chat');
+  assert.equal(f.raw()?.transportComplete, false);
+  assert.equal(f.raw()?.issue, 'InferResponseReadFailed');
+  assert.deepEqual(f.raw()?.body, Uint8Array.of(65));
+  f.allowCleanup();
+  await until(() => call.cleanup(), value => value);
+  assert.equal(stream.locked, false);
+  assert.deepEqual([sends, f.saves()], [1, 1]);
+  assert.equal(plan.start(f.entry), undefined);
+});
+
 test('independent HTTP save backpressure retains raw and cancel is not cleanup ACK',async t=>{
   let completeSave!: (value: {response: unknown}) => void,saves=0,raw: Raw | undefined;
   const waiting=new Promise<{response: unknown}>(resolve=>{completeSave=resolve;});
@@ -402,9 +426,10 @@ test('selected HTTP binds a protected credential once through the original Host 
   });
 });
 
-for (const mode of ['complete', 'response-loss']) {
+for (const mode of ['complete', 'response-loss', 'partial-response-loss']) {
   test(`direct HTTP keeps one original prepared Undici Call through ${mode}`, {timeout:5000}, async t => {
     let sends=0,connections=0,socketCloses=0;
+    let disconnect: (() => void) | undefined;
     const peer=createServer((req,res)=>{
       sends++;assert.equal(req.method,'POST');assert.equal(req.url,'/chat');
       let input='';req.setEncoding('utf8');req.on('data',part=>{input+=part;});
@@ -412,6 +437,11 @@ for (const mode of ['complete', 'response-loss']) {
         assert.equal(input,body);
         if(mode==='response-loss'){res.destroy();return;}
         res.writeHead(200,{'content-type':'application/json','content-length':bytes.byteLength});
+        if (mode === 'partial-response-loss') {
+          disconnect = () => res.destroy();
+          res.write(bytes.subarray(0, 1));
+          return;
+        }
         res.end(bytes);
       });
     });
@@ -432,7 +462,21 @@ for (const mode of ['complete', 'response-loss']) {
       prepareTransport(url,init,limits,controller){
         prepared++;
         const owned=prepareOriginalUndiciFetch(selected,url,init,limits,controller)!;
-        return {...owned,async cleanup(){
+        return {...owned, async invoke() {
+          const response = await owned.invoke();
+          if (mode !== 'partial-response-loss') return response;
+          return {...response, body: {...response.body, getReader() {
+            const reader = response.body.getReader();
+            return {...reader, async read() {
+              const read = await reader.read();
+              if (!read.done && disconnect !== undefined) {
+                disconnect();
+                disconnect = undefined;
+              }
+              return read;
+            }};
+          }}};
+        }, async cleanup(){
           physicalCloseCalls++;
           physicalClosed=await owned.cleanup();
           await deliveryGate;
@@ -453,26 +497,31 @@ for (const mode of ['complete', 'response-loss']) {
         finally { ticket.dispose(); }
       }
       const complete=mode==='complete';
-      assert.equal(result?.kind,complete?'chat':'unknown');
+      const saved = mode !== 'response-loss';
+      assert.equal(result?.kind,saved?'chat':'unknown');
       if(complete){
         assert.deepEqual(f.raw()!.body,bytes);
         assert.equal(f.raw()!.status,200);
         assert.equal(f.raw()!.transportComplete,true);
-      }else{
+      } else if (saved) {
+        assert.deepEqual(f.raw()?.body, bytes.subarray(0, 1));
+        assert.equal(f.raw()?.transportComplete, false);
+        assert.equal(f.raw()?.issue, 'InferResponseReadFailed');
+      } else {
         assert.equal(f.raw(),undefined);
       }
-      assert.deepEqual([connections,sends,f.saves()],[1,1,complete?1:0]);
+      assert.deepEqual([connections,sends,f.saves()],[1,1,saved?1:0]);
       assert.equal(result?.ioRetired, false);
       await until(()=>physicalClosed,value=>value);
       assert.equal(call.poll().ioRetired, false);
       assert.deepEqual([physicalCloseCalls,rawCloses],[1,0]);
       release();
       const retired = await until(() => call.poll(), value => value.ioRetired === true);
-      assert.equal(retired.kind, complete ? 'chat' : 'unknown');
+      assert.equal(retired.kind, saved ? 'chat' : 'unknown');
       assert.deepEqual([physicalCloseCalls,rawCloses],[1,0]);
       await finish(f);
       await until(()=>socketCloses,n=>n===1);
-      assert.deepEqual([sends,physicalCloseCalls,rawCloses],[1,1,complete?1:0]);
+      assert.deepEqual([sends,physicalCloseCalls,rawCloses],[1,1,saved?1:0]);
     } finally {
       release();
       await finish(f);

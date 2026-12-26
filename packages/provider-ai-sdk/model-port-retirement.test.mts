@@ -46,11 +46,11 @@ function borrowing<Args extends unknown[], Value>(input: {marker: string}, actio
   };
 }
 
-function fixture({saveFailure}: {saveFailure?: Error} = {}) {
+function fixture({saveFailure, response}: {saveFailure?: Error; response?: Response} = {}) {
   const input = Object.freeze({marker: 'Original e\u0301\r\n', value: null});
   const ref = new WeakRef(input);
   const state = {fetches: 0, saves: 0, cleanups: 0, cleanupAllowed: false,
-    cleanupThrows: false, saveFailure};
+    cleanupThrows: false, saveFailure, raw: undefined as Raw | undefined};
   const preparation = interceptSdkRequest({endpoint, maxRequestBytes: 128,
     maxHeaderBytes: 128, maxHeaders: 4, notify() {},
     async runSdk(fetch) {
@@ -63,11 +63,12 @@ function fixture({saveFailure}: {saveFailure?: Error} = {}) {
     responseLimits: limits,
     fetch: borrowing(input, () => {
       state.fetches++;
-      return Promise.resolve(new Response('original', {headers: {'content-type': 'text/plain'}}));
+      return Promise.resolve(response ?? new Response('original', {headers: {'content-type': 'text/plain'}}));
     }),
     persistRaw: borrowing(input, (_call: unknown, raw: Raw, structured?: boolean) => {
       assert.equal(structured, true);
       state.saves++;
+      state.raw = raw;
       if (state.saveFailure) throw state.saveFailure;
       return {receipt: Object.freeze({raw, marker: 'Saved e\u0301\r\n'}), bytes: raw.body};
     }),
@@ -169,4 +170,27 @@ test('failed save keeps original error and cleanup responsibility without resend
     assert.equal(call.cleanup(), true);
     assert.equal(f.state.fetches, 1);
     assert.equal(f.state.saves, 1);
+  });
+
+
+test('SDK Model retains only the incomplete response and retires its Fetch reader',
+  {timeout: 5000}, async () => {
+    let pulls = 0;
+    const stream = new ReadableStream<Uint8Array>({pull(controller) {
+      if (pulls++ === 0) controller.enqueue(Uint8Array.of(65));
+      else controller.error(new Error('ReadFailed'));
+    }}, {highWaterMark: 0});
+    const f = fixture({response: new Response(stream)});
+    const {_1: plan} = await until(() => f.preflight.advance(), value => value._0);
+    const call = plan?.start({});
+    assert.ok(call);
+    await until(() => call.poll(), value => value.kind === 'unknown');
+    f.state.cleanupAllowed = true;
+    await until(() => call.cleanup(), value => value);
+    assert.equal(stream.locked, false);
+    assert.equal(plan?.start({}), undefined);
+    assert.equal(f.state.raw?.transportComplete, false);
+    assert.equal(f.state.raw?.issue, 'InferResponseReadFailed');
+    assert.deepEqual(f.state.raw?.body, Uint8Array.of(65));
+    assert.deepEqual([f.state.fetches, f.state.saves], [1, 1]);
   });
