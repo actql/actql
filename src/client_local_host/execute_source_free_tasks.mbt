@@ -583,6 +583,29 @@ pub struct ClientInstalledPendingSourceSlot {
 }
 
 ///|
+/// Lend a Whole input's checked coordinates to its existing physical Read.
+/// This borrows the backed Plan before a Model starts, without opening a task.
+pub fn installed_whole_source_slot(
+  owner : ClientInstalledManagedRun,
+  request : @publication_host.ClientRequestIdentity,
+  prepared : @publication_host.PreparedClientProgram,
+  occurrence : Int32,
+) -> ClientInstalledPendingSourceSlot? {
+  guard owner.captured_preparation is Some(plan) &&
+    !plan.whole_sources.is_empty() &&
+    plan.direct_occurrences is Some(direct) &&
+    installed_managed_source_occurrence(owner, prepared, request, occurrence)
+    is Ok((_, _, task)) &&
+    @publication_host.client_direct_acquisition_occurrence_subject(
+      direct, occurrence,
+    )
+    is Some(subject) else {
+    return None
+  }
+  Some({ occurrence, task, subject, })
+}
+
+///|
 /// The terminal prefix consumes the same checked acquisition coordinates as
 /// the scheduled Source task, without constructing an unused scheduler.
 pub fn installed_terminal_source_slot(

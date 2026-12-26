@@ -3707,9 +3707,35 @@ fn request_captured_models_original_case(
   assert_true(physical_equal(run.ledger.unwrap(), parent.ledger))
   let snapshots : Array[ClientWholeSourceSnapshot] = []
   if whole {
-    let (first, _, _, first_capacity) = begin_installed_managed_whole_source_read_at(
-      run, prepared, request, declaration, 0,
-    ).unwrap()
+    let first_slot = installed_whole_source_slot(run, request, prepared, 0).unwrap()
+    let second_slot = installed_whole_source_slot(run, request, prepared, 1).unwrap()
+    assert_eq(first_slot.task, second_slot.task)
+    assert_true(first_slot.subject.input != second_slot.subject.input)
+    let coordinates = (slot : ClientInstalledPendingSourceSlot) => {
+      (slot.subject.stage, slot.subject.input, slot.task)
+    }
+    assert_true(
+      begin_installed_original_source_read(
+        run,
+        prepared,
+        request,
+        declaration,
+        first_slot.occurrence,
+        coordinates=Some(coordinates(second_slot)),
+      )
+      is Ok(SourceOccurrenceMismatch),
+    )
+    guard begin_installed_original_source_read(
+        run,
+        prepared,
+        request,
+        declaration,
+        first_slot.occurrence,
+        coordinates=Some(coordinates(first_slot)),
+      )
+      is Ok(OriginalWholeRead(first, _, _, first_capacity)) else {
+      fail("The saved Whole slot must lend its exact original Source Read")
+    }
     let (second, _, _, second_capacity) = match
       begin_installed_managed_whole_source_read_at(
         run, prepared, request, declaration, 1,
