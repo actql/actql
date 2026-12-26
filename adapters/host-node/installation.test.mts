@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {installSelectedContributions, snapshotConfigurations} from './installation.mjs';
-import {prepareDuckDBStrategyConfiguration, preparedStrategyConfiguration} from
-  '../connectors/duckdb/node/retained-configuration.mjs';
 
 test('selected loading snapshots keys, loader functions and opaque settings before awaiting', async () => {
   const keys = ['a','b'], a = Object.freeze({}), b = Object.freeze({});
@@ -62,19 +60,4 @@ test('outer snapshot preserves handles without inspecting or freezing unused con
   assert.equal(Object.isFrozen(unused),false);
   // @ts-expect-error TS2378: Preserve the original no-return JavaScript negative getter fixture.
   assert.throws(() => snapshotConfigurations({get unsafe() { assert.fail('getter called'); }}), TypeError);
-});
-
-test('prepared DuckDB configuration is pure, immutable and not reconstructible from copied data', () => {
-  const transportLimits = {maxRows:100,maxCells:1000,maxTransportBytes:100000,
-    maxSqlBytes:10000,maxParameters:10,maxColumns:10,memoryBytes:134217728,threads:1};
-  const importLimits = {maxRows:100,maxCells:1000};
-  const handle = prepareDuckDBStrategyConfiguration({transportLimits,importLimits});
-  transportLimits.threads = 0; importLimits.maxRows = 0;
-  assert.equal(preparedStrategyConfiguration(handle).transportLimits.threads,1);
-  assert.equal(preparedStrategyConfiguration(handle).importLimits.maxRows,100);
-  assert.equal(Object.isFrozen(transportLimits),false);
-  for (const fake of [{...handle},JSON.parse(JSON.stringify(handle)),undefined]) {
-    assert.throws(() => preparedStrategyConfiguration(fake), {code:'UnpreparedStrategyConfiguration'});
-  }
-  assert.throws(() => prepareDuckDBStrategyConfiguration({transportLimits,importLimits}),{code:'InvalidLimits'});
 });

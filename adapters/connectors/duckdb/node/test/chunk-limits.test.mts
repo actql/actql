@@ -5,7 +5,6 @@ import sdk from '@duckdb/node-api/package.json' with {type: 'json'};
 import {boundedVectorItem, assertBoundedVectorRuntime} from '../bounded-vector.mjs';
 import {withComputeDatabase} from '../session.mjs';
 import {validateLimits} from '../configuration.mjs';
-import {prepareDuckDBStrategyConfiguration, preparedStrategyConfiguration} from '../retained-configuration.mjs';
 
 import type {PhysicalScalar} from '../physical-values.mjs';
 import type {SourceSession} from '../source-acquisition.mjs';
@@ -159,14 +158,13 @@ test('chunk limits are validated and snapshotted by the connector configuration'
     assert.throws(() => validateLimits({...limits, maxSourceRows: value}), {code: 'InvalidLimits'});
   }
   const supplied = {...limits, maxSourceRows: 3};
-  const prepared = prepareDuckDBStrategyConfiguration({transportLimits: supplied,
-    importLimits: {maxRows: 100, maxCells: 100}});
+  const selected = validateLimits(supplied);
   supplied.maxChunkRows = 9999;
   supplied.maxChunkBytes = 999999;
   supplied.maxSourceRows = 9999;
-  assert.equal(preparedStrategyConfiguration(prepared).transportLimits.maxChunkRows, 17);
-  assert.equal(preparedStrategyConfiguration(prepared).transportLimits.maxChunkBytes, 8192);
-  assert.equal(preparedStrategyConfiguration(prepared).transportLimits.maxSourceRows, 3);
+  assert.equal(selected.maxChunkRows, 17);
+  assert.equal(selected.maxChunkBytes, 8192);
+  assert.equal(selected.maxSourceRows, 3);
 });
 
 test('cancellation between split batches stops delivery without refunding fetched rows', async () => {

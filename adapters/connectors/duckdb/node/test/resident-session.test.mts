@@ -2,13 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DuckDBAppender, DuckDBConnection} from '@duckdb/node-api';
 import { provisionComputeDatabase } from '../session.mjs';
-import { runResidentFixedCompute, matchesFixedCompute, releaseFixedCompute } from '../fixed-compute.mjs';
 
 import type {PhysicalScalar} from '../physical-values.mjs';
 import type {SourceChunk, SourceSession} from '../source-acquisition.mjs';
 
-type ResidentResult = Awaited<ReturnType<typeof runResidentFixedCompute>>;
-type ResidentPhases = ResidentResult['value']['diagnostics'];
 // The appender-only probes leave chargeTransfer absent, so unexpected transport still fails.
 type ResidentAccounting = NonNullable<Parameters<Awaited<ReturnType<typeof provisionComputeDatabase>>['run']>[3]>;
 
@@ -18,57 +15,6 @@ const limits = Object.freeze({
   memoryBytes: 128 * 1024 * 1024, threads: 1,
 });
 const discard = () => {};
-
-test('resident publication waits for asynchronous holding and rolls back failed or cancelled finalization', async () => {
-  const db = await provisionComputeDatabase(limits, {started() {}, settled() {}});
-  try {
-    for (const mode of ['success', 'failure', 'cancel']) {
-      const port = Object.freeze({queryParameters: () => []});
-      const resident = Object.freeze({
-        viewSqls: () => [],
-        createResultSql: () => 'CREATE TABLE provisional AS SELECT 1 AS i',
-        readResultSql: () => 'SELECT i FROM provisional',
-      });
-      let entered!: () => void, release!: () => void;
-      const ready = new Promise<void>(resolve => { entered = resolve; });
-      const holding = new Promise<void>(resolve => { release = resolve; });
-      const controller = new AbortController();
-      const settlements: boolean[] = [];
-      let terminal = false;
-      const operation = runResidentFixedCompute(db, port, resident, limits, discard,
-        async () => {
-          entered();
-          await holding;
-          if (mode === 'failure') throw new Error('holding seal failed');
-        }, controller.signal, {
-          started() {}, chargeTransfer() {}, settled(value) { settlements.push(value); },
-        });
-      // Observe without replacing the original result/rejection.
-      operation.then(() => { terminal = true; }, () => { terminal = true; });
-      await ready;
-      try {
-        assert.equal(terminal, false);
-        assert.deepEqual(settlements, []);
-        assert.equal(db.status().busy, true);
-        if (mode === 'cancel') controller.abort();
-      } finally { release(); }
-      if (mode === 'success') {
-        const result = await operation;
-        assert(matchesFixedCompute(result, port, discard));
-        assertResidentPhases(result.value.diagnostics);
-        const rows = await db.run(limits, session => collect(session, 'SELECT i FROM provisional'));
-        assert.deepEqual(rows.value, ['1']);
-        releaseFixedCompute(result);
-      } else {
-        await assert.rejects(operation, mode === 'failure' ? /holding seal failed/ : {code: 'Cancelled'});
-        // CREATE succeeds only if the earlier provisional table was rolled back.
-        await db.run(limits, session => session.command('CREATE TABLE provisional(i INTEGER)', [], discard));
-      }
-      assert.deepEqual(settlements, [true]);
-      await db.run(limits, session => session.command('DROP TABLE provisional', [], discard));
-    }
-  } finally { await db.close(); }
-});
 
 test('a swallowed falsy receiver failure rolls back resident publication', async () => {
   const db = await provisionComputeDatabase(limits, {started() {}, settled() {}});
@@ -91,41 +37,6 @@ test('a swallowed falsy receiver failure rolls back resident publication', async
       });
     }
   } finally { await db.close(); }
-});
-
-test('resident Compute materializes once and validates before publishing its table', async () => {
-  const db = await provisionComputeDatabase(limits, { started() {}, settled() {} });
-  const port = Object.freeze({ queryParameters: () => [] });
-  const resident = Object.freeze({
-    viewSqls: () => ['CREATE TEMP VIEW owned_input AS SELECT id FROM x'],
-    createResultSql: () => 'CREATE TABLE a AS SELECT id FROM owned_input WHERE id > 2',
-    readResultSql: () => 'SELECT id FROM a',
-  });
-  const received: PhysicalScalar[] = [];
-  const consume = (chunk: SourceChunk) => received.push(...chunk.columns[0]);
-  let result!: ResidentResult;
-  try {
-    await db.run(limits, async session => {
-      await session.command('CREATE TABLE x(id INTEGER)', [], discard);
-      await session.command('INSERT INTO x VALUES (3), (1), (3)', [], discard);
-    });
-    // Failed validation must not leave A committed. A later CREATE can succeed.
-    await assert.rejects(runResidentFixedCompute(db, Object.freeze({ ...port }), resident,
-      limits, discard, () => { throw new Error('guard'); }), /guard/);
-    result = await runResidentFixedCompute(db, port, resident, limits, consume, fields => {
-      assert.equal(fields[0].name, 'id');
-      assert.deepEqual(received, ['3', '3']);
-    });
-    assert.equal(result.value.importedRows, 0);
-    assertResidentPhases(result.value.diagnostics);
-    assert(matchesFixedCompute(result, port, consume));
-    assert(!matchesFixedCompute(result, { ...port }, consume));
-    const next = await db.run(limits, session => collect(session, 'SELECT id FROM a'));
-    assert.deepEqual(next.value, ['3', '3']);
-  } finally { await db.close(); }
-  assert(matchesFixedCompute(result, port, consume));
-  releaseFixedCompute(result);
-  assert(!matchesFixedCompute(result, port, consume));
 });
 
 test('resident appender commits exact rows and rejects swallowed partial input', async () => {
@@ -368,56 +279,6 @@ const collect = async (session: SourceSession, sql: string) => {
   await session.command(sql, [], chunk => values.push(...chunk.columns[0]));
   return values;
 };
-
-function assertResidentPhases(phases: ResidentPhases) {
-  const names = ['inputVerificationMilliseconds', 'viewPreparationMilliseconds',
-    'materializationMilliseconds', 'receiveMilliseconds',
-    'finalizationMilliseconds', 'temporaryCleanupMilliseconds'] as const;
-  assert(Object.isFrozen(phases));
-  assert.deepEqual(Object.keys(phases), [...names, 'inputCallbackMilliseconds',
-    'outputCallbackMilliseconds', 'directInputScans',
-    'reusedInputIdentities', 'reusedInputValues', 'demandColumnScans',
-    'reusedDemandMeasurements', 'workMilliseconds']);
-  assert(Number.isInteger(phases.directInputScans));
-  assert(Number.isInteger(phases.reusedInputIdentities));
-  assert(Number.isInteger(phases.demandColumnScans));
-  assert(phases.reusedInputIdentities <= phases.directInputScans + phases.reusedInputValues);
-  for (const value of Object.values(phases)) assert(Number.isFinite(value) && value >= 0);
-  assert(phases.inputCallbackMilliseconds <= phases.inputVerificationMilliseconds);
-  assert(phases.outputCallbackMilliseconds <= phases.receiveMilliseconds);
-  const sum = names.reduce((total, name) => total + phases[name], 0);
-  assert(Math.abs(sum - phases.workMilliseconds) < 0.000001);
-}
-
-test('resident diagnostics include awaited input verification and holding without importing rows', async () => {
-  const db = await provisionComputeDatabase(limits, {started() {}, settled() {}});
-  const events: (number | string)[] = [];
-  const pause = () => new Promise(resolve => setTimeout(resolve, 15));
-  const port = Object.freeze({
-    queryParameters: () => [], importCount: () => 2,
-    async consumeInput(input: number) { events.push(input); await pause(); },
-  });
-  const resident = Object.freeze({
-    viewSqls: () => [],
-    createResultSql: () => 'CREATE TABLE timed_output AS SELECT 1 AS i',
-    readResultSql: () => 'SELECT i FROM timed_output',
-    cleanupSqls: () => ['DROP TABLE timed_output'],
-  });
-  let result: ResidentResult | undefined;
-  try {
-    result = await runResidentFixedCompute(db, port, resident, limits, discard,
-      async () => { events.push('holding'); await pause(); });
-    assert.deepEqual(events, [0, 1, 'holding']);
-    assert.equal(result.value.importedRows, 0);
-    assert.equal(result.value.importedCells, 0);
-    assertResidentPhases(result.value.diagnostics);
-    // Loose lower bounds detect accidentally timing Promise creation instead
-    // of awaiting it; no performance upper bound is asserted by this test.
-    assert(result.value.diagnostics.inputVerificationMilliseconds >= 20);
-    assert(result.value.diagnostics.finalizationMilliseconds >= 10);
-    await db.run(limits, session => session.command('CREATE TABLE timed_output(i INTEGER)', [], discard));
-  } finally { if (result) releaseFixedCompute(result); await db.close(); }
-});
 
 test('resident provider separates environment capacity from task settlement', async () => {
   const events: (string | boolean)[] = [];

@@ -13,7 +13,7 @@ function child(code: string, cwd = root) {
   assert.equal(result.status, 0, result.stdout + result.stderr);
 }
 
-test('ordinary Local imports and opaque DuckDB inspection load no physical runtime', () => {
+test('ordinary Local imports and DuckDB configuration load no physical runtime', () => {
   child(`
     import assert from 'node:assert/strict';
     import {registerHooks} from 'node:module';
@@ -26,16 +26,12 @@ test('ordinary Local imports and opaque DuckDB inspection load no physical runti
       return resolved;
     }});
     await import('./adapters/host-node/installed-site-initialization.mjs');
-    const {prepareDuckDBStrategyConfiguration, preparedStrategyConfiguration} =
-      await import('./adapters/connectors/duckdb/node/retained-configuration.mjs');
-    const handle = prepareDuckDBStrategyConfiguration({
-      transportLimits: {maxRows: 16, maxCells: 32, maxTransportBytes: 8192, maxSqlBytes: 4096,
-        maxParameters: 2, maxColumns: 2, memoryBytes: 134217728, threads: 1},
-      importLimits: {maxRows: 16, maxCells: 32},
+    const {validateLimits} = await import('./adapters/connectors/duckdb/node/configuration.mjs');
+    const selected = validateLimits({
+      maxRows: 16, maxCells: 32, maxTransportBytes: 8192, maxSqlBytes: 4096,
+      maxParameters: 2, maxColumns: 2, memoryBytes: 134217728, threads: 1,
     });
-    assert.equal(preparedStrategyConfiguration(handle).transportLimits.maxRows, 16);
-    assert.throws(() => preparedStrategyConfiguration({...handle}),
-      {code: 'UnpreparedStrategyConfiguration'});
+    assert.equal(selected.maxRows, 16);
   `);
 });
 
