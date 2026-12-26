@@ -107,33 +107,22 @@ fn issue_saved_effect_terminal_entry(
 }
 
 ///|
-/// Retain only the SAME actual file owner's ACK and bytes under this original
-/// dispatch. The file mutation and this Journal transaction are not atomic.
-/// A lost/uncertain append preserves the original ACK and never permits IO.
-/// Current evidence-read authority, not renewed approval, governs settlement.
-fn NativeClientRunJournal::record_effect_file_response_with_operations(
-  self : NativeClientRunJournal,
-  dispatch : NativeClientEffectDispatchClaim,
+/// Validate the original file owner's physical ACK before either journal
+/// path can record it. Approval and direct Allow use the same operation,
+/// selector, version, intended changes and exact replacement bytes.
+fn native_effect_file_response(
   preview : @publication.EffectPreviewIdentity,
   member_index : Int32,
   row_index : Int32,
-  locator : @effect.LogicalItemLocator,
-  key : @effect.EffectDispatchKey,
+  dispatch_cid : String,
   operation : @publication.EffectFileOperation,
   ack : @row_file.NativeRelationFileReplacementAck,
   outcome_wire : String,
-  current : () -> Bool,
   max_response_bytes : Int32,
-  operations : NativeClientJournalOperationAccess,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  if !physical_equal(self.database, operations.reads.database) {
-    return Err(CustodyLost)
-  }
-  let reads = Some(operations.reads)
-
-  if !physical_equal(self, dispatch.journal) || !current() {
-    return Err(AuthorizationDenied)
-  }
+) -> Result[
+  @publication.EffectFileOperationReceipt,
+  NativeClientRunJournalIssue,
+] {
   if max_response_bytes < 1 ||
     max_response_bytes > native_client_effect_storage_profile.response_bytes {
     return Err(CapacityExceeded)
@@ -149,7 +138,7 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
       operation.installation_cid,
       operation.target_cid,
       operation.canonical_request_cid,
-      dispatch.dispatching.cid,
+      dispatch_cid,
       operation.authorization_context_cid,
       operation.authority,
       operation.target_version_cid.unwrap_or(""),
@@ -263,6 +252,52 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
       @publication.effect_file_operation_receipt_cid(response),
     )
   }
+  Ok(response)
+}
+
+///|
+/// Retain only the SAME actual file owner's ACK and bytes under this original
+/// dispatch. The file mutation and this Journal transaction are not atomic.
+/// A lost/uncertain append preserves the original ACK and never permits IO.
+/// Current evidence-read authority, not renewed approval, governs settlement.
+fn NativeClientRunJournal::record_effect_file_response_with_operations(
+  self : NativeClientRunJournal,
+  dispatch : NativeClientEffectDispatchClaim,
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  row_index : Int32,
+  locator : @effect.LogicalItemLocator,
+  key : @effect.EffectDispatchKey,
+  operation : @publication.EffectFileOperation,
+  ack : @row_file.NativeRelationFileReplacementAck,
+  outcome_wire : String,
+  current : () -> Bool,
+  max_response_bytes : Int32,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  if !physical_equal(self.database, operations.reads.database) {
+    return Err(CustodyLost)
+  }
+  let reads = Some(operations.reads)
+
+  if !physical_equal(self, dispatch.journal) || !current() {
+    return Err(AuthorizationDenied)
+  }
+  let response = match
+    native_effect_file_response(
+      preview,
+      member_index,
+      row_index,
+      dispatch.dispatching.cid,
+      operation,
+      ack,
+      outcome_wire,
+      max_response_bytes,
+    ) {
+    Ok(response) => response
+    Err(issue) => return Err(issue)
+  }
+  let body = ack.replacement()
   let metadata = @utf8.encode(
     @publication.effect_file_operation_receipt_wire(response),
   )

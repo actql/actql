@@ -55,6 +55,8 @@ pub fn native_relation_file_target_io_capacity(NativeRelationFilePreparedProvide
 
 pub fn native_relation_file_target_read_io_capacity(NativeRelationFilePreparedProvider, Int32, response_bytes? : Int32?, ordered_wire_utf16? : Int32?) -> @execution_relation.ExecutionCapacity?
 
+pub fn native_relation_file_target_replacement_bounds(NativeRelationFilePreparedProvider, Int32, inserting~ : Bool) -> (@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity)?
+
 pub fn native_relation_file_target_update_construction(NativeRelationFilePreparedProvider, Int32, Int32, String) -> (@execution_relation.ExecutionCapacity, Int64)?
 
 pub fn prepare_native_file_listing_rows(@client_row_source_host.RowRun, @client_row_source_host.RowPageLimits, @value_admission.ReferenceIssuer, () -> Result[@client_row_source_host.RowRunResponseBorrow, @client_row_source_host.RowHostIssue], (@client_row_source_host.RowRunResponseBorrow) -> Unit, () -> Bool) -> Result[NativeFileListingRows, @client_row_source_host.RowHostIssue]

@@ -1,5 +1,5 @@
 ///|
-fn target_update_quote_work() -> Unit raise {
+fn target_write_quote_provider() -> NativeRelationFilePreparedProvider {
   let declaration = @rows.generate_row_declaration(
     "native-file-fixture",
     "fixture",
@@ -22,7 +22,7 @@ fn target_update_quote_work() -> Unit raise {
       max_fields: 2,
     },
   ).unwrap()
-  let provider = prepare_native_relation_file_provider(
+  prepare_native_relation_file_provider(
     declaration,
     {
       directory: "/tmp",
@@ -44,6 +44,12 @@ fn target_update_quote_work() -> Unit raise {
       diagnostic_ceiling: 4096,
     },
   ).unwrap()
+}
+
+///|
+#cfg(target="native")
+fn target_update_quote_work() -> Unit raise {
+  let provider = target_write_quote_provider()
   let changes = "{\"value\":\"new text\"}"
   let (initial, _) = native_relation_file_target_update_construction(
     provider, 1, 0, changes,
@@ -102,4 +108,53 @@ fn target_update_quote_work() -> Unit raise {
       native_relation_file_target_delete_construction(provider, size) is None,
     )
   }
+}
+
+///|
+test "Physical file write bounds admit measured originals without reserving the page maximum" {
+  let provider = target_write_quote_provider()
+  let changes = "{\"value\":\"new text\"}"
+  let insert = "{\"id\":\"new\",\"value\":\"new text\"}"
+  for (fields, inserting) in [(1, false), (0, false), (1, true)] {
+    let (initial, maximum) = native_relation_file_target_replacement_bounds(
+      provider,
+      fields,
+      inserting~,
+    ).unwrap()
+    assert_true(
+      @execution.execution_capacity_execution_bytes(initial) <
+      @execution.execution_capacity_execution_bytes(maximum),
+    )
+    for bytes in [1, 1024, 1048575] {
+      let (actual, _) = (if inserting {
+        native_relation_file_target_insert_construction(
+          provider,
+          Some(bytes),
+          Some(insert),
+        )
+      } else if fields == 0 {
+        native_relation_file_target_delete_construction(provider, bytes)
+      } else {
+        native_relation_file_target_update_construction(
+          provider, fields, bytes, changes,
+        )
+      }).unwrap()
+      assert_true(
+        @execution.execution_capacity_retained_bytes(actual) <=
+        @execution.execution_capacity_retained_bytes(maximum),
+      )
+      assert_true(
+        @execution.execution_capacity_execution_bytes(actual) <=
+        @execution.execution_capacity_execution_bytes(maximum),
+      )
+    }
+  }
+  assert_true(
+    native_relation_file_target_insert_construction(
+      provider,
+      Some(1048576),
+      Some(insert),
+    )
+    is None,
+  )
 }

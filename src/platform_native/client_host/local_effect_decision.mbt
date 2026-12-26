@@ -26,7 +26,7 @@ fn NativeLocalJournalCapture::effect_decision_answerer(
 
 ///|
 priv enum NativeLocalEffectCommitRoute {
-  ApplyWithCurrentAccount
+  ApplyWithCurrentAccount(String)
   WaitForEffectReview
 }
 
@@ -83,7 +83,7 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
     registered.map(targets => targets.length() == count).unwrap_or(true) else {
     raise denied
   }
-  let mut route = ApplyWithCurrentAccount
+  let mut route = ApplyWithCurrentAccount(account.configuration_cid())
   for index in 0..<count {
     let (connection, resource) = match registered {
       Some(targets) => {

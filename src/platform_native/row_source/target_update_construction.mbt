@@ -10,7 +10,11 @@ pub fn native_relation_file_target_update_construction(
   changes_wire : String,
 ) -> (@execution.ExecutionCapacity, Int64)? {
   native_relation_file_target_write_construction(
-    provider, writable_fields, response_bytes, changes_wire, false,
+    provider,
+    writable_fields,
+    response_bytes,
+    changes_wire.length(),
+    false,
   )
 }
 
@@ -22,7 +26,7 @@ pub fn native_relation_file_target_delete_construction(
   response_bytes : Int32,
 ) -> (@execution.ExecutionCapacity, Int64)? {
   native_relation_file_target_write_construction(
-    provider, 0, response_bytes, "", true,
+    provider, 0, response_bytes, 0, true,
   )
 }
 
@@ -38,7 +42,7 @@ pub fn native_relation_file_target_insert_construction(
   native_relation_file_target_insert_construction_original(
     provider,
     observed_bytes,
-    mapped_wire,
+    mapped_wire.map(String::length),
     None,
   )
 }
@@ -47,7 +51,7 @@ pub fn native_relation_file_target_insert_construction(
 fn native_relation_file_target_insert_construction_original(
   provider : NativeRelationFilePreparedProvider,
   observed_bytes : Int32?,
-  mapped_wire : String?,
+  mapped_units : Int32?,
   key : @rows.RelationDocumentPreparedKey?,
 ) -> (@execution.ExecutionCapacity, Int64)? {
   let limits = provider.limits
@@ -74,9 +78,9 @@ fn native_relation_file_target_insert_construction_original(
   let (document, document_units, insertion) = if observed_bytes is None {
     (0L, empty, empty)
   } else {
-    guard mapped_wire is Some(mapped_wire) &&
-      !mapped_wire.is_empty() &&
-      mapped_wire.length() <= limits.page.max_bytes else {
+    guard mapped_units is Some(mapped_units) &&
+      mapped_units > 0 &&
+      mapped_units <= limits.page.max_bytes else {
       return None
     }
     let contract = @rows.relation_document_prepared_contract(
@@ -104,14 +108,11 @@ fn native_relation_file_target_insert_construction_original(
             provider.prepared_contract,
             path_depth,
             response_bytes,
-            mapped_wire.length(),
+            mapped_units,
           )
         Some(key) =>
           @rows.relation_target_ordered_insert_workspace_inventory(
-            key,
-            path_depth,
-            response_bytes,
-            mapped_wire.length(),
+            key, path_depth, response_bytes, mapped_units,
           )
       }
       guard workspace is Some(workspace) else { return None }
@@ -160,7 +161,7 @@ fn native_relation_file_target_write_construction(
   provider : NativeRelationFilePreparedProvider,
   writable_fields : Int32,
   response_bytes : Int32,
-  changes_wire : String,
+  change_units : Int32,
   deleting : Bool,
 ) -> (@execution.ExecutionCapacity, Int64)? {
   let limits = provider.limits
@@ -169,7 +170,8 @@ fn native_relation_file_target_write_construction(
   )
   guard (deleting || writable_fields > 0) &&
     writable_fields <= limits.page.max_nodes &&
-    changes_wire.length() <= limits.page.max_bytes &&
+    change_units >= 0 &&
+    change_units <= limits.page.max_bytes &&
     file_capture_response_backing_page(limits.page, Some(response_bytes))
     is Some(page) &&
     file_capture_projection_backing_page(
@@ -192,7 +194,7 @@ fn native_relation_file_target_write_construction(
   }
   // The original String has not been encoded again merely to quote it. UTF8
   // needs at most three bytes per UTF16 unit; both original guards stay below.
-  let encoded_change_bytes = 3L * changes_wire.length().to_int64()
+  let encoded_change_bytes = 3L * change_units.to_int64()
   let change_bytes = Int64::min(
     limits.page.max_bytes.to_int64(),
     encoded_change_bytes,
@@ -472,4 +474,68 @@ fn target_update_native_placement(
     return None
   }
   Some(Int64::max(native, Int64::max(string, Int64::max(array, bytes))))
+}
+
+///|
+/// Quote the same writer before an actual target document or mapped value
+/// exists. The second capacity is a rejection bound only. Opening the Reader
+/// requires a fresh measurement of the original child on its existing token.
+pub fn native_relation_file_target_replacement_bounds(
+  provider : NativeRelationFilePreparedProvider,
+  writable_fields : Int32,
+  inserting~ : Bool,
+) -> (@execution.ExecutionCapacity, @execution.ExecutionCapacity)? {
+  let page = provider.limits.page
+  guard writable_fields >= 0 && page.max_bytes > 1 else { return None }
+  let key = provider.ordered_key
+  let changing = writable_fields > 0
+  let (initial, maximum) = if inserting {
+    (
+      native_relation_file_target_insert_construction_original(
+        provider,
+        None,
+        None,
+        key,
+      ),
+      native_relation_file_target_insert_construction_original(
+        provider,
+        Some(page.max_bytes - 1),
+        Some(page.max_bytes),
+        key,
+      ),
+    )
+  } else {
+    (
+      native_relation_file_target_write_construction(
+        provider,
+        writable_fields,
+        0,
+        0,
+        !changing,
+      ),
+      native_relation_file_target_write_construction(
+        provider,
+        writable_fields,
+        page.max_bytes,
+        if changing {
+          page.max_bytes
+        } else {
+          0
+        },
+        !changing,
+      ),
+    )
+  }
+  guard initial is Some((initial, _)) && maximum is Some((maximum, _)) else {
+    return None
+  }
+  match key {
+    None => Some((initial, maximum))
+    Some(key) =>
+      ordered_target_key_capacity(key, page.max_bytes).bind(extra => {
+        @execution.add_execution_capacity(maximum, extra.0).map(upper => {
+          (initial, upper)
+        })
+      })
+  }
 }

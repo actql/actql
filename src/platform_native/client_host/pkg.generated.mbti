@@ -1655,6 +1655,8 @@ pub struct NativeConfirmedModelWaiting {
   // private fields
 }
 
+type NativeDirectFileWrite
+
 type NativeEffectCaptureHoldings
 
 pub(all) enum NativeFileEffectEvidenceIssue {
@@ -2414,7 +2416,6 @@ pub fn NativeLocalEffectResumeOriginal::dispatch_row(Self, @actql/actql/run_publ
 pub async fn[Cause] NativeLocalEffectResumeOriginal::drive_approved_effect_row_http(Self, @actql/actql/run_publication.EffectPreviewIdentity, Int32, Int32, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, async (@effect_application.EffectLedgerEntry) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise, Int32) -> Result[@effect_application.EffectSendClaim[NativeClientEffectHttpObservation[Cause], @effect_application.EffectLedgerEntry?], NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::fence(Self) -> Result[NativeClientEffectResumeFence, NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::prepare_adopted_file_effect_rows_in_original_read(Self, NativeLocalFileRun, Array[NativeLocalSavedEffectFileRow]) -> (@execution_relation.ExecutionCapacity, Int64)? raise NativeLocalSavedEffectFileRowsIssue
-pub fn NativeLocalEffectResumeOriginal::prepare_application_file_request_in_original_read(Self, Int32, Int32, String, String, Int64, Int32, @checkpoint_runtime.WireLimits, ordered_key~ : Bool) -> Result[(String, String, String, String, String), NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::prepare_application_file_row_in_original_read(Self, Int32, Int32, String) -> Result[(@effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis), NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::prepare_application_row_in_original_read(Self, Int32, Int32, String, String) -> Result[(@effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis), NativeLocalInitialHostAttestationIssue]
 pub fn NativeLocalEffectResumeOriginal::prepare_file_application_controls_in_original_read(Self) -> Result[Unit, NativeLocalInitialHostAttestationIssue]
@@ -2697,6 +2698,7 @@ pub(all) struct NativeLocalFileEffectWork {
   mut _retained_direct_publication : (@publication_store.Store, NativeFileEffectPublication)?
   read_lifetime : @checkpoint_runtime.EffectReadLifetime
   targets : Array[NativeLocalFileEffectTarget]
+  direct_writes : Array[NativeDirectFileWrite]
   keyed_reads : Array[@checkpoint_runtime.EffectReadGate[@client_local_host.ClientInstalledKeyedSourceRead]]
   acquisition : NativeLocalFileEffectSources
 }

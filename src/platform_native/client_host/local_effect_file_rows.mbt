@@ -16,6 +16,17 @@ pub(all) struct NativeLocalSavedEffectFileRow {
 }
 
 ///|
+fn NativeLocalSavedEffectFileRow::file_write_subject(
+  self : Self,
+) -> (String, String) {
+  let installation = self._retained_installation
+  (
+    installation._retained_source._retained_connection,
+    installation.write.mapping.resource,
+  )
+}
+
+///|
 priv enum NativeLocalFileWriteKind {
   Insert
   Delete
@@ -195,16 +206,41 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_effect_file_rows_in_origin
   installations : Array[LocalProjectMockWriteInstallation],
   retained_rows : Array[NativeLocalSavedEffectFileRow],
 ) -> (@execution.ExecutionCapacity, Int64)? raise NativeLocalSavedEffectFileRowsIssue {
-  guard retained_rows.is_empty() else {
-    raise NativeLocalSavedEffectFileRowsIssue::InstallationUnavailable
-  }
   let original = self
     .application_original_in_original_read()
     .unwrap_or_else(() => {
       raise NativeLocalSavedEffectFileRowsIssue::CheckpointUnavailable
     })
-  let materials = original.run_materials()
-  let preview = original.effect_preview()
+  guard self.subject is Some(SavedSigningSubject(read)) else {
+    raise NativeLocalSavedEffectFileRowsIssue::CheckpointUnavailable
+  }
+  read.owner.capture.prepare_effect_file_rows_in_original_read(
+    original.application_evidence(),
+    installations,
+    retained_rows,
+    () => {
+      !self.retired &&
+      self.refused_saved_result_payload() is None &&
+      self.same_saved_effect_application_record(read)
+    },
+  )
+}
+
+///|
+/// Both initial and delegated applications project the same ordered rows
+/// from a checked Preview. The original caller owns live authorization.
+fn NativeLocalJournalCapture::prepare_effect_file_rows_in_original_read(
+  self : Self,
+  original : NativeEffectApplicationEvidence,
+  installations : Array[LocalProjectMockWriteInstallation],
+  retained_rows : Array[NativeLocalSavedEffectFileRow],
+  current : () -> Bool,
+) -> (@execution.ExecutionCapacity, Int64)? raise NativeLocalSavedEffectFileRowsIssue {
+  guard retained_rows.is_empty() else {
+    raise NativeLocalSavedEffectFileRowsIssue::InstallationUnavailable
+  }
+  let materials = original.materials
+  let preview = original.preview
   let headers = @checked.effect_program_static_headers(
     @host.prepared_client_effect_computation_candidate(materials.prepared),
   )
@@ -259,6 +295,8 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_effect_file_rows_in_origin
     for row_ordinal in 0..<rows {
       let (request_wire, request_cid, identity, changes_wire, version) = self
         .prepare_application_file_request_in_original_read(
+          original,
+          current,
           member_index,
           row_ordinal,
           installation.binding,

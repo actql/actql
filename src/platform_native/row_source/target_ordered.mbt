@@ -64,7 +64,7 @@ pub fn native_relation_file_ordered_target_construction(
       native_relation_file_target_insert_construction_original(
         provider,
         response_bytes,
-        Some(mapped),
+        Some(mapped.length()),
         Some(key),
       )
   }

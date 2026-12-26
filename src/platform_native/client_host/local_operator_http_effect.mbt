@@ -930,7 +930,7 @@ fn NativeLocalJournalCapture::prepare_registered_create_in_original_read(
 fn NativeLocalJournalCapture::select_saved_create_in_original_read(
   self : Self,
   saved_member : NativeRegisteredEffectRecoveryMember,
-  evidence : NativeRegisteredEffectEvidence,
+  evidence : NativeEffectApplicationEvidence,
   recovery : @mock_review.EffectConnectorRecovery,
 ) -> Result[
   NativeRegisteredEffectSavedCreateMaterial?,

@@ -49,6 +49,5 @@ options(
     "listing_capture_physical_scoped_wbtest.mbt": [ "native" ],
     "target_io_lineage_physical_scoped_wbtest.mbt": [ "native" ],
     "target_io_physical_scoped_wbtest.mbt": [ "native" ],
-    "target_update_construction_wbtest.mbt": [ "native" ],
   },
 )

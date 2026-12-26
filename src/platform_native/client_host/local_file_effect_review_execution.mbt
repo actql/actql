@@ -267,20 +267,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
   let connector_recovery = seal_effect_connector_recovery_in_original_read(
     journal, proposals, preview, captures, ports, progress, registered,
   )
-  if commit_route is ApplyWithCurrentAccount && registered is Some(physical) {
-    self.apply_and_publish_direct_registered(
-      journal,
-      operation,
-      store,
-      installation,
-      policy,
-      reference,
-      run,
-      physical.target,
-      connector_recovery,
-      ports,
-      current,
-      physical.stop,
+  if commit_route is ApplyWithCurrentAccount(account_cid) {
+    self.apply_and_publish_direct_effect(
+      journal, operation, store, installation, policy, reference, run, account_cid,
+      registered, installations, connector_recovery, ports, current,
     )
     return
   }

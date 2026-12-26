@@ -35,21 +35,19 @@ fn NativeLocalRunPolicyBinding::allow_direct_effect_in_original_read(
   capture : NativeLocalJournalCapture,
   request : @host.ClientRequestIdentity,
   preview_cid : String,
-  row : NativeRegisteredEffectHttpRow,
+  account_cid : String,
+  connection : String,
+  resource : String,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let context_cid = @host.client_request_authority_scope_cid(request)
   guard self.effect_commit_account_in_original_read(capture, request)
-    is Some(account) else {
+    is Some(account) &&
+    account.configuration_cid() == account_cid else {
     return Err(AuthorizationDenied)
   }
   @authorization.bind_dispatch_authorization(
     account,
-    {
-      principal: self.principal,
-      connection: row.connection,
-      resource: row.resource,
-      operation: "effect",
-    },
+    { principal: self.principal, connection, resource, operation: "effect", },
     EffectCommit,
     preview_cid,
     context_cid,

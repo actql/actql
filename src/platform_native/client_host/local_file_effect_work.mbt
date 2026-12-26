@@ -29,6 +29,7 @@ pub(all) struct NativeLocalFileEffectWork {
   )?
   read_lifetime : @checkpoint.EffectReadLifetime
   targets : Array[NativeLocalFileEffectTarget]
+  direct_writes : Array[NativeDirectFileWrite]
   keyed_reads : Array[
     @checkpoint.EffectReadGate[@local.ClientInstalledKeyedSourceRead],
   ]
@@ -75,6 +76,7 @@ pub fn NativeLocalFileEffectWork::new(
     _retained_direct_publication: None,
     read_lifetime: @checkpoint.EffectReadLifetime::open(),
     targets: [],
+    direct_writes: [],
     keyed_reads: [],
     acquisition: NativeLocalFileEffectSources::new(),
   }
@@ -395,6 +397,14 @@ fn NativeLocalFileEffectWork::close_publication_children(
       Ok(true) => self.source_review = None
     }
   }
+  for write in self.direct_writes {
+    let closed = write.close() catch { issue => return Err(Target(issue)) }
+    if !closed {
+      return Ok(false)
+    }
+  }
+  self.direct_writes.clear()
+  self.direct_writes.shrink_to_fit()
   for target in self.targets {
     let closed = target.close() catch { issue => return Err(Target(issue)) }
     if !closed {

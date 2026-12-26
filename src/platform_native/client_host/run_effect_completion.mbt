@@ -252,7 +252,7 @@ fn NativeLocalFileEffectWork::publish_direct_effect_in_original_read(
   operation : NativeLocalStoreOperation,
   reference : NativeClientSubmissionReference,
   publisher : NativeLocalPublisherBinding,
-  completed : NativeDirectRegisteredPrepared,
+  completed : NativeDirectEffectPrepared,
   receipts : @host.ClientDirectEffectReceipts,
   max_payload_bytes : Int64,
   now : String,

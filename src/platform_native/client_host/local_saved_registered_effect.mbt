@@ -206,29 +206,10 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
     return Err(SavedEffectAnswerAdoption(issue))
   }
   journal.prepare_registered_effect_application(
-    {
-      materials: original.materials,
-      preview: original.preview,
-      preview_original: original.preview_original,
-      preview_wire: original.preview_wire,
-      wire_limits: original.wire_limits,
-      row_keys: original.row_keys,
-      connector_recovery: original.connector_recovery,
-    },
+    original.application_evidence(),
     () => !self.retired,
     transport,
   )
-}
-
-///|
-priv struct NativeRegisteredEffectEvidence {
-  materials : @host.ClientEffectRunMaterials
-  preview : @publication.EffectPreviewIdentity
-  preview_original : @canonical.CanonicalValue
-  preview_wire : String
-  wire_limits : @checkpoint.WireLimits
-  row_keys : Array[Array[@effect.EffectDispatchKey]]
-  connector_recovery : Array[@mock_review.EffectConnectorRecovery]
 }
 
 ///|
@@ -236,7 +217,7 @@ priv struct NativeRegisteredEffectEvidence {
 /// The calling Work owns live dispatch authority and all mutations.
 fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
   journal : Self,
-  evidence : NativeRegisteredEffectEvidence,
+  evidence : NativeEffectApplicationEvidence,
   current : () -> Bool,
   transport : NativeRegisteredCreateTransport[Cause]?,
 ) -> Result[NativeRegisteredEffectSet[Cause], NativeLocalSavedEffectAnswerIssue] {
@@ -318,7 +299,7 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
 ///|
 fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_member(
   journal : Self,
-  evidence : NativeRegisteredEffectEvidence,
+  evidence : NativeEffectApplicationEvidence,
   member_index : Int32,
   current : () -> Bool,
   transport : NativeRegisteredCreateTransport[Cause]?,

@@ -372,25 +372,25 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
         predecessor = Some(ack)
       }
     }
-    in_business(() => {
-      let ledger = work.ledger.unwrap()
-      let reservation = saved_effect_file_reserve_transfer(
-        ledger,
-        row._retained_row_binding.limits.page.max_bytes,
-      ).map_err(issue => NativeLocalSavedEffectApplicationIssue::Resource(issue))
-      let reservation = require_saved_effect_application_admission(reservation)
-      work.reservation = Some(reservation)
-      let operation = row._retained_installation.write.operation
-      let staging = "actql-" +
-        operation +
-        "-" +
-        member_index.to_string() +
-        "-" +
-        ordinal.to_string()
-      let holder : Ref[@row_file.NativeRelationFileTargetIO?] = Ref(None)
-      let prepare_response = bytes => {
-        guard holder.val is Some(child) &&
-          work.child is Some(actual) &&
+    let ledger = work.ledger.unwrap()
+    row.replace_file_in_original_scope(
+      predecessor,
+      root_primitives,
+      in_business,
+      () => {
+        let reservation = saved_effect_file_reserve_transfer(
+          ledger,
+          row._retained_row_binding.limits.page.max_bytes,
+        ).map_err(issue => {
+          NativeLocalSavedEffectApplicationIssue::Resource(issue)
+        })
+        let reservation = require_saved_effect_application_admission(
+          reservation,
+        )
+        work.reservation = Some(reservation)
+      },
+      (child, bytes) => {
+        guard work.child is Some(actual) &&
           physical_equal(child, actual) &&
           current() &&
           work.ledger is Some(original) &&
@@ -405,66 +405,41 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
           current,
           retain,
         )
-      }
-      let child = match
-        row.prepare_file_write(
-          staging,
-          prepare_response,
-          predecessor,
-          root_primitives?,
-        ) {
-        Ok(value) => value
-        Err(TargetUnavailable) =>
-          stop_saved_effect_application_value(
-            "LocalOriginalEffectTargetUnavailable",
-          )
-        Err(Physical(issue)) => {
-          retain(Physical(issue))
-          stop_saved_effect_application_value(
-            "LocalOriginalEffectTargetUnavailable",
-          )
-        }
-      }
-      holder.val = Some(child)
-      work.child = Some(child)
-      require_saved_effect_application_admission(
-        @resources.consume_reserved_attempt(ledger, reservation).map_err(issue => {
-          Resource(issue)
-        }),
-      )
-      work.received = 0L
-      work.submitted = 0L
-    })
-    let mut complete = false
-    for _ in 0..<row._retained_row_binding.limits.max_work {
-      require_saved_effect_file_write(capture, continuation, row, retain)
-      in_saved_effect_application_journal(
-        operation,
-        () => {
-          match continuation.fence() {
-            Ok(Current) => ()
-            Ok(_) =>
-              stop_saved_effect_application_value(
-                "LocalOriginalEffectFenceUnavailable",
-              )
-            Err(issue) => {
-              retain(Resume(issue))
-              stop_saved_effect_application_value(
-                "LocalOriginalEffectFenceUnavailable",
-              )
+      },
+      child => {
+        work.child = Some(child)
+        let reservation = work.reservation.unwrap()
+        require_saved_effect_application_admission(
+          @resources.consume_reserved_attempt(ledger, reservation).map_err(issue => {
+            Resource(issue)
+          }),
+        )
+        work.received = 0L
+        work.submitted = 0L
+      },
+      () => {
+        require_saved_effect_file_write(capture, continuation, row, retain)
+        in_saved_effect_application_journal(
+          operation,
+          () => {
+            match continuation.fence() {
+              Ok(Current) => ()
+              Ok(_) =>
+                stop_saved_effect_application_value(
+                  "LocalOriginalEffectFenceUnavailable",
+                )
+              Err(issue) => {
+                retain(Resume(issue))
+                stop_saved_effect_application_value(
+                  "LocalOriginalEffectFenceUnavailable",
+                )
+              }
             }
-          }
-        },
-        retain,
-      )
-      in_business(() => {
-        let child = work.child.unwrap()
-        let result = child.advance()
-        // Preserve actual physical failure before any later accounting failure.
-        if result is Err(issue) {
-          retain(Physical(issue))
-        }
-        let (received, submitted) = child.byte_counts()
+          },
+          retain,
+        )
+      },
+      (received, submitted, uncertain) => {
         if received < work.received || submitted < work.submitted {
           stop_saved_effect_application_value(
             "LocalOriginalEffectTransferUnavailable",
@@ -482,7 +457,7 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
           }),
         )
         work.received = received
-        let charged = if result is Err(_) {
+        let charged = if uncertain {
           @resources.mark_transfer_uncertain(
             ledger,
             reservation,
@@ -499,74 +474,44 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
           charged.map_err(issue => Resource(issue)),
         )
         work.submitted = submitted
-        match result {
-          Ok(value) => complete = value
-          Err(_) =>
-            stop_saved_effect_application_value(
-              "LocalOriginalEffectTargetFailed",
-            )
-        }
-      })
-      if complete {
-        break
-      }
-    }
-    if !complete {
-      stop_saved_effect_application_value("LocalOriginalEffectTargetWorkLimit")
-    }
-    in_business(() => {
-      let child = work.child.unwrap()
-      let ack = child
-        .replacement_acknowledgment()
-        .unwrap_or_else(() => {
+      },
+      ack => {
+        // Retain SAME ACK/body before close or its scope return can fail.
+        let ack_bytes = @execution.checked_preparation_add_product(
+          work.retained_ack_bytes,
+          ack.replacement().length().to_int64(),
+          1L,
+        ).unwrap_or_else(() => {
           stop_saved_effect_application_value(
-            "LocalOriginalEffectReplacementUnacknowledged",
+            "LocalOriginalEffectCapacityUnavailable",
           )
         })
-      // Retain SAME ACK/body before close or its scope return can fail.
-      let ack_bytes = @execution.checked_preparation_add_product(
-        work.retained_ack_bytes,
-        ack.replacement().length().to_int64(),
-        1L,
-      ).unwrap_or_else(() => {
-        stop_saved_effect_application_value(
-          "LocalOriginalEffectCapacityUnavailable",
+        work.acknowledgments.push((selection, ack))
+        work.retained_ack_bytes = ack_bytes
+        work.response_pending = Some({
+          continuation,
+          dispatch,
+          row,
+          locator,
+          key,
+          basis,
+          ack,
+        })
+      },
+      () => {
+        work.child = None
+        require_saved_effect_application_admission(
+          @resources.settle_reservation(
+            work.ledger.unwrap(),
+            work.reservation.unwrap(),
+          ).map_err(issue => {
+            NativeLocalSavedEffectApplicationIssue::Resource(issue)
+          }),
         )
-      })
-      work.acknowledgments.push((selection, ack))
-      work.retained_ack_bytes = ack_bytes
-      work.response_pending = Some({
-        continuation,
-        dispatch,
-        row,
-        locator,
-        key,
-        basis,
-        ack,
-      })
-      match child.close() {
-        Ok(true) => work.child = None
-        Ok(false) =>
-          stop_saved_effect_application_value(
-            "LocalOriginalEffectTargetCleanupPending",
-          )
-        Err(issue) => {
-          retain(Physical(issue))
-          stop_saved_effect_application_value(
-            "LocalOriginalEffectTargetCleanupPending",
-          )
-        }
-      }
-      require_saved_effect_application_admission(
-        @resources.settle_reservation(
-          work.ledger.unwrap(),
-          work.reservation.unwrap(),
-        ).map_err(issue => {
-          NativeLocalSavedEffectApplicationIssue::Resource(issue)
-        }),
-      )
-      work.reservation = None
-    })
+        work.reservation = None
+      },
+      retain,
+    )
     if native_acceptance_enabled() {
       native_acceptance_identity(
         8,

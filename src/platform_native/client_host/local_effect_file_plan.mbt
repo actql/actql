@@ -217,11 +217,26 @@ pub fn prepare_native_local_file_effect_operation_demand(
     ).unwrap_or_else(() => {
       raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
     })
-    let write = @local.prepare_installed_effect_operation_extent(
-      "native.mock.file.write",
-      quantities[3],
-      2L * binding.limits.page.max_bytes.to_int64(),
-      true,
+    let (initial_write, maximum_write) = installation
+      .file_replacement_bounds(binding)
+      .unwrap_or_else(() => {
+        raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
+      })
+    fn write_extent(
+      capacity : @execution.ExecutionCapacity,
+    ) -> @local.ClientInstalledEffectOperationExtent raise NativeLocalFileEffectPlanIssue {
+      @local.prepare_installed_effect_operation_extent(
+        "native.mock.file.write",
+        capacity,
+        2L * binding.limits.page.max_bytes.to_int64(),
+        true,
+      ).unwrap_or_else(() => {
+        raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
+      })
+    }
+    let write = @local.prepare_installed_effect_staged_extent(
+      write_extent(initial_write),
+      write_extent(maximum_write),
     ).unwrap_or_else(() => {
       raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
     })
@@ -728,4 +743,41 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_plan(
     self.request,
     scopes,
   ).map_err(issue => Adoption(issue))
+}
+
+///|
+/// Both UPSERT branches spend the same write occurrence. Only the selected
+/// branch grows that occurrence after observing the original file size.
+fn LocalProjectMockWriteInstallation::file_replacement_bounds(
+  self : Self,
+  binding : LocalProjectMockRowBinding,
+) -> (@execution.ExecutionCapacity, @execution.ExecutionCapacity)? {
+  let operation = self.write.operation
+  let fields = if operation == "delete" {
+    0
+  } else {
+    self.write.writable_fields.length()
+  }
+  guard @row_file.native_relation_file_target_replacement_bounds(
+      binding.provider,
+      fields,
+      inserting=operation == "create",
+    )
+    is Some((initial, maximum)) else {
+    return None
+  }
+  if operation != "upsert" {
+    return Some((initial, maximum))
+  }
+  guard @row_file.native_relation_file_target_replacement_bounds(
+      binding.provider,
+      fields,
+      inserting=true,
+    )
+    is Some((insert, upper)) &&
+    native_file_effect_capacity_envelope(initial, insert) is Some(initial) &&
+    native_file_effect_capacity_envelope(maximum, upper) is Some(maximum) else {
+    return None
+  }
+  Some((initial, maximum))
 }

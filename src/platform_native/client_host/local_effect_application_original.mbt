@@ -81,6 +81,46 @@ pub fn NativeLocalSavedEffectApprovalOriginal::effect_preview_wire(
 }
 
 ///|
+priv struct NativeEffectApplicationEvidence {
+  materials : @host.ClientEffectRunMaterials
+  preview : @publication.EffectPreviewIdentity
+  preview_original : @canonical.CanonicalValue
+  preview_wire : String
+  wire_limits : @checkpoint.WireLimits
+  row_keys : Array[Array[@effect.EffectDispatchKey]]
+  connector_recovery : Array[@mock_review.EffectConnectorRecovery]
+}
+
+///|
+fn NativeLocalSavedEffectApprovalOriginal::application_evidence(
+  original : Self,
+) -> NativeEffectApplicationEvidence {
+  {
+    materials: original.materials,
+    preview: original.preview,
+    preview_original: original.preview_original,
+    preview_wire: original.preview_wire,
+    wire_limits: original.wire_limits,
+    row_keys: original.row_keys,
+    connector_recovery: original.connector_recovery,
+  }
+}
+
+///|
+fn NativeEffectApplicationEvidence::ordered_row_original(
+  self : Self,
+  member_index : Int32,
+  row_ordinal : Int32,
+) -> @canonical.CanonicalValue? {
+  native_effect_ordered_row_original(
+    self.preview,
+    self.preview_original,
+    member_index,
+    row_ordinal,
+  )
+}
+
+///|
 /// Borrow the SAME shape/identity-admitted row, joined through its ordered CID.
 /// No parse, canonicalization, key derivation or authority callback is repeated.
 /// The caller retains this body's original Read backing while using the alias.
@@ -586,8 +626,10 @@ fn retained_effect_application_row_basis(
 /// Construct this original row's file request without reopening Source/Model.
 /// The caller supplies only its actual already-retained request inventory for
 /// simultaneous String/control backing. These counts grant no IO or budget.
-pub fn NativeLocalEffectResumeOriginal::prepare_application_file_request_in_original_read(
-  self : NativeLocalEffectResumeOriginal,
+fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
+  self : Self,
+  original : NativeEffectApplicationEvidence,
+  current : () -> Bool,
   member_index : Int32,
   row_ordinal : Int32,
   binding : String,
@@ -600,11 +642,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_file_request_in_orig
   (String, String, String, String, String),
   NativeLocalInitialHostAttestationIssue,
 ] {
-  let original = match self.application_original_in_original_read() {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard self.subject is Some(SavedSigningSubject(read)) &&
+  guard current() &&
     retained_request_units >= 0L &&
     retained_requests >= 0 &&
     @publication.effect_preview_member_source_binding_cid(
@@ -747,7 +785,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_file_request_in_orig
     (0L, 0L, 0L, 0L, 0L)
   }
   match
-    read.owner.capture.prepare_model_entry_construction(
+    self.prepare_model_entry_construction(
       None,
       additional_controls=Some({
         record_headers: measurement.record_headers +
@@ -766,7 +804,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_file_request_in_orig
     Ok(_) => ()
     Err(issue) => return Err(HostAttestationOriginal(issue))
   }
-  if !read.owner.saved_approval_original_live(original) || self.retired {
+  if !current() {
     return Err(HostAttestationUnavailable)
   }
   let (identity, version) = match guarded {
@@ -843,7 +881,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_file_request_in_orig
     return Err(HostAttestationUnavailable)
   }
   match
-    read.owner.capture.prepare_model_entry_construction(
+    self.prepare_model_entry_construction(
       Some(bytes),
       nodes~,
       depth~,
@@ -868,7 +906,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_file_request_in_orig
     Ok(_) => ()
     Err(issue) => return Err(HostAttestationOriginal(issue))
   }
-  if !read.owner.saved_approval_original_live(original) || self.retired {
+  if !current() {
     return Err(HostAttestationUnavailable)
   }
   let request = match
