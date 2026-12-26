@@ -161,16 +161,30 @@ test "installed invocation binding keeps original Model outcomes distinct from i
     ).unwrap()
     // Compare both previous recipes on the same live scope and outcome.
     // The Native owner already holds 32768 retained and 65536 execution bytes.
-    assert_eq(@relation.execution_capacity_retained_bytes(projecting), 93484L)
-    assert_eq(@relation.execution_capacity_execution_bytes(projecting), 93484L)
+    // The request parser has one configured level and two live frames.
+    let parser_growth = 16L * 5L + 8L * (15L + 3L) + 8L * (9L + 6L)
+    assert_eq(
+      @relation.execution_capacity_retained_bytes(projecting),
+      93484L + parser_growth,
+    )
+    assert_eq(
+      @relation.execution_capacity_execution_bytes(projecting),
+      93484L + parser_growth,
+    )
     let native = local_model_observation_projection_capacity(
       binding.output_use.owner.call_scope.unwrap(),
       receipt,
       16384,
       @relation.execution_capacity(32768L, 65536L).unwrap(),
     ).unwrap()
-    assert_eq(@relation.execution_capacity_retained_bytes(native), 126236L)
-    assert_eq(@relation.execution_capacity_execution_bytes(native), 159004L)
+    assert_eq(
+      @relation.execution_capacity_retained_bytes(native),
+      126236L + parser_growth,
+    )
+    assert_eq(
+      @relation.execution_capacity_execution_bytes(native),
+      159004L + parser_growth,
+    )
     grow_original_infer_publication_capacity(
       active,
       capacity,

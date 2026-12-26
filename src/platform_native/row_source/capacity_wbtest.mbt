@@ -569,14 +569,23 @@ test "Source caller preparation inventory matches independent constructor vector
       ..limits,
       page,
     }).unwrap()
-    assert_eq(actual.record_headers, h)
-    assert_eq(actual.reference_slots, r)
-    assert_eq(actual.scalar_words, s)
+    // The projected parser adds 5H, 15R and 9W to the fixed controls,
+    // plus three references per configured depth and three words per frame.
+    // The mapping parser takes the node bound as its depth. Each reader
+    // minimum takes one node and one configured level, hence two frames.
+    let nodes = page.max_nodes.to_int64()
+    let reader_minima = nodes + 1L
+    let parser_headers = 5L * (1L + reader_minima)
+    let parser_refs = 15L + 3L * nodes + 18L * reader_minima
+    let parser_words = 9L + 3L * (nodes + 1L) + 15L * reader_minima
+    assert_eq(actual.record_headers, h + parser_headers)
+    assert_eq(actual.reference_slots, r + parser_refs)
+    assert_eq(actual.scalar_words, s + parser_words)
     assert_eq(actual.owned_utf16_units, text)
     assert_eq(actual.owned_wire_bytes, wire)
     assert_eq(
       @execution.preparation_representation_cost(actual).unwrap(),
-      bytes,
+      bytes + 16L * parser_headers + 8L * (parser_refs + parser_words),
     )
     assert_eq(
       @execution.preparation_representation_cost(

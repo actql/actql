@@ -65,12 +65,20 @@ test "Salesforce phased recovery keeps full failed peak and only closed metadata
   // observation peak co-counts one Describe index and three binding indexes.
   let describe_depth_bytes = 8L * describe_nodes.to_int64()
   let binding_depth_bytes = 8L * 3L * observation_units.to_int64()
+  // Each combined Source parse adds the projection controls (5H/15R/9W),
+  // three references per configured level and three words per live frame.
+  let parser_growth = (depth : Int64) => {
+    16L * 5L + 8L * (15L + 3L * depth) + 8L * (9L + 3L * (depth + 1L))
+  }
+  let binding_parser_growth = 3L * parser_growth(observation_units.to_int64())
   assert_eq(
     peak,
     212287177L -
     2L * retired_map_bytes +
     describe_depth_bytes +
-    binding_depth_bytes,
+    binding_depth_bytes +
+    parser_growth(32L) +
+    binding_parser_growth,
   )
   // Declaration skips Describe parsing but still decodes StaticDeclaration
   // JSON:16 envelope nodes +32 for one resource +20 per71 fields. Its
@@ -85,7 +93,12 @@ test "Salesforce phased recovery keeps full failed peak and only closed metadata
   let export_depth_bytes = 8L * export_nodes
   assert_eq(
     declared,
-    38337530L - 2L * export_map_bytes + export_depth_bytes + binding_depth_bytes,
+    38337530L -
+    2L * export_map_bytes +
+    export_depth_bytes +
+    binding_depth_bytes +
+    parser_growth(64L) +
+    binding_parser_growth,
   )
   println(
     "SF phased peak=\{peak} retained=\{retained} declaration=\{declared} prefix=\{prefix}",

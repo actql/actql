@@ -298,8 +298,8 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
         },
         1,
         0,
-        222563L,
-        270797L,
+        223595L,
+        271829L,
         29426L,
       ),
       (
@@ -311,8 +311,8 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
         },
         1,
         0,
-        23084238L,
-        23132472L,
+        23285582L,
+        23333816L,
         29426L,
       ),
       (
@@ -324,8 +324,8 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
         },
         16,
         16,
-        296541870L,
-        296590104L,
+        299753774L,
+        299802008L,
         32850L,
       ),
     ] {
@@ -1318,16 +1318,16 @@ test "actual original Account Journal StoreOperation captures relation and execu
     ) +
     3L * 24L +
     12256L
-  assert_eq(source_preparation, 23084238L)
+  assert_eq(source_preparation, 23285582L)
   assert_eq(@execution.execution_capacity_retained_bytes(entry_read), 29426L)
-  assert_eq(read_addition, 23178690L)
+  assert_eq(read_addition, 23380034L)
   assert_eq(outer_addition, 15170L)
   // The real no-VM domain contract requires R+E, not just E. These test-owned
   // physical partitions preserve the same 768 MiB backing and logical quotes.
   // The same compiled provider observes its control/context geometry; neither
   // observation grants capacity or substitutes for per-object construction.
   let read_payload = 113L * mib + 2L * read_addition
-  assert_eq(read_payload, 164846468L)
+  assert_eq(read_payload, 165249156L)
   let read_necessary = @bootstrap.execution_domain_necessary_bytes(
     160L * mib,
     read_payload,

@@ -243,7 +243,14 @@ test "full HubSpot metadata quotes preserve the actual bounded parser and origin
   )
   assert_eq(body.length(), 367632)
   assert_eq(@execution.execution_capacity_retained_bytes(selected), 7043270L)
-  assert_eq(@execution.execution_capacity_execution_bytes(selected), 46606568L)
+  // The observed five nested levels reserve six frames. The parser's
+  // projection controls add 5H/15R/9W, plus three references per level and
+  // three words per frame to the prior quote.
+  let parser_growth = 16L * 5L + 8L * (15L + 3L * 5L) + 8L * (9L + 3L * 6L)
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(selected),
+    46606568L + parser_growth,
+  )
   let catalog = @catalog.consume_property_response_source(
     prepared_source, path, body,
   ).unwrap()
