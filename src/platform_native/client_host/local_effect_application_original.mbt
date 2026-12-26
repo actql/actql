@@ -161,184 +161,6 @@ fn native_effect_ordered_row_original(
 }
 
 ///|
-/// The canonical file request has a value for UPDATE and omits it for DELETE.
-/// Warm and saved callers share the writer and back it before entry.
-pub fn native_local_effect_file_request_wire(
-  binding : String,
-  mapping : String,
-  target : @canonical.CanonicalValue,
-  value : @canonical.CanonicalValue?,
-  before : @canonical.CanonicalValue,
-  version : String,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, Unit] {
-  try {
-    let writer = @encode.writer(max_bytes, max_nodes, max_depth)
-    emit_native_local_effect_file_request(
-      writer, binding, mapping, target, value, before, version,
-    )
-    Ok(@encode.finish(writer))
-  } catch {
-    _ => Err(())
-  }
-}
-
-///|
-// One protocol body for measurement and emission. Original canonical subtrees
-// remain borrowed; measuring cannot issue a request, CID, grant or text body.
-fn emit_native_local_effect_file_request(
-  writer : @encode.Writer,
-  binding : String,
-  mapping : String,
-  target : @canonical.CanonicalValue,
-  value : @canonical.CanonicalValue?,
-  before : @canonical.CanonicalValue,
-  version : String,
-) -> Unit raise @encode.EncodeFailure {
-  @encode.begin_object(writer)
-  @encode.key(writer, "before")
-  @canonical.emit_value(before, writer)
-  @encode.key(writer, "binding")
-  @encode.string_value(writer, binding)
-  @encode.key(writer, "mapping")
-  @encode.string_value(writer, mapping)
-  @encode.key(writer, "target")
-  @canonical.emit_value(target, writer)
-  if value is Some(fields) {
-    @encode.key(writer, "value")
-    @canonical.emit_value(fields, writer)
-  }
-  @encode.key(writer, "version")
-  @encode.string_value(writer, version)
-  @encode.end_object(writer)
-}
-
-///|
-/// A physical insertion uses the assigned CREATE key or the ordered key
-/// already bound to the approved UPSERT row. It has no old row version.
-pub fn native_local_effect_file_insert_request_wire(
-  binding : String,
-  mapping : String,
-  identity : String,
-  value : @canonical.CanonicalValue,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  ordered_target~ : @canonical.CanonicalValue?,
-) -> Result[String, Unit] {
-  guard ordered_target is None || ordered_target is Some(@canonical.Array(_)) else {
-    return Err(())
-  }
-  try {
-    let writer = @encode.writer(max_bytes, max_nodes, max_depth)
-    emit_native_local_effect_file_insert_request(
-      writer, binding, mapping, identity, value, ordered_target,
-    )
-    Ok(@encode.finish(writer))
-  } catch {
-    _ => Err(())
-  }
-}
-
-///|
-fn emit_native_local_effect_file_insert_request(
-  writer : @encode.Writer,
-  binding : String,
-  mapping : String,
-  identity : String,
-  value : @canonical.CanonicalValue,
-  ordered_target : @canonical.CanonicalValue?,
-) -> Unit raise @encode.EncodeFailure {
-  @encode.begin_object(writer)
-  @encode.key(writer, "binding")
-  @encode.string_value(writer, binding)
-  @encode.key(writer, "mapping")
-  @encode.string_value(writer, mapping)
-  @encode.key(writer, "target")
-  match ordered_target {
-    None => @encode.string_value(writer, identity)
-    Some(target) => @canonical.emit_value(target, writer)
-  }
-  @encode.key(writer, "value")
-  @canonical.emit_value(value, writer)
-  @encode.end_object(writer)
-}
-
-///|
-/// Compose the approved row data and its physical request commitment.
-pub fn native_local_effect_file_create_preview_row(
-  after : Json,
-  correlation : Json,
-  originals : (String, String, String, String),
-  pending : String,
-  limits : @checkpoint.WireLimits,
-) -> Result[(Json, String), Unit] {
-  guard correlation is Object(target) &&
-    target.length() == 2 &&
-    target.get("content_cid") is Some(String(content)) &&
-    target.get("occurrence") is Some(Number(ordinal, ..)) &&
-    ordinal >= 0.0 &&
-    ordinal <= 2147483647.0 &&
-    ordinal == ordinal.to_int().to_double() &&
-    after is Object(fields) &&
-    fields.length() == 2 &&
-    fields.get("state") is Some(String("present")) &&
-    fields.get("value") is Some(Object(_) as value) else {
-    return Err(())
-  }
-  let (run, binding, identity, mapping) = originals
-  guard @publication.effect_file_create_storage_key(
-      run,
-      binding,
-      identity,
-      content,
-      ordinal.to_int(),
-    )
-    is Ok(key) else {
-    return Err(())
-  }
-  let payload = @canonical.from_json(
-    value,
-    limits.max_nodes,
-    limits.max_depth,
-    limits.max_wire_bytes,
-    data_keys=true,
-  ) catch {
-    _ => return Err(())
-  }
-  guard native_local_effect_file_insert_request_wire(
-      binding,
-      mapping,
-      key,
-      payload,
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      limits.max_depth,
-      ordered_target=None,
-    )
-    is Ok(request) &&
-    @sha.text_hex(request) is Ok(digest) else {
-    return Err(())
-  }
-  Ok(
-    (
-      {
-        "target_row_identity": correlation,
-        "target_guard": { "state": "not_applicable" },
-        "before": { "state": "absent" },
-        "after": after,
-        "intended_changes": after,
-        "row_preview_cid": Json::string(pending),
-        "row_idempotency_key": Json::string(pending),
-      },
-      "sha256:" + digest,
-    ),
-  )
-}
-
-///|
 /// Execution order and raw admission order are different inventories. Join
 /// once through the original row CID; never index the raw key vector by an
 /// execution ordinal or recompute an already checked key.
@@ -658,87 +480,8 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
     original_mapping == mapping &&
     @publication.effect_preview_member_kind(original.preview, member_index)
     is Some(kind) &&
-    original.ordered_row_original(member_index, row_ordinal) is Some(row) &&
-    @canonical.object_field(row, "target_row_identity") is Some(target) &&
-    @canonical.object_field(row, "intended_changes") is Some(intended) &&
-    @canonical.object_field(row, "before") is Some(before) &&
-    @canonical.object_field(row, "target_guard") is Some(target_guard) else {
+    original.ordered_row_original(member_index, row_ordinal) is Some(row) else {
     return Err(HostAttestationUnavailable)
-  }
-  guard (kind != "upsert" || ordered_key) && (kind != "create" || !ordered_key) else {
-    return Err(HostAttestationUnavailable)
-  }
-  let selected_identity = if kind == "create" {
-    ""
-  } else {
-    match target {
-      @canonical.String(identity) if !ordered_key => identity
-      @canonical.Array(_) if ordered_key => {
-        guard @publication.effect_preview_ordered_row_correlation_wire(
-            original.preview,
-            member_index,
-            row_ordinal,
-          )
-          is Some(wire) else {
-          return Err(HostAttestationUnavailable)
-        }
-        wire
-      }
-      _ => return Err(HostAttestationUnavailable)
-    }
-  }
-  let absent = @canonical.object_field(before, "state")
-    is Some(@canonical.String("absent"))
-  let guarded = if kind == "create" || (kind == "upsert" && absent) {
-    guard absent &&
-      @canonical.object_field_count(before) == Some(1) &&
-      @canonical.object_field(target_guard, "state")
-      is Some(@canonical.String("not_applicable")) &&
-      @canonical.object_field_count(target_guard) == Some(1) else {
-      return Err(HostAttestationUnavailable)
-    }
-    None
-  } else {
-    guard @canonical.object_field(before, "state")
-      is Some(@canonical.String("present")) &&
-      @canonical.object_field(before, "value") is Some(full_before) &&
-      @canonical.object_field(target_guard, "state")
-      is Some(@canonical.String("version")) &&
-      @canonical.object_field(target_guard, "version_cid")
-      is Some(@canonical.String(version)) else {
-      return Err(HostAttestationUnavailable)
-    }
-    Some((full_before, version))
-  }
-  if kind == "upsert" {
-    guard @canonical.object_field(row, "after") is Some(after) &&
-      @canonical.object_field(after, "state")
-      is Some(@canonical.String("present")) else {
-      return Err(HostAttestationUnavailable)
-    }
-  }
-  let original_value = @canonical.object_field(intended, "value")
-  match kind {
-    "create" | "update" | "upsert" => {
-      guard @canonical.object_field(intended, "state")
-        is Some(@canonical.String("present")) &&
-        original_value is Some(_) else {
-        return Err(HostAttestationUnavailable)
-      }
-    }
-    "delete" => {
-      guard @canonical.object_field_count(intended) == Some(1) &&
-        @canonical.object_field(intended, "state")
-        is Some(@canonical.String("not_applicable")) &&
-        original_value is None &&
-        @canonical.object_field(row, "after") is Some(after) &&
-        @canonical.object_field_count(after) == Some(1) &&
-        @canonical.object_field(after, "state")
-        is Some(@canonical.String("absent")) else {
-        return Err(HostAttestationUnavailable)
-      }
-    }
-    _ => return Err(HostAttestationUnavailable)
   }
   let limits = request_limits
   // A request adds three structural scalar fields to the admitted data
@@ -748,13 +491,15 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
   // The outer request has at most six keys; canonical children use ordered
   // keys. Each active canonical container retains one rest cursor and at most
   // one pending key/value cursor, bounded by the admitted traversal depth.
+  // Both passes retain the connector projection (seven borrowed references)
+  // and its optional holder while the writer traverses the original row.
   guard limits.max_depth >= 1 &&
     limits.max_depth < 1073741823 &&
     @encode.text_writer_construction_inventory(0, 6, limits.max_depth)
     is Some(measurement) &&
     @shape.collection_construction_extent({
-      records: 4L * limits.max_depth.to_int64() + 8L,
-      record_references: 8L * limits.max_depth.to_int64() + 16L,
+      records: 4L * limits.max_depth.to_int64() + 10L,
+      record_references: 8L * limits.max_depth.to_int64() + 24L,
       record_words: 4L * limits.max_depth.to_int64() + 8L,
       reference_arrays: 1L,
       reference_items: 2L * (limits.max_depth.to_int64() + 1L),
@@ -807,54 +552,25 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
   if !current() {
     return Err(HostAttestationUnavailable)
   }
-  let (identity, version) = match guarded {
-    Some((_, version)) => (selected_identity, version)
-    None if kind == "upsert" => (selected_identity, "")
-    None => {
-      guard @publication.effect_file_create_storage_key_from_preview(
-          original.preview,
-          member_index,
-          row_ordinal,
-          @publication.publication_contract_identity(
-            original.materials.run_definition,
-          ),
-          binding,
-        )
-        is Ok(identity) else {
-        return Err(HostAttestationUnavailable)
-      }
-      (identity, "")
-    }
-  }
-  let ordered_target = if kind == "upsert" && absent {
-    Some(target)
-  } else {
-    None
-  }
-  let (bytes, nodes, depth) = try {
-    let measure = @encode.measuring_writer(
+  guard @mock_review.file_request_from_preview(
+      original.preview,
+      member_index,
+      row_ordinal,
+      row,
+      original.materials.run_definition,
+      binding,
+      mapping,
+      kind,
+      ordered_key~,
+    )
+    is Some(projection) &&
+    projection.measure(
       limits.max_wire_bytes,
       limits.max_nodes,
       limits.max_depth,
     )
-    match guarded {
-      Some((before, _)) =>
-        emit_native_local_effect_file_request(
-          measure, binding, mapping, target, original_value, before, version,
-        )
-      None =>
-        emit_native_local_effect_file_insert_request(
-          measure,
-          binding,
-          mapping,
-          identity,
-          original_value.unwrap(),
-          ordered_target,
-        )
-    }
-    @encode.finish_measurement_usage(measure)
-  } catch {
-    _ => return Err(HostAttestationUnavailable)
+    is Some((bytes, nodes, depth)) else {
+    return Err(HostAttestationUnavailable)
   }
   guard @execution.checked_preparation_add_product(
       retained_request_units,
@@ -909,52 +625,15 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
   if !current() {
     return Err(HostAttestationUnavailable)
   }
-  let request = match
-    (match guarded {
-      Some((before, _)) =>
-        native_local_effect_file_request_wire(
-          binding,
-          mapping,
-          target,
-          original_value,
-          before,
-          version,
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-        )
-      None =>
-        native_local_effect_file_insert_request_wire(
-          binding,
-          mapping,
-          identity,
-          original_value.unwrap(),
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-          ordered_target~,
-        )
-    }) {
-    Ok(value) => value
-    Err(_) => return Err(HostAttestationUnavailable)
+  guard projection.materialize(
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
+    is Some(result) else {
+    return Err(HostAttestationUnavailable)
   }
-  let changes_wire = match original_value {
-    None => ""
-    Some(changes) =>
-      @canonical.stringify_value(
-        changes,
-        limits.max_wire_bytes,
-        limits.max_nodes,
-        limits.max_depth,
-      ) catch {
-        _ => return Err(HostAttestationUnavailable)
-      }
-  }
-  let cid = match @sha.text_hex(request) {
-    Ok(value) => "sha256:" + value
-    Err(_) => return Err(HostAttestationUnavailable)
-  }
-  Ok((request, cid, identity, changes_wire, version))
+  Ok(result)
 }
 
 ///|

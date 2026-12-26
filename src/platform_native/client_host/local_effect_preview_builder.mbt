@@ -1104,12 +1104,14 @@ fn NativeLocalEffectCaptureConstruction::prepare_mock_file_create_preview(
       }),
     )
     .require_native_local_preview_proposal(report)
-    let (change, request_cid) = native_local_effect_file_create_preview_row(
+    let (change, request_cid) = @mock_review.file_create_preview_row(
       native_local_effect_preview_json(wire),
       native_local_effect_preview_json(correlation_wire),
       (run, binding, identity, mapping),
       pending,
-      limits,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
     ).unwrap_or_else(() => {
       raise NativeLocalEffectPreviewIssue::TargetUnavailable
     })

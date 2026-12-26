@@ -1,182 +1,4 @@
 ///|
-test "Native saved file request measures the same original canonical subtrees before text construction" {
-  let before = @canonical.from_json(
-    { "id": "e\u0301", "Name": "日😀" },
-    64,
-    8,
-    4096,
-    data_keys=true,
-  )
-  let target = @canonical.from_json("row", 64, 8, 4096, data_keys=true)
-  let value = @canonical.from_json(
-    { "NextStep": "a\n\"\\b", "metadata": [1, 2] },
-    64,
-    8,
-    4096,
-    data_keys=true,
-  )
-  let measure = @encode.measuring_writer(4096, 64, 8)
-  emit_native_local_effect_file_request(
-    measure,
-    "binding",
-    "mapping",
-    target,
-    Some(value),
-    before,
-    "version",
-  )
-  let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
-  let wire = native_local_effect_file_request_wire(
-    "binding",
-    "mapping",
-    target,
-    Some(value),
-    before,
-    "version",
-    4096,
-    64,
-    8,
-  ).unwrap()
-  assert_eq(
-    wire, "{\"before\":{\"Name\":\"日😀\",\"id\":\"e\u0301\"},\"binding\":\"binding\",\"mapping\":\"mapping\",\"target\":\"row\",\"value\":{\"NextStep\":\"a\\n\\\"\\\\b\",\"metadata\":[1,2]},\"version\":\"version\"}",
-  )
-  assert_eq(bytes, @utf8.encode(wire).length())
-  assert_eq(nodes, 13)
-  assert_eq(depth, 3)
-  assert_true(bytes < 4096)
-  assert_true(
-    native_local_effect_file_request_wire(
-      "binding",
-      "mapping",
-      target,
-      Some(value),
-      before,
-      "version",
-      bytes - 1,
-      64,
-      8,
-    )
-    is Err(_),
-  )
-  let removal = native_local_effect_file_request_wire(
-    "binding",
-    "mapping",
-    target,
-    None,
-    before,
-    "version",
-    4096,
-    64,
-    8,
-  ).unwrap()
-  let expected =
-    #|{"before":{"Name":"日😀","id":"é"},"binding":"binding","mapping":"mapping","target":"row","version":"version"}
-  assert_eq(removal, expected)
-  let measuring_removal = @encode.measuring_writer(4096, 64, 8)
-  emit_native_local_effect_file_request(
-    measuring_removal,
-    "binding",
-    "mapping",
-    target,
-    None,
-    before,
-    "version",
-  )
-  let (delete_bytes, _, _) = @encode.finish_measurement_usage(measuring_removal)
-  assert_eq(delete_bytes, @utf8.encode(expected).length())
-  assert_true(
-    native_local_effect_file_request_wire(
-      "binding",
-      "mapping",
-      target,
-      None,
-      before,
-      "version",
-      delete_bytes - 1,
-      64,
-      8,
-    )
-    is Err(_),
-  )
-}
-
-///|
-test "Native saved file create request uses the assigned key without a before image or version" {
-  let value = @canonical.from_json(
-    { "Name": "日😀" },
-    8,
-    3,
-    256,
-    data_keys=true,
-  )
-  let key = "33cbd34e407306183290fe3d37d1093e2abe0f21521250a9cc587293255f5743"
-  let expected = "{\"binding\":\"binding\",\"mapping\":\"mapping\",\"target\":\"" +
-    key +
-    "\",\"value\":{\"Name\":\"日😀\"}}"
-  let bytes = @utf8.encode(expected).length()
-  let result = native_local_effect_file_insert_request_wire(
-    "binding",
-    "mapping",
-    key,
-    value,
-    bytes,
-    8,
-    3,
-    ordered_target=None,
-  )
-  assert_eq(result.unwrap(), expected)
-  assert_true(
-    native_local_effect_file_insert_request_wire(
-      "binding",
-      "mapping",
-      key,
-      value,
-      bytes - 1,
-      8,
-      3,
-      ordered_target=None,
-    )
-    is Err(_),
-  )
-}
-
-///|
-test "Native ordered file insert request keeps a bounded typed array without a before image" {
-  let key = @canonical.from_json(
-    ["west", "9223372036854775807"],
-    16,
-    4,
-    256,
-    data_keys=true,
-  )
-  let value = @canonical.from_json(
-    { "Name": "日" },
-    16,
-    4,
-    256,
-    data_keys=true,
-  )
-  let expected =
-    #|{"binding":"binding","mapping":"mapping","target":["west","9223372036854775807"],"value":{"Name":"日"}}
-  let bytes = @utf8.encode(expected).length()
-  let request = (limit, target) => {
-    native_local_effect_file_insert_request_wire(
-      "binding",
-      "mapping",
-      "",
-      value,
-      limit,
-      16,
-      4,
-      ordered_target=Some(target),
-    )
-  }
-  assert_eq(request(bytes, key).unwrap(), expected)
-  assert_true(request(bytes - 1, key) is Err(_))
-  assert_true(request(bytes, value) is Err(_))
-}
-
-///|
 // Authored two-row input from scripts/fixtures/effect-file-operation-vectors.mjs.
 // Pure immutable-key projection only; no Host, Account, signer or IO is admitted.
 fn native_application_projection_template() -> String {
@@ -259,6 +81,74 @@ test "Native retained application keys follow execution order without reissuing 
   assert_true(retained_effect_ordered_row_key(preview, retained, 0, 2) is None)
   assert_true(retained_effect_ordered_row_key(preview, retained, 1, 0) is None)
   assert_true(retained_effect_ordered_row_key(preview, [], 0, 0) is None)
+}
+
+///|
+test "saved File requests use the original execution order for measurement and delivery" {
+  let (_, preview, _) = native_application_projection_fixture()
+  let root = @canonical.from_json(
+    @json.parse(native_application_projection_template()),
+    512,
+    32,
+    20000,
+    data_keys=true,
+  )
+  let (_, _, _, definition) = journal_test_run(
+    "key-projection", "key-projection-run",
+  )
+  let binding = "sha256:" + "a".repeat(64)
+  let mapping = binding
+  // Independent canonical request digests for A, B in execution order.
+  let expected = [
+    (
+      "A", "a", "sha256:c9f5d62f36b8b9c3a3d67339d624fd763e9fe573b1e80283054a97772406acda",
+    ),
+    (
+      "B", "b", "sha256:f71960b19247aea9f7f3a572c780557cc9327bcb1080f233db6fe9b5783bf77d",
+    ),
+  ]
+  for ordinal, (target, guard_byte, request_cid) in expected {
+    let row = native_effect_ordered_row_original(preview, root, 0, ordinal).unwrap()
+    let projection = @mock_review.file_request_from_preview(
+      preview,
+      0,
+      ordinal,
+      row,
+      definition,
+      binding,
+      mapping,
+      "update",
+      ordered_key=false,
+    ).unwrap()
+    let (bytes, nodes, depth) = projection.measure(316, 32, 8).unwrap()
+    assert_eq(bytes, 316)
+    let (request, cid, identity, changes, version) = projection
+      .materialize(bytes, nodes, depth)
+      .unwrap()
+    assert_eq(@utf8.encode(request).length(), bytes)
+    assert_eq(cid, request_cid)
+    assert_eq(identity, target)
+    assert_eq(changes, "{\"value\":2}")
+    assert_eq(version, "sha256:" + guard_byte.repeat(64))
+    assert_true(projection.measure(bytes - 1, nodes, depth) is None)
+    assert_true(projection.materialize(bytes - 1, nodes, depth) is None)
+    assert_true(projection.measure(bytes, nodes - 1, depth) is None)
+    assert_true(projection.materialize(bytes, nodes, depth - 1) is None)
+    assert_true(
+      @mock_review.file_request_from_preview(
+        preview,
+        0,
+        ordinal,
+        row,
+        definition,
+        binding,
+        mapping,
+        "update",
+        ordered_key=true,
+      )
+      is None,
+    )
+  }
 }
 
 ///|
@@ -365,55 +255,6 @@ test "Native application row basis retains original key and ordered membership" 
     )
     is Err(_),
   )
-}
-
-///|
-test "Native file CREATE preview binds duplicate values to distinct original insert requests" {
-  let after =
-    #|{"state":"present","value":{"group":"inserted","value":null}}
-  let rows = @publication.derive_effect_create_row_inventory(
-    [after, after],
-    2,
-    4096,
-    64,
-    8,
-  ).unwrap()
-  let original = (
-    "sha256:" + "b".repeat(64),
-    "sha256:" + "a".repeat(64),
-    "sha256:" + "c".repeat(64),
-    "sha256:" + "d".repeat(64),
-  )
-  let pending = "sha256:" + "0".repeat(64)
-  let limits : @checkpoint.WireLimits = {
-    max_wire_bytes: 4096,
-    max_nodes: 64,
-    max_depth: 8,
-  }
-  // Independent SHA-256 vectors for the four-field physical requests.
-  let requests = [
-    "sha256:23a00a374859db7ccb0c94132175f032c8028b8036c329a8a8e62b1f51009056", "sha256:49fb10fef1da246e539ca472e1217ea4e8905c623779be4421a728171be86dc7",
-  ]
-  for index, (_, correlation) in rows {
-    let (change, request) = native_local_effect_file_create_preview_row(
-      @json.parse(after),
-      @json.parse(correlation),
-      original,
-      pending,
-      limits,
-    ).unwrap()
-    assert_eq(request, requests[index])
-    guard change is Object(fields) else { fail("Expected a CREATE row") }
-    assert_eq(fields["before"], { "state": "absent" })
-    assert_eq(fields["target_guard"], { "state": "not_applicable" })
-    assert_eq(fields["after"], @json.parse(after))
-    assert_eq(fields["intended_changes"], fields["after"])
-    let expected : Json = {
-      "content_cid": "sha256:b4be31ec2536048c8e50bc1e32a84ec7c891a944e6c18c4253b166abd6eb000b",
-      "occurrence": Json::number(index.to_double()),
-    }
-    assert_eq(fields["target_row_identity"], expected)
-  }
 }
 
 ///|

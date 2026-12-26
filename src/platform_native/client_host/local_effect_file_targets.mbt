@@ -547,13 +547,16 @@ pub fn observe_native_local_file_effect_targets(
         }
         // The original guard and before image reach Preview on this request.
         // The DELETE shape carries no requested field values.
-        let wire = native_mock_effect_file_request_wire(
+        let wire = @mock_review.file_preview_request_wire(
           installation.binding,
           installation.write.mapping.mapping_cid,
           target,
           value,
           before,
           version,
+          local_project_mock_relation_wire_bytes,
+          local_project_mock_relation_wire_nodes,
+          local_project_mock_relation_wire_depth,
           deleting~,
           inserting~,
         ).unwrap_or_else(() => {

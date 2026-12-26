@@ -371,14 +371,16 @@ fn NativeLocalJournalCapture::prepare_effect_file_rows_in_original_read(
       ).unwrap_or_else(() => {
         raise NativeLocalSavedEffectFileRowsIssue::TargetUnavailable
       })
-      let outcome_template = saved_effect_file_outcome_wire(
+      let outcome_template = @mock_review.file_outcome_wire(
         identity,
         if row_binding.provider.has_ordered_key() {
           target
         } else {
           None
         },
-        row_binding.limits.page,
+        row_binding.limits.page.max_bytes,
+        row_binding.limits.page.max_nodes,
+        row_binding.limits.page.max_depth,
       ).unwrap_or_else(() => {
         raise NativeLocalSavedEffectFileRowsIssue::OutcomeUnavailable
       })

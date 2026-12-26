@@ -1,7 +1,7 @@
 ///|
 // Independent literal six-field JSON preimage; not a target observation or ACK.
 test "Native warm and saved Mock request projection preserves the complete original" {
-  let actual = native_mock_effect_file_request_wire(
+  let actual = file_preview_request_wire(
     "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     Json::string("row-1"),
@@ -15,6 +15,9 @@ test "Native warm and saved Mock request projection preserves the complete origi
       "StageName": Json::string("Proposal"),
     },
     "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    4096,
+    64,
+    8,
   ).unwrap()
   assert_eq(
     actual, "{\"before\":{\"Id\":\"row-1\",\"NextStep\":null,\"StageName\":\"Proposal\"},\"binding\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mapping\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"target\":\"row-1\",\"value\":{\"NextStep\":\"é\\r\\nnext\",\"StageName\":\"Negotiation\"},\"version\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}",
@@ -27,21 +30,27 @@ test "Native warm and saved Mock request projection preserves the complete origi
 
 ///|
 test "Native Mock request projection preserves explicit null and omitted fields distinctly" {
-  let present = native_mock_effect_file_request_wire(
+  let present = file_preview_request_wire(
     "binding",
     "mapping",
     Json::string("row"),
     { "field": Json::null() },
     {},
     "version",
+    4096,
+    64,
+    8,
   ).unwrap()
-  let absent = native_mock_effect_file_request_wire(
+  let absent = file_preview_request_wire(
     "binding",
     "mapping",
     Json::string("row"),
     {},
     {},
     "version",
+    4096,
+    64,
+    8,
   ).unwrap()
   assert_true(present != absent)
   assert_eq(
@@ -58,28 +67,16 @@ test "Native saved Mock outcomes retain the ordered file key as an array" {
     4096,
     data_keys=true,
   )
-  let limits : @rows.RowPageLimits = {
-    max_bytes: 4096,
-    max_nodes: 64,
-    max_depth: 8,
-    max_rows: 1,
-  }
   let expected =
     #|{"result":{"id":["west","9223372036854775807"]},"state":"applied"}
   let identity = "[\"west\",\"9223372036854775807\"]"
+  assert_eq(file_outcome_wire(identity, Some(key), 4096, 64, 8), Some(expected))
   assert_eq(
-    saved_effect_file_outcome_wire(identity, Some(key), limits),
-    Some(expected),
-  )
-  assert_eq(
-    saved_effect_file_outcome_wire(identity, Some(key), {
-      ..limits,
-      max_bytes: expected.length() - 1,
-    }),
+    file_outcome_wire(identity, Some(key), expected.length() - 1, 64, 8),
     None,
   )
   assert_eq(
-    saved_effect_file_outcome_wire("west", None, limits),
+    file_outcome_wire("west", None, 4096, 64, 8),
     Some("{\"result\":{\"id\":\"west\"},\"state\":\"applied\"}"),
   )
 }
@@ -88,49 +85,61 @@ test "Native saved Mock outcomes retain the ordered file key as an array" {
 test "Native UPSERT request differentiates completed absence from the guarded original row" {
   let identity : Json = ["west", "9223372036854775807"]
   let value : Json = { "Name": "After" }
-  let absent = native_mock_effect_file_request_wire(
+  let absent = file_preview_request_wire(
     "binding",
     "mapping",
     identity,
     value,
     Json::null(),
     "",
+    4096,
+    64,
+    8,
     inserting=true,
   ).unwrap()
   assert_eq(
     absent, "{\"binding\":\"binding\",\"mapping\":\"mapping\",\"target\":[\"west\",\"9223372036854775807\"],\"value\":{\"Name\":\"After\"}}",
   )
-  let present = native_mock_effect_file_request_wire(
+  let present = file_preview_request_wire(
     "binding",
     "mapping",
     identity,
     value,
     { "Name": "Before" },
     "version",
+    4096,
+    64,
+    8,
   ).unwrap()
   assert_eq(
     present, "{\"before\":{\"Name\":\"Before\"},\"binding\":\"binding\",\"mapping\":\"mapping\",\"target\":[\"west\",\"9223372036854775807\"],\"value\":{\"Name\":\"After\"},\"version\":\"version\"}",
   )
   assert_true(
-    native_mock_effect_file_request_wire(
+    file_preview_request_wire(
       "binding",
       "mapping",
       identity,
       value,
       Json::null(),
       "version",
+      4096,
+      64,
+      8,
       inserting=true,
     )
     is Err(_),
   )
   assert_true(
-    native_mock_effect_file_request_wire(
+    file_preview_request_wire(
       "binding",
       "mapping",
       Json::string("west"),
       value,
       Json::null(),
       "",
+      4096,
+      64,
+      8,
       inserting=true,
     )
     is Err(_),

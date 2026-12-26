@@ -353,12 +353,6 @@ pub fn native_local_effect_dependency_measurement_bytes(Int32, Int32) -> Int64?
 
 pub fn native_local_effect_extra_unit_results(@run_publication_host.PreparedClientEffectComputation, Int32) -> Int32
 
-pub fn native_local_effect_file_create_preview_row(@json.Json, @json.Json, (String, String, String, String), String, @checkpoint_runtime.WireLimits) -> Result[(@json.Json, String), Unit]
-
-pub fn native_local_effect_file_insert_request_wire(String, String, String, @canonical_json.CanonicalValue, Int32, Int32, Int32, ordered_target~ : @canonical_json.CanonicalValue?) -> Result[String, Unit]
-
-pub fn native_local_effect_file_request_wire(String, String, @canonical_json.CanonicalValue, @canonical_json.CanonicalValue?, @canonical_json.CanonicalValue, String, Int32, Int32, Int32) -> Result[String, Unit]
-
 pub fn native_local_effect_import_construction(@run_publication_host.PreparedClientEffectComputation, @execution_relation.RowWireLimits, values_create? : Bool) -> (@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) raise NativeLocalFileEffectPlanIssue
 
 pub fn native_local_effect_import_workspace(@execution_relation.ExecutionCapacity, Int64, Int64, Int64, source_copy? : Int64) -> Int64?
@@ -464,8 +458,6 @@ pub async fn native_local_status_saved_run(String, NativeLocalStatusPorts, obser
 pub fn native_local_submission_record_phase(NativeClientSubmittedIntentRecord) -> NativeLocalSubmissionRecordPhase
 
 pub fn native_local_terminal_serialization_occurrence(@run_publication_host.PreparedClientProgram) -> (Int32, Int32)?
-
-pub fn native_mock_effect_file_request_wire(String, String, @json.Json, @json.Json, @json.Json, String, deleting? : Bool, inserting? : Bool) -> Result[String, @client_row_source_host.RowHostIssue]
 
 pub fn native_model_http_output_policies_match(NativeLocalJournalCapture, Array[NativeModelHttpInstallation], Array[@run_publication_host.ClientInferPlanGraph]) -> Bool
 
@@ -628,8 +620,6 @@ pub fn return_terminal_content_generation(@publication_store.CapturedContentCust
 pub fn saved_effect_file_application_capacity(Int32, @execution_relation.ExecutionCapacity, Int64) -> @execution_relation.ExecutionCapacity?
 
 pub fn saved_effect_file_next_phase_capacity(@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
-
-pub fn saved_effect_file_outcome_wire(String, @canonical_json.CanonicalValue?, @client_row_source_host.RowPageLimits) -> String?
 
 pub fn select_native_local_file_effect_installation(Array[LocalProjectMockWriteInstallation], String, String, String, String, binding_cid? : String?) -> LocalProjectMockWriteInstallation?
 

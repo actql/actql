@@ -1,7 +1,14 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/canonical_json" @canonical,
+  "actql/actql/sha256" @sha,
   "actql/actql/encode_core" @encode,
   "actql/actql/run_publication" @publication,
   "actql/actql/run_publication_host" @host,
 }
+
+import {
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+} for "wbtest"
