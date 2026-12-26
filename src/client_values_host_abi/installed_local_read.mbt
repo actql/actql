@@ -83,9 +83,9 @@ pub fn client_installed_local_attach(
   }
   original
   .with_installed_source_control_read(journal => {
-    installed_local_adopted_run(journal, run_ref).map(result => {
+    installed_local_adopted_run(journal, run_ref).bind(result => {
       let (_, _, _, revision) = result
-      installed_local_attach_reply(run_ref, revision)
+      run_ref.attach_reply(revision)
     })
   })
   .map_err(issue => Adoption(issue))
@@ -122,30 +122,29 @@ pub fn client_installed_configured_https_attach(
       run_ref.scope,
       run_ref.definition_cid,
     )
-    .map(value => installed_local_attach_reply(run_ref, value.2))
+    .map_err(issue => Adoption(issue))
+    .bind(value => run_ref.attach_reply(value.2))
   })
   .map_err(issue => Adoption(issue))
-  .bind(value => value.map_err(issue => Adoption(issue)))
+  .bind(value => value)
   .map_err(issue => {
     installed_run_read_public_issue(issue, "RunStateAccessDenied")
   })
 }
 
 ///|
-fn installed_local_attach_reply(
-  run_ref : InstalledLocalRunRef,
+fn InstalledLocalRunRef::attach_reply(
+  self : Self,
   revision : Int64,
-) -> String {
-  let admission : Json = {
-    "ref": {
-      "namespaceId": run_ref.namespace_id,
-      "authorityScopeCid": run_ref.scope,
-      "runDefinitionCid": run_ref.definition_cid,
-    },
-    "durability": "durable",
-    "revision": revision.to_double(),
-  }
-  admission.stringify()
+) -> Result[String, InstalledLocalRuntimeIssue] {
+  @host.client_durable_run_admission(
+    self.namespace_id,
+    self.scope,
+    self.definition_cid,
+    revision,
+  )
+  .map(value => value.stringify())
+  .map_err(_ => Adoption(CustodyLost))
 }
 
 ///|

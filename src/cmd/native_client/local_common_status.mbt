@@ -223,14 +223,17 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
       guard selected.revision is Some(revision) else {
         stop("LocalOriginalRunUnavailable")
       }
-      encode_request_json(
-        {
-          "ref": selected.reference,
-          "durability": "durable",
-          "revision": revision.to_double(),
-        },
-        8192,
-      )
+      let reply = @run_host.client_durable_run_admission(
+        selected.namespace_id,
+        @run_host.client_request_authority_scope_cid(
+          selected.original.request(),
+        ),
+        @publication.publication_contract_identity(
+          selected.original.definition(),
+        ),
+        revision,
+      ).unwrap_or_else(() => stop("LocalOriginalRunUnavailable"))
+      encode_request_json(reply, 8192)
     } else if options is Some(options) {
       let selected : Ref[LocalCommonStatusSelection?] = Ref(None)
       local_watch_saved_run_status(

@@ -41,45 +41,48 @@ fn client_saved_run_admission_wire(
   definition : @publication.PublicationContract,
   revision : Int64,
 ) -> Result[String, ClientSavedSubmissionViewIssue] {
-  // The public JSON value domain must carry the exact journal revision.
-  if revision < 0L || revision > 9007199254740991L {
-    return Err(UnrepresentableRevision)
-  }
-  guard @publication.run_definition_namespace(definition) is Some(run_namespace) else {
+  guard @publication.run_definition_namespace(definition) is Some(namespace_id) else {
     return Err(CustodyLost)
   }
-  if run_namespace.length() == 0 || run_namespace.length() > 256 {
+  client_durable_run_admission(
+    namespace_id,
+    client_request_authority_scope_cid(request),
+    @publication.publication_contract_identity(definition),
+    revision,
+  ).map(value => value.stringify())
+}
+
+///|
+pub fn client_durable_run_admission(
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+  revision : Int64,
+) -> Result[Json, ClientSavedSubmissionViewIssue] {
+  // The public JSON value domain must carry the exact journal revision.
+  guard revision >= 0L && revision <= 9007199254740991L else {
+    return Err(UnrepresentableRevision)
+  }
+  guard namespace_id.length() > 0 &&
+    namespace_id.length() <= 256 &&
+    @publication.valid_contract_cid(scope) &&
+    @publication.valid_contract_cid(definition_cid) else {
     return Err(Encoding)
   }
-  for character in run_namespace.iter() {
+  for character in namespace_id.iter() {
     if character.to_int() < 32 || character.to_int() == 127 {
       return Err(Encoding)
     }
   }
-  try {
-    let writer = @encode.writer(4096, 16, 3)
-    @encode.begin_object(writer)
-    @encode.key(writer, "ref")
-    @encode.begin_object(writer)
-    @encode.key(writer, "namespaceId")
-    @encode.string_value(writer, run_namespace)
-    @encode.key(writer, "authorityScopeCid")
-    @encode.string_value(writer, client_request_authority_scope_cid(request))
-    @encode.key(writer, "runDefinitionCid")
-    @encode.string_value(
-      writer,
-      @publication.publication_contract_identity(definition),
-    )
-    @encode.end_object(writer)
-    @encode.key(writer, "durability")
-    @encode.string_value(writer, "durable")
-    @encode.key(writer, "revision")
-    @encode.decimal_number_value(writer, revision.to_string())
-    @encode.end_object(writer)
-    Ok(@encode.finish(writer))
-  } catch {
-    _ => Err(Encoding)
-  }
+  Ok({
+    "ref": {
+      "namespaceId": namespace_id,
+      "authorityScopeCid": scope,
+      "runDefinitionCid": definition_cid,
+    },
+    "durability": "durable",
+    "revision": Json::number(revision.to_double(), repr=revision.to_string()),
+  })
 }
 
 ///|

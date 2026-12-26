@@ -843,6 +843,8 @@ pub fn client_direct_result_root_row_contract_cid(ClientDirectResultRoot) -> Str
 
 pub fn client_direct_result_root_wire(ClientDirectResultRoot) -> String
 
+pub fn client_durable_run_admission(String, String, String, Int64) -> Result[@json.Json, ClientSavedSubmissionViewIssue]
+
 pub fn client_effect_acquired_catalog_bodies(ClientEffectAcquiredEvidence, Int32, Int32, Int32) -> Result[Array[(String, String, String)], ClientEffectAcquiredEvidenceIssue]
 
 pub fn client_effect_acquired_dependency_bodies(ClientEffectAcquiredEvidence) -> Array[(String, String)]

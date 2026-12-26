@@ -809,24 +809,17 @@ fn installed_local_ready_outcome(
   let revision = @installed_host.native_client_submitted_run_admission_revision(
     admitted,
   )
-  guard revision >= 0L && revision <= 9007199254740991L else {
-    return Err(PublicationUnavailable)
-  }
-  let reply : Json = {
-    "kind": "ready",
-    "submissionRef": reference,
-    "intentCid": @host.client_submitted_intent_cid(intent),
-    "admission": {
-      "ref": {
-        "namespaceId": namespace_id,
-        "authorityScopeCid": scope,
-        "runDefinitionCid": run,
-      },
-      "durability": "durable",
-      "revision": revision.to_double(),
-    },
-  }
-  Ok(reply)
+  @host.client_durable_run_admission(namespace_id, scope, run, revision)
+  .map(admission => {
+    let reply : Json = {
+      "kind": "ready",
+      "submissionRef": reference,
+      "intentCid": @host.client_submitted_intent_cid(intent),
+      "admission": admission,
+    }
+    reply
+  })
+  .map_err(_ => PublicationUnavailable)
 }
 
 ///|
