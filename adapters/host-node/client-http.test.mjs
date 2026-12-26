@@ -1,17 +1,12 @@
 import test from 'node:test';
 import {createHash} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createClientHttpHandler} from './client-http.mjs';
-import {createNodeInProcessClientHost} from './in-process-client.mjs';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {ClientError, connect} from '../../packages/sdk/index.mjs';
-import {canonicalJson, connectInProcess} from '../../packages/sdk/host-port.mjs';
+import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {createDiagnosticObserver, diagnosticObserver} from
   '../host-common/diagnostic-observer.mjs';
-import {resultDescriptionLimits} from '../../packages/client-wire/index.mjs';
 import './http-required-preparation.test.mjs';
 
 const ref = {namespaceId: 'namespace-a',
