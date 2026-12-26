@@ -104,32 +104,6 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
 
 ///|
 fn query_binding_refusal_kind(issue : @query.BindingPreparationIssue) -> String {
-  // These expression failures are decided by the pipeline against the original
-  // admitted Catalog. An unresolved Catalog or failed admission is separate.
-  if issue
-    is SourceProgram(
-      Program(
-        Pipeline(
-          _,
-          {
-            kind: Event(Decode(MissingField))
-            | Operation(
-              NotKeyComparable(_)
-              | Expression(
-                UnknownField(_)
-                | TypeMismatch(
-                  "closed object receiver"
-                  | "key-comparable operands",
-                ),
-              ),
-            ),
-            ..
-          },
-        ),
-      ),
-    ) {
-    return "source_invalid_input"
-  }
   let typed = match issue {
     LocalProgram(Pipeline(_, typed))
     | SourceProgram(Program(Pipeline(_, typed))) => typed
@@ -138,10 +112,8 @@ fn query_binding_refusal_kind(issue : @query.BindingPreparationIssue) -> String 
   match typed.kind {
     GraphMatch(Structure(UnsupportedGraphOperation)) =>
       "source_implementation_limit"
-    Graph(InvalidPropertyStrategy(_) | DuplicateConstructionField(_))
-    | Projection(OutputCollision(_)) => "source_invalid_input"
-    Vector(_) if @checked.pipeline_diagnostic_category(typed.kind)
-      is InvalidInput => "source_invalid_input"
+    _ if @checked.pipeline_diagnostic_category(typed.kind) is InvalidInput =>
+      "source_invalid_input"
     _ => "source_rejected"
   }
 }
