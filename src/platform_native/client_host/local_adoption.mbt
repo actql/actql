@@ -51,6 +51,8 @@ struct NativeLocalAdoptionSession {
   root_primitives : @filesystem.LocalRootPrimitives?
   retained_product : NativeLocalRetainedProductOpening?
   mut operator_settings : (LocalHostSettings, String, String)?
+  // Immutable names only. Account, key generation and issuer are checked at use.
+  mut preparation_signer : (NativeLocalSigningInstallationSelection, String)?
   initialization : NativeLocalJournalInitialization
   mut closed : Bool
   mut close_pending : Bool

@@ -845,7 +845,8 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     stage=Some("adoption-open"),
   )
   let expected = [(environment_name, configuration.environment_body)]
-  if settings.effect_http_installation is Some(_) {
+  if settings.effect_http_installation is Some(_) ||
+    settings.initial_host_signing is Some(_) {
     local_host_result(
       session.retain_operator_configuration(
         name,

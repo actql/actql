@@ -209,53 +209,39 @@ fn NativeLocalJournalCapture::registered_answer_key(
 ) -> (NativeLocalEffectReviewerBinding, NativeLocalSigningKeyOriginal, String)? {
   let installed = binding.installed
   let host = installed.host
-  guard settings.effect_http_installation is Some(effects) else { return None }
-  let mut issuer = None
-  for effect in effects {
-    guard effect.issuer is Some(file) &&
-      (issuer is None || issuer == Some(file)) else {
+  let (installation, issuer_file) = if kind == @checkpoint.RunScope {
+    guard host.session.preparation_signer is Some((selection, issuer)) &&
+      selection.reviewer_configuration_file == Some(installed.file) &&
+      selection.checkpoint_kind == kind else {
       return None
     }
-    issuer = Some(file)
-  }
-  guard issuer is Some(issuer_file) else { return None }
-  // The Model installation list is not an Effect registry. Restrict the
-  // lookup to the selected installation files and the existing authenticated
-  // key rows. Do not discover a file or install a key on demand.
-  let mut candidate : NativeLocalSigningInstallationSelection? = None
-  for file in host.session.settings.files {
-    if !settings.installation_files.contains(file.name) {
-      continue
-    }
-    let wire = @utf8.decode(file.body) catch { _ => continue }
-    guard @credential_resource.admit_native_local_signing_key_selection(wire)
-      is Ok(registration) else {
-      continue
-    }
-    let (enabled, purpose, principal, connection, _, id, _, pem) = @credential_resource.native_local_signing_key_selection_projection(
-      registration,
-    )
-    if !enabled ||
-      purpose != @credential.ReviewerProof ||
-      principal != installed.reviewer.principal ||
-      connection != installed.reviewer.connection ||
-      id != installed.reviewer.key_id ||
-      !@credential_resource.native_local_signing_key_selection_allows_kind(
-        registration, kind,
-      ) {
-      continue
-    }
-    guard candidate is None && pem == installed.reviewer.public_key_pem else {
+    (selection, issuer)
+  } else {
+    guard settings.effect_http_installation is Some(effects) else {
       return None
     }
-    candidate = Some({
-      checkpoint_kind: kind,
-      reviewer_configuration_file: Some(installed.file),
-      key_configuration_file: file.name,
-    })
+    let mut issuer = None
+    for effect in effects {
+      guard effect.issuer is Some(file) &&
+        (issuer is None || issuer == Some(file)) else {
+        return None
+      }
+      issuer = Some(file)
+    }
+    guard issuer is Some(_) &&
+      host.session.selected_answer_installation(
+        settings,
+        installed.file,
+        installed.reviewer,
+        kind,
+        issuer,
+      )
+      is Some(selection) else {
+      return None
+    }
+    selection
   }
-  guard candidate is Some(installation) &&
-    read_registered_reviewer_key_in_snapshot(
+  guard read_registered_reviewer_key_in_snapshot(
       host,
       installation,
       installed,
@@ -324,4 +310,89 @@ fn NativeLocalReviewerProofMaterials::prepare_effect_answer_signer(
     None if approval => self.prepare_initial_approval_signing(operation)
     None => self.prepare_initial_resolution_signing(operation)
   }
+}
+
+///|
+fn NativeLocalAdoptionSession::selected_answer_installation(
+  self : Self,
+  settings : LocalHostSettings,
+  name : String,
+  reviewer : NativeLocalEffectReviewerSelection,
+  kind : @checkpoint.CheckpointKind,
+  explicit_issuer : String?,
+) -> (NativeLocalSigningInstallationSelection, String)? {
+  let mut issuer = explicit_issuer
+  // The Model installation list is not an Effect registry. Restrict the
+  // lookup to the selected installation files and the existing authenticated
+  // key rows. Do not discover a file or install a key on demand.
+  let mut candidate : NativeLocalSigningInstallationSelection? = None
+  for file in self.settings.files {
+    if !settings.installation_files.contains(file.name) {
+      continue
+    }
+    let wire = @utf8.decode(file.body) catch { _ => continue }
+    if kind == @checkpoint.RunScope &&
+      admit_native_local_credential_issuer_selection(wire) is Ok(value) &&
+      value.enabled &&
+      value.principal == settings.principal &&
+      value.connection == settings.connection {
+      guard issuer is None else { return None }
+      issuer = Some(file.name)
+      continue
+    }
+    guard @credential_resource.admit_native_local_signing_key_selection(wire)
+      is Ok(registration) else {
+      continue
+    }
+    let (enabled, purpose, principal, connection, _, id, _, pem) = @credential_resource.native_local_signing_key_selection_projection(
+      registration,
+    )
+    if !enabled ||
+      purpose != @credential.ReviewerProof ||
+      principal != reviewer.principal ||
+      connection != reviewer.connection ||
+      id != reviewer.key_id ||
+      !@credential_resource.native_local_signing_key_selection_allows_kind(
+        registration, kind,
+      ) {
+      continue
+    }
+    guard candidate is None && pem == reviewer.public_key_pem else {
+      return None
+    }
+    candidate = Some({
+      checkpoint_kind: kind,
+      reviewer_configuration_file: Some(name),
+      key_configuration_file: file.name,
+    })
+  }
+  guard issuer is Some(file) else { return None }
+  candidate.map(key => (key, file))
+}
+
+///|
+// Only explicitly selected originals participate. A public reviewer alone
+// cannot create a waiting Run, nor can it cause a missing key to be generated.
+fn NativeLocalAdoptionSession::preparation_signing_selection(
+  self : Self,
+) -> (NativeLocalSigningInstallationSelection, String)? {
+  guard self.operator_settings is Some((settings, _, _)) &&
+    settings.initial_host_signing is Some(_) &&
+    settings.reviewer_file is Some(file) &&
+    self.selected_configuration(file) is Ok(body) else {
+    return None
+  }
+  let wire = @utf8.decode(body) catch { _ => return None }
+  guard admit_native_local_effect_reviewer_selection(wire) is Ok(reviewer) &&
+    reviewer.enabled &&
+    reviewer.connection == settings.connection else {
+    return None
+  }
+  self.selected_answer_installation(
+    settings,
+    file,
+    reviewer,
+    @checkpoint.RunScope,
+    None,
+  )
 }

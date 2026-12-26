@@ -359,16 +359,24 @@ test('cold Explanation refuses foreign Facts and bounds the physical read before
 });
 
 
-test('a signed preparation admits only the saved attempt across processes', async t => {
+test('a signed preparation admits only the saved attempt across processes', t => signedPreparation(t, 'initial'));
+for (const mode of ['registered-sdk', 'registered-cli', 'missing-key'] as const) {
+  test('adopted RunScope reviewer across processes / ' + mode, t => signedPreparation(t, mode));
+}
+
+async function signedPreparation(t: import('node:test').TestContext,
+  mode: 'initial' | 'registered-sdk' | 'registered-cli' | 'missing-key') {
   const root = realpathSync(await mkdtemp(join(tmpdir(), 'actql-run-scope-')));
   const directory = join(root, 'install');
   t.after(() => rm(root, {recursive: true, force: true}));
-  await adoptValuesHost(directory, {resultNames: ['answer'], signedPreparation: true});
+  await adoptValuesHost(directory, {resultNames: ['answer'], signedPreparation:
+    mode === 'initial' ? true : mode === 'missing-key' ? mode : 'registered'});
   let starts = 0;
-  const db = await connect({mode: 'local', owner: 'local', durability: 'durable',
+  const openHost = () => connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: {directory, authorization: {observe(event) {
       if (event === 'physical_start_reserved') starts++;
     }}}});
+  let db = await openHost();
   t.after(() => db.close());
   const counts = () => {
     const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
@@ -383,6 +391,20 @@ test('a signed preparation admits only the saved attempt across processes', asyn
   const requestId = 'signed-preparation';
   const input = program(17);
   const before = {runs: 0, dispatch: 0, physical: 0, starts: 0};
+  if (mode === 'missing-key') {
+    const submissionRef = db.newSubmission({nonce: requestId});
+    await assert.rejects(db.start(input, {submissionRef, attemptId: 'original-preparation'}), error => {
+      const outcome = getSubmissionOutcome(error);
+      assert.equal(outcome?.kind, 'preparation_failed');
+      assert.equal(outcome.problem.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
+      assert.deepEqual(outcome.submissionRef, submissionRef);
+      return true;
+    });
+    assert.equal((await db.lookupSubmission(submissionRef)).kind, 'preparation_failed');
+    assert.deepEqual((await db.checkpoints()).items, []);
+    assert.deepEqual(counts(), before);
+    return;
+  }
   const submitted = await db.start(input, {requestId, attemptId: 'original-preparation'}).then(
     () => assert.fail('no Run before a confirmed resolution'), error => {
       if (error instanceof RequestHeld) return getSubmissionOutcome(error);
@@ -408,16 +430,32 @@ test('a signed preparation admits only the saved attempt across processes', asyn
   assert.equal(review.checkpointCid, held.checkpoint.checkpointCid);
   assert.equal(review.artifactCid, items[0].reviewProjectionCid);
   assert.deepEqual(counts(), before);
-  const answer = await db.approve(items[0].checkpointId);
-  assert.deepEqual(answer.results.map(result => result.status), ['committed']);
-  const signed = answer.signed[0];
-  const resolution = JSON.parse(signed.resolutionWire);
-  assert.equal(resolution.prepare_attempt_id, held.prepareAttemptId);
-  assert.equal(resolution.run_id, undefined);
-  assert.equal(resolution.run_definition_cid, undefined);
-  assert.equal(resolution.checkpoint_cid, held.checkpoint.checkpointCid);
-  assert.equal(JSON.parse(signed.approvalEvidenceWire).compatibility_approval.prepared_invocation_cid,
-    resolution.required_artifact_cid);
+  const approve = async () => {
+    if (mode === 'registered-cli') {
+      await db.close();
+      const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+      assert(cli);
+      const runtime = await nativeLocalAdoptionRuntimeForTest();
+      await promisify(execFile)(cli, ['--mode', 'local', '--config-root', join(directory, 'source'),
+        '--config-file', 'config.json', '--input-root', root, 'approve', items[0].checkpointId, '--wait', '--json'],
+      {cwd: root, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}, timeout: 30_000});
+      db = await openHost();
+      return;
+    }
+    const answer = await db.approve(items[0].checkpointId);
+    assert.deepEqual(answer.results.map(result => result.status), ['committed']);
+    const signed = answer.signed[0];
+    const resolution = JSON.parse(signed.resolutionWire);
+    assert.equal(resolution.prepare_attempt_id, held.prepareAttemptId);
+    assert.equal(resolution.run_id, undefined);
+    assert.equal(resolution.run_definition_cid, undefined);
+    assert.equal(resolution.checkpoint_cid, items[0].checkpointCid);
+    assert.equal(JSON.parse(signed.approvalEvidenceWire).compatibility_approval.prepared_invocation_cid,
+      resolution.required_artifact_cid);
+    return {signed, resolution};
+  };
+  const proof = await approve();
+  const signed = proof?.signed;
   const signal = AbortSignal.timeout(20_000);
   let accepted = await db.lookupSubmission(submissionRef, {signal});
   while (accepted.kind === 'held' && accepted.held.state === 'resuming' && !signal.aborted) {
@@ -434,7 +472,7 @@ test('a signed preparation admits only the saved attempt across processes', asyn
   assert.equal(byName.kind, 'found');
   assert.deepEqual(byName.ref, ref);
   assert.deepEqual((await db.checkpoints()).items, []);
-  const once = {runs: 1, dispatch: 1, physical: 1, starts: 1};
+  const once = {runs: 1, dispatch: 1, physical: 1, starts: mode === 'registered-cli' ? 0 : 1};
   assert.deepEqual(counts(), once);
   await db.close();
   const originals = () => {
@@ -461,6 +499,20 @@ test('a signed preparation admits only the saved attempt across processes', asyn
   assert.deepEqual(status.submissionRef, submissionRef);
   assert.equal(status.state.status, 'succeeded');
   assert.equal(beforeReplay.filter(row => row.namespace === 'client_local_grant_originals').length, 3);
+  if (mode !== 'initial') {
+    const grants = beforeReplay.filter(row => row.namespace === 'client_local_grant_originals')
+      .map(row => JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')))
+      .filter(row => row.signing_purpose === 'reviewer_proof');
+    assert.equal(grants.length, 2);
+    for (const row of grants) {
+      assert.equal(row.initial_issue, undefined);
+      const grant = JSON.parse(row.grant);
+      assert.equal(grant.key_id, 'preparation-key');
+      assert.equal(grant.checkpoint_kind, 'run_scope');
+      assert.equal(grant.prepare_attempt_id, held.prepareAttemptId);
+      assert.equal(grant.checkpoint_cid, held.checkpoint.checkpointCid);
+    }
+  }
   const {stdout} = await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', `
     import assert from 'node:assert/strict';
     import {connect} from ${JSON.stringify(new URL('../../packages/node/index.mjs', import.meta.url).href)};
@@ -475,8 +527,10 @@ test('a signed preparation admits only the saved attempt across processes', asyn
       const before = await db.lookupSubmission(submissionRef);
       assert.equal(before.kind, 'ready');
       assert.deepEqual(before.admission.ref, ref);
-      const replay = await db.resolveCheckpoints([signed]);
-      assert.deepEqual(replay.results.map(result => result.status), ['duplicate']);
+      if (signed) {
+        const replay = await db.resolveCheckpoints([signed]);
+        assert.deepEqual(replay.results.map(result => result.status), ['duplicate']);
+      }
       const run = await db.attach(ref);
       assert.equal((await run.status()).status, 'succeeded');
       assert.deepEqual(await run.result('answer').all(), [{x: 17}]);
@@ -488,6 +542,13 @@ test('a signed preparation admits only the saved attempt across processes', asyn
   assert.equal(replay.starts, 0);
   assert.deepEqual(counts(), once);
   assert.deepEqual(originals(), beforeReplay);
+  if (mode !== 'initial') {
+    t.diagnostic(JSON.stringify({mode, sameRun: true, starts, replayStarts: replay.starts,
+      sdkPid: process.pid, replayPid: replay.pid}));
+    return;
+  }
+  assert(proof);
+  const {resolution} = proof;
   const other = await connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: {directory, authorization: {observe(event) {
       if (event === 'physical_start_reserved') starts++;
@@ -501,9 +562,9 @@ test('a signed preparation admits only the saved attempt across processes', asyn
       });
     assert.equal(refusal?.kind, 'held');
     const checkpoint = refusal.held.checkpoint;
-    assert(checkpoint && checkpoint.checkpointCid !== signed.checkpointCid);
+    assert(checkpoint && checkpoint.checkpointCid !== proof.signed.checkpointCid);
     const waiting = originals();
-    const wrong = await other.resolveCheckpoints([{...signed, checkpointCid: checkpoint.checkpointCid,
+    const wrong = await other.resolveCheckpoints([{...proof.signed, checkpointCid: checkpoint.checkpointCid,
       resolutionWire: canonicalJson({...resolution, checkpoint_id: checkpoint.checkpointId,
         checkpoint_cid: checkpoint.checkpointCid})}]);
     assert.deepEqual(wrong.results.map(result => result.status), ['invalid']);
@@ -524,4 +585,4 @@ test('a signed preparation admits only the saved attempt across processes', asyn
   } finally {await other.close();}
   t.diagnostic(JSON.stringify({sameRun: true, starts, replayStarts: replay.starts,
     sdkPid: process.pid, replayPid: replay.pid}));
-});
+}

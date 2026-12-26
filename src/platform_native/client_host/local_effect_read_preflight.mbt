@@ -83,7 +83,11 @@ fn NativeLocalJournalCapture::preflight_reviewer(
     return None
   }
   if settings.reviewer_file is Some(file) {
-    guard self.selected_configuration_in_original_read(file) is Ok(bytes) &&
+    guard (
+        kind != @checkpoint.RunScope ||
+        host.session.preparation_signer is Some(_)
+      ) &&
+      self.selected_configuration_in_original_read(file) is Ok(bytes) &&
       host.selected_checkpoint_reviewer(kind, file, bytes) is Ok(installed) &&
       installed.reviewer.connection == connection else {
       return None

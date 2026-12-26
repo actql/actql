@@ -473,6 +473,7 @@ fn begin_native_local_host_adoption_original(
     },
     retained_product,
     operator_settings: None,
+    preparation_signer: None,
     initialization,
     closed: false,
     close_pending: false,

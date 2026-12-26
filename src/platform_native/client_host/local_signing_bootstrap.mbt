@@ -166,6 +166,15 @@ fn NativeLocalHostConnection::bootstrap_signing_originals_in_original_open(
   selections : Array[NativeLocalSigningInstallationSelection],
   first : Bool,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let selected = self.session.preparation_signing_selection()
+  let selections = if selected is Some((key, _)) &&
+    !selections.any(item => {
+      item.key_configuration_file == key.key_configuration_file
+    }) {
+    [..selections, key]
+  } else {
+    selections
+  }
   self.session
   .check_signing_installation_selections(selections)
   .bind(_ => {
@@ -173,12 +182,14 @@ fn NativeLocalHostConnection::bootstrap_signing_originals_in_original_open(
       return Ok(())
     }
     original.bootstrap_read_stage(self.database, crypto, (queries, _) => {
-      self.bootstrap_signing_originals(
+      self
+      .bootstrap_signing_originals(
         crypto,
         selections,
         first,
         in_original_open=Some(queries),
       )
+      .map(_ => self.session.preparation_signer = selected)
     })
   })
 }
