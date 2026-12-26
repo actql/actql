@@ -236,7 +236,7 @@ pub fn native_status_journal_issue(
   issue : NativeClientRunJournalIssue,
 ) -> @host.ClientStatusIssue[NativeClientStatusCause] {
   match issue {
-    AuthorizationDenied => @host.StatusAccessDenied
+    AuthorizationDenied | SourceAccountDenied => @host.StatusAccessDenied
     ForeignRun | ChangedIntent => @host.StatusForeignOriginal
     CustodyLost
     | CapacityExceeded

@@ -173,13 +173,14 @@ pub fn[E] NativeLocalHostConnection::prepare_original_resident_source_work(
     _,
   ) => {
     guard physical_equal(host, self) &&
-      original.work_allowed_in_original_read(
+      original.work_authorization_in_original_read(
         ResidentSourceRefs(selected_sources),
         captured,
         host,
         material,
         require_local_submit=false,
-      ) else {
+      )
+      is Ok(_) else {
       return Err(CustodyLost)
     }
     Ok(())
@@ -262,9 +263,17 @@ fn NativeLocalResidentSourceEntry::claim(
         claim_native_client_retained_work_first_start_with_operations(
           journal,
           request,
-          () => current() && self.preparation_current(),
+          () => {
+            current()
+            .map_err(issue => {
+              NativeClientSourceWorkIssue::OriginalOperation(issue)
+            })
+            .bind(_ => {
+              native_source_work_authorization(self.preparation_current())
+            })
+          },
           operations~,
-        ).map_err(issue => Start(issue))
+        ).map_err(issue => issue.values_start_issue())
       },
       source=all_sources,
     ) {
@@ -285,13 +294,22 @@ fn NativeLocalClaimedResidentSource::require_current(
   .in_original_read(
     (operations, current) => {
       self.start
-      .require_current(
+      .require_current_with_authorization(
         original.host.journal,
         original.request,
-        () => current() && self.entry.preparation_current(),
+        () => {
+          current()
+          .map_err(issue => {
+            NativeClientSourceWorkIssue::OriginalOperation(issue)
+          })
+          .bind(_ => {
+            native_source_work_authorization(self.entry.preparation_current())
+          })
+        },
         reads=Some(operations.reads),
+        observe_fresh_run=false,
       )
-      .map_err(issue => Start(issue))
+      .map_err(issue => issue.values_start_issue())
     },
     source~,
   )
@@ -472,14 +490,19 @@ fn NativeLocalJournalCapture::resident_sources_allowed_before_selection(
       return Err(CustodyLost)
     }
     return Ok(
-      native_local_work_source_allowed(
+      authorize_native_local_work_source(
         policy.principal,
         policy.connection,
         ResidentSourceRefs(sources),
         (tuple, _) => {
-          allowed(tuple.resource, self.evaluate_read_account(account, tuple))
+          if allowed(tuple.resource, self.evaluate_read_account(account, tuple)) {
+            Ok(())
+          } else {
+            Err(OtherDenied)
+          }
         },
-      ),
+      )
+      is Ok(_),
     )
   }
   self.with_current_adoption_material_in_original_read((host, material, _) => {

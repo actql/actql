@@ -32,7 +32,7 @@ test "Work original routing retains first-start order and does not replace the p
     claim_native_client_retained_work_first_start_with_operations(
       journal,
       request,
-      () => false,
+      () => Err(AuthorizationDenied),
       operations~,
     )
     is Err(AuthorizationDenied),
@@ -43,7 +43,7 @@ test "Work original routing retains first-start order and does not replace the p
     request,
     () => {
       callbacks.val += 1
-      true
+      Ok(())
     },
     operations~,
   ).unwrap()
@@ -154,7 +154,7 @@ test "First start reads an independent cancellation committed after dispatch res
           abort("the independent cancellation was not accepted")
         }
       }
-      true
+      Ok(())
     },
     operations~,
   )

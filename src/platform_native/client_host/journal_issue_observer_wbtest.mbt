@@ -234,6 +234,7 @@ fn test_observe_run(
     RuntimeBinding(_) => emit(524)
     RequestCancelled => emit(525)
     ExplanationProjection(_) => emit(526)
+    SourceAccountDenied => emit(527)
   }
 }
 

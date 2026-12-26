@@ -44,6 +44,7 @@ fn selected_policy_journal_issue(issue : NativeClientRunJournalIssue) -> String 
     CustodyLost => "CustodyLost"
     CapacityExceeded => "CapacityExceeded"
     AuthorizationDenied => "AuthorizationDenied"
+    SourceAccountDenied => "SourceAccountDenied"
     ChangedIntent => "ChangedIntent"
     ForeignRun => "ForeignRun"
     Fenced => "Fenced"

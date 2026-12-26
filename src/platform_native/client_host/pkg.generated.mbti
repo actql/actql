@@ -1389,6 +1389,7 @@ pub(all) enum NativeClientRunJournalIssue {
   PublicationObservation(@publication_store.NativePublicationStoreIssue)
   ExplanationProjection(@run_publication_host.ClientRetainedExplanationIssue)
   RunIdIndexIncomplete
+  SourceAccountDenied
 }
 pub fn NativeClientRunJournalIssue::requires_transaction_reconciliation(Self) -> Bool
 

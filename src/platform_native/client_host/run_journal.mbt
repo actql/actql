@@ -101,6 +101,7 @@ pub(all) enum NativeClientRunJournalIssue {
   PublicationObservation(@publication_store.NativePublicationStoreIssue)
   ExplanationProjection(@host.ClientRetainedExplanationIssue)
   RunIdIndexIncomplete
+  SourceAccountDenied
 }
 
 ///|

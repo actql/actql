@@ -9,8 +9,17 @@ fn NativeLocalValuesOriginalAccess::bind_publication(
   self.in_original_read(
     (operations, current) => {
       self.host.journal
-      .bind_publication(self.request, binding, current, operations)
-      .map_err(issue => Journal(issue))
+      .bind_publication_with_authorization(
+        self.request,
+        binding,
+        () => {
+          current().map_err(issue => {
+            issue.journal_authorization_issue(AuthorizationDenied)
+          })
+        },
+        operations,
+      )
+      .map_err(issue => issue.values_authorization_issue())
     },
     source~,
   )
@@ -92,7 +101,8 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
       return Err(CustodyLost)
     }
     let current = () => {
-      self.work_allowed_in_original_read(source, capture, host, material)
+      self.work_authorization_in_original_read(source, capture, host, material)
+      is Ok(_)
     }
     // The existing HTTPS named write authorizes this private terminal write.
     // Public Run reads still enter separately under the RunRead purpose.

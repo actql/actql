@@ -289,15 +289,19 @@ fn prepare_owned_native_client_model_http_work(
           resumed.owner,
           binding,
           operations.reads,
-          () => {
-            capture.operation_scope(
-              host,
-              material,
-              principal,
-              resumed.connection,
-            )
-            is Ok(scope) &&
-            scope == @host.client_request_authority_scope_cid(request)
+          fallback => {
+            if capture.operation_scope(
+                host,
+                material,
+                principal,
+                resumed.connection,
+              )
+              is Ok(scope) &&
+              scope == @host.client_request_authority_scope_cid(request) {
+              Ok(())
+            } else {
+              Err(fallback)
+            }
           },
           at,
         )
@@ -450,11 +454,16 @@ fn NativeClientRunJournal::require_resumed_model_work_run(
   owner : NativeModelCompletionOwner,
   binding : String,
   reads : NativeClientJournalReadAccess,
-  current : () -> Bool,
+  current : (NativeClientRunJournalIssue) -> Result[
+    Unit,
+    NativeClientRunJournalIssue,
+  ],
   at : String,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let request = owner.request()
-  guard current() else { return Err(AuthorizationDenied) }
+  if current(AuthorizationDenied) is Err(issue) {
+    return Err(issue)
+  }
   let run = match self.retained(request, reads=Some(reads)) {
     Ok(Some(record)) => record
     Ok(None) => return Err(ForeignRun)
@@ -462,11 +471,10 @@ fn NativeClientRunJournal::require_resumed_model_work_run(
   }
   guard owner.owns_recorded_model_response(run, at) &&
     !run.cancellation_requested() &&
-    run.publication_binding == Some(binding) &&
-    current() else {
+    run.publication_binding == Some(binding) else {
     return Err(ForeignRun)
   }
-  self.recheck_model_run_cut(request, reads)
+  current(ForeignRun).bind(_ => self.recheck_model_run_cut(request, reads))
 }
 
 ///|

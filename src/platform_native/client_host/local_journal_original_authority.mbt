@@ -478,7 +478,7 @@ pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(
       let original = claim_native_client_retained_work_first_start_with_operations(
         journal,
         request,
-        current,
+        () => native_source_work_authorization(current()),
         operations~,
       )
       Ok(

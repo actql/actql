@@ -11,52 +11,21 @@ priv struct NativeLocalRelationOriginalAccess {
 fn NativeLocalRelationOriginalAccess::current(
   self : NativeLocalRelationOriginalAccess,
 ) -> Bool {
-  self.base.in_original_read(
-    (_operations, current) => {
-      if current() {
-        Ok(())
-      } else {
-        Err(AuthorizationDenied)
-      }
-    },
-    source=self.source,
-  )
-  is Ok(_)
+  self.base.current(source=self.source)
 }
 
 ///|
 fn NativeLocalRelationOriginalAccess::lookup(
   self : NativeLocalRelationOriginalAccess,
 ) -> Result[NativeClientRunLookup, NativeClientValuesWorkIssue] {
-  self.base.in_original_read(
-    (operations, current) => {
-      self.base.host.journal
-      .lookup_with_reads(
-        self.base.request,
-        current(),
-        reads=Some(operations.reads),
-      )
-      .map_err(issue => Journal(issue))
-    },
-    source=self.source,
-  )
+  self.base.lookup(source=self.source)
 }
 
 ///|
 fn NativeLocalRelationOriginalAccess::claim(
   self : NativeLocalRelationOriginalAccess,
 ) -> Result[NativeClientWorkFirstStart, NativeClientValuesWorkIssue] {
-  self.base.in_original_read(
-    (operations, current) => {
-      claim_native_client_retained_work_first_start_with_operations(
-        self.base.host.journal,
-        self.base.request,
-        current,
-        operations~,
-      ).map_err(issue => Start(issue))
-    },
-    source=self.source,
-  )
+  self.base.claim(source=self.source)
 }
 
 ///|

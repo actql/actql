@@ -90,7 +90,7 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
     let committed = self.in_original_read(
       (operations, account_current) => {
         let current = () => {
-          account_current() &&
+          account_current() is Ok(_) &&
           first_start.map(start => (start.1)()).unwrap_or(true)
         }
         let reads = Some(operations.reads)
