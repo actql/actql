@@ -125,7 +125,8 @@ writes. Read and write connections can use separate identities.
 | Operation | Installed Source behavior |
 | --- | --- |
 | Projection | The query job selects the required declared columns from a single table or view. |
-| ○ `WHERE`, `ORDER BY`, `LIMIT` pushdown | Evaluated on the Host over the acquired rows. |
+| `WHERE` | A leading filter can send comparisons of non-nullable signed 64-bit integer fields to integer literals and equality of non-nullable text fields to printable ASCII literals that need no SQL escaping. Each term of an `AND` must qualify. The Host verifies the original predicate over the acquired rows. |
+| ○ `ORDER BY`, `LIMIT` pushdown | Evaluated on the Host over the acquired rows. |
 | Aggregates, windows, joins | Evaluated on the Host. |
 
 BigQuery charges for the installed Source query it receives. Plan capacity and
