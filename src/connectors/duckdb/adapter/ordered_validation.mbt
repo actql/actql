@@ -17,24 +17,24 @@ pub fn prepare_ordered_validation(
   max_value_bytes : Int32,
   max_work : Int32,
 ) -> OrderedValidation? {
-  let pipeline = @sourcequery.source_acquisition_pipeline(query.source)
+  let prepared = @lower.bound_preparation(query.owner)
   let input = @sourcequery.source_acquisition_input(query.source)
   guard max_rows >= 0 &&
     max_sql_bytes > 0 &&
     max_value_bytes >= @encode.canonical_number_wire_byte_bound() &&
-    @pipeline.input_count(pipeline) == 1 &&
-    @pipeline.step_count(pipeline) == 2 &&
+    @lower.preparation_input_count(prepared) == 1 &&
+    input is @pipeline.Input(index) &&
+    @lower.node_count(prepared) == 2 &&
     query.take_step == 1 &&
     @sourcequery.source_acquisition_unary_steps(query.source, max_work)
     is Ok([0, 1]) &&
-    @pipeline.candidate_keys(pipeline, input) is Some(keys) &&
+    @lower.preparation_input_keys(prepared, index) is Some(keys) &&
     @evidence.key_witness_count(keys) == 1 &&
     @evidence.key_witness_at(keys, 0) is Some(key) &&
     @evidence.key_field_count(key) == 1 &&
     @evidence.key_field_at(key, 0) is Some(field) &&
     field.name is @schema.Unqualified(name) &&
-    @lower.preparation_input_schema(@lower.bound_preparation(query.owner), 0)
-    is Some(schema) &&
+    @lower.preparation_input_schema(prepared, index) is Some(schema) &&
     @schema.all_fields_required(schema) &&
     @schema.field_count(schema) <= max_work &&
     @schema.lookup(schema, field.name) is Some(column) &&
