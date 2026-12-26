@@ -1371,6 +1371,133 @@ async function checkLocalProjectFileDiagnostic() {
   }
 }
 
+const localProjectCsvExtent = String.raw`
+import assert from 'node:assert/strict';
+import {readFile, writeFile} from 'node:fs/promises';
+import {connect} from '@actql/node';
+
+const [directory, program, expectedFile, action, handoff] = process.argv.slice(1);
+const expected = JSON.parse(await readFile(expectedFile, 'utf8'));
+const small = action === 'small';
+let starts = 0;
+const client = await connect({mode: 'local', durability: 'durable',
+  installation: {directory, ...(small ? {requestMemory: {
+    retainedBytes: 512 * 1024 * 1024, executionBytes: 96 * 1024 * 1024,
+  }} : {})},
+  authorization: {observe(event) {if (event === 'physical_start_reserved') starts++;}},
+});
+async function terminal(run, refused) {
+  const state = await run.wait();
+  assert.equal(state.status, refused ? 'failed' : 'succeeded', JSON.stringify(state));
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.result_available, !refused);
+  if (refused) {
+    assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
+    assert.match(state.terminal_error?.message, /execution_bytes/u);
+  } else {
+    assert.deepEqual(await run.result('main').all(), expected);
+  }
+  return state.run_id;
+}
+try {
+  if (action === 'cold') {
+    const originals = JSON.parse(await readFile(handoff, 'utf8'));
+    for (const original of originals) {
+      const lookup = await client.lookupSubmission(original.submissionRef);
+      assert.equal(lookup.kind, 'ready');
+      assert.deepEqual(lookup.admission.ref, original.ref);
+      const run = await client.attach(original.ref);
+      assert.deepEqual(run.ref, original.ref);
+      assert.equal(await terminal(run, original.refused), original.runId);
+    }
+    assert.equal(starts, 0);
+    console.log(JSON.stringify({reopened: originals.length, rows: expected.length, addedStarts: starts}));
+  } else {
+    const sql = await readFile(program, 'utf8');
+    const checked = await client.check(sql, {kind: 'text', format: 'sql', scope: 'bound_input'});
+    assert.equal(checked.report?.verdict, 'verified', JSON.stringify(checked));
+    const submissionRef = client.newSubmission();
+    const run = await client.startSource(sql, {format: 'sql', submissionRef});
+    const runId = await terminal(run, small);
+    await writeFile(handoff, JSON.stringify({ref: run.ref, submissionRef, runId, refused: small}), {flag: 'wx'});
+  }
+} finally {await client.close();}
+`;
+
+async function checkLocalProjectCsvExtent() {
+  const project = join(scratch.path, 'project-csv-extent');
+  const data = join(project, 'data');
+  const home = join(project, 'home');
+  await mkdir(data, {recursive: true, mode: 0o700});
+  await mkdir(home, {mode: 0o700});
+  const directory = join(project, '.actql');
+  const configuration = join(project, 'actql.config.json');
+  const program = join(project, 'csv-extent.sql');
+  const expectedFile = join(project, 'expected.json');
+  const csv = join(data, 'records.csv');
+  const payload = 'x'.repeat(210);
+  const rows = Array.from({length: 6000}, (_, id) => ({id, payload}));
+  const body = ['id,payload,tag', ...rows.map(row => `${row.id},${row.payload},${row.id % 3}`)].join('\n') + '\n';
+  const inputBytes = Buffer.byteLength(body);
+  assert(inputBytes > 1024 * 1024);
+  await Promise.all([
+    writeFile(configuration, canonicalText({version: 'actql-config/0.1',
+      connectors: './connectors.json', model_tasks: './model-tasks.json', state_dir: './.actql'})),
+    writeFile(join(project, 'connectors.json'), canonicalText({version: 'actql-connectors/0.1', connections: {
+      local: {connector: 'local', root: './data', tables: {records: {
+        path: 'records.csv', columns: {id: 'int64', payload: 'string', tag: 'int64'}, key: ['id'],
+      }}},
+    }})),
+    writeFile(join(project, 'model-tasks.json'), canonicalText({
+      version: 'actql-model-tasks/0.1', tasks: {}, providers: {},
+    })),
+    writeFile(program, 'SELECT id, payload FROM local.records ORDER BY id\n'),
+    writeFile(expectedFile, JSON.stringify(rows)),
+    writeFile(csv, body),
+  ]);
+  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+  assert(runtime);
+  const env = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+  child([cli, ...projectInitialAdoptionArguments({configuration, stateDirectory: directory})],
+    project, env, 'csv-extent-adopt');
+  const cliCall = (label: string, args: string[]) => child([cli, '--mode', 'local', '--config', configuration,
+    '--state-dir', directory, ...args], project, env, 'csv-extent-cli-' + label);
+  const sdkCall = (action: string, handoff: string) => child(['--input-type=module', '-e', localProjectCsvExtent,
+    directory, program, expectedFile, action, handoff], consumer, env, 'csv-extent-sdk-' + action);
+
+  const checked = cliCall('check', ['check', '--format', 'sql', '--program-file', basename(program), '--json']);
+  assert.equal(JSON.parse(checked.stdout).report.verdict, 'verified');
+  const submission = 'cli-submission.json';
+  const epoch = cliCall('new-submission', ['new-submission', '--request-id', 'large-project-csv']);
+  await writeFile(join(project, submission), epoch.stdout, {flag: 'wx'});
+  const native = cliCall('run', ['run', '--format', 'sql', '--program-file', basename(program), '--json',
+    '--submission-ref-file', submission, '--operation-attempt-id', 'large-project-csv']);
+  const nativeState = JSON.parse(native.stdout);
+  assert.equal(nativeState.status, 'succeeded');
+  assert.equal(nativeState.result_available, true);
+  const lookup = JSON.parse(cliCall('lookup', ['lookup-submission', '--submission-ref-file', submission]).stdout);
+  assert.equal(lookup.phase, 'ready');
+
+  const sdkFile = join(project, 'sdk-run.json');
+  const sdk = sdkCall('submit', sdkFile);
+  const smallFile = join(project, 'sdk-small.json');
+  const small = sdkCall('small', smallFile);
+  const originals = [
+    {ref: lookup.ref, submissionRef: JSON.parse(epoch.stdout), runId: nativeState.run_id, refused: false},
+    JSON.parse(await readFile(sdkFile, 'utf8')),
+    JSON.parse(await readFile(smallFile, 'utf8')),
+  ];
+  assert.equal(new Set(originals.map(original => original.runId)).size, 3);
+  const replayFile = join(project, 'replay.json');
+  await writeFile(replayFile, JSON.stringify(originals), {flag: 'wx'});
+  await rename(csv, csv + '.withheld');
+  const replay = sdkCall('cold', replayFile);
+  for (const owner of [native, sdk, small]) assert.notEqual(replay.pid, owner.pid);
+  assert.deepEqual(JSON.parse(replay.stdout), {reopened: 3, rows: rows.length, addedStarts: 0});
+  report.push({case: 'adopted-project-csv-extent', inputBytes, rows: rows.length,
+    nativePid: native.pid, sdkPid: sdk.pid, replayPid: replay.pid, addedStarts: 0});
+}
+
 async function checkLocalSourceRegistrationVisibility() {
   for (const canRead of [true, false]) {
     const action = canRead ? 'check-visible-source-registration' : 'check-hidden-source-registration';
@@ -2354,7 +2481,7 @@ try {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(),
-    checkLocalProjectFileDiagnostic(),
+    checkLocalProjectFileDiagnostic(), checkLocalProjectCsvExtent(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption(), checkHttpsFailedAcquisition(),
     checkHttpsFailedSecondSourceTable(), checkTerminalContent(), checkExpiredSubmissionEpoch(),
     checkDirectFileEffect('local'), checkDirectFileEffect('remote'),
