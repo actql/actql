@@ -2383,10 +2383,13 @@ test('Native first-member capture uses the original scoped Request provider and 
   const captureFile = 'src/cmd/native_client/local_effect_capture_wbtest.mbt';
   const fileCapacity = 'src/platform_native/client_host/local_effect_file_capacity_wbtest.mbt';
   const capturePath = fileURLToPath(new URL('../' + captureFile, import.meta.url));
+  const capacityPath = fileURLToPath(new URL('../' + fileCapacity, import.meta.url));
   const publicationPath = fileURLToPath(new URL('../' + effectPublicationCapacity, import.meta.url));
-  const registered = registeredMoonCases([capturePath, publicationPath]);
+  const registered = registeredMoonCases([capturePath, capacityPath, publicationPath]);
   const expectedCases = registered.get(capturePath);
   assert(expectedCases && expectedCases.length > 0);
+  const expectedCapacityCases = registered.get(capacityPath);
+  assert(expectedCapacityCases && expectedCapacityCases.length > 0);
   assert.deepEqual(registered.get(publicationPath)?.map(test => test.name), [
     'Native completed canonical dependencies retain data without accumulating parser scratch',
   ]);
@@ -2428,11 +2431,15 @@ test('Native first-member capture uses the original scoped Request provider and 
       /no successfully executed test cases|expected tests=1/u);
     else {
       const capacity = calls.filter(call => call.args.includes(fileCapacity));
-      assert.equal(capacity.length, 1);
-      assert.equal(capacity[0].args[capacity[0].args.indexOf('--index') + 1], '0');
-      assert.equal(capacity[0].profile, 'runtime-values');
-      assert.equal(calls.length, 26, 'both checkpoints, ordinary Core and all 23 scoped cases execute');
-      assert.match(result.stdout, /"ordinary":4,"http":0,"source":0,"scoped":23,"physical":22,"repeatedGeometry":1/u);
+      assert.deepEqual(capacity.map(call => ({
+        index: call.args[call.args.indexOf('--index') + 1], profile: call.profile,
+      })), expectedCapacityCases.map(({index}) => ({index: String(index), profile: 'runtime-values'})));
+      const otherScopedFixtureCases = 7;
+      const scopedCaseCount: number = otherScopedFixtureCases + expectedCases.length + expectedCapacityCases.length;
+      assert.equal(calls.length, 3 + scopedCaseCount, 'both checkpoints, ordinary Core and every scoped case execute');
+      assert(result.stdout.includes(JSON.stringify({
+        ordinary: 4, http: 0, source: 0, scoped: scopedCaseCount, physical: scopedCaseCount - 1, repeatedGeometry: 1,
+      })));
     }
     f.verifyExternal();
   }
