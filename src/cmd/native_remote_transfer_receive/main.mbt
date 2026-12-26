@@ -28,26 +28,37 @@ fn optional(matches : @argparse.Matches, name : String) -> String {
 }
 
 ///|
+fn open_transfer_client(
+  library_path : String,
+  ca : String,
+  cert : String,
+  key : String,
+  max_bytes : Int64,
+) -> Result[@http.Client, String] {
+  guard @http.load_library(library_path) is Ok(library) else {
+    return Err("HTTP library load failed")
+  }
+  library
+  .create_client(ca, cert, key, max_bytes, 2000, 30000)
+  .map_err(_ => "HTTP client creation failed")
+}
+
+///|
 fn fetch_contract_body(
   matches : @argparse.Matches,
   url : String,
   max_bytes : Int64,
 ) -> String raise CommandStop {
-  let library = match @http.load_library(required(matches, "http-library")) {
-    Ok(value) => value
-    Err(_) => stop("HTTP library load failed")
-  }
   let client = match
-    library.create_client(
+    open_transfer_client(
+      required(matches, "http-library"),
       required(matches, "ca"),
       required(matches, "cert"),
       required(matches, "key"),
       max_bytes,
-      2000,
-      30000,
     ) {
     Ok(value) => value
-    Err(_) => stop("HTTP client creation failed")
+    Err(issue) => stop(issue)
   }
   let response = client.request(@http.Get, url, [], b"")
   let closed = client.close()
@@ -82,10 +93,75 @@ fn required_int64(
 }
 
 ///|
+/// The application fixture supplies original UTF-8 chunks by manifest index.
+/// The common sender verifies their bytes before upload.
+fn send_store_fixture(
+  journal : @journal.Journal,
+  client : @http.Client,
+  origin : String,
+  request : @transfer.RemoteTransferRequest,
+  chunk_root : String,
+) -> Result[Int32, String] {
+  let lengths = @transfer.request_chunk_byte_lengths(request)
+  let projection = @transfer.request_projection(request)
+  let read_count = Ref(0)
+  let pending : Ref[@bounded_files.NativeBoundedTextFailure?] = Ref(None)
+  let source = @client.prepare_transfer_chunk_source(
+    projection[6],
+    projection[7],
+    index => {
+      match
+        @bounded_files.read_bounded_text_file_with_custody(
+          chunk_root,
+          "chunk-" + index.to_string(),
+          lengths[index],
+        ) {
+        Ok(value) => {
+          read_count.val += 1
+          Ok(@utf8.encode(value))
+        }
+        Err(failure) => {
+          pending.val = Some(failure)
+          Err("Transfer input chunk read failed")
+        }
+      }
+    },
+    () => Ok(()),
+    () => {
+      match pending.val {
+        None => Ok(())
+        Some(failure) =>
+          failure
+          .retry_cleanup()
+          .map_err(_ => "Transfer source cleanup pending")
+      }
+    },
+  )
+  guard source is Ok(source) else {
+    return Err("Transfer source admission failed")
+  }
+  match
+    @client.send_durable_store_upload_from_source(
+      journal, client, origin, request, source,
+    ) {
+    Ok(record) if @transfer.record_is_destination_committed(record) =>
+      Ok(read_count.val)
+    Ok(_) => Err("Store destination commit is unavailable")
+    Err(failure) =>
+      if @client.transfer_send_failure_cleanup_pending(failure) &&
+        !@client.retry_transfer_send_failure_cleanup(failure) {
+        Err("Transfer source cleanup pending")
+      } else {
+        Err("Store Transfer send failed")
+      }
+  }
+}
+
+///|
 fn command() -> @argparse.Command {
   @argparse.Command(
     "actql-native-remote-transfer-receive",
-    about="Receive or observe one durable Transfer at a native Site",
+    about="Run one durable Transfer operation at a native Site",
     version="0.1",
     options=[
       @argparse.OptionArg("sqlite-library", required=true),
@@ -181,10 +257,13 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
   let use_id = required(matches, "use-id")
   let mode = required(matches, "mode")
   match mode {
-    "receive" | "receive-output" | "reclaim" => ()
+    "receive" | "receive-output" | "reclaim" | "send-store" => ()
     _ => stop("invalid Transfer operation")
   }
   let route = @transfer.request_route(request)
+  if mode == "send-store" && route != @transfer.TransferStore {
+    stop("Store send requires the original Store route")
+  }
   let store_transport = match route {
     DirectStream => {
       if use_id != @client.direct_destination_use_id() {
@@ -208,6 +287,7 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
     Ok(value) => value
     Err(_) => stop("SQLite library load failed")
   }
+  let root_path = required(matches, "root")
   let transfer_journal = match
     @journal.open_journal(
       sqlite_library,
@@ -220,8 +300,47 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
     Ok(value) => value
     Err(_) => stop("Transfer journal open failed")
   }
-  let destination_root = match
-    @filesystem.open_root(required(matches, "root")) {
+  if mode == "send-store" {
+    guard store_transport is Some((library, origin, ca, cert, key)) else {
+      abort("Store transport required")
+    }
+    let uploaded = match
+      open_transfer_client(
+        library,
+        ca,
+        cert,
+        key,
+        Int64::min(max_record_bytes, 16384L),
+      ) {
+      Err(issue) => Err(issue)
+      Ok(http_client) => {
+        let sent = send_store_fixture(
+          transfer_journal, http_client, origin, request, root_path,
+        )
+        if !http_client.close() {
+          Err("native Transfer sender HTTP cleanup remains pending")
+        } else {
+          sent
+        }
+      }
+    }
+    if !transfer_journal.close() {
+      stop("native Transfer sender journal cleanup remains pending")
+    }
+    let read_count = match uploaded {
+      Ok(value) => value
+      Err(issue) => stop(issue)
+    }
+    println(
+      "{\"request_cid\":" +
+      Json::string(@transfer.request_cid(request)).stringify() +
+      ",\"read_chunks\":" +
+      read_count.to_string() +
+      "}",
+    )
+    return
+  }
+  let destination_root = match @filesystem.open_root(root_path) {
     Ok(value) => value
     Err(_) => {
       ignore(transfer_journal.close())
@@ -283,19 +402,12 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
     // opening another transport or copying the body.
     None => (transfer_journal.require(request).map_err(_ => ()), None)
     Some((library, origin, ca, cert, key)) => {
-      let http_library = match @http.load_library(library) {
-        Ok(value) => value
-        Err(_) => {
-          ignore(transfer_journal.close())
-          stop("HTTP library load failed")
-        }
-      }
       let http_client = match
-        http_library.create_client(ca, cert, key, max_record_bytes, 2000, 30000) {
+        open_transfer_client(library, ca, cert, key, max_record_bytes) {
         Ok(value) => value
-        Err(_) => {
+        Err(issue) => {
           ignore(transfer_journal.close())
-          stop("HTTP client creation failed")
+          stop(issue)
         }
       }
       let received = @client.receive_durable_store_transfer(

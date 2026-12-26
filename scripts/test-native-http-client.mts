@@ -46,8 +46,6 @@ import {signRemoteRuntimeBundle} from
   '../adapters/site-node/remote-bundle-signature.mjs';
 import {signRemoteCredentialGrant} from
   '../adapters/site-node/remote-credential-signature.mjs';
-import {uploadHttpsTransferObject} from
-  '../adapters/site-node/https-transfer-store.mjs';
 import {sendHttpsDirectTransfer} from
   '../adapters/site-node/https-direct-transfer.fixture.mjs';
 import {canonical, hash as canonicalHash} from
@@ -2469,23 +2467,12 @@ verification: try {
     destinationGrantCid,
     routeCapabilityCid,
   });
+  const inputRequestBody = transferControl.requestJson(inputTransfer);
+  const inputManifestBody = transferControl.manifestJson(inputTransfer);
+  const inputRequestCid = transferControl.identity(inputTransfer);
+  const inputManifestCid = transferControl.requestProjection(inputTransfer)[7];
   let inputReads = 0;
-  const inputSources = inputChunks.map(bytes => Object.freeze({
-    cid: physicalCid(bytes),
-    bytes: bytes.byteLength,
-    async consume(emit: (frame: Buffer) => void | Promise<void>) {
-      inputReads++;
-      await emit(bytes);
-    },
-  }));
-  const inputTransport = {
-    ca: await readFile(join(root, 'ca.crt')),
-    cert: await readFile(join(root, `${inputCredential}.crt`)),
-    key: await readFile(join(root, `${inputCredential}.key`)),
-    control: transferControl,
-    request: inputTransfer,
-    sourceBodies: inputSources,
-  };
+  let replayStoreInput: (() => Promise<void>) | undefined;
   let observedDirectReceiptCid: string | undefined;
   if (inputRoute === 'direct') {
     const receiverConfiguration: TransferServiceConfiguration = {
@@ -2543,8 +2530,20 @@ verification: try {
     try {
       await observeReceipt(receiver, inputCredential, 404);
       const sent = await sendHttpsDirectTransfer({
-        ...inputTransport,
         origin: receiver.origin,
+        ca: await readFile(join(root, 'ca.crt')),
+        cert: await readFile(join(root, `${inputCredential}.crt`)),
+        key: await readFile(join(root, `${inputCredential}.key`)),
+        control: transferControl,
+        request: inputTransfer,
+        sourceBodies: inputChunks.map(bytes => Object.freeze({
+          cid: physicalCid(bytes),
+          bytes: bytes.byteLength,
+          async consume(emit: (frame: Buffer) => void | Promise<void>) {
+            inputReads++;
+            await emit(bytes);
+          },
+        })),
       });
       assert.equal(sent.requestCid, transferControl.identity(inputTransfer));
       assert.deepEqual(sent.state, [3, 2, 0, 1, 0, 1, 1, 1, 1]);
@@ -2567,13 +2566,49 @@ verification: try {
       await stopProductTransferService(restarted);
     }
   } else {
-    await uploadHttpsTransferObject({...inputTransport, origin: nativeHttpOrigin});
+    const original = join(applicationRoot, 'store-input');
+    await mkdir(original, {mode: 0o700});
+    await Promise.all([
+      writeFile(join(original, 'request.json'), inputRequestBody, {mode: 0o600}),
+      writeFile(join(original, 'manifest.json'), inputManifestBody, {mode: 0o600}),
+      ...inputChunks.map((bytes, index) =>
+        writeFile(join(original, `chunk-${index}`), bytes, {mode: 0o600})),
+    ]);
+    const sendArguments = [
+      '--mode', 'send-store',
+      '--sqlite-library', testEnvironment.ACTQL_TEST_NATIVE_SQLITE_LIBRARY,
+      '--http-library', library,
+      '--origin', nativeHttpOrigin,
+      '--ca', join(root, 'ca.crt'),
+      '--cert', join(root, `${inputCredential}.crt`),
+      '--key', join(root, `${inputCredential}.key`),
+      '--journal', join(original, 'send.sqlite3'),
+      '--request-root', original,
+      '--root', original,
+      '--request-cid', inputRequestCid,
+      '--manifest-cid', inputManifestCid,
+      '--use-id', 'native-application-input-use',
+      '--max-record-bytes', '131072',
+      '--max-chunks', '8',
+      '--max-manifest-bytes', '4096',
+      '--max-bytes', '1048576',
+    ];
+    const sendOriginal = async (expectedReads: number) => {
+      const sent = await runCaptured(transferReceiver, sendArguments).completed;
+      assert.equal(sent.code, 0, sent.stderr);
+      assert.deepEqual(JSON.parse(sent.stdout), {
+        request_cid: inputRequestCid,
+        read_chunks: expectedReads,
+      });
+      assert.equal(nativeStoreTransferChunks, inputChunks.length);
+    };
+    await sendOriginal(inputChunks.length);
+    inputReads = inputChunks.length;
+    replayStoreInput = () => sendOriginal(0);
   }
   assert.equal(inputReads, inputChunks.length);
-  nativeApplicationInputRequestBody =
-    transferControl.requestJson(inputTransfer);
-  nativeApplicationInputManifestBody =
-    transferControl.manifestJson(inputTransfer);
+  nativeApplicationInputRequestBody = inputRequestBody;
+  nativeApplicationInputManifestBody = inputManifestBody;
   const inputUseId = inputRoute === 'direct' ? 'direct-destination' :
     'native-application-input-use';
   if (inputRoute === 'direct') {
@@ -2613,6 +2648,7 @@ verification: try {
   const receivedRun = runCaptured(transferReceiver, receiveArguments);
   const received = await receivedRun.completed;
   assert.equal(received.code, 0, received.stderr);
+  if (replayStoreInput !== undefined) await replayStoreInput();
   const inputBindingBody = received.stdout.trim();
   if (observedDirectReceiptCid !== undefined) {
     assert.equal(JSON.parse(inputBindingBody).destination_receipt_cid, observedDirectReceiptCid);
