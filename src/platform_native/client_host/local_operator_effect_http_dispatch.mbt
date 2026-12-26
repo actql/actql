@@ -918,6 +918,30 @@ fn[Reply, Cause] NativeLocalEffectResumeOriginal::prepare_saved_registered_http_
         SecretFile(source.original_site.credential_environment) {
         return Err(HostAttestationJournal(AuthorizationDenied))
       }
+      // A cold delegated read must authenticate the archived approvals in
+      // their own snapshot before the grant Write. The Write and physical
+      // dispatch still check the live Account, tuple, permit and claim.
+      guard self.saved_effect_application_subject() is Some(subject) &&
+        self.same_saved_effect_application_record(subject) else {
+        return Err(HostAttestationJournal(AuthorizationDenied))
+      }
+      if subject.owner.target_reads is None {
+        guard subject.owner.capture.configuration_in_original_read()
+          is Ok(account) &&
+          account.configuration_cid() == self.authentication.policy_cid else {
+          return Err(HostAttestationJournal(AuthorizationDenied))
+        }
+        if @authorization.evaluate_account(account, {
+            principal: self.principal,
+            connection: row.connection,
+            resource: read.resource,
+            operation: "read",
+          })
+          is Delegate(_) &&
+          subject.owner.target_read_authorizations(account) is Err(issue) {
+          return Err(registered_effect_read_issue(issue))
+        }
+      }
       controlled.receiver.capture
       .with_original_journal_queries((host, queries) => {
         let operations = queries.operation_access()
