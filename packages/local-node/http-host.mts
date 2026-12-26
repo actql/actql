@@ -9,7 +9,7 @@ import type {bindConfiguredHttpsHost} from '../../adapters/host-node/configured-
 import type {InstalledRemoteHostOptions} from './http-host.d.ts';
 
 type FixedHost = Parameters<typeof bindConfiguredHttpsHost>[0];
-type HostAbi = ConfiguredHttpsAbi & {
+type HostAbi = ConfiguredHttpsAbi & FixedHost['runtime'] & {
   clientAdmitInstalledLocalOptions(options: unknown):
     Readonly<{$tag: 1; _0: unknown}> | Readonly<{$tag: 0; _0: Readonly<{_0: string; _1: string}>}>;
 };
@@ -53,15 +53,12 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
   const selected = requireInstalledHostOperation(admitted, (code, cause) =>
     Object.assign(new Error(code, {cause}), {code}));
   const binderUrl = new URL('./adapters/host-node/configured-https-host.mjs', import.meta.url);
-  const runtimeUrl = new URL('./_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
-  const [{bindConfiguredHttpsHost: bind}, runtime, {runtime: root, artifact, io, filesystem}]: [
-    {bindConfiguredHttpsHost: typeof bindConfiguredHttpsHost}, FixedHost['runtime'],
+  const [{bindConfiguredHttpsHost: bind}, {runtime: root, artifact, io, filesystem}]: [
+    {bindConfiguredHttpsHost: typeof bindConfiguredHttpsHost},
     Awaited<ReturnType<typeof loadInstalledNodeRuntimeOriginals>>,
-  ] = await Promise.all([
-    import(binderUrl.href), import(runtimeUrl.href), loadInstalledNodeRuntimeOriginals(),
-  ]);
+  ] = await Promise.all([import(binderUrl.href), loadInstalledNodeRuntimeOriginals()]);
 
-  return bind({abi: host, runtime,
+  return bind({abi: host, runtime: host,
     startup:{root, artifact, state, operatorHome, options:selected,
       filesystem, crypto:io.nodeLocalCrypto(),
       openConfiguredHttpsJournal:io.openNodeConfiguredHttpsJournal,

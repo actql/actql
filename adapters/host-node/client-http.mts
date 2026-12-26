@@ -124,24 +124,24 @@ type HttpInstallation = HandlerPorts & Readonly<{
 const operations = new Set<ClientHostOperation>(clientHostOperations.filter(operation => operation !== 'submit'));
 
 export type RemoteHostRequestRuntime = Readonly<{
-  clientNodeOpenRemoteHostRequests(): object;
-  clientNodeHandleRemoteHostRequest(owner: object, perform: () => Promise<void>, refuse: () => Promise<void>): Promise<void>;
-  clientNodeCloseRemoteHostRequests<Result>(owner: object, closeHost: () => Promise<Result>): Promise<Result>;
+  clientValuesHostOpenRequests(): object;
+  clientValuesHostHandleRequest(owner: object, perform: () => Promise<void>, refuse: () => Promise<void>): Promise<void>;
+  clientValuesHostCloseRequests<Result>(owner: object, closeHost: () => Promise<Result>): Promise<Result>;
 }>;
 
 export function bindRemoteHttpTransport<Result>(runtime: RemoteHostRequestRuntime,
   handle: (request: IncomingMessage, response: ServerResponse) => Promise<void>,
   closeHost: () => Promise<Result>) {
-  const handling = runtime.clientNodeOpenRemoteHostRequests();
+  const handling = runtime.clientValuesHostOpenRequests();
   return Object.freeze({
     handler(request: IncomingMessage, response: ServerResponse) {
-      return runtime.clientNodeHandleRemoteHostRequest(handling, () => handle(request, response), () => {
+      return runtime.clientValuesHostHandleRequest(handling, () => handle(request, response), () => {
         startResponse(response, 503, {'content-type': 'application/json'});
         finishResponse(response, JSON.stringify({code: 'ClientHostClosing'}));
         return Promise.resolve();
       });
     },
-    close: () => runtime.clientNodeCloseRemoteHostRequests(handling, closeHost),
+    close: () => runtime.clientValuesHostCloseRequests(handling, closeHost),
   });
 }
 

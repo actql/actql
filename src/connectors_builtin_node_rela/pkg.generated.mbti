@@ -346,8 +346,6 @@ pub fn client_node_open_canonical_host(NodeCanonicalHostOpen, NodeRunRequestValu
 
 pub fn client_node_open_host_journal_values(ClientNodeHostInitializationFlights, NodeRunRequestValue, () -> Bool, () -> Unit, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
 
-pub fn client_node_open_remote_host_requests() -> ClientNodeRemoteHostRequests
-
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
 pub fn client_node_prepare_configured_source_inputs(Double, Bool, Bool, NodeSourceInputPreparationPorts) -> @js_async.Promise[NodePreparedSourceInputs]
@@ -5419,15 +5417,6 @@ pub struct ClientNodeHostInitializationFlights {
   mut compute : NodeRunRequestPromise?
   mut values_attempted : Bool
 }
-
-pub struct ClientNodeRemoteHostRequests {
-  mut accepting : Bool
-  mut next : UInt64
-  handling : Map[UInt64, NodeRunRequestPromise]
-  mut closing : NodeRunRequestPromise?
-}
-pub fn ClientNodeRemoteHostRequests::close(Self, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
-pub fn ClientNodeRemoteHostRequests::handle(Self, () -> NodeRunRequestPromise, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
 
 pub struct ClientNodeReply[T, E](Result[T, E])
 

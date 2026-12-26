@@ -595,6 +595,8 @@ pub fn client_values_host_observation_scope(String, String, String, String, Bool
 
 pub fn client_values_host_observation_scope_key(@host_observation.ObservationScope) -> String
 
+pub fn client_values_host_open_requests() -> InstalledHostRequests
+
 pub fn client_values_host_output_contract_cid(@run_publication_host.ClientValuesCompilation) -> String
 
 pub fn client_values_host_plan_node_id(@run_publication_host.ClientValuesCompilation) -> String
@@ -2883,6 +2885,18 @@ type ConfiguredHttpsRequestBody
 
 #external
 pub type ConnectorPublicationValue
+
+#external
+pub type InstalledHostCloseReply
+
+pub struct InstalledHostRequests {
+  mut accepting : Bool
+  mut next : UInt64
+  handling : Map[UInt64, @js_async.Promise[Unit]]
+  mut closing : @js_async.Promise[InstalledHostCloseReply]?
+}
+pub fn InstalledHostRequests::close(Self, () -> @js_async.Promise[InstalledHostCloseReply]) -> @js_async.Promise[InstalledHostCloseReply]
+pub fn InstalledHostRequests::handle(Self, () -> @js_async.Promise[Unit], () -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
 
 #external
 pub type InstalledLocalCheckReply

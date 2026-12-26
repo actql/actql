@@ -822,8 +822,6 @@ pub fn client_node_open_canonical_host(NodeCanonicalHostOpen, NodeRunRequestValu
 
 pub fn client_node_open_host_journal_values(ClientNodeHostInitializationFlights, NodeRunRequestValue, () -> Bool, () -> Unit, (String) -> NodeRunRequestValue) -> NodeRunRequestPromise
 
-pub fn client_node_open_remote_host_requests() -> ClientNodeRemoteHostRequests
-
 pub fn client_node_original_model_state_origin_wire(ClientNodeOriginalModelStateOrigin, Int32, Int32, Int32) -> Result[String, @journal.HostError]
 
 pub fn client_node_original_model_state_saved_body(ClientNodeOriginalModelStateSaved) -> Bytes
@@ -9817,15 +9815,6 @@ pub struct ClientNodeRefusedModelStop {
   evidence : @client_infer_host.ModelCallSettlementOriginal
   entry : @run_publication_host.ClientJournalPhysicalRow
 }
-
-pub struct ClientNodeRemoteHostRequests {
-  mut accepting : Bool
-  mut next : UInt64
-  handling : Map[UInt64, NodeRunRequestPromise]
-  mut closing : NodeRunRequestPromise?
-}
-pub fn ClientNodeRemoteHostRequests::close(Self, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
-pub fn ClientNodeRemoteHostRequests::handle(Self, () -> NodeRunRequestPromise, () -> NodeRunRequestPromise) -> NodeRunRequestPromise
 
 pub struct ClientNodeReply[T, E](Result[T, E])
 

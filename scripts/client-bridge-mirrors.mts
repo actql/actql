@@ -74,7 +74,6 @@ export function checkRelaClientBridges(root: string, write = false) {
     'client_node_host_operation_table.mbt',
     'client_node_managed_run_inventory.mbt',
     'client_node_standard_account_subjects.mbt',
-    'client_node_remote_host_requests.mbt',
     'client_node_local_host_startup.mbt',
     'client_node_run_sample_view.mbt',
     'client_node_submission_work.mbt',

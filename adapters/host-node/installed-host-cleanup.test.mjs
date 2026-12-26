@@ -369,7 +369,8 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
     syncBuiltinESMExports();
 
     const {bindRemoteHttpTransport, createClientHttpHandler} = await import('./client-http.mjs');
-    const runtime = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+    const {instantiateInstalledNodeHost} = await import('./installed-host-component.mjs');
+    const {host: runtime} = await instantiateInstalledNodeHost();
     const shutdown = createInstalledHostShutdown({
       stop() {}, drain() {}, retire() {}, checkpoint() {}, journal() {}, source() {}, effect() {},
       store() { storeCloses++; fdAtStoreClose = reader.fd; return store.close(); },
