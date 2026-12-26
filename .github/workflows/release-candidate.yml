@@ -630,7 +630,7 @@ jobs:
           linux-clang: /usr/bin/clang-19
       - name: Produce the exact normal Linux Local artifact with the selected compiled version
         if: matrix.platform == 'linux-x64-gnu'
-        timeout-minutes: 40
+        timeout-minutes: 50
         shell: bash
         run: |
           test "$(node -p 'process.platform+"/"+process.arch')" = linux/x64
@@ -643,7 +643,7 @@ jobs:
             --openssl-package-archive "$RUNNER_TEMP/native-release-linux-x64-gnu/inputs/libssl-dev.deb" \
             --openssl-package-archive "$RUNNER_TEMP/native-release-linux-x64-gnu/inputs/libssl3t64.deb" \
             --model-http-preparation "$RUNNER_TEMP/native-release-linux-x64-gnu/model-http/preparation.json" \
-            --component-seconds 300 --compile-seconds 1800 \
+            --component-seconds 300 --compile-seconds 2400 \
             2>&1 | tee "$RUNNER_TEMP/native-release-linux-x64-gnu/producer.log"
       - name: Produce the exact normal Darwin Local artifact with the selected compiled version
         if: matrix.platform == 'darwin-arm64'
