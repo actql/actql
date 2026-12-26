@@ -850,6 +850,7 @@ pub struct ModelExecution {
 pub(all) enum ModelExecutionIssue {
   InvalidLimits
   InvalidProvider
+  AdditionalRequestRefused
   ItemLimit
   RequestIdentity
   InputReferenceUnavailable

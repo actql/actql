@@ -229,3 +229,36 @@ test "only confirmed Model egress decisions produce a preparation refusal code" 
     assert_eq(refusal.egress_refusal_code(), None)
   }
 }
+
+///|
+test "a refused additional Model request never enters the transport" {
+  let mut entered = false
+  let turn = advance_original_model_task_turn(
+    () => Ok(()),
+    () => Err(Configuration(ModelAdditionalRequestRefused)),
+    () => {
+      entered = true
+      None
+    },
+    () => {
+      entered = true
+      Err(@local.Fenced)
+    },
+    () => {
+      entered = true
+      Err(@local.Fenced)
+    },
+    () => Err(@local.Fenced),
+    () => (),
+    stage=0,
+    step=0,
+  )
+  guard turn is Err(ModelDispatchRefused(AdditionalRequestRefused)) else {
+    fail("the preparation refusal lost its original terminal classification")
+  }
+  assert_false(entered)
+  assert_eq(
+    ModelDispatchFailure(AdditionalRequestRefused).diagnostic().0,
+    Some("ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE"),
+  )
+}

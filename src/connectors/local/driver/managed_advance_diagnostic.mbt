@@ -63,6 +63,8 @@ fn local_managed_compute_failure_cause(
       @connector.CapacityContract => "compute.capacity_contract"
       @connector.CommonInputRows => "compute.common_input_rows"
       @connector.ModelItemLimit => "compute.model_item_limit"
+      @connector.ModelAdditionalRequestRefused =>
+        "compute.model_additional_request_refused"
       @connector.ComputeAuthorizationDenied => "compute.authorization_denied"
       @connector.ModelInputEgressRejected(UnknownDataClassification) =>
         "compute.model_input_provenance_unknown"
