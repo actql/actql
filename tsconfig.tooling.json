@@ -256,7 +256,6 @@
     "packages/otel-node/**/*.mts",
     "adapters/host-common/**/*.mts",
     "adapters/host-node/**/*.mts",
-    "adapters/host-node/process-retained-runtime.d.ts",
     "adapters/host-node/**/*.cts",
     "adapters/site-node/**/*.mts",
     "adapters/store-local/**/*.mts",

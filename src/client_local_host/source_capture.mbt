@@ -503,107 +503,33 @@ fn restore_client_source_capture_prepared(
     return Err(BindingMismatch)
   }
   let columns = @execution.retained_readmission_schema_columns(facts)
-  let rows = supplied_rows.copy()
-  let reader = match
-    @execution.prepare_retained_content_read(
-      preparation,
-      descriptor,
-      rows.length(),
-      source_capture_values(),
-      { ..source_capture_wire(), max_columns: columns, },
-      1000000,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Content(issue))
-  }
-  for row in rows {
-    if !custody_available() {
-      @execution.cancel_retained_content_read(reader) |> ignore
-      return Err(CustodyUnavailable)
-    }
-    match
-      @execution.append_retained_content_read(
-        reader,
-        row,
-        source_capture_decode(),
-        reference_issuer?,
-      ) {
-      Ok(_) => ()
-      Err(issue) => {
-        @execution.cancel_retained_content_read(reader) |> ignore
-        return Err(Content(issue))
-      }
-    }
-  }
-  let receipt = match @execution.finish_retained_content_read(reader) {
-    Ok(value) => value
-    Err(issue) => return Err(Content(issue))
-  }
-  let live = Ref(true)
-  let available = fn() { live.val && custody_available() }
-  let held = @execution.retain_admitted_output_stream(receipt, (), available)
-  let material = @execution.retained_output_material(held)
-  let port = match
-    @execution.prepare_trusted_retained_readmission(
+  let (output, live) = match
+    readmit_client_retained_rows(
       preparation,
       descriptor,
       facts,
-      fn(proof : @execution.AdmittedOutputStreamReceipt) {
-        if available() &&
-          physical_equal(proof, receipt) &&
-          @execution.retained_output_matches_receipt(material, proof) {
-          Some(material)
-        } else {
-          None
-        }
-      },
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Readmission(issue))
-  }
-  let restored = match
-    @execution.readmit_trusted_retained_output(port, receipt) {
-    Ok(value) => value
-    Err(issue) => return Err(Readmission(issue))
-  }
-  // The existing Local consumers use cell access. Convert the exact admitted
-  // retained completion, preserving its identity and receiving revocation.
-  let importing = match
-    @execution.prepare_completed_output_import(
-      restored,
-      rows.length(),
+      supplied_rows.copy(),
       source_capture_values(),
       { ..source_capture_wire(), max_columns: columns, },
-      1000000,
+      source_capture_decode(),
+      custody_available,
+      reference_issuer?,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(Import(issue))
-  }
-  for row in rows {
-    match
-      @execution.append_completed_output_import_wire(
-        importing,
-        row,
-        source_capture_decode(),
-        reference_issuer?,
-      ) {
-      Ok(_) => ()
-      Err(issue) => {
-        @execution.cancel_completed_output_import(importing) |> ignore
-        return Err(Import(issue))
-      }
-    }
-  }
-  let output = match @execution.finish_completed_output_import(importing) {
-    Ok(value) => value
-    Err(issue) => return Err(Import(issue))
+    Err(CustodyUnavailable) => return Err(CustodyUnavailable)
+    Err(Content(issue)) => return Err(Content(issue))
+    Err(Readmission(issue)) => return Err(Readmission(issue))
+    Err(ImportCustodyLost) => return Err(Import(@execution.Unavailable))
+    Err(Import(issue)) => return Err(Import(issue))
   }
   let capture_port = match
     @query.prepare_trusted_capture_port(
       query,
       @planning.query_requirement_program(requirement),
       fn(_ : Unit) {
-        if available() && @execution.completed_output_available(output) {
+        if live.val &&
+          custody_available() &&
+          @execution.completed_output_available(output) {
           Some((output, descriptor.bytes))
         } else {
           None

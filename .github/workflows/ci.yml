@@ -932,7 +932,7 @@ jobs:
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: |
-          node scripts/stage-node-runtime.mjs --local-package checkpoint_runtime_node process_host_bridge retained_host_bridge
+          node scripts/stage-node-runtime.mjs --local-package checkpoint_runtime_node process_host_bridge
           node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
       - name: Test the Local SQLite catalog and pending Content index
@@ -3460,7 +3460,7 @@ jobs:
         run: |
           node scripts/stage-node-runtime.mjs benchmark_obligations connectors/duckdb/host_node \
             client_values_host_abi physical_strategy_example physical_task_manifest_example \
-            process_host_bridge retained_host_bridge
+            process_host_bridge
           moon build src/cmd/native_retained_case_probe --target native --release --output-json \
             | tee "$RUNNER_TEMP/native-retained-build.jsonl"
           native_probe="$(node --input-type=module -e '

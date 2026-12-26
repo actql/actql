@@ -3,9 +3,8 @@ import {createReadStream} from 'node:fs';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 
-// Release module identities for both measured legs, including the shared Host,
-// parent/child process and retained-store bridges. Build outputs are ignored
-// by Git, so a clean checkout does not establish their identity.
+// Both measured legs identify their release modules, including the shared Host.
+// A clean checkout cannot identify build outputs that Git ignores.
 const modules = Object.freeze([
   'benchmark_obligations/benchmark_obligations.js',
   'connectors/duckdb/host_node/host_node.js',
@@ -13,7 +12,6 @@ const modules = Object.freeze([
   'physical_strategy_example/physical_strategy_example.js',
   'physical_task_manifest_example/physical_task_manifest_example.js',
   'process_host_bridge/process_host_bridge.js',
-  'retained_host_bridge/retained_host_bridge.js',
 ]);
 
 export function nativeRetainedProbeArtifact(checkout: string) {

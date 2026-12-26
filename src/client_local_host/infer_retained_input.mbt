@@ -535,28 +535,24 @@ fn[R : ClientInferRetainedRows] restore_client_retained_completion(
       { ..values, max_work: Int32::min(values.max_work, limit), }
     }
   }
-  let max_rows = match original_read {
-    None => @execution.retained_readmission_rows(facts)
-    Some(original) => {
-      let mut text = 0L
-      for index in 0..<supplied_rows.infer_retained_row_count() {
-        let row = supplied_rows.infer_retained_row_at(index)
-        text += row.length().to_int64()
-      }
-      guard text <= 2147483647L &&
-        client_infer_retained_input_facts_capacity(
-          facts,
-          descriptor.bytes,
-          descriptor.nodes,
-          descriptor.depth,
-          text.to_int(),
-        )
-        is Some(next) &&
-        grow_original_infer_retained_input(original, next) &&
-        custody_available() else {
-        return Err(CustodyUnavailable)
-      }
-      @execution.retained_readmission_rows(facts)
+  if original_read is Some(original) {
+    let mut text = 0L
+    for index in 0..<supplied_rows.infer_retained_row_count() {
+      let row = supplied_rows.infer_retained_row_at(index)
+      text += row.length().to_int64()
+    }
+    guard text <= 2147483647L &&
+      client_infer_retained_input_facts_capacity(
+        facts,
+        descriptor.bytes,
+        descriptor.nodes,
+        descriptor.depth,
+        text.to_int(),
+      )
+      is Some(next) &&
+      grow_original_infer_retained_input(original, next) &&
+      custody_available() else {
+      return Err(CustodyUnavailable)
     }
   }
   let decode = if original_read is Some(_) {
@@ -580,115 +576,27 @@ fn[R : ClientInferRetainedRows] restore_client_retained_completion(
   } else {
     source_capture_decode()
   }
-  let rows = supplied_rows.copy_infer_retained_rows()
-  let reader = match
-    @execution.prepare_retained_content_read(
-      preparation,
-      descriptor,
-      max_rows,
-      values,
-      source_capture_wire(),
-      1000000,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Content(issue))
-  }
-  for row in rows {
-    if !custody_available() {
-      @execution.cancel_retained_content_read(reader) |> ignore
-      return Err(CustodyUnavailable)
-    }
-    let appended = @execution.append_retained_content_read(
-      reader,
-      row,
-      decode,
-      reference_issuer?,
-    )
-    report_work(@execution.retained_content_read_cumulative_work(reader))
-    match appended {
-      Ok(_) => ()
-      Err(issue) => {
-        @execution.cancel_retained_content_read(reader) |> ignore
-        return Err(Content(issue))
-      }
-    }
-  }
-  let finished = @execution.finish_retained_content_read(reader)
-  let read_work = @execution.retained_content_read_cumulative_work(reader)
-  report_work(read_work)
-  let receipt = match finished {
-    Ok(value) => value
-    Err(issue) => return Err(Content(issue))
-  }
-  let live = Ref(true)
-  let available = fn() { live.val && custody_available() }
-  let held = @execution.retain_admitted_output_stream(receipt, (), available)
-  let material = @execution.retained_output_material(held)
-  let port = match
-    @execution.prepare_trusted_retained_readmission(
+  let (output, live) = match
+    readmit_client_retained_rows(
       preparation,
       descriptor,
       facts,
-      fn(proof : @execution.AdmittedOutputStreamReceipt) {
-        if available() &&
-          physical_equal(proof, receipt) &&
-          @execution.retained_output_matches_receipt(material, proof) {
-          Some(material)
-        } else {
-          None
-        }
-      },
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Readmission(issue))
-  }
-  let restored = match
-    @execution.readmit_trusted_retained_output(port, receipt) {
-    Ok(value) => value
-    Err(issue) => return Err(Readmission(issue))
-  }
-  let importing = match
-    @execution.prepare_completed_output_import(
-      restored,
-      max_rows,
+      supplied_rows.copy_infer_retained_rows(),
       values,
       source_capture_wire(),
-      1000000,
+      decode,
+      custody_available,
+      reference_issuer?,
+      report_work~,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(Import(issue))
-  }
-  for row in rows {
-    if !available() {
-      @execution.cancel_completed_output_import(importing) |> ignore
+    Err(CustodyUnavailable | ImportCustodyLost) =>
       return Err(CustodyUnavailable)
-    }
-    let appended = @execution.append_completed_output_import_wire(
-      importing,
-      row,
-      decode,
-      reference_issuer?,
-    )
-    report_work(
-      read_work + @execution.completed_output_import_cumulative_work(importing),
-    )
-    match appended {
-      Ok(_) => ()
-      Err(issue) => {
-        @execution.cancel_completed_output_import(importing) |> ignore
-        return Err(Import(issue))
-      }
-    }
+    Err(Content(issue)) => return Err(Content(issue))
+    Err(Readmission(issue)) => return Err(Readmission(issue))
+    Err(Import(issue)) => return Err(Import(issue))
   }
-  let finished = @execution.finish_completed_output_import(importing)
-  report_work(
-    read_work + @execution.completed_output_import_cumulative_work(importing),
-  )
-  let output = match finished {
-    Ok(value) => value
-    Err(issue) => return Err(Import(issue))
-  }
-  if !available() {
+  if !custody_available() {
     return Err(CustodyUnavailable)
   }
   Ok({ output, live, })

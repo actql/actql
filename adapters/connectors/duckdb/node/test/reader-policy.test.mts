@@ -1,9 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {retainedReaderPolicy} from '../examples/reader-policy.mjs';
-import {readFileSync} from 'node:fs';
 
-type QuoteRuntime = Readonly<{retainedReadmissionFactsControlBytes?: () => unknown}>;
 const profile = () => ({source_rows: 100, task_rows: 100, columns: 64, value_bytes: 2048,
   wire_bytes: 1000000, value_nodes: 100000, text_bytes: 1000000, work: 1000000,
   entries: 100000, batch_bytes: 1000});
@@ -34,28 +32,4 @@ test('reader rejects invalid profiles before reserving and keeps bounded default
   assert.equal(policy.decodeLimits.max_nodes, 10000);
   assert(policy.scratchBytes < 268435456n);
   assert(Object.isFrozen(policy.decodeLimits));
-});
-
-// Execute the actual installed quote port, without importing another compiled
-// runtime or constructing a fake completion. Runtime omission must fail before
-// any receiving constructor, rather than silently selecting another quota.
-function readmissionQuote(runtime: QuoteRuntime): () => bigint {
-  const source = readFileSync(new URL('../../../../host-node/process-readmission.mjs', import.meta.url), 'utf8');
-  const start = source.indexOf('const defaultLimits = ');
-  const end = source.indexOf('export function prepareProcessReadmission(');
-  assert(start >= 0 && end > start);
-  return new Function('runtime', `${source.slice(start, end).replace(/^export /gmu, '')}\nreturn processReadmissionControlBytes;`)(runtime);
-}
-
-test('installed readmission requires its authoritative fixed quote port exactly once', () => {
-  assert.throws(() => readmissionQuote({}), {code: 'CompletionReadmissionRuntimeUnavailable'});
-  for (const value of [undefined, 1, -1n, 9223372036854775808n]) {
-    assert.throws(() => readmissionQuote({retainedReadmissionFactsControlBytes: () => value}),
-      {code: 'InvalidCompletionReadmissionConstructionQuote'});
-  }
-  let calls = 0;
-  const quote = readmissionQuote({retainedReadmissionFactsControlBytes() {calls++; return 731n;}});
-  assert.equal(quote(), 731n);
-  assert.equal(quote(), 731n);
-  assert.equal(calls, 1);
 });

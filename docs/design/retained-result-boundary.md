@@ -325,21 +325,15 @@ admission, not proof that computation occurred. Registry/contract, target and
 schema-width mismatches and declared over-budget metrics fail before reading;
 changed content, order or metrics cannot finish successfully.
 
-The installed managed-reader example connects custody to a fresh local process
-without reopening the source DB or rerunning the producer. A delegated common
-ledger reserves a separate read attempt and scratch before parsing; every received
-chunk consumes transfer budget before typed acceptance. Physical full-body
-verification and custody's terminal acknowledgment precede content acceptance.
-The Node `process-readmission` assembly installs the common readmission verifier
-internally; no request can provide or replace it. It snapshots the expected task,
-origin and lease and enables exactly one opaque content receipt only after the
-installed custody channel acknowledges that lease's verified full read. The common
-bridge then checks the complete output contract again. Readmission permission is
-revoked on cancellation/close, and the physical borrow is kept through this step.
-The example can bind the output to an exact checked receiving port, but does not
-start or resume that task. Its `completion-readmitted` response is diagnostic
-metadata, not a serialized CompletedOutput, active reader grant or Program success.
-Executing a subsequent Compute still requires its own common admission and budget.
+The installed Host authenticates the saved occurrence and its physical binding
+before receiving stored rows. Source and Model recovery reserve capacity for
+the descriptor and readmission facts before constructing the receiving state.
+Both paths use the same content reader and importer. The trusted readmission
+port accepts only the receipt issued for that content and checks that the
+retained material still matches it. The physical owner must confirm the full
+read and keep custody live throughout conversion. Closing the receiving
+instance revokes access to its copy. Starting a subsequent Compute requires
+its own admission and budget.
 
 Each successful completion has a fresh process-local identity, distinct from
 its producer's bound owner. Verified representation conversion preserves this
@@ -687,12 +681,12 @@ A failed or cancelled conversion discards provisional memory without revoking
 an independently valid source copy. Only a consumer needing Local cells pays
 for the resulting complete memory representation.
 
-The `retained_host_bridge` exposes only this common conversion protocol. It
-does not interpret paths, DuckDB types or Node storage handles. The local Store
-adapter owns bounded byte framing and integrity-confirmed reading; connector
-wiring supplies the exact admitted source reader, never an execution-option
-verifier. Building a Node configuration that uses conversion also requires
-`moon build --target js --release src/retained_host_bridge`.
+The Store supplies bounded chunks and verifies physical integrity. A delegated
+reader reserves its read attempt and scratch space before parsing, and charges
+transfer for each chunk before typed acceptance. The Host provides the
+admitted source reader and current custody check. The common
+execution contract admits the stored content and imports the completed
+occurrence without interpreting paths, connector types or storage handles.
 
 Private process messages are transport material only. Framing, session and
 sequence validation do not grant permission to execute or publish. The Host

@@ -1,13 +1,13 @@
 ///|
 /// Produce, export and readmit a real checked completion. The generated
 /// contract bodies are authoritative inputs, not generated expected work.
-fn retained_content_test_fixture() -> (
-  @execution.GeneratedSequence,
-  ClientInferRetainedInputExport,
-) raise {
+fn retained_content_test_fixture(
+  rows~ : Array[String] = ["{\"id\":9}"],
+) -> (@execution.GeneratedSequence, ClientInferRetainedInputExport) raise {
+  let row_text = rows.join(",")
   let cursor = @decode.admit(
     @source.parse_json(
-      "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":9}]},\"as\":\"seed\"}]",
+      "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[\{row_text}]},\"as\":\"seed\"}]",
       { max_input_bytes: 10000, max_nodes: 1000, max_depth: 100, },
       source_path="retained-content-work.json",
     ).unwrap(),
@@ -75,13 +75,13 @@ fn retained_content_test_fixture() -> (
   ).unwrap()
   let exported = export_client_infer_retained_input(output, "original-custody").unwrap()
   // Each row measurement charges row root(1) + UTF-8 name "id"(2) +
-  // numeric scalar(1) = 4. Retained read(4), import row buffer(4), import
-  // verification stream(4) and handoff(1) independently fix total work=13.
+  // numeric scalar(1) = 4. Reading, importing and verifying each pay 4
+  // per row. One further unit covers the final handoff.
   let descriptor = read_client_infer_retained_input_descriptor(
     exported.descriptor_wire,
   ).unwrap()
-  assert_eq(descriptor.values.work, 4)
-  assert_eq(exported.rows, ["{\"id\":9}"])
+  assert_eq(descriptor.values.work, 4 * rows.length())
+  assert_eq(exported.rows, rows)
   (generated, exported)
 }
 
@@ -215,6 +215,29 @@ test "restored Content child start exposes partial failed work instead of a zero
   assert_eq(@local.managed_provider_cumulative_work(child), Ok(4L))
   assert_true(@local.cleanup_managed_provider(child).unwrap())
   assert_eq(@local.managed_provider_cumulative_work(child), Ok(4L))
+}
+
+///|
+test "losing custody during import keeps spent work and refuses the next row" {
+  let (generated, exported) = retained_content_test_fixture(rows=[
+    "{\"id\":9}", "{\"id\":8}",
+  ])
+  let actual_work = Ref(0L)
+  // Both rows were read, only the first was imported and verified.
+  let revoked_at = 2L * 4L + 4L + 4L
+  let restored = restore_client_retained_completion(
+    @execution.generated_completion_preparation(generated),
+    0,
+    "original-custody",
+    exported.binding,
+    exported.descriptor_wire,
+    exported.rows,
+    () => actual_work.val < revoked_at,
+    value_work_limit=Some(8),
+    report_work=work => actual_work.val = work,
+  )
+  assert_true(restored is Err(CustodyUnavailable))
+  assert_eq(actual_work.val, revoked_at)
 }
 
 ///|
