@@ -190,10 +190,29 @@ jobs:
           assert.equal(JSON.parse(bytes).sourceSha, process.env.SOURCE_SHA);
           assert.equal(process.platform, process.env.EXPECTED_PLATFORM); assert.equal(process.arch, process.env.EXPECTED_ARCH);
           JS
+      - name: Download the original Native adopter cohort for the README
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.candidate.outputs.native-artifact-id }}
+          run-id: ${{ needs.candidate.outputs.run-id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/node-public-native-input
+          merge-multiple: true
       - name: Consume only the original exact public Node version and bytes
         env:
           MANIFEST_SHA256: ${{ needs.candidate.outputs.node-manifest-sha256 }}
+          NATIVE_MANIFEST_SHA256: ${{ needs.candidate.outputs.native-manifest-sha256 }}
+          TARGET: ${{ matrix.target }}
         run: |
+          if [ -f scripts/stage-node-local-runtime.mts ]; then
+            platform="$TARGET"
+            if [ "$platform" = linux-x64 ]; then platform=linux-x64-gnu; fi
+            export ACTQL_TEST_NATIVE_LOCAL_CLI="$RUNNER_TEMP/node-public-native/adopt"
+            export ACTQL_TEST_README_NATIVE_RUNTIME="$RUNNER_TEMP/node-public-native/local-runtime"
+            node scripts/stage-node-local-runtime.mjs "$RUNNER_TEMP/node-public-native-input" \
+              "$NATIVE_MANIFEST_SHA256" "$platform" "$ACTQL_TEST_README_NATIVE_RUNTIME"
+          fi
           node scripts/test-package-release-readme.mjs "$RUNNER_TEMP/node-public-input/node-release-rc" \
             "$RUNNER_TEMP/node-public-receipt.json" --public-registry "$MANIFEST_SHA256"
       - name: Retain actual public Node outcomes and original fixture observations

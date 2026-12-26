@@ -329,6 +329,42 @@ test('the actual Node README route binds the selected version and archive before
   }
 });
 
+test('the public Node README stages its authenticated Native adopter before installing', t => {
+  const job = publicWorkflow.jobs['node-public'];
+  const download = job.steps.find(step => isAction(step, 'download-artifact') &&
+    step.with['artifact-ids'] === '${{ needs.candidate.outputs.native-artifact-id }}');
+  assert.ok(download);
+  assert.equal(download.with['run-id'], '${{ needs.candidate.outputs.run-id }}');
+  const readme = calls(job, 'test-package-release-readme.mjs');
+  assert.ok(job.steps.indexOf(download) < job.steps.indexOf(readme));
+  assert.equal(readme.env.NATIVE_MANIFEST_SHA256, '${{ needs.candidate.outputs.native-manifest-sha256 }}');
+  const commands = workflowCommands(t, ['node']);
+  const options = {env: {TARGET: 'linux-x64', MANIFEST_SHA256: 'a'.repeat(64),
+    NATIVE_MANIFEST_SHA256: 'b'.repeat(64)}, keys: ['ACTQL_TEST_NATIVE_LOCAL_CLI', 'ACTQL_TEST_README_NATIVE_RUNTIME']};
+  const legacy = commands.run(readme.run, options);
+  assert.equal(legacy.status, 0, legacy.stderr);
+  assert.equal(legacy.calls.length, 1);
+  assert.ok(legacy.calls[0].argv.includes('--public-registry'));
+
+  const stageScript = 'scripts/stage-node-local-runtime.mjs';
+  mkdirSync(join(commands.root, 'scripts'));
+  writeFileSync(join(commands.root, 'scripts/stage-node-local-runtime.mts'), '');
+  const observed = commands.run(readme.run, options);
+  assert.equal(observed.status, 0, observed.stderr);
+  assert.equal(observed.calls.length, 2);
+  const [stage, consume] = observed.calls;
+  assert.equal(stage.argv[0], stageScript);
+  assert.ok(stage.argv.includes('linux-x64-gnu'));
+  assert.ok(stage.argv.includes(options.env.NATIVE_MANIFEST_SHA256));
+  assert.equal(stage.env.ACTQL_TEST_NATIVE_LOCAL_CLI, consume.env.ACTQL_TEST_NATIVE_LOCAL_CLI);
+  assert.ok(stage.argv.includes(consume.env.ACTQL_TEST_README_NATIVE_RUNTIME));
+  assert.ok(consume.argv.includes('--public-registry'));
+  assert.ok(consume.argv.includes(options.env.MANIFEST_SHA256));
+  const refused = commands.run(readme.run, {...options, refuse: ['node', ...stage.argv].join(' ')});
+  assert.equal(refused.status, 7);
+  assert.equal(refused.calls.length, 1);
+});
+
 test('v0.0.3 requires the installed SDK on both release runners', () => {
   const sdk = jobs['python-sdk'];
   assert.deepEqual(sdk.needs, ['source']);
