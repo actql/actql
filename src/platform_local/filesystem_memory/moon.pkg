@@ -1,0 +1,12 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/filesystem/physical_ports",
+  "actql/actql/physical_operations",
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  targets: { "original_read_wbtest.mbt": [ "js" ] },
+)

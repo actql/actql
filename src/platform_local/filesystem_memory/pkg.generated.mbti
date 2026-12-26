@@ -1,0 +1,18 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/platform_local/filesystem_memory"
+
+import {
+  "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/filesystem/physical_ports",
+}
+
+// Values
+pub fn new_filesystem(effective_user~ : UInt32, read_effective_account~ : (Bytes) -> Int32) -> Result[@physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @filesystem.NativeFilesystemIssue]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
