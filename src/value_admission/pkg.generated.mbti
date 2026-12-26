@@ -24,6 +24,8 @@ pub fn admit_json_literal(String, Limits) -> Result[(CheckedValue, Int32, Int32)
 
 pub fn admit_number_usage(@value_contract.Contract, @decode_core.Cursor, Limits) -> Result[(CheckedValue, Int32, Int32), Issue]
 
+pub fn admit_projected_source_scalar(@value_contract.Contract, @source_value.JsonProjectedField, Limits, integer_token? : String?) -> CheckedValue?
+
 pub fn admit_usage(@value_contract.Contract, @decode_core.Cursor, Limits, authored_fields? : Bool) -> Result[(CheckedValue, Int32, Int32), Issue]
 
 pub fn admit_wire(@value_contract.Contract, @decode_core.Cursor, Limits) -> Result[CheckedValue, Issue]
@@ -207,6 +209,8 @@ pub fn prepare_contract_object_value(@value_contract.Contract) -> ObjectBuilder?
 pub fn prepare_object_value(Int32, data_keys? : Bool) -> ObjectBuilder?
 
 pub fn prepare_vector_value(Int32) -> VectorBuilder?
+
+pub fn projected_source_scalar_contract(@value_contract.Contract) -> Bool
 
 pub fn recheck_json_payload_usage(Value, Limits) -> (CheckedValue, Int32, Int32)?
 

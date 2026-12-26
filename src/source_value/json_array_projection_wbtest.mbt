@@ -188,3 +188,48 @@ test "pruned JSON siblings keep duplicate key and array refusal coordinates" {
   )
   assert_true(json_projected_discarded_envelope(cursor) is None)
 }
+
+///|
+test "projected row retains scalar token geometry and exact grammar checks" {
+  let bytes = b"{\"rows\":[{\"text\":\"\\u00e9\\ud83d\\ude00\",\"id\":9223372036854775807}, {\"id\":-1,\"id\":0}],\"other\":[1,2]}"
+  let cursor = start_json_array_projection(
+    bytes,
+    { max_input_bytes: bytes.length(), max_nodes: 100, max_depth: 8, },
+    ["rows"],
+    8,
+    110,
+    collect_rows=true,
+  ).unwrap()
+  let mut rows = 0
+  while true {
+    match advance_json_parse(cursor, 1).unwrap() {
+      JsonParseContinue(..) => {
+        assert_true(take_json_projected_array_item(cursor) is None)
+        if take_json_projected_row(cursor) is Some(row) {
+          rows += 1
+          assert_eq(json_projected_row_nodes(row), 3)
+          let fields = json_projected_row_fields(row)
+          assert_eq(fields.length(), 2)
+          assert_eq(fields[0].key, "text")
+          assert_true(fields[0].value is String("é😀"))
+          assert_eq(fields[0].text_bytes, Some(6))
+          let span = fields[1].span
+          assert_eq(
+            bytes[span.start_byte:span.end_byte].to_owned(),
+            b"9223372036854775807",
+          )
+          let outer = json_projected_row_span(row)
+          assert_eq(bytes[outer.start_byte], b'{')
+          assert_eq(bytes[outer.end_byte - 1], b'}')
+        }
+      }
+      JsonParseComplete(_, ..) => fail("duplicate field was accepted")
+      JsonParseFailed(issue, ..) => {
+        assert_eq(rows, 1)
+        assert_true(issue.issue is DuplicateKey("id"))
+        assert_eq(issue.path, Some([Key("rows"), Index(1), Key("id")]))
+        break
+      }
+    }
+  }
+}
