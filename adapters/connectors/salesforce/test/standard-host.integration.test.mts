@@ -28,6 +28,8 @@ import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment, type
 import {numberText, openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
 import {numberProgram, openAdoptedSalesforceHttps, salesforceSourceRealization} from
   './adopted-salesforce-source.fixture.mjs';
+import {assertAdoptedSalesforceLocatorRefusal, assertAdoptedSalesforcePageAuthority} from
+  './adopted-salesforce-source-refusal.fixture.mjs';
 
 import {commitSalesforceUpdateApprovalBeforeRestart, holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate}
   from './adopted-salesforce-update.fixture.mjs';
@@ -35,7 +37,7 @@ import {commitSalesforceUpdateApprovalBeforeRestart, holdAdoptedSalesforceUpdate
 const sqliteRecorderUrl = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
 const {observeCombinedRunJournal, registerSqliteOpenRecorder} = await import(sqliteRecorderUrl.href);
 
-type SourceTransport = 'local' | 'https';
+export type SourceTransport = 'local' | 'https';
 function testAdoptedSource(name: string, execute: (t: TestContext, transport: SourceTransport) => Promise<void>) {
   for (const transport of ['local', 'https'] as const) {
     test(`adopted Salesforce Source (${transport}): ${name}`, t => execute(t, transport));
@@ -47,7 +49,7 @@ type CompletedCheck = Extract<Awaited<ReturnType<Client['check']>>, {outcome: 'c
 type NotAccepted = Extract<SubmissionOutcome, {kind: 'not_accepted'}>;
 type PreparationFailed = Extract<SubmissionOutcome, {kind: 'preparation_failed'}>;
 type FixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
-type InstallationOptions = Pick<FixtureOptions, 'extraObjects' | 'writableObjects' | 'queryFailureStatus' |
+export type InstallationOptions = Pick<FixtureOptions, 'extraObjects' | 'writableObjects' | 'queryFailureStatus' |
   'queryFailureOnRequest' | 'alternateReadCredential' | 'storedRecords' | 'recordsByResource' | 'queryPageSize' | 'queryResponse' | 'onQuery' |
   'temporalFields' | 'numberFields' | 'integerFilters' | 'multiPicklistFields' | 'geolocationFields' |
   'addressFields' | 'addressCodes'> &
@@ -62,7 +64,7 @@ type HostError = Error & {code?: string; primaryFailure?: HostError; cause?: Hos
   cleanupHandle?: {status(): {pending: boolean; owners?: string[]}; retry(): Promise<{pending: boolean}>};
   fields?: readonly string[]; outcome?: string; violation?: {kind: string; field: string}};
 type CleanupFailure = HostError & {cleanupHandle: NonNullable<HostError['cleanupHandle']>};
-type Setup = Awaited<ReturnType<typeof installation>>;
+export type Setup = Awaited<ReturnType<typeof installation>>;
 
 const repository = fileURLToPath(new URL('../../../../', import.meta.url));
 const scratch = join(repository, '_build', 'salesforce-standard-host');
@@ -1282,33 +1284,40 @@ testAdoptedSource('a delegated read with no Checkpoint ends at dispatch and the 
     assert.equal(setup.org.seen.length, before);
 
     const {directory} = await setup.adopt();
-    const delivery = invoke(process.execPath, ['--input-type=module', '--eval', `
-      import assert from 'node:assert/strict';
-      import {connect} from '@actql/node';
-      const {directory, ref, submissionRef} = JSON.parse(process.argv[1]);
-      const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-        installation: {directory, resolveSourceSecret: () => {
-          throw new Error('A saved delegation refusal cannot resolve a Source secret');
-        }}});
-      try {
-        const submission = await client.lookupSubmission(submissionRef);
-        const attached = await client.attach(ref);
-        await assert.rejects(attached.result('records').all(), {code: 'ResultUnavailable', rowsYielded: 0});
-        console.log(JSON.stringify({ref: attached.ref, submission, state: await attached.status(),
-          checkpoints: (await client.checkpoints()).items}));
-      } finally {
-        await client.close();
-      }
-    `, JSON.stringify({directory, ref: run.ref, submissionRef})],
-    {cwd: repository, timeout: 30_000, maxBuffer: 64 * 1024});
-    assert.ok(delivery.child.pid);
-    assert.notEqual(delivery.child.pid, process.pid);
-    assert.deepEqual(JSON.parse((await delivery).stdout), {
-      ref: run.ref, submission: found, state: failed, checkpoints: [],
-    });
+    const reopened = await readRetainedSalesforceRefusal(directory, run.ref, submissionRef);
+    assert.deepEqual(reopened.observed, {ref: run.ref, submission: found, state: failed, checkpoints: []});
     assert.equal(setup.org.seen.length, before);
-    t.diagnostic(`confirmed delegation refusal, separate PID ${delivery.child.pid}, additional provider requests 0`);
+    t.diagnostic(`confirmed delegation refusal, separate PID ${reopened.pid}, additional provider requests 0`);
   });
+
+async function readRetainedSalesforceRefusal(directory: string, ref: RunReference,
+  submissionRef: ReturnType<Client['newSubmission']>) {
+  const delivery = invoke(process.execPath, ['--input-type=module', '--eval', `
+    import assert from 'node:assert/strict';
+    import {connect} from '@actql/node';
+    const {directory, ref, submissionRef} = JSON.parse(process.argv[1]);
+    const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+      installation: {directory, resolveSourceSecret: () => {
+        throw new Error('A saved Source refusal cannot resolve a Source secret');
+      }}});
+    try {
+      const submission = await client.lookupSubmission(submissionRef);
+      const attached = await client.attach(ref);
+      await assert.rejects(attached.result('records').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      console.log(JSON.stringify({ref: attached.ref, submission, state: await attached.status(),
+        checkpoints: (await client.checkpoints()).items}));
+    } finally {
+      await client.close();
+    }
+  `, JSON.stringify({directory, ref, submissionRef})],
+  {cwd: repository, timeout: 30_000, maxBuffer: 64 * 1024});
+  assert.ok(delivery.child.pid);
+  assert.notEqual(delivery.child.pid, process.pid);
+  return {pid: delivery.child.pid, observed: JSON.parse((await delivery).stdout) as unknown};
+}
+
+test('adopted HTTPS refuses a Salesforce continuation after the first Query response',
+  t => assertAdoptedSalesforcePageAuthority(t, installation, program, readRetainedSalesforceRefusal));
 
 for (const authority of ['revoked', 'revoked during the query', 'unchanged'] as const) {
   const revoke = authority !== 'unchanged';
@@ -1944,6 +1953,10 @@ testAdoptedSource('the neutral Salesforce capture spans the complete locator cha
   assert.ok(setup.org.seen.some(item => item.path!.includes('/query/01gFIXTURE2')));
   await close();
 });
+
+testAdoptedSource('an invalid locator stops the original Run without another credential use',
+  (t, transport) => assertAdoptedSalesforceLocatorRefusal(
+    t, transport, installation, program, readRetainedSalesforceRefusal));
 
 for (const fault of ['missing', 'duplicate'] as const) {
   const title = fault === 'missing' ? 'a refused later page cancels the already-admitted rows without replay'
