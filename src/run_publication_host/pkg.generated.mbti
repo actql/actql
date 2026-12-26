@@ -2769,7 +2769,7 @@ pub fn complete_unpublished_effect_checkpoint(ClientCheckpointJournalRecord, Str
 
 pub fn configured_https_journal_extent_admitted(Int64, Int64) -> Bool
 
-pub fn[E] confirm_client_direct_effect_ledger_custody(ClientRunJournalEncoding, ClientJournalPhysicalRow, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Array[@effect_application.EffectLedgerEntry], ClientEffectDispatchWriteIssue[E]]
+pub fn[E] confirm_client_direct_effect_ledger_custody(ClientRunJournalEncoding, ClientJournalPhysicalRow, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], observation? : ClientRunObservationOriginals?) -> Result[Array[@effect_application.EffectLedgerEntry], ClientEffectDispatchWriteIssue[E]]
 
 pub fn confirm_client_effect_first_start_step(ClientEffectFirstStartStep, ClientJournalPhysicalRow) -> Bool
 
@@ -5334,6 +5334,7 @@ pub struct ClientDirectEffectLedgerPlan {
   write : ClientJournalPhysicalWritePlan
   // private fields
 }
+pub fn ClientDirectEffectLedgerPlan::bind_original_file_account(Self, ClientEffectAllowedRun, String) -> Result[Self, ClientEffectRowDispatchIssue]
 pub fn ClientDirectEffectLedgerPlan::captured_result_retention(Self, @run_publication.PublicationCommitStoreRows, (ClientTaskPolicyConstructionStage) -> Bool) -> Result[ClientJournalPhysicalMutation?, @run_publication.CommittedPublicationIssue]
 pub fn ClientDirectEffectLedgerPlan::committed_publication_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
 pub async fn[Issue, Cause] ClientDirectEffectLedgerPlan::drive_http_row(Self, ClientEffectDispatchClaim, ClientDirectEffectHttpJournal[Issue], async (@effect_application.EffectLedgerEntry) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise, Int32) -> Result[@effect_application.EffectSendClaim[(Self, ClientDirectEffectHttpOutcome[Cause]), @effect_application.EffectRowAction], ClientDirectEffectHttpIssue[Issue]]
@@ -5343,6 +5344,7 @@ pub fn ClientDirectEffectLedgerPlan::matches_first_start(Self, ClientRequestIden
 pub fn ClientDirectEffectLedgerPlan::matches_publication_binding(Self, String) -> Bool
 pub fn[E] ClientDirectEffectLedgerPlan::prepare_cancelled_record_retry(Self, Self, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E) -> Result[ClientJournalPhysicalWritePlan, E]
 pub fn ClientDirectEffectLedgerPlan::prepare_dispatch(Self, FixedArray[ClientEffectDispatchClaim], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientEffectDispatchBatch[Self], ClientEffectRowDispatchIssue]
+pub fn ClientDirectEffectLedgerPlan::prepare_file_outcome(Self, @run_publication.EffectPreviewIdentity, Int32, Int32, ClientEffectDispatchClaim, @effect_application.EffectLedgerEntry, @run_publication.EffectFileOperationReceipt, Bytes, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Self, ClientEffectRowDispatchIssue]
 pub fn ClientDirectEffectLedgerPlan::prepare_original_start(ClientRequestIdentity, @run_publication.PublicationContract, ClientJournalPhysicalRow, String, @run_publication.EffectPreviewIdentity, String, FixedArray[ClientEffectDispatchClaim], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Self, ClientEffectRowDispatchIssue]
 pub fn[E] ClientDirectEffectLedgerPlan::prepare_outcomes(Self, @run_publication.EffectPreviewIdentity, FixedArray[ClientEffectDispatchOutcome], String, Int32, Bytes, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], before_receipt_encode~ : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(FixedArray[@effect_application.EffectLedgerEntry], Self?), ClientEffectDispatchWriteIssue[E]]
 pub fn[E] ClientDirectEffectLedgerPlan::prepare_response(Self, FixedArray[@effect_application.EffectLedgerEntry], String, Int32, Bytes, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Self?, ClientEffectDispatchWriteIssue[E]]

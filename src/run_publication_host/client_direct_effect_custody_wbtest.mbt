@@ -17,6 +17,12 @@ fn direct_effect_test_plan() -> (
   ).unwrap()
   let run = {
     ..journal_encoding_original(),
+    request: prepare_client_effect_request_identity(
+      fixture.allowed.compilation.owner,
+      "sha256:" + "a".repeat(64),
+      "direct-effect-request",
+      source_free_caller_input_intent_cid(),
+    ).unwrap(),
     definition: fixture.definition,
     publication_binding: Some("original publication binding"),
     effect_material_originals: Some("retained original materials"),
@@ -53,7 +59,7 @@ fn direct_effect_test_plan() -> (
     key,
     cid("3"),
     @publication.effect_preview_member_identity(preview, 0).unwrap(),
-    cid("5"),
+    @publication.effect_preview_ordered_row_identity(preview, 0, 0).unwrap(),
     cid("6"),
     cid("7"),
     "unavailable",
@@ -419,4 +425,132 @@ test "Saved Effect owner page keeps a cursor at the ledger head" {
   assert_true(owner_observation_field(read_history(), "entries") is Array([]))
   cursor["value"] = Json::string(token + "changed")
   assert_eq(read_history(), { "kind": "cursor_mismatch" })
+}
+
+///|
+test "Direct file Allow binds the original Account and the same returned replacement through cold custody" {
+  let (run, prepared, claim, preview) = direct_effect_test_plan()
+  let allowed = checkpoint_reconciliation_fixture().allowed
+  fn cid(digit : String) -> String {
+    "sha256:" + digit.repeat(64)
+  }
+  let account = cid("b")
+  assert_true(
+    prepared.bind_original_file_account(allowed, cid("d"))
+    is Err(InvalidEffectDispatch),
+  )
+  let prepared = prepared.bind_original_file_account(allowed, account).unwrap()
+  let rows : Map[(String, String), ClientJournalPhysicalRow] = Map([])
+  rows[("client_runs", prepared.run_row.key)] = prepared.run_row
+  let read : (String, String, Int64) -> Result[
+    ClientJournalPhysicalRow?,
+    String,
+  ] = (table, key, _) => Ok(rows.get((table, key)))
+  let commit = plan => direct_effect_test_commit(rows, plan)
+  let fund = (_, _, _) => Ok(())
+  commit(prepared.write).unwrap()
+  guard prepared.prepare_dispatch([claim], fund)
+    is Ok(AppendEffectDispatchBatch(active, [dispatch], _)) else {
+    fail("a single fresh dispatch is required")
+  }
+  commit(active.write).unwrap()
+  let replacement = b"[{\"id\":\"row-1\",\"Name\":\"After\"}]"
+  let evidence = @publication.admit_effect_file_replacement_evidence(
+    replacement,
+    "1",
+    "2",
+    replacement.length().to_int64(),
+    1024,
+  ).unwrap()
+  fn response(
+    authority : @publication.EffectFileAuthority,
+    dispatch_cid : String,
+  ) -> @publication.EffectFileOperationReceipt {
+    let operation = @publication.prepare_effect_file_operation(
+      preview,
+      0,
+      0,
+      cid("a"),
+      cid("7"),
+      claim.basis.canonical_request_cid,
+      dispatch_cid,
+      cid("a"),
+      authority,
+      cid("a"),
+    ).unwrap()
+    @publication.prepare_effect_file_operation_receipt(
+      operation, evidence, "{\"result\":{\"id\":\"row-1\"},\"state\":\"applied\"}",
+      65536, 4096, 64,
+    ).unwrap()
+  }
+  let saved = response(FileAccountAllow(account), dispatch.cid)
+  let outcome = (response, body) => {
+    active.prepare_file_outcome(
+      preview, 0, 0, claim, dispatch, response, body, fund,
+    )
+  }
+  for
+    foreign in [
+      response(FileAccountAllow(cid("d")), dispatch.cid),
+      response(FileResolution(account), dispatch.cid),
+      response(FileAccountAllow(account), cid("c")),
+    ] {
+    assert_true(outcome(foreign, replacement) is Err(InvalidEffectDispatch))
+  }
+  assert_true(outcome(saved, b"changed") is Err(InvalidEffectDispatch))
+  assert_true(
+    active.file_original
+    .unwrap()
+    .matches_direct_file_response(run, dispatch, saved),
+  )
+  guard outcome(saved, replacement) is Ok(settled) else {
+    fail("the exact replacement must settle")
+  }
+  assert_true(commit(settled.write) is Ok(_))
+  assert_true(commit(settled.write) is Err("changed original"))
+  guard settled.read_receipts(preview, [[claim]], read, fund) is Ok(receipts) else {
+    fail("the new witness must admit its row receipt")
+  }
+  assert_true(
+    @publication.effect_set_apply_receipt_publication_disposition(
+      receipts.outcomes,
+    )
+    is Publishable,
+  )
+  let observation = capture_client_effect_run_observation_originals(
+    allowed.compilation.owner,
+    allowed,
+    run.definition,
+  ).unwrap()
+  let cold = original => {
+    confirm_client_direct_effect_ledger_custody(
+      run,
+      settled.witness,
+      read,
+      fund,
+      observation=original,
+    )
+  }
+  assert_true(cold(None) is Err(DispatchOriginalChanged))
+  guard cold(Some(observation)) is Ok(entries) else {
+    fail("the original receipt must survive readmission")
+  }
+  assert_eq(entries.length(), 3)
+  assert_true(entries[2].state is @effect.Applied)
+  assert_true(
+    settled.prepare_dispatch([claim], fund) is Ok(RetainEffectDispatchBatch(_)),
+  )
+  let key = ("client_effect_response_bytes", dispatch.cid)
+  rows[key] = inventory_row(dispatch.cid, b"changed")
+  assert_true(cold(Some(observation)) is Err(DispatchOriginalChanged))
+  rows[key] = inventory_row(dispatch.cid, replacement)
+  let other = response(FileAccountAllow(cid("d")), dispatch.cid)
+  let metadata = @utf8.encode(
+    @publication.effect_file_operation_receipt_wire(other),
+  )
+  rows[("client_effect_response_meta", dispatch.cid)] = inventory_row(
+    dispatch.cid,
+    metadata,
+  )
+  assert_true(cold(Some(observation)) is Err(DispatchOriginalChanged))
 }

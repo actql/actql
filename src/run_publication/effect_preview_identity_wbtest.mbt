@@ -2124,6 +2124,28 @@ test "file UPSERT review and receipts bind the approved row transition" {
     let row = issue_effect_row_outcome_receipt_from_file(
       preview, 0, 0, dispatch, saved, 8192, 512, 12,
     ).unwrap()
+    for original in [None, Some(preview)] {
+      assert_true(
+        saved_effect_file_outcome_matches(
+          saved,
+          publication_contract_identity(row),
+          original,
+          8192,
+          512,
+          12,
+        ),
+      )
+    }
+    assert_false(
+      saved_effect_file_outcome_matches(
+        saved,
+        publication_contract_identity(row),
+        Some(foreign),
+        8192,
+        512,
+        12,
+      ),
+    )
     let typed = @json.object_field(row.value, "typed_outcome").unwrap()
     assert_eq(
       @json.stringify_value(typed, 8192, 512, 12),
@@ -2142,6 +2164,16 @@ test "file UPSERT review and receipts bind the approved row transition" {
         512,
         12,
       ).unwrap()
+      assert_false(
+        saved_effect_file_outcome_matches(
+          saved,
+          publication_contract_identity(forged),
+          Some(preview),
+          8192,
+          512,
+          12,
+        ),
+      )
       assert_true(
         admit_effect_row_outcome_receipt_from_file(
           preview,

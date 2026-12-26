@@ -108,6 +108,7 @@ fn confirm_effect_ledger_custody(
             }
             Ok(())
           },
+          observation=record.observation_original.map(value => value.observation),
         )
         .map(value => Some(value))
         .map_err(issue => {

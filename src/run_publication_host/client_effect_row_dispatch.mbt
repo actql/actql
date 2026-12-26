@@ -466,6 +466,8 @@ fn[E] read_effect_ledger_witness(
     @publication.PublicationContract,
   ) -> Unit)? = None,
   responses~ : ClientEffectResponseSelection? = None,
+  file_original~ : ClientRunObservationOriginals? = None,
+  file_preview~ : @publication.EffectPreviewIdentity? = None,
 ) -> Result[
   (ClientJournalPhysicalRow, String, String),
   ClientEffectDispatchWriteIssue[E],
@@ -502,6 +504,26 @@ fn[E] read_effect_ledger_witness(
         },
         DispatchOriginalChanged,
         responses,
+        direct_file=file_original.map(original => {
+          (dispatch, saved) => {
+            owner is DirectEffectLedgerOwner(_) &&
+            checkpoint is None &&
+            original.matches_direct_file_response(run, dispatch, saved) &&
+            entries.any(entry => {
+              entry.prior_entry_cid == Some(dispatch.cid) &&
+              entry.state is @effect.Applied &&
+              entry.outcome_receipt_cid is Some(cid) &&
+              @publication.saved_effect_file_outcome_matches(
+                saved,
+                cid,
+                file_preview,
+                receipt_limits.max_wire_bytes,
+                receipt_limits.max_nodes,
+                receipt_limits.max_depth,
+              )
+            })
+          }
+        }),
       ),
       entry => {
         guard entry.outcome_receipt_cid is Some(cid) else {

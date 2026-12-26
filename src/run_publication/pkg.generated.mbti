@@ -1644,6 +1644,8 @@ pub fn saved_compiled_plan_matches_definition(PublicationContract, PublicationCo
 
 pub fn saved_compiled_plan_validation_construction(Int32) -> @decode_shape.CollectionConstructionExtent?
 
+pub fn saved_effect_file_outcome_matches(EffectFileOperationReceipt, String, EffectPreviewIdentity?, Int32, Int32, Int32) -> Bool
+
 pub fn saved_file_final_receipt_matches(PublicationContract, String, String) -> Bool
 
 pub fn saved_run_definition_validation_construction(Int32) -> @decode_shape.CollectionConstructionExtent?

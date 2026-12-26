@@ -10,6 +10,7 @@ pub struct ClientDirectEffectLedgerPlan {
   priv binding : String
   priv owner : ClientEffectLedgerOwner
   priv preview_cid : String
+  priv file_original : ClientRunObservationOriginals?
   priv witness : ClientJournalPhysicalRow
   priv entries : Array[@effect.EffectLedgerEntry]
   priv suffix : String
@@ -166,6 +167,7 @@ fn prepare_direct_effect_ledger_for_run(
     binding,
     owner,
     preview_cid: subject,
+    file_original: None,
     witness,
     entries,
     suffix: "",
@@ -384,6 +386,7 @@ fn ClientDirectEffectLedgerPlan::stage_entries(
     Unit,
     ClientJournalEncodingIssue,
   ],
+  responses~ : Int64 = 0L,
 ) -> Result[ClientDirectEffectLedgerPlan, ClientEffectRowDispatchIssue] {
   let scope = self.run_row.key
   let all = self.entries + entries
@@ -418,7 +421,7 @@ fn ClientDirectEffectLedgerPlan::stage_entries(
   }
   let witness : ClientJournalPhysicalRow = {
     key: scope,
-    revision: self.witness.revision + entries.length().to_int64(),
+    revision: self.witness.revision + entries.length().to_int64() + responses,
     body: @utf8.encode(base + suffix),
   }
   Ok({
@@ -711,6 +714,7 @@ pub fn[E] ClientDirectEffectLedgerPlan::read_receipts(
     members,
     read,
     fund,
+    file_original=self.file_original,
   ).bind(collected => {
     let (members, outcomes, witness) = collected
     guard witness.body == self.witness.body &&
@@ -769,9 +773,10 @@ pub fn[E] ClientLocalSavedRunOriginal::open_recorded_direct_effect(
     run,
     owner,
     witness,
-    Some(preview_cid),
+    Some(preview),
     read,
     fund,
+    Some(self.original.evidence.observation),
   ).bind(value => {
     let (entries, suffix, all_settled) = value
     let anchor_cid = owner.companion_cid()
@@ -792,6 +797,7 @@ pub fn[E] ClientLocalSavedRunOriginal::open_recorded_direct_effect(
           binding,
           owner,
           preview_cid,
+          file_original: Some(self.original.evidence.observation),
           witness,
           entries,
           suffix,
@@ -817,6 +823,7 @@ pub fn[E] confirm_client_direct_effect_ledger_custody(
   witness : ClientJournalPhysicalRow,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+  observation~ : ClientRunObservationOriginals? = None,
 ) -> Result[Array[@effect.EffectLedgerEntry], ClientEffectDispatchWriteIssue[E]] {
   guard run.dispatch_reserved &&
     run.physical_start_claimed &&
@@ -827,9 +834,15 @@ pub fn[E] confirm_client_direct_effect_ledger_custody(
     is Some(DirectEffectLedgerOwner(_) as owner) else {
     return Err(DispatchOriginalChanged)
   }
-  read_direct_effect_ledger_witness(run, owner, witness, None, read, fund).map(value => {
-    value.0
-  })
+  read_direct_effect_ledger_witness(
+    run,
+    owner,
+    witness,
+    None,
+    read,
+    fund,
+    observation,
+  ).map(value => value.0)
 }
 
 ///|
@@ -837,9 +850,10 @@ fn[E] read_direct_effect_ledger_witness(
   run : ClientRunJournalEncoding,
   owner : ClientEffectLedgerOwner,
   witness : ClientJournalPhysicalRow,
-  preview_cid : String?,
+  file_preview : @publication.EffectPreviewIdentity?,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+  file_original : ClientRunObservationOriginals?,
 ) -> Result[
   (Array[@effect.EffectLedgerEntry], String, Bool),
   ClientEffectDispatchWriteIssue[E],
@@ -864,7 +878,9 @@ fn[E] read_direct_effect_ledger_witness(
   let entries : Array[@effect.EffectLedgerEntry] = []
   let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
   let limits = client_effect_ledger_wire_limits()
-  let mut expected_preview = preview_cid
+  let mut expected_preview = file_preview.map(
+    @publication.effect_preview_semantic_identity,
+  )
   for line in lines {
     if line == "response" || line == "receipt" {
       break
@@ -915,7 +931,16 @@ fn[E] read_direct_effect_ledger_witness(
       read(table, key, bound)
     }
   }
-  read_effect_ledger_witness(owner, run, entries, None, scope, read).map(value => {
+  read_effect_ledger_witness(
+    owner,
+    run,
+    entries,
+    None,
+    scope,
+    read,
+    file_original~,
+    file_preview~,
+  ).map(value => {
     let (_, _, suffix) = value
     // A previous recovery may have written all receipts before publication
     // stopped. Use that same saved reply when the complete ledger is settled.

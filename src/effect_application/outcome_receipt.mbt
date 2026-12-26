@@ -290,6 +290,7 @@ pub fn issue_effect_row_receipt_terminal_entry_from_file(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  ledger_limits~ : (Int32, Int32, Int32)? = None,
 ) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue] {
   if response.operation.canonical_request_cid != canonical_request_cid {
     return Err(ForeignReceipt)
@@ -302,8 +303,11 @@ pub fn issue_effect_row_receipt_terminal_entry_from_file(
     Ok(value) => value
     Err(_) => return Err(ForeignReceipt)
   }
+  let (ledger_bytes, ledger_nodes, ledger_depth) = ledger_limits.unwrap_or(
+    (max_wire_bytes, max_nodes, max_depth),
+  )
   issue_effect_row_receipt_terminal_entry_admitted(
     preview, member_index, row_index, scope, locator, key, canonical_request_cid,
-    current, history, dispatch_entry_cid, receipt, max_wire_bytes, max_nodes, max_depth,
+    current, history, dispatch_entry_cid, receipt, ledger_bytes, ledger_nodes, ledger_depth,
   )
 }

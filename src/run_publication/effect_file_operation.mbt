@@ -513,9 +513,7 @@ pub fn issue_effect_row_outcome_receipt_from_file(
   // branch. The saved physical receipt cannot supply an action.
   let outcome = if effect_preview_member_kind(preview, member_index) ==
     Some("upsert") {
-    let action = if expected.kind == "create" { "created" } else { "updated" }
-    guard @json.object_with_string_field(outcome, "action", action)
-      is Some(value) else {
+    guard file_upsert_outcome(outcome, expected.kind) is Some(value) else {
       return Err(ForeignResponse)
     }
     value
@@ -533,6 +531,19 @@ pub fn issue_effect_row_outcome_receipt_from_file(
     max_nodes,
     max_depth,
   )
+}
+
+///|
+fn file_upsert_outcome(
+  outcome : @json.CanonicalValue,
+  physical_kind : String,
+) -> @json.CanonicalValue? {
+  let action = match physical_kind {
+    "create" => "created"
+    "update" => "updated"
+    _ => return None
+  }
+  @json.object_with_string_field(outcome, "action", action)
 }
 
 ///|
@@ -570,7 +581,7 @@ pub fn admit_effect_row_outcome_receipt_from_file(
 
 ///|
 /// Bounded saved response DATA only. The protected Journal must compare its
-/// independent witness and original dispatch/context/Resolution; row admission
+/// independent witness and original dispatch, context and authority. Row admission
 /// separately checks the original Preview. This does not recreate physical IO.
 pub fn admit_saved_effect_file_operation_receipt(
   wire : String,
@@ -684,11 +695,92 @@ pub fn confirm_saved_effect_file_outcome(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Bool {
-  guard @json.object_field(response.contract.value, "typed_outcome")
-    is Some(outcome) else {
+  match saved_effect_file_outcome(response, max_bytes, max_nodes, max_depth) {
+    Some(expected) =>
+      expected.identity == identity && expected.wire == Some(wire)
+    None => false
+  }
+}
+
+///|
+/// A cold custody read has the physical operation and the sealed row digest.
+/// Publication also has the original Preview and must match its logical kind.
+pub fn saved_effect_file_outcome_matches(
+  response : EffectFileOperationReceipt,
+  identity : String,
+  preview : EffectPreviewIdentity?,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Bool {
+  let operation = response.operation
+  if preview is Some(preview) {
+    for member_index in 0..<effect_preview_member_count(preview) {
+      if effect_preview_member_identity(preview, member_index) !=
+        Some(operation.member_preview_cid) {
+        continue
+      }
+      guard effect_preview_row_count(preview, member_index) is Some(count) else {
+        return false
+      }
+      for ordinal in 0..<count {
+        if effect_preview_ordered_row_identity(preview, member_index, ordinal) ==
+          Some(operation.row_preview_cid) {
+          return issue_effect_row_outcome_receipt_from_file(
+              preview,
+              member_index,
+              ordinal,
+              operation.dispatch_entry_cid,
+              response,
+              max_bytes,
+              max_nodes,
+              max_depth,
+            )
+            is Ok(expected) &&
+            expected.identity == identity
+        }
+      }
+      return false
+    }
     return false
   }
+  // Both the ordinary and logical UPSERT receipts bind the same physical
+  // receipt. Only UPSERT adds the action derived from the physical branch.
+  fn matches(upsert : Bool) -> Bool {
+    saved_effect_file_outcome(
+      response,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      upsert~,
+    )
+    is Some(expected) &&
+    expected.identity == identity
+  }
+  matches(false) || (operation.kind is ("create" | "update") && matches(true))
+}
+
+///|
+fn saved_effect_file_outcome(
+  response : EffectFileOperationReceipt,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  upsert~ : Bool = false,
+) -> PublicationContract? {
+  guard @json.object_field(response.contract.value, "typed_outcome")
+    is Some(outcome) else {
+    return None
+  }
   let operation = response.operation
+  let outcome = if upsert {
+    guard file_upsert_outcome(outcome, operation.kind) is Some(value) else {
+      return None
+    }
+    value
+  } else {
+    outcome
+  }
   match
     seal_effect_local_row_outcome(
       operation.effect_preview_cid,
@@ -701,11 +793,9 @@ pub fn confirm_saved_effect_file_outcome(
       max_nodes,
       max_depth,
     ) {
-    Ok(expected) =>
-      expected.identity == identity &&
-      expected.wire == Some(wire) &&
-      effect_row_outcome_receipt_terminal_state(expected) == Some("applied")
-    Err(_) => false
+    Ok(expected) if effect_row_outcome_receipt_terminal_state(expected) ==
+      Some("applied") => Some(expected)
+    _ => None
   }
 }
 

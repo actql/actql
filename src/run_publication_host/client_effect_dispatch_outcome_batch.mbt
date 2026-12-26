@@ -691,6 +691,7 @@ fn[E] collect_effect_ledger_receipts(
   members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+  file_original~ : ClientRunObservationOriginals? = None,
 ) -> Result[
   (
     Array[@publication.PublicationContract],
@@ -720,6 +721,8 @@ fn[E] collect_effect_ledger_receipts(
       checkpoint,
       scope_key,
       read,
+      file_original~,
+      file_preview=Some(preview),
       receipt_found=Some((entry, receipt) => {
         receipts[entry.logical_item_locator_cid] = receipt
       }),

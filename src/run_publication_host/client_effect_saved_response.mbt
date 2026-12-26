@@ -205,6 +205,10 @@ fn[E] client_effect_witness_response_reader(
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   invalid : E,
   selected : ClientEffectResponseSelection?,
+  direct_file~ : ((
+    @effect.EffectLedgerEntry,
+    @publication.EffectFileOperationReceipt,
+  ) -> Bool)? = None,
 ) -> (@effect.EffectLedgerEntry) -> Result[Bytes?, E] {
   let scope = client_request_scope_cid(request)
   let observed : Set[String] = Set([])
@@ -250,11 +254,15 @@ fn[E] client_effect_witness_response_reader(
       original
       .read_body(entry.cid, response_limit, receipt_limits, read, invalid)
       .bind(response => {
-        guard response.protocol.matches_original_dispatch(
-          request, checkpoint, entry,
-        ) else {
-          return Err(invalid)
+        let valid = match (checkpoint, response.protocol) {
+          (None, FileOriginal(saved)) =>
+            direct_file is Some(confirm) && confirm(entry, saved)
+          _ =>
+            response.protocol.matches_original_dispatch(
+              request, checkpoint, entry,
+            )
         }
+        guard valid else { return Err(invalid) }
         if original.selection is EffectHttpResponseBody(key, _) {
           observed.insert(key)
           if capture is Some(selection) {
