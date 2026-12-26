@@ -7,6 +7,9 @@ pub(all) enum CodecLayout {
     Array[@execution.PreparationBacking],
   )
   StringValue(Int32)
+  NormalizedText(Int32)
+  IndexedChildren(copies~ : Int32)
+  ObjectFields(Int32, Int32, emission_nodes~ : Int32)
   NativeTree(Int32, Int32, @execution.PreparationJsonTree)
   CanonicalTree(Int32, Int32, objects~ : Int32)
   JsonForest(Array[(Int64, Int64)])
@@ -22,6 +25,22 @@ fn CodecLayout::units(
     StringValue(size) if size >= 0 =>
       Some(@execution.preparation_string_units(size.to_int64()))
     StringValue(_) => None
+    NormalizedText(bytes) =>
+      @execution.preparation_normalization_units(bytes).map(pair => pair.0)
+    IndexedChildren(copies~) if copies > 0 =>
+      @execution.preparation_layout_units(
+        [
+          Instances(
+            1L,
+            @decode.indexed_child_construction_extent(),
+            copies=copies.to_int64(),
+          ),
+        ],
+        [],
+      )
+    IndexedChildren(copies=_) => None
+    ObjectFields(fields, name_units, emission_nodes~) =>
+      codec_object_fields(fields, name_units, emission_nodes)
     NativeTree(bytes, nodes, tree) =>
       @execution.preparation_native_json_units(bytes, nodes, tree)
     CanonicalTree(nodes, depth, objects~) =>

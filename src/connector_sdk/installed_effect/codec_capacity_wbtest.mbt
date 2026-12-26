@@ -63,6 +63,14 @@ test "declared codec layouts keep overlapping text and wire storage and refuse i
     @execution.execution_capacity_execution_bytes(twice),
   )
   assert_true(codec_capacity(StringValue(-1)) is None)
+  assert_true(
+    codec_capacity(retained, transform=[IndexedChildren(copies=-1)]) is None,
+  )
+  assert_true(codec_capacity(retained, transform=[NormalizedText(-1)]) is None)
+  assert_true(
+    codec_capacity(retained, transform=[ObjectFields(-1, 1, emission_nodes=1)])
+    is None,
+  )
   assert_true(codec_capacity(retained, transform=[work(-1L)]) is None)
   assert_true(
     codec_capacity(retained, transform=[work(9223372036854775807L)]) is None,

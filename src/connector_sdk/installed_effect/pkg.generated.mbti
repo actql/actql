@@ -18,8 +18,6 @@ import {
 // Values
 pub fn add_execution_capacity(@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
 
-pub fn batch_record_request_capacity(@source_value.ParseLimits, @source_value.ParseLimits, @source_value.ParseLimits, @source_value.ParseLimits, value_nodes~ : Int32, name_bytes~ : Int32, value_text_bytes~ : Int32, fields~ : Int32, field_units~ : Int32, binding_units~ : Int32) -> @execution_relation.ExecutionCapacity?
-
 pub fn catalog_with_references(Int64, Int64, Int64, Int32, Int64) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn codec_capacity(CodecLayout, receive? : Array[CodecRead], transform? : Array[CodecLayout], write? : Array[CodecWrite], workspace_of? : @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
@@ -35,10 +33,6 @@ pub fn execution_capacity(Int64, Int64) -> @execution_relation.ExecutionCapacity
 pub fn execution_capacity_inventory(Array[@execution_relation.ExecutionCapacityItem], Array[@execution_relation.ExecutionCapacityItem], @execution_relation.ExecutionCapacityOverlap) -> @execution_relation.ExecutionCapacity?
 
 pub fn generated_identity_reply_units(Int32, @source_value.ParseLimits) -> @execution_relation.PreparationRepresentationUnits?
-
-pub fn identified_target_capacity(@source_value.ParseLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn indexed_target_capacity(@source_value.ParseLimits, @source_value.ParseLimits, value_nodes~ : Int32, value_text_bytes~ : Int32, fields~ : Int32, field_units~ : Int32, binding_units~ : Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_binding_capacity(InstalledBindingShape, methods~ : Int32, member_operations? : Int32, row_operations? : Int32, credentials? : Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -67,8 +61,6 @@ pub fn option_recheck_capacity(Int32, Int32, CatalogLimits, @source_value.JsonSo
 pub fn option_schema_capacity(Int32, Int32, Int32, CatalogLimits, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn option_schema_peak(Int32, Int32, Int32, CatalogLimits, Int32, Int32, Int32, Int32, Int32) -> (@execution_relation.ExecutionCapacity, Int32)?
-
-pub fn path_record_request_capacity(@source_value.ParseLimits, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn preparation_branch_capacity(Array[@execution_relation.ExecutionCapacity], outputs? : Array[@execution_relation.ExecutionCapacity]?) -> @execution_relation.ExecutionCapacity?
 
@@ -138,6 +130,9 @@ pub(all) struct CatalogLimits {
 pub(all) enum CodecLayout {
   Layout(Array[@decode_shape.CollectionLayoutItem], Array[@execution_relation.PreparationBacking])
   StringValue(Int32)
+  NormalizedText(Int32)
+  IndexedChildren(copies~ : Int32)
+  ObjectFields(Int32, Int32, emission_nodes~ : Int32)
   NativeTree(Int32, Int32, @execution_relation.PreparationJsonTree)
   CanonicalTree(Int32, Int32, objects~ : Int32)
   JsonForest(Array[(Int64, Int64)])

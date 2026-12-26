@@ -65,18 +65,73 @@ pub fn effect_request_construction_capacity(
     resource_units < 1 {
     return None
   }
-  @installed_effect.path_record_request_capacity(
-    {
-      max_input_bytes: body.max_bytes,
-      max_nodes: body.max_nodes,
-      max_depth: body.max_depth,
-    },
-    request.max_target_bytes,
-    fields,
-    field_name_units,
-    "/services/data//sobjects//".length(),
-    api_units,
-    resource_units,
+  let b = body.max_bytes.to_int64()
+  let n = Int32::min(body.max_bytes, body.max_nodes)
+  let f = fields.to_int64()
+  let t = request.max_target_bytes.to_int64()
+  guard @execution.preparation_count([
+      ("/services/data//sobjects//".length().to_int64(), 1L),
+      (api_units.to_int64(), 1L),
+      (resource_units.to_int64(), 1L),
+      (field_name_units.to_int64(), 1L),
+      (1L, 1L),
+      (t, 1L),
+    ])
+    is Some(path) &&
+    @execution.preparation_count([(2L, 1L)], escaped_utf16=[(t, 1L)])
+    is Some(target_json) else {
+    return None
+  }
+  @installed_effect.codec_capacity(
+    Layout(
+      [
+        // Binding, WriteProjection, external Some, WriteBody, request, target
+        // alternative, and the bounded request-CID/target export carriers.
+        // fieldsOf input, Native field names/selection, and returned copy.
+        // Their field metadata and String payloads borrow the original Catalog.
+        // Five distinct returned Strings include the two body spellings.
+        Records(1L, headers=13L, references=32L, words=16L),
+        ReferenceArrays(1L, arrays=4L, items=0L),
+        ReferenceArrays(f, arrays=0L, items=4L),
+      ],
+      [
+        OwnedText(b, copies=2L),
+        OwnedText(path, copies=1L),
+        OwnedText(target_json, copies=1L),
+        OwnedText(71L, copies=1L),
+      ],
+    ),
+    receive=[Indexed(body.max_bytes, n, body.max_depth)],
+    transform=[
+      NormalizedText(request.max_target_bytes),
+      IndexedChildren(copies=8),
+      Layout(
+        [
+          // Current lookup/cell/array item, scalar conversion, and typed
+          // refusal alternatives. These close before the next field is emitted.
+          // Object-name vector, sorted field copy, active writer pair, and
+          // multi-value scalar traversal. No F independent full input copies.
+          Records(1L, headers=16L, references=24L, words=32L),
+          ReferenceArrays(1L, arrays=4L, items=4L),
+          ReferenceArrays(n.to_int64(), arrays=0L, items=1L),
+          ReferenceArrays(f, arrays=0L, items=1L),
+          ScalarArrays(1L, arrays=1L, items=0L),
+        ],
+        [
+          // Temporary path construction and decoded input coexist with the
+          // returned body even when the final HTTP path check fails.
+          OwnedText(b, copies=1L),
+          OwnedText(path, copies=2L),
+          OwnedText(target_json, copies=2L),
+          OwnedText(128L, copies=1L),
+          OwnedWire(t, copies=1L),
+        ],
+      ),
+    ],
+    write=[
+      TextCopies(body.max_bytes, n, body.max_depth, copies=2, held=2),
+      Digest(16, 2),
+    ],
   )
 }
 
@@ -90,14 +145,63 @@ pub fn effect_target_construction_capacity(
   limits : @catalog.TargetObservationLimits,
   fields : Int32,
 ) -> @execution.ExecutionCapacity? {
-  @installed_effect.identified_target_capacity(
-    {
-      max_input_bytes: limits.max_bytes,
-      max_nodes: limits.max_nodes,
-      max_depth: limits.max_depth,
-    },
-    limits.max_identity_bytes,
-    fields,
+  guard limits.max_bytes > 0 &&
+    limits.max_nodes > 0 &&
+    limits.max_depth > 0 &&
+    limits.max_identity_bytes > 0 &&
+    fields > 0 else {
+    return None
+  }
+  let nodes = Int32::min(limits.max_bytes, limits.max_nodes)
+  let b = limits.max_bytes.to_int64()
+  let identity = limits.max_identity_bytes.to_int64()
+  @installed_effect.codec_capacity(
+    Layout(
+      [
+        // Observation(9R), Preview row(5R), expected/observed and
+        // later Preview target identities(3R each), plus the original returned
+        // bridge field vector and observed-target/Result alternatives.
+        Records(1L, headers=23L, references=32L, words=8L),
+        ReferenceArrays(1L, arrays=1L, items=5L),
+      ],
+      [
+        // Expected and observed triples, version digest and preview target.
+        OwnedText(b, copies=1L),
+        OwnedText(identity, copies=1L),
+        OwnedText(71L, copies=10L),
+        OwnedText(64L, copies=1L),
+      ],
+    ),
+    receive=[Indexed(limits.max_bytes, nodes, limits.max_depth)],
+    transform=[
+      IndexedChildren(copies=10),
+      Layout(
+        [
+          // Current field/identity target lookups, cell conversion
+          // and typed refusal carriers. Ordered fields borrow Catalog metadata;
+          // current decoded array traversal cannot exceed original JSON nodes.
+          // Two borrowed metadata lookups (cursor/Some), two byte-span tuples,
+          // returned digest Result and loop/error carriers. Hash scratch is
+          // sequential with the raw digest; its original block is already below.
+          Records(1L, headers=23L, references=27L, words=36L),
+          ReferenceArrays(1L, arrays=5L, items=16L),
+          ReferenceArrays(nodes.to_int64(), arrays=0L, items=1L),
+          ReferenceArrays(fields.to_int64(), arrays=0L, items=1L),
+        ],
+        [
+          // Scalar spellings and the record-state digest coexist until the
+          // version writer returns.
+          OwnedText(b, copies=1L),
+          OwnedText(192L, copies=1L),
+        ],
+      ),
+    ],
+    write=[
+      TextCopies(limits.max_bytes, nodes, limits.max_depth, copies=1, held=1),
+      TextCopies(limits.max_identity_bytes, 2, 1, copies=1, held=1),
+      Digest(64, 2),
+      Digest(0, 0),
+    ],
   )
 }
 
