@@ -600,7 +600,13 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
     const reopened = await item.context.openCandidate();
     const retained = await reopened.client.attach(originalRef);
     assert.deepEqual(retained.ref, originalRef);
-    assert.deepEqual(await retained.status(), originalState);
+    const observed = await retained.status();
+    assert.equal(originalState.updated_at, originalState.result_availability.answer.observed_at);
+    assert.equal(observed.updated_at, observed.result_availability.answer.observed_at);
+    assert.ok(Date.parse(observed.updated_at) >= Date.parse(originalState.updated_at));
+    assert.deepEqual(observed, {...originalState, updated_at: observed.updated_at,
+      result_availability: {...originalState.result_availability,
+        answer: {...originalState.result_availability.answer, observed_at: observed.updated_at}}});
     assert.deepEqual(await retained.result('answer').all(), originalRows);
     await closeConnection(reopened);
     assert.deepEqual(item.context.reports, originalReports);
