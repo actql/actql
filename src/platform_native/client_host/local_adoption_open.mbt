@@ -21,6 +21,7 @@ fn begin_native_local_host_adoption_original(
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   canonical_journal~ : Bool = false,
   journal_open~ : NativeLocalJournalOpen? = None,
+  journal_adoption_open~ : NativeLocalJournalAdoptionOpen? = None,
   source_originals~ : NativeLocalInstalledSources? = None,
   source_documents~ : Array[String] = [],
   retained_sdk_read~ : Bool = false,
@@ -457,6 +458,7 @@ fn begin_native_local_host_adoption_original(
       None
     },
     journal_open,
+    journal_adoption_open,
     root_primitives: match root_opening {
       CurrentOriginalReadRoots(_, primitives) => primitives
       LegacyPrivateRoots => None

@@ -469,13 +469,15 @@ fn LocalCommandPreparationOriginal::prepare_sdk_product_journal(
   source_path : String,
   roles : @run_host.ClientLocalProductSDKSettings,
   initialize : Bool,
+  explicit_adopt~ : Bool = false,
 ) -> Unit raise ClientStop {
   ignore(
     command_preparation_result(
       self.prepare_adoption(
         @local_host.native_local_sdk_adoption_input(parent, source_path, roles),
-        initialize,
-        retained_sdk_read=!initialize,
+        initialize || explicit_adopt,
+        explicit_adopt~,
+        retained_sdk_read=!initialize && !explicit_adopt,
         initialization=@local_host.SharedGenesis,
       ),
       stage=Some("adoption-open"),

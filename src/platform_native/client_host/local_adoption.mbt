@@ -7,6 +7,14 @@ pub type NativeLocalJournalOpen = (String, Bool, Int64) -> Result[
 ]
 
 ///|
+/// A resumed first installation can initialize only a proven-empty catalog.
+/// The opener returns that observation from its single retained connection.
+pub type NativeLocalJournalAdoptionOpen = (String, Int64) -> Result[
+  (@sqlite.Database, Bool),
+  @sqlite.NativeSqliteIssue,
+]
+
+///|
 /// Physical assembly of an explicitly selected Local Host. This retains the
 /// existing filesystem lock and custody; it is not a dispatch permit or a new
 /// execution Owner. Final journal adoption is required before protected work.
@@ -39,6 +47,7 @@ struct NativeLocalAdoptionSession {
   journal_installation : @host.ClientLocalJournalInstallationOriginal
   canonical_journal : @host.ClientLocalJournalInstallationOriginal?
   journal_open : NativeLocalJournalOpen?
+  journal_adoption_open : NativeLocalJournalAdoptionOpen?
   root_primitives : @filesystem.LocalRootPrimitives?
   retained_product : NativeLocalRetainedProductOpening?
   mut operator_settings : (LocalHostSettings, String, String)?

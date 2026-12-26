@@ -6,6 +6,7 @@
 pub(all) enum ClientLocalJournalBootstrapObservation {
   FirstFile((UInt64, UInt64))
   RetainedMarker(Bytes)
+  ExplicitRetryOfEmptyCatalog(Bytes)
   CommitUnknown
 }
 
@@ -224,6 +225,13 @@ pub fn select_client_local_journal_adoption(
     }
     RetainedMarker(body) if body == journal_original =>
       Ok(ObserveRetainedOriginal(row))
+    ExplicitRetryOfEmptyCatalog(body) if body == journal_original => {
+      guard first_settings is Some(settings) &&
+        settings.manifest == installation.settings_original else {
+        return Err(ChangedOriginal)
+      }
+      Ok(InitializeOriginal({ settings, row, }))
+    }
     _ => Err(ChangedOriginal)
   }
 }

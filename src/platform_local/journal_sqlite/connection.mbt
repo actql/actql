@@ -38,14 +38,36 @@ fn LocalJournalSqlite::open_with_storage_limit(
   busy_timeout_ms : Int32,
   max_database_bytes? : Int64,
 ) -> Result[LocalJournalSqlite, LocalJournalSqliteIssue] {
+  LocalJournalSqlite::open_selected(
+    path,
+    fresh,
+    busy_timeout_ms,
+    max_database_bytes?,
+  ).map(value => value.0)
+}
+
+///|
+/// Only explicit adoption, after matching the original initialization
+/// marker, may restart a positively empty SQLite catalog.
+fn LocalJournalSqlite::open_selected(
+  path : String,
+  fresh : Bool,
+  busy_timeout_ms : Int32,
+  max_database_bytes? : Int64,
+  retry_initial~ : Bool = false,
+) -> Result[(LocalJournalSqlite, Bool), LocalJournalSqliteIssue] {
   local_journal_timing_count(0) // sqlite_open_calls
   guard @binding.open_local_journal(path) is Some(database) else {
     return Err(ConnectionUnavailable)
   }
   let journal = { database, in_write: false, closed: false, }
-  if !database.exec("PRAGMA busy_timeout = " + busy_timeout_ms.to_string()) ||
-    !@batch.configure_local_sqlite_connection(
-      fresh,
+  if !database.exec("PRAGMA busy_timeout = " + busy_timeout_ms.to_string()) {
+    database.close()
+    return Err(ProfileUnavailable)
+  }
+  let initialize = fresh || (retry_initial && journal.combined_catalog_empty())
+  if !@batch.configure_local_sqlite_connection(
+      initialize,
       (sql, _, expected) => journal.profile_value_matches(sql, expected),
       sql => database.exec(sql),
       foreign_keys_in_sql=true,
@@ -62,7 +84,7 @@ fn LocalJournalSqlite::open_with_storage_limit(
       }
     }
   }
-  Ok(journal)
+  Ok((journal, initialize))
 }
 
 ///|
@@ -381,6 +403,15 @@ pub fn LocalJournalSqlite::initialize_combined_catalog(
   } else {
     Err(ProfileUnavailable)
   }
+}
+
+///|
+fn LocalJournalSqlite::combined_catalog_empty(self : Self) -> Bool {
+  self.profile_value_matches("PRAGMA main.application_id", "0") &&
+  self.with_statement(@batch.local_sqlite_catalog("combined").query, [], statement => {
+    self.step_row(statement)
+  })
+  is Ok(false)
 }
 
 ///|

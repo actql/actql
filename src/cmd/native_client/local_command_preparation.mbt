@@ -1379,6 +1379,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
   self : LocalCommandPreparationOriginal,
   input : @local_host.NativeLocalExistingAdoptionInput,
   initialize : Bool,
+  explicit_adopt~ : Bool = false,
   model_configurations~ : Array[
     @local_host.NativeLocalModelConfigurationSelection,
   ]? = None,
@@ -1448,6 +1449,11 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         construction~,
         canonical_journal=true,
         journal_open=Some(@local_journal.open_host_journal),
+        journal_adoption_open=if explicit_adopt {
+          Some(@local_journal.reopen_host_journal_for_adoption)
+        } else {
+          None
+        },
         retained_sdk_read~,
         read_effective_account=@effective_account.read_native_effective_account,
         retained_product=self.retained_product,

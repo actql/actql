@@ -48,14 +48,38 @@ fn open_host_journal_with_storage_limit(
   max_body_bytes : Int64,
   max_database_bytes? : Int64,
 ) -> Result[@host_sqlite.Database, @host_sqlite.NativeSqliteIssue] {
-  LocalJournalSqlite::open_with_storage_limit(
+  open_host_journal_selected(path, fresh, max_body_bytes, max_database_bytes?).map(value => {
+      value.0
+    },
+  )
+}
+
+///|
+pub fn reopen_host_journal_for_adoption(
+  path : String,
+  max_body_bytes : Int64,
+) -> Result[(@host_sqlite.Database, Bool), @host_sqlite.NativeSqliteIssue] {
+  open_host_journal_selected(path, false, max_body_bytes, retry_initial=true)
+}
+
+///|
+fn open_host_journal_selected(
+  path : String,
+  fresh : Bool,
+  max_body_bytes : Int64,
+  max_database_bytes? : Int64,
+  retry_initial~ : Bool = false,
+) -> Result[(@host_sqlite.Database, Bool), @host_sqlite.NativeSqliteIssue] {
+  LocalJournalSqlite::open_selected(
     path,
     fresh,
     @batch.NATIVE_BUSY_TIMEOUT_MS,
     max_database_bytes?,
+    retry_initial~,
   )
   .map_err(pinned_sqlite_issue)
-  .map(database => {
+  .map(value => {
+    let (database, initialize) = value
     let connection : @host_sqlite.NativeLocalJournalConnection = {
       close: () => database.close_checked().map_err(pinned_sqlite_issue),
       catalog_initialize: () => {
@@ -215,6 +239,9 @@ fn open_host_journal_with_storage_limit(
         },
       },
     }
-    @host_sqlite.use_pinned_local_journal(connection, max_body_bytes)
+    (
+      @host_sqlite.use_pinned_local_journal(connection, max_body_bytes),
+      initialize,
+    )
   })
 }

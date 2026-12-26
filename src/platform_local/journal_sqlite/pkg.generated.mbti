@@ -12,6 +12,8 @@ pub fn open_configured_https_host_journal(String, Bool, Int64) -> Result[@sqlite
 
 pub fn open_host_journal(String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 
+pub fn reopen_host_journal_for_adoption(String, Int64) -> Result[(@sqlite.Database, Bool), @sqlite.NativeSqliteIssue]
+
 // Errors
 
 // Types and methods

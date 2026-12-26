@@ -293,6 +293,27 @@ fn NativeLocalJournalCapture::open_original_journal(
 }
 
 ///|
+fn NativeLocalJournalOriginalResources::fund_initial_journal_writes(
+  self : Self,
+  session : NativeLocalAdoptionSession,
+) -> Bool {
+  let files = session.settings.files
+  let count = files.length().to_int64() + 2L
+  let key_units = files
+    .iter()
+    .fold(init=0L, (total, file) => total + 5L + file.name.length().to_int64())
+  // The first Write owns its mutation records and keys. Its bodies borrow
+  // the admitted configuration bytes.
+  let plan : @authorization.AccountConfigurationConstructionUnits = {
+    ..local_account_construction_zero,
+    record_headers: 3L + 2L * count,
+    reference_slots: 5L + 5L * count,
+    owned_utf16_units: key_units,
+  }
+  self.prepare_account_construction({ retained: plan, execution: plan, })
+}
+
+///|
 fn NativeLocalJournalCapture::open_original_journal_stages(
   self : NativeLocalJournalCapture,
   original : NativeLocalJournalOriginalResources,
@@ -307,7 +328,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     return Err(InvalidInput)
   }
   let canonical = self.session.canonical_journal is Some(_)
-  let (file, selection, custody_cid) = match
+  let (file, marker, selection, custody_cid, reopen) = match
     original.stage(@arena.HostRead, fn() {
       match self.session.require_current_original_read_roots() {
         Err(issue) => return Err(issue)
@@ -330,35 +351,24 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
         Err(issue) => return Err(issue)
         Ok(value) => value
       }
-      if marker is None {
-        let files = self.session.settings.files
-        let count = files.length().to_int64() + 2L
-        let key_units = files
-          .iter()
-          .fold(init=0L, (total, file) => {
-            total + 5L + file.name.length().to_int64()
-          })
-        // The installation plan retains its own mutation records and keys
-        // through the first physical Write. All bodies alias admitted bytes.
-        let plan : @authorization.AccountConfigurationConstructionUnits = {
-          ..local_account_construction_zero,
-          record_headers: 3L + 2L * count,
-          reference_slots: 5L + 5L * count,
-          owned_utf16_units: key_units,
-        }
-        if !original.prepare_account_construction({
-            retained: plan,
-            execution: plan,
-          }) {
-          return Err(ConfigurationLimit)
-        }
+      let reopen = if canonical &&
+        marker is Some(_) &&
+        !self.session.existing_only &&
+        self.session.retained_product is None &&
+        self.initial_signing is None {
+        self.session.journal_adoption_open
+      } else {
+        None
+      }
+      if marker is None && !original.fund_initial_journal_writes(self.session) {
+        return Err(ConfigurationLimit)
       }
       let (selection, custody_cid) = match
         self.session.select_journal_adoption_with_custody(file, marker) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      Ok((file, selection, custody_cid))
+      Ok((file, marker, selection, custody_cid, reopen))
     }) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -392,7 +402,8 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
         opening.configured_https_policy
       })
   }
-  let database = if self.session.retained_product is Some(retained) {
+  let (database, retry_empty_catalog) = if self.session.retained_product
+    is Some(retained) {
     guard !first &&
       canonical &&
       physical_equal(retained.resources.host, original.host) &&
@@ -406,11 +417,17 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     }
     self.opening_database = Some(database)
     retained.db = None
-    database
+    (database, false)
   } else {
     match
       original.stage(@arena.HostSqlite, fn() {
-        let opening : Result[@sqlite.Database, NativeLocalAdoptionIssue] = if canonical {
+        let opening : Result[(@sqlite.Database, Bool), NativeLocalAdoptionIssue] = if reopen
+          is Some(open) {
+          open(database_path, @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()).map_err(issue => {
+              Physical(issue)
+            },
+          )
+        } else if canonical {
           guard self.session.journal_open is Some(open) else {
             return Err(UninstalledBootstrapProfile)
           }
@@ -418,27 +435,69 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
             database_path,
             first,
             @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
-          ).map_err(issue => Physical(issue))
+          )
+          .map(value => (value, false))
+          .map_err(issue => Physical(issue))
         } else {
           match original.host.borrow_local_host_sqlite(original.pair) {
             Ok(library) =>
-              self.open_legacy_journal_database(
+              self
+              .open_legacy_journal_database(
                 library, database_path, ownership, first,
               )
+              .map(value => (value, false))
             Err(issue) => Err(OriginalResources(issue))
           }
         }
         match opening {
           Err(issue) => Err(issue)
-          Ok(database) => {
+          Ok((database, retry)) => {
             self.opening_database = Some(database)
-            Ok(database)
+            Ok((database, retry))
           }
         }
       }) {
       Err(issue) => return Err(issue)
       Ok(value) => value
     }
+  }
+  let (selection, custody_cid) = if retry_empty_catalog {
+    match
+      original.stage(@arena.HostRead, () => {
+        self.session
+        .require_current_original_read_roots()
+        .bind(_ => {
+          guard marker is Some(expected) &&
+            local_adoption_read(
+              self.session.root,
+              "journal-initializing.json",
+              8192L,
+            )
+            is Ok((current, _)) &&
+            current == expected &&
+            self.session.root.inspect_generation(
+              self.session.journal_filename(),
+            )
+            is Ok(Some(generation)) &&
+            generation.device == ownership.device &&
+            generation.inode == ownership.inode else {
+            return Err(CustodyLost)
+          }
+          if !original.fund_initial_journal_writes(self.session) {
+            return Err(ConfigurationLimit)
+          }
+          self.session.select_journal_adoption_with_custody(
+            file,
+            marker,
+            retry_empty_catalog=true,
+          )
+        })
+      }) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    (selection, custody_cid)
   }
   let (epoch, journal) = match
     original.bootstrap_read_stage(database, self.crypto, fn(

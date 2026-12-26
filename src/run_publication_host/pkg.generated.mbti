@@ -7750,6 +7750,7 @@ pub(all) enum ClientLocalJournalAdoptionSelection {
 pub(all) enum ClientLocalJournalBootstrapObservation {
   FirstFile((UInt64, UInt64))
   RetainedMarker(Bytes)
+  ExplicitRetryOfEmptyCatalog(Bytes)
   CommitUnknown
 }
 

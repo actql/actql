@@ -1810,7 +1810,7 @@ pub fn NativeLocalAdoptionCapture::capture_journal_with_original_resources(Self,
 pub fn NativeLocalAdoptionCapture::check_current(Self, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> NativeLocalAdoptionCaptureReply
 pub fn NativeLocalAdoptionCapture::close(Self) -> NativeLocalAdoptionCaptureReply
 pub fn NativeLocalAdoptionCapture::descriptor_cleanup_acknowledged(Self) -> Bool
-pub fn NativeLocalAdoptionCapture::open(Self, product? : NativeLocalProductConfigurationCapture?, operator_host? : NativeLocalOperatorHostOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?, canonical_journal? : Bool, journal_open? : ((String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue])?, retained_sdk_read? : Bool, read_effective_account? : (Bytes) -> Int32, retained_product? : NativeLocalRetainedProductOpening?, selected_calendar? : Bool, initialization? : NativeLocalJournalInitialization) -> NativeLocalAdoptionCaptureReply
+pub fn NativeLocalAdoptionCapture::open(Self, product? : NativeLocalProductConfigurationCapture?, operator_host? : NativeLocalOperatorHostOriginal?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?, canonical_journal? : Bool, journal_open? : ((String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue])?, journal_adoption_open? : ((String, Int64) -> Result[(@sqlite.Database, Bool), @sqlite.NativeSqliteIssue])?, retained_sdk_read? : Bool, read_effective_account? : (Bytes) -> Int32, retained_product? : NativeLocalRetainedProductOpening?, selected_calendar? : Bool, initialization? : NativeLocalJournalInitialization) -> NativeLocalAdoptionCaptureReply
 pub fn NativeLocalAdoptionCapture::original_failure(Self) -> NativeLocalAdoptionOpenFailure?
 pub fn NativeLocalAdoptionCapture::original_journal(Self) -> NativeLocalJournalCapture?
 pub fn NativeLocalAdoptionCapture::original_session(Self) -> NativeLocalAdoptionSession?
@@ -5496,6 +5496,8 @@ pub type NativeLocalAcceptedWork[Output, Failure] = async (NativeLocalAcceptedEx
 pub type NativeLocalFileTransferCleanup = async () -> Bool noraise
 
 pub type NativeLocalHttpSourceReaderPrepare[CodecIssue, ExchangeIssue] = (NativeLocalSiteReadRequest, @client_local_host.ClientInstalledOriginalSourceRead) -> Result[NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue], NativeLocalSourceReadFailure?]
+
+pub type NativeLocalJournalAdoptionOpen = (String, Int64) -> Result[(@sqlite.Database, Bool), @sqlite.NativeSqliteIssue]
 
 pub type NativeLocalJournalOpen = (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 

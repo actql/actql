@@ -190,6 +190,7 @@ fn NativeLocalAdoptionSession::select_journal_adoption_with_custody(
   self : NativeLocalAdoptionSession,
   file : NativeLocalJournalFileOriginal,
   marker : Bytes?,
+  retry_empty_catalog~ : Bool = false,
 ) -> Result[
   (@host.ClientLocalJournalAdoptionSelection, String?),
   NativeLocalAdoptionIssue,
@@ -202,6 +203,7 @@ fn NativeLocalAdoptionSession::select_journal_adoption_with_custody(
   let observation : @host.ClientLocalJournalBootstrapObservation = match
     marker {
     None => FirstFile((database.device, database.inode))
+    Some(body) if retry_empty_catalog => ExplicitRetryOfEmptyCatalog(body)
     Some(body) => RetainedMarker(body)
   }
   let configuration = (
@@ -210,7 +212,7 @@ fn NativeLocalAdoptionSession::select_journal_adoption_with_custody(
     configuration.size,
   )
   let database = (database.device, database.inode, database.size)
-  let first_settings = if marker is None {
+  let first_settings = if marker is None || retry_empty_catalog {
     Some(self.settings.original)
   } else {
     None

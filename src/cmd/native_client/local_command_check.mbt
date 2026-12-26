@@ -683,6 +683,7 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_adoption(
     source_path,
     @run_host.client_local_product_sdk_settings(),
     first,
+    explicit_adopt=true,
   )
   command_preparation_result(
     self.read_command(fn(host, capture) {
@@ -830,6 +831,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     self.prepare_adoption(
       input,
       operation == "adopt" || self.initial_product_selected,
+      explicit_adopt=operation == "adopt",
       source_originals=Some(configuration.sources),
       initialization=@local_host.WithOperationCustody,
       effect_http=settings.effect_http_installation,
