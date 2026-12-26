@@ -6,9 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import './https-bundle-retention.test.mjs';
-import * as moon from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {remoteSiteFixtureControl as runtime} from './fixtures/remote-site-control.fixture.mjs';
 import {startHttpsRemoteSiteAgent} from './https-agent.mjs';
 import {
   cancelRemoteDispatch,
@@ -29,7 +27,6 @@ import {
 type AgentOptions = NonNullable<Parameters<typeof startHttpsRemoteSiteAgent>[0]>;
 type RemoteRejection = {code?: string; status?: number};
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
-const runtime = runtimeCore(moon);
 
 test('remote Site HTTP applies the byte bound before status and decodes only HTTP 200', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-site-reply-'));

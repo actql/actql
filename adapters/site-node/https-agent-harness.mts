@@ -9,15 +9,12 @@ import {
   createHash,
   generateKeyPairSync,
 } from 'node:crypto';
-import * as moon from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {remoteSiteFixtureControl as runtime} from './fixtures/remote-site-control.fixture.mjs';
 import {queryRemoteDispatch} from '../host-node/remote-site-client.mjs';
 import {signRemoteRuntimeBundle} from './remote-bundle-signature.mjs';
 import type {certificates as issueCertificates} from './https-test-certificates.mjs';
 export {certificates} from './https-test-certificates.mjs';
 
-const runtime: ReturnType<typeof runtimeCore> = runtimeCore(moon);
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 type Dispatch = Parameters<typeof runtime.remoteSiteControl.prepare>[0];
 type TlsRequest = Parameters<typeof queryRemoteDispatch>[0];

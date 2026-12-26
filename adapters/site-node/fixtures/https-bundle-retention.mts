@@ -6,9 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import type {loadMember} from './installed-connector-members.mjs';
-import * as moon from
-  '../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../../host-common/runtime-core.mjs';
+import {remoteSiteFixtureControl as runtime} from './remote-site-control.fixture.mjs';
 import {admitRemoteDispatchJson} from '../../host-common/remote-dispatch-wire.mjs';
 import {sendRemoteBundleCustody} from '../../host-node/remote-bundle-retention-client.mjs';
 import {startHttpsRemoteSiteAgent} from '../https-agent.mjs';
@@ -22,7 +20,7 @@ import {
 import {openRuntimeBundleStore} from '../runtime-bundle-store.mjs';
 import {openSqliteDispatchJournal} from '../sqlite-dispatch-journal.mjs';
 
-type Runtime = ReturnType<typeof runtimeCore>;
+type Runtime = typeof runtime;
 type BundleControl = Runtime['remoteBundleControl'];
 type SiteControl = Runtime['remoteSiteControl'];
 type Agent = Awaited<ReturnType<typeof startHttpsRemoteSiteAgent>>;
@@ -55,7 +53,7 @@ type RawCustodyOptions = {
 };
 type Component = {loadedFrom: string; loadMember: typeof loadMember};
 
-export const runtime: Runtime = runtimeCore(moon);
+export {runtime};
 export const control: SiteControl = runtime.remoteSiteControl;
 export const bundles: BundleControl = runtime.remoteBundleControl;
 export const cid = (digit: string) => `sha256:${digit.repeat(64)}`;

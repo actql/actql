@@ -2,11 +2,9 @@ import {readFile} from 'node:fs/promises';
 import https from 'node:https';
 import type {IncomingMessage} from 'node:http';
 import process from 'node:process';
-import * as moon from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {admitRemoteDispatchJson} from
   '../host-common/remote-dispatch-wire.mjs';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {remoteSiteFixtureControl as runtime} from './fixtures/remote-site-control.fixture.mjs';
 import {startHttpsRemoteSiteAgent} from './https-agent.mjs';
 import {
   createRemoteDispatchRuntime,
@@ -46,7 +44,6 @@ const [key, cert, ca] = await Promise.all([
   readFile(configuration.certPath),
   readFile(configuration.caPath),
 ]);
-const runtime = runtimeCore(moon);
 const bundlePublicKey = await readFile(configuration.bundle.publicKeyPath);
 const bundleStore = await openRuntimeBundleStore(
   configuration.bundle.storeRoot,

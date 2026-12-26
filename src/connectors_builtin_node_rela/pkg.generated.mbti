@@ -4650,8 +4650,6 @@ pub fn strategy_remote_force_loss_projection__js(@remote_site_protocol.ForceLoss
 
 pub fn strategy_remote_historical_restore(@remote_site_protocol.SiteDispatchJournal, @remote_site_protocol.DispatchRequest) -> @remote_site_protocol.DispatchRecord raise NodeHostFailure
 
-pub fn strategy_remote_http_reply(Int32, () -> Bytes) -> RemoteHttpReply
-
 pub fn strategy_remote_inactive_bundle_reclaim_prepare(String?, @remote_bundle.RemoteBundleRecord) -> @remote_bundle.RemoteBundleTransition raise NodeHostFailure
 
 pub fn strategy_remote_input_binding_identity(@remote_site_protocol.RemoteInputBinding) -> String
@@ -4829,8 +4827,6 @@ pub fn strategy_remote_record_status__js(@remote_site_protocol.DispatchRecord) -
 pub fn strategy_remote_register_evidence_issuer(@execution_site.ExecutionSite, String, String, String, String, String, String) -> @remote_site_protocol.RemoteEvidenceIssuer raise NodeHostFailure
 
 pub fn strategy_remote_register_execution_capability(@execution_site.ExecutionSite, String, String, String, String, String) -> @remote_site_protocol.RemoteExecutionCapability raise NodeHostFailure
-
-pub fn strategy_remote_response_limit_issue(Int64, Int64) -> String
 
 pub fn strategy_remote_restart_at(@remote_site_protocol.SiteRestartTransition, Int32) -> @remote_site_protocol.DispatchTransition raise NodeHostFailure
 
@@ -5727,9 +5723,6 @@ pub type NodeValuesSubmitData
 
 #external
 pub type OAuthHostValue
-
-#external
-pub type RemoteHttpReply
 
 #external
 pub type SalesforceDiscoveryDecision
