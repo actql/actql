@@ -1,12 +1,12 @@
 ///|
 test "only the common signed mutation envelope lends its saved row" {
   let wire =
-    #|{"version":"actql-installed-salesforce-record-recovery/0.1","binding":{"siteBindingCid":"site"},"member":{"effectId":"Update","memberIndex":0,"kind":"update","resource":"Account","mappingRef":"mapping:fixture","mappingCid":"mapping"},"requests":[{"request":"dispatch/physical-request","target":"original-target"},"other-dispatch/other-request"]}
+    #|{"version":"fixture-record-recovery/0.1","binding":{"siteBindingCid":"site"},"member":{"effectId":"Update","memberIndex":0,"kind":"update","resource":"Account","mappingRef":"mapping:fixture","mappingCid":"mapping"},"requests":[{"request":"dispatch/physical-request","target":"original-target"},"other-dispatch/other-request"]}
   let recovery : @installed_effect.InstalledEffectMutationRecovery = {
-    site_binding_version: "actql-installed-salesforce-effect-binding/0.1",
-    generation_version: "actql-installed-salesforce-effect-generation/0.1",
-    envelope_version: "actql-installed-salesforce-record-recovery/0.1",
-    kind: "salesforce-record-requests",
+    site_binding_version: "fixture-effect-binding/0.1",
+    generation_version: "fixture-effect-generation/0.1",
+    envelope_version: "fixture-record-recovery/0.1",
+    kind: "fixture-record-requests",
     binding_fields: Map([]),
     writes: [],
   }
@@ -75,7 +75,7 @@ test "only the common signed mutation envelope lends its saved row" {
     )
     is Err(CustodyLost),
   )
-  let old = { ..input.recovery, kind: "salesforce-named-catalog", }
+  let old = { ..input.recovery, kind: "obsolete-record-catalog", }
   let spent = Ref(false)
   assert_true(
     registered_mutation_saved_requests(

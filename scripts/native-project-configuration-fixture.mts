@@ -7,7 +7,7 @@ import {dirname, join} from 'node:path';
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 import {mixedDeleteUpdateMockProject, threeWriteMockProject,
   sameResourceMixedMockProject, secondTargetDecisionMockProject} from '../adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs';
-import {fileCreateMockProject} from '../adapters/host-node/fixtures/mock-file-create.fixture.mjs';
+import {fileCreateMockProject} from '../adapters/connectors/salesforce/test/mock-file-create.fixture.mjs';
 import {files as nullableMockFiles} from '../adapters/host-node/fixtures/mock-nullable-update.fixture.mjs';
 
 type MockConnection = {

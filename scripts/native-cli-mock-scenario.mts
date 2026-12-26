@@ -1,7 +1,7 @@
 import {nativeMockAcceptanceObservations, projectInitialAdoptionArguments} from '../packages/native-cli/lib/project-scaffold.mjs';
 import {mixedDeleteUpdateMockProject, sameResourceMixedMockProject,
   threeWriteMockProject} from '../adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs';
-import {fileCreateMockProject} from '../adapters/host-node/fixtures/mock-file-create.fixture.mjs';
+import {fileCreateMockProject} from '../adapters/connectors/salesforce/test/mock-file-create.fixture.mjs';
 import {orderedFileMockProjects} from '../adapters/host-node/fixtures/mock-ordered-file.fixture.mjs';
 import {nativeModelLeadingDeleteFiles} from './native-project-configuration-fixture.mjs';
 import {checkStoredResultRetentionVariants} from './fixtures/saved-result-retention-variants.mjs';

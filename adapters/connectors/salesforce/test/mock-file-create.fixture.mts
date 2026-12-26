@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {multipleTargetMockProjectFiles} from './mock-multiple-targets.fixture.mjs';
+import {multipleTargetMockProjectFiles} from '../../../host-node/fixtures/mock-multiple-targets.fixture.mjs';
 
 export function fileCreateMockProject({fromSource = false} = {}) {
   const rows = [{group: 'inserted', value: null}];

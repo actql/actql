@@ -26,7 +26,7 @@ import {nativeJoinedFileInput} from './fixtures/native-joined-model-run.mjs';
 import {projectInitialAdoptionArguments} from '../packages/native-cli/lib/project-scaffold.mjs';
 import {after as effectAfter, before as effectBefore, definition as effectDefinition, files as effectFiles}
   from '../adapters/host-node/fixtures/mock-nullable-update.fixture.mjs';
-import {fileCreateMockProject} from '../adapters/host-node/fixtures/mock-file-create.fixture.mjs';
+import {fileCreateMockProject} from '../adapters/connectors/salesforce/test/mock-file-create.fixture.mjs';
 import {nativeFiniteRunPolicyFixture, nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
 import {writeAdoptedModelAuthorization} from './fixtures/adopted-model-authorization.mjs';
 import {effectTargetSnapshot, observeInstalledModel} from './native-cli-model-scenario.mjs';
