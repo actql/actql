@@ -232,6 +232,7 @@ pub(all) enum InputSource {
 
 pub(all) enum Issue {
   InvalidContext
+  AmbiguousParameterDeclaration
   InvalidQuery
   InvalidAnalyticFrame
   GraphExpected(@frontend_source_map.Origin?)

@@ -25,7 +25,7 @@ fn query_parameter_names(
     if names.contains(folded) {
       // Exact machine declarations may be distinct but cannot define one
       // unambiguous case-insensitive source parameter namespace.
-      raise Abort(InvalidContext)
+      raise Abort(AmbiguousParameterDeclaration)
     }
     names[folded] = name
   }

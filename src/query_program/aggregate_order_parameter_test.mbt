@@ -203,7 +203,7 @@ test "aggregate parameter order preserves DISTINCT scope and numeric ordinal ref
       },
       construction_limits(),
     )
-    is Err(InvalidContext),
+    is Err(AmbiguousParameterDeclaration),
   )
   assert_true(
     @query_program.compile(query, context, {

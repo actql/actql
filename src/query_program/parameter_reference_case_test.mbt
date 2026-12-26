@@ -178,7 +178,7 @@ test "ambiguous declarations and binding work remain bounded" {
       },
       construction_limits(),
     )
-    is Err(InvalidContext),
+    is Err(AmbiguousParameterDeclaration),
   )
   assert_true(
     @query_program.compile(

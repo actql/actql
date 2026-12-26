@@ -68,6 +68,7 @@ pub(all) struct Limits {
 ///|
 pub(all) enum Issue {
   InvalidContext
+  AmbiguousParameterDeclaration
   // A proven authored semantic violation, distinct from a lowering gap.
   InvalidQuery
   InvalidAnalyticFrame

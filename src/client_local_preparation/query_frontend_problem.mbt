@@ -58,6 +58,7 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
         InvalidQuery
         | InvalidAnalyticFrame
         | GraphExpected(_)
+        | AmbiguousParameterDeclaration
         | UnboundGraphCompositionPeer
         | InferKeyLabel(
           EmptyOrAmbiguousLabel
@@ -148,7 +149,7 @@ pub fn client_query_frontend_submission_problem(
       ),
     )
   }
-  if issue is QueryLowering(UnboundGraphCompositionPeer) {
+  if issue is QueryLowering(AmbiguousParameterDeclaration | UnboundGraphCompositionPeer) {
     return Some(("ClientProgramRejected", "invalid_input"))
   }
   if issue is QueryLowering(UnsupportedGraphElementProjection) {

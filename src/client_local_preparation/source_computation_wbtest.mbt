@@ -273,3 +273,23 @@ test "prepared publication keeps new Source values and refuses a different origi
     is Err(Frontend(_)),
   )
 }
+
+///|
+test "case-colliding source parameter declarations are a confirmed authored refusal" {
+  let env = environment()
+  let wire =
+    #|{"kind":"aql","input":{"format":"sql","text":"SELECT @count AS n","parameterDeclarations":{"count":{"type":"number"},"COUNT":{"type":"number"}}},"parameters":{"count":2,"COUNT":2}}
+  let intent = @host.prepare_client_submitted_intent(wire, 65536, 8192, 64).unwrap()
+  guard prepare_local_source_computation(
+    intent,
+    env,
+    source_computation_publication(env),
+  ) is Err(Frontend(issue)) else {
+    fail("Expected the source parameter collision before accepting a Run")
+  }
+  assert_eq(
+    client_query_frontend_submission_problem(issue),
+    Some(("ClientProgramRejected", "invalid_input")),
+  )
+  assert_eq(client_query_frontend_submission_problem(QueryLowering(InvalidContext)), None)
+}
