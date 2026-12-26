@@ -1099,9 +1099,18 @@ try {
       assert.equal((await execution.reconcile()).status, 'needs_reconciliation');
     }
     await printImmediateEffectOutcome(execution);
-  } else if (step === 'commit-refusal-reopen') {
-    const execution = await client.attach(JSON.parse(readFileSync('effect-ref.json', 'utf8')));
+  } else if (step === 'commit-refusal-reopen' || step === 'target-changed-resume') {
+    const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
+    const execution = await client.attach(ref);
+    assert.deepEqual(execution.ref, ref);
+    if (step === 'target-changed-resume') await execution.reconcile();
     const state = await execution.status();
+    if (targetReadApproval) {
+      assert.equal(state.status, 'failed');
+      assert.equal(state.control.physical_stop, 'confirmed');
+      assert.equal(state.result_available, false);
+      assert.equal(state.terminal_error?.code, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
+    }
     console.log(JSON.stringify({id: state.run_id, ref: execution.ref, pid: process.pid, status: state.status,
       error: state.terminal_error?.code}));
   } else if (step === 'target-source-read') {
@@ -1187,7 +1196,18 @@ try {
       const answered = await client.resolveCheckpoints(signed);
       assert.deepEqual(answered.results.map(item => item.status), ['committed']);
       if (targetReadCombined) {
-        assert.equal((await execution.status()).status, 'resuming');
+        // The first resume can already have parked on the second read.
+        // Inspect the signed first checkpoint, not the newer Run observation.
+        const journal = new DatabaseSync(resolve(installation.directory, 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          const [prior] = journal.prepare(
+            "SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace='client_run_checkpoint_archives'"
+          ).all();
+          const saved = JSON.parse(prior.wire);
+          assert.equal(JSON.parse(saved.checkpoint).checkpoint_id, checkpoint.checkpointId);
+          assert.equal(JSON.parse(saved.state).status, 'resuming');
+          assert.equal(JSON.parse(saved.resume_intent).state, 'claimed');
+        } finally { journal.close(); }
         const repeated = await client.resolveCheckpoints(answered.signed);
         assert.deepEqual(repeated.results.map(item => item.status), ['duplicate']);
         if (index === 0 && connection.mode === 'remote') {
@@ -1720,6 +1740,9 @@ try {
   } else {
     throw new Error('InvalidPackedEffectStep');
   }
+} catch (error) {
+  if (targetReadApproval) console.error('Target read before close', step, error?.code, error?.cause?.code);
+  throw error;
 } finally {
   await client.close();
   if (remoteServer) {
@@ -2060,6 +2083,14 @@ try {
   const adoptTargetRead = (environment: ProfileEnvironment) =>
     adoptPackedEffect({...environment, PACKED_EFFECT_AUTHORIZATION: join(root, 'target-read-authorization.json')},
       coinstalledProfile, join(root, 'effect-publication.json'), targetReadAccount);
+  const targetPaths = targetReadApprovalExpected.writes.map(({target}: {target: string}) =>
+    '/services/data/v62.0/sobjects/' + target) as string[];
+  const descriptions = [...new Set(targetPaths.map(path => path.slice(0, path.lastIndexOf('/')) + '/describe'))];
+  function assertTargetReads(calls: RequestTrace[]) {
+    assert.deepEqual(calls.map(({method, path}) => method + ' ' + path).sort(),
+      [...descriptions, ...targetPaths].map(path => 'GET ' + path).sort(),
+      'each delegated member supplies its Describe and both original targets');
+  }
   if (targetReadApprovalEnabled) for (const {mode, transport} of targetReadCases) {
     const targetReadCombined = mode !== 'legacy';
     childBoundary = {source: 'target-read', protocol: transport};
@@ -2087,50 +2118,101 @@ try {
       assert.equal((await stat(join(environment.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3'))).isFile(), true);
     }
     const before = server.seen.length;
-    const phases = [
+    const approvalPhases = [
       ['submit', [], 'held'], ['target-answer', ['0'], 'approved'],
       ['target-resume', ['1'], 'held'], ['target-answer', ['1'], 'approved'],
       ['target-resume', ['2'], 'held'], ['answer', [], 'approved'],
-      ['resume', [], 'published'], ['recheck', [], 'published'],
     ] as const;
+    const phases = [...approvalPhases, ['resume', [], 'published'], ['recheck', [], 'published']] as const;
+    async function runPhase(env: ProfileEnvironment, start: number, [step, args, expected]: typeof phases[number]) {
+      if (step === 'answer' || (step === 'target-answer' && args[0] === '1')) {
+        await runChild('effect-run.mjs', env, [step, ...args], committedEffectApprovalExit);
+      } else {
+        assert.equal((await runChild('effect-run.mjs', env, [step, ...args])).trim(), expected);
+      }
+      const calls = server.seen.slice(start);
+      if (step === 'answer' || (step === 'target-resume' && args[0] === '2')) {
+        assertTargetReads(calls);
+      } else if (step !== 'resume' && step !== 'recheck') {
+        assert.equal(calls.length, 0, 'every target tuple must be approved before any provider I/O');
+      }
+      return calls;
+    }
     const targetReads = [];
     const effectWrites = [];
-    const ledgerAtDispatch = [];
-    for (const [index, [step, args, expected]] of phases.entries()) {
-      if (step === 'answer' || (step === 'target-answer' && args[0] === '1')) {
-        await runChild('effect-run.mjs', environment, [step, ...args], committedEffectApprovalExit);
-      } else {
-        assert.equal((await runChild('effect-run.mjs', environment, [step, ...args])).trim(), expected);
-      }
-      const calls = server.seen.slice(before);
-      targetReads.push(calls.filter(item => item.method === 'GET' &&
-        /\/sobjects\/[^/]+\/[^/]+$/u.test(item.path) && !item.path.endsWith('/describe')).length);
+    const ledgerAtDispatch: number[] = [];
+    let publishedLedger: string[] | undefined;
+    let afterDispatch = before;
+    for (const [index, phase] of phases.entries()) {
+      const [step] = phase;
+      const calls = await runPhase(environment, before, phase);
+      targetReads.push(calls.filter(item => item.method === 'GET' && targetPaths.includes(item.path)).length);
       effectWrites.push(calls.filter(item => item.method === 'PATCH').length);
-      if (index < 4) assert.equal(calls.length, 0,
-        'every target tuple must be approved before any provider I/O');
-      assert.equal(targetReads[index], targetReadApprovalExpected.targetReadCounts[index]);
+      if (step === 'resume' || step === 'recheck') {
+        // Every ready member's guard is rechecked before the first PATCH.
+        const firstPatch = calls.findIndex(call => call.method === 'PATCH');
+        assert.ok(firstPatch >= 0);
+        assertTargetReads(calls.slice(descriptions.length + targetPaths.length, firstPatch));
+        assert.ok(calls.slice(firstPatch).every(call => call.method === 'PATCH'));
+        if (step === 'recheck') assert.equal(server.seen.length, afterDispatch, 'cold Result adds no requests');
+        else afterDispatch = server.seen.length;
+      }
       assert.equal(effectWrites[index], targetReadApprovalExpected.effectWriteCounts[index]);
       if (targetReadCombined && ['answer', 'resume', 'recheck'].includes(step)) {
         const journal = new DatabaseSync(join(environment.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3'),
           {readOnly: true});
         try {
-          ledgerAtDispatch.push(journal.prepare(
-            "SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_effect_ledger_entries'"
-          ).get()!.count);
+          const ledger = journal.prepare(
+            "SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_effect_ledger_entries' ORDER BY record_key"
+          ).all().map(row => String(row.wire));
+          ledgerAtDispatch.push(ledger.length);
+          if (step === 'answer') {
+            // The committed answer is still unclaimed. Preparing a row belongs to dispatch.
+            assert.deepEqual(ledger, []);
+          } else if (step === 'resume') {
+            const entries = ledger.map(wire => JSON.parse(wire));
+            const items = new Set(entries.map(entry => entry.logical_item_locator_cid));
+            assert.equal(items.size, targetPaths.length);
+            for (const item of items) {
+              assert.deepEqual(entries.filter(entry => entry.logical_item_locator_cid === item)
+                .map(entry => entry.state).sort(), ['applied', 'dispatching', 'prepared']);
+            }
+            publishedLedger = ledger;
+          } else assert.deepEqual(ledger, publishedLedger, 'cold Result retains the entire dispatch ledger');
         } finally {journal.close();}
       }
     }
     assert.deepEqual(server.seen.slice(before).filter(item => item.method === 'PATCH')
       .map(item => ({target: item.path.split('/').slice(-2).join('/'), body: JSON.parse(item.body!)}))
       .sort((a, b) => a.target.localeCompare(b.target)), targetReadApprovalExpected.writes);
-    if (targetReadCombined) assert.deepEqual(ledgerAtDispatch, [4, 12, 12],
-      'dispatch writes its ledger entries and cold Result delivery adds none');
     console.log('packed Effect target-read approval acceptance ' + JSON.stringify({
       transport, rootKind: targetReadFreshOnly ? mode : targetReadCombined ? 'retained-combined' : 'fresh',
       phases: phases.map(([step]) => step), targetReads, effectWrites,
       ...(targetReadCombined ? {legacyDatabaseOpens: 0, ledgerAtDispatch} : {}),
       expected: 'effect-target-read-approval.expected.json'}));
     if (mode === 'combined' && transport === 'local') {
+      // Change only the provider's Name after the original approval COMMIT.
+      // A fresh process must refuse its old guard without dispatching a write.
+      const start = server.seen.length;
+      const changed = await adoptTargetRead({...environment,
+        ACTQL_LOCAL_STATE_DIR: environment.ACTQL_LOCAL_STATE_DIR + '-changed'});
+      for (const phase of approvalPhases) await runPhase(changed, start, phase);
+      server.target.name = 'changed-after-preview';
+      const approved = server.seen.length;
+      const failed = JSON.parse(await runChild('effect-run.mjs', changed, ['target-changed-resume']));
+      const checked = server.seen.slice(approved);
+      assert.equal(checked.length, 2);
+      const guard = checked[1].path;
+      assert.ok(targetPaths.includes(guard));
+      assert.deepEqual(checked.map(call => [call.method, call.path]), [
+        ['GET', guard.slice(0, guard.lastIndexOf('/')) + '/describe'], ['GET', guard],
+      ], 'stop at the first changed Name, before any PATCH');
+      const stopped = server.seen.length;
+      const cold = JSON.parse(await runChild('effect-run.mjs', changed, ['commit-refusal-reopen']));
+      assert.notEqual(cold.pid, failed.pid);
+      assert.deepEqual(cold, {...failed, pid: cold.pid});
+      assert.equal(server.seen.length, stopped);
+      server.target.name = 'prior-name';
       for (const refusal of ['expired', 'tampered'] as const) {
         let isolated: ProfileEnvironment = {...environment, PACKED_CHECKPOINT_TTL_MS: '30000',
           ACTQL_LOCAL_STATE_DIR: environment.ACTQL_LOCAL_STATE_DIR + '-' + refusal};

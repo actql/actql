@@ -685,7 +685,9 @@ test('packed Effect target reads keep distinct approval phases and independent p
   assert.deepEqual(select([]).optionalCases, ['native-json', 'broad-text']);
   const expected = JSON.parse(readFileSync(new URL(
     './fixtures/effect-target-read-approval.expected.json', import.meta.url), 'utf8'));
-  assert.deepEqual(expected.targetReadCounts, [0, 0, 0, 0, 8, 8, 12, 12]);
+  const targets = expected.writes.map(({target}: {target: string}) => target);
+  assert.equal(new Set(targets).size, 4);
+  assert.equal(new Set(targets.map((path: string) => path.split('/')[0])).size, 2);
   assert.deepEqual(expected.effectWriteCounts, [0, 0, 0, 0, 0, 0, 4, 4]);
   assert.equal(expected.writes.length, 4);
   assert.ok(script.includes("['target-answer', ['0'], 'approved']"));
