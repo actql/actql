@@ -1,4 +1,26 @@
 ///|
+test "channel sequences advance only on exact admission in their own direction" {
+  let requests = @physical_operations.ProcessRequestSequence::new(2.0)
+  let calls = @physical_operations.ProcessRequestSequence::new(1.0)
+  assert_false(requests.record(0.0))
+  assert_false(requests.record(1.5))
+  assert_false(requests.record(2.0))
+  assert_eq(requests.next(), 1.0)
+  assert_eq(requests.current(), 0.0)
+  assert_true(requests.record(1.0))
+  assert_false(requests.record(1.0))
+  assert_true(calls.record(1.0))
+  assert_eq(calls.next(), 0.0)
+  assert_false(calls.record(0.0))
+  assert_false(calls.record(2.0))
+  assert_true(requests.record(2.0))
+  assert_eq(requests.current(), 2.0)
+  assert_eq(calls.current(), 1.0)
+  assert_false(requests.record(3.0))
+  assert_eq(requests.next(), 0.0)
+}
+
+///|
 test "a stop request or wait failure cannot settle the child" {
   let child : @physical_operations.ProcessLifetime[Int32] = @physical_operations.ProcessLifetime::new()
   assert_true(child.begin_stop())

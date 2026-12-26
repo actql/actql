@@ -1,4 +1,44 @@
 ///|
+/// Each side of a channel advances its own request and service call counters.
+/// A failed frame preparation leaves the next number available.
+struct ProcessRequestSequence {
+  limit : Double
+  mut issued : Double
+}
+
+///|
+pub fn ProcessRequestSequence::new(limit : Double) -> ProcessRequestSequence {
+  { limit, issued: 0.0, }
+}
+
+///|
+pub fn ProcessRequestSequence::current(self : ProcessRequestSequence) -> Double {
+  self.issued
+}
+
+///|
+pub fn ProcessRequestSequence::next(self : ProcessRequestSequence) -> Double {
+  let next = self.issued + 1.0
+  if next > self.issued && next <= self.limit {
+    next
+  } else {
+    0.0
+  }
+}
+
+///|
+pub fn ProcessRequestSequence::record(
+  self : ProcessRequestSequence,
+  number : Double,
+) -> Bool {
+  if number == 0.0 || number != self.next() {
+    return false
+  }
+  self.issued = number
+  true
+}
+
+///|
 pub(all) enum ProcessFrameRead[Failure] {
   ProcessFrame(Bytes)
   ProcessEnd

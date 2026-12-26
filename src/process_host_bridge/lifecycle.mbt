@@ -54,46 +54,34 @@ pub fn process_signal(
 }
 
 ///|
-/// The transport has one independently bounded sequence per direction.
-struct ProcessRequestSequence {
-  limit : Double
-  mut issued : Double
-}
-
-///|
 #export_name("processRequestSequence")
-pub fn process_request_sequence(limit : Double) -> ProcessRequestSequence {
-  { limit, issued: 0.0, }
+pub fn process_request_sequence(
+  limit : Double,
+) -> @physical.ProcessRequestSequence {
+  @physical.ProcessRequestSequence::new(limit)
 }
 
 ///|
 #export_name("processRequestCurrent")
-pub fn process_request_current(count : ProcessRequestSequence) -> Double {
-  count.issued
+pub fn process_request_current(
+  count : @physical.ProcessRequestSequence,
+) -> Double {
+  count.current()
 }
 
 ///|
-/// A failed prepare or an interrupted request consumes no sequence.
 #export_name("processRequestNext")
-pub fn process_request_next(count : ProcessRequestSequence) -> Double {
-  if count.issued >= count.limit {
-    0.0
-  } else {
-    count.issued + 1.0
-  }
+pub fn process_request_next(count : @physical.ProcessRequestSequence) -> Double {
+  count.next()
 }
 
 ///|
 #export_name("processRecordRequest")
 pub fn process_record_request(
-  count : ProcessRequestSequence,
+  count : @physical.ProcessRequestSequence,
   number : Double,
 ) -> Bool {
-  if number == 0.0 || number != process_request_next(count) {
-    return false
-  }
-  count.issued = number
-  true
+  count.record(number)
 }
 
 ///|

@@ -8,7 +8,7 @@ import {types as utilTypes} from 'node:util';
 import { encodeProcessFrame, createProcessFrameReader, validateFrameLimits, ProcessProtocolError, executionProtocol } from './process-frames.mjs';
 import {encodeProcessLimits, decodeProcessUsage} from './process-accounting.mjs';
 import type {Duplex} from 'node:stream';
-import type {FrameLimits, ProcessFrameRuntime, ProcessFrameValue, UncheckedProcessEnvelope} from './process-frames.mjs';
+import type {FrameLimits, ProcessChannelRuntime, ProcessFrameValue, UncheckedProcessEnvelope} from './process-frames.mjs';
 import type {SynchronousAction} from './installed-host-cleanup.mjs';
 
 type FrameReaderInput = Parameters<typeof createProcessFrameReader>;
@@ -17,9 +17,7 @@ type FrameHook<Value> = (value: Value) => undefined;
 type ExitStatus = Readonly<{code: number | null; signal: NodeJS.Signals | null}>;
 declare const processLifetimeIdentity: unique symbol;
 type ProcessLifetime = {readonly [processLifetimeIdentity]: true};
-declare const processSequenceIdentity: unique symbol;
-type ProcessRequestSequence = {readonly [processSequenceIdentity]: true};
-export type ProcessLifecycleRuntime = ProcessFrameRuntime & Readonly<{
+export type ProcessLifecycleRuntime = ProcessChannelRuntime & Readonly<{
   processLaunchOnce(current: () => void, debit: () => void, launch: () => ChildProcess): ChildProcess;
   processLifetime(): ProcessLifetime;
   processBeginStop(lifetime: ProcessLifetime): boolean;
@@ -27,10 +25,6 @@ export type ProcessLifecycleRuntime = ProcessFrameRuntime & Readonly<{
   processAcknowledgeExit(lifetime: ProcessLifetime, exit: ExitStatus): boolean;
   processObservedExit(lifetime: ProcessLifetime): ExitStatus | undefined;
   processSignal(lifetime: ProcessLifetime, send: () => boolean): boolean;
-  processRequestSequence(limit: number): ProcessRequestSequence;
-  processRequestCurrent(count: ProcessRequestSequence): number;
-  processRequestNext(count: ProcessRequestSequence): number;
-  processRecordRequest(count: ProcessRequestSequence, number: number): boolean;
 }>;
 type HostCall = Readonly<{session: string; run: string; sequence: number; call: number}>;
 type ServiceCleanup = Readonly<{status: () => {pending: boolean}; retry: () => unknown}>;
@@ -270,8 +264,8 @@ export async function startManagedExecution(runtime: ProcessLifecycleRuntime,
     if (message.kind === 'host-request') {
       if (!service || stopped() || !pending || message.sequence !== pending.sequence || hostWork ||
           !message.body || Object.keys(message.body).sort().join(',') !== 'call,payload' ||
-          message.body.call !== runtime.processRequestNext(calls) ||
-          !runtime.processRecordRequest(calls, message.body.call as number)) {
+          typeof message.body.call !== 'number' ||
+          !runtime.processRecordRequest(calls, message.body.call)) {
         throw failure('InvalidHostServiceRequest');
       }
       const call = runtime.processRequestCurrent(calls);

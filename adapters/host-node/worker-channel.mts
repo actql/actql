@@ -3,7 +3,7 @@
 import { Socket } from 'node:net';
 import { createProcessFrameReader, encodeProcessFrame, executionProtocol } from './process-frames.mjs';
 import {decodeProcessLimits, encodeProcessUsage} from './process-accounting.mjs';
-import type {FrameLimits, ProcessFrameRuntime, ProcessFrameValue, UncheckedProcessEnvelope} from './process-frames.mjs';
+import type {FrameLimits, ProcessChannelRuntime, ProcessFrameValue, UncheckedProcessEnvelope} from './process-frames.mjs';
 import type {decodeProcessUsage} from './process-accounting.mjs';
 
 type ResourceLimits = ReturnType<typeof decodeProcessLimits>;
@@ -17,26 +17,26 @@ type PendingCall = Readonly<{call: number; resolve: (value: ProcessFrameValue | 
   reject: (reason: unknown) => void}>;
 
 export function serveManagedExecution(handler: ExecutionHandler, frames: FrameLimits,
-  runtime: ProcessFrameRuntime, { finish = async () => {}, accounting }: WorkerOptions = {}) {
+  runtime: ProcessChannelRuntime, { finish = async () => {}, accounting }: WorkerOptions = {}) {
   if (accounting !== undefined && typeof accounting !== 'function') throw new TypeError('InvalidProcessAccounting');
   const stream = new Socket({ fd: 3, readable: true, writable: true });
   let identity: ExecutionIdentity | undefined;
-  let sequence = 0;
+  const requests = runtime.processRequestSequence(Number.MAX_SAFE_INTEGER);
+  const calls = runtime.processRequestSequence(Number.MAX_SAFE_INTEGER);
   let active: AbortController | undefined;
   let stopped = false;
   let finishing: Promise<void> | undefined;
-  let hostCalls = 0, hostPending: PendingCall | undefined;
+  let hostPending: PendingCall | undefined;
   let resourceLimits: ResourceLimits | undefined;
-  const send = (kind: string, number: number, body: unknown) => new Promise<void>((resolve, reject) => {
-    let frame;
-    try { frame = encodeProcessFrame({ ...identity, kind, sequence: number, body }, frames); }
-    catch (error) { reject(error); return; }
+  const writeFrame = (frame: Buffer) => new Promise<void>((resolve, reject) => {
     stream.write(frame, error => error ? reject(error) : resolve());
   });
+  const send = async (kind: string, sequence: number, body: unknown) =>
+    writeFrame(encodeProcessFrame({ ...identity, kind, sequence, body }, frames));
   const finishOnce = () => finishing ??= (async () => {
     try {
       await finish();
-      if (resourceLimits) await send('usage', sequence, {terminal: true, usage: encodeProcessUsage(accounting!())});
+      if (resourceLimits) await send('usage', runtime.processRequestCurrent(requests), {terminal: true, usage: encodeProcessUsage(accounting!())});
     }
     finally { stream.end(); }
   })();
@@ -64,9 +64,10 @@ export function serveManagedExecution(handler: ExecutionHandler, frames: FrameLi
       return;
     }
     if (message.session !== identity.session || message.run !== identity.run) throw Error('ForeignSession');
-    if (message.kind === 'stop' && message.sequence === sequence && message.body === null) { stop(); return; }
+    const sequence = message.sequence;
+    if (message.kind === 'stop' && sequence === runtime.processRequestCurrent(requests) && message.body === null) { stop(); return; }
     if (message.kind === 'host-reply' || message.kind === 'host-failed') {
-      if (stopped || !active || !hostPending || message.sequence !== sequence ||
+      if (stopped || !active || !hostPending || sequence !== runtime.processRequestCurrent(requests) ||
           message.body?.call !== hostPending.call ||
           Object.keys(message.body).sort().join(',') !==
             (message.kind === 'host-reply' ? 'call,value' : 'call,code')) throw Error('ForeignHostServiceReply');
@@ -77,39 +78,38 @@ export function serveManagedExecution(handler: ExecutionHandler, frames: FrameLi
       return;
     }
     if (stopped || active || message.kind !== 'execute' ||
-        message.sequence !== sequence + 1 || !Number.isSafeInteger(message.sequence)) throw Error('UnexpectedRequest');
-    sequence = message.sequence;
+        typeof sequence !== 'number' || !runtime.processRecordRequest(requests, sequence)) throw Error('UnexpectedRequest');
     const controller = new AbortController();
     active = controller;
     (async () => {
       try {
         controller.signal.throwIfAborted();
         const result = await handler(message.body, controller.signal,
-          Object.freeze({ session: identity!.session, run: identity!.run, sequence: message.sequence,
+          Object.freeze({ session: identity!.session, run: identity!.run, sequence,
             resourceLimits,
             callHost: (payload: unknown) => {
               controller.signal.throwIfAborted();
               if (active !== controller || stopped || hostPending) throw Error('HostServiceNotReady');
-              const call = hostCalls + 1;
-              // Validate before consuming a call number or changing state.
-              encodeProcessFrame({...identity, kind: 'host-request', sequence,
+              const call = runtime.processRequestNext(calls);
+              if (!call) throw Error('HostServiceNotReady');
+              const frame = encodeProcessFrame({...identity, kind: 'host-request', sequence,
                 body: {call, payload}}, frames);
-              hostCalls = call;
+              if (!runtime.processRecordRequest(calls, call)) throw Error('HostServiceNotReady');
               const response = new Promise<ProcessFrameValue | undefined>((resolve, reject) => { hostPending = {call, resolve, reject}; });
               response.catch(() => {});
-              send('host-request', sequence, {call, payload}).catch(stop);
+              writeFrame(frame).catch(stop);
               return response;
             },
           }));
         if (hostPending) throw Error('UnawaitedHostService');
         controller.signal.throwIfAborted();
-        if (resourceLimits) await send('usage', message.sequence, {terminal: false, usage: encodeProcessUsage(accounting!())});
+        if (resourceLimits) await send('usage', sequence, {terminal: false, usage: encodeProcessUsage(accounting!())});
         controller.signal.throwIfAborted();
-        await send('reply', message.sequence, result);
+        await send('reply', sequence, result);
       } catch (error) {
         stopped = true;
         // Failure presence is independent of an undefined/null rejection reason.
-        await send('failed', message.sequence, {
+        await send('failed', sequence, {
           code: typeof (error as {code?: unknown} | null | undefined)?.code === 'string' ? (error as {code: string}).code.slice(0, 256) : 'ExecutionFailed',
         }).catch(() => {});
       } finally {

@@ -123,6 +123,15 @@ export type ProcessFrameRuntime = Readonly<{
     received: () => void, decode: () => void, deliver: () => void): string;
 }>;
 
+declare const processSequenceIdentity: unique symbol;
+type ProcessRequestSequence = {readonly [processSequenceIdentity]: true};
+export type ProcessChannelRuntime = ProcessFrameRuntime & Readonly<{
+  processRequestSequence(limit: number): ProcessRequestSequence;
+  processRequestCurrent(count: ProcessRequestSequence): number;
+  processRequestNext(count: ProcessRequestSequence): number;
+  processRecordRequest(count: ProcessRequestSequence, number: number): boolean;
+}>;
+
 export function createProcessFrameReader(runtime: ProcessFrameRuntime, inputLimits: unknown,
   accept: SynchronousObserver<ProcessFrameValue>, beforeBodyAllocation?: SynchronousObserver<number>,
   bodyReceived?: SynchronousObserver<Buffer>, bodySnapshot?: SynchronousObserver<BodyGeometry>) {

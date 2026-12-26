@@ -1,6 +1,6 @@
 // Installed test worker using the real common ledger, not diagnostic usage as
 // a product completion claim. Each process constructs its own exact subledger.
-import * as runtime from '../../_build/js/release/build/process_host_bridge/process_host_bridge.js';
+import {processRuntime as runtime} from './process-channel-test-fixture.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {serveManagedExecution} from './worker-channel.mjs';
 import {emptyProcessUsage} from './process-accounting.mjs';

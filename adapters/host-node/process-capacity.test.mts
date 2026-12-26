@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, readdir, rmdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createManagedProcessHost} from './process-capacity.mjs';
+import {createManagedProcessHost, processRuntime as runtime} from './process-channel-test-fixture.mjs';
 import {createProcessRetainedStore} from '../store-local/process-service.mjs';
 
 import type {ProcessCapacityRuntime} from './process-capacity.mjs';
@@ -306,8 +306,6 @@ test('actual worker cannot downgrade Core usage to a legacy ten-field report', a
 
 
 test('actual bridge reservation and delegation preserve original Start and settlement transitions', async () => {
-  const runtime: ProcessCapacityRuntime = await import(
-    new URL('../../_build/js/release/build/process_host_bridge/process_host_bridge.js', import.meta.url).href);
   const {checked} = await import('../host-common/runtime-result.mjs');
   for (const delegated of [false, true]) {
     const original = checked(runtime.processLedgerCreate({...childLimits(), attempts: 4})) as Ledger;

@@ -11,7 +11,6 @@ const modules = Object.freeze([
   'client_values_host_abi/client_values_host_abi.js',
   'physical_strategy_example/physical_strategy_example.js',
   'physical_task_manifest_example/physical_task_manifest_example.js',
-  'process_host_bridge/process_host_bridge.js',
 ]);
 
 export function nativeRetainedProbeArtifact(checkout: string) {

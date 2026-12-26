@@ -166,6 +166,12 @@ pub fn[Exit] ProcessLifetime::signal(Self[Exit], () -> Bool) -> Bool
 pub fn[Exit] ProcessLifetime::stopping(Self[Exit]) -> Bool
 pub fn[Exit, Failure] ProcessLifetime::wait(Self[Exit], () -> Result[Exit?, Failure], (Failure) -> Bool) -> Result[Exit?, Failure]
 
+type ProcessRequestSequence
+pub fn ProcessRequestSequence::current(Self) -> Double
+pub fn ProcessRequestSequence::new(Double) -> Self
+pub fn ProcessRequestSequence::next(Self) -> Double
+pub fn ProcessRequestSequence::record(Self, Double) -> Bool
+
 pub(all) struct ProjectDirectoryCursor {
   next : () -> BytesView? raise
   kind : (String) -> ProjectDirectoryEntryKind raise

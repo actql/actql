@@ -25,6 +25,8 @@ type Reservation = AccountingValue<'reservation'>;
 export type ProcessCapacityRuntime = ProcessLifecycleRuntime & Readonly<{
   processLedgerCreate(limits: LedgerLimits): unknown;
   processLedgerUsage(ledger: Ledger): unknown;
+  processReadReserve(ledger: Ledger, bytes: bigint, scratch: bigint): unknown;
+  processReadCharge(ledger: Ledger, reservation: Reservation, bytes: bigint): unknown;
   processReserve(ledger: Ledger, retained: bigint, execution: bigint): unknown;
   processDelegate(ledger: Ledger, limits: LedgerLimits, retained: bigint, execution: bigint): unknown;
   processStarted(ledger: Ledger, reservation: Reservation): unknown;
@@ -34,12 +36,8 @@ export type ProcessCapacityRuntime = ProcessLifecycleRuntime & Readonly<{
   processReportUsage(ledger: Ledger, delegation: Delegation, usage: LedgerUsage): unknown;
 }>;
 
-const runtimeUrl = new URL('../../_build/js/release/build/process_host_bridge/process_host_bridge.js', import.meta.url);
-
-export async function createManagedProcessHost(limits: unknown) {
-  limits = snapshotProcessLimits(limits);
-  const runtime: ProcessCapacityRuntime = await import(runtimeUrl.href);
-  const ledger = checked(runtime.processLedgerCreate(limits as LedgerLimits)) as Ledger;
+export async function createManagedProcessHost(runtime: ProcessCapacityRuntime, limits: unknown) {
+  const ledger = checked(runtime.processLedgerCreate(snapshotProcessLimits(limits))) as Ledger;
   return Object.freeze({
     usage: () => snapshotProcessUsage(runtime.processLedgerUsage(ledger)),
     async start(configuration: ExecutionConfiguration, capacity: Capacity, signal?: AbortSignal) {

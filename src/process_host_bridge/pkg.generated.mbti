@@ -41,15 +41,15 @@ pub fn process_read_charge(@physical_resources.Ledger, @physical_resources.Reser
 
 pub fn process_read_reserve(@physical_resources.Ledger, Int64, Int64) -> @physical_resources.Reservation raise ProcessCapacityFailure
 
-pub fn process_record_request(ProcessRequestSequence, Double) -> Bool
+pub fn process_record_request(@physical_operations.ProcessRequestSequence, Double) -> Bool
 
 pub fn process_report_usage(@physical_resources.Ledger, @physical_resources.ExecutionDelegation, @physical_resources.LedgerUsage) -> Unit raise ProcessCapacityFailure
 
-pub fn process_request_current(ProcessRequestSequence) -> Double
+pub fn process_request_current(@physical_operations.ProcessRequestSequence) -> Double
 
-pub fn process_request_next(ProcessRequestSequence) -> Double
+pub fn process_request_next(@physical_operations.ProcessRequestSequence) -> Double
 
-pub fn process_request_sequence(Double) -> ProcessRequestSequence
+pub fn process_request_sequence(Double) -> @physical_operations.ProcessRequestSequence
 
 pub fn process_reserve(@physical_resources.Ledger, Int64, Int64) -> @physical_resources.Reservation raise ProcessCapacityFailure
 
@@ -70,8 +70,6 @@ pub type NodeProcessExit
 
 #external
 pub type NodeSpawnedProcess
-
-type ProcessRequestSequence
 
 // Type aliases
 
