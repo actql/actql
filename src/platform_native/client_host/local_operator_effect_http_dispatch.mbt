@@ -70,7 +70,7 @@ priv enum NativeRegisteredEffectCheckOccurrence {
 
 ///|
 priv enum NativeOperatorEffectHttpPurpose {
-  Mutation(@effect.EffectLedgerEntry)
+  Mutation(NativeResumeEffectGrantDispatch)
   ConfirmResponse(@effect.EffectLedgerEntry, String)
   CheckTarget(NativeRegisteredEffectCheckOccurrence)
 }
@@ -185,7 +185,8 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
   let request_scope = @host.client_request_scope_cid(self.request)
   let preview_cid = checkpoint.artifact.checkpoint.required_artifact_cid
   let dispatch = match purpose {
-    Mutation(dispatch) | ConfirmResponse(dispatch, _) => Some(dispatch)
+    Mutation(staged) => Some(staged.entry)
+    ConfirmResponse(dispatch, _) => Some(dispatch)
     CheckTarget(_) => None
   }
   if dispatch is Some(dispatching) {
@@ -208,8 +209,8 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
   guard target.invocation_cid == self.invocation_cid else {
     return Err(ChangedIntent)
   }
-  if purpose is Mutation(dispatching) &&
-    target.request_cid != dispatching.canonical_request_cid {
+  if purpose is Mutation(staged) &&
+    target.request_cid != staged.entry.canonical_request_cid {
     return Err(ChangedIntent)
   }
   let owner = self.host
@@ -288,11 +289,11 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     return Err(AuthorizationDenied)
   }
   let (occurrence, request_cid, original_key) = match purpose {
-    Mutation(dispatching) =>
+    Mutation(staged) =>
       (
-        dispatching.cid,
-        dispatching.canonical_request_cid,
-        dispatching.logical_item_locator_cid,
+        staged.entry.cid,
+        staged.entry.canonical_request_cid,
+        staged.entry.logical_item_locator_cid,
       )
     ConfirmResponse(_, use_cid) => {
       guard registered_effect_confirmation_request_cid(
@@ -400,6 +401,7 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     original,
     claim,
     operations,
+    purpose,
     capture=Some(capture),
     scoped_resume=self.registered_grant_accounting_open,
   )

@@ -484,8 +484,19 @@ test "Native grant original append requires the actual retained resume fence ins
       native_checkpoint_limits(),
     ).unwrap(),
   }
+  let operations = standalone_journal_access(host.database)
   assert_true(
-    binding.retain_grant_original(original, fabricated)
+    host.journal.transaction_with_reads(
+      () => {
+        binding.retain_grant_original_locked(
+          original,
+          fabricated,
+          operations,
+          CheckTarget(MemberCheck(0)),
+        )
+      },
+      reads=Some(operations.reads),
+    )
     is Err(Checkpoint(StaleRevision)),
   )
   assert_true(
@@ -513,5 +524,73 @@ fn local_original_resume_grant_scope(
     ResumeGrant(value) => @credential.local_credential_grant_scope(value)
     PreparationGrant(_) | SigningGrant(_) =>
       abort("test expected an original Resume grant")
+  }
+}
+
+///|
+test "resume grants bind distinct dispatches of identical bytes and refuse a second send of the same row" {
+  let (host, _, original) = local_grant_storage_fixture(
+    "local-grant-equal-rows",
+  )
+  defer host.close() |> ignore
+  let issue = fn(row : String) {
+    let (_, _, basis) = effect_row_test_binding(original.request, row~)
+    let prepared = @effect.issue_prepared_effect_ledger_entry(
+      basis, 65536, 4096, 64,
+    ).unwrap()
+    let dispatch = @effect.issue_next_effect_ledger_entry(
+      prepared,
+      "dispatching",
+      None,
+      65536,
+      4096,
+      64,
+    ).unwrap()
+    (prepared, dispatch)
+  }
+  let (first, sent) = issue("first")
+  let (second, next) = issue("second")
+  assert_eq(sent.canonical_request_cid, next.canonical_request_cid)
+  assert_not_eq(sent.logical_item_locator_cid, next.logical_item_locator_cid)
+  assert_not_eq(sent.cid, next.cid)
+  let grant = local_original_resume_grant_scope(original.grant)
+  let scope = fn(entry : @effect.EffectLedgerEntry) {
+    {
+      ..grant,
+      attempt_id: entry.cid,
+      operation_occurrence_cid: entry.cid,
+      unit_definition_cid: entry.unit_definition_cid,
+      submission_scope_cid: entry.logical_request_scope_cid,
+      request_cid: entry.canonical_request_cid,
+    }
+  }
+  let key = next.logical_item_locator_cid
+  let preview = next.effect_preview_cid
+  let check = check_local_resume_grant_dispatch
+  check(sent.logical_item_locator_cid, scope(sent), preview, None, sent).unwrap()
+  check(key, scope(next), preview, Some(second), next).unwrap()
+  assert_true(
+    check(key, scope(next), preview, Some(first), next) is Err(ChangedIntent),
+  )
+  assert_true(
+    check(key, scope(sent), preview, None, next) is Err(ChangedIntent),
+  )
+  assert_true(
+    check(key, scope(next), sent.cid, None, next) is Err(ChangedIntent),
+  )
+  assert_true(
+    check(sent.logical_item_locator_cid, scope(next), preview, None, next)
+    is Err(ChangedIntent),
+  )
+  assert_true(
+    check(key, { ..scope(next), request_cid: sent.cid, }, preview, None, next)
+    is Err(ChangedIntent),
+  )
+  let unknown = @host.client_effect_unknown_successor(next).unwrap()
+  for prior in [next, unknown] {
+    assert_true(
+      check(key, scope(next), preview, Some(prior), next)
+      is Err(Checkpoint(NeedsOriginalContinuation)),
+    )
   }
 }

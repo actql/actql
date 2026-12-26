@@ -276,10 +276,7 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
   current : () -> Bool,
   clock : () -> Int64,
   operations : NativeClientJournalOperationAccess,
-  retain_resume_grant? : (
-    NativeClientJournalOperationAccess,
-    @effect.EffectLedgerEntry,
-  ) -> Result[Unit, NativeClientRunJournalIssue],
+  retain_resume_grant? : NativeResumeEffectGrantRetention,
 ) -> Result[NativeClientEffectRowDispatchAction, NativeClientRunJournalIssue] {
   if !physical_equal(self.database, operations.reads.database) {
     return Err(CustodyLost)
@@ -302,9 +299,11 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
       Ok(ResumeStale) => return Err(Checkpoint(StaleRevision))
       Err(issue) => return Err(issue)
     }
-    guard record.checkpoint is Some(checkpoint) && write.progress is Some(_) else {
+    guard record.checkpoint is Some(checkpoint) &&
+      write.progress is Some(progress) else {
       return Err(CustodyLost)
     }
+    let prior = progress.head(locator.cid)
     let (entries, dispatching) = match
       @host.client_plan_effect_row_dispatch(
         claim.request,
@@ -352,7 +351,7 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
     // Only the proposed new dispatch can stage a grant. Both writes
     // roll back together if either custody update is refused.
     if retain_resume_grant is Some(retain) {
-      match retain(operations, dispatching) {
+      match retain(operations, { record, prior, entry: dispatching, }) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }

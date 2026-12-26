@@ -731,18 +731,35 @@ fn NativeLocalHostConnection::local_grant_custody(
 }
 
 ///|
-// Keep the standalone Native caller on the same immutable storage operation.
-#warnings("-unused_value")
-fn NativeLocalCredentialIssuerBinding::retain_grant_original(
-  self : NativeLocalCredentialIssuerBinding,
-  original : NativeLocalGrantOriginal,
-  claim : NativeClientEffectResumeClaim,
+// Equal request bytes can name distinct ordered rows. Only the original
+// row head admitted by this Write can authorize its first dispatch.
+fn check_local_resume_grant_dispatch(
+  operation_id : String,
+  scope : @credential.LocalCredentialScope,
+  preview : String,
+  prior : @effect.EffectLedgerEntry?,
+  entry : @effect.EffectLedgerEntry,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  let operations = standalone_journal_access(self.host.database)
-  self.host.journal.transaction_with_reads(
-    () => self.retain_grant_original_locked(original, claim, operations),
-    reads=Some(operations.reads),
-  )
+  guard entry.state is @effect.Dispatching &&
+    entry.attempt_sequence == 1L &&
+    entry.logical_item_locator_cid == operation_id &&
+    entry.logical_request_scope_cid == scope.submission_scope_cid &&
+    entry.unit_definition_cid == scope.unit_definition_cid &&
+    entry.effect_preview_cid == preview &&
+    entry.cid == scope.attempt_id &&
+    entry.cid == scope.operation_occurrence_cid &&
+    entry.canonical_request_cid == scope.request_cid else {
+    return Err(ChangedIntent)
+  }
+  if prior is Some(head) {
+    guard head.state is @effect.Prepared else {
+      return Err(Checkpoint(NeedsOriginalContinuation))
+    }
+    if !@effect.effect_ledger_entry_follows(prior, entry) {
+      return Err(ChangedIntent)
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -753,6 +770,7 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
   original : NativeLocalGrantOriginal,
   claim : NativeClientEffectResumeClaim,
   operations : NativeClientJournalOperationAccess,
+  purpose : NativeOperatorEffectHttpPurpose,
   capture~ : NativeLocalJournalCapture? = None,
   scoped_resume~ : Bool = false,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
@@ -761,16 +779,38 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
     !self.host.journal.transaction_active {
     return Err(CustodyLost)
   }
+  let current_record = (now : Int64) => {
+    // The dispatch already holds the SQL Write and admitted this exact Run.
+    // Check the live fence again without reopening its entire ledger.
+    if purpose is Mutation(staged) {
+      if now < 0L || now > 9007199254740991L {
+        return Err(
+          NativeClientRunJournalIssue::Checkpoint(Resume(InvalidClock)),
+        )
+      }
+      if !physical_equal(self.host.journal, claim.journal) ||
+        @host.client_request_identity_relation(
+          staged.record.request,
+          claim.request,
+        ) !=
+        @host.SameRequest {
+        return Err(Checkpoint(StaleRevision))
+      }
+      observe_current_effect_resume(staged.record, claim, now).require_current_record()
+    } else {
+      self.host.journal.require_current_effect_resume_record_locked(
+        claim,
+        now,
+        reads~,
+      )
+    }
+  }
   let current : () -> Result[Unit, NativeClientRunJournalIssue] = () => {
     if self.require_current(self.host, original.operation_cid, capture~)
       is Err(_) {
       return Err(AuthorizationDenied)
     }
-    self.host.journal.require_current_effect_resume_fence_locked(
-      claim,
-      @env.now().reinterpret_as_int64(),
-      reads~,
-    )
+    current_record(@env.now().reinterpret_as_int64()).map(_ => ())
   }
   if self.require_current(self.host, original.operation_cid, capture~) is Err(_) {
     return Err(AuthorizationDenied)
@@ -825,22 +865,35 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
     ) else {
     return Err(AuthorizationDenied)
   }
-  let record = match
-    self.host.journal.require_current_effect_resume_record_locked(
-      claim,
-      now,
-      reads~,
-    ) {
+  let record = match current_record(now) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   guard record.checkpoint is Some(checkpoint) else { return Err(CustodyLost) }
-  // A caller cannot create a fresh grant for a possibly-sent original row.
-  if checkpoint.effect_ledger.any(entry => {
-      entry.canonical_request_cid == scope.request_cid &&
-      @effect.effect_ledger_entry_state_code(entry) != 0
-    }) {
-    return Err(Checkpoint(NeedsOriginalContinuation))
+  match purpose {
+    Mutation(staged) =>
+      match
+        check_local_resume_grant_dispatch(
+          original.operation_id,
+          scope,
+          checkpoint.artifact.checkpoint.required_artifact_cid,
+          staged.prior,
+          staged.entry,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    CheckTarget(_) | ConfirmResponse(_, _) => {
+      let occurrence = match purpose {
+        ConfirmResponse(_, use_cid) => use_cid
+        _ => scope.request_cid
+      }
+      guard original.operation_id == occurrence &&
+        scope.attempt_id == occurrence &&
+        scope.operation_occurrence_cid == occurrence else {
+        return Err(ChangedIntent)
+      }
+    }
   }
   append_local_owned_grant_original_locked(
     self.host,

@@ -261,13 +261,18 @@ fn NativeClientRunJournal::require_current_effect_resume_record_locked(
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   self
   .observe_effect_resume_locked(claim, now_ms, reads~)
-  .bind(observed => {
-    match observed {
-      ResumeCurrent(record) => Ok(record)
-      ResumeStale => Err(Checkpoint(StaleRevision))
-      ResumeSettlementOnly => Err(AuthorizationDenied)
-    }
-  })
+  .bind(observed => observed.require_current_record())
+}
+
+///|
+fn NativeClientEffectResumeObservation::require_current_record(
+  self : Self,
+) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
+  match self {
+    ResumeCurrent(record) => Ok(record)
+    ResumeStale => Err(Checkpoint(StaleRevision))
+    ResumeSettlementOnly => Err(AuthorizationDenied)
+  }
 }
 
 ///|

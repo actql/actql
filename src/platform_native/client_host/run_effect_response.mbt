@@ -452,9 +452,18 @@ type NativeEffectHttpObservationWrite = (
 ) -> Result[Unit, NativeClientRunJournalIssue]
 
 ///|
+// The row head comes from the admitted prefix, before the proposed append.
+// This proof lives only inside the synchronous dispatch Write.
+priv struct NativeResumeEffectGrantDispatch {
+  record : NativeClientRunRecord
+  prior : @effect.EffectLedgerEntry?
+  entry : @effect.EffectLedgerEntry
+}
+
+///|
 type NativeResumeEffectGrantRetention = (
   NativeClientJournalOperationAccess,
-  @effect.EffectLedgerEntry,
+  NativeResumeEffectGrantDispatch,
 ) -> Result[Unit, NativeClientRunJournalIssue]
 
 ///|

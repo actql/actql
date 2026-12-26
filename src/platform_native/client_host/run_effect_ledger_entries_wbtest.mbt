@@ -495,12 +495,12 @@ test "Native Effect dispatch retains its grant only with the new original row" {
   let original_database = Ref(true)
   let retain = (
     operations : NativeClientJournalOperationAccess,
-    entry : @effect.EffectLedgerEntry,
+    staged : NativeResumeEffectGrantDispatch,
   ) => {
     original_database.val = original_database.val &&
       physical_equal(operations.reads.database, database)
     attempts.val += 1
-    let body = @utf8.encode(@effect.effect_ledger_entry_wire(entry))
+    let body = @utf8.encode(@effect.effect_ledger_entry_wire(staged.entry))
     (operations.insert)(table, scope, body)
     .map(_ => ())
     .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
