@@ -10,6 +10,7 @@ import {
   "actql/actql/client_local_host" @client,
   "actql/actql/connectors_builtin/node_engine" @engine,
   "actql/actql/physical_resources" @resources,
+  "actql/actql/platform_local/filesystem_memory",
   "actql/actql/platform_local/journal",
   "actql/actql/platform_local/journal_memory",
   "actql/actql/platform_native/client_host" @installed_host,

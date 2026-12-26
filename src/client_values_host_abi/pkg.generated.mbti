@@ -988,6 +988,8 @@ pub fn client_values_host_watch_explorer_signals((String, () -> Unit) -> Unit, (
 
 pub fn client_workerd_crypto((Int32) -> Bytes?, (Bytes, Bytes) -> Bool?) -> @signature.LocalCryptoPrimitives
 
+pub fn client_workerd_filesystem(UInt32, (Bytes) -> Int32, String) -> Result[@physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @filesystem.NativeFilesystemIssue]
+
 pub fn client_workerd_http(Bool, Bool, Bool, Int32) -> Result[Int32, @js_http_body.JsOriginalHttpIssue]
 
 pub fn client_workerd_journal() -> @journal.Backend?

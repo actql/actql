@@ -596,6 +596,7 @@ fn InstalledLocalRuntime::open(
     self.crypto,
     0L,
     journal_open~,
+    durability=if workerd_wire is Some(_) { Volatile } else { Durable },
     root_primitives=self.root_primitives,
     shared=connector_publication is None,
   )
@@ -871,6 +872,24 @@ pub fn client_open_installed_local_sdk(
     now,
     project_directory,
   )
+}
+
+///|
+/// The installation creates its private parent once. Only normal SDK
+/// adoption may create or reopen the state directory underneath it.
+#export_name("clientWorkerdFilesystem")
+pub fn client_workerd_filesystem(
+  effective_user : UInt32,
+  account : (Bytes) -> Int32,
+  parent : String,
+) -> Result[
+  @local_filesystem.LocalRootPrimitives,
+  @local_filesystem.NativeFilesystemIssue,
+] {
+  @filesystem_memory.new_filesystem(
+    effective_user~,
+    read_effective_account=account,
+  ).bind(ports => (ports.mkdir)(parent, 0o700U).map(_ => ports))
 }
 
 ///|

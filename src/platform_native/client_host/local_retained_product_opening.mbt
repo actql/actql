@@ -19,6 +19,7 @@ struct NativeLocalRetainedProductOpening {
   diagnostic_ceiling : Int32
   resources : NativeLocalJournalOriginalResources
   journal_open : NativeLocalJournalOpen
+  durability : @host.ClientJournalDurability
   root_primitives : @filesystem.LocalRootPrimitives?
   acquisition : NativeLocalAdoptionOpenFailure
   crypto : @crypto.Library
@@ -56,6 +57,7 @@ pub fn prepare_native_local_retained_product_opening(
   crypto : @crypto.Library,
   metadata_retained : Int64,
   journal_open~ : NativeLocalJournalOpen,
+  durability~ : @host.ClientJournalDurability = Durable,
   root_primitives? : @filesystem.LocalRootPrimitives,
   shared~ : Bool = false,
 ) -> NativeLocalRetainedProductOpening {
@@ -66,6 +68,7 @@ pub fn prepare_native_local_retained_product_opening(
       host, pair, read, metadata_retained,
     ),
     journal_open,
+    durability,
     root_primitives,
     acquisition: new_local_adoption_open_failure(),
     crypto,
@@ -248,7 +251,14 @@ fn NativeLocalRetainedProductOpening::observe_physical(
         journal,
       },
     }
-    if database.size <= 0L {
+    // The volatile registration owns the catalog. Its empty file only
+    // identifies the original custody marker. Existing must still reopen
+    // that initialized registration and verify the exact adoption row.
+    if self.durability is Volatile {
+      guard !configured_https && database.size == 0L else {
+        return Err(CustodyLost)
+      }
+    } else if database.size <= 0L {
       if @host.client_local_retained_journal_initialization_interrupted(
           account,
           account_original,
@@ -456,6 +466,10 @@ fn[T] NativeLocalRetainedProductOpening::observe_product(
         .map_err(issue => Physical(issue))
       }),
     )
+    guard (self.durability, database.journal_durability())
+      is ((Durable, Durable) | (Volatile, Volatile)) else {
+      return Err(CustodyLost)
+    }
     let selected = retained_product_value(
       resources.audit_read_stage(database, self.crypto, queries => {
         queries.with_original_journal_snapshot(queries.access(), () => {

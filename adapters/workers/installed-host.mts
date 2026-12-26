@@ -17,11 +17,13 @@ type Physical = Parameters<Initialize>;
 type RuntimeOriginals = Readonly<{wire: string; sourceSha: string; sha256: string}>;
 type WorkerdStorage = Readonly<{
   stateParent: string; operatorHome: string; projectDirectory: string;
-  filesystem: object;
+  effectiveUser: number; readEffectiveAccount: (destination: Uint8Array) => number;
 }>;
 
 export type WorkerdInstalledRuntime = InstalledSdkOperations & Parameters<typeof workerdCrypto>[0] &
   Parameters<typeof workerdHttp>[0] & {
+  clientWorkerdFilesystem(user: number, readAccount: WorkerdStorage['readEffectiveAccount'], home: string):
+    Readonly<{$tag: 1; _0: object}> | Readonly<{$tag: 0; _0: unknown}>;
   clientWorkerdJournal(): object | undefined;
   clientAdmitInstalledLocalOptions(options: unknown, isProxy: (value: unknown) => boolean):
     Readonly<{$tag: 1; _0: unknown}> | Readonly<{$tag: 0; _0: {_0: string; _1: string}}>;
@@ -62,6 +64,8 @@ function delay(milliseconds: number, signal?: AbortSignal): Promise<boolean> {
 export function installWorkersHost(installation: WorkerdHostInstallation) {
   const {hashSeed, originals, storage, now, isProxy} = installation;
   const host = instantiate({hashSeed});
+  const filesystem = host.clientWorkerdFilesystem(storage.effectiveUser, storage.readEffectiveAccount, storage.operatorHome);
+  if (filesystem.$tag === 0) throw new ClientError('LocalHostOpeningUnavailable', {cause: filesystem._0});
   const journal = host.clientWorkerdJournal();
   if (!journal) throw new ClientError('LocalHostOpeningUnavailable');
   return async function open(options: EmbeddedLocalOptions) {
@@ -69,7 +73,7 @@ export function installWorkersHost(installation: WorkerdHostInstallation) {
       (code, cause) => new ClientError(code, {cause}));
     const http = workerdHttp(host);
     const opened = host.clientOpenInstalledWorkerdSdk(originals.wire, originals.sourceSha, originals.sha256,
-      storage.stateParent, storage.operatorHome, selected, storage.filesystem, workerdCrypto(host),
+      storage.stateParent, storage.operatorHome, selected, filesystem._0, workerdCrypto(host),
       journal, now, storage.projectDirectory);
     return openInstalledSdkHost(host, opened, false, async original => {
       const discovery = openInstalledResourceDiscovery();
