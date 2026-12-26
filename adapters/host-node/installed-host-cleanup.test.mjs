@@ -1,134 +1,16 @@
 import assert from 'node:assert/strict';
 import './installed-host-fenced-close.test.mjs';
 import test from 'node:test';
-import fsPromises, {mkdir, mkdtemp, readFile, rm} from 'node:fs/promises';
+import fsPromises, {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {createServer} from 'node:http';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {createHash, generateKeyPairSync} from 'node:crypto';
-import {DatabaseSync} from 'node:sqlite';
-import {localSqliteContentEvidenceStartup, localSqliteFormat} from
-  '../store-local/local-sqlite-format.generated.mjs';
-import {assertStoreOwnerAvailable, assertStoreOwnerHeld} from
-  '../store-local/fixtures/publication-owner-lock.fixture.mjs';
-import {createInstalledHostShutdown,
-  retainInstalledHostInitializationFailure} from
-  './installed-host-cleanup.mjs';
+import {createHash} from 'node:crypto';
+import {loadInstalledNodeHostAbi} from '../../packages/local-node/shared-local-host.mjs';
+import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 import {openPhysicalPublication} from '../store-local/fixtures/physical-store.fixture.mjs';
 import {interceptContentDirectorySync} from '../store-local/fixtures/publication-sync.fixture.mjs';
-
-const journalKeys = generateKeyPairSync('ed25519');
-const journalAuthorization = Object.freeze({
-  accountConfiguration: '{"account_id":"cleanup-fixture","entries":[],"version":"actql-execution-account-config/0.1"}',
-  reviewers: [{keyId: 'journal-reviewer', reviewerId: 'reviewer', principalId: 'reviewer',
-    publicKey: journalKeys.publicKey.export({type: 'spki', format: 'pem'})}],
-  hostKey: {keyId: 'journal-host', privateKey: journalKeys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-});
-
-test('observation read cleanup retains its retry phase and never closes a successful phase twice',async()=>{
-  let closes=0;
-  const shutdown=createInstalledHostShutdown({stop:()=>{},drain:()=>{},retire:()=>{},checkpoint:()=>{},
-    journal:()=>{},source:()=>{},effect:()=>{},store:()=>{},ownerViews:()=>{
-      if(++closes===1)throw new Error('ObservationReaderCloseFailure');
-    }});
-  let failure;
-  await assert.rejects(shutdown.close(),error=>{
-    failure=error;assert.equal(error.cleanupPending,true);return true;
-  });
-  assert.deepEqual(failure.cleanupHandle.status().pending,['ownerViews']);
-  await failure.cleanupHandle.retry();
-  assert.equal(closes,2);
-  assert.deepEqual(shutdown.status().pending,[]);
-  await shutdown.close();assert.equal(closes,2);
-});
-
-const combinedJournalFaults = {
-  preparesWriter: (database, sql) => isCombinedJournal(database) &&
-    (sql === 'PRAGMA main.journal_mode = wal' || sql === 'PRAGMA main.journal_mode'),
-  executesWriter: () => false,
-  createsSchema: sql => sql.startsWith('CREATE TABLE actql_records('),
-  preparesStatement: sql => sql === localSqliteFormat.copyExactRecord,
-};
-
-function isCombinedJournal(database) {
-  return database.location()?.endsWith('/state/client.sqlite3') === true;
-}
-
-// Keep the real writer fault armed through cleanup. Format inspection has
-// its own connection and cannot stand in for the selected writer.
-function failJournalInitialization(t, phase, closeFailures, points) {
-  const exec = DatabaseSync.prototype.exec;
-  const prepare = DatabaseSync.prototype.prepare;
-  const close = DatabaseSync.prototype.close;
-  const databases = new Set();
-  const primary = new Error(`Journal${phase}Failure`);
-  const cleanup = new Error('RequestJournalInitializationCloseFailure');
-  const calls = {schema: 0, prepare: 0, commit: 0, close: 0};
-  let closeAllowed = false;
-  DatabaseSync.prototype.exec = function(sql) {
-    if (points.executesWriter(this, sql)) databases.add(this);
-    const result = exec.call(this, sql);
-    if (databases.has(this) && points.createsSchema(sql)) {
-      calls.schema++;
-      if (phase === 'schema') throw primary;
-    }
-    if (phase === 'commit' && databases.has(this) && sql === 'COMMIT' && ++calls.commit === 1) {
-      throw primary;
-    }
-    return result;
-  };
-  DatabaseSync.prototype.prepare = function(sql) {
-    if (points.preparesWriter(this, sql)) databases.add(this);
-    if (databases.has(this) && points.preparesStatement(sql)) {
-      calls.prepare++;
-      if (phase === 'prepare') throw primary;
-    }
-    return prepare.call(this, sql);
-  };
-  DatabaseSync.prototype.close = function() {
-    if (databases.has(this) && ++calls.close <= closeFailures && !closeAllowed) throw cleanup;
-    return close.call(this);
-  };
-  const restore = () => {
-    DatabaseSync.prototype.exec = exec;
-    DatabaseSync.prototype.prepare = prepare;
-    DatabaseSync.prototype.close = close;
-  };
-  t.after(() => {
-    restore();
-    // Test failure must not leak a real SQLite connection either.
-    for (const database of databases) if (database.isOpen) close.call(database);
-  });
-  return {primary, cleanup, calls, restore, allowClose() {closeAllowed = true;},
-    assertClosed() {
-      assert.equal(databases.size, 1);
-      for (const database of databases) assert.equal(database.isOpen, false);
-    }};
-}
-
-// Install before the constructor captures its native close. Arm only the
-// original combined writer selected by the WAL configuration.
-function failJournalClose(t, failure) {
-  const close = DatabaseSync.prototype.close;
-  const databases = new Set(); let armed = false, calls = 0;
-  const prepare = DatabaseSync.prototype.prepare;
-  DatabaseSync.prototype.prepare = function(sql) {
-    if (combinedJournalFaults.preparesWriter(this, sql)) databases.add(this);
-    return Reflect.apply(prepare, this, [sql]);
-  };
-  DatabaseSync.prototype.close = function() {
-    if (armed && databases.has(this) && ++calls === 1) throw failure;
-    return Reflect.apply(close, this, []);
-  };
-  t.after(() => {
-    DatabaseSync.prototype.prepare = prepare;
-    DatabaseSync.prototype.close = close;
-    for (const database of databases) if (database.isOpen) Reflect.apply(close, database, []);
-  });
-  return {arm() {assert.equal(databases.size, 1); armed = true;}, calls: () => calls,
-    assertClosed() {for (const database of databases) assert.equal(database.isOpen, false);}};
-}
 
 test('initialization does not discard an unresolved primary cleanup owner',
   async () => {
@@ -234,85 +116,6 @@ test('Source and Effect initialization cleanup retain independent owners',
     assert.deepEqual(calls, ['source', 'effect', 'source', 'effect']);
   });
 
-test('Host shutdown retries one failed adapter without closing another twice',
-  async () => {
-    const calls = [];
-    let sourceReady = false;
-    const shutdown = createInstalledHostShutdown({
-      stop: () => calls.push('stop'),
-      drain: () => calls.push('drain'),
-      retire: () => calls.push('retire'),
-      checkpoint: () => { calls.push('checkpoint'); return {}; },
-      journal: () => calls.push('journal'),
-      source: () => {
-        calls.push('source');
-        if (!sourceReady) throw new Error('SourceCloseFailed');
-      },
-      effect: () => calls.push('effect'),
-      store: () => calls.push('store'),
-    });
-    await assert.rejects(shutdown.close(), error => {
-      assert.equal(error.code, 'InstalledHostCleanupPending');
-      assert.deepEqual(error.cleanupErrors.map(item => item.owner),
-        ['source']);
-      assert.deepEqual(error.cleanupHandle.status().pending, ['source']);
-      return true;
-    });
-    assert.deepEqual(calls, ['stop', 'drain', 'retire', 'checkpoint',
-      'journal', 'source', 'effect', 'store']);
-    sourceReady = true;
-    const first = shutdown.close();
-    const second = shutdown.close();
-    assert.equal(first, second);
-    await first;
-    assert.deepEqual(calls, ['stop', 'drain', 'retire', 'checkpoint',
-      'journal', 'source', 'effect', 'store', 'source']);
-    assert.deepEqual(shutdown.status().pending, []);
-  });
-
-test('Host shutdown retains a Store whose physical cleanup is pending',
-  async () => {
-    const calls = [];
-    let storeReady = false;
-    const shutdown = createInstalledHostShutdown({
-      stop: () => calls.push('stop'),
-      drain: () => calls.push('drain'),
-      retire: () => calls.push('retire'),
-      checkpoint: () => calls.push('checkpoint'),
-      journal: () => calls.push('journal'),
-      source: () => calls.push('source'),
-      effect: () => calls.push('effect'),
-      store: () => {
-        calls.push('store');
-        if (!storeReady) {
-          throw Object.assign(new Error('PublicationStoreCleanupPending'),
-            {code: 'PublicationStoreCleanupPending'});
-        }
-      },
-    });
-    let pending;
-    await assert.rejects(shutdown.close(), error => {
-      pending = error;
-      assert.equal(error.code, 'InstalledHostCleanupPending');
-      assert.equal(error.storeCleanupPending, true);
-      assert.equal(error.cleanupPending, true);
-      assert.deepEqual(error.cleanupHandle.status().pending, ['store']);
-      return true;
-    });
-    assert.deepEqual(calls, ['stop', 'drain', 'retire', 'checkpoint',
-      'journal', 'source', 'effect', 'store']);
-    storeReady = true;
-    const first = pending.cleanupHandle.retry();
-    const second = pending.cleanupHandle.retry();
-    assert.equal(first, second);
-    assert.deepEqual(await first, {storeCleanupPending: false,
-      pendingRetention: [], authorizationCleanupPending: false});
-    assert.deepEqual(shutdown.status().pending, []);
-    assert.deepEqual(calls, ['stop', 'drain', 'retire', 'checkpoint',
-      'journal', 'source', 'effect', 'store', 'store']);
-  });
-
-
 test('first Remote Host close joins the original post-EOF Request and Store FD',
   {timeout: 10000}, async t => {
     const latch = () => {
@@ -339,8 +142,9 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
       }
       await rm(directory, {recursive: true, force: true});
     });
-    store = await openPhysicalPublication({directory, namespace: 'content', capacityBytes: 1024 * 1024,
-      maxObjectBytes: 65536, maxObjects: 100});
+    const configuration = {directory, namespace: 'content', capacityBytes: 1024 * 1024,
+      maxObjectBytes: 65536, maxObjects: 100};
+    store = await openPhysicalPublication(configuration);
     const wire = '{"answer":{"nullable":false,"type":"string"}}';
     const identity = 'sha256:' + createHash('sha256').update(wire).digest('hex');
     const holding = `sha256:${'c'.repeat(64)}`;
@@ -368,13 +172,7 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
     syncBuiltinESMExports();
 
     const {bindRemoteHttpTransport, createClientHttpHandler} = await import('./client-http.mjs');
-    const {instantiateInstalledNodeHost} = await import(
-      '../../packages/local-node/adapters/host-node/installed-host-component.mjs');
-    const {host: runtime} = await instantiateInstalledNodeHost();
-    const shutdown = createInstalledHostShutdown({
-      stop() {}, drain() {}, retire() {}, checkpoint() {}, journal() {}, source() {}, effect() {},
-      store() { storeCloses++; fdAtStoreClose = reader.fd; return store.close(); },
-    });
+    const {host: runtime} = await loadInstalledNodeHostAbi();
     const handler = createClientHttpHandler({
       authenticate: () => 'owner', loopbackHttp: true,
       authorizeConnection: () => true,
@@ -400,7 +198,11 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
         return lifetime;
       },
     });
-    const host = bindRemoteHttpTransport(runtime, handler, () => shutdown.close());
+    const host = bindRemoteHttpTransport(runtime, handler, () => {
+      storeCloses++;
+      fdAtStoreClose = reader.fd;
+      return store.close();
+    });
     server = createServer((request, response) => {
       const handling = host.handler(request, response);
       handled ??= handling;
@@ -420,6 +222,7 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
     await readEntered.promise;
     assert(reader.fd >= 0, 'the original Request still holds its real Store FD after HTTP EOF');
     closing = host.close();
+    assert.strictEqual(host.close(), closing);
     const late = await fetch(`http://127.0.0.1:${server.address().port}/actql/client/0.1/read`,
       {signal: AbortSignal.timeout(3000)});
     assert.equal(late.status, 503);
@@ -429,12 +232,20 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
     assert(reader.fd >= 0);
     allowRead.resolve();
     await handled;
-    assert.equal((await closing).storeCleanupPending, false);
+    assert.equal(await closing, true);
     assert.equal(finishes, 1);
     assert.equal(storeCloses, 1, 'the first Host close succeeds without cleanup retry');
     assert.equal(fdAtStoreClose, -1, 'the original FD closes before Store retirement');
     await assert.rejects(store.raw.capturedContent(), {code: 'PublicationStoreClosed'});
-    assert.deepEqual(shutdown.status().pending, []);
+    store = undefined;
+    const reopened = await openPhysicalPublication(configuration, 'existing');
+    try {
+      const reread = [];
+      await reopened.content.consumePhysicalHolding(holding, 0, chunk => reread.push(Buffer.from(chunk)));
+      assert.deepEqual(Buffer.concat(reread), bytes);
+    } finally {
+      await reopened.close();
+    }
   });
 
 test('real Store deletion owner completes before Host close retry',
@@ -477,75 +288,22 @@ test('real Store deletion owner completes before Host close retry',
     await assert.rejects(schema.prepared.release(), {code: 'EIO'});
     assert.equal(schema.prepared.status().pending, true);
     assert.equal(store.raw.usage().objects, 1n);
-    const calls = [];
-    const shutdown = createInstalledHostShutdown({
-      stop: () => calls.push('stop'),
-      drain: () => calls.push('drain'),
-      retire: () => calls.push('retire'),
-      checkpoint: () => calls.push('checkpoint'),
-      journal: () => calls.push('journal'),
-      source: () => calls.push('source'),
-      effect: () => calls.push('effect'),
-      store: () => {
-        calls.push('store');
-        return store.close();
-      },
-    });
-    let pending;
-    await assert.rejects(shutdown.close(), error => {
-      pending = error;
-      assert.equal(error.code, 'InstalledHostCleanupPending');
-      assert.equal(error.storeCleanupPending, true);
-      assert.deepEqual(error.cleanupHandle.status().pending, ['store']);
-      return true;
-    });
-    assert.equal(schema.prepared.status().pending, true);
-    await assert.rejects(pending.cleanupHandle.retry(), error => {
-      assert.equal(error.code, 'InstalledHostCleanupPending');
-      assert.deepEqual(error.cleanupHandle.status().pending, ['store']);
-      return true;
-    });
+
+    const {host: runtime} = await loadInstalledNodeHostAbi();
+    const owner = runtime.clientValuesHostOpenRequests();
+    const close = () => runtime.clientValuesHostCloseRequests(owner, store.close);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const pending = close();
+      assert.strictEqual(close(), pending);
+      await assert.rejects(pending, {code: 'PublicationStoreCleanupPending'});
+      assert.equal(schema.prepared.status().pending, true);
+      assert.equal(store.raw.usage().objects, 1n);
+    }
     await assert.rejects(store.raw.close(), {code: 'PublicationStoreCleanupPending'});
     assert.equal((await schema.prepared.retry()).pending, false);
     assert.equal(store.raw.usage().objects, 0n);
-    assert.equal((await pending.cleanupHandle.retry()).storeCleanupPending,
-      false);
-    assert.deepEqual(shutdown.status().pending, []);
-    assert.deepEqual(calls, ['stop', 'drain', 'retire', 'checkpoint',
-      'journal', 'source', 'effect', 'store', 'store', 'store']);
+    assert.equal(await close(), true);
+    await assert.rejects(store.raw.capturedContent(), {code: 'PublicationStoreClosed'});
     reopened = await openPhysicalPublication(configuration, 'existing');
     assert.deepEqual(reopened.raw.usage(), {objects: 0n, bytes: 0n});
-  });
-
-test('Host shutdown retains both installations behind a failed drain',
-  async () => {
-    const calls = [];
-    let ready = false;
-    const shutdown = createInstalledHostShutdown({
-      stop: () => calls.push('stop'),
-      drain: () => {
-        calls.push('drain');
-        if (!ready) throw new Error('DispatchStillOwned');
-      },
-      retire: () => calls.push('retire'),
-      checkpoint: () => calls.push('checkpoint'),
-      journal: () => calls.push('journal'),
-      source: () => calls.push('source'),
-      effect: () => calls.push('effect'),
-      store: () => calls.push('store'),
-    });
-    let pending;
-    await assert.rejects(shutdown.close(), error => {
-      pending = error;
-      assert.equal(error.message, 'DispatchStillOwned');
-      assert.equal(error.cleanupPending, true);
-      assert.ok(error.cleanupHandle.status().pending.includes('source'));
-      assert.ok(error.cleanupHandle.status().pending.includes('effect'));
-      return true;
-    });
-    assert.deepEqual(calls, ['stop', 'drain']);
-    ready = true;
-    await pending.cleanupHandle.retry();
-    assert.deepEqual(calls, ['stop', 'drain', 'drain', 'retire',
-      'checkpoint', 'journal', 'source', 'effect', 'store']);
   });

@@ -3,11 +3,11 @@ import {once} from 'node:events';
 import {createServer} from 'node:http';
 import test from 'node:test';
 import {bindConfiguredHttpsHost} from './configured-https-host.mjs';
-import {instantiateInstalledNodeHost} from './installed-host-component.mjs';
+import {loadInstalledNodeHostAbi} from '../../packages/local-node/shared-local-host.mjs';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening} from './installed-host-cleanup.mjs';
 
 type HostInputs = Parameters<typeof bindConfiguredHttpsHost>[0];
-const {host: runtime} = await instantiateInstalledNodeHost<HostInputs['runtime']>();
+const {host: runtime} = await loadInstalledNodeHostAbi<HostInputs['runtime']>();
 
 test('a partial Runtime opening returns the same owner until close acknowledges', async () => {
   const original = {};

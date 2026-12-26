@@ -1,19 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createInstalledHostShutdown, retainInstalledHostInitializationFailure,
-  originalInitialControlClose}
+import {originalInitialControlClose, retainInstalledHostInitializationFailure}
   from './installed-host-cleanup.mjs';
-
-// These explicit control-port doubles exercise existing Host custody only.
-// They do not issue a startup admission, physical lease or business capacity.
-function shutdown(initialControl, overrides = {}) {
-  const calls = [];
-  const actions = Object.fromEntries(['stop', 'drain', 'retire', 'checkpoint',
-    'journal', 'source', 'effect', 'store', 'diagnostic', 'observation',
-    'ownerViews', 'finalize'].map(name => [name, () => calls.push(name)]));
-  return {calls, owner: createInstalledHostShutdown({...actions,
-    ...overrides, initialControl})};
-}
 
 test('shared original control capture returns the actual observation without authoring another ACK', async () => {
   const observed = Object.freeze({pending: false});
@@ -23,85 +11,32 @@ test('shared original control capture returns the actual observation without aut
   assert.equal(await close(), observed);
 });
 
-test('initial control holding follows every child and precedes final reference retirement', async () => {
-  let f;
-  const control = {close() {
-    assert.equal(this, control); f.calls.push('initialControl');
-    return {pending: false};
-  }};
-  f = shutdown(control);
-  await f.owner.close(); await f.owner.close();
-  assert.deepEqual(f.calls, ['stop', 'drain', 'retire', 'checkpoint', 'journal',
-    'source', 'effect', 'store', 'ownerViews', 'diagnostic', 'observation',
-    'initialControl', 'finalize']);
-  assert.deepEqual(f.owner.status().pending, []);
-});
-
-test('failed child close retains initial control until the same child ACK', async () => {
-  let pending = true, controlCloses = 0, journalCloses = 0;
-  const control = {close() {controlCloses++; return {pending: false};}};
-  const f = shutdown(control, {journal() {
-    journalCloses++; if (pending) throw new Error('OriginalJournalPending');
-  }});
-  await assert.rejects(f.owner.close(), {code: 'InstalledHostCleanupPending'});
-  assert.equal(controlCloses, 0); assert.equal(f.calls.includes('finalize'), false);
-  pending = false; await f.owner.close();
-  assert.equal(journalCloses, 2); assert.equal(controlCloses, 1);
-  assert.equal(f.calls.filter(name => name === 'store').length, 1);
-});
-
-test('control Promise completion and malformed observations cannot retire the holding', async () => {
-  let observation, closes = 0;
-  const control = {async close() {closes++; return observation;}};
-  const f = shutdown(control);
-  for (observation of [undefined, {}, {pending: true}, {pending: null}, {pending: 0}]) {
-    await assert.rejects(f.owner.close(), {message: 'InstalledHostInitialControlCleanupPending'});
-    assert.deepEqual(f.owner.status().pending, ['initialControl', 'finalize']);
-    assert.equal(f.calls.includes('finalize'), false);
-  }
-  observation = {pending: false}; await f.owner.close();
-  assert.equal(closes, 6); assert.equal(f.calls.filter(name => name === 'finalize').length, 1);
-});
-
-test('original close receiver and callback survive pending retries without replacement', async () => {
-  let reads = 0, calls = 0, pending = true;
+test('initialization keeps the original control until it explicitly confirms return', async () => {
+  const primary = new Error('OriginalPreparationFailed');
+  let reads = 0, closes = 0, observation;
   const control = {get close() {
-    reads++; return function () {assert.equal(this, control); calls++; return {pending};};
+    reads++;
+    return async function () {assert.equal(this, control); closes++; return observation;};
   }};
-  const f = shutdown(control);
-  await assert.rejects(f.owner.close());
-  Object.defineProperty(control, 'close', {value() {throw new Error('Replacement');}});
-  pending = false; await f.owner.close(); await f.owner.close();
-  assert.equal(reads, 1); assert.equal(calls, 2);
-});
-
-test('shutdown captures original control close before a preceding child await', async () => {
-  let enter, release, pending = true, originals = 0, replacements = 0;
-  const entered = new Promise(resolve => {enter = resolve;});
-  const child = new Promise(resolve => {release = resolve;});
-  const control = {close() {assert.equal(this, control); originals++; return {pending};}};
-  const f = shutdown(control, {async drain() {enter(); await child;}});
-  const closing = f.owner.close();
-  await entered;
-  assert.equal(originals, 0);
-  control.close = () => {replacements++; return {pending: false};};
-  release();
-  await assert.rejects(closing, {message: 'InstalledHostInitialControlCleanupPending'});
-  assert.equal(originals, 1); assert.equal(replacements, 0);
-  assert.equal(f.calls.includes('finalize'), false);
-  assert.deepEqual(f.owner.status().pending, ['initialControl', 'finalize']);
-  pending = false; await f.owner.close();
-  assert.equal(originals, 2); assert.equal(replacements, 0);
-  assert.equal(f.calls.filter(name => name === 'finalize').length, 1);
-});
-
-test('shutdown captures original control close before its first close request', async () => {
-  let originals = 0, replacements = 0;
-  const control = {close() {assert.equal(this, control); originals++; return {pending: false};}};
-  const f = shutdown(control);
-  control.close = () => {replacements++; return {pending: false};};
-  await f.owner.close();
-  assert.equal(originals, 1); assert.equal(replacements, 0);
+  const failure = await retainInstalledHostInitializationFailure(primary, {initialControl: control});
+  assert.equal(failure.primaryFailure, primary);
+  const {status, retry} = failure.cleanupHandle;
+  Object.defineProperty(control, 'close', {value() {assert.fail('Replacement control');}});
+  function assertPending() {
+    const pending = status();
+    assert.deepEqual(pending.owners, ['initial-control']);
+    assert.equal(pending.errors.at(-1).error.message, 'InstalledHostInitialControlCleanupPending');
+  }
+  assertPending();
+  for (observation of [{}, {pending: true}, {pending: null}, {pending: 0}]) {
+    await retry();
+    assertPending();
+  }
+  observation = {pending: false};
+  assert.equal((await retry()).pending, false);
+  await retry();
+  assert.equal(reads, 1);
+  assert.equal(closes, 6);
 });
 
 test('initialization captures original control close before a preceding child await', async () => {
@@ -126,34 +61,23 @@ test('initialization captures original control close before a preceding child aw
   assert.equal(failure.cleanupHandle.status().pending, false);
 });
 
-for (const initialization of [false, true]) {
-  test(`${initialization ? 'initialization' : 'shutdown'} retains an unobserved throwing control getter for retry`, async () => {
-    let readable = false, reads = 0, closes = 0;
-    const originalError = new Error('OriginalControlGetterPending');
-    const control = {get close() {
-      reads++;
-      if (!readable) throw originalError;
-      return function () {assert.equal(this, control); closes++; return {pending: false};};
-    }};
-    if (initialization) {
-      const primary = Object.freeze(new Error('OriginalPreparationFailed'));
-      const failure = await retainInstalledHostInitializationFailure(primary, {initialControl: control});
-      assert.equal(failure.primaryFailure, primary);
-      assert.equal(failure.cleanupHandle.status().pending, true);
-      assert.equal(failure.cleanupHandle.status().errors.at(-1).error, originalError);
-      readable = true; await failure.cleanupHandle.retry();
-      assert.equal(failure.cleanupHandle.status().pending, false);
-    } else {
-      const f = shutdown(control);
-      await assert.rejects(f.owner.close(), error => error === originalError);
-      assert.deepEqual(f.owner.status().pending, ['initialControl', 'finalize']);
-      assert.equal(f.calls.includes('finalize'), false);
-      readable = true; await f.owner.close();
-      assert.equal(f.calls.filter(name => name === 'finalize').length, 1);
-    }
-    assert.equal(closes, 1); assert.ok(reads >= 2);
-  });
-}
+test('initialization retains an unobserved throwing control getter for retry', async () => {
+  let readable = false, reads = 0, closes = 0;
+  const originalError = new Error('OriginalControlGetterPending');
+  const control = {get close() {
+    reads++;
+    if (!readable) throw originalError;
+    return function () {assert.equal(this, control); closes++; return {pending: false};};
+  }};
+  const primary = Object.freeze(new Error('OriginalPreparationFailed'));
+  const failure = await retainInstalledHostInitializationFailure(primary, {initialControl: control});
+  assert.equal(failure.primaryFailure, primary);
+  assert.equal(failure.cleanupHandle.status().pending, true);
+  assert.equal(failure.cleanupHandle.status().errors.at(-1).error, originalError);
+  readable = true; await failure.cleanupHandle.retry();
+  assert.equal(failure.cleanupHandle.status().pending, false);
+  assert.equal(closes, 1); assert.ok(reads >= 2);
+});
 
 test('throwing initialization cleanup getters retain the already acquired control holding', async () => {
   let readable = false, pending = true, retries = 0, closes = 0;
