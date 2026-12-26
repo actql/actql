@@ -110,13 +110,15 @@ pub fn NativeLocalAdoptedHttpsEffectDocuments::uses_installed_create(
 pub fn NativeLocalAdoptedHttpsEffectDocuments::uses_shared_effect(
   self : Self,
 ) -> Bool {
-  self.uses_installed_create() ||
-  self.linked_source
-  .map(source => {
-    @http_effects.installed_linked_effect_mutation(source.registration)
-    is Some(_)
-  })
-  .unwrap_or(false)
+  match self.linked_source {
+    Some(source) =>
+      @http_effects.installed_linked_effect_mutation(source.registration)
+      is Some(_)
+    None =>
+      self.uses_installed_create() ||
+      @http_effects.installed_published_effect_mutation(self.registration)
+      is Some(_)
+  }
 }
 
 ///|
