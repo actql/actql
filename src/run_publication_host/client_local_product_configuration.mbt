@@ -252,7 +252,7 @@ pub const STANDARD_MODEL_REQUEST_BYTES : Int64 = 65536L
 pub fn client_local_product_default_environment(
   wire : String,
   ordinary~ : Bool,
-  model_request_bytes~ : Int64? = Some(STANDARD_MODEL_REQUEST_BYTES),
+  model_request_bytes~ : Int64 = STANDARD_MODEL_REQUEST_BYTES,
 ) -> Result[(String, String), ClientLocalProductConfigurationIssue] {
   let value = @json.parse(wire) catch { _ => return Err(UnsupportedAsset) }
   guard value is Object(body) &&
@@ -260,14 +260,12 @@ pub fn client_local_product_default_environment(
     host.get("capacity") is Some(Object(capacity)) else {
     return Err(UnsupportedAsset)
   }
-  if model_request_bytes is Some(bytes) {
-    if bytes < 1L || bytes > 9007199254740991L {
-      return Err(ConfigurationLimit)
-    }
-    capacity["max_model_request_bytes_per_item"] = Json::number(
-      bytes.to_double(),
-    )
+  if model_request_bytes < 1L || model_request_bytes > 9007199254740991L {
+    return Err(ConfigurationLimit)
   }
+  capacity["max_model_request_bytes_per_item"] = Json::number(
+    model_request_bytes.to_double(),
+  )
   if ordinary {
     ignore(capacity.remove("max_artifact_rows"))
   }
@@ -280,8 +278,7 @@ pub fn client_local_product_default_environment(
 }
 
 ///|
-/// Match the exact installed bytes. Ordinary adoption can retain the packaged
-/// Model ceiling or select the standard one. Neither match rewrites the policy.
+/// Match the exact packaged policy or the standard ordinary adoption policy.
 pub fn client_local_product_sdk_environment_matches(
   packaged : String,
   adopted : String,
@@ -289,18 +286,9 @@ pub fn client_local_product_sdk_environment_matches(
   if adopted == packaged {
     return true
   }
-  for ceiling in [Some(STANDARD_MODEL_REQUEST_BYTES), None] {
-    if client_local_product_default_environment(
-        packaged,
-        ordinary=true,
-        model_request_bytes=ceiling,
-      )
-      is Ok((selected, _)) &&
-      adopted == selected {
-      return true
-    }
-  }
-  false
+  client_local_product_default_environment(packaged, ordinary=true)
+  is Ok((selected, _)) &&
+  adopted == selected
 }
 
 ///|

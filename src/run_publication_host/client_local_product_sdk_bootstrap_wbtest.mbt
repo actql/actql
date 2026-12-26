@@ -78,13 +78,11 @@ test "explicit SDK bootstrap adds bounded read originals with the exact installe
     selected_capacity.get("max_model_request_bytes_per_item"),
     Some(Json::number(65536)),
   )
-  let (bounded, _) = client_local_product_default_environment(
-    old.environment,
-    ordinary=true,
-    model_request_bytes=None,
-  ).unwrap()
   assert_true(
-    client_local_product_sdk_environment_matches(old.environment, bounded),
+    client_local_product_sdk_environment_matches(
+      old.environment,
+      old.environment,
+    ),
   )
   assert_true(
     client_local_product_sdk_environment_matches(
@@ -95,7 +93,7 @@ test "explicit SDK bootstrap adds bounded read originals with the exact installe
   let (foreign, _) = client_local_product_default_environment(
     old.environment,
     ordinary=true,
-    model_request_bytes=Some(65537L),
+    model_request_bytes=65537L,
   ).unwrap()
   assert_false(
     client_local_product_sdk_environment_matches(old.environment, foreign),

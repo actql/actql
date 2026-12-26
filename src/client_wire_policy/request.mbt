@@ -195,13 +195,13 @@ fn distinct_request_names(
   if count < 1 || count > maximum {
     return false
   }
-  let seen = FixedArray::make(count, "")
+  let seen = @sorted_set.SortedSet([])
   for i in 0..<count {
     let name = read(i)
-    if !request_text(name) || seen[:i].contains(name) {
+    if !request_text(name) || seen.contains(name) {
       return false
     }
-    seen[i] = name
+    seen.insert(name)
   }
   true
 }
