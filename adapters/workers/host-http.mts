@@ -9,33 +9,39 @@ type Authentication = Readonly<{name: string; prefix: string}>;
 // The owner calls invoke only after rechecking the original authority.
 // Keep the response borrow until the shared reader releases it or cleanup
 // confirms cancellation, including a stop while fetch is still pending.
-function prepare(request: Request, controller: AbortController, deadline: number, quantum: number) {
+export function prepareWorkerdFetch(request: Request, controller: AbortController, deadline: number,
+    quantum: number, observed: readonly string[]) {
   let invocation: Promise<Response> | undefined;
   let reader: ReadableStreamBYOBReader | undefined;
   let response: Response | undefined;
   let stopping: Promise<boolean> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let finished = false;
+  let started = false;
   return {
     async invoke() {
-      if (invocation || stopping || controller.signal.aborted) throw new Error('OriginalHttpUnavailable');
+      if (started || stopping || controller.signal.aborted) throw new Error('OriginalHttpUnavailable');
       const remaining = deadline - Date.now();
       if (remaining <= 0) throw new Error('OriginalHttpExpired');
+      started = true;
       timer = setTimeout(() => controller.abort(), remaining);
       invocation = fetch(request);
       response = await invocation;
       if (controller.signal.aborted) throw new Error('OriginalHttpStopped');
       const {headers, status, body} = response;
+      // Headers folds repeated fields. Never infer an occurrence count
+      // from a comma-separated value. Reject inside the awaited invocation
+      // so the common owner still receives the cleanup handle.
+      const fields = new Map<string, string>();
+      for (const name of observed) {
+        const value = headers.get(name);
+        if (value === null) continue;
+        if (value.includes(',')) throw new Error('OriginalHeaderOccurrencesUnavailable');
+        fields.set(name, value);
+      }
       return {status, headers: {
-        get: (name: string) => headers.get(name),
-        raw(name: string) {
-          const value = headers.get(name);
-          if (value === null) return [];
-          // Workerd folds repeated fields. A combined value cannot prove
-          // occurrence count, including for singleton evidence.
-          if (value.includes(',')) throw new Error('OriginalHeaderOccurrencesUnavailable');
-          return [value];
-        },
+        get: (name: string) => fields.get(name),
+        raw: (name: string) => fields.has(name) ? [fields.get(name)!] : [],
       }, body: {getReader() {
         if (body === null) finished = true;
         else reader = body.getReader({mode: 'byob'});
@@ -57,8 +63,8 @@ function prepare(request: Request, controller: AbortController, deadline: number
       return stopping ??= (async () => {
         clearTimeout(timer);
         if (!invocation || finished) return true;
-        controller.abort();
         try {
+          if (!response) controller.abort();
           if (reader) {
             await reader.cancel();
             reader.releaseLock();
@@ -82,7 +88,7 @@ export function workerdHttp(host: HttpHost) {
     async prepareSource(ca: Uint8Array | undefined, responseBound: number, _requestBound: number,
       origin: string, url: string, credential: Uint8Array, authentication: Authentication,
       expiresAt: number, timeout: number, method: string, names: readonly string[],
-      values: readonly string[], _observed: readonly string[], body: string) {
+      values: readonly string[], observed: readonly string[], body: string) {
       const quantum = checked(host.clientWorkerdHttp(ca !== undefined, false, false, responseBound)) as number;
       const endpoint = new URL(url);
       const deadline = Math.min(expiresAt, Date.now() + timeout);
@@ -106,7 +112,7 @@ export function workerdHttp(host: HttpHost) {
       if (request.url !== url || request.headers.get(authentication.name) !== value) {
         throw new Error('InvalidInstalledSourceHttp');
       }
-      return prepare(request, controller, deadline, quantum);
+      return prepareWorkerdFetch(request, controller, deadline, quantum, observed);
     },
     // Installed Model Calls currently always require a separate connect
     // deadline and the exact CA. No credential or body is lent to fetch.

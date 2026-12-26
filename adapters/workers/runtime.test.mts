@@ -76,3 +76,54 @@ test('the common SDK port uses one lease on workerd without Node compatibility',
     });
   } finally { await runtime.dispose(); }
 });
+
+test('Workerd returns the original fetch reader on refusal, cancellation and EOF', async () => {
+  const {build} = await import('esbuild');
+  const {outputFiles} = await build({
+    stdin: {resolveDir: import.meta.dirname, contents: `
+      import {prepareWorkerdFetch} from './host-http.mjs';
+      export default {async fetch() {
+        const open = (headers = []) => {
+          const controller = new AbortController();
+          const request = new Request('https://original.invalid/data', {
+            signal: controller.signal, redirect: 'manual',
+          });
+          return prepareWorkerdFetch(request, controller, Date.now() + 10000, 3, headers);
+        };
+        const stopped = open();
+        const before = await stopped.cleanup();
+        let refused = false;
+        try { await stopped.invoke(); } catch { refused = true; }
+        const partial = open();
+        const first = (await partial.invoke()).body.getReader();
+        const length = (await first.read()).value.length;
+        const cancelled = await partial.cleanup();
+        const again = await partial.cleanup();
+        const complete = open(['content-type']);
+        const reply = await complete.invoke();
+        const reader = reply.body.getReader();
+        const chunks = [];
+        for (;;) {
+          const item = await reader.read();
+          if (item.done) break;
+          if (!item.value.length || item.value.length > 3) throw new Error('ReadOutsideWindow');
+          chunks.push(...item.value);
+        }
+        reader.releaseLock();
+        let duplicate = false;
+        try { await complete.invoke(); } catch { duplicate = true; }
+        return Response.json({before, refused, length, cancelled, again, duplicate,
+          body: new TextDecoder().decode(new Uint8Array(chunks)),
+          status: reply.status, returned: await complete.cleanup()});
+      }};
+    `},
+    bundle: true, write: false, platform: 'browser', format: 'esm',
+  });
+  const runtime = createTestRuntime(outputFiles[0].text, {expectedOutbound: 2});
+  try {
+    const response = await runtime.dispatchFetch('http://worker.test/');
+    assert.deepEqual(await response.json(), {before: true, refused: true, length: 3,
+      cancelled: true, again: true, duplicate: true, body: 'outbound network forbidden by conformance harness',
+      status: 503, returned: true});
+  } finally { await runtime.dispose(); }
+});
