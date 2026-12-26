@@ -120,8 +120,8 @@ export function normalizeMoonGraph(graph: MoonCompilerGraph, tree: readonly Trac
 
 type NormalizedMoonGraph = ReturnType<typeof normalizeMoonGraph>;
 
-export function planMoonTests(paths: readonly string[], graph: NormalizedMoonGraph,
-  tree: readonly TrackedSource[]): MoonTestPlan {
+export function moonTestPackageClosure(paths: readonly string[], graph: NormalizedMoonGraph,
+  tree: readonly TrackedSource[]) {
   assert(moonGraphCandidate(paths), 'Unreviewed Moon selection input');
   const byPath = new Map(graph.packages.map(pkg => [pkg.path, pkg.name]));
   const originals = new Map(tree.map(entry => [entry.path, entry]));
@@ -142,6 +142,12 @@ export function planMoonTests(paths: readonly string[], graph: NormalizedMoonGra
     }
   }
   const packages = graph.packages.filter(pkg => selected.has(pkg.name)).map(pkg => pkg.path).sort();
+  return {changedPackages: sorted(changed), packages};
+}
+
+export function planMoonTests(paths: readonly string[], graph: NormalizedMoonGraph,
+  tree: readonly TrackedSource[]): MoonTestPlan {
+  const {changedPackages, packages} = moonTestPackageClosure(paths, graph, tree);
   const packageSet = new Set(packages);
   const files = tree.filter(entry => entry.path.endsWith('.mbt') &&
     packageSet.has(entry.path.slice(0, entry.path.lastIndexOf('/'))));
@@ -149,7 +155,7 @@ export function planMoonTests(paths: readonly string[], graph: NormalizedMoonGra
   const names = files.map(entry => entry.path).sort();
   assert(names.join('\0').length <= 128 * 1024, 'Selected argv exceeds its finite bound');
   return {schema:'actql-ci-moon-tests/0.1', graphSha256:graph.digest,
-    changedPackages:sorted(changed), packages, files:names,
+    changedPackages, packages, files:names,
     portableTargets:['js', 'wasm'], native:'compiler-owned-existing-profiles',
     supplemental:nonMoonRequirements(paths)};
 }

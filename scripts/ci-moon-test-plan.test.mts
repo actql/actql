@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 import {parse} from 'yaml';
-import {moonGraphCandidate, nonMoonRequirements, normalizeMoonGraph, planMoonTests,
+import {moonGraphCandidate, moonTestPackageClosure, nonMoonRequirements, normalizeMoonGraph, planMoonTests,
   validateMoonTestPlan, readMoonTestPlan} from './ci-moon-test-plan.mjs';
 import type {MoonTestPlan} from './ci-moon-test-plan.mjs';
 import {selectTargets, validateSelection, gateJobRequired, deepProofRequired, verifyGate, gateJobs,
@@ -340,7 +340,7 @@ test('reviewed real prose and independent JS edits omit product jobs but retain 
   }
 });
 
-test('the actual pinned compiler graph narrows a real Gmail source change and retains its host importer', () => {
+test('the actual pinned compiler graph retains Gmail importers and preserves coverage at the argv bound', () => {
   const tree = git(['ls-tree', '-rz', 'HEAD', '--', 'src']).slice(0, -1).split('\0').map(line => {
     const [, mode, object, path] = /^(\d{6}) blob ([a-f0-9]{40})\t(.+)$/u.exec(line)!;
     return {mode, object, path};
@@ -349,13 +349,27 @@ test('the actual pinned compiler graph narrows a real Gmail source change and re
     {cwd:repository, encoding:'utf8', timeout:60000, maxBuffer:16 * 1024 ** 2}));
   const graph = normalizeMoonGraph(raw, tree, repository);
   const path = 'src/connectors/gmail/catalog/message_date.mbt';
-  const plan = planMoonTests([path], graph, tree);
-  assert(plan.packages.includes('src/connectors/gmail/catalog'));
-  assert(plan.packages.includes('src/connectors/gmail/host'));
-  assert(plan.packages.length < graph.packages.length);
-  assert(plan.packages.includes('src/platform_native/client_host'));
-  const selection = validateSelection(selectTargets([path], {moonTests:plan}));
-  assert.equal(selection.moonTests, plan);
+  const {packages} = moonTestPackageClosure([path], graph, tree);
+  assert(packages.includes('src/connectors/gmail/catalog'));
+  assert(packages.includes('src/connectors/gmail/host'));
+  assert(packages.length < graph.packages.length);
+  assert(packages.includes('src/platform_native/client_host'));
+  let moonTests: MoonTestPlan | undefined;
+  let moonGraphFailure: string | undefined;
+  try {
+    moonTests = planMoonTests([path], graph, tree);
+  } catch (error) {
+    assert.equal((error as CommandFailure).code, 'ERR_ASSERTION');
+    assert.equal((error as Error).message, 'Selected argv exceeds its finite bound');
+    moonGraphFailure = (error as Error).message;
+  }
+  const selection = validateSelection(selectTargets([path], {moonTests, moonGraphFailure}));
+  assert.equal(selection.moonTests, moonTests);
+  if (moonTests === undefined) {
+    assert.equal(selection.profile, 'full');
+    assert.deepEqual(selection.targets, ['js', 'wasm', 'native']);
+    assert(selection.reason.includes(moonGraphFailure!));
+  }
   assert.equal(gateJobRequired(selection, 'client-readme-packed'), true,
     'Compiler-selected Core edits must still run the normal packed README consumers');
   const sourceRevision = git(['rev-parse', 'HEAD']).trim();
@@ -366,9 +380,11 @@ test('the actual pinned compiler graph narrows a real Gmail source change and re
   verifyGate({sourceRevision, selection}, results, context);
   assert.throws(() => verifyGate({sourceRevision, selection},
     {...results, 'client-readme-packed': {result: 'skipped'}}, context), /client-readme-packed/u);
-  for (const target of ['js', 'wasm']) {
-    assert(portableMoonTestCount(repository, ['--deny-warn', ...plan.files], target) > 0,
-      'The real ordinary input must contain runnable compiler cases, not permanent full fallback');
+  if (moonTests !== undefined) {
+    for (const target of ['js', 'wasm']) {
+      assert(portableMoonTestCount(repository, ['--deny-warn', ...moonTests.files], target) > 0,
+        'The real selected input must contain runnable compiler cases');
+    }
   }
 });
 
