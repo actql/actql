@@ -296,11 +296,11 @@ test "the existing file-backed AQL route retains original format and correlation
   assert_false(local_quick_query_requested("aql", child))
   assert_eq(optional(child, "query"), None)
   let root = @env.current_dir().unwrap() + "/scripts/fixtures/native-local-cli"
+  let expected =
+    #|{"kind":"aql","input":{"text":"SELECT 1 AS id\n","format":"sql"},"parameters":null}
   assert_eq(
-    local_intent_wire(root, "aql", child),
-    (
-      #|{"kind":"aql","input":{"text":"SELECT 1 AS id\n","format":"sql"},"parameters":null}
-    ),
+    @json.parse(local_intent_wire(root, "aql", child)),
+    @json.parse(expected),
   )
   assert_eq(required(child, "submission-ref-file"), "original-submission.json")
   assert_eq(required(child, "operation-attempt-id"), "original-attempt")
