@@ -10,4 +10,5 @@ import {
 
 import {
   "actql/actql/source_value" @source,
+  "actql/actql/run_publication_host" @host,
 } for "wbtest"

@@ -1,0 +1,45 @@
+///|
+test "checked Mapping targets select the declared HTTP Effect operation" {
+  assert_true(
+    select_installed_http_effect_mapping(
+      "github", "create", "connector://gh-fixture/issue_comments",
+    )
+    is Some(("issue_comment.create", Create(_))),
+  )
+  assert_true(
+    select_installed_http_effect_mapping(
+      "hubspot", "update", "connector://crm/contacts",
+    )
+    is Some(("record.update", LinkedMutation(_))),
+  )
+  assert_true(
+    select_installed_http_effect_mapping(
+      "gcs", "delete", "connector://bucket/objects",
+    )
+    is Some(("object.delete", SavedMutation(_))),
+  )
+  assert_true(
+    select_installed_http_effect_mapping(
+      "salesforce", "update", "connector://crm/Test_Record__c",
+    )
+    is Some(("record.update", PublishedMutation(_))),
+  )
+  assert_true(
+    select_installed_http_effect_mapping(
+      "github", "create", "connector://gh-fixture/issues",
+    )
+    is None,
+  )
+  assert_true(
+    select_installed_http_effect_mapping(
+      "github", "update", "connector://gh-fixture/issue_comments",
+    )
+    is None,
+  )
+  assert_true(
+    select_installed_http_effect_mapping(
+      "github", "create", "https://gh-fixture/issue_comments",
+    )
+    is None,
+  )
+}

@@ -152,7 +152,11 @@ fn NativeLocalJournalCapture::select_registered_linked_in_original_read(
       let mut selected = None
       for document in documents {
         guard document.linked_source is Some(linked) &&
-          registered_effect_mapping_operation(linked.registration, kind, target)
+          @http_effects.select_installed_http_effect_mapping(
+            linked.registration,
+            kind,
+            target,
+          )
           is Some((_, LinkedMutation(registration))) &&
           target.has_prefix("connector://" + linked.connector_id + "/") else {
           continue

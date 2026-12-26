@@ -74,61 +74,6 @@ test "project HTTP settings use the registered declaration and the adopted conne
 }
 
 ///|
-test "a Slack project connection admits the registered workspace views" {
-  let document =
-    #|{"version":"actql-connectors/0.1","connections":{"team":{"connector":"slack","workspace_id":"T-123","credentials":{"token":{"env":"SLACK_TOKEN"}}}}}
-  let connections = @host.admit_client_project_connections(document).unwrap()
-  let selected = prepare_native_local_project_http_configuration(
-    connections,
-    0,
-    "/project",
-    (_, _) => true,
-  ).unwrap()
-  assert_eq(selected.connection.connection_alias, "team")
-  assert_eq(selected.connection.origin, "https://slack.com")
-  assert_true(selected.connection.token is Environment("SLACK_TOKEN"))
-  let definition = project_http_configuration_definition(
-    selected, "installed-slack",
-  )
-  assert_eq(definition.connector_id, "installed-slack")
-  let resources = definition.declaration.views.map(view => view.resource)
-  assert_eq(resources.length(), 4)
-  assert_true(
-    ["channels", "conversations", "messages", "users"].all(resource => {
-      resources.contains(resource)
-    }),
-  )
-}
-
-///|
-test "Slack project connections report the workspace field before Site admission" {
-  for
-    (field, issue) in [
-      ("", @host.ClientProjectHttpConnectionRefusal::Required),
-      ("\"workspace_id\":\"T\\r123\",", Invalid),
-    ] {
-    let document = "{\"version\":\"actql-connectors/0.1\",\"connections\":{\"team\":{\"connector\":\"slack\"," +
-      field +
-      "\"credentials\":{\"token\":{\"env\":\"SLACK_TOKEN\"}}}}}"
-    let connections = @host.admit_client_project_connections(document).unwrap()
-    assert_true(
-      prepare_native_local_project_http_configuration(
-        connections,
-        0,
-        "/project",
-        (_, _) => true,
-      )
-      is Err(
-        ProjectHttpConnection(
-          { path: "connections.team.workspace_id", reason, },
-        ),
-      ) &&
-      reason == issue,
-    )
-  }
-}
-
-///|
 test "project HTTP settings report an uninstalled connector at its original field" {
   let document =
     #|{"version":"actql-connectors/0.1","connections":{"work_calendar":{"connector":"uninstalled","credentials":{"token":{"env":"CALENDAR_TOKEN"}}}}}

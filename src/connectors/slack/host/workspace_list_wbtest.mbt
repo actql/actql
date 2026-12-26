@@ -155,3 +155,43 @@ test "one funded Slack Catalog keeps the four original views and five operations
     is FixedPath("/api/conversations.replies", ExactPath),
   )
 }
+
+///|
+test "Slack Project connections retain the workspace and reject invalid references before Site admission" {
+  let valid =
+    #|"workspace_id":"T-123",
+  let malformed =
+    #|"workspace_id":"T\r123",
+  for
+    (field, expected) in [
+      (valid, Ok("T-123")),
+      ("", Err(@host.ClientProjectHttpConnectionRefusal::Required)),
+      (malformed, Err(Invalid)),
+    ] {
+    let wire =
+      $|{"version":"actql-connectors/0.1","connections":{"team":{"connector":"slack",\{field}"credentials":{"token":{"env":"SLACK_TOKEN"}}}}}
+    let result = @host.admit_client_project_connections(wire)
+      .unwrap()
+      .funded_http_connection(
+        0,
+        Default(slack_source_origin),
+        "/project",
+        _ => Ok(()),
+        issue => issue,
+        profile_parameters=slack_project_profile_parameters,
+      )
+    match (result, expected) {
+      (Ok(connection), Ok(workspace)) => {
+        assert_eq(connection.connection_alias, "team")
+        assert_eq(connection.origin, slack_source_origin)
+        assert_true(connection.token is Environment("SLACK_TOKEN"))
+        assert_eq(connection.profile_parameters, [("workspaceId", workspace)])
+      }
+      (Err({ path, reason, }), Err(expected)) => {
+        assert_eq(path, "connections.team.workspace_id")
+        assert_eq(reason, expected)
+      }
+      _ => fail("Expected the declared Slack workspace contract")
+    }
+  }
+}

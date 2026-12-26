@@ -22,6 +22,8 @@ pub fn installed_published_effect_mutation(String) -> InstalledPublishedMutation
 
 pub fn installed_saved_effect_original(String) -> InstalledSavedMutationRegistration?
 
+pub fn select_installed_http_effect_mapping(String, String, String) -> (String, InstalledHttpEffectRegistration)?
+
 pub fn select_installed_http_effect_operation(String, String, String) -> (String, InstalledHttpEffectRegistration)?
 
 // Errors
