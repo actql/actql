@@ -25,6 +25,18 @@ let installed_compute_tail_inventory_bytes : Int64 = @execution.preparation_repr
 ).unwrap()
 
 ///|
+fn installed_whole_source_input_rows(
+  sources : Array[ClientInstalledWholeSourceCapacity],
+) -> Int32 {
+  sources.fold(init=0, (rows, source) => {
+    Int32::max(
+      rows,
+      @row_source_host.row_input_acquisition_max_rows(source.acquisition),
+    )
+  })
+}
+
+///|
 fn prepare_installed_compute_preparation(
   owner : ClientLocalSequenceOwner,
   source_free : ClientInstalledManagedSourceFreePreparation?,
@@ -64,7 +76,6 @@ fn prepare_installed_compute_preparation(
         tail.push(sequences[task])
       }
       let mut max_rows = client_local_owner_sequence_limits(owner).max_rows
-      let mut metered_rows = 0
       let meter_whole_inputs = runtime_admission &&
         owner is Pure(_) &&
         !whole_capacities.is_empty()
@@ -92,7 +103,6 @@ fn prepare_installed_compute_preparation(
           // reserves its materialized inputs as rows arrive.
           let window = Int32::min(limits.page.max_rows, limits.max_rows)
           max_rows = Int32::max(max_rows, window)
-          metered_rows = Int32::max(metered_rows, limits.max_rows)
         } else {
           max_rows = Int32::max(max_rows, limits.max_rows)
         }
@@ -118,7 +128,7 @@ fn prepare_installed_compute_preparation(
         graph_offset=first,
         runtime_admission=meter_whole_inputs,
         metered_rows=if meter_whole_inputs {
-          Some(Int32::max(max_rows, metered_rows))
+          Some(Int32::max(max_rows, installed_whole_source_input_rows(whole_capacities)))
         } else {
           None
         },

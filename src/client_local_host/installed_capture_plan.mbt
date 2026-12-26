@@ -204,6 +204,11 @@ fn prepare_installed_managed_capture_plan_owned(
       fragment_body,
       ordered_body,
       query_time=query_time.map(original => (original, request)),
+      whole_input_rows=if whole {
+        Some(installed_whole_source_input_rows(whole_sources))
+      } else {
+        None
+      },
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

@@ -638,6 +638,7 @@ fn prepare_client_local_sequences_owned(
   selected_task~ : Int32? = None,
   acquisition_source~ : (Int32, Int32)? = None,
   registered_rows~ : ClientQueryRowBound? = None,
+  whole_input_rows~ : Int32? = None,
   serialization_input~ : (Int32, @lower.PreparedSerialization)? = None,
   serialization_restore~ : (Int32, Int32, Int32)? = None,
   query_time~ : (
@@ -792,17 +793,15 @@ fn prepare_client_local_sequences_owned(
         }).to_option()
     }
     let acquiring = acquisition is Some(_)
-    // An acquisition's existing checked request owns its finite row domain.
-    // Select it before Fragment requests/contexts are constructed; the Values
-    // default belongs only to nonacquiring execution. No extra preparation or
-    // replacement of an issued QueryRequirement occurs here.
+    // A Whole Source has its checked row domain before these Compute
+    // contexts are built. Other tasks keep their original query or Values budget.
     let fragment_rows = match acquisition {
       Some(query) =>
         match installed_local_query_guard_rows(query, registered_rows) {
           Some(rows) => rows.to_int64()
           None => return Err(Unsupported)
         }
-      None => owner_fragment_rows
+      None => whole_input_rows.map(rows => rows.to_int64()).unwrap_or(owner_fragment_rows)
     }
     // Whole serialization-prefix preparation retains the original acquisition
     // expression contexts even when the selected barrier has a later task
