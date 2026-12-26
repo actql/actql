@@ -31,8 +31,8 @@ for (const {name, file} of inventory) {
 }
 assert.ok(providers.includes('github'));
 await assert.rejects(stat(join(root, 'adapters/connectors-builtin/installations.generated.mjs')), {code: 'ENOENT'});
-const runtimeEntry = '@actql/local-node/runtime';
-const moon = await import(runtimeEntry);
+const moon = await import(pathToFileURL(join(root,
+  '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js')).href);
 const {checked} = await import(pathToFileURL(join(root,
   'adapters/host-common/runtime-result.mjs')).href);
 const githubCodec = await import(pathToFileURL(join(root, '_build/js/release/build',

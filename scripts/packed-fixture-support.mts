@@ -129,10 +129,8 @@ export function rewritePackedFixtureSource(text: string, {repository, path, supp
       if (target === 'packages/sdk/internal/private-source-preparation.mjs') {
         return `${statement} ${quote}@actql/sdk/_internal/source-preparation${quote}`;
       }
-      if (target === '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js') {
-        return `${statement} ${quote}@actql/local-node/runtime${quote}`;
-      }
-      if (target === '_build/js/release/build/connectors/salesforce/host_node/host_node.js') {
+      if (target === '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' ||
+          target === '_build/js/release/build/connectors/salesforce/host_node/host_node.js') {
         return `${statement} ${quote}${pathToFileURL(join(installedHost, target)).href}${quote}`;
       }
       if (!target.startsWith('adapters/')) throw new Error(`Unpackaged fixture import: ${target}`);

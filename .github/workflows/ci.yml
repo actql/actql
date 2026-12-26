@@ -2704,7 +2704,8 @@ jobs:
           import {fileURLToPath} from 'node:url';
           import {stageNodeRuntime} from './scripts/stage-node-runtime.mjs';
           const build = new URL('./_build/js/release/build/', import.meta.resolve('@actql/local-node'));
-          stageNodeRuntime('connectors_builtin_node', fileURLToPath(import.meta.resolve('@actql/local-node/runtime')));
+          stageNodeRuntime('connectors_builtin_node',
+            fileURLToPath(new URL('connectors_builtin_node/connectors_builtin_node.js', build)));
           stageNodeRuntime('platform_node/sqlite_scope',
             fileURLToPath(new URL('platform_node/sqlite_scope/sqlite_scope.js', build)));
           EOF
