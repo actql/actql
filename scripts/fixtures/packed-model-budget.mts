@@ -55,12 +55,16 @@ try {
     report.unexpectedRef = unexpected.ref;
     await writeFile('budget-unexpected-ref.json', JSON.stringify(unexpected.ref), {flag: 'wx', mode: 0o600});
   } catch (error) {refusal = error as FixtureFailure;}
-  assert(refusal, 'Require the actual pre-send original Request snapshot refusal');
+  assert(refusal, 'Require the original Request snapshot refusal before admission');
   report.expectedRefusalCode = refusal.code;
-  try {report.budgetRefusal = assertModelRequestSnapshotRefusal(capacity, {
-    outcome: getSubmissionOutcome(refusal), input: getSubmissionInput(refusal),
-    attempt: getSubmissionAttempt(refusal)}, report.requestMemory);}
-  catch (error) {report.controlFailureCode = (error as FixtureFailure).code; throw refusal;}
+  try {
+    const input = getSubmissionInput(refusal);
+    assert(input?.submissionRef);
+    const lookup = await client.lookupSubmission(input.submissionRef);
+    report.budgetRefusal = assertModelRequestSnapshotRefusal(capacity, {
+      outcome: getSubmissionOutcome(refusal), input, lookup: lookup.kind,
+      attempt: getSubmissionAttempt(refusal)}, report.requestMemory, document);
+  } catch (error) {report.controlFailureCode = (error as FixtureFailure).code; throw refusal;}
   report.submits++;
   const run = await client.startSource('SELECT 7 AS n', {format: 'sql'});
   report.recoveryRef = run.ref;

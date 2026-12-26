@@ -25,7 +25,7 @@ function explicitRows(phase: ModelPhase, pid: number) {
     selectedModelTasks: 0, status: 'passed', firstClose, submits: 2,
     requestMemory: {retainedBytes: 268435456, executionBytes: 268435456},
     budgetInputBytes: 8 * 1024 * 1024 + Buffer.byteLength('/**/ SELECT 7 AS n'),
-    budgetRefusal: {verified: true, scope: 'request_snapshot', classification: 'resource_limit'},
+    budgetRefusal: {verified: true, lookup: 'unresolvable', scope: 'request_snapshot', classification: 'resource_limit'},
     sameHostSmallResult: true, smallTerminal: {status: 'succeeded'}, workObservation: work(phase),
     aliveScopedFD: {after: 0}}];
   return [{phase, status: 'passed', firstFailedStep: null, firstClose, workObservation: work(phase)},
@@ -100,10 +100,20 @@ test('Model budget control requires exact original numerical refusal, not a labe
   const detail = {phase: 'request_snapshot', dimension: 'retention', requiredRetentionBytes: '20',
     requiredExecutionBytes: '30', availableRetentionBytes: '10', availableExecutionBytes: '10'};
   const memory = {retainedBytes: 10, executionBytes: 10};
-  assert.equal(assertModelRequestSnapshotRefusal([detail], {}, memory).verified, true);
-  for (const [observations, receipt] of ([[[], {}], [[detail, detail], {}], [[detail], {outcome: {kind: 'accepted'}}],
-    [[{...detail, requiredRetentionBytes: '1'}], {}], [[{...detail, phase: 'model_registry'}], {}]] satisfies [RefusalInput[0], RefusalInput[1]][])) {
-    assert.throws(() => assertModelRequestSnapshotRefusal(observations, receipt, memory), {code: 'ERR_ASSERTION'});
+  const document = 'SELECT 7 AS n';
+  const input = {input: {text: document, format: 'sql'}, submissionRef: {nonce: 'original'}};
+  const receipt = {input, lookup: 'unresolvable'};
+  assert.equal(assertModelRequestSnapshotRefusal([detail], receipt, memory, document).verified, true);
+  for (const [observations, observed] of ([
+    [[], receipt], [[detail, detail], receipt], [[detail], {}],
+    [[detail], {...receipt, outcome: {kind: 'accepted'}}],
+    [[detail], {...receipt, attempt: {}}], [[detail], {...receipt, lookup: 'ready'}],
+    [[detail], {input}], [[detail], {...receipt, input: {input: input.input}}],
+    [[detail], {...receipt, input: {...input, input: {text: 'other', format: 'sql'}}}],
+    [[{...detail, requiredRetentionBytes: '1'}], receipt], [[{...detail, phase: 'model_registry'}], receipt],
+  ] satisfies [RefusalInput[0], RefusalInput[1]][])) {
+    assert.throws(() => assertModelRequestSnapshotRefusal(observations, observed, memory, document),
+      {code: 'ERR_ASSERTION'});
   }
 });
 

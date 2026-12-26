@@ -3,14 +3,18 @@ import assert from 'node:assert/strict';
 
 type MemoryAmount = string | number | bigint;
 type RequestSnapshotMemory = {retainedBytes: MemoryAmount; executionBytes: MemoryAmount};
-type SubmissionReceipt = {outcome?: unknown; input?: unknown; attempt?: unknown};
+type SubmissionReceipt = {outcome?: unknown; input?: {input: unknown; submissionRef?: unknown}; lookup?: string; attempt?: unknown};
 
 export function assertModelRequestSnapshotRefusal(
   observations: readonly Readonly<Record<string, unknown>>[],
   receipt: SubmissionReceipt,
   memory: RequestSnapshotMemory,
+  document: string,
 ) {
-  assert.equal(receipt.outcome, undefined); assert.equal(receipt.input, undefined);
+  assert.equal(receipt.outcome, undefined);
+  assert.deepEqual(receipt.input?.input, {text: document, format: 'sql'});
+  assert(receipt.input?.submissionRef);
+  assert.equal(receipt.lookup, 'unresolvable');
   assert.equal(receipt.attempt, undefined);
   assert.equal(observations.length, 1);
   const original = observations[0];
@@ -28,5 +32,5 @@ export function assertModelRequestSnapshotRefusal(
   assert(availableExecution <= BigInt(memory.executionBytes));
   assert(original.dimension === 'retention' ? requiredRetention > availableRetention
     : requiredRetention <= availableRetention && requiredExecution > availableExecution);
-  return {...original, verified: true, scope: 'request_snapshot', classification: 'resource_limit'};
+  return {...original, lookup: receipt.lookup, verified: true, scope: 'request_snapshot', classification: 'resource_limit'};
 }

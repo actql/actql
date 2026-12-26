@@ -448,7 +448,7 @@ async function adoptModelBudget(project: string, runtime: string, files: Readonl
   const directory = join(project, '.actql');
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   const configurationDirectory = await writeFiniteValuesOperatorFixture({
-    artifactDirectory: runtime, artifact, directory, resultNames: ['main', 'answer'],
+    artifactDirectory: runtime, artifact, directory, resultNames: ['answer', 'main'],
     requestMemory: {retainedBytes: 268435456, executionBytes: 268435456},
   });
   const configPath = join(configurationDirectory, 'config.json');
@@ -456,7 +456,6 @@ async function adoptModelBudget(project: string, runtime: string, files: Readonl
   const registry = JSON.parse(files['model-tasks.json']);
   const writeOriginal = async (name: string, body: string) => {
     await writeFile(join(configurationDirectory, name), body, {flag: 'wx', mode: 0o600});
-    config.native.local.installation_files.push(name);
   };
   for (const [task, path] of Object.entries<string>(registry.tasks)) {
     const original = path.replace(/^\.\//u, '');
@@ -466,6 +465,9 @@ async function adoptModelBudget(project: string, runtime: string, files: Readonl
   }
   await writeOriginal('model-tasks.json', canonicalText(registry));
   await writeOriginal('actql.config.json', canonicalText({version: 'actql-config/0.1', model_tasks: './model-tasks.json'}));
+  // Adopt the Project and registry. No Task is selected for this SQL-only
+  // control. Its reader compares every referenced body with the Mock original.
+  config.native.local.installation_files.push('actql.config.json', 'model-tasks.json');
   config.native.local.installation_files.sort();
   await writeFile(configPath, canonicalText(config));
   await adoptNativeLocalForTest({runtime, directory, configurationDirectory});

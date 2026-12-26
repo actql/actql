@@ -14,7 +14,7 @@ type Observation = {
   phase: Phase; pid: number; registeredMetadata?: unknown; kind?: unknown; status?: unknown;
   primaryCode?: unknown; cleanupCode?: unknown; diagnosticCode?: unknown; firstClose?: unknown;
   submits?: unknown; selectedModelTasks?: unknown;
-  budgetRefusal?: {verified: unknown; scope: unknown; classification: unknown};
+  budgetRefusal?: {verified: unknown; lookup: unknown; scope: unknown; classification: unknown};
   sameHostSmallResult?: unknown; smallTerminal?: unknown; requestMemory?: unknown; budgetInputBytes?: unknown;
   originalImportFailed?: unknown; selectedCallsOnCapture?: unknown; claims129SelectedSlots?: unknown;
   inputsAbsentBeforeRecovery?: unknown; aliveScopedFD?: unknown; firstFailedStep?: unknown; code?: unknown;
@@ -49,6 +49,7 @@ export function assertPackedModelOutcome(rows: readonly Observation[], phase: Ph
     assert.deepEqual(actual.firstClose, {attempted: true, returned: true});
     assert.equal(actual.submits, 2); assert.equal(actual.selectedModelTasks, 0);
     assert.equal(actual.budgetRefusal?.verified, true);
+    assert.equal(actual.budgetRefusal!.lookup, 'unresolvable');
     assert.equal(actual.budgetRefusal!.scope, 'request_snapshot');
     assert.equal(actual.budgetRefusal!.classification, 'resource_limit');
     assert.equal(actual.sameHostSmallResult, true);
