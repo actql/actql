@@ -2,34 +2,25 @@ import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import type {TestContext} from 'node:test';
-import {checked} from '../../../host-common/runtime-result.mjs';
+import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import {channelListFixture} from './channel-list-read.fixture.mjs';
 import {type slackListTransportFixture, userListFixture, userListReadLimits} from './user-list-read.fixture.mjs';
+import declaration from './slack-read-declaration.fixture.json' with {type: 'json'};
 
-const local = new URL('.', import.meta.resolve('@actql/local-node'));
 export const slackListResources = ['users', 'channels', 'conversations'] as const;
 export type SlackListResource = typeof slackListResources[number];
 const connectorId = 'workspace';
 const slackResources = [...slackListResources, 'messages'] as const;
 export type SlackSourceResource = typeof slackResources[number];
 
-type Declaration = {views: {resource: string; source_ref: string}[]};
 type Snapshot = {source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string};
 
 async function sourceEnvironment() {
-  const [common, views, publication, base] = await Promise.all([
-    import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', local).href),
-    readFile(new URL('./source-views.fixture.json', import.meta.url), 'utf8'),
-    import(new URL('adapters/host-node/installed-row-source-environment.mjs', local).href),
-    readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8'),
-  ]);
-  const declaration = checked(common.clientProgramRowSourceRestoreRelationDeclaration(
-    connectorId, 'slack', 'slack/0.1', views, undefined));
-  const declared = JSON.parse(common.clientProgramRowSourceDeclarationJson(declaration)) as Declaration;
-  const environment = publication.rowSourceCheckEnvironment(base.trimEnd(), declared).wire as string;
+  const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
+  const environment = declaredSourceFixtureEnvironment(base.trimEnd(), declaration).wire;
   const snapshots = (JSON.parse(environment) as {schema_snapshots: Snapshot[]}).schema_snapshots;
   const queryAliases = slackResources.map(resource => {
-    const original = declared.views.find(view => view.resource === resource);
+    const original = declaration.views.find(view => view.resource === resource);
     assert(original);
     const view = snapshots.find(snapshot => snapshot.source_ref === original.source_ref);
     assert(view);
