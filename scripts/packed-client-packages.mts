@@ -30,12 +30,14 @@ const tarball = (name: string) => `actql-${name}-0.0.0-development.tgz`;
 // recipe. A verified retained package never selects the npm fallback.
 export async function acquireRunHostClientPackages({repository, destination, run}: {
   repository: string; destination: string;
-  run: (command: string, args: string[], cwd: string) => unknown;
+  run?: (command: string, args: string[], cwd: string) => unknown;
 }) {
   for (const name of ['run-host-core', 'client-wire']) {
     await packedClientPackage({repository, name, destination,
-      pack: selected => run('npm', ['pack', '--pack-destination', destination, '--json'],
-        join(repository, 'packages', selected))});
+      pack: selected => run === undefined
+        ? packClientTarball(repository, destination, selected)
+        : run('npm', ['pack', '--pack-destination', destination, '--json'],
+          join(repository, 'packages', selected))});
   }
 }
 
@@ -226,6 +228,7 @@ export function packClientTarball(repository: string, destination: string, name:
     throw new Error(`npm pack ${name} failed:\n${result.stdout}\n${result.stderr}`,
       {cause: result.error});
   }
+  return result.stdout;
 }
 
 // Pack `names` from `repository` into `destination` and record the manifest.

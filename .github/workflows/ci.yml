@@ -1015,7 +1015,7 @@ jobs:
       - name: Build runtime packages without prebuilt bundles
         id: cold-runtime-preparation
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node scripts/test-runtime-package-build.mjs
+        run: node scripts/test-runtime-package-build.mjs "$RUNNER_TEMP/cold-runtime-packages"
       - name: Test Host custody and observations without a Native Local dependency
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: |
@@ -1093,6 +1093,8 @@ jobs:
         run: node --test packages/run-host-core/index.test.mjs packages/run-host-core/schema-field-order.test.mjs packages/run-host-core/checkpoints.test.mjs adapters/host-common/publication-action.test.mjs adapters/host-common/result-access-clock.test.mjs adapters/host-common/result-delivery.test.mjs packages/run-host-core/effect-checkpoint-retention.test.mjs packages/run-host-core/effect-checkpoint-binding.test.mjs packages/run-host-core/effect-publication.test.mjs packages/run-host-core/effect-publication.runtime.test.mjs packages/run-host-core/review-binding-facts.test.mjs packages/run-host-core/source-preparation.test.mjs
       - name: Test packed Run Host compilation package
         if: ${{ !cancelled() && steps.run-host-preparation.outcome == 'success' }}
+        env:
+          ACTQL_PACKED_CLIENT_PACKAGES: ${{ steps.cold-runtime-preparation.outcome == 'success' && format('{0}/cold-runtime-packages', runner.temp) || '' }}
         run: node scripts/test-packed-run-host-core.mjs
       - name: Test Local filesystem admission, Store reads and owner exclusion
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
