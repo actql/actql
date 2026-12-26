@@ -11,6 +11,7 @@ import {test, type TestContext} from 'node:test';
 import {createTransportOwner, requireCompleteInventory, sourceFixturePaths, observePackedSubmissionCause,
   runSubmissionCauseObserver, createPackedHostFailureDiagnostics, collectPackedFailureData, selectAcceptanceTimeout}
   from './fixtures/packed-query-transport-owner.mjs';
+import {duckDbQueryJournalRecords} from './fixtures/public-query-cases.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
 import {publicQueryResultOracles} from './fixtures/public-query-input.mjs';
 import {adoptedDuckDbSourceAccount} from './fixtures/native-duckdb-query-adoption.mjs';
@@ -162,9 +163,10 @@ test('public query adopts the same DuckDB source and original policies on both t
   const prepared: string[] = [];
   const capacity = {max_artifact_rows: 1000};
   const environment = {connector_capabilities: [], host_policy_profile: {capacity}};
+  const batches: {successes: unknown[]; executionFailures: unknown[]; refusals: unknown[]}[] = [];
   const driver = Function('process', 'assert', 'publicQueryResultOracles', 'execFileSync', 'join', 'basename',
     'database', 'hostCapacityPolicy', 'environment', 'withPackedAdoptedQueryHost', 'realization',
-    'exercisePublicQueryInput', 'connect', 'observe', 'prepareCase', 'recordCohort',
+    'exercisePublicQueryInput', 'connect', 'observe', 'prepareCase', 'recordCohort', 'duckDbQueryJournalRecords',
     `${source.slice(adopt.start, adopt.end)}\nreturn (${source.slice(entry.start, entry.end)});`)(
       {execPath: 'node', env: {ACTQL_TEST_QUERY_DUCKDB_ADOPTER: 'original-adopter.mjs'}}, assert,
       publicQueryResultOracles, (program: string, args: string[]) => {
@@ -181,13 +183,14 @@ test('public query adopts the same DuckDB source and original policies on both t
         return use({mode, directory});
       },
       'duckdb-acquired',
-      async (_connect: unknown, _options: unknown, fixture: {prepareCase(rows?: unknown): Promise<void>}) => {
+      async (_connect: unknown, _options: unknown, fixture: typeof batches[number] & {prepareCase(rows?: unknown): Promise<void>}) => {
+        batches.push(fixture);
         await fixture.prepareCase();
-      }, () => {}, () => {}, (_: unknown, path: string) => {prepared.push(path);}, () => {});
+      }, () => {}, () => {}, (_: unknown, path: string) => {prepared.push(path);}, () => {}, duckDbQueryJournalRecords);
   const grain = {successes: [
     {name: 'one', format: 'sql', resultName: 'selected', expected: []},
     {name: 'two', results: {secondary: {}, selected: {}}},
-  ], executionFailures: [{resultNames: ['failed']}]};
+  ], executionFailures: [{resultNames: ['failed']}], refusals: []};
   for (const mode of ['local', 'remote']) await driver(mode, '/fixture/' + mode, grain);
   assert.deepEqual(adopted, ['local', 'remote'].map(mode => ({
     directory: '/fixture/' + mode, capacity, checkedEnvironment: environment,
@@ -198,6 +201,18 @@ test('public query adopts the same DuckDB source and original policies on both t
   })));
   assert.deepEqual(accounts, ['/fixture/local', '/fixture/remote']);
   assert.deepEqual(prepared, ['/fixture/local/records.duckdb', '/fixture/remote/records.duckdb']);
+
+  const refusals = Array.from({length: duckDbQueryJournalRecords}, (_, name) => ({name}));
+  await driver('local', '/fixture/large', {...grain, refusals});
+  const overflow = batches.slice(2);
+  assert.equal(new Set(accounts.slice(2)).size, 2);
+  assert.deepEqual(overflow.flatMap(batch => batch.successes), grain.successes);
+  assert.deepEqual(overflow.flatMap(batch => batch.executionFailures), grain.executionFailures);
+  assert.deepEqual(overflow.flatMap(batch => batch.refusals), refusals);
+  for (const batch of overflow) {
+    assert.ok(batch.successes.length + batch.executionFailures.length + batch.refusals.length <=
+      duckDbQueryJournalRecords);
+  }
 });
 
 test('exact physical HTTPS targets forward only their authored Run and Result observation policy', async () => {

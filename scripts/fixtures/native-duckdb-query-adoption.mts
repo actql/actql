@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {basename, dirname, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {HostCapacityPolicy} from '@actql/node';
+import {duckDbQueryJournalRecords} from './public-query-cases.mjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {inspectNativeLocalSourceFixture, residentSourceFixturePermission as permission,
   selectFixtureCompute, writeFiniteSourcePolicyFixture} from '../test-native-local-source-result.mjs';
@@ -147,7 +148,7 @@ artifactDirectory = join(packageDirectory, '_build/local-runtime')) {
       local: {account_id: 'operator', principal: 'operator', connection: 'cli',
         state_parent: directory, state_name: 'state', managed_root: directory,
         sqlite_library: written.sqlite, signature_library: written.crypto,
-        submission_ttl_ms: 86400000, journal_record_limit: 1024, journal_snapshot_bytes: 8388608,
+        submission_ttl_ms: 86400000, journal_record_limit: duckDbQueryJournalRecords, journal_snapshot_bytes: 8388608,
         installation_files: [...written.files, 'read-installation.json', 'run-installation.json', 'source-installation.json'].sort(),
         run_policy_profile_file: 'profile.json', source_file: 'source-installation.json',
         run_file: 'run-installation.json', read_file: 'read-installation.json',

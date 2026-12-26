@@ -186,7 +186,7 @@ import {computedObjectPropertySuccesses, computedObjectPropertyRefusals, compute
   from './computed-object-property-source-input.mjs';
 import {groupPropertySuccesses, groupPropertyRefusals, groupHavingImplicitAliasSuccesses, groupHavingImplicitAliasRefusals, orderGroupedSubexpressionSuccesses, orderGroupedSubexpressionRefusals, groupedImplicitPropertyNameSuccesses, groupedImplicitPropertyNameRefusals, havingGroupedSubexpressionSuccesses, havingGroupedSubexpressionRefusals, sqlGroupedSubexpressionSuccesses, sqlGroupedSubexpressionRefusals, pipeAggregateOrderSuccesses, pipeAggregateOrderRefusals, pipeAggregateExpressionSuccesses, pipeAggregateExpressionRefusals}
   from './group-property-source-input.mjs';
-import {uniquePublicQueryCases, publicQueryCohorts, partitionPublicQueryProfiles, publicQueryInventoryKeys as inventoryKeys, configurePublicQueryEvidenceContracts} from './public-query-cases.mjs';
+import {duckDbQueryJournalRecords, uniquePublicQueryCases, publicQueryCohorts, partitionPublicQueryProfiles, publicQueryInventoryKeys as inventoryKeys, configurePublicQueryEvidenceContracts} from './public-query-cases.mjs';
 import {adoptedVectorSuccesses, adoptedVectorRefusals, adoptedCompositeSuccesses, adoptedCompositeRefusals,
   adoptedRankingSuccesses, adoptedRankingRefusals, adoptedNearestSuccesses, adoptedNearestRefusals,
   publicQueryProfiles} from './public-query-profiles.mjs';
@@ -1353,23 +1353,34 @@ function adoptPackedDuckDb(mode: Mode, directory: string, resultNames: string[],
   return join(directory, basename(database));
 }
 
-async function exerciseAdoptedDuckDb(mode: Mode, directory: string, cohort: Cohort) {
+async function exerciseAdoptedDuckDb(mode: Mode, root: string, cohort: Cohort) {
   const resultNames = [...new Set([
     ...cohort.successes.flatMap(item => Object.keys(publicQueryResultOracles(item))),
     ...cohort.executionFailures.flatMap(item => item.resultNames),
   ])];
-  // Ordinary search is bounded by planning work, including in multi-stage DAGs.
-  // The explicit four-revision refusal control is adopted separately.
-  const installedDatabase = adoptPackedDuckDb(mode, directory, resultNames,
-    {max_offers: null, max_strategies: null, max_work: null, max_revisions: null});
+  // Refusals retain a Submission even though they have no delivery. Keep
+  // all accepted Runs on the original Host for the cold reader.
+  const first = duckDbQueryJournalRecords - cohort.successes.length - cohort.executionFailures.length;
+  const batches = [{...cohort, refusals: cohort.refusals.slice(0, first)}];
+  for (let offset = first; offset < cohort.refusals.length; offset += duckDbQueryJournalRecords) {
+    batches.push({successes: [], executionFailures: [],
+      refusals: cohort.refusals.slice(offset, offset + duckDbQueryJournalRecords)});
+  }
   const starts: string[] = [];
-  await withPackedAdoptedQueryHost(mode, directory, realization, (event, detail) => {
-    if (event === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);
-  }, options => exercisePublicQueryInput(connect, options, {
-    ...cohort, requestPrefix: mode === 'local' ? 'packed-local' : 'packed-http',
-    observe: observe(directory), prepareCase: rows => prepareCase(rows, installedDatabase),
-    completedCase: recordCohort(mode, directory, cohort),
-  }));
+  for (const [index, batch] of batches.entries()) {
+    const directory = index === 0 ? root : `${root}-refusals-${index}`;
+    // Ordinary search is bounded by planning work, including in multi-stage DAGs.
+    // The explicit four-revision refusal control is adopted separately.
+    const installedDatabase = adoptPackedDuckDb(mode, directory, resultNames,
+      {max_offers: null, max_strategies: null, max_work: null, max_revisions: null});
+    await withPackedAdoptedQueryHost(mode, directory, realization, (event, detail) => {
+      if (event === 'physical_start_reserved') starts.push(detail.ref.runDefinitionCid);
+    }, options => exercisePublicQueryInput(connect, options, {
+      ...batch, requestPrefix: mode === 'local' ? 'packed-local' : 'packed-http',
+      observe: observe(directory), prepareCase: rows => prepareCase(rows, installedDatabase),
+      completedCase: recordCohort(mode, directory, batch),
+    }));
+  }
   assert.equal(new Set(starts).size, starts.length, 'Replaying a saved query cannot start it again');
 }
 async function exerciseAdoptedFileQuery(mode: Mode, directory: string, cohort: Cohort) {

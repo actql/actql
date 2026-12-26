@@ -12,6 +12,7 @@ type CaseInputs<Items extends Cases> = {readonly [Kind in CaseKind]?: readonly I
 type Offsets = Partial<Record<CaseKind, number>>;
 
 export const portablePublicQueryPartCount = 6;
+export const duckDbQueryJournalRecords = 1024;
 
 // Shared controls appear in more than one independently authored corpus.
 // A case name is also its request identity: equivalent controls run once;
