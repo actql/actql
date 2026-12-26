@@ -50,6 +50,7 @@ async ({root, directory, run, recordTarball}) => {
     'examples/infer-evaluation/compare-source-instructions.mjs',
     'examples/infer-evaluation/capture-sink.mjs',
     'examples/infer-evaluation/evidence-reference.mjs',
+    'spec/contracts/actql-protocol-schemas.json',
     'examples/infer-evaluation/evaluator-process.mjs',
     'examples/infer-evaluation/evaluator-worker.mjs',
   ];

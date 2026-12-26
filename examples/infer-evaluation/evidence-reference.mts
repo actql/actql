@@ -1,5 +1,6 @@
 // Example envelope, not an ArtifactRef or an execution-completion receipt.
 // Retrieval adapters retain each original reference's own authority contract.
+import {readFileSync} from 'node:fs';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {canonicalJson as sdkCanonicalJson} from '../../packages/sdk/host-port.mjs';
 
@@ -133,6 +134,19 @@ export function checkResolvedEvidence(job: EvidenceJob, resolvedEvidence: unknow
   return values as ResolvedValues;
 }
 
+// Match each evidence generation to the bundle that the protocol publishes.
+function captureVersions() {
+  const {artifact_schemas: schemas}: {artifact_schemas: Record<string, {properties: {version: {const: string}}}>} =
+    JSON.parse(readFileSync(new URL('../../spec/contracts/actql-protocol-schemas.json', import.meta.url), 'utf8'));
+  return {
+    original: schemas.model_invocation_evidence.properties.version.const,
+    current: schemas.model_invocation_evidence_v02.properties.version.const,
+    originalBundle: schemas.model_capture_bundle.properties.version.const,
+    currentBundle: schemas.model_capture_bundle_v02.properties.version.const,
+  };
+}
+const versions = captureVersions();
+
 // Verify correspondence to the original common capture. This is retrieval
 // integrity, not a replacement Model checker or permission grant.
 export function checkModelCaptureCorrespondence(job: EvidenceJob, values: ResolvedValues): CaptureValues {
@@ -153,10 +167,10 @@ export function checkModelCaptureCorrespondence(job: EvidenceJob, values: Resolv
   let current = false;
   for (const capture of bundle.captures) {
     const version = capture?.evidence?.version;
-    if (version === 'actql-model-invocation-evidence/0.2') current = true;
-    else if (version !== 'actql-model-invocation-evidence/0.1') fail('RequiredEvidenceUnavailable');
+    if (version === versions.current) current = true;
+    else if (version !== versions.original) fail('RequiredEvidenceUnavailable');
   }
-  if (bundle.version !== (current ? 'actql-model-capture-bundle/0.2' : 'actql-model-capture-bundle/0.1')) {
+  if (bundle.version !== (current ? versions.currentBundle : versions.originalBundle)) {
     fail('RequiredEvidenceUnavailable');
   }
   const captured = bundle.captures.find(capture => capture.model_call_slot_cid === original.modelCallSlotCid);
