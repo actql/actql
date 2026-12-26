@@ -1,6 +1,7 @@
 // Cross-process acceptance against an already prepared, same-version consumer.
 import assert from 'node:assert/strict';
 import {execFile, execFileSync, spawn, spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 import {mkdir, readdir, readFile, realpath, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
@@ -1494,7 +1495,20 @@ async function terminal(run, refused) {
   return state.run_id;
 }
 try {
-  if (action === 'cold') {
+  if (action === 'content') {
+    const {submissionRef, runId, cid, size} = JSON.parse(await readFile(handoff, 'utf8'));
+    const lookup = await client.lookupSubmission(submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    const run = await client.attach(lookup.admission.ref);
+    assert.equal((await run.wait()).run_id, runId);
+    const rows = await run.result('main').all();
+    assert.equal(rows.length, 1);
+    const {path, media_type, content} = rows[0];
+    assert.deepEqual([path, media_type, content.$actql_ref], ['README.md', 'text/markdown', 'content']);
+    assert.deepEqual([content.metadata.media_type, content.metadata.size_bytes, content.metadata.content_cid],
+      [media_type, size, cid]);
+    assert.equal(starts, 0);
+  } else if (action === 'cold') {
     const originals = JSON.parse(await readFile(handoff, 'utf8'));
     for (const original of originals) {
       const lookup = await client.lookupSubmission(original.submissionRef);
@@ -1626,6 +1640,29 @@ async function checkLocalProjectCsvExtent() {
   const limitedReplayPid = await reopen(limited, [refused], 'limited-replay.json');
   report.push({case: 'adopted-project-csv-extent', inputBytes, rows: rows.length,
     nativePid: native.pid, sdkPid: sdk.pid, replayPid, limitedReplayPid, addedStarts: 0});
+
+  const markdown = Buffer.from('original bytes Ω\r\n');
+  const input = join(data, 'README.md');
+  const sql = 'content.sql';
+  await writeFile(input, markdown, {flag: 'wx'});
+  await writeFile(join(project, sql), 'SELECT c.path, c.version, c.media_type, c.content ' +
+    "FROM LIST_FILES(local, glob => 'README.md') AS f " +
+    'JOIN local.contents AS c ON f.resource = c.resource AND f.version = c.version', {flag: 'wx'});
+  const args = ['--format', 'sql', '--program-file', sql, '--json'];
+  assert.equal(JSON.parse(cliCall('content-check', ['check', ...args]).stdout).report.verdict, 'verified');
+  const ref = cliCall('content-ref', ['new-submission', '--request-id', 'native-markdown-content']);
+  await writeFile(join(project, 'content-ref.json'), ref.stdout, {flag: 'wx'});
+  const submitted = cliCall('content', ['run', ...args, '--submission-ref-file', 'content-ref.json',
+    '--operation-attempt-id', 'native-markdown-content']);
+  const state = JSON.parse(submitted.stdout);
+  assert.equal(state.status, 'succeeded');
+  assert.equal(state.control.physical_stop, 'confirmed');
+  await rename(input, join(project, 'withheld.md'));
+  await rename(join(project, sql), join(project, 'withheld.sql'));
+  const handoff = join(project, 'content-run.json');
+  await writeFile(handoff, JSON.stringify({submissionRef: JSON.parse(ref.stdout), runId: state.run_id,
+    cid: 'sha256:' + createHash('sha256').update(markdown).digest('hex'), size: markdown.length}), {flag: 'wx'});
+  assert.notEqual(sdkCall('content', handoff).pid, submitted.pid);
 }
 
 async function checkLocalSourceRegistrationVisibility() {

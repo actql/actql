@@ -65,7 +65,7 @@ async fn read_project_file_content(
   let issuer = @values.bind_reference_domains(reference, input.issuer)
   let cleanup = NativeLocalHttpSourceCleanup::new()
   let run : Ref[@rows.RowRun?] = Ref(None)
-  let stopped = Ref(false)
+  let stopped = Ref(true)
   let stop = () => {
     if !stopped.val {
       stopped.val = cleanup.close()
@@ -97,6 +97,10 @@ async fn read_project_file_content(
           },
         )
       }
+      // The Root belongs to this borrowed Read, including on an early refusal.
+      // Only the owned bytes and page charge may cross the return boundary.
+      stopped.val = false
+      defer ignore(stop())
       guard current() &&
         project_current() &&
         cleanup.open_root(parent, 512, false, primitives) is Ok(root) &&
@@ -170,7 +174,7 @@ async fn read_project_file_content(
     },
     metadata=None,
   )
-  let returned = stop()
+  let returned = stopped.val
   let result = match opened {
     Ok(Ok((run, bytes, charge))) if returned && current() =>
       finish_project_file_content(
