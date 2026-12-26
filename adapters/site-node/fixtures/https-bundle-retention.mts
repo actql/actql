@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import type {loadMember} from './installed-connector-members.mjs';
 import {remoteSiteFixtureControl as runtime} from './remote-site-control.fixture.mjs';
-import {admitRemoteDispatchJson} from '../../host-common/remote-dispatch-wire.mjs';
+import {admitRemoteDispatchJson} from '../dispatch-originals.mjs';
 import {sendRemoteBundleCustody} from '../../host-node/remote-bundle-retention-client.mjs';
 import {startHttpsRemoteSiteAgent} from '../https-agent.mjs';
 import {certificates} from '../https-test-certificates.mjs';

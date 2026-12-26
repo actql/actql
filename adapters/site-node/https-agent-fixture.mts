@@ -3,7 +3,7 @@ import https from 'node:https';
 import type {IncomingMessage} from 'node:http';
 import process from 'node:process';
 import {admitRemoteDispatchJson} from
-  '../host-common/remote-dispatch-wire.mjs';
+  './dispatch-originals.mjs';
 import {remoteSiteFixtureControl as runtime} from './fixtures/remote-site-control.fixture.mjs';
 import {startHttpsRemoteSiteAgent} from './https-agent.mjs';
 import {

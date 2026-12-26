@@ -6,11 +6,7 @@ import {type ServerOptions} from 'node:https';
 import type {TLSSocket} from 'node:tls';
 import type {remoteSiteControl} from '../host-common/remote-site-control.mjs';
 import type {openSqliteDispatchJournal} from './sqlite-dispatch-journal.mjs';
-import {
-  admitRemoteExecutionEvidenceJson,
-  admitRemoteManagedOutputMeasurementJson,
-  admitRemoteManagedOutputSubjectJson,
-} from '../host-common/remote-dispatch-wire.mjs';
+import {admitStoredEvidence} from './dispatch-originals.mjs';
 
 type SiteControl = ReturnType<typeof remoteSiteControl>;
 type Store = ReturnType<typeof openSqliteDispatchJournal>;
@@ -195,29 +191,9 @@ export async function startHttpsRemoteSiteAgent({
           ? control.restoreHistorical(journal, dispatch)
           : record;
         const stored = store.inspectEvidence(dispatch, control);
-        const evidence = stored === undefined
-          ? undefined
-          : admitRemoteExecutionEvidenceJson(
-            control,
-            stored.execution_evidence_json,
-            stored.execution_evidence_cid,
-            dispatch,
-          );
-        const subject = stored === undefined
-          ? undefined
-          : admitRemoteManagedOutputSubjectJson(
-            control,
-            stored.managed_output_subject_json,
-            stored.managed_output_subject_cid,
-            dispatch,
-          );
-        const measurement = stored === undefined
-          ? undefined
-          : admitRemoteManagedOutputMeasurementJson(
-            control,
-            stored.managed_output_measurement_json,
-            stored.managed_output_measurement_cid,
-          );
+        const {evidence, subject, measurement} = stored === undefined
+          ? {evidence: undefined, subject: undefined, measurement: undefined}
+          : admitStoredEvidence(control, stored, dispatch);
         replyCanonical(
           response,
           control.statusJson(observed, evidence, subject, measurement),

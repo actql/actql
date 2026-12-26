@@ -264,7 +264,6 @@
   "adapters/local-node/strategy-bundle.test.mts": 4,
   "adapters/reference-compute-node/async-probe.mts": 2,
   "adapters/reference-compute-node/strategy-bundle.mts": 12,
-  "adapters/site-node/https-credential-resource.mts": 3,
   "adapters/site-node/https-credential-response.mts": 1,
   "adapters/site-node/https-exchange-fixture.test.mts": 1,
   "adapters/site-node/installation-metadata-credential-journal.integration.test.mts": 8,

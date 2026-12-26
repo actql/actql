@@ -9,13 +9,7 @@ import {
   realpathSync,
 } from 'node:fs';
 import {join} from 'node:path';
-import {
-  admitRemoteDispatchJson,
-  admitRemoteExecutionEvidenceJson,
-  admitRemoteManagedOutputMeasurementJson,
-  admitRemoteManagedOutputSubjectJson,
-} from
-  '../host-common/remote-dispatch-wire.mjs';
+import {admitRemoteDispatchJson, admitStoredEvidence} from './dispatch-originals.mjs';
 import {createSqliteTransaction, throwSqliteInitializationFailure} from
   '../host-common/sqlite-transaction.mjs';
 
@@ -591,36 +585,9 @@ export function openSqliteDispatchJournal(root: unknown, {
         const record = control.restoreHistorical(journal, request);
         control.restore(record, stateFromRow(row));
         if (row.evidence_state === 2) {
-          if (!text(row.execution_evidence_cid) ||
-              !text(row.execution_evidence_json) ||
-              !text(row.managed_output_subject_cid) ||
-              !text(row.managed_output_subject_json) ||
-              !text(row.managed_output_measurement_cid) ||
-              !text(row.managed_output_measurement_json)) {
-            fail('InvalidRemoteJournalEvidence');
-          }
           let evidence, subject, measurement;
           try {
-            evidence = admitRemoteExecutionEvidenceJson(
-              control,
-              row.execution_evidence_json,
-              row.execution_evidence_cid,
-              request,
-              maxEvidenceBytes,
-            );
-            subject = admitRemoteManagedOutputSubjectJson(
-              control,
-              row.managed_output_subject_json,
-              row.managed_output_subject_cid,
-              request,
-              maxEvidenceBytes,
-            );
-            measurement = admitRemoteManagedOutputMeasurementJson(
-              control,
-              row.managed_output_measurement_json,
-              row.managed_output_measurement_cid,
-              maxEvidenceBytes,
-            );
+            ({evidence, subject, measurement} = admitStoredEvidence(control, row, request, maxEvidenceBytes));
           } catch (error) {
             fail('InvalidRemoteJournalEvidence', error);
           }
