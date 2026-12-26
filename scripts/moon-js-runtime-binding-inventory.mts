@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {basename, dirname, join, relative} from 'node:path';
 import ts from 'typescript';
 import {productionRuntimeModules} from '../adapters/workers/moon-runtime.mjs';
-import {npmInterfaceRoots, repositoryFiles} from './distribution-interface-roots.mjs';
+import {repositoryFiles} from './distribution-interface-roots.mjs';
 import {runtimePackageInputs} from './runtime-package-inputs.mjs';
 import type {worktreeMoonJsArrayBoundaries} from './moon-js-array-boundaries.mjs';
 
@@ -22,12 +22,15 @@ export function moonJsRuntimeBindingInventory(root: string, boundaries: Boundari
   const workerOwners = new Set(productionRuntimeModules.map(([, owner]) => 'src/' + owner));
   const distributedOwners = new Set([...workerOwners, ...[...producers.values()].flatMap(owners => [...owners])]);
   const operations = boundaries.joinedExports.filter(entry => distributedOwners.has(dirname(entry.interface)));
-  const local = npmInterfaceRoots(root, files).find(root => root.name === '@actql/local-node');
-  assert(local, 'Missing installed Node runtime manifest');
-  const localEntrances = new Set(local.entrances.filter(entry => plans['local-node'].files.includes(entry)));
-  const localOwners = plans['local-node'].sources.filter(directory => localEntrances.has(
+  // The installed Host loads the shared ABI privately. Its entry comes
+  // from the same distribution plan as the runtime assets, with no npm
+  // subpath exporting the compiler's JavaScript module itself.
+  const local = plans['local-node'];
+  const localFiles = new Set(local.files);
+  const localOwners = local.sources.filter(directory => localFiles.has(
     'packages/local-node/_build/js/release/build/' + directory + '/' + basename(directory) + '.js'));
-  assert(localOwners.length, 'Missing installed Node runtime entrance');
+  assert(localOwners.some(directory => workerOwners.has('src/' + directory)),
+    'Missing shared runtime from the installed Node distribution');
   const commonOwners = new Set([...localOwners.map(directory => 'src/' + directory), ...workerOwners]);
   const candidates = new Map<string, Export[]>();
   for (const entry of operations) {
