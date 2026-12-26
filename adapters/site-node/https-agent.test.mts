@@ -15,7 +15,7 @@ import {
   sendRemoteDispatch,
 } from
   './fixtures/inbound-remote-dispatch.fixture.mjs';
-import {residentHost} from '../../scripts/fixtures/resident-host.mjs';
+import {residentHost as coordinatorCore} from '../../scripts/fixtures/resident-host.mjs';
 import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
 import {
   certificates,
@@ -23,11 +23,6 @@ import {
   startFixture,
   terminalStatus,
 } from './https-agent-harness.fixture.mjs';
-
-const coordinatorCore = residentHost(await import(new URL(
-  '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js',
-  import.meta.url,
-).href), runtime.remoteSiteControl);
 
 type AgentOptions = NonNullable<Parameters<typeof startHttpsRemoteSiteAgent>[0]>;
 type RemoteRejection = {code?: string; status?: number};

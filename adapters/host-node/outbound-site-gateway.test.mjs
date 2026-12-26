@@ -14,7 +14,7 @@ import * as moon from
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {openSqliteDispatchJournal} from
   '../site-node/sqlite-dispatch-journal.mjs';
-import {residentHost} from '../../scripts/fixtures/resident-host.mjs';
+import {residentHost as coordinatorCore} from '../../scripts/fixtures/resident-host.mjs';
 import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
 import {
   bindPlacedFileGatewayDelivery,
@@ -27,7 +27,6 @@ const physicalCid = value =>
   `sha256:${createHash('sha256').update(value).digest('hex')}`;
 const runtime = runtimeCore(moon);
 const control = runtime.remoteSiteControl;
-const coordinatorCore = residentHost(moon, control);
 const transferControl = runtime.remoteTransferControl;
 const scratch = fileURLToPath(new URL('../../../actql-test-runs/', import.meta.url));
 
