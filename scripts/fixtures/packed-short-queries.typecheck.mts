@@ -1,8 +1,14 @@
 // This file is copied into the external packed installation before compilation.
 // Imports must resolve there, without repository packages or NODE_PATH fallbacks.
+import {connect, openLocalHost, publishEffect, publishSource} from '@actql/local-node';
 import {open, type Result, type Reader, type RequestRecovery, type RequestLookupTarget} from '@actql/node';
 import type {StandardSchemaV1, DynamicRow} from '@actql/sdk';
-const client = await open({stateDir: 'typed-consumer'});
+const directory = 'typed-consumer';
+void connect({mode: 'local', owner: 'local', installation: {directory}});
+void openLocalHost({mode: 'local', installation: {sourceProfilePath: 'source-installation.json'}});
+void publishSource({directory, sourceProfilePath: '/profiles/source.json'});
+void publishEffect({directory, effectProfilePath: '/profiles/crm.json'});
+const client = await open({stateDir: directory});
 const schema: StandardSchemaV1<{id: number}, {label: string; at: Date}> = {
   '~standard': {version: 1, vendor: 'packed-consumer', validate(value) {
     if (value === null || typeof value !== 'object' || !('id' in value) ||
