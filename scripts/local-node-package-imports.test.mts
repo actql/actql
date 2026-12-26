@@ -3,22 +3,13 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {rewriteLocalNodePackageImports} from './local-node-package-imports.mjs';
 
-test('shared owner observations use the public exact-value SDK export', () => {
-  const path = 'adapters/host-node/client-owner-observations.mjs';
-  const source = readFileSync(path, 'utf8');
-  const result = rewriteLocalNodePackageImports(source, path);
-  assert.match(result, /^import \{\s*canonicalJson as canonicalValueJson\s*\} from '@actql\/sdk\/host-port';$/mu);
-  assert.doesNotMatch(result, /(?:\.\.\/)+packages\//u);
-  assert.equal(result, source
-    .replace("'../../packages/sdk/host-port.mjs'", "'@actql/sdk/host-port'")
-    .replace("'../../packages/client-wire/index.mjs'", "'@actql/client-wire'"));
-});
-
 test('shallow and nested imports keep quotes and unknown package paths fail', () => {
   assert.equal(rewriteLocalNodePackageImports(`import x from '../../packages/sdk/index.mjs';
-import y from "../../../packages/client-wire/index.mjs";`, 'adapter.mjs'),
+import y from "../../../packages/client-wire/index.mjs";
+import {canonicalJson} from '../../packages/sdk/host-port.mjs';`, 'adapter.mjs'),
     `import x from '@actql/sdk';
-import y from "@actql/client-wire";`);
+import y from "@actql/client-wire";
+import {canonicalJson} from '@actql/sdk/host-port';`);
   for (const prefix of ['../../', '../../../../']) {
     assert.throws(() => rewriteLocalNodePackageImports(`import '${prefix}packages/sdk/private.mjs';`, 'adapter.mjs'),
       /UnpackagedLocalNodeImport:adapter.mjs:sdk\/private\.mjs/u);
