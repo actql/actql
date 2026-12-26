@@ -2677,6 +2677,7 @@ test('same-environment duplicate checks retain one explicit owner without weaken
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {scripts: Record<string, string>};
   assert(pkg.scripts['check:retained-boundary'].includes('adapters/local-node/managed-output-custody.test.mjs'));
   assert(pkg.scripts['check:distribution-client'].includes('scripts/owned-scratch.test.mjs'));
+  assert.doesNotMatch(pkg.scripts['check:spec-after-preflight'], /(?:^|&& )node --test(?:$| &&)/u);
   const scratch = jobs.lint.steps.find(step => step.run === 'node --test scripts/owned-scratch.test.mjs');
   for (const profile of ['full', 'maintenance', 'focused-tests']) assert.equal(draftStepEnabled(scratch!, profile), true);
   for (const profile of ['draft', 'draft-focused', 'documentation']) assert.equal(draftStepEnabled(scratch!, profile), false);
