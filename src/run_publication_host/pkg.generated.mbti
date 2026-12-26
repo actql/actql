@@ -8671,6 +8671,7 @@ pub struct ClientProjectLocalFileCatalog {
   version_cid : String
   // private fields
 }
+pub fn ClientProjectLocalFileCatalog::csv_transport(Self, String, ClientProjectLocalCsvSourceLimits) -> @client_row_source_host.LocalCsvPageTransport?
 pub fn ClientProjectLocalFileCatalog::directory(Self) -> String
 
 pub struct ClientProjectLocalFileCheck {

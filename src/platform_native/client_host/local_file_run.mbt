@@ -49,6 +49,7 @@ priv enum NativeLocalPendingTransferCleanup {
 /// Own the original File input and its cleanup until the Local execution returns.
 pub struct NativeLocalFileRun {
   mut project_site : NativeLocalSiteSources?
+  priv mut project_file_selection : String?
   priv mut project_source_selection : NativeLocalProjectHttpSources?
   mut declarations : NativeLocalDeclaredFileSources?
   mut sources : NativeLocalManagedFileSources?
@@ -67,6 +68,7 @@ pub struct NativeLocalFileRun {
 pub fn NativeLocalFileRun::new() -> Self {
   {
     project_site: None,
+    project_file_selection: None,
     project_source_selection: None,
     declarations: None,
     sources: None,
@@ -93,17 +95,33 @@ pub fn NativeLocalFileRun::retain_project_source_selection(
 
 ///|
 fn NativeLocalFileRun::project_source_selection_cid(self : Self) -> String? {
-  guard self.project_source_selection is Some(project) &&
-    self.sources is Some(sources) else {
-    return None
+  guard self.sources is Some(sources) else { return None }
+  if self.project_file_selection is Some(cid) &&
+    self.project_site is Some(site) &&
+    project_sources_include(sources, source => {
+      (site.describe)(source) is Some(_)
+    }) {
+    return Some(cid)
   }
-  let includes = source_ref => {
-    project.originals.any(original => {
-      @rows.row_declaration_view(original.definition.declaration, source_ref)
-      is Some(_)
-    })
+  guard self.project_source_selection is Some(project) else { return None }
+  if project_sources_include(sources, source_ref => {
+      project.originals.any(original => {
+        @rows.row_declaration_view(original.definition.declaration, source_ref)
+        is Some(_)
+      })
+    }) {
+    Some(project.selection_cid)
+  } else {
+    None
   }
-  let selected = match sources {
+}
+
+///|
+fn project_sources_include(
+  sources : NativeLocalManagedFileSources,
+  includes : (String) -> Bool,
+) -> Bool {
+  match sources {
     Query(values) =>
       values.any(source => {
         if source.physical is SiteRow(reference, _, _, keyed) {
@@ -117,11 +135,6 @@ fn NativeLocalFileRun::project_source_selection_cid(self : Self) -> String? {
       values.any(source => {
         source.physical is SiteInput(reference, _, _, _) && includes(reference)
       })
-  }
-  if selected {
-    Some(project.selection_cid)
-  } else {
-    None
   }
 }
 
@@ -339,11 +352,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
           principal,
           scope,
           original,
-          visibility=Some(
-            https_visibility.unwrap_or(
-              policy.source_diagnostic_visibility(journal),
-            ),
-          ),
+          visibility=https_visibility,
         )
     }
     match prepared {
@@ -779,6 +788,7 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
 ///|
 pub fn NativeLocalFileRun::retire_declarations(self : Self) -> Unit {
   self.project_site = None
+  self.project_file_selection = None
   self.project_source_selection = None
   if self.declarations is Some(declarations) {
     declarations.retire()

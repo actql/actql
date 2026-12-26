@@ -167,6 +167,49 @@ pub(all) enum ClientProjectLocalCsvSourceIssue {
 }
 
 ///|
+/// Quote the selected CSV table's admitted transport without opening its file.
+pub fn ClientProjectLocalFileCatalog::csv_transport(
+  self : Self,
+  resource : String,
+  limits : ClientProjectLocalCsvSourceLimits,
+) -> @row_host.LocalCsvPageTransport? {
+  self.csv_table(resource).bind(table => limits.quote(table))
+}
+
+///|
+fn ClientProjectLocalFileCatalog::csv_table(
+  self : Self,
+  resource : String,
+) -> @row_host.LocalCsvTable? {
+  self.project_files.csv_tables
+  .iter()
+  .find_first(table => table.view.resource == resource)
+}
+
+///|
+fn ClientProjectLocalCsvSourceLimits::quote(
+  self : Self,
+  table : @row_host.LocalCsvTable,
+) -> @row_host.LocalCsvPageTransport? {
+  let page_bytes = self.max_page_bytes.to_int64()
+  let file_bytes = Int64::min(self.max_file_bytes, page_bytes)
+  let columns = table.column_names.length().to_int64()
+  guard columns > 0L && file_bytes > 0L else { return None }
+  // A raw record needs one separator per column, except the final line
+  // terminator. The encoded record needs braces and a delimiter.
+  let rows = Int64::max(
+    1L,
+    Int64::min((file_bytes + 1L) / columns, (page_bytes - 1L) / 3L),
+  )
+  table.page_transport(
+    file_bytes,
+    page_bytes,
+    self.max_files,
+    Int64::min(self.max_page_rows, rows),
+  )
+}
+
+///|
 /// A Whole CSV Source selected from the original, admitted Check. Holding
 /// this choice pays for its geometry but grants no read and opens no root.
 pub struct ClientProjectLocalCsvSource {
@@ -239,19 +282,10 @@ pub fn[E] ClientProjectLocalFileCheck::prepare_csv_source(
     is Allow(_) else {
     return Err(issue(ReadDenied))
   }
-  guard catalog.project_files.csv_tables
-    .iter()
-    .find_first(table => table.view.resource == view.resource)
-    is Some(table) else {
+  guard catalog.csv_table(view.resource) is Some(table) else {
     return Err(issue(SourceUnavailable))
   }
-  guard table.page_transport(
-      limits.max_file_bytes,
-      limits.max_page_bytes.to_int64(),
-      limits.max_files,
-      limits.max_page_rows,
-    )
-    is Some(transport) &&
+  guard limits.quote(table) is Some(transport) &&
     transport.transfer_bytes > 0L &&
     transport.transfer_bytes <= 2147483647L &&
     transport.max_rows <= 2147483647L else {
