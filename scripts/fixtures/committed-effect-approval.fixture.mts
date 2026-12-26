@@ -49,14 +49,63 @@ function readEffectReceipts(database: DatabaseSync, runDefinitionCid: string) {
     ORDER BY receipt.record_key`).all(runDefinitionCid);
 }
 
-export function readCommittedEffectReceipts(directory: string, runDefinitionCid: string) {
+function observeJournal<T>(directory: string, read: (database: DatabaseSync) => T) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
   try {
-    return readEffectReceipts(database, runDefinitionCid);
+    return read(database);
   } finally {
     database.close();
   }
+}
+
+export function readCommittedEffectReceipts(directory: string, runDefinitionCid: string) {
+  return observeJournal(directory, db => readEffectReceipts(db, runDefinitionCid));
+}
+
+function pendingResponses(database: DatabaseSync) {
+  return database.prepare(`SELECT json_extract(CAST(run.body AS TEXT), '$.checkpoint') AS checkpoint,
+      meta.record_key AS dispatch, CAST(meta.body AS TEXT) AS metadata, length(raw.body) AS bytes
+    FROM actql_records AS run
+    JOIN actql_records AS entry ON entry.namespace = 'client_effect_ledger_entries'
+      AND run.record_key = json_extract(CAST(entry.body AS TEXT), '$.logical_request_scope_cid')
+    JOIN actql_records AS meta ON meta.namespace = 'client_effect_response_meta'
+      AND meta.record_key = json_extract(CAST(entry.body AS TEXT), '$.self_cid')
+    JOIN actql_records AS raw ON raw.namespace = 'client_effect_response_bytes'
+      AND raw.record_key = run.record_key || '/' || substr(CAST(meta.body AS TEXT), -64)
+    WHERE run.namespace = 'client_runs'
+      AND json_extract(CAST(entry.body AS TEXT), '$.state') = 'dispatching'
+      AND json_extract(json_extract(CAST(run.body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?
+      AND NOT EXISTS (SELECT 1 FROM actql_records AS receipt WHERE receipt.namespace = 'client_effect_row_receipt'
+        AND json_extract(CAST(receipt.body AS TEXT), '$.dispatch_entry_cid') = meta.record_key)`);
+}
+
+export function readPendingEffectResponses(directory: string, runDefinitionCid: string) {
+  return observeJournal(directory, db => pendingResponses(db).all(runDefinitionCid));
+}
+
+// Select only the physical response COMMIT before the original dispatch has
+// a receipt. The new process receives the original lease expiry as its clock input.
+export function stopAfterCommittedEffectResponse(directory: string, runDefinitionCid: string, leaseMark: string,
+  priorReceipts?: number) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const journal = join(directory, stateDirectory, journalDatabaseFile);
+  const execute = DatabaseSync.prototype.exec;
+  DatabaseSync.prototype.exec = function(sql) {
+    const result = execute.call(this, sql);
+    if (sql !== 'COMMIT' || this.location('main') !== journal) return result;
+    const row = pendingResponses(this).get(runDefinitionCid);
+    if (row === undefined) return result;
+    if (priorReceipts !== undefined && readEffectReceipts(this, runDefinitionCid).length !== priorReceipts) return result;
+    assert(typeof row.checkpoint === 'string');
+    const {resume_intent: intent} = JSON.parse(row.checkpoint);
+    const resume = JSON.parse(intent);
+    assert.equal(resume.state, 'claimed');
+    const expiry = Number(resume.lease_expires_ms);
+    assert.ok(Number.isSafeInteger(expiry) && expiry > Date.now());
+    writeFileSync(leaseMark, String(expiry), {flag: 'wx', mode: 0o600});
+    process.exit(committedEffectApprovalExit);
+  };
 }
 
 // Stop the disposable process after the first row's typed receipt reaches

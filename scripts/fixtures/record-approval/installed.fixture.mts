@@ -118,6 +118,121 @@ export function assertRecordApprovalSourceSchema(view: SourceView, expected: unk
   return observed;
 }
 
+// Share the ordinary signed adoption while leaving each provider in control
+// of its own HTTP routes and ordered writes.
+export async function adoptRecordApprovalSite(
+  root: string,
+  tls: Pick<Awaited<ReturnType<typeof openRecordApprovalExchange>>, 'origin' | 'caPath'>,
+  fixture: Pick<OriginalFixture, 'connectorId' | 'resource' | 'alias' | 'source' | 'metadata' | 'write'> &
+    Pick<FixtureOptions, 'authorizedResultNames'>,
+  expectedSchema?: unknown,
+) {
+  const {connectorId, resource, alias} = fixture;
+  const stateRoot = join(root, 'host'), credentialRoot = join(root, 'credentials');
+  const home = join(root, 'home'), operator = join(home, '.config', 'actql');
+  await mkdir(operator, {recursive: true, mode: 0o700});
+  const hostConfiguration = canonicalJson({version: 'actql-host/0.1'});
+  await writeFile(join(operator, 'host.json'), hostConfiguration, privateFile);
+  let fixtureSourceSchema: ReturnType<typeof assertRecordApprovalSourceSchema> | undefined;
+  const local = new URL('./', import.meta.resolve('@actql/local-node'));
+  assert(connectorId === 'hubspot' || connectorId === 'kintone');
+  const adopter = process.env.ACTQL_TEST_RECORD_APPROVAL_SITE_ADOPTER ?? '';
+  assert(isAbsolute(adopter), 'Select the checkout Native adoption fixture');
+  const {adoptHttpsSiteForTest}: typeof import('../native-https-site-adoption.mjs') =
+    await import(pathToFileURL(adopter).href);
+  const credential = generateKeyPairSync('ed25519'), reviewer = generateKeyPairSync('ed25519');
+  const principal = 'operator', reviewerId = 'reviewer';
+  const issuer = connectorId + '-tls-fixture', attestation = 'key/initial-host-attestation';
+  const kintone = connectorId === 'kintone';
+  const siteFile = 'site.json', readMetadataFile = 'read-metadata.json';
+  const effectMetadataFile = 'effect-metadata.json', effectFile = 'effect.json';
+  const sourceFile = 'source.json', issuerFile = 'issuer.json', reviewerFile = 'reviewer.json';
+  const sourceDirectory = join(stateRoot, 'source');
+  const sourcePath = (file: string) => join(sourceDirectory, file);
+  await writeFile(join(root, 'credential.key'), pem(credential.privateKey), privateFile);
+  await writeFile(join(root, 'reviewer.key'), pem(reviewer.privateKey), privateFile);
+  const site = {version: `actql-installed-${connectorId}-site/0.1`, apiOrigin: tls.origin,
+    credentialAuthorityId: issuer, credentialKeyId: 'key',
+    credentialPrivateKeyPath: join(root, 'credential.key'), environment: 'test', journalRoot: credentialRoot,
+    namespaceId: issuer, siteGeneration: 1, siteKey: issuer,
+    tokenEnvironment: 'ACTQL_RECORD_APPROVAL_TLS_FIXTURE_TOKEN', caPath: tls.caPath};
+  const metadata = canonicalJson({...fixture.metadata, connectorId, apiOrigin: tls.origin});
+  const environment = kintone
+    ? await (await import('../../../adapters/connectors/kintone/test/kintone-check-environment.fixture.mjs'))
+      .kintoneCheckEnvironment(local, (fixture.write as {kind?: unknown}).kind === 'upsert' ? 'keyed' : 'update')
+    : await (await import('../../../adapters/connectors/hubspot/test/hubspot-check-environment.fixture.mjs'))
+      .hubSpotCheckEnvironment(local, 'approval');
+  const {schema_snapshots: snapshots} = JSON.parse(environment) as {schema_snapshots: SourceView[]};
+  const view = snapshots.find(value => value.source_ref === `connector://${connectorId}/${resource}#records`);
+  assert(view, 'Select the original provider Source View');
+  if (expectedSchema !== undefined) fixtureSourceSchema = assertRecordApprovalSourceSchema(view, expectedSchema);
+  const queryAliases = [{name: alias, sourceRef: view.source_ref,
+    sourceViewContractCid: view.source_view_contract_cid, schemaContractCid: view.carrier_schema_contract_cid}];
+  const profile = {...fixture.source, version: `actql-installed-${connectorId}-source/0.1`,
+    connectorId, queryAliases, metadataPath: sourcePath(readMetadataFile), siteProfilePath: sourcePath(siteFile),
+    accountConfigurationWire: '{}'};
+  const connection = connectorId + ':' + connectorId;
+  const resultNames = recordApprovalFixtureResultNames(fixture.authorizedResultNames ?? ['main', 'updates']);
+  await adoptHttpsSiteForTest({directory: stateRoot, profile, site, siteFile, environment, principal,
+    realization: 'row-source-acquired', sourceConnection: connection,
+    resources: kintone ? ['form', resource] : ['account', 'properties', resource], results: resultNames,
+    sourceInOperatorConfig: true, initializeSigning: true,
+    artifactDirectory: fileURLToPath(new URL('_build/local-runtime', local)),
+    adoptionEnvironment: {...process.env, HOME: home},
+    // The adopted Source and linked Effect have distinct retained file roles.
+    // Both fixture files carry the original metadata bytes for the same Site.
+    selectedConfiguration: {[readMetadataFile]: metadata, [effectMetadataFile]: metadata},
+    async prepareOperator(directory) {
+      assert.equal(directory, sourceDirectory);
+      const configPath = sourcePath('config.json'), accountPath = sourcePath('account.json');
+      const [config, account] = await Promise.all([configPath, accountPath]
+        .map(path => readFile(path, 'utf8').then(JSON.parse)));
+      const authorization = (entry_id: string, authorizedConnection: string, target: string,
+        operation: string, outcome = 'allow') =>
+        ({entry_id, outcome, exclusions: [], principal: {any_of: [principal]},
+          connection: {any_of: [authorizedConnection]}, resource: {any_of: [target]}, operation: {any_of: [operation]}});
+      account.entries = [...account.entries,
+        authorization('effect', connection, resource, 'effect', 'delegate'),
+        authorization('write', connection, resource, 'write'),
+        authorization('approve', 'cli', 'run', 'resolve'),
+        authorization('host-attestation', 'cli', attestation, 'sign'),
+        authorization('credential-issuer', 'cli', 'credential/' + issuer, 'issue'),
+      ].sort((left, right) => left.entry_id.localeCompare(right.entry_id));
+      const accountWire = canonicalJson(account);
+      const readWire = {...profile, accountConfigurationWire: accountWire};
+      config.native.source.profile_wire = JSON.stringify(readWire);
+      const effectSourceWire = JSON.stringify({...readWire, metadataPath: sourcePath(effectMetadataFile)});
+      const selection = config.native.local;
+      selection.effect_http_installation = {profile_file: effectFile, site_file: siteFile,
+        publication_file: effectMetadataFile, issuer_file: issuerFile};
+      selection.initial_host_signing = {principal, connection: 'cli', resource: attestation};
+      selection.effect_review_readers = [principal];
+      selection.reviewer_file = reviewerFile;
+      selection.installation_files.push(sourceFile, effectFile, issuerFile, reviewerFile, 'host.json');
+      selection.installation_files.sort();
+      const effect = {version: `actql-installed-${connectorId}-effect/0.1`, connectorId,
+        sourceProfilePath: sourcePath(sourceFile), writes: [fixture.write]};
+      const issuerConfig = {version: 'actql-config/0.1', native: {credential_issuer: {
+        enabled: true, issuer_authority: issuer, principal, connection: 'cli',
+        max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z',
+      }}};
+      const reviewerConfig = {version: 'actql-config/0.1', native: {effect_reviewer: {
+        enabled: true, principal, connection: 'cli', key_id: reviewerId, reviewer_id: reviewerId,
+        public_key_pem: pem(reviewer.publicKey),
+      }}};
+      await Promise.all([
+        writeFile(configPath, canonicalJson(config), {mode: 0o600}),
+        writeFile(accountPath, accountWire, {mode: 0o600}),
+        writeFile(sourcePath(sourceFile), effectSourceWire, privateFile),
+        writeFile(sourcePath(effectFile), canonicalJson(effect), privateFile),
+        writeFile(sourcePath(issuerFile), canonicalJson(issuerConfig), privateFile),
+        writeFile(sourcePath(reviewerFile), canonicalJson(reviewerConfig), privateFile),
+        writeFile(sourcePath('host.json'), hostConfiguration, privateFile),
+      ]);
+    }});
+  return {home, stateRoot, credentialRoot, fixtureSourceSchema};
+}
+
 export async function runInstalledRecordApprovalFixture(t: Pick<TestContext, 'diagnostic'>, input: FixtureInput) {
   const authored = input.casePath === undefined ? undefined : await readAuthoredCase(input.casePath);
   const authoredFixture = authored?.fixture;
@@ -132,7 +247,7 @@ export async function runInstalledRecordApprovalFixture(t: Pick<TestContext, 'di
     assert.equal((fixture.write as {kind?: unknown} | undefined)?.kind ?? 'update', kind,
       'The provider admits the original authored effect kind');
   }
-  const {connectorId, resource, alias, selection, provider, decision = 'approved'} = fixture;
+  const {connectorId, selection, provider, decision = 'approved'} = fixture;
   assert(['approved', 'rejected'].includes(decision));
   const rejecting = decision === 'rejected';
   const expected = authoredFixture?.expected ?? recordUpdateFixtureState(selection as Parameters<typeof recordUpdateFixtureState>[0]);
@@ -152,114 +267,14 @@ export async function runInstalledRecordApprovalFixture(t: Pick<TestContext, 'di
   const parent = join(process.cwd(), connectorId + '-approval-original-roots');
   await mkdir(parent, {recursive: true});
   const root = await mkdtemp(join(parent, 'approval-'));
-  const stateRoot = join(root, 'host'), credentialRoot = join(root, 'credentials');
-  const home = join(root, 'home'), operator = join(home, '.config', 'actql');
-  await mkdir(operator, {recursive: true, mode: 0o700});
-  const hostConfiguration = canonicalJson({version: 'actql-host/0.1'});
-  await writeFile(join(operator, 'host.json'), hostConfiguration, privateFile);
   t.diagnostic(`Retained ${connectorId} approval original root: ${root}`);
   const phases: Record<string, unknown>[] = [], cleanup: unknown[] = [], parentState = {};
   let tls: Awaited<ReturnType<typeof openRecordApprovalExchange>> | undefined, parentClosed = false, failed = false, primary: unknown;
-  let fixtureSourceSchema: ReturnType<typeof assertRecordApprovalSourceSchema> | undefined;
-  const local = new URL('./', import.meta.resolve('@actql/local-node'));
   try {
     tls = await openRecordApprovalExchange(undefined, loss === undefined ? fixture
       : {...fixture, faults: recordUpdateReplyLossFaults(provider)});
-    assert(connectorId === 'hubspot' || connectorId === 'kintone');
-    const adopter = process.env.ACTQL_TEST_RECORD_APPROVAL_SITE_ADOPTER ?? '';
-    assert(isAbsolute(adopter), 'Select the checkout Native adoption fixture');
-    const {adoptHttpsSiteForTest}: typeof import('../native-https-site-adoption.mjs') =
-      await import(pathToFileURL(adopter).href);
-    const credential = generateKeyPairSync('ed25519'), reviewer = generateKeyPairSync('ed25519');
-    const principal = 'operator', reviewerId = 'reviewer';
-    const issuer = connectorId + '-tls-fixture', attestation = 'key/initial-host-attestation';
-    const kintone = connectorId === 'kintone';
-    const siteFile = 'site.json', readMetadataFile = 'read-metadata.json';
-    const effectMetadataFile = 'effect-metadata.json', effectFile = 'effect.json';
-    const sourceFile = 'source.json', issuerFile = 'issuer.json', reviewerFile = 'reviewer.json';
-    const sourceDirectory = join(stateRoot, 'source');
-    const sourcePath = (file: string) => join(sourceDirectory, file);
-    await writeFile(join(root, 'credential.key'), pem(credential.privateKey), privateFile);
-    await writeFile(join(root, 'reviewer.key'), pem(reviewer.privateKey), privateFile);
-    const site = {version: `actql-installed-${connectorId}-site/0.1`, apiOrigin: tls.origin,
-      credentialAuthorityId: issuer, credentialKeyId: 'key',
-      credentialPrivateKeyPath: join(root, 'credential.key'), environment: 'test', journalRoot: credentialRoot,
-      namespaceId: issuer, siteGeneration: 1, siteKey: issuer,
-      tokenEnvironment: 'ACTQL_RECORD_APPROVAL_TLS_FIXTURE_TOKEN', caPath: tls.caPath};
-    const metadata = canonicalJson({...fixture.metadata, connectorId, apiOrigin: tls.origin});
-    const environment = kintone
-      ? await (await import('../../../adapters/connectors/kintone/test/kintone-check-environment.fixture.mjs'))
-        .kintoneCheckEnvironment(local, (fixture.write as {kind?: unknown}).kind === 'upsert' ? 'keyed' : 'update')
-      : await (await import('../../../adapters/connectors/hubspot/test/hubspot-check-environment.fixture.mjs'))
-        .hubSpotCheckEnvironment(local, 'approval');
-    const {schema_snapshots: snapshots} = JSON.parse(environment) as {schema_snapshots: SourceView[]};
-    const view = snapshots.find(value => value.source_ref === `connector://${connectorId}/${resource}#records`);
-    assert(view, 'Select the original provider Source View');
-    if (authoredFixture?.schema !== undefined) fixtureSourceSchema = assertRecordApprovalSourceSchema(view, authoredFixture.schema);
-    const queryAliases = [{name: alias, sourceRef: view.source_ref,
-      sourceViewContractCid: view.source_view_contract_cid, schemaContractCid: view.carrier_schema_contract_cid}];
-    const profile = {...fixture.source, version: `actql-installed-${connectorId}-source/0.1`,
-      connectorId, queryAliases, metadataPath: sourcePath(readMetadataFile), siteProfilePath: sourcePath(siteFile),
-      accountConfigurationWire: '{}'};
-    const connection = connectorId + ':' + connectorId;
-    const resultNames = recordApprovalFixtureResultNames(fixture.authorizedResultNames ?? ['main', 'updates']);
-    await adoptHttpsSiteForTest({directory: stateRoot, profile, site, siteFile, environment, principal,
-      realization: 'row-source-acquired', sourceConnection: connection,
-      resources: kintone ? ['form', resource] : ['account', 'properties', resource], results: resultNames,
-      sourceInOperatorConfig: true, initializeSigning: true,
-      artifactDirectory: fileURLToPath(new URL('_build/local-runtime', local)),
-      adoptionEnvironment: {...process.env, HOME: home},
-      // The adopted Source and linked Effect have distinct retained file roles.
-      // Both fixture files carry the original metadata bytes for the same Site.
-      selectedConfiguration: {[readMetadataFile]: metadata, [effectMetadataFile]: metadata},
-      async prepareOperator(directory) {
-        assert.equal(directory, sourceDirectory);
-        const configPath = sourcePath('config.json'), accountPath = sourcePath('account.json');
-        const [config, account] = await Promise.all([configPath, accountPath]
-          .map(path => readFile(path, 'utf8').then(JSON.parse)));
-        const authorization = (entry_id: string, authorizedConnection: string, target: string,
-          operation: string, outcome = 'allow') =>
-          ({entry_id, outcome, exclusions: [], principal: {any_of: [principal]},
-            connection: {any_of: [authorizedConnection]}, resource: {any_of: [target]}, operation: {any_of: [operation]}});
-        account.entries = [...account.entries,
-          authorization('effect', connection, resource, 'effect', 'delegate'),
-          authorization('write', connection, resource, 'write'),
-          authorization('approve', 'cli', 'run', 'resolve'),
-          authorization('host-attestation', 'cli', attestation, 'sign'),
-          authorization('credential-issuer', 'cli', 'credential/' + issuer, 'issue'),
-        ].sort((left, right) => left.entry_id.localeCompare(right.entry_id));
-        const accountWire = canonicalJson(account);
-        const readWire = {...profile, accountConfigurationWire: accountWire};
-        config.native.source.profile_wire = JSON.stringify(readWire);
-        const effectSourceWire = JSON.stringify({...readWire, metadataPath: sourcePath(effectMetadataFile)});
-        const selection = config.native.local;
-        selection.effect_http_installation = {profile_file: effectFile, site_file: siteFile,
-          publication_file: effectMetadataFile, issuer_file: issuerFile};
-        selection.initial_host_signing = {principal, connection: 'cli', resource: attestation};
-        selection.effect_review_readers = [principal];
-        selection.reviewer_file = reviewerFile;
-        selection.installation_files.push(sourceFile, effectFile, issuerFile, reviewerFile, 'host.json');
-        selection.installation_files.sort();
-        const effect = {version: `actql-installed-${connectorId}-effect/0.1`, connectorId,
-          sourceProfilePath: sourcePath(sourceFile), writes: [fixture.write]};
-        const issuerConfig = {version: 'actql-config/0.1', native: {credential_issuer: {
-          enabled: true, issuer_authority: issuer, principal, connection: 'cli',
-          max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z',
-        }}};
-        const reviewerConfig = {version: 'actql-config/0.1', native: {effect_reviewer: {
-          enabled: true, principal, connection: 'cli', key_id: reviewerId, reviewer_id: reviewerId,
-          public_key_pem: pem(reviewer.publicKey),
-        }}};
-        await Promise.all([
-          writeFile(configPath, canonicalJson(config), {mode: 0o600}),
-          writeFile(accountPath, accountWire, {mode: 0o600}),
-          writeFile(sourcePath(sourceFile), effectSourceWire, privateFile),
-          writeFile(sourcePath(effectFile), canonicalJson(effect), privateFile),
-          writeFile(sourcePath(issuerFile), canonicalJson(issuerConfig), privateFile),
-          writeFile(sourcePath(reviewerFile), canonicalJson(reviewerConfig), privateFile),
-          writeFile(sourcePath('host.json'), hostConfiguration, privateFile),
-        ]);
-      }});
+    const {home, stateRoot, credentialRoot, fixtureSourceSchema} =
+      await adoptRecordApprovalSite(root, tls, fixture, authoredFixture?.schema);
     parentClosed = true;
     assert.equal(tls.seen().length, 0);
     const configuration = join(root, 'configuration.json');

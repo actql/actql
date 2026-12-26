@@ -2,22 +2,19 @@ import assert from 'node:assert/strict';
 import {fork} from 'node:child_process';
 import {createHash, createPrivateKey, createPublicKey, sign} from 'node:crypto';
 import {once} from 'node:events';
-import {writeFileSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
 import {mock, type TestContext} from 'node:test';
 import tls, {getCACertificates, setDefaultCACertificates, type ConnectionOptions} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import type {Client, RunReference, RunState} from '@actql/sdk';
-import {stopAfterCommittedEffectReceipt} from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
+import {committedEffectApprovalExit, stopAfterCommittedEffectReceipt, stopAfterCommittedEffectResponse}
+  from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import type {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
-import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 
 export const providerHostname = 'storage.googleapis.com';
-const committedDeleteResponseExit = 77;
 const token = 'gcs-reviewer-token';
 export type ProviderSocket = Readonly<{origin: string; ca: Buffer}>;
 export type GcsHost = Readonly<{directory: string; operatorHome: string; account: string; principal: string;
@@ -88,41 +85,6 @@ export async function approveDelete({directory, principal}: GcsHost, reviewer: C
   assert.deepEqual(approval.results.map(item => item.status), ['committed']);
 }
 
-// Select only the physical response COMMIT before the original dispatch has
-// a receipt. The new process receives the original lease expiry as its clock input.
-function stopAfterDeleteResponse(directory: string, ref: RunReference, leaseMark: string) {
-  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-  const journal = join(directory, stateDirectory, journalDatabaseFile);
-  const execute = DatabaseSync.prototype.exec;
-  DatabaseSync.prototype.exec = function(sql) {
-    const result = execute.call(this, sql);
-    if (sql !== 'COMMIT' || this.location('main') !== journal) return result;
-    const row = this.prepare(`SELECT json_extract(CAST(run.body AS TEXT), '$.checkpoint') AS checkpoint
-      FROM actql_records AS run
-      JOIN actql_records AS entry ON entry.namespace = 'client_effect_ledger_entries'
-        AND run.record_key = json_extract(CAST(entry.body AS TEXT), '$.logical_request_scope_cid')
-      JOIN actql_records AS meta ON meta.namespace = 'client_effect_response_meta'
-        AND meta.record_key = json_extract(CAST(entry.body AS TEXT), '$.self_cid')
-      JOIN actql_records AS raw ON raw.namespace = 'client_effect_response_bytes'
-        AND raw.record_key = run.record_key || '/' || substr(CAST(meta.body AS TEXT), -64)
-      WHERE run.namespace = 'client_runs'
-        AND json_extract(CAST(entry.body AS TEXT), '$.state') = 'dispatching'
-        AND json_extract(json_extract(CAST(run.body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?
-        AND NOT EXISTS (SELECT 1 FROM actql_records AS receipt WHERE receipt.namespace = 'client_effect_row_receipt'
-          AND json_extract(CAST(receipt.body AS TEXT), '$.dispatch_entry_cid') = meta.record_key)`)
-      .get(ref.runDefinitionCid);
-    if (row === undefined) return result;
-    assert(typeof row.checkpoint === 'string');
-    const {resume_intent: intent} = JSON.parse(row.checkpoint);
-    const resume = JSON.parse(intent);
-    assert.equal(resume.state, 'claimed');
-    const expiry = Number(resume.lease_expires_ms);
-    assert.ok(Number.isSafeInteger(expiry) && expiry > Date.now());
-    writeFileSync(leaseMark, String(expiry), {flag: 'wx', mode: 0o600});
-    process.exit(committedDeleteResponseExit);
-  };
-}
-
 export async function deleteInNewProcess(input: DeleteProcess) {
   const child = fork(fileURLToPath(import.meta.url), ['gcs-delete-restart'], {
     env: {...process.env, HOME: input.host.operatorHome}, serialization: 'advanced',
@@ -136,7 +98,7 @@ export async function deleteInNewProcess(input: DeleteProcess) {
     assert.ok(pid !== undefined);
     assert.notEqual(pid, process.pid);
     child.send(input);
-    assert.deepEqual(await completed, [input.step === 'cut' ? committedDeleteResponseExit : 0, null]);
+    assert.deepEqual(await completed, [input.step === 'cut' ? committedEffectApprovalExit : 0, null]);
     if (input.step !== 'cut') assert.equal(state?.run_id, input.held.run_id);
     return {pid, state};
   } finally {
@@ -174,7 +136,7 @@ async function runDeleteProcess(input: DeleteProcess) {
       if (input.afterReceipt) {
         stopAfterCommittedEffectReceipt(host.directory, ref.runDefinitionCid, input.leaseMark);
       } else {
-        stopAfterDeleteResponse(host.directory, ref, input.leaseMark);
+        stopAfterCommittedEffectResponse(host.directory, ref.runDefinitionCid, input.leaseMark);
       }
       await approveDelete(host, client, ref, held);
       await run.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
