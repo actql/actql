@@ -42,6 +42,7 @@ type InitialControlImageError = NodeJS.ErrnoException & {image?: string};
 // The installed prefix supplies its complete captured module graph.
 // This loader delivers the original Sources and seals their cache.
 const NodeModule = require('node:module') as NodeModuleBuiltins;
+const {initialControlImagePolicy} = require('./initial-control-image-source.cjs') as typeof import('./initial-control-image-source.cjs');
 const {join} = require('node:path') as typeof import('node:path');
 const {isModuleNamespaceObject} = (require('node:util') as typeof import('node:util')).types;
 const {Buffer: NativeBuffer} = require('node:buffer') as typeof import('node:buffer');
@@ -97,21 +98,6 @@ const own = (value: unknown, name: PropertyKey): unknown => {
 };
 const starts = (value: string, prefix: string) => nativeApply(nativeStartsWith, value, [prefix]);
 const ends = (value: string, suffix: string) => nativeApply(nativeEndsWith, value, [suffix]);
-const concrete = (value: unknown): value is string => typeof value === 'string' && value.length !== 0 &&
-  !starts(value, '/') && !value.split('/').some(part => part === '' || part === '.' || part === '..') &&
-  !value.includes('\\');
-
-function dependencyName(specifier: string) {
-  if (starts(specifier, '.') || starts(specifier, '/') || starts(specifier, '#') ||
-      nativeApply(nativeIndexOf, specifier, [':']) !== -1) return undefined;
-  let end = nativeApply(nativeIndexOf, specifier, ['/']);
-  if (starts(specifier, '@')) {
-    if (end < 0) return undefined;
-    end = nativeApply(nativeIndexOf, specifier, ['/', end + 1]);
-  }
-  return end < 0 ? specifier : nativeApply(nativeSlice, specifier, [0, end]);
-}
-
 // The installed public prefix holds the originals for this module loader.
 function installOrdinaryInitialControlImageLoader(groups: unknown, requiredModules?: readonly string[]) {
   if (typeof preloading !== 'function' || nativeApply(preloading, module, []) !== false ||
@@ -119,6 +105,7 @@ function installOrdinaryInitialControlImageLoader(groups: unknown, requiredModul
     fail('InitialControlImageLoaderUnavailable');
   }
   if (!isArray(groups) || groups.length === 0) fail('InvalidInitialControlLoaderImage');
+  const policy = initialControlImagePolicy();
   const images = new NativeMap<string, CapturedImage>(), prefixes: string[] = [];
   const packageGroups = new NativeMap<string, ImageGroup>();
   const initialCache = new NativeMap<string, unknown>(), delivered = new NativeMap<string, true>(),
@@ -133,7 +120,7 @@ function installOrdinaryInitialControlImageLoader(groups: unknown, requiredModul
     const dependencies = new NativeMap<string, string>();
     for (let item = 0; item < edges.length; item++) {
       const edge = edges[item], name = own(edge, 'name'), target = own(edge, 'root');
-      if (typeof name !== 'string' || name.length === 0 || dependencyName(name) !== name ||
+      if (typeof name !== 'string' || name.length === 0 || policy.startup_image_dependency_name(name) !== name ||
           typeof target !== 'string' || nativeApply(nativeMapHas, dependencies, [name])) {
         fail('InvalidInitialControlLoaderImage');
       }
@@ -147,7 +134,7 @@ function installOrdinaryInitialControlImageLoader(groups: unknown, requiredModul
     for (let item = 0; item < originals.length; item++) {
       const original = originals[item], path = own(original, 'path'), captured = own(original, 'captured');
       const source = own(captured, 'source'), bytes = own(captured, 'bytes'), sha256 = own(captured, 'sha256');
-      if (!concrete(path) || typeof source !== 'string' || !safeInteger(bytes) || bytes < 0 ||
+      if (typeof path !== 'string' || !policy.concrete_startup_image_path(path) || typeof source !== 'string' || !safeInteger(bytes) || bytes < 0 ||
           typeof sha256 !== 'string' || sha256.length !== 64) fail('InvalidInitialControlLoaderImage');
       const url = pathToFileURL(join(root, path)).href;
       if (!starts(url, prefix) || nativeApply(nativeMapHas, images, [url])) fail('InvalidInitialControlLoaderImage');
@@ -165,17 +152,10 @@ function installOrdinaryInitialControlImageLoader(groups: unknown, requiredModul
     if (!nativeApply(nativeMapHas, manifests, [''])) fail('InvalidInitialControlLoaderImage');
     for (let item = 0; item < records.length; item++) {
       const record = records[item], path = record.path;
-      if (ends(path, '.mjs')) record.format = 'module';
-      else if (ends(path, '.cjs')) record.format = 'commonjs';
-      else if (ends(path, '.json')) record.format = 'json';
-      else if (ends(path, '.js')) {
-        let at = path.slice(0, path.lastIndexOf('/') + 1);
-        while (!nativeApply(nativeMapHas, manifests, [at])) {
-          const previous = at.slice(0, -1).lastIndexOf('/');
-          at = previous < 0 ? '' : at.slice(0, previous + 1);
-        }
-        record.format = nativeApply(nativeMapGet, manifests, [at]) === 'module' ? 'module' : 'commonjs';
-      }
+      record.format = policy.startup_image_module_format(path, directory => {
+        if (!nativeApply(nativeMapHas, manifests, [directory])) return '';
+        return nativeApply(nativeMapGet, manifests, [directory]) === 'module' ? 'module' : 'commonjs';
+      }) || undefined;
       freeze(record);
       if (record.format === 'commonjs' || record.format === 'json') {
         const property = descriptor(stockCache, fileURLToPath(record.url));
@@ -355,8 +335,7 @@ function installOrdinaryInitialControlImageLoader(groups: unknown, requiredModul
     const coveredParent = covered(context.parentURL);
     if (coveredParent) assertCurrent();
     let captured: ReturnType<ResolveHook> | undefined;
-    if (typeof specifier === 'string' && (starts(specifier, 'file:') ||
-        starts(specifier, './') || starts(specifier, '../') || starts(specifier, '/'))) {
+    if (typeof specifier === 'string' && policy.startup_image_file_specifier(specifier)) {
       let url: string | undefined;
       try {url = nativeApply(originalUrlHref, new OriginalURL(specifier, context.parentURL), []);}
       catch { /* The original Node resolver retains malformed-specifier errors. */ }
@@ -375,7 +354,7 @@ function installOrdinaryInitialControlImageLoader(groups: unknown, requiredModul
       if (coveredParent) {
         const parent = nativeApply(nativeMapGet, images, [context.parentURL]) as CapturedImage | undefined;
         if (parent === undefined || parent.group !== original.group &&
-            nativeApply(nativeMapGet, parent.group.dependencies, [dependencyName(specifier)]) !== original.group.root) {
+            nativeApply(nativeMapGet, parent.group.dependencies, [policy.startup_image_dependency_name(specifier)]) !== original.group.root) {
           fail('UncapturedInitialControlDependency');
         }
       }
@@ -409,18 +388,14 @@ function installOrdinaryInitialControlImageLoader(groups: unknown, requiredModul
   function load(url: Parameters<LoadHook>[0], context: Parameters<LoadHook>[1],
     nextLoad: Parameters<LoadHook>[2]): ReturnType<LoadHook> {
     const original = nativeApply(nativeMapGet, images, [url]) as CapturedImage | undefined;
-    if (original === undefined) {
-      if (covered(url)) fail('UncapturedInitialControlImage');
-      return nextLoad(url, context);
-    }
-    assertCurrent();
-    if (original.format === undefined) fail('UncapturedInitialControlImageDomain');
-    // The installed prefix seals the cache and checks the resolver after
-    // this original Source is delivered.
-    nativeApply(nativeMapSet, delivered, [url, true]);
+    const refusal = policy.admit_startup_image_delivery(original !== undefined, () => covered(url),
+      assertCurrent, () => original?.format !== undefined,
+      () => {nativeApply(nativeMapSet, delivered, [url, true]);});
+    if (refusal) fail(refusal);
+    if (original === undefined) return nextLoad(url, context);
     // These strings are immutable copies of the same-FD Source. Never delegate
     // this body to a mutable pathname, synthesize a FileHandle, or issue an ACK.
-    return {format: original.format, source: original.source, shortCircuit: true};
+    return {format: original.format!, source: original.source, shortCircuit: true};
   }
   function loadSelectedModule(filename: string, sha256: string, kind = 'module'): unknown {
     assertCurrent();

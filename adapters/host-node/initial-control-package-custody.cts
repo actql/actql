@@ -54,7 +54,7 @@ const NodeModule = require('node:module') as typeof import('node:module');
 const {createRequire} = NodeModule;
 const {dirname, join, isAbsolute} = require('node:path') as typeof import('node:path');
 const {existsSync, realpathSync} = require('node:fs') as typeof import('node:fs');
-const {captureInitialControlImageSource} = require('./initial-control-image-source.cjs') as typeof import('./initial-control-image-source.cjs');
+const {captureInitialControlImageSource, initialControlImagePolicy} = require('./initial-control-image-source.cjs') as typeof import('./initial-control-image-source.cjs');
 const {installOrdinaryInitialControlImageLoader} = require('./initial-control-image-loader.cjs') as typeof import('./initial-control-image-loader.cjs');
 const {getHeapStatistics} = require('node:v8') as typeof import('node:v8');
 const {tmpdir} = require('node:os') as typeof import('node:os');
@@ -90,9 +90,8 @@ const optionalField = (value: unknown, name: PropertyKey): unknown => {
   if (!hasOwn(property, 'value')) fail('InvalidInitialControlPackageImage');
   return property.value;
 };
-const concrete = (value: unknown): value is string => typeof value === 'string' && value.length !== 0 &&
-  !isAbsolute(value) && !value.includes('\\') &&
-  !value.split('/').some(part => part === '' || part === '.' || part === '..');
+const concrete = (value: unknown): value is string => typeof value === 'string' &&
+  !isAbsolute(value) && initialControlImagePolicy().concrete_startup_image_path(value);
 
 // The installed public prefix establishes the ordinary runtime and finite
 // phase before capturing the original package images.

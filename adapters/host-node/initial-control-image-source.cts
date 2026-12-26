@@ -1,6 +1,6 @@
 'use strict';
 
-declare function loadInitialControlPolicy(): ImageCapturePolicy;
+declare function loadInitialControlPolicy(): ImagePolicy;
 
 // Internal byte custody only, not an installation admission or a trust factory.
 // The selected preload must independently own the recipe, actual module graph,
@@ -27,7 +27,13 @@ const field = (value: unknown, name: PropertyKey): unknown => {
 };
 type FileObservation = Pick<import('node:fs').BigIntStats, 'dev' | 'ino' | 'size' | 'mtimeNs' | 'ctimeNs'>;
 type ImageRepresentation = 'source' | 'release' | 'unversioned' | 'changed';
-type ImageCapturePolicy = Readonly<{
+type ImagePolicy = Readonly<{
+  concrete_startup_image_path(path: string): boolean;
+  startup_image_dependency_name(specifier: string): string;
+  startup_image_file_specifier(specifier: string): boolean;
+  startup_image_module_format(path: string, packageType: (directory: string) => string): 'module' | 'commonjs' | 'json' | '';
+  admit_startup_image_delivery(selected: boolean, covered: () => boolean, checkCurrent: () => void,
+    hasFormat: () => boolean, markDelivered: () => void): string;
   admit_startup_image_fact(bytes: number, hasDigest: () => boolean): boolean;
   admit_startup_image_release(bytes: number, hasDigest: () => boolean, versionLength: () => number): boolean;
   select_startup_image_extent(originalBytes: number, releaseBytes: number, regularFile: boolean,
@@ -38,7 +44,10 @@ type ImageCapturePolicy = Readonly<{
     matchesOriginalDigest: boolean, matchesReleaseDigest: boolean, observedEof: () => boolean,
     inspectGeneration: (compare: (matches: (field: keyof FileObservation) => boolean) => boolean) => boolean): ImageRepresentation;
 }>;
-let imagePolicy: ImageCapturePolicy | undefined;
+let imagePolicy: ImagePolicy | undefined;
+function initialControlImagePolicy(): ImagePolicy {
+  return imagePolicy ??= freeze(loadInitialControlPolicy());
+}
 const observedInteger = (value: unknown) => safeInteger(value) ? value : NaN;
 const hasDigest = (value: unknown) => typeof value === 'string' && nativeApply(patternTest, hashPattern, [value]);
 
@@ -46,7 +55,7 @@ function captureInitialControlImageSource(path: import('node:fs').PathLike, expe
   // Copy expected DATA before opening. Matching bytes are not original Host,
   // generation, capacity, current authorization or an operational issuer.
   const bytes = field(expected, 'bytes'), sha256 = field(expected, 'sha256');
-  const policy = imagePolicy ??= loadInitialControlPolicy();
+  const policy = initialControlImagePolicy();
   const originalBytes = observedInteger(bytes);
   if (!policy.admit_startup_image_fact(originalBytes, () => hasDigest(sha256))) fail('InvalidInitialControlImageFact');
   const releaseProperty = descriptor(expected as object, 'npmRelease');
@@ -114,6 +123,6 @@ function captureInitialControlImageSource(path: import('node:fs').PathLike, expe
   }
 }
 
-const exported = module.exports = {captureInitialControlImageSource};
+const exported = module.exports = {captureInitialControlImageSource, initialControlImagePolicy};
 freeze(module.exports);
 export = exported as Readonly<typeof exported>;

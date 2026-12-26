@@ -12,11 +12,15 @@ pub fn admit_selected_local_input(Int32, (String) -> Bool, (String, String) -> B
 
 pub fn admit_selected_local_installation(Int32, (String) -> Bool, () -> Int32) -> Bool
 
+pub fn admit_startup_image_delivery(Bool, () -> Bool, () -> Unit, () -> Bool, () -> Unit) -> String
+
 pub fn admit_startup_image_fact(Double, () -> Bool) -> Bool
 
 pub fn admit_startup_image_release(Double, () -> Bool, () -> Double) -> Bool
 
 pub fn admit_startup_inventory_packages(Double, Double, Double) -> Bool
+
+pub fn concrete_startup_image_path(String) -> Bool
 
 pub fn create_host_input_cursor(Double) -> HostInputCursor
 
@@ -49,6 +53,12 @@ pub fn select_local_host_input((String) -> Bool, () -> Bool) -> Bool
 pub fn select_startup_environment(Bool, Bool, () -> Double, (String) -> Bool, (Double) -> Bool) -> Bool
 
 pub fn select_startup_image_extent(Double, Double, Bool, (Double) -> Bool) -> Double
+
+pub fn startup_image_dependency_name(String) -> String
+
+pub fn startup_image_file_specifier(String) -> Bool
+
+pub fn startup_image_module_format(String, (String) -> String) -> String
 
 // Errors
 
