@@ -27,6 +27,8 @@ import {openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceReal
   from './adopted-salesforce-source.fixture.mjs';
 import {readComputeEffectProgram, storedRecords} from './read-compute-effect.program.fixture.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
+import {prepareSalesforceQueryModel, salesforceQueryModelEnvironment}
+  from './adopted-salesforce-query-model.fixture.mjs';
 
 const resource = 'Test_Record__c';
 const principal = userInfo().username;
@@ -104,10 +106,11 @@ type UpdateOptions = Readonly<{
   selectedUpdateResource?: string;
   conflictingCatalog?: boolean; conflictingSite?: boolean;
   withSource?: boolean; catalogDatabase?: string; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
+  inferQuery?: boolean;
   sourceProgram?: Parameters<typeof readComputeEffectProgram>[1];
 }>;
 
-async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catalogDatabase, loseWriteReplyOnce, sourceProvider,
+async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catalogDatabase, inferQuery, loseWriteReplyOnce, sourceProvider,
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite,
   requestMemory, storeObjects, secondUpdateMapping = false, selectedUpdateResource = resource, effectFields = ['Name'],
   create = false, upsert = false, commitOutcome = 'delegate', effectReviewReaders}: UpdateOptions) {
@@ -139,6 +142,8 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   process.env.HOME = operatorHome;
   const runtime = fileURLToPath(new URL('./_build/local-runtime', salesforceLocalPackage));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  assert(!inferQuery || (catalogDatabase !== undefined && !withSource));
+  const modelSource = inferQuery ? await salesforceQueryModelEnvironment() : undefined;
   const resultName = withSource ? sourceResultName ?? 'updates' : 'answer';
   const source = catalogDatabase === undefined
     ? await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact,
@@ -146,11 +151,24 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
       ...(independentEffect ? {resultNames: ['answer', resultName]} : {})})
     : (await writeNativeDuckDbSources({directory, configuredHttps: true, resultNames: [resultName],
       sources: [{database: catalogDatabase, schema: 'main', table: 'records'}],
+      ...(modelSource ? {checkedEnvironment: modelSource.environment, standardResultStore: true} : {}),
     }, fileURLToPath(salesforceLocalPackage), undefined, runtime)).configurationDirectory;
   const accountPath = join(source, 'account.json');
   const account = JSON.parse(await readFile(accountPath, 'utf8'));
   account.account_id = 'salesforce-update-rejection';
   const permission = residentSourceFixturePermission;
+  const model = modelSource ? await prepareSalesforceQueryModel(t, root, source, modelSource,
+    artifact.localRuntime.sha256, principal, connection) : undefined;
+  const modelAccess = model ? [
+    {...permission('query-model-infer', model.configured.task.contract_cid!, 'infer'),
+      connection: {any_of: [model.configured.task.connector_id]}, principal: {any_of: [principal]}},
+    {...permission('query-model-raw', model.configured.task.contract_cid!, 'model_raw_capture'),
+      connection: {any_of: [model.configured.task.connector_id]}, principal: {any_of: [principal]}},
+    {...permission('query-model-issue', 'credential/' + model.authorization.issuer, 'issue'),
+      principal: {any_of: [principal]}},
+    {...permission('query-model-attest', 'key/' + model.authorization.hostKey, 'sign'),
+      principal: {any_of: [model.authorization.attester]}},
+  ] : [];
   const site = JSON.parse(await readFile(org.profilePath, 'utf8'));
   // The mismatching Site is refused during opening, before any grant is issued.
   const issuerFile = conflictingSite ? undefined : 'effect-issuer.json';
@@ -179,6 +197,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
     permission('host-attestation', attestation, 'sign'),
     permission('effect-issuer', 'credential/' + site.credentialAuthorityId, 'issue'),
   ].map(entry => ({...entry, principal: {any_of: [principal]}}))
+    .concat(modelAccess)
     .sort((left, right) => left.entry_id.localeCompare(right.entry_id));
   const configuration = canonicalJson(account);
   await writeFile(accountPath, configuration, {mode: 0o600});
@@ -258,6 +277,12 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   config.native.local.account_id = account.account_id;
   config.native.local.principal = principal;
   if (effectReviewReaders !== undefined) config.native.local.effect_review_readers = effectReviewReaders;
+  if (model) {
+    config.native.check_environment.evidence_bundle_cid = model.environmentCid;
+    config.native.local.model_http_installations = [model.configured.installation];
+    config.native.local.model_authorization_file = model.authorization.file;
+    config.native.local.installation_files.push(...model.configured.files, ...model.authorization.files);
+  }
   config.native.local.effect_http_installation = {profile_file: profileFile,
     site_file: effectSiteFile, publication_file: publicationFile,
     ...(issuerFile === undefined ? {} : {issuer_file: issuerFile})};
@@ -280,7 +305,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
     return original;
   };
   const credentialJournal = join(siteOriginal.journalRoot, 'credential-journal.sqlite3');
-  return {directory, configurationDirectory: source, hostInput, mapping, open, org, credentialJournal};
+  return {directory, configurationDirectory: source, hostInput, mapping, open, org, credentialJournal, model};
 }
 
 async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, options: UpdateOptions = {},

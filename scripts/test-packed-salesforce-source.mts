@@ -86,7 +86,7 @@ const modelApprovalOnly = process.argv.includes('--model-approval-only');
 const targetReadApprovalEnabled = !effectCommitRefusalOnly && !immediateAfterApprovalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
 const optionalCases = effectCommitRefusalOnly || immediateEffectOnly || immediateAfterApprovalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
-const compositionCases = effectCommitRefusalOnly ? [] : immediateAfterApprovalOnly ? modelApprovalOnly ? ['infer-model-approval']
+const selectedCompositionCases = effectCommitRefusalOnly ? [] : immediateAfterApprovalOnly ? modelApprovalOnly ? ['infer-model-approval']
   : twoSourceReadApproval ? ['read-approval'] : ['read-approval', 'infer-model-approval']
   : immediateEffectOnly ? [] : admissionOnly ? ['source'] : targetReadOnly ? [] : twoSourceReadApproval ? ['read-approval']
   : modelApprovalOnly ? ['infer-model-approval']
@@ -95,9 +95,11 @@ const compositionCases = effectCommitRefusalOnly ? [] : immediateAfterApprovalOn
   : process.argv.includes('--composed-graph-edge') ? ['infer-graph-edge']
   : process.argv.includes('--composed-graph') ? ['infer-graph-node','infer-graph-edge']
   : process.argv.includes('--composed-text') ? ['infer-text']
-  : process.argv.includes('--composed-infer') ? ['infer', 'infer-text']
+  : process.argv.includes('--composed-infer') ? ['adopted-query-infer']
   : twoSourceEffect ? ['two-source']
   : ['source', 'infer', 'infer-model-approval', 'infer-text', 'infer-graph-node', 'infer-graph-edge', 'read-approval'];
+const adoptedQueryInfer = selectedCompositionCases.includes('adopted-query-infer');
+const compositionCases = adoptedQueryInfer ? [] : selectedCompositionCases;
 const inferEnabled = compositionCases.some(kind => kind.startsWith('infer'));
 const composed = compositionCases.some(kind => kind !== 'source') || optionalCases.length > 0;
 const sourceReadApprovalExpected = JSON.parse(await readFile(join(repository,
@@ -242,6 +244,27 @@ acceptance: try {
     await pinnedDuckDBPackage(repository)],
     root);
   if (normalRelease !== undefined) auditPackedPackages(root, normalRelease.manifest.cohort.packages);
+  if (adoptedQueryInfer) {
+    const local = join(root, 'node_modules/@actql/local-node/_build/local-runtime');
+    const runtime = JSON.parse(await readFile(join(local, 'artifact.json'), 'utf8'));
+    assert.equal(runtime.sourceSha, sourceRevision);
+    const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+    assert(binary, 'The adopted Query Model test needs the Native CLI from the installed cohort');
+    assert.equal(createHash('sha256').update(await readFile(binary)).digest('hex'), runtime.binarySha256);
+    const preload = new URL('./fixtures/packed-salesforce-query-model-imports.mjs', import.meta.url);
+    const fixture = join(repository,
+      'adapters/connectors/salesforce/test/adopted-salesforce-query-model.test.mjs');
+    execFileSync(process.execPath, ['--import', preload.href, '--test', fixture], {
+      cwd: root, stdio: 'inherit', timeout: 120_000,
+      env: {...process.env, ACTQL_TEST_SALESFORCE_PACKED_CONSUMER: root},
+    });
+    if (normalRelease !== undefined) {
+      await normalRelease.verifyUnchanged();
+      auditPackedPackages(root, normalRelease.manifest.cohort.packages);
+    }
+    passed = true;
+    break acceptance;
+  }
   assert((await readFile(join(root, 'node_modules/@actql/local-node',
     '_build/js/release/build/connectors/salesforce/host_node/host_node.js')))
     .byteLength > 0);

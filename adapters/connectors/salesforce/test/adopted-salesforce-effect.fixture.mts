@@ -19,6 +19,7 @@ import {explainEffectUncertainty, formatEffectUncertainty, getSubmissionOutcome,
 import {committedEffectApprovalExit, damageRetainedEffectResult, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
+import {readCommittedRunSourceEvidence} from '../../../../scripts/fixtures/two-source-public-query.mjs';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {assertNoLegacyModelDatabases}
   from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
@@ -536,18 +537,24 @@ if (process.argv[2] === 'read-committed-source-update') {
   throw new Error(`The Salesforce Host did not stop at the ${at} COMMIT`);
 }
 
-export function registerSalesforceApprovalTests() {
-  test('adopted DuckDB Query supplies one signed Salesforce UPDATE and its cold Result', async t => {
+function registerSalesforceQueryEffectTest(inferQuery: boolean) {
+  const name = inferQuery ? 'adopted DuckDB Query and Model supply one signed Salesforce UPDATE and its cold Result' :
+    'adopted DuckDB Query supplies one signed Salesforce UPDATE and its cold Result';
+  test(name, async t => {
     const staging = await mkdtemp(join(tmpdir(), 'actql-effect-query-'));
     t.after(() => rm(staging, {recursive: true, force: true}));
     const catalogDatabase = join(staging, 'records.duckdb');
-    const duckdb: typeof import('@duckdb/node-api') = createRequire(import.meta.url)('@duckdb/node-api');
+    const consumer = process.env.ACTQL_TEST_SALESFORCE_PACKED_CONSUMER;
+    const requireDuckDb = createRequire(consumer === undefined ? import.meta.url : join(consumer, 'package.json'));
+    const duckdb: typeof import('@duckdb/node-api') = requireDuckDb('@duckdb/node-api');
     const database = await duckdb.DuckDBInstance.create(catalogDatabase);
     try {
       const client = await database.connect();
       try {
-        await client.run('CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
-        await client.run('INSERT INTO records VALUES (0, NULL), (1, 10)');
+        await client.run(inferQuery ? 'CREATE TABLE records(id DOUBLE NOT NULL, amount VARCHAR)' :
+          'CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
+        await client.run(inferQuery ? "INSERT INTO records VALUES (0, NULL), (1, 'urgent')" :
+          'INSERT INTO records VALUES (0, NULL), (1, 10)');
       } finally {
         client.closeSync();
       }
@@ -555,18 +562,30 @@ export function registerSalesforceApprovalTests() {
       database.closeSync();
     }
 
-    const {directory, hostInput: host, mapping, org} = await installAdoptedSalesforceUpdate(t, {catalogDatabase});
+    const {directory, hostInput: host, mapping, org, model} =
+      await installAdoptedSalesforceUpdate(t, {catalogDatabase, inferQuery});
     const source = JSON.parse(await readFile(new URL(
       '../../../../scripts/fixtures/native-local-cli/source-program.json', import.meta.url), 'utf8'));
     const id = 'a00000000000001';
+    const acquisition = source.stages[0];
+    if (model) {
+      acquisition.steps[1].select.push('amount');
+      acquisition.results.rows.fields.push('amount');
+    }
+    const nextName = model ? {property: {value: {field: 'value'}, name: 'risk'}} :
+      "CASE WHEN id = 1 THEN 'from-duckdb' ELSE 'unexpected' END";
     const document = JSON.stringify({
-      ...source, id: 'duckdb-signed-effect',
-      stages: [source.stages[0], {
+      ...source, id: model ? 'duckdb-model-signed-effect' : 'duckdb-signed-effect',
+      stages: [acquisition, {
         id: 'compute',
         inputs: {rows: {result: {stage: 'acquire', result: 'rows'}}},
-        steps: [{derive: {
+        steps: [...(model ? [
+          {from: 'rows', assert_rows: {unique_by: ['id']}},
+          {infer: {contract: model.configured.task.task_id, key: 'id', on_non_success: 'fail',
+            input: {text: {field: 'amount'}}}, as: 'classified'},
+        ] : []), {derive: {
           record_id: "CASE WHEN id = 1 THEN '" + id + "' ELSE 'unexpected' END",
-          next_name: "CASE WHEN id = 1 THEN 'from-duckdb' ELSE 'unexpected' END",
+          next_name: nextName,
         }, as: 'selected'}],
         results: {rows: {from: 'selected', fields: ['id', 'record_id', 'next_name']}},
         effects: {save: {update: {
@@ -586,10 +605,17 @@ export function registerSalesforceApprovalTests() {
       await checking.close();
     }
     assert.equal(org.seen.length, beforeCheck);
+    if (model) assert.deepEqual(model.inputs, []);
     const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
     const original = await runLocalUpdateStep({host, kind: 'submit', document});
     assert.equal(original.kind, 'submit');
     assert.deepEqual(writes(), []);
+    if (model) {
+      assert.equal(original.held.checkpoint?.kind, 'effect_set');
+      assert.equal(original.held.result_available, false);
+      model.assertHealthy();
+      assert.deepEqual(model.inputs, ['urgent']);
+    }
     const approved = await runLocalUpdateStep({host, kind: 'approve', original});
     assert.equal(approved.kind, 'approve');
     assert.deepEqual(writes(), []);
@@ -599,12 +625,20 @@ export function registerSalesforceApprovalTests() {
     assert.equal(completed.kind, 'resume');
     assert.equal(completed.state.run_id, original.held.run_id);
     assert.equal(completed.state.control?.physical_stop, 'confirmed');
-    assert.deepEqual(completed.rows, [{id: 1, record_id: id, next_name: 'from-duckdb'}]);
+    const expectedName = model ? 'high' : 'from-duckdb';
+    assert.deepEqual(completed.rows, [{id: 1, record_id: id, next_name: expectedName}]);
     assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
-      ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: 'from-duckdb'})],
+      ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: expectedName})],
     ]);
     const traffic = org.seen.length;
-    assert.deepEqual(await resume(), completed);
+    if (!model) assert.deepEqual(await resume(), completed);
+    const readEvidence = () => readCommittedRunSourceEvidence(directory, original.ref.runDefinitionCid,
+      [catalogDatabase, join(directory, 'records.duckdb')]);
+    const evidence = model ? readEvidence() : [];
+    if (model) {
+      assert.deepEqual(evidence.map(entry => entry.source_ref), ['connector://crm/main/r#v']);
+      assert.match(evidence[0].source_evidence_cid, /^sha256:[a-f0-9]{64}$/u);
+    }
     const submissionFile = join(staging, 'submission.json');
     const refFile = join(staging, 'run.json');
     await Promise.all([
@@ -622,8 +656,20 @@ export function registerSalesforceApprovalTests() {
       env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}});
     assert.deepEqual(reopened.trimEnd().split('\n').map(row => JSON.parse(row)), completed.rows);
     assert.equal(org.seen.length, traffic);
+    if (model) {
+      model.assertHealthy();
+      assert.deepEqual(model.inputs, ['urgent']);
+      assert.deepEqual(readEvidence(), evidence);
+    }
   });
+}
 
+export function registerSalesforceQueryModelEffectTest() {
+  registerSalesforceQueryEffectTest(true);
+}
+
+export function registerSalesforceApprovalTests() {
+  registerSalesforceQueryEffectTest(false);
   test('adopted Local Salesforce UPDATE is held, approved and applied once across processes', async t => {
     const {hostInput: host, mapping, org} = await installAdoptedSalesforceUpdate(t, {});
     const id = 'a00000000000001';

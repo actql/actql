@@ -603,7 +603,10 @@ test('ordinary packed composition ships JSON and authored text with independent 
   const selection = (flags: ScriptSelection) => fixtureSelection(script, flags, 'compositionCases');
   assert.deepEqual(selection([]), ['source', 'infer', 'infer-model-approval', 'infer-text', 'infer-graph-node', 'infer-graph-edge', 'read-approval']);
   assert.deepEqual(selection(['--two-source-effect']), ['two-source']);
-  assert.deepEqual(selection(['--composed-infer']), ['infer', 'infer-text']);
+  assert.deepEqual(fixtureSelection(script, ['--composed-infer'], '{adoptedQueryInfer, compositionCases}'),
+    {adoptedQueryInfer: true, compositionCases: []});
+  assert.deepEqual(fixtureSelection(script, ['--admission-only', '--composed-infer'],
+    '{adoptedQueryInfer, compositionCases}'), {adoptedQueryInfer: false, compositionCases: ['source']});
   assert.deepEqual(selection(['--model-approval-only']), ['infer-model-approval']);
   assert.deepEqual(selection(['--composed-text']), ['infer-text']);
   assert.deepEqual(selection(['--composed-graph-node']), ['infer-graph-node']);
