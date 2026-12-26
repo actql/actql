@@ -35,7 +35,7 @@ pub fn LocalCsvTable::page_transport(
     max_page_rows <= 0L {
     return None
   }
-  let transfer_bytes = Int64::min(max_file_bytes, max_page_bytes)
+  let transfer_bytes = max_file_bytes
   let max_rows = Int64::min(max_files, max_page_rows)
   guard @execution.checked_preparation_add_product(65536L, transfer_bytes, 32L)
     is Some(input_and_fields) &&
@@ -57,7 +57,7 @@ pub fn LocalCsvTable::page_transport(
 }
 
 ///|
-/// Quote the same selected one-page format for a fenced file size.
+/// Quote the same selected page format for a fenced file size.
 /// The stat is only a physical size bound. It does not authorize the file,
 /// claim an acquired row count or change the declared page/transfer ceilings.
 pub fn LocalCsvTable::observed_extent_transport(

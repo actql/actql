@@ -8636,8 +8636,8 @@ pub struct ClientProjectLocalCsvSelection {
 pub fn ClientProjectLocalCsvSelection::declaration(Self) -> @client_row_source_host.RowDeclaration
 pub fn ClientProjectLocalCsvSelection::file_locator(Self) -> (String, String)
 pub fn ClientProjectLocalCsvSelection::matches_check(Self, ClientProjectLocalFileCheck) -> Bool
-pub fn ClientProjectLocalCsvSelection::observed_extent_transport(Self, Int64) -> (@client_row_source_host.LocalCsvPageTransport, Int32)?
-pub fn ClientProjectLocalCsvSelection::prepare_response(Self, @client_row_source_host.RowRunResponseBorrow, observed_bytes? : Int64?) -> Result[(String, String, @client_row_source_host.LocalCsvWholeResponse), @client_row_source_host.LocalCsvWholeResponseIssue]
+pub fn ClientProjectLocalCsvSelection::observed_extent_transport(Self, Int64) -> Self?
+pub fn ClientProjectLocalCsvSelection::prepare_response(Self, @client_row_source_host.RowRunResponseBorrow) -> Result[(String, String, @client_row_source_host.LocalCsvWholeResponse), @client_row_source_host.LocalCsvWholeResponseIssue]
 pub fn ClientProjectLocalCsvSelection::read_current(Self, ClientProjectLocalFileCheck, @execution_authorization.AdmittedAccountConfiguration, String) -> Bool
 pub fn ClientProjectLocalCsvSelection::source_acquisition(Self) -> @sourceview_resolution.SourceAcquisition
 pub fn ClientProjectLocalCsvSelection::transport(Self) -> @client_row_source_host.LocalCsvPageTransport

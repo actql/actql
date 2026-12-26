@@ -192,15 +192,14 @@ fn ClientProjectLocalCsvSourceLimits::quote(
   table : @row_host.LocalCsvTable,
 ) -> @row_host.LocalCsvPageTransport? {
   let page_bytes = self.max_page_bytes.to_int64()
-  let file_bytes = Int64::min(self.max_file_bytes, page_bytes)
+  let file_bytes = self.max_file_bytes
   let columns = table.column_names.length().to_int64()
-  guard columns > 0L && file_bytes > 0L else { return None }
-  // A raw record needs one separator per column, except the final line
-  // terminator. The encoded record needs braces and a delimiter.
-  let rows = Int64::max(
-    1L,
-    Int64::min((file_bytes + 1L) / columns, (page_bytes - 1L) / 3L),
-  )
+  guard columns > 0L && file_bytes > 0L && file_bytes <= 2147483647L else {
+    return None
+  }
+  // Bound total rows by the file's separators and independent row limit.
+  // The page size bounds only one encoded page.
+  let rows = Int64::max(1L, (file_bytes + 1L) / columns)
   table.page_transport(
     file_bytes,
     page_bytes,
@@ -396,23 +395,29 @@ pub fn ClientProjectLocalCsvSelection::file_locator(
 }
 
 ///|
+/// Narrow this selection to its original file extent before the caller
+/// funds and opens the same generation. The acquisition and locator are kept.
 pub fn ClientProjectLocalCsvSelection::observed_extent_transport(
   self : Self,
   observed_bytes : Int64,
-) -> (@row_host.LocalCsvPageTransport, Int32)? {
+) -> Self? {
   let source = self.source
-  source.table.observed_extent_transport(
+  source.table
+  .observed_extent_transport(
     source.transport,
     source.max_page_bytes,
     observed_bytes,
   )
+  .map(pair => {
+    let (transport, max_page_bytes) = pair
+    { ..self, source: { ..source, transport, max_page_bytes, }, }
+  })
 }
 
 ///|
 pub fn ClientProjectLocalCsvSelection::prepare_response(
   self : Self,
   borrow : @row_host.RowRunResponseBorrow,
-  observed_bytes~ : Int64? = None,
 ) -> Result[
   (String, String, @row_host.LocalCsvWholeResponse),
   @row_host.LocalCsvWholeResponseIssue,
@@ -426,20 +431,11 @@ pub fn ClientProjectLocalCsvSelection::prepare_response(
     _ => return Err(@row_host.Row(@row_host.ForeignDeclaration))
   }
   let source = self.source
-  let (transport, page_bytes) = match observed_bytes {
-    None => (source.transport, source.max_page_bytes)
-    Some(extent) => {
-      guard self.observed_extent_transport(extent) is Some(quote) else {
-        return Err(@row_host.Csv(@row_host.InvalidLocalCsvLimits))
-      }
-      quote
-    }
-  }
   @row_host.prepare_local_csv_whole_response(
     borrow,
     source.catalog.declaration,
     source.table,
-    transport,
-    page_bytes,
+    source.transport,
+    source.max_page_bytes,
   ).map(response => (source.catalog.resolved_root, source.table.path, response))
 }

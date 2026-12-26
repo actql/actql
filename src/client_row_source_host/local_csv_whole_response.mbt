@@ -58,7 +58,7 @@ pub fn prepare_local_csv_whole_response(
   }
   guard max_page_bytes > 0 &&
     quote.transfer_bytes > 0L &&
-    quote.transfer_bytes <= max_page_bytes.to_int64() &&
+    quote.transfer_bytes <= 2147483647L &&
     quote.max_rows > 0L &&
     quote.max_rows <= 2147483647L &&
     quote.execution_bytes > 0L else {

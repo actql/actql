@@ -3,6 +3,7 @@
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
   FileCapacity(@resources.PublicationByteRefusal)
+  FileReadLimit(@resources.LedgerIssue)
   HttpStatus(Int32)
   HttpRequestLimit
   HttpDurationLimit
@@ -39,6 +40,14 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         "ACTQL_E_EXECUTION_LIMIT",
         "Declared File capacity exceeded: \{dimension} limit (requested \{refusal.requested} additional bytes, \{refusal.available} bytes available, limit \{refusal.limit} bytes)",
       )
+    }
+    FileReadLimit(issue) => {
+      let dimension = match issue {
+        TransferLimit => "transfer_bytes"
+        RetentionLimit => "retained_bytes"
+        _ => "execution_bytes"
+      }
+      ("ACTQL_E_EXECUTION_LIMIT", "Declared File read exceeded its \{dimension} limit")
     }
     HttpStatus(status) =>
       (
