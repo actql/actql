@@ -480,8 +480,20 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
     }
     None if self.project is None && settings.effect_http_installation is Some(_) => {
       let policy = local_registered_checkpoint_policy(capture, configuration)
+      // A saved approval skips Program checking. Bind the Site runtime to the
+      // selected Environment bytes and evidence from this same adoption Read.
+      let admitted = if action is Approve &&
+        configuration.sources.https_site() is Some(_) {
+        Some(local_resume_base_environment(capture, configuration))
+      } else {
+        None
+      }
       local_host_result(
-        capture.bind_adopted_sdk_runtime_in_original_read(runtime, policy),
+        capture.bind_adopted_sdk_runtime_in_original_read(
+          runtime,
+          policy,
+          admitted_environment=admitted,
+        ),
       )
       |> ignore
       Some(policy)
