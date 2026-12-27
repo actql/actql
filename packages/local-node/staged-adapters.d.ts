@@ -39,17 +39,6 @@ declare module '*/adapters/host-node/configured-https-host.mjs' {
 
 // Repository tests use the compiler's qualified output path before staging.
 declare module '*_build/js/release/build/client_values_host_abi/client_values_host_abi.js' {
-  // Checkout tests use the linked module directly before component staging.
-  type FailureProgress = Parameters<typeof import('../../adapters/host-common/managed-failure.mjs').beginManagedFailureProgress>[0];
-  export const strategyHostBeginManagedFailureProgress: FailureProgress['strategyHostBeginManagedFailureProgress'];
-  export const strategyHostManagedFailureAction: FailureProgress['strategyHostManagedFailureAction'];
-  export const strategyHostRecordManagedFailureAdditionalClosed: FailureProgress['strategyHostRecordManagedFailureAdditionalClosed'];
-  export const strategyHostRecordManagedFailureOperationsCloseAttempted: FailureProgress['strategyHostRecordManagedFailureOperationsCloseAttempted'];
-  export const strategyHostRecordManagedFailureOperationsClosed: FailureProgress['strategyHostRecordManagedFailureOperationsClosed'];
-  export const strategyHostRecordManagedFailureCleanupStopped: FailureProgress['strategyHostRecordManagedFailureCleanupStopped'];
-  export const strategyHostRecordManagedFailureExecutionSettled: FailureProgress['strategyHostRecordManagedFailureExecutionSettled'];
-  export const strategyHostRecordManagedFailureCleanupRefreshed: FailureProgress['strategyHostRecordManagedFailureCleanupRefreshed'];
-
   export function instantiate(inputs: Readonly<{hashSeed: number}>): Readonly<{
     clientValuesHostRenderStaticExplanation(wire: string, locale: string): unknown;
     clientValuesHostWatchExplorerSignals(register: (signal: 'SIGINT' | 'SIGTERM', received: () => void) => void,
