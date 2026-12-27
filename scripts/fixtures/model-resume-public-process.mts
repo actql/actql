@@ -12,7 +12,9 @@ import type {createNodeHostObservability} from '@actql/otel-node';
 import type {observeTwoSourceProvider} from './two-source-public-query.mjs';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
-import {spawnSync} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
+import {once} from 'node:events';
+import {isDeepStrictEqual} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -522,7 +524,7 @@ function checkContendingProcess() {
   });
   const stages = child.stderr?.match(/^contender:(?:opening|opened|submitting|same-run|failed|closing)$/gmu);
   assert.equal(child.error, undefined, `Contender ${(child.error as NodeJS.ErrnoException | undefined)?.code} after ${stages?.join(', ') ?? 'startup'}`);
-  assert.equal(child.status, phase === 'resume-cancelled-contended' ? 0 : 1, child.stderr);
+  assert.equal(child.status, 0, child.stderr);
   save('contending-process.json', {status: child.status});
 }
 if (phase === 'resume-cancelled-contended') {
@@ -731,6 +733,60 @@ async function cancelWithCommitReplyLoss() {
 }
 const injectedProviderFailure = options.providerReplyLoss === 'throw'
   ? new Error('Injected synchronous Model provider exception') : undefined;
+// Load the observer before the writer starts its bounded HTTP call. Keep
+// lookup, same-ref submission and observation inside the final response.
+function openDirectObserver() {
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], {
+    stdio: ['pipe', 'ignore', 'inherit', 'ipc'], timeout: 10_000,
+  });
+  const ready = Promise.withResolvers<void>();
+  const observed = Promise.withResolvers<void>();
+  child.on('message', stage => {
+    if (stage === 'opened') ready.resolve();
+    if (stage === 'observed') observed.resolve();
+  });
+  const exited = once(child, 'exit');
+  const wait = async (stage: Promise<void>) => {
+    await Promise.race([stage, exited.then(() => assert.fail('Direct observer exited before its observation'))]);
+  };
+  child.stdin!.end(JSON.stringify({...options, phase: 'contending-open'}));
+  return {
+    ready: () => wait(ready.promise),
+    async observe() {
+      child.send('observe');
+      await wait(observed.promise);
+    },
+    async finish() {
+      if (child.connected) child.disconnect();
+      const [status] = await exited;
+      assert.equal(status, 0);
+      save('contending-process.json', {status});
+    },
+  };
+}
+let directObserver: ReturnType<typeof openDirectObserver> | undefined;
+async function observeFinalCall() {
+  // Observe the writer while its final call is still in flight. The child
+  // must not claim the Run or change any of its original attempts.
+  const db = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+  try {
+    const snapshot = () => db.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+      WHERE namespace IN ('client_runs', 'client_model_call_scopes', 'client_model_call_ordinals',
+        'client_model_call_originals', 'client_model_call_settlements') ORDER BY namespace, record_key`).all();
+    const before = snapshot();
+    const rows = (name: string) => before.filter(row => row.namespace === name);
+    assert.equal(rows('client_runs').length, 1);
+    const owner = JSON.parse(Buffer.from(rows('client_runs')[0].body as Uint8Array).toString('utf8'));
+    assert.equal(owner.dispatch_reserved, true);
+    assert.equal(owner.physical_start_claimed, true);
+    assert.equal(owner.checkpoint, null);
+    assert.equal(rows('client_model_call_originals').length, 3);
+    assert.equal(rows('client_model_call_settlements').length, 2);
+    assert.ok(directObserver);
+    await directObserver.observe();
+    assert.ok(isDeepStrictEqual(snapshot(), before), 'The observer must not change the active writer');
+  } finally {db.close();}
+}
 function modelProviderReply(text: string) {
   const risk = fixtureRisk.get(text);
   assert.ok(risk !== undefined, `The fixed input changed: ${text}`);
@@ -750,7 +806,6 @@ function modelProviderReply(text: string) {
       text === (options.lostResponseInput ?? 'bravo')) {
     crash('provider_response_lost', {text});
   }
-  if (phase === 'resume-contended' && text === 'charlie') checkContendingProcess();
   const id = options.inputTexts === undefined ? `public-request-${text}` :
     `public-request-${capacityBatch === undefined ? '' : capacityBatch + '-'}${fixtureInputs.indexOf(text)}`;
   return {id, risk, errorStatus: options.providerError?.input === text ? options.providerError.status : undefined,
@@ -762,7 +817,11 @@ async function openAdoptedModelProvider() {
   const certificate = readFileSync(certPath);
   const endpointFile = path('adopted-model-endpoint.json');
   const retainedEndpoint = existsSync(endpointFile) ? read<string>('adopted-model-endpoint.json') : undefined;
-  const reply = stopPeer === undefined ? modelProviderReply : async (text: string) => {
+  const reply = phase === 'resume-contended' ? async (text: string) => {
+    const result = modelProviderReply(text);
+    if (text === 'charlie') await observeFinalCall();
+    return result;
+  } : stopPeer === undefined ? modelProviderReply : async (text: string) => {
     const reply = modelProviderReply(text);
     if (queuedCancel && calls().length < (options.cancelAfterSaved ?? 1)) return reply;
     stopPeer.entered.resolve(performance.now());
@@ -880,6 +939,14 @@ const execute = async () => { try {
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
   contenderStage('opened');
+  if (phase === 'resume-contended') {
+    directObserver = openDirectObserver();
+    await directObserver.ready();
+  } else if (phase === 'contending-open' && options.previousGeneration === undefined) {
+    const message = once(process, 'message');
+    process.send!('opened');
+    assert.equal((await message)[0], 'observe');
+  }
   if (projectPolicyPreview) {
     // Use the actual Project's View CID from static Explain before adopting
     // the Host that will submit, sign and resume the Model Run.
@@ -1486,6 +1553,13 @@ const execute = async () => { try {
   }
   const submissionRef = read<SubmissionReference>('submission-ref.json');
   contenderStage('submitting');
+  if (phase === 'contending-open' && options.previousGeneration === undefined) {
+    const receipt = await client!.lookupSubmission(submissionRef);
+    assert.equal(receipt.kind, 'ready');
+    const observed = await client!.attach(receipt.admission.ref);
+    assert.deepEqual(observed.ref, receipt.admission.ref);
+    assert.equal((await observed.status()).status, 'running');
+  }
   if (firstSaved && firstEntered) {
     const starting = client!.start(program, {submissionRef});
     try {
@@ -1545,16 +1619,24 @@ const execute = async () => { try {
     const original = read<RunReference>('run.json');
     assert.deepEqual(run!.ref, original);
     contenderStage('same-run');
-  } else save('run.json', run!.ref);
-  if (phase === 'contending-open' && options.previousGeneration !== undefined) {
-    // The owner is still inside COMMIT. Terminal observation belongs after its return.
+  } else if (phase !== 'contending-open') save('run.json', run!.ref);
+  if (phase === 'contending-open') {
+    // The parent is waiting for this child inside COMMIT or the final POST.
+    // Terminal observation belongs after the parent has returned.
     const receipt = await client!.lookupSubmission(submissionRef);
     assert.equal(receipt.kind, 'ready');
     assert.deepEqual(receipt.admission.ref, run!.ref);
     const current = await run!.status();
-    assert.equal(current.status, 'resuming');
-    assert.equal(current.control?.cancellation_requested, true);
+    if (options.previousGeneration !== undefined) {
+      assert.equal(current.status, 'resuming');
+      assert.equal(current.control?.cancellation_requested, true);
+    } else {
+      assert.equal(current.status, 'running');
+      assert.equal(current.result_available, false);
+      assert.ok(!observations.some(({name}) => name === 'physical_start_reserved'));
+    }
     output({runId: current.run_id, status: current.status});
+    if (options.previousGeneration === undefined) process.send!('observed');
     return;
   }
   const recoverySignal = phase === 'reconcile-crashed'
@@ -1970,6 +2052,7 @@ const execute = async () => { try {
 } finally {
   contenderStage('closing');
   const closeHost = await closeConnection();
+  await directObserver?.finish();
   if (options.withdrawAccountAfterSave) assert.deepEqual(closeHost, {pending: false});
   if (provider !== undefined) {
     const peer = provider.server;
