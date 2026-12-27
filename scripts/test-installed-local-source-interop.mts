@@ -780,7 +780,14 @@ async function checkCliSourceRefusal(installed: Awaited<ReturnType<typeof fixtur
   const first = submit('source-attempt-limit');
   const replay = submit('source-attempt-repeat');
   assert.notEqual(replay.pid, first.pid);
-  for (const run of [first, replay]) assert.equal(run.stderr.trim(), 'actql-native-client: ' + problem.code);
+  const expectedDiagnostic = {
+    code: problem.code,
+    message: 'The original input could not be prepared with the installed implementation limits.',
+  };
+  for (const run of [first, replay]) {
+    assert.equal(run.stdout, '');
+    assert.deepEqual(JSON.parse(run.stderr), expectedDiagnostic);
+  }
   const lookup = local('lookup-submission', ['lookup-submission', ...selector]);
   assert.notEqual(lookup.pid, first.pid);
   assert.notEqual(lookup.pid, replay.pid);
