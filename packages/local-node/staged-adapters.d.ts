@@ -154,7 +154,11 @@ declare module '*_build/js/release/build/platform_node/local_filesystem/local_fi
     borrow: (cleanup: (loan: unknown) => number) => number,
     close: () => unknown,
   ): unknown;
-  export function clientPublishNodeRootFile(loan: unknown, overwrite: boolean): undefined;
+  export function clientPublishNodeRootFile(
+    loan: unknown,
+    overwrite: boolean,
+    beforeRename: () => boolean,
+  ): undefined;
 
   export const clientStageNodePayloadFile: PayloadFileOperation;
   export const clientStopNodePayloadFile: PayloadFileOperation;
