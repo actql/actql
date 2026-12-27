@@ -422,6 +422,15 @@ test "reconciliation reports an unobserved physical start without changing the R
   let (submission, run) = original.val.unwrap()
   assert_true(run.cancellation_requested())
   assert_false(run.initial_compute_started())
+  let head = run.cancellation_head.unwrap()
+  assert_true(run.admits_initial_settlement_read(Some(head), true, true))
+  assert_false(run.admits_initial_settlement_read(None, true, true))
+  assert_false(run.admits_initial_settlement_read(Some(head), false, true))
+  assert_false(run.admits_initial_settlement_read(Some(head), true, false))
+  let absent = { ..run, cancellation_head: None, }
+  assert_false(absent.admits_initial_settlement_read(Some(head), true, true))
+  let later = { ..run, revision: run.revision + 1L, }
+  assert_false(later.admits_initial_settlement_read(Some(head), true, true))
   assert_true(run.unobserved_compute_start(submission))
   assert_true(requested.wire().contains("\"status\":\"running\""))
   let interrupted = observe(true)
