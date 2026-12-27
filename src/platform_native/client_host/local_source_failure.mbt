@@ -482,6 +482,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   effect_failure~ : NativeLocalFileEffectTerminalFailure? = None,
   source_failure~ : NativeLocalSourceReadFailure? = None,
   model_failure~ : @publication.BoundModelHttpFailure? = None,
+  refused_model_entry~ : (@publication.BoundModelInvocationScope, Int32, String)? = None,
   stopped_http_entry~ : (@publication.BoundModelInvocationScope, Int32, String)? = None,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
@@ -526,6 +527,28 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             journal.saved_run_state_locked(reference, start.request(), reads~) {
             Ok(value) => value
             Err(issue) => return Err(issue)
+          }
+          if refused_model_entry is Some((scope, slot, attempt)) {
+            guard !execution_unknown &&
+              run.initial_compute_started() &&
+              start is FirstValuesStart(first) &&
+              physical_equal(first.journal, journal) &&
+              run.publication_binding == Some(publisher.store_binding) &&
+              publisher.store.owns_exclusive_advisory_writer() else {
+              return Err(CustodyLost)
+            }
+            match
+              confirm_unsettled_file_model_entry(
+                run,
+                scope,
+                slot,
+                attempt,
+                self.max_snapshot_bytes,
+                operations.reads,
+              ) {
+              Ok(_) => ()
+              Err(issue) => return Err(issue)
+            }
           }
           // A saved terminal can change the Submission without advancing
           // the Run's control revision, so both originals matter here.

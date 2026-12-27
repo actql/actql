@@ -1689,6 +1689,15 @@ pub fn NativeClientMockModelWork::close(
           }
           saved.exporter = None
         }
+        let refused = self.settlement is Some({ refused_start: Some(_), .. })
+        if refused && self.settlement is Some(saved) {
+          guard !saved.journal_recorded &&
+            saved.store_complete &&
+            @model.retire_refused_model_overrun(saved.original) else {
+            return Err(CleanupPending)
+          }
+          self.settlement = None
+        }
         if self.settlement is Some(saved) &&
           (
             (saved.store_phase == ModelStoreEntered && !saved.store_complete) ||
@@ -1704,6 +1713,8 @@ pub fn NativeClientMockModelWork::close(
         @infer.cancel(active) |> ignore
         if !@infer.execution_stopped(active) {
           match @infer.advance_cancelled(active, NATIVE_MODEL_TURN_STEPS) {
+            Ok(@infer.Failed(@infer.Model(@model.Ledger(TokenLimit)), ..)) if refused &&
+              @infer.execution_stopped(active) => ()
             Ok(@infer.Failed(@infer.Model(@model.UnknownCalls), ..)) if self.provider_role
               is PortableHttp(_) &&
               @infer.execution_stopped(active) =>

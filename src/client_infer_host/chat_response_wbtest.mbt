@@ -41,6 +41,9 @@ test "saved Chat uses the response quantum and still waits for the same settleme
     abort("more compute cannot acknowledge the settlement")
   }
   assert_eq(observed, settled)
+  assert_false(
+    @model.retire_refused_model_overrun(call_settlement(active).unwrap()),
+  )
   let proof = attempt_evidence(active, 0).unwrap()
   let accounting = @publication.run_evidence_value_json(
     @model.model_attempt_accounting(proof),
@@ -754,4 +757,31 @@ test "strict Model terminal diagnostic requires the exact retained HTTP Attempt 
     )
     assert_eq(restored.state_wire(), wire)
   }
+}
+
+///|
+test "retiring a refused HTTP overrun preserves the original negative settlement ACK" {
+  let body =
+    #|{"id":"original-request","model":"original-model","usage":{"prompt_tokens":1,"completion_tokens":1000},"choices":[{"index":0,"message":{"role":"assistant","content":"{\"reason\":null,\"risk\":\"high\"}"},"finish_reason":"stop"}]}
+  let cleaned : Array[Bool] = []
+  let f = raw_save_fixture(cleanup_calls=cleaned)
+  install_saved_chat_response_fixture(f, body)
+  f.response.val = @model.PhysicalIoQuiescent(f.call, f.response.val)
+  guard encoded_finish(f.active, 32, f.work) is Settling(0, work~) else {
+    abort("expected the original pending overrun")
+  }
+  let settlement = call_settlement(f.active).unwrap()
+  assert_true(@model.retire_refused_model_overrun(settlement))
+  assert_false(@model.acknowledge_model_call_settlement(settlement))
+  assert_false(@model.retire_refused_model_overrun(settlement))
+  assert_true(
+    fixture_finish(f.active, initial_work=work)
+    is Failed(Model(@model.Ledger(@resources.TokenLimit)), ..),
+  )
+  assert_eq(cleaned, [false])
+  assert_eq(f.calls.val, 1)
+  assert_true(acquire_output(f.active) is None)
+  assert_false(cleanup(f.active).unwrap())
+  assert_true(cleanup(f.active).unwrap())
+  assert_eq(cleaned, [false])
 }

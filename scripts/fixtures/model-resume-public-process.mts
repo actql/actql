@@ -347,7 +347,7 @@ const namespaceOperand = (value: unknown) =>
 if (phase === 'refuse-stopped-settlement') {
   DatabaseSync.prototype.prepare = function(sql) {
     const statement = originalSqlitePrepare.call(this, sql);
-    if (!sql.startsWith('INSERT INTO main.actql_records(')) return statement;
+    if (!sql.startsWith('INSERT INTO actql_records(')) return statement;
     const run = statement.run;
     statement.run = function(...args: unknown[]) {
       if (namespaceOperand(args[0]) === 'client_model_call_settlements') {
