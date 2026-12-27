@@ -217,7 +217,7 @@ pub fn finish_ordered_row_query(RowRun, RowInputAcquisition, RowInputCompanion, 
 
 pub fn finish_row_run(RowRun) -> Result[Unit, RowHostIssue]
 
-pub fn[E] generate_funded_relation_row_declaration(String, String, String, Array[RowRelationViewSpec], (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (RowHostIssue) -> E, classifications? : Array[@check_environment.DataClassification]?) -> Result[RowDeclaration, E]
+pub fn[E] generate_funded_relation_row_declaration(String, String, String, Array[RowRelationViewSpec], (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (RowHostIssue) -> E, classifications? : Array[@check_environment.DataClassification]?, adopted? : AdoptedRelationCatalogRead?, retain_unadopted? : (RowDeclaration) -> Result[Unit, E]) -> Result[RowDeclaration, E]
 
 pub fn generate_relation_row_declaration(String, String, String, Array[RowRelationViewSpec], RowDeclarationLimits, classifications? : Array[@check_environment.DataClassification]?, pushdown? : Array[Array[@check_environment.PushdownOperation]]?) -> Result[RowDeclaration, RowHostIssue]
 
@@ -705,7 +705,6 @@ pub fn start_row_input_acquisition(RowInputAcquisition, String, (RowAttempt) -> 
 pub struct AdoptedRelationCatalogRead {
   // private fields
 }
-pub fn AdoptedRelationCatalogRead::generate(Self, String, String, String, Array[RowRelationViewSpec]) -> Result[RowDeclaration, RowHostIssue]?
 
 pub(all) struct DeclaredFileReadFields {
   identity : String

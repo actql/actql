@@ -99,7 +99,7 @@ fn AdoptedRelationCatalogRead::verified_fields(
   entry : @environment.Member,
   connector : String,
   views : Array[RowRelationViewSpec],
-) -> (String, Int32, Array[AdoptedRelationSchemaGeometry])? {
+) -> (String, Array[AdoptedRelationSchemaGeometry])? {
   let catalog = @environment.member_body(entry)
   guard @decode.lookup_original_field(catalog, "commands") is Some(commands) &&
     @decode.array_length(commands) == Some(0) &&
@@ -107,15 +107,7 @@ fn AdoptedRelationCatalogRead::verified_fields(
     is Some(original_views) &&
     @decode.array_length(original_views) == Some(views.length()) &&
     @decode.lookup_original_field(catalog, "contracts") is Some(contracts) &&
-    adopted_relation_text(catalog, "catalog_cid") is Some(cid) &&
-    self.original_slice(catalog) is Some(wire) else {
-    return None
-  }
-  let (bytes, _, _) = @environment.member_emission_geometry(entry)
-  // Hash the exact borrowed range. A canonical entry's measurement is valid
-  // for this optimization only if it describes these original bytes.
-  guard wire.length() == bytes &&
-    "sha256:" + @sha.hex(wire.to_owned()) == @environment.member_cid(entry) else {
+    adopted_relation_text(catalog, "catalog_cid") is Some(cid) else {
     return None
   }
   let geometries = Array(capacity=views.length())
@@ -146,7 +138,7 @@ fn AdoptedRelationCatalogRead::verified_fields(
       contracts: @contract.observe_read_construction_geometry(fields),
     })
   }
-  Some((cid, bytes, geometries))
+  Some((cid, geometries))
 }
 
 ///|
@@ -176,12 +168,13 @@ fn adopted_relation_retained_units(
 /// The current Catalog is an optimization only for exactly corresponding
 /// declaration inputs. On a different layout the ordinary bounded constructor
 /// still validates the provider's original declaration.
-pub fn AdoptedRelationCatalogRead::generate(
+fn AdoptedRelationCatalogRead::generate(
   self : Self,
   connector : String,
   registration : String,
   version : String,
   views : Array[RowRelationViewSpec],
+  classifications~ : Array[@environment.DataClassification]? = None,
 ) -> Result[RowDeclaration, RowHostIssue]? {
   guard adopted_relation_matching_catalog(self.environment, connector, version)
     is Some(entry) else {
@@ -209,8 +202,13 @@ pub fn AdoptedRelationCatalogRead::generate(
     (self.fund)(0L, quote + bytes.to_int64(), false) else {
     return Some(Err(Physical(ExecutionLimit)))
   }
+  guard self.original_slice(@environment.member_body(entry)) is Some(wire) &&
+    wire.length() == bytes &&
+    "sha256:" + @sha.hex(wire.to_owned()) == @environment.member_cid(entry) else {
+    return Some(Err(ForeignDeclaration))
+  }
   guard self.verified_fields(entry, connector, views)
-    is Some((original_cid, catalog_bytes, schemas)) else {
+    is Some((original_cid, schemas)) else {
     return None
   }
   let verification_peak = Ref(0L)
@@ -235,7 +233,7 @@ pub fn AdoptedRelationCatalogRead::generate(
       verification_peak=Some(verification_peak),
     ).bind(@execution.preparation_representation_cost)
     is Some(construction) &&
-    adopted_relation_retained_units(catalog_bytes, schemas).bind(
+    adopted_relation_retained_units(bytes, schemas).bind(
       @execution.preparation_representation_cost,
     )
     is Some(retained) &&
@@ -247,7 +245,7 @@ pub fn AdoptedRelationCatalogRead::generate(
     return Some(Err(Physical(ExecutionLimit)))
   }
   let declaration = generate_relation_row_declaration(
-    connector, registration, version, views, relation_restore_limits,
+    connector, registration, version, views, relation_restore_limits, classifications~,
   )
   Some(
     declaration.bind(result => {

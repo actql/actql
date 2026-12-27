@@ -687,7 +687,14 @@ pub fn[E] generate_funded_relation_row_declaration(
   prepare : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
   refusal : (RowHostIssue) -> E,
   classifications~ : Array[@environment.DataClassification]? = None,
+  adopted~ : AdoptedRelationCatalogRead? = None,
+  retain_unadopted~ : (RowDeclaration) -> Result[Unit, E] = _ => Ok(()),
 ) -> Result[RowDeclaration, E] {
+  if adopted.bind(original => {
+      original.generate(connector_id, registration, version, views, classifications~)
+    }) is Some(declaration) {
+    return declaration.map_err(refusal)
+  }
   fund_relation_row_declaration(
     connector_id,
     registration,
@@ -704,7 +711,9 @@ pub fn[E] generate_funded_relation_row_declaration(
       views,
       relation_restore_limits,
       classifications~,
-    ).map_err(refusal)
+    )
+    .map_err(refusal)
+    .bind(declaration => retain_unadopted(declaration).map(_ => declaration))
   })
 }
 

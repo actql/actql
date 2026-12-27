@@ -80,6 +80,7 @@ pub fn installed_http_list_catalog(
     classifications=Some(
       views.map(view => adoption.profile.site_classification(view.resource)),
     ),
+    adopted=adoption.profile.adopted_relation_catalog(),
   ).map(declaration => {
     catalog: AdoptedDeclaration(declaration),
     authentication: first.authentication,
@@ -204,6 +205,7 @@ pub fn prepare_installed_http_relation_declaration(
   views : Array[RowRelationViewSpec],
   fund : (Int64, Int64) -> Bool,
   classifications~ : Array[@environment.DataClassification]? = None,
+  adopted~ : @row_source_host.AdoptedRelationCatalogRead? = None,
 ) -> Result[RowDeclaration, InstalledHttpSourceInstallationIssue] {
   @row_source_host.generate_funded_relation_row_declaration(
     connector_id,
@@ -217,14 +219,21 @@ pub fn prepare_installed_http_relation_declaration(
       }
       Ok(())
     },
-    _ => Profile,
+    issue => {
+      match issue {
+        Physical(ExecutionLimit) => Limits
+        _ => Profile
+      }
+    },
     classifications~,
-  ).bind(declaration => {
-    guard @row_source_host.relation_declaration_retained_bytes(declaration)
-      is Some(bytes) &&
-      fund(bytes, bytes) else {
-      return Err(Limits)
-    }
-    Ok(declaration)
-  })
+    adopted~,
+    retain_unadopted=declaration => {
+      guard @row_source_host.relation_declaration_retained_bytes(declaration)
+        is Some(bytes) &&
+        fund(bytes, bytes) else {
+        return Err(Limits)
+      }
+      Ok(())
+    },
+  )
 }

@@ -97,7 +97,13 @@ fn prepare_hubspot_update_declaration(
     Err(issue) => return Err(hubspot_effect_declaration_issue(issue))
   }
   let declaration = match
-    hubspot_row_declaration(profile, hubspot_relation_views(originals), fund) {
+    @local.prepare_installed_http_relation_declaration(
+      profile.connector_id,
+      "hubspot",
+      "hubspot/0.1",
+      hubspot_relation_views(originals),
+      fund,
+    ) {
     Ok(declaration) => declaration
     Err(issue) => return Err(hubspot_effect_declaration_issue(issue))
   }

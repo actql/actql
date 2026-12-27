@@ -24,12 +24,14 @@ fn adopted_relation_environment_fixture(
 ///|
 test "an adopted Relation declaration separates workspace and exact Catalog retention" {
   let view = saved_relation_view()
+  let classifications = Some([@environment.Public])
   let original_declaration = generate_relation_row_declaration(
     "content-fixture",
     "fixture",
     "fixture/0.1",
     [view],
     relation_restore_limits,
+    classifications~,
   ).unwrap()
   let (bytes, environment) = adopted_relation_environment_fixture(
     original_declaration.catalog,
@@ -39,10 +41,20 @@ test "an adopted Relation declaration separates workspace and exact Catalog rete
     charges.push((r, e, live))
     true
   })
-  let result = read
-    .generate("content-fixture", "fixture", "fixture/0.1", [view])
-    .unwrap()
-    .unwrap()
+  let generate = adopted => {
+    generate_funded_relation_row_declaration(
+      "content-fixture",
+      "fixture",
+      "fixture/0.1",
+      [view],
+      _ => Err(RowHostIssue::InvalidSpecification),
+      issue => issue,
+      classifications~,
+      adopted=Some(adopted),
+      retain_unadopted=_ => Err(RowHostIssue::InvalidSpecification),
+    )
+  }
+  let result = generate(read).unwrap()
   assert_eq(result.catalog, original_declaration.catalog)
   assert_eq(result.catalog_cid, original_declaration.catalog_cid)
   assert_eq(result.view_bodies, original_declaration.view_bodies)
@@ -59,8 +71,7 @@ test "an adopted Relation declaration separates workspace and exact Catalog rete
     e <= working - 1L
   })
   assert_true(
-    short.generate("content-fixture", "fixture", "fixture/0.1", [view])
-    is Some(Err(Physical(ExecutionLimit))),
+    generate(short) is Err(Physical(ExecutionLimit)),
   )
   assert_eq(retained_calls, 0)
 }
@@ -78,7 +89,14 @@ test "a different original cannot supply a Relation declaration workspace quote"
   let (bytes, environment) = adopted_relation_environment_fixture(
     declaration.catalog,
   )
-  let foreign = @utf8.encode("{}")
+  let foreign = @utf8.encode(
+    @utf8.decode_lossy(bytes).replace(
+      old="content-fixture",
+      new="content-foreign",
+    ),
+  )
+  assert_eq(foreign.length(), bytes.length())
+  assert_true(foreign != bytes)
   let mut declarations = 0
   let fund = (_, _, live) => {
     if live {
@@ -87,16 +105,19 @@ test "a different original cannot supply a Relation declaration workspace quote"
     true
   }
   let changed = { ..view, schema_cid: "sha256:" + "0".repeat(64), }
-  for
-    (read, input) in [
-      (adopted_relation_catalog_read(environment, foreign, fund), view),
-      (adopted_relation_catalog_read(environment, bytes, fund), changed),
-    ] {
-    assert_true(
-      read.generate("content-fixture", "fixture", "fixture/0.1", [input])
-      is None,
+  let wrong_bytes = adopted_relation_catalog_read(environment, foreign, fund)
+  assert_true(
+    generate_funded_relation_row_declaration(
+      "content-fixture", "fixture", "fixture/0.1", [view], _ => Ok(()),
+      issue => issue, adopted=Some(wrong_bytes),
     )
-  }
+    is Err(ForeignDeclaration),
+  )
+  let read = adopted_relation_catalog_read(environment, bytes, fund)
+  assert_true(
+    read.generate("content-fixture", "fixture", "fixture/0.1", [changed])
+    is None,
+  )
   assert_eq(declarations, 0)
 }
 
@@ -134,10 +155,13 @@ test "wide adopted Relation quotes original field geometry on a bounded Read" {
     peak = Int64::max(peak, working)
     working <= read_limit
   })
-  let result = read
-    .generate("content-fixture", "fixture", "fixture/0.1", [view])
-    .unwrap()
-    .unwrap()
+  let generate = adopted => {
+    generate_funded_relation_row_declaration(
+      "content-fixture", "fixture", "fixture/0.1", [view],
+      _ => Err(RowHostIssue::InvalidSpecification), issue => issue, adopted=Some(adopted),
+    )
+  }
+  let result = generate(read).unwrap()
   assert_eq(result.catalog_cid, declaration.catalog_cid)
   assert_eq(result.catalog, declaration.catalog)
   assert_eq(result.view_bodies, declaration.view_bodies)
@@ -151,8 +175,7 @@ test "wide adopted Relation quotes original field geometry on a bounded Read" {
     working < peak
   })
   assert_true(
-    short.generate("content-fixture", "fixture", "fixture/0.1", [view])
-    is Some(Err(Physical(ExecutionLimit))),
+    generate(short) is Err(Physical(ExecutionLimit)),
   )
   assert_false(retained)
 }
