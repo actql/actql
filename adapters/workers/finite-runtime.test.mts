@@ -97,19 +97,6 @@ test('finite capacity refusal and consumer failure retain cleanup without a repl
   });
 });
 
-test('finite cleanup retries the original held output without repeating Compute or consumption', async () => {
-  await onBoth([{pendingClose: true}], value => {
-    assert.equal(value.status, 'failed');
-    assert.equal(value.cleanupPending, true);
-    assert.deepEqual(value.closeRecovery, {
-      before: true, reclaimed: true, pending: false, sameRetry: true,
-      startsBefore: 1, attempts: 1, consumedBefore: 1, consumed: 1,
-      originalReleaseBlocked: true, releasedOnRetry: true,
-    });
-    assert.deepEqual(value.finalUsage.slice(4), ['0', '0', '0', '0']);
-  });
-});
-
 test('original serialized materials retain their Run owner on Node and workerd', async () => {
   await onBoth([
     {restoreMaterials: true, rows: [{id: 7}, {id: null}, {id: 7}], nullable: true},

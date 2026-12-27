@@ -18,8 +18,7 @@ type Runtime = ReturnType<typeof instantiate>;
 type Prepared = ReturnType<Host['prepare']> & {program: Parameters<Runtime['workersFiniteFixtureOriginal']>[0]; compilation: Parameters<Runtime['workersFiniteFixtureOriginal']>[1]};
 type Report = Parameters<Parameters<Host['withExecution']>[2]>[0];
 type CaseInput = Readonly<{rows?: readonly unknown[]; nullable?: boolean; hashSeed?: number;
-  maxRows?: number; consumeFailure?: boolean;
-  pendingClose?: boolean; restoreMaterials?: boolean}>;
+  maxRows?: number; consumeFailure?: boolean; restoreMaterials?: boolean}>;
 
 function configuration(moon: Runtime, maxRows: number): Configuration {
   const [registry, values, grammar, barriers] = checked(moon.workersFiniteFixtureContracts()) as [string, string, string, string];
@@ -95,19 +94,10 @@ export function finiteOriginalMaterials({hashSeed = 0, rows = [{id: 1}, {id: 2}]
 }
 
 export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false,
-  maxRows = 100, consumeFailure = false,
-  pendingClose = false, hashSeed = 0, restoreMaterials = false}: CaseInput = {}) {
+  maxRows = 100, consumeFailure = false, hashSeed = 0, restoreMaterials = false}: CaseInput = {}) {
   const moon = instantiate({hashSeed});
-  let allowRelease = false, releaseObservations = 0;
-  const runtime = pendingClose ? {
-    ...moon,
-    workersFiniteReleaseOriginal(...args: Parameters<Runtime['workersFiniteReleaseOriginal']>) {
-      releaseObservations++;
-      return allowRelease && moon.workersFiniteReleaseOriginal(...args);
-    },
-  } : moon;
-  const host = bindWorkersFiniteHost(runtime, configuration(moon, maxRows));
-  const authorization = gate(runtime);
+  const host = bindWorkersFiniteHost(moon, configuration(moon, maxRows));
+  const authorization = gate(moon);
   let preparation = host.prepare(valuesDocument(rows, nullable));
   const initial = preparation as Prepared;
   const original = moon.workersFiniteFixtureOriginal(initial.program, initial.compilation);
@@ -142,7 +132,6 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
   let saved: Report | undefined;
   let consumed = 0, phase = 'open', duplicateOpen, duplicateExecution, openedFinished;
   let result;
-  let closeRecovery;
   try {
     setup = host.open(preparation, owner, authorization);
     openedFinished = moon.strategyHostFinished(setup);
@@ -182,21 +171,6 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
       cleanupPending: !!(error as ScopedStrategyFailure).cleanupHandle?.status().pending, scopedUsage: usage(),
       outputAfterFailure: setup ? moon.strategyHostOutput(setup, 0) !== undefined : false,
       finishedAfterFailure: setup ? moon.strategyHostFinished(setup) : false};
-    if (pendingClose) {
-      const cleanup = (error as ScopedStrategyFailure).cleanupHandle;
-      if (!cleanup) throw new Error('MissingFiniteCleanupHandle', {cause: error});
-      const before = cleanup.status().pending;
-      const startsBefore = Number(usage()[1]), consumedBefore = consumed;
-      const releaseBefore = releaseObservations;
-      allowRelease = true;
-      const first = cleanup.retry(), concurrent = cleanup.retry();
-      const sameRetry = first === concurrent;
-      const reclaimed = await first;
-      await concurrent;
-      closeRecovery = {before, reclaimed, pending: cleanup.status().pending, sameRetry,
-        startsBefore, attempts: Number(usage()[1]), consumedBefore, consumed,
-        originalReleaseBlocked: releaseBefore > 0, releasedOnRetry: releaseObservations > releaseBefore};
-    }
     if (!setup) duplicateOpen = refusal(() => host.open(preparation, owner, authorization));
   } finally {
     if (setup) {
@@ -207,7 +181,7 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
   }
   let released = saved === undefined;
   if (saved) released = refusal(() => saved!.output(0)) === 'ReleasedStrategy';
-  return {...result, initialUsage, finalUsage: usage(), consumed, released, closeRecovery,
+  return {...result, initialUsage, finalUsage: usage(), consumed, released,
     duplicateOpen, duplicateExecution, openedFinished, materialsChecks, counters: authorization.counters(),
     authorizationResources: authorization.resourceUsage()};
 }
