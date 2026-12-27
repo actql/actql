@@ -1,4 +1,133 @@
 ///|
+test "captured INFER retains its original result port before a managed Graph suffix" {
+  let (original, _, _, _) = composed_infer_run_materials_fixture()
+  let source = @checked.checked_environment(
+    @strategy.graph_program(original.graph),
+  )
+  let writer = @encode.writer(100000, 10000, 64)
+  @environment.emit(source, writer)
+  let body = @encode.finish(writer)
+    .replace(
+      old="\"evidence_bundle_cid\":\"" + @environment.cid(source) + "\",",
+      new="",
+    )
+    .replace(
+      old="\"max_graph_input_edges\":",
+      new="\"max_graph_construction_edges\":1000," +
+        "\"max_graph_construction_input_rows\":1000," +
+        "\"max_graph_construction_nodes\":1000,\"max_graph_input_edges\":",
+    )
+  let unsigned = parse_plan_identity_value(body, 100000, 10000, 64).unwrap()
+  let cid = @canonical.cid_value(unsigned, 100000, 10000, 64)
+  let wire = @canonical.stringify_value(
+    @canonical.object_with_string_field(unsigned, "evidence_bundle_cid", cid).unwrap(),
+    100000,
+    10000,
+    64,
+  )
+  let environment = admit_client_check_environment(
+    wire,
+    cid,
+    { text_time: false, veca: false, },
+    { rela: true, sga: true, tea: false, calendar: false, text_rank: false, },
+    graph=true,
+  ).unwrap()
+  let document =
+    #|{
+    #|  "version": "actql/0.1", "id": "captured-model-graph",
+    #|  "stages": [{
+    #|    "id": "main", "inputs": {"remote": {"connector": "crm/main", "resource": "r"}},
+    #|    "steps": [
+    #|      {"filter": "id >= 0"},
+    #|      {"select": ["id", "amount"]},
+    #|      {"derive": {"text": {"literal": "original source input"}}},
+    #|      {"assert_rows": {"unique_by": ["id"]}},
+    #|      {"infer": {"contract": "model-task:risk-score.v1", "key": "id",
+    #|        "input": {"text": {"field": "text"}}}, "as": "inferred"},
+    #|      {"derive": {"record_key": "id", "status": "outcome"}, "as": "classified"},
+    #|      {"graph": {"version": "actql-graph-constructor/0.1", "nodes": [{
+    #|        "name": "Record", "from": "classified", "key": ["record_key"], "labels": [{
+    #|          "name": "Record", "properties": {"mode": "columns", "columns": [
+    #|            {"from": "status", "to": "status"}
+    #|          ]}
+    #|        }]
+    #|      }], "edges": []}, "as": "g"},
+    #|      {"from": "g", "node_rows": {"definition": "Record"}},
+    #|      {"sort": [{"record_key": "asc"}], "as": "ordered"}
+    #|    ],
+    #|    "results": {"rows": {"from": "ordered", "fields": ["record_key", "status"]}}
+    #|  }],
+    #|  "results": {"answer": {"from": {"stage": "main", "result": "rows"}}}
+    #|}
+  let prepared = match
+    prepare_effect_free_client_program(
+      document,
+      Json,
+      environment,
+      None,
+      client_standard_program_preparation_limits(),
+    ) {
+    Ok(value) => value
+    Err(Check(issue)) =>
+      match @checked.diagnostic_cause(issue) {
+        @checked.LocalConstructionFailure::Source(
+          @checked.SourceFailure::SourceView(
+            Program(Program(Pipeline(_, nested))),
+          ),
+        ) => fail(@debug.to_string(nested.kind))
+        cause => raise cause
+      }
+    Err(Graph(issue)) => fail(@debug.to_string(issue))
+    Err(_) => fail("the checked acquired Model and Graph Program must prepare")
+  }
+  assert_eq(prepared_client_acquisition_count(prepared), 1)
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  assert_eq(client_infer_occurrence_coordinates(occurrence), (0, 0, 4))
+  assert_eq(client_infer_occurrence_output_step(occurrence), Some(4))
+  let graph = prepared.graph
+  assert_eq(@strategy.graph_task_count(graph), 5)
+  assert_eq(@strategy.graph_task_prefix_end(graph, 0), Some(4))
+  for consumer in 1..<5 {
+    let step = consumer + 4
+    assert_eq(@strategy.graph_task_selected_step(graph, consumer), Some(step))
+    let edge = @strategy.graph_data_at(graph, consumer - 1).unwrap()
+    assert_eq(
+      (edge.producer, edge.consumer, edge.target),
+      (consumer - 1, consumer, @pipeline.Step(step - 1)),
+    )
+    assert_eq(@strategy.data_edge_operation_input(edge), Some((step, 0)))
+  }
+  assert_eq(@strategy.graph_result_task(graph, 0), Some(4))
+  assert_true(@strategy.graph_ordered_inputs_complete(graph))
+  let bounds = {
+    ..run_materials_limits(),
+    sequence: client_standard_values_sequence_limits(),
+  }
+  let component = issue_installed_client_composed_infer_plan_graph(
+    occurrence,
+    client_infer_graph_test_execution(prepared, occurrence=Some(occurrence)),
+    bounds.sequence,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
+  ).unwrap()
+  let compilation = issue_prepared_client_multi_infer_compilation(
+    prepared,
+    [component],
+    run_materials_manifests(),
+    bounds.sequence,
+    bounds.max_sequence_steps,
+    bounds.max_sequence_work,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
+  ).unwrap()
+  assert_eq(compilation.infers.length(), 1)
+  assert_true(physical_equal(compilation.infers[0], component))
+  assert_eq(client_task_compilation_result_names(compilation), ["answer"])
+}
+
+///|
 fn captured_infer_result_fixture() -> (
   PreparedClientEffectComputation,
   ClientInferPlanGraph,
