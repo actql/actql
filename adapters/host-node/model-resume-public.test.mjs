@@ -114,6 +114,38 @@ test('public Model HTTPS keeps a waiting Model Checkpoint private from an adopte
   assertSends(f, []);
 });
 
+test('public Source and Model https: an adopted metadata peer cannot look up a foreign submission', async t => {
+  const f = await fixture(t, {transport: 'https', acquired: true, observeSourceModelBoundary: true, modelMetadataPeer: true});
+  const original = f.phase('wait');
+  assert.equal(original.status, 'waiting_checkpoint');
+  assert.equal(original.source.sourceReadSessions, 1);
+  assertSends(f, []);
+  const saved = combinedWaitingClosure(f, original.ref);
+  const retainedSource = () => {
+    const db = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const key = original.summary.checkpointCid + '/source/0';
+      const holding = db.prepare("SELECT length(body) AS bytes, revision FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?").get(key);
+      const capacity = db.prepare("SELECT reserved_bytes AS bytes, reserved_objects AS objects FROM actql_capacity WHERE namespace = 'publication_payload' AND reservation_key = ?").get('model-checkpoint:' + key);
+      return {holding, capacity};
+    } finally { db.close(); }
+  };
+  const retained = retainedSource();
+  assert.ok(retained.holding && retained.holding.bytes > 0);
+  assert.deepEqual({...retained.capacity}, {bytes: retained.holding.bytes, objects: 1});
+
+  const peer = f.phase('probe-waiting', {lookupAsAdoptedMetadata: true, observeRetainedModelReads: true});
+  assert.ok(Number.isInteger(original.pid) && Number.isInteger(peer.pid));
+  assert.notEqual(peer.pid, original.pid);
+  assert.equal(peer.submissionLookupWrites, 0);
+  assert.equal(peer.sourceCaptureFilesOpened, 0);
+  assert.deepEqual(peer.retainedModelReads, {review: 0, model: 0});
+  assert.equal(peer.source.sourceReadSessions, 0);
+  assert.deepEqual(combinedWaitingClosure(f, original.ref), saved);
+  assert.deepEqual(retainedSource(), retained);
+  assertSends(f, []);
+});
+
 test('public Model https: rejects a signed approval when the Account is withdrawn after review', async t => {
   const f = await fixture(t, {transport: 'https', accountlessAnswer: 'approved'});
   const waiting = f.phase('wait');

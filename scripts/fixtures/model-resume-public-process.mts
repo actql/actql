@@ -43,6 +43,7 @@ type FixtureArguments = {
   sourceCaptureStop?: 'preparing' | 'ledger' | 'holding' | 'roster' | 'ciphertext-staged' |
     'ciphertext-linked' | 'ciphertext' | 'retained' | 'terminal';
   sourceCaptureReadAs?: 'foreign-principal' | 'foreign-scope';
+  lookupAsAdoptedMetadata?: boolean;
   expectCaptureReleased?: boolean;
   countSourceRestoreReads?: boolean;
   cancelAfterSaved?: 1 | 2;
@@ -104,7 +105,7 @@ if (retainedModelReads !== undefined) {
     undoCaptureReads.push(() => Object.defineProperty(StatementSync.prototype, name, {value: original}));
   }
 }
-if (options.sourceCaptureReadAs !== undefined || probeModelEvidenceReads) {
+if (options.sourceCaptureReadAs !== undefined || options.lookupAsAdoptedMetadata || probeModelEvidenceReads) {
   const directory = join(options.root, 'host', 'checkpoints');
   const modelEvidenceDirectory = join(options.root, 'host', 'results', '.model-evidence');
   const count = (file: unknown) => {
@@ -811,6 +812,12 @@ const execute = async () => { try {
   if (transport === 'https') {
     const authenticate = (header: string | undefined) => header === 'Bearer fixture-owner' ? owner :
       header === `Bearer ${modelMetadataOnlyPrincipal}` ? modelMetadataOnlyPrincipal : undefined;
+    if (options.lookupAsAdoptedMetadata) {
+      const account = read<{entries: {entry_id: string}[]}>('host/source/account.json');
+      const entries = account.entries.filter(entry => entry.entry_id === modelMetadataReadPermission);
+      assert.equal(entries.length, 1);
+      metadataAccount = Buffer.from(JSON.stringify({...account, entries}));
+    }
     let opening = true;
     host = await openInstalledRemoteHttpHost({directory: path('host'), authenticate, observation,
       authorization: {principal: owner, connection: 'cli',
@@ -839,7 +846,8 @@ const execute = async () => { try {
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     client = await connect({mode: 'remote', durability: 'durable',
       endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`,
-      token: options.sourceCaptureReadAs === 'foreign-principal' ? 'fixture-metadata-only' : 'fixture-owner',
+      token: options.lookupAsAdoptedMetadata ? modelMetadataOnlyPrincipal :
+        options.sourceCaptureReadAs === 'foreign-principal' ? 'fixture-metadata-only' : 'fixture-owner',
       ...(telemetry === undefined ? {} : {traceContext: () => options.observation!.parent})});
   } else {
     const adoptProject = options.projectModelPath !== undefined &&
@@ -870,6 +878,28 @@ const execute = async () => { try {
       const reservation = audit.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_source_capture_reservations' AND record_key = ?");
       await until(() => reservation.get(stopped.runId) === undefined);
     } finally {audit.close();}
+  }
+  if (options.lookupAsAdoptedMetadata) {
+    assert.ok(journal);
+    const summary = read<CheckpointSummary>('model_invocation-summary.json');
+    assert.deepEqual((await client!.checkpoints({checkpointId: summary.checkpointId})).items, []);
+    const submission = read<SubmissionReference>('submission-ref.json');
+    const writes = journal.writeCount(path('host'));
+    sourceCaptureFilesOpened = 0;
+    assert.ok(retainedModelReads);
+    retainedModelReads.review = 0;
+    retainedModelReads.model = 0;
+    const refused = {code: 'ClientConnectionDenied'};
+    await assert.rejects(client!.lookupSubmission(submission), refused);
+    await assert.rejects(client!.lookupSubmission(submission), refused);
+    const closeHost = await closeConnection();
+    client = undefined;
+    server = undefined;
+    host = undefined;
+    assert.deepEqual(closeHost, {pending: false});
+    output({pid: process.pid, submissionLookupWrites: journal.writeCount(path('host')) - writes,
+      sourceCaptureFilesOpened});
+    return;
   }
   if (options.sourceCaptureReadAs !== undefined) {
     assert.ok(journal);
@@ -1531,7 +1561,7 @@ const execute = async () => { try {
         return;
       } finally {audit.close();}
     }
-    output({summary, review, runId: state.run_id, status: state.status});
+    output({...(options.modelMetadataPeer ? {pid: process.pid} : {}), summary, review, runId: state.run_id, status: state.status});
   } else {
     let resolution: Awaited<ReturnType<Client['resolveCheckpoints']>> | undefined;
     let cancellationRecovery: {cancelRef: CancelRef; first?: unknown; second?: unknown; unknownCode?: string} | undefined;
