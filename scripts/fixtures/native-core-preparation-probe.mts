@@ -38,6 +38,10 @@ export function selectNativeCoreTestProfiles() {
 ports.set('./native-core-platform-packages.mjs',
   'export function readNativeCorePlatformPackages() { return {common: [], importers: [], darwin: []}; }');
 ports.set('./native-core-c-compiler.mjs', 'export function nativeCoreCCompiler() { return {}; }');
+ports.set('./native-schema-reply-loss-fixture.mjs', `
+export * from ${JSON.stringify(new URL('../native-schema-reply-loss-fixture.mjs', import.meta.url).href)};
+export function nativeSchemaReplyLossFixture() { console.log('NATIVE_PREPARATION schema-reply'); return {}; }
+`);
 ports.set('./native-core-pinned-sqlite.mjs', `
 export function ordinaryNativeSqlitePreparation(root, scratch, args) {
   console.log('NATIVE_SQLITE_PLAN ' + JSON.stringify(args));

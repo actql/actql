@@ -3,6 +3,7 @@ import {nativeDirectTransferSiteArguments} from './fixtures/native-direct-transf
 import {nativeResidentPortableCoreBuildArgs, prepareNativeResidentPortableCore} from './native-resident-portable-preparation.mjs';
 import {nativeHttpSourceCoverage, prepareNativeHttpCompilerScope} from './native-http-compiler-scope.mjs';
 import {nativeHttpLifetimeFixture} from './native-http-lifetime-fixture.mjs';
+import {nativeSchemaReplyLossFixture, selectsNativeSchemaReplyLossFixture} from './native-schema-reply-loss-fixture.mjs';
 import {nativeCoreHttpArguments} from './native-core-test-selection.mjs';
 import {nativeCoreSourceCompilerEnvironment} from './native-core-source-release.mjs';
 import {installNativeApplicationBundle} from './native-application-bundle-fixture.mjs';
@@ -1730,6 +1731,8 @@ verification: try {
     }
     break verification;
   }
+  let schemaReplyLoss: ReturnType<typeof nativeSchemaReplyLossFixture> | undefined;
+  const schemaFixtureRepository = fileURLToPath(new URL('../', import.meta.url));
   for (const packagePath of focus === 'http-controls' ? [] : [
     'src/platform_native/filesystem',
     'src/platform_native/sqlite',
@@ -1770,6 +1773,9 @@ verification: try {
     // Package tests are independent consumers, not successive recoveries of
     // one Store. Keep retained files and capacity in their original namespace.
     const packageStoreRoot = nativePackageStoreRoot(root);
+    const schemaFixtureEnvironment = selectsNativeSchemaReplyLossFixture(schemaFixtureRepository, [packagePath])
+      ? (schemaReplyLoss ??= nativeSchemaReplyLossFixture(schemaFixtureRepository, root))
+      : {};
     const walFixtureEnvironment: NodeJS.ProcessEnv = {};
     if (packagePath === 'src/platform_native/remote_journal') {
       // Same exec-only WAL producer as the Native core harness. In particular,
@@ -1817,6 +1823,7 @@ verification: try {
           ACTQL_TEST_NATIVE_STORE_ROOT: filesystemTestRoot}
         : {...testEnvironment,
           ...walFixtureEnvironment,
+          ...schemaFixtureEnvironment,
           ...localReviewFixtureEnvironment,
           ...signedCredentialFixtureEnvironment,
           ...(packagePath === 'src/platform_native/signature'

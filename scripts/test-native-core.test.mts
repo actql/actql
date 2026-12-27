@@ -174,7 +174,8 @@ test('selected Native fixture owners keep their original package file and scoped
     ['src/platform_native/filesystem', ['private']],
     ['src/platform_native/signature/original_wbtest.mbt', ['signing']],
     ['src/platform_native/host_bootstrap/worker_transport/owner/process_region_wbtest.mbt', ['process']],
-    ['src/platform_native/remote_journal', ['wal']],
+    ['src/platform_native/remote_journal', ['wal', 'schema-reply']],
+    ['src/platform_native/runtime_bundle', ['schema-reply']],
     ['src/cmd/native_remote_resident_site', ['http']],
     ['src/platform_native/client_host/original_wbtest.mbt', ['private', 'checkpoint', 'reader']],
   ] as const) assert.deepEqual(observedPreparation(t, preparationProfiles([path])), expected, path);
@@ -1053,6 +1054,7 @@ function fixture(t: TestContext, {scoped = false, http = false, sourcePeers = fa
     'native-client-checkpoint-fixture.mjs', 'native-private-host-fixture.mjs',
     'native-filesystem-observation-fixture.mjs',
     'native-runtime-reader-custody-fixture.mjs', 'native-project-configuration-fixture.mjs', 'check-canonical-json.mjs',
+    'native-schema-reply-loss-fixture.mjs',
     'local-checks.mjs', 'local-checks-guard.mjs', 'local-checks-supervisor.mjs',
     'local-checks-policy.mjs', 'test-execution.mjs', 'packed-query-evidence.mjs',
     'native-core-measured-tests.mjs']) {
@@ -1091,6 +1093,8 @@ export function nativeProcessRegionFixture(namespace) {
     join(checkout, 'scripts/fixtures/native-file-task-boundary.json'));
   copyFileSync(new URL('fixtures/native-unclosed-sqlite.c', import.meta.url),
     join(checkout, 'scripts/fixtures/native-unclosed-sqlite.c'));
+  copyFileSync(new URL('fixtures/native-schema-reply-loss.c', import.meta.url),
+    join(checkout, 'scripts/fixtures/native-schema-reply-loss.c'));
   copyFileSync(new URL('fixtures/native-runtime-reader-custody.c', import.meta.url),
     join(checkout, 'scripts/fixtures/native-runtime-reader-custody.c'));
   copyFileSync(new URL('fixtures/native-http-lifetime-library.c', import.meta.url),
