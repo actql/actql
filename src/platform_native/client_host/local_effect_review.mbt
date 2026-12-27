@@ -182,7 +182,13 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       _retained_store: store,
       computation: match material {
         Computed(value) =>
-          Some((NativeEffectCaptureHoldings::new(), value.preview_wire_cid, value.limits))
+          Some(
+            (
+              NativeEffectCaptureHoldings::new(),
+              value.preview_wire_cid,
+              value.limits,
+            ),
+          )
         BeforeRead(_) => None
       },
       checkpoint: None,
