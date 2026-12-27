@@ -493,14 +493,17 @@ fn NativeClientMockModelWork::retain_empty_model_input_in_original_read(
   ) => {
     let reads = operations.reads
     host.journal
-    .with_model_clocked_write(Some(self.current_time), reads, _ => {
+    .with_model_clocked_write(Some(self.current_time), reads, observed_at => {
       let record = match
         host.journal.retained(self.request, reads=Some(reads)) {
         Ok(Some(record)) => record
         Ok(None) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
       }
-      guard self.matches_model_call_journal_run(record) &&
+      guard self.matches_model_call_journal_run(
+          record,
+          empty_completion_at=observed_at,
+        ) &&
         !record.cancellation_requested() &&
         record.publication_binding == Some(publisher.store_binding) &&
         publisher.current_in_mode(true, reads=Some(reads)) &&

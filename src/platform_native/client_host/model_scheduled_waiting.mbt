@@ -232,6 +232,7 @@ fn NativeLocalJournalCapture::original_resumed_model_group_driver(
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   observe_terminal : (NativeClientMockModelWork, Bool) -> Unit,
+  settlement_publisher : () -> NativeLocalPublisherBinding?,
 ) -> Result[@local.LocalScheduledModelDriver, NativeClientMockModelIssue] {
   let (principal, connection) = subjects
   let submitted = if active + 1 < works.length() {
@@ -298,6 +299,10 @@ fn NativeLocalJournalCapture::original_resumed_model_group_driver(
           observe_terminal,
           reads,
           previous=Some(claim),
+          settlement_publisher~,
+          file_settlement=@host.prepared_client_has_checked_sources(
+            work.compiled.owner,
+          ),
         ),
       )
     }

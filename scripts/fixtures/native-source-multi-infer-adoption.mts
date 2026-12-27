@@ -15,7 +15,7 @@ const [root, transport, database, certificate, baseEnvironment, sourceEnvironmen
   scenarioName = 'unicode', approval] =
   process.argv.slice(2);
 assert(transport === 'local' || transport === 'https');
-assert(approval === undefined || approval === '--delegate-second-model');
+assert(approval === undefined || ['--delegate-first-model', '--delegate-second-model'].includes(approval));
 assert(scenarioName === 'unicode' || scenarioName === 'A' || scenarioName === 'B' || scenarioName === 'final');
 const scenario = scenarios[scenarioName];
 const directory = join(root, 'host');
@@ -76,7 +76,8 @@ account.entries.push(permit('model-issuer', 'credential/' + authorization.issuer
 for (const [index, {task}] of configured.entries()) for (const operation of ['infer', 'model_raw_capture']) {
   account.entries.push({...permit(`model-${index}-${operation}`, task.contract_cid!, operation),
     connection: {any_of: [task.connector_id]},
-    ...(approval !== undefined && index === 1 && operation === 'infer' ? {outcome: 'delegate'} : {})});
+    ...(operation === 'infer' && approval === (index === 0 ? '--delegate-first-model' : '--delegate-second-model')
+      ? {outcome: 'delegate'} : {})});
 }
 account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) => left.entry_id.localeCompare(right.entry_id));
 for (const [name, value] of Object.entries({'config.json': config, 'account.json': account,

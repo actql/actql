@@ -543,7 +543,11 @@ fn NativeClientMockModelWork::original_model_execution_driver(
       quantum => {
         advance(quantum).bind(progress => {
           if progress is @local.ModelComplete &&
-            self.resumption is None &&
+            (
+              self.resumption is None ||
+              self.resumption
+              is Some({ owner: CheckpointOwner(_), mode: WaitingSuccessor, .. })
+            ) &&
             file_reads is Some(reads) {
             guard self.scope is Some(scope) else {
               return Err(model_issue(ForeignOriginal))
