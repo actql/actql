@@ -1019,10 +1019,12 @@ pub fn Store::retire_expired_model_review_in_journal_write(
   _key : Bytes,
   _fund : (Int64) -> Bool,
   _confirm : (Bytes, Bytes) -> @run_host.ClientModelSavedReviewReference?,
+  repeatable_sources~ : Bool = false,
 ) -> Result[
   @run_host.ClientJournalPhysicalMutation,
   NativePublicationStoreIssue,
 ] {
+  ignore(repeatable_sources)
   Err(UnsupportedTarget)
 }
 

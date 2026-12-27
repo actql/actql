@@ -694,6 +694,7 @@ pub fn Store::retire_expired_model_review_in_journal_write(
   key : Bytes,
   fund : (Int64) -> Bool,
   confirm : (Bytes, Bytes) -> @run_host.ClientModelSavedReviewReference?,
+  repeatable_sources~ : Bool = false,
 ) -> Result[
   @run_host.ClientJournalPhysicalMutation,
   NativePublicationStoreIssue,
@@ -719,7 +720,14 @@ pub fn Store::retire_expired_model_review_in_journal_write(
       return Err(StateCollision)
     }
     self
-    .remove_model_waiting_sources(write, original, crypto, key, fund)
+    .remove_model_waiting_sources(
+      write,
+      original,
+      crypto,
+      key,
+      fund,
+      repeatable=repeatable_sources,
+    )
     .bind(_ => {
       let (target, reservation, _, _) = WaitingReview.original(artifact)
       remove_expired_review_original(
