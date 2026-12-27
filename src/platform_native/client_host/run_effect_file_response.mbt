@@ -28,6 +28,21 @@ fn issue_saved_effect_row_receipt(
         bounds.max_nodes,
         bounds.max_depth,
       )
+    @host.StoreOriginal(response) => {
+      if response.typed_outcome_wire != outcome_wire {
+        return Err(ForeignResponse)
+      }
+      @publication.issue_effect_row_outcome_receipt_from_store(
+        preview,
+        member_index,
+        row_index,
+        dispatch_cid,
+        response,
+        bounds.max_wire_bytes,
+        bounds.max_nodes,
+        bounds.max_depth,
+      )
+    }
     @host.FileOriginal(response) => {
       if response.typed_outcome_wire != outcome_wire {
         return Err(ForeignResponse)
@@ -81,6 +96,24 @@ fn issue_saved_effect_terminal_entry(
         status,
         receipt_wire,
         max_response_bytes,
+        bounds.max_wire_bytes,
+        bounds.max_nodes,
+        bounds.max_depth,
+      )
+    @host.StoreOriginal(response) =>
+      @effect.issue_effect_row_receipt_terminal_entry_from_store(
+        preview,
+        member_index,
+        row_index,
+        scope,
+        locator,
+        key,
+        canonical_request_cid,
+        head,
+        history,
+        dispatch_cid,
+        response,
+        receipt_wire,
         bounds.max_wire_bytes,
         bounds.max_nodes,
         bounds.max_depth,
@@ -278,8 +311,6 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
   if !physical_equal(self.database, operations.reads.database) {
     return Err(CustodyLost)
   }
-  let reads = Some(operations.reads)
-
   if !physical_equal(self, dispatch.journal) || !current() {
     return Err(AuthorizationDenied)
   }
@@ -306,6 +337,44 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
     body,
     protocol: @host.FileOriginal(response),
   }
+  self.record_effect_local_response_with_operations(
+    dispatch,
+    preview,
+    member_index,
+    row_index,
+    locator,
+    key,
+    operation.canonical_request_cid,
+    stored,
+    current,
+    operations,
+  )
+}
+
+///|
+/// The original receipt and body use the same witness and durable compare-exchange
+/// whether the backend retained a relation replacement or an atomic STORE ACK.
+fn NativeClientRunJournal::record_effect_local_response_with_operations(
+  self : NativeClientRunJournal,
+  dispatch : NativeClientEffectDispatchClaim,
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  row_index : Int32,
+  locator : @effect.LogicalItemLocator,
+  key : @effect.EffectDispatchKey,
+  canonical_request_cid : String,
+  stored : @host.ClientEffectJournalResponse,
+  current : () -> Bool,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  if !physical_equal(self.database, operations.reads.database) {
+    return Err(CustodyLost)
+  }
+  if !physical_equal(self, dispatch.journal) || !current() {
+    return Err(AuthorizationDenied)
+  }
+  let reads = Some(operations.reads)
+  let { metadata, body, .. } = stored
   self.transaction_with_reads(
     () => {
       let record = match self.require_effect_dispatch_locked(dispatch, reads~) {
@@ -317,14 +386,7 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
       // pair: nominal Run, ordered row, locator, key and dispatch all stay exact.
       match
         require_client_effect_receipt_binding(
-          record,
-          dispatch,
-          preview,
-          member_index,
-          row_index,
-          locator,
-          key,
-          operation.canonical_request_cid,
+          record, dispatch, preview, member_index, row_index, locator, key, canonical_request_cid,
         ) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
@@ -346,9 +408,8 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
           cid,
           reads~,
         ) {
-        Ok(Some(prior)) if prior.protocol is @host.FileOriginal(_) &&
-          prior.metadata == metadata &&
-          prior.body == body => return Ok(())
+        Ok(Some(prior)) if prior.metadata == metadata && prior.body == body =>
+          return Ok(())
         Ok(Some(_)) => return Err(Checkpoint(InvalidMaterial))
         Err(issue) => return Err(issue)
         Ok(None) => ()

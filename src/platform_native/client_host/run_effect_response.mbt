@@ -435,7 +435,8 @@ fn NativeClientRunJournal::read_effect_row_response(
                 body: Bytes::from_array(response.body.to_array()),
               }),
             )
-          @host.FileOriginal(_) => Err(Checkpoint(InvalidMaterial))
+          @host.FileOriginal(_) | @host.StoreOriginal(_) =>
+            Err(Checkpoint(InvalidMaterial))
         }
     }
   }

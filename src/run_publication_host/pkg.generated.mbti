@@ -6096,6 +6096,7 @@ pub(all) struct ClientEffectResolutionReviewer {
 pub(all) enum ClientEffectResponseProtocol {
   HttpOriginal(String, Int32)
   FileOriginal(@run_publication.EffectFileOperationReceipt)
+  StoreOriginal(@run_publication.EffectStoreOperationReceipt)
 }
 pub fn ClientEffectResponseProtocol::matches_original_dispatch(Self, ClientRequestIdentity, ClientCheckpointJournalRecord?, @effect_application.EffectLedgerEntry) -> Bool
 

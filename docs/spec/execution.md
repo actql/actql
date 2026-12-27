@@ -2416,6 +2416,22 @@ Sequential rows in the same file MUST prove the original caller's acknowledged g
 foreign replacement or modification refuses that continuation. Physical child,
 Journal and final publication cleanup retain their separate acknowledgments.
 
+The closed `backend_kind: local_file_store` receipt records an approved
+Project Local File STORE Command. It binds the exact Run Definition,
+Preview, command member and ordered row, canonical request, dispatch entry,
+signed Resolution, Account configuration, authorization context, adopted Root,
+relative path and original Content reference, digest and byte count.
+
+An acknowledged receipt for atomic no-replace publication requires the original
+Writer's confirmed file and directory synchronization, with the same descriptor's
+device, inode and size and a physical SHA-256 matching the original Content. A
+conflict receipt requires the original no-replace operation's definite refusal and
+has no published generation. A missing or uncertain acknowledgment remains
+unknown. Destination contents and cleanup cannot establish an acknowledgment or
+permit another write. The physical evidence remains in the saved local operation
+receipt. The public row outcome uses the existing local operation receipt CID and
+the typed applied or conflict outcome.
+
 <!-- requirement-block: reconciliation.a-completed-operation-must-not-be-cancelled reconciliation.an-expired-operation-must-not-be-applied-or-cancelled reconciliation.a-runtime-must-not-turn-transport-timeout-into-failed-or -->
 `accepted` binds the OperationRef, poll contract, cancellation capability,
 result schema, optional expiration, and reconciliation contract. `unknown`

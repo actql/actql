@@ -332,3 +332,38 @@ pub fn issue_effect_row_receipt_terminal_entry_from_file(
     current, history, dispatch_entry_cid, receipt, ledger_bytes, ledger_nodes, ledger_depth,
   )
 }
+
+///|
+/// Apply or reconcile the same acknowledged STORE operation through the
+/// existing terminal Ledger reducer.
+pub fn issue_effect_row_receipt_terminal_entry_from_store(
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  row_index : Int32,
+  scope : LogicalRequestScope,
+  locator : LogicalItemLocator,
+  key : EffectDispatchKey,
+  canonical_request_cid : String,
+  current : EffectLedgerEntry,
+  history : Array[EffectLedgerEntry],
+  dispatch_entry_cid : String,
+  response : @publication.EffectStoreOperationReceipt,
+  receipt_wire : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue] {
+  guard response.operation.canonical_request_cid == canonical_request_cid &&
+    @publication.issue_effect_row_outcome_receipt_from_store(
+      preview, member_index, row_index, dispatch_entry_cid, response, max_wire_bytes,
+      max_nodes, max_depth,
+    )
+    is Ok(receipt) &&
+    @publication.publication_contract_json(receipt) == receipt_wire else {
+    return Err(ForeignReceipt)
+  }
+  issue_effect_row_receipt_terminal_entry_admitted(
+    preview, member_index, row_index, scope, locator, key, canonical_request_cid,
+    current, history, dispatch_entry_cid, receipt, max_wire_bytes, max_nodes, max_depth,
+  )
+}

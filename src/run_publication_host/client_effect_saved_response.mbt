@@ -2,6 +2,7 @@
 pub(all) enum ClientEffectResponseProtocol {
   HttpOriginal(String, Int32)
   FileOriginal(@publication.EffectFileOperationReceipt)
+  StoreOriginal(@publication.EffectStoreOperationReceipt)
 }
 
 ///|
@@ -287,6 +288,20 @@ fn admit_client_effect_file_response(
   receipt_limits : @checkpoint.WireLimits,
 ) -> ClientEffectResponseProtocol? {
   let wire = @utf8.decode(metadata) catch { _ => return None }
+  if body.is_empty() &&
+    @publication.admit_saved_effect_store_operation_receipt(
+      wire,
+      receipt_limits.max_wire_bytes,
+      receipt_limits.max_nodes,
+      receipt_limits.max_depth,
+    )
+    is Ok(saved) {
+    return if saved.operation.dispatch_entry_cid == dispatch_cid {
+      Some(StoreOriginal(saved))
+    } else {
+      None
+    }
+  }
   match
     @publication.admit_saved_effect_file_operation_receipt(
       wire,
@@ -311,6 +326,19 @@ pub fn ClientEffectResponseProtocol::matches_original_dispatch(
 ) -> Bool {
   match self {
     HttpOriginal(_, _) => true
+    StoreOriginal(saved) => {
+      let operation = saved.operation
+      checkpoint is Some(checkpoint) &&
+      checkpoint.artifact.checkpoint.run_definition_cid() ==
+      Some(operation.run_definition_cid) &&
+      checkpoint.artifact.checkpoint.required_artifact_cid ==
+      operation.effect_preview_cid &&
+      checkpoint.resolution_cid == Some(operation.binding.resolution_cid) &&
+      client_request_authority_scope_cid(request) ==
+      operation.binding.authorization_context_cid &&
+      dispatch.cid == operation.dispatch_entry_cid &&
+      dispatch.canonical_request_cid == operation.canonical_request_cid
+    }
     FileOriginal(saved) =>
       checkpoint is Some(checkpoint) &&
       saved.operation.effect_preview_cid ==

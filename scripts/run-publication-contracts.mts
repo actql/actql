@@ -343,11 +343,42 @@ export function effectFileOperationReceiptSchema(outcome: OutcomeSchema) {
     else: {required: ['target_version_cid']}};
 }
 
+export function effectStoreOperationReceiptSchema(outcome: OutcomeSchema) {
+  const {applied, conflict} = localUpdateOutcomes(outcome);
+  applied.properties!.result = {type: 'object', properties: {}, additionalProperties: false};
+  const identities = ['run_definition_cid', 'effect_preview_cid', 'effect_member_preview_cid',
+    'row_preview_cid', 'installation_cid', 'root_cid', 'command_cid', 'canonical_request_cid',
+    'dispatch_entry_cid', 'authorization_context_cid', 'account_configuration_cid',
+    'resolution_cid', 'content_ref_cid', 'content_cid', 'typed_outcome_cid', 'receipt_cid'];
+  const generationWord = {type: 'string', pattern: fileGenerationWordPattern};
+  const replacement = ['replacement_generation', 'replacement_byte_count', 'replacement_physical_sha256'];
+  return {type: 'object', additionalProperties: false,
+    required: ['version', ...identities, 'backend_kind', 'operation_kind', 'relative_path',
+      'overwrite', 'publication_status', 'content_byte_count', 'typed_outcome'],
+    properties: {version: {const: 'actql-local-effect-operation-receipt/0.1'},
+      ...Object.fromEntries(identities.map(name => [name, clone(cid)])),
+      backend_kind: {const: 'local_file_store'}, operation_kind: {const: 'command'},
+      relative_path: {type: 'string', minLength: 1}, overwrite: {const: false},
+      publication_status: {enum: ['acknowledged', 'conflict']},
+      content_byte_count: {type: 'integer', minimum: 0, maximum: 2147483647},
+      replacement_byte_count: {type: 'integer', minimum: 0, maximum: 2147483647},
+      replacement_physical_sha256: {type: 'string', pattern: '^[0-9a-f]{64}$'},
+      replacement_generation: {type: 'object', additionalProperties: false,
+        required: ['device', 'inode', 'size'],
+        properties: {device: clone(generationWord), inode: clone(generationWord), size: clone(generationWord)}},
+      typed_outcome: {oneOf: [applied, conflict]}},
+    oneOf: [
+      {required: replacement, properties: {publication_status: {const: 'acknowledged'}, typed_outcome: applied}},
+      {not: {anyOf: replacement.map(field => ({required: [field]}))},
+        properties: {publication_status: {const: 'conflict'}, overwrite: {const: false}, typed_outcome: conflict}},
+    ]};
+}
+
 export function effectLocalOperationReceiptSchema(outcome: OutcomeSchema) {
   // The original SQLite arm, including its atomic-commit semantics and exact
   // preimages, remains unchanged. File replacement is a distinct physical ACK.
   return {oneOf: [sqliteEffectLocalOperationReceiptSchema(outcome),
-    effectFileOperationReceiptSchema(outcome)]};
+    effectFileOperationReceiptSchema(outcome), effectStoreOperationReceiptSchema(outcome)]};
 }
 
 export function effectRowOutcomeReceiptSchema(outcome: OutcomeSchema) {

@@ -164,6 +164,8 @@ pub fn admit_saved_compiled_plan_value(String, @canonical_json.CanonicalValue, I
 
 pub fn admit_saved_effect_file_operation_receipt(String, Bytes, Int32, Int32, Int32, Int32) -> Result[EffectFileOperationReceipt, EffectRowOutcomeIssue]
 
+pub fn admit_saved_effect_store_operation_receipt(String, Int32, Int32, Int32) -> Result[EffectStoreOperationReceipt, EffectRowOutcomeIssue]
+
 pub fn admit_source_effect_dependency_body(String, String, Int32, Int32, Int32) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]
 
 pub fn admit_stored_publication_contract(String, String, String, Int32, Int32, Int32) -> Result[PublicationContract?, PublicationContractIssue]
@@ -718,6 +720,8 @@ pub fn effect_source_artifact_preview_binding(PublicationContract, String, Strin
 
 pub fn effect_source_custody_share_index_key(String) -> String
 
+pub fn effect_store_operation_receipt_wire(EffectStoreOperationReceipt) -> String
+
 pub fn effect_table_input_artifact_preview_binding(PublicationContract, String, String, String) -> Result[(String, String), EffectSourceArtifactIssue]
 
 pub fn effectful_final_run_evidence_failed_state(EffectfulFinalRunEvidence, String, Int32, Int32, Int32) -> Result[String, RunStateIssue]
@@ -873,6 +877,8 @@ pub fn issue_effect_row_outcome_receipt_from_file(EffectPreviewIdentity, Int32, 
 pub fn issue_effect_row_outcome_receipt_from_local(EffectPreviewIdentity, Int32, Int32, String, EffectLocalOperationReceipt, Int32, Int32, Int32) -> Result[PublicationContract, EffectRowOutcomeIssue]
 
 pub fn issue_effect_row_outcome_receipt_from_response(EffectPreviewIdentity, Int32, Int32, String, EffectSavedResponseEvidence, String, Int32, Int32, Int32) -> Result[PublicationContract, EffectRowOutcomeIssue]
+
+pub fn issue_effect_row_outcome_receipt_from_store(EffectPreviewIdentity, Int32, Int32, String, EffectStoreOperationReceipt, Int32, Int32, Int32) -> Result[PublicationContract, EffectRowOutcomeIssue]
 
 pub fn issue_effect_set_apply_receipt_evidence(EffectPreviewIdentity, Array[PublicationContract], ArrayView[Bool], Int32, Int32, Int32) -> Result[EffectSetApplyReceiptEvidence, EffectSetApplyReceiptIssuanceIssue]
 
@@ -1215,6 +1221,12 @@ pub fn prepare_effect_local_operation(EffectPreviewIdentity, Int32, Int32, Strin
 pub fn prepare_effect_local_operation_receipt(EffectLocalOperation, EffectLocalOperationResult, String, Int32, Int32, Int32) -> Result[EffectLocalOperationReceipt, EffectRowOutcomeIssue]
 
 pub fn prepare_effect_preview_dispatch_completion(AuthoredEffectPreview, Array[Array[String]]) -> Result[PreparedEffectPreviewDispatch, EffectPreviewIdentityIssue]
+
+pub fn prepare_effect_store_command_request(String, String, String, String, Int32, Int32, Int32) -> EffectStoreCommandRequest?
+
+pub fn prepare_effect_store_operation(EffectPreviewIdentity, Int32, Int32, EffectStoreOperationBinding, String, String, Int32, Int32, Int32) -> Result[EffectStoreOperation, EffectRowOutcomeIssue]
+
+pub fn prepare_effect_store_operation_receipt(EffectStoreOperation, EffectStoreWriteEvidence, Int32, Int32, Int32) -> Result[EffectStoreOperationReceipt, EffectRowOutcomeIssue]
 
 pub fn prepare_existing_delivery_attempt(PublicationContract?) -> ExistingDeliveryAttemptAction
 
@@ -2743,6 +2755,54 @@ pub struct EffectSourceCustodyWire {
   store_authority_cid : String
 }
 pub fn EffectSourceCustodyWire::completed_wire(Self, Int32) -> Result[String, PublicationContractIssue]
+
+pub(all) struct EffectStoreCommandRequest {
+  relative_path : String
+  components : Array[String]
+  overwrite : Bool
+  content_wire : String
+  content_ref_cid : String
+  content_cid : String
+  content_byte_count : Int32
+  canonical_request_cid : String
+}
+
+#derive(Eq)
+pub struct EffectStoreOperation {
+  binding : EffectStoreOperationBinding
+  run_definition_cid : String
+  effect_preview_cid : String
+  member_preview_cid : String
+  row_preview_cid : String
+  command_cid : String
+  dispatch_entry_cid : String
+  canonical_request_cid : String
+  relative_path : String
+  overwrite : Bool
+  content_ref_cid : String
+  content_cid : String
+  content_byte_count : Int32
+}
+
+#derive(Eq)
+pub(all) struct EffectStoreOperationBinding {
+  installation_cid : String
+  root_cid : String
+  authorization_context_cid : String
+  account_configuration_cid : String
+  resolution_cid : String
+}
+
+pub struct EffectStoreOperationReceipt {
+  operation : EffectStoreOperation
+  contract : PublicationContract
+  typed_outcome_wire : String
+}
+
+pub(all) enum EffectStoreWriteEvidence {
+  StorePublished(device~ : UInt64, inode~ : UInt64, size~ : Int64, physical_sha256~ : String)
+  StoreConflict
+}
 
 #derive(@debug.Debug)
 pub(all) enum EffectfulFinalChainIssue {
