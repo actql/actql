@@ -15,6 +15,10 @@ priv type JsOriginalHttpReader
 priv type JsOriginalHttpChunk
 
 ///|
+#external
+priv type JsOriginalHttpRejection
+
+///|
 pub type JsPrepareOriginalHttp = (
   String,
   String,
@@ -28,6 +32,7 @@ pub(all) enum JsOriginalHttpIssue {
   InvalidOriginalHttpRequest
   OriginalHttpTransport(Error)
   OriginalHttpBody(@http.HttpBodyReadIssue[JsHttpBodyIssue])
+  OriginalHttpKeyedDeadline
 }
 
 ///|
@@ -41,7 +46,13 @@ pub(all) struct JsOriginalHttpObservation {
 ///|
 extern "js" fn JsOriginalHttpTransport::invoke(
   self : Self,
-) -> @js_async.Promise[JsOriginalHttpResponse] = "async port => port.invoke()"
+  rejected : ((JsOriginalHttpRejection) -> Unit)?,
+) -> @js_async.Promise[JsOriginalHttpResponse] =
+  #| async (port, rejected) => {
+  #|   if (rejected === undefined) return port.invoke();
+  #|   try { return await port.invoke(); }
+  #|   catch (error) { rejected(error); throw error; }
+  #| }
 
 ///|
 extern "js" fn JsOriginalHttpTransport::preparation_failure(
@@ -91,7 +102,17 @@ extern "js" fn JsOriginalHttpResponse::reader(
 ///|
 extern "js" fn JsOriginalHttpReader::read(
   self : Self,
-) -> @js_async.Promise[JsOriginalHttpChunk] = "async reader => reader.read()"
+  rejected : ((JsOriginalHttpRejection) -> Unit)?,
+) -> @js_async.Promise[JsOriginalHttpChunk] =
+  #| async (reader, rejected) => {
+  #|   if (rejected === undefined) return reader.read();
+  #|   try { return await reader.read(); }
+  #|   catch (error) { rejected(error); throw error; }
+  #| }
+
+///|
+// Observe the original JS rejection before Promise::wait wraps it.
+extern "js" fn JsOriginalHttpRejection::is_keyed_deadline(self : Self) -> Bool = "error => error?.code === 'OriginalKeyedSourceDeadline'"
 
 ///|
 extern "js" fn JsOriginalHttpReader::release(
@@ -150,6 +171,7 @@ pub async fn observe_guarded_js_original_http(
   counted_headers~ : @http.CredentialResponseHeaderNames? = None,
   capture_interrupted~ : Bool = false,
   prepared~ : (JsOriginalHttpTransport) -> Unit = _ => (),
+  recognize_keyed_deadline~ : Bool = false,
 ) -> JsGuardedOriginalHttpObservation noraise {
   let invalid = {
     received_body_bytes: 0L,
@@ -220,12 +242,20 @@ pub async fn observe_guarded_js_original_http(
   let mut counted : Array[@http.CredentialObservedHeader] = []
   let mut received_body_bytes = 0L
   let mut interrupted_response : @http.Receipt? = None
+  let keyed_interruption = Ref(false)
+  let rejected = if recognize_keyed_deadline {
+    Some((error : JsOriginalHttpRejection) => {
+      keyed_interruption.val = error.is_keyed_deadline()
+    })
+  } else {
+    None
+  }
   let result : Result[@http.Receipt, JsOriginalHttpIssue] = try {
-    let response = transport.invoke().wait()
+    let response = transport.invoke(rejected).wait()
     let reader = response.reader().wait()
     let observed = @http.observe_http_body(
       _ => {
-        let chunk = reader.read().wait() catch {
+        let chunk = reader.read(rejected).wait() catch {
             cause => return Err(JsHttpBodyTransport(cause))
           }
         if chunk.done() {
@@ -257,6 +287,7 @@ pub async fn observe_guarded_js_original_http(
     })
     reader.release().wait()
     match observed.result {
+      Err(_) if keyed_interruption.val => Err(OriginalHttpKeyedDeadline)
       Err(issue) => Err(OriginalHttpBody(issue))
       Ok(body) => {
         let status = response.status()
@@ -303,6 +334,7 @@ pub async fn observe_guarded_js_original_http(
       }
     }
   } catch {
+    _ if keyed_interruption.val => Err(OriginalHttpKeyedDeadline)
     cause => Err(OriginalHttpTransport(cause))
   }
   let stopped = transport.stop()

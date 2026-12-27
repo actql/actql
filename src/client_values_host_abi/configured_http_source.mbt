@@ -119,9 +119,6 @@ pub type JsResolveInstalledHttpSource = (
 ) -> @js_async.Promise[JsInstalledSourceCredentialResolution]
 
 ///|
-extern "js" fn js_keyed_source_deadline(error : Error) -> Bool = "(error) => error?.code === 'OriginalKeyedSourceDeadline'"
-
-///|
 pub type JsPrepareInstalledHttpSource = (
   Bytes?,
   Int32,
@@ -355,6 +352,7 @@ fn configured_http_source_transport(
             quantum,
             reads,
             prepared=transport => active.val = Some(transport),
+            recognize_keyed_deadline=keyed_deadline,
           )
           source.with_physical_stop(
             () => if active.val is Some(transport) { transport.request_stop() },
@@ -369,10 +367,7 @@ fn configured_http_source_transport(
       failure: issue => {
         match issue {
           OriginalHttpBody(BodyByteLimit | BodyReadLimit) => ResponseLimit
-          OriginalHttpTransport(error)
-          | OriginalHttpBody(BodyTransport(@js_http.JsHttpBodyTransport(error))) if js_keyed_source_deadline(
-              error,
-            ) => KeyedDeadline
+          OriginalHttpKeyedDeadline => KeyedDeadline
           OriginalHttpBody(InvalidBodyRead) | InvalidOriginalHttpRequest =>
             InvalidResponse
           OriginalHttpTransport(error) if js_source_credential_unavailable(
