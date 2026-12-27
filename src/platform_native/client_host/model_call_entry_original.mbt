@@ -159,6 +159,7 @@ fn native_model_entry_body(
 fn NativeClientMockModelWork::matches_model_call_journal_run(
   self : Self,
   record : NativeClientRunRecord,
+  empty_completion_at~ : String? = None,
 ) -> Bool {
   if !record.dispatch_reserved ||
     !record.physical_start_claimed ||
@@ -181,6 +182,19 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
         Some(resumed) if resumed.direct_successor() &&
           resumed.owner is SettledOwner(initial) => {
           guard initial.matches_run(record) else { return false }
+        }
+        Some({ owner: CheckpointOwner(claim), mode: WaitingSuccessor, .. }) if empty_completion_at
+          is Some(at) => {
+          guard claim.permits_entry &&
+            claim.owns_recorded_model_response(record, at) &&
+            self.scope is Some(scope) &&
+            @publication.model_invocation_scope_slot_count(scope) == 0 &&
+            @publication.model_invocation_scope_boundary(scope).task_index >
+            @publication.model_invocation_scope_boundary(
+              claim.original.input.scope,
+            ).task_index else {
+            return false
+          }
         }
         Some(resumed) =>
           // The shared cold constructor checked the original Source scope.

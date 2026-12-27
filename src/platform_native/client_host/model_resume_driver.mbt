@@ -408,6 +408,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
             model_issue,
             operation_issue,
             observe_terminal,
+            () => terminal.val.map(publication => publication.publisher),
           ) {
           Ok(value) => value
           Err(cause) => return Err(issue(ResumeWork(cause)))

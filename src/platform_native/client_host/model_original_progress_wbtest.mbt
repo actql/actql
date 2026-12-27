@@ -289,14 +289,19 @@ test "only definite registered model capability and selected token refusals clos
 }
 
 ///|
-test "a Model checkpoint preserves both preceding settlement input locations" {
+test "a later Model Checkpoint retains the resumed empty predecessor input" {
+  let middle = @host.client_model_captured_input_receipt(
+    "original-run",
+    "sha256:" + "1".repeat(64),
+    b"middle File input has no rows",
+  )
   let first : @model.ModelScopeIndexLocation = {
     scope_cid: "sha256:" + "a".repeat(64),
     input_cid: "sha256:" + "b".repeat(64),
   }
   let following : @model.ModelScopeIndexLocation = {
     scope_cid: "sha256:" + "c".repeat(64),
-    input_cid: "sha256:" + "d".repeat(64),
+    input_cid: middle.cid,
   }
   let delegated : @model.ModelScopeIndexLocation = {
     scope_cid: "sha256:" + "e".repeat(64),
@@ -330,6 +335,34 @@ test "a Model checkpoint preserves both preceding settlement input locations" {
   assert_eq(after.input_cid, following.input_cid)
   assert_eq(third.scope_cid, delegated.scope_cid)
   assert_eq(third.input_cid, delegated.input_cid)
+  let empty = empty_model_scope_completion_key(middle, following.scope_cid)
+  let retained : @sqlite.NativeJournalValue = {
+    revision: 0L,
+    body: @utf8.encode(middle.cid),
+  }
+  let read = (table, key, _) => {
+    if table == empty.namespace_name && key == empty.key {
+      Ok(retained)
+    } else {
+      Err(@sqlite.NotFound)
+    }
+  }
+  assert_true(
+    require_empty_model_scope_completion(middle, after.scope_cid, read, (
+      _,
+      _,
+      _,
+    ) => true)
+    is Ok(_),
+  )
+  assert_true(
+    require_empty_model_scope_completion(middle, third.scope_cid, read, (
+      _,
+      _,
+      _,
+    ) => true)
+    is Err(CustodyLost),
+  )
   assert_true(
     @model.prepare_model_scope_index_append(Some((2L, waiting)), delegated, _ => {
       false

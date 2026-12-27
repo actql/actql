@@ -72,8 +72,10 @@ const [root, transport, scenarioName = 'unicode', observationMode = 'disabled', 
 assert(root && ['local', 'https'].includes(transport) && scenarios[scenarioName]);
 const scenario = scenarios[scenarioName];
 const emptyFirst = inputShape === 'empty-first';
-const readingEmptyFirst = emptyFirst && phase === 'read-empty-first-adopted';
-const program = emptyFirst ? structuredClone(originalProgram) : originalProgram;
+const emptyMiddle = inputShape === 'empty-middle';
+const emptyScope = emptyFirst || emptyMiddle;
+const readingEmptyScope = emptyScope && phase === 'read-empty-first-adopted';
+const program = emptyScope ? structuredClone(originalProgram) : originalProgram;
 if (emptyFirst) {
   program.id = 'source-multi-infer-empty-first';
   assert.equal(program.stages[1].id, 'first');
@@ -89,18 +91,40 @@ if (emptyFirst) {
     second_outcome: 'left.outcome', second: 'left.value',
   };
 }
+if (emptyMiddle) {
+  program.id = 'source-multi-infer-empty-middle';
+  const first = program.stages[1];
+  const middle = program.stages[2];
+  middle.steps.unshift({filter: 'id < 0'});
+  const last = structuredClone(first);
+  last.id = 'last';
+  last.steps.at(-1).as = 'last_assessment';
+  last.results.rows.from = 'last_assessment';
+  const combine = program.stages.at(-1);
+  combine.inputs.middle = {result: {stage: 'second', result: 'rows'}};
+  combine.inputs.second.result.stage = 'last';
+  const pair = combine.steps[0];
+  pair.as = 'paired';
+  combine.steps.splice(1, 0, {from: 'paired', join: {with: 'middle', kind: 'left',
+    cardinality: 'one_to_one', max_output_rows: 2, on: [{left: 'id', right: 'id'}],
+    select: {...Object.fromEntries(Object.keys(pair.join.select).map(field => [field, 'left.' + field])),
+      middle_outcome: 'right.outcome', middle: 'right.value'}}});
+  combine.results.rows.fields.push('middle_outcome', 'middle');
+  program.stages.splice(3, 0, last);
+}
 const waitingAdoptedApproval = phase === 'stop-second-adopted';
-const restoringAdoptedApproval = phase === 'approve-second-adopted';
+const approvingBeforeEmptyMiddle = emptyMiddle && phase === 'approve-before-empty-middle-adopted';
+const restoringAdoptedApproval = phase === 'approve-second-adopted' || approvingBeforeEmptyMiddle;
 const stoppingAdoptedFirstSaved = phase === 'stop-first-saved-adopted';
 const restoringAdoptedFirstSaved = phase === 'resume-first-saved-adopted';
 const readingAdoptedFirstSaved = phase === 'read-first-saved-adopted';
-const reopeningAdopted = restoringAdoptedApproval || restoringAdoptedFirstSaved || readingAdoptedFirstSaved || readingEmptyFirst;
+const reopeningAdopted = restoringAdoptedApproval || restoringAdoptedFirstSaved || readingAdoptedFirstSaved || readingEmptyScope;
 const approvesSecond = restoringAdoptedApproval || phase === 'approve-second';
 const adoptedComparison = scenarioName !== 'unicode' && observationMode === 'sampling-zero' && phase === 'complete';
 const adopted = runtime !== undefined && (adoptedComparison || (scenarioName === 'unicode' &&
   observationMode === 'disabled' &&
   (phase === 'complete' || waitingAdoptedApproval || stoppingAdoptedFirstSaved || reopeningAdopted)));
-if (emptyFirst || stoppingAdoptedFirstSaved || restoringAdoptedFirstSaved || readingAdoptedFirstSaved) {
+if (emptyScope || stoppingAdoptedFirstSaved || restoringAdoptedFirstSaved || readingAdoptedFirstSaved) {
   assert(adopted, 'The first-saved fixture uses the adopted installation');
 }
 const isUrgent = (first, instructions, text) => first && scenarioName !== 'unicode' &&
@@ -153,7 +177,7 @@ try {
   const sourcePath = join(root, 'source-calls.jsonl');
   const readLines = path => existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
   const priorSourceReads = reopeningAdopted
-    ? JSON.parse(await readFile(join(root, readingEmptyFirst ? 'empty-first-result.json' : 'stop.json'), 'utf8')).sourceCalls : 0;
+    ? JSON.parse(await readFile(join(root, readingEmptyScope ? inputShape + '-result.json' : 'stop.json'), 'utf8')).sourceCalls : 0;
   const sourceReads = () => adopted ? priorSourceReads + sourceProbe.snapshot().sourceReads : readLines(sourcePath).length;
   const observed = [], calls = readLines(callPath);
   const destination = 'local:source-multi-infer-evaluator';
@@ -180,7 +204,7 @@ try {
     if (name === 'acquisition_started') appendFileSync(sourcePath, JSON.stringify({pid: process.pid, detail}) + '\n');
   }
   let adoptedInstallation;
-  if (adopted && !readingAdoptedFirstSaved && !readingEmptyFirst) {
+  if (adopted && !readingAdoptedFirstSaved && !readingEmptyScope) {
     const certificate = join(root, 'host.crt');
     const endpointFile = join(root, 'adopted-model-endpoints.json');
     const originalEndpoints = reopeningAdopted
@@ -196,7 +220,10 @@ try {
       const peer = packedInferHttpPeer(tls, text => {
         const row = scenario.rows.find(row => row.amount === text);
         assert(row);
-        const providerRequestId = `source-evidence-${index}-${row.id}`;
+        const identity = `source-evidence-${index}-${row.id}`;
+        const providerRequestId = emptyMiddle
+          ? `${identity}-${calls.filter(call => call.providerRequestId.startsWith(identity + '-')).length}`
+          : identity;
         assert(!calls.some(call => call.providerRequestId === providerRequestId));
         calls.push({providerRequestId, taskCid: installed.tasks[index].contract_cid,
           key: [row.id], instructions, text});
@@ -216,7 +243,8 @@ try {
       execFileSync(process.execPath, [adopter, root, transport, database, certificate,
         typeof environment === 'string' ? environment : fileURLToPath(environment),
         typeof sourceInput === 'string' ? sourceInput : fileURLToPath(sourceInput), ...endpoints, scenarioName,
-        ...(waitingAdoptedApproval ? ['--delegate-second-model'] : [])], {timeout: 30000, stdio: 'inherit'});
+        ...(waitingAdoptedApproval ? [emptyMiddle ? '--delegate-first-model' : '--delegate-second-model'] : [])],
+      {timeout: 30000, stdio: 'inherit'});
       if (waitingAdoptedApproval || stoppingAdoptedFirstSaved) await writeFile(endpointFile, JSON.stringify(endpoints));
     }
   }
@@ -329,7 +357,7 @@ try {
       ? await client.start(program, {submissionRef})
       : await client.attach(found.admission.ref);
     assert.deepEqual(run.ref, found.admission.ref);
-  } else if (approvesSecond || readingEmptyFirst || phase === 'resume') {
+  } else if (approvesSecond || readingEmptyScope || phase === 'resume') {
     const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
     const found = await client.lookupSubmission(submissionRef);
     assert.equal(found.kind, 'ready', inspect(found));
@@ -342,7 +370,8 @@ try {
       assert.deepEqual(summary, saved.summary);
       const review = JSON.parse(new TextDecoder().decode((await client.reviewCheckpoint(summary)).bytes));
       assert.deepEqual(review, saved.review);
-      assert.equal(calls.length, emptyFirst ? 0 : 2, 'the second INFER must remain unsent before approval');
+      const precedingCalls = emptyFirst || approvingBeforeEmptyMiddle ? 0 : 2;
+      assert.equal(calls.length, precedingCalls, 'the waiting INFER must remain unsent before approval');
       assert.equal((await run.status()).status, 'waiting_checkpoint');
       let signer = {keyId: 'fixture-reviewer', reviewerId: 'fixture-reviewer',
         sign: bytes => sign(null, bytes, keys.privateKey)};
@@ -369,7 +398,7 @@ try {
     process.once('beforeExit', () => console.error(inspect({observed, calls}, {depth: 8})));
     await new Promise(() => {});
   }
-  let terminal = readingAdoptedFirstSaved || readingEmptyFirst ? await run.status() : await run.wait();
+  let terminal = readingAdoptedFirstSaved || readingEmptyScope ? await run.status() : await run.wait();
   // Resolving a Checkpoint publishes Resuming before its background owner
   // returns. Observe that transition through the SDK; it is not completion.
   while (approvesSecond &&
@@ -377,7 +406,7 @@ try {
     await new Promise(resolve => setTimeout(resolve, 20));
     terminal = await run.wait();
   }
-  if (waitingAdoptedApproval) {
+  if (waitingAdoptedApproval || approvingBeforeEmptyMiddle) {
     assert.equal(terminal.status, 'waiting_checkpoint');
     const page = await client.checkpoints();
     const summary = page.items.find(item => item.checkpointCid === terminal.checkpoint.checkpoint_cid);
@@ -385,27 +414,31 @@ try {
     assert.equal(summary.kind, 'model_invocation');
     const review = JSON.parse(new TextDecoder().decode((await client.reviewCheckpoint(summary)).bytes));
     assert.equal(sourceReads(), 1);
-    assert.equal(calls.length, emptyFirst ? 0 : 2);
+    assert.equal(calls.length, (emptyScope && waitingAdoptedApproval) ? 0 : 2);
     assert(calls.every(call => call.taskCid === installed.tasks[0].contract_cid));
     writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid,
       boundary: 'infer_waiting_checkpoint', calls, sourceCalls: sourceReads(), summary, review}));
     process.exit(77);
   }
-  if (emptyFirst) {
+  if (emptyScope) {
     assert.equal(terminal.status, 'succeeded');
-    assert.equal(calls.length, 2);
-    assert(calls.every(call => call.taskCid === installed.tasks[1].contract_cid));
+    assert.equal(calls.length, emptyFirst ? 2 : 4);
+    const expectedTask = installed.tasks[emptyFirst ? 1 : 0];
+    assert(calls.every(call => call.taskCid === expectedTask.contract_cid));
     assert.equal(sourceReads(), 1);
-    if (readingEmptyFirst) {
+    if (readingEmptyScope) {
       assert.deepEqual(await run.result('answer').all(),
-        scenario.expected.map(row => ({...row, first_outcome: null, first: null})));
+        scenario.expected.map(row => emptyFirst
+          ? {...row, first_outcome: null, first: null}
+          : {...row, middle_outcome: null, middle: null}));
       const physical = sourceProbe.snapshot();
       assert.equal(physical.sourceReadSessions, 0);
       assert.equal(physical.sourceProviderOpens.length, 0);
       assert.equal(captureScopes.length, 0);
       assert.deepEqual(readLines(callPath), calls);
     }
-    await writeFile(join(root, readingEmptyFirst ? 'empty-first-cold.json' : 'empty-first-result.json'), JSON.stringify({
+    const observation = readingEmptyScope ? 'cold' : 'result';
+    await writeFile(join(root, `${inputShape}-${observation}.json`), JSON.stringify({
       pid: process.pid, ref: run.ref, calls, sourceCalls: sourceReads(),
     }));
   } else if (readingAdoptedFirstSaved) {

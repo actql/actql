@@ -60,15 +60,15 @@ function matchOriginalProviderSend(calls, slotCid, facts) {
   return sent;
 }
 
-function emptyFirstOriginals(path, definitionCid) {
+function fileModelScopeOriginals(path, definitionCid, count = 2) {
   const database = new DatabaseSync(path, {readOnly: true});
   try {
     const selected = database.prepare('SELECT revision, body FROM actql_records WHERE namespace = ? AND record_key = ?');
     const index = selected.get('client_model_call_scopes', definitionCid);
-    assert.equal(index?.revision, 1);
+    assert.equal(index?.revision, count - 1);
     const locations = Buffer.from(index.body).toString('ascii').match(/sha256:[a-f0-9]{64}/gu);
-    assert.equal(locations?.length, 4);
-    assert.equal(new Set(locations).size, 4);
+    assert.equal(locations?.length, count * 2);
+    assert.equal(new Set(locations).size, count * 2);
     const entriesInScope = database.prepare(`SELECT count(*) AS count FROM actql_records AS ordinal
       JOIN actql_records AS entry ON entry.record_key = CAST(ordinal.body AS TEXT)
       WHERE ordinal.namespace = 'client_model_call_ordinals' AND ordinal.record_key LIKE ?
@@ -124,7 +124,7 @@ test('public File INFER retains the empty original and one Source receipt across
           assert.equal(stopped.pid, first);
           assert.equal(stopped.sourceCalls, 1);
           assert.deepEqual(stopped.calls, []);
-          waiting = emptyFirstOriginals(journal, ref.runDefinitionCid);
+          waiting = fileModelScopeOriginals(journal, ref.runDefinitionCid);
           assert.equal(waiting.sources, 0);
           assert(waiting.scopes.every(scope => scope.entries === 0 && scope.settlements === 0));
           assert.equal(waiting.scopes.filter(scope => scope.empty).length, 1);
@@ -136,7 +136,7 @@ test('public File INFER retains the empty original and one Source receipt across
         assert.deepEqual(completed.ref, ref);
         assert.equal(completed.sourceCalls, 1);
         assert.equal(completed.calls.length, 2);
-        const saved = emptyFirstOriginals(journal, ref.runDefinitionCid);
+        const saved = fileModelScopeOriginals(journal, ref.runDefinitionCid);
         assert.equal(saved.sources, 1);
         assert.deepEqual(saved.scopes.map(scope => [scope.entries, scope.settlements, scope.empty]).sort(),
           [[0, 0, true], [2, 2, false]]);
@@ -153,7 +153,7 @@ test('public File INFER retains the empty original and one Source receipt across
           assert.deepEqual(cold.ref, ref);
           assert.equal(cold.sourceCalls, 1);
           assert.deepEqual(cold.calls, completed.calls);
-          assert.deepEqual(emptyFirstOriginals(journal, ref.runDefinitionCid), saved);
+          assert.deepEqual(fileModelScopeOriginals(journal, ref.runDefinitionCid), saved);
           return cold;
         };
         const cold = await readCold();
@@ -164,6 +164,62 @@ test('public File INFER retains the empty original and one Source receipt across
         complete = true;
       });
     }
+  });
+
+test('public HTTPS resumes both approvals through the same empty middle File INFER original',
+  {skip: runtime === undefined, timeout: 360000}, async t => {
+    const root = await mkdtemp(join(tmpdir(), 'actql-source-empty-middle-'));
+    let complete = false;
+    t.after(async () => {
+      if (complete && !runtime.preserveArtifacts && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') {
+        await rm(root, {recursive: true, force: true});
+      } else t.diagnostic(`Retained empty-middle Model Run: ${root}`);
+    });
+    const read = async name => JSON.parse(await readFile(join(root, name + '.json'), 'utf8'));
+    const execute = (phase, exit = 0) => executeHost(root, 'https', 'unicode', 'disabled', phase, exit, 'empty-middle');
+    const journal = join(root, 'host', 'state', 'client.sqlite3');
+    const first = await execute('stop-second-adopted', 77);
+    const ref = await read('run-ref');
+    const stopped = await read('stop');
+    assert.equal(stopped.pid, first);
+    assert.equal(stopped.sourceCalls, 1);
+    assert.deepEqual(stopped.calls, []);
+    const initial = fileModelScopeOriginals(journal, ref.runDefinitionCid, 1);
+    assert.deepEqual(initial.scopes.map(({entries, settlements, empty}) => [entries, settlements, empty]),
+      [[0, 0, false]]);
+
+    const resumed = await execute('approve-before-empty-middle-adopted', 77);
+    const second = await read('stop');
+    assert.equal(second.pid, resumed);
+    assert.notEqual(second.summary.checkpointCid, stopped.summary.checkpointCid);
+    assert.equal(second.sourceCalls, 1);
+    assert.equal(second.calls.length, 2);
+    const waiting = fileModelScopeOriginals(journal, ref.runDefinitionCid, 3);
+    assert.deepEqual(waiting.scopes.map(({entries, settlements, empty}) => [entries, settlements, empty]),
+      [[2, 2, false], [0, 0, true], [0, 0, false]]);
+    assert.equal(waiting.scopes[0].scope, initial.scopes[0].scope);
+    assert.equal(waiting.scopes[0].input, initial.scopes[0].input);
+
+    const approved = await execute('approve-second-adopted');
+    const result = await read('empty-middle-result');
+    assert.equal(result.pid, approved);
+    assert.deepEqual(result.ref, ref);
+    assert.equal(result.sourceCalls, 1);
+    assert.equal(result.calls.length, 4);
+    assert.deepEqual(result.calls.slice(0, 2), second.calls);
+    const saved = fileModelScopeOriginals(journal, ref.runDefinitionCid, 3);
+    assert.deepEqual(saved.scopes.slice(0, 2), waiting.scopes.slice(0, 2));
+    assert.deepEqual(saved.scopes[2], {...waiting.scopes[2], entries: 2, settlements: 2});
+
+    const cold = await execute('read-empty-first-adopted');
+    const observed = await read('empty-middle-cold');
+    assert.equal(new Set([first, resumed, approved, cold]).size, 4);
+    assert.equal(observed.pid, cold);
+    assert.deepEqual(observed.ref, ref);
+    assert.equal(observed.sourceCalls, 1);
+    assert.deepEqual(observed.calls, result.calls);
+    assert.deepEqual(fileModelScopeOriginals(journal, ref.runDefinitionCid, 3), saved);
+    complete = true;
   });
 
 async function evaluateOriginalInventory(sink, saved) {
