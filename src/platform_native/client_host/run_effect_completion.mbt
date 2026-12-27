@@ -228,6 +228,7 @@ fn NativeFileEffectPublication::stage_completed_direct_effect_publication(
     },
     evidence,
     material.limits,
+    original.retentions,
     original.snapshots.length(),
     index => original.snapshots.get(index),
     fn(index) raise NativeFileEffectCompletionIssue {
@@ -382,6 +383,7 @@ fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_re
     },
     evidence,
     original.wire_limits,
+    original.retentions,
     @publication.retained_effectful_computation_result_count(computation),
     index => {
       @publication.retained_effectful_computation_result_at(computation, index)
@@ -406,6 +408,7 @@ fn NativeFileEffectPublication::stage_effect_publication(
   acquire_service : () -> @native_publication.NativeRunPublicationService raise NativeFileEffectCompletionIssue,
   evidence : @native_publication.NativeEffectfulPublicationEvidence,
   limits : @checkpoint.WireLimits,
+  retentions_by_result : Array[@publication.PublicationContract],
   count : Int32,
   snapshot_at : (Int32) -> @publication.CapturedResultSnapshot?,
   schema_at : (Int32) -> (
@@ -416,6 +419,9 @@ fn NativeFileEffectPublication::stage_effect_publication(
   max_payload_bytes : Int64,
   now : String,
 ) -> NativeFileEffectPreparedPublication raise NativeFileEffectCompletionIssue {
+  guard retentions_by_result.length() == count else {
+    raise FileEffectResultUnavailable
+  }
   let store = publisher.store
   let intent : @native_publication.NativeRunPublicationIntent = {
     namespace_id: publisher.namespace_id,
@@ -469,7 +475,7 @@ fn NativeFileEffectPublication::stage_effect_publication(
         {
           run_definition: evidence.run_definition,
           invocation: evidence.invocation,
-          retention: evidence.retentions[index],
+          retention: retentions_by_result[index],
           publication_attempt: preparation.publication_attempt(),
           store_authority_cid: publisher.target_cid,
           material_generation_cid: generation,

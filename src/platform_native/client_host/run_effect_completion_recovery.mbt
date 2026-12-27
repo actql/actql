@@ -348,7 +348,10 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
     @publication.publication_request_requested_at(request) is Some(requested_at) else {
     return Err(Construction)
   }
-  let final_materials = original.final_materials()
+  let final_materials = match original.final_materials() {
+    Ok(value) => value
+    Err(issue) => return Err(Completion(FileEffectReceiptUnavailable(issue)))
+  }
   let set = match final_materials.issue_applied_file_effect_set(members) {
     Ok(value) => value
     Err(issue) =>
@@ -383,7 +386,7 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
     artifacts: original.artifacts,
     derivations: original.derivations,
     orderings: original.orderings,
-    retentions: original.retentions,
+    retentions: final_materials.retentions,
     bindings,
     binding_schema_wires: schemas,
     manifest: original.manifest,

@@ -101,24 +101,55 @@ priv struct NativeFileEffectFinalMaterials {
 }
 
 ///|
+/// Checkpoint and payload custody keep one policy per Result ordinal.
+/// Commit evidence borrows the set of those same admitted policy bodies.
+fn file_effect_retention_set(
+  by_result : Array[@publication.PublicationContract],
+  count : Int32,
+) -> Result[
+  Array[@publication.PublicationContract],
+  NativeFileEffectEvidenceIssue,
+] {
+  guard by_result.length() == count else {
+    return Err(Admission(ResultEvidence(ResultEvidenceCount)))
+  }
+  let policies = Array(capacity=count)
+  for policy in by_result {
+    guard @publication.append_unique_result_retention_evidence(policies, policy) else {
+      return Err(
+        Admission(
+          ResultEvidence(ResultEvidenceArtifact(ArtifactRetentionMismatch)),
+        ),
+      )
+    }
+  }
+  Ok(policies)
+}
+
+///|
 fn NativeLocalSavedEffectApprovalOriginal::final_materials(
   self : Self,
-) -> NativeFileEffectFinalMaterials {
-  {
+) -> Result[NativeFileEffectFinalMaterials, NativeFileEffectEvidenceIssue] {
+  let retentions = match
+    file_effect_retention_set(self.retentions, self.definitions.length()) {
+    Ok(policies) => policies
+    Err(issue) => return Err(issue)
+  }
+  Ok({
     run_definition: self.materials.run_definition,
     invocation: self.invocation,
     definitions: self.definitions,
     artifacts: self.artifacts,
     derivations: self.derivations,
     orderings: self.orderings,
-    retentions: self.retentions,
+    retentions,
     manifest: self.manifest,
     computation_receipt: self.receipt,
     captured: self.captured,
     preview: self.preview,
     computation: self.computation,
     limits: self.wire_limits,
-  }
+  })
 }
 
 ///|
@@ -138,6 +169,13 @@ fn NativeLocalJournalCapture::prepare_direct_effect_final_materials(
   )
   if hold is Err(issue) {
     return Err(issue)
+  }
+  guard file_effect_retention_set(
+      original.retentions,
+      original.definitions.length(),
+    )
+    is Ok(retentions) else {
+    return Err(CustodyLost)
   }
   let definition = original.materials.run_definition
   let computation = @publication.admit_retained_effectful_computation(
@@ -163,7 +201,7 @@ fn NativeLocalJournalCapture::prepare_direct_effect_final_materials(
         artifacts: original.artifacts,
         derivations: original.derivations,
         orderings: original.orderings,
-        retentions: original.retentions,
+        retentions,
         manifest: original.manifest,
         computation_receipt: original.receipt,
         captured: original.captured,
@@ -183,7 +221,9 @@ fn NativeFileEffectPublication::prepare_file_effect_members_evidence(
   @native_publication.NativeEffectfulPublicationEvidence,
   NativeFileEffectEvidenceIssue,
 ] {
-  saved.prepare_effect_final_evidence(original.final_materials())
+  original
+  .final_materials()
+  .bind(material => saved.prepare_effect_final_evidence(material))
 }
 
 ///|
