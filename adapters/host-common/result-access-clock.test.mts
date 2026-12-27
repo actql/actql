@@ -248,19 +248,6 @@ test('one Result operation retains its admitted immutable publication contracts'
   ], 'a new operation owns a new read frame, not a cross-operation cache');
 });
 
-test('retained Result contracts refuse a changed committed head before an attempt', async () => {
-  for (const field of ['public_index_entry_cid', 'result_manifest_cid']) {
-    const input = fixture({afterAdmission(state) {
-      state.replacementIndex = {public_index_entry_cid: cid('1'),
-        result_manifest_cid: cid('2'), [field]: cid('d')};
-    }});
-    await assert.rejects(input.deliver(), {code: 'ResultDeliveryDenied'});
-    assert.equal(input.state.attempts.length, 0);
-    assert.equal(input.state.chunks.length, 0);
-    assert.equal(input.state.finishes, 0);
-  }
-});
-
 test('one public Result operation has one durable clock observation', async () => {
   const input = fixture();
   await input.deliver();

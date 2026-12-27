@@ -337,6 +337,8 @@ priv enum SavedResultTerminalScenario {
   MaterialFailureAfterAcknowledgement
   RepeatTerminalRefusals
   RefuseRetainedSubstitutions
+  ReplaceCommittedIndex
+  ReplaceCommittedManifest
 }
 
 ///|
@@ -453,6 +455,19 @@ async fn verify_shared_saved_result_terminal(
     retained_evidence: None,
     attempt: FreshSavedResult,
   }
+  let (index_cid, manifest_cid) = selected.publication_identities()
+  let replaced_cid = match scenario {
+    ReplaceCommittedIndex => Some(index_cid)
+    ReplaceCommittedManifest => Some(manifest_cid)
+    _ => None
+  }
+  let changed_head = replaced_cid.map(cid => {
+    let previous = @utf8.decode(head_body) catch {
+      _ => abort("Invalid head fixture")
+    }
+    @utf8.encode(previous.replace(old=cid, new="sha256:" + "f".repeat(64)))
+  })
+  let current_head = Ref(original.head)
   let writes : Array[@host.ClientJournalPhysicalWritePlan] = []
   let events : Array[String] = []
   let terminal_refusals = [
@@ -477,6 +492,13 @@ async fn verify_shared_saved_result_terminal(
         @async.pause()
         now.val = expired
       }
+      if changed_head is Some(body) {
+        assert_true(body != original.head.row.body)
+        current_head.val = {
+          ..original.head,
+          row: { ..original.head.row, body, },
+        }
+      }
       admission.map(admission => {
         original: SavedResultReadOriginal(admission),
         stamp: Some(()),
@@ -486,6 +508,34 @@ async fn verify_shared_saved_result_terminal(
       let start = writes.is_empty()
       events.push(if start { "START Write" } else { "terminal Write" })
       writes.push(write)
+      if changed_head is Some(_) {
+        let head = current_head.val
+        let problem = "committed publication changed"
+        let staged = write.stage(
+          guards => {
+            if guards.all(expected => {
+                expected.namespace_name == head.namespace_name &&
+                expected.row.key == head.row.key &&
+                expected.row.revision == head.row.revision &&
+                expected.row.body == head.row.body
+              }) {
+              Ok(())
+            } else {
+              Err(problem)
+            }
+          },
+          _ => abort("A stale publication must not replace a row"),
+          _ => {
+            abort("A stale publication must not stage a grant use or attempt")
+          },
+          _ => abort("A stale publication must not observe a mutation"),
+          problem,
+        )
+        return match staged {
+          Err(cause) => Conflict(SavedResultStorageFailure(cause))
+          Ok(_) => abort("A stale publication must not commit START")
+        }
+      }
       if start && scenario == ExpireDuringStart {
         @async.pause()
         now.val = expired
@@ -662,6 +712,34 @@ async fn verify_shared_saved_result_terminal(
   }
   assert_eq(authorization_checks.val, 1)
   match scenario {
+    ReplaceCommittedIndex | ReplaceCommittedManifest => {
+      assert_true(
+        outcome
+        is Err(SavedResultStorageFailure("committed publication changed")),
+      )
+      assert_eq(observations, [at, at])
+      assert_eq(events, ["START Write"])
+      assert_eq(writes.length(), 1)
+      assert_eq(writes[0].guards.length(), 1)
+      let offered = writes[0].guards[0]
+      assert_eq(
+        offered.namespace_name,
+        @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+      )
+      assert_eq(
+        (offered.row.key, offered.row.revision, offered.row.body),
+        (head_key, 0L, head_body),
+      )
+      assert_true(
+        @publication.decode_committed_publication_head(
+          current_head.val.row.body,
+          limits,
+        )
+        is Ok(_),
+      )
+      assert_eq(material_reads.val, 0)
+      return
+    }
     ExpireDuringAuthorization => {
       assert_true(
         outcome is Err(SavedResultIssuanceFailure(DeliveryIssuanceExpiredGrant)),
@@ -1071,6 +1149,12 @@ async test "shared saved Result cancellation after sink acknowledgement keeps th
 ///|
 async test "shared saved Result expiry during authorization refuses before START" {
   verify_shared_saved_result_terminal(ExpireDuringAuthorization)
+}
+
+///|
+async test "shared saved Result refuses either changed committed head identity before staging START" {
+  verify_shared_saved_result_terminal(ReplaceCommittedIndex)
+  verify_shared_saved_result_terminal(ReplaceCommittedManifest)
 }
 
 ///|
