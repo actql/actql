@@ -8,6 +8,7 @@ import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifyLocalSourceRuntime,assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
 import {registerPublicNestResult} from './client-public-nest.fixture.mjs';
+import {registerLocalConcurrentSubmission} from './client-concurrent-submission.fixture.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 let open,coherence;
@@ -16,6 +17,7 @@ before(async()=>{
   ({open}=await import('../../packages/node/index.mjs'));
 });
 registerPublicNestResult(() => open);
+registerLocalConcurrentSubmission(new URL('../../packages/node/index.mjs', import.meta.url).href, adoptValuesHost);
 function fixture(width,count){
  const fields=Array.from({length:width},(_,i)=>`v${i}`);
  const rows=Array.from({length:count},(_,r)=>Object.fromEntries(fields.map((name,c)=>[name,r+c])));
