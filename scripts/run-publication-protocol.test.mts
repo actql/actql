@@ -119,7 +119,7 @@ test('generator keeps Effect receipt conditional and exclusion rules', () => {
 });
 
 
-test('generated immutable rules share only exact prior constructors and preserve every slot', () => {
+test('generated immutable rules share equivalent prior children and preserve every slot', () => {
   const original = [
     'protocol_string_rule(None, [], 0, 1)',
     'protocol_string_rule(None, [], 1, 0)',
@@ -144,7 +144,14 @@ test('generated immutable rules share only exact prior constructors and preserve
     assert.ok(Number(prior[1]) < index);
     return resolve(Number(prior[1]));
   };
-  assert.deepEqual(shared.map((_, index) => resolve(index)), original);
+  assert.equal(shared[7], 'nodes[6]');
+  const expanded = [...original];
+  expanded[7] = original[6];
+  assert.deepEqual(shared.map((_, index) => resolve(index)), expanded);
+  assert.deepEqual(shareProtocolRuleConstructors([
+    original[0], original[0], 'NotRule(0)', 'NotRule(1)',
+    'protocol_array_rule(1, 0, false, -1)', 'protocol_array_rule(0, 1, false, -1)',
+  ]).slice(3), ['nodes[2]', 'protocol_array_rule(1, 0, false, -1)', 'protocol_array_rule(0, 1, false, -1)']);
   // Generator calls do not retain another invocation's table indices.
   assert.deepEqual(shareProtocolRuleConstructors([original[2]]), [original[2]]);
 });

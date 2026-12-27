@@ -700,24 +700,6 @@ if (document.artifact_schemas.installation_publication_storage_binding !== undef
 // every prior rule/root index rather than renumbering unrelated contracts.
 registerArtifactSchema('request_key_set', selected.request_key_set);
 
-// Rule descriptors are private immutable DATA. Share only exactly identical
-// constructor expressions during generation; every original table slot and
-// child/root index remains present. No runtime map, schema omission or lazy
-// first-use construction is introduced.
-export function shareProtocolRuleConstructors(constructors: readonly string[]) {
-  const first = new Map<string, number>();
-  return constructors.map((node, index) => {
-    const previous = first.get(node);
-    if (previous !== undefined) return `nodes[${previous}]`;
-    first.set(node, index);
-    return node;
-  });
-}
-
-// Keep compiler text segments finite without concatenating temporary rule
-// arrays. Each helper borrows the same destination. Capacity uses the pinned
-// target's existing constructor semantics (a hint only on JS), not a new
-// physical memory guarantee or a numerical Model profile.
 registerArtifactSchema('native_file_content_read', {
   schema: 'native_file_content_read', identity: 'transport_cid', registry: 'profiles',
 });
@@ -759,6 +741,33 @@ registerArtifactSchema('installed_row_source_read', {
 for (const name of privateSampleEvidenceNames) {
   registerInteractiveSchema(name, control.schemas[name]);
 }
+// Only child references in known constructors are exchangeable. Keep
+// literal values, bounds, property names, list order and all root indices.
+export function shareProtocolRuleConstructors(rules: readonly string[]) {
+  const first = new Map<string, number>();
+  const representative: number[] = [];
+  return rules.map((node, index) => {
+    const child = (id: string) => String(representative[Number(id)] ?? id);
+    let key = node;
+    if (/^protocol_(named_)?object_rule\(/.test(node)) {
+      key = node.replace(/("(?:[^"\\]|\\.)*")(, (\d+)\))?/g,
+        (text, name, pair, id) => pair ? name + ', ' + child(id) + ')' : text);
+    } else if (node.startsWith('protocol_array_rule(')) {
+      key = node.replace(/(?<=^protocol_array_rule\()\d+/, child);
+    } else if (/^(ConditionalRule|NotRule|ContainsRule|AllOfRule|AnyOfRule|protocol_one_of_rule|protocol_tuple_rule)\([\d, \[\]]+\)$/.test(node)) {
+      key = node.replace(/\d+/g, child);
+    }
+    const prior = first.get(key) ?? index;
+    first.set(key, prior);
+    representative.push(prior);
+    return prior === index ? node : `nodes[${prior}]`;
+  });
+}
+
+// Keep compiler text segments finite without concatenating temporary rule
+// arrays. Each helper borrows the same destination. Capacity uses the pinned
+// target's existing constructor semantics (a hint only on JS), not a new
+// physical memory guarantee or a numerical Model profile.
 function renderRuleTable(table: string, rules: readonly string[]) {
   const sharedNodes = shareProtocolRuleConstructors(rules);
   const chunks = [];

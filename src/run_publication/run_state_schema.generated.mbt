@@ -58,7 +58,7 @@ fn generated_run_state_schema_nodes_0(
   nodes.push(protocol_string_rule(Some("succeeded"), [], 0, 0))
   nodes.push(protocol_object_rule([("status", 23)], ["status"], -2, 0, None))
   nodes.push(nodes[9])
-  nodes.push(NotRule(25))
+  nodes.push(nodes[10])
   nodes.push(
     protocol_string_rule(
       None,
@@ -82,7 +82,7 @@ fn generated_run_state_schema_nodes_0(
   )
   nodes.push(protocol_object_rule([("status", 33)], ["status"], -2, 0, None))
   nodes.push(nodes[9])
-  nodes.push(NotRule(35))
+  nodes.push(nodes[10])
   nodes.push(protocol_string_rule(Some("none"), [], 0, 0))
   nodes.push(protocol_object_rule([("kind", 37)], ["kind"], -2, 0, None))
   nodes.push(protocol_object_rule([("next_action", 38)], [], -2, 0, None))
@@ -170,19 +170,11 @@ fn generated_run_state_schema_nodes_0(
   )
   nodes.push(nodes[11])
   nodes.push(nodes[12])
-  nodes.push(protocol_array_rule(65, 1, true, -1))
-  nodes.push(
-    protocol_object_rule(
-      [("kind", 64), ("effects", 66)],
-      ["kind", "effects"],
-      -1,
-      0,
-      None,
-    ),
-  )
+  nodes.push(nodes[13])
+  nodes.push(nodes[14])
   nodes.push(protocol_string_rule(Some("read_result"), [], 0, 0))
   nodes.push(nodes[12])
-  nodes.push(protocol_array_rule(69, 1, true, -1))
+  nodes.push(nodes[13])
   nodes.push(
     protocol_object_rule(
       [("kind", 68), ("results", 70)],
@@ -194,7 +186,7 @@ fn generated_run_state_schema_nodes_0(
   )
   nodes.push(protocol_string_rule(Some("refresh_availability"), [], 0, 0))
   nodes.push(nodes[12])
-  nodes.push(protocol_array_rule(73, 1, true, -1))
+  nodes.push(nodes[13])
   nodes.push(
     protocol_object_rule(
       [("kind", 72), ("results", 74)],
@@ -208,15 +200,7 @@ fn generated_run_state_schema_nodes_0(
   nodes.push(protocol_object_rule([("kind", 76)], ["kind"], -1, 0, None))
   nodes.push(nodes[15])
   nodes.push(nodes[16])
-  nodes.push(
-    protocol_object_rule(
-      [("kind", 78), ("reason", 79)],
-      ["kind", "reason"],
-      -1,
-      0,
-      None,
-    ),
-  )
+  nodes.push(nodes[17])
   nodes.push(protocol_one_of_rule([63, 67, 71, 75, 77, 80]))
   nodes.push(protocol_bool_rule(None))
   nodes.push(protocol_string_rule(None, [], 10, 0))
