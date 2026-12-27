@@ -2900,8 +2900,9 @@ import {signCheckpointAnswer} from '@actql/sdk';
 const [project, phase, input, mode, certificate] = process.argv.slice(1);
 const denied = phase.endsWith('-without-infer');
 const submitting = phase.startsWith('submit');
+const replyLoss = phase.endsWith('-reply-loss');
 process.chdir(project);
-let host, listener, client;
+let host, listener, client, replyLossObservation, hostClose;
 try {
   const local = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory: project}};
   if (mode === 'remote') {
@@ -2935,7 +2936,7 @@ try {
   assert.equal(lookup.kind, 'ready');
   assert.deepEqual(lookup.admission.ref, run.ref);
   const signal = () => AbortSignal.timeout(15000);
-  if (phase === 'submit-reply-loss' || phase === 'saved-reply-loss') {
+  if (replyLoss) {
     const state = submitting ? await run.wait({until: 'terminal', signal: signal()}) : await run.status();
     assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
     assert.equal(state.control.physical_stop, 'confirmed');
@@ -2948,8 +2949,8 @@ try {
       assert.deepEqual(observed.control, state.control);
       assert.equal(observed.result_available, false);
     }
-    console.log(JSON.stringify({ref: run.ref, submissionRef, runId: state.run_id, status: state.status,
-      control: state.control}));
+    replyLossObservation = {ref: run.ref, submissionRef, runId: state.run_id, status: state.status,
+      control: state.control};
   } else if (phase === 'submit-for-approval') {
     const waiting = await run.wait({signal: signal()});
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
@@ -3006,15 +3007,22 @@ try {
     }
   }
 } finally {
-  try {await client?.close();}
+  try {
+    const clientClose = await client?.close();
+    if (replyLoss && client !== undefined) assert.equal(clientClose, undefined);
+  }
   finally {
     if (listener?.listening) {
       listener.closeAllConnections();
       await new Promise((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
     }
-    const closed = await host?.close();
-    if (host !== undefined && phase.endsWith('-reply-loss')) assert.deepEqual(closed, {pending: false});
+    hostClose = await host?.close();
+    if (replyLoss && host !== undefined) assert.deepEqual(hostClose, {pending: false});
   }
+}
+if (replyLossObservation !== undefined) {
+  console.log(JSON.stringify({...replyLossObservation, clientClose: 'returned',
+    ...(hostClose === undefined ? {} : {hostClose})}));
 }
 `;
 
@@ -3122,12 +3130,15 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', scenario: 'allow
           const original = JSON.parse(stdout) as {
             ref: RunReference; submissionRef: SubmissionReference; runId: string; status: string;
             rows?: unknown; approved?: string[]; approvalMilliseconds?: number[]; checkpoint?: string;
+            clientClose?: 'returned'; hostClose?: {pending: false};
           };
           return {pid: child.child.pid, original};
         };
         const file = join(project, 'source-data.json');
         if (replyLoss) {
           const fresh = await invoke('submit-reply-loss', program);
+          assert.equal(fresh.original.clientClose, 'returned');
+          assert.deepEqual(fresh.original.hostClose, mode === 'remote' ? {pending: false} : undefined);
           assert.equal(providerCalls(), 2);
           const original = retainedDependentModelPrefix(project, fresh.original.ref);
           await writeFile(handoff, canonicalText(fresh.original));
@@ -3234,6 +3245,11 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', scenario: 'allow
   console.log(replyLoss
     ? `Installed ${mode} dependent Model retained the first settlement and stopped the original unknown reply without a resend`
     : `Installed ${mode} joined Model published both provider replies and reread the Run without a resend`);
+}
+
+function checkAdoptedDependentModelReplyLoss() {
+  return Promise.allSettled([checkJoinedModelClient('local', 'reply-loss'),
+    checkJoinedModelClient('remote', 'reply-loss')]);
 }
 
 const modelResumeAuthorityClient = String.raw`
@@ -3512,6 +3528,7 @@ async function checkInstalledSourceInterop() {
   }).then(evidence => {report.push(evidence);})]));
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local'), checkJoinedModelClient('remote')]));
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local', 'approval'), checkJoinedModelClient('remote', 'approval')]));
+  checks.push(...await checkAdoptedDependentModelReplyLoss());
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeCompetition()]));
   checks.push(...await Promise.allSettled([
@@ -3548,8 +3565,7 @@ try {
     await checkInstalledProjectFileStore({root: join(scratch.path, 'project-file-store'), artifact,
       consumer, platformPackage, cli, report});
   } else if (selection === '--adopted-dependent-model-reply-loss') {
-    const cases = await Promise.allSettled([checkJoinedModelClient('local', 'reply-loss'),
-      checkJoinedModelClient('remote', 'reply-loss')]);
+    const cases = await checkAdoptedDependentModelReplyLoss();
     const failures = cases.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
     if (failures.length > 0) throw new AggregateError(failures, 'Adopted dependent Model reply-loss checks failed');
   } else {
