@@ -238,6 +238,167 @@ fn local_checkpoint_lookup_call(
 }
 
 ///|
+test "an expired original Model claim remains selectable for cancellation settlement" {
+  let (database, journal, request, _, _, _, reference) = run_observation_reuse_fixture(
+    "expired-cancelled-model-selection",
+  )
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+  let operations = standalone_journal_access(database)
+  journal
+  .bind_publication(request, "model-selection-store", () => true, operations)
+  .unwrap()
+  claim_native_client_retained_work_first_start(journal, request, () => true).unwrap()
+  |> ignore
+  journal.accept_fixture_cancellation(
+    journal.retained(request).unwrap().unwrap(),
+  )
+  let cancelled = journal.retained(request).unwrap().unwrap()
+  let submitted = journal.retained_submission(reference).unwrap().unwrap()
+  let waiting_revision = cancelled.revision - 1L
+  let template = checkpoint_test_artifact(cancelled.definition).checkpoint
+  let limits = native_checkpoint_limits()
+  let artifact = @checkpoint.seal_checkpoint(
+    {
+      ..template,
+      kind: @checkpoint.ModelInvocation,
+      phase: @checkpoint.Preflight,
+      requirements: [@checkpoint.InvocationScopeApproved],
+      reason_code: "delegated_decision_deferred",
+    },
+    limits,
+  ).unwrap()
+  let run_id = @publication.run_definition_run_id(cancelled.definition).unwrap()
+  let at = template.created_at
+  let claim : @checkpoint.ResumeIntentView = {
+    state: @checkpoint.ResumeClaimed,
+    generation: 1L,
+    claimant: "original-owner",
+    lease_expires_ms: 66000L,
+  }
+  let checkpoint : NativeClientCheckpointRecord = {
+    artifact,
+    declared_results: [],
+    unknown_effects: [],
+    updated_at: at,
+    state: @checkpoint.issue_lifecycle_run_state(
+      run_id,
+      @publication.Resuming,
+      at,
+      [],
+      limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+    .unwrap(),
+    resolution_cid: Some("sha256:" + "c".repeat(64)),
+    verified_wire: None,
+    resume_intent_id: Some("sha256:" + "e".repeat(64)),
+    resume_intent: Some(claim),
+    source_read_entered_generation: None,
+    settlement_only: false,
+    effect_ledger: [],
+    binding: {
+      authorization_context_cid: "sha256:" + "a".repeat(64),
+      environment_binding_cid: "sha256:" + "b".repeat(64),
+    },
+    effect_authorization: None,
+  }
+  let body = @host.client_checkpoint_locator_body(
+    request, artifact, waiting_revision,
+  ).unwrap()
+  let key = @host.client_checkpoint_locator_key(
+    @host.client_request_authority_scope_cid(request),
+    artifact.checkpoint.checkpoint_id,
+  )
+  let locator = @host.decode_client_checkpoint_locator({
+    key,
+    revision: 0L,
+    body,
+  }).unwrap()
+  let running = @checkpoint.issue_lifecycle_run_state(
+    run_id,
+    @publication.Running,
+    at,
+    [],
+    limits,
+  ).unwrap()
+  fn original(physical_close_confirmed) {
+    let control : @publication.RunControlFacts = {
+      revision: waiting_revision.to_int(),
+      cancellation_requested: false,
+      physically_unstarted: false,
+      pre_dispatch_failure_confirmed: false,
+      physical_close_confirmed,
+    }
+    let observation = @publication.prepare_run_state_observation(
+      running,
+      run_id,
+      waiting_revision,
+      65536,
+      8192,
+      64,
+      control=Some(control),
+    ).unwrap()
+    let state = @host.prepare_client_unpublished_run_state_original(
+      cancelled.definition,
+      observation.wire(waiting_revision).unwrap(),
+    ).unwrap()
+    let retained = @host.admit_client_retained_run_state_original(
+      cancelled.definition,
+      state.wire(),
+      waiting_revision,
+      observation.key(),
+    ).unwrap()
+    { ..submitted, restored_state_original: Some(retained), }
+  }
+  let stopped = original(true)
+  let run = { ..cancelled, checkpoint: Some(checkpoint), }
+  let expires = claim.lease_expires_ms
+  assert_false(
+    ready_model_resume_after_producer_stop(
+      stopped,
+      run,
+      checkpoint,
+      locator,
+      expires - 1L,
+    ),
+  )
+  assert_false(
+    ready_model_resume_after_producer_stop(
+      original(false),
+      run,
+      checkpoint,
+      locator,
+      expires,
+    ),
+  )
+  let pending = {
+    ..checkpoint,
+    resume_intent: Some({ ..claim, state: @checkpoint.ResumePending, }),
+  }
+  assert_false(
+    ready_model_resume_after_producer_stop(
+      stopped, run, pending, locator, expires,
+    ),
+  )
+  assert_true(
+    ready_model_resume_after_producer_stop(
+      stopped,
+      { ..run, cancellation_head: None, },
+      pending,
+      locator,
+      expires,
+    ),
+  )
+  assert_true(
+    ready_model_resume_after_producer_stop(
+      stopped, run, checkpoint, locator, expires,
+    ),
+  )
+  database.close_checked().unwrap()
+}
+
+///|
 #cfg(target="native")
 test "Native original Checkpoint metadata is readonly and survives authenticated Host reopen" {
   let name = "local-checkpoint-metadata-reopen"

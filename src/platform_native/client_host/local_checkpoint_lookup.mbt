@@ -461,7 +461,11 @@ fn ready_model_resume_after_producer_stop(
   locator : @host.ClientCheckpointLocator,
   now_ms : Int64,
 ) -> Bool {
-  !run.cancellation_requested() &&
+  // A cancelled Run can select only an existing claim. The claim owner still
+  // requires an unresolved Entry and can return only a stop-only lease.
+  let can_select = !run.cancellation_requested() ||
+    checkpoint.resume_intent is Some({ state: @checkpoint.ResumeClaimed, .. })
+  can_select &&
   checkpoint.recoverable_model_resume() is Some((definition, ready_at)) &&
   definition == @publication.publication_contract_identity(run.definition) &&
   ready_at <= now_ms &&
