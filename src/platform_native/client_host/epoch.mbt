@@ -724,6 +724,36 @@ fn NativeClientEpochAuthority::verify_epoch_with_operations(
 }
 
 ///|
+// An authenticated epoch for a different scope cannot select a Submission.
+// Only that refusal can finish before lookup advances the durable watermark.
+fn NativeClientEpochAuthority::verify_epoch_for_lookup(
+  self : Self,
+  epoch : NativeClientSubmissionEpoch,
+  authority_scope_cid : String,
+  current_authorization : Bool,
+  now : Double,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[@scope.SubmissionEpochValidity, NativeClientEpochIssue] {
+  let reads = Some(operations.reads)
+  if current_authorization &&
+    valid_epoch_clock(now) &&
+    epoch.authority_scope_cid != authority_scope_cid &&
+    self.require_operation_current(reads) is Ok(_) &&
+    self.custody(reads) is Ok((key, _, _)) &&
+    self.authenticate_epoch_scope(epoch, authority_scope_cid, key)
+    is Err(ScopeMismatch) {
+    return Err(ScopeMismatch)
+  }
+  self.verify_epoch_with_operations(
+    epoch,
+    authority_scope_cid,
+    current_authorization,
+    now,
+    operations~,
+  )
+}
+
+///|
 /// Use the original key and monotonic watermark inside the caller's existing
 /// SQLite transaction. The command reuses unchanged custody; standalone calls
 /// observe it afresh. The caller must advance clock() first and
@@ -760,6 +790,22 @@ fn NativeClientEpochAuthority::verify_epoch_with_custody(
   key : Bytes,
   clock : Double,
 ) -> Result[@scope.SubmissionEpochValidity, NativeClientEpochIssue] {
+  self
+  .authenticate_epoch_scope(epoch, authority_scope_cid, key)
+  .bind(_ => {
+    @scope.submission_epoch_validity(epoch.body, clock).map_err(issue => {
+      Identity(issue)
+    })
+  })
+}
+
+///|
+fn NativeClientEpochAuthority::authenticate_epoch_scope(
+  self : Self,
+  epoch : NativeClientSubmissionEpoch,
+  authority_scope_cid : String,
+  key : Bytes,
+) -> Result[Unit, NativeClientEpochIssue] {
   if self.fenced {
     return Err(Fenced)
   }
@@ -802,7 +848,5 @@ fn NativeClientEpochAuthority::verify_epoch_with_custody(
   if epoch.authority_scope_cid != authority_scope_cid {
     return Err(ScopeMismatch)
   }
-  @scope.submission_epoch_validity(epoch.body, clock).map_err(issue => {
-    Identity(issue)
-  })
+  Ok(())
 }

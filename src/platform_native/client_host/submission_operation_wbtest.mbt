@@ -119,6 +119,122 @@ test "one unchanged command admits its selected Submission once and observes act
 }
 
 ///|
+test "Submission lookup refuses an authenticated foreign scope before its epoch clock write" {
+  let (database, journal, authority, reference, _) = submission_operation_fixture(
+    "submission-lookup-foreign-scope",
+  )
+  let original_scope = "sha256:" + "a".repeat(64)
+  let foreign_scope = "sha256:" + "b".repeat(64)
+  let calls : Array[String] = []
+  let operations = journal_test_operation_access(database, calls)
+  authority.begin_operation(false)
+  journal.operation_active = true
+  let before = database.read("client_submission_epoch", "authority").unwrap()
+  assert_true(
+    journal.lookup_submitted_intent_with_operations(
+      authority,
+      reference,
+      foreign_scope,
+      true,
+      1003.0,
+      operations~,
+    )
+    is Err(Epoch(ScopeMismatch)),
+  )
+  assert_false(calls.any(call => call == "begin" || call == "commit"))
+  assert_false(
+    calls.any(call => call.has_prefix("read:client_submitted_intents:")),
+  )
+  let retained = database.read("client_submission_epoch", "authority").unwrap()
+  assert_eq(retained.revision, before.revision)
+  assert_eq(retained.body, before.body)
+
+  // An edited scope does not authenticate and retains the ordinary clock path.
+  let altered_epoch = admit_native_client_submission_epoch(
+    reference.epoch.wire.replace(old=original_scope, new=foreign_scope),
+  ).unwrap()
+  let altered = prepare_native_client_submission_reference(
+    altered_epoch, "changed-scope",
+  ).unwrap()
+  calls.clear()
+  assert_true(
+    journal.lookup_submitted_intent_with_operations(
+      authority,
+      altered,
+      original_scope,
+      true,
+      1003.0,
+      operations~,
+    )
+    is Err(Epoch(Unverifiable)),
+  )
+  assert_eq(calls.filter(call => call == "commit").length(), 1)
+  let after_invalid = database
+    .read("client_submission_epoch", "authority")
+    .unwrap()
+  assert_eq(after_invalid.revision, before.revision + 1L)
+
+  calls.clear()
+  guard journal.lookup_submitted_intent_with_operations(
+      authority,
+      reference,
+      original_scope,
+      true,
+      1100.0,
+      operations~,
+    )
+    is Ok(Submitted(expired)) else {
+    fail("the original Submission remains readable after its epoch expires")
+  }
+  assert_eq(calls.filter(call => call == "commit").length(), 1)
+  assert_eq(expired.reference.wire, reference.wire)
+  assert_false(expired.unstarted_run_replay)
+  assert_false(expired.needs_cancelled_save_recovery)
+  let at_expiry = database.read("client_submission_epoch", "authority").unwrap()
+  assert_eq(at_expiry.revision, after_invalid.revision + 1L)
+
+  calls.clear()
+  guard journal.lookup_submitted_intent_with_operations(
+      authority,
+      reference,
+      original_scope,
+      true,
+      1004.0,
+      operations~,
+    )
+    is Ok(Submitted(reopened)) else {
+    fail("clock rollback must not hide the original Submission")
+  }
+  assert_eq(reopened.reference.wire, reference.wire)
+  assert_false(reopened.unstarted_run_replay)
+  assert_false(reopened.needs_cancelled_save_recovery)
+  assert_false(calls.any(call => call == "begin" || call == "commit"))
+  assert_eq(
+    database.read("client_submission_epoch", "authority").unwrap().revision,
+    at_expiry.revision,
+  )
+  calls.clear()
+  assert_true(
+    journal.record_submitted_intent_with_operations(
+      authority,
+      reference,
+      submitted_test_intent("SELECT 1 AS n"),
+      foreign_scope,
+      true,
+      1101.0,
+      operations~,
+    )
+    is Err(Epoch(ScopeMismatch)),
+  )
+  assert_eq(calls.filter(call => call == "commit").length(), 1)
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+  authority.end_operation()
+  database.close_checked().unwrap()
+  authority.crypto.close_checked().unwrap()
+}
+
+///|
 test "command Submission lookup keeps one anchor and target without read transactions" {
   let (database, journal, authority, reference, request) = submission_operation_fixture(
     "submission-command-lookup",

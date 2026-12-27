@@ -1086,12 +1086,12 @@ fn[T] NativeClientRunJournal::with_submitted_intent_lookup(
     return Err(InvalidSubmission)
   }
   let epoch = match
-    authority.verify_epoch_with_operations(
+    authority.verify_epoch_for_lookup(
       reference.epoch,
       authority_scope_cid,
       current_authorization,
       now,
-      operations~,
+      operations,
     ) {
     Ok(value) => value
     Err(issue) => {
