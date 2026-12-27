@@ -1118,7 +1118,9 @@ test('Native CLI settlement keeps the original Model Store capacity failure for 
 });
 
 test('an existing combined Host publishes and observes a GitHub Effect with zero legacy SQLite opens', async t => {
-  const setup = await installation(t, {existingCombined: true});
+  // Nine original Model files, five Effect custody objects and three
+  // Result payload reservations coexist before the Effect returns its custody.
+  const setup = await installation(t, {existingCombined: true, storeObjects: 17});
   assert.ok(setup.original);
   const host = await setup.openHost();
   const prior = await (await host.as('owner-token')).attach(setup.original);
