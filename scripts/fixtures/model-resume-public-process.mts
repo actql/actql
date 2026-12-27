@@ -326,6 +326,7 @@ const crash = (boundary: string, detail: unknown, runId?: string) => {
   output({boundary, detail, runId});
   process.exit(77);
 };
+let observeBatchStage: ((stage: string) => void) | undefined;
 function savedBatchCheckpoints(database: DatabaseSync, references: RunReference[]): BatchCheckpoint[] {
   const find = originalSqlitePrepare.call(database, `SELECT json_extract(CAST(body AS TEXT), '$.checkpoint') AS checkpoint
     FROM actql_records WHERE namespace = 'client_runs'
@@ -923,10 +924,26 @@ const execute = async () => { try {
     const references = runs.map(run => run.ref);
     const mixedAnswers = [approveA, {...approveA, checkpointCid: c.checkpointCid}, approveB];
     if (phase === 'batch-model-answers') {
+      observeBatchStage = stage => {
+        const db = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+        try {
+          const query = db.prepare(`SELECT COUNT(*) AS entries, COUNT(s.record_key) AS settled
+            FROM actql_records e LEFT JOIN actql_records s
+              ON s.record_key=e.record_key AND s.namespace='client_model_call_settlements'
+            WHERE e.namespace='client_model_call_originals' AND
+              json_extract(CAST(e.body AS TEXT), '$.run_definition_cid')=?`);
+          const states = savedBatchCheckpoints(db, references).map((row, index) => ({
+            claim: row.resume_intent === null ? null : JSON.parse(row.resume_intent).state,
+            ...query.get(references[index].runDefinitionCid),
+          }));
+          log('batch-observed.jsonl', {stage, states, sends: calls().length});
+        } finally {db.close();}
+      };
       const retained = () => readBatchCheckpoints(references).map(saved => ({
         resolutionCid: saved.resolution_cid, intent: saved.resume_intent,
       }));
       const first = await client!.resolveCheckpoints(mixedAnswers);
+      observeBatchStage?.('first');
       assert.deepEqual((await client!.checkpoints()).items, [c]);
       const before = retained();
       assert.ok(before[0].intent);
@@ -935,7 +952,9 @@ const execute = async () => { try {
       assert.equal(before[0].resolutionCid, first.results[0].resolutionCid);
       assert.equal(before[1].resolutionCid, first.results[2].resolutionCid);
       assert.deepEqual(before[2], {resolutionCid: null, intent: null});
+      observeBatchStage?.('before-second');
       const second = await client!.resolveCheckpoints([approveA, rejectB, rejectC]);
+      observeBatchStage?.('second');
       const after = retained();
       assert.deepEqual(after.slice(0, 2), before.slice(0, 2));
       assert.equal(after[2].intent, null);
@@ -943,6 +962,7 @@ const execute = async () => { try {
       assert.deepEqual((await client!.checkpoints()).items, []);
       const statuses = await Promise.all(runs.map(async run => (await run.status()).status));
       assert.equal(calls().length, 0);
+      observeBatchStage?.('status');
       output({first: first.results, second: second.results, statuses});
       return;
     }
@@ -1999,7 +2019,9 @@ const execute = async () => { try {
   throw error;
 } finally {
   contenderStage('closing');
+  observeBatchStage?.('closing');
   const closeHost = await closeConnection();
+  observeBatchStage?.('closed');
   await directObserver?.finish();
   if (options.withdrawAccountAfterSave) assert.deepEqual(closeHost, {pending: false});
   if (provider !== undefined) {
