@@ -2222,8 +2222,38 @@ test('public Model: a long authored unit retains the installed Checkpoint limits
 test('public Model local: refuses an admitted submission after Allow changes to Delegate', async t => {
   const f = await fixture(t);
   const refused = f.phase('preparation-switch-to-delegate');
-  assert.equal(refused.preparationRefused, true);
-  assertSends(f, []);
+  assert.deepEqual(refused.refusals, ['ClientHostFailure', 'ClientHostFailure']);
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const intent = database.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'client_submitted_intents'");
+    const before = intent.all();
+    assert.equal(before.length, 1);
+    const notStarted = () => {
+      assert.deepEqual(savedModelOriginalRows(f), []);
+      assert.equal(database.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_model_call_settlements'").get().n, 0);
+      assertSends(f, []);
+    };
+    notStarted();
+    const file = join(f.root, 'host', 'state', 'account.json');
+    const bytes = readFileSync(file);
+    const account = JSON.parse(bytes);
+    const write = account.entries.find(entry => entry.entry_id === 'compute-write');
+    assert.equal(write.outcome, 'allow');
+    write.outcome = 'delegate';
+    try {
+      writeFileSync(file, JSON.stringify(account));
+      const denied = f.phase('preparation-switched-cold', {}, 1, 'LocalHostOpeningUnavailable');
+      assert.ok(!denied.observations.some(event => event.name === 'physical_start_reserved'));
+      notStarted();
+    } finally {
+      writeFileSync(file, bytes);
+    }
+    const restored = f.phase('preparation-switched-cold');
+    assert.equal(restored.kind, 'preparing');
+    assert.ok(!restored.observations.some(event => event.name === 'physical_start_reserved'));
+    assert.deepEqual(intent.all(), before);
+    notStarted();
+  } finally {database.close();}
 });
 
 test('public Model: cancellation cannot take over an unexpired Model resume lease', async t => {
