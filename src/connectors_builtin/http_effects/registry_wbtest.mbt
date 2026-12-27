@@ -53,3 +53,20 @@ test "checked Mapping and Command targets select the declared HTTP Effect operat
     is None,
   )
 }
+
+///|
+test "Notion property conversion cannot select a physical page write" {
+  assert_true(
+    select_installed_http_effect_mapping(
+      "notion", "update", "connector://notion/pages",
+    )
+    is None,
+  )
+  assert_true(
+    select_installed_http_effect_mapping(
+      "notion", "create", "connector://notion/pages",
+    )
+    is None,
+  )
+  assert_true(installed_create_registration("notion") is None)
+}

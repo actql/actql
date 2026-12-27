@@ -130,9 +130,21 @@ fn checked_original_effect_execution(
 }
 
 ///|
-test "actual Captured Mapping uses only its original typed Result row and current export" {
-  let (captured, inputs, execution) = checked_original_update_execution()
+fn checked_original_export(
+  captured : @strategy.CapturedEffectRunDAG,
+  inputs : @strategy.CapturedEffectInputs,
+  execution : @client_local_host.LocalValuesExecution,
+  max_batch_bytes~ : Int32? = None,
+) -> (
+  @client_local_host.LocalValuesEffectResultExport,
+  @strategy.CapturedEffectLocalResultExport,
+  @execution.CompletedOutputExport,
+) raise {
   let (rows, limits) = values_effect_export_test_limits()
+  let limits = match max_batch_bytes {
+    None => limits
+    Some(max_batch_bytes) => { ..limits, max_batch_bytes, }
+  }
   let index = values_effect_export_test_index(inputs, "out")
   let export_owner = execution
     .prepare_effect_result_export(
@@ -149,6 +161,15 @@ test "actual Captured Mapping uses only its original typed Result row and curren
   let stream = @execution.finish_completed_result_relation_export_preparation(
     preparation,
   ).unwrap()
+  (export_owner, exported, stream)
+}
+
+///|
+test "actual Captured Mapping uses only its original typed Result row and current export" {
+  let (captured, inputs, execution) = checked_original_update_execution()
+  let (export_owner, exported, stream) = checked_original_export(
+    captured, inputs, execution,
+  )
   let plan = @strategy.prepare_captured_effect_proposal_plan(
     inputs, 0, 10, 10000,
   ).unwrap()
@@ -157,6 +178,8 @@ test "actual Captured Mapping uses only its original typed Result row and curren
     )
     .unwrap()
     .unwrap()
+  let (rows, limits) = values_effect_export_test_limits()
+  let index = values_effect_export_test_index(inputs, "out")
   let separate_owner = execution
     .prepare_effect_result_export(
       captured, inputs, index, rows, 100, 10000, limits,
