@@ -188,7 +188,7 @@ test "SDK Product retains its initial Account through one Journal and a cold Rea
 
 ///|
 #cfg(target="js")
-test "SDK Product refuses the oversized selected Source before transferring adoption ownership" {
+test "SDK Product refuses oversized single-Site settings before transferring adoption ownership" {
   let (path, root_opening, custody) = product_staging_test_roots()
   let parent = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
   parent.create_directory("source").unwrap() |> ignore
@@ -283,8 +283,9 @@ test "SDK Product refuses the oversized selected Source before transferring adop
   let over_generation = local_adoption_write(source, source_file, over).unwrap()
   assert_eq(over_generation.size, limit.to_int64() + 1L)
 
-  // Start at the retained Operator role. The opening must reselect the
-  // physical Source before it can transfer a live adoption to the SDK.
+  // The funded read can load an external inventory above 64 KiB. The
+  // selected single-Site settings still fail admission before SDK ownership
+  // can transfer, and the retained opening projects that failure as CustodyLost.
   opening.settings = Some((config, @host.OperatorProduct("config.json"), ""))
   assert_true(
     opening.open_sdk_journal(
@@ -295,7 +296,7 @@ test "SDK Product refuses the oversized selected Source before transferring adop
       value => adoption.val = Some(value),
       operator_home=path,
     )
-    is Err(AdoptionOriginal(ConfigurationLimit)),
+    is Err(AdoptionOriginal(CustodyLost)),
   )
   assert_true(adoption.val is None && opening.operator_source is None)
   assert_eq(database_opens.val, 0)
