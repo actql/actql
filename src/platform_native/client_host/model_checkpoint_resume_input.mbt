@@ -12,6 +12,7 @@ priv struct NativeModelCheckpointResumeInput {
 
 ///|
 priv struct NativeCompletedModelScope {
+  provider_failure : @publication.BoundModelHttpFailure?
   input : @host.ClientModelResumeInputOriginal
   inventory : NativeModelRecoveryInventory
 }
@@ -215,7 +216,7 @@ fn read_completed_model_scopes(
         ) {
         Ok(inventory) if !inventory.inventory.unresolved &&
           inventory.inventory.entered_slots == inventory.inventory.slots =>
-          completed.push({ input: saved, inventory, })
+          completed.push({ input: saved, inventory, provider_failure: None, })
         Ok(_) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
       }

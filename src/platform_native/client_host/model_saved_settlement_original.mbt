@@ -45,7 +45,6 @@ priv struct NativeSavedModelResumeSettlement {
   slot : Int32
   attempt : NativeRecoveredModelAttempt
   require_raw : Bool
-  inspect_group_stop : Bool
   at : String
 }
 
@@ -665,10 +664,7 @@ fn read_native_model_settlement_in_snapshot(
     ResumeSettlement(recorded) if slot == recorded.slot &&
       scope_cid == @publication.model_invocation_scope_cid(recorded.scope) =>
       match resume_location {
-        Some(location) if (
-            recorded.claim is Some(_) ||
-            (recorded.inspect_group_stop && ordinal_entry)
-          ) &&
+        Some(location) if (recorded.claim is Some(_) || ordinal_entry) &&
           location.role == "model_raw_response" &&
           (count == 7 || count == 8) =>
           (Some(5), if count == 8 { Some(6) } else { None })

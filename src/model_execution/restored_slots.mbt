@@ -60,6 +60,11 @@ fn saved_model_failure(outcome : String) -> ModelSlotFailure? {
 }
 
 ///|
+pub fn saved_model_failure_is_overrun(outcome : String) -> Bool? {
+  saved_model_failure(outcome).map(failure => failure is TokenBudgetExceeded)
+}
+
+///|
 fn begin_restored_model_slot(
   state : ModelState,
   read : ModelSlotReplayRead,
