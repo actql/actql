@@ -132,19 +132,37 @@ fn NativeLocalJournalCapture::retain_run_state_on_capture(
 }
 
 ///|
-/// Record the physical stop after Work returns. Refused authority leaves the
-/// published Result unchanged and permits the original Store to close.
+priv struct NativePublishedModelStop {
+  reference : NativeClientSubmissionReference
+  observed : NativeLocalObservedRunState
+  after_store_return : Bool
+}
+
+///|
+/// Record the physical stop after Work returns. Content has already retired
+/// its ordinary Store route, so its Journal loan follows Store return.
 fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
   self : Self,
   observe : ((NativeStoppedPublishedRun) -> Unit)?,
+  after_store_return~ : Bool,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard self.receiver.model_values_stop is Some((reference, observed)) else {
+  guard self.receiver.model_values_stop is Some(stop) &&
+    stop.after_store_return == after_store_return else {
     return Ok(())
   }
   let capture = self.receiver.capture
-  let retained = self.with_returned_business_stop_read(() => {
-    capture.retain_published_run_stop_in_original_read(reference, observed, [])
-  })
+  let retain = () => {
+    capture.retain_published_run_stop_in_original_read(
+      stop.reference,
+      stop.observed,
+      [],
+    )
+  }
+  let retained = if after_store_return {
+    self.return_content_stop_journal_route().bind(_ => retain())
+  } else {
+    self.with_returned_business_stop_read(retain)
+  }
   match retained {
     Ok(stopped) => {
       self.receiver.model_values_stop = None
@@ -158,6 +176,50 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
       Ok(())
     }
     Err(issue) => Err(issue)
+  }
+}
+
+///|
+/// Return the idle route of the exact Content Store. The already open Journal
+/// remains with its Host and admits a fresh Read without reviving the Store.
+fn NativeLocalStoreOperation::return_content_stop_journal_route(
+  self : Self,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let receiver = self.receiver
+  let capture = receiver.capture
+  guard receiver.closing &&
+    receiver.return_acknowledged &&
+    !capture.read_operation.is_entered() &&
+    capture.opening is JournalAcquired(host) &&
+    receiver.original is Some(original) &&
+    capture.original_resources is Some(current) &&
+    physical_equal(original, current) &&
+    !original.interrupted &&
+    original.active_phase is None &&
+    original.store_operation is None &&
+    receiver.domain is StoreBusinessDomain(execution) &&
+    original.host.confirm_domain_retained_execution_returned(execution) is Ok(_) &&
+    self.bridge is Some(bridge) else {
+    return Err(OriginalResourceScopePending)
+  }
+  match original.combined_store_operation {
+    None if !host.database.matches_original_store_operation(bridge) => Ok(())
+    Some(bound) if physical_equal(bound, self) &&
+      host.database.matches_original_store_operation(bridge) => {
+      match self.pending_scope() {
+        Ok(false) => ()
+        Ok(true) => return Err(OriginalResourceScopePending)
+        Err(issue) => return Err(journal_store_operation_issue(issue))
+      }
+      host.database
+      .return_borrowed_store_operation(bridge)
+      .map_err(issue => NativeLocalAdoptionIssue::Physical(issue))
+      .map(_ => {
+        original.combined_store_operation = None
+        capture.notify_original_read_return()
+      })
+    }
+    _ => Err(OriginalResourceScopePending)
   }
 }
 

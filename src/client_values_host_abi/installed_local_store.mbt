@@ -97,28 +97,31 @@ fn InstalledLocalStoreAccess::open(
 fn InstalledLocalStoreAccess::close(
   self : Self,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
-  try {
-    require_installed_local_submission(
-      @installed_host.close_original_local_values_store(
-        self.failure,
-        self.store,
-        () => self.failure = None,
-        () => self.store = None,
-      ).map_err(issue => Store(issue)),
-    )
-    if self.operation is Some(operation) {
-      require_installed_local_submission(
-        operation.retry_scope_cleanup().map_err(issue => StoreOperation(issue)),
-      )
-      require_installed_local_submission(
-        operation.close_checked().map_err(issue => StoreOperation(issue)),
-      )
-      self.operation = None
-    }
-    Ok(())
-  } catch {
-    InstalledLocalSubmissionStop(issue) => Err(issue)
-  }
+  self.close_payload_store().bind(_ => self.close_operation())
+}
+
+///|
+fn InstalledLocalStoreAccess::close_payload_store(
+  self : Self,
+) -> Result[Unit, InstalledLocalSubmissionIssue] {
+  @installed_host.close_original_local_values_store(
+    self.failure,
+    self.store,
+    () => self.failure = None,
+    () => self.store = None,
+  ).map_err(issue => Store(issue))
+}
+
+///|
+fn InstalledLocalStoreAccess::close_operation(
+  self : Self,
+) -> Result[Unit, InstalledLocalSubmissionIssue] {
+  guard self.operation is Some(operation) else { return Ok(()) }
+  operation
+  .retry_scope_cleanup()
+  .bind(_ => operation.close_checked())
+  .map_err(issue => StoreOperation(issue))
+  .map(_ => self.operation = None)
 }
 
 ///|
