@@ -59,7 +59,7 @@ fn native_bundle_authorities() -> Array[@bundle.NativeRuntimeBundleAuthority] {
 }
 
 ///|
-test "outbound typed Bundle receiver retains real Store custody across restart and rejects late reply" {
+test "outbound Bundle retain and release replays preserve a second real holding" {
   // Required physical fixture inputs deliberately fail if absent.
   let parent = @env.get_env_var("ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_ROOT").unwrap()
   let root = @filesystem.open_root(parent).unwrap()
@@ -128,6 +128,43 @@ test "outbound typed Bundle receiver retains real Store custody across restart a
     connector_revision: "local/1",
     strategy_revision: "strategy/1",
   }
+  let sibling_scope = @bundle_protocol.prepare_bundle_hold_scope(
+    distribution,
+    "coordinator-a",
+    "workspace-a",
+    "sha256:" + "a".repeat(64),
+    "development",
+    "sha256:" + "c".repeat(64),
+    native_bundle_cid("1"),
+    "site-a",
+    7,
+    "sibling-attempt",
+  ).unwrap()
+  let sibling_context = @bundle_protocol.prepare_bundle_custody_context_query(
+    distribution, sibling_scope,
+  ).unwrap()
+  let sibling_query = @remote.admit_remote_poll_bundle_custody_json(
+    @remote.remote_poll_bundle_custody_json(sibling_context, 1L).unwrap(),
+  ).unwrap()
+  let sibling_response = @agent.prepare_native_bundle_custody_response(
+    store, sibling_query, configuration, "coordinator-a", true,
+  ).unwrap()
+  let sibling_binding = @bundle_protocol.bundle_custody_response_binding(
+    sibling_response,
+  )
+  let sibling_retain = @bundle_protocol.prepare_bundle_custody_request(
+    distribution, sibling_binding, "retain",
+  ).unwrap()
+  let sibling_delivery = @remote.admit_remote_poll_bundle_custody_json(
+    @remote.remote_poll_bundle_custody_json(sibling_retain, 2L).unwrap(),
+  ).unwrap()
+  let sibling = @agent.prepare_native_bundle_custody_response(
+    store, sibling_delivery, configuration, "coordinator-a", true,
+  ).unwrap()
+  assert_eq(
+    @bundle_protocol.bundle_custody_response_observation(sibling),
+    Some(@bundle_protocol.BundleHoldRetained),
+  )
   let context = @bundle_protocol.prepare_bundle_custody_context_query(
     distribution, scope,
   ).unwrap()
@@ -178,19 +215,25 @@ test "outbound typed Bundle receiver retains real Store custody across restart a
   let ack = @remote.remote_bundle_custody_observation_ack_json(
     retain, retained, 2L,
   ).unwrap()
+  let reopen = () => {
+    @bundle.open_runtime_bundle_store(
+      sqlite,
+      crypto,
+      path,
+      native_bundle_authorities(),
+      "aarch64-apple-darwin",
+      22L,
+      8,
+      8,
+      1048576L,
+    ).unwrap()
+  }
+  let usage = store.capacity_usage().unwrap()
+  assert_eq(usage.reserved_bytes, 11L)
+  assert_eq(usage.reserved_objects, 1L)
+  // Drop the retain reply before reopening the actual Store.
   assert_true(store.close().unwrap())
-  // Restart reconstructs the exact original pending binding; not a new context.
-  let store = @bundle.open_runtime_bundle_store(
-    sqlite,
-    crypto,
-    path,
-    native_bundle_authorities(),
-    "aarch64-apple-darwin",
-    22L,
-    8,
-    8,
-    1048576L,
-  ).unwrap()
+  let store = reopen()
   let original = @remote.admit_remote_poll_bundle_custody_json(retain_wire).unwrap()
   let recovered = @agent.prepare_native_bundle_custody_response(
     store, original, configuration, "coordinator-a", true,
@@ -211,6 +254,12 @@ test "outbound typed Bundle receiver retains real Store custody across restart a
     )
     is Err(_),
   )
+  assert_eq(
+    store.inspect_member_hold(sibling_binding).unwrap().observation,
+    @bundle_protocol.BundleHoldRetained,
+  )
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 11L)
+  store.drain(native_bundle_cid("1")).unwrap() |> ignore
   let release = @bundle_protocol.prepare_bundle_custody_request(
     distribution, binding, "release",
   ).unwrap()
@@ -224,6 +273,49 @@ test "outbound typed Bundle receiver retains real Store custody across restart a
     @bundle_protocol.bundle_custody_response_observation(released),
     Some(@bundle_protocol.BundleHoldFenced),
   )
+  let release_observation = @remote.remote_bundle_custody_observation_json(
+    release, released, 3L,
+  ).unwrap()
+  let sibling_before_replay = store
+    .inspect_member_hold(sibling_binding)
+    .unwrap()
+  assert_eq(
+    sibling_before_replay.observation,
+    @bundle_protocol.BundleHoldRetained,
+  )
+  // Drop the release reply and replay only that delivery after a cold reopen.
+  assert_true(store.close().unwrap())
+  let store = reopen()
+  let release_replay = @agent.prepare_native_bundle_custody_response(
+    store, delivery, configuration, "coordinator-a", false,
+  ).unwrap()
+  assert_eq(
+    @remote.remote_bundle_custody_observation_json(release, release_replay, 3L).unwrap(),
+    release_observation,
+  )
+  let sibling_after_replay = store.inspect_member_hold(sibling_binding).unwrap()
+  assert_eq(sibling_after_replay.binding_cid, sibling_before_replay.binding_cid)
+  assert_eq(
+    sibling_after_replay.catalog_incarnation,
+    sibling_before_replay.catalog_incarnation,
+  )
+  assert_eq(
+    sibling_after_replay.record_revision,
+    sibling_before_replay.record_revision,
+  )
+  assert_eq(sibling_after_replay.observation, sibling_before_replay.observation)
+  assert_true(
+    store.reclaim(native_bundle_cid("1"))
+    is Err(Bundle(@bundle_protocol.InvalidBundleState)),
+  )
+  let usage = store.capacity_usage().unwrap()
+  assert_eq(usage.reserved_bytes, 11L)
+  assert_eq(usage.reserved_objects, 1L)
+  let artifact_root = @filesystem.open_root(path).unwrap()
+  assert_eq(
+    artifact_root.inspect_generation("artifact").unwrap(),
+    Some(generation),
+  )
   let late = @agent.prepare_native_bundle_custody_response(
     store, original, configuration, "coordinator-a", true,
   ).unwrap()
@@ -231,5 +323,24 @@ test "outbound typed Bundle receiver retains real Store custody across restart a
     @bundle_protocol.bundle_custody_response_observation(late),
     Some(@bundle_protocol.BundleHoldFenced),
   )
+  let sibling_release = @bundle_protocol.prepare_bundle_custody_request(
+    distribution, sibling_binding, "release",
+  ).unwrap()
+  let sibling_delivery = @remote.admit_remote_poll_bundle_custody_json(
+    @remote.remote_poll_bundle_custody_json(sibling_release, 3L).unwrap(),
+  ).unwrap()
+  let returned = @agent.prepare_native_bundle_custody_response(
+    store, sibling_delivery, configuration, "coordinator-a", false,
+  ).unwrap()
+  assert_eq(
+    @bundle_protocol.bundle_custody_response_observation(returned),
+    Some(@bundle_protocol.BundleHoldFenced),
+  )
+  store.reclaim(native_bundle_cid("1")).unwrap() |> ignore
+  assert_true(artifact_root.inspect_generation("artifact").unwrap() is None)
+  let usage = store.capacity_usage().unwrap()
+  assert_eq(usage.reserved_bytes, 0L)
+  assert_eq(usage.reserved_objects, 0L)
+  artifact_root.close().unwrap()
   assert_true(store.close().unwrap())
 }
