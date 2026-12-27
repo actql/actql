@@ -376,6 +376,83 @@ test "Model waiting requires the exact original Run and commits the scoped index
   points.val = 0
   assert_true(confirm(0L, 1L) is Err(9))
   assert_eq(points.val, 3)
+
+  let file_plan = prepare_selected(
+    before,
+    () => true,
+    scope,
+    with_file.artifact,
+    review,
+  ).unwrap()
+  let (_, file_mutations) = @publication_host.client_model_waiting_checkpoint_storage(
+    file_plan,
+  )
+  let (file_run, _, _) = @publication_host.decode_client_run_journal_row_with_retained_identity(
+    file_mutations[0].body,
+    request,
+    run.definition,
+    require_retained_identity=true,
+  ).unwrap()
+  let expires_at = with_file.artifact.checkpoint.expires_at
+  let limits = @checkpoint.installed_checkpoint_wire_limits()
+  let file_checkpoint = @publication_host.decode_client_checkpoint_journal_row(
+    file_run.checkpoint.unwrap(),
+    run.definition,
+    limits,
+  ).unwrap()
+  let authorize_retirement = (
+    original,
+    continued,
+    stored_review,
+    observed_at,
+    current,
+  ) => {
+    @publication_host.confirm_expired_client_model_review_original(
+      original,
+      continued,
+      stored_review,
+      limits,
+      observed_at,
+      (_, _, _) => true,
+      current,
+    )
+  }
+  assert_true(
+    authorize_retirement(
+      file_checkpoint,
+      with_file.continuation,
+      review_bytes,
+      "2026-10-02T23:59:59.999Z",
+      () => true,
+    )
+    is Err(@publication_host.InvalidMaterial),
+  )
+  for
+    (original, continued, stored_review, current) in [
+      (observed, with_file.continuation, review_bytes, true),
+      (file_checkpoint, @utf8.encode(changed_file), review_bytes, true),
+      (file_checkpoint, with_file.continuation, b"{}", true),
+      (file_checkpoint, with_file.continuation, review_bytes, false),
+    ] {
+    assert_true(
+      authorize_retirement(original, continued, stored_review, expires_at, () =>
+        current)
+      is Err(@publication_host.InvalidMaterial),
+    )
+  }
+  let expired_original = authorize_retirement(
+    file_checkpoint,
+    with_file.continuation,
+    review_bytes,
+    expires_at,
+    () => true,
+  ).unwrap()
+  assert_eq(
+    expired_original.artifact.checkpoint_cid,
+    with_file.artifact.checkpoint_cid,
+  )
+  assert_eq(expired_original.source_captures().to_owned(), source_captures)
+
   let (index_key, index_body) = @publication_host.client_saved_run_reference_locator(
     reference,
     request,
