@@ -221,11 +221,16 @@ test('the installed SDK on workerd reopens one volatile Run under a nested home 
         if (new URL(request.url).pathname === '/exercise') return exercise.fetch(request);
         const originals = await request.json();
         if (new URL(request.url).pathname === '/protected') return Response.json(await exerciseProtected(originals));
+        const path = new URL(request.url).pathname;
         const installation = testInstallation(originals, () => {});
-        const storage = {...installation.storage, stateParent: new URL(request.url).pathname};
+        const storage = {...installation.storage, stateParent: path === '/replacement-runtime'
+          ? installation.storage.stateParent : path};
         const open = installWorkersHost({...installation, storage});
         try {
-          const owner = await open(options);
+          const owner = await open(path === '/replacement-runtime'
+            ? {...options, installation: {directory: storage.stateParent,
+              authorization: {runtime: {}}}}
+            : options);
           await owner.close();
           return Response.json({opened: true});
         } catch (error) {
@@ -248,15 +253,21 @@ test('the installed SDK on workerd reopens one volatile Run under a nested home 
     assert.deepEqual(await attempt(originals, '/home/worker/state'), {opened: true});
     assert.deepEqual(await attempt({...originals, sourceSha: 'b'.repeat(40)}, '/home/worker/state'), refusal);
     assert.deepEqual(await attempt({...originals, wire: originals.wire + ' '}, '/home/worker/state'), refusal);
-    for (const role of ['environment', 'fragment', 'ordered']) {
+    for (const role of ['environment', 'registry', 'values', 'fragment', 'ordered']) {
       const changed = JSON.parse(originals.wire);
       const asset = changed.assets.find((entry: {role: string}) => entry.role === role);
       assert.ok(asset, role);
+      const incomplete = JSON.stringify({...changed,
+        assets: changed.assets.filter((entry: {role: string}) => entry.role !== role)});
+      assert.deepEqual(await attempt({...originals, wire: incomplete,
+        sha256: createHash('sha256').update(incomplete).digest('hex')}, '/home/worker/state'), refusal, role);
       asset.sha256 = '0'.repeat(64);
       const wire = JSON.stringify(changed);
       const sha256 = createHash('sha256').update(wire).digest('hex');
       assert.deepEqual(await attempt({...originals, wire, sha256}, '/home/worker/state'), refusal, role);
     }
+    assert.deepEqual(await attempt(originals, '/replacement-runtime'),
+      {code: 'ClientExecutionProfileUnsupported', pending: false});
     checkInstalledRuns(
       await attempt(originals, '/protected') as Awaited<ReturnType<InstalledCases['exerciseProtected']>>,
       await attempt(originals, '/exercise') as Awaited<ReturnType<InstalledCases['exercise']>>,

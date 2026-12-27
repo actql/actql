@@ -7,15 +7,8 @@ import {finiteExpressionConfiguration, finiteExpressionInput} from './fixtures/f
 
 type Configuration = ReturnType<typeof finiteExpressionConfiguration>;
 
-test('finite expression installation cannot infer missing contracts or partial budgets', async () => {
-  const configuration = finiteExpressionConfiguration();
-  delete (configuration as Partial<Configuration>).fragments;
-  const input = finiteExpressionInput(countDocument(), configuration);
-  await assert.rejects(exerciseWorkersFinitePackage(createWorkersFiniteRuntime, input, 128));
+test('finite expression installation cannot infer partial budgets', () => {
   for (const mutate of [(value: Configuration) => {delete (value.fragments.limits.logical as Partial<Configuration['fragments']['limits']['logical']>).max_work;},
-    (value: Configuration) => {value.fragments.contract = '{}';},
-    (value: Configuration) => {value.fragments.ordered = '{}';},
-    (value: Configuration) => {value.fragments = undefined as unknown as Configuration['fragments'];},
     (value: Configuration) => {value.fragments.limits.logical.max_input_rows = 100 as unknown as bigint;}]) {
     const changed = finiteExpressionConfiguration(); mutate(changed);
     assert.throws(() => createWorkersFiniteRuntime(0, changed));
