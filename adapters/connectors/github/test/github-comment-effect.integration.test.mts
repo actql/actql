@@ -19,6 +19,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import type {AddressInfo} from 'node:net';
+import {readOriginalModelCalls} from '../../../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 import {nativeJoinedFileInput} from '../../../../scripts/fixtures/native-joined-model-run.mjs';
 import {configureModelTask} from '../../../../scripts/native-cli-model-scenario.mjs';
 import {writeAdoptedModelAuthorization} from '../../../../scripts/fixtures/adopted-model-authorization.mjs';
@@ -41,7 +42,7 @@ import {assertOneCommentAfterLostReply, githubCommentApprovalRow, githubCommentP
 import {commentSends, graphqlRoute, issueReads} from './github-graphql.fixture.mjs';
 import {githubReadFixtureConnectorId, githubReadFixtureDeclaration, githubSourceFixtureLimits,
   INSTALLED_GITHUB_SOURCE_VERSION, type GitHubEffectPublication as Published} from './github-publication.fixture.mjs';
-const {connect}: typeof import('@actql/sdk') = await import(resolveGithubClientPackage('@actql/sdk'));
+const {connect, signCheckpointAnswer}: typeof import('@actql/sdk') = await import(resolveGithubClientPackage('@actql/sdk'));
 const {connect: connectLocal}: typeof import('@actql/node') = await import(resolveGithubClientPackage('@actql/node'));
 const {publishEffect, publishSource}: typeof import('@actql/local-node') = await import(resolveGithubClientPackage('@actql/local-node'));
 const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
@@ -106,7 +107,7 @@ async function initializeAdoptedEffectOperator(t: TestContext, root: string) {
 // The retained Model Run and the Effect use one installed Journal. The Model
 // seed must perform its own original HTTPS invocation under that same adoption.
 async function addRetainedModel(t: TestContext, source: string, artifactDirectory: string,
-  runtimeSha256: string, principal: string, connection: string, dataPolicy?: string) {
+  runtimeSha256: string, principal: string, connection: string, dataPolicy?: string, modelItems = 1) {
   const provider = 'models/packed', model = 'packed-risk-model';
   const providerToken = 'fixture-model-token';
   const path = '/v1/chat/completions';
@@ -132,14 +133,14 @@ async function addRetainedModel(t: TestContext, source: string, artifactDirector
     certPath: peer.caPath,
     dataPolicy: dataPolicy ?? await readFile(join(artifactDirectory, 'data', 'result-policy.json'), 'utf8'),
     runtimeSha256, selection: {prefix: 'model', taskId: task.task_id, model, token: providerToken,
-      provider, apiMode: 'chat-completions'}, itemCount: 1, projectRegistry: false,
+      provider, apiMode: 'chat-completions'}, itemCount: modelItems, projectRegistry: false,
     originalTask: {task: {...task, prompt_template_cid: contentCid(prompt), data_handling: {
       ...task.data_handling, allowed_regions: ['explicit-fixture-region']}},
     prompt: {...prompt, self_cid: contentCid(prompt)}}});
   const authorization = await writeAdoptedModelAuthorization(source, principal, connection);
   environment.model_task_contracts = [configured.task];
   Object.assign(environment.host_policy_profile.capacity, {max_model_request_bytes_per_item: 32768,
-    max_model_input_tokens_per_item: 256, max_model_total_duration_ms: 6000});
+    max_model_input_tokens_per_item: 256, max_model_total_duration_ms: 6000 * modelItems});
   delete environment.evidence_bundle_cid;
   const environmentCid = contentCid(environment);
   await writeFile(environmentPath, canonicalJson({...environment, evidence_bundle_cid: environmentCid}));
@@ -147,13 +148,15 @@ async function addRetainedModel(t: TestContext, source: string, artifactDirector
 }
 
 async function installation(t: TestContext, {faults = [], commit, existingCombined = false,
-  adoptedTransport = 'https', twoMappings = false, reversedProfiles = false, fileInput, issueSource, valuesModel = false, storeObjects}: {faults?: Faults; commit?: string; existingCombined?: boolean;
+  adoptedTransport = 'https', twoMappings = false, reversedProfiles = false, fileInput, issueSource, valuesModel = false, storeObjects, modelItems = 1, modelApproval = false}: {faults?: Faults; commit?: string; existingCombined?: boolean;
     twoMappings?: boolean;
     reversedProfiles?: boolean;
     fileInput?: 'rows' | 'model';
     issueSource?: GithubCommentRow;
     valuesModel?: boolean;
     storeObjects?: number;
+    modelItems?: number;
+    modelApproval?: boolean;
     adoptedTransport?: 'local' | 'https'} = {}) {
   const {state, api} = await openGithubCommentExchange(t, faults);
   if (issueSource !== undefined) {
@@ -221,7 +224,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   }
   const model = existingCombined || fileInput === 'model' || valuesModel
     ? await addRetainedModel(t, source, artifactDirectory, artifact.localRuntime.sha256,
-        adoptedPrincipal, adoptedConnection, files === undefined ? undefined : canonicalJson(files.effectivePolicy()))
+        adoptedPrincipal, adoptedConnection, files === undefined ? undefined : canonicalJson(files.effectivePolicy()), modelItems)
     : undefined;
   const sitePath = join(source, 'github-site.json');
   const issuerFile = 'effect-issuer.json';
@@ -249,8 +252,11 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const modelAccess = model === undefined ? [] : [{
     ...entry('retained-model', 'allow', model.configured.task.connector_id,
       model.configured.task.contract_cid, 'infer'),
-    principal: {any_of: [adoptedPrincipal]}, operation: {any_of: ['infer', 'model_raw_capture']},
-  }, {...entry('retained-model-issuer', 'allow', adoptedConnection, 'credential/' + model.authorization.issuer, 'issue'),
+    principal: {any_of: [adoptedPrincipal]}, operation: {any_of: modelApproval ? ['model_raw_capture'] :
+      ['infer', 'model_raw_capture']},
+  }, ...(modelApproval ? [{...entry('retained-model-approval', 'delegate', model.configured.task.connector_id,
+    model.configured.task.contract_cid, 'infer'), principal: {any_of: [adoptedPrincipal]}}] : []),
+  {...entry('retained-model-issuer', 'allow', adoptedConnection, 'credential/' + model.authorization.issuer, 'issue'),
     principal: {any_of: [adoptedPrincipal]}},
   {...entry('retained-model-sign', 'allow', adoptedConnection, 'key/' + model.authorization.hostKey, 'sign'),
     principal: {any_of: [model.authorization.attester]}}];
@@ -430,14 +436,14 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
       githubCommentProgram(mapping, rows, options)};
 }
 
-function forkEffectFixture() {
+function forkEffectFixture(timeout = 20_000) {
   return fork(fileURLToPath(new URL('./github-comment-saved-child.fixture.mjs',
-    import.meta.url)), [], {execArgv: [], timeout: 20_000,
+    import.meta.url)), [], {execArgv: [], timeout,
     stdio: ['ignore', 'inherit', 'inherit', 'ipc']});
 }
 
-async function readColdSaved(input: ColdSavedInput) {
-  const child = forkEffectFixture();
+async function readColdSaved(input: ColdSavedInput, timeout?: number) {
+  const child = forkEffectFixture(timeout);
   const closed = once(child, 'close');
   let receipt: ColdSavedReceipt | undefined;
   let sendFailure: Error | null | undefined;
@@ -1063,6 +1069,44 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     assert.notEqual(cold.pid, process.pid);
     assert.equal(cold.runId, state.run_id);
     assert.equal(setup.model?.calls(), 1);
+    assert.deepEqual(commentSends(setup.api), []);
+  });
+}
+
+function twoModelItemsProgram() {
+  const [stage] = modelProgram.stages;
+  const [seed, unique, , ...work] = stage.steps;
+  assert.ok(seed?.values);
+  return {...modelProgram, stages: [{...stage, steps: [
+    {...seed, values: {...seed.values, rows: [...seed.values.rows, {id: 'b', text: 'urgent'}]}},
+    unique, ...work,
+  ]}]};
+}
+
+for (const [kind, storeObjects, modelItems, adoptedTransport] of [
+  ['evidence', 4, 1, 'local'], ['second', 12, 2, 'https'],
+] as const) {
+  test(`confirmed Model capacity preserves the ${kind} original over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {valuesModel: true, adoptedTransport, storeObjects, modelItems});
+    const host = await (adoptedTransport === 'local' ? setup.openLocal() : setup.openHost());
+    const client = await host.as('owner-token');
+    const submissionRef = client.newSubmission({nonce: `confirmed-model-capacity-${kind}`});
+    const program = kind === 'second' ? twoModelItemsProgram() : modelProgram;
+    const execution = await client.start(program, {submissionRef, signal: AbortSignal.timeout(15_000)});
+    const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
+    assertModelStoreCapacityFailure(state);
+    await assert.rejects(execution.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    const journal = join(setup.hostRoot, 'state', 'client.sqlite3');
+    const originals = readOriginalModelCalls(journal, execution.ref.runDefinitionCid, modelItems, kind !== 'second');
+    assert.deepEqual(originals.calls.map(call => call.kind), kind === 'second' ? ['saved', 'unknown'] : ['unknown']);
+    assert.equal(originals.runId, state.run_id);
+    assert.equal(setup.model?.calls(), modelItems);
+    await host.close();
+    const cold = await readColdSaved({...setup.coldInput(execution.ref, false), submissionRef, expectedState: state});
+    assert.notEqual(cold.pid, process.pid);
+    assert.equal(cold.runId, state.run_id);
+    assert.equal(setup.model?.calls(), modelItems);
+    assert.deepEqual(readOriginalModelCalls(journal, execution.ref.runDefinitionCid, modelItems, kind !== 'second'), originals);
     assert.deepEqual(commentSends(setup.api), []);
   });
 }
