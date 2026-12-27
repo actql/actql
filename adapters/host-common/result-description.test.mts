@@ -11,8 +11,7 @@ type Observation = (identity: string, at: string) => unknown;
 type Fixture = {authorize?: Authority['authorizeResultDescription']; admit?: Authority['admitResultDescription'];
   retained?: (at: string) => boolean; committed?: () => boolean;
   grantValid?: (grant: unknown, at: string) => boolean;
-  sampleClock?: Clock | null; observeClock?: Observation; now?: () => string;
-  selectedPublication?: true | null | (() => unknown)};
+  sampleClock?: Clock | null; observeClock?: Observation; now?: () => string};
 type Request = Parameters<typeof describeAuthorizedResult>[1];
 type MockStore = {
   confirmCommittedIndex(ref: Request['indexKey']): Promise<unknown>;
@@ -23,7 +22,6 @@ type MockStore = {
   readCommittedResultRetentionExtension(): Promise<void>;
   readCommittedResultDescriptionEvidence(key: Request['indexKey'], definition: string, original: unknown): Promise<unknown>;
   consumeManifestReadGrant(): Promise<void>;
-  readCommittedPublication?: (() => Promise<unknown>) | null;
   sampleTrustedClock?: Clock | null;
 };
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
@@ -42,8 +40,7 @@ const projected = {programDefinitionCid: cid('c'), resultDefinitionCid: cid('d')
 function fixture({authorize = async () => true, admit,
   retained = () => true, committed = () => true,
   grantValid = () => true, sampleClock, observeClock,
-  now = () => '2026-09-30T00:00:00.000Z',
-  selectedPublication}: Fixture = {}) {
+  now = () => '2026-09-30T00:00:00.000Z'}: Fixture = {}) {
   const calls: unknown[][] = [];
   const index = {public_index_entry_cid: cid('2'), result_manifest_cid: cid('3')};
   const write = () => assert.fail('Description must not write delivery state');
@@ -62,17 +59,6 @@ function fixture({authorize = async () => true, admit,
     },
     async consumeManifestReadGrant() { calls.push(['consume']); },
   };
-  if (selectedPublication !== undefined) {
-    store.readCommittedPublication = selectedPublication === null ? null : async function (this: MockStore) {
-      assert.strictEqual(this, store);
-      const observed: unknown[] = ['selected', index];
-      calls.push(observed);
-      const selected = typeof selectedPublication === 'function' ? selectedPublication() :
-        Object.freeze({entry: Object.freeze({...index}), index: Object.freeze({})});
-      observed.push(selected);
-      return selected;
-    };
-  }
   if (sampleClock !== undefined) store.sampleTrustedClock = sampleClock;
   const methods = ['issueResultReadGrant', 'resultReadAvailability',
     'resultReadExtendedAvailability', 'resultReadGrantValidAt',
@@ -105,26 +91,6 @@ function fixture({authorize = async () => true, admit,
     limits: {maxWireBytes: 1048576, maxNodes: 10000, maxDepth: 64},
     frameLimits: {maxRowBytes: 1024, maxDepth: 64, maxFrameBytes: 4096}} as unknown as Service)};
 }
-
-test('selected description preserves denial, invalid input, physical failure and final confirmation', async () => {
-  const denied = fixture({selectedPublication: true, authorize: () => false});
-  await assert.rejects(describeAuthorizedResult(denied.service, request()), {code: 'ResultAccessDenied'});
-  assert.deepEqual(denied.calls, []);
-  for (const [read, code] of [
-    [() => undefined, 'ResultAccessDenied'],
-    [() => null, 'InvalidCommittedPublicationState'],
-    [() => ({entry: null, index: {}}), 'InvalidCommittedPublicationState'],
-    [() => { throw Object.assign(new Error('read failed'), {code: 'EIO'}); }, 'EIO'],
-  ] as const) {
-    const input = fixture({selectedPublication: read});
-    await assert.rejects(describeAuthorizedResult(input.service, request()), {code});
-    assert.deepEqual(input.calls.map(([kind]) => kind), ['selected']);
-  }
-  const changed = fixture({selectedPublication: true, committed: () => false});
-  await assert.rejects(describeAuthorizedResult(changed.service, request()), {code: 'ResultDescriptionUnavailable'});
-  assert.equal(changed.calls.filter(([kind]) => kind === 'consume').length, 1);
-  assert.throws(() => fixture({selectedPublication: null}), {code: 'InvalidResultAccessService'});
-});
 
 test('description hides an uncommitted publication', async () => {
   const {service} = fixture({committed: () => false});

@@ -577,6 +577,32 @@ for (const mode of ['local', 'remote'] as const) {
       observation.mock.restore();
     }
 
+    assert.ok(original.body instanceof Uint8Array);
+    const originalBody = Buffer.from(original.body);
+    const malformed = Buffer.from(originalBody);
+    malformed[0] = 0x21;
+    const foreign = Buffer.from(originalBody.toString('utf8').replace(
+      run.ref.runDefinitionCid, `sha256:${'f'.repeat(64)}`));
+    assert.equal(foreign.length, originalBody.length);
+    assert.notDeepEqual(foreign, originalBody);
+    const edit = new DatabaseSync(path);
+    try {
+      const update = edit.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'public_index' AND record_key = ?");
+      const version = journal.prepare('PRAGMA data_version');
+      for (const body of [malformed, foreign]) {
+        assert.equal(update.run(body, publicationKey).changes, 1);
+        try {
+          const before = version.get();
+          await assert.rejects(result.describe(), {code: 'ResultDescriptionUnavailable'});
+          assert.deepEqual(version.get(), before);
+        } finally {
+          assert.equal(update.run(originalBody, publicationKey).changes, 1);
+        }
+      }
+    } finally {
+      edit.close();
+    }
+
     await assert.rejects(run.result('unpublished').describe(), {code: 'ResultAccessDenied'});
     assert.deepEqual(usage.all(), before);
     assert.deepEqual(await result.describe(), description);
