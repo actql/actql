@@ -135,8 +135,8 @@ pub fn buffered_hash_writer_next_construction_inventory(
   guard writer_next_live_keys(writer, additional_nodes) is Some(nodes) else {
     return None
   }
-  let previous_depth = match buffer.streaming_pair {
-    Some(pair) => Int32::max(writer.peak_depth, pair.depth_floor)
+  let previous_depth = match buffer.streaming_projection {
+    Some(stream) => Int32::max(writer.peak_depth, stream.depth_floor)
     None => writer.peak_depth
   }
   let depth = Int32::max(

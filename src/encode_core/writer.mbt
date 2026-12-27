@@ -97,7 +97,7 @@ pub fn comparing_writer(
 priv struct BufferedHash {
   // A linked array mirror holds the hasher until its last drain.
   mut hash : @sha256.Hasher?
-  mut streaming_pair : StreamingArrayPair?
+  mut streaming_projection : StreamingArrayProjection?
   mut text : StringBuilder?
   limit : Int32
   mut bytes : Int32
@@ -233,7 +233,7 @@ pub fn buffered_hashing_writer(
     max_depth,
     BufferedHashOutput({
       hash: Some(@sha256.hasher()),
-      streaming_pair: None,
+      streaming_projection: None,
       text: Some(StringBuilder()),
       limit: max_buffer_bytes,
       bytes: 0,
@@ -306,7 +306,7 @@ pub fn finish_buffered_usage(
 pub fn keep_buffered_hash_only(w : Writer) -> Unit raise EncodeFailure {
   active(w)
   guard w.output is BufferedHashOutput(buffer) &&
-    (buffer.hash is Some(_) || buffer.streaming_pair is Some(_)) else {
+    (buffer.hash is Some(_) || buffer.streaming_projection is Some(_)) else {
     fail(w, InvalidStructure)
   }
   buffer.text = None
@@ -319,7 +319,7 @@ pub fn keep_buffered_hash_only(w : Writer) -> Unit raise EncodeFailure {
 pub fn drain_hash_output(w : Writer) -> String raise EncodeFailure {
   active(w)
   guard w.output is BufferedHashOutput(buffer) &&
-    (buffer.hash is Some(_) || buffer.streaming_pair is Some(_)) else {
+    (buffer.hash is Some(_) || buffer.streaming_projection is Some(_)) else {
     fail(w, InvalidStructure)
   }
   drain_buffered_hash_fragment(buffer)
@@ -353,7 +353,7 @@ pub fn cancel_writer(w : Writer) -> Unit {
   match w.output {
     TextOutput(text) | WorkTextOutput(text, _) => text.reset()
     BufferedHashOutput(buffer) => {
-      buffer.streaming_pair = None
+      buffer.streaming_projection = None
       buffer.text = None
       buffer.bytes = 0
     }
@@ -428,7 +428,7 @@ fn hash_streaming_ascii_range(
   start : Int32,
   end : Int32,
 ) -> Unit raise EncodeFailure {
-  if buffer.streaming_pair is Some(pair) &&
+  if buffer.streaming_projection is Some(pair) &&
     pair.logical.output is HashOutput(logical_hash) {
     hash_ascii_range(w, pair.physical_hash, text, start, end)
     hash_ascii_range(w, logical_hash, text, start, end)
@@ -652,7 +652,7 @@ fn quoted_contents(
           BufferedHashOutput(buffer) => {
             if buffer.hash is Some(hash) {
               hash_scalar(w, hash, scalar)
-            } else if buffer.streaming_pair is Some(pair) &&
+            } else if buffer.streaming_projection is Some(pair) &&
               pair.logical.output is HashOutput(logical_hash) {
               hash_scalar(w, pair.physical_hash, scalar)
               hash_scalar(w, logical_hash, scalar)

@@ -49,10 +49,10 @@ pub fn start_writer_value_extent(
   idle(writer)
   let depth = writer.frames.length()
   guard writer.output is BufferedHashOutput(buffer) &&
-    buffer.streaming_pair is Some(pair) else {
+    buffer.streaming_projection is Some(stream) else {
     fail(writer, InvalidStructure)
   }
-  pair.depth_floor = writer.peak_depth
+  stream.depth_floor = writer.peak_depth
   writer.peak_depth = depth
   { bytes: writer.remaining_bytes, nodes: writer.remaining_nodes, depth, }
 }
@@ -65,12 +65,12 @@ pub fn finish_writer_value_extent(
   idle(writer)
   guard writer.frames.length() == start.depth &&
     writer.output is BufferedHashOutput(buffer) &&
-    buffer.streaming_pair is Some(pair) else {
+    buffer.streaming_projection is Some(stream) else {
     fail(writer, InvalidStructure)
   }
   let depth = writer.peak_depth - start.depth
-  writer.peak_depth = Int32::max(writer.peak_depth, pair.depth_floor)
-  pair.depth_floor = 0
+  writer.peak_depth = Int32::max(writer.peak_depth, stream.depth_floor)
+  stream.depth_floor = 0
   (
     start.bytes - writer.remaining_bytes,
     start.nodes - writer.remaining_nodes,

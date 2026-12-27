@@ -57,44 +57,62 @@ test "borrowed physical hashing cannot be drained outside its mirror" {
 }
 
 ///|
-test "streaming mirror shares escaped Unicode and nested values" {
+test "streaming and buffered projections preserve the same nested body and metrics" {
   let expected = "[{\"name\":[\"é😀\\n\",42]}]"
   let domain = "{\"sort\":\"relation\",\"value\":" + expected + "}"
-  let physical = buffered_hashing_writer(
-    @utf8.encode(expected).length(),
-    5,
-    3,
-    128,
-  )
-  let logical = hashing_writer(@utf8.encode(domain).length(), 7, 4)
-  begin_array(physical)
-  begin_ordered_object(logical)
-  ordered_key(logical, "sort")
-  string_value(logical, "relation")
-  ordered_key(logical, "value")
-  begin_array(logical)
-  start_streaming_array_hash_mirror(physical, logical)
-  begin_ordered_object(physical)
-  ordered_key(physical, "name")
-  begin_array(physical)
-  string_value(physical, "é😀\n")
-  let head = drain_hash_output(physical)
-  number_value(physical, 42.0)
-  end_array(physical)
-  end_object(physical)
-  end_streaming_array_hash_mirror(physical)
-  end_array(physical)
-  end_array(logical)
-  end_object(logical)
-  assert_eq(head + drain_hash_output(physical), expected)
-  assert_eq(
-    finish_hash_metrics(physical),
-    (@sha256.text_hex(expected).unwrap(), @utf8.encode(expected).length(), 5, 3),
-  )
-  assert_eq(
-    finish_hash_metrics(logical),
-    (@sha256.text_hex(domain).unwrap(), @utf8.encode(domain).length(), 7, 4),
-  )
+  let physical_bytes = @utf8.encode(expected).length()
+  let logical_bytes = @utf8.encode(domain).length()
+  for streamed in [true, false] {
+    let physical = buffered_hashing_writer(physical_bytes, 5, 3, 128)
+    let logical = hashing_writer(logical_bytes, 7, 4)
+    begin_array(physical)
+    begin_ordered_object(logical)
+    ordered_key(logical, "sort")
+    string_value(logical, "relation")
+    ordered_key(logical, "value")
+    begin_array(logical)
+    let mirror = if streamed {
+      start_streaming_array_hash_mirror(physical, logical)
+      None
+    } else {
+      Some(start_array_hash_mirror(physical, logical))
+    }
+    let drain = () => {
+      match mirror {
+        None => drain_hash_output(physical)
+        Some(mirror) => {
+          let part = drain_array_hash_mirror(mirror)
+          assert_eq(mirror.take_payload(), Some(@utf8.encode(part)))
+          assert_eq(mirror.take_payload(), None)
+          part
+        }
+      }
+    }
+    begin_ordered_object(physical)
+    ordered_key(physical, "name")
+    begin_array(physical)
+    string_value(physical, "é😀\n")
+    let head = drain()
+    number_value(physical, 42.0)
+    end_array(physical)
+    end_object(physical)
+    if streamed {
+      end_streaming_array_hash_mirror(physical)
+    }
+    end_array(physical)
+    let tail = drain()
+    end_array(logical)
+    end_object(logical)
+    assert_eq(head + tail, expected)
+    assert_eq(
+      finish_hash_metrics(physical),
+      (@sha256.text_hex(expected).unwrap(), physical_bytes, 5, 3),
+    )
+    assert_eq(
+      finish_hash_metrics(logical),
+      (@sha256.text_hex(domain).unwrap(), logical_bytes, 7, 4),
+    )
+  }
 }
 
 ///|

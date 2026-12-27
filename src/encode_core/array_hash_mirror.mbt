@@ -14,33 +14,84 @@ struct ArrayHashMirror {
 }
 
 ///|
-pub fn start_array_hash_mirror(
+/// Select the same original writers whether canonical bytes are streamed
+/// directly or drained after a complete batch.
+fn checked_array_hash_projection(
   physical : Writer,
   logical : Writer,
-) -> ArrayHashMirror raise EncodeFailure {
+  buffered : Bool,
+) -> BufferedHash raise EncodeFailure {
   idle(physical)
   idle(logical)
   guard !physical_equal(physical, logical) &&
     physical.frames.length() == 1 &&
     physical.frames[0] is ArrayItems(true) &&
     physical.output is BufferedHashOutput(buffer) &&
-    buffer.hash is Some(physical_hash) &&
-    buffer.streaming_pair is None &&
-    buffer.text is Some(_) &&
-    buffer.bytes == 1 &&
+    buffer.hash is Some(_) &&
+    buffer.streaming_projection is None &&
     physical.max_bytes - physical.remaining_bytes == 1 &&
-    physical.max_nodes - physical.remaining_nodes == 1 &&
     logical.output is HashOutput(_) &&
-    logical.frames.last() is Some(ArrayItems(true)) else {
-    fail(logical, InvalidStructure)
+    logical.frames.last() is Some(ArrayItems(true)) &&
+    (
+      !buffered ||
+      (
+        buffer.text is Some(_) &&
+        buffer.bytes == 1 &&
+        physical.max_nodes - physical.remaining_nodes == 1
+      )
+    ) else {
+    fail(if buffered { logical } else { physical }, InvalidStructure)
   }
+  buffer
+}
+
+///|
+fn BufferedHash::take_projection_hash(buffer : Self) -> @sha256.Hasher {
+  let hash = buffer.hash.unwrap()
   buffer.hash = None
+  hash
+}
+
+///|
+fn array_projection_body_bytes(physical : Writer) -> Int32 {
+  physical.max_bytes - physical.remaining_bytes - 1
+}
+
+///|
+fn array_projection_body_nodes(physical : Writer) -> Int32 {
+  physical.max_nodes - physical.remaining_nodes - 1
+}
+
+///|
+/// Account for a single canonical array body in the independently framed
+/// logical writer. Neither caller adds another record to the writer extent.
+fn project_array_body_usage(
+  physical : Writer,
+  logical : Writer,
+  remaining_bytes : Int32,
+  opening_nodes : Int32,
+  prefix_depth : Int32,
+) -> Unit {
+  logical.remaining_bytes = remaining_bytes
+  logical.remaining_nodes = opening_nodes -
+    array_projection_body_nodes(physical)
+  logical.peak_depth = logical.peak_depth.max(
+    physical.peak_depth + prefix_depth,
+  )
+}
+
+///|
+pub fn start_array_hash_mirror(
+  physical : Writer,
+  logical : Writer,
+) -> ArrayHashMirror raise EncodeFailure {
+  let buffer = checked_array_hash_projection(physical, logical, true)
   {
     physical,
     logical,
-    physical_hash,
-    prefix_bytes: logical.max_bytes - logical.remaining_bytes - 1,
-    prefix_nodes: logical.max_nodes - logical.remaining_nodes - 1,
+    physical_hash: buffer.take_projection_hash(),
+    prefix_bytes: logical.max_bytes - logical.remaining_bytes,
+    prefix_nodes: logical.max_nodes - logical.remaining_nodes,
     prefix_depth: logical.frames.length() - 1,
     started: false,
     ended: false,
@@ -62,8 +113,8 @@ pub fn check_array_hash_mirror(
   guard !mirror.ended && logical.frames.last() is Some(ArrayItems(true)) else {
     fail(logical, InvalidStructure)
   }
-  let bytes = physical.max_bytes - physical.remaining_bytes
-  let nodes = physical.max_nodes - physical.remaining_nodes
+  let bytes = array_projection_body_bytes(physical)
+  let nodes = array_projection_body_nodes(physical)
   if bytes > logical.max_bytes - mirror.prefix_bytes {
     let admitted = logical.max_bytes -
       mirror.prefix_bytes -
@@ -105,10 +156,9 @@ pub fn drain_array_hash_mirror(
   } else {
     payload[start:stop].to_owned()
   }
-  let physical_bytes = physical.max_bytes - physical.remaining_bytes
   let remaining = logical.max_bytes -
     mirror.prefix_bytes -
-    physical_bytes +
+    array_projection_body_bytes(physical) +
     (if ended { 1 } else { 0 })
   guard logical.remaining_bytes - remaining == bytes.length() else {
     fail(logical, InvalidStructure)
@@ -123,12 +173,12 @@ pub fn drain_array_hash_mirror(
   if ended {
     buffer.hash = Some(mirror.physical_hash)
   }
-  logical.remaining_bytes = remaining
-  logical.remaining_nodes = logical.max_nodes -
-    mirror.prefix_nodes -
-    (physical.max_nodes - physical.remaining_nodes)
-  logical.peak_depth = logical.peak_depth.max(
-    physical.peak_depth + mirror.prefix_depth,
+  project_array_body_usage(
+    physical,
+    logical,
+    remaining,
+    logical.max_nodes - mirror.prefix_nodes,
+    mirror.prefix_depth,
   )
   mirror.started = true
   mirror.ended = ended
@@ -159,7 +209,7 @@ pub fn ArrayHashMirror::take_payload(mirror : Self) -> Bytes? {
 }
 
 ///|
-priv struct StreamingArrayPair {
+priv struct StreamingArrayProjection {
   logical : Writer
   physical_hash : @sha256.Hasher
   byte_offset : Int32
@@ -175,19 +225,7 @@ pub fn start_streaming_array_hash_mirror(
   physical : Writer,
   logical : Writer,
 ) -> Unit raise EncodeFailure {
-  idle(physical)
-  idle(logical)
-  guard !physical_equal(physical, logical) &&
-    physical.frames.length() == 1 &&
-    physical.frames[0] is ArrayItems(true) &&
-    physical.output is BufferedHashOutput(buffer) &&
-    buffer.hash is Some(physical_hash) &&
-    buffer.streaming_pair is None &&
-    physical.max_bytes - physical.remaining_bytes == 1 &&
-    logical.output is HashOutput(_) &&
-    logical.frames.last() is Some(ArrayItems(true)) else {
-    fail(physical, InvalidStructure)
-  }
+  let buffer = checked_array_hash_projection(physical, logical, false)
   // Use the original writer checks with the tighter of the two policies.
   // The offset changes the ceiling and remaining slots by the same amount,
   // so used bytes and nodes are still the physical document's exact counts.
@@ -208,10 +246,9 @@ pub fn start_streaming_array_hash_mirror(
     depth_limit,
     logical.max_depth - (logical.frames.length() - 1),
   )
-  buffer.hash = None
-  buffer.streaming_pair = Some({
+  buffer.streaming_projection = Some({
     logical,
-    physical_hash,
+    physical_hash: buffer.take_projection_hash(),
     byte_offset,
     node_offset,
     depth_limit,
@@ -228,7 +265,7 @@ pub fn end_streaming_array_hash_mirror(
   guard physical.frames.length() == 1 &&
     physical.frames[0] is ArrayItems(_) &&
     physical.output is BufferedHashOutput(buffer) &&
-    buffer.streaming_pair is Some(pair) else {
+    buffer.streaming_projection is Some(pair) else {
     fail(physical, InvalidStructure)
   }
   let logical = pair.logical
@@ -238,11 +275,12 @@ pub fn end_streaming_array_hash_mirror(
   }
   // Only the body was shared. The independent opening brackets are already
   // counted, and the closing delimiters still go to the original writers.
-  logical.remaining_bytes -= physical.max_bytes - physical.remaining_bytes - 1
-  logical.remaining_nodes -= physical.max_nodes - physical.remaining_nodes - 1
-  logical.peak_depth = Int32::max(
-    logical.peak_depth,
-    physical.peak_depth + (logical.frames.length() - 1),
+  project_array_body_usage(
+    physical,
+    logical,
+    logical.remaining_bytes - array_projection_body_bytes(physical),
+    logical.remaining_nodes,
+    logical.frames.length() - 1,
   )
   physical.max_bytes += pair.byte_offset
   physical.remaining_bytes += pair.byte_offset
@@ -250,5 +288,5 @@ pub fn end_streaming_array_hash_mirror(
   physical.remaining_nodes += pair.node_offset
   physical.max_depth = pair.depth_limit
   buffer.hash = Some(pair.physical_hash)
-  buffer.streaming_pair = None
+  buffer.streaming_projection = None
 }
