@@ -4,6 +4,65 @@
 pub struct NativeRecoveredWholeModelFiles {
   owner : NativeModelCompletionOwner
   snapshots : Array[@local.ClientWholeSourceSnapshot]
+  priv project_listings : NativeRecoveredProjectListings?
+}
+
+///|
+priv struct NativeRecoveredProjectListings {
+  selection : String
+  catalogs : Array[NativeLocalProjectListingCatalog]
+}
+
+///|
+/// Lend only the issuer of this checked Project listing View. The common
+/// restoration still checks the authenticated snapshot's input and rows CID,
+/// including each original Resource envelope and its File identity CID.
+fn NativeRecoveredProjectListings::reference_issuer(
+  self : Self,
+  source : NativeRelationFileWholeSource,
+  request : @host.ClientRequestIdentity,
+  current : () -> Bool,
+) -> @values.ReferenceIssuer? {
+  let acquisition = @local.installed_whole_source_acquisition(source.capacity)
+  let facts = @rows.row_input_acquisition_facts(acquisition)
+  guard source.physical is SiteInput(reference, _, _, _) &&
+    source.declaration is Some(declaration) &&
+    reference == facts.source_ref &&
+    @rows.row_input_acquisition_is_listing(acquisition) else {
+    return None
+  }
+  self
+  .reference_scope(
+    declaration,
+    reference,
+    facts.source_contract_cid,
+    @host.client_request_authority_scope_cid(request),
+  )
+  .map(scope => {
+    @values.bind_scoped_resource_reference_issuer(scope, _ => current())
+  })
+}
+
+///|
+fn NativeRecoveredProjectListings::reference_scope(
+  self : Self,
+  declaration : @rows.RowDeclaration,
+  reference : String,
+  contract_cid : String,
+  scope : String,
+) -> @values.ResourceReferenceScope? {
+  guard @rows.row_declaration_view(declaration, reference)
+    is Some({ resource: "files", view_cid, .. }) &&
+    view_cid == contract_cid &&
+    self.catalogs
+    .iter()
+    .find_first(binding => {
+      physical_equal(binding.catalog.declaration, declaration)
+    })
+    is Some(binding) else {
+    return None
+  }
+  Some(project_file_reference_scope(binding, scope))
 }
 
 ///|
@@ -190,6 +249,12 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   let content = native_file_model_content(materials.compilation)
   let program = materials.prepared
   let graphs = materials.compilation.infers
+  let project_listings = match
+    (recovery.project_source_selection, self.recovered_project_listings) {
+    (None, None) => None
+    (Some(cid), Some(project)) if cid == project.selection => Some(project)
+    _ => return Err(RecoveredFileSelection)
+  }
   guard self.sources is None &&
     native_model_plan_quantities(graphs) is Some(quantities) &&
     @host.client_request_identity_relation(request, owner.request())
@@ -308,7 +373,8 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     issue => return Err(RecoveredFileModel(RecoveredModelModule(issue)))
   }
   self.sources = Some(WholeSet(sources))
-  self.model_recovery = Some({ owner, snapshots, })
+  self.model_recovery = Some({ owner, snapshots, project_listings, })
+  self.recovered_project_listings = None
   self.model_content = content
   Ok(managed)
 }

@@ -331,6 +331,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           namespace_id,
           current_time,
           source=access.source,
+          project_selection=recovery.project_listings.map(project => {
+            project.selection
+          }),
         ) {
         Err(issue) => return refuse(OriginalOperation(issue))
         Ok(value) => ResumedModelValuesStart(value)
@@ -591,15 +594,21 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       return refuse(FileWorkSourceBinding)
     }
     let binding = @publication.publication_contract_identity(definition)
+    // This closure is deliberately I/O-free. External currentness is
+    // enforced at the resumed Work and scheduled task boundaries.
+    let capture_current = () => access.base.primary is None
     for index, snapshot in recovery.snapshots {
+      let input = inputs[index]
+      let reference_issuer = recovery.project_listings.bind(project => {
+        project.reference_issuer(input, request, capture_current)
+      })
       match
         snapshot.restore(
-          inputs[index].capacity,
+          input.capacity,
           binding + "/" + index.to_string(),
           ledger,
-          // This closure is deliberately I/O-free. External currentness is
-          // enforced at the resumed Work and scheduled task boundaries.
-          () => access.base.primary is None,
+          capture_current,
+          reference_issuer?,
         ) {
         Err(_) => return refuse(FileWorkSourceBinding)
         Ok(capture) => {

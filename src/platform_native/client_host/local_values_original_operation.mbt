@@ -492,6 +492,7 @@ fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
   namespace_id : String,
   clock : () -> String,
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
+  project_selection~ : String? = None,
 ) -> Result[NativeResumedValuesStart, NativeClientValuesWorkIssue] {
   guard !(owner is CheckpointOwner(claim) && !claim.permits_entry) &&
     @host.client_request_identity_relation(self.request, owner.request()) ==
@@ -502,6 +503,13 @@ fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
   }
   self.in_original_read(
     (operations, current) => {
+      if project_selection is Some(selected) &&
+        !self.host.project_source_selection_is_current(
+          selected,
+          operations.reads,
+        ) {
+        return Err(AuthorizationDenied)
+      }
       let at = clock()
       let capture = self.operation.receiver.capture
       capture
