@@ -1,19 +1,17 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
-import {createServer} from 'node:https';
-import type {AddressInfo} from 'node:net';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import test, {type TestContext} from 'node:test';
 import {promisify} from 'node:util';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
-import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
+import {openAdoptedHttpsSdk} from '../../../site-node/adopted-https-sdk.fixture.mjs';
+import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {testAdoptedHttpSourceContract, type AdoptedHttpSourceProbe}
   from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
@@ -180,40 +178,10 @@ async function openSdk(directory: string, resolveSourceSecret = async () => toke
 
 async function openHttpsSdk(t: TestContext, fixture: Awaited<ReturnType<typeof adopt>>,
   resolveSourceSecret = async () => token) {
-  const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
-    await import(pathToFileURL(resolveInstalled('@actql/local-node/http-host')).href);
-  const tls = await fixtureCertificates(fixture.scratch.path);
-  const previous = getCACertificates('default');
-  const bearer = 'kintone-fixture-host-access';
-  const host = await openInstalledRemoteHttpHost({directory: fixture.directory,
-    authenticate: header => header === 'Bearer ' + bearer ? 'operator' : undefined,
-    authorization: {principal: 'operator', connection: 'cli', realization: 'row-source-acquired',
-      currentAccount: principal => principal === 'operator' ? fixture.account : undefined},
-    resolveSourceSecret});
-  const server = createServer({key: tls.key, cert: tls.cert}, host.handler);
-  let stopped = false;
-  const stop = async () => {
-    if (stopped) return;
-    try {
-      if (server.listening) {
-        server.closeAllConnections();
-        await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      }
-      await host.close();
-      stopped = true;
-    } finally {
-      setDefaultCACertificates(previous);
-    }
-  };
-  t.after(stop);
-  setDefaultCACertificates([...previous, tls.ca.toString('utf8')]);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
+  return openAdoptedHttpsSdk(t, resolveInstalled, 'kintone-fixture-host-access', {
+    directory: fixture.directory, account: fixture.account, scratch: fixture.scratch.path,
+    realization: 'row-source-acquired', resolveSourceSecret,
   });
-  const endpoint = 'https://127.0.0.1:' + (server.address() as AddressInfo).port + '/';
-  const client = await connect({mode: 'remote', endpoint, token: bearer, durability: 'durable'});
-  return {client, stop, endpoint, bearer, tls};
 }
 
 function native(configuration: string, ...args: string[]) {
@@ -559,7 +527,12 @@ test('Adopted Kintone Native Whole source publishes the same rows for cold SDK r
   fixture.scratch.passed();
 });
 
-test('an adopted Kintone UPDATE uses the original approval and reads the saved Result in a separate CLI process', async t => {
+for (const transport of ['local', 'https'] as const) {
+  test('an adopted Kintone UPDATE uses the original approval and reads the saved Result in a separate CLI process' +
+    (transport === 'https' ? ' via HTTPS SDK' : ''), t => checkUpdate(t, transport));
+}
+
+async function checkUpdate(t: TestContext, transport: 'local' | 'https') {
   const authored = await readAuthoredCase(fileURLToPath(new URL(
     '../../../../scripts/fixtures/kintone-approval/case.json', import.meta.url)));
   assert(authored.fixture);
@@ -609,7 +582,7 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
       maxRowsWireBytes: 65536, maxRowsWireNodes: 2048, maxRowsWireDepth: 32},
   };
   const originalFormWire = canonicalJson({...metadata, connectorId: 'kintone', apiOrigin: api.origin});
-  await adoptHttpsSiteForTest({
+  const account = await adoptHttpsSiteForTest({
     directory, artifactDirectory: runtime, environment: env, profile, siteFile: name('site'),
     sourceConnection: connection, principal, sourceInOperatorConfig: true, initializeSigning: true,
     realization: 'row-source-acquired', resources: ['form', resource], results: [authored.effect.resultName],
@@ -654,7 +627,10 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
     },
   });
   assert.deepEqual(api.seen(), []);
-  const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
+  const remote = transport === 'https' ? await openAdoptedHttpsSdk(t, resolveInstalled, 'kintone-update', {
+    directory, account, scratch: scratch.path, realization: 'row-source-acquired', resolveSourceSecret: async () => token, resolveEffectSecret: async () => token,
+  }) : undefined;
+  const client = remote?.client ?? await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
     directory, resolveSourceSecret: async () => token, resolveEffectSecret: async () => token,
   }});
   const submissionRef = client.newSubmission({nonce: 'adopted-kintone-update'});
@@ -673,7 +649,9 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
       checkReview(JSON.parse(Buffer.from(review.bytes).toString('utf8')), items[0], execution.ref, authored.review);
       assert.equal(api.seen().length, requestsBeforeReview);
       return {held, ref: execution.ref};
-    } finally { await client.close(); }
+    } finally {
+      try { await client.close(); } finally { await remote?.stop(); }
+    }
   })();
   const signingRows = () => {
     const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
@@ -733,4 +711,4 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
   assert.equal(api.seen().length, sent.length);
   assert.deepEqual(signingRows(), signed);
   scratch.passed();
-});
+}

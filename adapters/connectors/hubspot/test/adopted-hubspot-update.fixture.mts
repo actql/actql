@@ -5,10 +5,11 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
+import {openAdoptedHttpsSdk} from '../../../site-node/adopted-https-sdk.fixture.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest}
   from '../../../../scripts/fixtures/native-local-adoption.mjs';
@@ -50,7 +51,13 @@ function program(mapping: string) {
     results: {answer: {from: {stage: 'source', result: 'rows'}}}});
 }
 
-test('an adopted HubSpot UPDATE waits for CLI approval and a separate SDK process reads its saved Result', async t => {
+for (const transport of ['local', 'https'] as const) {
+  test('an adopted HubSpot UPDATE waits for CLI approval and a separate SDK process reads its saved Result' +
+    (transport === 'https' ? ' via HTTPS SDK' : ''), t => checkUpdate(t, transport));
+}
+
+async function checkUpdate(t: TestContext, transport: 'local' | 'https') {
+  assert(binary);
   const [nativeArtifact, sdkArtifact, mapping] = await Promise.all([
     readFile(join(runtime, 'artifact.json'), 'utf8').then(JSON.parse),
     readFile(new URL('_build/local-runtime/artifact.json', localPackage), 'utf8').then(JSON.parse),
@@ -163,13 +170,18 @@ test('an adopted HubSpot UPDATE waits for CLI approval and a separate SDK proces
   ]);
   await adoptNativeLocalForTest({runtime, directory, configurationDirectory: configuration, initializeSigning: true});
   const openClient = () => connect({mode: 'local', durability: 'durable', installation: {directory}});
-  const client = await openClient();
+  const remote = transport === 'https' ? await openAdoptedHttpsSdk(t, resolve, 'hubspot-update', {
+    directory, account: Buffer.from(accountWire), scratch: scratch.path, realization: 'source-free-values',
+  }) : undefined;
+  const client = remote?.client ?? await openClient();
   const {ref, held} = await (async () => {
     try {
       const submission = client.newSubmission({nonce: 'hubspot-update'});
       const run = await client.startSource(program(mapping), {format: 'json', submissionRef: submission, stopBefore: 'commit'});
       return {ref: run.ref, held: await run.wait({signal: AbortSignal.timeout(15000)})};
-    } finally { await client.close(); }
+    } finally {
+      try { await client.close(); } finally { await remote?.stop(); }
+    }
   })();
   assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));
   assert.equal(held.checkpoint?.kind, 'effect_set');
@@ -216,4 +228,4 @@ test('an adopted HubSpot UPDATE waits for CLI approval and a separate SDK proces
   assert.deepEqual(saved.rows, rows);
   assert.equal(api.seen().length, before);
   scratch.passed();
-});
+}
