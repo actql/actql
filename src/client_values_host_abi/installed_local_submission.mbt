@@ -169,17 +169,18 @@ fn InstalledLocalSubmission::close(
         }
       })
     },
-    () => {
+    () => self.publication_store.close_payload_store(),
+    operation=self.publication_store.operation,
+    refuse_stop=issue => Journal(issue),
+    after_store=() => {
       self.publication_store
-      .close()
+      .close_operation()
       .bind(_ => {
         self.file
         .close_request_scope(self.scope, self.managed, () => self.managed = None)
         .map_err(issue => RequestScope(issue))
       })
     },
-    operation=self.publication_store.operation,
-    refuse_stop=issue => Journal(issue),
   ).bind(_ => {
     if self.read_metadata is Some((journal, metadata)) {
       guard journal.return_original_read_metadata(metadata) else {

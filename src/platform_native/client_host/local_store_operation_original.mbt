@@ -79,10 +79,7 @@ priv struct NativeLocalStoreOperationReceiver {
   mut reading_saved_result_chunk : Bool
   mut observing_save_cancellation : Bool
   mut return_acknowledged : Bool
-  mut model_values_stop : (
-    NativeClientSubmissionReference,
-    NativeLocalObservedRunState,
-  )?
+  mut model_values_stop : NativePublishedModelStop?
   mut run_stop_after_return : (() -> Result[
     NativeStoppedPublishedRun?,
     NativeLocalAdoptionIssue,

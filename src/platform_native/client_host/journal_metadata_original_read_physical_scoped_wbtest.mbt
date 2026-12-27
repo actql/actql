@@ -749,6 +749,7 @@ fn native_business_journal_loan_case(
   bind : Bool,
   check_scope_reuse~ : Bool = false,
   record_waiting_stop~ : Bool = false,
+  return_content_journal~ : Bool = false,
   repeat_metadata_reads~ : Bool = false,
 ) -> Unit raise {
   let fixture = journal_metadata_original_read_fixture()
@@ -1292,6 +1293,39 @@ fn native_business_journal_loan_case(
       is Ok(@resources.RetainedReadUnentered),
     )
   }
+  if return_content_journal {
+    let bridge = operation.sqlite_original().unwrap()
+    let host = capture.original_host().unwrap()
+    assert_true(
+      operation.return_content_stop_journal_route()
+      is Err(OriginalResourceScopePending),
+    )
+    bridge.enter_cleanup().unwrap()
+    assert_true(
+      operation.return_content_stop_journal_route()
+      is Err(OriginalResourceScopePending),
+    )
+    assert_true(host.database.matches_original_store_operation(bridge))
+    bridge.leave_store().unwrap()
+    operation.return_content_stop_journal_route().unwrap()
+    operation.return_content_stop_journal_route().unwrap()
+    assert_false(operation.receiver.ready)
+    assert_false(host.database.matches_original_store_operation(bridge))
+    capture
+    .with_original_read(current => {
+      guard physical_equal(current, host) else {
+        return Err(NativeLocalAdoptionIssue::CustodyLost)
+      }
+      capture.with_original_journal_queries((_, queries) => {
+        (queries.access().read)("client_local_adoption", "adoption").map_err(issue => {
+          Physical(issue)
+        })
+      })
+    })
+    .unwrap()
+    .unwrap()
+    |> ignore
+  }
   operation.close_captured_journal_database().unwrap()
   assert_true(
     capture.original_resources.unwrap().combined_store_operation is None,
@@ -1325,6 +1359,15 @@ test "Native waiting Effect stop borrows the bound Journal after Business return
     "journal-waiting-effect-stop",
     true,
     record_waiting_stop=true,
+  )
+}
+
+///|
+test "Native Content stop reads the same Journal after its cleanup-only Store returns" {
+  native_business_journal_loan_case(
+    "journal-content-store-return",
+    true,
+    return_content_journal=true,
   )
 }
 
