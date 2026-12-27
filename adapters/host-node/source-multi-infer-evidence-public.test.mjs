@@ -56,6 +56,21 @@ function readApprovedEntry(root, slotCid) {
   } finally {db.close();}
 }
 
+function matchOriginalProviderSend(calls, slotCid, facts) {
+  const matches = calls.filter(call => call.providerRequestId !== undefined
+    ? call.providerRequestId === facts.validation.evidence.provider_request_id
+    : call.slotCid === slotCid);
+  assert.equal(matches.length, 1);
+  const [sent] = matches;
+  assert.deepEqual(sent.key, facts.typedInput.key);
+  assert.equal(sent.taskCid, facts.typedInput.model_task_contract_cid);
+  if (sent.providerRequestId === undefined) {
+    assert.equal(sent.semanticRequestCid, facts.typedInput.semantic_request_cid);
+  }
+  assert.deepEqual(facts.renderedInput, {instructions: sent.instructions, text: sent.text});
+  return sent;
+}
+
 async function evaluateOriginalInventory(sink, saved) {
   const associations = [], attempts = new Set(), evaluatorPids = new Set();
   const slotsBySend = new Map();
@@ -70,17 +85,8 @@ async function evaluateOriginalInventory(sink, saved) {
       const reply = await sink.withEvaluatorEvidence({subject: saved.subject,
         attemptCid: item.attemptCid, references: item.references}, async resolvedEvidence => {
         const facts = checkModelCaptureCorrespondence(job, checkResolvedEvidence(job, resolvedEvidence));
-        const sent = saved.calls.filter(call => call.providerRequestId !== undefined
-          ? call.providerRequestId === facts.validation.evidence.provider_request_id
-          : call.slotCid === item.modelCallSlotCid);
-        assert.equal(sent.length, 1);
-        assert.deepEqual(sent[0].key, facts.typedInput.key);
-        slotsBySend.set(sent[0], item.modelCallSlotCid);
-        assert.equal(sent[0].taskCid, facts.typedInput.model_task_contract_cid);
-        if (sent[0].providerRequestId === undefined) {
-          assert.equal(sent[0].semanticRequestCid, facts.typedInput.semantic_request_cid);
-        }
-        assert.deepEqual(facts.renderedInput, {instructions: sent[0].instructions, text: sent[0].text});
+        const sent = matchOriginalProviderSend(saved.calls, item.modelCallSlotCid, facts);
+        slotsBySend.set(sent, item.modelCallSlotCid);
         associations.push({target, key: facts.typedInput.key,
           keyContracts: facts.typedInput.key_contracts, text: facts.typedInput.inputs.text});
         attempts.add(item.attemptCid);
@@ -693,12 +699,7 @@ for (const transport of ['local', 'https']) {
             const entry = entries.find(entry => entry.key === facts.typedInput.key[0]);
             assert(entry); assert.deepEqual(facts.typedInput.key_contracts, [{type: 'number', nullable: false}]);
             assert.equal(facts.typedInput.inputs.text, entry.text);
-            const sent = trial.saved.calls.filter(call => call.slotCid === original.modelCallSlotCid);
-            assert.equal(sent.length, 1);
-            assert.deepEqual(sent[0].key, facts.typedInput.key);
-            assert.equal(sent[0].taskCid, facts.typedInput.model_task_contract_cid);
-            assert.equal(sent[0].semanticRequestCid, facts.typedInput.semantic_request_cid);
-            assert.deepEqual(facts.renderedInput, {instructions: sent[0].instructions, text: sent[0].text});
+            matchOriginalProviderSend(trial.saved.calls, original.modelCallSlotCid, facts);
             items.push({target, key: facts.typedInput.key, evidence});
           }
         }

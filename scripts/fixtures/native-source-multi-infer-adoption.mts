@@ -12,10 +12,12 @@ import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './native-duck
 import {modelConfiguration, scenarios, type FixtureEnvironment} from './source-multi-infer-evidence.mjs';
 
 const [root, transport, database, certificate, baseEnvironment, sourceEnvironment, firstEndpoint, secondEndpoint,
-  approval] =
+  scenarioName = 'unicode', approval] =
   process.argv.slice(2);
 assert(transport === 'local' || transport === 'https');
 assert(approval === undefined || approval === '--delegate-second-model');
+assert(scenarioName === 'unicode' || scenarioName === 'A' || scenarioName === 'B' || scenarioName === 'final');
+const scenario = scenarios[scenarioName];
 const directory = join(root, 'host');
 const packageDirectory = resolve('node_modules/@actql/local-node');
 const runtime = await realpath(join(packageDirectory, '_build/local-runtime'));
@@ -33,12 +35,12 @@ const {configurationDirectory: source} = await writeNativeDuckDbSources({
   checkedEnvironment: acquired.environment, capacity: base.host_policy_profile.capacity, resultNames: ['answer'],
   configuredHttps: transport === 'https', standardResultStore: true,
 }, packageDirectory);
-const {tasks} = modelConfiguration(base, scenarios.unicode);
+const {tasks} = modelConfiguration(base, scenario);
 const dataPolicy = canonicalText(acquired.dataPolicy);
 const configured = [];
 for (const [index, endpoint, instructions] of [
-  [0, firstEndpoint, scenarios.unicode.firstInstructions],
-  [1, secondEndpoint, scenarios.unicode.secondInstructions],
+  [0, firstEndpoint, scenario.firstInstructions],
+  [1, secondEndpoint, scenario.secondInstructions],
 ] as const) {
   const prompt = {version: 'actql-model-prompt/0.1',
     payload: {format: 'actql.openai_chat_prompt/0.1', instructions}};
@@ -56,8 +58,10 @@ for (const [index, endpoint, instructions] of [
 const authorization = await writeAdoptedModelAuthorization(source, 'operator', 'cli');
 const config = await read(join(source, 'config.json'));
 const {evidence_bundle_cid: _, ...environment} = await read(join(source, 'environment.json'));
-environment.model_task_contracts = configured.map(({task}) => task)
-  .sort((left, right) => left.contract_cid.localeCompare(right.contract_cid));
+// Environment order is the CID of the complete member, including its contract CID.
+environment.model_task_contracts = configured.map(({task}) => ({
+  task, memberCid: createHash('sha256').update(canonicalText(task)).digest('hex'),
+})).sort((left, right) => left.memberCid.localeCompare(right.memberCid)).map(({task}) => task);
 config.native.check_environment.evidence_bundle_cid =
   'sha256:' + createHash('sha256').update(canonicalText(environment)).digest('hex');
 config.native.local.model_http_installations = configured.map(({installation}) => installation);

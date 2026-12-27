@@ -74,8 +74,11 @@ const scenario = scenarios[scenarioName];
 const waitingAdoptedApproval = phase === 'stop-second-adopted';
 const restoringAdoptedApproval = phase === 'approve-second-adopted';
 const approvesSecond = restoringAdoptedApproval || ['approve-second', 'approve-second-stop-provider-saved'].includes(phase);
-const adopted = runtime !== undefined && scenarioName === 'unicode' &&
-  observationMode === 'disabled' && (phase === 'complete' || waitingAdoptedApproval || restoringAdoptedApproval);
+const adoptedComparison = scenarioName !== 'unicode' && observationMode === 'sampling-zero' && phase === 'complete';
+const adopted = runtime !== undefined && (adoptedComparison || (scenarioName === 'unicode' &&
+  observationMode === 'disabled' && (phase === 'complete' || waitingAdoptedApproval || restoringAdoptedApproval)));
+const isUrgent = (first, instructions, text) => first && scenarioName !== 'unicode' &&
+  (instructions === instructionsA ? text === 'urgent' : text.toLowerCase() === 'urgent');
 const modelPeers = [];
 function serialInferProgram() {
   const serial = structuredClone(program);
@@ -188,7 +191,7 @@ try {
         calls.push({providerRequestId, taskCid: installed.tasks[index].contract_cid,
           key: [row.id], instructions, text});
         appendFileSync(callPath, JSON.stringify(calls.at(-1)) + '\n');
-        return {id: providerRequestId, risk: 'low', reason: text};
+        return {id: providerRequestId, risk: isUrgent(index === 0, instructions, text) ? 'high' : 'low', reason: text};
       }, {instructions});
       modelPeers.push(peer);
       const port = originalEndpoints === undefined ? 0 : Number(new URL(originalEndpoints[index]).port);
@@ -202,7 +205,7 @@ try {
         fileURLToPath(new URL('../../scripts/fixtures/native-source-multi-infer-adoption.mjs', import.meta.url));
       execFileSync(process.execPath, [adopter, root, transport, database, certificate,
         typeof environment === 'string' ? environment : fileURLToPath(environment),
-        typeof sourceInput === 'string' ? sourceInput : fileURLToPath(sourceInput), ...endpoints,
+        typeof sourceInput === 'string' ? sourceInput : fileURLToPath(sourceInput), ...endpoints, scenarioName,
         ...(waitingAdoptedApproval ? ['--delegate-second-model'] : [])], {timeout: 30000, stdio: 'inherit'});
       if (waitingAdoptedApproval) await writeFile(endpointFile, JSON.stringify(endpoints));
     }
@@ -214,7 +217,8 @@ try {
       return adoptedTask;
     })};
     sourceProbe = sourceFixture.observe(directory);
-    adoptedInstallation = {directory, inferEvidence};
+    adoptedInstallation = {directory, inferEvidence,
+      ...(telemetry === undefined ? {} : {observation: telemetry.connection})};
   }
   const installation = adoptedInstallation ?? {
     ...(telemetry === undefined ? {} : {observation: telemetry.connection}),
@@ -316,8 +320,7 @@ try {
               semanticRequestCid: input.semantic_request_cid,
               taskCid: task.contract_cid, key: input.key, instructions, text});
             appendFileSync(callPath, JSON.stringify(calls.at(-1)) + '\n');
-            const urgent = first && scenarioName !== 'unicode' &&
-              (instructions === instructionsA ? text === 'urgent' : text.toLowerCase() === 'urgent');
+            const urgent = isUrgent(first, instructions, text);
             const response = {input, valueWire: canonical({risk: urgent ? 'high' : 'low', reason: text}),
               providerModel: 'packed-risk-model', providerRequestId: `source-evidence-${calls.length}`,
               inputTokens: '1', outputTokens: '2', observedAt: new Date().toISOString()};
@@ -575,7 +578,7 @@ try {
     ...(adopted ? {transport, captureScopes: captureScopes.filter(scope => scope.subject.runDefinitionCid === subject.runDefinitionCid)
       .map(({target, maxCalls, calls}) => ({target, maxCalls, slots: calls.map(call => call.modelCallSlotCid)}))} : {}),
     calls, sourceCalls: sourceReads(), terminal, description, ref: run.ref, revision: runtime?.revision}));
-  if (adopted && phase === 'complete') {
+  if (adopted && scenarioName === 'unicode' && phase === 'complete') {
     // Persist the positive original inventory independently from the negative
     // submission so the new process can grade the two contracts separately.
     const serial = serialInferProgram();
