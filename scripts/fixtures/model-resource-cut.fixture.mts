@@ -20,6 +20,18 @@ const digest = (bytes: unknown) => {
   return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 };
 
+// An observation may bind the original row across processes without opening
+// the private evidence or assuming a Store representation.
+export function requireModelEvidenceRecord(database: DatabaseSync, holding: string, maximumBytes = 1_398_272) {
+  assert.match(holding, /^sha256:[0-9a-f]{64}$/u);
+  const row = database.prepare(`SELECT revision,
+      CASE WHEN typeof(body) = 'blob' AND length(body) BETWEEN 1 AND ? THEN body END AS body
+    FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?`).get(maximumBytes, holding);
+  assert(row?.revision === 0 && row.body instanceof Uint8Array && row.body.byteLength > 0,
+    `Missing original Model evidence holding ${holding}`);
+  return {cid: digest(row.body), byteCount: row.body.byteLength};
+}
+
 export async function assertNoLegacyModelDatabases(root = '.state') {
   for (const path of legacyPaths) {
     await assert.rejects(access(join(root, path)), {code: 'ENOENT'});

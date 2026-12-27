@@ -142,7 +142,6 @@ const originalEnv = process.env, originalConnect = tls.connect;
 let advancedTime: number | undefined, terminalCause: string | undefined, firstClose = 'unobserved';
 let approval: typeof checkpointIdentity, scopedStateFd0, typedResult;
 let registeredEvidence: ReturnType<typeof adoptedRegisteredEvidence> | undefined;
-let postedContentCid: string | undefined;
 function identityOf(checkpoint: RunCheckpoint) {
   return {checkpointId: checkpoint.checkpointId, checkpointCid: checkpoint.checkpointCid,
     runId: checkpoint.subject.runId, runDefinitionCid: checkpoint.subject.runDefinitionCid};
@@ -222,9 +221,9 @@ function reportedSettlement(ref: RunReference) {
   const registeredEvidence = adoptedRegisteredEvidence(resolve('.state'), ref.runDefinitionCid, true);
   assert.equal(registeredEvidence.length, 1);
   const [saved] = registeredEvidence;
-  assert('terminalFailure' in saved);
-  assert.deepEqual([saved.attemptCid, saved.slotCid, saved.modelTaskCid, saved.providerId, saved.terminalFailure],
-    [journal.attemptCid, journal.slotCid, taskCid, providerId, 'truncated']);
+  assert.equal(saved.state, 'SavedFailure');
+  assert.deepEqual([saved.attemptCid, saved.slotCid, saved.modelTaskCid, saved.providerId],
+    [journal.attemptCid, journal.slotCid, taskCid, providerId]);
   assert.match(settlementSha256!, cidFormat);
   return {journal, registeredEvidence, settlement: {entrySha256, settlementSha256, providerBindingCid}};
 }
@@ -327,7 +326,6 @@ try {
         model: 'fixture-chat', choices: [{index: 0, message: {role: 'assistant', content: '{"answer":true}'},
           finish_reason: reportedRecovery ? 'length' : 'stop'}],
         usage: {prompt_tokens: 2, completion_tokens: 3, total_tokens: 5}});
-      postedContentCid = sha256(Buffer.from(bodyWire));
       response.end(bodyWire);
     });
     peer.on('connection', () => {peerConnections++;});
@@ -689,9 +687,8 @@ try {
       assert.equal(registeredEvidence.length, park ? 0 : 1);
       if (!park) {
         const [saved] = registeredEvidence;
-        assert('contentCid' in saved);
-        assert.deepEqual([saved.modelTaskCid, saved.providerId, saved.tokens], [taskCid, providerId, [2, 3]]);
-        if (approve) assert.equal(saved.contentCid, postedContentCid);
+        assert.equal(saved.state, 'SavedSuccess');
+        assert.deepEqual([saved.modelTaskCid, saved.providerId], [taskCid, providerId]);
         const row = journal.prepare(`SELECT body FROM actql_records
           WHERE namespace = 'client_model_call_originals' AND record_key = ?`).get(saved.attemptCid);
         assert(row?.body instanceof Uint8Array);

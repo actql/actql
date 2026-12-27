@@ -1586,8 +1586,7 @@ jobs:
             ${{ runner.temp }}/client-direct-model/cases/*/consumer/normal-diagnostic*.json
             ${{ runner.temp }}/client-direct-model/cases/*/consumer/run-0.json
             ${{ runner.temp }}/client-direct-model/cases/*/consumer/submission-0.json
-            ${{ runner.temp }}/client-direct-model/cases/direct-project/consumer/usage-original.json
-            ${{ runner.temp }}/client-direct-model/cases/direct-project/consumer/usage-receipt.json
+            ${{ runner.temp }}/client-direct-model/cases/direct-project/consumer/accounting-reference.json
           if-no-files-found: warn
   client-model-packed:
     name: client-model-packed (${{ matrix.node }})

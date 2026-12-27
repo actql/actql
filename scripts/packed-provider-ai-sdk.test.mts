@@ -11,7 +11,7 @@ import {prepareHealthPackages} from './health-monitor-adapters.mjs';
 import {runPackedProviderAI, checkPackedProviderObservation, checkPackedCheckpointReplay,
   registeredAuthorityAcceptanceCases, registeredProviderAcceptanceCases} from './test-packed-provider-ai-sdk.mjs';
 
-import {adoptedDirectModelCases, adoptedDirectModelProfile, directProviderRefusalBody, expectedDirectModelResult, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
+import {adoptedDirectModelCases, expectedDirectModelResult, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
 import {observeEnteredCancellation} from './fixtures/normal-provider-diagnostics.fixture.mjs';
 
 type Observation = Parameters<typeof checkPackedProviderObservation>[0]['observation'];
@@ -107,7 +107,7 @@ function httpFailureObservation(status: number, pid: number, sends: number) {
     failureCredentialReads: sends, failureJournal: {
       state: 'SavedFailure', settled: true, settledAt: '2026-10-17T00:00:00.000Z',
       scopeCid: cid('c'), slotCid: cid('d'), attemptCid: cid('e'), providerBindingCid: cid('f'), evidence,
-      raw: {cid: evidence.model_raw_response.cid, contentCid: cid('b'), byteCount: 12, httpStatus: status, transportEof: true},
+      raw: {cid: evidence.model_raw_response.cid, holdingCid: cid('b'), recordCid: cid('c')},
     }};
 }
 
@@ -123,11 +123,11 @@ function enteredObservation(pid: number, starts: number, cancelled = false) {
     interruptionCredentialReads: starts};
 }
 
-function savedUsageObservation(mode: string, starts: number) {
+function savedUsageObservation(_mode: string, starts: number) {
   const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   return {originalRunDefinitionCid: cid('a'), originalModelStarts: starts, registeredEvidence: [{
     providerId: 'models/http', attemptCid: cid('b'), modelTaskCid: cid('c'), slotCid: cid('d'),
-    rawCid: cid('e'), contentCid: cid('f'), tokens: mode === 'reported' ? [2, 3] : mode === 'zero' ? [0, 0] : [null, null],
+    rawHoldingCid: cid('e'), invocationCid: cid('f'), accountingCid: cid('1'), state: 'SavedSuccess',
   }]};
 }
 
@@ -144,10 +144,10 @@ async function withFixtureGitHubSource<T>(source: string, action: () => Promise<
 // Real Git/tar/inventory acquisition; installs and business processes below are
 // explicit command ports, not a Common, normal Host or provider acceptance run.
 const warmOriginals = [[0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11]].map(values => {
-  const [runDefinitionCid, attemptCid, modelTaskCid, slotCid, rawCid, contentCid] =
+  const [runDefinitionCid, attemptCid, modelTaskCid, slotCid, rawHoldingCid, invocationCid] =
     values.map(value => 'sha256:' + value.toString(16).repeat(64));
-  return {runDefinitionCid, evidence: {attemptCid, modelTaskCid, slotCid, rawCid, contentCid,
-    providerId: 'models/http', tokens: [2, 3]}};
+  return {runDefinitionCid, evidence: {attemptCid, modelTaskCid, slotCid, rawHoldingCid, invocationCid,
+    providerId: 'models/http', accountingCid: invocationCid, state: 'SavedSuccess'}};
 });
 
 async function fixture(t: TestContext) {
@@ -300,11 +300,10 @@ function directObservation(caseId: typeof adoptedDirectModelCases[number], phase
   const unknown = lost || partial;
   const rateLimited = caseId.endsWith('-rate-limit');
   const refusal = rateLimited || caseId.endsWith('-complete-refusal');
-  const response = refusal ? directProviderRefusalBody : adoptedDirectModelProfile(caseId).response;
   const denied = caseId === 'direct-raw-denied';
   const count = cold || denied ? 0 : 1;
   const resolved = !cold && !denied && !lost ? 1 : 0;
-  const originalRunDefinitionCid = 'sha256:' + (lost ? '1' : partial ? '0' : '2').repeat(64);
+  const originalRunDefinitionCid = 'sha256:' + createHash('sha256').update(caseId).digest('hex');
   const originalAuthorityScopeCid = 'sha256:' + '3'.repeat(64);
   const directResult = {ref: {namespaceId: 'local', authorityScopeCid: originalAuthorityScopeCid,
     runDefinitionCid: originalRunDefinitionCid}, ...expectedDirectModelResult(caseId)};
@@ -319,27 +318,29 @@ function directObservation(caseId: typeof adoptedDirectModelCases[number], phase
     checkedWithoutPhysicalWork: !cold, egressChecks: cold ? 0 : 1, directJournal: {runId: 'sha256:' + '8'.repeat(64),
       checkpointCid: 'sha256:' + '7'.repeat(64), resolutionCid: 'sha256:' + '6'.repeat(64), revision: 8,
       code: 'ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED', physicalStop: 'confirmed', resultAvailable: false}};
+  const scopeCid = 'sha256:' + '6'.repeat(64), slotCid = 'sha256:' + '7'.repeat(64);
+  const attemptCid = 'sha256:' + (lost ? '8' : partial ? 'a' : '9').repeat(64);
+  const storeAuthorityCid = 'sha256:' + 'b'.repeat(64);
+  const holdingCid = 'sha256:' + createHash('sha256').update(JSON.stringify({
+    attempt: 1, attempt_cid: attemptCid, phase: 'entered', role: 'model_raw_response',
+    run_definition_cid: originalRunDefinitionCid, scope_cid: scopeCid, slot_cid: slotCid,
+    store_authority_cid: storeAuthorityCid, version: 'actql-model-scoped-private-holding/0.1',
+  })).digest('hex');
   return {...common,
     originalTerminalStatus: unknown ? 'needs_reconciliation' : 'succeeded',
     ...(unknown ? {directResultRefusal: 'ResultUnavailable',
       ...(!cold ? {directPeerClosedBeforeFirstClose: true} : {})} : {directResult}),
     ...(lost ? {directRawAbsent: true} : {}),
-    directJournal: {runId: 'sha256:' + '8'.repeat(64),
-      scopeCid: 'sha256:' + '6'.repeat(64), slotCid: 'sha256:' + '7'.repeat(64),
-      attemptCid: 'sha256:' + (lost ? '8' : partial ? 'a' : '9').repeat(64), state: unknown ? 'EnteredUnknown' : refusal ? 'SavedFailure' : 'SavedSuccess'},
-    ...(!lost ? {directRaw: {
-      holdingCid: 'sha256:' + 'a'.repeat(64),
-      descriptorCid: 'sha256:' + (partial ? 'b' : '4').repeat(64),
-      contentCid: partial ? 'sha256:0e94b5b974cd7b4cab7cf2729e6996ad87ac3e3c8c5897b3300297549518a4c1'
-        : 'sha256:' + createHash('sha256').update(response).digest('hex'),
-      byteCount: partial ? 8 : Buffer.byteLength(response),
-      httpStatus: rateLimited ? 429 : partial || refusal ? 503 : 200, transportEof: !partial,
+    directJournal: {runId: 'sha256:' + '8'.repeat(64), scopeCid, slotCid, attemptCid,
+      state: unknown ? 'EnteredUnknown' : refusal ? 'SavedFailure' : 'SavedSuccess'},
+    ...(!lost ? {directRaw: {holdingCid, storeAuthorityCid,
+      ...(partial ? {} : {linkCid: 'sha256:' + '4'.repeat(64)}),
       objectCids: ['sha256:' + 'd'.repeat(64), ...(partial ? [] : ['sha256:' + 'e'.repeat(64)])],
     }} : {}),
     ...(refusal ? {usageCaptures: 0} : {}),
     ...(cold ? {egressChecks: 0, ...(unknown ? {originalUnknown: true, zeroResend: true} : {originalSavedFirst: true})}
       : {checkedWithoutPhysicalWork: true,
-        ...(unknown || refusal ? {} : {usageCaptures: 1, originalRawArtifactCid: 'sha256:' + '4'.repeat(64)})})};
+        ...(unknown || refusal ? {} : {usageEvidenceCid: 'sha256:' + '4'.repeat(64)})})};
 }
 
 test('direct HTTPS reuses the standard Client tarballs and pairs each cold process with its own original', async t => {
@@ -374,7 +375,7 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
     const changeAttempt = phase === 'cold' && caseId === replacedAttempt;
     if (changeAttempt) assert('attemptCid' in observation.directJournal);
     if (phase === 'cold' && caseId === replacedDependencyClosure) observation.directDependencyClosure.sha256 = 'c'.repeat(64);
-    if (phase === 'cold' && caseId === replacedRaw) observation.directRaw!.descriptorCid = 'sha256:' + 'f'.repeat(64);
+    if (phase === 'cold' && caseId === replacedRaw) observation.directRaw!.linkCid = 'sha256:' + 'f'.repeat(64);
     child.push({caseId, phase, pid, cwd: options!.cwd!});
     const observed = changeAttempt ? {
       ...observation,
@@ -429,7 +430,7 @@ test('direct HTTPS evidence refuses missing Raw or retirement, cold credentials 
     ['direct-gemini', 'cold', {directRaw: directObservation('direct-anthropic', 'cold').directRaw}],
     ['direct-response-loss', 'direct-response-loss', {adoptedProject: false}],
     ['direct-partial-raw', 'cold', {adoptedProject: false}],
-    ['direct-project', 'direct-project', {originalRawArtifactCid: null}],
+    ['direct-project', 'direct-project', {usageEvidenceCid: null}],
     ['direct-project', 'direct-project', {peerSocketCloses: 0}],
     ['direct-project', 'direct-project', {checkedWithoutPhysicalWork: false}],
     ['direct-project', 'direct-project', {directDependencyClosure: undefined}],
@@ -691,7 +692,7 @@ test('Project acceptance requires the original environment credential path and n
   for (const [observation, pid, originalPid] of [
     [{...original, projectCredential: false}, 1, undefined],
     [{...original, projectTlsConnects: 0}, 1, undefined],
-    [{...original, registeredEvidence: savedUsageObservation('zero', 1).registeredEvidence}, 1, undefined],
+    [{...original, registeredEvidence: [{...savedUsageObservation('zero', 1).registeredEvidence[0], accountingCid: 'unbound'}]}, 1, undefined],
     [{...saved, originalModelStarts: 1}, 2, 1],
     [{...saved, projectTlsConnects: 1}, 2, 1],
   ] satisfies readonly (readonly [Observation & {phase: string}, number, number?])[]) {
@@ -737,7 +738,7 @@ test('registered terminal failures require original Saved in a distinct zero-egr
     ['registered-google-blocklist', 'safety_rejected'],
   ]) {
     const point = 'sha256:' + 'a'.repeat(64);
-    const registeredEvidence = [{providerId: 'models/http', terminalFailure, attemptCid: point, slotCid: point,
+    const registeredEvidence = [{providerId: 'models/http', state: 'SavedFailure', outcomeCid: point, attemptCid: point, slotCid: point,
       modelTaskCid: point, objects: [{cid: point, byteCount: 128}]}];
     const warm = {...shared, terminalFailure, registeredEvidence, phase: caseId, tasks: 1, requests: 1,
       calls: 1, projectTlsConnects: 1, originalModelStarts: 1};
@@ -748,7 +749,7 @@ test('registered terminal failures require original Saved in a distinct zero-egr
     for (const [pid, observation] of [[1, cold], [2, {...cold, originalSavedFirst: false}],
       [2, {...cold, originalModelStarts: 1}],
       [2, {...cold, terminalFailure: 'unexpected_outcome'}],
-      [2, {...cold, registeredEvidence: [{...registeredEvidence[0], terminalFailure: 'unexpected_outcome'}]}],
+      [2, {...cold, registeredEvidence: [{...registeredEvidence[0], state: 'unexpected_outcome'}]}],
       [2, {...cold, registeredEvidence: []}]] satisfies readonly FailureVariant[]) {
       assert.throws(() => checkPackedProviderObservation({caseId, phase: 'cold', pid, originalPid: 1, observation}));
     }
@@ -814,8 +815,11 @@ test('required Node Model consumers share one producer and retain the original a
   const directStep = direct.steps.find(step => step.run?.includes('--direct-only'));
   assert(directStep);
   const receipt = direct.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+  assert(typeof receipt?.with?.path === "string");
+
   for (const original of ['/summary.json', '/raw/*/*', '/consumer/terminal-0.json',
-    '/direct-project/consumer/usage-original.json', '/direct-project/consumer/usage-receipt.json']) {
+    '/direct-project/consumer/accounting-reference.json']) {
+    assert(receipt.with.path.includes(original));
   }
 });
 
@@ -858,7 +862,7 @@ test('registered Checkpoint acceptance binds one approval send and requires a fr
   const checkpointIdentity = {checkpointId: 'checkpoint-a', checkpointCid: cid('6'),
     runId: 'run-a', runDefinitionCid: reference.runDefinitionCid};
   const registeredEvidence = [{providerId: 'models/http', modelTaskCid: taskCid, ...settlement,
-    rawCid: cid('7'), contentCid: cid('8'), tokens: [2, 3],
+    rawHoldingCid: cid('7'), invocationCid: cid('8'), accountingCid: cid('a'), state: 'SavedSuccess',
     objects: [{cid: cid('8'), byteCount: 100}, {cid: cid('9'), byteCount: 50}]}];
   const approved = {caseId, phase: 'approve', pid: 42, reference, settlement, taskCid, registeredEvidence,
     usageCounts: {authorize: 0, capture: 0, record: 0},
@@ -878,7 +882,7 @@ test('registered Checkpoint acceptance binds one approval send and requires a fr
   check('cold', 43, saved);
   for (const wrong of [{posts: 1}, {credentialReads: 1}, {enteredBeforeSend: true}, {legacyDatabaseOpens: 1}, {firstClose: 'ClientCleanupPending'},
     {settlement: {...settlement, attemptCid: cid('4')}}, {typedResult: []}, {reviewRetired: false},
-    {registeredEvidence: [{...registeredEvidence[0], rawCid: 'unbound'}]},
+    {registeredEvidence: [{...registeredEvidence[0], rawHoldingCid: 'unbound'}]},
     {registeredEvidence: [{...registeredEvidence[0], slotCid: cid('9')}]},
     {registeredEvidence: [{...registeredEvidence[0], objects: []}]},
     {registeredEvidence: [{...registeredEvidence[0], objects: [{cid: cid('2'), byteCount: 16385},
@@ -1070,7 +1074,7 @@ test('unsupported registered model has one saved refusal and no second admission
   const common = {firstCloseReturned: true, aliveScopedFD0: true, registeredSdk: true, projectCredential: true,
     capabilityRoutes: ['fixture-chat', 'fixture-unsupported'], originalRunDefinitionCid: cid('1'),
     capabilityJournal: {supported: {providerBindingCid: cid('2'), savedAttempts: 1, attemptCid: cid('3')}},
-    registeredEvidence: [{attemptCid: cid('3'), tokens: [2, 3]}], deniedCredentialReads: 0, deniedSubmission};
+    registeredEvidence: [{attemptCid: cid('3'), state: 'SavedSuccess', accountingCid: cid('4')}], deniedCredentialReads: 0, deniedSubmission};
   for (const phase of [caseId, 'cold']) {
     const count = phase === caseId ? 1 : 0;
     const check = (change: Observation) => checkPackedProviderObservation({caseId, phase, pid: phase === caseId ? 21 : 22,
@@ -1134,7 +1138,7 @@ test('registered HTTP failures preserve the selected status and settled original
     for (const altered of [{failureCredentialReads: 1}, {httpStatus: 400}, {originalUnknown: true},
       {failureJournal: {...cold.failureJournal, settled: false}},
       {failureJournal: {...cold.failureJournal, settledAt: undefined}},
-      {failureJournal: {...cold.failureJournal, raw: {...cold.failureJournal.raw, transportEof: false}}},
+      {failureJournal: {...cold.failureJournal, raw: {...cold.failureJournal.raw, recordCid: 'foreign'}}},
       {failureJournal: {...cold.failureJournal, raw: {...cold.failureJournal.raw, cid: 'foreign'}}},
       {failureJournal: {...cold.failureJournal, evidence: {}}}]) {
       assert.throws(() => checkCold({...cold, ...altered}), {code: 'ERR_ASSERTION'});
@@ -1150,7 +1154,7 @@ test('adopted registered providers require the saved original accounting and a s
     const providers = ['models/http', 'models/messages'];
     const evidence = Array.from({length: count}, (_, index) =>
       ({attemptCid: cid(String(index + 1)), modelTaskCid: cid(String(index + 6)), providerId: providers[index],
-        rawCid: cid('3'), contentCid: cid('4'), tokens: [2, 3]}));
+        rawHoldingCid: cid('3'), invocationCid: cid('4'), accountingCid: cid('5'), state: 'SavedSuccess'}));
     const shared = {registeredSdk: true, projectCredential: true, registeredEvidence: evidence,
       firstCloseReturned: true, aliveScopedFD0: true, originalRunDefinitionCid: cid('5'),
       ...(mixed ? {mixedProviders: providers} : {maxCalls: 1, usageMode: 'reported'})};
@@ -1167,7 +1171,7 @@ test('adopted registered providers require the saved original accounting and a s
       ({...held, providerId: mixed ? 'models/http' : 'models/messages'}))}));
     assert.throws(() => observeCold({...cold, calls: 1}));
     assert.throws(() => observeCold({...cold, registeredEvidence: []}));
-    assert.throws(() => observeCold({...cold, registeredEvidence: evidence.map(held => ({...held, tokens: [2, 0]}))}));
+    assert.throws(() => observeCold({...cold, registeredEvidence: evidence.map(held => ({...held, accountingCid: 'unbound'}))}));
   }
 });
 

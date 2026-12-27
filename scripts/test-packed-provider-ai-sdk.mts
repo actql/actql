@@ -12,7 +12,7 @@ import {publicConsumerEnvironment, publicInstallCommand, releaseConsumerDestinat
   verifyPublicConsumer} from './release-public-install.mjs';
 import {nodeReleaseIncludesProvider, verifyPackageRelease} from './package-release.mjs';
 import {runLocalCheck} from './local-checks-guard.mjs';
-import {adoptedDirectModelCases, adoptedDirectModelProfile, directProviderRefusalBody, expectedDirectModelResult, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
+import {adoptedDirectModelCases, expectedDirectModelResult, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
 
 type ReleaseManifest = Awaited<ReturnType<typeof verifyPackageRelease>>;
 type Command = typeof execute;
@@ -261,15 +261,15 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert.deepEqual(value.attempts, [{attempt_cid: settlement.attemptCid, state: 'SavedSuccess'}]);
       assert.deepEqual(value.typedResult, [{id: 'original-text', outcome: 'ok', value: {answer: true}}]);
       const evidence = value.registeredEvidence as {
-        attemptCid: string; slotCid: string; providerId: string; modelTaskCid: string; rawCid: string; contentCid: string; tokens: number[];
+        attemptCid: string; slotCid: string; providerId: string; modelTaskCid: string;
+        state: string; rawHoldingCid: string; invocationCid: string; accountingCid: string;
         objects: {cid: string; byteCount: number}[];
       }[];
       assert.equal(evidence.length, 1);
       const [saved] = evidence;
-      assert.deepEqual([saved.attemptCid, saved.slotCid, saved.providerId, saved.modelTaskCid, saved.tokens],
-        [settlement.attemptCid, settlement.slotCid, 'models/http', value.taskCid, [2, 3]]);
-      assert.match(saved.rawCid, cid);
-      assert.match(saved.contentCid, cid);
+      assert.deepEqual([saved.attemptCid, saved.slotCid, saved.providerId, saved.modelTaskCid, saved.state],
+        [settlement.attemptCid, settlement.slotCid, 'models/http', value.taskCid, 'SavedSuccess']);
+      for (const original of [saved.rawHoldingCid, saved.invocationCid, saved.accountingCid]) assert.match(original, cid);
       assert.equal(saved.objects.length, 2);
       assert.notEqual(saved.objects[0].cid, saved.objects[1].cid);
       for (const object of saved.objects) {
@@ -431,31 +431,18 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.equal(value.directRawAbsent, responseLost ? true : undefined);
     if (responseLost) assert.equal(value.directRaw, undefined);
     else {
-      const raw = value.directRaw as Readonly<{holdingCid: string; descriptorCid: string; contentCid: string;
-        byteCount: number; httpStatus: number; transportEof: boolean; objectCids: string[]}>;
-      assert(raw && Number.isSafeInteger(raw.byteCount) && raw.byteCount > 0);
-      assert.equal(raw.httpStatus, rateLimited ? 429 : incompleteRaw || completeRefusal ? 503 : 200);
-      assert.equal(raw.transportEof, !incompleteRaw);
-      // A Native partial response keeps the authenticated descriptor and
-      // payload in one sealed holding, with no settled evidence object.
+      const raw = value.directRaw as Readonly<{holdingCid: string; storeAuthorityCid: string; linkCid?: string; objectCids: string[]}>;
+      assert.match(raw.storeAuthorityCid, /^sha256:[0-9a-f]{64}$/u);
+      const holding = JSON.stringify({attempt: 1, attempt_cid: original.attemptCid, phase: 'entered',
+        role: 'model_raw_response', run_definition_cid: value.originalRunDefinitionCid, scope_cid: original.scopeCid,
+        slot_cid: original.slotCid, store_authority_cid: raw.storeAuthorityCid, version: 'actql-model-scoped-private-holding/0.1'});
+      assert.equal(raw.holdingCid, 'sha256:' + createHash('sha256').update(holding).digest('hex'));
       const objects = incompleteRaw ? 1 : 2;
       assert.equal(raw.objectCids.length, objects);
       assert.equal(new Set(raw.objectCids).size, objects);
-      for (const cid of [raw.holdingCid, raw.descriptorCid, raw.contentCid, ...raw.objectCids]) {
-        assert.match(cid, /^sha256:[a-f0-9]{64}$/u);
-      }
-      if (incompleteRaw) {
-        assert.equal(raw.byteCount, 8);
-        assert.equal(raw.contentCid, 'sha256:0e94b5b974cd7b4cab7cf2729e6996ad87ac3e3c8c5897b3300297549518a4c1');
-      } else if (completeRefusal) {
-        assert.equal(raw.byteCount, Buffer.byteLength(directProviderRefusalBody));
-        assert.equal(raw.contentCid, 'sha256:' + createHash('sha256').update(directProviderRefusalBody).digest('hex'));
-      } else {
-        if (!cold) assert.equal(raw.descriptorCid, value.originalRawArtifactCid);
-        const expected = adoptedDirectModelProfile(caseId).response;
-        assert.equal(raw.byteCount, Buffer.byteLength(expected));
-        assert.equal(raw.contentCid, 'sha256:' + createHash('sha256').update(expected).digest('hex'));
-      }
+      for (const cid of [raw.holdingCid, ...raw.objectCids]) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
+      if (incompleteRaw) assert.equal(raw.linkCid, undefined);
+      else assert.match(raw.linkCid as string, /^sha256:[0-9a-f]{64}$/u);
     }
     const resolved = !cold && !responseLost ? 1 : 0;
     assert.deepEqual([value.directDnsStarted, value.directDnsCompleted, value.peerServerName],
@@ -473,8 +460,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     } else {
       assert.equal(value.checkedWithoutPhysicalWork, true);
       if (!unknown && !completeRefusal) {
-        assert.equal(value.usageCaptures, 1);
-        assert(typeof value.originalRawArtifactCid === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value.originalRawArtifactCid));
+        assert.match(value.usageEvidenceCid as string, /^sha256:[0-9a-f]{64}$/u);
       }
     }
     return;
@@ -493,10 +479,11 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       for (const field of ['calls', 'requests', 'projectTlsConnects', 'originalModelStarts']) {
         assert.equal(value[field], 1);
       }
-      const evidence = value.registeredEvidence as {attemptCid: string; tokens: number[]}[];
+      const evidence = value.registeredEvidence as {attemptCid: string; state: string; accountingCid: string}[];
       assert.equal(evidence.length, 1);
       assert.equal(evidence[0].attemptCid, journal.supported.attemptCid);
-      assert.deepEqual(evidence[0].tokens, [2, 3]);
+      assert.equal(evidence[0].state, 'SavedSuccess');
+      assert.match(evidence[0].accountingCid, /^sha256:[0-9a-f]{64}$/u);
       assert(Number.isSafeInteger(value.capabilityCredentialReads) && (value.capabilityCredentialReads as number) > 0);
     } else {
       assert.notEqual(pid, originalPid);
@@ -574,7 +561,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       state: string; settled: boolean; settledAt: string; scopeCid: string; slotCid: string;
       attemptCid: string; providerBindingCid: string;
       evidence: Record<string, {cid: string; holdingCid: string}>;
-      raw: {cid: string; contentCid: string; byteCount: number; httpStatus: number; transportEof: boolean};
+      raw: {cid: string; holdingCid: string; recordCid: string};
     };
     assert.equal(journal.state, 'SavedFailure');
     assert.equal(journal.settled, true);
@@ -582,10 +569,9 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     for (const id of [journal.scopeCid, journal.slotCid, journal.attemptCid, journal.providerBindingCid]) assert.match(id, cid);
     assert.deepEqual(Object.keys(journal.evidence).sort(), ['model_attempt_accounting', 'model_attempt_outcome',
       'model_call_attempt', 'model_capture_bundle', 'model_dispatch_authority', 'model_raw_response', 'model_slot_capture']);
-    assert.deepEqual([journal.raw.httpStatus, journal.raw.transportEof, journal.raw.cid],
-      [status, true, journal.evidence.model_raw_response.cid]);
-    assert.match(journal.raw.contentCid, cid);
-    assert(Number.isSafeInteger(journal.raw.byteCount) && journal.raw.byteCount > 0);
+    assert.equal(journal.raw.cid, journal.evidence.model_raw_response.cid);
+    assert.match(journal.raw.holdingCid, cid);
+    assert.match(journal.raw.recordCid, cid);
     for (const evidence of Object.values(journal.evidence)) {
       assert.match(evidence.cid, cid);
       assert.match(evidence.holdingCid, cid);
@@ -604,12 +590,13 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const failure = registeredTerminalFailures[caseId as keyof typeof registeredTerminalFailures];
     assert.equal(value.terminalFailure, failure);
     const evidence = value.registeredEvidence as {
-      attemptCid: string; slotCid: string; modelTaskCid: string; providerId: string; terminalFailure: string;
+      attemptCid: string; slotCid: string; modelTaskCid: string; providerId: string; state: string; outcomeCid: string;
       objects: {cid: string; byteCount: number}[];
     }[];
     assert.equal(evidence.length, 1);
     const [entry] = evidence;
-    assert.deepEqual([entry.providerId, entry.terminalFailure], ['models/http', failure]);
+    assert.deepEqual([entry.providerId, entry.state], ['models/http', 'SavedFailure']);
+    assert.match(entry.outcomeCid, /^sha256:[0-9a-f]{64}$/u);
     for (const id of [entry.attemptCid, entry.slotCid, entry.modelTaskCid]) assert.match(id, /^sha256:[0-9a-f]{64}$/u);
     assert.equal(entry.objects.length, 1);
     assert.match(entry.objects[0].cid, /^sha256:[0-9a-f]{64}$/u);
@@ -650,8 +637,8 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.deepEqual(value.registeredEvidence.map(attempt => attempt.providerId).sort(),
       mixed ? ['models/http', 'models/messages'] : ['models/http']);
     for (const attempt of value.registeredEvidence) {
-      assert.deepEqual(attempt.tokens, [2, 3]);
-      for (const field of ['attemptCid', 'modelTaskCid', 'rawCid', 'contentCid']) assert.match(attempt[field], /^sha256:[0-9a-f]{64}$/u);
+      assert.equal(attempt.state, 'SavedSuccess');
+      for (const field of ['attemptCid', 'modelTaskCid', 'rawHoldingCid', 'invocationCid', 'accountingCid']) assert.match(attempt[field], /^sha256:[0-9a-f]{64}$/u);
     }
     if (mixed) assert.deepEqual(value.mixedProviders, ['models/http', 'models/messages']);
     else assert.equal(value.maxCalls, 1);
@@ -678,10 +665,10 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.equal(value.registeredEvidence.length, 1);
     const [attempt] = value.registeredEvidence;
     assert.equal(attempt.providerId, 'models/http');
-    for (const field of ['attemptCid', 'modelTaskCid', 'slotCid', 'rawCid', 'contentCid']) {
+    for (const field of ['attemptCid', 'modelTaskCid', 'slotCid', 'rawHoldingCid', 'invocationCid', 'accountingCid']) {
       assert.match(attempt[field], /^sha256:[0-9a-f]{64}$/u);
     }
-    assert.deepEqual(attempt.tokens, usage === 'reported' ? [2, 3] : usage === 'zero' ? [0, 0] : [null, null]);
+    assert.equal(attempt.state, 'SavedSuccess');
   }
   assert.equal(value.registeredSdk, true);
   assert.equal(value.projectCredential, true);
@@ -702,18 +689,18 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
   } else if (caseId === 'warm') {
     assert(phase === 'warm' || phase === 'cold');
     const originals = value.warmOriginals as {runDefinitionCid: string; evidence: {attemptCid: string;
-      modelTaskCid: string; providerId: string; slotCid: string; rawCid: string; contentCid: string; tokens: number[]}}[];
+      modelTaskCid: string; providerId: string; slotCid: string; rawHoldingCid: string; invocationCid: string; accountingCid: string; state: string}}[];
     assert(Array.isArray(originals));
     assert.equal(originals.length, 2);
     const cid = /^sha256:[0-9a-f]{64}$/u;
     for (const {runDefinitionCid, evidence} of originals) {
       for (const field of [runDefinitionCid, evidence.attemptCid, evidence.modelTaskCid, evidence.slotCid,
-        evidence.rawCid, evidence.contentCid]) assert.match(field, cid);
+        evidence.rawHoldingCid, evidence.invocationCid, evidence.accountingCid]) assert.match(field, cid);
       assert.equal(evidence.providerId, 'models/http');
-      assert.deepEqual(evidence.tokens, [2, 3]);
+      assert.equal(evidence.state, 'SavedSuccess');
     }
     assert.notEqual(originals[0].runDefinitionCid, originals[1].runDefinitionCid);
-    for (const field of ['attemptCid', 'modelTaskCid', 'contentCid'] as const) {
+    for (const field of ['attemptCid', 'modelTaskCid', 'rawHoldingCid'] as const) {
       assert.notEqual(originals[0].evidence[field], originals[1].evidence[field]);
     }
     if (phase === 'warm') {

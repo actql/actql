@@ -383,15 +383,14 @@ if (fresh && saved) {
   const {runId, scopeCid, slotCid, attemptCid} = saved.journal;
   assert.deepEqual(entered!.journal, {runId, scopeCid, slotCid, attemptCid, state: 'Entered'});
 }
-if (fresh && saved?.usage) {
-  assert(saved.raw);
-  await writeFile('usage-original.json', JSON.stringify({...saved.usage, observation_origin: 'reported'}), {flag: 'wx', mode: 0o600});
-  await writeFile('usage-receipt.json', JSON.stringify({attemptCid: saved.journal.attemptCid,
-    evidenceCid: saved.usage.accounting_evidence_cid, usage: saved.usage}), {flag: 'wx', mode: 0o600});
+const usageEvidenceCid = saved && 'usageEvidenceCid' in saved ? saved.usageEvidenceCid : undefined;
+if (fresh && usageEvidenceCid !== undefined) {
+  await writeFile('accounting-reference.json', JSON.stringify({
+    attemptCid: saved!.journal.attemptCid, evidenceCid: usageEvidenceCid,
+  }), {flag: 'wx', mode: 0o600});
 }
 if (refused || rawDenied) {
-  await assert.rejects(readFile('usage-original.json'), {code: 'ENOENT'});
-  await assert.rejects(readFile('usage-receipt.json'), {code: 'ENOENT'});
+  await assert.rejects(readFile('accounting-reference.json'), {code: 'ENOENT'});
 }
 console.log(JSON.stringify({phase, directHttp: true, adoptedProject: true, calls, peerTcpAccepts, peerTlsHandshakes,
   peerSocketCloses, modelCredentialReads, originalModelStarts: started, directDnsStarted, directDnsCompleted,
@@ -405,5 +404,5 @@ console.log(JSON.stringify({phase, directHttp: true, adoptedProject: true, calls
     ...(fresh ? {directPeerClosedBeforeFirstClose: peerClosedBeforeFirstClose} : {originalUnknown: true, zeroResend: true})} : {}),
   ...(refused ? {usageCaptures: 0} : {}),
   ...(fresh ? {checkedWithoutPhysicalWork: true,
-    ...(saved?.usage ? {usageCaptures: 1, originalRawArtifactCid: saved.raw!.descriptorCid} : {})}
+    ...(usageEvidenceCid === undefined ? {} : {usageEvidenceCid})}
     : {...(unknown || rawDenied ? {} : {originalSavedFirst: true}), egressChecks: checkedEgress})}));

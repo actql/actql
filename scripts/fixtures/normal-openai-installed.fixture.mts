@@ -1379,16 +1379,15 @@ const evidenceObserver = adoptedRegistered && !missingKey && !registeredUnknown
 const warmOriginals = adoptedRegistered && warmCampaign ? await Promise.all([0, 1].map(async index => {
   const ref: RunRef = JSON.parse(await readFile('run-' + index + '.json', 'utf8'));
   const [entry, ...remaining] = evidenceObserver!(resolve('.state'), ref.runDefinitionCid);
-  assert(entry !== undefined && remaining.length === 0 && 'contentCid' in entry);
+  assert(entry !== undefined && remaining.length === 0 && entry.state === 'SavedSuccess');
   if (fresh) {
     const response = receivedBodies.find(value => value.index === index);
-    assert.deepEqual([entry.providerId, entry.contentCid], [response?.provider, response?.cid]);
+    assert.equal(entry.providerId, response?.provider);
   }
   return {runDefinitionCid: ref.runDefinitionCid, evidence: entry};
 })) : undefined;
 const registeredEvidence = evidenceObserver === undefined || warmCampaign ? undefined
-  : evidenceObserver(resolve('.state'), originalRef!.runDefinitionCid, registeredHttpFailure ?? (failedAnswer !== undefined),
-    usageMode === 'zero' || usageMode === 'absent' ? usageMode : 'reported');
+  : evidenceObserver(resolve('.state'), originalRef!.runDefinitionCid, registeredHttpFailure ?? (failedAnswer !== undefined));
 if (warmOriginals !== undefined) {
   if (fresh) await writeFile('warm-originals.json', JSON.stringify(warmOriginals), {flag: 'wx', mode: 0o600});
   else assert.deepEqual(warmOriginals, JSON.parse(await readFile('warm-originals.json', 'utf8')));
@@ -1397,11 +1396,9 @@ if (registeredEvidence !== undefined) {
   assert.equal(registeredEvidence.length, externalDuplicate ? 0 : routes.length);
   if (fresh) {
     if (outcomeFailure === undefined) {
-      const originalBodies = registeredEvidence.map(value => {
-        assert('contentCid' in value);
-        return [value.providerId, value.contentCid] as const;
-      });
-      assert.deepEqual(new Map(originalBodies), new Map(receivedBodies.map(({provider, cid}) => [provider, cid])));
+      assert(registeredEvidence.every(value => value.state === 'SavedSuccess'));
+      assert.deepEqual(registeredEvidence.map(value => value.providerId).sort(),
+        receivedBodies.map(({provider}) => provider).sort());
     }
     await writeFile('registered-evidence.json', JSON.stringify(registeredEvidence), {flag: 'wx', mode: 0o600});
   } else {

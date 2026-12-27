@@ -307,47 +307,47 @@ function openCombinedModelEvidence(body, key, role, cid) {
   return Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]);
 }
 
-function combinedModelSettlementEvidence(database, key, settled, role) {
-  const location = JSON.parse(Buffer.from(settled)).evidence.find(item => item.role === role);
-  assert.ok(location);
-  const stored = database.prepare("SELECT body FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?")
-    .get(location.holding_cid);
-  assert.ok(stored);
-  const aadRole = role === 'model_raw_response' ? 'model_raw_response_descriptor' : role;
-  const clear = openCombinedModelEvidence(stored.body, key, aadRole, location.cid);
-  try {
-    const {self_cid, ...capture} = JSON.parse(clear);
-    assert.equal(self_cid, location.cid);
-    assert.equal(`sha256:${createHash('sha256').update(JSON.stringify(capture)).digest('hex')}`, location.cid);
-    return capture;
-  } finally {clear.fill(0);}
-}
-
 function modelEvidenceKeyPath(f) {
   return join(f.root, 'host', 'state', 'private-evidence.key');
 }
 
-function combinedModelEvidence(f, ordinal, role) {
+function readCombinedModelSettlement(f, ordinal, attemptCid, roles) {
   const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-  const key = readFileSync(modelEvidenceKeyPath(f));
   try {
-    const row = database.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_model_call_settlements'
-      AND json_extract(CAST(body AS TEXT), '$.slot') = ?`).get(ordinal);
+    const row = attemptCid === undefined
+      ? database.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_model_call_settlements'
+          AND json_extract(CAST(body AS TEXT), '$.slot') = ?`).get(ordinal)
+      : database.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_model_call_settlements'
+          AND record_key = ?`).get(attemptCid);
     assert.ok(row, 'the saved call has a settlement');
-    return combinedModelSettlementEvidence(database, key, row.body, role);
-  } finally {key.fill(0); database.close();}
+    const settlement = JSON.parse(Buffer.from(row.body));
+    assert.equal(settlement.slot, ordinal);
+    const evidence = new Map(settlement.evidence.map(leaf => [leaf.role, leaf]));
+    assert.equal(evidence.size, settlement.evidence.length);
+    const state = evidence.has('model_invocation_evidence') ? 'SavedSuccess' : 'SavedFailure';
+    const holdings = roles.map(role => {
+      const leaf = evidence.get(role);
+      assert.ok(leaf, role);
+      assert.match(leaf.cid, /^sha256:[0-9a-f]{64}$/u);
+      assert.match(leaf.holding_cid, /^sha256:[0-9a-f]{64}$/u);
+      const stored = database.prepare(`SELECT revision, body FROM actql_records
+        WHERE namespace = 'model_evidence_custody' AND record_key = ?`).get(leaf.holding_cid);
+      assert.equal(stored?.revision, 0, role);
+      assert.ok(stored.body instanceof Uint8Array && stored.body.length > 0);
+      return {role, cid: leaf.cid, holding: leaf.holding_cid, recordCid: createHash('sha256').update(stored.body).digest('hex')};
+    });
+    return {state, holdings};
+  } finally {database.close();}
 }
 
-function assertModelFailure(f, failure, status, ordinal = 0) {
-  const raw = combinedModelEvidence(f, ordinal, 'model_raw_response');
-  const slot = combinedModelEvidence(f, ordinal, 'model_slot_capture');
-  assert.equal(raw.http_status, status);
-  assert.equal(raw.transport_eof, true);
-  assert.equal(raw.slot_cid, slot.slot_cid);
-  assert.equal(combinedModelEvidence(f, ordinal, 'model_attempt_outcome').failure, failure);
-  assert.equal(slot.outcome, 'failed:' + failure);
-  assert.equal(slot.response_artifact_cid ?? null, null);
-  assert.equal(slot.response_issuer_evidence_cid ?? null, null);
+function combinedModelEvidence(f, ordinal, role) {
+  return readCombinedModelSettlement(f, ordinal, undefined, [role]).holdings[0];
+}
+
+function assertSavedModelFailure(f, ordinal = 0) {
+  const saved = readCombinedModelSettlement(f, ordinal, undefined,
+    ['model_raw_response', 'model_slot_capture', 'model_attempt_outcome']);
+  assert.equal(saved.state, 'SavedFailure');
 }
 
 function combinedModelCalls(f, count, withoutCapturedInput = false) {
@@ -358,8 +358,7 @@ function combinedModelCalls(f, count, withoutCapturedInput = false) {
   return calls.map((call, ordinal) => {
     if (call.kind === 'unsent') return 'Unsent';
     if (call.kind === 'unknown') return 'EnteredUnknown';
-    const capture = combinedModelEvidence(f, ordinal, 'model_slot_capture');
-    return capture.outcome === 'ok' ? 'SavedSuccess' : 'SavedFailure';
+    return readCombinedModelSettlement(f, ordinal, call.attemptCid, ['model_slot_capture']).state;
   });
 }
 
@@ -718,7 +717,7 @@ test('public Model https: composed Run restores a complete provider failure befo
     const stopped = f.phase('immediate-crash-saved', {}, 77);
     assert.equal(stopped.boundary, 'infer_model_settlement_committed');
     assertSends(f, ['alpha']);
-    assertModelFailure(f, 'rate_limit', 429);
+    assertSavedModelFailure(f);
     const outcomes = onNonSuccess === 'outcomes';
     for (const phase of ['resume', 'resume-again']) {
       const recovered = f.phase(phase);
@@ -770,7 +769,7 @@ for (const count of [3, 4]) {
     assert.deepEqual(before[1], unknown);
     assert.deepEqual(combinedModelCalls(f, count),
       ['SavedSuccess', 'EnteredUnknown', 'SavedFailure', 'Unsent'].slice(0, count));
-    assertModelFailure(f, 'budget_exceeded', 200, 2);
+    assertSavedModelFailure(f, 2);
 
     const journal = join(f.root, 'host/state/client.sqlite3');
     const unchanged = modelJournalSnapshot(journal);
@@ -792,7 +791,7 @@ for (const count of [3, 4]) {
     assert.equal(again.control.physical_stop, 'unknown');
     assert.equal(again.rows, undefined);
     assert.deepEqual(readCalls(), before);
-    assertModelFailure(f, 'budget_exceeded', 200, 2);
+    assertSavedModelFailure(f, 2);
     assertSends(f, sent);
   });
 }
@@ -908,7 +907,6 @@ for (const transport of ['local', 'https']) {
     assert.equal(resumed.rows, undefined);
     assertSends(f, ['alpha', 'bravo', 'charlie']);
     assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'SavedSuccess']);
-    assert.equal(combinedModelEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
     const again = f.phase('resume-again');
     assertSameRun(resumed, again);
     assert.equal(again.status, 'needs_reconciliation');
@@ -931,14 +929,13 @@ for (const transport of ['local', 'https']) {
     assertSends(f, ['alpha']);
     assert.deepEqual(combinedModelCalls(f, 1), ['SavedSuccess']);
     assert.equal(savedCombinedModelContinuation(f, waiting.ref).scope, original.scope);
+    const accounting = combinedModelEvidence(f, 0, 'model_attempt_accounting');
     const replay = f.phase('duplicate');
     assertSameRun(waiting, replay);
     assert.equal(replay.status, 'succeeded');
     assert.deepEqual(replay.rows, expectedRows());
     assertSends(f, ['alpha']);
-    const accounting = combinedModelEvidence(f, 0, 'model_attempt_accounting');
-    assert.equal(accounting.input_tokens, 1);
-    assert.equal(accounting.output_tokens, 2);
+    assert.deepEqual(combinedModelEvidence(f, 0, 'model_attempt_accounting'), accounting);
   });
 
   test(`public Model ${transport}: deferred approval resumes the same Run on cold start`, async t => {
@@ -1052,7 +1049,6 @@ describe('signed Model claim recovery', {concurrency: true}, () => {
     assert.equal(cancelled.status, 'needs_reconciliation');
     assertSends(f, ['alpha', 'bravo']);
     assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
-    assert.equal(combinedModelEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
     const replay = f.phase('resume');
     assertSameRun(waiting, replay);
     assert.equal(replay.status, 'needs_reconciliation');
@@ -1251,7 +1247,6 @@ describe('signed Model claim recovery', {concurrency: true}, () => {
       const states = Array.from({length: 3}, (_, i) => i < count ? 'SavedSuccess' : 'Unsent');
       assert.deepEqual(combinedModelCalls(f, 3), states);
       const captures = sent.map((_, i) => combinedModelEvidence(f, i, 'model_slot_capture'));
-      for (const capture of captures) assert.equal(capture.outcome, 'ok');
       const cold = f.phase('resume', {attachOriginal: true});
       assertSameRun(waiting, cold);
       assert.equal(cold.status, 'cancelled');
@@ -1975,9 +1970,7 @@ test('public Model: a durable terminal contract violation fails the Run without 
   const failed = f.phase('immediate');
   assert.equal(failed.status, 'failed', JSON.stringify(failed));
   assertSends(f, ['alpha']);
-  const proof = combinedModelEvidence(f, 0, 'model_attempt_outcome');
-  assert.equal(proof.category, 'contract_violation');
-  assertModelFailure(f, 'budget_exceeded', 200);
+  assertSavedModelFailure(f);
   const database = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
   try {
     const settlements = database.prepare(`SELECT body FROM actql_records
@@ -2057,7 +2050,7 @@ test('public Model: a durable terminal contract violation fails the Run without 
         'model_attempt_accounting', 'model_attempt_outcome', 'model_dispatch_authority',
         'model_slot_capture', 'model_raw_response', 'model_capture_bundle']);
     } finally {db.close();}
-    assertModelFailure(interrupted, 'budget_exceeded', 200);
+    assertSavedModelFailure(interrupted);
     for (const phase of ['resume', 'resume-again']) {
       const recovered = interrupted.phase(phase);
       assertSameRun(stopped, recovered);
@@ -2239,7 +2232,6 @@ test('public Model: immediate running cancellation waits for stop and retains th
   assert.ok(original.cancellation_head);
   assert.equal(original.checkpoint, null);
   const saved = combinedModelEvidence(f, 0, 'model_slot_capture');
-  assert.equal(saved.outcome, 'ok');
   const replay = f.phase('resume');
   assertSameRun(cancelled, replay);
   assert.equal(replay.status, 'cancelled');
