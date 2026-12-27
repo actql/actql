@@ -35,8 +35,6 @@ import {createEffectPreviewControls} from './runtime-effect-preview-control.mjs'
 import {createEffectPublicationControls} from './runtime-effect-publication-control.mjs';
 import {createRunPlanControls} from './runtime-run-plan-control.mjs';
 import {createInferAdmissionControls} from './runtime-infer-admission-control.mjs';
-import {ledgerUsageSnapshot, ledgerUsageDiagnostic,
-  ledgerUsageHasPendingResources, ledgerUsageSnapshotHasPendingResources} from './ledger-usage.mjs';
 import {
   resultOutputLimitFields,
   validResultOutputLimits,
@@ -495,8 +493,6 @@ type LatePublicationPorts =
   ReturnType<Parameters<typeof createInferAdmissionControls>[1]['currentControl']>;
 
 export {contentCaptureControl, contentGenerationControl};
-export {ledgerUsageSnapshot, ledgerUsageDiagnostic,
-  ledgerUsageHasPendingResources, ledgerUsageSnapshotHasPendingResources};
 const publicationControls: TokenTable<unknown> = new WeakMap<object, unknown>();
 
 function publicationControl(moon: RuntimeBindings) {

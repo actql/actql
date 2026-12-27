@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ledgerUsageHasPendingResources} from '../host-common/runtime-core.mjs';
+import {ledgerUsageHasPendingResources} from '../host-common/ledger-usage.fixture.mjs';
 import {ledgerUsageFields, ledgerUsageSpentFields} from '../host-common/ledger-contract.generated.mjs';
 
 // The test transport serializes exact Int64 values as canonical decimal text.

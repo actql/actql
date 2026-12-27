@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-import {ledgerUsageSnapshotHasPendingResources} from '../host-common/ledger-usage.mjs';
+import {ledgerUsageSnapshotHasPendingResources} from '../host-common/ledger-usage.fixture.mjs';
 import {createTestRuntime, runtimeProfile} from './runtime.mjs';
 
 test('local harness explicitly disables optional external Request.cf metadata', () => {

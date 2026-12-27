@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runtimeCore, ledgerUsageSnapshot, ledgerUsageDiagnostic, ledgerUsageHasPendingResources} from './runtime-core.mjs';
+import {runtimeCore} from './runtime-core.mjs';
+import {ledgerUsageSnapshot, ledgerUsageDiagnostic} from './ledger-usage.mjs';
+import {ledgerUsageHasPendingResources, ledgerUsageSnapshotHasPendingResources} from './ledger-usage.fixture.mjs';
 import {ledgerUsageFields} from './ledger-contract.generated.mjs';
 
 const camel = (name: typeof ledgerUsageFields[number]['name']) =>
@@ -47,7 +49,9 @@ test('shared usage adapter preserves each pending counter and only Core-owned sp
     const values = Array(ledgerUsageFields.length).fill(0n);
     values[index] = 17n;
     assert.equal(ledgerUsageHasPendingResources(values), !spent.has(name), name);
-    assert.equal(ledgerUsageSnapshot(values)[camel(name)], 17n);
+    const usage = ledgerUsageSnapshot(values);
+    assert.equal(ledgerUsageSnapshotHasPendingResources(usage), !spent.has(name), name);
+    assert.equal(usage[camel(name)], 17n);
     assert.equal(ledgerUsageDiagnostic(values)[camel(name)], '17');
   }
 });
