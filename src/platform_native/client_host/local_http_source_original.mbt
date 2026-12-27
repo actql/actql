@@ -1366,10 +1366,12 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
   if self.async_read is Some(installing) &&
     installing.entry.ownership is HostInstallation &&
     store_commands is Some(commands) {
-    self.retain_adopted_sdk_site_check_wire_in_original_read(
+    self
+    .retain_adopted_sdk_site_check_wire_in_original_read(
       context.environment,
       original_catalog=commands.catalog_contents(),
-    ).map(_ => sources)
+    )
+    .map(_ => sources)
   } else {
     Ok(sources)
   }

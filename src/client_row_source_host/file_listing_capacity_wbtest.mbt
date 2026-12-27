@@ -218,7 +218,10 @@ test "projected input column layout fits exactly and refuses either short accoun
         assert_true(reserved is Err(@resources.ExecutionLimit))
       }
       if shortage == 0 {
-        assert_eq(@resources.ledger_usage(ledger).peak_retention_bytes, expected)
+        assert_eq(
+          @resources.ledger_usage(ledger).peak_retention_bytes,
+          expected,
+        )
         assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
       } else {
         assert_eq(@resources.ledger_usage(ledger), before)

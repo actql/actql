@@ -49,7 +49,11 @@ test "the installed SDK reuses only the current adopted Source wire" {
 
       // The public SDK regression installs this exact original in its
       // HostInstallation Read. Exercise the later Read's lender here.
-      journal.installed_source_check_wire = Some({ file: original, wire, catalog: None })
+      journal.installed_source_check_wire = Some({
+        file: original,
+        wire,
+        catalog: None,
+      })
       let reused = journal
         .with_original_read(_ => {
           let borrowed = journal
