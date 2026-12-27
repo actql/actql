@@ -150,10 +150,11 @@ const originalSqliteExec = DatabaseSync.prototype.exec;
 const originalSqlitePrepare = DatabaseSync.prototype.prepare;
 let cancellationCommitFault: typeof originalSqliteExec | undefined;
 let expiredAnswerWriteFault: typeof originalSqliteExec | undefined;
+let preparationCommit: typeof originalSqliteExec | undefined;
 let batchApprovalCommitCut: typeof originalSqliteExec | undefined;
-if (options.commitLoss !== undefined || options.phase === 'cold-batch-answers' ||
+if (options.phase === 'preparation-switch-to-delegate' || options.commitLoss !== undefined || options.phase === 'cold-batch-answers' ||
     options.phase === 'batch-model-claim-cut' || options.finishWaitingModel === 'answer-expired') DatabaseSync.prototype.exec = function(sql) {
-  return (batchApprovalCommitCut ?? cancellationCommitFault ?? expiredAnswerWriteFault ?? originalSqliteExec).call(this, sql);
+  return (preparationCommit ?? batchApprovalCommitCut ?? cancellationCommitFault ?? expiredAnswerWriteFault ?? originalSqliteExec).call(this, sql);
 };
 const journal = options.observeSourceModelBoundary
   ? (await import(runtime.journalObserver) as typeof import('./packed-query-journal.mjs')).observePackedQueryJournal()
@@ -1262,6 +1263,58 @@ const execute = async () => { try {
     output({status: 'succeeded', batches});
     return;
   }
+  if (phase === 'preparation-switch-to-delegate' || phase === 'preparation-switched-cold') {
+    const file = path('host/state/account.json');
+    const journal = path('host/state/client.sqlite3');
+    const submissionRef = phase === 'preparation-switch-to-delegate'
+      ? client!.newSubmission({nonce: 'switch-to-delegate'})
+      : read<SubmissionReference>('switch-submission.json');
+    if (phase === 'preparation-switch-to-delegate') {
+      save('switch-submission.json', submissionRef);
+      const bytes = readFileSync(file);
+      const account = JSON.parse(bytes.toString('utf8'));
+      const grants = account.entries.filter((entry: {entry_id: string}) => entry.entry_id === 'compute-write');
+      assert.equal(grants.length, 1);
+      assert.equal(grants[0].outcome, 'allow');
+      grants[0].outcome = 'delegate';
+      let changed = false;
+      preparationCommit = function(this: DatabaseSync, sql) {
+        const result = originalSqliteExec.call(this, sql);
+        if (changed || sql !== 'COMMIT' || this.location('main') !== journal) return result;
+        if (!this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_submitted_intents'").get()) return result;
+        assert.equal(this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs'").get(), undefined);
+        writeFileSync(file, JSON.stringify(account));
+        changed = true;
+        return result;
+      };
+      try {
+        const refusals: (string | undefined)[] = [];
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await assert.rejects(client!.start(program, {submissionRef}), error => {
+            const issue = error as ErrorDetail;
+            assert.equal(issue.code, 'SubmissionUnknown');
+            assert.equal(issue.cause?.code, 'ClientHostFailure');
+            refusals.push(issue.cause?.code);
+            return true;
+          });
+          assert.ok(changed);
+          assert.equal(calls().length, 0);
+          assert.ok(!observations.some(({name}) => name === 'physical_start_reserved'));
+        }
+        output({refusals});
+      } finally {
+        preparationCommit = undefined;
+        writeFileSync(file, bytes);
+      }
+      return;
+    }
+    const receipt = await client!.lookupSubmission(submissionRef);
+    assert.equal(receipt.kind, 'preparing');
+    if (receipt.kind !== 'preparing') throw new Error('ExpectedPreparingIntent');
+    assert.deepEqual(receipt.submissionRef, submissionRef);
+    output({kind: receipt.kind});
+    return;
+  }
   if (phase === 'preparation-delegate') {
     const submissionRef = existsSync(path('delegated-submission.json'))
       ? read<SubmissionReference>('delegated-submission.json')
@@ -1955,7 +2008,7 @@ const execute = async () => { try {
     if (peer.listening) await new Promise<void>((resolve, reject) => peer.close(issue => issue ? reject(issue) : resolve()));
   }
   if (host !== undefined && hostObservation !== undefined) assert.equal(hostObservation.status()?.closed, true);
-  if (options.commitLoss !== undefined || phase === 'cancel-recovery-commit-refused' ||
+  if (phase === 'preparation-switch-to-delegate' || options.commitLoss !== undefined || phase === 'cancel-recovery-commit-refused' ||
       options.finishWaitingModel === 'answer-expired' || withdrawSuccessfulStopAccount)
     DatabaseSync.prototype.exec = originalSqliteExec;
   if (phase === 'refuse-stopped-settlement' || options.recoveryCommitMode === 'unreadable')
