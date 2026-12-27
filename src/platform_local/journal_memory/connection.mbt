@@ -53,10 +53,7 @@ priv struct State {
   version : UInt32
   rows : @sorted_map.SortedMap[RowKey, @host.ClientJournalPhysicalRow]
   body_bytes : Int64
-  reservations : @hashmap.HashMap[
-    @host.ClientJournalPhysicalKey,
-    (Int64, Int64),
-  ]
+  reservations : @sorted_map.SortedMap[RowKey, (Int64, Int64)]
   totals : @hashmap.HashMap[String, (Int64, Int64, Int64)]
   claims : @hashmap.HashMap[@host.ClientJournalPhysicalKey, Int64]
   last_ordinal : @hashmap.HashMap[String, Int64]
@@ -80,7 +77,7 @@ fn empty_state() -> State {
     version: 0U,
     rows: @sorted_map.SortedMap::empty(),
     body_bytes: 0L,
-    reservations: @hashmap.HashMap::empty(),
+    reservations: @sorted_map.SortedMap::empty(),
     totals: @hashmap.HashMap::empty(),
     claims: @hashmap.HashMap::empty(),
     last_ordinal: @hashmap.HashMap::empty(),

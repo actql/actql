@@ -43,24 +43,23 @@ fn Connection::ports(self : Connection) -> @sqlite.NativeLocalJournalConnection 
       .map(_ => ())
     },
     read_capacity: key => {
-      self.read().map(state => state.reservations.get(key).map(capacity))
+      self
+      .read()
+      .map(state => {
+        state.reservations
+        .get(row_key(key.namespace_name, key.key))
+        .map(capacity)
+      })
     },
     has_reservation_in_range: (name, lower, upper) => {
       self
       .read()
       .map(state => {
-        let lower = @utf8.encode(lower)
-        let upper = @utf8.encode(upper)
-        for key, _ in state.reservations {
-          if key.namespace_name == name {
-            let bytes = @utf8.encode(key.key)
-            if bytes.lexical_compare(lower) >= 0 &&
-              bytes.lexical_compare(upper) < 0 {
-              return true
-            }
-          }
-        }
-        false
+        // SortedMap includes both bounds. SQLite excludes the upper key.
+        let high = row_key(name, upper)
+        state.reservations.range(low=row_key(name, lower), high~).next()
+        is Some((first, _)) &&
+        first < high
       })
     },
     capacity_usage: name => {

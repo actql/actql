@@ -18,7 +18,7 @@ fn State::usage(self : State, namespace_name : String) -> (Int64, Int64, Int64) 
 fn Connection::set_capacity(
   self : Connection,
   state : State,
-  key : @host.ClientJournalPhysicalKey,
+  key : RowKey,
   next : (Int64, Int64)?,
   maximum : (Int64, Int64)?,
 ) -> Result[Unit, @sqlite.NativeSqliteIssue] {
@@ -73,6 +73,7 @@ fn Connection::reserve(
     guard @arithmetic.journal_reservation_fits((0L, 0L), wanted, limit) else {
       return Err(CapacityExceeded)
     }
+    let key = row_key(key.namespace_name, key.key)
     match
       @arithmetic.journal_reservation_insert(
         state.reservations.get(key),
@@ -95,6 +96,7 @@ fn Connection::release(
   self
   .write()
   .bind(state => {
+    let key = row_key(key.namespace_name, key.key)
     match
       @arithmetic.journal_reservation_remove(
         state.reservations.get(key),
@@ -127,6 +129,7 @@ fn Connection::grow(
       @arithmetic.journal_reservation_fits(expected, delta, limit) else {
       return Err(CapacityExceeded)
     }
+    let key = row_key(key.namespace_name, key.key)
     let original = state.reservations.get(key)
     let bound = match scope {
       SharedNamespace => {

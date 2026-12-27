@@ -197,3 +197,68 @@ test "memory refuses malformed request scopes and crossed Sample references befo
   (db.transaction_step)(Rollback).result.unwrap()
   (db.close)().unwrap()
 }
+
+///|
+test "memory reservation ranges follow UTF-8 order and exclude the upper key" {
+  for order in [["d", "b", "a"], ["a", "b", "d"]] {
+    let (_, connection) = opened_memory()
+    let contains = connection.has_reservation_in_range
+    assert_false(contains("held", "", "z").unwrap())
+    (connection.transaction_step)(BeginImmediate).result.unwrap()
+    let value = capacity((2L, 1L))
+    let maximum = capacity((20L, 10L))
+    fn reserve(namespace_name : String, key : String) -> Unit raise {
+      assert_true(
+        (connection.reserve_capacity)({ namespace_name, key, }, value, maximum).unwrap(),
+      )
+    }
+    for key in order {
+      reserve("held", key)
+    }
+    reserve("held-other", "c")
+    reserve("held", "\u{10000}")
+    assert_true(contains("held", "b", "c").unwrap())
+    assert_true(contains("held", "aa", "c").unwrap())
+    assert_false(contains("held", "c", "d").unwrap())
+    assert_true(contains("held-other", "c", "d").unwrap())
+    assert_false(contains("held", "b", "b").unwrap())
+    assert_false(contains("held", "d", "a").unwrap())
+    assert_false(contains("held", "\u{e000}", "\u{10000}").unwrap())
+    assert_true(contains("held", "\u{e000}", "\u{10001}").unwrap())
+    (connection.transaction_step)(Commit).result.unwrap()
+    (connection.close)().unwrap()
+  }
+}
+
+///|
+test "memory range keeps the original reservation across growth, rollback and release" {
+  let (backend, writer) = opened_memory()
+  let (reader, _) = (backend.connect)("original", Existing, None).unwrap()
+  let key : @host.ClientJournalPhysicalKey = {
+    namespace_name: "held",
+    key: "b",
+  }
+  let initial = capacity((4L, 1L))
+  let maximum = capacity((12L, 3L))
+  (writer.transaction_step)(BeginImmediate).result.unwrap()
+  assert_true((writer.reserve_capacity)(key, initial, maximum).unwrap())
+  (writer.transaction_step)(Commit).result.unwrap()
+  (reader.transaction_step)(BeginDeferred).result.unwrap()
+  (writer.transaction_step)(BeginImmediate).result.unwrap()
+  (writer.grow_capacity)(SharedNamespace, key, initial, initial, maximum).unwrap()
+  assert_eq(amount((writer.read_capacity)(key).unwrap().unwrap()), (8L, 2L))
+  assert_true((writer.release_capacity)(key, initial) is Err(Collision))
+  assert_true((writer.has_reservation_in_range)("held", "b", "c").unwrap())
+  (writer.transaction_step)(Rollback).result.unwrap()
+  (writer.transaction_step)(BeginImmediate).result.unwrap()
+  assert_false((writer.reserve_capacity)(key, initial, maximum).unwrap())
+  assert_true((writer.release_capacity)(key, initial).unwrap())
+  (writer.transaction_step)(Commit).result.unwrap()
+  assert_false((writer.has_reservation_in_range)("held", "b", "c").unwrap())
+  assert_true((reader.has_reservation_in_range)("held", "b", "c").unwrap())
+  assert_eq(amount((reader.read_capacity)(key).unwrap().unwrap()), (4L, 1L))
+  (reader.transaction_step)(Commit).result.unwrap()
+  assert_false((reader.has_reservation_in_range)("held", "b", "c").unwrap())
+  (reader.close)().unwrap()
+  (writer.close)().unwrap()
+}
