@@ -51,12 +51,12 @@ test('adopted Values retains checker refusals before Run admission', async t => 
   complete = true;
 });
 
-function overLimitProgram() {
+function capacityProgram(rowCount: number, filter: string) {
   return {version: 'actql/0.1', id: 'original-capacity-refusal', stages: [{
     id: 'main', inputs: {}, steps: [{as: 'input', values: {
       schema: {id: {type: 'number', nullable: false}},
-      rows: Array.from({length: 101}, (_, id) => ({id})),
-    }}, {from: 'input', filter: 'id >= 50', as: 'filtered'}],
+      rows: Array.from({length: rowCount}, (_, id) => ({id})),
+    }}, {from: 'input', filter, as: 'filtered'}],
     results: {rows: {from: 'filtered', fields: ['id']}},
   }], results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 }
@@ -71,7 +71,7 @@ for (const named of [false, true]) {
       client = await open({stateDir: directory});
       type Refusal = Extract<SubmissionOutcome, {kind: 'not_accepted' | 'preparation_failed'}>;
       let original!: Refusal;
-      await assert.rejects(client.start(overLimitProgram(), named ? {requestId: 'capacity-refusal'} : {}), error => {
+      await assert.rejects(client.start(capacityProgram(101, 'id >= 50'), named ? {requestId: 'capacity-refusal'} : {}), error => {
         assert.equal((error as {code: string}).code, named ? 'SubmissionPreparationFailed' : 'SubmissionNotAccepted');
         original = getSubmissionOutcome(error) as Refusal;
         assert.equal(original.kind, named ? 'preparation_failed' : 'not_accepted');
@@ -83,10 +83,7 @@ for (const named of [false, true]) {
       await client.close();
       client = await open({stateDir: directory});
       assert.deepEqual(await client.lookupSubmission(original.submissionRef), original);
-      const supported = overLimitProgram();
-      supported.stages[0].steps[0].values!.rows = [{id: 0}, {id: 1}];
-      supported.stages[0].steps[1].filter = 'id >= 0';
-      const run = await client.start(supported, {requestId: 'within-limit-control'});
+      const run = await client.start(capacityProgram(2, 'id >= 0'), {requestId: 'within-limit-control'});
       assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
       assert.deepEqual(await run.result('answer').all(), [{id: 0}, {id: 1}]);
     } finally {
