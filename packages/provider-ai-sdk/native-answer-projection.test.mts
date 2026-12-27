@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectProjectedTypeSafeDecisionAnswers} from './_internal/typesafe-decision.mjs';
+import {projectProjectedTypeSafeDecisionAnswers} from './fixtures/typesafe-decision.mjs';
 
 // Actual private SDK consumer, explicit Common boundary ports. No runtime
 // response admission, raw Store ACK or installed Decision is claimed here.

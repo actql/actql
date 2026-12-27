@@ -1,9 +1,9 @@
-import {runtimeField, runtimeIsOk} from './compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsOk} from '../_internal/compiler-binding.generated.mjs';
 import {createTypeSafeAi} from '@ai-sdk/typesafe-ai';
-import {interceptSdkRequest} from './intercepted-request.mjs';
+import {interceptSdkRequest} from '../_internal/intercepted-request.mjs';
 import {isDeepStrictEqual} from 'node:util';
-import {createSdkNativeDecisionPreflight} from './model-port.mjs';
-import {fixedInferResponseLimits} from './bounded-response.mjs';
+import {createSdkNativeDecisionPreflight} from '../_internal/model-port.mjs';
+import {fixedInferResponseLimits} from '../_internal/bounded-response.mjs';
 
 type InterceptionOptions = Parameters<typeof interceptSdkRequest>[0];
 type DecisionOptions = Pick<Parameters<ReturnType<ReturnType<typeof createTypeSafeAi>['decisionModel']>['doDecide']>[0], 'state' | 'questions'>;

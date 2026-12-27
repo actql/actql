@@ -2,7 +2,7 @@ import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
-import {createProjectedTypeSafeDecisionPreflight} from './_internal/typesafe-decision.mjs';
+import {createProjectedTypeSafeDecisionPreflight} from './fixtures/typesafe-decision.mjs';
 import type {sdkTransportRawObservation} from './_internal/intercepted-request.mjs';
 
 type Input = Parameters<typeof createProjectedTypeSafeDecisionPreflight>[0];

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
-import {prepareTypeSafeDecisionRequest} from './_internal/typesafe-decision.mjs';
+import {prepareTypeSafeDecisionRequest} from './fixtures/typesafe-decision.mjs';
 import {pollSdkPreparation,sdkPreparedRequest,prepareSdkTransport,startSdkTransport,
   pollSdkTransport,sdkTransportRawObservation,pollSdkDecode,takeSdkDecodedResult,
   cancelSdkPreparation,cleanupSdkPreparation} from './_internal/intercepted-request.mjs';
