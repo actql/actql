@@ -1627,11 +1627,15 @@ for (const transport of ['local', 'https']) {
   });
 }
 
-for (const finishWaitingModel of ['cancel', 'expire']) {
-  test(`public Source and Model local: ${finishWaitingModel} releases the waiting Source capture without restart`, async t => {
+for (const [finishWaitingModel, title] of [
+  ['cancel', 'cancel releases the waiting Source capture without restart'],
+  ['expire', 'expire releases the waiting Source capture without restart'],
+  ['answer-expired', 'a signed expired answer releases the waiting Source capture without restart'],
+]) {
+  test(`public Source and Model local: ${title}`, async t => {
     const f = await fixture(t, {transport: 'local', acquired: true, permitCancellation: true,
       observeSourceModelBoundary: true, finishWaitingModel,
-      ...(finishWaitingModel === 'expire' ? {modelAuthorizationLimits: {checkpoint_ttl_ms: 6000}} : {})});
+      ...(finishWaitingModel === 'cancel' ? {} : {modelAuthorizationLimits: {checkpoint_ttl_ms: 6000}})});
     const closed = f.phase('wait');
     if (finishWaitingModel === 'cancel') assert.equal(closed.cancellation?.kind, 'accepted');
     assert.equal(closed.status, 'cancelled');
