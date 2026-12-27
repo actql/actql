@@ -92,6 +92,7 @@ pub fn check_target(
   let ids = []
   let mut read_found = false
   let mut append_found = false
+  let mut out_of_range = false
   for sheet in sheets {
     guard acknowledgement_object(sheet) is Some(sheet) &&
       sheet.get("properties") is Some(properties) &&
@@ -131,18 +132,22 @@ pub fn check_target(
     }
     if id == range.sheet_id {
       if rows < range.end_row || width < range.end_column {
-        return Err(ForeignRange)
+        out_of_range = true
       }
       read_found = true
     }
     if id == append_sheet_id {
       if width < columns.length() {
-        return Err(ForeignRange)
+        out_of_range = true
       }
       append_found = true
     }
   }
-  if !read_found || !append_found {
+  // A short grid is authoritative only after every tab has been checked.
+  // A duplicate identity makes the response ambiguous in either order.
+  if out_of_range {
+    Err(ForeignRange)
+  } else if !read_found || !append_found {
     Err(ForeignSheet)
   } else {
     Ok(())

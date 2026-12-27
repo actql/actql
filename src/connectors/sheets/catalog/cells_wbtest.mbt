@@ -69,6 +69,21 @@ test "publication binds numeric grid identities rather than mutable titles" {
     )
     is Err(ForeignRange),
   )
+  let narrow : Json = {
+    "properties": {
+      "sheetId": 7,
+      "gridProperties": { "rowCount": 6, "columnCount": 2 },
+    },
+  }
+  for tabs in [[narrow, sheet], [sheet, narrow]] {
+    let conflict = @utf8.encode(
+      ({ "spreadsheetId": "book", "sheets": Json::array(tabs) } : Json).stringify(),
+    )
+    assert_true(
+      check_target(conflict, "book", range(), 7, columns(), limits())
+      is Err(InvalidResponse),
+    )
+  }
   let duplicate = @utf8.encode(
     ({ "spreadsheetId": "book", "sheets": [sheet, sheet] } : Json).stringify(),
   )

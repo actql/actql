@@ -459,7 +459,7 @@ async function preparedAppend(setup: Setup, rows: readonly RawRow[],
   const state = await settled(execution);
   return {first, execution, state};
 }
-async function approvedAppend(setup: Setup, rows: readonly RawRow[], afterCommit?: () => Promise<void>) {
+async function approvedAppend(setup: Setup, rows: readonly RawRow[], atMetadata?: () => Promise<void>) {
   const initial = await preparedAppend(setup, rows);
   assert.equal(initial.state.status, 'waiting_checkpoint', JSON.stringify(initial.state));
   assert.equal(setup.state.appended.length, 0);
@@ -468,16 +468,26 @@ async function approvedAppend(setup: Setup, rows: readonly RawRow[], afterCommit
   // The approving Host owns delivery as soon as the answer commits. Its
   // close waits for that work, so hold the target response across the change.
   const metadata = Promise.withResolvers<void>();
-  setup.state.beforeMetadataReply = metadata.promise;
+  const beforeApproval = setup.api.seen().length;
+  let entered = false;
+  setup.state.beforeMetadataReply = () => {
+    entered = true;
+    return metadata.promise;
+  };
   try {
     await approve(reviewer, initial.execution, initial.state);
     assert.equal(setup.state.appended.length, 0);
-    await afterCommit?.();
+    if (atMetadata) {
+      // The initial publication GET is already complete. Wait for the
+      // approving Host's own GET so revocation tests the later write grant.
+      await until(async () => entered || undefined);
+      await atMetadata();
+    }
   } finally {
     metadata.resolve();
     delete setup.state.beforeMetadataReply;
   }
-  return {execution: initial.execution, reviewer, runId: initial.state.run_id};
+  return {execution: initial.execution, reviewer, runId: initial.state.run_id, beforeApproval};
 }
 const row = {text: '=literal e\u0301\r\n', number: 0, flag: false};
 
@@ -908,7 +918,7 @@ for (const [name, faults, cancel, applied] of [
 for (const name of ['changed numeric tab', 'revoked account']) {
   test(`Sheets ${name} refuses an approved append before sending`, async t => {
     const setup = await installation(t);
-    const {execution, reviewer, runId} = await approvedAppend(setup, [row], async () => {
+    const {execution, reviewer, runId, beforeApproval} = await approvedAppend(setup, [row], async () => {
       if (name === 'changed numeric tab') setup.state.appendSheetId = 8;
       else await setup.revoke();
     });
@@ -917,6 +927,8 @@ for (const name of ['changed numeric tab', 'revoked account']) {
     const attached = await (await resumed.as('owner-token')).attach(execution.ref);
     const failed = await settled(attached);
     assert.equal(failed.run_id, runId);
+    assert.deepEqual(setup.api.seen().slice(beforeApproval).map(({method, pathname}) => [method, pathname]),
+      [['GET', '/v4/spreadsheets/book']]);
     assert.equal(failed.status, 'failed', JSON.stringify(failed));
     assert.equal(failed.result_available, false);
     assert.equal(setup.state.appended.length, 0);

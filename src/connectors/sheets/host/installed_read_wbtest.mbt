@@ -311,6 +311,11 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
   assert_true(metadata(200, sheets(7, 2)) is Some(Verified))
   assert_true(metadata(200, sheets(8, 2)) is Some(WriteDenied))
   assert_true(metadata(200, sheets(7, 1)) is Some(WriteDenied))
+  for (first, second) in [(1, 2), (2, 1)] {
+    let conflict =
+      $|{"spreadsheetId":"book","sheets":[{"properties":{"sheetId":0,"gridProperties":{"rowCount":4,"columnCount":2}}},{"properties":{"sheetId":7,"gridProperties":{"rowCount":4,"columnCount":\{first}}}},{"properties":{"sheetId":7,"gridProperties":{"rowCount":4,"columnCount":\{second}}}}]}
+    assert_true(metadata(200, @utf8.encode(conflict)) is None)
+  }
   assert_true(metadata(200, b"{") is None)
   assert_true(metadata(503, sheets(8, 2)) is None)
   assert_true(append.commit_policy is SignedReview)
