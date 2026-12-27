@@ -487,23 +487,64 @@ fn local_runtime_configured_site_projection(
       }
       None => {
         let input_limits = local_runtime_source_wire_limits(bytes)
+        let ordinary = local_runtime_source_ordinary_member_limits
+        guard @scalar.utf8_length_within(installed, ordinary.max_bytes)
+          is Some(installed_bytes) else {
+          return Ok(false)
+        }
         guard @execution.json_source_preflight_capacity(
-            bytes,
-            object_width_depth=input_limits.max_depth,
+            Int32::max(bytes, installed_bytes),
+            object_width_depth=Int32::max(
+              input_limits.max_depth,
+              ordinary.max_depth,
+            ),
           )
           is Some(quote) &&
-          operations.reads.before_metadata_construction is Some(prepare) &&
-          prepare(0L, @execution.execution_capacity_execution_bytes(quote), 0L)
+          operations.reads.before_metadata_construction is Some(prepare) else {
+          return Err(CapacityExceeded)
+        }
+        let workspace = @execution.execution_capacity_execution_bytes(quote)
+        guard prepare(
+            0L,
+            workspace,
+            native_read_metadata_working_placement(workspace),
+          )
           is Ok(_) else {
           return Err(CapacityExceeded)
         }
         guard @source.preflight_json_source_with_width(authored, input_limits)
-          is Some((shape, _)) else {
+          is Some((shape, Some(_))) &&
+          @source.preflight_json_source_with_width(installed, {
+            max_input_bytes: ordinary.max_bytes,
+            max_nodes: ordinary.max_nodes,
+            max_depth: ordinary.max_depth,
+          })
+          is Some((packaged_shape, Some(_))) else {
           return Ok(false)
         }
-        // A declaration is an object. The same original's object count also
-        // bounds rejected replays that stop before their final member.
-        guard fund_local_runtime_source_members(operations, shape.objects) else {
+        // The working quote covers the packaged comparison and one authored
+        // member. The complete original's object count covers live controls.
+        // Larger Source members still reserve their own measured geometry.
+        let measured = {
+          ..ordinary,
+          max_bytes: Int32::max(
+            packaged_shape.input_bytes,
+            Int32::min(shape.input_bytes, ordinary.max_bytes),
+          ),
+          max_nodes: Int32::max(
+            packaged_shape.node_upper,
+            Int32::min(shape.node_upper, ordinary.max_nodes),
+          ),
+          max_depth: Int32::max(
+            packaged_shape.depth_upper,
+            Int32::min(shape.depth_upper, ordinary.max_depth),
+          ),
+        }
+        guard fund_local_runtime_source_members(
+          operations,
+          shape.objects,
+          limits=measured,
+        ) else {
           return Err(CapacityExceeded)
         }
         local_runtime_source_replay_projection(
