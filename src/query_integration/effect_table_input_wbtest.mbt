@@ -472,6 +472,42 @@ fn verify_captured_private_table_input(
     prepared, inputs, out_export, out_definition, invocation, out_receipt, retention,
     admission, run_definition, run_invocation, observation, 65536, 4096, 32,
   ).unwrap()
+  let payload_wire = if empty { "[]" } else { "[{\"value\":1}]" }
+  let expected_payload = (
+    native_publication_cid(payload_wire),
+    @utf8.encode(payload_wire).length(),
+  )
+  let foreign_run = @publication.issue_run_definition(
+    admission,
+    "scope",
+    "foreign-effect-payload",
+    native_publication_cid("effect-inputs"),
+    "2026-09-25T00:00:00.000Z",
+    "2026-09-25T00:10:00.000Z",
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  // Both real exports can share bytes while keeping different typed Artifacts.
+  // No caller supplies a candidate digest or byte count to the custody binding.
+  assert_true(
+    @publication_host.client_effect_local_result_artifact_cid(artifact) !=
+    @publication_host.client_effect_local_result_artifact_cid(out_artifact),
+  )
+  for original in [artifact, out_artifact] {
+    assert_eq(
+      @publication_host.client_effect_local_result_payload_binding(
+        original, run_definition,
+      ),
+      Ok(expected_payload),
+    )
+    assert_true(
+      @publication_host.client_effect_local_result_payload_binding(
+        original, foreign_run,
+      )
+      is Err(@publication_host.ForeignRun),
+    )
+  }
   let all_artifacts = [out_artifact, ordinary_artifact, artifact]
   let manifest = @publication_host.issue_client_effect_local_manifest(
     prepared, invocation, all_artifacts, 65536, 4096, 32,
@@ -771,6 +807,38 @@ fn verify_captured_private_table_input(
       [0, 1],
       [physical_artifact, ordinary_source_artifact],
       [semantic_artifact, ordinary_semantic],
+    ),
+  )
+  assert_true(
+    @publication.captured_effect_source_inventory_from_artifacts_valid(
+      preview,
+      [1, 0],
+      [ordinary_source_artifact, physical_artifact],
+      [ordinary_semantic, semantic_artifact],
+    ),
+  )
+  assert_false(
+    @publication.captured_effect_source_inventory_from_artifacts_valid(
+      preview,
+      [0],
+      [physical_artifact],
+      [semantic_artifact],
+    ),
+  )
+  assert_false(
+    @publication.captured_effect_source_inventory_from_artifacts_valid(
+      preview,
+      [1],
+      [ordinary_source_artifact],
+      [ordinary_semantic],
+    ),
+  )
+  assert_false(
+    @publication.captured_effect_source_inventory_from_artifacts_valid(
+      preview,
+      [0, 0, 1],
+      [physical_artifact, physical_artifact, ordinary_source_artifact],
+      [semantic_artifact, semantic_artifact, ordinary_semantic],
     ),
   )
   assert_false(

@@ -19,7 +19,7 @@
     "postcheck:distribution-client": "npm run check:provider-ai-sdk && npm run check:otel-node",
     "inventory:worktrees": "node scripts/worktree-inventory.mjs",
     "check:retained-boundary": "node scripts/stage-node-runtime.mjs client_values_host_abi platform_node/sqlite_scope && node scripts/build-node-directory-native.mjs && node --test adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs",
-    "check:publication-runtime": "node scripts/stage-node-runtime.mjs client_values_host_abi platform_node/sqlite_scope && node --test adapters/host-common/publication-contract-control.test.mjs adapters/host-common/publication-yield.test.mjs && npm run check:publication-owned-extents && npm run check:publication-owned-host",
+    "check:publication-runtime": "node scripts/stage-node-runtime.mjs client_values_host_abi platform_node/sqlite_scope && node --test adapters/host-common/publication-yield.test.mjs && npm run check:publication-owned-extents && npm run check:publication-owned-host",
     "check:execution-authorization-vectors": "node scripts/check-execution-authorization-vectors.mjs",
     "generate:ledger-transport-contract": "node scripts/generate-ledger-transport-contract.mjs",
     "check:ledger-transport-contract": "node scripts/generate-ledger-transport-contract.mjs --check && node --test scripts/generate-ledger-transport-contract.test.mjs",

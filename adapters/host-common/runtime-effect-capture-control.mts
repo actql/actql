@@ -12,11 +12,6 @@ type CaptureChain = Readonly<{
 }>;
 type CaptureSource = Readonly<{memberIndex: number; artifact: unknown; result?: unknown}>;
 type PayloadBinding = Readonly<{artifact_cid: string; physical_cid: string; byte_count: number}>;
-type DependencyEntry = Readonly<{kind: string; cid: string; body: unknown}>;
-type CapturedRunWire = Readonly<{
-  effect_context?: Readonly<{effect_dependency_inventory?: DependencyEntry[]}>;
-}>;
-
 // Actual handles and raw Result variants remain with the generated Common.
 type CommonEffectCaptureBindings = Readonly<{
   clientProgramAdmitInstalledEffectCapturedRun(owner: unknown, wire: string): unknown;
@@ -390,14 +385,10 @@ export function createEffectCaptureControls(moon: CommonEffectCaptureBindings, {
       capturedEffectDependencyPayloadBindings(capturedRun: unknown, bindings: readonly PayloadBinding[]) {
         const captured = inspect(token(capturedRun));
         const prepared = recoveredEffectCaptures.get(capturedRun as object);
-        const inventory = prepared === undefined ? (JSON.parse(captured.wire) as CapturedRunWire).effect_context?.effect_dependency_inventory : undefined;
-        if (captured.name !== 'captured_run' || (prepared === undefined && !Array.isArray(inventory)) ||
-            !Array.isArray(bindings) || (prepared === undefined && bindings.length > 4096)) {
+        if (captured.name !== 'captured_run' || prepared === undefined || !Array.isArray(bindings)) {
           throw new TypeError('InvalidEffectDependencyPayloadBindings');
         }
-        const required = new Set(prepared === undefined ? inventory!.filter(entry =>
-          entry.kind === 'result_artifact' || entry.kind === 'table_input_artifact').map(entry => entry.cid)
-          : moon.clientProgramRecoveredEffectCapturedRunPayloads(prepared));
+        const required = new Set(moon.clientProgramRecoveredEffectCapturedRunPayloads(prepared));
         const seen = new Set();
         const owned = bindings.map(binding => {
           if (binding === null || typeof binding !== 'object' ||
