@@ -26,6 +26,21 @@ fn installed_local_wait_issue(
 }
 
 ///|
+fn InstalledLocalRuntime::pending_model_answer_return(
+  self : Self,
+  owner : InstalledModelAnswerWaitOwner,
+  reference : InstalledLocalRunRef,
+) -> InstalledModelAnswerReturn? {
+  for slot in self.submissions {
+    if slot.work.model.answer_return is Some(returned) &&
+      returned.matches(owner, reference) {
+      return Some(returned)
+    }
+  }
+  None
+}
+
+///|
 fn observed_installed_local_wait_issue(
   original : InstalledLocalRuntime,
   stage : String,
@@ -172,6 +187,16 @@ async fn wait_original_installed_run(
   if interrupted() is Some(reason) {
     return Err(installed_local_wait_issue(reason))
   }
+  let wait_owner = match owner {
+    LocalStatus(lease, _) => Some(LocalAnswerWait(lease.connection))
+    ConfiguredHttpsStatus(_, principal, _, _) =>
+      realization.map(realization => HttpsAnswerWait(principal, realization))
+  }
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 100000,
+    nodes: 10000,
+    depth: 64,
+  }
   owner.with_authorized_run(
     reference,
     decide,
@@ -209,20 +234,42 @@ async fn wait_original_installed_run(
               now,
               realization~,
             )
-            state.map(wire => {
-              Some({
-                wire,
-                original_checkpoint: false,
-                cancellation_requested: false,
-                journal_only: false,
-              })
+            state.bind(wire => {
+              // A terminal record can commit before its Model Work returns
+              // the Request. Only the answer connection waits for that exact
+              // return, then observes the Run again under current authority.
+              if wait_owner is Some(wait_owner) &&
+                original.pending_model_answer_return(wait_owner, reference)
+                is Some(returned) &&
+                @publication.run_wait_ready_until(
+                  wire,
+                  since,
+                  @publication.Final,
+                  limits.wire_bytes,
+                  limits.nodes,
+                  limits.depth,
+                )
+                is Ok(true) {
+                if returned.unconfirmed {
+                  return Err(Adoption(OriginalResourceScopePending))
+                }
+                return Ok(None)
+              }
+              Ok(
+                Some({
+                  wire,
+                  original_checkpoint: false,
+                  cancellation_requested: false,
+                  journal_only: false,
+                }),
+              )
             })
           },
           progress: _ => Ok(true),
         },
         @publication.Stable,
         since~,
-        limits={ wire_bytes: 100000, nodes: 10000, depth: 64, },
+        limits~,
       )
       .map(sample => sample.wire)
       .map_err(issue => {

@@ -5,6 +5,40 @@ type InstalledLocalModelDrive = async (() -> Double, async () -> Bool noraise) -
 ] noraise
 
 ///|
+priv enum InstalledModelAnswerWaitOwner {
+  LocalAnswerWait(@host.ClientLocalConnectionLease)
+  HttpsAnswerWait(String, String)
+}
+
+///|
+fn InstalledModelAnswerWaitOwner::matches(self : Self, other : Self) -> Bool {
+  match (self, other) {
+    (LocalAnswerWait(a), LocalAnswerWait(b)) => physical_equal(a, b)
+    (HttpsAnswerWait(a, left), HttpsAnswerWait(b, right)) =>
+      a == b && left == right
+    _ => false
+  }
+}
+
+///|
+/// The answer connection watches the Host's detached Work lease. Its owner
+/// and Run survive the Work close until the Request has also been returned.
+priv struct InstalledModelAnswerReturn {
+  owner : InstalledModelAnswerWaitOwner
+  reference : InstalledLocalRunRef
+  mut unconfirmed : Bool
+}
+
+///|
+fn InstalledModelAnswerReturn::matches(
+  self : Self,
+  owner : InstalledModelAnswerWaitOwner,
+  reference : InstalledLocalRunRef,
+) -> Bool {
+  self.reference == reference && self.owner.matches(owner)
+}
+
+///|
 priv struct InstalledLocalModelOwnership {
   work : Array[@installed_host.NativeClientMockModelWork]
   mut evaluation : InstalledEvaluation?
@@ -13,6 +47,7 @@ priv struct InstalledLocalModelOwnership {
   mut issue : @installed_host.NativeClientMockModelIssue?
   mut ready : InstalledLocalModelDrive?
   mut resume_reference : InstalledLocalRunRef?
+  mut answer_return : InstalledModelAnswerReturn?
   mut publication : @installed_host.NativeResumedModelPublication?
   mut submitted_capacity_reply : Result[String, InstalledLocalSubmissionIssue]?
 }
@@ -27,6 +62,7 @@ fn installed_local_model_ownership() -> InstalledLocalModelOwnership {
     issue: None,
     ready: None,
     resume_reference: None,
+    answer_return: None,
     publication: None,
     submitted_capacity_reply: None,
   }

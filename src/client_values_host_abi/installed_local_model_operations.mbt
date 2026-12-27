@@ -19,7 +19,13 @@ pub fn client_installed_local_resolve(
 ) -> Result[String, String] {
   lease.with_local_work(lease => {
     resolve_installed_local_checkpoint_batch(lease, items, now, targets => {
-      lease.original.start_checkpoint_work(targets, now, yield_turn, ports)
+      lease.original.start_checkpoint_work(
+        targets,
+        now,
+        yield_turn,
+        ports,
+        local_answer_connection=Some(lease.connection),
+      )
     })
   })
 }
@@ -35,6 +41,7 @@ fn InstalledLocalRuntime::start_checkpoint_work(
   ports : InstalledLocalCheckpointPorts,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
   https_target~ : (String, (String) -> Bytes?)? = None,
+  local_answer_connection~ : @host.ClientLocalConnectionLease? = None,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   guard !targets.is_empty() else { return Ok(()) }
   guard original.connections.connect() is Some(connection) else {
@@ -42,11 +49,19 @@ fn InstalledLocalRuntime::start_checkpoint_work(
   }
   let lease = { original, connection, owns_runtime: false, }
   let release = () => original.return_checkpoint_work_connection(connection)
+  let wait_owner = match
+    (local_answer_connection, configured_reviewer, https_target) {
+    (Some(answer), None, None) => Some(LocalAnswerWait(answer))
+    (None, Some((principal, _)), Some((realization, _))) =>
+      Some(HttpsAnswerWait(principal, realization))
+    _ => None
+  }
   let started = lease.start_original_checkpoint_targets(
     targets,
     now,
     yield_turn,
     ports,
+    wait_owner,
     configured_reviewer~,
     https_target~,
   )
@@ -78,6 +93,7 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
   ports : InstalledLocalCheckpointPorts,
+  wait_owner : InstalledModelAnswerWaitOwner?,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
   https_target~ : (String, (String) -> Bytes?)? = None,
 ) -> Result[@js_async.Promise[Unit]?, InstalledLocalRuntimeIssue] {
@@ -104,7 +120,19 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
         _ => Ok(()),
         configured_reviewer~,
       )
-      .map(work => work.map(submission => ModelAnswerWork(submission)))
+      .map(work => {
+        work.map(submission => {
+          if wait_owner is Some(owner) &&
+            submission.model.resume_reference is Some(reference) {
+            submission.model.answer_return = Some({
+              owner,
+              reference,
+              unconfirmed: false,
+            })
+          }
+          ModelAnswerWork(submission)
+        })
+      })
     },
     work => {
       match work {
@@ -358,8 +386,12 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
     .finish_original_model_transport()
     .bind(_ => submission.close())
     .map_err(issue => Submission(issue))
-  if closed is Ok(_) && self.original.submission_slot(submission) is Some(_) {
-    self.original.forget_submission(submission)
+  match closed {
+    Ok(_) => self.original.forget_submission(submission)
+    Err(_) =>
+      if submission.model.answer_return is Some(returned) {
+        returned.unconfirmed = true
+      }
   }
   submission.model.resume_reference = None
   published.bind(_ => closed)
