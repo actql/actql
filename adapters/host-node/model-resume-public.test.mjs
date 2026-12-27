@@ -1226,13 +1226,17 @@ test('public Model https: closing a saved Result survives withdrawal of its Acco
   assertSends(f, ['alpha']);
 });
 
-test('public Model local: ordinary Local lets the owner cancel without run/cancel', async t => {
-  const f = await fixture(t, {immediate: true, adopted: true});
-  const report = f.phase('ordinary-owner-cancel');
-  assert.equal(report.status, 'succeeded');
-  assert.equal(report.cancellation, 'already_terminal');
-  assertSends(f, ['alpha']);
-});
+for (const transport of ['local', 'https']) {
+  test(`public Model ${transport}: terminal cancellation checks current run/cancel before returning the original receipt`, async t => {
+    for (const permitCancellation of transport === 'local' ? [false, true] : [true]) {
+      const f = await fixture(t, {transport, immediate: true, adopted: true, permitCancellation});
+      const report = f.phase('ordinary-owner-cancel');
+      assert.equal(report.status, 'succeeded');
+      assert.equal(report.cancellation, permitCancellation ? 'already_terminal' : 'refused');
+      assertSends(f, ['alpha']);
+    }
+  });
+}
 
 test('public Model: immediate Allow partial crash uses the same journal and never repeats its saved send', async t => {
   const f = await fixture(t, {immediate: true, count: 3});
