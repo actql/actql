@@ -1,32 +1,36 @@
 ///|
-fn current_native_reader_limits() -> Array[Int32] {
-  [
-    4000000, 48000000, 400000, 32, 2000, 100, 12, 2000, 2048, 4000000, 24002944,
-    400000, 4000000, 4000000, 400000, 32,
-  ]
+fn current_native_reader_limits() -> InstalledJsonSourceReaderLimits {
+  {
+    response_bytes: 4000000,
+    total_response_bytes: 48000000L,
+    response_nodes: 400000,
+    response_depth: 32,
+    page_rows: 2000,
+    max_rows: 100,
+    quoted_responses: 12,
+    page_size: 2000,
+    cursor_bytes: 2048L,
+    identity_bytes: 4000000,
+    target_bytes: 24002944,
+    value_nodes: 400000,
+    value_text_bytes: 4000000,
+    wire_bytes: 4000000,
+    wire_nodes: 400000,
+    wire_depth: 32,
+  }
 }
 
 ///|
 test "native reader funds received raw prefix and only one next response" {
   let limits = current_native_reader_limits()
   let native = @execution.execution_capacity(7L, 9L)
-  let initial = installed_native_source_reader_capacity(
-    limits,
-    100,
-    65536,
-    native,
-    received=Some((0L, 0)),
-  ).unwrap()
-  let next = installed_native_source_reader_capacity(
-    limits,
-    100,
-    65536,
-    native,
-    received=Some((557L, 1)),
-  ).unwrap()
-  let maximum = installed_native_source_reader_capacity(
-    limits, 100, 65536, native,
-  ).unwrap()
+  let initial = limits
+    .native_capacity(100, 65536, native, received=Some((0L, 0)))
+    .unwrap()
+  let next = limits
+    .native_capacity(100, 65536, native, received=Some((557L, 1)))
+    .unwrap()
+  let maximum = limits.native_capacity(100, 65536, native).unwrap()
   let before = @execution.execution_capacity_retained_bytes(initial)
   let after = @execution.execution_capacity_retained_bytes(next)
   assert_true(after - before >= 557L)
@@ -47,14 +51,7 @@ test "native reader current raw counters retain finite original bounds" {
   let native = @execution.execution_capacity(0L, 0L)
   for current in [(-1L, 0), (0L, -1), (0L, 13), (52000001L, 12)] {
     assert_true(
-      installed_native_source_reader_capacity(
-        limits,
-        100,
-        65536,
-        native,
-        received=Some(current),
-      )
-      is None,
+      limits.native_capacity(100, 65536, native, received=Some(current)) is None,
     )
   }
 }

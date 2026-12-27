@@ -2,7 +2,7 @@
 test "preserving Source reader keeps the generic recipe and same retained response and request" {
   // The original current-pair and bound-reader links add 136 retained bytes;
   // the same selected request still contributes its independent 17 bytes.
-  let limits = [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4]
+  let limits = source_reader_test_limits()
   let request = @execution.execution_capacity(17L, 23L).unwrap()
   let normalized = installed_json_source_reader_capacity_with_request(
     limits,
@@ -69,15 +69,6 @@ test "preserving Source reader keeps the generic recipe and same retained respon
     )
     is None,
   )
-  assert_true(
-    installed_preserving_json_source_reader_capacity_with_request(
-      [],
-      2,
-      3,
-      Some(request),
-    )
-    is None,
-  )
 }
 
 ///|
@@ -85,10 +76,24 @@ test "Sheets existing response bounds use sequential active key maps without NFC
   // Existing Sheets implementation bounds: no production limit is reduced.
   // The authored 1024-byte physical target bounds this fixture's fixed view;
   // it is DATA, not a Ledger, grant, admitted resource or ordinary proof.
-  let limits = [
-    2000000, 2000000, 200000, 32, 100, 100, 1, 100, 1, 1, 1024, 1, 2000000, 12009902,
-    401, 4,
-  ]
+  let limits = {
+    response_bytes: 2000000,
+    total_response_bytes: 2000000L,
+    response_nodes: 200000,
+    response_depth: 32,
+    page_rows: 100,
+    max_rows: 100,
+    quoted_responses: 1,
+    page_size: 100,
+    cursor_bytes: 1L,
+    identity_bytes: 1,
+    target_bytes: 1024,
+    value_nodes: 1,
+    value_text_bytes: 2000000,
+    wire_bytes: 12009902,
+    wire_nodes: 401,
+    wire_depth: 4,
+  }
   let request = @execution.execution_capacity(17L, 23L).unwrap()
   let normal = installed_json_source_reader_capacity_with_request(
     limits,
@@ -106,9 +111,9 @@ test "Sheets existing response bounds use sequential active key maps without NFC
     client_local_resource_policy(),
   ).unwrap()
   let source = installed_source_response_preserving_workspace(
-    limits[0],
-    limits[2],
-    limits[3],
+    limits.response_bytes,
+    limits.response_nodes,
+    limits.response_depth,
   ).unwrap()
   println(
     "SHEETS_CONSTRUCTOR normalized=\{@execution.execution_capacity_execution_bytes(normal)} preserving=\{@execution.execution_capacity_execution_bytes(preserving)} source=\{@execution.preparation_representation_cost(source).unwrap()} policy=\{policy.execution_bytes}",
@@ -136,10 +141,24 @@ test "mutually exclusive container populations leave the actual captured task it
   // Original7132 normal failure observed these values at the SAME failed
   // reserve comparison. They are a regression fixture, not a new allowance,
   // measured current heap, generalized task bound or ordinary success proof.
-  let limits = [
-    2000000, 2000000, 200000, 32, 100, 100, 1, 100, 1, 1, 1024, 1, 2000000, 12009902,
-    401, 4,
-  ]
+  let limits = {
+    response_bytes: 2000000,
+    total_response_bytes: 2000000L,
+    response_nodes: 200000,
+    response_depth: 32,
+    page_rows: 100,
+    max_rows: 100,
+    quoted_responses: 1,
+    page_size: 100,
+    cursor_bytes: 1L,
+    identity_bytes: 1,
+    target_bytes: 1024,
+    value_nodes: 1,
+    value_text_bytes: 2000000,
+    wire_bytes: 12009902,
+    wire_nodes: 401,
+    wire_depth: 4,
+  }
   let request = @execution.execution_capacity(17L, 23L).unwrap()
   let after = installed_preserving_json_source_reader_capacity_with_request(
       limits,

@@ -31,73 +31,6 @@ pub struct InstalledJsonSourceReaderPolicy {
 }
 
 ///|
-fn InstalledJsonSourceReaderLimits::legacy_fields(self : Self) -> Array[Int32] {
-  [
-    self.response_bytes,
-    self.total_response_bytes.to_int(),
-    self.response_nodes,
-    self.response_depth,
-    self.page_rows,
-    self.max_rows,
-    self.quoted_responses,
-    self.page_size,
-    self.cursor_bytes.to_int(),
-    self.identity_bytes,
-    self.target_bytes,
-    self.value_nodes,
-    self.value_text_bytes,
-    self.wire_bytes,
-    self.wire_nodes,
-    self.wire_depth,
-  ]
-}
-
-///|
-fn InstalledJsonSourceReaderLimits::from_legacy_fields(
-  fields : Array[Int32],
-) -> Self? {
-  guard fields
-    is [
-      response_bytes,
-      total_response_bytes,
-      response_nodes,
-      response_depth,
-      page_rows,
-      max_rows,
-      quoted_responses,
-      page_size,
-      cursor_bytes,
-      identity_bytes,
-      target_bytes,
-      value_nodes,
-      value_text_bytes,
-      wire_bytes,
-      wire_nodes,
-      wire_depth,
-    ] else {
-    return None
-  }
-  Some({
-    response_bytes,
-    total_response_bytes: total_response_bytes.to_int64(),
-    response_nodes,
-    response_depth,
-    page_rows,
-    max_rows,
-    quoted_responses,
-    page_size,
-    cursor_bytes: cursor_bytes.to_int64(),
-    identity_bytes,
-    target_bytes,
-    value_nodes,
-    value_text_bytes,
-    wire_bytes,
-    wire_nodes,
-    wire_depth,
-  })
-}
-
-///|
 fn InstalledJsonSourceReaderLimits::positive(self : Self) -> Bool {
   self.response_bytes > 0 &&
   self.total_response_bytes > 0L &&
@@ -224,25 +157,6 @@ pub fn installed_json_source_reader_policy(
     declaration_bytes: program.checking.compilation.artifacts.bytes,
     declaration_nodes: effect.effects.max_admission_nodes,
     secret_bytes: program.checking.input.tree.max_string_bytes,
-  })
-}
-
-///|
-pub fn installed_json_source_reader_profile(
-  metadata_responses : Int32,
-  origin_units : Int32,
-) -> Array[Int32]? {
-  installed_json_source_reader_policy(metadata_responses, origin_units).map(policy => {
-    policy.limits.legacy_fields() +
-    [
-      policy.columns,
-      policy.catalog_fields,
-      policy.name_bytes,
-      policy.members,
-      policy.declaration_bytes,
-      policy.declaration_nodes,
-      policy.secret_bytes,
-    ]
   })
 }
 

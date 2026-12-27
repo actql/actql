@@ -1,6 +1,6 @@
 ///|
 test "streamed REST Source reserves actual response bytes rather than its declared ceiling" {
-  let limits = installed_json_source_reader_profile(0, 20).unwrap()[:16].to_owned()
+  let limits = installed_json_source_reader_policy(0, 20).unwrap().limits
   let request = @execution.execution_capacity(0L, 0L).unwrap()
   let initial = installed_streamed_json_source_reader_capacity(
     limits, 3, 128, request, 0L, 0, 0,
@@ -11,12 +11,14 @@ test "streamed REST Source reserves actual response bytes rather than its declar
   let two_bodies = installed_streamed_json_source_reader_capacity(
     limits, 3, 128, request, 96L, 1, 64,
   ).unwrap()
-  let fixed = installed_json_cursor_source_reader_capacity_with_request(
+  let fixed_reader = installed_json_source_reader_capacity_for_limits(
     limits,
     3,
     128,
-    Some(request),
+    installed_source_response_workspace,
+    cursor_progress=true,
   ).unwrap()
+  let fixed = @execution.add_execution_capacity(fixed_reader, request).unwrap()
   let retained = @execution.execution_capacity_retained_bytes
   assert_true(retained(initial) < retained(one_body))
   assert_true(retained(one_body) < retained(two_bodies))
@@ -34,46 +36,47 @@ test "standard Source profile separates page width from whole-read budgets" {
   let rows = client_local_materialized_row_ceiling(
     client_local_resource_policy(),
   ).unwrap()
-  let without = installed_json_source_reader_profile(0, 20).unwrap()
-  let selected = installed_json_source_reader_profile(3, 20).unwrap()
+  let without = installed_json_source_reader_policy(0, 20).unwrap()
+  let selected = installed_json_source_reader_policy(3, 20).unwrap()
+  let limits = selected.limits
   let pages = (rows + 99) / 100
-  assert_eq(selected, [
-    1000000,
-    client_local_joint_byte_ceiling().to_int(),
-    100000,
-    64,
-    100,
-    rows,
-    pages + 3,
-    100,
-    4000000,
-    1000000,
-    9180448,
-    10000,
-    1000000,
-    10000000,
-    100000,
-    100,
-    100,
-    10000,
-    10000,
-    1024,
-    10000000,
-    100000,
-    65536,
-  ])
-  assert_eq(selected[1], without[1])
-  assert_eq(selected[4], without[4])
-  assert_eq(selected[5], without[5])
-  assert_eq(selected[6], without[6] + 3)
+  assert_eq(limits.response_bytes, 1000000)
+  assert_eq(limits.total_response_bytes, client_local_joint_byte_ceiling())
+  assert_eq(limits.response_nodes, 100000)
+  assert_eq(limits.response_depth, 64)
+  assert_eq(limits.page_rows, 100)
+  assert_eq(limits.max_rows, rows)
+  assert_eq(limits.quoted_responses, pages + 3)
+  assert_eq(limits.page_size, 100)
+  assert_eq(limits.cursor_bytes, 4000000L)
+  assert_eq(limits.identity_bytes, 1000000)
+  assert_eq(limits.target_bytes, 9180448)
+  assert_eq(limits.value_nodes, 10000)
+  assert_eq(limits.value_text_bytes, 1000000)
+  assert_eq(limits.wire_bytes, 10000000)
+  assert_eq(limits.wire_nodes, 100000)
+  assert_eq(limits.wire_depth, 100)
+  assert_eq(selected.columns, 100)
+  assert_eq(selected.catalog_fields, 10000)
+  assert_eq(selected.name_bytes, 10000)
+  assert_eq(selected.members, 1024)
+  assert_eq(selected.declaration_bytes, 10000000)
+  assert_eq(selected.declaration_nodes, 100000)
+  assert_eq(selected.secret_bytes, 65536)
+  assert_eq(limits.total_response_bytes, without.limits.total_response_bytes)
+  assert_eq(limits.page_rows, without.limits.page_rows)
+  assert_eq(limits.max_rows, without.limits.max_rows)
+  assert_eq(limits.quoted_responses, without.limits.quoted_responses + 3)
   assert_eq(
-    installed_json_source_reader_profile(3, 21).unwrap()[10] - selected[10],
+    installed_json_source_reader_policy(3, 21).unwrap().limits.target_bytes -
+    limits.target_bytes,
     1,
   )
-  let provider = installed_json_source_reader_capacity(
-    selected[:16].to_owned(),
+  let provider = installed_json_source_reader_capacity_for_limits(
+    limits,
     3,
-    selected[22],
+    selected.secret_bytes,
+    installed_source_response_workspace,
   ).unwrap()
   assert_true(@execution.execution_capacity_retained_bytes(provider) > 0L)
   assert_true(
@@ -84,13 +87,13 @@ test "standard Source profile separates page width from whole-read budgets" {
 
 ///|
 test "standard Source profile refuses invalid counts and overflow without clipping" {
-  assert_true(installed_json_source_reader_profile(-1, 20) is None)
-  assert_true(installed_json_source_reader_profile(3, -1) is None)
+  assert_true(installed_json_source_reader_policy(-1, 20) is None)
+  assert_true(installed_json_source_reader_policy(3, -1) is None)
   let without = installed_json_source_reader_policy(0, 20).unwrap().limits
   let selected = installed_json_source_reader_policy(10000, 20).unwrap().limits
   assert_eq(selected.quoted_responses, without.quoted_responses + 10000)
-  assert_true(installed_json_source_reader_profile(2147483647, 20) is None)
-  assert_true(installed_json_source_reader_profile(3, 2147483647) is None)
+  assert_true(installed_json_source_reader_policy(2147483647, 20) is None)
+  assert_true(installed_json_source_reader_policy(3, 2147483647) is None)
 }
 
 ///|

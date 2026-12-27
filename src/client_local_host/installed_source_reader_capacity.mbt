@@ -223,7 +223,7 @@ pub fn installed_calendar_artifact_construction_capacity(
 
 ///|
 pub fn installed_json_source_reader_capacity(
-  limits : Array[Int32],
+  limits : InstalledJsonSourceReaderLimits,
   columns : Int32,
   secret_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
@@ -236,7 +236,7 @@ pub fn installed_json_source_reader_capacity(
 /// The same JSON reader with portable Core cursor progress. This replaces its
 /// old cursor Set entries, not the identity Set, physical reader or parent.
 pub fn installed_json_cursor_source_reader_capacity(
-  limits : Array[Int32],
+  limits : InstalledJsonSourceReaderLimits,
   columns : Int32,
   secret_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
@@ -514,7 +514,7 @@ fn installed_source_reader_control_inventory() -> @execution.PreparationRepresen
 
 ///|
 fn installed_json_source_reader_capacity_with_decoder(
-  limits : Array[Int32],
+  limits : InstalledJsonSourceReaderLimits,
   columns : Int32,
   secret_bytes : Int32,
   response_workspace : (Int32, Int32, Int32) -> @execution.PreparationRepresentationUnits?,
@@ -524,18 +524,16 @@ fn installed_json_source_reader_capacity_with_decoder(
   streamed~ : (Int64, Int32, Int32)? = None,
 ) -> @execution.ExecutionCapacity? {
   guard secret_bytes > 0 else { return None }
-  InstalledJsonSourceReaderLimits::from_legacy_fields(limits).bind(limits => {
-    installed_json_source_reader_capacity_for_limits(
-      limits,
-      columns,
-      secret_bytes,
-      response_workspace,
-      sequential_preserving~,
-      cursor_progress~,
-      codec_identities~,
-      streamed~,
-    )
-  })
+  installed_json_source_reader_capacity_for_limits(
+    limits,
+    columns,
+    secret_bytes,
+    response_workspace,
+    sequential_preserving~,
+    cursor_progress~,
+    codec_identities~,
+    streamed~,
+  )
 }
 
 ///|
@@ -836,7 +834,7 @@ fn installed_threaded_source_capacity(
 /// infers HTTP permission from a byte limit; Core still admits the full reader
 /// on its original acquisition. Missing/overflowing constructors fail closed.
 pub fn installed_json_source_reader_capacity_with_request(
-  limits : Array[Int32],
+  limits : InstalledJsonSourceReaderLimits,
   columns : Int32,
   secret_bytes : Int32,
   request : @execution.ExecutionCapacity?,
@@ -853,18 +851,16 @@ pub fn installed_json_source_reader_capacity_with_request(
 /// The shared reader keeps the selected child keys and one batch of exact
 /// requests while processing the individual responses.
 pub fn installed_json_followup_source_reader_capacity(
-  limits : Array[Int32],
+  limits : InstalledJsonSourceReaderLimits,
   columns : Int32,
   secret_bytes : Int32,
   max_children_per_page : Int32,
   max_child_body_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard secret_bytes > 0 else { return None }
-  InstalledJsonSourceReaderLimits::from_legacy_fields(limits).bind(limits => {
-    installed_followup_source_reader_capacity(
-      limits, columns, secret_bytes, max_children_per_page, max_child_body_bytes,
-    )
-  })
+  installed_followup_source_reader_capacity(
+    limits, columns, secret_bytes, max_children_per_page, max_child_body_bytes,
+  )
 }
 
 ///|
@@ -956,7 +952,7 @@ fn installed_followup_inventory_capacity(
 /// sequential peak reuse, a new allowance, or permission to construct/send.
 /// Preserve the legacy Set reader's request entry above unchanged.
 pub fn installed_json_cursor_source_reader_capacity_with_request(
-  limits : Array[Int32],
+  limits : InstalledJsonSourceReaderLimits,
   columns : Int32,
   secret_bytes : Int32,
   request : @execution.ExecutionCapacity?,
@@ -973,7 +969,7 @@ pub fn installed_json_cursor_source_reader_capacity_with_request(
 /// Quote the already received prefix, the current original body and the
 /// existing bounded decoder, using the same inventory as the fixed reader.
 pub fn installed_streamed_json_source_reader_capacity(
-  limits : Array[Int32],
+  limits : InstalledJsonSourceReaderLimits,
   columns : Int32,
   secret_bytes : Int32,
   request : @execution.ExecutionCapacity,
@@ -981,7 +977,8 @@ pub fn installed_streamed_json_source_reader_capacity(
   responses : Int32,
   body : Int32,
 ) -> @execution.ExecutionCapacity? {
-  guard installed_json_source_reader_capacity_with_decoder(
+  guard secret_bytes > 0 &&
+    installed_json_source_reader_capacity_for_limits(
       limits,
       columns,
       secret_bytes,
@@ -993,28 +990,6 @@ pub fn installed_streamed_json_source_reader_capacity(
     return None
   }
   @execution.add_execution_capacity(reader, request)
-}
-
-///|
-/// A bounded declared read sequence owns its ID/cursor sets and constructs
-/// one original request at a time. Reserve the received prefix and its
-/// observed body workspace with the same streamed reader inventory.
-pub fn installed_streamed_source_sequence_reader_capacity(
-  limits : Array[Int32],
-  columns : Int32,
-  secret_bytes : Int32,
-  request_bytes : Int32,
-  received : Int64,
-  responses : Int32,
-  body : Int32,
-) -> @execution.ExecutionCapacity? {
-  guard secret_bytes > 0 &&
-    InstalledJsonSourceReaderLimits::from_legacy_fields(limits) is Some(limits) else {
-    return None
-  }
-  installed_streamed_source_sequence_capacity_for_limits(
-    limits, columns, secret_bytes, request_bytes, received, responses, body,
-  )
 }
 
 ///|
@@ -1051,7 +1026,7 @@ fn installed_streamed_source_sequence_capacity_for_limits(
 /// identity progress. The same original request and reader remain charged
 /// on both axes. This selects construction DATA, never a read grant.
 pub fn installed_json_identity_cursor_source_reader_capacity_with_request(
-  limits : Array[Int32],
+  limits : InstalledJsonSourceReaderLimits,
   columns : Int32,
   secret_bytes : Int32,
   request : @execution.ExecutionCapacity?,
@@ -1077,7 +1052,7 @@ pub fn installed_json_identity_cursor_source_reader_capacity_with_request(
 /// The installing caller must actually use preserving parsing and exact-key
 /// admission; this quantity grants no parser mode, admission or capacity.
 pub fn installed_preserving_json_source_reader_capacity_with_request(
-  limits : Array[Int32],
+  limits : InstalledJsonSourceReaderLimits,
   columns : Int32,
   secret_bytes : Int32,
   request : @execution.ExecutionCapacity?,
@@ -1099,27 +1074,6 @@ pub fn installed_preserving_json_source_reader_capacity_with_request(
   // all original response-prefix and returned request data simultaneously;
   // only their completed constructor workspaces are sequential.
   standard_create_sequence_pair_capacity(reader, request)
-}
-
-///|
-/// Decode the existing positional Node bridge input before quoting the Reader.
-pub fn installed_native_source_reader_capacity(
-  limits : Array[Int32],
-  columns : Int32,
-  secret_bytes : Int32,
-  native : @execution.ExecutionCapacity?,
-  received~ : (Int64, Int32)? = None,
-  max_query_bytes~ : Int32 = 0,
-) -> @execution.ExecutionCapacity? {
-  InstalledJsonSourceReaderLimits::from_legacy_fields(limits).bind(limits => {
-    limits.native_capacity(
-      columns,
-      secret_bytes,
-      native,
-      received~,
-      max_query_bytes~,
-    )
-  })
 }
 
 ///|

@@ -41,7 +41,7 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
     wire: { ..policy.wire, max_columns: width, },
   }
   let provider = installed_json_source_reader_capacity(
-    [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],
+    source_reader_test_limits(),
     rows_per_page,
     width,
   ).unwrap()
@@ -220,7 +220,7 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
 #cfg(target="js")
 async test "shared HTTP Source holds its real RowRun until the original transport stops" {
   let provider = installed_json_source_reader_capacity(
-    [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],
+    source_reader_test_limits(),
     1,
     3,
   ).unwrap()
@@ -624,7 +624,7 @@ async test "original RowRun settles sequential continuations before sending sibl
       max_responses
     }
     let provider = installed_json_source_reader_capacity(
-      [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],
+      source_reader_test_limits(),
       1,
       3,
     ).unwrap()

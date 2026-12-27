@@ -128,7 +128,6 @@ fn pure_provider_environment(
 ///|
 fn pure_provider_capture_fixture(
   current~ : () -> Bool = () => true,
-  provider_limits~ : Array[Int32]? = None,
   transport_bytes~ : Int64 = 4096L,
   transport_execution~ : Int64 = 2048L,
   original_declaration~ : @row_source_host.RowDeclaration? = None,
@@ -192,7 +191,7 @@ fn pure_provider_capture_fixture(
     declaration, requirement, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
   ).unwrap()
   let provider = installed_json_source_reader_capacity(
-    provider_limits.unwrap_or([4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4]),
+    source_reader_test_limits(),
     1,
     3,
   ).unwrap()

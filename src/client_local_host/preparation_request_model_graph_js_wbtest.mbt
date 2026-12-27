@@ -3443,11 +3443,7 @@ fn request_captured_models_original_case(
   let entries : Array[Int32] = []
   let declared_provider = if !native && !whole {
     Some(
-      installed_json_source_reader_capacity(
-        [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],
-        1,
-        3,
-      ).unwrap(),
+      installed_json_source_reader_capacity(source_reader_test_limits(), 1, 3).unwrap(),
     )
   } else {
     None

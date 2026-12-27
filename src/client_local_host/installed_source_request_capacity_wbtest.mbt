@@ -3,7 +3,7 @@ test "Source reader retains original request constructor without changing its or
   // Original current-pair and bound-reader links add 136 retained bytes;
   // response growth retains its pre-allocation method (one reference, 8B).
   // The same selected request still contributes its independent 17 bytes.
-  let limits = [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4]
+  let limits = source_reader_test_limits()
   let request = @execution.execution_capacity(17L, 23L).unwrap()
   let combined = installed_json_source_reader_capacity_with_request(
     limits,
@@ -36,10 +36,6 @@ test "Source reader retains original request constructor without changing its or
       3,
       Some(maximum),
     )
-    is None,
-  )
-  assert_true(
-    installed_json_source_reader_capacity_with_request([], 2, 3, Some(request))
     is None,
   )
 }

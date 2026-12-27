@@ -11,7 +11,24 @@ test "Sheets standard Source request constructor composes through same Core read
     1,
   )
   assert_true(native is Some(_))
-  let limits = [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4]
+  let limits : @client_host.InstalledJsonSourceReaderLimits = {
+    response_bytes: 4,
+    total_response_bytes: 6L,
+    response_nodes: 3,
+    response_depth: 4,
+    page_rows: 2,
+    max_rows: 3,
+    quoted_responses: 2,
+    page_size: 2,
+    cursor_bytes: 5L,
+    identity_bytes: 7,
+    target_bytes: 8,
+    value_nodes: 2,
+    value_text_bytes: 9,
+    wire_bytes: 10,
+    wire_nodes: 11,
+    wire_depth: 4,
+  }
   let original = @client_host.installed_json_source_reader_capacity(
     limits, 1, 3,
   ).unwrap()

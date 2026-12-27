@@ -880,25 +880,23 @@ pub fn installed_http_source_read_selection(ClientInstalledOriginalSourceRead, S
 
 pub fn installed_http_source_route_component(InstalledHttpSourceProfile, String) -> Result[String, InstalledHttpSourceInstallationIssue]
 
-pub fn installed_json_cursor_source_reader_capacity(Array[Int32], Int32, Int32) -> @execution_relation.ExecutionCapacity?
+pub fn installed_json_cursor_source_reader_capacity(InstalledJsonSourceReaderLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_json_cursor_source_reader_capacity_with_request(Array[Int32], Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
+pub fn installed_json_cursor_source_reader_capacity_with_request(InstalledJsonSourceReaderLimits, Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_json_effect_request_construction_capacity(@execution_relation.ExecutionCapacity, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_json_effect_response_construction_capacity(@execution_relation.ExecutionCapacity, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_json_followup_source_reader_capacity(Array[Int32], Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+pub fn installed_json_followup_source_reader_capacity(InstalledJsonSourceReaderLimits, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_json_identity_cursor_source_reader_capacity_with_request(Array[Int32], Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
+pub fn installed_json_identity_cursor_source_reader_capacity_with_request(InstalledJsonSourceReaderLimits, Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_json_source_reader_capacity(Array[Int32], Int32, Int32) -> @execution_relation.ExecutionCapacity?
+pub fn installed_json_source_reader_capacity(InstalledJsonSourceReaderLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_json_source_reader_capacity_with_request(Array[Int32], Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
+pub fn installed_json_source_reader_capacity_with_request(InstalledJsonSourceReaderLimits, Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_json_source_reader_policy(Int32, Int32) -> InstalledJsonSourceReaderPolicy?
-
-pub fn installed_json_source_reader_profile(Int32, Int32) -> Array[Int32]?
 
 pub fn installed_keyed_row_limits(Int32, Int32, Int32) -> @client_row_source_host.RowKeyedLimits
 
@@ -992,8 +990,6 @@ pub fn installed_mock_model_run_requirements(@run_publication_host.PreparedClien
 
 pub fn installed_model_wasm_publication_limits(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram) -> @run_publication_host.PublicationOutputExportLimits?
 
-pub fn installed_native_source_reader_capacity(Array[Int32], Int32, Int32, @execution_relation.ExecutionCapacity?, received? : (Int64, Int32)?, max_query_bytes? : Int32) -> @execution_relation.ExecutionCapacity?
-
 pub fn installed_node_model_async_control_inventory(Int32) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn installed_node_model_caller_control_inventory(@model_execution.ModelProvider, Int32) -> @execution_relation.PreparationRepresentationUnits?
@@ -1016,7 +1012,7 @@ pub fn installed_placed_completion(ClientInstalledManagedRun, @physical_strategy
 
 pub fn installed_preparation_payload_severed(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity) -> Bool
 
-pub fn installed_preserving_json_source_reader_capacity_with_request(Array[Int32], Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
+pub fn installed_preserving_json_source_reader_capacity_with_request(InstalledJsonSourceReaderLimits, Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_profile_construction_capacities(Int64, Int64) -> Array[@execution_relation.ExecutionCapacity]?
 
@@ -1114,9 +1110,7 @@ pub fn installed_standard_create_request_recipe_capacities(Array[(@execution_rel
 
 pub fn installed_standard_driver_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Array[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int64, response_read_quantum? : Int32) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
-pub fn installed_streamed_json_source_reader_capacity(Array[Int32], Int32, Int32, @execution_relation.ExecutionCapacity, Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn installed_streamed_source_sequence_reader_capacity(Array[Int32], Int32, Int32, Int32, Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+pub fn installed_streamed_json_source_reader_capacity(InstalledJsonSourceReaderLimits, Int32, Int32, @execution_relation.ExecutionCapacity, Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_table_construction_inventory(Int64, Int64, Int64, Int64) -> Array[Int64]?
 

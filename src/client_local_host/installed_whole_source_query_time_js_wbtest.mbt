@@ -102,11 +102,7 @@ test "whole Source timed Plan and module retain the first original invocation" {
       },
     },
     Some(
-      installed_json_source_reader_capacity(
-        [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],
-        1,
-        3,
-      ).unwrap(),
+      installed_json_source_reader_capacity(source_reader_test_limits(), 1, 3).unwrap(),
     ),
   ).unwrap()
   assert_true(

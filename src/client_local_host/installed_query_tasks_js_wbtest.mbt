@@ -229,7 +229,7 @@ fn installed_query_tasks_fixture(
   let provider = if retained_provider {
     Some(
       installed_json_source_reader_capacity(
-        [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],
+        source_reader_test_limits(),
         declaration.views[0].fields.length(),
         3,
       ).unwrap(),
@@ -1944,7 +1944,7 @@ test "original provider RowRun funds the charged reply independently on both axe
     original_row_evidence_contract_fixture,
   ).unwrap()
   let provider = installed_json_source_reader_capacity(
-    [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],
+    source_reader_test_limits(),
     1,
     3,
   ).unwrap()

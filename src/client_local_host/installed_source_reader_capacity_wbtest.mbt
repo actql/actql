@@ -1,6 +1,50 @@
 ///|
+fn source_reader_overflow_limits() -> InstalledJsonSourceReaderLimits {
+  {
+    response_bytes: 2147483647,
+    total_response_bytes: 2147483647L,
+    response_nodes: 2147483647,
+    response_depth: 2147483647,
+    page_rows: 2147483647,
+    max_rows: 2147483647,
+    quoted_responses: 2147483647,
+    page_size: 2147483647,
+    cursor_bytes: 2147483647L,
+    identity_bytes: 2147483647,
+    target_bytes: 2147483647,
+    value_nodes: 2147483647,
+    value_text_bytes: 2147483647,
+    wire_bytes: 2147483647,
+    wire_nodes: 2147483647,
+    wire_depth: 2147483647,
+  }
+}
+
+///|
+fn source_reader_test_limits() -> InstalledJsonSourceReaderLimits {
+  {
+    response_bytes: 4,
+    total_response_bytes: 6L,
+    response_nodes: 3,
+    response_depth: 4,
+    page_rows: 2,
+    max_rows: 3,
+    quoted_responses: 2,
+    page_size: 2,
+    cursor_bytes: 5L,
+    identity_bytes: 7,
+    target_bytes: 8,
+    value_nodes: 2,
+    value_text_bytes: 9,
+    wire_bytes: 10,
+    wire_nodes: 11,
+    wire_depth: 4,
+  }
+}
+
+///|
 test "portable cursor reader replaces only cursor storage and retains shared growth backing" {
-  let limits = [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4]
+  let limits = source_reader_test_limits()
   let legacy = installed_json_source_reader_capacity(limits, 2, 3).unwrap()
   let cursor = installed_json_cursor_source_reader_capacity(limits, 2, 3).unwrap()
   // Two pages need at most one retained cursor. Its shared Map growth Owner
@@ -16,7 +60,6 @@ test "portable cursor reader replaces only cursor storage and retains shared gro
     @execution.execution_capacity_execution_bytes(legacy),
     774L,
   )
-  assert_true(installed_json_cursor_source_reader_capacity([], 2, 3) is None)
   assert_true(installed_source_cursor_progress_inventory(0L) is None)
   assert_true(
     installed_source_cursor_progress_inventory(9223372036854775807L) is None,
@@ -25,7 +68,7 @@ test "portable cursor reader replaces only cursor storage and retains shared gro
 
 ///|
 test "portable cursor reader same recipe admits exact backing and refuses either one-short dimension" {
-  let limits = [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4]
+  let limits = source_reader_test_limits()
   let quote = installed_json_cursor_source_reader_capacity(limits, 2, 3).unwrap()
   let retention = @execution.execution_capacity_retained_bytes(quote)
   let execution = @execution.execution_capacity_execution_bytes(quote)
@@ -60,7 +103,7 @@ test "portable cursor reader same recipe admits exact backing and refuses either
 
 ///|
 test "cursor request composition keeps the original request on both funded axes" {
-  let limits = [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4]
+  let limits = source_reader_test_limits()
   let reader = installed_json_cursor_source_reader_capacity(limits, 2, 3).unwrap()
   // Independent selected GET inventory: two dynamic query pairs, two header
   // pairs, /v1/users, unchanged4096 query ceiling. Source snapshot is separate.
@@ -131,7 +174,7 @@ test "cursor request composition keeps the original request on both funded axes"
 
 ///|
 test "codec identity reader funds complete map growth on the same original backing" {
-  let limits = [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4]
+  let limits = source_reader_test_limits()
   let request = installed_source_construction_capacity(
     38L, 8232L, 0L, 72L, 49212L, 0L,
   ).unwrap()
@@ -196,7 +239,7 @@ test "JSON Source reader inventory uses shared tariff and separate retained work
   // Independent authored inventory vector; no returned quote supplies any
   // expected amount, Ledger limit, admission or physical cleanup receipt.
   assert_eq(installed_source_reader_policy(), [65536, 100000, 100])
-  let limits = [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4]
+  let limits = source_reader_test_limits()
   // The reader retains its original sequence retirement method/state plus
   // two native callbacks (2H/4R=64B). The complete simultaneous native
   // handoff/typed-call controls are 7H/14R/11W=312B, never another payload.
@@ -225,13 +268,11 @@ test "JSON Source reader inventory uses shared tariff and separate retained work
     @execution.execution_capacity_execution_bytes(capacity),
     3632L + host + 20L * @execution.execution_capacity_node_bytes() + response,
   )
-  assert_true(installed_json_source_reader_capacity([], 2, 3) is None)
   assert_true(installed_json_source_reader_capacity(limits, 0, 3) is None)
   assert_true(installed_json_source_reader_capacity(limits, 2, 0) is None)
-  let invalid = limits.copy()
-  invalid[3] = 0
+  let invalid = { ..limits, response_depth: 0, }
   assert_true(installed_json_source_reader_capacity(invalid, 2, 3) is None)
-  let overflow = Array::make(16, 2147483647)
+  let overflow = source_reader_overflow_limits()
   assert_true(
     installed_json_source_reader_capacity(overflow, 2147483647, 2147483647)
     is None,
@@ -240,9 +281,24 @@ test "JSON Source reader inventory uses shared tariff and separate retained work
 
 ///|
 test "a continued reader funds retained originals and projection workspace" {
-  let limits = InstalledJsonSourceReaderLimits::from_legacy_fields([
-    4, 6, 3, 4, 2, 3, 3, 2, 5, 7, 8, 2, 9, 10, 11, 4,
-  ]).unwrap()
+  let limits = {
+    response_bytes: 4,
+    total_response_bytes: 6L,
+    response_nodes: 3,
+    response_depth: 4,
+    page_rows: 2,
+    max_rows: 3,
+    quoted_responses: 3,
+    page_size: 2,
+    cursor_bytes: 5L,
+    identity_bytes: 7,
+    target_bytes: 8,
+    value_nodes: 2,
+    value_text_bytes: 9,
+    wire_bytes: 10,
+    wire_nodes: 11,
+    wire_depth: 4,
+  }
   let capacity = installed_threaded_source_capacity(limits, 11, 2, 2L).unwrap()
   // 144 record headers, 661 reference slots, 258 scalar words,
   // 1,122 UTF16 units and 45 checked nodes. Codec callbacks are in the common
@@ -252,9 +308,7 @@ test "a continued reader funds retained originals and projection workspace" {
   let larger_request = installed_threaded_source_capacity(limits, 11, 2, 5L).unwrap()
   assert_eq(larger_request.retained_bytes, capacity.retained_bytes)
   assert_eq(larger_request.execution_bytes, capacity.execution_bytes + 3L)
-  let overflow = InstalledJsonSourceReaderLimits::from_legacy_fields(
-    Array::make(16, 2147483647),
-  ).unwrap()
+  let overflow = source_reader_overflow_limits()
   assert_true(installed_threaded_source_capacity(overflow, 11, 2, 2L) is None)
 }
 
@@ -328,14 +382,9 @@ test "preserving decoder owner retains the installed original structural invento
 
 ///|
 test "native typed Source composes only shared Reader controls with its original codec" {
-  let limits = [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4]
+  let limits = source_reader_test_limits()
   let codec = @execution.execution_capacity(17L, 23L).unwrap()
-  let capacity = installed_native_source_reader_capacity(
-    limits,
-    2,
-    3,
-    Some(codec),
-  ).unwrap()
+  let capacity = limits.native_capacity(2, 3, Some(codec)).unwrap()
   // The independent generic retained vector3632 includes row-id/cursor
   // tracking: (3+2)*(2R+1W) + (3*7+2*5)U = 182B. This native Reader
   // never constructs that generic tracking state; its codec owns its cursor.
@@ -345,15 +394,8 @@ test "native typed Source composes only shared Reader controls with its original
   // generic raw JSON decoder is allocated or priced by this alternative.
   assert_eq(@execution.execution_capacity_retained_bytes(capacity), 3467L)
   assert_eq(@execution.execution_capacity_execution_bytes(capacity), 4925L)
-  let spelling = limits.copy()
-  spelling[8] = 5000
-  spelling[9] = 7000
-  let same = installed_native_source_reader_capacity(
-    spelling,
-    2,
-    3,
-    Some(codec),
-  ).unwrap()
+  let spelling = { ..limits, cursor_bytes: 5000L, identity_bytes: 7000, }
+  let same = spelling.native_capacity(2, 3, Some(codec)).unwrap()
   assert_eq(
     @execution.execution_capacity_retained_bytes(same),
     @execution.execution_capacity_retained_bytes(capacity),
@@ -372,18 +414,12 @@ test "native typed Source composes only shared Reader controls with its original
       installed_json_source_reader_capacity(limits, 2, 3).unwrap(),
     ),
   )
-  let body = limits.copy()
-  body[1] = 7
+  let body = { ..limits, total_response_bytes: 7L, }
   assert_eq(
     @execution.execution_capacity_retained_bytes(
-      installed_native_source_reader_capacity(body, 2, 3, Some(codec)).unwrap(),
+      body.native_capacity(2, 3, Some(codec)).unwrap(),
     ),
     3468L,
   )
-  assert_true(
-    installed_native_source_reader_capacity(limits, 2, 3, None) is None,
-  )
-  assert_true(
-    installed_native_source_reader_capacity([], 2, 3, Some(codec)) is None,
-  )
+  assert_true(limits.native_capacity(2, 3, None) is None)
 }

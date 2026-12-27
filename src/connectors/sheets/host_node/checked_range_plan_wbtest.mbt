@@ -267,10 +267,24 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
   ).unwrap()
   // Exact original sheetsGridReaderLimits vector, including its existing
   // default65536 secret bound. No cap or policy is reduced for this case.
-  let reader_limits : Array[Int32] = [
-    2000000, 2000000, 200000, 32, 100, 100, 1, 100, 1, 1, 544, 1, 2000000, 12009902,
-    401, 4,
-  ]
+  let reader_limits : @client_host.InstalledJsonSourceReaderLimits = {
+    response_bytes: 2000000,
+    total_response_bytes: 2000000L,
+    response_nodes: 200000,
+    response_depth: 32,
+    page_rows: 100,
+    max_rows: 100,
+    quoted_responses: 1,
+    page_size: 100,
+    cursor_bytes: 1L,
+    identity_bytes: 1,
+    target_bytes: 544,
+    value_nodes: 1,
+    value_text_bytes: 2000000,
+    wire_bytes: 12009902,
+    wire_nodes: 401,
+    wire_depth: 4,
+  }
   let request_quote = @sheets_host.sheets_grid_read_construction_capacity(
     149, 3, 7, 2, 4, 1, 4,
   )
@@ -652,10 +666,24 @@ test "authored clear Program quotes original empty input Command and installed S
   ).unwrap()
   // Exact original sheetsGridReaderLimits vector, including its existing
   // default65536 secret bound. No cap or policy is reduced for this case.
-  let reader_limits : Array[Int32] = [
-    2000000, 2000000, 200000, 32, 100, 100, 1, 100, 1, 1, 544, 1, 2000000, 12009902,
-    401, 4,
-  ]
+  let reader_limits : @client_host.InstalledJsonSourceReaderLimits = {
+    response_bytes: 2000000,
+    total_response_bytes: 2000000L,
+    response_nodes: 200000,
+    response_depth: 32,
+    page_rows: 100,
+    max_rows: 100,
+    quoted_responses: 1,
+    page_size: 100,
+    cursor_bytes: 1L,
+    identity_bytes: 1,
+    target_bytes: 544,
+    value_nodes: 1,
+    value_text_bytes: 2000000,
+    wire_bytes: 12009902,
+    wire_nodes: 401,
+    wire_depth: 4,
+  }
   let request_quote = @sheets_host.sheets_grid_read_construction_capacity(
     149, 3, 7, 2, 4, 1, 4,
   )

@@ -11,7 +11,7 @@ priv enum MetadataVerificationCase {
 #cfg(target="js")
 async test "a metadata verification needs the original current read and its physical return" {
   let provider = installed_json_source_reader_capacity(
-    [4, 6, 3, 4, 2, 3, 2, 2, 5, 7, 8, 2, 9, 10, 11, 4],
+    source_reader_test_limits(),
     1,
     3,
   ).unwrap()
