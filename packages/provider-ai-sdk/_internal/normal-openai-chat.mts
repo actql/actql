@@ -90,7 +90,7 @@ function sharedProviderOptions(fields: PropertyDescriptorMap, context: Configura
     providerId, dataHandlingContractWire, maxSecretBytes: requested, generation, budget, transportTimeouts,
   }, limit => { maxSecretBytes = limit; });
   if (issue !== '') refuse(registrationIssues[issue]);
-  if (maxSecretBytes === undefined) refuse('InvalidOpenAIProviderConfiguration');
+  if (maxSecretBytes === undefined) refuse(registrationIssues.invalid_configuration);
   const modelGeneration = readRegisteredModelGeneration(value.modelGeneration, budget.maxTokens, context);
   return Object.freeze({providerId, dataHandlingContractWire,
     generation, budget, maxSecretBytes, modelGeneration,
