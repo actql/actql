@@ -739,8 +739,11 @@ export async function runPackedReadmeWorkflows(root: string) {
     } catch (error) {failures.push(error);}
     try {await runPackedAccountControls({prepared, root, repository, command, report, cleanup});}
     catch (error) {failures.push(error);}
-    try {await runPackedModelControls({prepared, root, repository, command, records: report.model, failures, adoptBudget: adoptModelBudget});}
-    catch (error) {failures.push(error);}
+    try {
+      await runPackedModelControls({prepared, root, repository, command, records: report.model, failures,
+        adoptCapture: (project, runtime) => signedMockReadmeAdopter(command, runtime)(project, process.env),
+        adoptBudget: adoptModelBudget});
+    } catch (error) {failures.push(error);}
     try {
       await runProjectFileJoinConsumer({prepared, root, repository, command, report, cleanup});
     } catch (error) {failures.push(error);}

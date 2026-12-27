@@ -40,9 +40,11 @@ async function fixture(t: TestContext) {
   const records: ModelControlArguments['records'] = packedModelControlPhases.map(phase => ({phase, completed: false, status: 'unexecuted'}));
   const failures: unknown[] = [], calls: ModelPhase[] = [];
   const verifies: VerifyArguments[] = [];
+  let captureAdopted = false;
   const prepared = {consumer, manifest: {} as ModelControlArguments['prepared']['manifest'], manifestPath: join(root, 'manifest.json')};
   const command: ModelControlArguments['command'] = async (_exe, args, options) => {
     const phase = (args.length === 1 ? 'budget' : args[1]) as ModelPhase;
+    if (phase === 'capture') assert(captureAdopted);
     calls.push(phase);
     assert.equal(options.timeout, 120000);
     assert.equal(await readlink(join(options.cwd, 'node_modules')), join(consumer, 'node_modules'));
@@ -63,16 +65,29 @@ async function fixture(t: TestContext) {
       stdout: explicitRows(phase, 20000 + calls.length).map(value => JSON.stringify(value)).join('\n') + '\n'};
   };
   return {root, prepared, records, failures, calls, verifies, command,
+    async adoptCapture(project: string, runtime: string) {
+      assert.equal(captureAdopted, false);
+      assert.equal(project, join(root, 'model-registry-129'));
+      assert.equal(runtime, join(consumer, 'node_modules/@actql/local-node/_build/local-runtime'));
+      const config = JSON.parse(await readFile(join(project, 'actql.config.json'), 'utf8'));
+      const policy = JSON.parse(await readFile(join(project, config.mock.upstream_model_outputs), 'utf8'));
+      assert.equal(policy.inputs.length, 1);
+      assert.equal(policy.inputs[0].producer_stage, 0);
+      assert.equal(policy.inputs[0].producer_step, 3);
+      assert.notEqual(policy.inputs[0].producer_task_cid, policy.receiving_task_cid);
+      captureAdopted = true;
+    },
     async adoptBudget(project: string, runtime: string, files: Readonly<Record<string, string>>) {
       assert.equal(project, join(root, 'model-registry-129-budget'));
       assert.equal(runtime, join(consumer, 'node_modules/@actql/local-node/_build/local-runtime'));
-      assert.deepEqual(files, modelRegistrationProjectFiles());
+      assert.deepEqual(files, modelRegistrationProjectFiles('budget'));
+      assert.equal(JSON.parse(files['actql.config.json']).mock.upstream_model_outputs, undefined);
     },
     verifyPackages: async (...args: VerifyArguments) => {verifies.push(args); assert.equal(args[2], consumer);}};
 }
 
 test('Model129 project registers metadata separately from two selected Tasks and four authored calls', () => {
-  const files = modelRegistrationProjectFiles(), registry = JSON.parse(files['model-tasks.json']) as {tasks: Record<string, string>};
+  const files = modelRegistrationProjectFiles('capture'), registry = JSON.parse(files['model-tasks.json']) as {tasks: Record<string, string>};
   assert.equal(Object.keys(registry.tasks).length, 129);
   for (const [name, path] of Object.entries(registry.tasks)) {
     assert(files[path.replace(/^\.\//u, '')].startsWith(`task: ${name}\n`));
@@ -127,6 +142,19 @@ test('Model control routing uses one verified artifact and removes Program/answe
   assert.equal(f.records[2].inputsAbsentAfterSaved, true);
   for (const name of ['model-registry-129', 'model-registry-129-budget']) {
     await assert.rejects(lstat(join(f.root, name, 'node_modules')), {code: 'ENOENT'});
+  }
+});
+
+test('a refused Model adoption keeps the original inputs and only runs the independent budget', async t => {
+  const f = await fixture(t), refusal = new Error('AdoptionRefused');
+  await runPackedModelControls({...f, repository, async adoptCapture() {throw refusal;}},
+    {verifyPackages: f.verifyPackages});
+  assert.deepEqual(f.failures, [refusal]);
+  assert.deepEqual(f.calls, ['budget']);
+  assert.deepEqual(f.records.map(row => row.status), ['failed', 'unexecuted', 'unexecuted', 'passed']);
+  const original = modelRegistrationProjectFiles('capture');
+  for (const name of ['actql.config.json', 'mock/upstream-model-outputs.json', 'deal-review.program.json']) {
+    assert.equal(await readFile(join(f.root, 'model-registry-129', name), 'utf8'), original[name]);
   }
 });
 

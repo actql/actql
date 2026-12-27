@@ -32,6 +32,7 @@ type ControlRecord = {
 type ExecutionOptions = {
   prepared: {manifest: BenchmarkPackageManifest; manifestPath: string; consumer: string};
   root: string; repository: string;
+  adoptCapture: (project: string, runtime: string) => Promise<void>;
   adoptBudget: (project: string, runtime: string, files: Readonly<Record<string, string>>) => Promise<void>;
   command: (executable: string, args: string[], options: {cwd: string; name: string; timeout: number}) =>
     CommandResult | PromiseLike<CommandResult>;
@@ -77,9 +78,11 @@ export function assertPackedModelOutcome(rows: readonly Observation[], phase: Ph
   return {actual, summary};
 }
 
-async function stageModelProject({prepared, root, repository, name}: Pick<ExecutionOptions, 'prepared' | 'root' | 'repository'> & {name: string}) {
-  const project = join(root, name); await mkdir(project);
-  const files = modelRegistrationProjectFiles();
+async function stageModelProject({prepared, root, repository, phase}:
+  Pick<ExecutionOptions, 'prepared' | 'root' | 'repository'> & {phase: 'capture' | 'budget'}) {
+  const project = join(root, phase === 'capture' ? 'model-registry-129' : 'model-registry-129-budget');
+  await mkdir(project);
+  const files = modelRegistrationProjectFiles(phase);
   for (const [name, bytes] of Object.entries(files)) {
     const target = join(project, name); await mkdir(dirname(target), {recursive: true});
     await writeFile(target, bytes, {flag: 'wx'});
@@ -102,7 +105,7 @@ async function stageModelProject({prepared, root, repository, name}: Pick<Execut
 }
 
 // The second argument supplies explicit test ports, never product authority.
-export async function runPackedModelControls({prepared, root, repository, command, records, failures, adoptBudget}:
+export async function runPackedModelControls({prepared, root, repository, command, records, failures, adoptCapture, adoptBudget}:
   ExecutionOptions & {records: ControlRecord[]; failures: unknown[]},
   {verifyPackages = verifyNodeBenchmarkPackages}: {verifyPackages?: (...args: Parameters<typeof verifyNodeBenchmarkPackages>) => unknown} = {}) {
   assert.deepEqual(records.map(record => record.phase), packedModelControlPhases);
@@ -111,7 +114,7 @@ export async function runPackedModelControls({prepared, root, repository, comman
   let recovery: Awaited<ReturnType<typeof stageModelProject>>, captureComplete = false, approvalComplete = false;
   try {
     await verifyPackages(prepared.manifest, prepared.manifestPath, prepared.consumer);
-    recovery = await stageModelProject({prepared, root, repository, name: 'model-registry-129'});
+    recovery = await stageModelProject({prepared, root, repository, phase: 'capture'});
     staged.push(recovery);
     const config = JSON.parse(recovery.files['actql.config.json']) as {mock: {answers: Record<string, string>}};
     const removed = ['deal-review.program.json', ...Object.values(config.mock.answers).map(path => path.replace(/^\.\//u, ''))];
@@ -128,11 +131,13 @@ export async function runPackedModelControls({prepared, root, repository, comman
       await writeFile(path, JSON.stringify(record, null, 2) + '\n');
       let project = recovery.project;
       try {
-        if (phase === 'budget') {
-          const budget = await stageModelProject({prepared, root, repository, name: 'model-registry-129-budget'});
+        if (phase === 'capture') {
+          await adoptCapture(project, join(recovery.software, '@actql/local-node/_build/local-runtime'));
+        } else if (phase === 'budget') {
+          const budget = await stageModelProject({prepared, root, repository, phase});
           staged.push(budget); project = budget.project;
           await adoptBudget(project, join(budget.software, '@actql/local-node/_build/local-runtime'), budget.files);
-        } else if (phase !== 'capture') {
+        } else {
           for (const input of removed) await assert.rejects(lstat(join(project, input)), {code: 'ENOENT'});
           record.inputsAbsentBeforeRecovery = true;
         }
