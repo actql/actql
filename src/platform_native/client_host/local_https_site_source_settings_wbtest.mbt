@@ -156,10 +156,13 @@ test "adopted HTTPS Site aliases lower SQL against the same checking Catalog" {
 }
 
 ///|
+let installed_source_inventory_profile_version : String = "actql-installed-github-source/0.1"
+
+///|
 test "adopted HTTPS inventory retains both exact Site selections" {
   let selection = (connector : String, file : String) => {
     let provider : Json = {
-      "version": "actql-installed-github-source/0.1",
+      "version": Json::string(installed_source_inventory_profile_version),
       "connectorId": Json::string(connector),
     }
     let site_selection : Json = {
@@ -190,8 +193,8 @@ test "adopted HTTPS inventory retains both exact Site selections" {
     Some("gh-copy"),
   ])
   assert_eq(site.sites.map(site_selection => site_selection.profile_version), [
-    Some("actql-installed-github-source/0.1"),
-    Some("actql-installed-github-source/0.1"),
+    Some(installed_source_inventory_profile_version),
+    Some(installed_source_inventory_profile_version),
   ])
   assert_false(original.site_file_is_selected(["github-site.json"]))
   assert_false(original.site_file_is_selected(["github-site-copy.json"]))

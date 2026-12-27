@@ -5,7 +5,7 @@ test "Adopted HTTPS inventory retains each Site's own bounds past 128 selections
     let rows = if index == 128 { 7 } else { 2 }
     let pages = if index == 128 { 3 } else { 1 }
     let profile : Json = {
-      "version": "actql-installed-github-source/0.1",
+      "version": Json::string(installed_source_inventory_profile_version),
       "connectorId": Json::string("gh-inventory-" + index.to_string()),
       "limits": {
         "maxResponseBytes": 8192,
