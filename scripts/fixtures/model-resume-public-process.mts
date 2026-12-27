@@ -47,7 +47,7 @@ type FixtureArguments = {
   expectCaptureReleased?: boolean;
   countSourceRestoreReads?: boolean;
   cancelAfterSaved?: 1 | 2;
-  finishWaitingModel?: 'cancel' | 'expire';
+  finishWaitingModel?: 'cancel' | 'expire' | 'answer-expired';
   signBeforeExpiry?: boolean;
   usageOverflowInput?: string;
   permitCancellation?: boolean;
@@ -1554,15 +1554,19 @@ const execute = async () => { try {
         const original = holding.get(key);
         assert.ok(typeof original?.bytes === 'number' && original.bytes > 0);
         assert.deepEqual({...reservation.get(reservationKey)}, {bytes: original.bytes, objects: 1});
-        if (options.finishWaitingModel === 'expire') {
+        if (options.finishWaitingModel !== 'cancel') {
           const expiresAt = Date.parse(summary.expiresAt);
           assert.equal(expiresAt - Date.parse(summary.createdAt), options.modelAuthorizationLimits?.checkpoint_ttl_ms);
-          const signed = await signCheckpointAnswer(summary, 'approved', signer);
+          const signed = options.finishWaitingModel === 'answer-expired'
+            ? await signCheckpointAnswer(summary, 'approved', signer)
+            : undefined;
           await new Promise(resolve => setTimeout(resolve, Math.max(0, expiresAt - wallClockNow() + 1)));
-          const resolution = await client!.resolveCheckpoints([signed]);
-          assert.deepEqual(resolution.results, [{
-            checkpointCid: summary.checkpointCid, status: 'expired', reason: 'CheckpointExpired',
-          }]);
+          if (signed !== undefined) {
+            const resolution = await client!.resolveCheckpoints([signed]);
+            assert.deepEqual(resolution.results, [{
+              checkpointCid: summary.checkpointCid, status: 'expired', reason: 'CheckpointExpired',
+            }]);
+          }
         }
         const cancellation = options.finishWaitingModel === 'cancel'
           ? await cancelPausedModelRun(run!, deadline)
