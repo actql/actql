@@ -26,6 +26,13 @@ function graph(dependency?: string, options: Partial<Dependency> = {}): {
   };
 }
 
+test('relation documents are restricted to the conformance bundle', () => {
+  const input = graph('adapters/workers/fixtures/relation-documents.mjs');
+  checkWorkersArtifact(input, 'export {};', ['worker.mjs', ...finiteConformanceModules]);
+  assert.throws(() => checkWorkersArtifact(input, 'export {};', ['worker.mjs', ...finiteRuntimeModules]),
+    /WorkersDependencyRejected/);
+});
+
 test('retired Workers invocation entry is excluded from every module profile', () => {
   const retired = 'adapters/workers/invocation.mjs';
   for (const modules of [finiteConformanceModules, finiteRuntimeModules]) {

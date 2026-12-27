@@ -112,6 +112,7 @@ export const finiteRuntimeModules = [
 // Same audited product closure with an independent source-free test Owner.
 export const finiteConformanceModules = [...finiteRuntimeModules,
   '_build/workers/modules/fixture.mjs',
+  'adapters/workers/fixtures/relation-documents.mjs',
   'adapters/workers/finite-runtime-fixture.mjs'];
 
 // The ordinary builder and source inventory share the authored entry. This
