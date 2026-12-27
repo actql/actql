@@ -6,6 +6,11 @@ test "JSON decimal tokens round to nearest even binary64 across targets" {
     (text, bits) in [
       ("0", 0x0000000000000000UL),
       ("1", 0x3ff0000000000000UL),
+      ("999999999", 0x41cdcd64ff800000UL),
+      ("1000000000", 0x41cdcd6500000000UL),
+      ("999999999.5", 0x41cdcd64ffc00000UL),
+      ("999999999E-3", 0x412e847fff7ced91UL),
+      ("-999999999", 0xc1cdcd64ff800000UL),
       ("-1", 0xbff0000000000000UL),
       ("1.0", 0x3ff0000000000000UL),
       ("1e0", 0x3ff0000000000000UL),

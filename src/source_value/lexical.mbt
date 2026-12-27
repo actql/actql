@@ -81,7 +81,7 @@ fn Parser::start_string(
   if self.peek() != Some(0x22) {
     self.fail(InvalidString, path)
   }
-  ignore(self.advance_scalar(path))
+  self.consume_ascii(path)
   { start, content_start: self.offset, output: None, escaped_overhead: 0, key, }
 }
 
@@ -143,7 +143,7 @@ fn JsonString::advance(
     }
     if unit == 0x22 {
       let end = self.offset
-      ignore(self.advance_scalar(path))
+      self.consume_ascii(path)
       let text = match cursor.output {
         Some(output) => output.to_string()
         None => source.unsafe_substring(start=cursor.content_start, end~)
@@ -204,7 +204,11 @@ fn Parser::consume_ascii(
   self : Parser,
   path : Array[PathSegment],
 ) -> Unit raise ParseAbort {
-  ignore(self.advance_scalar(path))
+  // The caller has matched one non-newline ASCII unit.
+  self.require_projection_bytes(1, path)
+  self.offset += 1
+  self.byte_offset += 1
+  self.column += 1
 }
 
 ///|
@@ -213,7 +217,9 @@ fn Parser::parse_number_value(
   path : Array[PathSegment],
 ) -> Double raise ParseAbort {
   let start_offset = self.offset
-  if self.peek() == Some(0x2D) {
+  let negative = self.peek() == Some(0x2D)
+  let mut integer = 0
+  if negative {
     self.consume_ascii(path)
   }
   match self.peek() {
@@ -224,12 +230,24 @@ fn Parser::parse_number_value(
       }
     }
     Some(unit) if unit >= 0x31 && unit <= 0x39 => {
+      integer = unit - 0x30
       self.consume_ascii(path)
       while self.peek() is Some(next) && is_digit(next) {
+        if self.offset - start_offset < 9 {
+          integer = integer * 10 + (next - 0x30)
+        }
         self.consume_ascii(path)
       }
     }
     _ => self.fail(InvalidNumber, path)
+  }
+  // Up to nine unsigned digits fit Int32 and are exact in binary64.
+  // Keep the original converter for signs, fractions, exponents and literals.
+  if !negative && !self.literal_json && self.offset - start_offset <= 9 {
+    match self.peek() {
+      Some(0x2E) | Some(0x65) | Some(0x45) => ()
+      _ => return integer.to_double()
+    }
   }
   if self.peek() == Some(0x2E) {
     self.consume_ascii(path)
