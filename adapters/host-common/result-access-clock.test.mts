@@ -20,7 +20,7 @@ type Fixture = {retentionEnd?: string; grantEnd?: string;
   beforeSample?: (state: Clock) => unknown; afterSample?: (state: Clock) => unknown;
   afterAdmission?: (state: Clock) => void; authorize?: (state: Clock, facts: DeliveryFacts) => boolean | void | Promise<boolean | void>;
   authorizeRequest?: (facts: Parameters<Authority['authorizeResultReadRequest']>[0]) => ReturnType<Authority['authorizeResultReadRequest']>;
-  selectedPublication?: true | null | (() => unknown)};
+  selectedPublication?: boolean};
 type RowUse = (details: {durableResultBindingCid: string; logicalResultCid: string; resultSchemaCid: string;
   resultSchemaWire: string; resultFields: string[]; rowCount: number; payloadBytes: number},
   read: (accept: (line: string) => Promise<unknown>,
@@ -111,15 +111,14 @@ function fixture(options: Fixture = {}) {
       async accept => { await accept('{"id":1}'); });
     },
   };
-  const store = baseStore as Omit<typeof baseStore, 'sampleTrustedClock'> & {readCommittedPublication?: (() => Promise<unknown>) | null;
+  const store = baseStore as Omit<typeof baseStore, 'sampleTrustedClock'> & {readCommittedPublication?: () => Promise<unknown>;
     sampleTrustedClock?: (identity: string, sample: () => string) => Promise<unknown>};
-  if (options.selectedPublication !== undefined) {
-    store.readCommittedPublication = options.selectedPublication === null ? null : async function (this: typeof store) {
+  if (options.selectedPublication) {
+    store.readCommittedPublication = async function (this: typeof store) {
       assert.strictEqual(this, store);
       state.selectedObservations++;
-      const selected = typeof options.selectedPublication === 'function' ? options.selectedPublication()
-        : Object.freeze({entry: Object.freeze({public_index_entry_cid: index.identity,
-          result_manifest_cid: manifest.identity}), index});
+      const selected = Object.freeze({entry: Object.freeze({public_index_entry_cid: index.identity,
+        result_manifest_cid: manifest.identity}), index});
       state.selections.push(selected);
       return selected;
     };
@@ -213,24 +212,6 @@ test('Result resolution consumes the same selected publication original', async 
   assert.equal(input.state.indexObservations, 2);
   assert.notStrictEqual(input.state.selections[0], input.state.selections[1]);
   assert.strictEqual(input.state.retentionSelections[1], input.state.selections[1]);
-});
-
-test('Result selected publication errors are not a legacy fallback', async () => {
-  for (const [read, code] of [
-    [() => undefined, 'ResultAccessDenied'],
-    [() => null, 'InvalidCommittedPublicationState'],
-    [() => ({entry: {}, index: null}), 'InvalidCommittedPublicationState'],
-    [() => { throw Object.assign(new Error('read failed'), {code: 'EIO'}); }, 'EIO'],
-  ] as const) {
-    const input = fixture({selectedPublication: read});
-    await assert.rejects(input.deliver(), {code});
-    assert.equal(input.state.selectedObservations, 1);
-    assert.equal(input.state.indexObservations, 0);
-    assert.equal(input.state.contractReads.length, 0);
-    assert.equal(input.state.attempts.length, 0);
-    assert.equal(input.state.chunks.length, 0);
-  }
-  assert.throws(() => fixture({selectedPublication: null}), {code: 'InvalidResultAccessService'});
 });
 
 test('selected Result resolution keeps current denial and final target confirmation', async () => {

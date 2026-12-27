@@ -59,6 +59,8 @@ async test "saved Result delivery spends no grant use without an admitted openin
     deliver()
     is Err(SavedResultStorageFailure("Original Read return unconfirmed")),
   )
+  read_reply.val = Err(SavedResultUnavailable)
+  assert_true(deliver() is Err(SavedResultUnavailable))
   read_reply.val = Err(SavedResultAccessDenied)
   assert_true(deliver() is Err(SavedResultAccessDenied))
   read_reply.val = Ok({
@@ -66,5 +68,5 @@ async test "saved Result delivery spends no grant use without an admitted openin
     stamp: Some(()),
   })
   assert_true(deliver() is Err(SavedResultOriginalMismatch))
-  assert_eq(read_count.val, 3)
+  assert_eq(read_count.val, 4)
 }
