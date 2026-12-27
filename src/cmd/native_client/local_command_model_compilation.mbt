@@ -109,7 +109,7 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
     occurrences
   })
   let contracts = runtime.installed_contracts
-  let limits = local_project_mock_task_limits()
+  let limits = @run_host.client_local_model_task_limits()
   let configurations = match
     self.project.bind(project => project.portable_model) {
     Some(model) =>

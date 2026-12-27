@@ -95,7 +95,7 @@ fn native_shared_file_effect_environment(
 ) -> @checked.CheckEnvironment {
   project
   .prepare_models(
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     local_project_mock_answer_limits(),
     local_utc_now,
   )

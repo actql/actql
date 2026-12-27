@@ -963,7 +963,7 @@ test "Native shared-file Mock selects Tasks from configured answers" {
     let mut clocks = 0
     original
     .prepare_models(
-      local_project_mock_task_limits(),
+      @run_host.client_local_model_task_limits(),
       local_project_mock_answer_limits(),
       () => {
         clocks += 1
@@ -1016,7 +1016,7 @@ test "Native Project Mock preserves missing Reader and rejects foreign registere
   let original = @local_host.read_native_local_mock_project_declarations(
     missing.metadata,
     missing.directory,
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     command_project_original_text,
     (_, _) => true,
   ).unwrap_err()
@@ -1030,7 +1030,7 @@ test "Native Project Mock preserves missing Reader and rejects foreign registere
       ignore(
         local_project_read_mock_declarations(
           missing,
-          local_project_mock_task_limits(),
+          @run_host.client_local_model_task_limits(),
         ),
       )
       false
@@ -1046,7 +1046,7 @@ test "Native Project Mock preserves missing Reader and rejects foreign registere
       ignore(
         local_project_read_mock_declarations(
           foreign,
-          local_project_mock_task_limits(),
+          @run_host.client_local_model_task_limits(),
         ),
       )
       false
@@ -1152,7 +1152,7 @@ test "Native Mock binds UPDATE and DELETE to one original collection" {
   assert_true(!delete.write.mapping.body.contains("salesforce:record:update"))
   project
   .prepare_models(
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     local_project_mock_answer_limits(),
     local_utc_now,
   )
@@ -1327,7 +1327,7 @@ test "Native Project Mock installs original typed answer Model once and retires 
   }
   original
   .prepare_models(
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     local_project_mock_answer_limits(),
     now,
   )
@@ -1359,7 +1359,7 @@ test "Native Project Mock installs original typed answer Model once and retires 
   )
   assert_true(
     original.prepare_models(
-      local_project_mock_task_limits(),
+      @run_host.client_local_model_task_limits(),
       local_project_mock_answer_limits(),
       now,
     )
@@ -1390,7 +1390,7 @@ test "Native Project Mock preserves partial typed answer failure without reinsta
   }
   assert_true(
     original.prepare_models(
-      local_project_mock_task_limits(),
+      @run_host.client_local_model_task_limits(),
       local_project_mock_answer_limits(),
       now,
     )
@@ -1402,7 +1402,7 @@ test "Native Project Mock preserves partial typed answer failure without reinsta
   assert_true(original.models[0].installation is None)
   assert_true(
     original.prepare_models(
-      local_project_mock_task_limits(),
+      @run_host.client_local_model_task_limits(),
       local_project_mock_answer_limits(),
       now,
     )
@@ -1621,7 +1621,7 @@ test "Native saved Effect operations select original metadata without reopening 
     let mut clocks = 0
     assert_true(
       original.prepare_models(
-        local_project_mock_task_limits(),
+        @run_host.client_local_model_task_limits(),
         local_project_mock_answer_limits(),
         () => {
           clocks += 1
@@ -1667,7 +1667,7 @@ test "Native Mock readonly JOIN has a record source and a typed listing source" 
   ])
   original
   .prepare_models(
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     local_project_mock_answer_limits(),
     local_utc_now,
   )

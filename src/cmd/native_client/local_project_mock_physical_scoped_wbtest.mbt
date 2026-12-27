@@ -19,7 +19,7 @@ fn native_project_mock_model_in_original_read(
   )
   defer original.retire()
   let result = original.prepare_models(
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     local_project_mock_answer_limits(),
     local_utc_now,
   )
@@ -73,14 +73,14 @@ fn native_project_mock_model_in_original_read(
       let materials = @compiler_environment.model_mock_execution_materials(
         original.model_profile.unwrap(),
         entry.normalized.unwrap(),
-        local_project_mock_task_limits(),
+        @run_host.client_local_model_task_limits(),
       ).unwrap()
       let equal_execution = @compiler_environment.read_model_execution_contract(
         task,
         @utf8.encode(materials.0),
         materials.1,
-        local_project_mock_task_limits().bodies,
-        local_project_mock_task_limits().max_work,
+        @run_host.client_local_model_task_limits().bodies,
+        @run_host.client_local_model_task_limits().max_work,
       ).unwrap()
       assert_false(physical_equal(execution, equal_execution))
       assert_true(
@@ -399,7 +399,7 @@ fn native_project_mock_source_environment_in_original_read() -> Unit raise {
   original.prepare_source_declarations().unwrap()
   original
   .prepare_models(
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     local_project_mock_answer_limits(),
     local_utc_now,
   )
@@ -661,7 +661,7 @@ fn native_project_mock_file_facts_in_original_read() -> Unit raise {
   // Complete facts still go through the same Environment/publication reader.
   original
   .prepare_models(
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     local_project_mock_answer_limits(),
     local_utc_now,
   )
@@ -729,7 +729,7 @@ fn native_project_mock_write_mapping_in_original_read(
   original.write_installations = Some(projected)
   original
   .prepare_models(
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     local_project_mock_answer_limits(),
     local_utc_now,
   )
@@ -1123,7 +1123,7 @@ fn native_project_mock_account_in_original_read() -> Unit raise {
   original.prepare_source_declarations().unwrap()
   original
   .prepare_models(
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     local_project_mock_answer_limits(),
     local_utc_now,
   )
@@ -1208,7 +1208,7 @@ fn native_project_mock_plural_account_in_original_read() -> Unit raise {
   original.prepare_source_declarations().unwrap()
   original
   .prepare_models(
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     local_project_mock_answer_limits(),
     local_utc_now,
   )
@@ -1470,7 +1470,7 @@ fn native_mock_original_journal_body(
   .native_mock_journal_required("prepare original Source declarations")
   original
   .prepare_models(
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     local_project_mock_answer_limits(),
     local_utc_now,
   )

@@ -157,7 +157,7 @@ fn local_project_read_portable_model(
         path,
         registry,
         index,
-        local_project_mock_task_limits(),
+        @run_host.client_local_model_task_limits(),
         fund_document=true,
       ) {
       Err(issue) => return Err(issue)
@@ -182,7 +182,7 @@ fn LocalProjectPortableModel::checked_environment(
     settings.model_http_installations is Some(installed) else {
     stop("LocalProjectBindingsUnavailable")
   }
-  let limits = local_project_mock_task_limits()
+  let limits = @run_host.client_local_model_task_limits()
   let configurations = original.read_model_http_configurations(
     capture, installed, limits,
   )

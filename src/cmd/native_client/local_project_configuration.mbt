@@ -444,7 +444,7 @@ fn local_project_read_execution_bindings(
     return match
       local_project_read_mock_declarations(
         project,
-        local_project_mock_task_limits(),
+        @run_host.client_local_model_task_limits(),
         include_models=!saved_effect_metadata_only,
       ) {
       Ok(original) =>
@@ -852,7 +852,7 @@ fn LocalCommandPreparationOriginal::prepare_project_input(
     if mock._retained_registry is Some(_) {
       match
         mock.prepare_models(
-          local_project_mock_task_limits(),
+          @run_host.client_local_model_task_limits(),
           local_project_mock_answer_limits(),
           local_utc_now,
         ) {

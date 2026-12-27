@@ -1109,7 +1109,7 @@ fn native_mock_readme_request_in_metadata_read(
   )
   original
   .prepare_models(
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     local_project_mock_answer_limits(),
     local_utc_now,
   )
@@ -2054,7 +2054,7 @@ fn native_pure_file_request_in_metadata_read(
   // even for a Pure non-INFER query. Preserve that existing metadata path.
   original
   .prepare_models(
-    local_project_mock_task_limits(),
+    @run_host.client_local_model_task_limits(),
     local_project_mock_answer_limits(),
     local_utc_now,
   )

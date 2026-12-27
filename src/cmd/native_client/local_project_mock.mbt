@@ -149,23 +149,6 @@ fn local_project_read_mock_declarations(
 }
 
 ///|
-// Native Project document intake policy. This retains the existing 64 KiB
-// Reader bound and Common Project parser geometry; it is not a Run capacity
-// quote, Model execution limit or authority to install these declarations.
-fn local_project_mock_task_limits() -> @compiler_environment.ModelTaskLimits {
-  {
-    bodies: {
-      max_bytes: 65536,
-      max_nodes: 4096,
-      max_depth: 16,
-      max_members: 4096,
-    },
-    contracts: { max_nodes: 4096, max_depth: 16, max_text_bytes: 65536, },
-    max_work: 1000000,
-  }
-}
-
-///|
 // Retention records in the existing command Project, not another resource or
 // Provider owner. Installations, typed answers and the profile retain their
 // original Common retirement protocols and cannot be reconstructed by CID.
@@ -351,7 +334,7 @@ fn LocalProjectMockDeclarations::retire_originals(
 
 ///|
 fn local_project_mock_answer_limits() -> @mock_model.ModelMockAnswerLimits {
-  let limits = local_project_mock_task_limits()
+  let limits = @run_host.client_local_model_task_limits()
   {
     document: limits.bodies,
     values: {
@@ -396,7 +379,7 @@ fn LocalProjectMockDeclarations::prepare_model_environment(
     @compiler_environment.project_public_model_task_environment(
       @checked.checking_environment_wire(base),
       tasks,
-      local_project_mock_task_limits(),
+      @run_host.client_local_model_task_limits(),
     ) {
     Ok(value) => value
     Err(issue) => {
@@ -421,7 +404,7 @@ fn LocalProjectMockDeclarations::prepare_model_environment(
       return Err(Environment)
     }
   }
-  let limits = local_project_mock_task_limits()
+  let limits = @run_host.client_local_model_task_limits()
   for entry in self.models {
     guard entry.normalized is Some(normalized) &&
       self.model_profile is Some(profile) else {

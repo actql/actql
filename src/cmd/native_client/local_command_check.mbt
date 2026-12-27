@@ -587,7 +587,7 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
       let body = @utf8.encode(wire)
       guard @local_host.native_model_output_policy_valid(
         body,
-        local_project_mock_task_limits().bodies,
+        @run_host.client_local_model_task_limits().bodies,
       ) else {
         stop("InvalidProjectBindings")
       }
@@ -862,7 +862,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
       initialization=@local_host.WithOperationCustody,
       effect_http=settings.effect_http_installation,
       model_configurations=settings.selected_model_configurations(
-        local_project_mock_task_limits().bodies,
+        @run_host.client_local_model_task_limits().bodies,
       ),
       model_authorization=configuration.model_authorization,
       selected_calendar=settings.calendar_table is Some(_),
@@ -1325,7 +1325,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
             let configurations = self.read_model_http_configurations(
               capture,
               selected,
-              local_project_mock_task_limits(),
+              @run_host.client_local_model_task_limits(),
             )
             local_host_result(
               capture.adopt_model_http_configurations_in_original_read(
