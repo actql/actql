@@ -982,6 +982,109 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
     read(run, 0, work => work == read_work).unwrap(),
     b"first captured Source",
   )
+
+  let original = "sha256:" + "f".repeat(64)
+  let review_body = Json::object({
+    "version": Json::string("actql-run-review-projection/0.1"),
+    "prepared_invocation_cid": Json::string(original),
+    "execution_context_cid": Json::string(original),
+    "host_policy_cid": Json::string(original),
+    "approval_claims": Json::array([Json::string("invocation_scope_approved")]),
+    "authoring_context_cid": Json::string(original),
+    "redaction_policy_cid": Json::string(original),
+    "sensitivity": Json::string("restricted"),
+    "retention_class": Json::string("approval-evidence"),
+    "encryption_required": Json::boolean(true),
+    "expires_at": Json::string("2026-10-11T00:00:00.000Z"),
+    "displayed_scope": Json::object({
+      "model_invocation_scope_cid": Json::string(original),
+      "model_call_slot_cids": Json::array([Json::string(original)]),
+    }),
+    "displayed_authoring_context": Json::array([]),
+  })
+  let review = @publication.seal_run_evidence_value(
+    "run_review_projection",
+    review_body.stringify(),
+    4096,
+    64,
+    8,
+  ).unwrap()
+  let continuation = b"{\"state\":\"waiting\"}"
+  let template = checkpoint_test_artifact(run).checkpoint
+  let artifact = @checkpoint.seal_checkpoint(
+    {
+      ..template,
+      phase: Preflight,
+      kind: ModelInvocation,
+      requirements: [InvocationScopeApproved],
+      reason_code: "delegated_decision_deferred",
+      human_summary: "Review original Model",
+      required_artifact_cid: original,
+      continuation_state_cid: "sha256:" + @sha.hex(continuation),
+      review_projection_cid: @publication.run_evidence_value_identity(review),
+    },
+    native_checkpoint_limits(),
+  ).unwrap()
+  let write = database.enter_store_operation(None).unwrap()
+  database.begin_immediate().unwrap()
+  let holdings = store
+    .stage_invocation_waiting_holdings_in_journal_write(
+      write,
+      artifact,
+      review,
+      continuation,
+      crypto,
+      key,
+      _ => true,
+      sources=captures[:],
+    )
+    .unwrap()
+  assert_eq(holdings.length(), 4)
+  let plan : @host.ClientJournalPhysicalWritePlan = {
+    guards: [],
+    mutations: FixedArray::from_array(holdings),
+    exact_replacement: None,
+  }
+  client_test_fail_commit_reply(database, 1)
+  assert_true(
+    database.commit_journal_write()
+    is Err(
+      {
+        outcome: @sqlite.CommitUnknown,
+        primary: { reply: @sqlite.SqlReplyLost, .. },
+        ..
+      },
+    ),
+  )
+  assert_true(database.transaction_fenced())
+  assert_true(store.observe_journal_plan_commit(database, plan).unwrap())
+  assert_true(store.close(recover_private_results=false).unwrap())
+  database.close_checked().unwrap()
+
+  let database = @local_journal.open_host_journal(
+    path + "/" + journal_name,
+    false,
+    65536L,
+  ).unwrap()
+  let store = open_store(database, true)
+  let (restored_continuation, restored_review) = store
+    .with_publication_read(read => {
+      read.read_invocation_waiting_holdings(artifact, crypto, key, _ => true)
+    })
+    .unwrap()
+  assert_eq(restored_continuation, continuation)
+  assert_eq(
+    restored_review,
+    @utf8.encode(@publication.run_evidence_value_json(review)),
+  )
+  for holding in holdings {
+    let exact = database
+      .read(holding.target.namespace_name, holding.target.key)
+      .unwrap()
+    assert_eq(exact.revision, holding.successor_revision())
+    assert_eq(exact.body, holding.body)
+  }
+  assert_eq(store.capacity_usage().unwrap().reserved_objects, 6L)
   assert_true(store.close(recover_private_results=false).unwrap())
   database.close_checked().unwrap()
   crypto.close_checked().unwrap()
