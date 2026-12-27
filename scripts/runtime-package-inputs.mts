@@ -17,7 +17,7 @@ return {
 }
 
 
-const preparedLinkManifest = '_build/prepack-linked-runtimes.json';
+export const preparedLinkManifest = '_build/prepack-linked-runtimes.json';
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
 export function linkedRuntimeFile(owner: string) {
@@ -28,7 +28,12 @@ export function copyPreparedRuntimeLinks(source: string, producer: string, owner
   const paths = [...new Set(owners.map(linkedRuntimeFile))];
   // A regular checkout without staged links continues through the compiler.
   if (paths.some(path => !lstatSync(join(source, path), {throwIfNoEntry: false})?.isFile())) return undefined;
-  const files = Object.fromEntries(paths.map(path => {
+  return copyPreparedRuntimeFiles(source, producer, paths);
+}
+
+export function copyPreparedRuntimeFiles(source: string, producer: string, paths: Iterable<string>) {
+  mkdirSync(join(producer, dirname(preparedLinkManifest)), {recursive: true});
+  const files = Object.fromEntries(Array.from(paths, path => {
     const bytes = readFileSync(join(source, path));
     const destination = join(producer, path);
     mkdirSync(dirname(destination), {recursive: true});
@@ -41,13 +46,28 @@ export function copyPreparedRuntimeLinks(source: string, producer: string, owner
 }
 
 export function checkPreparedRuntimeLinks(root: string, owners: readonly string[], expected: string) {
+  const files = readPreparedRuntimeManifest(root, expected);
+  for (const owner of owners) checkRuntimeFile(root, files, linkedRuntimeFile(owner), owner);
+}
+
+export function checkPreparedRuntimeFiles(root: string, paths: ReadonlySet<string>, expected: string) {
+  const files = readPreparedRuntimeManifest(root, expected);
+  if (Object.keys(files).length !== paths.size || [...paths].some(path => !Object.hasOwn(files, path))) {
+    throw new Error('ChangedPrepackRuntimeFileInventory');
+  }
+  for (const path of paths) checkRuntimeFile(root, files, path, path);
+}
+
+function readPreparedRuntimeManifest(root: string, expected: string) {
   const manifest = readFileSync(join(root, preparedLinkManifest));
   if (digest(manifest) !== expected) throw new Error('ChangedPrepackRuntimeLinkManifest');
-  const files = JSON.parse(manifest.toString('utf8')) as Record<string, string>;
-  for (const owner of owners) {
-    const path = linkedRuntimeFile(owner);
-    if (!Object.hasOwn(files, path) || digest(readFileSync(join(root, path))) !== files[path]) {
-      throw new Error(`ChangedPrepackRuntimeLink:${owner}`);
-    }
+  return JSON.parse(manifest.toString('utf8')) as Record<string, string>;
+}
+
+function checkRuntimeFile(root: string, files: Record<string, string>, path: string, label: string) {
+  const file = join(root, path);
+  if (!Object.hasOwn(files, path) || !lstatSync(file, {throwIfNoEntry: false})?.isFile() ||
+      digest(readFileSync(file)) !== files[path]) {
+    throw new Error(`ChangedPrepackRuntimeLink:${label}`);
   }
 }

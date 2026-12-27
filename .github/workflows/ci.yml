@@ -1137,6 +1137,7 @@ jobs:
     outputs:
       artifact-id: ${{ steps.runtime.outputs.artifact-id }}
       package-artifact-id: ${{ steps.early-packages.outputs.artifact-id }}
+      runtime-proof: ${{ steps.build.outputs.proof }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -1219,6 +1220,8 @@ jobs:
           path: ${{ runner.temp }}/actql-distribution-runtime
           merge-multiple: true
       - name: Restore shared JS inputs for the Local Node package
+        env:
+          ACTQL_DISTRIBUTION_RUNTIME_PROOF: ${{ needs.client-distribution-runtime.outputs.runtime-proof }}
         run: node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/actql-distribution-runtime"
       - uses: ./.github/actions/stage-linux-local-runtime
         with:
