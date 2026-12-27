@@ -19,6 +19,7 @@ import {runInstalledSaveCancellationReplay} from './native-save-cancellation-sce
 import {canonicalText} from './check-canonical-json.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
+import {countSourceCredentialJournalEntries} from './fixtures/local-file-credential-journal.fixture.mjs';
 import {committedEffectApprovalExit} from './fixtures/committed-effect-approval.fixture.mjs';
 import {adoptedDirectModelProfile, adoptedDirectModelProgram, checkAdoptedDirectModelRequest}
   from './fixtures/direct-model-physical.fixture.mjs';
@@ -1482,7 +1483,9 @@ if (projectRoot) process.chdir(projectRoot);
 let starts = 0;
 const client = await connect({mode: 'local', durability: 'durable',
   ...(projectRoot ? {project: JSON.parse(await readFile('actql.config.json', 'utf8'))} : {}),
-  installation: {directory, authorization: {observe(event) {if (event === 'physical_start_reserved') starts++;}}},
+  installation: {directory,
+    resolveSourceSecret() { throw new Error('A Project Local File cannot resolve a provider credential'); },
+    authorization: {observe(event) {if (event === 'physical_start_reserved') starts++;}}},
 });
 async function terminal(run, refused) {
   const state = await run.wait();
@@ -1571,6 +1574,8 @@ async function checkLocalProjectCsvExtent() {
   const env = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
   child([cli, ...projectInitialAdoptionArguments({configuration, stateDirectory: directory})],
     project, env, 'csv-extent-adopt');
+  const noSourceCredentials = {grants: 0, uses: 0, claims: 0};
+  assert.deepEqual(countSourceCredentialJournalEntries(directory), noSourceCredentials);
   const cliCall = (label: string, args: string[]) => child([cli, '--mode', 'local', '--config', configuration,
     '--state-dir', directory, ...args], project, env, 'csv-extent-cli-' + label);
   const sdkCall = (action: string, handoff: string, state = directory) => child(['--input-type=module', '-e', localProjectCsvExtent,
@@ -1586,6 +1591,7 @@ async function checkLocalProjectCsvExtent() {
   const nativeState = JSON.parse(native.stdout);
   assert.equal(nativeState.status, 'succeeded');
   assert.equal(nativeState.control.physical_stop, 'confirmed');
+  assert.deepEqual(countSourceCredentialJournalEntries(directory), noSourceCredentials);
   const status = cliCall('status', ['status', nativeState.run_id, '--json']);
   assert.notEqual(status.pid, native.pid);
   assertSourceAvailability(nativeState, JSON.parse(status.stdout), ['main'], true);
@@ -1594,6 +1600,7 @@ async function checkLocalProjectCsvExtent() {
 
   const sdkFile = join(project, 'sdk-run.json');
   const sdk = sdkCall('submit', sdkFile);
+  assert.deepEqual(countSourceCredentialJournalEntries(directory), noSourceCredentials);
   // The smaller budget belongs to its own adopted Run. Keep the Project,
   // connectors, source bytes and program identical across the two admissions.
   const limited = join(project, 'limited');
@@ -1640,9 +1647,11 @@ async function checkLocalProjectCsvExtent() {
     return replay.pid;
   };
   const replayPid = await reopen(directory, originals, 'replay.json');
+  const sourceCredentials = countSourceCredentialJournalEntries(directory);
+  assert.deepEqual(sourceCredentials, noSourceCredentials);
   const limitedReplayPid = await reopen(limited, [refused], 'limited-replay.json');
   report.push({case: 'adopted-project-csv-extent', inputBytes, rows: rows.length,
-    nativePid: native.pid, sdkPid: sdk.pid, replayPid, limitedReplayPid, addedStarts: 0});
+    nativePid: native.pid, sdkPid: sdk.pid, replayPid, limitedReplayPid, addedStarts: 0, sourceCredentials});
 
   const markdown = Buffer.from('original bytes Ω\r\n');
   const input = join(data, 'README.md');
