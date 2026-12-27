@@ -1588,7 +1588,8 @@ const explicitEffectControl = (mode: typeof packedEffectControlCases[number], pi
     : mode === 'paused-cancel' ? {cancellationKind: 'accepted', runStatus: 'cancelled', physicalStop: 'confirmed',
         resultAvailable: false, effectInputReopened: {close: 'reclaiming', open: 'reclaimed'}}
       : {currentChanged: true, staleApprovalRefused: true, runStatus: 'failed',
-        effectInputRetirement: {bytes: 742, objects: 1, firstClose: true},
+        terminalCode: 'ACTQL_E_RESUME_REVALIDATION_FAILED', physicalStop: 'confirmed', resultAvailable: false,
+        effectInputRetirement: {bytes: 936, objects: 1, firstClose: true},
         refusal: {available: true, code: 'EffectTargetVersionMismatch',
           kind: 'target_version_mismatch', phase: 'effect_apply_preflight'}})});
 
@@ -1607,6 +1608,18 @@ test('normal Effect controls require original current refusals, zero actual writ
   }
   const changed = explicitEffectControl('changed-current'); changed.refusal!.code = 'ACTQL_E_UNPUBLISHED_RUN';
   assert.throws(() => assertMockEffectControlOutcome(changed as Parameters<typeof assertMockEffectControlOutcome>[0], changed.mode, changed.pid));
+  for (const mutate of [
+    value => value.effectInputRetirement!.bytes = 742,
+    value => value.effectInputRetirement!.objects = 0,
+    value => value.effectInputRetirement!.firstClose = false,
+    value => value.physicalStop = 'unknown',
+    value => value.resultAvailable = true,
+    value => value.terminalCode = 'ACTQL_E_UNPUBLISHED_RUN',
+  ] as ((value: EffectOutcome) => unknown)[]) {
+    const outcome = explicitEffectControl('changed-current'); mutate(outcome);
+    assert.throws(() => assertMockEffectControlOutcome(outcome as Parameters<typeof assertMockEffectControlOutcome>[0],
+      outcome.mode, outcome.pid));
+  }
   const restored = explicitEffectControl('approve-deny'); restored.reviewRestored = false;
   assert.throws(() => assertMockEffectControlOutcome(restored as Parameters<typeof assertMockEffectControlOutcome>[0], restored.mode, restored.pid));
   const deny = explicitEffectControl('approve-deny'); deny.refusal!.code = 'ExecutionAuthorizationDenied';

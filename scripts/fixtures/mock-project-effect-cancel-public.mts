@@ -46,6 +46,8 @@ let client: Client | undefined, failed = false, primary: ErrorCode | undefined, 
 let diagnosticFailed = false, diagnosticFailure: ErrorCode | undefined;
 let effectBeforeClose: ReturnType<typeof observeEffectInputRetirement> | undefined;
 let retirementObstruction: string | undefined;
+let reviewInput: ReturnType<typeof observeEffectInputRetirement> | undefined;
+let refusedResolution: string | undefined;
 try {
   assert.deepEqual(await targetState(), original.before);
   let expectedTarget = original.before;
@@ -141,18 +143,32 @@ try {
       assert.equal(Buffer.from(review.bytes).toString('base64'), original.reviewBase64);
       actual.reviewRestored = true;
     } else {
+      // The returned application can retire an unsent refusal before wait
+      // resolves. Bind the live payload and ciphertexts to the original Review.
+      reviewInput = observeEffectInputRetirement('.actql', original);
+      assertHeldEffectInput(reviewInput);
+      assert.equal(reviewInput.runStatus, 'waiting_checkpoint');
+      assert.equal(reviewInput.runRevision, before.control!.revision);
       const answer = await client.approve(original.checkpointId);
       await save('.approval.json', answer);
       assert.equal(answer.results.length, 1); assert.equal(answer.results[0].status, 'committed');
       assert.equal(answer.signed.length, 1);
       const resolution = JSON.parse(answer.signed[0].resolutionWire);
       assert.equal(resolution.decision, 'approved'); assert.equal(resolution.run_id, original.runId);
+      assert.equal(resolution.run_definition_cid, original.ref.runDefinitionCid);
       assert.equal(resolution.checkpoint_cid, (original.summary as CheckpointSummary & {checkpointCid: string}).checkpointCid);
+      assert.equal(resolution.review_projection_cid, original.summary.reviewProjectionCid);
       const terminal = await execution.wait();
-      Object.assign(actual, {runStatus: terminal.status, terminalCode: terminal.terminal_error?.code});
+      Object.assign(actual, {runStatus: terminal.status, terminalCode: terminal.terminal_error?.code,
+        physicalStop: terminal.control?.physical_stop, resultAvailable: terminal.result_available});
       assert.equal(terminal.run_id, original.runId); assert.equal(terminal.status, 'failed');
-      effectBeforeClose = observeEffectInputRetirement('.actql', original);
-      assertHeldEffectInput(effectBeforeClose);
+      assert.equal(terminal.terminal_error?.code, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
+      assert.equal(terminal.control!.physical_stop, 'confirmed');
+      assert.equal(terminal.result_available, false);
+      assert.equal(typeof resolution.resolution_cid, 'string');
+      refusedResolution = resolution.resolution_cid;
+      effectBeforeClose = observeEffectInputRetirement('.actql', original, reviewInput.identity.material, refusedResolution);
+      assertEffectInputRetired(reviewInput, effectBeforeClose, terminal.control!.revision);
       // The actual failed preflight's typed cause is observed separately.
       // A generic failed Run or opaque MoonBitHostFailure cannot supply it.
     }
@@ -173,13 +189,13 @@ let descriptorsAfter;
 try {
   if (effectBeforeClose !== undefined && closeReturned) {
     const {material} = effectBeforeClose.identity;
-    const after = observeEffectInputRetirement('.actql', original, material);
+    const after = observeEffectInputRetirement('.actql', original, material, refusedResolution);
     await save('.closed-input.json', after);
     if (retirementObstruction === undefined) {
-      assertEffectInputRetired(effectBeforeClose, after);
-      assert.equal(effectBeforeClose.identity.bytes, 742);
-      actual.effectInputRetirement = {bytes: effectBeforeClose.identity.bytes, objects: 1, firstClose: true};
-      await save('.effect-input-retirement.json', {before: effectBeforeClose, after});
+      assert.ok(reviewInput && refusedResolution);
+      assert.deepEqual(after, effectBeforeClose);
+      actual.effectInputRetirement = {bytes: reviewInput.identity.bytes, objects: 1, firstClose: true};
+      await save('.effect-input-retirement.json', {before: reviewInput, stopped: effectBeforeClose, after});
     } else {
       await stat(retirementObstruction);
       assert.deepEqual(after, effectBeforeClose);

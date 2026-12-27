@@ -64,7 +64,8 @@ function originalSettlements(db: DatabaseSync, read: ReturnType<typeof recordRea
   return originals;
 }
 
-export function observeEffectInputRetirement(installation: string, original: Original, material?: string) {
+export function observeEffectInputRetirement(installation: string, original: Original, material?: string,
+  refusedResolution?: string) {
   const db = new DatabaseSync(join(installation, 'state', 'client.sqlite3'), {readOnly: true});
   try {
     db.exec('BEGIN');
@@ -83,6 +84,13 @@ export function observeEffectInputRetirement(installation: string, original: Ori
     const state = JSON.parse(saved.state);
     assert.equal(state.run_id, original.runId);
     assert.equal(state.result_available, false);
+    if (refusedResolution !== undefined) {
+      assert.match(refusedResolution, cid);
+      assert.equal(state.status, 'failed');
+      assert.equal(saved.resolution_cid, refusedResolution);
+      assert.deepEqual(saved.effect_ledger, []);
+      assert.deepEqual(saved.unknown_effects, []);
+    }
     let cancelId: string | undefined;
     if (state.status === 'cancelled') {
       const index = record.cancellation_head;
@@ -174,10 +182,17 @@ export function assertHeldEffectInput(before: Custody) {
   assert.equal(new Set(before.custody.map(row => row.key.split(':')[0])).size, 5);
 }
 
-export function assertEffectInputRetired(before: Custody, after: Custody) {
+export function assertEffectInputRetired(before: Custody, after: Custody, refusedRevision?: number) {
   assert.ok(before.state === 'sealed' || before.state === 'reclaiming');
-  assert.equal(after.runStatus, before.runStatus);
-  assert.equal(after.runRevision, before.runRevision);
+  if (refusedRevision !== undefined) {
+    assert.equal(before.runStatus, 'waiting_checkpoint');
+    assert.ok(refusedRevision > before.runRevision);
+    assert.equal(after.runStatus, 'failed');
+    assert.equal(after.runRevision, refusedRevision);
+  } else {
+    assert.equal(after.runStatus, before.runStatus);
+    assert.equal(after.runRevision, before.runRevision);
+  }
   assert.equal(after.cancelId, before.cancelId);
   assert.deepEqual(after.identity, before.identity);
   assert.equal(after.state, 'reclaimed');

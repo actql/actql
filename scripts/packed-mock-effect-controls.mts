@@ -25,6 +25,7 @@ type ChildObservation = {
   fault?: unknown; observationComplete?: unknown; observationStatus?: ObservationStatus;
   workObservation?: Work; refusal?: unknown; reviewRestored?: boolean; runStatus?: unknown; cancellationKind?: unknown;
   physicalStop?: unknown; resultAvailable?: unknown; currentChanged?: unknown; staleApprovalRefused?: unknown;
+  terminalCode?: unknown;
   step?: unknown; phase?: unknown; firstFailedStep?: unknown; event?: unknown; originalImportFailed?: unknown;
   effectInputRetirement?: {bytes: number; objects: number; firstClose: boolean};
   effectInputReopened?: {close: string; open: string};
@@ -95,7 +96,12 @@ export function assertMockEffectControlOutcome(actual: ChildObservation, mode: M
     assert.deepEqual(actual.refusal, {available: true, code: 'EffectTargetVersionMismatch',
       kind: 'target_version_mismatch', phase: 'effect_apply_preflight'});
     assert.equal(actual.staleApprovalRefused, true);
-    assert.deepEqual(actual.effectInputRetirement, {bytes: 742, objects: 1, firstClose: true});
+    assert.equal(actual.terminalCode, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
+    assert.equal(actual.physicalStop, 'confirmed');
+    assert.equal(actual.resultAvailable, false);
+    // The sealed owner holds the encrypted public Result. Its two rows are
+    // 604 bytes before the envelope, as in the successful approval control.
+    assert.deepEqual(actual.effectInputRetirement, {bytes: 128 + 4 * Math.ceil(604 / 3), objects: 1, firstClose: true});
   }
 }
 
