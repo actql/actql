@@ -325,8 +325,20 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       match context {
         None => None
         Some(original) => {
+          let registered = local_command_registered_effect_check(
+            Some(capture),
+            settings,
+            environment,
+            preparing=configuration.adopted_sdk().map(value => value.policy),
+            runtime=Some(runtime),
+          ) catch {
+            ClientStop(message) => return Err(CommandApplication(message))
+          }
           let sources = match
-            capture.prepare_shared_http_sources_in_original_read(original) {
+            capture.prepare_shared_http_sources_in_original_read(
+              original,
+              Checked(registered),
+            ) {
             Ok(value) => value
             Err(issue) => return Err(CommandAdoption(issue))
           }
