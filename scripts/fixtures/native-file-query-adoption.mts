@@ -62,7 +62,7 @@ const cancellationSource: FixtureSource = {
     label: fileKey, amount: {type: 'decimal', precision: 8, scale: 1, nullable: false},
     occurred: {type: 'timestamp', nullable: false}, maybe: {type: 'number', nullable: true}},
   facts: {relation_keys: {candidate_keys: [['key']]}},
-  rows: Array.from({length: 100}, (_, id) => ({
+  rows: Array.from({length: 4096}, (_, id) => ({
     key: String(id).padStart(4, '0'), id, label: 'mixed', amount: '0.1',
     occurred: '2026-12-23T00:04:09.000Z', maybe: id % 2 ? id : null,
   })),
