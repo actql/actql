@@ -1748,7 +1748,15 @@ try {
     throw new Error('InvalidPackedEffectStep');
   }
 } catch (error) {
-  if (targetReadApproval) console.error('Target read before close', step, targetOperation, error?.code, error?.cause?.code);
+  if (targetReadApproval) {
+    const causeTags = [];
+    let cause = process.env.PACKED_RCE_TRANSPORT === 'local' ? error?.cause : undefined;
+    for (let depth = 0; depth < 6 && Number.isInteger(cause?.$tag); depth++) {
+      causeTags.push(cause.$tag);
+      cause = cause._0;
+    }
+    console.error('Target read before close', step, targetOperation, error?.code, error?.cause?.code, causeTags);
+  }
   throw error;
 } finally {
   await client.close();
@@ -2148,7 +2156,7 @@ try {
             try {
               const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
               console.error('Target read saved evidence', targetResumeEvidence(
-                env.ACTQL_LOCAL_STATE_DIR!, ref.runDefinitionCid));
+                env.ACTQL_LOCAL_STATE_DIR!, ref));
             } catch { console.error('Target read saved evidence unavailable'); }
           }
           throw error;

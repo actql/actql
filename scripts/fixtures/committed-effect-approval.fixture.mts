@@ -37,7 +37,7 @@ function readEffectCheckpoint(database: DatabaseSync, runDefinitionCid: string) 
   return typeof checkpoint === 'string' ? JSON.parse(checkpoint) : undefined;
 }
 
-function readEffectReceipts(database: DatabaseSync, runDefinitionCid: string) {
+function readEffectReceipts(database: DatabaseSync, runDefinitionCid: string, runKey: string | null = null) {
   return database.prepare(`SELECT receipt.record_key, receipt.revision, receipt.body
     FROM actql_records AS receipt
     JOIN actql_records AS entry ON entry.namespace = 'client_effect_ledger_entries'
@@ -46,7 +46,8 @@ function readEffectReceipts(database: DatabaseSync, runDefinitionCid: string) {
       AND run.record_key = json_extract(CAST(entry.body AS TEXT), '$.logical_request_scope_cid')
     WHERE receipt.namespace = 'client_effect_row_receipt'
       AND json_extract(json_extract(CAST(run.body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?
-    ORDER BY receipt.record_key`).all(runDefinitionCid);
+      AND (? IS NULL OR run.record_key = ?)
+    ORDER BY receipt.record_key`).all(runDefinitionCid, runKey, runKey);
 }
 
 function observeJournal<T>(directory: string, read: (database: DatabaseSync) => T) {
@@ -65,17 +66,46 @@ export function readCommittedEffectReceipts(directory: string, runDefinitionCid:
 
 // Only report closed labels and counts for the failed child’s own Run.
 // A receipt proves an outcome, not physical stop or Result publication.
-export function targetResumeEvidence(directory: string, runDefinitionCid: string) {
+export function targetResumeEvidence(directory: string, ref: {
+  namespaceId: string; authorityScopeCid: string; runDefinitionCid: string;
+}) {
+  const {namespaceId, authorityScopeCid, runDefinitionCid} = ref;
   return observeJournal(directory, db => {
-    const saved = readEffectCheckpoint(db, runDefinitionCid);
-    if (!saved) return {checkpoint: false};
+    const run = db.prepare(`SELECT record_key, revision,
+        json_extract(CAST(body AS TEXT), '$.checkpoint') AS checkpoint
+      FROM actql_records WHERE namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.scope_id') = ?
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.request'), '$.authority_scope_cid') = ?
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+      .get(namespaceId, authorityScopeCid, runDefinitionCid);
+    if (typeof run?.record_key !== 'string' || typeof run.checkpoint !== 'string') return {checkpoint: false};
+    const saved = JSON.parse(run.checkpoint);
     const checkpoint = JSON.parse(saved.checkpoint);
     if (checkpoint.run_definition_cid !== runDefinitionCid) return {checkpoint: false};
     const state = JSON.parse(saved.state);
-    const claim = JSON.parse(saved.resume_intent);
-    const receipts = readEffectReceipts(db, runDefinitionCid);
+    const claim = JSON.parse(saved.resume_intent) ?? {};
+    const receipts = readEffectReceipts(db, runDefinitionCid, run.record_key);
+    const committed = db.prepare(`SELECT count(*) AS rows FROM actql_records WHERE namespace = 'public_index'
+      AND json_extract(CAST(body AS TEXT), '$[0]') = 'committed-publication-head-v1'
+      AND json_extract(CAST(body AS TEXT), '$[1][0]') = ?
+      AND json_extract(CAST(body AS TEXT), '$[1][1]') = ?
+      AND json_extract(CAST(body AS TEXT), '$[1][2]') = ?`).get(namespaceId, authorityScopeCid, runDefinitionCid);
+    const prepared = db.prepare(`SELECT count(*) AS rows FROM actql_records AS p
+      JOIN actql_records AS r ON r.namespace = 'publication_contract'
+        AND r.record_key = json_extract(CAST(p.body AS TEXT), '$[1]')
+      WHERE p.namespace = 'prepared_publication_index'
+        AND json_extract(CAST(p.body AS TEXT), '$[0]') = 'actql-native-prepared-file-publication/0.1'
+        AND json_extract(CAST(r.body AS TEXT), '$.namespace_id') = ?
+        AND json_extract(CAST(r.body AS TEXT), '$.authority_scope_cid') = ?
+        AND json_extract(CAST(r.body AS TEXT), '$.run_definition_cid') = ?`).get(namespaceId, authorityScopeCid, runDefinitionCid);
     return {
-      checkpoint: true, signed: typeof saved.verified_wire === 'string',
+      checkpoint: true,
+      revision: run.revision,
+      preparedIndex: prepared?.rows,
+      committedHead: committed?.rows,
+      claimGeneration: typeof claim.generation === 'string' ? claim.generation : null,
+      claimLiveAtObservation: Number(claim.lease_expires_ms) > Date.now(),
+      signed: typeof saved.verified_wire === 'string',
       claimed: claim.state === 'claimed', resuming: state.status === 'resuming',
       resultAvailable: state.result_available === true,
       stop: state.control?.physical_stop === 'confirmed' ? 'confirmed'
