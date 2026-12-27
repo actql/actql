@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
 import {createInstalledHttpChatRegistration, createInstalledPreparedHttpChatRegistration} from './_internal/installed-http-chat.mjs';
-import {createInferIoNotification} from '../../adapters/host-node/infer-io-notification.mjs';
+import {modelIoWakeup} from '../../scripts/fixtures/model-io-wakeup.fixture.mjs';
 import {providerBindingOriginals} from '../../scripts/fixtures/model-provider-binding-fixture.mjs';
 
 import type {createHttpChatPreflight} from './_internal/model-port.mjs';
@@ -140,7 +140,7 @@ test('installed HTTP preflight keeps original endpoint headers selectors and raw
   config.projectionLimits.maxWork = 0;
   const installed = declarationFor(register, f.moon, config.providerId);
   let bind!: Bind;
-  const preflight = installed.physicalPreflight(f.request, createInferIoNotification(),
+  const preflight = installed.physicalPreflight(f.request, modelIoWakeup(),
     (callback: Bind) => { bind = callback; }, f.provider) as FixturePreflight;
   t.after(() => until(() => preflight.cleanup(), x => x));
   const plan = preflight.advance()._1;
@@ -180,7 +180,7 @@ test('prepared Host installation uses the same original raw binder and refuses a
   const register=createInstalledPreparedHttpChatRegistration(selected,bindTransport);
   const installed = declarationFor(register, f.moon, config.providerId);
   let bind!: Bind;
-  const preflight=installed.physicalPreflight(f.request,createInferIoNotification(),
+  const preflight=installed.physicalPreflight(f.request,modelIoWakeup(),
     (callback: Bind)=>{bind=callback;},f.provider) as FixturePreflight;
   t.after(()=>until(()=>preflight.cleanup(),x=>x));
   assert.deepEqual([prepared,starts,closes],[0,0,0]);
@@ -270,8 +270,8 @@ test('missing Common runtime or original physical context refuses without projec
   }
   const installed = declarationFor(register, f.moon, config.providerId);
   for (const args of [[f.request, {}, () => {}, f.provider],
-    [f.request, createInferIoNotification(), undefined, f.provider],
-    [f.request, createInferIoNotification(), () => {}, undefined]]) {
+    [f.request, modelIoWakeup(), undefined, f.provider],
+    [f.request, modelIoWakeup(), () => {}, undefined]]) {
     assert.throws(() => installed.physicalPreflight(...args), /HTTPChatOriginalPhysicalContextUnavailable/u);
   }
   assert.equal(f.counts.projections, 0); assert.equal(f.counts.sends, 0);

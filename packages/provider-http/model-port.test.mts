@@ -5,7 +5,7 @@ import {setImmediate as turn} from 'node:timers/promises';
 import {createServer} from 'node:http';
 import {createHttpChatPreflight} from './_internal/model-port.mjs';
 import {createOriginalUndiciFetch, prepareOriginalUndiciFetch} from '@actql/local-node/_internal/model-http-transport';
-import {createInferIoNotification, claimInferIoNotification} from '../../adapters/host-node/infer-io-notification.mjs';
+import {modelIoWakeup} from '../../scripts/fixtures/model-io-wakeup.fixture.mjs';
 
 import type {AddressInfo} from 'node:net';
 
@@ -297,8 +297,7 @@ test('independent HTTP uses two explicitly authorized loopback fixture endpoints
     await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
     t.after(()=>new Promise<Error | undefined>(resolve=>{server.close(resolve);server.closeAllConnections();}));
     const endpoint=`http://127.0.0.1:${(server.address() as AddressInfo).port}/chat`;
-    const notification=createInferIoNotification();
-    const wake=claimInferIoNotification(notification);t.after(()=>wake.close());
+    const notification=modelIoWakeup();
     let raw: Raw | undefined;
     const f=fixture({endpoint,fetch:(url,init)=>{assert.equal(url,endpoint);return nativeFetch(url,init as RequestInit);},
       notify:notification.notify,
@@ -306,9 +305,9 @@ test('independent HTTP uses two explicitly authorized loopback fixture endpoints
     t.after(()=>finish(f));const call=f.port.preflight.advance()._1!.start(f.entry)!;
     let result;
     for(let i=0;i<8;i++) {
-      const ticket=wake.arm();
-      try {result=call.poll();if(result.kind==='chat')break;await ticket.promise;}
-      finally {ticket.dispose();}
+      result=call.poll();
+      if(result.kind==='chat')break;
+      await notification.wait();
     }
     assert.equal(result!.kind,'chat');
     assert.equal(requests,1);assert.equal(raw!.status,200);assert.equal(raw!.transportComplete,true);
@@ -453,8 +452,7 @@ for (const mode of ['complete', 'response-loss', 'partial-response-loss', 'chunk
       observedHeaders:['content-type']};
     const selected=createOriginalUndiciFetch({endpoint,requestLimits:{maxBytes:4096,maxHeaderBytes:128,maxHeaders:4},
       responseLimits,physicalAcquisitionLimits:{maxPlaintextBytes:4096,maxBorrowedBackingBytes:16384,maxReads:32}});
-    const notification=createInferIoNotification();
-    const wake=claimInferIoNotification(notification);t.after(()=>wake.close());
+    const notification=modelIoWakeup();
     let prepared=0,physicalClosed=false,physicalCloseCalls=0,rawCloses=0;
     let release!: () => void;
     const deliveryGate=new Promise<void>(resolve=>{release=resolve;});
@@ -499,9 +497,9 @@ for (const mode of ['complete', 'response-loss', 'partial-response-loss', 'chunk
       assert.equal(plan.start(f.entry),undefined);
       let result: Poll | undefined;
       for (let i=0;i<8;i++) {
-        const ticket=wake.arm();
-        try { result=call.poll();if(result.kind!=='pending')break;await ticket.promise; }
-        finally { ticket.dispose(); }
+        result=call.poll();
+        if(result.kind!=='pending')break;
+        await notification.wait();
       }
       const complete=mode==='complete';
       const saved = mode !== 'response-loss';

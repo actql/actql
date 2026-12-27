@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import test from 'node:test';
 import {setImmediate as turn} from 'node:timers/promises';
 import type {LanguageModelV4GenerateResult} from '@ai-sdk/provider';
-import {claimInferIoNotification, createInferIoNotification} from '../../adapters/host-node/infer-io-notification.mjs';
+import {modelIoWakeup} from '../../scripts/fixtures/model-io-wakeup.fixture.mjs';
 import {fixtureStructuredChatOptions, prepareSelectedChat} from './selected-chat.fixture.mjs';
 import {cleanupSdkPreparation, confirmSavedSdkTransportResponse, pollSdkDecode, pollSdkPreparation,
   pollSdkTransport, prepareSdkTransport, sdkTransportRawObservation, startSdkTransport,
@@ -33,7 +33,7 @@ test('the SDK binds both Raw copies to the original fetch and transfers the deco
     });
     const address = server.address();
     assert.ok(address && typeof address !== 'string');
-    const io = claimInferIoNotification(createInferIoNotification());
+    const io = modelIoWakeup();
     const handle = prepareSelectedChat({baseURL: 'http://127.0.0.1:' + address.port + '/v1',
       apiKey: 'fixture-only', selector: 'fixture-chat', modelId: 'gpt-4.1-nano',
       options: {...fixtureStructuredChatOptions('Original e\u0301\r\n', 16),
@@ -41,23 +41,18 @@ test('the SDK binds both Raw copies to the original fetch and transfers the deco
           properties: {risk: {type: 'string'}}, required: ['risk'], additionalProperties: false}}},
       maxRequestBytes: 4096, maxHeaderBytes: 4096, maxHeaders: 16, notify: io.notify});
     t.after(async () => {
-      try {
-        for (let i = 0; i < 40; i++) {
-          if (cleanupSdkPreparation(handle)) return;
-          await turn();
-        }
-        assert.fail('Original SDK preparation did not retire');
-      } finally {io.close();}
+      for (let i = 0; i < 40; i++) {
+        if (cleanupSdkPreparation(handle)) return;
+        await turn();
+      }
+      assert.fail('Original SDK preparation did not retire');
     });
     async function wait(poll: (handle: unknown) => {kind: string}, expected: string) {
       for (let i = 0; i < 300; i++) {
-        const ticket = io.arm();
-        try {
-          const {kind} = poll(handle);
-          if (kind === expected) return;
-          assert.equal(kind, 'pending');
-          await ticket.promise;
-        } finally {ticket.dispose();}
+        const {kind} = poll(handle);
+        if (kind === expected) return;
+        assert.equal(kind, 'pending');
+        await io.wait();
       }
       assert.fail('Missing SDK observation ' + expected);
     }
