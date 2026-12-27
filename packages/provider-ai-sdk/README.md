@@ -1,7 +1,7 @@
 # Optional AI SDK Host installer (development)
 
-This private development package provides configured and lower-level
-registration callbacks for the installed Node Host.
+This private development package provides registration callbacks for the
+installed Node Host.
 Registry publication and live OpenAI acceptance remain separate work.
 
 For development-package acceptance, install the optional provider tar alongside
@@ -122,10 +122,9 @@ try {
 }
 ```
 
-The account, signer and current egress facts come from trusted Host
-configuration. The callback does not authorize its own calls. Egress facts have
-`classification`, `region`, `providerRetention` and `trainingUse` fields; Common
-checks the actual input policy against them at the original boundary. This
+The account and signer come from trusted Host configuration. Common checks the
+actual input against the adopted Run policy's classification, region, retention,
+and training-use facts at the original boundary. This
 finite text profile accepts public input and forbids training. It selects the
 existing serial, non-streaming SDK/Undici transport with no implicit retry,
 redirect, tools, media or workflow restoration. Unknown usage remains Unknown.
@@ -146,13 +145,10 @@ initial direct HTTP profile. The named SDK profile preserves its omission of
 the SDK and compares the complete resulting JSON with that original wire. It
 does not reconstruct generation, message or schema rules in JavaScript.
 
-Before Plan construction, the normal factory adds Common's checked demand for
-all prepared rows' expected wires and the serial writer/verification workspace
-to the same original Read and Model inputs. Workspace does not become retained
-output. The existing actual-body parse, full comparison and SDK base stay
-funded without refund. The original budget remains unchanged; these construction
-quotes are not an engine/GC heap measurement. Explicit low-level recipes must
-also fund this construction under their original Owner.
+The Host reads the installed provider configuration under the original Read.
+Common charges for the bounded parse and writer before selecting the Task's
+provider. Model preflight then admits the original request plan and reserves
+transport quantities from the selected Run policy before dispatch.
 
 Create a fresh callback for a new Host, including a later process reading the
 same Saved Result. The existing Saved reader consumes its original persisted
@@ -165,10 +161,9 @@ printed in logs or committed.
 
 The registered factory requires `transportTimeouts` with positive finite
 `connectMs`, `headersMs`, `bodyMs`, and `callMs` in milliseconds (integers up to
-2,147,483,647). It freezes the values
-under the initial construction Resource, includes them in the same original
-configuration/contract bodies through Common's canonical constructor, and
-passes that selection to the fixed physical transport. Each value must fit
+2,147,483,647). It freezes the values and passes them to the Host. Common binds
+them to the original provider configuration, and the physical transport uses
+the resulting selection. Each value must fit
 the declared `budget.maxDurationMs`; that validation does not turn a quantity
 reservation into an observed duration or a timer.
 

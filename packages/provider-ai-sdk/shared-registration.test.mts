@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createRegisteredSdkProvider, createRegisteredSdkProviders} from './index.mjs';
+
+type Context = Parameters<ReturnType<typeof createRegisteredSdkProvider>>[1];
+
+const original = () => ({
+  providerId: 'models/first',
+  dataHandlingContractWire: '{}',
+  generation: {temperature: 0, topP: 1, maxOutputTokens: 4},
+  transportTimeouts: {connectMs: 100, headersMs: 200, bodyMs: 300, callMs: 400},
+  budget: {maxCalls: 1n, maxRows: 1, maxTokens: 8n, maxCostUnits: 1n, maxDurationMs: 400n},
+  observeEgress() {},
+});
+
+test('the public registration lends one immutable batch of provider options to the installed Host', async () => {
+  const options = original();
+  const route = {selector: 'alias', temperature: 0.25, topP: 0.5, maxOutputTokens: 2, taskMaxOutputTokens: 6, seed: 19};
+  const register = createRegisteredSdkProviders(Object.freeze([
+    Object.freeze({...options, modelGeneration: Object.freeze([route])}),
+    Object.freeze({...options, providerId: 'models/second', maxSecretBytes: 64}),
+  ]));
+  const captures: Parameters<Context['installSharedRegisteredSdk']>[0][] = [];
+  const context: Context = {
+    installSharedRegisteredSdk(configurations) {
+      captures.push(configurations);
+    },
+  };
+  assert.deepEqual(await register(Object.freeze({}), context), []);
+  await assert.rejects(register(Object.freeze({}), context), {code: 'OpenAIProviderConfigurationReused'});
+  assert.equal(captures.length, 1);
+  const configurations = captures[0]!;
+  options.generation.maxOutputTokens = 7;
+  options.budget.maxDurationMs = 900n;
+  route.taskMaxOutputTokens = 7;
+  assert(Object.isFrozen(configurations));
+  assert.deepEqual(configurations.map(({providerId, maxSecretBytes}) => [providerId, maxSecretBytes]),
+    [['models/first', 4096], ['models/second', 64]]);
+  assert.deepEqual(configurations[0]!.generation, {temperature: 0, topP: 1, maxOutputTokens: 4});
+  assert.deepEqual(configurations[0]!.budget, {
+    maxCalls: 1n, maxRows: 1, maxTokens: 8n, maxCostUnits: 1n, maxDurationMs: 400n,
+  });
+  assert.deepEqual(configurations[0]!.transportTimeouts, {connectMs: 100, headersMs: 200, bodyMs: 300, callMs: 400});
+  assert.deepEqual(configurations[0]!.modelGeneration, [
+    {selector: 'alias', temperature: 0.25, topP: 0.5, maxOutputTokens: 2, taskMaxOutputTokens: 6, seed: 19},
+  ]);
+  assert.equal(configurations[1]!.modelGeneration, undefined);
+});
+
+test('invalid generation, budget, deadline or route options refuse before handing the Host a registration', async () => {
+  const options = original();
+  const context: Context = {installSharedRegisteredSdk() {assert.fail('Unexpected registration');}};
+  const route = {selector: 'alias', temperature: 0.25, topP: 0.5, maxOutputTokens: 2, taskMaxOutputTokens: 6};
+  const expectRefusal = (override: object, code: string) =>
+    assert.rejects(createRegisteredSdkProvider({...options, ...override})({}, context), {code});
+  for (const override of [
+    {modelId: 'foreign'}, {baseURL: 'https://foreign.invalid'}, {apiKeyFile: 'unread'},
+    {budget: {...options.budget, maxCalls: 0n}},
+  ]) {
+    await expectRefusal(override, 'InvalidOpenAIProviderConfiguration');
+  }
+  await expectRefusal({transportTimeouts: {connectMs: 100, headersMs: 200, bodyMs: 300}},
+    'InvalidRegisteredSdkTransportTimeouts');
+  await expectRefusal({transportTimeouts: {...options.transportTimeouts, callMs: 401}},
+    'OpenAIProviderTimeoutBudgetExceeded');
+  for (const invalid of [{taskMaxOutputTokens: 9}, {topP: 0}, {temperature: 2.1}]) {
+    await expectRefusal({modelGeneration: Object.freeze([{...route, ...invalid}])},
+      'InvalidInstalledModelGenerationProfile');
+  }
+  await expectRefusal({modelGeneration: Object.freeze([route, route])}, 'InvalidInstalledModelGenerationProfile');
+  const provider = Object.freeze(options);
+  await assert.rejects(createRegisteredSdkProviders(Object.freeze([provider, provider]))({}, context),
+    {code: 'InvalidRegisteredSdkProviderConfigurations'});
+});
+
+test('a registration without the installed Host context refuses without invoking former preparation ports', async () => {
+  const legacy = {prepareConfiguration() {assert.fail('Unexpected preparation');}};
+  await assert.rejects(Reflect.apply(createRegisteredSdkProvider(original()), undefined, [{}, legacy]),
+    {code: 'OpenAIProviderConfigurationContextUnavailable'});
+});
