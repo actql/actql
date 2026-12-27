@@ -521,7 +521,8 @@ for (const mode of ['local', 'remote'] as const) {
     const run = await fixture.client.start(program);
     await stoppedRun(run);
     const result = run.result('answer');
-    const journal = new DatabaseSync(join(fixture.directory, 'state/client.sqlite3'), {readOnly: true});
+    const databasePath = join(fixture.directory, 'state/client.sqlite3');
+    const journal = new DatabaseSync(databasePath, {readOnly: true});
     try {
       const readEffects = journal.prepare(`SELECT namespace, record_key, revision, body
         FROM actql_records WHERE namespace IN ('manifest_read_grant_use', 'delivery_attempt', 'trusted_clock')
@@ -547,7 +548,7 @@ for (const mode of ['local', 'remote'] as const) {
     assert.equal(delivery.attempt.run_definition_cid, run.ref.runDefinitionCid);
     assert.deepEqual(await result.deliveryAttempt('unopened-delivery-attempt'), {kind: 'not_found'});
 
-    const saved = new DatabaseSync(join(fixture.directory, 'state/client.sqlite3'), {readOnly: true});
+    const saved = new DatabaseSync(databasePath, {readOnly: true});
     try {
       const [retention, unexpected] = saved.prepare(`SELECT policy.body
         FROM actql_records manifest JOIN actql_records policy ON policy.namespace = 'publication_contract'
@@ -570,6 +571,44 @@ for (const mode of ['local', 'remote'] as const) {
       observedAt = metadataDeleteBy - 1;
       assert.deepEqual(await result.describe(), original);
       const dataVersion = saved.prepare('PRAGMA data_version');
+      const clock = saved.prepare(`SELECT record_key, revision, body FROM actql_records
+        WHERE namespace = 'trusted_clock' AND CAST(body AS TEXT) = ?`);
+      const canonicalTime = new Date(observedAt).toISOString();
+      const [confirmedClock, extraClock] = clock.all(canonicalTime);
+      assert.ok(confirmedClock?.body instanceof Uint8Array);
+      assert.equal(typeof confirmedClock.record_key, 'string');
+      assert.equal(extraClock, undefined);
+
+      const beforeRefusals = dataVersion.get();
+      observedAt = metadataDeleteBy - 2;
+      await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+      assert.deepEqual(dataVersion.get(), beforeRefusals);
+      observedAt = Date.UTC(10_000, 0, 1);
+      await assert.rejects(result.describe(), {
+        code: mode === 'local' ? 'InvalidResultAccessClock' : 'ResultDescriptionUnavailable',
+      });
+      assert.deepEqual(dataVersion.get(), beforeRefusals);
+
+      observedAt = metadataDeleteBy - 1;
+      const edit = new DatabaseSync(databasePath);
+      try {
+        const replaceClock = edit.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'trusted_clock' AND record_key = ?");
+        const malformed = Buffer.from(confirmedClock.body);
+        malformed[0] = 0xff;
+        assert.equal(replaceClock.run(malformed, confirmedClock.record_key).changes, 1);
+        try {
+          const beforeMalformed = dataVersion.get();
+          await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
+          assert.deepEqual(dataVersion.get(), beforeMalformed);
+        } finally {
+          assert.equal(replaceClock.run(confirmedClock.body, confirmedClock.record_key).changes, 1);
+        }
+      } finally {
+        edit.close();
+      }
+      assert.deepEqual(await result.describe(), original);
+      assert.deepEqual(clock.all(canonicalTime), [confirmedClock]);
+
       const before = dataVersion.get();
       observedAt = metadataDeleteBy;
       await assert.rejects(result.describe(), {code: 'ResultDescriptionUnavailable'});

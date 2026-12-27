@@ -177,12 +177,9 @@ test('grant expiry during metadata consumption denies response without resamplin
   }
 });
 
-test('metadata refuses malformed observations and post-persistence rollback', async () => {
-  for (const returned of ['malformed', instant(2)]) {
-    const input = fixture({now: () => instant(1),
-      sampleClock: () => returned});
-    await assert.rejects(describeAuthorizedResult(input.service, request()),
-      {code: 'InvalidResultAccessClock'});
-    assert.equal(input.calls.some(([kind]) => kind === 'consume'), false);
-  }
+test('metadata refuses post-persistence rollback', async () => {
+  const input = fixture({now: () => instant(1), sampleClock: () => instant(2)});
+  await assert.rejects(describeAuthorizedResult(input.service, request()),
+    {code: 'InvalidResultAccessClock'});
+  assert.equal(input.calls.some(([kind]) => kind === 'consume'), false);
 });
