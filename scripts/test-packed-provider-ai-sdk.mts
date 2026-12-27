@@ -46,6 +46,7 @@ export const registeredSafetyAcceptanceCases = Object.freeze([
 const registeredCapabilityCase = 'registered-capabilities';
 const registeredCheckpointCase = 'registered-checkpoint';
 const missingCheckpointOriginal = 'registered-checkpoint-missing-binding';
+const revokedChangedProvider = 'registered-checkpoint-changed-route-revoked-https';
 const changedHttpsProvider = 'registered-checkpoint-changed-route-https';
 const changedCheckpointProvider = 'registered-checkpoint-changed-route';
 const unavailableCheckpointProvider = 'registered-checkpoint-provider-unavailable';
@@ -53,6 +54,7 @@ const registeredReportedRecovery = 'registered-checkpoint-reported-response-reco
 const rawCaptureDenied = 'registered-checkpoint-raw-denied';
 const registeredCheckpointFailures: Readonly<Record<string, string>> = Object.freeze({
   [rawCaptureDenied]: 'ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED',
+  [revokedChangedProvider]: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
   [changedHttpsProvider]: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
   [changedCheckpointProvider]: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
   [missingCheckpointOriginal]: 'InvalidResolution',
@@ -163,7 +165,8 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const expired = phase === 'expire';
     const missingOriginal = caseId === missingCheckpointOriginal;
     const providerUnavailable = caseId === unavailableCheckpointProvider;
-    const providerChanged = caseId === changedCheckpointProvider || caseId === changedHttpsProvider;
+    const changedHttps = caseId === changedHttpsProvider || caseId === revokedChangedProvider;
+    const providerChanged = caseId === changedCheckpointProvider || changedHttps;
     const rawDenied = caseId === rawCaptureDenied;
     const savedRefusal = rawDenied || providerChanged || providerUnavailable;
     const expectedFailure = approved || savedRefusal && !first ? registeredCheckpointFailures[caseId] : undefined;
@@ -200,7 +203,8 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
         settlementPresent: false, enteredEvidenceMatches: null});
     } else assert.equal(value.boundary, undefined);
     assert.equal(value.credentialReads, shouldSend ? 1 : 0);
-    if (caseId === changedHttpsProvider) {
+    if (caseId === revokedChangedProvider) assert.equal(value.readRevokedInfer, approved);
+    if (changedHttps) {
       assert.equal(value.intentConflict, approved ? 'intent' : undefined);
     }
     if (providerUnavailable || providerChanged) {
@@ -765,7 +769,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
     [registeredCheckpointCase, 'approve', 'cold'], [registeredReportedRecovery, 'approve', 'cold'],
     ...checkpointRefusals.map(id =>
       id === missingCheckpointOriginal ? [id, 'approve', 'expire']
-        : [rawCaptureDenied, changedCheckpointProvider, changedHttpsProvider, unavailableCheckpointProvider].includes(id)
+        : [rawCaptureDenied, changedCheckpointProvider, changedHttpsProvider, revokedChangedProvider, unavailableCheckpointProvider].includes(id)
           ? [id, 'approve', 'cold'] : [id, 'approve']),
     ...directProviderCases.map(id => [id, 'cold']),
     ...Object.keys(registeredTerminalFailures).map(id => [id, 'cold']),
