@@ -1225,7 +1225,25 @@ const execute = async () => { try {
     for (let batch = 1; batch <= batches; batch++) {
       capacityBatch = batch;
       const submissionRef = client!.newSubmission({nonce: `evidence-capacity-${batch}`});
-      run = await client!.start(program, {submissionRef});
+      try {
+        run = await client!.start(program, {submissionRef});
+      } catch (error) {
+        // The last successful handle belongs to the preceding batch.
+        try {
+          const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+          try {
+            audit.exec('BEGIN');
+            const records = audit.prepare(`SELECT namespace, count(*) AS records, sum(length(body)) AS bytes
+              FROM actql_records GROUP BY namespace ORDER BY namespace`).all();
+            const usage = audit.prepare(`SELECT namespace, reservations, reserved_bytes, reserved_objects
+              FROM actql_capacity_usage ORDER BY namespace`).all();
+            console.error('Model evidence admission', JSON.stringify({batch, records, usage}));
+          } finally {audit.close();}
+        } catch {
+          console.error('Model evidence admission snapshot unavailable', batch);
+        }
+        throw error;
+      }
       const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)});
       assert.equal(state.status, 'succeeded', `Run ${batch} of ${batches}`);
       const rows = await run.result('answer').all();
