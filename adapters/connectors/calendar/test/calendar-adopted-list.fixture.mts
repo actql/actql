@@ -147,7 +147,8 @@ async function assertCalendarContent(execution: Execution, result: string, filen
   return row;
 }
 
-type CalendarColdResult = {kind: 'serialized'; row: unknown} | {kind: 'graph'; rows: unknown[]};
+type CalendarColdResult = {kind: 'serialized'; row: unknown} | {kind: 'graph'; rows: unknown[]}
+  | {kind: 'cancelled'; revision: number};
 
 async function readCold(inputPath: string) {
   const {directory, ref, runId, result}: {directory: string; ref: RunReference; runId: string;
@@ -163,11 +164,19 @@ async function readCold(inputPath: string) {
     const execution = await client.attach(ref);
     assert.deepEqual(execution.ref, ref);
     const state = await execution.status();
-    assertClean(state);
     assert.equal(state.run_id, runId);
-    if (result?.kind === 'serialized') assert.deepEqual(await assertSerializedCalendar(execution), result.row);
-    else if (result?.kind === 'graph') assert.deepEqual(await execution.result(resultName).all(), result.rows);
-    else await assertSdkResult(execution);
+    if (result?.kind === 'cancelled') {
+      assert.equal(state.status, 'cancelled');
+      assert.equal(state.revision, result.revision);
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      assert.equal(state.result_available, false);
+      await assert.rejects(execution.result(resultName).all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    } else {
+      assertClean(state);
+      if (result?.kind === 'serialized') assert.deepEqual(await assertSerializedCalendar(execution), result.row);
+      else if (result?.kind === 'graph') assert.deepEqual(await execution.result(resultName).all(), result.rows);
+      else await assertSdkResult(execution);
+    }
   } finally {
     await client.close();
   }
@@ -236,9 +245,11 @@ async function assertColdNativeCalendar(path: string, directory: string,
 }
 
 async function adoptCalendar(t: TestContext, {
-  holdFirstReply, probe, withDatabase = false, withFile = false, graphConstruction = false, model,
+  holdFirstReply, retryAfterSeconds, cancellation = false, probe, withDatabase = false, withFile = false, graphConstruction = false, model,
 }: {
   holdFirstReply?: () => Promise<void>;
+  retryAfterSeconds?: number;
+  cancellation?: boolean;
   probe?: AdoptedHttpSourceProbe;
   withDatabase?: boolean;
   withFile?: boolean;
@@ -262,7 +273,12 @@ async function adoptCalendar(t: TestContext, {
       const target = unorderedSourceTarget(request.path ?? '');
       const page = pages[targets.indexOf(target)];
       assert(page, `Unexpected Calendar target ${request.path}`);
-      if (target === targets[0]) await holdFirstReply?.();
+      if (target === targets[0]) {
+        await holdFirstReply?.();
+        if (retryAfterSeconds !== undefined) {
+          return {status: 429, headers: {'retry-after': String(retryAfterSeconds)}, body: {rateLimited: true}};
+        }
+      }
       return probe ? probe.page('items', () => ({body: page})) : {body: page};
     }}]});
   const modelPeer = model === undefined ? undefined : await openCalendarModel(t, scratch.path);
@@ -324,7 +340,7 @@ async function adoptCalendar(t: TestContext, {
     directory, scratch: scratch.path, runtime, profile, site, siteFile, environment, connection,
   }) : await adoptHttpsSiteForTest({directory, profile, site, siteFile,
     environment, artifactDirectory: runtime,
-    realization: 'row-source-acquired', sourceConnection: connection, resources: [resource],
+    realization: 'row-source-acquired', sourceConnection: connection, resources: [resource], cancellation,
     results: [model ? 'answer' : withFile ? 'main' : resultName], sourceInOperatorConfig: withFile || model !== undefined,
     // The existing adopted INFER fixture reserves one Model Run's evidence and Result.
     storeObjects: model === 'internal' ? 32 : undefined,
@@ -1485,6 +1501,92 @@ if (process.argv[2] === modelColdMode) {
       return state;
     }
   });
+
+  for (const transport of ['local', 'https'] as const) test(
+    `Calendar ${transport} cancels the original Source after a durably received retry response`, async t => {
+      const retryAfterSeconds = 4;
+      const fixture = await adoptCalendar(t, {retryAfterSeconds, cancellation: true});
+      const {directory, requests, expectedRequests, scratch} = fixture;
+      const host = await openCalendarClients(transport, fixture);
+      const client = await host.connect();
+      let returned = false;
+      const close = async () => {
+        if (returned) return;
+        await client.close();
+        await host.close();
+        returned = true;
+      };
+      t.after(close);
+      const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+      t.after(() => journal.close());
+      const uses = journal.prepare(`SELECT namespace, record_key, revision, CAST(body AS TEXT) AS evidence
+        FROM actql_records WHERE namespace LIKE 'native-credential-use:%'
+          OR namespace LIKE 'native-credential-outcome:%' ORDER BY namespace, record_key`);
+      const publications = journal.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'");
+      assert.deepEqual(uses.all(), []);
+      const waiting = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const schedule = globalThis.setTimeout;
+      let waitingForRetry = false;
+      const timer = t.mock.method(globalThis, 'setTimeout', (...args: Parameters<typeof schedule>) => {
+        const [callback, delay, ...parameters] = args;
+        if (!waitingForRetry && delay === retryAfterSeconds * 1000 && requests().length === 1) {
+          waitingForRetry = true;
+          waiting.resolve();
+          return schedule(() => { void release.promise.then(() => callback(...parameters)); }, 0);
+        }
+        return schedule(...args);
+      });
+      const signal = AbortSignal.timeout(20_000);
+      const submissionRef = client.newSubmission({nonce: `calendar-stop-during-retry-${transport}`});
+      const submitted = client.startSource(listProgram('cancel-after-receipt'), {format: 'json', submissionRef, signal});
+      try {
+        await Promise.race([waiting.promise, submitted.then(() => assert.fail('Source finished before the retry wait'))]);
+        assert.deepEqual(requests(), expectedRequests.slice(0, 1));
+        const beforeStop = uses.all();
+        assert.equal(beforeStop.length, 2);
+        assert.equal(beforeStop[0].record_key, 'source-read-0');
+        assert.equal(beforeStop[0].evidence, 'failed\n429');
+        assert.equal(beforeStop[1].record_key, 'source-read-0');
+        const [outcome, use] = beforeStop.map(row => row.namespace);
+        assert.ok(typeof outcome === 'string' && typeof use === 'string');
+        assert.equal(outcome.replace('native-credential-outcome:', 'native-credential-use:'), use);
+        assert.equal(publications.get()?.count, 0);
+        const accepted = await client.lookupSubmission(submissionRef, {signal});
+        assert.equal(accepted.kind, 'ready');
+        const run = await client.attach(accepted.admission.ref, {signal});
+        assert.equal((await run.status({signal})).status, 'running');
+        assert.equal((await run.cancel({signal})).kind, 'accepted');
+        assert.deepEqual(uses.all(), beforeStop);
+        release.resolve();
+        assert.deepEqual((await submitted).ref, run.ref);
+        const stopped = await run.wait({until: 'terminal', signal});
+        assert.equal(stopped.status, 'cancelled');
+        assert.equal(stopped.control?.physical_stop, 'confirmed');
+        assert.equal(stopped.result_available, false);
+        await assert.rejects(run.result(resultName).all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
+        assert.deepEqual(requests(), expectedRequests.slice(0, 1));
+        assert.deepEqual(uses.all(), []);
+        assert.equal(publications.get()?.count, 0);
+        await close();
+
+        const coldFile = join(scratch.path, 'cancelled-run.json');
+        const result: CalendarColdResult = {kind: 'cancelled', revision: stopped.revision};
+        const runId = stopped.run_id;
+        await writeFile(coldFile, JSON.stringify({directory, ref: run.ref, runId, result}), {flag: 'wx'});
+        const cold = execute(process.execPath, [fileURLToPath(import.meta.url), coldMode, coldFile], {timeout: 20_000});
+        assert.ok(cold.child.pid !== undefined && cold.child.pid !== process.pid);
+        assert.deepEqual(JSON.parse((await cold).stdout), {pid: cold.child.pid, runId, credentialReads: 0});
+        assert.deepEqual(requests(), expectedRequests.slice(0, 1));
+        assert.deepEqual(uses.all(), []);
+        assert.equal(publications.get()?.count, 0);
+        scratch.passed();
+      } finally {
+        release.resolve();
+        timer.mock.restore();
+        await submitted.catch(() => {});
+      }
+    });
 
   for (const transport of ['local', 'https'] as const) test(
     `Calendar ${transport} reads the same active Source Run 128 times before publication`, async t => {
