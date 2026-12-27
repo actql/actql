@@ -262,7 +262,8 @@ if (!directHttp) {
     if (externalDuplicate) externalDuplicateSource = new URL(path, adapterModule!);
     const exact = Object.freeze({modelId: changedRoute ? 'fixture-changed-model' : original.resolvedModelId,
       selector: original.selector, apiMode, endpoint: 'https://' + original.officialHost + original.requestPath,
-      structuredCapability: Object.freeze({operation: 'structured_generate', adapter: 'supported', model: 'supported'}),
+      structuredCapability: Object.freeze({operation: 'structured_generate', adapter: 'supported',
+        model: changedRoute ? 'unsupported' : 'supported'}),
       providerOptions: Object.freeze(options),
       credential: Object.freeze({
         reference: phase === 'registered-credential-reference' ? 'ACTQL_TEST_UNAPPROVED_MODEL_KEY' : original.credentialReference,
@@ -876,14 +877,14 @@ let client: Client | undefined, primary, failed = false;
 const originalEnv = process.env;
 let externalCredentialReads = 0, trackedCredentialReads = 0, duplicateObservation, externalTerminal;
 let cancellation, unknownControl;
-let deniedSubmission, changedIssue, changedReason, historicalSavedAfterChange;
+let deniedSubmission, replayedSubmissionRef, changedIssue, changedReason, historicalSavedAfterChange;
 let missingBinding, savedAdmissionBefore: {providerBindingCid: string} | undefined;
 const enteredBefore = registeredUnknown || responsesOverLimit ? await startupModelJournalCounts() : undefined;
 const registeredBinding = capabilities || registeredUnknown
   ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedProviderBinding : undefined;
 function readSelectedModelJournal(ref: RunRef, expected: 'saved' | 'unknown') {
   assert(registeredBinding);
-  const binding = (scope: Uint8Array, slot: string) => savedAdmissionBefore?.providerBindingCid ??
+  const binding = (scope: Uint8Array, slot: string) => (retainedUnbound ? savedAdmissionBefore?.providerBindingCid : undefined) ??
     registeredBinding(resolve('.state'), ref.runDefinitionCid, scope, slot);
   if (expected === 'unknown') {
     const {journal: {scopeCid, slotCid, attemptCid, state}, providerBindingCid, stoppedEvidence} =
@@ -948,7 +949,7 @@ try {
     projectTlsConnects++;
     return (connectTls as (...args: unknown[]) => tls.TLSSocket).call(tls, {...options, host: '127.0.0.1', port: (server.address() as AddressInfo).port}, ...args);
   }) as typeof tls.connect;
-  if (retainedUnbound) {
+  if (changedRoute || retainedUnbound) {
     originalRef = JSON.parse(await readFile('run-0.json', 'utf8'));
     await assertPublicationOwnerAvailable();
     savedAdmissionBefore = readSelectedModelJournal(originalRef!, 'saved');
@@ -1023,24 +1024,45 @@ try {
       await checkResult(await client!.attach(ref),
         {id: 'original-text', outcome: 'ok', value: {answer: true}}, 0);
     };
-    if (retainedUnbound) {
-      await readOriginal();
-    }
-    const expectedReason = retainedUnbound ? 'model_provider_selection_unavailable' : 'model_provider_selection';
-    const expectedCode = retainedUnbound ? 'SubmissionRefused' : 'SubmissionConflict';
-    await assert.rejects(client.start(program('model-task:first', 'text', 'first', 'string'), {submissionRef}),
-      error => {
+    const selected = program('model-task:first', 'text', 'first', 'string');
+    if (changedRoute) {
+      // The saved submission is bound to the original route. Only a new
+      // submission selects the replacement, which cannot produce this Task.
+      const replay = await client.start(selected, {submissionRef});
+      assert.deepEqual(replay.ref, ref);
+      replayedSubmissionRef = submissionRef;
+      await checkResult(replay, {id: 'original-text', outcome: 'ok', value: {answer: true}}, 0);
+      const next = client.newSubmission({nonce: 'changed-provider'});
+      assert.notDeepEqual(next, submissionRef);
+      deniedModel = true;
+      await assert.rejects(client.start(selected, {submissionRef: next}), error => {
         changedIssue = (error as ModelIssue).code;
-        const attempt = getSubmissionAttempt(error) as (Extract<NonNullable<ReturnType<SdkEntry['getSubmissionAttempt']>>, {kind: 'refused'}> & {submissionRef?: Parameters<Client['lookupSubmission']>[0]}) | undefined;
-        changedReason = attempt?.reason;
-        if (retainedUnbound) {
-          assert.deepEqual(attempt?.submissionRef, submissionRef);
-          assert.equal(attempt!.kind, 'refused');
-          assert.equal(attempt!.guarantee, 'attempt_uncommitted_unconsumed');
-        }
-        return changedIssue === expectedCode && changedReason === expectedReason;
+        const outcome = getSubmissionOutcome(error);
+        assert.equal(outcome?.kind, 'preparation_failed');
+        assert.deepEqual(outcome.submissionRef, next);
+        changedReason = outcome.problem.code;
+        deniedSubmission = outcome;
+        return changedIssue === 'SubmissionPreparationFailed' && changedReason === 'InstalledModelStructuredModelUnsupported';
       });
-    if (changedRoute) await readOriginal();
+      const refusal = await client.lookupSubmission(next);
+      assert.equal(refusal.kind, 'preparation_failed');
+      assert.deepEqual(refusal.submissionRef, next);
+      assert.deepEqual(refusal.problem, deniedSubmission!.problem);
+      assert.equal(refusal.intentCid, deniedSubmission!.intentCid);
+      await readOriginal();
+    } else {
+      await readOriginal();
+      await assert.rejects(client.start(selected, {submissionRef}), error => {
+        changedIssue = (error as ModelIssue).code;
+        const attempt = getSubmissionAttempt(error);
+        assert.equal(attempt?.kind, 'refused');
+        changedReason = attempt.reason;
+        assert('submissionRef' in attempt);
+        assert.deepEqual(attempt.submissionRef, submissionRef);
+        assert.equal(attempt.guarantee, 'attempt_uncommitted_unconsumed');
+        return changedIssue === 'SubmissionRefused' && changedReason === 'model_provider_selection_unavailable';
+      });
+    }
     historicalSavedAfterChange = true;
     assert.equal(calls, 0);
   } else if (fresh) {
@@ -1316,8 +1338,8 @@ if (directJournal !== undefined) {
 if (directJournal !== undefined) assert.equal(observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0, true);
 if (deniedSubmission) assertSingleModelAdmission(originalRef!, 'SavedSuccess');
 const capabilityJournal = capabilities ? {supported: readSelectedModelJournal(originalRef!, 'saved')} : undefined;
+if (changedRoute || retainedUnbound) assert.deepEqual(capabilityJournal!.supported, savedAdmissionBefore);
 if (retainedUnbound) {
-  assert.deepEqual(capabilityJournal!.supported, savedAdmissionBefore);
   verifyFixtureCombinedModelInputStillAbsent(originalRef!, missingBinding!);
 }
 const enteredAfter = registeredUnknown ? assertSingleModelAdmission(originalRef!, 'EnteredUnknown') : undefined;
@@ -1386,6 +1408,7 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
   ...(capabilities ? {capabilityRoutes: [selectedRoute.selector, deniedAlias], capabilityCredentialReads,
     deniedCredentialReads, capabilityJournal,
     ...(deniedSubmission === undefined ? {} : {deniedSubmission}),
+    ...(changedRoute ? {replayedSubmissionRef} : {}),
     ...(changedIssue === undefined ? {} : {changedIssue, changedReason, historicalSavedAfterChange})} : {}),
   ...(retainedUnbound ? {missingBindingEvidence: missingBinding!} : {}),
   ...(mixed ? {mixedProviders: routes.map(original => original.providerId),

@@ -420,18 +420,17 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     }
     assert.equal(value.deniedCredentialReads, 0);
     if (phase === 'changed-route' || phase === 'retained-unbound') {
-      assert.equal(value.changedIssue, phase === 'retained-unbound' ? 'SubmissionRefused' : 'SubmissionConflict');
-      assert.equal(value.changedReason, phase === 'retained-unbound' ?
-        'model_provider_selection_unavailable' : 'model_provider_selection');
       assert.equal(value.historicalSavedAfterChange, true);
-      if (phase === 'retained-unbound') {
-        const cid = /^sha256:[0-9a-f]{64}$/u;
-        const evidence = value.missingBindingEvidence as {originalSha256: string; admittedSha256: string} | undefined;
-        assert(evidence !== undefined);
-        for (const identity of [evidence.originalSha256, evidence.admittedSha256, journal.supported.attemptCid,
-          journal.supported.entrySha256, journal.supported.settlementSha256]) assert.match(identity as string, cid);
-        assert.notEqual(evidence.originalSha256, evidence.admittedSha256);
-      }
+      for (const identity of [journal.supported.attemptCid, journal.supported.entrySha256,
+        journal.supported.settlementSha256]) assert.match(identity as string, /^sha256:[0-9a-f]{64}$/u);
+    }
+    if (phase === 'retained-unbound') {
+      assert.equal(value.changedIssue, 'SubmissionRefused');
+      assert.equal(value.changedReason, 'model_provider_selection_unavailable');
+      const evidence = value.missingBindingEvidence as {originalSha256: string; admittedSha256: string} | undefined;
+      assert(evidence !== undefined);
+      for (const identity of [evidence.originalSha256, evidence.admittedSha256]) assert.match(identity, /^sha256:[0-9a-f]{64}$/u);
+      assert.notEqual(evidence.originalSha256, evidence.admittedSha256);
     } else {
       const refusal = value.deniedSubmission as {kind: string; intentCid: string; submissionRef: object; problem: {code: string}};
       assert.equal(refusal.kind, 'preparation_failed');
@@ -439,6 +438,12 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert.match(refusal.intentCid, /^sha256:[0-9a-f]{64}$/u);
       assert(refusal.submissionRef);
       assert(!Object.hasOwn(refusal, 'admission'));
+      if (phase === 'changed-route') {
+        assert.equal(value.changedIssue, 'SubmissionPreparationFailed');
+        assert.equal(value.changedReason, refusal.problem.code);
+        assert.notDeepEqual(refusal.submissionRef, value.replayedSubmissionRef);
+        assert(value.replayedSubmissionRef);
+      }
       if (phase === 'cold') assert.equal(value.originalSavedFirst, true);
     }
     return;
@@ -753,6 +758,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         join(prepared.consumer, 'model-resource-cut.fixture.mjs'));
       await copyFile(join(repository, 'adapters/host-node/fixtures/work-observation.fixture.mjs'),
         join(prepared.consumer, 'work-observation.fixture.mjs'));
+      let originalCapabilityJournal: unknown;
       let originalPid: number | undefined, originalRunDefinitionCid: unknown, deniedSubmission: unknown;
       let originalAuthorityScopeCid: unknown, originalDirectJournal: unknown, originalDirectDependencyClosure: unknown;
       let originalDirectRaw: unknown, originalDirectResult: unknown;
@@ -844,6 +850,10 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
           }
           if (phase === id) originalRunDefinitionCid = value.originalRunDefinitionCid;
           else assert.equal(value.originalRunDefinitionCid, originalRunDefinitionCid);
+          if (id === registeredCapabilityCase) {
+            if (phase === id) originalCapabilityJournal = value.capabilityJournal;
+            else assert.deepEqual(value.capabilityJournal, originalCapabilityJournal);
+          }
           if (id === registeredCapabilityCase || id === registeredResponsesLimitCase) {
             if (phase === id) deniedSubmission = value.deniedSubmission;
             if (phase === 'cold') assert.deepEqual(value.deniedSubmission, deniedSubmission);

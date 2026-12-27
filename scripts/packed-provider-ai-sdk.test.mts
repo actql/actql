@@ -993,6 +993,19 @@ test('unsupported registered model has one saved refusal and no second admission
       assert.throws(() => check(change), {code: 'ERR_ASSERTION'});
     }
   }
+  const phase = 'changed-route';
+  const supported = {...common.capabilityJournal.supported, entrySha256: cid('5'), settlementSha256: cid('6')};
+  const changed = (change: Observation) => checkPackedProviderObservation({caseId, phase, pid: 23, originalPid: 21,
+    observation: {...common, phase, calls: 0, projectTlsConnects: 0, originalModelStarts: 0, capabilityCredentialReads: 0,
+      capabilityJournal: {supported}, historicalSavedAfterChange: true, replayedSubmissionRef: {nonce: 'installed-0'},
+      changedIssue: 'SubmissionPreparationFailed', changedReason: deniedSubmission.problem.code, ...change}});
+  changed({});
+  for (const wrong of [{calls: 1}, {projectTlsConnects: 1}, {capabilityCredentialReads: 1}, {originalModelStarts: 1},
+    {replayedSubmissionRef: deniedSubmission.submissionRef}, {historicalSavedAfterChange: false},
+    {changedIssue: 'SubmissionConflict'}, {changedReason: 'model_provider_selection'},
+    {capabilityJournal: {supported: {...supported, entrySha256: 'missing'}}}]) {
+    assert.throws(() => changed(wrong), {code: 'ERR_ASSERTION'});
+  }
 });
 
 test('retained original without a selected binding remains readable and refuses execution replay', () => {
