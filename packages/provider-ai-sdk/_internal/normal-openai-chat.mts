@@ -72,8 +72,8 @@ function readRegisteredModelGeneration(raw: unknown, maxTokens: bigint, context:
 type SharedProviderOptions = ReturnType<typeof sharedProviderOptions>;
 
 function sharedProviderOptions(fields: PropertyDescriptorMap, context: ConfigurationContext) {
-  const value = data(fields, ['providerId', 'dataHandlingContractWire', 'generation', 'budget', 'observeEgress',
-      'transportTimeouts'], ['maxSecretBytes', 'modelGeneration']) as unknown as RegisteredSdkProviderOptions;
+  const value = data(fields, ['providerId', 'dataHandlingContractWire', 'generation', 'budget', 'transportTimeouts'],
+    ['maxSecretBytes', 'modelGeneration']) as unknown as RegisteredSdkProviderOptions;
   const generation = Object.freeze(data(ownFields(value.generation),
     ['temperature', 'topP', 'maxOutputTokens'], ['seed'])) as RegisteredSdkProviderOptions['generation'];
   const budget = Object.freeze(data(ownFields(value.budget),
@@ -81,8 +81,7 @@ function sharedProviderOptions(fields: PropertyDescriptorMap, context: Configura
   const maxSecretBytes = value.maxSecretBytes ?? 4096;
   const transportTimeouts = originalLocalModelHttpTransport().fixedOriginalTransportTimeouts(value.transportTimeouts);
   if (!text(value.providerId, 256) || !text(value.dataHandlingContractWire, 4096) ||
-      !integer(maxSecretBytes, 1, 4096) || typeof value.observeEgress !== 'function' ||
-      !typedGeneration(generation) || typeof budget.maxRows !== 'number' ||
+      !integer(maxSecretBytes, 1, 4096) || !typedGeneration(generation) || typeof budget.maxRows !== 'number' ||
       ![budget.maxCalls, budget.maxTokens, budget.maxCostUnits, budget.maxDurationMs].every(representsInt64)) {
     refuse('InvalidOpenAIProviderConfiguration');
   }

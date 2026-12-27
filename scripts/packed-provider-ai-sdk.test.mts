@@ -235,7 +235,7 @@ async function fixture(t: TestContext) {
         credentialTerminal: {status: 'failed', code: 'ACTQL_E_CREDENTIAL_UNAVAILABLE',
           physicalStop: 'confirmed', resultAvailable: false}} : {}),
       ...(phase === 'warm' ? {tasks: 2, requests: 2} : phase === 'cold'
-        ? {egressChecks: 0, ...(profile.missingKey ? {}
+        ? {...(profile.missingKey ? {}
           : profile.timeout === null ? {originalSavedFirst: true} : {originalUnknown: true, zeroResend: true})}
         : {tasks: 1, requests: 1, ...(profile.usage === null ? {} : {usageMode: profile.usage})}),
       ...(profile.timeout === null ? {} : {...enteredObservation(pid, sends), timeoutMode: profile.timeout, preserveOriginalState: true}),
@@ -486,7 +486,7 @@ test('optional timeout originals retain independent installations and same-profi
     const cold = result.phases.find(row => row.case === id && row.phase === 'cold');
     assert.equal(cold!.actual!.timeoutMode, mode);assert.equal(cold!.actual!.preserveOriginalState, true);
     assert.equal(cold!.actual!.originalUnknown, true);assert.equal(cold!.actual!.zeroResend, true);
-    assert.equal(cold!.actual!.calls, 0);assert.equal(cold!.actual!.egressChecks, 0);
+    assert.equal(cold!.actual!.calls, 0);
     assert.equal(cold!.actual!.originalSavedFirst, undefined);
     if (mode === 'call') {
       const original = result.phases.find(row => row.case === id && row.phase === id);
@@ -509,12 +509,12 @@ test('whole-call timeout observation requires continuous body writes and peer cl
     {responseClosedBeforeFirstClose:false}, {responseClosedBeforeFirstClose:undefined},
   ]) assert.throws(() => checkPackedProviderObservation({caseId:'timeout-call', phase:'timeout-call',
     pid:originalPid, observation:{...observation, ...change}}));
-  const cold = {...enteredObservation(pid, 0), phase:'cold', calls:0, egressChecks:0, firstCloseReturned:true, aliveScopedFD0:true,
+  const cold = {...enteredObservation(pid, 0), phase:'cold', calls:0, firstCloseReturned:true, aliveScopedFD0:true,
     registeredSdk:true, projectCredential:true, projectTlsConnects:0,
     timeoutMode:'call', preserveOriginalState:true, originalUnknown:true, zeroResend:true};
   checkPackedProviderObservation({caseId:'timeout-call', phase:'cold', pid, originalPid, observation:cold});
   for (const change of [{originalUnknown:false}, {zeroResend:false}, {timeoutMode:'body'},
-    {calls:1}, {egressChecks:1}, {projectTlsConnects:1}, {registeredSdk:false}, {originalSavedFirst:true}]) {
+    {calls:1}, {projectTlsConnects:1}, {registeredSdk:false}, {originalSavedFirst:true}]) {
     assert.throws(() => checkPackedProviderObservation({caseId:'timeout-call', phase:'cold', pid,
       originalPid, observation:{...cold, ...change}}));
   }
@@ -522,7 +522,7 @@ test('whole-call timeout observation requires continuous body writes and peer cl
 
 test('optional timeout cold completion refuses mismatched Unknown, resend, profile, process and close evidence', async t => {
   const originalPid = 70001, pid = 70002;
-  const observation = (mode: string) => ({...enteredObservation(pid, 0), phase: 'cold', calls: 0, egressChecks: 0, firstCloseReturned: true,
+  const observation = (mode: string) => ({...enteredObservation(pid, 0), phase: 'cold', calls: 0, firstCloseReturned: true,
     aliveScopedFD0: true, registeredSdk: true, projectCredential: true, projectTlsConnects: 0,
     timeoutMode: mode, preserveOriginalState: true, originalUnknown: true, zeroResend: true});
   for (const mode of ['headers', 'body', 'call'])
@@ -531,7 +531,7 @@ test('optional timeout cold completion refuses mismatched Unknown, resend, profi
   // than repacking/reinstalling every unchanged case for each assertion.
   for (const [mode, change, samePid] of [
     ['headers', {originalUnknown: false}], ['body', {zeroResend: false}],
-    ['headers', {calls: 1}], ['body', {egressChecks: 1}], ['headers', {timeoutMode: 'body'}],
+    ['headers', {calls: 1}], ['headers', {timeoutMode: 'body'}],
     ['body', {preserveOriginalState: false}], ['headers', {firstCloseReturned: false}],
     ['body', {aliveScopedFD0: false}], ['headers', {}, true],
   ] satisfies readonly (readonly [string, Observation, boolean?])[]) {
@@ -620,7 +620,7 @@ test('optional consumer refuses a foreign hosted SHA before output or installati
 
 test('the ordinary warm consumer binds two separate Runs to the same saved attempts at cold read', () => {
   const saved = {phase: 'cold', firstCloseReturned: true, aliveScopedFD0: true,
-    registeredSdk: true, projectCredential: true, projectTlsConnects: 0, calls: 0, egressChecks: 0,
+    registeredSdk: true, projectCredential: true, projectTlsConnects: 0, calls: 0,
     originalSavedFirst: true, warmOriginals};
   const observe = (observation: Observation, pid = 12) =>
     checkPackedProviderObservation({caseId: 'warm', phase: 'cold', originalPid: 11, pid, observation});
@@ -670,7 +670,7 @@ test('Project acceptance requires the original environment credential path and n
     calls: 1, projectTlsConnects: 1, maxCalls: 1, tasks: 1, requests: 1, usageMode: 'reported',
     registeredSdk: true, ...savedUsageObservation('reported', 1)};
   const saved = {phase: 'cold', firstCloseReturned: true, aliveScopedFD0: true, projectCredential: true,
-    calls: 0, projectTlsConnects: 0, maxCalls: 1, egressChecks: 0, originalSavedFirst: true, registeredSdk: true,
+    calls: 0, projectTlsConnects: 0, maxCalls: 1, originalSavedFirst: true, registeredSdk: true,
     ...savedUsageObservation('reported', 0)};
   checkPackedProviderObservation({caseId: 'project-key', phase: 'project-key', pid: 1, observation: original});
   checkPackedProviderObservation({caseId: 'project-key', phase: 'cold', pid: 2, originalPid: 1, observation: saved});
@@ -716,11 +716,11 @@ test('registered terminal failures require original Saved in a distinct zero-egr
     const warm = {...shared, terminalFailure, registeredEvidence, phase: caseId, tasks: 1, requests: 1,
       calls: 1, projectTlsConnects: 1, originalModelStarts: 1};
     const cold = {...shared, terminalFailure, registeredEvidence, phase: 'cold', calls: 0, projectTlsConnects: 0,
-      originalModelStarts: 0, egressChecks: 0, originalSavedFirst: true};
+      originalModelStarts: 0, originalSavedFirst: true};
     checkPackedProviderObservation({caseId, phase: caseId, pid: 1, observation: warm});
     checkPackedProviderObservation({caseId, phase: 'cold', pid: 2, originalPid: 1, observation: cold});
     for (const [pid, observation] of [[1, cold], [2, {...cold, originalSavedFirst: false}],
-      [2, {...cold, originalModelStarts: 1}], [2, {...cold, egressChecks: 1}],
+      [2, {...cold, originalModelStarts: 1}],
       [2, {...cold, terminalFailure: 'unexpected_outcome'}],
       [2, {...cold, registeredEvidence: [{...registeredEvidence[0], terminalFailure: 'unexpected_outcome'}]}],
       [2, {...cold, registeredEvidence: []}]] satisfies readonly FailureVariant[]) {
@@ -737,7 +737,7 @@ test('external duplicate fetch refuses before transport and keeps the same faile
     usageCaptures: 0, usageAuthorizations: 0, externalTerminal: 'failed', externalResultIssue: 'ResultUnavailable',
     externalAdapterCid: cid, externalLockCid: cid, originalRunDefinitionCid: cid, registeredEvidence: []};
   const warm = {...shared, phase: caseId, interceptedFetches: 2, additionalIssue: 'SdkAdditionalRequestRefused'};
-  const cold = {...shared, phase: 'cold', interceptedFetches: 0, egressChecks: 0, originalFailureObserved: true};
+  const cold = {...shared, phase: 'cold', interceptedFetches: 0, originalFailureObserved: true};
   checkPackedProviderObservation({caseId, phase: caseId, pid: 1, observation: warm});
   checkPackedProviderObservation({caseId, phase: 'cold', pid: 2, originalPid: 1, observation: cold});
   for (const observation of [{...warm, interceptedFetches: 1}, {...warm, externalTcp: 1},
@@ -844,7 +844,7 @@ test('registered interruptions distinguish response loss from accepted cancellat
       tasks: 1, requests: 1, responseClosedBeforeFirstClose: true};
     checkPackedProviderObservation({caseId, phase: caseId, pid: 15, observation: warm});
     const cold = {...warm, phase: 'cold', pid: 16, calls: 0, projectTlsConnects: 0, originalModelStarts: 0,
-      interruptionCredentialReads: 0, originalUnknown: true, zeroResend: true, egressChecks: 0,
+      interruptionCredentialReads: 0, originalUnknown: true, zeroResend: true,
       responseClosedBeforeFirstClose: undefined};
     const checkCold = (observation: Observation) => checkPackedProviderObservation({caseId, phase: 'cold', pid: 16,
       originalPid: 15, observation});
@@ -891,7 +891,7 @@ test('adopted registered credential mismatches refuse before any credential or M
 test('registered binding startup refuses before credentials, original entry or transport and retires state', () => {
   const evidence = {pid: 21, credentialReads: 0, tlsAttempts: 0, peerConnections: 0, calls: 0,
     modelStarts: 0, modelScopes: 0, modelAttempts: 0, aliveScopedFD0: true, usageCaptures: 0,
-    egressChecks: 0, usageAuthorizations: 0};
+    usageAuthorizations: 0};
   for (const phase of ['registered-foreign-model', 'registered-missing-routes']) {
     const observation = {...evidence, phase, rejected: 'InvalidInstalledModelSdkInstallation', registrationCalls: 0};
     const check = (value: Observation) => checkPackedProviderObservation({caseId: phase, phase, pid: 21, observation: value});
@@ -961,7 +961,7 @@ test('unsupported registered model has one saved refusal and no second admission
     const count = phase === caseId ? 1 : 0;
     const check = (change: Observation) => checkPackedProviderObservation({caseId, phase, pid: phase === caseId ? 21 : 22,
       originalPid: 21, observation: {...common, phase, calls: count, projectTlsConnects: count, originalModelStarts: count,
-        capabilityCredentialReads: count, tasks: 2, requests: 1, originalSavedFirst: true, egressChecks: 0, ...change}});
+        capabilityCredentialReads: count, tasks: 2, requests: 1, originalSavedFirst: true, ...change}});
     check({});
     for (const change of [{calls: count + 1}, {deniedCredentialReads: 1}, {originalModelStarts: count + 1},
       {deniedSubmission: {...deniedSubmission, admission: {}}}, {deniedSubmission: {...deniedSubmission, kind: 'preparing'}},
@@ -979,13 +979,13 @@ test('retained original without a selected binding remains readable and refuses 
       providerBindingCid: cid('2'), savedAttempts: 1, attemptCid: cid('3'), entrySha256: cid('4'), settlementSha256: cid('5'),
     }}, calls: 0, projectTlsConnects: 0, originalModelStarts: 0, capabilityCredentialReads: 0,
     deniedCredentialReads: 0, historicalSavedAfterChange: true, changedIssue: 'SubmissionRefused',
-    changedReason: 'model_provider_selection_unavailable', savedEgressChecks: 0, egressChecks: 1,
+    changedReason: 'model_provider_selection_unavailable',
     missingBindingEvidence: {originalSha256: cid('6'), admittedSha256: cid('7')}};
   const check = (value: Observation, pid = 22) => checkPackedProviderObservation({caseId: 'registered-capabilities',
     phase: 'retained-unbound', pid, originalPid: 21, observation: value});
   check(observation);
   for (const wrong of [{historicalSavedAfterChange: false}, {changedIssue: 'SubmissionConflict'}, {changedReason: 'model_provider_selection'},
-    {savedEgressChecks: 1}, {calls: 1}, {originalModelStarts: 1}, {capabilityCredentialReads: 1}, {missingBindingEvidence: undefined},
+    {calls: 1}, {originalModelStarts: 1}, {capabilityCredentialReads: 1}, {missingBindingEvidence: undefined},
     {capabilityJournal: {supported: {...observation.capabilityJournal.supported, settlementSha256: 'missing'}}}]) {
     assert.throws(() => check({...observation, ...wrong}), {code: 'ERR_ASSERTION'});
   }
@@ -999,7 +999,7 @@ test('registered HTTP failures preserve the selected status and settled original
       phase: caseId, calls: 1, projectTlsConnects: 1, tasks: 1, requests: 1};
     checkPackedProviderObservation({caseId, phase: caseId, pid: 21, observation: warm});
     const cold = {...common, ...httpFailureObservation(status, 22, 0),
-      phase: 'cold', calls: 0, projectTlsConnects: 0, originalSavedFirst: true, egressChecks: 0};
+      phase: 'cold', calls: 0, projectTlsConnects: 0, originalSavedFirst: true};
     const checkCold = (observation: Observation) => checkPackedProviderObservation({
       caseId, phase: 'cold', pid: 22, originalPid: 21, observation,
     });
@@ -1029,7 +1029,7 @@ test('adopted registered providers require the saved original accounting and a s
       ...(mixed ? {mixedProviders: providers} : {maxCalls: 1, usageMode: 'reported'})};
     const fresh = {...shared, phase: caseId, calls: count, tasks: count, requests: count, projectTlsConnects: count,
       originalModelStarts: count, ...(mixed ? {dispatchedProviders: providers} : {})};
-    const cold = {...shared, phase: 'cold', calls: 0, egressChecks: 0, projectTlsConnects: 0, originalModelStarts: 0,
+    const cold = {...shared, phase: 'cold', calls: 0, projectTlsConnects: 0, originalModelStarts: 0,
       originalSavedFirst: true, ...(mixed ? {dispatchedProviders: []} : {})};
     checkPackedProviderObservation({caseId, phase: caseId, pid: 11, observation: fresh});
     const observeCold = (observation: typeof cold, pid = 12) =>

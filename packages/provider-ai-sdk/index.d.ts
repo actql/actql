@@ -47,9 +47,6 @@ export type RegisteredSdkProviderOptions = Readonly<{
   generation: Readonly<{temperature: number; topP: number; maxOutputTokens: number; seed?: number}>;
   budget: Readonly<{maxCalls: bigint; maxRows: number; maxTokens: bigint;
     maxCostUnits: bigint; maxDurationMs: bigint}>;
-  /** Reobserved by the existing current egress admission. */
-  observeEgress: () => Readonly<{classification: string; region: string;
-    providerRetention: boolean; trainingUse: boolean}>;
 }>;
 /** Trusted generation settings for one admitted SDK route. The checked Task
  * may set max_output_tokens up to taskMaxOutputTokens. */

@@ -22,7 +22,6 @@ const original = () => ({
   generation: {temperature: 0, topP: 1, maxOutputTokens: 4},
   transportTimeouts: {connectMs: 100, headersMs: 200, bodyMs: 300, callMs: 400},
   budget: {maxCalls: 1n, maxRows: 1, maxTokens: 8n, maxCostUnits: 1n, maxDurationMs: 400n},
-  observeEgress() {},
 });
 
 test('the public registration lends one immutable batch of provider options to the installed Host', async () => {

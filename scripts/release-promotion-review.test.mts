@@ -33,7 +33,7 @@ type SyntheticProvider = {
     originalModelStarts: number; originalRunDefinitionCid: string;
     registeredEvidence: {providerId: string; attemptCid: string; modelTaskCid: string; slotCid: string;
       rawCid: string; contentCid: string; tokens: number[]}[];
-    egressChecks?: number; originalSavedFirst?: boolean;
+    originalSavedFirst?: boolean;
   }}[];
 };
 type PromotionFailure = Error & {code?: string; originalPromotionError: Error};
@@ -138,7 +138,7 @@ test('promotion review: the optional Provider target requires both ordinary inst
         actual: {phase: 'usage-reported', maxCalls: 1, usageMode: 'reported', tasks: 1, requests: 1, calls: 1,
           originalModelStarts: 1, projectTlsConnects: 1, ...registered, ...structuredClone(original)}},
       {case: 'usage-reported', phase: 'cold', status: 'passed', pid: 24,
-        actual: {phase: 'cold', maxCalls: 1, calls: 0, egressChecks: 0, originalSavedFirst: true,
+        actual: {phase: 'cold', maxCalls: 1, calls: 0, originalSavedFirst: true,
           originalModelStarts: 0, projectTlsConnects: 0, ...registered, ...structuredClone(original)}},
     ]};
   (f.body as typeof f.body & {providerAcceptance: SyntheticProvider}).providerAcceptance = acceptance;
@@ -157,7 +157,6 @@ test('promotion review: the optional Provider target requires both ordinary inst
     value => {delete value.phases[0].actual.registeredSdk;},
     value => {value.phases[1].actual.projectCredential = false;},
     value => {value.phases[1].actual.projectTlsConnects = 1;},
-    value => {value.phases[1].actual.egressChecks = 1;},
     value => {value.phases[1].actual.originalModelStarts = 1;},
     value => {value.phases[0].actual.registeredEvidence[0].tokens = [0, 0];},
     value => {value.phases[1].actual.originalSavedFirst = false;},

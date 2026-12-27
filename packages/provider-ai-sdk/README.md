@@ -25,8 +25,8 @@ checkout import, private runtime path, or a differently built Host artifact.
 Pass the selected `modelSdkRegistrations` to the installed Node Host and use
 `createRegisteredSdkProvider` for its `llm.transport` callback. Supply
 the matching Provider ID, the original request-data-handling contract wire,
-generation defaults, bounds, a whole-call timeout and the current egress
-observer. The trusted registration supplies the SDK and adapter identities,
+generation defaults, bounds and a whole-call timeout. The trusted registration
+supplies the SDK and adapter identities,
 and a frozen list of `routes` for one `providerId`. Each route specifies its
 alias, resolved model, API mode, endpoint, options and credential reference.
 Set `defaultSelector` to one of those aliases. For each route, set
@@ -109,7 +109,6 @@ const transport = createRegisteredSdkProvider({
     maxCalls: 2n, maxRows: 2, maxTokens: 1000n,
     maxCostUnits: 100000n, maxDurationMs: 1000n,
   },
-  observeEgress: () => currentInstalledEgressFacts(),
 });
 const client = await connect({mode: 'local', installation: {
   directory: './.actql', modelSdkRegistrations, llm: {transport},
@@ -124,8 +123,8 @@ try {
 
 The account and signer come from trusted Host configuration. Common checks the
 actual input against the adopted Run policy's classification, region, retention,
-and training-use facts at the original boundary. This
-finite text profile accepts public input and forbids training. It selects the
+and training-use facts at the original boundary. This finite text profile
+accepts public input and forbids training. It selects the
 existing serial, non-streaming SDK/Undici transport with no implicit retry,
 redirect, tools, media or workflow restoration. Unknown usage remains Unknown.
 Explicit positive cost/duration ceilings do not establish observed usage or

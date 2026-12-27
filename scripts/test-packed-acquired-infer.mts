@@ -54,22 +54,22 @@ async ({root, directory, run, recordTarball}) => {
     '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1', '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: root, env: runtimeEnv, timeout: 30000});
   const adopter = join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs');
+  const testAdopted = (transport: string, phase: string, ...egress: string[]) => {
+    console.log(run(process.execPath, ['adopted-acceptance.mjs', transport, phase, adopter, ...egress],
+      {cwd: root, env: {...runtimeEnv, NODE_EXTRA_CA_CERTS: join(root, 'remote.crt')}, timeout: 120000}).trimEnd());
+  };
+  const providerPolicyRefusals = ['region', 'retention', 'training'];
   if (nativeEgressPolicyOnly) {
-    for (const phase of ['cli-egress-denied', 'cli-egress-denied-reread']) {
-      console.log(run(process.execPath, ['adopted-acceptance.mjs', 'local', phase, adopter],
-        {cwd: root, env: {...runtimeEnv, NODE_EXTRA_CA_CERTS: join(root, 'remote.crt')}, timeout: 120000}).trimEnd());
-    }
+    for (const phase of ['cli-egress-denied', 'cli-egress-denied-reread']) testAdopted('local', phase);
+    for (const reason of providerPolicyRefusals) testAdopted('local', 'cli-egress-denied', reason);
     return;
   }
   const adoptedPhases = ['submit', 'reread', 'egress-denied', 'egress-denied-reread'];
   if (!egressPolicyOnly) adoptedPhases.push('usage', 'usage-reread');
   for (const transport of ['local', 'remote']) {
-    for (const phase of adoptedPhases) {
-      console.log(run(process.execPath, ['adopted-acceptance.mjs', transport, phase, adopter],
-        {cwd: root, env: {...runtimeEnv, NODE_EXTRA_CA_CERTS: join(root, 'remote.crt')},
-          timeout: 120000}).trimEnd());
-    }
+    for (const phase of adoptedPhases) testAdopted(transport, phase);
   }
+  for (const reason of providerPolicyRefusals) testAdopted('local', 'egress-denied', reason);
   if (adoptedOnly || egressPolicyOnly) return;
 
   // The adopted cohort above owns the token-limit case. Preserve the

@@ -14,7 +14,7 @@ import {getSubmissionOutcome, type Client, type RunReference, type SubmissionOut
 import {expected, instructions, program} from './installed-acquired-infer-fixture.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 
-const [transport, phase, adopter] = process.argv.slice(2);
+const [transport, phase, adopter, egress = 'classification', ...extra] = process.argv.slice(2);
 assert(transport === 'local' || transport === 'remote');
 assert(phase === 'submit' || phase === 'reread' || phase === 'usage' || phase === 'usage-reread' ||
   phase === 'egress-denied' || phase === 'egress-denied-reread' ||
@@ -24,12 +24,16 @@ assert(!native || transport === 'local');
 const usage = phase === 'usage' || phase === 'usage-reread';
 const denied = native || phase === 'egress-denied' || phase === 'egress-denied-reread';
 const reread = phase.endsWith('reread');
-const suffix = native ? '-cli-egress-denied' : usage ? '-usage' : denied ? '-egress-denied' : '';
+assert.equal(extra.length, 0);
+assert(egress === 'classification' || denied && ['region', 'retention', 'training'].includes(egress));
+const suffix = (native ? '-cli-egress-denied' : usage ? '-usage' : denied ? '-egress-denied' : '') +
+  (egress === 'classification' ? '' : '-' + egress);
 const directory = resolve('adopted-acquired-' + transport + suffix);
 const [source] = program.stages;
-const deniedProgram = {...program, stages: [{...source, steps: [...source.steps.slice(0, -1),
+const restrictedInput = denied && egress === 'classification';
+const deniedProgram = restrictedInput ? {...program, stages: [{...source, steps: [...source.steps.slice(0, -1),
   {infer: {contract: 'model-task:packed-acquired-risk.v1', key: 'id',
-    input: {text: {field: 'amount'}}}, as: 'captured'}]}]};
+    input: {text: {field: 'amount'}}}, as: 'captured'}]}]} : program;
 const certificate = resolve('remote.crt');
 const tls = {cert: await readFile(certificate), key: await readFile('remote.key')};
 const model = 'packed-acquired-risk-model';
@@ -65,7 +69,7 @@ let connections = 0;
 const peer = packedInferHttpPeer(tls, text => {
   assert.equal(calls, 1, 'the adopted Model has exactly one attempt');
   assert.equal(reread, false, 'a fresh reader must not send a Model request');
-  assert.equal(denied, false, 'the adopted Provider must never receive a restricted row');
+  assert.equal(denied, false, 'the adopted Provider must never receive work that violates its egress policy');
   assert.equal(text, 'urgent');
   return {id: 'packed-acquired-request', risk: 'high', completionTokens: usage ? 1000 : 2};
 }, {model, instructions});
@@ -102,11 +106,12 @@ async function exerciseRefusal(client: Client, port: number, signal: AbortSignal
   assert.deepEqual(found.problem, original.problem);
   assert.equal(Object.hasOwn(found, 'admission'), false);
   assert.equal(calls, 0, 'the Provider receives no request for the refused original');
+  assert.equal(connections, 0);
   if (saved === undefined) {
     const refusal: Proof = {kind: 'preparation_failed', original, pid: process.pid, port};
     await writeFile(proof, JSON.stringify(refusal), {mode: 0o600, flag: 'wx'});
   }
-  return {transport, phase, pid: process.pid, kind: found.kind, code: found.problem.code,
+  return {transport, phase, pid: process.pid, kind: found.kind, code: found.problem.code, egress,
     sameSubmission: true, runAdmission: false, calls, connections};
 }
 
@@ -126,7 +131,7 @@ async function exerciseCliRefusal(port: number) {
     await import(new URL('./native-local-adoption.mjs', pathToFileURL(adopter)).href);
   const runtime = await nativeLocalAdoptionRuntimeForTest(resolve('node_modules/@actql/local-node/_build/local-runtime'));
   const call = (args: string[]) => promisify(execFile)(binary,
-    ['--mode', 'local', '--state-dir', directory, ...args, '--json'],
+    ['--mode', 'local', '--state-dir', directory, ...args],
     {cwd: directory, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}, timeout: 45_000});
   const referenceFile = 'original-egress-submission.json';
   const reference = ['--submission-ref-file', referenceFile];
@@ -134,8 +139,8 @@ async function exerciseCliRefusal(port: number) {
   if (!reread) {
     const issued = await call(['new-submission', '--request-id', 'packed-cli-acquired-egress-denied']);
     await writeFile(join(directory, referenceFile), issued.stdout, {mode: 0o600, flag: 'wx'});
-    await writeFile(join(directory, 'restricted-program.json'), JSON.stringify(deniedProgram), {flag: 'wx'});
-    await assert.rejects(call(['run', 'restricted-program.json', '--format', 'json', ...reference,
+    await writeFile(join(directory, 'egress-refusal-program.json'), JSON.stringify(deniedProgram), {flag: 'wx'});
+    await assert.rejects(call(['run', 'egress-refusal-program.json', '--format', 'json', ...reference,
       '--operation-attempt-id', 'packed-cli-acquired-first-attempt']), error => {
       const {code, stderr, killed, signal} = error as {code: unknown; stderr: string; killed: boolean; signal: unknown};
       assert.equal(code, 1);
@@ -171,7 +176,7 @@ async function exerciseCliRefusal(port: number) {
   assert.deepEqual(after, before);
   assert.equal(calls, 0);
   assert.equal(connections, 0);
-  return {transport, phase, pid: process.pid, kind: found.phase, code: problem.code,
+  return {transport, phase, pid: process.pid, kind: found.phase, code: problem.code, egress,
     sameSubmission: true, runAdmission: false, calls, connections, extraCredentialGrants: 0};
 }
 
@@ -249,7 +254,9 @@ try {
       instance.closeSync();
     }
     execFileSync(process.execPath, [adopter, directory, `https://localhost:${providerPort}/v1/chat/completions`,
-      transport, certificate, '--acquired-duckdb=' + database, ...(denied ? ['--restricted-acquired-source'] : [])],
+      transport, certificate, '--acquired-duckdb=' + database,
+      ...(restrictedInput ? ['--restricted-acquired-source'] :
+        denied ? ['--egress-refusal=' + egress] : [])],
       {timeout: 45_000, stdio: 'inherit'});
   } else {
     // The retained public Result must be readable with the adopted DuckDB absent.
@@ -282,6 +289,6 @@ try {
 } finally {
   await close(provider);
   peer.assertHealthy();
-  if (denied) assert.equal(calls, 0, 'no request for the restricted input, even on refusal or cleanup');
+  if (denied) assert.equal(calls, 0, 'no provider request during egress refusal or cleanup');
 }
 console.log(JSON.stringify({...observed, closed: true}));

@@ -279,8 +279,7 @@ try {
   const modelTransport = () => createRegisteredSdkProvider({providerId, dataHandlingContractWire,
     generation: {temperature: 0, topP: 1, maxOutputTokens: 100},
     transportTimeouts: {connectMs: 1000, headersMs: 1000, bodyMs: 1000, callMs: 1000},
-    budget: {maxCalls: 2n, maxRows: 2, maxTokens: 1000n, maxCostUnits: 100000n, maxDurationMs: 1000n},
-    observeEgress: () => ({classification: 'public', region: 'global', providerRetention: true, trainingUse: false})});
+    budget: {maxCalls: 2n, maxRows: 2, maxTokens: 1000n, maxCostUnits: 100000n, maxDurationMs: 1000n}});
   const runFile = expire ? 'expiry-run.json' : 'run-0.json';
   const checkpointFile = expire ? 'expiry-checkpoint.json' : 'checkpoint.json';
   const submissionFile = expire ? 'expiry-submission.json' : 'submission-0.json';

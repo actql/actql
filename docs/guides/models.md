@@ -113,7 +113,6 @@ const client = await open({installation: {
     transportTimeouts: {connectMs: 3_000, headersMs: 10_000, bodyMs: 5_000, callMs: 15_000},
     budget: {maxCalls: 1n, maxRows: 1, maxTokens: 1000n,
       maxCostUnits: 100_000n, maxDurationMs: 15_000n},
-    observeEgress: observeOpenAIEgress,
   })},
 }});
 try {
@@ -131,9 +130,9 @@ configuration. The trusted Host supplies `modelSdkRegistrations` with the exact
 OpenAI SDK, adapter and lock images, the resolved model and endpoint, and the
 credential reference. Its Provider ID must match the project registry.
 `dataHandlingContractWire` is the selected request-data-handling contract.
-`observeOpenAIEgress` returns the application's current
-`classification`, `region`, `providerRetention` and `trainingUse` facts.
-Account and egress rules apply to the exact provider and Task. The Host reads
+The Host checks the original input classification and the adopted Run policy's
+provider region, retention and training-use facts for the exact provider and
+Task. The Host reads
 the environment value only for an authorized fresh call to
 `https://api.openai.com/v1/chat/completions`. A missing or invalid value
 refuses the call before dispatch. Saved reads use the recorded result without

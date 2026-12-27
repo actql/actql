@@ -265,7 +265,6 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert.notEqual(pid, originalPid);
       assert.equal(value.originalUnknown, true);
       assert.equal(value.zeroResend, true);
-      assert.equal(value.egressChecks, 0);
       assert.equal(value.responseClosedBeforeFirstClose, undefined);
     } else {
       assert.equal(value.tasks, 1);
@@ -287,7 +286,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
   if (registeredBindingRefusals.includes(caseId)) {
     assert.equal(phase, caseId);
     assert.deepEqual(value, {phase, pid, rejected: 'InvalidInstalledModelSdkInstallation', registrationCalls: 0, credentialReads: 0,
-      egressChecks: 0, tlsAttempts: 0, peerConnections: 0, calls: 0, modelStarts: 0, modelScopes: 0,
+      tlsAttempts: 0, peerConnections: 0, calls: 0, modelStarts: 0, modelScopes: 0,
       modelAttempts: 0, aliveScopedFD0: true, usageAuthorizations: 0, usageCaptures: 0});
     return;
   }
@@ -420,7 +419,6 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       for (const field of ['calls', 'projectTlsConnects', 'originalModelStarts', 'capabilityCredentialReads']) {
         assert.equal(value[field], 0);
       }
-      if (phase === 'cold') assert.equal(value.egressChecks, 0);
     }
     assert.equal(value.deniedCredentialReads, 0);
     if (phase === 'changed-route' || phase === 'retained-unbound') {
@@ -435,7 +433,6 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
         for (const identity of [evidence.originalSha256, evidence.admittedSha256, journal.supported.attemptCid,
           journal.supported.entrySha256, journal.supported.settlementSha256]) assert.match(identity as string, cid);
         assert.notEqual(evidence.originalSha256, evidence.admittedSha256);
-        assert.equal(value.savedEgressChecks, 0);
       }
     } else {
       const refusal = value.deniedSubmission as {kind: string; intentCid: string; submissionRef: object; problem: {code: string}};
@@ -461,7 +458,6 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     if (phase === 'cold') {
       assert.notEqual(pid, originalPid);
       assert.equal(value.originalFailureObserved, true);
-      assert.equal(value.egressChecks, 0);
       assert.equal(value.interceptedFetches, 0);
       assert.equal(value.additionalIssue, undefined);
     } else {
@@ -508,7 +504,6 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     if (cold) {
       assert.notEqual(pid, originalPid);
       assert.equal(value.originalSavedFirst, true);
-      assert.equal(value.egressChecks, 0);
     } else {
       assert.equal(value.tasks, 1);
       assert.equal(value.requests, 1);
@@ -536,7 +531,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     if (phase === 'cold') {
       assert.notEqual(pid, originalPid);
       assert.equal(value.originalSavedFirst, true);
-      for (const field of ['calls', 'egressChecks', 'projectTlsConnects', 'originalModelStarts']) assert.equal(value[field], 0);
+      for (const field of ['calls', 'projectTlsConnects', 'originalModelStarts']) assert.equal(value[field], 0);
     } else {
       for (const field of ['tasks', 'requests', 'calls', 'projectTlsConnects', 'originalModelStarts']) assert.equal(value[field], 1);
     }
@@ -561,7 +556,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     else assert.equal(value.maxCalls, 1);
     if (phase === 'cold') {
       assert.notEqual(pid, originalPid);
-      for (const field of ['calls', 'egressChecks', 'projectTlsConnects', 'originalModelStarts']) assert.equal(value[field], 0);
+      for (const field of ['calls', 'projectTlsConnects', 'originalModelStarts']) assert.equal(value[field], 0);
       assert.equal(value.originalSavedFirst, true);
       if (mixed) assert.deepEqual(value.dispatchedProviders, []);
     } else {
@@ -598,7 +593,6 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.equal(value.calls, 0);
     if (phase === 'cold') {
       assert.notEqual(pid, originalPid, 'Cold observation requires a distinct original process');
-      assert.equal(value.egressChecks, 0);
       assert.equal(value.originalSavedFirst, undefined);
     } else {
       assert.equal(phase, 'missing-key');
@@ -625,11 +619,11 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert.equal(value.tasks, 2); assert.equal(value.requests, 2); assert.equal(value.calls, 2);
     } else {
       assert.notEqual(pid, originalPid);
-      assert.deepEqual([value.calls, value.egressChecks, value.originalSavedFirst], [0, 0, true]);
+      assert.deepEqual([value.calls, value.originalSavedFirst], [0, true]);
     }
   } else if (phase === 'cold') {
     assert.notEqual(pid, originalPid, 'Cold observation requires a distinct original process');
-    assert.equal(value.calls, 0); assert.equal(value.egressChecks, 0);
+    assert.equal(value.calls, 0);
     assert.equal(value.originalSavedFirst, true);
   } else {
     assert.equal(value.usageMode, usage);

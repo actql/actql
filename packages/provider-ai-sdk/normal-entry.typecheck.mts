@@ -13,18 +13,12 @@ const result: Promise<readonly Readonly<Record<string, unknown>>[]> = configured
 void result;
 // @ts-expect-error Credential references are selected by the Host registration.
 createRegisteredSdkProvider({...options, apiKeyFile: './key'});
-const {observeEgress: egress, ...missingEgress} = options;
-void egress;
-// @ts-expect-error Explicit current egress observation is required.
-createRegisteredSdkProvider(missingEgress);
 // @ts-expect-error Numeric quantities do not replace the original Int64 domain.
 createRegisteredSdkProvider({...options, budget: {...options.budget, maxCalls: 2}});
 // @ts-expect-error Programs cannot replace the selected physical transport.
 createRegisteredSdkProvider({...options, fetch: globalThis.fetch});
 // @ts-expect-error Applications do not supply a per-Program Task identity.
 createRegisteredSdkProvider({...options, taskCid: 'sha256:authored'});
-// @ts-expect-error Current observation returns typed DATA, not a void notification.
-createRegisteredSdkProvider({...options, observeEgress() {}});
 
 declare const capture: InferEvidenceCaptureScope;
 const usage: InferEvidenceCaptureScope = {...capture, kind: 'usage'};

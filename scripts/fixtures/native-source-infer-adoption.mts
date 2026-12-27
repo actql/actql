@@ -31,7 +31,11 @@ const sourceEnvironment = options.find(option => option.startsWith('--source-env
   ?.slice('--source-environment='.length) ?? 'source-environment.json';
 const acquiredDatabase = options.find(option => option.startsWith('--acquired-duckdb='))?.slice('--acquired-duckdb='.length);
 const restrictedSource = options.includes('--restricted-acquired-source');
+const egressRefusal = options.find(option => option.startsWith('--egress-refusal='))
+  ?.slice('--egress-refusal='.length);
 assert(!restrictedSource || acquiredDatabase !== undefined);
+assert(egressRefusal === undefined || acquiredDatabase !== undefined && !restrictedSource &&
+  ['region', 'retention', 'training'].includes(egressRefusal));
 const {installation} = acquiredDatabase === undefined ? configuration(base) : acquiredConfiguration(base);
 const [original] = JSON.parse(installation.environmentWire).model_task_contracts;
 const inputLimit = options.includes('--host-infer-items');
@@ -125,6 +129,14 @@ const configured = await configureModelTask({
       tokens: 33, durationMs: providerDurationMs},
   itemCount: itemCount ?? task.max_items, projectRegistry: false, originalTask: {task, prompt: {...prompt, self_cid: cid(prompt)}},
 });
+if (egressRefusal !== undefined) {
+  const file = join(source, 'model-policy.json');
+  const policy = await read(file);
+  if (egressRefusal === 'region') policy.provider_region = 'other-fixture-region';
+  if (egressRefusal === 'retention') policy.provider_retention = true;
+  if (egressRefusal === 'training') policy.provider_training_use = true;
+  await writeFile(file, canonicalText(policy));
+}
 if (restrictedSource) {
   assert.deepEqual(task.data_handling.accepted_classifications, ['public', 'internal']);
   const {model_defaults: {models: [model]}} = await read(join(source, 'model-provider.json'));

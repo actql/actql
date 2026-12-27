@@ -323,7 +323,7 @@ for (const original of routes) {
 
 const certificate = await readFile('provider.crt', 'utf8');
 setDefaultCACertificates([...getCACertificates('default'), certificate]);
-let calls = 0, egressChecks = 0, projectTlsConnects = 0, unexpectedProjectConnection = false;
+let calls = 0, projectTlsConnects = 0, unexpectedProjectConnection = false;
 let peerTcpAccepts = 0, peerTlsHandshakes = 0, peerSocketCloses = 0, modelCredentialReads = 0;
 let originalDirectResponseCid;
 let directDnsStarted = 0, directDnsCompleted = 0, directDnsOriginal: number | undefined, peerServerName = null;
@@ -564,11 +564,7 @@ const providerOptions = {
   generation: {temperature: 0, topP: 1, maxOutputTokens: 100},
   transportTimeouts,
   budget: {maxCalls, maxRows: 2, maxTokens: 1000n, maxCostUnits: 100000n,
-    maxDurationMs: BigInt(phaseTimeoutMs)},
-  observeEgress: () => {
-    egressChecks++;
-    return {classification: 'public', region: 'global', providerRetention: true, trainingUse: false};
-  }};
+    maxDurationMs: BigInt(phaseTimeoutMs)}};
 const fixtureHandling = {schema: 'actql.contract/0.1', id: 'registered-sdk-fixture-policy',
   version: '1', kind: 'request_data_handling',
   body: {accepted_classifications: ['public'], allowed_regions: ['global'],
@@ -864,13 +860,12 @@ if (credentialMismatch || responsesOverLimit || bindingRefusal) {
   assert.equal(usageCaptures, 0);
   if (bindingRefusal) {
     assert.equal(registrationCalls, 0);
-    assert.equal(egressChecks, 0);
     assert.equal(usageAuthorizations, 0);
     await assertPublicationOwnerAvailable();
   }
   console.log(JSON.stringify({phase, rejected, credentialReads, tlsAttempts, peerConnections, calls,
     modelStarts, ...journal, aliveScopedFD0, usageCaptures,
-    ...(bindingRefusal ? {pid: process.pid, egressChecks, usageAuthorizations, registrationCalls} : {})}));
+    ...(bindingRefusal ? {pid: process.pid, usageAuthorizations, registrationCalls} : {})}));
   process.exit(0);
 }
 let client: Client | undefined, primary, failed = false;
@@ -878,7 +873,7 @@ const originalEnv = process.env;
 let externalCredentialReads = 0, trackedCredentialReads = 0, duplicateObservation, externalTerminal;
 let cancellation, unknownControl;
 let deniedSubmission, changedIssue, changedReason, historicalSavedAfterChange;
-let missingBinding, savedAdmissionBefore: {providerBindingCid: string} | undefined, savedEgressChecks;
+let missingBinding, savedAdmissionBefore: {providerBindingCid: string} | undefined;
 const enteredBefore = registeredUnknown ? await startupModelJournalCounts() : undefined;
 const registeredBinding = capabilities || registeredUnknown
   ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedProviderBinding : undefined;
@@ -988,8 +983,6 @@ try {
     };
     if (retainedUnbound) {
       await readOriginal();
-      savedEgressChecks = egressChecks;
-      assert.equal(savedEgressChecks, 0);
     }
     const expectedReason = retainedUnbound ? 'model_provider_selection_unavailable' : 'model_provider_selection';
     const expectedCode = retainedUnbound ? 'SubmissionRefused' : 'SubmissionConflict';
@@ -1164,7 +1157,7 @@ try {
       const secondLookup = await client.lookupSubmission(secondSubmission);
       assert.equal(secondLookup.kind, 'ready'); assert.deepEqual(secondLookup.admission.ref, secondRef);
     }
-    assert.equal(calls, 0); assert.equal(egressChecks, 0);
+    assert.equal(calls, 0);
     assert.equal(usageCaptures, 0); assert.equal(usageAuthorizations, 0);
   }
   if (capabilities && (fresh || phase === 'cold')) {
@@ -1348,7 +1341,7 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
     deniedCredentialReads, capabilityJournal,
     ...(deniedSubmission === undefined ? {} : {deniedSubmission}),
     ...(changedIssue === undefined ? {} : {changedIssue, changedReason, historicalSavedAfterChange})} : {}),
-  ...(retainedUnbound ? {missingBindingEvidence: missingBinding!, savedEgressChecks} : {}),
+  ...(retainedUnbound ? {missingBindingEvidence: missingBinding!} : {}),
   ...(mixed ? {mixedProviders: routes.map(original => original.providerId),
     dispatchedProviders: [...dispatchedProviders].sort()} : {}),
   ...(warmOriginals === undefined ? {} : {warmOriginals}),
@@ -1377,9 +1370,9 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
   ...(externalDuplicate ? {externalTerminal, externalResultIssue, externalTcp, externalCredentialReads,
     interceptedFetches: duplicateObservation!.attempts, additionalIssue: duplicateObservation!.additionalIssue,
     usageCaptures, usageAuthorizations} : {}),
-  ...(changedRoute || retainedUnbound ? {egressChecks} : phase === 'cold' ? {egressChecks,
-    ...(missingKey ? {} : externalDuplicate ? {originalFailureObserved: true}
-      : !unknown ? {originalSavedFirst: true} : {originalUnknown: true, zeroResend: true})}
+  ...(changedRoute || retainedUnbound ? {} : phase === 'cold'
+    ? missingKey ? {} : externalDuplicate ? {originalFailureObserved: true}
+      : !unknown ? {originalSavedFirst: true} : {originalUnknown: true, zeroResend: true}
     : {tasks: taskCount, requests: externalDuplicate ? 0 : capabilities ? 1 : taskCount,
       ...(usageMode === undefined ? {} : {usageMode, usageCaptures})}),
   ...(registeredUnknown ? {pid: process.pid, interruption, interruptionCredentialReads: trackedCredentialReads,
