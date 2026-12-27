@@ -854,6 +854,34 @@ fn ClientModelResumeLease::select_claim(
 }
 
 ///|
+/// Called only after ruling out cancellation and any durable Model Entry.
+/// A missing provider cannot establish that the approved route changed.
+fn initial_model_pre_dispatch_refusal(
+  intent : @checkpoint.ResumeIntentView,
+  source_generation : Int64?,
+  provider : ClientModelProviderReplay,
+  authority_current : Bool,
+  unresolved : Bool,
+) -> Bool {
+  guard intent
+    is {
+      state: ResumePending,
+      generation: 0L,
+      claimant: "",
+      lease_expires_ms: 0L,
+    } &&
+    source_generation is None &&
+    !unresolved else {
+    return false
+  }
+  match provider {
+    ProviderUnchanged => !authority_current
+    ProviderChanged => authority_current
+    ProviderUnavailable => false
+  }
+}
+
+///|
 /// Stage a claim on the approved Run. A refused binding may terminate work
 /// only before the first durable Model Entry. Claiming is not a send permit.
 pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
@@ -1003,11 +1031,13 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
         }).bind(write => {
           // This CAS closes the original pending approval without ever issuing
           // a resume lease. An expired/replaced claim cannot prove the same.
-          if !authority_current &&
-            provider is ProviderUnchanged &&
-            intent.state is @checkpoint.ResumePending &&
-            intent.generation == 0L &&
-            checkpoint.source_read_entered_generation is None {
+          if initial_model_pre_dispatch_refusal(
+              intent,
+              checkpoint.source_read_entered_generation,
+              provider,
+              authority_current,
+              has_unresolved(),
+            ) {
             let (read, fund_state) = terminal_storage
             read().bind(snapshot => {
               retain_model_resume_pre_dispatch_refusal(

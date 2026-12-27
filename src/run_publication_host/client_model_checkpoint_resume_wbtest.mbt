@@ -750,3 +750,35 @@ test "a missing route cannot borrow another occurrence's saved provider" {
     is ProviderUnavailable,
   )
 }
+
+///|
+test "only an unclaimed and unentered first refusal retains the Model producer stop" {
+  let pending : @checkpoint.ResumeIntentView = {
+    state: ResumePending,
+    generation: 0L,
+    claimant: "",
+    lease_expires_ms: 0L,
+  }
+  let retains = initial_model_pre_dispatch_refusal
+  assert_true(retains(pending, None, ProviderChanged, true, false))
+  assert_true(retains(pending, None, ProviderUnchanged, false, false))
+  assert_false(retains(pending, None, ProviderUnchanged, true, false))
+  assert_false(retains(pending, None, ProviderUnavailable, true, false))
+  assert_false(retains(pending, None, ProviderChanged, false, false))
+  assert_false(retains(pending, Some(1L), ProviderChanged, true, false))
+  assert_false(retains(pending, None, ProviderChanged, true, true))
+  for
+    intent in [
+      { ..pending, generation: 1L, },
+      { ..pending, claimant: "prior", },
+      { ..pending, lease_expires_ms: 1L, },
+      {
+        state: ResumeClaimed,
+        generation: 1L,
+        claimant: "prior",
+        lease_expires_ms: 1L,
+      },
+    ] {
+    assert_false(retains(intent, None, ProviderChanged, true, false))
+  }
+}
