@@ -1,6 +1,7 @@
 import {withPackedAdoptedQueryHost} from './packed-adopted-source-free.mjs';
 import {decodeRetainedFixture} from './retained-fixture-values.mjs';
-import {publicQueryResultOracles} from './public-query-input.mjs';
+import {installedDuckDbFixtureProvider, observeTwoSourceProvider,
+  publicQueryResultOracles} from './public-query-input.mjs';
 import type {PublicQuerySuccess} from './public-query-input.mjs';
 // Fresh process, installed packages only: restore published Results, without
 // submitting source or invoking a compiler to recreate missing data.
@@ -29,6 +30,7 @@ type RetainedCohort = {
   expectedSampleNames: string[];
   acceptedRuns: number;
   guardSourceIo: boolean;
+  retainedPlannerSource?: string;
   realization: string;
 };
 type ReadyLookup = Extract<Awaited<ReturnType<Client['lookupSubmission']>>, {kind: 'ready'}>;
@@ -116,9 +118,20 @@ for (const cohort of cohorts) {
   if (mode !== undefined && cohort.mode !== mode) continue;
   worker?.check();
   const beforePhysical = physicalDispatches.length;
-  await withPackedAdoptedQueryHost(cohort.mode, cohort.directory, cohort.realization, event => {
-    if (event === 'physical_start_reserved') physicalDispatches.push(event);
-  }, options => readRetainedCohort(cohort, options), cohort.guardSourceIo);
+  const provider = cohort.retainedPlannerSource === undefined ? undefined :
+    observeTwoSourceProvider(installedDuckDbFixtureProvider().duckdb, {source: cohort.retainedPlannerSource});
+  try {
+    await withPackedAdoptedQueryHost(cohort.mode, cohort.directory, cohort.realization, event => {
+      if (event === 'physical_start_reserved') physicalDispatches.push(event);
+    }, options => readRetainedCohort(cohort, options), cohort.guardSourceIo);
+    if (provider !== undefined) {
+      const {sourceProviderOpens, sourceReadSessions} = provider.snapshot();
+      assert.deepEqual(sourceProviderOpens, [], 'Cold lookup must not reopen the source database');
+      assert.equal(sourceReadSessions, 0, 'Cold lookup must not read the source again');
+      console.log(JSON.stringify({mode: cohort.mode, coldCases: cohort.expectedSampleNames,
+        sourceOpens: sourceProviderOpens.length, sourceReadSessions}));
+    }
+  } finally {provider?.restore();}
   assert.equal(physicalDispatches.length, beforePhysical,
     'Restored Result attach/replay/lookup must not dispatch or advance Compute');
   completedRoots.push(cohort.directory);

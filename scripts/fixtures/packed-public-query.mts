@@ -247,7 +247,8 @@ type QueryCaseResult = Parameters<NonNullable<Parameters<typeof exercisePublicQu
 type RetainedCohort = {mode: Mode; profileName: string; directory: string; realization: string;
   samples: {source: QueryCases['successes']; ref: QueryCaseResult['ref'];
     submissionRef: QueryCaseResult['submissionRef']}[];
-  expectedSampleNames: string[]; acceptedRuns: number; guardSourceIo: boolean};
+  expectedSampleNames: string[]; acceptedRuns: number; guardSourceIo: boolean;
+  retainedPlannerSource?: string};
 type SourceRead = {session?: number; sql?: string; columns: string[]};
 type DuckPrepared = {stream(...args: unknown[]): unknown; columnCount: number; columnName(index: number): string};
 type DuckExtracted = {prepare(index: number): Promise<DuckPrepared>};
@@ -1248,15 +1249,22 @@ const sourceFreeColdNames = new Set([
   ...calendarSourceSuccesses, ...sequenceSourceSuccesses,
   ...timeSeriesPrimarySuccesses, ...temporalJoinSourceSuccesses,
 ].map(item => item.name));
+const retainedPlannerCases = new Set([
+  'joined-unnest-star-acquired-json-control', 'having-aggregate-scoped-cte-join-chain',
+]);
 const recordCohort = (mode: Mode, directory: string, cohort: Cohort) => {
-  // Retain every source-free release oracle and both cohort boundaries for
-  // the fresh-process reader. The reader does not repartition these cases.
+  // Retain both boundaries, the source-free oracles and the ordinary planner
+  // controls for the fresh-process reader. Keep the original cohort.
+  const retainedPlannerSource = realization === 'duckdb-acquired' && cohort.successes.some(
+    item => retainedPlannerCases.has(item.name)) ? join(directory, basename(database)) : undefined;
   const expectedSampleNames = cohort.successes.filter((item, index) =>
-    index === 0 || index === cohort.successes.length - 1 || sourceFreeColdNames.has(item.name))
+    index === 0 || index === cohort.successes.length - 1 || sourceFreeColdNames.has(item.name) ||
+    (retainedPlannerSource !== undefined && retainedPlannerCases.has(item.name)))
     .map(item => item.name);
-  const boundaryNames = new Set(expectedSampleNames);
+  const sampleNames = new Set(expectedSampleNames);
   const saved: RetainedCohort = {mode, profileName, directory, realization,
-    expectedSampleNames, acceptedRuns: cohortRunCount(cohort), guardSourceIo, samples: []};
+    expectedSampleNames, acceptedRuns: cohortRunCount(cohort), guardSourceIo, samples: [],
+    retainedPlannerSource};
   if (cohort.successes.length > 0) retainedCohorts.push(saved);
   return async (item: QueryCaseResult) => {
     if (item.name === 'exact-string-values') {
@@ -1280,7 +1288,7 @@ const recordCohort = (mode: Mode, directory: string, cohort: Cohort) => {
       // and read values. No resubmission, extra read or test oracle is added.
       await cteValueTableReceipts.record(item, mode);
     }
-    if (boundaryNames.has(item.name)) {
+    if (sampleNames.has(item.name)) {
       saved.samples.push({source: cohort.successes.find(source => source.name === item.name)!,
         ref: item.ref, submissionRef: item.submissionRef});
     }
