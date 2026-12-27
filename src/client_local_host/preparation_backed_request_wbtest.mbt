@@ -268,9 +268,26 @@ test "backed Request fixed prefix needs actual original controls not unused poli
   assert_true(
     abort_request_preparation_after_cleanup(parent) is Err(Initial(_)),
   )
+  assert_true(parent.phase == Retiring && parent.input is None)
+  let retired = @resources.ledger_usage(parent.ledger)
+  assert_eq(retired.attempts, 0)
+  assert_eq(retired.live_reservations, 0)
+  assert_true(
+    reserve_request_snapshot(parent, input, 1L, 1L) is Err(WrongPhase),
+  )
+  assert_true(
+    abort_request_preparation_after_cleanup(parent) is Err(Initial(_)),
+  )
+  assert_eq(@resources.ledger_usage(parent.ledger), retired)
+  assert_eq(@resources.ledger_usage(root), root_before)
   @resources.report_imported_child_ledger(frame).unwrap()
   @resources.retire_backed_execution_live_child_after_owner_ack(access, input).unwrap()
   abort_request_preparation_after_cleanup(parent).unwrap()
+  assert_true(parent.phase == Closed)
+  let returned = @resources.ledger_usage(root)
+  assert_eq(returned.attempts, 0)
+  abort_request_preparation_after_cleanup(parent).unwrap()
+  assert_eq(@resources.ledger_usage(root), returned)
 }
 
 ///|
