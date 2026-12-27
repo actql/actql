@@ -117,11 +117,12 @@ fn InstalledLocalModelOwnership::select_evaluation(
 ///|
 async fn InstalledLocalModelOwnership::publish_evaluation(
   self : Self,
+  issuer~ : @installed_host.NativeClientMockModelWork? = None,
 ) -> Unit noraise {
   if self.evaluation_published && self.evaluation is Some(evaluation) {
     self.evaluation_published = false
     for work in self.work {
-      evaluation.publish(work)
+      evaluation.publish(work, issuer.unwrap_or(work))
     }
   }
 }

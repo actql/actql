@@ -162,7 +162,7 @@ fn NativeRegisteredMemberTarget::direct_delivery(
 pub(all) struct NativeLocalFileEffectRunOutcome {
   accepted : NativeClientSubmittedIntentRecord
   failure : Error?
-  evaluation_ready : Bool
+  evaluation_issuer : NativeClientMockModelWork?
 }
 
 ///|
@@ -222,13 +222,16 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
     }
     // A fresh Model call may disclose its selected capture only after
     // the original Checkpoint or direct publication has been confirmed.
-    let evaluation_ready = !model.models.is_empty() &&
-      model.select_evaluation is Some(_) &&
+    let evaluation_issuer = if model.select_evaluation is Some(_) &&
       (
         review is Some({ waiting: Some(_), .. }) ||
         self._retained_direct_publication is Some(_)
-      )
-    { accepted, failure: None, evaluation_ready, }
+      ) {
+      model.models.last()
+    } else {
+      None
+    }
+    { accepted, failure: None, evaluation_issuer, }
   } catch {
     failure => {
       guard started is Some((accepted, start, operation, store)) else {
@@ -266,7 +269,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
           file_effect_terminal_failure(failure),
         ) {
         Ok(saved) if saved.is_unpublished_terminal() =>
-          { accepted, failure: Some(failure), evaluation_ready: false, }
+          { accepted, failure: Some(failure), evaluation_issuer: None, }
         Ok(_) => raise failure
         Err(recording) =>
           raise NativeLocalFileEffectUnrecordedFailure(failure, recording)

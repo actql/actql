@@ -42,6 +42,17 @@ test "complete observation inventory refuses empty duplicate and foreign owners 
     assert_eq(@resources.ledger_usage(ledger).attempts, 0)
     assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
   }
+  // Both calls are complete. Only the selected Execution belongs to the
+  // accepted observation, including when the physical inputs are identical.
+  let ledger = issuance_ledger(65664L)
+  let issued = start_observation_issuance(active, ledger, issuance_limits()).unwrap()
+  assert_true(observation_issuance_owner_slot_offset(issued, active) is None)
+  issuance_finish(issued)
+  assert_eq(observation_issuance_owner_slot_offset(issued, active), Some(0))
+  assert_true(observation_issuance_owner_slot_offset(issued, foreign) is None)
+  assert_true(cleanup_observation_issuance(issued).unwrap())
+  assert_true(observation_issuance_owner_slot_offset(issued, active) is None)
+  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
   assert_true(cleanup(active).unwrap())
   assert_true(cleanup(foreign).unwrap())
   assert_eq(calls.val, 2)

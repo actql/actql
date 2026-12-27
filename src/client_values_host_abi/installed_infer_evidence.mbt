@@ -196,6 +196,7 @@ fn evaluation_reason(status : @model.ModelUsageCompletion) -> String {
 async fn InstalledEvaluation::publish(
   self : Self,
   work : @installed_host.NativeClientMockModelWork,
+  issuer : @installed_host.NativeClientMockModelWork,
 ) -> Unit noraise {
   guard work.evaluation_subject() is Some((target, definition, authority)) else {
     return
@@ -205,7 +206,7 @@ async fn InstalledEvaluation::publish(
     "authorityScopeCid": authority,
   }
   self.record_publication(subject, target, (owns_capture, record) => {
-    guard work.evaluation_inventory() is Some(view) else {
+    guard work.evaluation_inventory(issuer) is Some(view) else {
       ignore(
         record({
           "status": "incomplete",
@@ -249,7 +250,7 @@ async fn InstalledEvaluation::publication_manifest(
     "maxCalls": calls.length(),
     "maxBytes": self.max_bytes,
   }
-  let current = () => work.evaluation_current()
+  let current = () => work.evaluation_current(view)
   let binding = (index : Int32, semantic : String, wires : Json) => {
     let entry = view.slots[index]
     let value : Json = {
@@ -363,7 +364,7 @@ async fn InstalledEvaluation::publication_manifest(
     None
   } else {
     Some((index, remaining) => {
-      work.evaluation_wire(capture, index, self.kind, remaining)
+      work.evaluation_wire(view, capture, index, self.kind, remaining)
     })
   }
   while @infer.next_original_infer_usage_action(usage, borrow_input?)

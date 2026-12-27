@@ -31,10 +31,23 @@ pub fn NativeClientMockModelWork::select_evaluation(
 }
 
 ///|
-pub fn NativeClientMockModelWork::evaluation_current(self : Self) -> Bool {
-  guard self.evidence_slots is Some(_) &&
-    self.observation_original() is Some(_) &&
-    self.scope is Some(scope) else {
+pub fn NativeClientMockModelWork::evaluation_current(
+  self : Self,
+  view : NativeEvaluationInventory,
+) -> Bool {
+  guard !self.closing &&
+    !self.closed &&
+    !self.advancing &&
+    self.evidence_slots is Some(slots) &&
+    physical_equal(view.slots, slots) &&
+    self.active is Some(active) &&
+    physical_equal(view.active, active) &&
+    self.publication_capacity is Some(_) &&
+    view.issuer.observation is Some(observation) &&
+    physical_equal(observation, view.observation) &&
+    view.issuer.observation_original() is Some(_) &&
+    self.scope is Some(scope) &&
+    physical_equal(scope, view.scope) else {
     return false
   }
   guard @values.timestamp_epoch_milliseconds(
@@ -90,6 +103,10 @@ pub fn NativeClientMockModelWork::evaluation_subject(
 
 ///|
 pub struct NativeEvaluationInventory {
+  priv issuer : NativeClientMockModelWork
+  priv observation : @infer.ObservationIssuance
+  priv active : @infer.Execution
+  priv scope : @publication.BoundModelInvocationScope
   run_id : String
   program : String
   provider : String
@@ -99,14 +116,30 @@ pub struct NativeEvaluationInventory {
 }
 
 ///|
+/// An Effect has one completed issuer for its Model group. Verify exact
+/// membership once, then borrow that issuer while each Work keeps its own
+/// Scope, acknowledged slots, authorization and publication reservation.
 pub fn NativeClientMockModelWork::evaluation_inventory(
   self : Self,
+  issuer : Self,
 ) -> NativeEvaluationInventory? {
-  guard self.observation_original() is Some(_) &&
+  guard !self.closing &&
+    !self.closed &&
+    !self.advancing &&
+    physical_equal(self.capture, issuer.capture) &&
+    physical_equal(self.definition, issuer.definition) &&
+    physical_equal(self.request, issuer.request) &&
+    issuer.observation_original() is Some(_) &&
+    issuer.observation is Some(observation) &&
     self.evidence_slots is Some(slots) &&
     self.active is Some(active) &&
+    @infer.observation_issuance_owner_slot_offset(observation, active)
+    is Some(_) &&
     self.publication_capacity is Some(capacity) &&
     self.scope is Some(scope) &&
+    self.prepared is Some(prepared) &&
+    @model.prepared_model_scope(prepared) is Some(bound) &&
+    physical_equal(scope, bound) &&
     @publication.run_definition_run_id(self.definition) is Ok(run_id) &&
     @infer.original_infer_capture_inventory_capacity(active, capacity)
     is Ok((count, r, e)) &&
@@ -151,6 +184,10 @@ pub fn NativeClientMockModelWork::evaluation_inventory(
     return None
   }
   Some({
+    issuer,
+    observation,
+    active,
+    scope,
     run_id,
     program: @host.client_request_program_cid(self.request),
     provider: @publication.model_invocation_scope_provider_cid(scope),
@@ -165,12 +202,13 @@ pub fn NativeClientMockModelWork::evaluation_inventory(
 // from stored call JSON or claim that a logical frame is a rendered prompt.
 pub fn NativeClientMockModelWork::evaluation_wire(
   self : Self,
+  view : NativeEvaluationInventory,
   capture : @model.VerifiedModelCapture,
   index : Int32,
   kind : String,
   remaining : Int32,
 ) -> Result[@model.ModelEvaluationWires, @model.ModelUsageCompletion] {
-  guard self.evaluation_current() &&
+  guard self.evaluation_current(view) &&
     remaining > 0 &&
     self.evidence_slots is Some(slots) &&
     slots.get(index) is Some(entry) &&

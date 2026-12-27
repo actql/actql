@@ -1176,11 +1176,11 @@ pub fn[Issue] NativeClientMockModelWork::drive_original_model_steps(Self, (() ->
 pub fn NativeClientMockModelWork::enable_model_waiting(Self) -> Bool
 pub fn NativeClientMockModelWork::enter_managed_model_step(Self, @client_infer_host.Execution) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::entered_model_http_call(Self, NativeLocalPackagedRuntime?) -> Result[NativeClientModelHttpCall?, NativeClientMockModelIssue]
-pub fn NativeClientMockModelWork::evaluation_current(Self) -> Bool
-pub fn NativeClientMockModelWork::evaluation_inventory(Self) -> NativeEvaluationInventory?
+pub fn NativeClientMockModelWork::evaluation_current(Self, NativeEvaluationInventory) -> Bool
+pub fn NativeClientMockModelWork::evaluation_inventory(Self, Self) -> NativeEvaluationInventory?
 pub fn NativeClientMockModelWork::evaluation_semantic(Self, Int32) -> String?
 pub fn NativeClientMockModelWork::evaluation_subject(Self) -> (String, String, String)?
-pub fn NativeClientMockModelWork::evaluation_wire(Self, @model_execution.VerifiedModelCapture, Int32, String, Int32) -> Result[@model_execution.ModelEvaluationWires, @model_execution.ModelUsageCompletion]
+pub fn NativeClientMockModelWork::evaluation_wire(Self, NativeEvaluationInventory, @model_execution.VerifiedModelCapture, Int32, String, Int32) -> Result[@model_execution.ModelEvaluationWires, @model_execution.ModelUsageCompletion]
 pub fn NativeClientMockModelWork::finish_model_run_observation(Self, Array[Self], Array[@run_publication_host.ClientInferPlanGraph], generations? : Array[@run_publication_host.ClientSerializationGeneration]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::fund_settlement_export_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::leave_managed_model_step(Self, @client_infer_host.Execution, Bool) -> Result[Unit, NativeClientMockModelIssue]
@@ -1697,6 +1697,7 @@ pub struct NativeEvaluationInventory {
   task : String
   policy : (String, String, String)
   slots : Array[NativeEvaluationSlot]
+  // private fields
 }
 
 pub struct NativeEvaluationSlot {
@@ -2709,7 +2710,7 @@ pub(all) struct NativeLocalFileEffectPorts[ScopeIssue] {
 pub(all) struct NativeLocalFileEffectRunOutcome {
   accepted : NativeClientSubmittedIntentRecord
   failure : Error?
-  evaluation_ready : Bool
+  evaluation_issuer : NativeClientMockModelWork?
 }
 
 pub(all) enum NativeLocalFileEffectSourceIssue {

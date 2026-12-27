@@ -412,9 +412,9 @@ async fn InstalledLocalSubmission::run_file_effect(
         scope,
       ).map(reply => reply.stringify())
     }
-    if outcome.evaluation_ready {
+    if outcome.evaluation_issuer is Some(issuer) {
       self.model.evaluation_published = true
-      self.model.publish_evaluation()
+      self.model.publish_evaluation(issuer=Some(issuer))
     }
     installed_local_ready_reply(
       journal,
