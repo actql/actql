@@ -1483,6 +1483,10 @@ const execute = async () => { try {
       }
       run = await client!.startSource(source, {format: 'aql-text', submissionRef});
     }
+  } else if (phase === 'settled-only-probe') {
+    const original = await client!.lookupSubmission(submissionRef);
+    assert.equal(original.kind, 'ready');
+    run = await client!.attach(original.admission.ref);
   } else if (phase === 'cancel-recovery-commit-refused' && options.recoveryRef !== undefined) {
     // A faulted recovery COMMIT fences this connection. Keep the exact
     // previously admitted Run, then observe it through a fresh connection.

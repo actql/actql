@@ -223,6 +223,20 @@ test('public Model HTTPS preserves independent batch answers across a committed 
   assertSends(f, []);
 });
 
+function modelJournalSnapshot(journal) {
+  const read = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const records = read.prepare(`SELECT namespace, record_key, revision, hex(body) AS body
+      FROM actql_records WHERE namespace IN ('client_runs', 'client_submitted_intents',
+        'client_run_reference_index', 'client_checkpoint_id_index', 'client_model_call_ordinals',
+        'client_model_call_originals', 'client_model_call_settlements', 'model_evidence_custody',
+        'effect_review_custody', 'committed_result') ORDER BY namespace, record_key`).all();
+    const reservations = read.prepare(`SELECT * FROM actql_capacity ORDER BY namespace, reservation_key`).all();
+    const usage = read.prepare(`SELECT * FROM actql_capacity_usage ORDER BY namespace`).all();
+    return createHash('sha256').update(JSON.stringify({records, reservations, usage})).digest('hex');
+  } finally {read.close();}
+}
+
 function readCombinedModelRun(f) {
   const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
   try {
@@ -758,7 +772,15 @@ for (const count of [3, 4]) {
       ['SavedSuccess', 'EnteredUnknown', 'SavedFailure', 'Unsent'].slice(0, count));
     assertModelFailure(f, 'budget_exceeded', 200, 2);
 
+    const journal = join(f.root, 'host/state/client.sqlite3');
+    const unchanged = modelJournalSnapshot(journal);
+    const observed = f.phase('settled-only-probe');
+    assert.equal(observed.runId, stopped.runId);
+    assert.equal(modelJournalSnapshot(journal), unchanged);
+    assertSends(f, sent);
+
     const resumed = f.phase('resume');
+    assertSameRun(observed, resumed);
     assert.equal(resumed.runId, stopped.runId);
     assert.equal(resumed.ref.runDefinitionCid, stopped.detail.runDefinitionCid);
     assert.equal(resumed.status, 'needs_reconciliation');
@@ -1287,19 +1309,7 @@ for (const corruption of ['additional capacity row', 'missing Entry', 'settlemen
     const expires = Number(claim.lease_expires_ms);
     assert.ok(Number.isSafeInteger(expires) && Date.now() < expires);
     const journal = join(f.root, 'host', 'state', 'client.sqlite3');
-    const snapshot = () => {
-      const read = new DatabaseSync(journal, {readOnly: true});
-      try {
-        const records = read.prepare(`SELECT namespace, record_key, revision, hex(body) AS body
-          FROM actql_records WHERE namespace IN ('client_runs', 'client_submitted_intents',
-            'client_run_reference_index', 'client_checkpoint_id_index', 'client_model_call_ordinals',
-            'client_model_call_originals', 'client_model_call_settlements', 'model_evidence_custody',
-            'effect_review_custody', 'committed_result') ORDER BY namespace, record_key`).all();
-        const reservations = read.prepare(`SELECT * FROM actql_capacity ORDER BY namespace, reservation_key`).all();
-        const usage = read.prepare(`SELECT * FROM actql_capacity_usage ORDER BY namespace`).all();
-        return createHash('sha256').update(JSON.stringify({records, reservations, usage})).digest('hex');
-      } finally {read.close();}
-    };
+    const snapshot = () => modelJournalSnapshot(journal);
     const db = new DatabaseSync(journal);
     try {
       if (corruption === 'additional capacity row') {
