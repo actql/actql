@@ -29,7 +29,7 @@ const decoder = new TextDecoder('utf-8', {fatal: true});
 const indices = new Map<string, PublicIndex>();
 const manifests = new Map<string, Manifest>();
 let pauseFinish = false;
-type HeldJournalClose = {connection?: JournalConnection; attempts: number; returned: boolean};
+type HeldJournalClose = {connection?: JournalConnection; attempts: number; returns: number};
 let closePause: HeldJournalClose | undefined;
 
 export function pauseNextDeliveryFinish() {
@@ -40,7 +40,7 @@ export function pauseNextDeliveryFinish() {
 // as 0 and 3 in the MoonBit JS ABI.
 export function holdNextJournalClose() {
   if (closePause) throw new Error('Journal close already held');
-  const state: HeldJournalClose = {attempts: 0, returned: false};
+  const state: HeldJournalClose = {attempts: 0, returns: 0};
   closePause = state;
   return {
     release() {
@@ -48,7 +48,7 @@ export function holdNextJournalClose() {
         throw new Error('Read transaction did not return');
       }
     },
-    observed: () => ({attempts: state.attempts, returned: state.returned}),
+    observed: () => ({attempts: state.attempts, returns: state.returns}),
   };
 }
 
@@ -105,8 +105,9 @@ export function instantiate(
         if (opened.$tag === 0) return opened;
         const connection = opened._0._0;
         const {close, read_exact_body, mutate_record} = connection;
+        let heldClose: HeldJournalClose | undefined;
         connection.close = function () {
-          const state = closePause;
+          const state = heldClose ?? closePause;
           if (!state) return close.call(this);
           if (!state.connection) {
             const active = connection.transaction_active();
@@ -116,11 +117,12 @@ export function instantiate(
             state.connection = connection;
           }
           if (state.connection !== connection) return close.call(this);
+          heldClose = state;
           state.attempts++;
           const reply = close.call(this);
           if (reply.$tag === 1) {
-            state.returned = true;
-            closePause = undefined;
+            state.returns++;
+            if (closePause === state) closePause = undefined;
           }
           return reply;
         };

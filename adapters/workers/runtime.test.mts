@@ -366,7 +366,7 @@ test('installed Workerd preserves Native relation Results and isolates refused r
       assert.equal(ledgerUsageSnapshotHasPendingResources(counters), false);
     }
 
-    await t.test('a busy original Journal returns on retry without restarting the Run', async () => {
+    await t.test('concurrent retries return a busy original Journal once without restarting the Run', async () => {
       const response = await runtime.dispatchFetch('http://worker.test/retry-close', {
         method: 'POST', body: JSON.stringify(workerdRuntimeOriginals('a'.repeat(40))),
       });
@@ -375,12 +375,13 @@ test('installed Workerd preserves Native relation Results and isolates refused r
         Awaited<ReturnType<typeof import('./installed-result-parity.fixture.mjs').retryJournalClose>>;
       assert.equal(value.pending, 'ClientCleanupPending');
       assert.equal(value.fenced, 'ClientConnectionDenied');
-      assert.deepEqual(value.before, {attempts: 1, returned: false});
+      assert.deepEqual(value.before, {attempts: 1, returns: 0});
       assert.deepEqual(value.whileSiblingReturned, value.before);
       assert.notDeepEqual(value.independent.ref, value.original.ref);
       assert.deepEqual(value.independent.result.rows, valuesDeriveRows);
       assert.deepEqual(value.siblingStarts, [value.independent.ref]);
-      assert.deepEqual(value.after, {attempts: 2, returned: true});
+      assert.deepEqual(value.recovery, ['fulfilled', 'fulfilled']);
+      assert.deepEqual(value.after, {attempts: 2, returns: 1});
       assert.deepEqual(value.restored, value.original);
       assert.deepEqual(value.original.result.rows, valuesDeriveRows);
       assert.deepEqual(value.starts, [value.original.ref]);
