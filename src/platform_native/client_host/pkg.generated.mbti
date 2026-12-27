@@ -2452,6 +2452,7 @@ pub(all) struct NativeLocalEffectProposals {
   mut invocation : @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation]?
   mut materials : @run_publication_host.ClientEffectRunMaterials?
   mut acquired : @run_publication_host.ClientEffectModelAcquiredEvidence?
+  mut model_result_import : (@run_publication_host.ClientEffectLocalManifest, @run_publication_host.ClientEffectImportedEvidence)?
   _retained_combined_source_units : Array[@run_publication_host.ClientEffectCombinedSourceUnit]
   mut _retained_local_manifest : @run_publication_host.ClientEffectLocalManifest?
   _retained_direct_source_manifests : Array[@run_publication_host.ClientEffectLocalManifest]

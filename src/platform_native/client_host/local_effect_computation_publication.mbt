@@ -216,6 +216,20 @@ pub fn build_native_local_effect_computation(
     }
     let (computation, relations, scope, data_policy, authority) = (match
         (proposals.acquired, proposals._retained_combined_source_units) {
+        (Some(_), []) if proposals.model_result_import is Some((_, imported)) &&
+          physical_equal(
+            @host.client_effect_local_artifact_invocation(original),
+            @host.client_effect_imported_invocation(imported),
+          ) =>
+          @host.client_effect_imported_result_evidence_refs(
+            materials,
+            proposals.inputs,
+            imported,
+            preview._retained_invocation,
+            preview._retained_observation,
+            @host.client_effect_local_result_retention(original),
+            result=Some((original, index)),
+          )
         (Some(acquired), []) =>
           @host.client_effect_model_public_result_evidence_refs(
             materials,

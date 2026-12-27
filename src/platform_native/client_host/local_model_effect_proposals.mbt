@@ -77,6 +77,13 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
     if registered && @strategy.captured_effect_inputs_count(inputs) != 1 {
       refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
     }
+    guard @strategy.captured_effect_input_at(inputs, 0) is Some(first) else {
+      refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
+    }
+    let (_, model_unit, _) = @host.client_infer_plan_graph_coordinates(
+      work.graph,
+    )
+    let effect_unit = @strategy.captured_effect_input_stage(first)
     for entry in 0..<@strategy.captured_effect_inputs_count(inputs) {
       let plan = @strategy.prepare_captured_effect_proposal_plan(
           inputs,
@@ -260,8 +267,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
           .map_err(issue => NativeLocalEffectProposalIssue::Source(issue))
           .require_native_local_effect_proposal(report)
         }
-        // Keep the actual returned originals before any later export/target
-        // constructor. All members reuse this one semantic Invocation.
+        // Retain the Model Invocation on its original Unit. A downstream
+        // Effect must obtain its own Invocation through the checked imports.
         held.acquired = Some(acquired)
         held.invocation = Some(
           @host.client_effect_model_acquired_invocation(acquired),
@@ -400,6 +407,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             ) {
             refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
           }
+        }
+        if model_unit != effect_unit {
+          self.import_completed_model_results(
+            held, work, model_unit, effect_unit, max_capture_bytes, report,
+          )
         }
       }
       let invocation = held.invocation.unwrap()
@@ -669,18 +681,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       } else {
         None
       }
-      let artifact = work
-        .local_effect_model_artifact(
-          held.materials.unwrap(),
-          inputs,
-          exported,
-          held.acquired.unwrap(),
-          definition,
-          receipt,
-          16384,
-          1024,
-          20,
-          funding~,
+      let artifact = self
+        .issue_model_effect_unit_artifact(
+          held, work, exported, definition, receipt, funding,
         )
         .map_err(issue => NativeLocalEffectProposalIssue::Artifact(issue))
         .require_native_local_effect_proposal(report)
@@ -764,78 +767,15 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       .map_err(issue => NativeLocalEffectProposalIssue::Proposal(issue))
       .require_native_local_effect_proposal(report)
     }
-    // The owner requires every declared Result and Effect-consumed Table of
-    // the Unit. A consumed subset must not be presented as a whole Manifest.
-    self.prepare_model_effect_unit_results(
-      held,
-      work,
-      max_capture_bytes,
-      report,
-      measure_results=held.measured_model_capture,
-    )
-    let manifest_funding = if held.measured_model_capture {
-      let construction = held.construction.unwrap()
-      // The caller's temporary collection coexists with the original
-      // issuer's private copy. Reserve it before collecting the borrows.
-      let items = held.members.length().to_int64() +
-        held.unit_results.length().to_int64()
-      let view = @execution.preparation_array_representation(1L, items, true)
-        .bind(@execution.preparation_representation_cost)
-        .bind(bytes => @execution.execution_capacity(0L, bytes))
-      if !construction.prepare_body(report, view) {
-        refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
-      }
-      let mut workspace = 0L
-      let fund_inventory = fn(results, headers, artifacts) {
-        let capacity = native_local_effect_manifest_inventory(
-          results,
-          headers,
-          artifacts,
-          wire.max_nodes,
-          wire.max_depth,
-        ).bind(inventory => {
-          @execution.add_execution_capacity(view.unwrap(), inventory)
-        })
-        if !construction.prepare_body(report, capacity) {
-          return false
-        }
-        let capacity = capacity.unwrap()
-        workspace = @execution.execution_capacity_execution_bytes(capacity) -
-          @execution.execution_capacity_retained_bytes(capacity)
-        true
-      }
-      let invocation = held.invocation.unwrap()
-      let fund_wire = fn(shape) {
-        construction.prepare_body(
-          report,
-          @local.installed_effect_imported_model_evidence_body_capacity(
-            "local_manifest",
-            shape,
-            @host.client_effect_local_invocation_cid(invocation),
-            workspace,
-          ),
-        )
-      }
-      Some((fund_inventory, fund_wire))
-    } else {
-      None
-    }
-    let artifacts = held.members.map(entry => entry._retained_artifact.unwrap())
-    for result in held.unit_results {
-      artifacts.push(result.artifact.unwrap())
-    }
     held._retained_local_manifest = Some(
-      @host.issue_client_effect_local_manifest(
-        self._retained_prepared,
-        held.invocation.unwrap(),
-        artifacts,
+      self.complete_model_effect_manifest(
+        held,
+        work,
+        effect_unit,
         max_capture_bytes,
-        wire.max_nodes,
-        wire.max_depth,
-        funding=manifest_funding,
-      )
-      .map_err(issue => NativeLocalEffectProposalIssue::Manifest(issue))
-      .require_native_local_effect_proposal(report),
+        report,
+        include_members=true,
+      ),
     )
   })
   self.yield_model_effect_proposal_workspace(journal, has_result_imports, ports)

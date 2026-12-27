@@ -332,19 +332,28 @@ pub fn native_local_effect_import_construction(
   let models = @host.prepared_client_effect_infer_occurrences(prepared).unwrap_or([],
   )
   let model = models.last()
+  let headers = @checked.effect_program_static_headers(candidate)
+  guard @syntax.effect_header_at(headers, 0) is Some(header) else {
+    return (empty, empty)
+  }
+  let effect_unit = @syntax.effect_header_stage(header)
   let unit = match model {
     Some(occurrence) => @host.client_infer_occurrence_coordinates(occurrence).1
-    None => {
-      let headers = @checked.effect_program_static_headers(candidate)
-      guard @syntax.effect_header_at(headers, 0) is Some(header) else {
-        return (empty, empty)
-      }
-      @syntax.effect_header_stage(header)
-    }
+    None => effect_unit
   }
-  let imports = @checked.unit_result_import_count(program, unit)
+  let model_imports = @checked.unit_result_import_count(program, unit)
     .unwrap_or(0)
     .to_int64()
+  // The consumer owns additional import edges, never additional physical
+  // Source occurrences. Its public Results have independent export controls.
+  let consumer_imports = if unit != effect_unit {
+    @checked.unit_result_import_count(program, effect_unit)
+    .unwrap_or(0)
+    .to_int64()
+  } else {
+    0L
+  }
+  let imports = model_imports + consumer_imports
   let direct = @host.select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap_or_else(() => {
@@ -357,7 +366,7 @@ pub fn native_local_effect_import_construction(
   // The native keyed compatibility issuer still uses its original Source
   // contract. Managed producer Units use their checked inventory at any count.
   if model is Some(_) &&
-    imports > 0L &&
+    model_imports > 0L &&
     (units == 0L || (native_keyed_import is Some(_) && units > 2L)) {
     raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
   }
@@ -392,9 +401,14 @@ pub fn native_local_effect_import_construction(
       results += @results.count(declarations).to_int64()
     }
   }
-  // The Model path additionally retains its independent boundary Result.
   let extra_results = if model is Some(_) {
-    native_local_effect_extra_unit_results(prepared, unit).to_int64()
+    let producer = native_local_effect_extra_unit_results(prepared, unit).to_int64()
+    if unit != effect_unit {
+      producer +
+      native_local_effect_extra_unit_results(prepared, effect_unit).to_int64()
+    } else {
+      producer
+    }
   } else {
     0L
   }
@@ -405,7 +419,12 @@ pub fn native_local_effect_import_construction(
   // once-selected original-observation retention projection adds one more.
   // Whole-input producers additionally retain their request, source policy,
   // Relation, Ordering and Scope; keyed callers borrow those same bodies.
-  let documents = 4L * results + 2L * imports + 8L * units + 3L
+  // A separate consumer also retains its Invocation, scope and Manifest.
+  let documents = 4L * results +
+    2L * imports +
+    8L * units +
+    3L +
+    (if unit != effect_unit { 3L } else { 0L })
   let json = @local.installed_json_effect_response_construction_capacity(
     empty, 16384, 1024, 20,
   ).unwrap_or_else(() => {
@@ -548,7 +567,14 @@ pub fn native_local_effect_import_construction(
   }
   // Inline Model and direct capture start with the existing warm recipe.
   // Each still retains its own publication evidence as the capture grows.
-  (if model is Some(_) && imports > 0L { initial } else { empty }, maximum)
+  (
+    if model is Some(_) && model_imports > 0L {
+      initial
+    } else {
+      empty
+    },
+    maximum,
+  )
 }
 
 ///|

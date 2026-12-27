@@ -17,6 +17,12 @@ pub(all) struct NativeLocalEffectProposals {
   mut invocation : @host.ClientEffectLocalInvocation?
   mut materials : @host.ClientEffectRunMaterials?
   mut acquired : @host.ClientEffectModelAcquiredEvidence?
+  // A separate consumer Unit imports the completed Model's Manifest. Its
+  // Invocation and scope are distinct from the Model's own input imports.
+  mut model_result_import : (
+    @host.ClientEffectLocalManifest,
+    @host.ClientEffectImportedEvidence,
+  )?
   _retained_combined_source_units : Array[@host.ClientEffectCombinedSourceUnit]
   mut _retained_local_manifest : @host.ClientEffectLocalManifest?
   _retained_direct_source_manifests : Array[@host.ClientEffectLocalManifest]
@@ -63,6 +69,7 @@ pub fn native_local_effect_proposals(
     invocation: None,
     materials: None,
     acquired: None,
+    model_result_import: None,
     _retained_combined_source_units: [],
     _retained_local_manifest: None,
     _retained_direct_source_manifests: [],
@@ -131,6 +138,7 @@ pub fn NativeLocalEffectProposals::close(self : Self) -> Bool {
   // Shared pure dependency aliases retire before their first member capture
   // backing. Physical pins and every partial child still close below through
   // the original owners; clearing metadata is never a physical ACK.
+  self.model_result_import = None
   self.acquired = None
   self._retained_combined_source_units.clear()
   self.imports = None
@@ -662,8 +670,12 @@ pub fn prepare_native_local_direct_effect_proposals(
       }
     }
     let local_invocation = if stage == unit && count > 0 {
-      let evidence = prepare_native_local_direct_effect_result_imports(
-        held, prepared, unit, report,
+      let evidence = prepare_native_local_effect_result_imports(
+        held,
+        prepared,
+        unit,
+        held.import_observations,
+        report,
       )
       held.imports = Some(evidence)
       @host.client_effect_imported_invocation(evidence)
@@ -1050,8 +1062,9 @@ pub fn prepare_native_local_direct_effect_proposals(
         raise NativeLocalEffectProposalStop::ImportsUnavailable
       }
       held._retained_direct_source_manifests.push(manifest)
-      observe_native_local_direct_effect_result_import(
+      observe_native_local_effect_result_import(
         held,
+        held.import_observations,
         prepared,
         imported,
         manifest,
@@ -1125,8 +1138,9 @@ fn installed_command_projection_workspace(
 ///|
 // Use the actual producer already exported from this capture. It is not an
 // Effect member. Its complete Manifest supplies the retained import edge.
-fn observe_native_local_direct_effect_result_import(
+fn observe_native_local_effect_result_import(
   held : NativeLocalEffectProposals,
+  observations : Array[@host.ClientEffectResultImportObservation],
   prepared : @host.PreparedClientEffectComputation,
   imported : @strategy.CapturedEffectResultImport,
   manifest : @host.ClientEffectLocalManifest,
@@ -1182,14 +1196,15 @@ fn observe_native_local_direct_effect_result_import(
     )
     .map_err(issue => NativeLocalEffectProposalIssue::ImportObservation(issue))
     .require_native_local_effect_proposal(report)
-  held.import_observations.push(observed)
+  observations.push(observed)
 }
 
 ///|
-fn prepare_native_local_direct_effect_result_imports(
+fn prepare_native_local_effect_result_imports(
   held : NativeLocalEffectProposals,
   prepared : @host.PreparedClientEffectComputation,
   unit : Int32,
+  observations : Array[@host.ClientEffectResultImportObservation],
   report : (NativeLocalEffectProposalIssue) -> Unit,
 ) -> @host.ClientEffectImportedEvidence raise NativeLocalEffectProposalStop {
   guard held.construction is Some(construction) else {
@@ -1203,7 +1218,7 @@ fn prepare_native_local_direct_effect_result_imports(
     prepared,
     held.inputs,
     unit,
-    held.import_observations,
+    observations,
     16384,
     1024,
     20,

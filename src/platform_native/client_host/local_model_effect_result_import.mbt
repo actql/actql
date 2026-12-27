@@ -1,0 +1,274 @@
+///|
+// Export every declared Result of this Unit exactly once, including the
+// public Results that are not Effect inputs. A producer's Manifest remains
+// live on its own Invocation while the consumer is issued.
+fn NativeLocalFileEffectWork::complete_model_effect_manifest(
+  self : Self,
+  held : NativeLocalEffectProposals,
+  work : NativeClientMockModelWork,
+  unit : Int32,
+  max_capture_bytes : Int32,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+  include_members~ : Bool,
+) -> @host.ClientEffectLocalManifest raise Error {
+  // The owner requires every declared Result and Effect-consumed Table of
+  // the Unit. A consumed subset must not be presented as a whole Manifest.
+  let wire = self.first._retained_models[0]._retained_limits.identity.wire
+  let start = held.unit_results.length()
+  self.prepare_model_effect_unit_results(
+    held,
+    work,
+    unit,
+    max_capture_bytes,
+    report,
+    measure_results=held.measured_model_capture,
+  )
+  let manifest_funding = if held.measured_model_capture {
+    let construction = held.construction.unwrap()
+    // The caller's temporary collection coexists with the original
+    // issuer's private copy. Reserve it before collecting the borrows.
+    let items = (if include_members {
+        held.members.length().to_int64()
+      } else {
+        0L
+      }) +
+      (held.unit_results.length() - start).to_int64()
+    let view = @execution.preparation_array_representation(1L, items, true)
+      .bind(@execution.preparation_representation_cost)
+      .bind(bytes => @execution.execution_capacity(0L, bytes))
+    if !construction.prepare_body(report, view) {
+      refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
+    }
+    let mut workspace = 0L
+    let fund_inventory = fn(results, headers, artifacts) {
+      let capacity = native_local_effect_manifest_inventory(
+        results,
+        headers,
+        artifacts,
+        wire.max_nodes,
+        wire.max_depth,
+      ).bind(inventory => {
+        @execution.add_execution_capacity(view.unwrap(), inventory)
+      })
+      if !construction.prepare_body(report, capacity) {
+        return false
+      }
+      let capacity = capacity.unwrap()
+      workspace = @execution.execution_capacity_execution_bytes(capacity) -
+        @execution.execution_capacity_retained_bytes(capacity)
+      true
+    }
+    let invocation = held.invocation.unwrap()
+    let fund_wire = fn(shape) {
+      construction.prepare_body(
+        report,
+        @local.installed_effect_imported_model_evidence_body_capacity(
+          "local_manifest",
+          shape,
+          @host.client_effect_local_invocation_cid(invocation),
+          workspace,
+        ),
+      )
+    }
+    Some((fund_inventory, fund_wire))
+  } else {
+    None
+  }
+  let artifacts = if include_members {
+    held.members.map(entry => entry._retained_artifact.unwrap())
+  } else {
+    []
+  }
+  for index in start..<held.unit_results.length() {
+    artifacts.push(held.unit_results[index].artifact.unwrap())
+  }
+  @host.issue_client_effect_local_manifest(
+    self._retained_prepared,
+    held.invocation.unwrap(),
+    artifacts,
+    max_capture_bytes,
+    wire.max_nodes,
+    wire.max_depth,
+    funding=manifest_funding,
+  )
+  .map_err(issue => NativeLocalEffectProposalIssue::Manifest(issue))
+  .require_native_local_effect_proposal(report)
+}
+
+///|
+// A later Unit has actually consumed a completed Model Result. Bind its
+// checked occurrences to the producer's Manifest and still-pinned exports.
+// Prior imports (including the Model's own Sources) remain separate.
+fn NativeLocalFileEffectWork::import_completed_model_results(
+  self : Self,
+  held : NativeLocalEffectProposals,
+  work : NativeClientMockModelWork,
+  producer : Int32,
+  consumer : Int32,
+  max_capture_bytes : Int32,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> Unit raise Error {
+  let prepared = self._retained_prepared
+  let program = @checked.effect_program_static_checked_computation(
+    @host.prepared_client_effect_computation_candidate(prepared),
+  )
+  let max_work = work._retained_limits.output_work
+  guard producer < consumer &&
+    held.unit_results.is_empty() &&
+    held.model_result_import is None &&
+    held.invocation is Some(original) &&
+    @host.client_effect_local_invocation_matches(original, prepared, producer) &&
+    @checked.unit_result_import_count(program, consumer) is Some(count) &&
+    count > 0 &&
+    count <= max_work &&
+    @checked.unit_import_cid_count(program, consumer) == Some(count) else {
+    raise NativeLocalEffectProposalStop::ImportsUnavailable
+  }
+  let manifest = self.complete_model_effect_manifest(
+    held,
+    work,
+    producer,
+    max_capture_bytes,
+    report,
+    include_members=false,
+  )
+  let observations = []
+  for ordinal in 0..<count {
+    let edge = @strategy.capture_effect_result_import(
+        held.inputs,
+        consumer,
+        ordinal,
+        max_work,
+      )
+      .map_err(issue => NativeLocalEffectProposalIssue::Capture(issue))
+      .require_native_local_effect_proposal(report)
+    observe_native_local_effect_result_import(
+      held, observations, prepared, edge, manifest, consumer, max_work, report,
+    )
+  }
+  let imported = prepare_native_local_effect_result_imports(
+    held, prepared, consumer, observations, report,
+  )
+  held.import_observations.append(observations)
+  held.model_result_import = Some((manifest, imported))
+  held.invocation = Some(@host.client_effect_imported_invocation(imported))
+}
+
+///|
+// Both the proposal and the other public Results must use the Invocation
+// belonging to their Unit. Only the producer may attest a Model suffix.
+fn NativeLocalFileEffectWork::issue_model_effect_unit_artifact(
+  self : Self,
+  held : NativeLocalEffectProposals,
+  work : NativeClientMockModelWork,
+  exported : @strategy.CapturedEffectLocalResultExport,
+  definition : @host.ClientEffectLocalResultDefinition,
+  receipt : @execution.CompletedRelationExportReceipt,
+  funding : @host.ClientEffectModelArtifactFunding?,
+) -> Result[
+  @host.ClientEffectLocalResultArtifact,
+  @host.ClientEffectLocalResultArtifactIssue,
+] {
+  guard held.acquired is Some(acquired) && held.materials is Some(materials) else {
+    return Err(ForeignOwner)
+  }
+  guard held.model_result_import is Some((_, imported)) else {
+    return work.local_effect_model_artifact(
+      materials,
+      held.inputs,
+      exported,
+      acquired,
+      definition,
+      receipt,
+      16384,
+      1024,
+      20,
+      funding~,
+    )
+  }
+  guard held.publication_context is Some((observation, invocation, retention)) &&
+    !work.closing &&
+    !work.closed &&
+    !work.advancing &&
+    work.local_observation is Some(model) else {
+    return Err(ForeignOwner)
+  }
+  let prepared = self._retained_prepared
+  let admission = @host.client_effect_allowed_run_admission(self.first.allowed)
+  let run_definition = self.first.definition
+  if funding is Some(fund) {
+    let result = @strategy.captured_effect_local_result_export_result(exported)
+    let program = @checked.effect_program_static_checked_computation(
+      @host.prepared_client_effect_computation_candidate(prepared),
+    )
+    // Distinct derived Relations are bounded by the checked input count.
+    guard @checked.unit_result_import_count(
+        program,
+        @strategy.captured_effect_local_result_stage(result),
+      )
+      is Some(count) &&
+      (fund.reserve_measurement)(count.to_int64()) else {
+      return Err(Evidence(IssuanceEncoding))
+    }
+    let name = @execution.managed_result_occurrence_name(
+      @strategy.captured_any_result_borrow_occurrence(
+        @strategy.captured_effect_local_result_borrow(result),
+      ),
+    )
+    let bodies = match
+      @host.client_effect_imported_result_artifact_construction_geometry(
+        prepared,
+        held.inputs,
+        imported,
+        name,
+        receipt,
+        retention,
+        admission,
+        run_definition,
+        invocation,
+        observation,
+        16384,
+        1024,
+        20,
+      ) {
+      Ok(bodies) => bodies
+      Err(issue) => return Err(issue)
+    }
+    // The caller has already issued and retained the same Definition.
+    // The common geometry includes it for callers that still need to issue it.
+    guard bodies.get(0) is Some(("local_result_definition", _)) else {
+      return Err(ForeignDefinition)
+    }
+    bodies.remove(0) |> ignore
+    if !(fund.reserve_bodies)(bodies) {
+      return Err(Evidence(IssuanceEncoding))
+    }
+  }
+  guard !work.closing &&
+    !work.closed &&
+    !work.advancing &&
+    work.local_observation is Some(current) &&
+    physical_equal(current, model) &&
+    @strategy.captured_effect_local_result_export_retained(
+      held.inputs,
+      exported,
+    ) else {
+    return Err(ForeignOwner)
+  }
+  @host.issue_imported_client_effect_local_result_artifact(
+    prepared,
+    held.inputs,
+    exported,
+    imported,
+    definition,
+    receipt,
+    retention,
+    admission,
+    run_definition,
+    invocation,
+    observation,
+    16384,
+    1024,
+    20,
+  )
+}

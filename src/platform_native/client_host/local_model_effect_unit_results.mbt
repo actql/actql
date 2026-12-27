@@ -5,18 +5,18 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
   self : Self,
   held : NativeLocalEffectProposals,
   work : NativeClientMockModelWork,
+  unit : Int32,
   max_bytes : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
   measure_results~ : Bool = false,
 ) -> Unit raise Error {
   guard held.construction is Some(construction) &&
     held.materials is Some(materials) &&
-    held.acquired is Some(acquired) &&
-    self.model_use is Some(_) &&
-    held.unit_results.is_empty() else {
+    held.acquired is Some(_) &&
+    self.model_use is Some(_) else {
     refuse_model_effect_input("LocalOriginalEffectUnitResultsUnavailable")
   }
-  let (_, unit, _) = @host.client_infer_plan_graph_coordinates(work.graph)
+  let start = held.unit_results.length()
   let limits = work._retained_limits
   let wire = limits.identity.wire
   let expected = native_local_effect_extra_unit_results(
@@ -139,18 +139,9 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
     } else {
       None
     }
-    let artifact = work
-      .local_effect_model_artifact(
-        materials,
-        held.inputs,
-        exported,
-        acquired,
-        definition,
-        receipt,
-        16384,
-        1024,
-        20,
-        funding~,
+    let artifact = self
+      .issue_model_effect_unit_artifact(
+        held, work, exported, definition, receipt, funding,
       )
       .map_err(issue => NativeLocalEffectProposalIssue::Artifact(issue))
       .require_native_local_effect_proposal(report)
@@ -190,7 +181,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
       .require_native_local_effect_proposal(report),
     )
   }
-  if held.unit_results.length() != expected {
+  if held.unit_results.length() - start != expected {
     refuse_model_effect_input("LocalOriginalEffectUnitResultsUnavailable")
   }
 }

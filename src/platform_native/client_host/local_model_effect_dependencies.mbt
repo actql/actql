@@ -143,7 +143,9 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
       @host.client_effect_result_import_observation_json(observed),
     )
   }
-  if proposals.imports is Some(original) {
+  let append_imports = fn(
+    original : @host.ClientEffectImportedEvidence,
+  ) -> Unit raise Error {
     append(
       "acquisition_scope",
       None,
@@ -155,6 +157,38 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
   }
   guard proposals.acquired is Some(acquired) else {
     raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+  }
+  if proposals.imports is Some(original) {
+    append_imports(original)
+  }
+  if proposals.model_result_import is Some((producer, consumer)) {
+    let original = @host.client_effect_model_acquired_invocation(acquired)
+    append(
+      "local_computation",
+      None,
+      @host.client_effect_local_invocation_json(original),
+    )
+    append(
+      "local_manifest",
+      None,
+      @host.client_effect_local_manifest_json(producer),
+    )
+    for entry in proposals.unit_results {
+      guard entry.artifact is Some(artifact) &&
+        entry._retained_dependency is Some(capture) &&
+        @host.client_effect_dependency_capture_matches_artifact(
+          capture, artifact,
+        ) else {
+        raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+      }
+      if physical_equal(
+          @host.client_effect_local_artifact_invocation(artifact),
+          original,
+        ) {
+        retain_capture(capture)
+      }
+    }
+    append_imports(consumer)
   }
   // The Model Artifact retains the combined imported+keyed scope. Individual
   // Source and imported scopes above are its inputs, not that original body.
