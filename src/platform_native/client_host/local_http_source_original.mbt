@@ -1188,19 +1188,22 @@ pub fn combine_native_local_site_sources(
 fn NativeLocalJournalCapture::adopted_relation_catalog_in_original_read(
   self : Self,
   environment : @checked.CheckEnvironment,
+  checked_runtime : Bool,
 ) -> Result[@rows.AdoptedRelationCatalogRead?, NativeLocalAdoptionIssue] {
-  guard self.opening is JournalAcquired(host) &&
-    host.session.retained_product.bind(owner => owner.operator_settings)
-    is Some((_, name, evidence)) else {
-    return Ok(None)
+  guard self.opening is JournalAcquired(host) else { return Ok(None) }
+  let settings = host.session.retained_product.bind(owner => {
+    owner.operator_settings
+  })
+  guard settings is Some(_) || checked_runtime else { return Ok(None) }
+  match self.authorize_source_access(RequireSourceOriginal) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
   }
-  self
-  .authorize_source_access(RequireSourceOriginal)
-  .bind(_ => {
+  let wire = @checked.checking_environment_wire(environment)
+  let selected = if settings is Some((_, name, evidence)) {
     self
     .selected_configuration_in_original_read(name)
     .bind(original => {
-      let wire = @checked.checking_environment_wire(environment)
       guard host.session.settings.files
         .iter()
         .find_first(file => file.name == name)
@@ -1210,22 +1213,36 @@ fn NativeLocalJournalCapture::adopted_relation_catalog_in_original_read(
         local_runtime_check_environment_is_original(wire, file) else {
         return Err(CustodyLost)
       }
-      Ok(
-        Some(
-          @rows.adopted_relation_catalog_read(wire, original, (
-            retained,
-            execution,
-            survives,
-          ) => {
-            self.fund_saved_result_read_metadata(
-              retained,
-              execution,
-              retain_output=survives,
-            )
-          }),
-        ),
-      )
+      Ok(original)
     })
+  } else {
+    self.with_runtime_binding_access((original_host, access, _) => {
+      guard original_host.packaged_runtime is Some(binding) &&
+        local_runtime_binding_current_with_access(binding, access) else {
+        return Err(AuthorizationDenied)
+      }
+      // The Runtime bound the Environment, Run, and manifest in that order.
+      guard binding.files.get(0) is Some(file) &&
+        local_runtime_check_environment_is_original(wire, file) else {
+        return Err(RuntimeBinding(EnvironmentMismatch))
+      }
+      Ok(file.body)
+    })
+  }
+  selected.map(original => {
+    Some(
+      @rows.adopted_relation_catalog_read(wire, original, (
+        retained,
+        execution,
+        survives,
+      ) => {
+        self.fund_saved_result_read_metadata(
+          retained,
+          execution,
+          retain_output=survives,
+        )
+      }),
+    )
   })
 }
 
@@ -1391,6 +1408,7 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
   self : Self,
   context : NativeLocalAdoptedRequestEnvironment,
   effects : NativeLocalHttpSourceEffects,
+  checked_runtime~ : Bool = false,
 ) -> Result[Array[NativeLocalHttpSourceOriginal], NativeLocalAdoptionIssue] {
   guard context.https_sites is Some(documents) &&
     documents.any(NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source) else {
@@ -1428,7 +1446,10 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
     { original_catalog: None, original_registry: None, store_commands: None, }
   }
   let adopted_relation_catalog = match
-    self.adopted_relation_catalog_in_original_read(context.environment) {
+    self.adopted_relation_catalog_in_original_read(
+      context.environment,
+      checked_runtime && effects is Checked(_),
+    ) {
     Ok(original) => original
     Err(issue) => return Err(issue)
   }
