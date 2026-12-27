@@ -1280,6 +1280,45 @@ pub fn ClientEffectResolutionAttestationOriginal::waiting_checkpoint(
 }
 
 ///|
+/// Close only the original stopped Model Checkpoint after a verified answer.
+/// Expiry does not need a Host attestation or a new approval decision.
+pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_model_expiry(
+  self : Self,
+  at : String,
+  limits : @checkpoint.WireLimits,
+  before_decode : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
+  guard self.original is ConfiguredModel(waiting, _) &&
+    self.admitted_answer() is Some(_) &&
+    !waiting.run.cancellation_requested() &&
+    at >= self.at &&
+    @checkpoint.checkpoint_expired_at(waiting.checkpoint.artifact, at)
+    is Ok(true) &&
+    waiting.submission.state_original is Some(state) &&
+    state.checkpoint_producer_stopped_revision(waiting.checkpoint) ==
+    Some(waiting.waiting_revision) else {
+    return Err(InvalidOriginal)
+  }
+  let review : ClientCheckpointReviewOriginal = ModelReview(waiting)
+  review
+  .plan_waiting_exit(
+    (waiting.run, waiting.checkpoint, waiting.submission),
+    at,
+    limits,
+    before_decode,
+    before_encode,
+  )
+  .map(exit => exit.0)
+}
+
+///|
 /// Plan the answer after signing, at the original Write's trusted time.
 pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_decision(
   self : Self,
@@ -1304,7 +1343,16 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_dec
     return Err(InvalidOriginal)
   }
   match @checkpoint.checkpoint_expired_at(checkpoint.artifact, commit_at) {
+    Ok(false) if self.original is ConfiguredModel(_, _) &&
+      @checkpoint.checkpoint_expired_at(checkpoint.artifact, self.at) !=
+      Ok(false) => return Err(InvalidOriginal)
     Ok(false) => ()
+    Ok(true) if self.original is ConfiguredModel(_, _) =>
+      return self
+        .prepare_configured_model_expiry(
+          commit_at, limits, before_decode, before_encode,
+        )
+        .map(plan => (CloseExpiredCheckpoint, plan))
     Ok(true) => {
       let review : ClientCheckpointReviewOriginal = match self.original {
         ConfiguredWaiting(waiting) => EffectReview(PendingEffect(waiting))
@@ -1316,7 +1364,6 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_dec
           } else {
             TargetReadReview(PendingEffect(waiting))
           }
-        ConfiguredModel(waiting, _) => ModelReview(waiting)
         _ => return Err(InvalidOriginal)
       }
       return review

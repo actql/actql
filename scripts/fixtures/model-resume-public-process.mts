@@ -250,16 +250,17 @@ if (captureStage === 'ledger' || captureStage === 'holding' || captureStage === 
   syncBuiltinESMExports();
 }
 // The real request Journal retains its physical exec original when opening.
-// Install this fixture fault before that capture, then arm only the selected
-// final cancellation transaction without replacing a live connection method.
+// Install the fixture faults before that capture, then arm only the selected
+// transaction without replacing a live connection method.
 const originalSqliteExec = DatabaseSync.prototype.exec;
 const originalSqlitePrepare = DatabaseSync.prototype.prepare;
 let cancellationCommitFault: typeof originalSqliteExec | undefined;
+let expiredAnswerWriteFault: typeof originalSqliteExec | undefined;
 let batchApprovalCommitCut: typeof originalSqliteExec | undefined;
 let sourceCaptureReplyLost = false;
 if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
     options.sourceCaptureStop !== undefined || options.phase === 'cold-batch-answers' ||
-    options.phase === 'batch-model-claim-cut') DatabaseSync.prototype.exec = function(sql) {
+    options.phase === 'batch-model-claim-cut' || options.finishWaitingModel === 'answer-expired') DatabaseSync.prototype.exec = function(sql) {
   if ((captureStage === 'preparing' || captureStage === 'roster' || captureStage === 'retained' || captureStage === 'terminal') &&
       /^COMMIT(?:\s|;|$)/iu.test(sql.trimStart()) &&
       this.location() === join(options.root, 'host', 'state', 'client.sqlite3') &&
@@ -290,7 +291,7 @@ if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true
       throw new Error('FixtureRetainedSourceCaptureReplyLost');
     }
   }
-  return (batchApprovalCommitCut ?? cancellationCommitFault ?? originalSqliteExec).call(this, sql);
+  return (batchApprovalCommitCut ?? cancellationCommitFault ?? expiredAnswerWriteFault ?? originalSqliteExec).call(this, sql);
 };
 const journal = options.observeSourceModelBoundary
   ? (await import(runtime.journalObserver) as typeof import('./packed-query-journal.mjs')).observePackedQueryJournal()
@@ -1585,18 +1586,93 @@ const execute = async () => { try {
         const original = holding.get(key);
         assert.ok(typeof original?.bytes === 'number' && original.bytes > 0);
         assert.deepEqual({...reservation.get(reservationKey)}, {bytes: original.bytes, objects: 1});
+        const expiresAt = Date.parse(summary.expiresAt);
+        const uses = audit.prepare(`SELECT count(*) AS uses FROM actql_records
+          WHERE namespace GLOB 'native-credential-use:*'`);
+        const marker = audit.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
+          WHERE namespace = 'expired_checkpoint_review' AND record_key = ?`);
+        const proofSignatures = new Set<string>();
+        const signed = options.finishWaitingModel === 'expire' ? undefined
+          : await signCheckpointAnswer(summary, 'approved', {
+            ...signer, sign: async bytes => {
+              const signature = await signer.sign(bytes);
+              assert.ok(signature instanceof Uint8Array);
+              proofSignatures.add(Buffer.from(signature).toString('base64'));
+              return signature;
+            },
+          });
         if (options.finishWaitingModel !== 'cancel') {
-          const expiresAt = Date.parse(summary.expiresAt);
           assert.equal(expiresAt - Date.parse(summary.createdAt), options.modelAuthorizationLimits?.checkpoint_ttl_ms);
-          const signed = options.finishWaitingModel === 'answer-expired'
-            ? await signCheckpointAnswer(summary, 'approved', signer)
-            : undefined;
+          const foreign = signed === undefined ? undefined
+            : await signCheckpointAnswer(summary, 'approved', {
+              ...signer, sign: bytes => sign(null, bytes, keys.hostPrivate),
+            });
           await new Promise(resolve => setTimeout(resolve, Math.max(0, expiresAt - wallClockNow() + 1)));
-          if (signed !== undefined) {
+          assert.ok(wallClockNow() >= expiresAt);
+          if (signed !== undefined && foreign !== undefined) {
+            const originalUses = uses.get()?.uses;
+            assert.equal(typeof originalUses, 'number');
+            const assertWaitingIntact = async () => {
+              assert.deepEqual((await run!.status()).control, state.control);
+              assert.deepEqual(holding.get(key), original);
+              assert.deepEqual({...reservation.get(reservationKey)}, {bytes: original.bytes, objects: 1});
+              assert.equal(uses.get()?.uses, originalUses);
+              assert.equal(marker.get(summary.checkpointCid), undefined);
+              assert.equal(calls().length, options.expectedPriorCalls ?? 0);
+            };
+            const refused = await client!.resolveCheckpoints([foreign]);
+            assert.deepEqual(refused.results, [{
+              checkpointCid: summary.checkpointCid, status: 'invalid', reason: 'ResolutionAuthenticationFailed',
+            }]);
+            await assertWaitingIntact();
+
+            // Let Node verify the original proofs, then move only the clock
+            // back before the original Journal Write takes its time sample.
+            const verify = crypto.verify;
+            const observedProofs = new Set<string>();
+            assert.equal(proofSignatures.size, 2);
+            mock.timers.enable({apis: ['Date'], now: wallClockNow()});
+            crypto.verify = ((...args: unknown[]) => {
+              const result = Reflect.apply(verify, crypto, args);
+              const proof = args[3];
+              if (result === true && proof instanceof Uint8Array) {
+                const signature = Buffer.from(proof).toString('base64');
+                if (proofSignatures.has(signature)) {
+                  observedProofs.add(signature);
+                }
+              }
+              return result;
+            }) as typeof crypto.verify;
+            syncBuiltinESMExports();
+            let rolledBack = false;
+            expiredAnswerWriteFault = function(sql) {
+              const outcome = originalSqliteExec.call(this, sql);
+              if (!rolledBack && sql === 'BEGIN IMMEDIATE' &&
+                  this.location() === path('host/state/client.sqlite3') &&
+                  observedProofs.size === proofSignatures.size) {
+                rolledBack = true;
+                mock.timers.setTime(expiresAt - 1);
+              }
+              return outcome;
+            };
+            try {
+              await assert.rejects(client!.resolveCheckpoints([signed]), {code: 'ResolutionUnknown'});
+              assert.deepEqual(observedProofs, proofSignatures);
+              assert.equal(rolledBack, true);
+            } finally {
+              expiredAnswerWriteFault = undefined;
+              crypto.verify = verify;
+              syncBuiltinESMExports();
+              mock.timers.reset();
+            }
+            await assertWaitingIntact();
             const resolution = await client!.resolveCheckpoints([signed]);
             assert.deepEqual(resolution.results, [{
               checkpointCid: summary.checkpointCid, status: 'expired', reason: 'CheckpointExpired',
             }]);
+            assert.equal(uses.get()?.uses, originalUses);
+            assert.deepEqual({...marker.get(summary.checkpointCid)},
+              {revision: 0, body: 'expired\n' + summary.checkpointId});
           }
         }
         const cancellation = options.finishWaitingModel === 'cancel'
@@ -1608,6 +1684,19 @@ const execute = async () => { try {
         });
         assert.equal(closed.run_id, state.run_id);
         await until(() => holding.get(key) === undefined && reservation.get(reservationKey) === undefined);
+        if (options.finishWaitingModel === 'cancel' && signed !== undefined) {
+          const cancelledUses = uses.get()?.uses;
+          await new Promise(resolve => setTimeout(resolve, Math.max(0, expiresAt - wallClockNow() + 1)));
+          const refused = await client!.resolveCheckpoints([signed]);
+          assert.deepEqual(refused.results, [{
+            checkpointCid: summary.checkpointCid, status: 'invalid', reason: 'InvalidResolution',
+          }]);
+          assert.deepEqual(await run!.status(), closed);
+          assert.equal(uses.get()?.uses, cancelledUses);
+          assert.equal(marker.get(summary.checkpointCid), undefined);
+          assert.equal(holding.get(key), undefined);
+          assert.equal(reservation.get(reservationKey), undefined);
+        }
         output({runId: closed.run_id, status: closed.status, control: closed.control,
           resultAvailable: closed.result_available, sourceCaptureReleased: true, cancellation});
         return;
@@ -1857,7 +1946,8 @@ const execute = async () => { try {
   }
   if (host !== undefined && hostObservation !== undefined) assert.equal(hostObservation.status()?.closed, true);
   if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
-      options.sourceCaptureStop !== undefined || phase === 'cancel-recovery-commit-refused' || withdrawSuccessfulStopAccount)
+      options.sourceCaptureStop !== undefined || phase === 'cancel-recovery-commit-refused' ||
+      options.finishWaitingModel === 'answer-expired' || withdrawSuccessfulStopAccount)
     DatabaseSync.prototype.exec = originalSqliteExec;
   if (phase === 'refuse-stopped-settlement' || options.recoveryCommitMode === 'unreadable')
     DatabaseSync.prototype.prepare = originalSqlitePrepare;

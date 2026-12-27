@@ -1082,6 +1082,32 @@ pub fn confirm_expired_client_model_review_original(
   current : () -> Bool,
   cancelled_source~ : ClientCompletedModelSourceRetirement? = None,
 ) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue] {
+  read_expired_client_model_review_original(
+    checkpoint,
+    continuation,
+    review,
+    limits,
+    at,
+    fund,
+    current,
+    cancelled_source~,
+  ).map(value => value.0)
+}
+
+///|
+fn read_expired_client_model_review_original(
+  checkpoint : ClientCheckpointJournalRecord,
+  continuation : Bytes,
+  review : Bytes,
+  limits : @checkpoint.WireLimits,
+  at : String,
+  fund : (Int32, Int32, Int32) -> Bool,
+  current : () -> Bool,
+  cancelled_source~ : ClientCompletedModelSourceRetirement? = None,
+) -> Result[
+  (ClientModelSavedReviewReference, @publication.RunEvidenceValue),
+  ClientCheckpointJournalIssue,
+] {
   let artifact = checkpoint.artifact
   guard current() &&
     artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
@@ -1109,7 +1135,7 @@ pub fn confirm_expired_client_model_review_original(
   ).bind(original => {
     original
     .admit_saved_review_original(review, limits.max_wire_bytes, fund, current)
-    .map(_ => original)
+    .map(value => (original, value))
   })
 }
 

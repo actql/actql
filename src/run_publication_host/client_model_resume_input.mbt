@@ -49,32 +49,92 @@ pub fn read_client_model_resume_input(
       at,
       current,
       (receipt, aad) => {
-        guard current() else { return Err(InvalidMaterial) }
-        read_input(receipt, aad).bind(bytes => {
-          let extent : @publication.PrivateEvidenceExtent = @publication.ModelInput
-          let size = bytes.length()
-          guard current() &&
-            size > 0 &&
-            size <= extent.limit() &&
-            fund(size, Int32::min(size, 100000), 64) &&
-            current() &&
-            "sha256:" + @sha.hex(bytes) == receipt.cid &&
-            @source.parse_json_bytes_preserving(bytes, {
-              max_input_bytes: extent.limit(),
-              max_nodes: 100000,
-              max_depth: 64,
-            })
-            is Ok(_) else {
-            return Err(InvalidMaterial)
-          }
-          Ok(bytes)
-        })
+        read_funded_model_captured_input(
+          receipt, aad, current, fund, read_input,
+        )
       },
       (snapshot, scope, receipt, _) => {
         read_client_fixed_model_input(snapshot, scope, receipt, current)
       },
     )
     .map(result => (result.0, result.3, original))
+  })
+}
+
+///|
+/// Borrow the exact scope and Review to authenticate an existing late answer.
+/// Only the expired-answer writer can consume that proof as an expiry.
+pub fn read_expired_client_model_answer_binding(
+  checkpoint : ClientCheckpointJournalRecord,
+  continuation : Bytes,
+  review : Bytes,
+  limits : @checkpoint.WireLimits,
+  at : String,
+  current : () -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+  read_input : (ClientModelCapturedInputReceipt, Bytes) -> Result[
+    Bytes,
+    ClientCheckpointJournalIssue,
+  ],
+) -> Result[@checkpoint.ModelCheckpointBinding, ClientCheckpointJournalIssue] {
+  read_expired_client_model_review_original(
+    checkpoint, continuation, review, limits, at, fund, current,
+  ).bind(pair => {
+    let (original, review) = pair
+    original
+    .captured_input()
+    .bind(address => {
+      let (receipt, aad) = address
+      read_funded_model_captured_input(receipt, aad, current, fund, read_input).bind(bytes => {
+          let artifact = checkpoint.artifact
+          let scope = read_client_captured_model_input_scope(
+            bytes,
+            artifact.checkpoint.required_artifact_cid,
+            receipt,
+          )
+          guard scope is Ok(scope) &&
+            @checkpoint.bind_model_checkpoint(artifact, scope, review)
+            is Ok(binding) &&
+            current() else {
+            return Err(InvalidMaterial)
+          }
+          Ok(binding)
+        },
+      )
+    })
+  })
+}
+
+///|
+fn read_funded_model_captured_input(
+  receipt : ClientModelCapturedInputReceipt,
+  aad : Bytes,
+  current : () -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+  read_input : (ClientModelCapturedInputReceipt, Bytes) -> Result[
+    Bytes,
+    ClientCheckpointJournalIssue,
+  ],
+) -> Result[Bytes, ClientCheckpointJournalIssue] {
+  guard current() else { return Err(InvalidMaterial) }
+  read_input(receipt, aad).bind(bytes => {
+    let extent : @publication.PrivateEvidenceExtent = @publication.ModelInput
+    let size = bytes.length()
+    guard current() &&
+      size > 0 &&
+      size <= extent.limit() &&
+      fund(size, Int32::min(size, 100000), 64) &&
+      current() &&
+      "sha256:" + @sha.hex(bytes) == receipt.cid &&
+      @source.parse_json_bytes_preserving(bytes, {
+        max_input_bytes: extent.limit(),
+        max_nodes: 100000,
+        max_depth: 64,
+      })
+      is Ok(_) else {
+      return Err(InvalidMaterial)
+    }
+    Ok(bytes)
   })
 }
 
