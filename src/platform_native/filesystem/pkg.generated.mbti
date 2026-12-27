@@ -9,6 +9,8 @@ import {
 // Values
 pub fn is_project_file_store_staging_path(String) -> Bool
 
+pub let local_memory_private_file_platform : Byte
+
 pub fn native_filesystem_read_layout() -> NativeFilesystemReadLayout?
 
 pub fn native_filesystem_write_layout() -> NativeFilesystemWriteLayout?
