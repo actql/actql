@@ -104,6 +104,57 @@ fn NativeLocalHostConnection::expire_model_review(
           None => true
         })
       }
+      if checkpoint.state.status == @publication.Cancelled &&
+        checkpoint.resolution_cid is None {
+        guard location.state is @host.ActiveCheckpointLocator &&
+          checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+          original.cancellation_requested() &&
+          policy.scope == @host.client_request_authority_scope_cid(request) else {
+          return Ok(())
+        }
+        match
+          @publication_store.model_waiting_source_holdings_present(
+            write.read_access(),
+            location.checkpoint_cid,
+          ) {
+          Ok(false) => return Ok(())
+          Ok(true) => ()
+          Err(issue) => return Err(PublicationObservation(issue))
+        }
+        guard current() else { return Err(AuthorizationDenied) }
+        // A lost cancellation reply leaves the same Run and stopped producer
+        // in the Journal. Recover their original receipt before releasing.
+        return self.journal
+          .saved_cancellation_original(original, namespace_id, operations.reads)
+          .bind(cancellation => {
+            guard cancellation.expected_revision.to_int64() ==
+              location.waiting_revision else {
+              return Err(CustodyLost)
+            }
+            policy
+            .restore_read_original(original, reads~, capture=Some(capture))
+            .bind(pair => {
+              self.journal.saved_run_state_locked(pair.0, request, reads~)
+            })
+            .bind(pair => {
+              guard pair.0.restored_state_original is Some(producer) &&
+                checkpoint.cancelled_model_source_retirement(
+                  producer,
+                  location.waiting_revision,
+                )
+                is Some(source) else {
+                return Err(CustodyLost)
+              }
+              native_content_evidence_key(self, operations.reads)
+              .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
+              .bind(key => {
+                retire_proven_model_sources(
+                  capture, store, write, source, key, current,
+                )
+              })
+            })
+          })
+      }
       if checkpoint.resolution_cid is None {
         guard location.state is @host.ActiveCheckpointLocator &&
           checkpoint.state.status == @publication.WaitingCheckpoint &&
