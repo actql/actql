@@ -287,3 +287,49 @@ test "only definite registered model capability and selected token refusals clos
     assert_eq(issue.preparation_refusal_problem(), None)
   }
 }
+
+///|
+test "a later Model checkpoint preserves the first settlement input location" {
+  let first : @model.ModelScopeIndexLocation = {
+    scope_cid: "sha256:" + "a".repeat(64),
+    input_cid: "sha256:" + "b".repeat(64),
+  }
+  let following : @model.ModelScopeIndexLocation = {
+    scope_cid: "sha256:" + "c".repeat(64),
+    input_cid: "sha256:" + "d".repeat(64),
+  }
+  let fund = _ => true
+  let settled = @model.prepare_model_scope_index_append(None, first, fund)
+    .unwrap()
+    .unwrap()
+  let waiting = @model.prepare_model_scope_index_append(
+      Some((0L, settled)),
+      following,
+      fund,
+    )
+    .unwrap()
+    .unwrap()
+  guard @model.read_model_scope_index(1L, waiting) is Some([before, after]) else {
+    fail("the later checkpoint did not append to the settled scope index")
+  }
+  assert_eq(before.scope_cid, first.scope_cid)
+  assert_eq(before.input_cid, first.input_cid)
+  assert_eq(after.scope_cid, following.scope_cid)
+  assert_eq(after.input_cid, following.input_cid)
+  assert_true(
+    @model.prepare_model_scope_index_append(
+      Some((0L, settled)),
+      { ..first, input_cid: following.input_cid, },
+      fund,
+    )
+    is Err(ForeignOriginal),
+  )
+  assert_true(
+    @model.prepare_model_scope_index_append(
+      Some((1L, settled)),
+      following,
+      fund,
+    )
+    is Err(ForeignOriginal),
+  )
+}

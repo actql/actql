@@ -15,8 +15,8 @@ fn NativeClientMockModelWork::original_model_wait_driver(
   observe_terminal : (NativeClientMockModelWork, Bool) -> Unit,
   reads : NativeLocalModelReadOwnership,
   previous~ : NativeClaimedModelResume? = None,
-  direct_publisher~ : NativeLocalPublisherBinding? = None,
-  direct_file~ : Bool = false,
+  settlement_publisher~ : () -> NativeLocalPublisherBinding? = () => None,
+  file_settlement~ : Bool = false,
   host_decision~ : NativeLocalSourceDecision? = None,
   retain_waiting_stop~ : ((NativeConfirmedModelWaiting) -> Unit)? = None,
 ) -> @local.LocalScheduledModelDriver {
@@ -101,9 +101,9 @@ fn NativeClientMockModelWork::original_model_wait_driver(
       )
     },
     initial_publication=() => {
-      direct_publisher.map(publisher => (accepted, publisher))
+      settlement_publisher().map(publisher => (accepted, publisher))
     },
-    file_reads=if direct_file { Some(reads) } else { None },
+    file_reads=if file_settlement { Some(reads) } else { None },
   )
 }
 
@@ -133,7 +133,11 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
       return Err(ForeignOriginal)
     }
   }
-  let bind = (work : NativeClientMockModelWork, direct_publisher, direct_file) => {
+  let bind = (
+    work : NativeClientMockModelWork,
+    settlement_publisher,
+    file_settlement,
+  ) => {
     work.original_model_wait_driver(
       operation,
       publisher.store,
@@ -156,8 +160,8 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
         )
       },
       self,
-      direct_publisher~,
-      direct_file~,
+      settlement_publisher~,
+      file_settlement~,
       retain_waiting_stop=Some(waiting => {
         operation.receiver.run_stop_after_return = Some(() => {
           work.capture
@@ -196,12 +200,31 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
     let direct_file = @host.prepared_client_has_checked_sources(
       work.compiled.owner,
     )
-    return Ok(bind(work, Some(publisher), direct_file))
+    return Ok(bind(work, () => Some(publisher), direct_file))
   }
+  // The Whole Sources are shared by the Run. Retain them once, at the first
+  // Model task, so a later checkpoint can append to its settled input index.
+  let first_task = self
+    .graphs()
+    .fold(init=2147483647, (first, graph) => {
+      first.min(@host.client_infer_plan_graph_coordinates(graph).0)
+    })
   let drivers = works.map(work => {
     // Each direct Values occurrence owns its input at its first settlement.
     let direct = !@host.prepared_client_has_checked_sources(work.compiled.owner)
-    bind(work, if direct { Some(publisher) } else { None }, false)
+    let preceding_file = !direct &&
+      @host.client_infer_plan_graph_coordinates(work.graph).0 == first_task
+    bind(
+      work,
+      () => {
+        if direct || (preceding_file && self.file_work() is Some(_)) {
+          Some(publisher)
+        } else {
+          None
+        }
+      },
+      preceding_file,
+    )
   })
   Ok(self.scheduled_driver(index => drivers.get(index)))
 }
