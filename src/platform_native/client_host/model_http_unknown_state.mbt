@@ -94,15 +94,16 @@ pub struct NativeOriginalModelCancellation {
 }
 
 ///|
+priv enum NativeStoppedFileModelEntry {
+  OriginalEntry(@publication.BoundModelInvocationScope, Int32, String)
+  DependentEntry(NativeDependentModelEnteredOriginal)
+}
+
+///|
 priv enum NativeFileModelTerminalObservation {
   FailedModel(NativeClientWorkFirstStart, @publication.BoundModelHttpFailure)
   RefusedModel(NativeClientWorkFirstStart, @local.LocalModelDispatchRefusal?)
-  UnknownModel(
-    NativeClientWorkFirstStart,
-    @publication.BoundModelInvocationScope,
-    Int32,
-    String,
-  )
+  UnknownModel(NativeClientWorkFirstStart, NativeStoppedFileModelEntry)
   AcknowledgedCancellation
 }
 
@@ -172,7 +173,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
           values_failure=refusal.map(reason => ModelDispatchFailure(reason)),
           returned_source_credentials=[],
         )
-      UnknownModel(start, scope, slot, attempt) =>
+      UnknownModel(start, entry) =>
         capture.retain_original_work_failure_in_original_read(
           FirstValuesStart(start),
           self.publisher,
@@ -180,7 +181,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
           names,
           at,
           execution_unknown=true,
-          stopped_http_entry=Some((scope, slot, attempt)),
+          stopped_http_entry=Some(entry),
           returned_source_credentials=[],
         )
       AcknowledgedCancellation =>
@@ -485,16 +486,28 @@ fn NativeLocalFileRun::defer_unknown_http_stop(
     work.entry_attempt is Some((slot, attempt)) &&
     @infer.stopped_attempt_slot(active, 0) == Some(slot) &&
     work.provider_role is PortableHttp(http) &&
-    !(http.installation.run_policy.egress is NativeEgressPending(_)) &&
     physical_equal(http.store, publisher.store) else {
     return
+  }
+  let stopped : NativeStoppedFileModelEntry = match
+    http.installation.run_policy.egress {
+    NativeEgressPending(_) => {
+      guard work.closed_dependent_model_entry() is Some(original) &&
+        original.attempt_cid == attempt &&
+        original.entry.slot == slot &&
+        work.matches_model_publisher(publisher) else {
+        return
+      }
+      DependentEntry(original)
+    }
+    NativeEgressReady(_) => OriginalEntry(scope, slot, attempt)
   }
   self.model_terminal = Some(
     Ok(
       work.file_model_terminal(
         publisher,
         reference,
-        UnknownModel(start, scope, slot, attempt),
+        UnknownModel(start, stopped),
       ),
     ),
   )
@@ -801,15 +814,11 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
     ) {
     return Err(Journal(ForeignRun))
   }
-  guard publisher.authority.capture is Some(capture) &&
-    physical_equal(capture, self.capture) &&
-    self.provider_role is PortableHttp(http) &&
-    physical_equal(http.store, publisher.store) &&
-    physical_equal(self.definition, publisher.definition) &&
-    @host.client_request_identity_relation(self.request, publisher.request)
-    is @host.SameRequest else {
+  guard self.matches_model_publisher(publisher) &&
+    self.provider_role is PortableHttp(http) else {
     return Err(Journal(ForeignRun))
   }
+  let capture = self.capture
   let max_wire = 65536
   let max_nodes = 8192
   let max_depth = 64
@@ -1120,6 +1129,32 @@ fn NativeClientMockModelWork::read_closed_dependent_model_entry_locked(
   guard http.installation.run_policy.egress is NativeEgressPending(_) else {
     return Ok(None)
   }
+  guard self.closed_dependent_model_entry() is Some(original) else {
+    return Err(CustodyLost)
+  }
+  journal
+  .confirm_dependent_model_entry(original, reads)
+  .map(value => Some(value))
+}
+
+///|
+fn NativeClientMockModelWork::matches_model_publisher(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+) -> Bool {
+  publisher.authority.capture is Some(capture) &&
+  physical_equal(capture, self.capture) &&
+  self.provider_role is PortableHttp(http) &&
+  physical_equal(http.store, publisher.store) &&
+  physical_equal(self.definition, publisher.definition) &&
+  @host.client_request_identity_relation(self.request, publisher.request)
+  is @host.SameRequest
+}
+
+///|
+fn NativeClientMockModelWork::closed_dependent_model_entry(
+  self : Self,
+) -> NativeDependentModelEnteredOriginal? {
   guard self.http_unknown_observed() &&
     self.output_dependencies is Some(staged) &&
     staged.entered is Some(original) &&
@@ -1131,8 +1166,17 @@ fn NativeClientMockModelWork::read_closed_dependent_model_entry_locked(
     is Ok(Some(_)) &&
     original.extent > 0L &&
     original.extent <= self.capture.max_snapshot_bytes else {
-    return Err(CustodyLost)
+    return None
   }
+  Some(original)
+}
+
+///|
+fn NativeClientRunJournal::confirm_dependent_model_entry(
+  journal : Self,
+  original : NativeDependentModelEnteredOriginal,
+  reads : NativeClientJournalReadAccess,
+) -> Result[(String, String), NativeClientRunJournalIssue] {
   journal
   .read_dependent_model_entry_locked(
     original.attempt_cid,
@@ -1144,7 +1188,7 @@ fn NativeClientMockModelWork::read_closed_dependent_model_entry_locked(
     if body.length().to_int64() != original.extent {
       return Err(CustodyLost)
     }
-    Ok(Some((original.attempt_cid, original.entry_digest)))
+    Ok((original.attempt_cid, original.entry_digest))
   })
 }
 

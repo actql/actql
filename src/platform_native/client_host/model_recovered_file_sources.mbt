@@ -789,6 +789,22 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
               at_file_exit=true,
             )
             is Some(physical_stop_confirmed) {
+            // Only a single remaining Model can own the unknown attempt.
+            // Keep the Entry until the File owner has returned every child.
+            if self.model_terminal is None &&
+              failure.failed_initial_model is Some(start) &&
+              joined_unfinished_file_model(works.length(), reads.completions())
+              is Some(index) {
+              self.defer_unknown_http_stop(
+                works[index],
+                start,
+                publisher,
+                reference,
+              )
+              if self.model_terminal is Some(Ok(_)) {
+                return Ok(DeferredOriginalFileModelRefusal)
+              }
+            }
             for work in works {
               if failure.failed_initial_model is Some(start) &&
                 work.closed_http_failure_observed() {
@@ -832,4 +848,21 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
       }
     }
   }
+}
+
+///|
+/// Missing or incomplete siblings cannot prove a single stopped attempt.
+fn[T] joined_unfinished_file_model(
+  count : Int32,
+  completions : Array[T?],
+) -> Int32? {
+  guard count > 1 && completions.length() == count else { return None }
+  let mut pending = None
+  for index, output in completions {
+    if output is None {
+      guard pending is None else { return None }
+      pending = Some(index)
+    }
+  }
+  pending
 }
