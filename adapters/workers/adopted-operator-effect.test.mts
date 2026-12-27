@@ -270,7 +270,7 @@ test('the installed Workerd Operator approves one original Effect and reopens it
         assert.equal(first.snapshot.status, 'failed');
         assert.equal(first.snapshot.stop, 'confirmed');
         assert.equal(first.snapshot.resultAvailable, false);
-        assert.equal(first.snapshot.resultRefusal, 'ResultDescriptionUnavailable');
+        assert.equal(first.snapshot.resultRefusal, 'ResultAccessDenied');
         assert.equal(first.snapshot.terminalError.code, 'ACTQL_E_UNPUBLISHED_RUN');
         assert.match(first.snapshot.terminalError.message, /setting=native\.run\.source_free\.max_work/u);
         assert.match(first.snapshot.terminalError.message, /policy=100000;/u);
