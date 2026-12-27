@@ -3,7 +3,7 @@
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import type {DatabaseSync, SQLInputValue, SQLOutputValue} from 'node:sqlite';
-import type {LocalSqliteConnection, LocalSqliteOperand, LocalSqlitePointConnection} from '../store-local/local-sqlite-record-rows.mjs';
+import type {LocalSqliteConnection, LocalSqliteOperand, LocalSqlitePointConnection} from './sqlite-connection-types.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
 
 type TransactionDatabase = Readonly<{isTransaction: unknown; exec(sql: string): SynchronousRuntimeData}>;

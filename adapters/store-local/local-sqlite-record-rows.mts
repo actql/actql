@@ -1,29 +1,11 @@
-import type {SQLOutputValue} from 'node:sqlite';
+import type {LocalSqliteConnection, LocalSqliteOperand, LocalSqlitePointConnection} from '../host-common/sqlite-connection-types.mjs';
+export type {LocalSqliteConnection, LocalSqlitePointConnection} from '../host-common/sqlite-connection-types.mjs';
 import {bindNodeSqliteRecordPoints, bindNodeSqliteReservations, nodeSqliteConnectionRuntime, prepareNodeSqliteStoreUsage, type NodeSqliteCapacity,
   type NodeSqliteExactRecord, type NodeSqliteNamespaceUsage, type NodeSqliteReadTarget, type NodeSqliteRecordHeader,
   type NodeSqliteRecordLoan, type NodeSqliteRecordWriteLoan, type NodeSqliteStoreUsage}
   from '../host-common/sqlite-transaction.mjs';
 import {localSqliteFormat as format, localSqlitePublicationFormat} from './local-sqlite-format.generated.mjs';
 import type {LocalSqliteStoreRole} from './local-sqlite-format-inspection.mjs';
-
-export type LocalSqliteOperand = string | number | bigint | null | Uint8Array;
-type LocalSqliteRow = Record<string, SQLOutputValue>;
-type LocalSqliteStatement = Readonly<{
-  get(...values: LocalSqliteOperand[]): LocalSqliteRow | undefined;
-  run(...values: LocalSqliteOperand[]): Readonly<{changes: number | bigint}>;
-  all(...values: LocalSqliteOperand[]): readonly unknown[];
-  setReadBigInts(enabled: boolean): void;
-  setReturnArrays(enabled: boolean): void;
-}>;
-export type LocalSqliteConnection = Readonly<{
-  isTransaction: unknown;
-  prepare(sql: string): LocalSqliteStatement;
-  exec(sql: string): void;
-}>;
-
-export type LocalSqlitePointConnection = Readonly<{
-  prepare(sql: string): Pick<LocalSqliteStatement, 'get' | 'setReadBigInts'>;
-}>;
 
 // Only the generated Store SQL participates. Older Node releases require
 // explicit "?N" keys, including when a slot occurs more than once or out of order.
