@@ -301,19 +301,25 @@ function directObservation(caseId: typeof adoptedDirectModelCases[number], phase
   const rateLimited = caseId.endsWith('-rate-limit');
   const refusal = rateLimited || caseId.endsWith('-complete-refusal');
   const response = refusal ? directProviderRefusalBody : adoptedDirectModelProfile(caseId).response;
-  const count = cold ? 0 : 1;
-  const resolved = !cold && !lost ? 1 : 0;
+  const denied = caseId === 'direct-raw-denied';
+  const count = cold || denied ? 0 : 1;
+  const resolved = !cold && !denied && !lost ? 1 : 0;
   const originalRunDefinitionCid = 'sha256:' + (lost ? '1' : partial ? '0' : '2').repeat(64);
   const originalAuthorityScopeCid = 'sha256:' + '3'.repeat(64);
   const directResult = {ref: {namespaceId: 'local', authorityScopeCid: originalAuthorityScopeCid,
     runDefinitionCid: originalRunDefinitionCid}, ...expectedDirectModelResult(caseId)};
-  return {phase, directHttp: true, adoptedProject: true,
+  const common = {phase, directHttp: true, adoptedProject: true,
     calls: count, peerTcpAccepts: count, peerTlsHandshakes: count,
     peerSocketCloses: count, modelCredentialReads: count, originalModelStarts: count,
     directDnsStarted: resolved, directDnsCompleted: resolved, peerServerName: resolved === 1 ? 'localhost' : null,
     firstCloseReturned: true, aliveScopedFD0: true,
     directDependencyClosure: {packages: 12, sha256: 'b'.repeat(64)},
-    originalRunDefinitionCid, originalAuthorityScopeCid,
+    originalRunDefinitionCid, originalAuthorityScopeCid};
+  if (denied) return {...common, directRaw: undefined, originalTerminalStatus: 'failed', directResultRefusal: 'ResultUnavailable',
+    checkedWithoutPhysicalWork: !cold, egressChecks: cold ? 0 : 1, directJournal: {runId: 'sha256:' + '8'.repeat(64),
+      checkpointCid: 'sha256:' + '7'.repeat(64), resolutionCid: 'sha256:' + '6'.repeat(64), revision: 8,
+      code: 'ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED', physicalStop: 'confirmed', resultAvailable: false}};
+  return {...common,
     originalTerminalStatus: unknown ? 'needs_reconciliation' : 'succeeded',
     ...(unknown ? {directResultRefusal: 'ResultUnavailable',
       ...(!cold ? {directPeerClosedBeforeFirstClose: true} : {})} : {directResult}),
@@ -365,7 +371,7 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
     assert.deepEqual(args.slice(2),
       [join(f.repository, 'scripts/fixtures/adopted-direct-model-project.mjs'), f.source.sha, caseId]);
     if (phase === 'cold' && caseId === replacedScope) observation.originalAuthorityScopeCid = 'sha256:' + '5'.repeat(64);
-    if (phase === 'cold' && caseId === replacedAttempt) observation.directJournal.attemptCid = 'sha256:' + 'a'.repeat(64);
+    if (phase === 'cold' && caseId === replacedAttempt && 'attemptCid' in observation.directJournal) observation.directJournal.attemptCid = 'sha256:' + 'a'.repeat(64);
     if (phase === 'cold' && caseId === replacedDependencyClosure) observation.directDependencyClosure.sha256 = 'c'.repeat(64);
     if (phase === 'cold' && caseId === replacedRaw) observation.directRaw!.descriptorCid = 'sha256:' + 'f'.repeat(64);
     child.push({caseId, phase, pid, cwd: options!.cwd!});
@@ -408,6 +414,9 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
 
 test('direct HTTPS evidence refuses missing Raw or retirement, cold credentials and the wrong terminal state', () => {
   for (const [caseId, phase, change] of [
+    ['direct-raw-denied', 'direct-raw-denied', {originalModelStarts: 1}],
+    ['direct-raw-denied', 'cold', {calls: 1}],
+    ['direct-raw-denied', 'cold', {directJournal: directObservation('direct-project', 'cold').directJournal}],
     ['direct-project', 'direct-project', {adoptedProject: false}],
     ['direct-complete-refusal', 'cold', {usageCaptures: 1}],
     ['direct-jev', 'cold', {directResult: (directObservation('direct-project', 'cold') as {directResult: object}).directResult}],

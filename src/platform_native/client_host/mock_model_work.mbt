@@ -1278,7 +1278,7 @@ pub fn NativeClientMockModelWork::persist_entry_in_original_read(
       // Cleanup retires this view, and cannot manufacture a persistence ACK.
       self.entry_refusal = if issue
         is Transport(RawPolicy(Authorization(@authorization.Denied))) &&
-        work.installation.cooperative is Some(RegisteredCooperative(_)) &&
+        work.installation.cooperative is Some(_) &&
         self.claimed_model_resume() is Some(_) &&
         @model.model_call_entry_persistence_originals(
           entry, prepared, admission,

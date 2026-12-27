@@ -90,7 +90,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   configuration.native.local.installation_files.push(...configured.files, ...authorization.files);
   const account = await json(join(directory, 'account.json'));
   account.entries.push(permit('direct-issuer', 'credential/' + authorization.issuer, ['issue']),
-    permit('direct-raw', configured.task.contract_cid!, ['model_raw_capture'], provider),
+    {...permit('direct-raw', configured.task.contract_cid!, ['model_raw_capture'], provider),
+      outcome: caseId === 'direct-raw-denied' ? 'deny' : 'allow'},
     permit('direct-resolve', 'run', ['resolve']),
     permit('direct-sign', 'key/' + authorization.hostKey, ['sign'], connection, authorization.attester),
     {...permit('direct-task', configured.task.contract_cid!, ['infer'], provider), outcome: 'delegate'});

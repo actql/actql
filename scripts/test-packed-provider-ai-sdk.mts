@@ -331,6 +331,27 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.match(dependencyClosure.sha256, /^[a-f0-9]{64}$/u);
     assert(typeof value.originalRunDefinitionCid === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value.originalRunDefinitionCid));
     assert(typeof value.originalAuthorityScopeCid === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value.originalAuthorityScopeCid));
+    if (caseId === 'direct-raw-denied') {
+      assert.equal(value.originalTerminalStatus, 'failed');
+      assert.equal(value.directResultRefusal, 'ResultUnavailable');
+      assert.equal(value.directResult, undefined);
+      assert.equal(value.directRaw, undefined);
+      const evidence = value.directJournal as Record<string, unknown>;
+      assert.deepEqual(Object.keys(evidence).sort(),
+        ['checkpointCid', 'code', 'physicalStop', 'resolutionCid', 'resultAvailable', 'revision', 'runId']);
+      for (const field of ['runId', 'checkpointCid', 'resolutionCid']) {
+        assert.match(evidence[field] as string, /^sha256:[0-9a-f]{64}$/u);
+      }
+      assert(Number.isSafeInteger(evidence.revision));
+      assert.deepEqual([evidence.code, evidence.physicalStop, evidence.resultAvailable],
+        ['ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED', 'confirmed', false]);
+      for (const field of ['calls', 'peerTcpAccepts', 'peerTlsHandshakes', 'peerSocketCloses', 'directDnsStarted',
+        'directDnsCompleted', 'modelCredentialReads', 'originalModelStarts']) assert.equal(value[field], 0, field);
+      assert.equal(value.egressChecks, cold ? 0 : 1);
+      if (cold) assert.notEqual(pid, originalPid);
+      else assert.equal(value.checkedWithoutPhysicalWork, true);
+      return;
+    }
     assert.equal(value.originalTerminalStatus, unknown ? 'needs_reconciliation' : 'succeeded');
     const journal = value.directJournal;
     assert(journal !== null && typeof journal === 'object' && !Array.isArray(journal));
@@ -959,7 +980,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     : selection === '--registered-authority-only' ? registeredAuthorityAcceptanceCases
     : selection === '--registered-http-failures-only' ? Object.keys(registeredHttpFailures) : undefined;
   process.exitCode = await runLocalCheck({root: fileURLToPath(new URL('../', import.meta.url)),
-    // The direct lane runs twelve fresh installs and a separate cold process for each.
+    // Each direct case uses a fresh install and a separate cold process.
     heavy: false, timeoutSeconds: selection === '--direct-only' ? 420 : 300, graceSeconds: 5,
     steps: [{name: 'Original normal provider, usage and timeout consumers', command: process.execPath,
       args: ['--input-type=module', '-e',

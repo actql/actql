@@ -15,7 +15,7 @@ import {fileURLToPath} from 'node:url';
 import {adoptedDirectModelProfile, adoptedDirectModelProgram as task, checkAdoptedDirectModelRequest,
   directModelMetadataPeer, directPartialResponseBody, directProviderRefusalBody, expectedDirectModelResult,
   installedDirectDependencyClosure, isAdoptedDirectModelCase} from './direct-model-physical.fixture.mjs';
-import {countAdoptedDirectWork, readAdoptedDirectModel} from './adopted-direct-model-observation.fixture.mjs';
+import {countAdoptedDirectWork, readAdoptedDirectModel, readDirectRawDenial} from './adopted-direct-model-observation.fixture.mjs';
 import {observeOwnScopedStateFds} from './conformance.mjs';
 
 const [phase, prepare, sourceSha, caseId] = process.argv.slice(2);
@@ -24,13 +24,14 @@ const profile = adoptedDirectModelProfile(caseId);
 assert(phase === caseId || phase === 'cold');
 const fresh = phase === caseId, project = resolve('.state'), modules = resolve('node_modules');
 const responseLost = caseId.endsWith('-response-loss');
+const rawDenied = caseId === 'direct-raw-denied';
 const partial = caseId === 'direct-partial-raw';
 const rateLimited = caseId.endsWith('-rate-limit');
 const refused = rateLimited || caseId.endsWith('-complete-refusal');
 const refusalStatus = rateLimited ? 429 : 503;
 const unknown = responseLost || partial;
 const peerHost = responseLost ? '127.0.0.1' : 'localhost';
-const expectedStatus = unknown ? 'needs_reconciliation' : 'succeeded';
+const expectedStatus = rawDenied ? 'failed' : unknown ? 'needs_reconciliation' : 'succeeded';
 assert.equal(realpathSync(modules), modules);
 for (const name of ['@actql/provider-ai-sdk', '@actql/provider-http', 'ai', '@ai-sdk/openai']) {
   assert.throws(() => import.meta.resolve(name), {code: 'ERR_MODULE_NOT_FOUND'});
@@ -162,6 +163,7 @@ const credential = join(project, 'source/model.key');
 let modelCredentialReads = 0;
 let client: Client | undefined, succeeded = false, directResult;
 let failure: {error: unknown} | undefined;
+let denial;
 let peerClosedBeforeFirstClose = false;
 const awaitPeerClose = async () => {
   for (let i = 0; peerSocketCloses === 0 && i < 100; i++) await waitFor(10);
@@ -194,7 +196,9 @@ try {
     return count;
   }) as typeof readSync;
   before = countAdoptedDirectWork(project);
-  const originalCounts = fresh ? {starts: 0, credentialUses: 0} : {starts: 1, credentialUses: 1};
+  // The signed dispatch checks egress before Raw capture admission. A denied
+  // capture must not read the credential or enter the Model call.
+  const originalCounts = {starts: fresh || rawDenied ? 0 : 1, credentialUses: fresh ? 0 : 1};
   assert.deepEqual(before, originalCounts);
   dns.enable();
   client = await open({stateDir: project, durability: 'durable'});
@@ -308,7 +312,8 @@ try {
     if (peerFailure !== undefined) throw peerFailure;
     await writeFile('terminal-0.json', JSON.stringify(completed), {flag: 'wx', mode: 0o600});
     assert.equal(completed.status, expectedStatus, JSON.stringify(completed));
-    assert(entered);
+    if (rawDenied) assert.equal(entered, undefined);
+    else assert(entered);
     if (unknown) {
       await awaitPeerClose();
       peerClosedBeforeFirstClose = true;
@@ -321,7 +326,13 @@ try {
   const current = await run.status();
   assert.equal(current.status, expectedStatus);
   const result = run.result('answer');
-  if (unknown) {
+  if (rawDenied) {
+    assert.deepEqual([current.terminal_error?.code, current.control?.physical_stop, current.result_available],
+      ['ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED', 'confirmed', false]);
+    denial = {runId: current.run_id, revision: current.control!.revision, physicalStop: current.control!.physical_stop,
+      code: current.terminal_error!.code, resultAvailable: current.result_available};
+  }
+  if (unknown || rawDenied) {
     assert.equal(current.result_available, false);
     assert.equal(current.control?.cancellation_requested, false);
     await assert.rejects(result.all(), {code: 'ResultUnavailable', rowsYielded: 0});
@@ -350,7 +361,7 @@ try {
     fs.openSync = openSync;
     fs.closeSync = closeSync;
     fs.readSync = readSync;
-    if (succeeded && !failure && fresh && !peerClosedBeforeFirstClose) await awaitPeerClose();
+    if (succeeded && !failure && fresh && !rawDenied && !peerClosedBeforeFirstClose) await awaitPeerClose();
     server.closeAllConnections();
     await new Promise<void>((done, fail) => server.close(error => error ? fail(error) : done()));
   }
@@ -362,20 +373,23 @@ const {aliveAfterClose, scopedStateFd0} = observeOwnScopedStateFds([project]);
 assert(aliveAfterClose && scopedStateFd0);
 const after = countAdoptedDirectWork(project);
 const started = after.starts - before.starts, checkedEgress = after.credentialUses - before.credentialUses;
-assert.equal(started, fresh ? 1 : 0);
+const sends = fresh && !rawDenied ? 1 : 0;
+assert.equal(started, sends);
 assert.equal(checkedEgress, fresh ? 1 : 0);
-const saved = readAdoptedDirectModel(project, ref, caseId);
-if (fresh) {
+const saved = rawDenied ? undefined : readAdoptedDirectModel(project, ref, caseId);
+const denied = rawDenied ? readDirectRawDenial(project, ref) : undefined;
+if (denied) assert.equal(denial!.runId, denied.runId);
+if (fresh && saved) {
   const {runId, scopeCid, slotCid, attemptCid} = saved.journal;
   assert.deepEqual(entered!.journal, {runId, scopeCid, slotCid, attemptCid, state: 'Entered'});
 }
-if (fresh && saved.usage) {
+if (fresh && saved?.usage) {
   assert(saved.raw);
   await writeFile('usage-original.json', JSON.stringify({...saved.usage, observation_origin: 'reported'}), {flag: 'wx', mode: 0o600});
   await writeFile('usage-receipt.json', JSON.stringify({attemptCid: saved.journal.attemptCid,
     evidenceCid: saved.usage.accounting_evidence_cid, usage: saved.usage}), {flag: 'wx', mode: 0o600});
 }
-if (refused) {
+if (refused || rawDenied) {
   await assert.rejects(readFile('usage-original.json'), {code: 'ENOENT'});
   await assert.rejects(readFile('usage-receipt.json'), {code: 'ENOENT'});
 }
@@ -383,11 +397,13 @@ console.log(JSON.stringify({phase, directHttp: true, adoptedProject: true, calls
   peerSocketCloses, modelCredentialReads, originalModelStarts: started, directDnsStarted, directDnsCompleted,
   peerServerName, firstCloseReturned: true, aliveScopedFD0: scopedStateFd0, directDependencyClosure,
   originalRunDefinitionCid: ref.runDefinitionCid, originalAuthorityScopeCid: ref.authorityScopeCid,
-  originalTerminalStatus: expectedStatus, directJournal: saved.journal, directRaw: saved.raw, directResult,
+  originalTerminalStatus: expectedStatus, directJournal: saved?.journal ?? {...denied, ...denial},
+  directRaw: saved?.raw, directResult,
+  ...(rawDenied ? {egressChecks: checkedEgress, directResultRefusal: 'ResultUnavailable'} : {}),
   ...(responseLost ? {directRawAbsent: true} : {}),
   ...(unknown ? {directResultRefusal: 'ResultUnavailable',
     ...(fresh ? {directPeerClosedBeforeFirstClose: peerClosedBeforeFirstClose} : {originalUnknown: true, zeroResend: true})} : {}),
   ...(refused ? {usageCaptures: 0} : {}),
   ...(fresh ? {checkedWithoutPhysicalWork: true,
-    ...(saved.usage ? {usageCaptures: 1, originalRawArtifactCid: saved.raw!.descriptorCid} : {})}
-    : {...(unknown ? {} : {originalSavedFirst: true}), egressChecks: checkedEgress})}));
+    ...(saved?.usage ? {usageCaptures: 1, originalRawArtifactCid: saved.raw!.descriptorCid} : {})}
+    : {...(unknown || rawDenied ? {} : {originalSavedFirst: true}), egressChecks: checkedEgress})}));

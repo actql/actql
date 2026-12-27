@@ -17,6 +17,25 @@ const json = (value: unknown) => {
   return JSON.parse(Buffer.from(value).toString('utf8'));
 };
 
+export function readDirectRawDenial(project: string, ref: Reference) {
+  const db = new DatabaseSync(join(project, 'state/client.sqlite3'), {readOnly: true});
+  try {
+    const rows = db.prepare('SELECT body FROM actql_records WHERE namespace = ?');
+    const runs = rows.all('client_runs');
+    assert.equal(runs.length, 1);
+    const run = json(runs[0].body);
+    assert.equal(JSON.parse(run.run_definition).run_definition_cid, ref.runDefinitionCid);
+    const checkpoint = JSON.parse(run.checkpoint);
+    const approval = JSON.parse(checkpoint.verified_wire).resolution;
+    assert.deepEqual([approval.decision, approval.run_definition_cid, approval.resolution_cid],
+      ['approved', ref.runDefinitionCid, checkpoint.resolution_cid]);
+    for (const name of ['client_model_call_ordinals', 'client_model_call_originals', 'client_model_call_settlements']) {
+      assert.equal(rows.get(name), undefined, name);
+    }
+    return {runId: approval.run_id, checkpointCid: approval.checkpoint_cid, resolutionCid: approval.resolution_cid};
+  } finally { db.close(); }
+}
+
 export function countAdoptedDirectWork(project: string) {
   const database = new DatabaseSync(join(project, 'state/client.sqlite3'), {readOnly: true});
   try {

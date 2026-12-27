@@ -9,7 +9,7 @@ const isSdkDependency = (name: string) => name === 'ai' || name === '@actql/prov
 export const directModelMetadataPeer = 'direct-effect-reviewer';
 
 export const adoptedDirectModelCases = [
-  'direct-project', 'direct-project-https', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal', 'direct-anthropic', 'direct-gemini',
+  'direct-project', 'direct-project-https', 'direct-raw-denied', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal', 'direct-anthropic', 'direct-gemini',
   'direct-jev', 'direct-jev-response-loss', 'direct-jev-rate-limit', 'direct-jev-complete-refusal',
   'direct-responses', 'direct-responses-response-loss', 'direct-responses-rate-limit', 'direct-responses-complete-refusal',
   'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',
