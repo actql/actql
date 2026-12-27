@@ -787,7 +787,8 @@ test('required Node Model consumers share one producer and retain the original a
   ]);
   assert.deepEqual(registeredAuthorityAcceptanceCases, [
     'registered-capabilities', 'registered-openai-responses-over-limit', 'registered-checkpoint',
-    'registered-checkpoint-raw-denied', 'registered-checkpoint-changed-route', 'registered-checkpoint-missing-binding',
+    'registered-checkpoint-raw-denied', 'registered-checkpoint-changed-route-https',
+    'registered-checkpoint-changed-route', 'registered-checkpoint-missing-binding',
     'registered-checkpoint-provider-unavailable', 'registered-checkpoint-stale-lease',
     'registered-checkpoint-link-ack-lost', 'registered-checkpoint-invalidation-ack-lost',
     'registered-checkpoint-reported-response-recovery',
@@ -1027,6 +1028,14 @@ test('approval commits with an intact original before an unavailable registered 
     caseId: changed.caseId, phase: 'approve', pid: 22, originalPid: 21, observation: value,
   });
   checkChanged(changed);
+  const https = {...changed, caseId: 'registered-checkpoint-changed-route-https', intentConflict: 'intent', resumeStop: 'confirmed'};
+  const checkHttps = (value: Observation) => checkPackedProviderObservation({
+    caseId: https.caseId, phase: 'approve', pid: 22, originalPid: 21, observation: value,
+  });
+  checkHttps(https);
+  for (const wrong of [{intentConflict: undefined}, {resumeStop: 'unknown'}, {approval: undefined}, {posts: 1}, {attempts: 1}]) {
+    assert.throws(() => checkHttps({...https, ...wrong}), {code: 'ERR_ASSERTION'});
+  }
   for (const wrong of [{resolvedModel: 'fixture-chat'}, {registeredEvidence: [{}]}, {activeSelector: 'replacement-selector'},
     {checkpointIdentity: {...checkpointIdentity, runId: 'other'}}, {posts: 1}, {credentialReads: 1}]) {
     assert.throws(() => checkChanged({...changed, ...wrong}), {code: 'ERR_ASSERTION'});
