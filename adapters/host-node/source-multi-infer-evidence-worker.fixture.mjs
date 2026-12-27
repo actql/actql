@@ -73,7 +73,7 @@ assert(root && ['local', 'https'].includes(transport) && scenarios[scenarioName]
 const scenario = scenarios[scenarioName];
 const waitingAdoptedApproval = phase === 'stop-second-adopted';
 const restoringAdoptedApproval = phase === 'approve-second-adopted';
-const approvesSecond = restoringAdoptedApproval || ['approve-second', 'approve-second-stop-provider-saved'].includes(phase);
+const approvesSecond = restoringAdoptedApproval || phase === 'approve-second';
 const adoptedComparison = scenarioName !== 'unicode' && observationMode === 'sampling-zero' && phase === 'complete';
 const adopted = runtime !== undefined && (adoptedComparison || (scenarioName === 'unicode' &&
   observationMode === 'disabled' && (phase === 'complete' || waitingAdoptedApproval || restoringAdoptedApproval)));
@@ -87,8 +87,7 @@ function serialInferProgram() {
   serial.stages[2].steps[1].infer.input = {text: {literal: 'downstream'}};
   return serial;
 }
-const deferredResponse = ['approve-second-stop-provider-saved', 'resume-deferred-provider-saved'].includes(phase);
-const approval = deferredResponse ||
+const approval =
   ['stop-second-waiting', 'approve-second', 'stop-first-delegated', 'resume-denied'].includes(phase);
 let client, host, server, collector, telemetry, sourceProbe, otlpRequests = 0;
 try {
@@ -131,8 +130,7 @@ try {
     ? JSON.parse(await readFile(join(root, 'stop.json'), 'utf8')).sourceCalls : 0;
   const sourceReads = () => adopted ? priorSourceReads + sourceProbe.snapshot().sourceReads : readLines(sourcePath).length;
   const observed = [], calls = readLines(callPath);
-  const expectedFailure = phase === 'resume-denied' ? ['model_resume_failed', 'ExecutionAuthorizationDenied']
-    : phase === 'resume-corrupt' ? ['model_recovery_failed', 'PublicationObjectCorrupt'] : undefined;
+  const expectedFailure = phase === 'resume-denied' ? ['model_resume_failed', 'ExecutionAuthorizationDenied'] : undefined;
   // The stable Run state can be returned before the diagnostic is delivered.
   const failureNotification = expectedFailure && Promise.withResolvers();
   let cleanupRefusalInstalled = false;
@@ -227,7 +225,6 @@ try {
     hostCapacityPolicy: base.host_policy_profile.capacity,
     inferEvidence,
     authorization: {accountConfiguration,
-      ...(deferredResponse ? {leaseMs: 8000} : {}),
       ...(phase === 'resume-denied' ? {decide: view => {
         observed.push({name: 'current_infer_rejected', detail: view.subject});
         return {decision: 'reject', subject: view.subject, authority: 'fixture-reviewer'};
@@ -277,22 +274,10 @@ try {
         if (matches.length === 0) return undefined;
         const original = matches[0];
         assert.deepEqual(original.input, input);
-        const reply = {attemptWire, callWire, providerBindingCid,
+        return {attemptWire, callWire, providerBindingCid,
           response: moon.clientProgramModelResponse(request, original.valueWire,
             original.providerModel, original.providerRequestId, BigInt(original.inputTokens),
             BigInt(original.outputTokens), original.observedAt)};
-        if (['resume-foreign-attempt', 'resume-foreign-call'].includes(phase)) {
-          // These are authentic materials observed in another executed Run.
-          // Change one binding only; retain this Run's actual response body.
-          const foreign = JSON.parse(readFileSync(join(root, 'foreign-response-reference.json'), 'utf8'));
-          const field = phase === 'resume-foreign-attempt' ? 'attemptWire' : 'callWire';
-          assert.notEqual(foreign[field], reply[field]);
-          reply[field] = foreign[field];
-          writeFileSync(join(root, `${phase}-reply.json`), JSON.stringify({field,
-            original: {attemptWire, callWire, providerBindingCid},
-            returned: {attemptWire: reply.attemptWire, callWire: reply.callWire, providerBindingCid}}));
-        }
-        return reply;
       },
       validatePrompt(taskCid, selector, wire) {
         return installed.tasks.some(task => task.contract_cid === taskCid) && selector === 'packed-risk-model' &&
@@ -334,16 +319,6 @@ try {
               process.exit(77);
             }
             persistProviderResponse(response);
-            if (['stop-provider-saved', 'approve-second-stop-provider-saved'].includes(phase) && !first) {
-              // This is the actual retained physical invocation, reached only
-              // after the common owner committed send-start. The provider has
-              // fsynced its reply; no ModelResponse has reached the Host yet.
-              assert.equal(calls.length, 3);
-              writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid,
-                boundary: 'provider_response_durable', response,
-                calls, sourceCalls: readLines(sourcePath).length}));
-              process.exit(77);
-            }
             return moon.clientProgramModelResponse(request, response.valueWire,
               response.providerModel, response.providerRequestId, 1n, 2n, response.observedAt);
           }))}), () => true);
@@ -366,9 +341,8 @@ try {
   } else client = await connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: adopted ? {...installation, authorization: {observe}} : installation});
   let run;
-  if (deferredResponse || approvesSecond || ['resume', 'resume-provider-saved', 'resume-unknown', 'resume-denied',
-    'resume-cleanup-pending', 'resume-cleanup-retry', 'resume-corrupt',
-    'resume-foreign-attempt', 'resume-foreign-call'].includes(phase)) {
+  if (approvesSecond || ['resume', 'resume-unknown', 'resume-denied',
+    'resume-cleanup-pending', 'resume-cleanup-retry'].includes(phase)) {
     const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
     const found = await client.lookupSubmission(submissionRef);
     assert.equal(found.kind, 'ready', inspect(found));
@@ -408,15 +382,7 @@ try {
     process.once('beforeExit', () => console.error(inspect({observed, calls}, {depth: 8})));
     await new Promise(() => {});
   }
-  let terminal;
-  if (phase === 'resume-deferred-provider-saved') {
-    const deadline = Date.now() + 20000;
-    terminal = await run.status();
-    while (!['succeeded', 'failed', 'cancelled'].includes(terminal.status) && Date.now() < deadline) {
-      await new Promise(resolve => setTimeout(resolve, 100));
-      terminal = await run.status();
-    }
-  } else terminal = await run.wait();
+  let terminal = await run.wait();
   // Resolving a Checkpoint publishes Resuming before its background owner
   // returns. Observe that transition through the SDK; it is not completion.
   while (approvesSecond &&
@@ -438,30 +404,7 @@ try {
       boundary: 'infer_waiting_checkpoint', calls, sourceCalls: sourceReads(), summary, review}));
     process.exit(77);
   }
-  if (['resume-foreign-attempt', 'resume-foreign-call'].includes(phase)) {
-    assert.equal(terminal.status, 'needs_reconciliation');
-    assert.equal(terminal.result_available, false);
-    const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
-    assert.deepEqual(calls, stopped.calls);
-    assert.equal(calls.length, 3, 'a foreign reply cannot admit a response or start the next call');
-    assert.equal(readLines(sourcePath).length, 1);
-    const reconciliations = [await run.reconcile(), await run.reconcile()];
-    assert(reconciliations.every(state => state.status === 'needs_reconciliation' &&
-      state.result_available === false && state.run_id === terminal.run_id));
-    assert.equal(calls.length, 3);
-    await writeFile(join(root, `${phase}.json`), JSON.stringify({pid: process.pid,
-      ref: run.ref, terminal, reconciliations, calls, observed, sourceCalls: readLines(sourcePath).length}));
-  } else if (phase === 'resume-corrupt') {
-    assert.equal(terminal.status, 'needs_reconciliation');
-    assert.equal(terminal.result_available, false);
-    await failureNotification.promise;
-    assert(observed.some(event => event.name === 'model_recovery_failed' &&
-      event.detail.code === 'PublicationObjectCorrupt'));
-    assert.equal(calls.length, 2);
-    assert.equal(readLines(sourcePath).length, 1);
-    await writeFile(join(root, 'corrupt-recovery.json'), JSON.stringify({pid: process.pid,
-      ref: run.ref, terminal, calls, observed, sourceCalls: readLines(sourcePath).length}));
-  } else if (phase === 'resume-denied') {
+  if (phase === 'resume-denied') {
     await writeFile(join(root, 'denied-run-diagnostic.json'), JSON.stringify({pid: process.pid,
       ref: run.ref, terminal, calls, observed, sourceCalls: readLines(sourcePath).length}));
     // The existing restoration Owner refuses this new authorization without

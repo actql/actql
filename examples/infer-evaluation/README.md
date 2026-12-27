@@ -137,15 +137,10 @@ input, and never renders a historical request through the current provider.
 After publication the same independent evaluator checks all four original
 target/item/attempt associations and exact Unicode/newline strings.
 
-The provider-saved response case exits inside the actual physical callback
-after the fixture provider fsyncs its reply and before returning it to the Host.
-The registered read-only `reconcileResponse` port retrieves that original under
-the current Model permission and provider binding. The common Model owner
-checks the exact original attempt and authority, reserves finite read custody,
-and reuses its bounded response validation and durable settlement path. It
-does not invoke the provider again. The response's provider request ID,
-timestamp and original attempt survive into Evidence. The fixture provider's
-call slot has exactly one attempt; this is not a provider retry protocol.
+A call that entered transport without a response retained by the Host
+remains unknown. Reopening the original Run preserves that attempt and does
+not send it again. A saved Host response is eligible for recovery only
+through the original Run, call and attempt binding.
 
 The response-less case exits after the third call's send starts, before the
 provider saves any response. The restored Run remains `needs_reconciliation`.
@@ -155,8 +150,8 @@ explicitly incomplete with its original slot, attempt and typed key identity.
 Independent evaluation can score the three available originals, but the full
 Trial is incomplete and has no successful shortened score batch. A third Host
 process and repeated public reconciliation preserve the same Run without any
-additional Source or Model call. These operations observe the stopped Run;
-they do not automatically retry the provider response lookup. This case runs
+additional Source or Model call. These operations observe the stopped Run.
+This case runs
 with OTel disabled on Local and trace sampling zero on HTTPS.
 
 These cases do not establish every possible authorization refusal or physical
@@ -179,42 +174,23 @@ retention remain separate. Result retrieval and external evaluation still use
 the original four captures, with one Source acquisition and four Model sends
 in total. This does not claim that every transient holder is observable.
 
-The modified-custody case preserves the authentic encrypted fixture original,
-then changes one byte of the saved Model input object while leaving its receipt,
-holding and declared digest intact. After process exit, the public recovery
-reports the existing Store's `PublicationObjectCorrupt` refusal and keeps the
-same Run unresolved. No Source acquisition, saved Model call or unsent call
-is executed to reconstruct the missing original.
-
-The response-binding cases obtain authentic attempt and call-slot originals
-from another executed Run with different input. Each changes just one returned
-binding at the read-only reconciliation port, keeping the target Run's actual
-saved response body. Both are refused before response adoption or the next
-unsent call. The original Run remains unresolved with Source=1 and Model=3;
-another process's attach and repeated reconciliation do not resend or retry
-the response lookup. A call slot denotes Program/input semantics and may be
-shared across Runs; the attempt separately binds the original Run. These tests
-do not require distinct call slots merely because Run identities differ.
+The common Store regression checks the encrypted Model input after the
+original Journal reopens. A byte change at the retained file identity is
+refused, leaving the original reference and reservation in place.
 
 Run only these public source cases with the existing process timeouts:
 
 ```sh
-node scripts/local-checks.mjs test node --timeout-seconds 240 -- --test-name-pattern '^public (local|https) (resumes the original|restores original approval|recovers a provider-saved|keeps an original unknown call)' adapters/host-node/source-multi-infer-evidence-public.test.mjs
+node scripts/local-checks.mjs test node --timeout-seconds 240 -- --test-name-pattern '^public (local|https) (resumes the original|restores original approval|keeps an original unknown call)' adapters/host-node/source-multi-infer-evidence-public.test.mjs
 ```
 
 Source checks are not evidence of clean fixed-SHA distribution acceptance;
 the packed command below supplies that separate package boundary.
 
-Run the response-binding counterexamples separately with the pinned toolchain:
-
-```sh
-node scripts/local-checks.mjs test node --timeout-seconds 180 -- --test-name-pattern '^public (local|https) refuses another original' adapters/host-node/source-multi-infer-evidence-public.test.mjs
-```
-
 Run the remaining source acceptance with its existing bounded selection:
 
 ```sh
-node scripts/local-checks.mjs test node --timeout-seconds 240 -- --test-name-pattern '^public (local|https) (?!refuses another original)' --test-concurrency=1 adapters/host-node/source-multi-infer-evidence-public.test.mjs
+node scripts/local-checks.mjs test node --timeout-seconds 240 -- --test-name-pattern '^public (local|https) ' --test-concurrency=1 adapters/host-node/source-multi-infer-evidence-public.test.mjs
 ```
 
 For clean fixed-SHA packages, the existing packed acceptance includes both

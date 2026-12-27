@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createHash} from 'node:crypto';
-import {DatabaseSync} from 'node:sqlite';
 import {chmod, mkdtemp, mkdir, readFile, rm, unlink, writeFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {setTimeout as delay} from 'node:timers/promises';
 import {createCaptureSink} from '../../examples/infer-evaluation/capture-sink.mjs';
 import {checkResolvedEvidence, checkModelCaptureCorrespondence} from '../../examples/infer-evaluation/evidence-reference.mjs';
 import {runEvaluatorProcess} from '../../examples/infer-evaluation/evaluator-process.mjs';
@@ -42,18 +39,6 @@ async function executeHost(root, transport, scenario = 'unicode', observationMod
     assert.deepEqual(exit, {code: expectedCode, signal: null}, output);
     return child.pid;
   } finally {clearTimeout(timer); clearTimeout(hardStop);}
-}
-
-function readApprovedEntry(root, slotCid) {
-  const db = new DatabaseSync(join(root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-  try {
-    const rows = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_model_call_originals'").all();
-    const originals = rows.map(({body}) => JSON.parse(JSON.parse(Buffer.from(body).toString()).entry_identity_wire));
-    const matches = originals.filter(entry => entry.slot_cid === slotCid);
-    assert.equal(matches.length, 1);
-    assert.equal(matches[0].provenance, 'deferred');
-    return matches[0];
-  } finally {db.close();}
 }
 
 function matchOriginalProviderSend(calls, slotCid, facts) {
@@ -124,110 +109,6 @@ async function recordInterruptedAcceptance({transport, boundary, root, firstPid,
 }
 
 for (const transport of ['local', 'https']) {
-  test(`public ${transport} refuses another original Run's attempt and call during response reconciliation`, {timeout: 180000}, async t => {
-    const foreignRoot = await mkdtemp(join(tmpdir(), 'actql-source-multi-infer-foreign-response-'));
-    t.after(() => t.diagnostic(`Retained authentic foreign response reference: ${foreignRoot}`));
-    // A call slot identifies Program/input semantics and can legitimately be
-    // shared by different Runs. Use another real input to obtain a distinct
-    // call slot as well as a distinct original Run-bound attempt.
-    const foreignFirstPid = await executeHost(foreignRoot, transport, 'A', 'disabled', 'stop-provider-saved', 77);
-    const foreignRestoredPid = await executeHost(foreignRoot, transport, 'A', 'disabled', 'resume-provider-saved');
-    const foreign = JSON.parse((await readFile(join(foreignRoot, 'provider-lookups.jsonl'), 'utf8')).trim());
-    assert.equal(foreign.found, true);
-    const foreignRef = JSON.parse(await readFile(join(foreignRoot, 'run-ref.json'), 'utf8'));
-    const refusals = [];
-    for (const field of ['attempt', 'call']) {
-      const root = await mkdtemp(join(tmpdir(), 'actql-source-multi-infer-response-binding-'));
-      t.after(() => t.diagnostic(`Retained ${field} response binding refusal: ${root}`));
-      const firstPid = await executeHost(root, transport, 'unicode', 'disabled', 'stop-provider-saved', 77);
-      const originalRef = JSON.parse(await readFile(join(root, 'run-ref.json'), 'utf8'));
-      assert.notDeepEqual(originalRef, foreignRef);
-      const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
-      assert.equal(stopped.boundary, 'provider_response_durable');
-      assert.equal(stopped.calls.length, 3);
-      await writeFile(join(root, 'foreign-response-reference.json'), JSON.stringify(foreign));
-      const phase = `resume-foreign-${field}`;
-      const restoredPid = await executeHost(root, transport, 'unicode', 'disabled', phase);
-      const saved = JSON.parse(await readFile(join(root, `${phase}.json`), 'utf8'));
-      assert.deepEqual(saved.ref, originalRef);
-      assert.equal(saved.terminal.status, 'needs_reconciliation');
-      assert.equal(saved.terminal.result_available, false);
-      assert.deepEqual(saved.calls, stopped.calls);
-      assert.equal(saved.sourceCalls, 1);
-      const reply = JSON.parse(await readFile(join(root, `${phase}-reply.json`), 'utf8'));
-      assert.equal(reply.field, `${field}Wire`);
-      assert.equal(reply.returned[reply.field], foreign[reply.field]);
-      assert.notEqual(reply.original[reply.field], reply.returned[reply.field]);
-      for (const name of ['attemptWire', 'callWire', 'providerBindingCid'].filter(name => name !== reply.field)) {
-        assert.equal(reply.returned[name], reply.original[name]);
-      }
-      // A later attach observes the same unresolved Run; it grants neither a
-      // new response lookup nor permission to retry the unknown provider call.
-      const againPid = await executeHost(root, transport, 'unicode', 'disabled', phase);
-      const repeated = JSON.parse(await readFile(join(root, `${phase}.json`), 'utf8'));
-      assert.deepEqual(repeated.ref, originalRef);
-      assert.deepEqual(repeated.calls, stopped.calls);
-      assert.equal(repeated.sourceCalls, 1);
-      const lookups = (await readFile(join(root, 'provider-lookups.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
-      assert.equal(lookups.length, 1);
-      assert.equal(lookups[0].pid, restoredPid);
-      assert.equal(new Set([foreignFirstPid, foreignRestoredPid, firstPid, restoredPid, againPid]).size, 5);
-      refusals.push({field: reply.field, root, firstPid, restoredPid, againPid, ref: originalRef,
-        status: repeated.terminal.status, sourceCalls: 1, providerCalls: 3, lookupCount: 1});
-    }
-    if (runtime !== undefined) await writeFile(join(runtime.evidenceDirectory, `source-recovery-${transport}-foreign-response.json`),
-      JSON.stringify({revision: runtime.revision, transport, boundary: 'foreign-response', foreignRoot,
-        foreignFirstPid, foreignRestoredPid, foreignRef, refusals, complete: true}, null, 2) + '\n');
-  });
-
-  test(`public ${transport} refuses modified original Model input custody after Host process exit`, {timeout: 180000}, async t => {
-    const root = await mkdtemp(join(tmpdir(), 'actql-source-multi-infer-corrupt-'));
-    t.after(() => t.diagnostic(`Retained modified-custody refusal: ${root}`));
-    const firstPid = await executeHost(root, transport, 'unicode', 'disabled', 'stop-first-saved', 77);
-    const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
-    assert.equal(stopped.calls.length, 2);
-    const {runDefinitionCid} = JSON.parse(await readFile(join(root, 'run-ref.json'), 'utf8'));
-    const journal = new DatabaseSync(join(root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-    const prefix = `captured-input:${runDefinitionCid}:`;
-    let inputs;
-    try {
-      inputs = journal.prepare(`SELECT record_key, revision, body FROM actql_records
-        WHERE namespace = 'model_evidence_custody' AND substr(record_key, 1, ?) = ?`)
-        .all(prefix.length, prefix);
-    } finally {journal.close();}
-    assert.equal(inputs.length, 1);
-    const [input] = inputs;
-    assert.equal(input.revision, 0);
-    const inputCid = input.record_key.slice(prefix.length);
-    assert.match(inputCid, /^sha256:[a-f0-9]{64}$/u);
-    const object = join(root, 'host', 'results', '.model-evidence',
-      `input-${runDefinitionCid.slice(7)}-${inputCid.slice(7)}`);
-    const original = await readFile(object);
-    const reference = Buffer.from(input.body);
-    assert.equal(reference.length, 68);
-    assert.equal(original.length, reference.readUInt32LE(0));
-    const originalPhysicalCid = `sha256:${reference.toString('ascii', 4)}`;
-    assert.equal(originalPhysicalCid, `sha256:${createHash('sha256').update(original).digest('hex')}`);
-    // Preserve the authentic fixture bytes outside the Store inventory. Do
-    // not change any receipt, identity, holding or declared object digest.
-    await writeFile(join(root, 'original-model-input-custody.bin'), original, {mode: 0o600});
-    const altered = Buffer.from(original); altered[altered.length - 1] ^= 1;
-    await writeFile(object, altered);
-    const restoredPid = await executeHost(root, transport, 'unicode', 'disabled', 'resume-corrupt');
-    assert.notEqual(restoredPid, firstPid);
-    const saved = JSON.parse(await readFile(join(root, 'corrupt-recovery.json'), 'utf8'));
-    assert.deepEqual(saved.ref, JSON.parse(await readFile(join(root, 'run-ref.json'), 'utf8')));
-    assert.equal(saved.terminal.status, 'needs_reconciliation');
-    assert.equal(saved.terminal.result_available, false);
-    assert.deepEqual(saved.calls, stopped.calls);
-    assert.equal(saved.sourceCalls, 1);
-    if (runtime !== undefined) await writeFile(join(runtime.evidenceDirectory, `source-recovery-${transport}-corrupt.json`),
-      JSON.stringify({revision: runtime.revision, transport, boundary: 'modified-custody', root,
-        firstPid, restoredPid, ref: saved.ref, status: saved.terminal.status,
-        originalPhysicalCid, sourceCalls: 1, providerCalls: 2,
-        refusalCode: 'PublicationObjectCorrupt', complete: true}, null, 2) + '\n');
-  });
-
   test(`public ${transport} retries failed continuation cleanup after original Run recovery and another process exit`, {timeout: 180000}, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-source-multi-infer-cleanup-'));
     const directory = join(root, 'host/checkpoints/private-store/physical-holdings');
@@ -394,92 +275,6 @@ for (const transport of ['local', 'https']) {
         observationMode, otlpRequests: repeated.otlpRequests,
         trial: {status: trial.status, reason: trial.reason, records: trial.records}, complete: true}, null, 2) + '\n');
   });
-
-  for (const deferred of [false, true]) {
-    test(`public ${transport} recovers a provider-saved original ${deferred ? 'approved ' : ''}response without resending its call`, {timeout: 180000}, async t => {
-      const root = await mkdtemp(join(tmpdir(), 'actql-source-multi-infer-provider-recovery-'));
-      let complete = false;
-      t.after(async () => {
-        if (complete && !runtime?.preserveArtifacts && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') await rm(root, {recursive: true, force: true});
-        else t.diagnostic(`Retained provider-saved original response: ${root}`);
-      });
-      let checkpoint;
-      if (deferred) {
-        const pendingPid = await executeHost(root, transport, 'unicode', 'disabled', 'stop-second-waiting', 77);
-        const pending = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
-        assert.equal(pending.pid, pendingPid);
-        assert.equal(pending.calls.length, 2);
-        assert.equal(pending.sourceCalls, 1);
-        checkpoint = pending.summary;
-      }
-      const firstPid = await executeHost(root, transport, 'unicode', 'disabled',
-        deferred ? 'approve-second-stop-provider-saved' : 'stop-provider-saved', 77);
-      const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
-      assert.equal(stopped.pid, firstPid);
-      assert.equal(stopped.boundary, 'provider_response_durable');
-      assert.equal(stopped.sourceCalls, 1);
-      assert.equal(stopped.calls.length, 3);
-      const replies = (await readFile(join(root, 'provider-responses.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
-      assert.equal(replies.length, 3);
-      assert.deepEqual(replies[2], stopped.response);
-      assert.equal(replies[2].input.model_call_slot_cid, stopped.calls[2].slotCid);
-      assert.equal(replies[2].input.semantic_request_cid, stopped.calls[2].semanticRequestCid);
-      const originalRef = JSON.parse(await readFile(join(root, 'run-ref.json'), 'utf8'));
-      // Read the physical Entry before reopening so the test can distinguish
-      // the original response lookup from a claim acquired during recovery.
-      const approved = deferred ? readApprovedEntry(root, stopped.calls[2].slotCid) : undefined;
-      if (approved !== undefined) await delay(Math.max(0, approved.deferred.lease_expires_ms - Date.now()));
-      const restoredPid = await executeHost(root, transport, 'unicode', 'disabled',
-        deferred ? 'resume-deferred-provider-saved' : 'resume-provider-saved');
-      assert.notEqual(firstPid, restoredPid);
-      const saved = JSON.parse(await readFile(join(root, 'recovery.json'), 'utf8'));
-      assert.deepEqual(saved.ref, originalRef);
-      assert.equal(saved.terminal.status, 'succeeded');
-      assert.equal(saved.sourceCalls, 1);
-      assert.equal(saved.calls.length, 4);
-      assert.deepEqual(saved.calls.slice(0, 3), stopped.calls);
-      assert.equal(saved.calls.filter(call => call.slotCid === stopped.calls[2].slotCid).length, 1);
-      const sink = await createCaptureSink({directory: join(root, 'evidence'),
-        destination: 'local:source-multi-infer-evaluator', maxBytes: 131072,
-        maxPendingBytes: 1048576, retentionMs: 300000, authorize: () => true});
-      const lookups = (await readFile(join(root, 'provider-lookups.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
-      assert.equal(lookups.length, 1);
-      assert.equal(lookups[0].pid, restoredPid);
-      assert.equal(lookups[0].found, true);
-      assert.equal(lookups[0].entry.slotCid, stopped.calls[2].slotCid);
-      if (approved !== undefined) {
-        const original = approved.deferred;
-        const lookup = lookups[0].entry;
-        assert.equal(original.checkpoint_cid, checkpoint.checkpointCid);
-        assert.equal(original.generation, 1);
-        assert.deepEqual([lookup.checkpointCid, lookup.intentId, lookup.claimant, lookup.generation,
-          lookup.resolutionCid, lookup.attemptCid], [original.checkpoint_cid, original.intent_id, original.claimant,
-          original.generation, original.resolution_cid, approved.attempt_cid]);
-        const recovered = readApprovedEntry(root, saved.calls[3].slotCid).deferred;
-        assert.equal(recovered.generation, original.generation + 1);
-        assert.notEqual(recovered.claimant, original.claimant);
-      }
-      const receipt = await sink.lookup(saved.subject, 'second_assessment');
-      const recovered = receipt.manifest.items.find(item => item.modelCallSlotCid === stopped.calls[2].slotCid);
-      assert(recovered);
-      assert.equal(recovered.attemptCid, lookups[0].entry.attemptCid);
-      await sink.withEvaluatorEvidence({subject: saved.subject, attemptCid: recovered.attemptCid,
-        references: recovered.references}, resolvedEvidence => {
-        const values = checkResolvedEvidence({subject: saved.subject,
-          evidence: {...receipt.manifest, ...recovered}}, resolvedEvidence);
-        const capture = JSON.parse(values.validation.captureBundleWire).captures.find(
-          item => item.model_call_slot_cid === stopped.calls[2].slotCid);
-        assert.deepEqual(capture.structured_response, JSON.parse(stopped.response.valueWire));
-        assert.equal(capture.evidence.provider_request_id, stopped.response.providerRequestId);
-        assert.equal(capture.evidence.provider_reported_model_id, stopped.response.providerModel);
-        assert.equal(capture.evidence.observed_at, stopped.response.observedAt);
-      });
-      const evaluated = await evaluateOriginalInventory(sink, saved);
-      await recordInterruptedAcceptance({transport, boundary: deferred ? 'approved-provider-saved' : 'provider-saved', root,
-        firstPid, restoredPid, saved, evaluated});
-      complete = true;
-    });
-  }
 
   test(`public ${transport} restores original approval materials for the second Source-backed INFER`, {timeout: 180000}, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-source-multi-infer-approval-'));

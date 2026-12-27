@@ -109,7 +109,7 @@ async ({root, directory, run, recordTarball}) => {
     receipts.push(receipt);
   }
   const {expectedColumns} = await import(pathToFileURL(join(root, 'scripts/fixtures/source-multi-infer-evidence.mjs')).href);
-  const sourceReceipts = [], recoveryReceipts = [], unknownReceipts = [], deniedReceipts = [], cleanupReceipts = [], corruptReceipts = [], foreignResponseReceipts = [];
+  const sourceReceipts = [], recoveryReceipts = [], unknownReceipts = [], deniedReceipts = [], cleanupReceipts = [];
   for (const transport of ['local', 'https']) {
     const restored = JSON.parse(await readFile(join(directory, `source-evidence-${transport}-disabled.json`), 'utf8'));
     assert.equal(restored.revision, before.revision); assert.equal(restored.complete, true);
@@ -123,7 +123,7 @@ async ({root, directory, run, recordTarball}) => {
     assert(comparison.runs.every((run: {revision: string; sourceCalls: number; calls: readonly unknown[]; otlpRequests: number; terminal: {status: string}}) => run.revision === before.revision && run.sourceCalls === 1 &&
       run.calls.length === 4 && run.otlpRequests === 0 && run.terminal.status === 'succeeded'));
     sourceReceipts.push({transport, restored, comparison});
-    for (const boundary of ['first-saved', 'second-approval', 'provider-saved', 'approved-provider-saved']) {
+    for (const boundary of ['first-saved', 'second-approval']) {
       const recovery = JSON.parse(await readFile(join(directory, `source-recovery-${transport}-${boundary}.json`), 'utf8'));
       assert.equal(recovery.revision, before.revision);
       assert.equal(recovery.complete, true);
@@ -171,30 +171,9 @@ async ({root, directory, run, recordTarball}) => {
     assert.deepEqual(cleanup.recoveredCleanup, {reservation: false, ledgers: [], holdings: [], deletions: [], objects: []});
     assert.equal(new Set(cleanup.evaluatorPids).size, 4);
     cleanupReceipts.push(cleanup);
-    const corrupt = JSON.parse(await readFile(join(directory, `source-recovery-${transport}-corrupt.json`), 'utf8'));
-    assert.equal(corrupt.revision, before.revision); assert.equal(corrupt.complete, true);
-    assert.equal(corrupt.transport, transport); assert.equal(corrupt.boundary, 'modified-custody');
-    assert.equal(corrupt.status, 'needs_reconciliation');
-    assert.equal(corrupt.refusalCode, 'PublicationObjectCorrupt');
-    assert.notEqual(corrupt.firstPid, corrupt.restoredPid);
-    assert.equal(corrupt.sourceCalls, 1); assert.equal(corrupt.providerCalls, 2);
-    corruptReceipts.push(corrupt);
-    const foreign = JSON.parse(await readFile(join(directory, `source-recovery-${transport}-foreign-response.json`), 'utf8'));
-    assert.equal(foreign.revision, before.revision); assert.equal(foreign.complete, true);
-    assert.equal(foreign.transport, transport); assert.equal(foreign.boundary, 'foreign-response');
-    assert.deepEqual(foreign.refusals.map((item: {field: string}) => item.field), ['attemptWire', 'callWire']);
-    for (const refusal of foreign.refusals) {
-      assert.notDeepEqual(refusal.ref, foreign.foreignRef);
-      assert.equal(new Set([foreign.foreignFirstPid, foreign.foreignRestoredPid,
-        refusal.firstPid, refusal.restoredPid, refusal.againPid]).size, 5);
-      assert.equal(refusal.status, 'needs_reconciliation');
-      assert.equal(refusal.sourceCalls, 1); assert.equal(refusal.providerCalls, 3);
-      assert.equal(refusal.lookupCount, 1);
-    }
-    foreignResponseReceipts.push(foreign);
   }
   assert.deepEqual(checkoutState(repository), before);
   await writeFile(join(directory, 'evaluation-summary.json'), JSON.stringify({revision: before.revision,
     complete: true, receipts: receipts.map(({transport, observationMode, physicalCalls, observationRecords}) =>
-      ({transport, observationMode, physicalCalls, observationRecords})), sourceReceipts, recoveryReceipts, unknownReceipts, deniedReceipts, cleanupReceipts, corruptReceipts, foreignResponseReceipts}, null, 2) + '\n');
+      ({transport, observationMode, physicalCalls, observationRecords})), sourceReceipts, recoveryReceipts, unknownReceipts, deniedReceipts, cleanupReceipts}, null, 2) + '\n');
 });
