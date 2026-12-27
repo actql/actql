@@ -582,6 +582,7 @@ try {
   timedRemotePhase('compiler-copy', () => copyNativePreparationTools(process.env.MOON_HOME!, nativeMoonHome,
     nativeToolMarker));
   timedRemotePhase('portable-core', () => prepareNativeResidentPortableCore(repositoryRoot, {
+    coordinator: true,
     prepare: () => execFileSync(portableMoon, [...nativeResidentPortableCoreBuildArgs, ...focusedBuildArguments],
       {cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']})
   }));

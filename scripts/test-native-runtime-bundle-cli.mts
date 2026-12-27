@@ -47,6 +47,7 @@ if (targetTriple === undefined) {
 let passed = false;
 try {
   prepareNativeResidentPortableCore(repositoryRoot, {
+    coordinator: true,
     prepare: () => execFileSync(moon, nativeResidentPortableCoreBuildArgs,
       {cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']})
   });
