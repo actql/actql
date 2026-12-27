@@ -251,6 +251,17 @@ test "Local catalog refuses invalid original identity missing evidence and finit
       binding,
       "",
       [Some(local_catalog_test_cid("7"))],
+      [Some("f".repeat(64))],
+      8192,
+    )
+    is Err(InvalidUseEvidence),
+  )
+  assert_true(
+    prepare_local_catalog_observation(
+      local_catalog_test_sync(),
+      binding,
+      "",
+      [Some(local_catalog_test_cid("7"))],
       [Some("3dbc19793840e93f26d2da63a0333e72af8f1c6d9f5f79548c71f614fbb2ff9e")],
       1,
     )
