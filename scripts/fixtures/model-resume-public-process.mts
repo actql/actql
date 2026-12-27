@@ -1554,7 +1554,7 @@ const execute = async () => { try {
       assert.equal(resolution.results[0].status, 'committed');
     } else if (phase === 'duplicate' || phase === 'resume-approved-again') {
       resolution = await client!.resolveCheckpoints(read<ResolveItem[]>('model_invocation-signed.json'));
-    } else if (phase === 'cancel' || phase.startsWith('cancel-unknown')) {
+    } else if (phase === 'cancel' || phase === 'cancel-unknown-during-lease') {
       if (phase === 'cancel' && transport === 'https') {
         const state = await run!.status();
         const endpoint = `https://127.0.0.1:${(server!.address() as AddressInfo).port}/actql/client/0.1/cancel`;
@@ -1627,7 +1627,7 @@ const execute = async () => { try {
     } else if (phase === 'cancel-unknown-during-lease') {
       const state = await run!.status();
       output({runId: state.run_id, status: state.status, control: state.control});
-    } else if (phase === 'resume-cancelled-contended') {
+    } else if (phase === 'resume-cancelled-contended' || phase === 'resume-cancelled') {
       const prior = await run!.status();
       assert.equal(prior.status, 'resuming');
       assert.equal(prior.control?.cancellation_requested, true);
@@ -1635,12 +1635,6 @@ const execute = async () => { try {
       const state = await run!.reconcile({signal});
       assert.equal(state.run_id, prior.run_id);
       assert.equal(state.status, 'needs_reconciliation');
-      output({runId: state.run_id, status: state.status});
-    } else if (phase === 'cancel-unknown') {
-      const state = await until(async () => {
-        const current = await run!.status();
-        return current.status === 'needs_reconciliation' ? current : undefined;
-      });
       output({runId: state.run_id, status: state.status});
     } else if (phase === 'approve-then-wait') {
       const previous = read<CheckpointSummary>('model_invocation-summary.json');

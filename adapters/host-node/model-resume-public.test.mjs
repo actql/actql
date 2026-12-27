@@ -36,7 +36,6 @@ if (packedInputs === undefined) {
 }
 
 const processFixture = fileURLToPath(new URL('../../scripts/fixtures/model-resume-public-process.mjs', import.meta.url));
-const modelResumeLeaseMs = 8_000;
 const crashedResumeLeaseMs = 1000;
 const expectedRows = (count = 1, acquired = false) => [
   {id: acquired ? 1 : '1', outcome: 'ok', value: {reason: null, risk: 'high'}},
@@ -694,29 +693,6 @@ for (const transport of ['local', 'https']) {
     assertSends(f, ['alpha', 'bravo', 'charlie']);
   });
 
-  test(`public Model ${transport}: cancellation retains a sent unknown across restart`, async t => {
-    const f = await fixture(t, {transport, count: 3, leaseMs: modelResumeLeaseMs, permitCancellation: true, assertModelInputReleased: true});
-    const waiting = f.phase('wait');
-    assertInputReleased(waiting);
-    f.phase('approve-crash-unknown', {}, 77);
-    assertSends(f, ['alpha', 'bravo']);
-    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
-    // Submit the cancellation on reopen and wait for the public reconciliation state.
-    const cancelled = f.phase('cancel-unknown');
-    assert.equal(cancelled.observations.some(({name}) => name === 'physical_start_reserved'), false,
-      'reopening to cancel must not start new work');
-    assertSameRun(waiting, cancelled);
-    assert.equal(cancelled.status, 'needs_reconciliation');
-    assertSends(f, ['alpha', 'bravo']);
-    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
-    assert.equal(combinedModelEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
-    const replay = f.phase('resume');
-    assertSameRun(waiting, replay);
-    assert.equal(replay.status, 'needs_reconciliation');
-    assertSends(f, ['alpha', 'bravo']);
-    assert.equal(combinedWaitingClosure(f, waiting.ref).acceptedCancellations, 1);
-  });
-
   test(`public Model ${transport}: approval and process restart retain one Run and physical calls 0→1→1`, async t => {
     const f = await fixture(t, {transport, assertModelInputReleased: true});
     const waiting = f.phase('wait');
@@ -806,7 +782,7 @@ test('public Model https: a synchronous provider exception closes once and expos
   assert.deepEqual(combinedModelCalls(f, 2), ['EnteredUnknown', 'Unsent']);
 });
 
-async function resumeClaimedModel(f, waiting, sent) {
+async function resumeClaimedModel(f, waiting, sent, {cancel = false} = {}) {
   const claim = () => JSON.parse(combinedWaitingClosure(f, waiting.ref).resumeIntent);
   const prefix = () => readOriginalModelCalls(join(f.root, 'host/state/client.sqlite3'),
     waiting.ref.runDefinitionCid, 3).calls.slice(0, sent.length);
@@ -815,9 +791,14 @@ async function resumeClaimedModel(f, waiting, sent) {
   assert.equal(original.state, 'claimed');
   const expires = Number(original.lease_expires_ms);
   assert.ok(Number.isSafeInteger(expires) && Date.now() < expires);
-  const attached = f.phase('probe', {attachOriginal: true});
+  const attached = cancel ? f.phase('cancel-unknown-during-lease') : f.phase('probe', {attachOriginal: true});
   assertSameRun(waiting, attached);
   assert.equal(attached.status, 'resuming');
+  if (cancel) {
+    assert.equal(attached.control.cancellation_requested, true);
+    assert.equal(attached.observations.some(({name}) => name === 'physical_start_reserved'), false);
+    assert.equal(combinedWaitingClosure(f, waiting.ref).acceptedCancellations, 1);
+  }
   assert.ok(Date.now() < expires);
   assert.deepEqual(claim(), original);
   assert.deepEqual(prefix(), entered);
@@ -827,7 +808,7 @@ async function resumeClaimedModel(f, waiting, sent) {
   await pause(Math.max(0, expires - Date.now()) + 50);
   assert.ok(Date.now() >= expires);
   assert.deepEqual(claim(), original);
-  const replay = f.phase('reconcile-crashed');
+  const replay = cancel ? f.phase('resume-cancelled', {attachOriginal: true}) : f.phase('reconcile-crashed');
   assert.deepEqual(prefix(), entered);
   return replay;
 }
@@ -835,6 +816,28 @@ async function resumeClaimedModel(f, waiting, sent) {
 // Each case has its own Store and HTTPS listener. Overlap the real lease waits.
 describe('signed Model claim recovery', {concurrency: true}, () => {
   const transport = 'https';
+  test(`public Model ${transport}: cancellation retains a sent unknown across restart`, async t => {
+    const f = await fixture(t, {transport, count: 3, permitCancellation: true, assertModelInputReleased: true});
+    const waiting = f.phase('wait');
+    assertInputReleased(waiting);
+    f.phase('approve-crash-unknown', {}, 77);
+    assertSends(f, ['alpha', 'bravo']);
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
+    const cancelled = await resumeClaimedModel(f, waiting, ['alpha', 'bravo'], {cancel: true});
+    assert.equal(cancelled.observations.some(({name}) => name === 'physical_start_reserved'), false,
+      'reopening to cancel must not start new work');
+    assertSameRun(waiting, cancelled);
+    assert.equal(cancelled.status, 'needs_reconciliation');
+    assertSends(f, ['alpha', 'bravo']);
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
+    assert.equal(combinedModelEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
+    const replay = f.phase('resume');
+    assertSameRun(waiting, replay);
+    assert.equal(replay.status, 'needs_reconciliation');
+    assertSends(f, ['alpha', 'bravo']);
+    assert.equal(combinedWaitingClosure(f, waiting.ref).acceptedCancellations, 1);
+  });
+
   test(`public Model ${transport}: saved partial process crash resumes only unsent calls`, async t => {
     const f = await fixture(t, {transport, count: 3, assertModelInputReleased: true});
     const waiting = f.phase('wait');
