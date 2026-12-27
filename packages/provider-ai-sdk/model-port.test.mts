@@ -547,3 +547,46 @@ test('incomplete transport preserves exact observed prefix for raw persistence, 
   await release(f);
   assert.equal(f.state.calls, 1);
 });
+
+test('SDK keeps the acquired reader until cancellation after a throwing chunk accessor', async () => {
+  let acknowledge!: () => void;
+  const pending = new Promise<void>(resolve => { acknowledge = resolve; });
+  let cancels = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(Uint8Array.of(123)); controller.enqueue(Uint8Array.of(125)); },
+    cancel() { cancels++; return pending; },
+  });
+  const reader = stream.getReader();
+  let first = true;
+  const f = fixture({response: () => ({status: 200, headers: new Headers(),
+    body: {getReader: () => ({
+      async read() {
+        const result = await reader.read();
+        if (first) { first = false; return result; }
+        return {done: false as const, get value(): never { throw Error('ChunkUnavailable'); }};
+      },
+      cancel: () => reader.cancel(), releaseLock: () => reader.releaseLock(),
+    })}})});
+  const plan = (await planOf(f))._1!;
+  const call = plan.start(f.entry)!;
+  try {
+    await until(() => call.poll(), value => value.kind === 'unknown');
+    assert.equal(cancels, 1);
+    assert.equal(stream.locked, true);
+    assert.equal(f.port.preflight.cleanup(), false);
+    assert.equal(f.state.raw?.transportComplete, false);
+    assert.equal(f.state.raw?.issue, 'InferResponseReadFailed');
+    assert.deepEqual(f.state.raw?.body, Uint8Array.of(123));
+    assert.equal(f.state.projected, 0);
+    assert.equal(plan.start(f.entry), undefined);
+  } finally {
+    acknowledge();
+  }
+  await release(f);
+  assert.equal(stream.locked, false);
+  assert.deepEqual([cancels, f.state.calls, f.state.saves], [1, 1, 1]);
+  const cleanups = f.state.rawCleanups;
+  assert.ok(cleanups > 0);
+  assert.equal(f.port.preflight.cleanup(), true);
+  assert.equal(f.state.rawCleanups, cleanups);
+});

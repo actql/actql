@@ -120,8 +120,10 @@ export async function readBoundedInferResponse(response: PhysicalResponse, input
   let issue: string | undefined;
   for (;;) {
     if (aborted) { issue = 'InferResponseReadCancelled'; break; }
-    let observed: ReadObservation;
+    let chunk: Uint8Array;
+    let size: number;
     try {
+      let observed: ReadObservation;
       // Preserve the same physical read, including its late rejection/value.
       // Cancellation can expose an incomplete prefix without waiting for a
       // read that ignores abort; cleanup still owns that pending operation.
@@ -139,40 +141,41 @@ export async function readBoundedInferResponse(response: PhysicalResponse, input
           pendingRead!.then(resolve);
         });
       wakeRead = undefined;
+      if (aborted) { issue = 'InferResponseReadCancelled'; break; }
+      if (observed.failed) { issue = 'InferResponseReadFailed'; break; }
+      // A fulfilled read can still throw while observing its result. Keep
+      // the acquired reader and the same accepted prefix on this path.
+      const next = observed.next!;
+      if (next.done) break;
+      const value = next.value;
+      if (!(value instanceof Uint8Array)) { issue = 'InferResponseChunkInvalid'; break; }
+      chunk = value;
+      size = chunk.byteLength;
     } catch { issue = 'InferResponseReadFailed'; break; }
-    if (aborted) { issue = 'InferResponseReadCancelled'; break; }
-    if (observed.failed) { issue = 'InferResponseReadFailed'; break; }
-    const next = observed.next!;
-    if (next.done) {
-      signal?.removeEventListener('abort', abort);
-      try { reader.releaseLock(); heldReader = undefined; }
-      catch { /* Retain the same physical reader for cleanup retry. */ }
-      return Object.freeze({status,
-        headers: Object.freeze(headers), body: backing.subarray(0, length),
-        observedBytes, transportComplete: true, issue: undefined,
-        readerRetirement: Promise.resolve(heldReader === undefined),
-        retryReaderRetirement});
-    }
-    const chunk = next.value;
-    if (!(chunk instanceof Uint8Array)) {
-      issue = 'InferResponseChunkInvalid';
-      break;
-    }
     observedBytes = observedBytes !== undefined &&
-      chunk.byteLength <= Number.MAX_SAFE_INTEGER - observedBytes
-      ? observedBytes + chunk.byteLength : undefined;
+      size <= Number.MAX_SAFE_INTEGER - observedBytes
+      ? observedBytes + size : undefined;
     if (chunks === maxChunks) { issue = 'InferResponseChunkCountLimit'; break; }
     chunks++;
-    if (chunk.byteLength > maxChunkBytes || chunk.byteLength > maxBytes - length) {
-      issue = chunk.byteLength > maxChunkBytes
+    if (size > maxChunkBytes || size > maxBytes - length) {
+      issue = size > maxChunkBytes
         ? 'InferResponseChunkLimit' : 'InferResponseByteLimit';
       break;
     }
     try { backing.set(chunk, length); }
     catch { issue = 'InferResponseChunkInvalid'; break; }
-    length += chunk.byteLength;
+    length += size;
   }
   signal?.removeEventListener('abort', abort);
+  if (issue === undefined) {
+    try { reader.releaseLock(); heldReader = undefined; }
+    catch { /* Retain the same physical reader for cleanup retry. */ }
+    return Object.freeze({status,
+      headers: Object.freeze(headers), body: backing.subarray(0, length),
+      observedBytes, transportComplete: true, issue: undefined,
+      readerRetirement: Promise.resolve(heldReader === undefined),
+      retryReaderRetirement});
+  }
   // Retain the exact accepted prefix on failure. It is explicitly incomplete,
   // not an adopted answer or evidence that the original call was unexecuted.
   // Cancellation may still be pending after this observation. Its promise is

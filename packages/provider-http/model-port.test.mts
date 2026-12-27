@@ -426,9 +426,9 @@ test('selected HTTP binds a protected credential once through the original Host 
   });
 });
 
-for (const mode of ['complete', 'response-loss', 'partial-response-loss']) {
+for (const mode of ['complete', 'response-loss', 'partial-response-loss', 'chunk-access-error']) {
   test(`direct HTTP keeps one original prepared Undici Call through ${mode}`, {timeout:5000}, async t => {
-    let sends=0,connections=0,socketCloses=0;
+    let sends=0,connections=0,socketCloses=0,readerReleases=0,readerCancels=0;
     let disconnect: (() => void) | undefined;
     const peer=createServer((req,res)=>{
       sends++;assert.equal(req.method,'POST');assert.equal(req.url,'/chat');
@@ -464,17 +464,24 @@ for (const mode of ['complete', 'response-loss', 'partial-response-loss']) {
         const owned=prepareOriginalUndiciFetch(selected,url,init,limits,controller)!;
         return {...owned, async invoke() {
           const response = await owned.invoke();
-          if (mode !== 'partial-response-loss') return response;
+          if (mode !== 'partial-response-loss' && mode !== 'chunk-access-error') return response;
           return {...response, body: {...response.body, getReader() {
             const reader = response.body.getReader();
-            return {...reader, async read() {
-              const read = await reader.read();
-              if (!read.done && disconnect !== undefined) {
-                disconnect();
-                disconnect = undefined;
-              }
-              return read;
-            }};
+            return {...reader,
+              cancel() { readerCancels++; return reader.cancel(); },
+              releaseLock() { reader.releaseLock(); readerReleases++; },
+              async read() {
+                const read = await reader.read();
+                if (!read.done && mode === 'chunk-access-error') {
+                  return {done: false as const, get value(): never { throw Error('ChunkUnavailable'); }};
+                }
+                if (!read.done && disconnect !== undefined) {
+                  disconnect();
+                  disconnect = undefined;
+                }
+                return read;
+              },
+            };
           }}};
         }, async cleanup(){
           physicalCloseCalls++;
@@ -504,7 +511,7 @@ for (const mode of ['complete', 'response-loss', 'partial-response-loss']) {
         assert.equal(f.raw()!.status,200);
         assert.equal(f.raw()!.transportComplete,true);
       } else if (saved) {
-        assert.deepEqual(f.raw()?.body, bytes.subarray(0, 1));
+        assert.deepEqual(f.raw()?.body, bytes.subarray(0, mode === 'chunk-access-error' ? 0 : 1));
         assert.equal(f.raw()?.transportComplete, false);
         assert.equal(f.raw()?.issue, 'InferResponseReadFailed');
       } else {
@@ -521,6 +528,7 @@ for (const mode of ['complete', 'response-loss', 'partial-response-loss']) {
       assert.deepEqual([physicalCloseCalls,rawCloses],[1,0]);
       await finish(f);
       await until(()=>socketCloses,n=>n===1);
+      if (mode === 'chunk-access-error') assert.deepEqual([readerCancels,readerReleases], [1,1]);
       assert.deepEqual([sends,physicalCloseCalls,rawCloses],[1,1,saved?1:0]);
     } finally {
       release();
