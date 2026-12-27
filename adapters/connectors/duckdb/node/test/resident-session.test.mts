@@ -39,7 +39,67 @@ test('a swallowed falsy receiver failure rolls back resident publication', async
   } finally { await db.close(); }
 });
 
-test('resident appender commits exact rows and rejects swallowed partial input', async () => {
+test('resident output holding keeps its session until failure or cancellation rolls it back', async t => {
+  for (const mode of ['refusal', 'cancellation'] as const) {
+    await t.test(mode, async t => {
+      const db = await provisionComputeDatabase(limits, {started() {}, settled() {}});
+      const run = t.mock.method(DuckDBConnection.prototype, 'run');
+      const close = t.mock.method(DuckDBConnection.prototype, 'closeSync');
+      const entered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const controller = new AbortController();
+      const refusal = new Error('Original output holding was refused');
+      const settlements: boolean[] = [];
+      let frames = 0;
+      let published = false;
+      const operation = db.run({...limits, maxChunkRows: 1}, async session => {
+        await session.command('CREATE TEMP TABLE provisional AS SELECT i FROM range(2) t(i)', [], discard);
+        await session.command('SELECT i FROM provisional ORDER BY i', [], async frame => {
+          frames += frame.rowCount;
+          entered.resolve();
+          await release.promise;
+          if (mode === 'refusal') throw refusal;
+        });
+      }, controller.signal, {
+        started() {}, chargeTransfer() {}, settled(value) { settlements.push(value); },
+      }).then(result => { published = true; return result; });
+      const rejected = assert.rejects(operation,
+        mode === 'refusal' ? (cause: unknown) => cause === refusal : {code: 'Cancelled'});
+      // A failure before the holder receives the first row must fail this case.
+      rejected.catch(() => {});
+      const statements = () => run.mock.calls.map(call => call.arguments[0]);
+      try {
+        await Promise.race([entered.promise, operation]);
+        assert.equal(frames, 1);
+        if (mode === 'cancellation') controller.abort();
+        assert.equal(db.status().busy, true);
+        assert.deepEqual(settlements, []);
+        assert.equal(close.mock.callCount(), 0);
+        assert.equal(published, false);
+        assert.deepEqual(statements(), ['BEGIN TRANSACTION']);
+
+        release.resolve();
+        await rejected;
+        assert.equal(frames, 1);
+        assert.equal(published, false);
+        assert.deepEqual(statements(), ['BEGIN TRANSACTION', 'ROLLBACK']);
+        assert.deepEqual(settlements, [true]);
+        assert.equal(close.mock.callCount(), 1);
+        assert.equal(db.status().busy, false);
+        await db.run(limits, async session => {
+          await session.command('CREATE TEMP TABLE provisional AS SELECT 42 AS i', [], discard);
+          assert.deepEqual(await collect(session, 'SELECT i FROM provisional'), ['42']);
+        });
+      } finally {
+        release.resolve();
+        await operation.catch(() => {});
+        await db.close();
+      }
+    });
+  }
+});
+
+test('resident appender commits exact rows and rejects swallowed partial input', async t => {
   const db = await provisionComputeDatabase(limits, {started() {}, settled() {}});
   try {
     await db.run(limits, session =>
@@ -65,6 +125,45 @@ test('resident appender commits exact rows and rejects swallowed partial input',
     }), {code: 'ImportPhysicalType'});
     await db.run(limits, session =>
       session.command('CREATE TABLE main.resident_1(id DOUBLE)', [], discard));
+
+    await t.test('a partially received second input rolls back both inputs without starting the join', async t => {
+      const run = t.mock.method(DuckDBConnection.prototype, 'run');
+      const extract = t.mock.method(DuckDBConnection.prototype, 'extractStatements');
+      const left = 'CREATE TABLE resident_2(id DOUBLE)';
+      const right = 'CREATE TABLE resident_3(id DOUBLE)';
+      let received = 0;
+      let refusal: unknown;
+      const settlements: boolean[] = [];
+      await assert.rejects(db.run(limits, async session => {
+        await session.command(left, [], discard);
+        await session.command(right, [], discard);
+        const first = await session.openResidentAppender('resident_2', 1);
+        first.append([{type: {id: 'DOUBLE'}, value: '3ff0000000000000'}]);
+        first.finish();
+        const second = await session.openResidentAppender('resident_3', 1);
+        second.append([{type: {id: 'DOUBLE'}, value: '4000000000000000'}]);
+        second.flush();
+        received = session.usage().appendedRows;
+        try {
+          second.append([{type: {id: 'VARCHAR'}, value: 'invalid second input'}]);
+        } catch (cause) {
+          refusal = cause;
+          // Even if the caller catches the refusal, the Session must roll back.
+          return;
+        }
+        await session.command('SELECT * FROM resident_2 CROSS JOIN resident_3', [], discard);
+      }, undefined, {
+        started() {}, chargeTransfer() {}, settled(value) { settlements.push(value); },
+      }), cause => cause === refusal && (cause as {code?: string})?.code === 'ImportPhysicalType');
+      assert.equal(received, 2);
+      assert.deepEqual(extract.mock.calls.map(call => call.arguments[0]), [left, right]);
+      assert.deepEqual(run.mock.calls.map(call => call.arguments[0]), ['BEGIN TRANSACTION', 'ROLLBACK']);
+      assert.deepEqual(settlements, [true]);
+      await db.run(limits, async session => {
+        await session.command(left, [], discard);
+        await session.command(right, [], discard);
+      });
+    });
   } finally { await db.close(); }
 });
 

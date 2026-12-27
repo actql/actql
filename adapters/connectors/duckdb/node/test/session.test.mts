@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -211,6 +211,56 @@ test('a receiver failure releases its unfinished streaming result before rollbac
     else assert(delivered > 0 && delivered < 5000);
   }
   assert.deepEqual(settled, [true, true]);
+});
+
+test('refusing or cancelling the first row of a DuckDB output file returns the original reader', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-duckdb-output-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const path = join(await realpath(directory), 'output.parquet');
+  const output = (await withComputeDatabase(limits, session => session.copyParquet(
+    "SELECT * FROM (VALUES (1, '雪'), (2, NULL), (3, '雪')) t(position, label)", [], path,
+  ), undefined, undefined, [path])).value;
+  const query = 'SELECT label FROM read_parquet(?) ORDER BY position';
+  const parameter = [{type: {id: 'VARCHAR'}, value: path}];
+  assert.deepEqual((await withComputeDatabase(limits, session => rows(session, query, parameter),
+    undefined, undefined, [path])).value, [['雪'], [null], ['雪']]);
+
+  for (const mode of ['refusal', 'cancellation'] as const) {
+    await t.test(mode, async t => {
+      const controller = new AbortController();
+      const refusal = new Error('Original file row was refused');
+      const events: string[] = [];
+      const stream = DuckDBPreparedStatement.prototype.stream;
+      const run = DuckDBConnection.prototype.run;
+      const delivered: PhysicalScalar[] = [];
+      t.mock.method(DuckDBPreparedStatement.prototype, 'stream', async function (this: DuckDBPreparedStatement) {
+        const reader = await stream.call(this);
+        const fetch = reader.fetchChunk;
+        const close = reader.closeSync;
+        t.mock.method(reader, 'fetchChunk', () => { events.push('fetch'); return fetch.call(reader); });
+        t.mock.method(reader, 'closeSync', () => { close.call(reader); events.push('return'); });
+        return reader;
+      });
+      t.mock.method(DuckDBConnection.prototype, 'run', function (this: DuckDBConnection,
+        ...args: Parameters<DuckDBConnection['run']>) {
+        if (args[0] === 'ROLLBACK') events.push('rollback');
+        return Reflect.apply(run, this, args);
+      });
+      await assert.rejects(withComputeDatabase({...limits, maxChunkRows: 1}, session =>
+        session.command(query, parameter, frame => {
+          delivered.push(...frame.columns[0]);
+          if (mode === 'refusal') throw refusal;
+          controller.abort();
+        }), controller.signal, {
+        started() {}, chargeTransfer() {},
+        settled(confirmed) { assert.equal(confirmed, true); events.push('settled'); },
+      }, [path]), mode === 'refusal' ? cause => cause === refusal : {code: 'Cancelled'});
+      assert.deepEqual(delivered, ['雪']);
+      assert.deepEqual(events, ['fetch', 'return', 'rollback', 'settled']);
+      const original = await stat(path);
+      assert.deepEqual({device: original.dev, inode: original.ino, bytes: original.size}, output);
+    });
+  }
 });
 
 test('cooperative Compute does not open a database when its start is refused', async t => {
