@@ -544,6 +544,82 @@ test "completed Model Source retirement requires the saved publication and its e
     ),
     @publication.publication_contract_identity(manifest),
   )
+  let approved = {
+    ..checkpoint,
+    resume_intent_id: @checkpoint.resume_intent_id(
+      artifact.checkpoint_cid,
+      checkpoint.resolution_cid.unwrap(),
+      limits,
+    ),
+    resume_intent: Some(claimed),
+  }
+  let store_terminal = (
+    execution_unknown : Bool,
+    facts : @publication.RunControlFacts,
+  ) => {
+    let wire = @publication.issue_effect_free_unpublished_run_state_wire(
+      run_id,
+      "2026-10-21T00:00:01.000Z",
+      ["answer"],
+      true,
+      false,
+      65536,
+      8192,
+      64,
+      observed_terminal_outcome=if execution_unknown {
+        None
+      } else {
+        Some(@publication.Failed)
+      },
+      execution_unknown~,
+    ).unwrap()
+    let observation = @publication.prepare_run_state_observation(
+      wire,
+      run_id,
+      revision,
+      65536,
+      8192,
+      64,
+      control=Some(facts),
+    ).unwrap()
+    let terminal = prepare_client_unpublished_run_state_original(
+      definition,
+      observation.wire(revision).unwrap(),
+    ).unwrap()
+    admit_client_retained_run_state_original(
+      definition,
+      terminal.wire(),
+      revision,
+      observation.key(),
+    ).unwrap()
+  }
+  let failure = store_terminal(false, confirmed)
+  assert_true(
+    approved.failed_model_source_retirement(failure, revision) is Some(_),
+  )
+  assert_true(
+    approved.failed_model_source_retirement(failure, revision + 1L) is None,
+  )
+  assert_true(
+    approved.failed_model_source_retirement(
+      store_terminal(false, unconfirmed),
+      revision,
+    )
+    is None,
+  )
+  assert_true(
+    approved.failed_model_source_retirement(
+      store_terminal(true, confirmed),
+      revision,
+    )
+    is None,
+  )
+  assert_true(
+    { ..approved, artifact: model.artifact, }.failed_model_source_retirement(
+      failure, revision,
+    )
+    is None,
+  )
 }
 
 ///|

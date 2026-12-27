@@ -289,13 +289,42 @@ fn NativeLocalHostConnection::expire_model_review(
         Err(issue) => return Err(issue)
       }
       guard submission.restored_state_original is Some(state) &&
-        state.resolve() is Ok(terminal) &&
-        terminal.original_manifest() is Some(_) else {
+        state.resolve() is Ok(terminal) else {
         return Ok(())
+      }
+      let published = terminal.original_manifest() is Some(_)
+      let failed_source = if published {
+        None
+      } else {
+        guard checkpoint.failed_model_source_retirement(
+            state,
+            original.revision,
+          )
+          is Some(source) &&
+          checkpoint.artifact.checkpoint.subject
+          is @checkpoint.RunUnit(run_definition_cid~, ..) else {
+          return Ok(())
+        }
+        let (_, fund_task_read) = capture.model_review_funding()
+        match
+          model_scope_has_no_saved_entry(
+            run_definition_cid,
+            checkpoint.artifact.checkpoint.required_artifact_cid,
+            write.read_access(),
+            bytes => fund_task_read(bytes) is Ok(_),
+          ) {
+          Ok(true) => Some(source)
+          Ok(false) => return Ok(())
+          Err(issue) => return Err(issue)
+        }
       }
       // A publication receipt alone cannot prove the returned Model Work.
       let source_retirement = if source_pending {
-        checkpoint.completed_model_source_retirement(state, original.revision)
+        if published {
+          checkpoint.completed_model_source_retirement(state, original.revision)
+        } else {
+          failed_source
+        }
       } else {
         None
       }
@@ -314,8 +343,8 @@ fn NativeLocalHostConnection::expire_model_review(
         Err(issue) => return Err(issue)
       }
       match (publication.observe)(original, operations) {
-        Ok(true) => ()
-        Ok(false) => return Err(CustodyLost)
+        Ok(present) if present == published => ()
+        Ok(_) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
       }
       native_content_evidence_key(self, operations.reads)

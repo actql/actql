@@ -238,3 +238,81 @@ test "Model Source retirement extent ignores other Checkpoints and refuses orpha
   )
   database.close_checked().unwrap()
 }
+
+///|
+test "failed Model Source retirement requires an empty original scope" {
+  let (path, cleanup) = prepare_test_pinned_journal_path("unsent-model-scope")
+  defer cleanup()
+  let database = @local_journal.open_host_journal(path, true, 65536L).unwrap()
+  initialize_test_pinned_journal_catalog(database)
+  let write = database.enter_store_operation(None).unwrap()
+  let reads = write.read_access()
+  let definition = "sha256:" + "a".repeat(64)
+  let selected = "sha256:" + "b".repeat(64)
+  let sibling = "sha256:" + "c".repeat(64)
+  let input = "sha256:" + "d".repeat(64)
+  let sibling_ordinal = @model.model_call_entry_journal_scope_ordinal_key(
+    sibling, 0,
+  )
+  let selected_ordinal = @model.model_call_entry_journal_scope_ordinal_key(
+    selected, 0,
+  )
+  let no_entry = scope => {
+    model_scope_has_no_saved_entry(definition, scope, reads, _ => true)
+  }
+  assert_false(no_entry(selected).unwrap())
+  let first = @utf8.encode(selected + input)
+  let index = @utf8.encode(selected + input + sibling + input)
+  database.begin_immediate().unwrap()
+  assert_eq(
+    write.insert("client_model_call_scopes", definition, first).unwrap(),
+    0L,
+  )
+  assert_eq(
+    write
+    .compare_exchange("client_model_call_scopes", definition, 0L, index)
+    .unwrap(),
+    1L,
+  )
+  assert_eq(
+    write
+    .insert(
+      sibling_ordinal.namespace_name,
+      sibling_ordinal.key,
+      @utf8.encode(input),
+    )
+    .unwrap(),
+    0L,
+  )
+  database.commit().unwrap()
+  assert_true(no_entry(selected).unwrap())
+  assert_false(no_entry(sibling).unwrap())
+
+  database.begin_immediate().unwrap()
+  assert_true(
+    write
+    .reserve_capacity_in_transaction(
+      "client_model_call_originals", selected, 9L, 1L, 40L, 4L,
+    )
+    .unwrap(),
+  )
+  assert_false(no_entry(selected).unwrap())
+  database.rollback().unwrap()
+
+  database.begin_immediate().unwrap()
+  assert_eq(
+    write
+    .insert(
+      selected_ordinal.namespace_name,
+      selected_ordinal.key,
+      @utf8.encode(input),
+    )
+    .unwrap(),
+    0L,
+  )
+  assert_false(no_entry(selected).unwrap())
+  database.rollback().unwrap()
+  assert_true(no_entry(selected).unwrap())
+  assert_false(no_entry(sibling).unwrap())
+  database.close_checked().unwrap()
+}

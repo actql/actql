@@ -1524,6 +1524,10 @@ for (const transport of ['local', 'https']) {
     const revoked = await fixture(t, options);
     const waiting = revoked.phase('wait');
     assert.equal(waiting.status, 'waiting_checkpoint');
+    const checkpoint = waiting.summary.checkpointCid;
+    const holding = waitingModelSourceCustody(revoked, checkpoint);
+    assert.ok(holding.holding?.bytes > 0);
+    assert.deepEqual({...holding.capacity}, {bytes: holding.holding.bytes, objects: 1});
     const refused = transport === 'https'
       ? revoked.phase('deny-infer-after-model-review')
       : revoked.phase('approve-refused-probe', {denyInfer: true});
@@ -1536,6 +1540,18 @@ for (const transport of ['local', 'https']) {
     assert.equal(refused.source.sourceReadSessions, 0);
     assertSends(revoked, []);
     assert.deepEqual(refused.databases, {combined: 1, legacy: []});
+    const closed = combinedWaitingClosure(revoked, waiting.ref);
+    assert.match(closed.resolutionCid, /^sha256:/u);
+    assert.equal(closed.entries, 0);
+    const cold = revoked.phase('host-close-cold', {attachOriginal: true});
+    assertSameRun(waiting, cold);
+    assert.equal(cold.status, 'failed');
+    assert.equal(cold.control.physical_stop, 'confirmed');
+    assert.equal(cold.resultAvailable, false);
+    assert.equal(cold.source.sourceReadSessions, 0);
+    assert.deepEqual(waitingModelSourceCustody(revoked, checkpoint), {holding: undefined, capacity: undefined});
+    assert.deepEqual(combinedWaitingClosure(revoked, waiting.ref), closed);
+    assertSends(revoked, []);
   });
 
   test(`public Source and Model ${transport}: expired signed approval cannot send after restart`, async t => {

@@ -1144,6 +1144,32 @@ pub fn ClientCheckpointJournalRecord::completed_model_source_retirement(
 }
 
 ///|
+/// Select the approved invocation of a confirmed failed Run. The Host must
+/// also establish that this exact scope has no stored Model Entry.
+pub fn ClientCheckpointJournalRecord::failed_model_source_retirement(
+  self : Self,
+  saved : ClientRetainedRunStateOriginal,
+  run_revision : Int64,
+) -> ClientCompletedModelSourceRetirement? {
+  let artifact = self.artifact
+  guard artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+    self.resolution_cid is Some(_) &&
+    self.verified_wire is Some(_) &&
+    self.resume_intent_id is Some(_) &&
+    self.resume_intent is Some(_) &&
+    self.unknown_effects.is_empty() &&
+    model_source_retirement_matches_run(artifact, self.state.run_id, saved) &&
+    saved.control == Some((run_revision, true)) &&
+    saved.resolve() is Ok(terminal) &&
+    terminal.status == @publication.Failed &&
+    terminal.original_manifest() is None &&
+    !terminal.needs_physical_reconciliation() else {
+    return None
+  }
+  Some({ artifact, })
+}
+
+///|
 /// A cancelled waiting Checkpoint can return its captures only after the
 /// accepted cancellation was saved and its exact waiting producer stopped.
 pub fn ClientCheckpointJournalRecord::cancelled_model_source_retirement(

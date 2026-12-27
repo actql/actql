@@ -41,6 +41,43 @@ fn read_initial_model_run_scope(
 }
 
 ///|
+/// Every physical call commits its original Entry with an ordinal and a
+/// capacity record. An empty ordinal range and absent capacity must agree.
+fn model_scope_has_no_saved_entry(
+  definition_cid : String,
+  scope_cid : String,
+  rows : @sqlite.NativeStoreRead,
+  fund : (Int64) -> Bool,
+) -> Result[Bool, NativeClientRunJournalIssue] {
+  let index = match
+    rows.read_with_body_limit(
+      "client_model_call_scopes",
+      definition_cid,
+      @model.MODEL_SCOPE_INDEX_MAX_BYTES.to_int64(),
+    ) {
+    Ok(row) => row
+    Err(@sqlite.NotFound) => return Ok(false)
+    Err(issue) => return Err(Physical(issue))
+  }
+  guard fund(index.body.length().to_int64()) &&
+    @model.read_model_scope_index(index.revision, index.body) is Some(scopes) &&
+    scopes.any(scope => scope.scope_cid == scope_cid) else {
+    return Err(CustodyLost)
+  }
+  match rows.read_capacity("client_model_call_originals", scope_cid) {
+    Ok(_) => return Ok(false)
+    Err(@sqlite.NotFound) => ()
+    Err(issue) => return Err(Physical(issue))
+  }
+  let prefix = scope_cid + ":"
+  match rows.observe_scan_body_extent("client_model_call_ordinals", prefix) {
+    Ok((key, _)) => Ok(!key.has_prefix(prefix))
+    Err(@sqlite.NotFound) => Ok(true)
+    Err(issue) => Err(Physical(issue))
+  }
+}
+
+///|
 /// Receive the original Read that selected the approved Run and fixed input.
 /// Capacity and attempt keys are observed in that same snapshot.
 fn read_native_model_recovery_inventory(
