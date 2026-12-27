@@ -436,7 +436,7 @@ pub fn prepare_duckdb_managed_dispatch(
       installed.registry,
       request,
       [@connector.prepared_managed_compute_candidate(prepared)],
-      None,
+      Some([0]),
       installed.limits.candidate_work,
     ) {
     Ok(Proposed(value)) => value

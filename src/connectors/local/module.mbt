@@ -308,7 +308,7 @@ pub fn[T] prepare_local_module_managed_compute_with_estimates(
       installed.registry,
       request,
       [@connector.prepared_managed_compute_candidate(candidate)],
-      None,
+      Some([0]),
       installed.max_work,
     ) {
     Ok(Proposed(value)) => value
