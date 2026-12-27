@@ -3014,7 +3014,7 @@ jobs:
         id: native-cli-production
         env:
           SHARED_REMOTE_LINUX: ${{ github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux }}
-          NATIVE_CLI_COMPILER_BACKEND: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 'moonc-object' || 'c' }}
+          NATIVE_CLI_COMPILER_BACKEND: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' || inputs.diagnostic_job) && 'moonc-object' || 'c' }}
         run: |
           output="$RUNNER_TEMP/native-cli-linux-local"
           http_member=(--model-http-preparation "$output/model-http/preparation.json")

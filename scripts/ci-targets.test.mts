@@ -1415,6 +1415,16 @@ test('targeted diagnostic dispatch schedules only the selected job and its produ
   const filtered = {diagnostic_job: 'client-distribution', diagnostic_test_pattern: '^public Model local:'};
   assert.deepEqual([runStep(full, filtered), runStep(focused, filtered)], [false, true]);
   assert.match(focused.run!, /--test-name-pattern/u);
+  const nativeBackend = jobs['native-cli-linux-local'].steps.find(step => step.id === 'native-cli-production')!
+    .env.NATIVE_CLI_COMPILER_BACKEND.slice(3, -2);
+  for (const [event_name, diagnostic_job, expected] of [
+    ['push', '', 'moonc-object'],
+    ['pull_request', '', 'moonc-object'],
+    ['workflow_dispatch', '', 'c'],
+    ['workflow_dispatch', 'client-distribution', 'moonc-object'],
+  ]) {
+    assert.equal(runInNewContext(nativeBackend, {github: {event_name}, inputs: {diagnostic_job}}), expected);
+  }
 });
 
 test('ordinary external REST acceptance installs the accepted same-run Python wheel', () => {
