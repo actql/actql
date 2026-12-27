@@ -391,10 +391,10 @@ fn NativeClientMockModelWork::original_model_execution_driver(
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   observe_terminal : () -> Unit,
-  initial_publication~ : (
+  initial_publication~ : () -> (
     NativeClientSubmittedIntentRecord,
     NativeLocalPublisherBinding,
-  )? = None,
+  )? = () => None,
   file_reads~ : NativeLocalModelReadOwnership? = None,
 ) -> @local.LocalScheduledModelDriver {
   let limits = @model.model_call_settlement_export_limits(
@@ -446,7 +446,7 @@ fn NativeClientMockModelWork::original_model_execution_driver(
             },
             model_issue,
             model_issue,
-            initial_publication,
+            initial_publication(),
             file_reads,
           )
         },

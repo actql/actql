@@ -100,7 +100,9 @@ fn NativeClientMockModelWork::original_model_wait_driver(
         observe_terminal,
       )
     },
-    initial_publication=direct_publisher.map(publisher => (accepted, publisher)),
+    initial_publication=() => {
+      direct_publisher.map(publisher => (accepted, publisher))
+    },
     file_reads=if direct_file { Some(reads) } else { None },
   )
 }
@@ -196,7 +198,11 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
     )
     return Ok(bind(work, Some(publisher), direct_file))
   }
-  let drivers = works.map(work => bind(work, None, false))
+  let drivers = works.map(work => {
+    // Each direct Values occurrence owns its input at its first settlement.
+    let direct = !@host.prepared_client_has_checked_sources(work.compiled.owner)
+    bind(work, if direct { Some(publisher) } else { None }, false)
+  })
   Ok(self.scheduled_driver(index => drivers.get(index)))
 }
 
@@ -407,10 +413,12 @@ pub fn NativeLocalModelReadOwnership::original_mock_model_group_driver(
       model_issue,
       operation_issue,
       () => (),
-      initial_publication=if direct {
-        Some((accepted, publisher))
-      } else {
-        None
+      initial_publication=() => {
+        if direct {
+          Some((accepted, publisher))
+        } else {
+          None
+        }
       },
       file_reads=if direct &&
         @host.prepared_client_has_checked_sources(work.compiled.owner) {

@@ -772,6 +772,17 @@ test "pre-entry refusal rejects an ordinal, original Entry or settlement indepen
   .unwrap()
   |> ignore
   assert_true(check(scope, first) is Err(CustodyLost))
+  let successor = () => {
+    journal.transaction_with_reads(
+      () => require_absent_model_attempt(reads, scope, second, slot=1),
+      reads=Some(reads),
+    )
+  }
+  successor().unwrap()
+  let next = @model.model_call_entry_journal_scope_ordinal_key(scope, 1)
+  database.insert(next.namespace_name, next.key, @utf8.encode(second)).unwrap()
+  |> ignore
+  assert_true(successor() is Err(CustodyLost))
   check(other, first).unwrap()
   database.insert("client_model_call_originals", first, b"x").unwrap() |> ignore
   assert_true(check(other, first) is Err(CustodyLost))

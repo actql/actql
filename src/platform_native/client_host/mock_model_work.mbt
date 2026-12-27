@@ -422,9 +422,15 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
             }
           (Some(resumed), Some(account)) if resumed.owner
             is SettledOwner(initial) &&
-            initial.saved.inventory.has_replayable_prefix() => {
+            (
+              resumed.direct_successor() ||
+              (
+                resumed.mode is ClaimedModel &&
+                initial.saved.inventory.has_replayable_prefix()
+              )
+            ) => {
             guard initial.matches_run(record) &&
-              initial.allows_suffix(account, at) &&
+              initial.allows_initial_account(account, at) &&
               self.provider_role is PortableHttp(http) &&
               http.store.owns_exclusive_advisory_writer() else {
               return Err(Journal(AuthorizationDenied))
@@ -815,6 +821,7 @@ fn NativeClientMockModelWork::open_original_model(
             active,
             full_evaluation=self.full_evaluation,
             completion_only=self.resumption is Some(resumed) &&
+              !resumed.direct_successor() &&
               resumed.owner is SettledOwner(initial) &&
               initial.saved.inventory.is_complete(),
           ),
@@ -1086,7 +1093,9 @@ fn NativeClientMockModelWork::bind_prepared(
     // An initial Delegate can only retain the wait. A resumed Delegate with
     // expired send authority may still restore a recorded response.
     if (
-        self.resumption is Some({ owner: SettledOwner(saved), .. }) &&
+        self.resumption is Some(resumed) &&
+        !resumed.direct_successor() &&
+        resumed.owner is SettledOwner(saved) &&
         saved.saved.inventory.is_complete()
       ) ||
       (

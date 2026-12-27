@@ -178,6 +178,10 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
         return false
       }
       match self.resumption {
+        Some(resumed) if resumed.direct_successor() &&
+          resumed.owner is SettledOwner(initial) => {
+          guard initial.matches_run(record) else { return false }
+        }
         Some(resumed) =>
           // The shared cold constructor checked the original Source scope.
           // The resulting bound Model scope must still be the approved scope.
@@ -449,9 +453,15 @@ fn NativeClientMockModelWork::persist_model_entry_original(
         }
         match (self.resumption, resume_at) {
           (Some(resumed), Some(at)) => {
-            guard resumed.mode is ClaimedModel &&
+            let untouched = if resumed.direct_successor() {
+              self.restored_model_entries == 0
+            } else {
+              resumed.mode is ClaimedModel &&
               resumed.inventory() is Some(prefix) &&
               self.restored_model_entries == prefix.inventory.entered_slots &&
+              prefix.slots.get(slot) is Some(Untouched)
+            }
+            guard untouched &&
               capture.operation_scope(
                 host,
                 material,
@@ -471,10 +481,9 @@ fn NativeClientMockModelWork::persist_model_entry_original(
                   Err(issue) => return Err(issue)
                 }
               SettledOwner(initial) => {
-                guard initial.allows_suffix(account, at) &&
+                guard initial.allows_initial_account(account, at) &&
                   original_store is Some(store) &&
-                  store.owns_exclusive_advisory_writer() &&
-                  prefix.slots[slot] is Untouched else {
+                  store.owns_exclusive_advisory_writer() else {
                   return Err(AuthorizationDenied)
                 }
               }
@@ -490,16 +499,23 @@ fn NativeClientMockModelWork::persist_model_entry_original(
           }
         }
         // No historical equality/absence shortcut can issue a fresh ACK.
-        match
-          read_client_journal_value(
-            host.database,
-            table,
-            key,
-            Some(operations.reads),
-          ) {
-          Ok(_) => return Err(ChangedIntent)
-          Err(@sqlite.NotFound) => ()
-          Err(issue) => return Err(Physical(issue))
+        if self.resumption is Some(restored) && restored.direct_successor() {
+          if require_absent_model_attempt(operations.reads, scope, key, slot~)
+            is Err(issue) {
+            return Err(issue)
+          }
+        } else {
+          match
+            read_client_journal_value(
+              host.database,
+              table,
+              key,
+              Some(operations.reads),
+            ) {
+            Ok(_) => return Err(ChangedIntent)
+            Err(@sqlite.NotFound) => ()
+            Err(issue) => return Err(Physical(issue))
+          }
         }
         let usage = match
           read_client_journal_capacity(host.database, table, scope, operations) {

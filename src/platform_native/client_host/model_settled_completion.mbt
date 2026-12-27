@@ -8,6 +8,9 @@ struct NativeSettledModelCompletion {
   revision : Int64
   binding : String
   saved : NativeCompletedModelScope
+  preceding : Array[NativeCompletedModelScope]
+  overrun : @publication.BoundModelHttpFailure?
+  submitted : NativeClientSubmittedIntentRecord
 }
 
 ///|
@@ -57,14 +60,13 @@ fn NativeModelRecoveryInventory::has_replayable_prefix(self : Self) -> Bool {
 ///|
 /// The accepted initial dispatch has no delegated action. Match the current
 /// Allow entry with the exact Account and tuple bound to the saved scope.
-fn NativeSettledModelCompletion::allows_suffix(
+fn NativeSettledModelCompletion::allows_initial_account(
   self : Self,
   account : @authorization.AdmittedAccountConfiguration,
   at : String,
 ) -> Bool {
   let scope = self.saved.input.scope
   let boundary = @publication.model_invocation_scope_boundary(scope)
-  self.saved.inventory.has_replayable_prefix() &&
   account.configuration_cid() == boundary.configuration_cid &&
   account.account_id() == boundary.account_id &&
   @values.timestamp_epoch_milliseconds(at) is Some(now) &&
@@ -344,8 +346,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
           }
           guard @model.read_model_scope_index(index.revision, index.body)
             is Some(locations) &&
-            locations.length() == 1 &&
-            fund(index.body.length(), 4, 2) else {
+            fund(index.body.length(), locations.length() * 4, 2) else {
             return Ok(None)
           }
           let saved = @host.read_client_settled_model_preparation(
@@ -358,49 +359,71 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
           guard saved is Ok(Some(preparation)) else {
             return saved.map(_ => None)
           }
-          let location = locations[0]
-          let receipt : @host.ClientModelCapturedInputReceipt = {
-            owner_id: "model-" + run_id,
-            run_id,
-            run_definition_cid: definition_cid,
-            cid: location.input_cid,
+          let submitted = match
+            host.journal.restore_saved_submission_snapshot(
+              snapshot,
+              Some(run),
+              Some(reads),
+            ) {
+            Ok(value) if value.owns_model_run(run) => value
+            _ => return Err(CustodyLost)
           }
-          let input = self
-            .read_saved_model_evidence_key(host, reads)
-            .bind(key => {
-              with_saved_model_read(
-                request.store,
-                operations.publication_read,
-                read => {
-                  read
-                  .read_model_captured_input(receipt, self.crypto, key, bytes => {
-                    fund_task(bytes) is Ok(_)
-                  })
-                  .map_err(issue => PublicationObservation(issue))
-                  .bind(bytes => {
-                    guard fund(bytes.length(), bytes.length().min(100000), 64) else {
-                      return Err(CapacityExceeded)
-                    }
-                    @host.read_client_retained_model_input(
-                      bytes,
-                      location.scope_cid,
-                      receipt,
-                      current,
-                    ).map_err(_ => CustodyLost)
-                  })
-                },
-              )
-            })
-          input.bind(input => {
-            inspect_native_model_recovery_inventory(
-              input.scope,
-              None,
-              queries,
-              operations,
-              self.max_snapshot_bytes,
-              fund,
-            ).bind(inspection => {
-              guard inspection is VerifiedInventory(inventory) else {
+          let key = match self.read_saved_model_evidence_key(host, reads) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
+          }
+          let scopes : Array[NativeCompletedModelScope] = Array(
+            capacity=locations.length(),
+          )
+          let mut retained = 0L
+          let mut overrun = None
+          let at = (request.clock)()
+          for location in locations {
+            let receipt : @host.ClientModelCapturedInputReceipt = {
+              owner_id: "model-" + run_id,
+              run_id,
+              run_definition_cid: definition_cid,
+              cid: location.input_cid,
+            }
+            let captured = with_saved_model_read(
+              request.store,
+              operations.publication_read,
+              read => {
+                read
+                .read_model_captured_input(receipt, self.crypto, key, bytes => {
+                  fund_task(retained + bytes) is Ok(_)
+                })
+                .map_err(issue => PublicationObservation(issue))
+                .bind(bytes => {
+                  guard fund(bytes.length(), bytes.length().min(100000), 64) else {
+                    return Err(CapacityExceeded)
+                  }
+                  retained += bytes.length().to_int64()
+                  @host.read_client_retained_model_input(
+                    bytes,
+                    location.scope_cid,
+                    receipt,
+                    current,
+                  ).map_err(_ => CustodyLost)
+                })
+              },
+            )
+            let input = match captured {
+              Ok(value) => value
+              Err(issue) => return Err(issue)
+            }
+            let inventory = match
+              inspect_native_model_recovery_inventory(
+                input.scope,
+                None,
+                queries,
+                operations,
+                self.max_snapshot_bytes,
+                fund,
+              ) {
+              Err(issue) => return Err(issue)
+              Ok(VerifiedInventory(value)) => value
+              Ok(UnresolvedSurplus) => {
                 if settled_only || !current() {
                   return Err(CustodyLost)
                 }
@@ -408,56 +431,101 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                   .recheck_model_run_cut(identity, reads)
                   .map(_ => Some(ReconciliationRequired(run)))
               }
-              // Observing a possible send cannot turn it into a recovery
-              // decision. Explicit replay owns the unsettled transition.
-              if settled_only && !inventory.is_complete() {
-                return Ok(None)
-              }
-              guard inventory.slots.get(0) is Some(Settled(_)) && current() else {
+            }
+            if settled_only && !inventory.is_complete() {
+              return Ok(None)
+            }
+            guard inventory.slots.get(0) is Some(Settled(_)) && current() else {
+              return Err(CustodyLost)
+            }
+            for slot, observed in inventory.slots {
+              guard observed is Settled(attempt) else { continue }
+              if !attempt.has_ordinal {
                 return Err(CustodyLost)
               }
-              let at = (request.clock)()
-              // Authenticate each saved settlement on this snapshot.
-              // Only an acknowledged settlement can supply a replay value.
-              for slot, observed in inventory.slots {
-                guard observed is Settled(attempt) else { continue }
-                if !attempt.has_ordinal {
-                  return Err(CustodyLost)
-                }
-                let selection = ResumeSettlement({
-                  claim: None,
-                  scope: input.scope,
-                  slot,
-                  attempt,
-                  require_raw: false,
-                  at,
-                })
-                if read_native_model_settlement_in_snapshot(
-                    run,
-                    binding,
-                    store_authority,
-                    selection,
-                    self.max_snapshot_bytes,
-                    reads,
-                  )
-                  is Err(issue) {
-                  return Err(issue)
-                }
-              }
-              host.journal
-              .recheck_model_run_cut(identity, reads)
-              .map(_ => {
-                Some(
-                  WithCapturedInput(preparation, {
-                    request: identity,
-                    definition_cid,
-                    revision: run.revision,
-                    binding,
-                    saved: { input, inventory, },
-                  }),
-                )
+              let selection = ResumeSettlement({
+                claim: None,
+                scope: input.scope,
+                slot,
+                attempt,
+                require_raw: false,
+                at,
               })
-            })
+              match
+                read_native_model_settlement_in_snapshot(
+                  run,
+                  binding,
+                  store_authority,
+                  selection,
+                  self.max_snapshot_bytes,
+                  reads,
+                ) {
+                Err(issue) => return Err(issue)
+                Ok(original) if locations.length() > 1 &&
+                  original.success is None =>
+                  // Authenticate the retained HTTP response, including EOF, before
+                  // considering a contract overrun a stop for the entire group.
+                  match
+                    self.read_resumed_model_response_locked(
+                      None,
+                      run,
+                      request.store,
+                      request.namespace_id,
+                      input.scope,
+                      inventory,
+                      slot,
+                      false,
+                      at,
+                      queries,
+                      current,
+                    ) {
+                    Ok(response) => {
+                      response.release()
+                      if response.overrun is Some(_) {
+                        overrun = response.overrun
+                      }
+                    }
+                    Err(issue) => return Err(issue)
+                  }
+                Ok(_) => ()
+              }
+            }
+            scopes.push({ input, inventory, })
+          }
+          // The index is ordered by CID, not by task.
+          scopes.sort_by((a, b) => {
+            @publication.model_invocation_scope_boundary(a.input.scope).task_index.compare(
+              @publication.model_invocation_scope_boundary(b.input.scope).task_index,
+            )
+          })
+          guard scopes.pop() is Some(saved) else { return Err(CustodyLost) }
+          if !current() {
+            return Err(AuthorizationDenied)
+          }
+          if scopes.any(s => !s.inventory.is_complete()) ||
+            (!scopes.is_empty() && saved.inventory.inventory.unresolved) {
+            if settled_only {
+              return Ok(None)
+            }
+            return host.journal
+              .recheck_model_run_cut(identity, reads)
+              .map(_ => Some(ReconciliationRequired(run)))
+          }
+          host.journal
+          .recheck_model_run_cut(identity, reads)
+          .map(_ => {
+            Some(
+              WithCapturedInput(preparation, {
+                request: identity,
+                definition_cid,
+                revision: run.revision,
+                binding,
+                saved,
+                preceding: scopes,
+                overrun,
+                submitted,
+              }),
+            )
           })
         })
       selected.map_err(issue => Journal(issue))
@@ -604,7 +672,7 @@ fn NativeClientMockModelWork::retain_restored_model_unknown(
         },
       )
       .bind(_ => {
-        capture.retain_initial_model_recovery_needed(
+        capture.retain_initial_model_terminal(
           publisher,
           reference,
           original.request,
@@ -658,7 +726,7 @@ fn NativeClientMockModelWork::retain_restored_model_unknown(
 }
 
 ///|
-fn NativeLocalJournalCapture::retain_initial_model_recovery_needed(
+fn NativeLocalJournalCapture::retain_initial_model_terminal(
   self : Self,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
@@ -666,6 +734,8 @@ fn NativeLocalJournalCapture::retain_initial_model_recovery_needed(
   definition_cid : String,
   revision : Int64,
   observed_at : String,
+  failure~ : @publication.BoundModelHttpFailure? = None,
+  names~ : Array[String] = [],
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   self.retain_original_work_failure_in_original_read(
     FirstValuesStart({
@@ -679,9 +749,10 @@ fn NativeLocalJournalCapture::retain_initial_model_recovery_needed(
     }),
     publisher,
     reference,
-    [],
+    names,
     observed_at,
-    execution_unknown=true,
+    model_failure=failure,
+    execution_unknown=failure is None,
     returned_source_credentials=[],
   )
 }
@@ -775,7 +846,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
   ) {
     bind_reconciliation_publisher(definition).bind(publisher => {
       self
-      .retain_initial_model_recovery_needed(
+      .retain_initial_model_terminal(
         publisher,
         reference,
         identity,
@@ -802,44 +873,6 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       // Compare the existing failure Write against the observed first-start
       // revision. A cold Read cannot supply the producer's physical stop.
       return mark_unsettled(saved.definition, settled.request, settled.revision)
-    }
-    // A crash after the first settlement COMMIT can leave a staged input
-    // name. Use the same exclusive Store and committed evidence recovery
-    // before allowing the next Entry, outside the snapshot transaction.
-    if settled.saved.inventory.has_replayable_prefix() {
-      let recovered = self.with_original_model_settlement_journal((
-        host,
-        operations,
-        borrowed,
-      ) => {
-        guard borrowed is Some(write) &&
-          request.store.owns_exclusive_advisory_writer() else {
-          return Err(Journal(CustodyLost))
-        }
-        let reads = operations.reads
-        let original = match
-          read_initial_model_run_scope(settled.definition_cid, reads) {
-          Ok(value) => value
-          Err(cause) => return Err(Journal(cause))
-        }
-        guard original ==
-          Some(
-            @publication.model_invocation_scope_cid(settled.saved.input.scope),
-          ) &&
-          host.journal.retained(settled.request, reads=Some(reads))
-          is Ok(Some(record)) &&
-          settled.matches_run(record) else {
-          return Err(Journal(ForeignRun))
-        }
-        request.store
-        .recover_model_evidence_before_journal_write(write.rows, bytes => {
-          self.fund_model_captured_input_store(bytes)
-        })
-        .map_err(cause => Journal(PublicationObservation(cause)))
-      })
-      if recovered is Err(cause) {
-        return Err(issue(ResumeJournal(cause)))
-      }
     }
     self
     .prepare_original_model_recovery_plan(
@@ -871,8 +904,100 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       registered=registered.map(select => (runtime, select)),
     )
     .bind(plan => {
-      if plan.materials.compilation.infers.length() != 1 {
+      let graphs = plan.materials.compilation.infers
+      let captured = settled.preceding.length() + 1
+      if graphs.length() > 1 &&
+        @host.prepared_client_has_checked_sources(plan.materials.prepared) {
         return Ok(None)
+      }
+      guard captured <= graphs.length() else {
+        return Err(issue(ResumeJournal(CustodyLost)))
+      }
+      for i in 0..<captured {
+        let observed = settled.preceding.get(i).unwrap_or(settled.saved)
+        let boundary = @publication.model_invocation_scope_boundary(
+          observed.input.scope,
+        )
+        guard boundary.task_index ==
+          @host.client_infer_occurrence_coordinates(graphs[i].occurrence).0.to_int64() &&
+          boundary.inference_barrier_cid ==
+          @host.client_infer_plan_graph_barrier_cid(graphs[i]) &&
+          boundary.principal == request.subjects.0 else {
+          return Err(issue(ResumeJournal(CustodyLost)))
+        }
+      }
+      if settled_only && captured != graphs.length() {
+        return Ok(None)
+      }
+      // A crash after the first settlement COMMIT can leave a staged input
+      // name. Use the same exclusive Store and committed evidence recovery
+      // before allowing the next Entry, outside the snapshot transaction.
+      if settled.saved.inventory.has_replayable_prefix() ||
+        captured < graphs.length() {
+        let recovered = self.with_original_model_settlement_journal((
+          host,
+          operations,
+          borrowed,
+        ) => {
+          guard borrowed is Some(write) &&
+            request.store.owns_exclusive_advisory_writer() else {
+            return Err(Journal(CustodyLost))
+          }
+          let reads = operations.reads
+          let original = match
+            read_initial_model_run_scope(settled.definition_cid, reads) {
+            Ok(value) => value
+            Err(cause) => return Err(Journal(cause))
+          }
+          guard original ==
+            Some(
+              @publication.model_invocation_scope_cid(
+                settled.preceding.get(0).unwrap_or(settled.saved).input.scope,
+              ),
+            ) &&
+            host.journal.retained(settled.request, reads=Some(reads))
+            is Ok(Some(record)) &&
+            settled.matches_run(record) else {
+            return Err(Journal(ForeignRun))
+          }
+          request.store
+          .recover_model_evidence_before_journal_write(write.rows, bytes => {
+            self.fund_model_captured_input_store(bytes)
+          })
+          .map_err(cause => Journal(PublicationObservation(cause)))
+        })
+        if recovered is Err(cause) {
+          return Err(issue(ResumeJournal(cause)))
+        }
+      }
+      if settled.overrun is Some(proof) {
+        guard captured == graphs.length() &&
+          !settled_only &&
+          !settled.saved.inventory.inventory.unresolved else {
+          return Ok(None)
+        }
+        return bind_reconciliation_publisher(saved.definition).bind(publisher => {
+          self
+          .retain_initial_model_terminal(
+            publisher,
+            reference,
+            settled.request,
+            settled.definition_cid,
+            settled.revision,
+            (request.clock)(),
+            failure=Some(proof),
+            names=@host.client_compiled_run_result_names(plan.compiled),
+          )
+          .map_err(cause => issue(ResumeJournal(cause)))
+          .map(_ => None)
+        })
+      }
+      if graphs.length() > 1 && !settled.saved.inventory.is_complete() {
+        return mark_unsettled(
+          saved.definition,
+          settled.request,
+          settled.revision,
+        )
       }
       // The exclusive snapshot authenticated the original call census.
       if @host.prepared_client_has_checked_sources(plan.materials.prepared) &&
@@ -899,4 +1024,13 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       .map(execution => Some(execution))
     })
   })
+}
+
+///|
+/// A later Values task uses its own bound provider and Allow decision. The
+/// earlier scope only fences the original Run, Account, and expiry.
+fn NativeModelWorkResumption::direct_successor(self : Self) -> Bool {
+  self.mode is WaitingSuccessor &&
+  self.owner is SettledOwner(original) &&
+  original.saved.inventory.is_complete()
 }

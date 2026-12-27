@@ -670,8 +670,9 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
       claim.original.input
     }
     SettledOwner(settled) => {
-      guard plan.materials.compilation.infers.length() == 1 &&
-        @publication.model_invocation_scope_boundary(settled.saved.input.scope).principal ==
+      guard @publication.model_invocation_scope_boundary(
+          settled.saved.input.scope,
+        ).principal ==
         principal else {
         return Err(ForeignOriginal)
       }
@@ -719,6 +720,11 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
     }
     let mode = if index == active {
       ClaimedModel
+    } else if index < active && owner is SettledOwner(original) {
+      guard original.preceding.get(index) is Some(previous) else {
+        return Err(ForeignOriginal)
+      }
+      SettledPredecessor(previous)
     } else if index < active && owner is CheckpointOwner(claim) {
       let (task, _, _) = @host.client_infer_occurrence_coordinates(
         graph.occurrence,
@@ -756,7 +762,9 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
     match attached {
       Ok(work) => {
         retain(work)
-        if mode is WaitingSuccessor && !work.enable_model_waiting() {
+        if mode is WaitingSuccessor &&
+          owner is CheckpointOwner(_) &&
+          !work.enable_model_waiting() {
           return Err(ForeignOriginal)
         }
         works.push(work)

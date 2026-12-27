@@ -197,7 +197,10 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
             // A later Read can authenticate the saved prefix even if no
             // subsequent slot ever enters. Whole inputs follow that same cut.
             if initial_publication is Some((submitted, publisher)) &&
-              self.resumption is None &&
+              (
+                self.resumption is None ||
+                (self.resumption is Some(resumed) && resumed.direct_successor())
+              ) &&
               saved.slot == 0 &&
               (
                 !@host.prepared_client_has_checked_sources(self.compiled.owner) ||

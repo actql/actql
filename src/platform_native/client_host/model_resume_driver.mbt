@@ -364,6 +364,26 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
       )
       let driver = if works.length() == 1 {
         driver
+      } else if owner is SettledOwner(initial) {
+        guard read_owner.val is Some(reads) &&
+          initial.saved.inventory.is_complete() else {
+          return Err(issue(ResumeFileUnavailable))
+        }
+        let drivers = works.map(model => {
+          model.original_model_execution_driver(
+            operation,
+            store,
+            request.store_record_bytes,
+            () => Err(@local.Fenced),
+            model_issue,
+            operation_issue,
+            () => model.observe_scheduled_model_terminal(None, observe_terminal),
+            initial_publication=() => {
+              terminal.val.map(value => (initial.submitted, value.publisher))
+            },
+          )
+        })
+        reads.scheduled_driver(index => drivers.get(index))
       } else {
         guard read_owner.val is Some(reads) &&
           checkpoint is Some((selected, claim, recovery)) else {

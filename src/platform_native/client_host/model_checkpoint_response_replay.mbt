@@ -3,6 +3,7 @@
 /// borrower returns the Store and Journal before offering them to Core.
 priv struct NativeRecordedModelResponse {
   slot : Int32
+  overrun : @publication.BoundModelHttpFailure?
   capture : @publication.RunEvidenceValue
   proof : @model.ModelAttemptRecords
   bundle : @publication.ModelCaptureBundleRead?
@@ -396,6 +397,7 @@ fn NativeLocalJournalCapture::read_resumed_model_response(
   }
   let response : NativeRecordedModelResponse = {
     slot,
+    overrun: None,
     capture,
     proof: {
       attempt: original.attempt,
@@ -427,7 +429,14 @@ fn NativeLocalJournalCapture::read_resumed_model_response(
           leaves[3],
         )
         .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
-        .map(_ => response)
+        .map(proof => {
+          if @publication.bound_model_slot_capture_outcome(bound) ==
+            Some("failed:budget_exceeded") {
+            { ..response, overrun: Some(proof), }
+          } else {
+            response
+          }
+        })
     }
   }
   let observation = leaves[3]

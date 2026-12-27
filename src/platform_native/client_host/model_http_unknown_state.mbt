@@ -505,8 +505,9 @@ fn require_absent_model_attempt(
   reads : NativeClientJournalReadAccess,
   scope : String,
   attempt : String,
+  slot~ : Int32 = 0,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  let ordinal = @model.model_call_entry_journal_scope_ordinal_key(scope, 0)
+  let ordinal = @model.model_call_entry_journal_scope_ordinal_key(scope, slot)
   for
     (table, key) in [
       (ordinal.namespace_name, ordinal.key),
