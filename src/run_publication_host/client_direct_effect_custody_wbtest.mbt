@@ -1,5 +1,7 @@
 ///|
-fn direct_effect_test_plan() -> (
+fn direct_effect_test_plan(
+  request_cid~ : String = "sha256:" + "6".repeat(64),
+) -> (
   ClientRunJournalEncoding,
   ClientDirectEffectLedgerPlan,
   ClientEffectDispatchClaim,
@@ -60,7 +62,7 @@ fn direct_effect_test_plan() -> (
     cid("3"),
     @publication.effect_preview_member_identity(preview, 0).unwrap(),
     @publication.effect_preview_ordered_row_identity(preview, 0, 0).unwrap(),
-    cid("6"),
+    request_cid,
     cid("7"),
     "unavailable",
     cid("8"),
