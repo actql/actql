@@ -151,8 +151,7 @@ pub fn new_filesystem(
     rmdir: path => self.rmdir(path),
     open_directory: path => self.open_directory(path),
     effective_user,
-    // Only the Native platforms have a private File projection format.
-    private_file_platform: 0,
+    private_file_platform: @filesystem.local_memory_private_file_platform,
     read_effective_account,
   })
 }

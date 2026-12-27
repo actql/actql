@@ -892,6 +892,12 @@ pub fn client_open_installed_local_sdk(
 }
 
 ///|
+pub(all) struct WorkerdProjectFile {
+  path : String
+  bytes : Bytes
+}
+
+///|
 /// The installation creates its private home and parents once. Only normal SDK
 /// adoption may create or reopen the state directory underneath it.
 #export_name("clientWorkerdFilesystem")
@@ -899,15 +905,37 @@ pub fn client_workerd_filesystem(
   effective_user : UInt32,
   account : (Bytes) -> Int32,
   operator_home : String,
+  project_files : FixedArray[WorkerdProjectFile],
 ) -> Result[
   @local_filesystem.LocalRootPrimitives,
   @local_filesystem.NativeFilesystemIssue,
 ] {
-  @filesystem_memory.new_filesystem(
-    effective_user~,
-    read_effective_account=account,
-    operator_home~,
-  )
+  let filesystem = match
+    @filesystem_memory.new_filesystem(
+      effective_user~,
+      read_effective_account=account,
+      operator_home~,
+    ) {
+    Ok(filesystem) => filesystem
+    Err(issue) => return Err(issue)
+  }
+  for file in project_files {
+    let fd = match (filesystem.create_exclusive)(file.path, 0o600U) {
+      Ok(fd) => fd
+      Err(issue) => return Err(issue)
+    }
+    let size = file.bytes.length()
+    let written = (filesystem.write_at)(fd, 0L, file.bytes, 0, size)
+    if (filesystem.close)(fd) is Err(issue) {
+      return Err(issue)
+    }
+    match written {
+      Ok(count) if count == size => ()
+      Ok(_) => return Err(Write("incomplete Workerd project file"))
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(filesystem)
 }
 
 ///|

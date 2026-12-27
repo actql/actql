@@ -16,9 +16,10 @@ the dependency security fixes missing from the last published 4.x release;
 the harness uses its official `convertV4MiniflareOptions` API. This selection
 does not fix a future production Host's deployment tooling.
 
-Compatibility date `2026-09-11` explicitly disables both `nodejs_compat` and
-`nodejs_compat_v2`. The runtime tests also reject a `node:fs` import and confirm
-the absence of Node globals. See the [Cloudflare compatibility flag rules](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#nodejs-compatibility-flag).
+Compatibility date `2026-09-11` uses `nodejs_compat` for the installed Host's
+synchronous Ed25519 operations. The bundle check permits only `node:crypto`
+among Node builtins. `disable_nodejs_fs_module` makes Workerd reject `node:fs`
+at startup. [Cloudflare compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#nodejs-compatibility-flag)
 An outbound service denies every external request, including unknown URLs;
 the host process does not forward failed requests to the real network.
 The Host harness explicitly sets Miniflare `cf: false`, disabling its optional

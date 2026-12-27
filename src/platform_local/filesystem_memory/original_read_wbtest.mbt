@@ -125,15 +125,55 @@ test "another File and another Root cannot satisfy the original Read" {
 }
 
 ///|
-test "recreated directory cannot replace a live Root and OS private projection is unsupported" {
+test "memory private projection reopens only the original private Root and File" {
+  let ports = fixture_filesystem()
+  let foreign = fixture_filesystem()
+  for fs in [ports, foreign] {
+    (fs.mkdir)("/retained", 0o700U).unwrap()
+    seed_file(fs, "/retained/key", b"key")
+  }
+  let root = open_root(ports, "/retained")
+  let wire = root
+    .adopt_private_file_projection("key")
+    .unwrap()
+    .export_original()
+    .unwrap()
+  assert_false(@filesystem.private_file_projection_name_matches(wire, "key"))
+  root.close().unwrap()
+
+  let sibling = open_root(foreign, "/retained")
+  assert_true(
+    sibling.restore_private_file_projection(wire)
+    is Err(@filesystem.GenerationMismatch),
+  )
+  sibling.close().unwrap()
+
+  let root = open_root(ports, "/retained")
+  let restored = root.restore_private_file_projection(wire).unwrap()
+  let reader = restored.open_reader_with_custody().unwrap()
+  assert_eq(reader.next(3).unwrap().bytes, b"key")
+  restored.check_reader(reader).unwrap()
+  reader.close().unwrap()
+  assert_true(reader.next(1) is Err(@filesystem.ReaderClosed))
+
+  (ports.link_exclusive)("/retained/key", "/retained/alias").unwrap()
+  assert_true(restored.export_original() is Err(@filesystem.GenerationMismatch))
+  (ports.unlink)("/retained/alias").unwrap()
+  seed_file(ports, "/retained/replacement", b"key")
+  (ports.rename)("/retained/replacement", "/retained/key").unwrap()
+  assert_true(
+    root.restore_private_file_projection(wire)
+    is Err(@filesystem.GenerationMismatch),
+  )
+  root.close().unwrap()
+}
+
+///|
+test "recreated directory cannot replace a live Root" {
   let ports = fixture_filesystem()
   (ports.mkdir)("/retained", 0o700U).unwrap()
   let root = open_root(ports, "/retained")
   seed_file(ports, "/retained/key", b"key")
-  assert_true(
-    root.adopt_private_file_projection("key")
-    is Err(@filesystem.UnsupportedTarget),
-  )
   (ports.unlink)("/retained/key").unwrap()
   assert_true((ports.rmdir)("/retained").unwrap())
   (ports.mkdir)("/retained", 0o700U).unwrap()

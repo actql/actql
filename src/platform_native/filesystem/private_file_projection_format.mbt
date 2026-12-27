@@ -2,6 +2,9 @@
 let private_file_projection_magic : Bytes = b"AQLPFP01"
 
 ///|
+pub let local_memory_private_file_platform : Byte = b'\x03'
+
+///|
 let private_file_projection_field_count : Int32 = 12
 
 ///|
@@ -21,16 +24,28 @@ priv struct PrivateFileProjectionOriginal {
 fn decode_private_file_projection_original(
   original : Bytes,
 ) -> PrivateFileProjectionOriginal? {
+  decode_private_file_projection_record(
+    original,
+    private_file_projection_magic,
+    platform => platform == 1 || platform == 2,
+  )
+}
+
+///|
+fn decode_private_file_projection_record(
+  original : Bytes,
+  magic : Bytes,
+  accepts_platform : (Byte) -> Bool,
+) -> PrivateFileProjectionOriginal? {
   let prefix = private_file_projection_prefix
   guard original.length() > prefix &&
     original.length() <= prefix + private_file_projection_name_limit &&
-    original[:8].to_owned() == private_file_projection_magic else {
+    original[:8].to_owned() == magic else {
     return None
   }
   let platform = original[8]
   let name_length = original[9].to_int()
-  if (platform != 1 && platform != 2) ||
-    name_length != original.length() - prefix {
+  if !accepts_platform(platform) || name_length != original.length() - prefix {
     return None
   }
   let name = original[prefix:].to_owned()
@@ -55,10 +70,11 @@ fn decode_private_file_projection_original(
 #warnings("-unused_value")
 fn encode_private_file_projection_original(
   original : PrivateFileProjectionOriginal,
+  magic : Bytes,
 ) -> Bytes {
   Bytes::makei(private_file_projection_prefix + original.name.length(), index => {
     if index < 8 {
-      private_file_projection_magic[index]
+      magic[index]
     } else if index == 8 {
       original.platform
     } else if index == 9 {

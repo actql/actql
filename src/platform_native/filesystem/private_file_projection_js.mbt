@@ -5,12 +5,21 @@ struct PrivateFileProjection {
 }
 
 ///|
-fn native_compatible_private_file_original(
+// This packet is meaningful only in the original memory filesystem table.
+let memory_private_file_projection_magic : Bytes = b"AQLMFP01"
+
+///|
+fn private_file_original(
   root : Root,
   name : String,
 ) -> Result[(NativeFileObservation, Bytes), NativeFilesystemIssue] {
   let platform = root.primitives.private_file_platform
-  guard platform > 0 else { return Err(UnsupportedTarget) }
+  let magic = match platform {
+    1 | 2 => private_file_projection_magic
+    platform if platform == local_memory_private_file_platform =>
+      memory_private_file_projection_magic
+    _ => return Err(UnsupportedTarget)
+  }
   let name_bytes = @utf8.encode(name)
   guard name_bytes.length() <= private_file_projection_name_limit else {
     return Err(InvalidName)
@@ -46,11 +55,10 @@ fn native_compatible_private_file_original(
       Ok(
         (
           observation,
-          encode_private_file_projection_original({
-            platform,
-            fields,
-            name: name_bytes,
-          }),
+          encode_private_file_projection_original(
+            { platform, fields, name: name_bytes, },
+            magic,
+          ),
         ),
       )
     })
@@ -63,7 +71,7 @@ pub fn Root::adopt_private_file_projection(
   self : Root,
   name : String,
 ) -> Result[PrivateFileProjection, NativeFilesystemIssue] {
-  native_compatible_private_file_original(self, name).map(pair => {
+  private_file_original(self, name).map(pair => {
     observation: pair.0,
     original: pair.1,
   })
@@ -76,11 +84,19 @@ pub fn Root::restore_private_file_projection(
   self : Root,
   original : Bytes,
 ) -> Result[PrivateFileProjection, NativeFilesystemIssue] {
-  guard decode_private_file_projection_original(original) is Some(facts) else {
-    return Err(GenerationMismatch)
+  let decoded = if self.primitives.private_file_platform ==
+    local_memory_private_file_platform {
+    decode_private_file_projection_record(
+      original,
+      memory_private_file_projection_magic,
+      platform => platform == local_memory_private_file_platform,
+    )
+  } else {
+    decode_private_file_projection_original(original)
   }
+  guard decoded is Some(facts) else { return Err(GenerationMismatch) }
   let name = @utf8.decode(facts.name) catch { _ => return Err(InvalidName) }
-  native_compatible_private_file_original(self, name).bind(pair => {
+  private_file_original(self, name).bind(pair => {
     if pair.1 == original {
       Ok({ observation: pair.0, original, })
     } else {

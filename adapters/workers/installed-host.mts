@@ -15,14 +15,20 @@ type Http = ReturnType<typeof workerdHttp>;
 type Initialize = InstalledSiteInitialization<Http['prepareSource'], Http['prepareModel']>['clientInitializeInstalledLocalPorts'];
 type Physical = Parameters<Initialize>;
 type RuntimeOriginals = Readonly<{wire: string; sourceSha: string; sha256: string}>;
+type ProjectFile = Readonly<{path: string; bytes: Uint8Array}>;
+type RestPageDecoder = (rows: string, accept: (rows: string) => void) => void;
+type WorkerdOpenOptions = EmbeddedLocalOptions & Readonly<{project?: Readonly<Record<string, unknown>>}>;
 type WorkerdStorage = Readonly<{
   stateParent: string; operatorHome: string; projectDirectory: string;
   effectiveUser: number; readEffectiveAccount: (destination: Uint8Array) => number;
+  // Deployment originals are placed once in the installation's filesystem.
+  projectFiles?: readonly ProjectFile[];
 }>;
 
 export type WorkerdInstalledRuntime = InstalledSdkOperations & Parameters<typeof workerdCrypto>[0] &
   Parameters<typeof workerdHttp>[0] & {
-  clientWorkerdFilesystem(user: number, readAccount: WorkerdStorage['readEffectiveAccount'], home: string):
+  clientWorkerdFilesystem(user: number, readAccount: WorkerdStorage['readEffectiveAccount'], home: string,
+    projectFiles: readonly ProjectFile[]):
     Readonly<{$tag: 1; _0: object}> | Readonly<{$tag: 0; _0: unknown}>;
   clientWorkerdJournal(): object | undefined;
   clientAdmitInstalledLocalOptions(options: unknown, isProxy: (value: unknown) => boolean):
@@ -31,6 +37,9 @@ export type WorkerdInstalledRuntime = InstalledSdkOperations & Parameters<typeof
     operatorHome: string, options: unknown, filesystem: object, crypto: unknown,
     journal: object, now: () => number, projectDirectory: string,
     protectedAccount: Uint8Array | undefined): InstalledRuntimeOpening<unknown>;
+  clientConfigureInstalledProjectRest(original: unknown, directory: string,
+    selectDecoder: (connection: string, accept: (decode: RestPageDecoder) => void) => void):
+    Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
   clientInitializeInstalledLocalPorts: Initialize;
 };
 
@@ -68,19 +77,25 @@ function delay(milliseconds: number, signal?: AbortSignal): Promise<boolean> {
 export function installWorkersHost(installation: WorkerdHostInstallation) {
   const {hashSeed, originals, storage, now, isProxy, protectedValues} = installation;
   const host = instantiate({hashSeed});
-  const filesystem = host.clientWorkerdFilesystem(storage.effectiveUser, storage.readEffectiveAccount, storage.operatorHome);
+  const filesystem = host.clientWorkerdFilesystem(storage.effectiveUser, storage.readEffectiveAccount,
+    storage.operatorHome, storage.projectFiles ?? []);
   if (filesystem.$tag === 0) throw new ClientError('LocalHostOpeningUnavailable', {cause: filesystem._0});
   const journal = host.clientWorkerdJournal();
   if (!journal) throw new ClientError('LocalHostOpeningUnavailable');
-  return async function open(options: EmbeddedLocalOptions) {
+  return async function open(options: WorkerdOpenOptions) {
     const selected = requireInstalledHostOperation(host.clientAdmitInstalledLocalOptions(options, isProxy),
       (code, cause) => new ClientError(code, {cause}));
+    const {project, ...connectionOptions} = options;
     const http = workerdHttp(host);
     const opened = host.clientOpenInstalledWorkerdSdk(originals.wire, originals.sourceSha, originals.sha256,
       storage.stateParent, storage.operatorHome, selected, filesystem._0, workerdCrypto(host),
       journal, now, storage.projectDirectory,
       protectedValues === undefined ? undefined : new Uint8Array(protectedValues.account ?? []));
     return openInstalledSdkHost(host, opened, false, async original => {
+      if (project !== undefined) {
+        const configured = await host.clientConfigureInstalledProjectRest(original, storage.projectDirectory, () => {});
+        requireInstalledHostOperation(configured, (code, cause) => new ClientError(code, {cause}));
+      }
       const discovery = openInstalledResourceDiscovery();
       const initialized = await host.clientInitializeInstalledLocalPorts(original, '',
         async () => {await discovery.close(); return true;},
@@ -91,7 +106,7 @@ export function installWorkersHost(installation: WorkerdHostInstallation) {
       const requestSite = initialized._0 ? installation.requestSite : undefined;
       if (initialized._0 && !requestSite) throw new ClientError('ClientExecutionProfileUnsupported');
       return {
-        connectionOptions: options,
+        connectionOptions,
         ports: {
           authorizedLocalResultFrames, discoverSite: discovery.discover,
           requestSite: requestSite ?? (() => undefined),

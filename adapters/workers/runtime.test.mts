@@ -7,29 +7,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build, type Plugin} from 'esbuild';
 import {ledgerUsageSnapshotHasPendingResources} from '../host-common/ledger-usage.fixture.mjs';
-import {createTestRuntime, runtimeProfile} from './runtime.mjs';
+import {checkWorkerNodeBuiltins, createTestRuntime, runtimeProfile} from './runtime.mjs';
 
 test('local harness explicitly disables optional external Request.cf metadata', () => {
   assert.equal(runtimeProfile.cf, false);
   assert.ok(Object.isFrozen(runtimeProfile));
 });
 
-test('real workerd has Node compatibility disabled and rejects outbound traffic', async () => {
+test('real Workerd enables synchronous Node crypto and rejects outbound traffic', async () => {
   let attempts = 0;
   const runtime = createTestRuntime(`
     export default {async fetch() {
       const denied = await fetch('https://must-not-resolve.invalid/');
-      return Response.json({process:typeof process, Buffer:typeof Buffer, status:denied.status});
+      return Response.json({crypto:typeof process.getBuiltinModule('node:crypto')?.sign,
+        fs:typeof process.getBuiltinModule('node:fs'), status:denied.status});
     }};
   `, {onOutbound: () => attempts++, expectedOutbound: 1});
   try {
     const response = await runtime.dispatchFetch('http://worker.test/');
-    assert.deepEqual(await response.json(), {process:'undefined', Buffer:'undefined', status:503});
+    assert.deepEqual(await response.json(), {crypto:'function', fs:'undefined', status:503});
     assert.equal(attempts, 1);
   } finally { await runtime.dispose(); }
 });
 
-test('Node builtin module import is rejected by the runtime, not polyfilled', async () => {
+test('the crypto compatibility profile still refuses node:fs at startup', async () => {
   const runtime = createTestRuntime(`import fs from 'node:fs'; export default {
     fetch() { return new Response(String(fs)); }
   };`);
@@ -44,6 +45,61 @@ test('Node builtin module import is rejected by the runtime, not polyfilled', as
     // Only that same startup error is acceptable; other cleanup failures fail.
     try { await runtime.dispose(); }
     catch (error) { assert.equal(error, startup); }
+  }
+});
+
+test('the installed Worker bundle admits only node:crypto lookups', () => {
+  checkWorkerNodeBuiltins("process.getBuiltinModule?.('node:crypto');");
+  assert.throws(() => checkWorkerNodeBuiltins("import 'node:os';"), /WorkersBuiltinRejected: node:os/u);
+  assert.throws(() => checkWorkerNodeBuiltins("process.getBuiltinModule('node:fs');"), /WorkersBuiltinRejected: node:fs/u);
+  assert.throws(() => checkWorkerNodeBuiltins('process.getBuiltinModule(selected);'), /WorkersDynamicModuleRejected/u);
+  assert.throws(() => checkWorkerNodeBuiltins('const lookup = process.getBuiltinModule;'), /WorkersIndirectBuiltinLookup/u);
+});
+
+test('the Workerd physical callbacks generate, project, sign and verify the original Ed25519 key synchronously', async () => {
+  const {outputFiles} = await build({
+    stdin: {resolveDir: import.meta.dirname, contents: `
+      import {workerdCrypto} from './host-crypto.mjs';
+      export default {fetch() {
+        const {generate, projectOriginal, projectPublic, signOriginal, verify} = workerdCrypto({
+          clientWorkerdCrypto(_random, _compare, generate, projectOriginal, projectPublic, signOriginal, verify) {
+            return {generate, projectOriginal, projectPublic, signOriginal, verify};
+          },
+        });
+        const node = process.getBuiltinModule('node:crypto');
+        const pem = generate();
+        const foreign = generate();
+        const publicPem = node.createPublicKey(node.createPrivateKey({
+          key: Buffer.from(pem), format: 'pem',
+        })).export({type: 'spki', format: 'pem'});
+        const original = projectOriginal(pem);
+        const projected = projectPublic(publicPem);
+        const message = new TextEncoder().encode('owned Ed25519 fixture');
+        const signature = signOriginal(pem, projected, message);
+        const verified = verify(publicPem, message, signature);
+        const mismatch = signOriginal(pem, projectOriginal(foreign), message);
+        pem.fill(0);
+        foreign.fill(0);
+        return Response.json({
+          privateBytes: pem.length, publicBytes: publicPem.length,
+          publicKeyMatches: node.timingSafeEqual(original, projected),
+          signatureBytes: signature.length, verified, mismatchRefused: mismatch === undefined,
+          alteredMessage: verify(publicPem, new Uint8Array(1), signature),
+        });
+      }};
+    `},
+    bundle: true, platform: 'browser', format: 'esm', write: false,
+  });
+  const source = outputFiles[0].text;
+  checkWorkerNodeBuiltins(source);
+  const runtime = createTestRuntime(source);
+  try {
+    const reply = await runtime.dispatchFetch('http://worker.test/');
+    assert.equal(reply.status, 200, await reply.clone().text());
+    assert.deepEqual(await reply.json(), {privateBytes: 119, publicBytes: 113, signatureBytes: 64,
+      publicKeyMatches: true, verified: true, mismatchRefused: true, alteredMessage: false});
+  } finally {
+    await runtime.dispose();
   }
 });
 
@@ -66,7 +122,7 @@ test('injected module-initialization I/O fails before a Worker can serve a reque
   }
 });
 
-test('the common SDK port uses one lease on workerd without Node compatibility', async () => {
+test('the common SDK port uses one lease on Workerd', async () => {
   const {outputFiles} = await build({
     entryPoints: [fileURLToPath(new URL('./sdk-port.fixture.mjs', import.meta.url))],
     bundle: true, platform: 'browser', format: 'esm', write: false, minify: true,
