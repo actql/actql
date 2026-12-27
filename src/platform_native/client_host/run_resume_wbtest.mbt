@@ -1134,6 +1134,46 @@ test "Resume original operations preserve claim fence and construction on the sa
     fail("original Run missing after read failure")
   }
   assert_eq(after_failure.revision, saved.revision)
+
+  // Remove the actual row after the ordinary and failed observations, while
+  // the original issuance anchor remains. Authorizing a lookup cannot invent
+  // a retained Run or cause a second read of its absent index entry.
+  database
+  .remove_exact(
+    "client_runs",
+    request_key,
+    before_failure.revision,
+    before_failure.body,
+  )
+  .unwrap()
+  calls.clear()
+  assert_true(
+    journal.lookup_with_reads(request, true, reads~, observe_fresh_run=true)
+    is Ok(UnresolvedHistory),
+  )
+  assert_eq(calls.iter().filter(call => call == current_key).count(), 1)
+  assert_false(calls.any(call => call.has_prefix("compare_exchange:")))
+  calls.clear()
+  assert_true(
+    journal.lookup_with_reads(request, false, reads~, observe_fresh_run=true)
+    is Err(AuthorizationDenied),
+  )
+  assert_eq(calls, [])
+  calls.clear()
+  assert_true(
+    journal.effect_resume_fence_with_operations(
+      claim,
+      () => true,
+      () => 1099L,
+      access,
+    )
+    is Err(CustodyLost),
+  )
+  assert_eq(calls.iter().filter(call => call == current_key).count(), 1)
+  assert_eq(calls[calls.length() - 1], "rollback")
+  assert_true(
+    database.read("client_runs", request_key) is Err(@sqlite.NotFound),
+  )
   database.close_checked().unwrap()
 }
 
