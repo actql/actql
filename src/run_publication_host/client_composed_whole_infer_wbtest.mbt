@@ -538,3 +538,51 @@ test "mixed Whole Model transformed completion refuses equal foreign completion 
     is Err(ForeignInput),
   )
 }
+
+///|
+// The Model's direct Whole sibling belongs to its own receiving task. The
+// preceding Unit contributes another Source, not a Query capture for it.
+test "preconsumer Whole evidence follows the exact task outside the captured Query prefix" {
+  let prepared = mixed_whole_infer_test_program()
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  let policy = prepared_client_publication_data_policy_cid(prepared).unwrap()
+  let live = Ref(true)
+  let left = mixed_whole_infer_capture(prepared, 0, Ref(true))
+  let right = mixed_whole_infer_capture(prepared, 1, live)
+  let (_, _, task) = client_direct_acquisition_occurrence_at(direct, 1).unwrap()
+  assert_true(task >= prepared_client_acquisition_count(prepared))
+  assert_false(
+    prepared_client_captured_task_source_matches(prepared, right.0, task),
+  )
+  let prepare = fn(first, second, identity, authority, cid) {
+    prepare_client_direct_source_inputs(
+      prepared,
+      direct,
+      [first, second],
+      [left.1, identity],
+      [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)],
+      [left.4, right.4],
+      [left.3, right.3],
+      authority,
+      cid,
+      100000,
+      10000,
+      100,
+      preconsumer=true,
+    )
+  }
+  let authority = "sha256:" + "a".repeat(64)
+  assert_true(prepare(left.0, right.0, right.1, authority, policy) is Ok(_))
+  let other = mixed_whole_infer_capture(
+    mixed_whole_infer_test_program(),
+    1,
+    Ref(true),
+  )
+  assert_true(prepare(left.0, other.0, other.1, authority, policy) is Err(_))
+  assert_true(prepare(right.0, left.0, left.1, authority, policy) is Err(_))
+  assert_true(prepare(left.0, right.0, other.1, authority, policy) is Err(_))
+  assert_true(prepare(left.0, right.0, right.1, policy, policy) is Err(_))
+  assert_true(prepare(left.0, right.0, right.1, authority, authority) is Err(_))
+  live.val = false
+  assert_true(prepare(left.0, right.0, right.1, authority, policy) is Err(_))
+}

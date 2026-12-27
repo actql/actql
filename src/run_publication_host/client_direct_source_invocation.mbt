@@ -263,7 +263,11 @@ fn prepare_client_direct_source_inputs(
     let input = inputs[index]
     guard client_direct_acquisition_occurrence_at(occurrences, index)
       is Some((stage, ordinal, task)) &&
-      prepared_client_captured_task_source_matches(prepared, capture, task) &&
+      (if preconsumer && original is WholeSourceOriginal(_) {
+        client_task_source_owner_matches(prepared, capture, task)
+      } else {
+        prepared_client_captured_task_source_matches(prepared, capture, task)
+      }) &&
       @query.captured_source_relation_identity_matches_source(identity, capture) else {
       return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
     }

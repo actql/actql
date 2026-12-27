@@ -241,9 +241,19 @@ pub fn prepared_client_captured_task_source_matches(
   source : @query.CapturedInputSource,
   task : Int32,
 ) -> Bool {
-  if task < 0 || task >= prepared_client_acquisition_count(value) {
-    return false
-  }
+  task >= 0 &&
+  task < prepared_client_acquisition_count(value) &&
+  client_task_source_owner_matches(value, source, task)
+}
+
+///|
+// A selected Whole input can belong to a later receiving task. The checked
+// graph and the captured read must agree on its actual prepared owner.
+fn client_task_source_owner_matches(
+  value : PreparedClientProgram,
+  source : @query.CapturedInputSource,
+  task : Int32,
+) -> Bool {
   guard @strategy.graph_task_owner(value.graph, task) is Some(owner) else {
     return false
   }

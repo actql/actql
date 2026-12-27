@@ -809,14 +809,9 @@ fn client_infer_source_tuple_matches(
         client_source_acquisition_matches_program(
           owner, stage, input, acquisition,
         ) &&
-        @strategy.graph_task_owner(owner.graph, task) is Some(preparation) else {
+        client_task_source_owner_matches(owner, source, task) else {
         return false
       }
-      @query.captured_source_matches(
-        source,
-        @checked.source_identity(@strategy.graph_program(owner.graph)),
-        preparation,
-      ) &&
       @query.captured_source_matches_input_acquisition(source, acquisition) &&
       @query.captured_source_relation_identity_matches_source(identity, source)
     }
