@@ -715,8 +715,9 @@ fn NativeClientMockModelWork::retain_restored_model_unknown(
               now.to_double(),
               operations~,
               capture=Some(capture),
+              expected_checkpoint_state=Some(wire),
             ) {
-            Ok(saved) if saved.wire() == wire => Ok(saved)
+            Ok(saved) => Ok(saved)
             Err(Journal(issue)) => Err(Journal(issue))
             _ => Err(CustodyLost)
           }

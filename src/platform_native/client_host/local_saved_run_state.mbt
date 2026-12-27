@@ -698,6 +698,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_operations(
   request : @host.ClientRequestIdentity,
   now : Double,
   operations~ : NativeClientJournalOperationAccess,
+  expected_checkpoint_state~ : String? = None,
   capture~ : NativeLocalJournalCapture? = None,
   model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue] {
@@ -720,6 +721,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_operations(
     now,
     authority,
     operations~,
+    expected_checkpoint_state~,
     model_store~,
   )
 }
@@ -732,6 +734,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
   now : Double,
   authority : NativeLocalPolicyAuthority,
   operations~ : NativeClientJournalOperationAccess,
+  expected_checkpoint_state~ : String? = None,
   model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
   reconcile_unobserved_start~ : Bool = false,
 ) -> Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue] {
@@ -764,6 +767,13 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
         .saved_run_state_locked(reference, request, reads~)
         .bind(saved => {
           let (submitted, run) = saved
+          // Match the committed checkpoint before projecting the current
+          // control revision onto its public observation.
+          if expected_checkpoint_state is Some(wire) &&
+            run.checkpoint.map(checkpoint => checkpoint.state.wire) !=
+            Some(wire) {
+            return Err(CustodyLost)
+          }
           authority.restore_saved_run_in_snapshot(
             submitted,
             run,
