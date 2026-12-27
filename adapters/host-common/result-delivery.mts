@@ -28,26 +28,10 @@ const exactKeys = (value: unknown, keys: readonly string[]) => value !== null &&
   typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
 
-export class SinkWriteFailure extends Error {
-  declare readonly confirmedBytes: number;
-  declare readonly exposure: Exposure;
-  declare readonly possibleUnconfirmedMaxBytes: number | undefined;
-
-  constructor(cause: unknown, confirmedBytes: number, exposure: Exposure, possibleUnconfirmedMaxBytes: number | undefined) {
-    super('ResultDeliverySinkWriteFailed', {cause});
-    this.cause = cause;
-    this.confirmedBytes = confirmedBytes;
-    this.exposure = exposure;
-    this.possibleUnconfirmedMaxBytes = possibleUnconfirmedMaxBytes;
-  }
-}
-
 export type SinkWriteReport =
   | Readonly<{kind: 'reply'; count: number}>
   | Readonly<{kind: 'malformed'; count: number; cause?: unknown}>
   | Readonly<{kind: 'rejected'; count: number; possible?: number; cause: unknown}>;
-
-export type SinkWriteProgress = Readonly<{confirmed: number; possible?: number}>;
 
 const observedNumber = (value: unknown): number => typeof value === 'number' ? value : NaN;
 
@@ -83,13 +67,6 @@ export async function writeResultDeliverySink(
   } catch (cause) {
     return {kind: 'malformed', count: NaN, cause};
   }
-}
-
-export function sinkWriteFailure(report: SinkWriteReport, progress: SinkWriteProgress): SinkWriteFailure {
-  const cause = report.kind === 'rejected' ? report.cause
-    : new ResultDeliveryError('InvalidResultDeliverySinkResult', report.kind === 'malformed' ? report.cause : undefined);
-  return new SinkWriteFailure(cause, progress.confirmed,
-    progress.possible === undefined ? 'exact' : 'unknown_additional', progress.possible);
 }
 
 export async function finishResultDeliverySink(sink: Pick<ResultDeliverySink, 'finish'>, signal?: AbortSignal) {

@@ -533,6 +533,55 @@ for (const mode of ['local', 'remote'] as const) {
       assert.equal(description.resultName, 'answer');
       assert.ok(publicationReads > 0, 'the authorized description reads the original publication');
       await assert.rejects(attached.result('answer').describe(options), {code: 'ResultDescriptionTooLarge'});
+
+      const uses = journal.prepare(`SELECT record_key, revision, body FROM actql_records
+        WHERE namespace = 'manifest_read_grant_use' ORDER BY record_key`);
+      const attempts = journal.prepare(`SELECT record_key, revision, body FROM actql_records
+        WHERE namespace = 'delivery_attempt' ORDER BY record_key`);
+      const databasePath = join(fixture.directory, 'state/client.sqlite3');
+      const readsBeforeDescription = publicationReads;
+      const delegateCalls = calls.length;
+      const beforeUses = uses.all();
+      const beforeAttempts = attempts.all();
+      const exec = DatabaseSync.prototype.exec;
+      let changedDuringCommit = false;
+      const changeAccount = t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+        if (!changedDuringCommit && sql === 'BEGIN IMMEDIATE' && publicationReads > readsBeforeDescription &&
+            this.location('main') === databasePath) {
+          changedDuringCommit = true;
+          if (mode === 'local') fs.writeFileSync(accountFile, withdrawnAccount);
+          else account = withdrawnAccount;
+        }
+        return Reflect.apply(exec, this, [sql]);
+      });
+      try {
+        // The trusted Store uses the admission from this request. The next
+        // request reads the withdrawn Account before opening the publication.
+        assert.deepEqual(await result.describe(), description);
+        assert.equal(changedDuringCommit, true);
+        assert.deepEqual(calls.splice(delegateCalls), ['result/answer']);
+        const acceptedUses = uses.all();
+        assert.equal(acceptedUses.length, beforeUses.length + 1);
+        const originalKeys = new Set(beforeUses.map(row => row.record_key));
+        assert.deepEqual(acceptedUses.filter(row => originalKeys.has(row.record_key)), beforeUses);
+        assert.deepEqual(attempts.all(), beforeAttempts);
+        const acceptedVersion = version.get();
+        const acceptedReads = publicationReads;
+        await assert.rejects(result.describe(), {code: 'ResultAccessDenied'});
+        assert.equal(publicationReads, acceptedReads);
+        assert.deepEqual(version.get(), acceptedVersion);
+        assert.deepEqual(uses.all(), acceptedUses);
+        assert.deepEqual(attempts.all(), beforeAttempts);
+        assert.equal(calls.length, delegateCalls);
+      } finally {
+        changeAccount.mock.restore();
+        if (mode === 'local') await writeFile(accountFile, adoptedAccount);
+        else account = adoptedAccount;
+      }
+      const unchanged = await run.status();
+      assert.equal(unchanged.run_id, state.run_id);
+      assert.equal(unchanged.revision, state.revision);
+      assert.deepEqual(unchanged.control, state.control);
     } finally {
       journal.close();
       observe.mock.restore();
