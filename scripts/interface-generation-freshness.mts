@@ -8,8 +8,7 @@ import {readFileSync, realpathSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {compilerBindingTargets, generateCompilerBindings} from './generate-js-compiler-bindings.mjs';
-import {checkCredentialHeaderBinding,
-  checkInstallationPreparationBinding} from './generate-credential-scope-binding.mjs';
+import {checkCredentialHeaderBinding} from './generate-credential-scope-binding.mjs';
 
 // In-process evidence from this existing checker, not serialized sidecar data.
 // Retain original-root identity and immutable output records after checks run.
@@ -25,7 +24,6 @@ export function interfaceGenerationFreshness(root: string) {
   const url = pathToFileURL(join(root, '/'));
   generateCompilerBindings(url, false);
   checkCredentialHeaderBinding(root);
-  checkInstallationPreparationBinding(root);
   const generators = ['generate-model-response-reader.mjs', 'generate-model-original-materials.mjs', 'generate-ledger-transport-contract.mjs', 'generate-client-host-wire.mjs', 'generate-client-publication-wire.mjs',
     'generate-interactive-run-control-wire.mjs', 'generate-python-client-wire.mjs',
     'expression-fragment-registration.mjs', 'lowering-registry-vectors.mjs', 'native-cli-default-assets.mjs',
@@ -61,5 +59,5 @@ export function interfaceGenerationFreshness(root: string) {
   Object.freeze(generated);
   checkedBindings.set(generated, realpathSync(root));
   return {qualification: 'read-only-generation-freshness; not-target-or-artifact-admission', generated,
-    checked: ['compiler-bindings', 'credential-headers', 'installation-preparation-fields', 'installation-preparation-bridge', ...generators, ...localGenerators, pythonInitialABI, ...assemblies]};
+    checked: ['compiler-bindings', 'credential-headers', ...generators, ...localGenerators, pythonInitialABI, ...assemblies]};
 }

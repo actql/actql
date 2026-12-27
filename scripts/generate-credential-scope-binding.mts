@@ -1,5 +1,4 @@
-// A read-only projection of the existing credential Owner's fields, not a
-// second grant schema or an authorization implementation.
+// Keep the transport binding aligned with the Common credential Owner.
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -7,20 +6,7 @@ import {fileURLToPath} from 'node:url';
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const credentialAdmissionPath = 'src/connector_io/credential_admission.mbt';
 const credentialHeadersPath = 'adapters/host-common/credential-http-reserved.generated.mts';
-const preparationSubjectPath = 'src/remote_credential/installation_preparation_subject.mbt';
-const preparationGrantPath = 'src/remote_credential/installation_preparation_grant.mbt';
-export const installationPreparationBindingPath = 'adapters/host-common/installation-preparation-fields.generated.mjs';
-const camel = (name: string) => name.replace(/_([a-z])/gu, (_: string, letter: string) => letter.toUpperCase());
 
-type BindingRow = {name: string; values: readonly string[]};
-const declarationPath = (path: string) => path.replace(/\.mjs$/u, '.d.mts');
-const runtimeBindings = (rows: readonly BindingRow[]) => rows.map(({name, values}) =>
-  `export const ${name} = Object.freeze([\n` +
-  values.map(field => `  '${field}',`).join('\n') + '\n]);\n').join('');
-const declarationBindings = (rows: readonly BindingRow[]) =>
-  '// Generated from the same Common Owner fields as the runtime.\n' +
-  '// Primitive DATA only; these types confer no custody or authority.\n' +
-  rows.map(({name, values}) => `export declare const ${name}: readonly ${JSON.stringify(values)};\n`).join('');
 export function checkCredentialHeaderBinding(root = repository, write = false) {
   const source = readFileSync(join(root, credentialAdmissionPath), 'utf8');
   const branch = /^pub fn reserved_credential_header\(name : String\) -> Bool \{\n  match name \{\n([\s\S]+?) => true\n    _ => false\n  \}\n\}/mu.exec(source)?.[1];
@@ -36,77 +22,8 @@ export function checkCredentialHeaderBinding(root = repository, write = false) {
   else if (readFileSync(path, 'utf8') !== expected) throw new Error('CredentialHeaderBindingStale');
 }
 
-// These are the actual Common declarations, not another scope schema. The
-// original opaque subject travels separately; primitive fields cannot recreate
-// its operational Host/Site/credential custody or provide authority.
-function preparationOwnerFields(source: string, name: string, opaque = false) {
-    const match = new RegExp(`^pub\\(all\\) struct ${name} \\{\\n([^}]+)\\n\\}`, 'mu').exec(source);
-    if (match === null) throw new Error('InstallationPreparationOwnerDeclarationMissing');
-    const fields = match[1].trim().split('\n').map(line => {
-      const field = /^\s*([a-z][a-z0-9_]*)\s*:\s*(String|Int|Int32|Int64|InstallationPreparationSubject)\s*$/u.exec(line);
-      if (field === null || (field[2] === 'InstallationPreparationSubject' &&
-          (!opaque || field[1] !== 'subject')) ||
-          (opaque && field[1] === 'subject' && field[2] !== 'InstallationPreparationSubject')) {
-        throw new Error('InstallationPreparationOwnerFieldUnsupported');
-      }
-      return {name: field[1], type: field[2], key: camel(field[1])};
-    });
-    // Validate nominal custody before omitting it from the primitive vector.
-    // An unchanged generated field list cannot prove a required opaque member.
-    if (new Set(fields.map(field => field.name)).size !== fields.length ||
-        (opaque && fields.filter(field => field.type === 'InstallationPreparationSubject').length !== 1)) {
-      throw new Error('InstallationPreparationOwnerFieldMismatch');
-    }
-    return fields.filter(field => field.type !== 'InstallationPreparationSubject');
-}
-
-export function installationPreparationFields(subjectSource: string, grantSource: string) {
-  return {subject: preparationOwnerFields(subjectSource, 'InstallationPreparationSubjectFields').map(field => field.key),
-    request: preparationOwnerFields(grantSource, 'InstallationPreparationCredentialScope', true).map(field => field.key)};
-}
-
-function preparationBindingRows(subjectSource: string, grantSource: string): BindingRow[] {
-  const fields = installationPreparationFields(subjectSource, grantSource);
-  return [...['subject', 'request'].map(kind => ({
-    name: `installationPreparation${kind === 'subject' ? 'Subject' : 'Request'}Keys`,
-    values: fields[kind as keyof typeof fields],
-  })), {name: 'installationPreparationSubjectKinds',
-    values: preparationOwnerFields(subjectSource, 'InstallationPreparationSubjectFields')
-      .map(({type}) => type === 'Int32' ? 'Int' : type)}];
-}
-
-export function renderInstallationPreparationBinding(subjectSource: string, grantSource: string) {
-  return '// Generated from the existing remote_credential installation preparation declarations.\n' +
-    '// DATA binding only; original opaque custody and per-use authority stay separate.\n' +
-    runtimeBindings(preparationBindingRows(subjectSource, grantSource));
-}
-
-export function renderInstallationPreparationDeclarations(subjectSource: string, grantSource: string) {
-  return declarationBindings(preparationBindingRows(subjectSource, grantSource));
-}
-
-export function checkInstallationPreparationBinding(root = repository,
-  subjectSource = readFileSync(join(root, preparationSubjectPath), 'utf8'),
-  grantSource = readFileSync(join(root, preparationGrantPath), 'utf8')) {
-  if (readFileSync(join(root, installationPreparationBindingPath), 'utf8') !==
-      renderInstallationPreparationBinding(subjectSource, grantSource)) {
-    throw new Error('InstallationPreparationBindingStale');
-  }
-  if (readFileSync(join(root, declarationPath(installationPreparationBindingPath)), 'utf8') !==
-      renderInstallationPreparationDeclarations(subjectSource, grantSource)) {
-    throw new Error('InstallationPreparationDeclarationsStale');
-  }
-}
-
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   checkCredentialHeaderBinding(repository, process.argv.includes('--write'));
-  if (process.argv.includes('--write')) writeFileSync(join(repository, installationPreparationBindingPath),
-    renderInstallationPreparationBinding(readFileSync(join(repository, preparationSubjectPath), 'utf8'),
-      readFileSync(join(repository, preparationGrantPath), 'utf8')));
-  if (process.argv.includes('--write')) writeFileSync(join(repository, declarationPath(installationPreparationBindingPath)),
-    renderInstallationPreparationDeclarations(readFileSync(join(repository, preparationSubjectPath), 'utf8'),
-      readFileSync(join(repository, preparationGrantPath), 'utf8')));
-  checkInstallationPreparationBinding();
   // Human diagnostics must not prefix npm pack --json metadata on stdout.
-  console.error('Credential headers and installation preparation fields match their Owners');
+  console.error('Credential headers match their Owner');
 }
