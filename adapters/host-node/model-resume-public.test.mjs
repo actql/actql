@@ -1650,7 +1650,10 @@ for (const transport of ['local', 'https']) {
       assert.equal(pending.entries, 0);
       try {
         writeFileSync(file, JSON.stringify(account));
-        const blocked = revoked.phase('approve', {attachOriginal: true}, 1, 'LocalHostOpeningUnavailable');
+        // Rejection precedes Journal open. Compare the original rows in the
+        // parent because the per-process counter requires an opened Journal.
+        const blocked = revoked.phase('approve', {attachOriginal: true, observeSourceModelBoundary: false},
+          1, 'LocalHostOpeningUnavailable');
         assert.deepEqual(blocked.ref, waiting.ref);
         assert.equal(blocked.state, undefined);
         assert.ok(!blocked.observations.some(event => event.name === 'physical_start_reserved'));
