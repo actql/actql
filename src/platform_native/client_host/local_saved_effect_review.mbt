@@ -119,6 +119,8 @@ pub fn NativeLocalJournalCapture::restore_saved_effect_review_in_original_read(
   now : () -> Double,
   retain : (NativeLocalSavedEffectReview) -> Unit,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  native_timing_begin(38)
+  defer native_timing_end(38)
   self
   .recover_expired_effect_review_in_original_read(
     store,

@@ -72,6 +72,8 @@ pub fn NativeLocalEffectResumeOriginal::publish_completed_file_effect_in_origina
   remember_observation : (NativeLocalObservedRunState) -> Unit,
   sdk_policy? : NativeLocalRunPolicyBinding,
 ) -> NativeClientSavedRunState raise {
+  native_timing_begin(37)
+  defer native_timing_end(37)
   let saved = NativeFileEffectPublication::new([])
   let retained : Ref[NativeClientSavedRunState?] = Ref(None)
   @publication.client_publish_completed_effect({
