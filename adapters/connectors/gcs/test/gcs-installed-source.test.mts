@@ -935,16 +935,25 @@ for (const entrance of ['Local', 'HTTPS'] as const) {
   }
 }
 
-test('three adopted GCS Sources stay unused across Values and a cold Local Result read', async t => {
+async function checkUnusedAdoptedSources(t: TestContext, sourceCount: number) {
   const fixtures = await Promise.all(['unused-first', 'unused-second', 'unused-third'].map(async connectorId =>
     ({connectorId, value: await fixture(t, {prefix: 'unused/'})})));
-  const {directory, resolveSecret, secretCalls} = fixtures[0]!.value;
+  const {directory, resolveSecret} = fixtures[0]!.value;
   const selections = fixtures.map(({connectorId, value}) => {
     const siteFile = connectorId + '.json';
     const profile = {...value.profile, connectorId, siteProfilePath: join(directory, 'source', siteFile)};
     const site = {...value.site, namespaceId: connectorId, siteKey: connectorId, credentialAuthorityId: connectorId};
     return {profile, site, siteFile, resources: value.resources, sourceConnection: 'gcs:fixture-project/actql-fixture'};
   });
+  for (let index = selections.length; index < sourceCount; index++) {
+    const connectorId = 'unused-' + index;
+    const siteFile = connectorId + '.json';
+    const original = selections[index % fixtures.length]!;
+    const profile = {...original.profile, connectorId, siteProfilePath: join(directory, 'source', siteFile)};
+    const site = {...original.site, namespaceId: connectorId, siteKey: connectorId,
+      credentialAuthorityId: connectorId, journalRoot: join(directory, connectorId)};
+    selections.push({...original, profile, site, siteFile});
+  }
   const environment = combineSourceFixtureEnvironments(baseEnvironmentWire, ...selections.map(({profile}) =>
     gcsSourceFixtureEnvironment(baseEnvironmentWire, gcsSourceFixtureData(profile)).wire));
   assert.deepEqual(JSON.parse(environment).connector_catalogs.map((item: {connector_id: string}) =>
@@ -955,10 +964,22 @@ test('three adopted GCS Sources stay unused across Values and a cold Local Resul
     subscribe(channel, count);
     t.after(() => { unsubscribe(channel, count); });
   }
+  const selectedFiles = ['source-installation.json', ...selections.map(({siteFile}) => siteFile)];
+  const selectedBytes = (source: string) => Promise.all(selectedFiles.map(file => readFile(join(source, file))));
+  let authored: readonly Buffer[] | undefined;
   await adoptHttpsSiteForTest({directory, ...selections[0]!, additionalSources: selections.slice(1),
-    environment, realization: 'source-free-values', results: ['answer']});
+    environment, realization: 'source-free-values', results: ['answer'],
+    async prepareOperator(source) {
+      authored = await selectedBytes(source);
+      const settings = authored[0]!;
+      assert.equal(JSON.parse(settings.toString('utf8')).native.source.sites.length, sourceCount);
+      if (sourceCount === 129) assert.ok(settings.byteLength > 65536);
+      t.diagnostic(`Adopting ${sourceCount} Site originals from ${settings.byteLength} bytes`);
+    }});
+  assert.ok(authored);
   const inventory = () => readdir(join(directory, 'source'), {recursive: true}).then(files => files.sort());
   const original = await inventory();
+  assert.deepEqual(await selectedBytes(join(directory, 'source')), authored);
   const source = await readFile(new URL('../../../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
   const {connect} = await import('@actql/node');
   const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
@@ -983,7 +1004,13 @@ test('three adopted GCS Sources stay unused across Values and a cold Local Resul
   assert.equal(cold.credentialReads, 0);
   assert.equal(cold.requests, 0);
   assert.deepEqual(await inventory(), original);
+  assert.deepEqual(await selectedBytes(join(directory, 'source')), authored);
   for (const {site} of selections) await assert.rejects(readdir(site.journalRoot), {code: 'ENOENT'});
-  assert.equal(secretCalls(), 0);
+  for (const {value} of fixtures) assert.equal(value.secretCalls(), 0);
   assert.equal(requests, 0);
+}
+
+test('three adopted GCS Sources stay unused across Values and a cold Local Result read', async t => {
+  await t.test('three independently prepared Sites', t => checkUnusedAdoptedSources(t, 3));
+  await t.test('129 Sites preserve their original inventory', t => checkUnusedAdoptedSources(t, 129));
 });
