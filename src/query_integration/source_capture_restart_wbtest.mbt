@@ -602,6 +602,28 @@ test "accounted Source reconstruction refuses overbudget and revoked originals b
   assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
+
+  assert_eq(
+    @client_local_host.client_source_capture_export_rows(exported).length(),
+    2,
+  )
+  let before_handoff = @resources.ledger_usage(ledger)
+  let custody_checks = Ref(0)
+  let interrupted = restore(ledger, () => {
+    custody_checks.val += 1
+    // Admission and the first saved row are current. The second row loses
+    // the original custody before the receiving Host can readmit it.
+    custody_checks.val <= 2
+  })
+  assert_true(interrupted is Err(CustodyUnavailable))
+  assert_eq(custody_checks.val, 3)
+  let after_handoff = @resources.ledger_usage(ledger)
+  assert_eq(after_handoff.attempts, before_handoff.attempts + 1)
+  assert_eq(after_handoff.transferred_bytes, before_handoff.transferred_bytes)
+  assert_eq(after_handoff.held_bytes, 0L)
+  assert_eq(after_handoff.live_reservations, 0)
+  assert_eq(after_handoff.reserved_retention_bytes, 0L)
+  assert_eq(after_handoff.reserved_execution_bytes, 0L)
 }
 
 ///|
