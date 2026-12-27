@@ -80,6 +80,21 @@ test "restored uncertainty preserves each original attempt and admits only settl
     ).unwrap()
     NativeModelRecoveryInventory::{ inventory, slots, }
   }
+  let stopped = census([Settled(alpha), Settled(bravo), Untouched], 4L)
+  assert_true(stopped.stopped_overrun_prefix(Some(1)))
+  assert_false(stopped.stopped_overrun_prefix(Some(0)))
+  assert_false(stopped.stopped_overrun_prefix(None))
+  assert_true(
+    census([Settled(alpha), Untouched], 2L).stopped_overrun_prefix(Some(0)),
+  )
+  assert_false(
+    census([Settled(alpha), Pending(bravo)], 3L).stopped_overrun_prefix(Some(1)),
+  )
+  assert_false(
+    census([Settled({ ..alpha, has_ordinal: false, })], 2L).stopped_overrun_prefix(
+      Some(0),
+    ),
+  )
   assert_true(census([Pending(alpha), Untouched], 1L).is_uncaptured_successor())
   assert_false(census([Settled(alpha)], 2L).is_uncaptured_successor())
   assert_false(
