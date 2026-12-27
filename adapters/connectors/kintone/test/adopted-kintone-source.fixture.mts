@@ -642,6 +642,7 @@ async function checkUpdate(t: TestContext, transport: 'local' | 'https') {
       const held = await execution.wait({signal: AbortSignal.timeout(15000)});
       assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));
       assert.equal(held.checkpoint?.kind, 'effect_set');
+      assert.equal(held.control?.physical_stop, 'confirmed');
       const requestsBeforeReview = api.seen().length;
       const {items} = await client.checkpoints({checkpointId: held.checkpoint!.checkpoint_id});
       assert.equal(items.length, 1);

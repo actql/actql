@@ -185,6 +185,7 @@ async function checkUpdate(t: TestContext, transport: 'local' | 'https') {
   })();
   assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));
   assert.equal(held.checkpoint?.kind, 'effect_set');
+  assert.equal(held.control?.physical_stop, 'confirmed');
   assert.deepEqual(applied, []);
   assert.equal(api.seen().filter(request => request.pathname === writePath).length, 0);
 
@@ -224,6 +225,7 @@ async function checkUpdate(t: TestContext, transport: 'local' | 'https') {
   assert.notEqual(saved.pid, process.pid);
   assert.equal(saved.status.run_id, held.run_id);
   assert.equal(saved.status.status, 'succeeded');
+  assert.equal(saved.status.result_available, true);
   assert.equal(saved.result.resultArtifactCid, expected.resultArtifactCid);
   assert.deepEqual(saved.rows, rows);
   assert.equal(api.seen().length, before);
