@@ -7,8 +7,8 @@ type HttpHost = {
 type Authentication = Readonly<{name: string; prefix: string}>;
 
 // The owner calls invoke only after rechecking the original authority.
-// Keep the response borrow until the shared reader releases it or cleanup
-// confirms cancellation, including a stop while fetch is still pending.
+// Keep an unfinished response borrowed through cleanup, including a stop
+// while fetch is still pending.
 export function prepareWorkerdFetch(request: Request, controller: AbortController, deadline: number,
     quantum: number, observed: readonly string[]) {
   let invocation: Promise<Response> | undefined;
@@ -50,35 +50,48 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
         combined: true,
       }, body: {getReader() {
         requireActive();
-        if (body === null) finished = true;
-        else {
-          const original = body.getReader({mode: 'byob'});
+        const original = body?.getReader({mode: 'byob'});
+        if (original) {
           reader = original;
           // A caller may stop on the last delivered chunk. Observe the
           // stream's error even when no further read would report it.
           void original.closed.catch(error => {
             if (reader === original) closedFailure = {error};
           });
+        } else {
+          finished = true;
         }
+        let returned = false;
+        const requireBorrowed = () => {
+          requireActive();
+          if (returned) throw new Error('OriginalHttpStopped');
+        };
         return {
           async read() {
-            requireActive();
-            if (finished) return {done: true};
-            const chunk = await reader!.read(new Uint8Array(quantum));
+            requireBorrowed();
+            if (!original || finished) return {done: true};
+            const chunk = await original.read(new Uint8Array(quantum));
             // A cancelled BYOB pull may resolve with done just like EOF.
-            requireActive();
+            requireBorrowed();
             if (chunk.done) finished = true;
             return chunk;
           },
-          releaseLock: release,
+          releaseLock() {
+            returned = true;
+            if (finished && original === reader) release();
+          },
         };
       }}};
     },
     cleanup() {
       return stopping ??= Promise.resolve().then(async () => {
         clearTimeout(timer);
-        if (!invocation || finished) return true;
+        if (!invocation) return true;
         try {
+          if (finished) {
+            release();
+            return true;
+          }
           if (!response) controller.abort();
           const original = reader;
           const body = original ? undefined : (response ?? await invocation.catch(() => undefined))?.body;

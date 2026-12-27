@@ -689,15 +689,17 @@ test('Workerd returns the reader when a bounded response overflows and disconnec
       import {prepareWorkerdFetch} from './host-http.mjs';
 
       async function overflow(mode) {
-        const disconnected = mode === 'disconnect' || mode === 'different-cancel-error';
         const failure = new Error('OriginalStreamDisconnected');
-        let pulls = 0, releases = 0, cancellations = 0, cancelCalls = 0, released;
+        let pulls = 0, releases = 0, cancellations = 0, cancelCalls = 0, sever;
+        let lockedWhenCancelSettled = null;
         const body = new ReadableStream({
           type: 'bytes',
           pull(controller) {
             if (++pulls > 2) throw new Error('ReadAfterBodyLimit');
             controller.enqueue(new Uint8Array([7, 8]));
-            if (pulls === 2 && disconnected) controller.error(failure);
+            if (mode === 'eof') controller.close();
+            sever = () => controller.error(failure);
+            if (pulls === 2 && (mode === 'disconnect' || mode === 'different-cancel-error')) sever();
           },
           cancel() {
             cancellations++;
@@ -709,34 +711,45 @@ test('Workerd returns the reader when a bounded response overflows and disconnec
         response.body.getReader = options => {
           const original = open(options);
           const release = original.releaseLock.bind(original);
+          const cancel = original.cancel.bind(original);
           original.releaseLock = () => { releases++; release(); };
-          if (mode === 'release-error') released = original.closed.catch(error => error);
+          original.cancel = async () => {
+            cancelCalls++;
+            try {
+              if (mode === 'during-cancel') sever();
+              if (mode === 'different-cancel-error') throw new Error(failure.message);
+              if (mode === 'release-error') throw new Error('CancellationRefusedBeforeUnlock');
+              await cancel();
+            } finally {
+              lockedWhenCancelSettled = response.body.locked;
+            }
+          };
           return original;
         };
         const cancel = response.body.cancel.bind(response.body);
-        response.body.cancel = async () => {
-          cancelCalls++;
-          if (mode === 'different-cancel-error') throw new Error(failure.message);
-          if (mode === 'release-error') throw await released;
-          return cancel();
-        };
+        let bodyCancelCalls = 0;
+        response.body.cancel = () => { bodyCancelCalls++; return cancel(); };
         globalThis.fetch = async () => response;
         const controller = new AbortController();
         const request = new Request('https://original.invalid/', {signal: controller.signal});
         const port = prepareWorkerdFetch(request, controller, Date.now() + 10000, 3, []);
         const reader = (await port.invoke()).body.getReader();
         const first = (await reader.read()).value.length;
-        const last = (await reader.read()).value.length;
-        if (first + last <= 3) throw new Error('ExpectedBodyLimit');
+        const lastRead = await reader.read();
+        const last = lastRead.done ? 0 : lastRead.value.length;
+        if (!lastRead.done && first + last <= 3) throw new Error('ExpectedBodyLimit');
         reader.releaseLock();
+        const heldUntilCancel = response.body.locked;
+        if (mode === 'after-return') sever();
         const [stopped, again] = await Promise.all([port.cleanup(), port.cleanup()]);
-        return {first, last, pulls, releases, cancellations, cancelCalls,
-          stopped, again, locked: response.body.locked};
+        return {first, last, pulls, releases, cancellations, cancelCalls, bodyCancelCalls,
+          stopped, again, heldUntilCancel, lockedWhenCancelSettled, locked: response.body.locked};
       }
 
       export default {async fetch() {
         const results = {};
-        for (const mode of ['plain', 'disconnect', 'cancel-fails', 'different-cancel-error', 'release-error']) {
+        for (const mode of ['plain', 'disconnect', 'after-return', 'during-cancel', 'eof', 'cancel-fails',
+          'different-cancel-error', 'release-error']) {
           results[mode] = await overflow(mode);
         }
         return Response.json(results);
@@ -749,12 +762,16 @@ test('Workerd returns the reader when a bounded response overflows and disconnec
     const response = await runtime.dispatchFetch('http://worker.test/');
     if (!response.ok) assert.fail(await response.text());
     const expected = (stopped: boolean, cancellations: number) => ({
-      first: 2, last: 2, pulls: 2, releases: 1, cancellations, cancelCalls: 1,
-      stopped, again: stopped, locked: false,
+      first: 2, last: 2, pulls: 2, releases: 1, cancellations, cancelCalls: 1, bodyCancelCalls: 0,
+      stopped, again: stopped, heldUntilCancel: true, lockedWhenCancelSettled: true, locked: false,
     });
     assert.deepEqual(await response.json(), {
       plain: expected(true, 1),
       disconnect: expected(true, 0),
+      'after-return': expected(true, 0),
+      'during-cancel': expected(true, 0),
+      eof: {...expected(true, 0), last: 0, pulls: 1, cancelCalls: 0, heldUntilCancel: false,
+        lockedWhenCancelSettled: null},
       'cancel-fails': expected(false, 1),
       'different-cancel-error': expected(false, 0),
       'release-error': expected(false, 0),
