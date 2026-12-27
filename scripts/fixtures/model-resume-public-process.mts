@@ -37,7 +37,7 @@ type FixtureArguments = {
   modelAuthorizationLimits?: import('./adopted-model-authorization.mjs').AdoptedModelAuthorizationLimits;
   checkpointTtlMs?: number; checkpointNowMs?: number; leaseMs?: number; reviewRequestBytes?: number; resumeAfterAnswer?: boolean;
   previousGeneration?: string; inputTexts?: string[]; onNonSuccess?: string;
-  combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
+  combined?: boolean; composed?: boolean; permitModel?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDeny?: boolean; usageOverflow?: boolean;
   observeSourceModelBoundary?: boolean; sourceCaptureCommitLoss?: boolean;
   observeRetainedModelReads?: boolean;
