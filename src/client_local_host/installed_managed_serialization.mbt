@@ -152,14 +152,16 @@ fn prepare_installed_managed_serialization(
     is Some(sequence) else {
     return Err(Unsupported)
   }
-  let (execution, measurement) = match (terminal_output, whole_plan) {
-    (Some(_), Some(plan)) =>
-      (plan.capacity_plan.execution, plan.capacity_plan.measurement)
-    (Some(_), None) => {
+  let (execution, measurement) = match terminal_output {
+    Some(_) => {
+      // The physical Source ceiling is an acquisition guard, not an upfront
+      // claim on the Compute workspace. Settled inputs can grow this quote.
+      let rows = @publication_host.prepared_client_values_max_rows(prepared)
       let plan = client_local_capacity_plan(
         [sequence],
-        @publication_host.prepared_client_values_max_rows(prepared),
+        rows,
         scalar_values=true,
+        metered_rows=whole_plan.map(_ => rows),
         serialization_prefix=Some(component.barrier),
         meter_unbounded_inner_join=@publication_host.prepared_client_meters_inner_join(
           prepared,
@@ -167,7 +169,7 @@ fn prepare_installed_managed_serialization(
       )
       (plan.execution, plan.measurement)
     }
-    (None, _) => (execution, measurement)
+    None => (execution, measurement)
   }
   guard execution.max_work > 0 &&
     execution.rows.max_rows >= 0 &&
@@ -541,6 +543,106 @@ pub fn start_installed_managed_acquired_serialization_prefix(
 }
 
 ///|
+fn terminal_serialization_prefix_row_bound(
+  sequence : @execution.GeneratedSequence,
+  input_rows : Int32,
+) -> Int32? {
+  let prepared = @lower.bound_preparation(
+    @execution.generated_sequence_owner(sequence),
+  )
+  let mut rows = input_rows
+  for index in 0..<@execution.generated_sequence_step_count(sequence) {
+    guard @execution.generated_sequence_step_index_at(sequence, index)
+      is Some(step) &&
+      @lower.node_at(prepared, step) is Some(node) &&
+      @lower.node_row_count_bound(
+        node,
+        Array::make(@lower.node_input_count(node), rows),
+      )
+      is Some(bound) else {
+      return None
+    }
+    rows = Int32::max(rows, bound)
+  }
+  Some(rows)
+}
+
+///|
+fn price_settled_whole_serialization_prefix(
+  selected : ClientInstalledManagedSerializationPreparation,
+  inputs : Array[@local.ManagedProviderInput],
+) -> (
+  @local.ManagedProvider,
+  @execution.SequenceExecutionLimits,
+  @execution.FixedInputGuardMeasureLimits,
+  @execution.ExecutionCapacity,
+)? {
+  let mut input_rows = 0L
+  for index, input in inputs {
+    guard input is @local.SuppliedRelationInput(read) else { return None }
+    let rows = @execution.supplied_relation_read_row_count(read)
+    let rows = match selected.upstream.get(index) {
+      Some(upstream) =>
+        terminal_serialization_prefix_row_bound(upstream.sequence, rows).unwrap_or(
+          rows,
+        )
+      None => rows
+    }
+    input_rows += rows.to_int64()
+  }
+  guard input_rows <= 2147483647L else { return None }
+  let rows = terminal_serialization_prefix_row_bound(
+    selected.sequence,
+    input_rows.to_int(),
+  ).unwrap_or(input_rows.to_int())
+  if rows <= selected.execution.rows.max_rows {
+    return Some(
+      (
+        selected.provider,
+        selected.execution,
+        selected.measurement,
+        selected.capacity,
+      ),
+    )
+  }
+  guard @publication_host.client_compiled_run_serialization(
+      selected._observed_compiled,
+    )
+    is Some(component) else {
+    return None
+  }
+  let plan = client_local_capacity_plan(
+    [selected.sequence],
+    rows,
+    scalar_values=true,
+    metered_rows=Some(rows),
+    serialization_prefix=Some(component.barrier),
+    meter_unbounded_inner_join=@publication_host.prepared_client_meters_inner_join(
+      selected.prepared,
+    ),
+  )
+  guard @local.local_bounded_relation_provider(
+      plan.execution,
+      plan.measurement,
+      selected.sequence,
+    )
+    is Some(provider) &&
+    @local.managed_provider_capacity(provider, selected.sequence)
+    is Some(actual) &&
+    @local.managed_provider_capacity(selected.provider, selected.sequence)
+    is Some(initial) &&
+    @execution.execution_capacity(
+      selected.capacity.retained_bytes - initial.retained_bytes,
+      selected.capacity.execution_bytes - initial.execution_bytes,
+    )
+    is Some(other) &&
+    @execution.add_execution_capacity(other, actual) is Some(capacity) else {
+    return None
+  }
+  Some((provider, plan.execution, plan.measurement, capacity))
+}
+
+///|
 fn start_installed_managed_serialization_prefix_owned(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
@@ -790,17 +892,48 @@ fn start_installed_managed_serialization_prefix_owned(
           // the SAME physical Run current once after them, then fence every
           // retained original without another callback. Empty-input startup
           // keeps its existing callback-free post-construction fence.
-          let priced = if selected.upstream.is_empty() {
-            []
+          let (provider, execution, measurement, capacity) = if whole_originals
+            is Some(_) {
+            guard price_settled_whole_serialization_prefix(selected, inputs)
+              is Some(quote) else {
+              return Err(InsufficientCapacity)
+            }
+            quote
+          } else {
+            (
+              selected.provider,
+              selected.execution,
+              selected.measurement,
+              selected.capacity,
+            )
+          }
+          let (priced, peak) = if selected.upstream.is_empty() {
+            ([], capacity)
           } else {
             guard price_terminal_serialization_upstreams(
                 selected.upstream,
                 inputs,
-                selected.capacity,
-                selected.execution,
-                selected.measurement,
+                capacity,
+                execution,
+                measurement,
               )
-              is Some((providers, peak)) else {
+              is Some(quote) else {
+              return Err(InsufficientCapacity)
+            }
+            quote
+          }
+          if !physical_equal(peak, selected.capacity) {
+            guard @execution.execution_capacity(
+                Int64::max(
+                  selected.capacity.retained_bytes,
+                  peak.retained_bytes,
+                ),
+                Int64::max(
+                  selected.capacity.execution_bytes,
+                  peak.execution_bytes,
+                ),
+              )
+              is Some(peak) else {
               return Err(InsufficientCapacity)
             }
             match
@@ -813,7 +946,6 @@ fn start_installed_managed_serialization_prefix_owned(
               Err(issue) => return Err(SerializationPrefix(Physical(issue)))
               Ok(_) => prefix.upstream_capacity = Some(peak)
             }
-            providers
           }
           let current_ledger = match (original_capture, whole_originals) {
             (None, None) =>
@@ -893,20 +1025,20 @@ fn start_installed_managed_serialization_prefix_owned(
             start_retained_serialization_prefix_provider(
               prefix,
               selected.sequence,
-              selected.provider,
+              provider,
               inputs,
-              selected.execution,
-              selected.measurement,
+              execution,
+              measurement,
             ).map(_ => ())
           } else {
             start_retained_serialization_upstream(
               prefix,
               priced,
               selected.sequence,
-              selected.provider,
+              provider,
               inputs,
-              selected.execution,
-              selected.measurement,
+              execution,
+              measurement,
             )
           }
           match started {
