@@ -1248,7 +1248,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   phase2-source-run:
-    needs: [select-targets, client-packages, native-cli-linux-local]
+    needs: [select-targets, client-packages, native-cli-linux-local, python-wheels]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && (needs.select-targets.outputs.profile == 'full' || inputs.diagnostic_job == 'phase2-source-run') && needs.client-packages.result == 'success' && needs.native-cli-linux-local.outputs['local-release-ready'] == 'true' }}
     runs-on: ubuntu-24.04
     # This job runs each packed connector suite in sequence with its own case deadlines.
@@ -1291,6 +1291,25 @@ jobs:
           npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
             "$packages"/*.tgz "$release"/*.tgz "@duckdb/node-api@$version"
           node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
+      - name: Download the accepted Linux SDK wheel for the REST read
+        if: ${{ !inputs.diagnostic_job }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: python-sdk-wheel-linux-x64-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/phase2-source-python-wheel
+      - name: Install the matching Python SDK for the REST read
+        if: ${{ !inputs.diagnostic_job }}
+        run: |
+          directory="$RUNNER_TEMP/phase2-source-python-wheel"
+          receipt="$directory/acceptance.json"
+          wheel="$(jq -er --arg source "$GITHUB_SHA" 'select(.sourceSha == $source and .platform == "linux-x64" and .packageName == "actql-sdk") | .wheel' "$receipt")"
+          [[ "$wheel" =~ ^actql_sdk-[0-9A-Za-z.]+-py3-none-any\.whl$ ]]
+          digest="$(sha256sum "$directory/$wheel")"
+          test "${digest%% *}" = "$(jq -er '.wheelSha256' "$receipt")"
+          python3 -m venv "$RUNNER_TEMP/phase2-source-python"
+          python="$RUNNER_TEMP/phase2-source-python/bin/python"
+          "$python" -I -m pip install --disable-pip-version-check "$directory/$wheel"
+          printf 'ACTQL_CONNECTOR_ADDITION_PYTHON=%s\n' "$python" >> "$GITHUB_ENV"
       - name: Exercise an external REST definition through the installed CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:

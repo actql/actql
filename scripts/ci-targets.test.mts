@@ -1359,6 +1359,7 @@ test('targeted diagnostic dispatch schedules only the selected job and its produ
     'select-targets': {result: 'success', outputs: {profile: 'diagnostic', targets: '["js","wasm","native"]',
       macos: 'false', python_wheels: 'false', python_native_acceptance: 'false'}},
     'native-cli-linux-local': {result: 'success', outputs: {'local-release-ready': 'true'}},
+    'python-wheels': {result: 'skipped', outputs: {}},
   };
   for (const diagnostic_job of input.options!.filter(Boolean)) {
     const target = diagnostic_job.replace(/^(client-(model|readme)-packed)-(22|24)$/u, '$1')
@@ -1389,6 +1390,24 @@ test('targeted diagnostic dispatch schedules only the selected job and its produ
   assert.deepEqual(normalPacked.include.map((entry: {group: string}) => entry.group), normalPacked.group.slice(1));
   assert.notEqual(runAdmission('unknown').status, 0);
   assert.notEqual(runAdmission('client-distribution', undefined, 'true').status, 0);
+});
+
+test('ordinary external REST acceptance installs the accepted same-run Python wheel', () => {
+  const job = jobs['phase2-source-run'];
+  assert(job.needs?.includes('python-wheels'));
+  const steps = job.steps;
+  const download = steps.find(step => step.name === 'Download the accepted Linux SDK wheel for the REST read')!;
+  const install = steps.find(step => step.name === 'Install the matching Python SDK for the REST read')!;
+  const rest = steps.find(step => step.run === 'node scripts/check-connector-addition.mjs --public-rest')!;
+  assert(steps.indexOf(download) < steps.indexOf(install) && steps.indexOf(install) < steps.indexOf(rest));
+  assert.equal(download.with?.name, 'python-sdk-wheel-linux-x64-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}');
+  for (const step of [download, install]) {
+    const condition = step.if!.slice(3, -2).trim();
+    assert.equal(runInNewContext(condition, {inputs: {}}, {timeout: 100}), true);
+    assert.equal(runInNewContext(condition, {inputs: {diagnostic_job: 'phase2-source-run'}}, {timeout: 100}), false);
+  }
+  assert.match(install.run!, /sha256sum/u);
+  assert.match(install.run!, /ACTQL_CONNECTOR_ADDITION_PYTHON/u);
 });
 
 test('actual final gate command fails closed for missing or corrupted plans', t => {
