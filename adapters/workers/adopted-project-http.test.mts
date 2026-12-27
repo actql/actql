@@ -57,7 +57,8 @@ test('an adopted HTTP Project reopens its original named Result without fetching
         body: JSON.stringify(originals), signal: AbortSignal.timeout(25000)});
       assert.equal(refused.status, 200, await refused.clone().text());
       assert.deepEqual(await refused.json(), {duplicate: 'LocalHostOpeningUnavailable',
-        sibling: 'LocalHostOpeningUnavailable', traversal: 'LocalHostOpeningUnavailable', state: 'LocalHostOpeningUnavailable'});
+        sibling: 'LocalHostOpeningUnavailable', traversal: 'LocalHostOpeningUnavailable', state: 'LocalHostOpeningUnavailable',
+        outsideHome: 'LocalHostOpeningUnavailable'});
       assert.deepEqual(requests, []);
       // Fresh adoption generates the Source key. The first read projects that
       // original key and signs and verifies its grant before making the request.

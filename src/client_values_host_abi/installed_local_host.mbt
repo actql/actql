@@ -950,13 +950,24 @@ pub fn client_workerd_filesystem(
         file.path.has_prefix(state_parent + "/source/") else {
         return Err(InvalidName)
       }
-    } else if @filesystem_memory.prepare_installation_file_parent(
-        filesystem,
-        project_directory,
-        file.path,
-      )
-      is Err(issue) {
-      return Err(issue)
+    } else {
+      guard (
+          project_directory == operator_home ||
+          project_directory.has_prefix(operator_home + "/")
+        ) &&
+        file.path.has_prefix(project_directory + "/") else {
+        return Err(InvalidName)
+      }
+      // The installed home already exists. A declared Project below it can
+      // first acquire its own parent directories along with the source file.
+      if @filesystem_memory.prepare_installation_file_parent(
+          filesystem,
+          operator_home,
+          file.path,
+        )
+        is Err(issue) {
+        return Err(issue)
+      }
     }
     let fd = match (filesystem.create_exclusive)(file.path, 0o600U) {
       Ok(fd) => fd

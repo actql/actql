@@ -7,6 +7,7 @@ const sourcePath = '/v1/entries';
 const token = 'owned-project-fixture-token';
 const resultName = 'entries';
 const connectorFile = 'sample-http/connector.json';
+const projectDirectory = '/home/worker/project';
 
 const source = {
   version: 'actql-rest-connector/0.1',
@@ -44,7 +45,9 @@ async function snapshot(run: Execution) {
 
 let installation: ReturnType<typeof createInstallation> | undefined;
 
-function createInstallation(originals: WorkerdHostInstallation['originals'], extraPath?: string) {
+function createInstallation(originals: WorkerdHostInstallation['originals'], {
+  extraPath, directory = projectDirectory, stateParent,
+}: {extraPath?: string; directory?: string; stateParent?: string} = {}) {
   const starts: RunReference[] = [];
   const base = testInstallation(originals, (event, detail) => {
     if (event === 'physical_start_reserved') starts.push((detail as {ref: RunReference}).ref);
@@ -52,7 +55,7 @@ function createInstallation(originals: WorkerdHostInstallation['originals'], ext
   const encoder = new TextEncoder();
   const projectFiles = Object.entries({'connectors.json': connections, [connectorFile]: source})
     .map(([name, original]) => ({
-      path: base.storage.projectDirectory + '/' + name,
+      path: directory + '/' + name,
       bytes: encoder.encode(JSON.stringify(original)),
     }));
   if (extraPath) projectFiles.push({path: extraPath, bytes: encoder.encode('{}')});
@@ -60,6 +63,8 @@ function createInstallation(originals: WorkerdHostInstallation['originals'], ext
     ...base,
     storage: {
       ...base.storage,
+      projectDirectory: directory,
+      stateParent: stateParent ?? base.storage.stateParent,
       projectFiles,
     },
     resolveSourceSecret: async (selection, maxBytes) => {
@@ -78,13 +83,14 @@ export default {
       const path = new URL(request.url).pathname;
       if (path === '/refuse-installation-paths' && installation === undefined) {
         const originals = await request.json() as WorkerdHostInstallation['originals'];
-        const {projectDirectory, stateParent} = testInstallation(originals, () => {}).storage;
-        const reserve = (extraPath: string) => refusal(async () => createInstallation(originals, extraPath));
+        const stateParent = projectDirectory + '/journal-owner';
+        const reserve = (extraPath: string) => refusal(async () => createInstallation(originals, {extraPath, stateParent}));
         return Response.json({
           duplicate: await reserve(projectDirectory + '/' + connectorFile),
           sibling: await reserve(projectDirectory + '-other/sample-http/connector.json'),
           traversal: await reserve(projectDirectory + '/sample-http/../../outside/connector.json'),
           state: await reserve(stateParent + '/state/connector.json'),
+          outsideHome: await refusal(async () => createInstallation(originals, {directory: '/home'})),
         });
       }
       if (path === '/submit' && installation === undefined) {
