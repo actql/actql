@@ -663,7 +663,7 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
   assert(!includeReview || joinedFile);
   assert(!standardProviderPair || joinedFile);
   assert(!mismatchedProviderKind || (standardApiMode && !joinedFile && !dependent));
-  assert(installedClientJoin === undefined || standardProviderPair);
+  assert(installedClientJoin === undefined || standardProviderPair || dependent === 'lost-reply');
   assert(installedClientEffect === undefined || fileModelEffect);
   assert(installedClientJoin || installedClientEffect || modelImage?.role === 'model-http',
     'Use the installed Model HTTPS member or the installed client’s adopted HTTP providers');
@@ -876,7 +876,11 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       if (serverFailure) throw serverFailure;
       assert.equal(calls.length, expectedSends);
       for (const peer of peers.values()) assert.deepEqual(peer, {tcp: 1, tls: 1, posts: 1});
-      return {fixture: 'controlled-installed-client', evidence, calls, peers: observePeers()};
+      if (dependent === 'lost-reply') {
+        assert.deepEqual(receiverReplyCut, {ordinal: 2, producer: selections[0].model, receiver: selections[1].model});
+      }
+      return {fixture: 'controlled-installed-client', evidence, calls, peers: observePeers(),
+        ...(receiverReplyCut === undefined ? {} : {receiverReplyCut})};
     }
     const tasks = originals.map(({task}) => task);
     const custodyOptions = joined || terminal || effect ?

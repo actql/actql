@@ -59,7 +59,7 @@ assert(duckdbLibrary && extra.length === 0 &&
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
     selection === '--terminal-serialization-capacity' || selection === '--initial-fragment-work-refusal' ||
-    selection === '--project-file-store'),
+    selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -2935,7 +2935,22 @@ try {
   assert.equal(lookup.kind, 'ready');
   assert.deepEqual(lookup.admission.ref, run.ref);
   const signal = () => AbortSignal.timeout(15000);
-  if (phase === 'submit-for-approval') {
+  if (phase === 'submit-reply-loss' || phase === 'saved-reply-loss') {
+    const state = submitting ? await run.wait({until: 'terminal', signal: signal()}) : await run.status();
+    assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
+    assert.equal(state.control.physical_stop, 'confirmed');
+    assert.equal(state.result_available, false);
+    await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    if (!submitting) {
+      const observed = await run.reconcile({signal: signal()});
+      assert.equal(observed.run_id, state.run_id);
+      assert.equal(observed.status, state.status);
+      assert.deepEqual(observed.control, state.control);
+      assert.equal(observed.result_available, false);
+    }
+    console.log(JSON.stringify({ref: run.ref, submissionRef, runId: state.run_id, status: state.status,
+      control: state.control}));
+  } else if (phase === 'submit-for-approval') {
     const waiting = await run.wait({signal: signal()});
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
     const checkpoint = waiting.checkpoint?.id;
@@ -2997,7 +3012,8 @@ try {
       listener.closeAllConnections();
       await new Promise((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
     }
-    await host?.close();
+    const closed = await host?.close();
+    if (host !== undefined && phase.endsWith('-reply-loss')) assert.deepEqual(closed, {pending: false});
   }
 }
 `;
@@ -3033,10 +3049,59 @@ function joinedCliApprovalJournal(project: string, run: RunReference, checkpoint
   }
 }
 
-async function checkJoinedModelClient(mode: 'local' | 'remote', requireModelApproval = false) {
-  const inputs = await installedModelInputs(modelContext, 'joined-model-' + mode + (requireModelApproval ? '-approval' : ''), 16, ['answer']);
+function retainedDependentModelPrefix(project: string, ref: RunReference) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const database = new DatabaseSync(join(project, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    const rows = database.prepare(`SELECT entry.record_key AS attempt, entry.body AS original,
+        settlement.body AS settlement
+      FROM actql_records AS entry LEFT JOIN actql_records AS settlement
+        ON settlement.namespace = 'client_model_call_settlements'
+        AND settlement.record_key = entry.record_key
+      WHERE entry.namespace = 'client_model_call_originals'
+        AND json_extract(CAST(entry.body AS TEXT), '$.run_definition_cid') = ?`)
+      .all(ref.runDefinitionCid) as {attempt: string; original: Uint8Array; settlement: Uint8Array | null}[];
+    assert.equal(rows.length, 2);
+    const producer = rows.find(row => row.settlement !== null);
+    const receiver = rows.find(row => row.settlement === null);
+    assert(producer?.settlement && receiver);
+    const digest = (body: Uint8Array) => 'sha256:' + createHash('sha256').update(body).digest('hex');
+    const firstEntryDigest = digest(producer.original);
+    const secondEntryDigest = digest(receiver.original);
+    const saved = JSON.parse(Buffer.from(producer.settlement).toString('utf8'));
+    assert.equal(saved.run_definition_cid, ref.runDefinitionCid);
+    assert.equal(saved.attempt_cid, producer.attempt);
+    assert.equal(saved.entry_digest, firstEntryDigest);
+    const entry = JSON.parse(Buffer.from(receiver.original).toString('utf8'));
+    assert.equal(entry.version, 'actql-native-dependent-model-call-original/0.1');
+    assert.equal(JSON.parse(entry.attempt).self_cid, receiver.attempt);
+    const authority = JSON.parse(entry.authority);
+    const dependency = entry.dependency;
+    assert.notEqual(authority.model_invocation_scope_cid, saved.scope_cid);
+    assert.equal(dependency.scope_cid, authority.model_invocation_scope_cid);
+    assert.equal(dependency.ports.length, 1);
+    assert.equal(dependency.ports[0].producer_scope_cid, saved.scope_cid);
+    for (const cid of [dependency.ports[0].artifact_cid, dependency.ports[0].manifest_cid]) {
+      assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
+    }
+    const evidenceCid = (role: string) => saved.evidence.find((item: {role: string}) => item.role === role).cid;
+    assert.deepEqual(dependency.producers, [{scope_cid: saved.scope_cid, slots: [{
+      attempt_cid: producer.attempt, bundle_cid: evidenceCid('model_capture_bundle'),
+      raw_cid: evidenceCid('model_raw_response'), slot: 0,
+    }]}]);
+    return {producer: {attempt: producer.attempt, entry: firstEntryDigest, settlement: digest(producer.settlement)},
+      receiver: {attempt: receiver.attempt, entry: secondEntryDigest, settlement: null}};
+  } finally { database.close(); }
+}
+
+async function checkJoinedModelClient(mode: 'local' | 'remote', scenario: 'allow' | 'approval' | 'reply-loss' = 'allow') {
+  const requireModelApproval = scenario === 'approval';
+  const replyLoss = scenario === 'reply-loss';
+  const suffix = scenario === 'allow' ? '' : '-' + scenario;
+  const inputs = await installedModelInputs(modelContext, 'joined-model-' + mode + suffix, 16, ['answer']);
   const {root, environment} = inputs;
-  const evidence = await observeInstalledModel({...inputs, joinedFile: true, standardProviderPair: true,
+  const evidence = await observeInstalledModel({...inputs, joinedFile: !replyLoss, standardProviderPair: !replyLoss,
+    dependent: replyLoss ? 'lost-reply' : null,
     installedClientJoin: {
       adopt: project => adoptInstalledModelClient(project, platformPackage, environment, mode === 'remote', {requireModelApproval}),
       async verify(project, certificate, fixture, providerCalls) {
@@ -3044,6 +3109,7 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', requireModelAppr
         const handoff = join(root, 'original.json');
         await writeFile(program, canonicalText(fixture.program));
         const invoke = async (phase: 'submit' | 'saved' | 'submit-without-infer' | 'saved-without-infer' |
+          'submit-reply-loss' | 'saved-reply-loss' |
           'submit-for-approval' | 'approve-saved', path: string) => {
           const child = execFileAsync(process.execPath, ['--input-type=module', '-e', joinedModelClient,
             project, phase, path, mode, certificate], {
@@ -3060,6 +3126,19 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', requireModelAppr
           return {pid: child.child.pid, original};
         };
         const file = join(project, 'source-data.json');
+        if (replyLoss) {
+          const fresh = await invoke('submit-reply-loss', program);
+          assert.equal(providerCalls(), 2);
+          const original = retainedDependentModelPrefix(project, fresh.original.ref);
+          await writeFile(handoff, canonicalText(fresh.original));
+          await rename(file, file + '.withheld');
+          const cold = await invoke('saved-reply-loss', handoff);
+          assert.notEqual(cold.pid, fresh.pid);
+          assert.deepEqual(cold.original, fresh.original);
+          assert.deepEqual(retainedDependentModelPrefix(project, cold.original.ref), original);
+          assert.equal(providerCalls(), 2);
+          return {fresh, cold, original};
+        }
         if (requireModelApproval) {
           const waiting = await invoke('submit-for-approval', program);
           assert.equal(waiting.original.status, 'waiting_checkpoint');
@@ -3152,7 +3231,9 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', requireModelAppr
       },
     }});
   report.push({mode, joinedModel: evidence});
-  console.log(`Installed ${mode} joined Model published both provider replies and reread the Run without a resend`);
+  console.log(replyLoss
+    ? `Installed ${mode} dependent Model retained the first settlement and stopped the original unknown reply without a resend`
+    : `Installed ${mode} joined Model published both provider replies and reread the Run without a resend`);
 }
 
 const modelResumeAuthorityClient = String.raw`
@@ -3430,7 +3511,7 @@ async function checkInstalledSourceInterop() {
     cli: join(platformPackage, 'bin/actql-native-client'),
   }).then(evidence => {report.push(evidence);})]));
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local'), checkJoinedModelClient('remote')]));
-  checks.push(...await Promise.allSettled([checkJoinedModelClient('local', true), checkJoinedModelClient('remote', true)]));
+  checks.push(...await Promise.allSettled([checkJoinedModelClient('local', 'approval'), checkJoinedModelClient('remote', 'approval')]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeCompetition()]));
   checks.push(...await Promise.allSettled([
@@ -3466,6 +3547,11 @@ try {
   } else if (selection === '--project-file-store') {
     await checkInstalledProjectFileStore({root: join(scratch.path, 'project-file-store'), artifact,
       consumer, platformPackage, cli, report});
+  } else if (selection === '--adopted-dependent-model-reply-loss') {
+    const cases = await Promise.allSettled([checkJoinedModelClient('local', 'reply-loss'),
+      checkJoinedModelClient('remote', 'reply-loss')]);
+    const failures = cases.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+    if (failures.length > 0) throw new AggregateError(failures, 'Adopted dependent Model reply-loss checks failed');
   } else {
     await checkInstalledSourceInterop();
   }
