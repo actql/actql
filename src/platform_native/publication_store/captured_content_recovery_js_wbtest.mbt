@@ -6,6 +6,7 @@ fn captured_recovery_store(
   initialize~ : Bool,
   pending~ : () -> Bool = () => false,
   payload_bytes~ : Int64 = 64L,
+  max_objects~ : Int64 = 4L,
   record_bytes~ : Int64 = 65536L,
   run : (Store) -> Unit raise,
 ) -> Unit raise {
@@ -71,7 +72,7 @@ fn captured_recovery_store(
     path + "/results",
     authority,
     payload_bytes,
-    4L,
+    max_objects,
     record_bytes,
     existing=true,
     root_ownership=Some(results),
@@ -455,6 +456,7 @@ test "stopped Model evidence returns the same private original after Journal reo
     @publication.run_evidence_value_identity(leaf),
   ).unwrap()
   let address = captured_recovery_cid("entered holding")
+  let foreign = captured_recovery_cid("second holding")
   let pending = Ref(false)
   let initial = Ref(b"")
   for initialize in [true, false] {
@@ -464,6 +466,7 @@ test "stopped Model evidence returns the same private original after Journal reo
       initialize~,
       pending=() => pending.val,
       payload_bytes=65536L,
+      max_objects=1L,
       store => {
         if initialize {
           let original = store.operation_original.unwrap()
@@ -482,10 +485,94 @@ test "stopped Model evidence returns the same private original after Journal reo
             _ => true,
           )
           .unwrap()
+          assert_true(
+            store.stage_stopped_model_leaf_in_journal_write(
+              write,
+              foreign,
+              leaf,
+              crypto,
+              key,
+              _ => true,
+            )
+            is Err(Database(@sqlite.CapacityExceeded)),
+          )
           store.database.commit().unwrap()
+          let files = store.root
+            .open_child_with_custody(".model-evidence")
+            .unwrap()
+          let staging = files.open_child_with_custody("pending").unwrap()
+          let name = @run_host.client_model_evidence_file_name(address).unwrap()
+          let generation = files.inspect_file_generation(name).unwrap().unwrap()
+          let foreign_name = @run_host.client_model_evidence_file_name(foreign).unwrap()
+          assert_eq(files.inspect_file_generation(foreign_name).unwrap(), None)
+          assert_eq(
+            staging.inspect_file_generation(foreign_name).unwrap(),
+            None,
+          )
+          assert_eq(
+            staging.inspect_file_generation(name).unwrap(),
+            Some(generation),
+          )
+          let mut visited = 0
+          let scan : Result[
+            Result[Unit, Unit],
+            @filesystem.NativeFilesystemIssue,
+          ] = staging.scan_file_names(0L, _ => {
+            visited += 1
+            Ok(())
+          })
+          assert_true(scan is Err(@filesystem.CapacityExceeded))
+          assert_eq(visited, 0)
+          let budget = write
+            .read_access()
+            .capacity_usage("model_evidence_custody")
+            .unwrap()
+          assert_eq(
+            (budget.reserved_bytes, budget.reserved_objects),
+            (generation.size, 1L),
+          )
+          let mut offered = 0
+          assert_true(
+            store.recover_model_evidence_before_journal_write(write, _ => {
+              offered += 1
+              false
+            })
+            is Err(Database(@sqlite.CapacityExceeded)),
+          )
+          assert_eq(offered, 1)
+          assert_true(store.pending_payload_verification is None)
+          assert_eq(
+            files.inspect_file_generation(name).unwrap(),
+            Some(generation),
+          )
+          assert_eq(
+            staging.inspect_file_generation(name).unwrap(),
+            Some(generation),
+          )
+          let after_refusal = write
+            .read_access()
+            .capacity_usage("model_evidence_custody")
+            .unwrap()
+          assert_eq(
+            (after_refusal.reserved_bytes, after_refusal.reserved_objects),
+            (budget.reserved_bytes, budget.reserved_objects),
+          )
+          let verified = []
           store
-          .recover_model_evidence_before_journal_write(write, _ => true)
+          .recover_model_evidence_before_journal_write(write, bytes => {
+            verified.push(bytes)
+            true
+          })
           .unwrap()
+          assert_eq(verified, [generation.size])
+          assert_true(store.pending_payload_verification is None)
+          assert_eq(staging.inspect_file_generation(name).unwrap(), None)
+          assert_eq(
+            files.inspect_file_generation(name).unwrap(),
+            Some(generation),
+          )
+          staging.close().unwrap()
+          files.close().unwrap()
           original.leave_store().unwrap()
           pending.val = false
         }

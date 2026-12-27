@@ -370,3 +370,28 @@ test "Native approval returns its exact flock to the continuation without an unl
   .unwrap()
   competitor.close().unwrap()
 }
+
+///|
+test "a publication Store rejects an explicit zero object limit before acquisition" {
+  let (library, path) = store_open_custody_fixture(
+    "store-open-zero-object-limit",
+  )
+  let opened = open_store_owned_with_custody(
+    StandaloneJournal(library),
+    path,
+    native_payload_cid("store-open-zero-object-limit"),
+    128L,
+    0L,
+    4096L,
+    false,
+  )
+  assert_true(opened is Err(RefusedBeforeAcquisition(InvalidConfiguration)))
+  let root = @filesystem.open_root(path).unwrap()
+  assert_true(
+    root.inspect_generation(".actql-publication.lock").unwrap() is None,
+  )
+  assert_true(
+    root.inspect_generation(".actql-publication.sqlite3").unwrap() is None,
+  )
+  root.close().unwrap()
+}
