@@ -1204,15 +1204,90 @@ test('a lost Model settlement COMMIT response does not become Store capacity fai
   assert.deepEqual(commentSends(setup.api), []);
 });
 
-test('Native CLI settlement keeps the original Model Store capacity failure for a cold SDK', async t => {
-  const setup = await installation(t, {valuesModel: true, adoptedTransport: 'local', storeObjects: 8});
+for (const [adoptedTransport, storeObjects, expectedSettlement] of [
+  ['local', 8, false], ['https', 8, false], ['local', 11, true], ['https', 11, true],
+] as const) {
+  test(`signed Model Store capacity ${storeObjects} over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {valuesModel: true, modelApproval: true, adoptedTransport, storeObjects});
+    const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;
+    const host = await open();
+    const client = await host.as('owner-token');
+    const submissionRef = client.newSubmission({nonce: `signed-model-store-capacity-${storeObjects}`});
+    const execution = await client.start(modelProgram, {submissionRef});
+    const waiting = await execution.wait({signal: AbortSignal.timeout(15_000)});
+    assert.equal(waiting.status, 'waiting_checkpoint');
+    assert.ok(waiting.checkpoint);
+    assert.equal(setup.model?.calls(), 0);
+    const {items} = await client.checkpoints({checkpointId: waiting.checkpoint.id});
+    assert.equal(items.length, 1);
+    const [checkpoint] = items;
+    assert.equal(checkpoint.kind, 'model_invocation');
+    const signer = createPrivateKey(await readFile(join(setup.hostRoot, 'source/direct-model-reviewer-key.pem')));
+    const modelApproval = await signCheckpointAnswer(checkpoint, 'approved', {
+      keyId: 'direct-model-reviewer-key', reviewerId: 'direct-model-reviewer', sign: bytes => sign(null, bytes, signer),
+    });
+    await host.close();
+    const input = {...setup.coldInput(execution.ref, false), submissionRef};
+    const approval = forkEffectFixture(75_000);
+    const committed = once(approval, 'close');
+    await new Promise<void>((resolve, reject) => approval.send({...input, modelApproval}, error => {
+      if (error) reject(error);
+      else resolve();
+    }));
+    assert.deepEqual(await committed, [committedEffectApprovalExit, null]);
+    assert.equal(setup.model?.calls(), 0);
+
+    const reopened = await open();
+    const resumed = await (await reopened.as('owner-token')).attach(execution.ref);
+    const signal = AbortSignal.timeout(60_000);
+    const reconciled = await resumed.reconcile({signal});
+    const state = await resumed.wait({until: 'terminal', signal});
+    assert.equal(state.run_id, waiting.run_id);
+    assertModelStoreCapacityFailure(state);
+    assert.deepEqual(reconciled, state);
+    await assert.rejects(resumed.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    const journal = join(setup.hostRoot, 'state', 'client.sqlite3');
+    const originals = readOriginalModelCalls(journal, execution.ref.runDefinitionCid, 1);
+    assert.equal(originals.runId, state.run_id);
+    assert.deepEqual(originals.calls.map(call => call.kind), [expectedSettlement ? 'saved' : 'unknown']);
+    assert.equal(setup.model?.calls(), 1);
+    await reopened.close();
+    const cold = await readColdSaved({...input, expectedState: state}, 75_000);
+    assert.equal(new Set([process.pid, approval.pid, cold.pid]).size, 3);
+    assert.equal(cold.runId, state.run_id);
+    assert.equal(setup.model?.calls(), 1);
+    assert.deepEqual(readOriginalModelCalls(journal, execution.ref.runDefinitionCid, 1), originals);
+    if (adoptedTransport === 'local' && expectedSettlement) {
+      const native = await nativeModelFixtureCommand(setup.hostRoot);
+      const refFile = 'signed-capacity-run.json';
+      const submissionFile = 'signed-capacity-submission.json';
+      await writeFile(join(setup.hostRoot, refFile), JSON.stringify(execution.ref), {flag: 'wx', mode: 0o600});
+      await writeFile(join(setup.hostRoot, submissionFile), JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
+      const status = native('status', '--ref-file', refFile, '--submission-ref-file', submissionFile, '--json');
+      const retained = JSON.parse((await status).stdout);
+      assert.equal(new Set([process.pid, approval.pid, cold.pid, status.child.pid]).size, 4);
+      assert.deepEqual(retained, {kind: 'local_saved_run_state', mode: 'local',
+        ref: execution.ref, submissionRef, state, controlRevision: String(state.control?.revision)});
+      assert.equal(setup.model?.calls(), 1);
+      assert.deepEqual(readOriginalModelCalls(journal, execution.ref.runDefinitionCid, 1), originals);
+    }
+    assert.deepEqual(commentSends(setup.api), []);
+  });
+}
+
+async function nativeModelFixtureCommand(hostRoot: string) {
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli);
   const runtime = fileURLToPath(new URL('./_build/local-runtime', resolveGithubClientPackage('@actql/local-node')));
   const env = {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(runtime)};
-  const native = (...args: string[]) => execFileAsync(cli, ['--mode', 'local',
-    '--config-root', join(setup.hostRoot, 'source'), '--config-file', 'config.json',
-    '--input-root', setup.hostRoot, ...args], {cwd: setup.hostRoot, encoding: 'utf8', timeout: 15_000, env});
+  return (...args: string[]) => execFileAsync(cli, ['--mode', 'local',
+    '--config-root', join(hostRoot, 'source'), '--config-file', 'config.json',
+    '--input-root', hostRoot, ...args], {cwd: hostRoot, encoding: 'utf8', timeout: 15_000, env});
+}
+
+test('Native CLI settlement keeps the original Model Store capacity failure for a cold SDK', async t => {
+  const setup = await installation(t, {valuesModel: true, adoptedTransport: 'local', storeObjects: 8});
+  const native = await nativeModelFixtureCommand(setup.hostRoot);
   const requestId = 'original-model-store-capacity';
   const referenceFile = 'model-submission.json';
   const programFile = 'model-store-capacity.json';

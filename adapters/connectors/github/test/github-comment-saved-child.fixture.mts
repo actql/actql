@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import type {AddressInfo} from 'node:net';
-import type {ResultDescription, RunReference} from '@actql/sdk';
+import type {ResultDescription, RunReference, SignedCheckpointAnswer} from '@actql/sdk';
 import {resolveGithubClientPackage} from './github-comment-exchange.fixture.mjs';
 import {program as modelProgram} from '../../../../scripts/fixtures/installed-infer-fixture.mjs';
 import {stopAfterCommittedModelSettlement} from '../../../../scripts/fixtures/committed-model-settlement.fixture.mjs';
@@ -32,6 +32,7 @@ export type ColdSavedInput = Readonly<{
   expectedResult?: ResultDescription;
   observeOwners?: boolean;
   stopAtApproval?: boolean;
+  modelApproval?: SignedCheckpointAnswer;
   receiptLeaseMark?: string;
   expectedState?: RunState;
   adopted: Readonly<{principal: string; connection: string; realization: string; accountPath: string;
@@ -131,6 +132,11 @@ try {
   }
   const original = await client.attach(ref);
   assert.deepEqual(original.ref, ref);
+  if (input.modelApproval !== undefined) {
+    stopAfterCommittedEffectApproval(directory, ref.runDefinitionCid);
+    await client.resolveCheckpoints([input.modelApproval]);
+    assert.fail('The Host returned before stopping after the selected Model approval COMMIT');
+  }
   const state = await original.status();
   if (input.expectedState !== undefined) {
     const expected = input.expectedState;
