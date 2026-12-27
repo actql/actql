@@ -1652,12 +1652,13 @@ test('publication I/O fixture restores the SAME directory before FIRST close and
     const saved = new Map<string, EffectOutcome>(), events: string[] = [], rows: EffectOutcome[] = [];
     let deliver: ((value: unknown) => void) | undefined, mode = 0o700, closes = 0, fdChecks = 0;
     const primary = Object.assign(new Error('Original wait failure'), {code: 'OriginalWaitFailure'});
-    const terminal = {run_id: 'explicit-original', status: 'failed', result_available: false,
+    const terminal = {run_id: 'explicit-original', revision: 8, status: 'failed', result_available: false,
       control: {physical_stop: 'confirmed'}, terminal_error: {code: 'OriginalPublicationFailure'}};
     const runDefinitionCid = `sha256:${'1'.repeat(64)}`;
     type Settlement = {attemptCid: string; slot: number; runDefinitionCid: string};
     let stop: ((boundary: string, detail: Settlement) => void) | undefined;
     let settlementBody: Buffer | undefined;
+    let originalFailureSaved = false;
     class FixtureJournal {
       constructor(path: string, options: {readOnly: boolean}) {
         assert.equal(path, '/explicit/.actql/state/client.sqlite3');
@@ -1665,6 +1666,16 @@ test('publication I/O fixture restores the SAME directory before FIRST close and
       }
       exec() {}
       prepare(query: string) {
+        if (query.includes('client_submitted_intents')) {
+          return {all: () => {
+            assert(saved.has('/explicit/receipt.started.json'));
+            if (!originalFailureSaved) return [];
+            assert.equal(mode, 0o500, 'Read the durable terminal while the fault is still armed');
+            return [{body: Buffer.from(JSON.stringify({run_state_original: JSON.stringify({
+              run_definition_cid: runDefinitionCid, state: JSON.stringify(terminal),
+            })}))}];
+          }};
+        }
         assert.match(query, /client_model_call_settlements/u);
         return {get: () => ({body: settlementBody})};
       }
@@ -1677,6 +1688,22 @@ test('publication I/O fixture restores the SAME directory before FIRST close and
       readFile: async (name: string) => name === 'deal-review.program.json' ? 'explicit-program' : 'unchanged-target',
       lstat: async () => ({dev: 1n, ino: 2n, size: 16n, mtimeNs: 3n, isDirectory: () => true}),
       DatabaseSync: FixtureJournal,
+      pause: async (milliseconds: number) => {
+        assert.equal(milliseconds, 10);
+        assert.equal(originalFailureSaved, false);
+        for (let i = 0; i < 2; i++) deliver!({operation: 'source', event: 'attempt_started'});
+        for (let i = 0; i < 4; i++) {
+          deliver!({operation: 'infer', event: 'attempt_started'});
+          const attemptCid = `sha256:${String(5 + i).repeat(64)}`;
+          const scopeCid = `sha256:${String(2 + Math.floor(i / 2)).repeat(64)}`;
+          settlementBody = Buffer.from(JSON.stringify({attempt_cid: attemptCid,
+            run_definition_cid: runDefinitionCid, scope_cid: scopeCid, slot: i % 2,
+            evidence: [{role: 'model_invocation_evidence'}]}));
+          assert.equal(mode, 0o700);
+          stop!('infer_model_settlement_committed', {attemptCid, slot: i % 2, runDefinitionCid});
+        }
+        originalFailureSaved = scenario !== 'probe-not-EACCES';
+      },
       stopAfterCommittedModelSettlement(options: {stop(boundary: string, detail: Settlement): void}) {
         stop = options.stop;
         FixtureJournal.prototype.exec = () => assert.fail('The observer must be restored before close');
@@ -1708,18 +1735,8 @@ test('publication I/O fixture restores the SAME directory before FIRST close and
           assert.equal(program, 'explicit-program'); assert.deepEqual(options, {format: 'json', stopBefore: 'commit'});
           return {ref: {original: 'explicit-only', runDefinitionCid},
             async wait() {
-              assert(saved.has('/explicit/receipt.started.json'), 'Original reference precedes first wait');
-              for (let i = 0; i < 2; i++) deliver!({operation: 'source', event: 'attempt_started'});
-              for (let i = 0; i < 4; i++) {
-                deliver!({operation: 'infer', event: 'attempt_started'});
-                const attemptCid = `sha256:${String(5 + i).repeat(64)}`;
-                const scopeCid = `sha256:${String(2 + Math.floor(i / 2)).repeat(64)}`;
-                settlementBody = Buffer.from(JSON.stringify({attempt_cid: attemptCid,
-                  run_definition_cid: runDefinitionCid, scope_cid: scopeCid, slot: i % 2,
-                  evidence: [{role: 'model_invocation_evidence'}]}));
-                assert.equal(mode, 0o700);
-                stop!('infer_model_settlement_committed', {attemptCid, slot: i % 2, runDefinitionCid});
-              }
+              assert(saved.has('/explicit/receipt.saved-before-restoring.json'));
+              assert.equal(mode, 0o700, 'The public wait follows permission restoration');
               if (scenario === 'wait-refusal-and-close-pending') throw primary;
               return terminal;
             },
