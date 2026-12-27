@@ -118,12 +118,54 @@ test "configured HTTPS withholds the saved preparation refusal after Account wit
   guard restored is Ok(Submitted(recovered)) else {
     fail("The original authorized preparation refusal was unavailable")
   }
-  assert_eq(recovered.reference.wire, reference.wire)
-  assert_eq(recovered.revision, recorded.revision)
-  assert_eq(
-    @host.client_submitted_intent_wire(recovered.intent),
-    @host.client_submitted_intent_wire(intent),
-  )
-  assert_eq(recovered.preparation_problem, Some(problem))
-  assert_true(recovered.run_admission is None)
+  // A failed disclosure cannot authorize replacing the original refusal on
+  // a later Read, even if the same attempt now proposes another problem.
+  let (repeated, replay) = capture
+    .with_original_read(_ => {
+      let write = capture
+        .admit_configured_https_write_in_original_read(
+          principal,
+          () => Some(account.val),
+          "selected-realization",
+        )
+        .unwrap()
+      let policy = capture
+        .bind_configured_https_write_policy_in_original_read(write)
+        .unwrap()
+      let (repeated, _) = capture
+        .record_rejected_local_submission_in_original_read(
+          policy,
+          scope,
+          reference,
+          intent,
+          "withdrawn-refusal-attempt",
+          (@host.client_authored_query_input_problem, "invalid_input"),
+          1004.0,
+        )
+        .unwrap()
+      let lookup = capture.lookup_submitted_intent_in_original_read(
+        principal,
+        connection,
+        scope,
+        reference,
+        1005.0,
+        https_write=Some(write),
+        namespace_id=Some(namespace_id),
+      )
+      (repeated, lookup)
+    })
+    .unwrap()
+  guard replay is Ok(Submitted(saved)) else {
+    fail("Expected the original refusal after resubmission")
+  }
+  for record in [recovered, repeated, saved] {
+    assert_eq(record.reference.wire, reference.wire)
+    assert_eq(record.revision, recorded.revision)
+    assert_eq(
+      @host.client_submitted_intent_wire(record.intent),
+      @host.client_submitted_intent_wire(intent),
+    )
+    assert_eq(record.preparation_problem, Some(problem))
+    assert_true(record.run_admission is None)
+  }
 }
