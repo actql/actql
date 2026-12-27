@@ -1719,11 +1719,12 @@ test('public Model local: refuses an admitted submission after Allow changes to 
 });
 
 test('public Model: cancellation cannot take over an unexpired Model resume lease', async t => {
-  const f = await fixture(t, {count: 3, leaseMs: 15_000});
+  const f = await fixture(t, {count: 3, permitCancellation: true});
   const waiting = f.phase('wait');
   f.phase('approve-crash-unknown', {}, 77);
   const former = combinedWaitingClosure(f, waiting.ref).resumeIntent;
   assert.ok(former);
+  assert.ok(Date.now() < Number(JSON.parse(former).lease_expires_ms));
   const cancelled = f.phase('cancel-unknown-during-lease');
   assertSameRun(waiting, cancelled);
   assert.equal(cancelled.status, 'resuming');
@@ -1734,11 +1735,12 @@ test('public Model: cancellation cannot take over an unexpired Model resume leas
 });
 
 test('public Model: exactly one expired Model cancellation takeover can record reconciliation', async t => {
-  const f = await fixture(t, {count: 3, leaseMs: modelResumeLeaseMs});
+  const f = await fixture(t, {count: 3, permitCancellation: true});
   const waiting = f.phase('wait');
   f.phase('approve-crash-unknown', {}, 77);
   const former = JSON.parse(combinedWaitingClosure(f, waiting.ref).resumeIntent);
   assert.match(former.generation, /^\d+$/u);
+  assert.ok(Date.now() < Number(former.lease_expires_ms));
   const accepted = f.phase('cancel-unknown-during-lease');
   assertSameRun(waiting, accepted);
   assert.equal(accepted.status, 'resuming');
