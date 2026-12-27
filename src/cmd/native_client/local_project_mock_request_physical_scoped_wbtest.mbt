@@ -1907,6 +1907,8 @@ fn native_pure_file_request_payload(
           let export_vectors = 6L * 16L + 32L * 8L + 4L * 8L
           // Staged completion (H1/R1/W1) and the Work's Whole evidence slot (R1).
           let staged_work = 16L + 2L * 8L + 8L
+          // The same Work keeps a reference slot for completed Model Content.
+          let model_content_slot = 8L
           assert_eq(
             @execution.execution_capacity_retained_bytes(quoted),
             203150L +
@@ -1914,6 +1916,7 @@ fn native_pure_file_request_payload(
             publication_failure_borrow +
             export_vectors +
             staged_work +
+            model_content_slot +
             (8L * 16L + 11L * 8L + 10L * 8L) +
             task_loop +
             host_drive,
@@ -1925,6 +1928,7 @@ fn native_pure_file_request_payload(
             publication_failure_borrow +
             export_vectors +
             staged_work +
+            model_content_slot +
             (8L * 16L + 11L * 8L + 10L * 8L) +
             task_loop +
             host_drive,
