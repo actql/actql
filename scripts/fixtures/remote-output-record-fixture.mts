@@ -1,13 +1,13 @@
 import {createHash, type BinaryLike} from 'node:crypto';
+import type {remoteSiteFixtureControl} from '../../adapters/site-node/fixtures/remote-site-control.fixture.mjs';
 import type {residentHost} from './resident-host.mjs';
-import type {runtimeCore} from '../../adapters/host-common/runtime-core.mjs';
 
 // One durable Coordinator Output record built only through public owners: a
 // Site executes the dispatch in memory and reports its retained output with
 // evidence; the Coordinator observes that reply, issues the output plan poll,
 // admits the Site's plan and keeps the durable Output record.
 // Only canonical wires cross between the Site and the test receiver.
-type OutputRecordRuntime = Pick<ReturnType<typeof runtimeCore>,
+type OutputRecordRuntime = Pick<typeof remoteSiteFixtureControl,
   'remoteSiteControl' | 'remoteTransferControl' | 'siteControl'>;
 
 export function durableOutputRecordFixture(coordinator: typeof residentHost, runtime: OutputRecordRuntime,

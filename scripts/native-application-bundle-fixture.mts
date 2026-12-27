@@ -5,8 +5,8 @@ import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {createHash, type KeyObject} from 'node:crypto';
 import {prepareNativeRuntimeBundle,prepareNativeRuntimeBundleLibraries} from './native-runtime-bundle-fixture.mjs';
+import type {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
 import {signRemoteRuntimeBundle} from '../adapters/site-node/remote-bundle-signature.mjs';
-import type {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
 
 type OriginalBundleInput = {
   repositoryRoot: string;
@@ -14,7 +14,7 @@ type OriginalBundleInput = {
   applicationExecutable: string;
   applicationRuntimeRoot: string;
   applicationBundleInputRoot: string;
-  runtimeControl: Pick<ReturnType<typeof runtimeCore>['remoteBundleControl'], 'prepare'> &
+  runtimeControl: Pick<ReturnType<typeof remoteBundleControl>, 'prepare'> &
     Parameters<typeof signRemoteRuntimeBundle>[1];
   runtimeKeys: {privateKey: KeyObject};
   publicKey: string | Uint8Array;
