@@ -108,6 +108,82 @@ test "saved Result START guards the single borrowed clock row" {
   assert_eq(newer.guards[0].row.revision, 3L)
   assert_eq(newer.guards[0].row.body, recorded.body)
   assert_eq(newer.mutations[0].expected_revision, Some(3L))
+
+  let clock_point = recorded.target
+  let clock_row = Ref(prior)
+  let staged : Array[(String, String)] = []
+  fn stage(plan : @host.ClientJournalPhysicalWritePlan) {
+    fn matches(exact : @host.ClientJournalPhysicalExactRow) {
+      if exact.namespace_name == clock_point.namespace_name {
+        (exact.row.key, exact.row.revision, exact.row.body) ==
+        (clock_row.val.key, clock_row.val.revision, clock_row.val.body)
+      } else {
+        (
+          exact.namespace_name,
+          exact.row.key,
+          exact.row.revision,
+          exact.row.body,
+        ) ==
+        (
+          publication.namespace_name,
+          publication.row.key,
+          publication.row.revision,
+          publication.row.body,
+        )
+      }
+    }
+    plan.stage(
+      guards => {
+        if guards.iter().all(matches) {
+          Ok(())
+        } else {
+          Err("changed original")
+        }
+      },
+      _ => abort("The clock plan must not replace an exact row"),
+      change => {
+        if change.target == clock_point {
+          guard change.expected_revision == Some(clock_row.val.revision) else {
+            return Ok(false)
+          }
+          clock_row.val = {
+            key,
+            revision: change.successor_revision(),
+            body: change.body,
+          }
+        }
+        staged.push((change.target.namespace_name, change.target.key))
+        Ok(true)
+      },
+      exact => Ok(matches(exact)),
+      "changed original",
+    )
+  }
+  let later_first = prepare_native_saved_result_clock(
+    key, "2026-12-06T01:00:00.002Z", read,
+  ).unwrap()
+  assert_eq(stage(later_first), Ok(()))
+  assert_true(stage(start) is Err("changed original"))
+  assert_eq(staged, [(clock_point.namespace_name, key)])
+  assert_eq(clock_row.val.revision, 3L)
+  assert_eq(clock_row.val.body, b"2026-12-06T01:00:00.002Z")
+
+  clock_row.val = prior
+  staged.clear()
+  assert_eq(stage(start), Ok(()))
+  assert_eq(stage(newer), Ok(()))
+  assert_eq(stage(settled), Ok(()))
+  assert_eq(staged, [
+    (clock_point.namespace_name, key),
+    (evidence.target.namespace_name, evidence.target.key),
+    (clock_point.namespace_name, key),
+    (
+      terminal.mutations[0].target.namespace_name,
+      terminal.mutations[0].target.key,
+    ),
+  ])
+  assert_eq(clock_row.val.revision, 4L)
+  assert_eq(clock_row.val.body, b"2026-12-06T01:00:00.002Z")
 }
 
 ///|
