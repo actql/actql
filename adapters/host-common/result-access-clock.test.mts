@@ -231,22 +231,6 @@ test('selected Result resolution keeps current denial and final target confirmat
   }
 });
 
-test('one Result operation retains its admitted immutable publication contracts', async () => {
-  const input = fixture();
-  await input.deliver();
-  assert.deepEqual(input.state.contractReads, [
-    'public_index_entry', 'result_manifest', 'result_retention_policy',
-  ]);
-  assert.equal(input.state.indexObservations, 2,
-    'delivery still observes the current committed head after admission');
-  assert.equal(input.state.attempts.length, 1);
-  await input.deliver();
-  assert.deepEqual(input.state.contractReads, [
-    'public_index_entry', 'result_manifest', 'result_retention_policy',
-    'public_index_entry', 'result_manifest', 'result_retention_policy',
-  ], 'a new operation owns a new read frame, not a cross-operation cache');
-});
-
 test('one public Result operation has one durable clock observation', async () => {
   const input = fixture();
   await input.deliver();

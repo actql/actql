@@ -820,19 +820,22 @@ test "private head and selected Result match the live commit and preserve issued
       @run_publication.CommittedPublicationOriginal
     })
   }
-  let stored_selection = @run_publication.select_stored_committed_result(
-    head,
-    request,
-    context,
-    "answer",
-    body,
-    selected_read,
-    key => {
-      Ok(rows.get((@run_publication.PUBLICATION_STORE_SCHEMA_NAMESPACE, key)))
-    },
-    limits,
-    issue => issue,
-  ).unwrap()
+  fn read_selected() {
+    @run_publication.select_stored_committed_result(
+      head,
+      request,
+      context,
+      "answer",
+      body,
+      selected_read,
+      key => {
+        Ok(rows.get((@run_publication.PUBLICATION_STORE_SCHEMA_NAMESPACE, key)))
+      },
+      limits,
+      issue => issue,
+    )
+  }
+  let stored_selection = read_selected().unwrap()
   let retained_for_run = @run_publication.issue_result_retention_for_data_policy(
     retained,
     ordering_test_cid("9"),
@@ -883,12 +886,31 @@ test "private head and selected Result match the live commit and preserve issued
     )
     is Err(InvalidField("version")),
   )
-  assert_eq(
-    selected_reads,
-    [7, 2, 8, 9, 13, 12, 11, 10].map(index => {
-      @run_publication.publication_contract_identity(fixture.originals[index])
-    }),
+  let expected_reads = [7, 2, 8, 9, 13, 12, 11, 10].map(index => {
+    @run_publication.publication_contract_identity(fixture.originals[index])
+  })
+  assert_eq(selected_reads, expected_reads)
+  let description = stored_selection.describe("json", limits).unwrap()
+  let retention_point = (
+    @run_publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
+    stored_selection.material().effective_retention_policy_cid,
   )
+  let original_retention = rows[retention_point]
+  rows[retention_point] = @utf8.encode(
+    @run_publication.publication_contract_json(changed_deadline),
+  )
+  assert_eq(stored_selection.describe("json", limits).unwrap(), description)
+  assert_eq(selected_reads, expected_reads)
+  selected_reads.clear()
+  assert_true(read_selected() is Err(CommittedPublicationOriginal))
+  assert_eq(selected_reads, expected_reads[:6].to_owned())
+  rows[retention_point] = original_retention
+  selected_reads.clear()
+  assert_eq(
+    read_selected().unwrap().describe("json", limits).unwrap(),
+    description,
+  )
+  assert_eq(selected_reads, expected_reads)
   let changed = @utf8.encode(
     @utf8.decode(body).replace(
       old=ordering_test_cid("2"),
