@@ -68,10 +68,10 @@ function remember(body: Uint8Array) {
   }
 }
 
-export function observedPublication(ref: Execution['ref']) {
+export function observedPublication(ref: Execution['ref'], name = 'answer') {
   const index = indices.get(recordKey(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid));
   if (!index) return undefined;
-  return {index, artifact: manifests.get(index.result_manifest_cid)?.results.answer};
+  return {index, artifact: manifests.get(index.result_manifest_cid)?.results[name]};
 }
 
 // The installed Workerd bridge supplies the actual Journal and owns every

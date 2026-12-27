@@ -1,4 +1,5 @@
 import {createHash, timingSafeEqual} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {build} from 'esbuild';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
@@ -393,6 +394,41 @@ test('installed Workerd preserves Native relation Results and isolates refused r
         'refusedConsumedCommit', 'collision', 'releasedCustody', 'malformed', 'unknownField'] as const) {
         assert.equal(value[name], 'MoonBitHostFailure', name);
       }
+    });
+
+    await t.test('both original Native named Results reopen through the same Workerd Run', async () => {
+      const fixture = new URL('../../scripts/fixtures/named-result-publication.json', import.meta.url);
+      const {aql, results} = JSON.parse(await readFile(fixture, 'utf8')) as {
+        aql: string;
+        results: Record<string, readonly unknown[]>;
+      };
+      const names = Object.keys(results);
+      const reply = await runtime.dispatchFetch('http://worker.test/named-results', {
+        method: 'POST', body: JSON.stringify({originals: workerdRuntimeOriginals('a'.repeat(40)), aql, names}),
+      });
+      if (!reply.ok) assert.fail(await reply.text());
+      const {initial, cold, starts, startsAfterPlan, providerIo} = await reply.json() as
+        Awaited<ReturnType<typeof import('./installed-named-results.fixture.mjs').reopenNamedResults>>;
+      assert.equal(initial.status.status, 'succeeded');
+      assert.equal(initial.status.control?.physical_stop, 'confirmed');
+      assert.deepEqual(Object.keys(initial.status.result_availability ?? {}).sort(), names.sort());
+      assert.deepEqual(Object.fromEntries(initial.results.map(result => [result.name, result.rows])), results);
+      for (const {artifactCid, publication} of initial.results) {
+        assert.ok(publication?.artifact);
+        assert.equal(publication.artifact.result_artifact_cid, artifactCid);
+      }
+      assert.equal(new Set(initial.results.map(result => result.artifactCid)).size, names.length);
+      assert.equal(new Set(initial.results.map(result => result.publication!.artifact!.logical_result_cid)).size, names.length);
+      assert.deepEqual(cold.ref, initial.ref);
+      assert.deepEqual(cold.results, initial.results);
+      assert.equal(cold.status.run_id, initial.status.run_id);
+      assert.equal(cold.status.revision, initial.status.revision);
+      assert.equal(cold.status.status, initial.status.status);
+      assert.deepEqual(cold.status.control, initial.status.control);
+      assert.deepEqual(Object.keys(cold.status.result_availability ?? {}).sort(), names);
+      assert.equal(startsAfterPlan, 0);
+      assert.equal(providerIo, 0);
+      assert.deepEqual(starts, [initial.ref]);
     });
 
     const {valuesDocument, countDocument, hundredOrderDocument, sumDocument, numericDocument} =

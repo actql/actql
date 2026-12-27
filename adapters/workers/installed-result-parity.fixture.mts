@@ -4,6 +4,7 @@ import {
 } from '../../scripts/fixtures/native-workerd-relations.mjs';
 import {type WorkerdHostInstallation, installWorkersHost} from './installed-host.mjs';
 import {options, refusal, session, testInstallation} from './installed-host.fixture.mjs';
+import {reopenNamedResults} from './installed-named-results.fixture.mjs';
 import {durableSiteCase} from './durable-site.fixture.mjs';
 import {holdNextJournalClose, observedPublication,
   pauseNextDeliveryFinish} from './installed-journal-observer.fixture.mjs';
@@ -160,6 +161,7 @@ export async function retryJournalClose(originals: WorkerdHostInstallation['orig
 export default {async fetch(request: Request) {
   const path = new URL(request.url).pathname;
   if (path === '/reopen') return Response.json(await reopenRelation(await request.json()));
+  if (path === '/named-results') return Response.json(await reopenNamedResults(await request.json()));
   if (path === '/retry-close') return Response.json(await retryJournalClose(await request.json()));
   if (path === '/durable-site') {
     return new Response(JSON.stringify(durableSiteCase(), (_, item) => typeof item === 'bigint' ? String(item) : item));
