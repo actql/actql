@@ -10139,6 +10139,65 @@ pub fn strategy_effect_issue_next_ledger_entry(
 }
 
 ///|
+fn strategy_gateway_dispatch_operation(
+  operation : String,
+  accepted : () -> Bool,
+) -> @remote.GatewayOperation? {
+  match operation {
+    "dispatch" => Some(SendDispatch(accepted()))
+    "query" => Some(QueryDispatch)
+    "cancel" => Some(CancelDispatch)
+    "release" => Some(ReleaseDispatch)
+    _ => None
+  }
+}
+
+///|
+#export_name("strategyRemoteGatewayPoll")
+pub fn strategy_remote_gateway_poll(
+  count : Int32,
+  operation : (Int32) -> String,
+  request : (Int32) -> @remote.DispatchRequest,
+  accepted : (Int32) -> Bool,
+  owned_dispatch : (Int32) -> Bool,
+  owned_output : (Int32) -> Bool,
+  peer_matches : (Int32) -> Bool,
+  observation_only : (Int32) -> Bool,
+  offered : (Int32) -> Bool,
+  offer : (Int32, Bool) -> Unit,
+) -> Unit {
+  if count <= 0 {
+    return
+  }
+  let candidates : Array[@remote.GatewayPollCandidate] = Array(capacity=count)
+  for i in 0..<count {
+    let name = operation(i)
+    let kind = match
+      strategy_gateway_dispatch_operation(name, () => accepted(i)) {
+      Some(kind) =>
+        @remote.PollDispatch(kind, request(i), owned_work=owned_dispatch(i))
+      None =>
+        match name {
+          "output" => @remote.PollOutput(owned_work=owned_output(i))
+          "site-admission" => @remote.PollAdmission
+          _ => @remote.PollRepeated
+        }
+    }
+    candidates.push({
+      request: kind,
+      peer_matches: peer_matches(i),
+      observation_only: observation_only(i),
+      offered: offered(i),
+    })
+  }
+  match @remote.gateway_poll_action(candidates) {
+    IdlePoll => ()
+    RepeatOffer(index) => offer(index, false)
+    SpendOffer(index) => offer(index, true)
+  }
+}
+
+///|
 #export_name("strategyRemoteGatewayReply")
 pub fn strategy_remote_gateway_reply(
   body : String,
@@ -10156,12 +10215,9 @@ pub fn strategy_remote_gateway_reply(
 ) -> Unit {
   let candidates = []
   for i in 0..<count {
-    let kind : @remote.GatewayOperation = match operation(i) {
-      "dispatch" => SendDispatch(accepted(i))
-      "query" => QueryDispatch
-      "cancel" => CancelDispatch
-      "release" => ReleaseDispatch
-      _ => continue
+    guard strategy_gateway_dispatch_operation(operation(i), () => accepted(i))
+      is Some(kind) else {
+      continue
     }
     candidates.push((i, kind, request(i)))
   }
@@ -22837,6 +22893,65 @@ pub fn async_strategy_effect_issue_next_ledger_entry(
 }
 
 ///|
+fn async_strategy_gateway_dispatch_operation(
+  operation : String,
+  accepted : () -> Bool,
+) -> @remote.GatewayOperation? {
+  match operation {
+    "dispatch" => Some(SendDispatch(accepted()))
+    "query" => Some(QueryDispatch)
+    "cancel" => Some(CancelDispatch)
+    "release" => Some(ReleaseDispatch)
+    _ => None
+  }
+}
+
+///|
+#export_name("asyncStrategyRemoteGatewayPoll")
+pub fn async_strategy_remote_gateway_poll(
+  count : Int32,
+  operation : (Int32) -> String,
+  request : (Int32) -> @remote.DispatchRequest,
+  accepted : (Int32) -> Bool,
+  owned_dispatch : (Int32) -> Bool,
+  owned_output : (Int32) -> Bool,
+  peer_matches : (Int32) -> Bool,
+  observation_only : (Int32) -> Bool,
+  offered : (Int32) -> Bool,
+  offer : (Int32, Bool) -> Unit,
+) -> Unit {
+  if count <= 0 {
+    return
+  }
+  let candidates : Array[@remote.GatewayPollCandidate] = Array(capacity=count)
+  for i in 0..<count {
+    let name = operation(i)
+    let kind = match
+      async_strategy_gateway_dispatch_operation(name, () => accepted(i)) {
+      Some(kind) =>
+        @remote.PollDispatch(kind, request(i), owned_work=owned_dispatch(i))
+      None =>
+        match name {
+          "output" => @remote.PollOutput(owned_work=owned_output(i))
+          "site-admission" => @remote.PollAdmission
+          _ => @remote.PollRepeated
+        }
+    }
+    candidates.push({
+      request: kind,
+      peer_matches: peer_matches(i),
+      observation_only: observation_only(i),
+      offered: offered(i),
+    })
+  }
+  match @remote.gateway_poll_action(candidates) {
+    IdlePoll => ()
+    RepeatOffer(index) => offer(index, false)
+    SpendOffer(index) => offer(index, true)
+  }
+}
+
+///|
 #export_name("asyncStrategyRemoteGatewayReply")
 pub fn async_strategy_remote_gateway_reply(
   body : String,
@@ -22854,12 +22969,11 @@ pub fn async_strategy_remote_gateway_reply(
 ) -> Unit {
   let candidates = []
   for i in 0..<count {
-    let kind : @remote.GatewayOperation = match operation(i) {
-      "dispatch" => SendDispatch(accepted(i))
-      "query" => QueryDispatch
-      "cancel" => CancelDispatch
-      "release" => ReleaseDispatch
-      _ => continue
+    guard async_strategy_gateway_dispatch_operation(operation(i), () => {
+        accepted(i)
+      })
+      is Some(kind) else {
+      continue
     }
     candidates.push((i, kind, request(i)))
   }
