@@ -55,3 +55,30 @@ test "SDK startup admits only distinct bounded selectors with an original defaul
     ]),
   )
 }
+
+///|
+test "SDK startup bounds the installation and charges routes across providers" {
+  assert_eq(@startup.startup_registered_sdk_route_budget(0, 0), 0)
+  assert_eq(@startup.startup_registered_sdk_route_budget(64, 0), 64)
+  assert_eq(@startup.startup_registered_sdk_route_budget(65, 0), 0)
+  assert_eq(@startup.startup_registered_sdk_route_budget(2, -1), 0)
+  assert_eq(@startup.startup_registered_sdk_route_budget(2, 33), 31)
+  assert_eq(@startup.startup_registered_sdk_route_budget(2, 64), 0)
+  assert_eq(@startup.startup_registered_sdk_route_budget(2, 65), 0)
+  let routes : FixedArray[@startup.StartupRegisteredSdkRoute] = FixedArray::makei(
+    64,
+    i => {
+      selector: i.to_string(),
+      operation: "structured_generate",
+      adapter: "supported",
+      model: "supported",
+    },
+  )
+  assert_true(@startup.validate_startup_registered_sdk_routes("63", routes))
+  assert_false(
+    @startup.validate_startup_registered_sdk_routes(
+      "63",
+      FixedArray::makei(65, i => { ..routes[0], selector: i.to_string(), }),
+    ),
+  )
+}

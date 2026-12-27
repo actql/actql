@@ -29,6 +29,7 @@ type FileObservation = Pick<import('node:fs').BigIntStats, 'dev' | 'ino' | 'size
 type ImageRepresentation = 'source' | 'release' | 'unversioned' | 'changed';
 type ImagePolicy = Readonly<{
   startup_files_platform(os: string, arch: string): string;
+  startup_registered_sdk_route_budget(registrations: number, usedRoutes: number): number;
   validate_startup_registered_sdk_routes(defaultSelector: string, routes: ReadonlyArray<Readonly<{
     selector: string; operation: string; adapter: string; model: string;
   }>>): boolean;

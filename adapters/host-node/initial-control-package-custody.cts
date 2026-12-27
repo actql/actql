@@ -602,7 +602,8 @@ const registeredSdkRouteSelections = new WeakMap<object, SdkRouteSelection>();
 
 // The selection is DATA from the exact frozen registration. Settings and the
 // installed adapter/SDK images have separate checks in the consuming Host.
-function readRegisteredSdkRouteSelection(registration: object, maximumRoutes = 64): SdkRouteSelection {
+function readRegisteredSdkRouteSelection(registration: object,
+  maximumRoutes = initialControlImagePolicy().startup_registered_sdk_route_budget(1, 0)): SdkRouteSelection {
   const previous = apply(sdkImageGet, registeredSdkRouteSelections, [registration]) as SdkRouteSelection | undefined;
   if (previous !== undefined) {
     if (previous.routes.length > maximumRoutes) fail(invalidSdkRegistration);
@@ -644,9 +645,11 @@ function readRegisteredSdkRouteSelection(registration: object, maximumRoutes = 6
 
 function prepareOrdinaryModelSdkInstallation(source: unknown) {
   if (source === undefined) return undefined;
-  if (!Array.isArray(source) || nodeTypes.isProxy(source) || !Object.isFrozen(source) || source.length === 0 || source.length > 64) {
+  if (!Array.isArray(source) || nodeTypes.isProxy(source) || !Object.isFrozen(source)) {
     fail(invalidSdkRegistration);
   }
+  const {startup_registered_sdk_route_budget: routeBudget} = initialControlImagePolicy();
+  if (!routeBudget(source.length, 0)) fail(invalidSdkRegistration);
   const closures = new Map<unknown, unknown>();
   const externalPackages: ExternalPackage[] = [];
   const previous = ordinarySdkPreparations.get(source);
@@ -659,7 +662,7 @@ function prepareOrdinaryModelSdkInstallation(source: unknown) {
   const {limits} = envelope;
   let remainingImages = limits.imageFiles, remainingEdges = limits.dependencyEdges;
   const registrations = new Map<string, SdkRegistration>();
-  let remainingRoutes = 64;
+  let usedRoutes = 0;
   for (let index = 0; index < source.length; index++) {
     const field = Object.getOwnPropertyDescriptor(source, index);
     if (field === undefined || !Object.hasOwn(field, 'value')) fail(invalidSdkRegistration);
@@ -672,8 +675,8 @@ function prepareOrdinaryModelSdkInstallation(source: unknown) {
     if (typeof id !== 'string' || id.length === 0 || id.length > 256 || registrations.has(id)) {
       fail(invalidSdkRegistration);
     }
-    const selected = readRegisteredSdkRouteSelection(original, remainingRoutes);
-    remainingRoutes -= selected.routes.length;
+    const selected = readRegisteredSdkRouteSelection(original, routeBudget(source.length, usedRoutes));
+    usedRoutes += selected.routes.length;
     if (Object.hasOwn(original, 'packageImages')) {
       const adapterName = original.adapter.packageName, graph = original.packageImages;
       const admitted = closures.get(adapterName);

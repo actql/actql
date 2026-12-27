@@ -395,7 +395,73 @@ test('ordinary Local seals the pinned Undici and both real llhttp original buffe
   }
 });
 
-test('a selected ordinary SDK must use the same original Undici root as Local', t => {
+test('ordinary SDK startup bounds registrations and aggregate routes on first and cached selection', t => {
+  const {f, include, selection: [images]} = ordinarySdkFixture(t);
+  const inventory = structuredClone(f.inventory);
+  include(inventory);
+  const receiver = join(f.root, 'adapters', 'host-node');
+  mkdirSync(receiver, {recursive: true});
+  for (const name of ['initial-control-package-custody.cjs', 'initial-control-image-loader.cjs',
+    'initial-control-image-source.cjs', 'initial-control-phase-envelope.cjs']) {
+    cpSync(join(f.directory, name), join(receiver, name));
+  }
+  writeFileSync(join(receiver, 'host-journal-native-image.cjs'), actual('host-journal-native-image.cjs'));
+  const ordinaryEngine = {node: process.versions.node, v8: process.versions.v8, openssl: process.versions.openssl,
+    platform: process.platform, arch: process.arch, eager: false, libraries: {...process.versions}};
+  writeFileSync(join(receiver, 'initial-control-package-original.cjs'),
+    'exports.imageInventory=' + JSON.stringify({...inventory, ordinaryEngine, nativeImages: []}) + ';');
+  const entry = join(f.directory, 'registration.cjs');
+  writeFileSync(entry, `
+    const assert = require('node:assert/strict');
+    const {prepareOrdinaryModelSdkInstallation: prepare, ordinaryModelSdkInstallation: selected} =
+      require('./local/adapters/host-node/initial-control-package-custody.cjs');
+    const images = ${JSON.stringify(images)};
+    const {freeze} = Object;
+    const adapter = freeze(images.adapter), lock = freeze(images.lock);
+    const sdk = freeze({...images.sdk, exportName: 'sdkOriginal'});
+    const structuredCapability = freeze({operation:'structured_generate', adapter:'supported', model:'supported'});
+    const registration = (providerId, count) => freeze({providerId, adapter, sdk, lock, defaultSelector: '0',
+      routes: freeze(Array.from({length:count}, (_, i) => freeze({selector:String(i), modelId:'model',
+        apiMode:'chat', endpoint:'https://example.org/', structuredCapability, providerOptions:freeze({})})))});
+    const expectRefused = source => assert.throws(() => prepare(source), {code:'InvalidInstalledModelSdkInstallation'});
+    const first = registration('first', 33), second = registration('second', 32);
+    const split = freeze([first, registration('last', 31)]);
+    const full = freeze(Array.from({length:64}, (_, i) => registration(String(i), 1)));
+    const accept = source => {
+      prepare(source);
+      const current = selected(source);
+      assert.equal(current.verifiedSdkInstallations.size, source.length);
+      for (const original of source) assert.equal(current.verifiedSdkInstallations.get(original.providerId), original);
+      prepare(source);
+      assert.equal(selected(source), current);
+    };
+    expectRefused(freeze([]));
+    expectRefused(freeze([...full, registration('excess', 1)]));
+    expectRefused(freeze([registration('large', 65)]));
+    expectRefused(freeze([registration('fresh', 33), registration('excess', 32)]));
+    expectRefused([first]);
+    expectRefused(new Proxy(split, {get() {throw Error('proxy read');}}));
+    expectRefused(freeze([freeze({...first, routes:new Proxy(first.routes, {get() {throw Error('route proxy read');}})})]));
+    const getter = freeze({...first, get routes() {throw Error('getter read');}});
+    expectRefused(freeze([getter]));
+    assert.equal(globalThis.actualHostImageValue, undefined);
+    if (process.argv[2] === 'full') accept(full);
+    accept(split);
+    accept(freeze([second]));
+    expectRefused(freeze([first, second]));
+    accept(freeze([registration('single', 64)]));
+    accept(full);
+    assert.equal(globalThis.actualHostImageValue, 'original');
+  `);
+  for (const initial of ['full', 'split']) {
+    const result = spawnSync(process.execPath, [entry, initial], {cwd: f.directory,
+      env: {PATH: process.env.PATH}, encoding: 'utf8', timeout: 30000});
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 0, result.stderr);
+  }
+});
+
+function ordinarySdkFixture(t: TestContext) {
   const f = fixture(t);
   const undici = admitFixtureUndici(f);
   const directory = join(f.directory, 'node_modules/@actql/provider-ai-sdk');
@@ -440,6 +506,11 @@ test('a selected ordinary SDK must use the same original Undici root as Local', 
         {name: '@actql/local-node', local: true}]}) - 1;
     inventory.optionalSdkCoverage = 'prepared';
   };
+  return {f, undici, directory, selection, include};
+}
+
+test('a selected ordinary SDK must use the same original Undici root as Local', t => {
+  const {f, undici, directory, selection, include} = ordinarySdkFixture(t);
   const readSdk = 'globalThis.sdkOriginal=readVerifiedSdkImages(packageImageCustody,' +
     JSON.stringify(selection[0]) + ');';
   const body = [

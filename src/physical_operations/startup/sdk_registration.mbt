@@ -31,11 +31,32 @@ fn registered_sdk_support_value_valid(value : String) -> Bool {
 }
 
 ///|
+const MaxStartupSdkRoutes = 64
+
+///|
+/// Bound the entire installation before the Host walks frozen route DATA.
+/// Reused selections consume the same space as newly inspected selections.
+pub fn startup_registered_sdk_route_budget(
+  registrations : Int32,
+  used_routes : Int32,
+) -> Int32 {
+  guard registrations > 0 &&
+    registrations <= 64 &&
+    used_routes >= 0 &&
+    used_routes < MaxStartupSdkRoutes else {
+    return 0
+  }
+  MaxStartupSdkRoutes - used_routes
+}
+
+///|
 pub fn validate_startup_registered_sdk_routes(
   default_selector : String,
   routes : FixedArray[StartupRegisteredSdkRoute],
 ) -> Bool {
-  guard routes.length() <= 64 else { return false }
+  guard routes.length() <= startup_registered_sdk_route_budget(1, 0) else {
+    return false
+  }
   let selectors : Map[String, Bool] = Map([])
   for route in routes {
     guard insert_registered_sdk_selector(selectors, route.selector) &&

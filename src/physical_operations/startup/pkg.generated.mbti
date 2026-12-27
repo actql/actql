@@ -26,6 +26,8 @@ pub fn runtime_http_library_name(String, Bool) -> String
 
 pub fn runtime_system_dependency(String, String, Bool) -> Bool
 
+pub fn startup_registered_sdk_route_budget(Int32, Int32) -> Int32
+
 pub fn valid_abi_version(String) -> Bool
 
 pub fn validate_startup_registered_sdk_routes(String, FixedArray[StartupRegisteredSdkRoute]) -> Bool

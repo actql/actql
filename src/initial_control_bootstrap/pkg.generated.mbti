@@ -66,6 +66,8 @@ pub fn startup_image_file_specifier(String) -> Bool
 
 pub fn startup_image_module_format(String, (String) -> String) -> String
 
+pub fn startup_registered_sdk_route_budget(Int32, Int32) -> Int32
+
 pub fn validate_startup_registered_sdk_routes(String, FixedArray[@startup.StartupRegisteredSdkRoute]) -> Bool
 
 // Errors
