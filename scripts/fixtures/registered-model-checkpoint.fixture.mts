@@ -329,15 +329,15 @@ try {
   const client = await openClient();
   try {
     assert.equal(credentialReads, 0);
+    const program = {version: 'actql/0.1', id: 'normal-text',
+      stages: [{id: 'main', inputs: {}, steps: [
+        {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: false}},
+          rows: [{id: 'original-text', text: 'first'}]}, as: 'input'},
+        {assert_rows: {unique_by: ['id']}, as: 'unique'},
+        {infer: {contract: task, key: 'id', input: {text: {field: 'text'}}}, as: 'inferred'}],
+        results: {answer: {from: 'inferred', fields: ['id', 'outcome', 'value']}}}],
+      results: {answer: {from: {stage: 'main', result: 'answer'}}}};
     if (park) {
-      const program = {version: 'actql/0.1', id: 'normal-text',
-        stages: [{id: 'main', inputs: {}, steps: [
-          {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: false}},
-            rows: [{id: 'original-text', text: 'first'}]}, as: 'input'},
-          {assert_rows: {unique_by: ['id']}, as: 'unique'},
-          {infer: {contract: task, key: 'id', input: {text: {field: 'text'}}}, as: 'inferred'}],
-          results: {answer: {from: 'inferred', fields: ['id', 'outcome', 'value']}}}],
-        results: {answer: {from: {stage: 'main', result: 'answer'}}}};
       async function parkRun(nonce: string) {
         const submissionRef = client.newSubmission({nonce});
         const run = await client.start(program, {submissionRef});
@@ -363,6 +363,21 @@ try {
         await put('expiry-submission.json', expires.submissionRef);
       }
     } else {
+      if (approve && changedRoute) {
+        // A different registered route may replay the admission, not the approved work.
+        const submissionRef = await read<SubmissionReference>(submissionFile);
+        const replay = await client.start(program, {submissionRef});
+        assert.deepEqual(replay.ref, reference);
+        const lookup = await client.lookupSubmission(submissionRef);
+        assert.equal(lookup.kind, 'ready');
+        assert.deepEqual(lookup.admission.ref, reference);
+        const prior = await replay.status();
+        const original = await read<RunCheckpoint>(checkpointFile);
+        assert.equal(prior.run_id, original.subject.runId);
+        assert.equal(prior.status, 'waiting_checkpoint');
+        assert.equal(prior.checkpoint?.checkpoint_cid, original.checkpointCid);
+        assert.deepEqual([credentialReads, tlsAttempts, peerConnections, posts], [0, 0, 0, 0]);
+      }
       const run = await client.attach(reference!);
       if (approve && missingBinding) {
         const checkpoint = await read<RunCheckpoint>(checkpointFile);

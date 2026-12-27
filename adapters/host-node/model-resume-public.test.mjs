@@ -1132,22 +1132,22 @@ describe('signed Model claim recovery', {concurrency: true}, () => {
     assert.equal(after.capacity, undefined);
     assert.deepEqual({...after.marker}, {revision: 0, body: 'expired\n' + checkpointId});
   });
-
-  test(`public Model ${transport}: approving an old provider scope never authorizes a replacement binding`, async t => {
-    const f = await fixture(t, {transport});
-    const waiting = f.phase('wait');
-    const original = savedCombinedModelContinuation(f, waiting.ref);
-    const replay = f.phase('approve-replacement-probe', {providerRevision: 'public-model-fixture-2'});
-    assertSameRun(waiting, replay);
-    assert.equal(replay.replayConflict, true);
-    assert.equal(replay.resolution.results[0].status, 'committed');
-    assert.equal(replay.status, 'failed');
-    assertSends(f, []);
-    assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
-    assert.deepEqual(savedCombinedModelContinuation(f, waiting.ref), original);
-  });
-
 }
+
+// Local uses the adopted registered-checkpoint-changed-route case.
+test('public Model https: approving an old provider scope never authorizes a replacement binding', async t => {
+  const f = await fixture(t, {transport: 'https'});
+  const waiting = f.phase('wait');
+  const original = savedCombinedModelContinuation(f, waiting.ref);
+  const replay = f.phase('approve-replacement-probe', {providerRevision: 'public-model-fixture-2'});
+  assertSameRun(waiting, replay);
+  assert.equal(replay.replayConflict, true);
+  assert.equal(replay.resolution.results[0].status, 'committed');
+  assert.equal(replay.status, 'failed');
+  assertSends(f, []);
+  assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
+  assert.deepEqual(savedCombinedModelContinuation(f, waiting.ref), original);
+});
 
 for (const corruption of ['additional capacity row', 'missing Entry', 'settlement without Entry']) {
   test(`public Model local: rejects a resumed predecessor with ${corruption}`, async t => {
