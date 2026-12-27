@@ -99,9 +99,7 @@ pub fn validate_registered_sdk_generation_overrides(
   for index in 0..<count {
     let entry = read(index)
     let generation = entry.generation
-    guard entry.selector.length() >= 1 &&
-      entry.selector.length() <= 256 &&
-      !selectors.contains(entry.selector) &&
+    guard @startup.insert_registered_sdk_selector(selectors, entry.selector) &&
       registered_sdk_generation_options_valid(generation) &&
       generation.temperature >= 0.0 &&
       generation.temperature <= 2.0 &&
@@ -115,7 +113,6 @@ pub fn validate_registered_sdk_generation_overrides(
     }
     remaining -= @utf8.encode(entry.selector).length()
     guard remaining >= 0 else { return false }
-    selectors[entry.selector] = true
   }
   true
 }

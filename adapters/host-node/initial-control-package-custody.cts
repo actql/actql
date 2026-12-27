@@ -576,30 +576,76 @@ const ordinarySdkPreparations = new WeakMap<object, SelectedSdkInstallation>();
 let ordinarySdkImages: ImageCustody | undefined, ordinaryNativeOriginal: NativeOriginal | undefined,
   sdkImageFailure: Readonly<{cause: unknown; blocksOrdinary: boolean}> | undefined, sdkImageStarting = false;
 
+const requireFrozenSdkData: (value: unknown, keys: readonly PropertyKey[], optional?: readonly PropertyKey[]) =>
+    asserts value is Readonly<Record<PropertyKey, unknown>> = (value, keys, optional = []) => {
+  if (value === null || typeof value !== 'object' || nodeTypes.isProxy(value) ||
+      Object.getPrototypeOf(value) !== Object.prototype || !Object.isFrozen(value) ||
+      Reflect.ownKeys(value).some(key => !keys.includes(key) && !optional.includes(key)) ||
+      [...keys, ...optional.filter(key => Object.hasOwn(value, key))].some(key => {
+        const field = Object.getOwnPropertyDescriptor(value, key);
+        return !field?.enumerable || !Object.hasOwn(field, 'value');
+      })) fail(invalidSdkRegistration);
+};
+function frozenList(value: unknown, maximum: number): readonly unknown[] {
+  if (!array(value) || nodeTypes.isProxy(value) || !Object.isFrozen(value) ||
+      Object.getPrototypeOf(value) !== Array.prototype || value.length > maximum ||
+      Reflect.ownKeys(value).length !== value.length + 1) fail(invalidSdkRegistration);
+  for (let index = 0; index < value.length; index++) {
+    const member = descriptor(value, index);
+    if (!member?.enumerable || !hasOwn(member, 'value')) fail(invalidSdkRegistration);
+  }
+  return value;
+}
+
+type SdkRouteSelection = Readonly<{defaultSelector: string; routes: readonly SdkRoute[]}>;
+const registeredSdkRouteSelections = new WeakMap<object, SdkRouteSelection>();
+
+// The selection is DATA from the exact frozen registration. Settings and the
+// installed adapter/SDK images have separate checks in the consuming Host.
+function readRegisteredSdkRouteSelection(registration: object, maximumRoutes = 64): SdkRouteSelection {
+  const previous = apply(sdkImageGet, registeredSdkRouteSelections, [registration]) as SdkRouteSelection | undefined;
+  if (previous !== undefined) {
+    if (previous.routes.length > maximumRoutes) fail(invalidSdkRegistration);
+    return previous;
+  }
+  if (registration === null || typeof registration !== 'object' || nodeTypes.isProxy(registration) ||
+      Object.getPrototypeOf(registration) !== Object.prototype || !Object.isFrozen(registration)) {
+    fail(invalidSdkRegistration);
+  }
+  const routesField = descriptor(registration, 'routes');
+  const defaultField = descriptor(registration, 'defaultSelector');
+  if (!routesField?.enumerable || !hasOwn(routesField, 'value') ||
+      !defaultField?.enumerable || !hasOwn(defaultField, 'value') || typeof defaultField.value !== 'string') {
+    fail(invalidSdkRegistration);
+  }
+  const routes = frozenList(routesField.value, maximumRoutes);
+  type RouteFacts = Parameters<ReturnType<typeof initialControlImagePolicy>['validate_startup_registered_sdk_routes']>[1][number];
+  const facts: RouteFacts[] = [];
+  for (let index = 0; index < routes.length; index++) {
+    const route = routes[index];
+    requireFrozenSdkData(route, ['selector', 'modelId', 'apiMode', 'endpoint', 'structuredCapability', 'providerOptions'], ['credential']);
+    if (hasOwn(route, 'credential')) requireFrozenSdkData(route.credential, ['reference', 'header']);
+    const capability = route.structuredCapability;
+    requireFrozenSdkData(capability, ['operation', 'adapter', 'model']);
+    const {selector} = route;
+    const {operation, adapter, model} = capability;
+    if (typeof selector !== 'string' || typeof operation !== 'string' ||
+        typeof adapter !== 'string' || typeof model !== 'string') fail(invalidSdkRegistration);
+    facts[index] = {selector, operation, adapter, model};
+  }
+  const defaultSelector = defaultField.value as string;
+  if (!initialControlImagePolicy().validate_startup_registered_sdk_routes(defaultSelector, facts)) {
+    fail(invalidSdkRegistration);
+  }
+  const selected = freeze({defaultSelector, routes: routes as readonly SdkRoute[]});
+  apply(sdkImageSet, registeredSdkRouteSelections, [registration, selected]);
+  return selected;
+}
+
 function prepareOrdinaryModelSdkInstallation(source: unknown) {
   if (source === undefined) return undefined;
   if (!Array.isArray(source) || nodeTypes.isProxy(source) || !Object.isFrozen(source) || source.length === 0 || source.length > 64) {
     fail(invalidSdkRegistration);
-  }
-  const data: (value: unknown, keys: readonly PropertyKey[], optional?: readonly PropertyKey[]) =>
-      asserts value is Readonly<Record<PropertyKey, unknown>> = (value, keys, optional = []) => {
-    if (value === null || typeof value !== 'object' || nodeTypes.isProxy(value) ||
-        Object.getPrototypeOf(value) !== Object.prototype || !Object.isFrozen(value) ||
-        Reflect.ownKeys(value).some(key => !keys.includes(key) && !optional.includes(key)) ||
-        [...keys, ...optional.filter(key => Object.hasOwn(value, key))].some(key => {
-          const field = Object.getOwnPropertyDescriptor(value, key);
-          return !field?.enumerable || !Object.hasOwn(field, 'value');
-        })) fail(invalidSdkRegistration);
-  };
-  function frozenList(value: unknown, maximum: number): readonly unknown[] {
-    if (!array(value) || nodeTypes.isProxy(value) || !Object.isFrozen(value) ||
-        Object.getPrototypeOf(value) !== Array.prototype || value.length > maximum ||
-        Reflect.ownKeys(value).length !== value.length + 1) fail(invalidSdkRegistration);
-    for (let index = 0; index < value.length; index++) {
-      const member = descriptor(value, index);
-      if (!member?.enumerable || !hasOwn(member, 'value')) fail(invalidSdkRegistration);
-    }
-    return value;
   }
   const closures = new Map<unknown, unknown>();
   const externalPackages: ExternalPackage[] = [];
@@ -613,36 +659,21 @@ function prepareOrdinaryModelSdkInstallation(source: unknown) {
   const {limits} = envelope;
   let remainingImages = limits.imageFiles, remainingEdges = limits.dependencyEdges;
   const registrations = new Map<string, SdkRegistration>();
-  const knownSupport = ['supported', 'experimental', 'unsupported', 'unavailable'];
   let remainingRoutes = 64;
   for (let index = 0; index < source.length; index++) {
     const field = Object.getOwnPropertyDescriptor(source, index);
     if (field === undefined || !Object.hasOwn(field, 'value')) fail(invalidSdkRegistration);
     const original: unknown = field.value;
-    data(original, ['providerId', 'adapter', 'sdk', 'lock', 'defaultSelector', 'routes'], ['packageImages']);
-    data(original.adapter, ['path', 'cid', 'packageName', 'version']);
-    data(original.sdk, ['path', 'cid', 'packageName', 'version', 'exportName']);
-    data(original.lock, ['path', 'cid', 'packageName', 'version']);
+    requireFrozenSdkData(original, ['providerId', 'adapter', 'sdk', 'lock', 'defaultSelector', 'routes'], ['packageImages']);
+    requireFrozenSdkData(original.adapter, ['path', 'cid', 'packageName', 'version']);
+    requireFrozenSdkData(original.sdk, ['path', 'cid', 'packageName', 'version', 'exportName']);
+    requireFrozenSdkData(original.lock, ['path', 'cid', 'packageName', 'version']);
     const id = original.providerId;
     if (typeof id !== 'string' || id.length === 0 || id.length > 256 || registrations.has(id)) {
       fail(invalidSdkRegistration);
     }
-    const selectors = new Set<string>();
-    const routes = frozenList(original.routes, remainingRoutes);
-    for (const route of routes) {
-      data(route, ['selector', 'modelId', 'apiMode', 'endpoint', 'structuredCapability', 'providerOptions'], ['credential']);
-      if (Object.hasOwn(route, 'credential')) data(route.credential, ['reference', 'header']);
-      if (typeof route.selector !== 'string' || route.selector.length === 0 || route.selector.length > 256 ||
-          selectors.has(route.selector)) fail(invalidSdkRegistration);
-      selectors.add(route.selector);
-      const capability = route.structuredCapability;
-      data(capability, ['operation', 'adapter', 'model']);
-      if (capability.operation !== 'structured_generate' ||
-          typeof capability.adapter !== 'string' || !knownSupport.includes(capability.adapter) ||
-          typeof capability.model !== 'string' || !knownSupport.includes(capability.model)) fail(invalidSdkRegistration);
-    }
-    if (typeof original.defaultSelector !== 'string' || !selectors.has(original.defaultSelector)) fail(invalidSdkRegistration);
-    remainingRoutes -= routes.length;
+    const selected = readRegisteredSdkRouteSelection(original, remainingRoutes);
+    remainingRoutes -= selected.routes.length;
     if (Object.hasOwn(original, 'packageImages')) {
       const adapterName = original.adapter.packageName, graph = original.packageImages;
       const admitted = closures.get(adapterName);
@@ -650,13 +681,13 @@ function prepareOrdinaryModelSdkInstallation(source: unknown) {
         const selected = frozenList(graph, limits.packages - externalPackages.length);
         if (selected.length === 0 || adapterName === sdkPackage) fail(invalidSdkRegistration);
         for (const item of selected) {
-          data(item, ['name', 'version', 'images', 'dependencies']);
+          requireFrozenSdkData(item, ['name', 'version', 'images', 'dependencies']);
           if (typeof item.name !== 'string' || !/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u.test(item.name) ||
               item.name.length > 214 || typeof item.version !== 'string' || item.version.length === 0 ||
               item.version.length > 256) fail(invalidSdkRegistration);
           const paths = new Set();
           for (const image of frozenList(item.images, remainingImages)) {
-            data(image, ['path', 'bytes', 'sha256']);
+            requireFrozenSdkData(image, ['path', 'bytes', 'sha256']);
             if (!concrete(image.path) || image.path.length > limits.pathCodeUnits || paths.has(image.path) ||
                 !integer(image.bytes) || image.bytes < 0 || typeof image.sha256 !== 'string' ||
                 !/^[a-f0-9]{64}$/u.test(image.sha256)) fail(invalidSdkRegistration);
@@ -665,7 +696,7 @@ function prepareOrdinaryModelSdkInstallation(source: unknown) {
           }
           const names = new Set();
           for (const edge of frozenList(item.dependencies, remainingEdges)) {
-            data(edge, ['name', 'package']);
+            requireFrozenSdkData(edge, ['name', 'package']);
             if (typeof edge.name !== 'string' || names.has(edge.name) || !integer(edge.package) ||
                 edge.package < 0 || edge.package >= selected.length) fail(invalidSdkRegistration);
             names.add(edge.name);
@@ -754,7 +785,8 @@ function ordinaryLocalFilesNative() {
 }
 
 const exported = module.exports = {captureOrdinaryInitialControlPackageCustody,
-  readVerifiedSdkImages, readVerifiedSdkPreparation, prepareOrdinaryModelSdkInstallation, ordinaryModelSdkInstallation,
+  readVerifiedSdkImages, readVerifiedSdkPreparation, readRegisteredSdkRouteSelection,
+  prepareOrdinaryModelSdkInstallation, ordinaryModelSdkInstallation,
   ordinaryInstalledHostComponent, ordinaryLocalFilesNative};
 freeze(module.exports);
 export = exported;

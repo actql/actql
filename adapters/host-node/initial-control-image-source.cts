@@ -29,6 +29,9 @@ type FileObservation = Pick<import('node:fs').BigIntStats, 'dev' | 'ino' | 'size
 type ImageRepresentation = 'source' | 'release' | 'unversioned' | 'changed';
 type ImagePolicy = Readonly<{
   startup_files_platform(os: string, arch: string): string;
+  validate_startup_registered_sdk_routes(defaultSelector: string, routes: ReadonlyArray<Readonly<{
+    selector: string; operation: string; adapter: string; model: string;
+  }>>): boolean;
   concrete_startup_image_path(path: string): boolean;
   startup_image_dependency_name(specifier: string): string;
   startup_image_file_specifier(specifier: string): boolean;

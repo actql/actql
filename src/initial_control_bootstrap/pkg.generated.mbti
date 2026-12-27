@@ -1,6 +1,10 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "actql/actql/initial_control_bootstrap"
 
+import {
+  "actql/actql/physical_operations/startup",
+}
+
 // Values
 pub fn admit_fresh_canonical_publication(() -> CanonicalRootEntry?, (String) -> Bool) -> Bool
 
@@ -61,6 +65,8 @@ pub fn startup_image_dependency_name(String) -> String
 pub fn startup_image_file_specifier(String) -> Bool
 
 pub fn startup_image_module_format(String, (String) -> String) -> String
+
+pub fn validate_startup_registered_sdk_routes(String, FixedArray[@startup.StartupRegisteredSdkRoute]) -> Bool
 
 // Errors
 

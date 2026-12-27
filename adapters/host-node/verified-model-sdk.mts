@@ -74,20 +74,13 @@ export function readVerifiedRegisteredSdkProvider(
       readReportedResponse !== undefined && typeof readReportedResponse !== 'function') {
     fail(invalidSdkInstallation);
   }
-  const selectors = new Set<string>();
-  const routes = Array.from({length: original.routes.length}, (_, index) => {
-    const field = Object.getOwnPropertyDescriptor(original.routes, String(index));
-    if (!field?.enumerable || !Object.hasOwn(field, 'value')) fail(invalidSdkInstallation);
-    const source = field.value as VerifiedRoute;
-    originalSdkRecord(source, ['selector', 'modelId', 'apiMode', 'endpoint',
-      'structuredCapability', 'providerOptions'], ['credential']);
-    if (Object.hasOwn(source, 'credential')) originalSdkRecord(source.credential, ['reference', 'header']);
-    originalSdkRecord(source.structuredCapability, ['operation', 'adapter', 'model']);
+  const selection = packageCustody.readRegisteredSdkRouteSelection(original);
+  const routes = Array.from({length: selection.routes.length}, (_, index) => {
+    const source = selection.routes[index];
     const {selector, modelId, apiMode, endpoint} = source;
-    if ([selector, modelId, apiMode].some(value => typeof value !== 'string' ||
-          value.length === 0 || value.length > 256) || selectors.has(selector) ||
+    if ([modelId, apiMode].some(value => typeof value !== 'string' ||
+          value.length === 0 || value.length > 256) ||
         typeof endpoint !== 'string' || endpoint.length > 2048) fail(invalidSdkInstallation);
-    selectors.add(selector);
     const route = Object.freeze({providerId, selector, modelId, apiMode, endpoint});
     const providerOptions = sdkProviderOptions(source.providerOptions, adapter.optionNamespace, adapter.optionSchema);
     let credential: Credentials | undefined;
@@ -119,9 +112,8 @@ export function readVerifiedRegisteredSdkProvider(
         return verifyRequest(wire, call, route, providerOptions);
       }});
   });
-  if (selectors.size !== original.routes.length || !selectors.has(original.defaultSelector)) fail(invalidSdkInstallation);
   checkPreparation();
-  return Object.freeze({defaultSelector: original.defaultSelector, routes: Object.freeze(routes)});
+  return Object.freeze({defaultSelector: selection.defaultSelector, routes: Object.freeze(routes)});
 }
 
 type PhysicalInput = Readonly<{
