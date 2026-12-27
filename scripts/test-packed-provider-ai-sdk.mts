@@ -55,11 +55,14 @@ const registeredCheckpointFailures: Readonly<Record<string, string>> = Object.fr
   [changedCheckpointProvider]: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
   [missingCheckpointOriginal]: 'InvalidResolution',
   [unavailableCheckpointProvider]: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
-  'registered-checkpoint-stale-lease': 'ResumeClaimStale',
-  'registered-checkpoint-link-ack-lost': 'ModelOriginalCurrentCutOutcomeUnknown',
-  'registered-checkpoint-invalidation-ack-lost': 'ModelOriginalCurrentCutOutcomeUnknown',
 });
-const registeredCheckpointCases = [registeredCheckpointCase, ...Object.keys(registeredCheckpointFailures), registeredReportedRecovery];
+const checkpointFaults: Readonly<Record<string, string>> = Object.freeze({
+  'registered-checkpoint-stale-lease': 'expiry',
+  'registered-checkpoint-link-ack-lost': 'claim',
+  'registered-checkpoint-invalidation-ack-lost': 'entry',
+});
+const checkpointRefusals = [...Object.keys(registeredCheckpointFailures), ...Object.keys(checkpointFaults)];
+const registeredCheckpointCases = [registeredCheckpointCase, ...checkpointRefusals, registeredReportedRecovery];
 const registeredInterruptionCases: readonly string[] = ['registered-response-loss', 'registered-entered-cancel'];
 const registeredHttpFailures: Readonly<Record<string, number>> = Object.freeze({
   'registered-http-401': 401, 'rate-limit': 429, 'registered-http-503': 503,
@@ -161,8 +164,8 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const providerChanged = caseId === changedCheckpointProvider;
     const rawDenied = caseId === rawCaptureDenied;
     const expectedFailure = approved || rawDenied && !first ? registeredCheckpointFailures[caseId] : undefined;
-    const expectedPendingClose = approved && (expectedFailure === 'ResumeClaimStale' ||
-      expectedFailure === 'ModelOriginalCurrentCutOutcomeUnknown');
+    const fault = approved ? checkpointFaults[caseId] : undefined;
+    const expectedPendingClose = fault === 'entry';
     const shouldSend = approved && caseId === registeredCheckpointCase;
     assert(first || approved || expired && missingOriginal || phase === 'cold' && (caseId === registeredCheckpointCase || rawDenied));
     if (!first) assert.notEqual(pid, originalPid);
@@ -175,14 +178,25 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     for (const field of ['tlsAttempts', 'peerConnections', 'posts']) assert.equal(value[field], shouldSend ? 1 : 0);
     assert.equal(value.legacyDatabaseOpens, 0);
     assert.equal(value.enteredBeforeSend, shouldSend);
-    if (approved && expectedFailure === 'ModelOriginalCurrentCutOutcomeUnknown') {
-      const loss = value.lostCutCommit as {phase: string; revision: number; operationId: string};
-      const expectedPhase = caseId === 'registered-checkpoint-link-ack-lost' ? ['ready', 0] : ['confirmed', 3];
-      assert.deepEqual([loss?.phase, loss?.revision], expectedPhase);
-      assert.match(loss.operationId, /^[0-9a-f-]{36}$/u);
-    } else assert.equal(value.lostCutCommit, undefined);
-    assert.equal(value.credentialReads, approved && !rawDenied && !providerChanged &&
-      !missingOriginal && !providerUnavailable ? 1 : 0);
+    if (fault) {
+      assert.deepEqual(value.approval, value.checkpointIdentity);
+      const boundary = value.boundary as {pendingRevision: number; claimRevision: number; generation: number;
+        expiredAtClaimDeadline: boolean; lostAck?: string; state: Observation};
+      assert(boundary);
+      const {pendingRevision, claimRevision, state} = boundary;
+      assert(Number.isSafeInteger(pendingRevision) && pendingRevision > 0);
+      assert.equal(claimRevision, pendingRevision + 1);
+      assert.equal(boundary.generation, 1);
+      assert.equal(boundary.expiredAtClaimDeadline, fault === 'expiry');
+      assert.equal(boundary.lostAck, fault === 'expiry' ? undefined : fault);
+      // The confirmed stop belongs to the earlier published revision only.
+      assert.deepEqual(state, {sameRun: true, revision: claimRevision, dispatchReserved: true,
+        physicalStartClaimed: true, signedResolution: true, resuming: true, publishedStatus: 'running',
+        publishedRevision: pendingRevision, publishedStop: 'confirmed', scopePresent: true,
+        ordinalPresent: fault === 'entry', attemptMatches: fault === 'entry',
+        settlementPresent: false, enteredEvidenceMatches: null});
+    } else assert.equal(value.boundary, undefined);
+    assert.equal(value.credentialReads, shouldSend ? 1 : 0);
     if (providerUnavailable || providerChanged) {
       assert.match(value.originalInputFingerprint as string, cid);
       assert.equal(value.activeSelector, approved && providerUnavailable ? 'replacement-selector' : 'fixture-selector');
@@ -194,7 +208,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert.equal(value.originalInputFingerprint, undefined);
       assert.equal(value.activeSelector, undefined);
     }
-    assert.equal(value.invalidSignatureReason, approved && (rawDenied || missingOriginal || providerChanged || providerUnavailable || caseId === registeredCheckpointCase)
+    assert.equal(value.invalidSignatureReason, approved
       ? 'ResolutionAuthenticationFailed' : undefined);
     if (missingOriginal && !first) {
       const evidence = value.missingBindingEvidence as {originalSha256: string; admittedSha256: string} | undefined;
@@ -742,7 +756,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
     [registeredResponsesLimitCase, 'cold'],
     [registeredCapabilityCase, 'cold', 'changed-route', 'retained-unbound'],
     [registeredCheckpointCase, 'approve', 'cold'], [registeredReportedRecovery, 'approve', 'cold'],
-    ...Object.keys(registeredCheckpointFailures).map(id =>
+    ...checkpointRefusals.map(id =>
       id === missingCheckpointOriginal ? [id, 'approve', 'expire'] : id === rawCaptureDenied ? [id, 'approve', 'cold'] : [id, 'approve']),
     ...directProviderCases.map(id => [id, 'cold']),
     ...Object.keys(registeredTerminalFailures).map(id => [id, 'cold']),

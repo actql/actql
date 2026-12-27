@@ -14,13 +14,12 @@ import {open, type CheckpointSummary, type InstalledModelSdkRegistration, type R
 import {createRegisteredSdkProvider} from '@actql/provider-ai-sdk';
 import {observeOwnScopedStateFds} from './conformance.mjs';
 import {adoptedProviderBinding, adoptedRegisteredEvidence} from './adopted-registered-model-evidence.fixture.mjs';
-import {assertNoLegacyModelDatabases, modelJournalPath, observeLegacyModelDatabaseOpens, readCombinedModelJournal,
+import {failedProviderObservation, assertNoLegacyModelDatabases, modelJournalPath, observeLegacyModelDatabaseOpens, readCombinedModelJournal,
   readConfirmedModelResourceCut, fingerprintFixtureCombinedModelInput, omitFixtureCombinedModelInput, verifyFixtureCombinedModelInputStillAbsent} from './model-resource-cut.fixture.mjs';
 
 type FixtureJsonPath = Parameters<typeof readFile>[0];
 type SubmissionReference = ReturnType<Awaited<ReturnType<typeof open>>['newSubmission']>;
 type RunCheckpoint = CheckpointSummary & {subject: Extract<CheckpointSummary['subject'], {kind: 'run_unit'}>};
-type BoundEvent = {name: string; code?: string; primaryCode?: string; issueTag?: number; nestedIssueTag?: number; ref?: RunReference};
 type ConnectModelTls = (options: tls.ConnectionOptions, callback?: () => void) => tls.TLSSocket;
 
 const [phase, caseId, adoptedProvisioner, sourceSha] = process.argv.slice(2);
@@ -36,13 +35,11 @@ const missingBinding = caseId === 'registered-checkpoint-missing-binding';
 assert(!expire || missingBinding);
 const leaseExpired = caseId === 'registered-checkpoint-stale-lease';
 const reportedRecovery = caseId === 'registered-checkpoint-reported-response-recovery';
-const lostCut = caseId === 'registered-checkpoint-link-ack-lost' ? {phase: 'ready', revision: 0}
-  : caseId === 'registered-checkpoint-invalidation-ack-lost' ? {phase: 'confirmed', revision: 3}
-  : undefined;
-assert(caseId === 'registered-checkpoint' || rawDenied || changedRoute || providerUnavailable || missingBinding || leaseExpired ||
-  lostCut !== undefined || reportedRecovery);
+const fault = leaseExpired ? 'expiry' : caseId === 'registered-checkpoint-link-ack-lost' ? 'claim'
+  : caseId === 'registered-checkpoint-invalidation-ack-lost' ? 'entry' : undefined;
+assert(caseId === 'registered-checkpoint' || rawDenied || changedRoute || providerUnavailable || missingBinding || fault !== undefined || reportedRecovery);
 assert(phase !== 'cold' || caseId === 'registered-checkpoint' || reportedRecovery || rawDenied);
-const refused = rawDenied || changedRoute || providerUnavailable || missingBinding || leaseExpired || lostCut !== undefined;
+const refused = rawDenied || changedRoute || providerUnavailable || missingBinding || fault !== undefined;
 const positiveSend = approve && !refused;
 const put = (file: string, value: unknown) => writeFile(file, JSON.stringify(value), {mode: 0o600, flag: 'wx'});
 const read = async <Value,>(file: FixtureJsonPath): Promise<Value> => JSON.parse(await readFile(file, 'utf8')) as Value;
@@ -120,7 +117,7 @@ let tlsAttempts = 0, posts = 0, credentialReads = 0, peerConnections = 0;
 let resourceCutBeforeSend = false;
 let peer: Server | undefined;
 const originalEnv = process.env, originalConnect = tls.connect;
-let claimAtParkedCommit: ReturnType<typeof readClaim> | undefined, advancedTime: number | undefined, terminalCause: string | undefined, firstClose = 'unobserved';
+let advancedTime: number | undefined, terminalCause: string | undefined, firstClose = 'unobserved';
 let approval: typeof checkpointIdentity, scopedStateFd0, typedResult;
 let registeredEvidence: ReturnType<typeof adoptedRegisteredEvidence> | undefined;
 let postedContentCid: string | undefined;
@@ -145,7 +142,11 @@ function installFixtureClock() {
       return Reflect.construct(target, args.length === 0 && advancedTime !== undefined ? [advancedTime] : args, receiver);
     },
     get(target, property, receiver) {
-      return property === 'now' ? () => advancedTime ?? realNow() : Reflect.get(target, property, receiver);
+      if (property !== 'now') return Reflect.get(target, property, receiver);
+      return () => {
+        if (leaseExpired && advancedTime !== undefined) reached();
+        return advancedTime ?? realNow();
+      };
     },
   });
 }
@@ -155,23 +156,44 @@ function assertNoModelEntries(journal: DatabaseSync) {
   }
 }
 
-const readClaim = (database: DatabaseSync, definitionCid: string) => {
-  const row = database.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_runs'
+function claimRecord(database: DatabaseSync, definitionCid: string) {
+  const row = database.prepare(`SELECT revision, body FROM actql_records WHERE namespace = 'client_runs'
     AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(definitionCid);
-  assert(row?.body instanceof Uint8Array);
-  const checkpoint = JSON.parse(Buffer.from(row.body).toString('utf8')).checkpoint;
-  const intent = (typeof checkpoint === 'string' ? JSON.parse(checkpoint) : checkpoint).resume_intent;
-  const lease = typeof intent === 'string' ? JSON.parse(intent) : intent;
-  assert.equal(lease.state, 'claimed');
-  return {generation: Number(lease.generation), lease_expires_ms: Number(lease.lease_expires_ms)};
-};
+  if (!(row?.body instanceof Uint8Array)) return;
+  const run = JSON.parse(Buffer.from(row.body).toString('utf8'));
+  const checkpoint = run.checkpoint && JSON.parse(run.checkpoint);
+  if (!checkpoint?.resume_intent) return;
+  const lease = JSON.parse(checkpoint.resume_intent);
+  return {runId: JSON.parse(run.run_definition).run_id, revision: Number(row.revision),
+    state: lease.state as string, generation: Number(lease.generation), lease_expires_ms: Number(lease.lease_expires_ms),
+    digest: createHash('sha256').update(row.body).digest('hex')};
+}
+function readClaim(database: DatabaseSync, definitionCid: string) {
+  const record = claimRecord(database, definitionCid);
+  assert(record && record.state === 'claimed');
+  return record;
+}
+let reached: () => void;
+const observed = new Promise<void>(resolve => {reached = resolve;});
+let pendingRevision: number | undefined;
+let claimed: ReturnType<typeof readClaim> | undefined;
+let lostAck: 'claim' | 'entry' | undefined;
+let entryDigest: string | undefined;
+function entryOriginal(database: DatabaseSync) {
+  const rows = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_model_call_originals' LIMIT 2").all();
+  if (!rows.length) return;
+  assert.equal(rows.length, 1);
+  const body = rows[0].body;
+  assert(body instanceof Uint8Array);
+  assert.equal(JSON.parse(Buffer.from(body).toString('utf8')).run_definition_cid, leaseDefinitionCid);
+  return createHash('sha256').update(body).digest('hex');
+}
 const databasePrototype = DatabaseSync.prototype;
 const realExec = databasePrototype.exec;
 const stopObservingOpens = observeLegacyModelDatabaseOpens();
 let stoppedRunId: string | undefined;
 let leaseDefinitionCid: string | undefined;
 let approvalReference: RunReference | undefined;
-let lostCutCommit: {revision: number; phase: string; operationId: string} | undefined;
 function reportedSettlement(ref: RunReference) {
   const {journal, entrySha256, settlementSha256, providerBindingCid} = readCombinedModelJournal(ref, 'SavedFailure',
     false, (scope, slot) => adoptedProviderBinding(resolve('.state'), ref.runDefinitionCid, scope, slot));
@@ -200,30 +222,42 @@ function stopAfterReportedSettlement(database: DatabaseSync, ref: RunReference) 
   // Exit from the COMMIT hook before the Run can publish or return its lease.
   process.exit(0);
 }
-if (approve && (leaseExpired || lostCut !== undefined || reportedRecovery)) {
+if (approve && (fault || reportedRecovery)) {
   // The Store captures exec when it opens. Arm only after locating the Run.
   databasePrototype.exec = function (sql) {
     realExec.call(this, sql);
-    if (sql !== 'COMMIT' || leaseDefinitionCid === undefined || advancedTime !== undefined || lostCutCommit !== undefined ||
+    if (sql !== 'COMMIT' || leaseDefinitionCid === undefined || advancedTime !== undefined || lostAck !== undefined ||
         this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() === undefined) return;
     if (reportedRecovery) return stopAfterReportedSettlement(this, approvalReference!);
-    if (lostCut !== undefined) {
-      const row = this.prepare(`SELECT body FROM actql_records
-        WHERE namespace = 'client_model_resource_cut' AND length(record_key) = 143 AND revision = ? LIMIT 1`).get(lostCut.revision);
-      if (row === undefined) return;
-      assert(row.body instanceof Uint8Array);
-      const cut = JSON.parse(Buffer.from(row.body).toString('utf8'));
-      assert.equal(cut.phase, lostCut.phase);
-      assert.deepEqual([cut.identity.runId, cut.identity.runDefinitionCid], [stoppedRunId, leaseDefinitionCid]);
-      lostCutCommit = {...lostCut, operationId: cut.operation_id};
-      throw Object.assign(new Error('FixtureModelCutCommitResponseLost'), {code: 'FixtureModelCutCommitResponseLost'});
+    // First observe the signed pending revision, then the committed claim with
+    // no Entry. Only the Entry case allows the next transaction to start.
+    const saved = claimRecord(this, leaseDefinitionCid);
+    if (!saved) return;
+    assert.equal(saved.runId, stoppedRunId);
+    if (saved.state === 'pending') {
+      pendingRevision = saved.revision;
+      return;
     }
-    const saved = this.prepare(`SELECT 1 AS saved FROM actql_records
-      WHERE namespace = 'client_model_resource_cut' AND length(record_key) = 215 AND revision = 0 LIMIT 1`).get();
-    if (saved === undefined) return;
-    claimAtParkedCommit = readClaim(this, leaseDefinitionCid);
-    assert(claimAtParkedCommit.lease_expires_ms > realNow());
-    advancedTime = claimAtParkedCommit.lease_expires_ms;
+    if (saved.state !== 'claimed') return;
+    if (!claimed) {
+      assert(pendingRevision !== undefined && pendingRevision < saved.revision);
+      assert(saved.lease_expires_ms > realNow());
+      assertNoModelEntries(this);
+      claimed = saved;
+      if (leaseExpired) {
+        advancedTime = claimed.lease_expires_ms;
+        return;
+      }
+      if (fault === 'entry') return;
+    } else {
+      assert.deepEqual(saved, claimed);
+      entryDigest = entryOriginal(this);
+      if (!entryDigest) return;
+    }
+    assert(fault === 'entry' || fault === 'claim');
+    lostAck = fault;
+    reached();
+    throw Object.assign(new Error('FixtureCommitResponseLost'), {code: 'FixtureCommitResponseLost'});
   };
 }
 try {
@@ -288,21 +322,7 @@ try {
     return (originalConnect as ConnectModelTls).call(tls,
       {...options, host: '127.0.0.1', port: (peer!.address() as AddressInfo).port}, ...args);
   }) as typeof tls.connect;
-  const events: BoundEvent[] = [];
-  let waitingFor: 'dispatch_failed' | undefined;
-  async function waitForEvent(name: NonNullable<typeof waitingFor>) {
-    waitingFor = name;
-    const end = realNow() + 10000;
-    for (let event; realNow() < end;) {
-      event = events.find(event => event.name === name);
-      if (event !== undefined) {
-        waitingFor = undefined;
-        return event;
-      }
-      await pause(20);
-    }
-    assert.fail(JSON.stringify({name, events}));
-  }
+  let waitingFor: typeof fault;
   const signer = {keyId: 'registered-model-reviewer-key', reviewerId: 'registered-model-reviewer'};
   const key = await readFile('.state/source/' + signer.keyId + '.pem', 'utf8');
   const dataHandlingContractWire = JSON.stringify(handling);
@@ -331,6 +351,8 @@ try {
     modelSdkRegistrations, llm: {transport: modelTransport()},
   }});
   let refusalJournal;
+  // Local captures Date.now when opening. Advance only at the original claim.
+  if (approve && leaseExpired) installFixtureClock();
   const client = await openClient();
   try {
     assert.equal(credentialReads, 0);
@@ -347,7 +369,7 @@ try {
         const submissionRef = client.newSubmission({nonce});
         const run = await client.start(program, {submissionRef});
         const status = await run.wait({signal: AbortSignal.timeout(15000)});
-        assert.equal(status.status, 'waiting_checkpoint', JSON.stringify(events));
+        assert.equal(status.status, 'waiting_checkpoint');
         const {items} = await client.checkpoints({checkpointId: status.checkpoint!.id});
         assert.equal(items.length, 1);
         assert.equal(items[0].checkpointCid, status.checkpoint!.checkpoint_cid);
@@ -384,6 +406,14 @@ try {
         assert.equal(prior.checkpoint?.checkpoint_cid, original.checkpointCid);
         assert.deepEqual([credentialReads, tlsAttempts, peerConnections, posts], [0, 0, 0, 0]);
       }
+      const checkAdmission = async () => {
+        const lookup = await client.lookupSubmission(await read<SubmissionReference>(submissionFile));
+        assert.equal(lookup.kind, 'ready');
+        assert.deepEqual(lookup.admission.ref, reference);
+      };
+      // After a lost acknowledgement the Host can refuse further requests.
+      // Check the admitted ref before the fault, then use the committed originals.
+      if (fault && !leaseExpired) await checkAdmission();
       const run = await client.attach(reference!);
       if (approve && missingBinding) {
         const checkpoint = await read<RunCheckpoint>(checkpointFile);
@@ -444,11 +474,6 @@ try {
           assert.deepEqual([tlsAttempts, peerConnections, posts, credentialReads], [0, 0, 0, 0]);
           assert.equal((await run.status()).status, 'waiting_checkpoint');
         }
-        if (leaseExpired) {
-          // Advance only after the parked state's reference is durable. The
-          // claim's recorded generation and expiry stay unchanged.
-          installFixtureClock();
-        }
         approvalReference = reference;
         leaseDefinitionCid = reference!.runDefinitionCid;
         const resolved = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
@@ -461,16 +486,15 @@ try {
         assert.equal(signed.run_id, stoppedRunId);
         approval = {checkpointId: signed.checkpoint_id, checkpointCid: signed.checkpoint_cid,
           runId: signed.run_id, runDefinitionCid: signed.run_definition_cid};
-        if (leaseExpired || lostCut !== undefined) {
-          const failure = await waitForEvent('dispatch_failed');
-          terminalCause = failure.primaryCode;
-          if (leaseExpired) {
-            assert(claimAtParkedCommit);
-            assert.equal(terminalCause, 'ResumeClaimStale', JSON.stringify(events));
-          } else {
-            assert(lostCutCommit);
-            assert.equal(terminalCause, 'ModelOriginalCurrentCutOutcomeUnknown', JSON.stringify(events));
-          }
+        if (fault !== undefined) {
+          waitingFor = fault;
+          let timer: NodeJS.Timeout | undefined;
+          try {
+            await Promise.race([observed, new Promise<never>((_, reject) => {
+              timer = setTimeout(() => reject(new Error('Missing committed ' + fault)), 10000);
+            })]);
+          } finally { clearTimeout(timer); }
+          waitingFor = undefined;
         } else if (changedRoute || providerUnavailable) {
           // Adoption records revalidation on the answered Run, not in a JS dispatch callback.
           const terminal = await run.wait({until: 'terminal', signal: AbortSignal.timeout(10000)});
@@ -481,8 +505,7 @@ try {
           assert.equal(terminalCause, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
           if (providerUnavailable) unavailableProviderTerminal = terminal.status;
         } else if (!rawDenied) {
-          assert.equal((await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)})).status, 'succeeded',
-            JSON.stringify(events));
+          assert.equal((await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)})).status, 'succeeded');
         }
       }
       if (rawDenied) {
@@ -509,11 +532,7 @@ try {
         assert.deepEqual(typedResult, reportedRecovery ? [{id: 'original-text', outcome: 'failed:truncated', value: null}]
           : [{id: 'original-text', outcome: 'ok', value: {answer: true}}]);
       }
-      if (!leaseExpired) {
-        const lookup = await client.lookupSubmission(await read<SubmissionReference>(submissionFile));
-        assert.equal(lookup.kind, 'ready');
-        assert.deepEqual(lookup.admission.ref, reference);
-      }
+      if (!fault) await checkAdmission();
     }
   } catch (error) {
     // close() can itself fail. Keep the preceding public observation without
@@ -531,8 +550,7 @@ try {
   } finally {
     try { await client.close(); firstClose = 'closed'; }
     catch (cause) {
-      const parked = approve && (terminalCause === 'ResumeClaimStale' || terminalCause === 'ModelOriginalCurrentCutOutcomeUnknown');
-      if (!parked || (cause as {code?: string} | null)?.code !== 'ClientCleanupPending') throw cause;
+      if (lostAck !== 'entry' || (cause as {code?: string} | null)?.code !== 'ClientCleanupPending') throw cause;
       firstClose = (cause as {code: string}).code;
     } finally {
       if (leaseExpired || reportedRecovery || expire) {
@@ -544,19 +562,14 @@ try {
   // synthetic provider key or inflate the selected transport's acquisition count.
   delete process.env.OPENAI_API_KEY;
   process.env = originalEnv;
-  if (approve && (leaseExpired || lostCut !== undefined)) {
-    assert.equal(firstClose, 'ClientCleanupPending');
-    await assert.rejects(async () => {
-      const competing = await openClient();
-      await competing.close();
-    }, {code: 'LocalHostOpeningUnavailable'});
-  } else {
+  if (firstClose === 'closed') {
     scopedStateFd0 = observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0;
     assert.equal(scopedStateFd0, true);
   }
   await assertNoLegacyModelDatabases();
   const journal = new DatabaseSync(modelJournalPath, {readOnly: true});
   let attempts: {attempt_cid: string; state: 'SavedSuccess'}[] = [], settlement;
+  let boundary;
   let reportedJournal: ReturnType<typeof readCombinedModelJournal>['journal'] | undefined;
   try {
     const checkpoint = await read<RunCheckpoint>(checkpointFile);
@@ -587,6 +600,27 @@ try {
       assertNoModelEntries(journal);
       registeredEvidence = adoptedRegisteredEvidence(resolve('.state'), reference!.runDefinitionCid);
       assert.deepEqual(registeredEvidence, []);
+    } else if (approve && fault) {
+      assert(claimed);
+      assert.deepEqual(readClaim(journal, reference!.runDefinitionCid), claimed);
+      const checkpointRow = journal.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+      assert(checkpointRow?.body instanceof Uint8Array);
+      const saved = JSON.parse(JSON.parse(Buffer.from(checkpointRow.body).toString('utf8')).checkpoint);
+      const resolution = JSON.parse(saved.verified_wire).resolution;
+      assert.deepEqual([resolution.decision, resolution.checkpoint_cid, resolution.run_id, resolution.resolution_cid],
+        ['approved', checkpoint.checkpointCid, checkpoint.subject.runId, saved.resolution_cid]);
+      if (fault !== 'entry') assertNoModelEntries(journal);
+      else {
+        assert(entryDigest);
+        assert.equal(entryOriginal(journal), entryDigest);
+        for (const [namespace, count] of [['client_model_call_ordinals', 1], ['client_model_call_settlements', 0]] as const) {
+          assert.equal(journal.prepare('SELECT count(*) AS n FROM actql_records WHERE namespace = ?').get(namespace)?.n, count);
+        }
+      }
+      const state = failedProviderObservation(reference!);
+      assert(!state.unavailable);
+      boundary = {pendingRevision, claimRevision: claimed.revision, generation: claimed.generation,
+        expiredAtClaimDeadline: advancedTime === claimed.lease_expires_ms, lostAck, state};
     } else if (missingBinding) {
       assertNoModelEntries(journal);
       if (adopted) {
@@ -612,18 +646,6 @@ try {
         settlement = {attemptCid: saved.attemptCid, slotCid: saved.slotCid};
       }
     }
-    if (approve && leaseExpired) {
-      assert.deepEqual(readClaim(journal, reference!.runDefinitionCid), claimAtParkedCommit);
-      assert.equal(journal.prepare(`SELECT 1 FROM actql_records
-        WHERE namespace = 'client_model_resource_cut' AND length(record_key) = 143 LIMIT 1`).get(), undefined);
-    }
-    if (approve && lostCut !== undefined) {
-      const row = journal.prepare(`SELECT revision, body FROM actql_records
-        WHERE namespace = 'client_model_resource_cut' AND length(record_key) = 143`).get();
-      assert(row?.body instanceof Uint8Array);
-      const cut = JSON.parse(Buffer.from(row.body).toString('utf8'));
-      assert.deepEqual({revision: row.revision, phase: cut.phase, operationId: cut.operation_id}, lostCutCommit);
-    }
   } finally { journal.close(); }
   if (phase === 'cold' && caseId === 'registered-checkpoint') {
     const checkpoint = await read<RunCheckpoint>(checkpointFile);
@@ -645,7 +667,7 @@ try {
           } else {
             const timeout = realNow() + 10_000;
             while (observeModelOriginals(reference!, reviewCid).keys.length !== 0 && realNow() < timeout) await pause(20);
-            assert.deepEqual(observeModelOriginals(reference!, reviewCid), {...saved, keys: []}, JSON.stringify(events));
+            assert.deepEqual(observeModelOriginals(reference!, reviewCid), {...saved, keys: []});
             for (const path of paths) await assert.rejects(access(path), {code: 'ENOENT'});
             if (adopted) reviewRetired = true;
           }
@@ -655,7 +677,7 @@ try {
     assert.equal(observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0, true);
   }
   assert.deepEqual([tlsAttempts, peerConnections, posts], positiveSend ? [1, 1, 1] : [0, 0, 0]);
-  assert.equal(credentialReads, approve && !rawDenied && !changedRoute && !providerUnavailable && !missingBinding ? 1 : 0);
+  assert.equal(credentialReads, positiveSend ? 1 : 0);
   if (changedRoute || providerUnavailable) {
     originalInputFingerprint = fingerprintFixtureCombinedModelInput(reference!);
     if (approve) assert.equal(originalInputFingerprint, intactOnReopen);
@@ -668,7 +690,7 @@ try {
     adapter, lock, sdk, firstClose, scopedStateFd0, taskCid, terminalCause, approval,
     attempts, settlement, typedResult, usageCounts, registeredEvidence, credentialReads, tlsAttempts, peerConnections, posts,
     ...(adopted ? {enteredBeforeSend: resourceCutBeforeSend, checkpointIdentity, reviewRetired} : {resourceCutBeforeSend}),
-    legacyDatabaseOpens: 0, lostCutCommit, missingOriginalExit, expiryControl, invalidSignatureTarget, invalidSignatureReason, originalInputFingerprint,
+    legacyDatabaseOpens: 0, boundary, missingOriginalExit, expiryControl, invalidSignatureTarget, invalidSignatureReason, originalInputFingerprint,
     ...(changedRoute || providerUnavailable ? {activeSelector, resolvedModel, unavailableProviderTerminal} : {}),
     ...(refusalJournal === undefined ? {} : {journal: refusalJournal}),
     ...(reportedJournal === undefined ? {} : {journal: reportedJournal}),

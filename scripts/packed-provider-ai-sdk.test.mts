@@ -817,6 +817,36 @@ test('required Node Model consumers share one producer and retain the original a
   }
 });
 
+test('registered Checkpoint faults distinguish the committed claim, Entry and prior stop', () => {
+  const cid = 'sha256:' + '1'.repeat(64);
+  const checkpointIdentity = {checkpointId: 'checkpoint-a', checkpointCid: cid, runId: 'run-a', runDefinitionCid: cid};
+  for (const [suffix, fault] of [['stale-lease', 'expiry'], ['link-ack-lost', 'claim'], ['invalidation-ack-lost', 'entry']]) {
+    const caseId = 'registered-checkpoint-' + suffix;
+    const entry = fault === 'entry';
+    const state = {sameRun: true, revision: 7, dispatchReserved: true, physicalStartClaimed: true,
+      signedResolution: true, resuming: true, publishedStatus: 'running', publishedRevision: 6,
+      publishedStop: 'confirmed', scopePresent: true, ordinalPresent: entry, attemptMatches: entry,
+      settlementPresent: false, enteredEvidenceMatches: null};
+    const boundary = {pendingRevision: 6, claimRevision: 7, generation: 1, expiredAtClaimDeadline: fault === 'expiry',
+      lostAck: fault === 'expiry' ? undefined : fault, state};
+    const observation = {caseId, phase: 'approve', pid: 42, reference: {runDefinitionCid: cid, authorityScopeCid: cid},
+      taskCid: cid, checkpointIdentity, approval: checkpointIdentity, invalidSignatureReason: 'ResolutionAuthenticationFailed',
+      firstClose: entry ? 'ClientCleanupPending' : 'closed', scopedStateFd0: entry ? undefined : true,
+      attempts: [], credentialReads: 0, tlsAttempts: 0, peerConnections: 0, posts: 0, legacyDatabaseOpens: 0,
+      enteredBeforeSend: false, usageCounts: {authorize: 0, capture: 0, record: 0}, boundary};
+    const check = (change: Observation) => checkPackedProviderObservation({caseId, phase: 'approve',
+      pid: 42, originalPid: 41, observation: {...observation, ...change}});
+    check({});
+    for (const change of [{boundary: undefined}, {credentialReads: 1}, {tlsAttempts: 1}, {posts: 1},
+      {boundary: {...boundary, lostAck: entry ? 'claim' : 'entry'}},
+      {boundary: {...boundary, expiredAtClaimDeadline: fault !== 'expiry'}},
+      ...[{publishedRevision: 7}, {signedResolution: false}, {ordinalPresent: !entry}, {attemptMatches: !entry},
+        {settlementPresent: true}].map(delta => ({boundary: {...boundary, state: {...state, ...delta}}}))]) {
+      assert.throws(() => check(change), {code: 'ERR_ASSERTION'});
+    }
+  }
+});
+
 test('registered Checkpoint acceptance binds one approval send and requires a fresh process to read Saved', () => {
   const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   const caseId = 'registered-checkpoint';
