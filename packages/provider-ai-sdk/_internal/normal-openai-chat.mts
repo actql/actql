@@ -3,88 +3,95 @@ import {originalLocalModelHttpTransport} from './local-model-http-transport.mjs'
 import {prepareSharedRegisteredSdkCall} from './shared-registered-call.mjs';
 import type {RegisteredSdkModelGeneration, RegisteredSdkProviderOptions} from '../index.d.ts';
 
+const registrationIssues = {
+  invalid_configuration: 'InvalidOpenAIProviderConfiguration',
+  missing_call_timeout: 'InvalidRegisteredSdkTransportTimeouts',
+  timeout_budget_exceeded: 'OpenAIProviderTimeoutBudgetExceeded',
+} as const;
+
 interface ConfigurationContext {
+  validateSharedRegisteredSdkOptions(options: {
+    generation: RegisteredSdkProviderOptions['generation'];
+    budget: RegisteredSdkProviderOptions['budget'];
+    transportTimeouts: ReturnType<ReturnType<typeof originalLocalModelHttpTransport>['fixedOriginalTransportTimeouts']>;
+  }): '' | keyof typeof registrationIssues;
+  validateSharedRegisteredSdkGeneration(count: number, maxTokens: bigint,
+    read: (index: number) => RegisteredSdkModelGeneration): boolean;
   installSharedRegisteredSdk(entries: readonly SharedProviderOptions[],
     prepare: typeof prepareSharedRegisteredSdkCall): void;
 }
 
 const refuse: (code: string) => never = code => {throw Object.assign(new TypeError(code), {code});};
-const maxInt = 2147483647;
-const maxSafe = 9007199254740991n;
-const data = (source: unknown, required: readonly string[], optional: readonly string[] = []): Readonly<Record<string, unknown>> => {
+function ownFields(source: unknown): PropertyDescriptorMap {
   if (source === null || typeof source !== 'object' || Array.isArray(source) || types.isProxy(source)) {
     refuse('InvalidOpenAIProviderConfiguration');
   }
-  const fields = Object.getOwnPropertyDescriptors(source as object);
+  return Object.getOwnPropertyDescriptors(source as object);
+}
+
+function data(fields: PropertyDescriptorMap, required: readonly string[], optional: readonly string[] = []) {
   if (required.some(key => !Object.hasOwn(fields, key)) || Reflect.ownKeys(fields).some(key =>
     !required.includes(key as string) && !optional.includes(key as string) || !fields[key as string].enumerable ||
       !Object.hasOwn(fields[key as string], 'value'))) refuse('InvalidOpenAIProviderConfiguration');
   return Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value as unknown]));
-};
+}
 const text = (value: unknown, length: number) => typeof value === 'string' && value.length > 0 && value.length <= length;
-const integer = (value: unknown, min: number, max = maxInt) => Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max;
-const amount = (value: unknown): value is bigint => typeof value === 'bigint' && value > 0n && value <= maxSafe;
-function readRegisteredModelGeneration(raw: unknown, maxTokens: bigint) {
-  if (raw === undefined) return undefined;
-  if (!Array.isArray(raw) || types.isProxy(raw) || !Object.isFrozen(raw) || raw.length < 1 || raw.length > 64) {
-    refuse('InvalidInstalledModelGenerationProfile');
-  }
-  const profiles = new Map<string, RegisteredSdkModelGeneration>();
-  // The existing initial configuration owns this snapshot before it enters
-  // the bounded binding writer. Leave space for other configuration strings.
-  let selectorBytes = 8192;
-  for (let index = 0; index < raw.length; index++) {
-    const field = Object.getOwnPropertyDescriptor(raw, String(index));
-    if (!field?.enumerable || !Object.hasOwn(field, 'value')) refuse('InvalidInstalledModelGenerationProfile');
-    const entry = data(field.value, ['selector', 'temperature', 'topP', 'maxOutputTokens', 'taskMaxOutputTokens'],
-      ['seed']) as unknown as RegisteredSdkModelGeneration;
-    const {selector, temperature, topP, maxOutputTokens, taskMaxOutputTokens, seed} = entry;
-    if (!text(selector, 256) || profiles.has(selector) || !Number.isFinite(temperature) || Object.is(temperature, -0) ||
-        temperature < 0 || temperature > 2 || !Number.isFinite(topP) || topP <= 0 || topP > 1 ||
-        !integer(maxOutputTokens, 1) || !integer(taskMaxOutputTokens, maxOutputTokens) ||
-        BigInt(taskMaxOutputTokens) > maxTokens || seed !== undefined && !Number.isSafeInteger(seed)) {
-      refuse('InvalidInstalledModelGenerationProfile');
-    }
-    selectorBytes -= Buffer.byteLength(selector);
-    if (selectorBytes < 0) refuse('InvalidInstalledModelGenerationProfile');
-    profiles.set(selector, Object.freeze(entry));
-  }
-  return profiles;
+const integer = (value: unknown, min: number, max: number) => Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max;
+// The shared validator accepts Int64. Preserve the authored BigInt across that boundary.
+function representsInt64(value: unknown): value is bigint {
+  return typeof value === 'bigint' && BigInt.asIntN(64, value) === value;
 }
 
-function configuration(options: unknown) {
-  const value = data(options, ['providerId', 'dataHandlingContractWire', 'generation', 'budget', 'observeEgress',
-    'transportTimeouts'], ['maxSecretBytes', 'modelGeneration']) as unknown as RegisteredSdkProviderOptions;
-  const generation = data(value.generation, ['temperature', 'topP', 'maxOutputTokens'], ['seed']) as unknown as RegisteredSdkProviderOptions['generation'];
-  const budget = data(value.budget, ['maxCalls', 'maxRows', 'maxTokens', 'maxCostUnits', 'maxDurationMs']) as unknown as RegisteredSdkProviderOptions['budget'];
-  const maxSecretBytes = value.maxSecretBytes ?? 4096;
-  const transportTimeouts = originalLocalModelHttpTransport().fixedOriginalTransportTimeouts(value.transportTimeouts);
-  if (!text(value.providerId, 256) || !text(value.dataHandlingContractWire, 4096) ||
-      !integer(maxSecretBytes, 1, 4096) || typeof value.observeEgress !== 'function' ||
-      !Number.isFinite(generation.temperature) || !Number.isFinite(generation.topP) ||
-      !integer(generation.maxOutputTokens, 1) ||
-      generation.seed !== undefined && !Number.isSafeInteger(generation.seed) ||
-      !integer(budget.maxRows, 1, 64) ||
-      ![budget.maxCalls, budget.maxTokens, budget.maxCostUnits, budget.maxDurationMs].every(amount)) {
-    refuse('InvalidOpenAIProviderConfiguration');
+function typedGeneration(value: RegisteredSdkProviderOptions['generation']): boolean {
+  return typeof value.temperature === 'number' && typeof value.topP === 'number' &&
+    typeof value.maxOutputTokens === 'number' && (value.seed === undefined || typeof value.seed === 'number');
+}
+
+function readRegisteredModelGeneration(raw: unknown, maxTokens: bigint, context: ConfigurationContext) {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || types.isProxy(raw) || !Object.isFrozen(raw)) {
+    refuse('InvalidInstalledModelGenerationProfile');
   }
-  if (transportTimeouts?.callMs === undefined) refuse('InvalidRegisteredSdkTransportTimeouts');
-  if (Object.values(transportTimeouts).some(ms => BigInt(ms) > budget.maxDurationMs)) {
-    refuse('OpenAIProviderTimeoutBudgetExceeded');
-  }
-  return Object.freeze({...value, maxSecretBytes, generation: Object.freeze(generation),
-    budget: Object.freeze(budget), transportTimeouts,
-    modelGeneration: readRegisteredModelGeneration(value.modelGeneration, budget.maxTokens)});
+  const profiles: RegisteredSdkModelGeneration[] = [];
+  const accepted = context.validateSharedRegisteredSdkGeneration(raw.length, maxTokens, index => {
+    const field = Object.getOwnPropertyDescriptor(raw, String(index));
+    if (!field?.enumerable || !Object.hasOwn(field, 'value')) refuse('InvalidInstalledModelGenerationProfile');
+    const entry = data(ownFields(field.value), ['selector', 'temperature', 'topP', 'maxOutputTokens', 'taskMaxOutputTokens'],
+      ['seed']) as unknown as RegisteredSdkModelGeneration;
+    if (typeof entry.selector !== 'string' || typeof entry.taskMaxOutputTokens !== 'number' || !typedGeneration(entry)) {
+      refuse('InvalidInstalledModelGenerationProfile');
+    }
+    const snapshot = Object.freeze(entry);
+    profiles.push(snapshot);
+    return snapshot;
+  });
+  if (!accepted) refuse('InvalidInstalledModelGenerationProfile');
+  return Object.freeze(profiles);
 }
 
 type SharedProviderOptions = ReturnType<typeof sharedProviderOptions>;
 
-function sharedProviderOptions(options: unknown) {
-  const {providerId, dataHandlingContractWire, generation, budget,
-    maxSecretBytes, modelGeneration, transportTimeouts} = configuration(options);
-  return Object.freeze({providerId, dataHandlingContractWire, generation, budget,
-    maxSecretBytes, modelGeneration: modelGeneration === undefined
-      ? undefined : Object.freeze([...modelGeneration.values()]), transportTimeouts});
+function sharedProviderOptions(fields: PropertyDescriptorMap, context: ConfigurationContext) {
+  const value = data(fields, ['providerId', 'dataHandlingContractWire', 'generation', 'budget', 'observeEgress',
+      'transportTimeouts'], ['maxSecretBytes', 'modelGeneration']) as unknown as RegisteredSdkProviderOptions;
+  const generation = Object.freeze(data(ownFields(value.generation),
+    ['temperature', 'topP', 'maxOutputTokens'], ['seed'])) as RegisteredSdkProviderOptions['generation'];
+  const budget = Object.freeze(data(ownFields(value.budget),
+    ['maxCalls', 'maxRows', 'maxTokens', 'maxCostUnits', 'maxDurationMs'])) as RegisteredSdkProviderOptions['budget'];
+  const maxSecretBytes = value.maxSecretBytes ?? 4096;
+  const transportTimeouts = originalLocalModelHttpTransport().fixedOriginalTransportTimeouts(value.transportTimeouts);
+  if (!text(value.providerId, 256) || !text(value.dataHandlingContractWire, 4096) ||
+      !integer(maxSecretBytes, 1, 4096) || typeof value.observeEgress !== 'function' ||
+      !typedGeneration(generation) || typeof budget.maxRows !== 'number' ||
+      ![budget.maxCalls, budget.maxTokens, budget.maxCostUnits, budget.maxDurationMs].every(representsInt64)) {
+    refuse('InvalidOpenAIProviderConfiguration');
+  }
+  const issue = context.validateSharedRegisteredSdkOptions({generation, budget, transportTimeouts});
+  if (issue !== '') refuse(registrationIssues[issue]);
+  const modelGeneration = readRegisteredModelGeneration(value.modelGeneration, budget.maxTokens, context);
+  return Object.freeze({providerId: value.providerId, dataHandlingContractWire: value.dataHandlingContractWire,
+    generation, budget, maxSecretBytes, modelGeneration,
+    transportTimeouts: transportTimeouts as RegisteredSdkProviderOptions['transportTimeouts']});
 }
 
 function registeredProviderBatch(options: unknown) {
@@ -92,7 +99,7 @@ function registeredProviderBatch(options: unknown) {
       !integer(options.length, 1, 64) || Reflect.ownKeys(options).length !== options.length + 1) {
     refuse('InvalidRegisteredSdkProviderConfigurations');
   }
-  const configurations: object[] = [];
+  const configurations: PropertyDescriptorMap[] = [];
   const ids = new Set<string>();
   for (let index = 0; index < options.length; index++) {
     const field = Object.getOwnPropertyDescriptor(options, index);
@@ -101,35 +108,38 @@ function registeredProviderBatch(options: unknown) {
     if (option === null || typeof option !== 'object' || types.isProxy(option) || !Object.isFrozen(option)) {
       refuse('InvalidRegisteredSdkProviderConfigurations');
     }
-    const id = Object.getOwnPropertyDescriptor(option, 'providerId');
+    const fields = Object.getOwnPropertyDescriptors(option);
+    const id = Object.hasOwn(fields, 'providerId') ? fields.providerId : undefined;
     if (!id?.enumerable || !Object.hasOwn(id, 'value') || !text(id.value, 256) || ids.has(id.value)) {
       refuse('InvalidRegisteredSdkProviderConfigurations');
     }
     ids.add(id.value);
-    configurations.push(option);
+    configurations.push(fields);
   }
   return configurations;
 }
 
 type Registration = (_runtime: unknown, context: ConfigurationContext) => Promise<readonly Readonly<Record<string, unknown>>[]>;
 
-function registerSharedProvider(readOptions: () => readonly SharedProviderOptions[]): Registration {
+function registerSharedProvider(readOptions: (context: ConfigurationContext) => readonly SharedProviderOptions[]): Registration {
   let used = false;
   return async (_runtime, context) => {
     if (used) refuse('OpenAIProviderConfigurationReused');
     used = true;
-    if (typeof context?.installSharedRegisteredSdk !== 'function') {
+    if (typeof context?.installSharedRegisteredSdk !== 'function' ||
+        typeof context.validateSharedRegisteredSdkOptions !== 'function' ||
+        typeof context.validateSharedRegisteredSdkGeneration !== 'function') {
       refuse('OpenAIProviderConfigurationContextUnavailable');
     }
-    context.installSharedRegisteredSdk(Object.freeze(readOptions()), prepareSharedRegisteredSdkCall);
+    context.installSharedRegisteredSdk(Object.freeze(readOptions(context)), prepareSharedRegisteredSdkCall);
     return [];
   };
 }
 
 export function createRegisteredSdkProvider(options: unknown): Registration {
-  return registerSharedProvider(() => [sharedProviderOptions(options)]);
+  return registerSharedProvider(context => [sharedProviderOptions(ownFields(options), context)]);
 }
 
 export function createRegisteredSdkProviders(options: unknown): Registration {
-  return registerSharedProvider(() => registeredProviderBatch(options).map(sharedProviderOptions));
+  return registerSharedProvider(context => registeredProviderBatch(options).map(fields => sharedProviderOptions(fields, context)));
 }

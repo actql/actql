@@ -35,7 +35,7 @@ export function admitInstalledNodeOptions(host: OptionAdmission, options: unknow
   return host.clientAdmitInstalledLocalOptions(options, nodeTypes.isProxy);
 }
 
-type RegisteredSdkPort = {
+type RegisteredSdkPort = Parameters<RegisteredSdk['loadSharedRegisteredSdkInstallation']>[2] & {
   clientInstalledLocalRegisteredSdkSelected(options: unknown): boolean;
   clientInstalledLocalRegisteredSdkRouteMatches(admission: unknown, selector: string, modelId: string,
     apiMode: string, endpoint: string): boolean;
@@ -139,7 +139,7 @@ export async function installRegisteredNodeSdk(host: RegisteredSdkPort, original
     const registrations = Object.getOwnPropertyDescriptor(configuration!, 'modelSdkRegistrations')!.value;
     const llm = Object.getOwnPropertyDescriptor(configuration!, 'llm')!.value as object;
     const transport = Object.getOwnPropertyDescriptor(llm, 'transport')!.value;
-    const installation = await loader.loadSharedRegisteredSdkInstallation(registrations, transport);
+    const installation = await loader.loadSharedRegisteredSdkInstallation(registrations, transport, host);
     const route = Object.freeze({
       clientProgramAdmittedStructuredSdkRouteMatches: host.clientInstalledLocalRegisteredSdkRouteMatches,
     });

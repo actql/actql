@@ -4,6 +4,18 @@ import {createRegisteredSdkProvider, createRegisteredSdkProviders} from './index
 
 type Context = Parameters<ReturnType<typeof createRegisteredSdkProvider>>[1];
 
+const common = await import(new URL(
+  '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js', import.meta.url,
+).href) as {
+  clientValidateInstalledRegisteredSdkOptions: Context['validateSharedRegisteredSdkOptions'];
+  clientValidateInstalledRegisteredSdkGeneration: Context['validateSharedRegisteredSdkGeneration'];
+};
+const validators = {
+  validateSharedRegisteredSdkOptions: common.clientValidateInstalledRegisteredSdkOptions,
+  validateSharedRegisteredSdkGeneration: common.clientValidateInstalledRegisteredSdkGeneration,
+};
+
+
 const original = () => ({
   providerId: 'models/first',
   dataHandlingContractWire: '{}',
@@ -22,6 +34,7 @@ test('the public registration lends one immutable batch of provider options to t
   ]));
   const captures: Parameters<Context['installSharedRegisteredSdk']>[0][] = [];
   const context: Context = {
+    ...validators,
     installSharedRegisteredSdk(configurations) {
       captures.push(configurations);
     },
@@ -49,13 +62,17 @@ test('the public registration lends one immutable batch of provider options to t
 
 test('invalid generation, budget, deadline or route options refuse before handing the Host a registration', async () => {
   const options = original();
-  const context: Context = {installSharedRegisteredSdk() {assert.fail('Unexpected registration');}};
+  const context: Context = {...validators, installSharedRegisteredSdk() {assert.fail('Unexpected registration');}};
   const route = {selector: 'alias', temperature: 0.25, topP: 0.5, maxOutputTokens: 2, taskMaxOutputTokens: 6};
   const expectRefusal = (override: object, code: string) =>
     assert.rejects(createRegisteredSdkProvider({...options, ...override})({}, context), {code});
   for (const override of [
     {modelId: 'foreign'}, {baseURL: 'https://foreign.invalid'}, {apiKeyFile: 'unread'},
     {budget: {...options.budget, maxCalls: 0n}},
+    {budget: {...options.budget, maxTokens: 9007199254740992n}},
+    {budget: {...options.budget, maxCostUnits: 18446744073709551617n}},
+    {generation: {...options.generation, seed: Number.NaN}},
+    {generation: {...options.generation, topP: null}},
   ]) {
     await expectRefusal(override, 'InvalidOpenAIProviderConfiguration');
   }
@@ -63,11 +80,15 @@ test('invalid generation, budget, deadline or route options refuse before handin
     'InvalidRegisteredSdkTransportTimeouts');
   await expectRefusal({transportTimeouts: {...options.transportTimeouts, callMs: 401}},
     'OpenAIProviderTimeoutBudgetExceeded');
-  for (const invalid of [{taskMaxOutputTokens: 9}, {topP: 0}, {temperature: 2.1}]) {
+  for (const invalid of [{taskMaxOutputTokens: 9}, {topP: 0}, {temperature: 2.1}, {temperature: -0}]) {
     await expectRefusal({modelGeneration: Object.freeze([{...route, ...invalid}])},
       'InvalidInstalledModelGenerationProfile');
   }
   await expectRefusal({modelGeneration: Object.freeze([route, route])}, 'InvalidInstalledModelGenerationProfile');
+  let getters = 0;
+  await expectRefusal({generation: {...options.generation, get seed() {getters++; return 5;}}},
+    'InvalidOpenAIProviderConfiguration');
+  assert.equal(getters, 0);
   const provider = Object.freeze(options);
   await assert.rejects(createRegisteredSdkProviders(Object.freeze([provider, provider]))({}, context),
     {code: 'InvalidRegisteredSdkProviderConfigurations'});

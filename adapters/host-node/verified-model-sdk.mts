@@ -152,10 +152,18 @@ interface SharedProviderOptions {
 }
 type TransportTimeouts = Readonly<{connectMs: number; headersMs: number; bodyMs: number; callMs: number}>;
 type SharedRegistration = (runtime: object, context: object) => unknown;
+interface RegisteredSdkValidation {
+  clientValidateInstalledRegisteredSdkOptions(options: {
+    generation: unknown; budget: unknown; transportTimeouts: unknown;
+  }): string;
+  clientValidateInstalledRegisteredSdkGeneration(count: number, maxTokens: bigint,
+    read: (index: number) => unknown): boolean;
+}
 
 // Accept configuration only from the ordinary provider's callback. The
 // operation used at execution comes from the captured package image.
-export async function loadSharedRegisteredSdkInstallation(source: unknown, transport: SharedRegistration) {
+export async function loadSharedRegisteredSdkInstallation(source: unknown, transport: SharedRegistration,
+  validate: RegisteredSdkValidation) {
   const installation = packageCustody.ordinaryModelSdkInstallation(source);
   if (installation === undefined) fail(invalidSdkInstallation);
   const physical = packageCustody.readVerifiedSdkPreparation(installation.sdkImageCustody) as PhysicalPreparation;
@@ -166,6 +174,14 @@ export async function loadSharedRegisteredSdkInstallation(source: unknown, trans
   let open = true;
   try {
     await transport(Object.freeze({}), Object.freeze({
+      validateSharedRegisteredSdkOptions(options: Parameters<RegisteredSdkValidation['clientValidateInstalledRegisteredSdkOptions']>[0]) {
+        if (!open) fail(invalidSdkInstallation);
+        return validate.clientValidateInstalledRegisteredSdkOptions(options);
+      },
+      validateSharedRegisteredSdkGeneration(count: number, maxTokens: bigint, read: (index: number) => unknown) {
+        if (!open) fail(invalidSdkInstallation);
+        return validate.clientValidateInstalledRegisteredSdkGeneration(count, maxTokens, read);
+      },
       registeredSdkSelected(id: string) {
         return open && installation.verifiedSdkInstallations.has(id);
       },

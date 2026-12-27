@@ -641,6 +641,10 @@ pub fn select_native_local_file_effect_installation(Array[LocalProjectMockWriteI
 
 pub fn select_native_model_http_configuration(@run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration]) -> Int32?
 
+pub fn validate_registered_sdk_configuration(RegisteredSdkGenerationOptions, RegisteredSdkBudgetOptions, (Int32, Int32, Int32, Int32)) -> Result[Unit, RegisteredSdkConfigurationIssue]
+
+pub fn validate_registered_sdk_generation_overrides(Int32, Int64, (Int32) -> RegisteredSdkGenerationOverride) -> Bool
+
 pub fn verify_saved_effect_request_value_policies(@program_check.EffectComputationCandidate, @program_check.CompileLimits, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, @run_publication_host.ClientEffectComputationIssue], (String) -> String?) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], @run_publication_host.ClientEffectComputationIssue]
 
 pub async fn[Failure] watch_original_local_run_status(NativeLocalStatusWatchPorts[Failure], @actql/actql/run_publication.RunWaitUntil, watch? : Bool, since? : Int64?, timing? : (() -> Int64, Int64)?, limits? : @actql/actql/run_publication.CommittedPublicationLimits) -> Result[NativeLocalStatusWatchSample, NativeLocalStatusWatchIssue[Failure]] noraise
@@ -5600,6 +5604,33 @@ pub(all) struct NativeWholeModelResults {
   completed : (Int32) -> @client_infer_host.OutputUse?
   retention : @actql/actql/run_publication.PublicationContract
   retain : (Int32, Array[(Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.ClientWholeLocalUnitOriginal, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], @run_publication_host.ClientWholeLocalResultManifest, Int32, @execution_relation.ProducerRead)], (@execution_relation.ExecutionCapacity) -> Bool) -> Bool
+}
+
+pub(all) struct RegisteredSdkBudgetOptions {
+  rows : Double
+  calls : Int64
+  tokens : Int64
+  cost_units : Int64
+  duration_ms : Int64
+}
+
+pub(all) enum RegisteredSdkConfigurationIssue {
+  InvalidConfiguration
+  MissingCallTimeout
+  TimeoutBudgetExceeded
+}
+
+pub(all) struct RegisteredSdkGenerationOptions {
+  temperature : Double
+  top_p : Double
+  max_output_tokens : Double
+  seed : Double?
+}
+
+pub(all) struct RegisteredSdkGenerationOverride {
+  selector : String
+  generation : RegisteredSdkGenerationOptions
+  task_max_output_tokens : Double
 }
 
 // Type aliases

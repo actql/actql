@@ -14,9 +14,7 @@ priv struct NativeRegisteredSdkSelection {
 ///|
 fn registered_sdk_timeout(fields : Map[String, Json], name : String) -> Int32? {
   guard fields.get(name) is Some(Number(value, ..)) &&
-    value >= 1.0 &&
-    value <= 2147483647.0 &&
-    value == value.to_int().to_double() else {
+    registered_sdk_positive_i32(value) else {
     return None
   }
   Some(value.to_int())

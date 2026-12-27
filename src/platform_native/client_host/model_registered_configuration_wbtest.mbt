@@ -1,0 +1,94 @@
+///|
+test "registered SDK configuration preserves finite defaults and the original amount and duration limits" {
+  let generation : RegisteredSdkGenerationOptions = {
+    temperature: -1.0,
+    top_p: 1.0,
+    max_output_tokens: 2147483647.0,
+    seed: Some(-9007199254740991.0),
+  }
+  let budget : RegisteredSdkBudgetOptions = {
+    rows: 64.0,
+    calls: 9007199254740991L,
+    tokens: 9007199254740991L,
+    cost_units: 9007199254740991L,
+    duration_ms: 400L,
+  }
+  assert_true(
+    validate_registered_sdk_configuration(
+      generation,
+      budget,
+      (100, 200, 300, 400),
+    )
+    is Ok(_),
+  )
+  assert_true(
+    validate_registered_sdk_configuration(
+      generation,
+      budget,
+      (100, 200, 300, 401),
+    )
+    is Err(TimeoutBudgetExceeded),
+  )
+  assert_true(
+    validate_registered_sdk_configuration(
+      generation,
+      budget,
+      (100, 200, 300, 0),
+    )
+    is Err(MissingCallTimeout),
+  )
+  assert_true(
+    validate_registered_sdk_configuration(
+      generation,
+      { ..budget, tokens: 9007199254740992L, },
+      (100, 200, 300, 0),
+    )
+    is Err(InvalidConfiguration),
+  )
+  assert_true(
+    validate_registered_sdk_configuration(
+      { ..generation, seed: Some(0.5), },
+      budget,
+      (100, 200, 300, 400),
+    )
+    is Err(InvalidConfiguration),
+  )
+}
+
+///|
+test "registered SDK generation overrides bind distinct selectors under the same UTF-8 and token limits" {
+  let entry : RegisteredSdkGenerationOverride = {
+    selector: "model",
+    generation: {
+      temperature: 2.0,
+      top_p: 1.0,
+      max_output_tokens: 6.0,
+      seed: Some(-9007199254740991.0),
+    },
+    task_max_output_tokens: 8.0,
+  }
+  assert_true(validate_registered_sdk_generation_overrides(1, 8L, _ => entry))
+  assert_false(validate_registered_sdk_generation_overrides(1, 7L, _ => entry))
+  assert_false(validate_registered_sdk_generation_overrides(2, 8L, _ => entry))
+  assert_false(
+    validate_registered_sdk_generation_overrides(1, 8L, _ => {
+      ..entry,
+      generation: { ..entry.generation, temperature: 0.0 / -1.0, },
+    }),
+  )
+  let read = index => {
+    ..entry,
+    selector: "x".repeat(254) + (index + 10).to_string(),
+  }
+  assert_true(validate_registered_sdk_generation_overrides(32, 8L, read))
+  assert_false(validate_registered_sdk_generation_overrides(33, 8L, read))
+  assert_false(
+    validate_registered_sdk_generation_overrides(32, 8L, index => {
+      if index == 0 {
+        { ..entry, selector: "界" + "x".repeat(253) + "10", }
+      } else {
+        read(index)
+      }
+    }),
+  )
+}
