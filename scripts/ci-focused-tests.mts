@@ -39,10 +39,6 @@ export const stableFocusedFiles = Object.freeze([
 // These pins are source classification, NOT
 // cached test/proof results. Unknown fixture revisions fall back to full.
 export const focusedFixtureObjects = Object.freeze({
-  // Query whiteboxes share the mapped connector fixture and its row limits.
-  'src/mapped_effect_fixture/mapped_effect.mbt': '60621c6d41d7781e6e9d42a99bcee8be8a2613cb',
-  'src/mapped_effect_fixture/moon.pkg': '5e85ede3f7d5bd176316a2de7c804186e02db8b5',
-  'src/mapped_effect_fixture/pinned_engine_contracts.generated.mbt': '27e525b45fc98f161dc47263cd1dacd7ffa73355',
   'src/query_integration/duckdb_compute_attempt_wbtest.mbt': '45a1e1c9460d92ade5b31a4d6573de7b22a04a78',
   'src/query_integration/duckdb_fixed_import_wbtest.mbt': '4078103593e63a5f1f5e6c427244a4ea9ffcab2f',
   'src/query_integration/duckdb_native_query_wbtest.mbt': 'b32cbe013055b19be26c3db899181a95c0ea487e',
@@ -184,7 +180,7 @@ export function checkFocusedSource(source: string, packageSymbols: readonly stri
 }
 
 function packageContract(git: GitRead) {
-  const raw = git(['ls-tree', '-rz', 'HEAD', '--', focusedPackage, 'src/mapped_effect_fixture']);
+  const raw = git(['ls-tree', '-rz', 'HEAD', '--', focusedPackage]);
   assert(raw.endsWith('\0'), 'Missing or truncated package tree');
   const files = new Map<string, FileIdentity>();
   for (const entry of raw.slice(0, -1).split('\0')) {
@@ -196,7 +192,7 @@ function packageContract(git: GitRead) {
     assert.deepEqual(files.get(path), {mode: '100644', object: expected}, `Unreviewed fixture/package contract: ${path}`);
   const symbols = new Set<string>();
   for (const [path, entry] of files) {
-    if (!path.startsWith(`${focusedPackage}/`) || !path.endsWith('.mbt')) continue;
+    if (!path.endsWith('.mbt')) continue;
     assert.equal(entry.mode, '100644', 'Nonregular package source');
     const source = git(['show', entry.object]);
     // Definitions only. Unsupported symbol declarations in a changed file are
