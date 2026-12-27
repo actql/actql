@@ -307,7 +307,7 @@ extern "C" fn read_ordinary_staging_ffi(
 
 ///|
 /// The same staging descriptor observed before the caller measured its bytes.
-pub struct NativeOrdinaryStageObservation {
+struct NativeOrdinaryStageObservation {
   slots : FixedArray[UInt64]
 }
 
