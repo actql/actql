@@ -22,6 +22,19 @@ type NativeLocalRuntimeSourceEntries = (String) -> Array[
 ]? raise @encode.EncodeFailure
 
 ///|
+fn local_runtime_source_member_cid(
+  value : @canonical.CanonicalValue,
+) -> String raise @encode.EncodeFailure {
+  let limits = local_runtime_source_member_limits()
+  @canonical.cid_value(
+    value,
+    limits.max_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  )
+}
+
+///|
 fn local_runtime_canonical_source_entries(
   original : @canonical.CanonicalValue,
   name : String,
@@ -34,7 +47,7 @@ fn local_runtime_canonical_source_entries(
   for index in 0..<@canonical.array_count(values) {
     let value = @canonical.array_at(values, index).unwrap()
     entries.push({
-      identity: @canonical.cid_value(value, 65536, 8192, 64),
+      identity: local_runtime_source_member_cid(value),
       body: () => value,
     })
   }
@@ -159,18 +172,15 @@ fn local_runtime_source_catalog_contracts(
         is Some(cid) &&
         remaining.get(cid) is Some((view_connector, _, view_identity)) &&
         view_connector == connector &&
-        @canonical.cid_value(catalog_view, 65536, 8192, 64) == view_identity else {
+        local_runtime_source_member_cid(catalog_view) == view_identity else {
         return None
       }
       remaining.remove(cid)
     }
     for index in 0..<@canonical.array_count(contracts) {
       registered.insert(
-        @canonical.cid_value(
+        local_runtime_source_member_cid(
           @canonical.array_at(contracts, index).unwrap(),
-          65536,
-          8192,
-          64,
         ),
       )
     }
@@ -225,7 +235,7 @@ fn local_runtime_site_catalog_declarations_match(
     let declared : Set[(String, String)] = Set([])
     for index in 0..<@canonical.array_count(commands) {
       let command = @canonical.array_at(commands, index).unwrap()
-      let identity = @canonical.cid_value(command, 65536, 8192, 64)
+      let identity = local_runtime_source_member_cid(command)
       guard local_runtime_source_member_text(command, "connector_id") ==
         Some(connector) &&
         local_runtime_source_member_text(command, "command_id") is Some(name) &&
@@ -242,7 +252,7 @@ fn local_runtime_site_catalog_declarations_match(
         is Some(catalog_cid) else {
         return false
       }
-      let manifest_cid = @canonical.cid_value(manifest, 65536, 8192, 64)
+      let manifest_cid = local_runtime_source_member_cid(manifest)
       declarations[manifest_cid] = (connector, catalog_cid, declared)
     }
   }

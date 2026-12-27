@@ -697,6 +697,8 @@ pub fn client_carrier_measurement_construction(@carrier_contract.Carrier, max_de
 
 pub fn client_carrier_measurement_variable_layout(ClientCarrierMeasurementConstruction) -> ClientCarrierMeasurementVariableLayout?
 
+pub fn client_check_environment_wire_limits(Int32) -> @check_environment.Limits
+
 pub fn client_check_environment_wrapper_construction_extent(Bool) -> @check_environment.RegistryConstructionExtent
 
 pub fn client_check_retained_run_plan_limits(ClientRunObservationPlan, @run_publication.PublicationContract, String, (Int32, Int32, Int32)) -> Result[Unit, ClientStoredRunPlanIssue]

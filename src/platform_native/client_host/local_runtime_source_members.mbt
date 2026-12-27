@@ -5,18 +5,6 @@ priv struct NativeLocalRuntimeSourceProjection {
 }
 
 ///|
-let local_runtime_source_member_bytes = 65536
-
-///|
-let local_runtime_source_member_nodes = 8192
-
-///|
-let local_runtime_source_inventory_bytes = 4000000
-
-///|
-let local_runtime_source_inventory_nodes = 400000
-
-///|
 let local_runtime_source_sections : Array[(String, @environment.Section)] = [
   ("schema_snapshots", SchemaSnapshots),
   ("connector_capabilities", ConnectorCapabilities),
@@ -28,12 +16,14 @@ let local_runtime_source_sections : Array[(String, @environment.Section)] = [
 ]
 
 ///|
+// A materialized member uses the original Runtime comparison bounds. The
+// whole authored Check Environment has its own input-derived wire limits.
 fn local_runtime_source_member_limits() -> @environment.Limits {
   {
-    max_bytes: local_runtime_source_member_bytes,
-    max_nodes: local_runtime_source_member_nodes,
-    max_depth: 64,
-    max_members: local_runtime_source_member_nodes,
+    max_bytes: local_runtime_environment_max_bytes,
+    max_nodes: local_runtime_environment_max_nodes,
+    max_depth: local_runtime_environment_max_depth,
+    max_members: local_runtime_environment_max_nodes,
   }
 }
 
@@ -103,9 +93,9 @@ fn local_runtime_source_wire_members(
   for index in 0..<@environment.member_count(original, section) {
     let entry = @environment.member_at(original, section, index).unwrap()
     let (bytes, nodes, depth) = @environment.member_emission_geometry(entry)
-    guard bytes <= local_runtime_source_member_bytes &&
-      nodes <= local_runtime_source_member_nodes &&
-      depth <= 64 else {
+    guard bytes <= local_runtime_environment_max_bytes &&
+      nodes <= local_runtime_environment_max_nodes &&
+      depth <= local_runtime_environment_max_depth else {
       raise @encode.OutputLimit
     }
     selected.push({
@@ -230,12 +220,14 @@ fn local_runtime_source_emit_token(
 ///|
 fn local_runtime_replayed_source_entry(
   text : StringView,
+  nodes : Int32,
 ) -> NativeLocalRuntimeSourceEntry raise @encode.EncodeFailure {
-  guard text.length() <= local_runtime_source_member_bytes else {
+  guard text.length() <= local_runtime_environment_max_bytes &&
+    nodes <= local_runtime_environment_max_nodes else {
     raise @encode.OutputLimit
   }
   let bytes = @utf8.encode(text.to_owned())
-  guard bytes.length() <= local_runtime_source_member_bytes else {
+  guard bytes.length() <= local_runtime_environment_max_bytes else {
     raise @encode.OutputLimit
   }
   {
@@ -256,13 +248,15 @@ fn local_runtime_source_replay_projection(
   let hash = @encode.hashing_writer(
     limits.max_input_bytes,
     limits.max_nodes,
-    64,
+    limits.max_depth,
   )
+  errdefer @encode.cancel_writer(hash)
   let depth = Ref(0)
   let name = Ref("")
   let from = Ref(0)
   let to = Ref(0)
   let member_from = Ref(0)
+  let member_start_nodes = Ref(0)
   let control_from = Ref(0)
   let identity : Ref[String?] = Ref(None)
   let version = Ref(false)
@@ -314,6 +308,8 @@ fn local_runtime_source_replay_projection(
         }
         if token is OpenObject {
           member_from.val = from.val
+          let (_, nodes, _) = @encode.observed_writer_usage(hash)
+          member_start_nodes.val = nodes
         }
       }
       local_runtime_source_emit_token(hash, token)
@@ -322,8 +318,10 @@ fn local_runtime_source_replay_projection(
         CloseObject | CloseArray => {
           depth.val -= 1
           if current == 3 && sections.get(name.val) is Some(entries) {
+            let (_, nodes, _) = @encode.observed_writer_usage(hash)
             let entry = local_runtime_replayed_source_entry(
               original.exact_view(start=member_from.val, end=to.val),
+              nodes - member_start_nodes.val,
             )
             if entries.last() is Some(previous) &&
               entry.identity < previous.identity {
@@ -399,11 +397,11 @@ fn fund_local_runtime_source_members(
     owned_wire_bytes: 0L,
   }
   fund_local_runtime_environment_comparison(
-    65536,
-    65536,
-    8192,
-    64,
-    65536,
+    local_runtime_environment_max_bytes,
+    local_runtime_environment_max_bytes,
+    local_runtime_environment_max_nodes,
+    local_runtime_environment_max_depth,
+    local_runtime_environment_max_bytes,
     operations,
     source=true,
     retained_members=member_controls,
@@ -442,21 +440,16 @@ fn local_runtime_configured_site_projection(
         )
       }
       None => {
-        guard bytes <= local_runtime_source_inventory_bytes &&
-          @execution.json_source_preflight_capacity(
+        let input_limits = local_runtime_source_wire_limits(bytes)
+        guard @execution.json_source_preflight_capacity(
             bytes,
-            object_width_depth=64,
+            object_width_depth=input_limits.max_depth,
           )
           is Some(quote) &&
           operations.reads.before_metadata_construction is Some(prepare) &&
           prepare(0L, @execution.execution_capacity_execution_bytes(quote), 0L)
           is Ok(_) else {
           return Err(CapacityExceeded)
-        }
-        let input_limits : @source.ParseLimits = {
-          max_input_bytes: bytes,
-          max_nodes: local_runtime_source_inventory_nodes,
-          max_depth: 64,
         }
         guard @source.preflight_json_source_with_width(authored, input_limits)
           is Some((shape, _)) else {
@@ -468,10 +461,7 @@ fn local_runtime_configured_site_projection(
           return Err(CapacityExceeded)
         }
         local_runtime_source_replay_projection(
-          authored,
-          authored_model,
-          selected_calendar,
-          { ..input_limits, max_nodes: shape.node_upper, },
+          authored, authored_model, selected_calendar, input_limits,
         )
       }
     }
@@ -498,6 +488,18 @@ fn local_runtime_configured_site_projection(
 }
 
 ///|
+fn local_runtime_source_wire_limits(
+  input_extent : Int32,
+) -> @source.ParseLimits {
+  let limits = @host.client_check_environment_wire_limits(input_extent)
+  {
+    max_input_bytes: limits.max_bytes,
+    max_nodes: limits.max_nodes,
+    max_depth: limits.max_depth,
+  }
+}
+
+///|
 // Use the already funded bytes to count the maximum object width and keys
 // before the existing full Check Environment reader. Every retained member,
 // snapshot, catalog and manifest entry must have its own object in this wire.
@@ -505,15 +507,12 @@ fn local_runtime_source_wire_read_geometry(
   body : Bytes,
   text : String,
 ) -> @environment.WireAdmissionConstructionGeometry? {
-  guard @source.preflight_json_source_with_width(text, {
-      max_input_bytes: body.length().min(local_runtime_source_inventory_bytes),
-      max_nodes: local_runtime_source_inventory_nodes,
-      max_depth: 64,
-    })
+  let limits = local_runtime_source_wire_limits(body.length())
+  guard @source.preflight_json_source_with_width(text, limits)
     is Some((shape, Some(width))) else {
     return None
   }
-  let keys = @source.observe_json_wire_structure(body, 64)
+  let keys = @source.observe_json_wire_structure(body, limits.max_depth)
   Some({
     bytes: shape.input_bytes,
     nodes: shape.node_upper,

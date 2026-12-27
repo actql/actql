@@ -76,3 +76,90 @@ test "Runtime Source comparison borrows declarations and rejects the same missin
     }
   })
 }
+
+///|
+#cfg(target="js")
+test "adopted Check Environment geometry uses the original input instead of a fixed inventory ceiling" {
+  let original = "{\"items\":[" +
+    "0,".repeat(400001) +
+    "0],\"padding\":\"" +
+    "x".repeat(3200000) +
+    "\"}"
+  let bytes = @utf8.encode(original)
+  let limits = @host.client_check_environment_wire_limits(bytes.length())
+  assert_true(bytes.length() > 4000000)
+  guard local_runtime_source_wire_read_geometry(bytes, original)
+    is Some(geometry) else {
+    fail("The selected original must provide the wire geometry")
+  }
+  assert_eq(geometry.bytes, limits.max_bytes)
+  assert_true(geometry.nodes > 400000 && geometry.nodes <= limits.max_nodes)
+}
+
+///|
+#cfg(target="js")
+test "borrowed and replayed Runtime Source members have the same byte and node boundaries" {
+  let packaged = @host.client_local_product_assets().environment
+  guard @json.parse(packaged) is Object(fields) &&
+    fields.get("evidence_bundle_cid") is Some(String(packaged_cid)) else {
+    fail("Expected packaged evidence")
+  }
+  let evidence = "\"evidence_bundle_cid\":\""
+  let old_identity = evidence + packaged_cid + "\","
+  let snapshot_prefix = "{\"source_ref\":\"original\",\"values\":"
+  let byte_padding = (
+      local_runtime_environment_max_bytes - snapshot_prefix.length() - 3
+    ) /
+    2
+  let byte_boundary = snapshot_prefix +
+    "\"" +
+    "é".repeat(byte_padding) +
+    "x".repeat(
+      (local_runtime_environment_max_bytes - snapshot_prefix.length() - 3) % 2,
+    )
+  let node_values = local_runtime_environment_max_nodes - 4
+  for
+    (original_member, fits) in [
+      (byte_boundary + "\"}", true),
+      (byte_boundary + "x\"}", false),
+      (snapshot_prefix + "[" + "0,".repeat(node_values) + "0]}", true),
+      (snapshot_prefix + "[" + "0,".repeat(node_values + 1) + "0]}", false),
+    ] {
+    let body = packaged
+      .replace(old=old_identity, new="")
+      .replace(
+        old="\"schema_snapshots\":[]",
+        new="\"schema_snapshots\":[" + original_member + "]",
+      )
+    let cid = "sha256:" + @sha.hex(@utf8.encode(body))
+    let authored = body.replace(
+      old="\"host_policy_profile\":",
+      new=evidence + cid + "\",\"host_policy_profile\":",
+    )
+    let wire = @host.admit_client_check_environment_wire(authored, cid).unwrap()
+    let borrowed = try {
+      ignore(local_runtime_source_wire_members(wire, "schema_snapshots"))
+      true
+    } catch {
+      @encode.OutputLimit => false
+      issue => raise issue
+    }
+    let replayed = try {
+      let limits = local_runtime_source_wire_limits(
+        @utf8.encode(authored).length(),
+      )
+      let projection = local_runtime_source_replay_projection(
+        authored,
+        PreserveModels,
+        false,
+        limits,
+      )
+      ignore((projection.entries)("schema_snapshots"))
+      true
+    } catch {
+      @encode.OutputLimit => false
+      issue => raise issue
+    }
+    assert_eq((borrowed, replayed), (fits, fits))
+  }
+}
