@@ -8,9 +8,9 @@ import {basename, join, relative} from 'node:path';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
 import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
-import {promisify} from 'node:util';
+import {isDeepStrictEqual, promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
-import type {Execution, RunReference} from '../../packages/sdk/index.mjs';
+import type {Execution, ResultDescription, RunReference} from '../../packages/sdk/index.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import {checkRetainedValues, checkRetainedValuesFailure, retainedStructValuesFixture, retainedTextValuesProgram,
@@ -524,6 +524,82 @@ for (const mode of ['local', 'remote'] as const) {
     assert.equal(attempts.get()?.count, 0);
     assert.equal((await run.status()).revision, state.revision);
     fixture.passed();
+  });
+
+  test(`${mode}: reopening a Host recovers the original Result after a description COMMIT fault`, async t => {
+    const scratch = await controlScratch(t);
+    const directory = join(scratch.path, 'host');
+    const accountFile = await adoptValuesHost(directory, {resultNames: ['answer']});
+    const path = join(directory, 'state/client.sqlite3');
+    let reference: RunReference;
+    let revision: number;
+    let description: ResultDescription;
+    let original: unknown[];
+    let previousUses: unknown[];
+    for (const outcome of ['refused', 'reply lost', 'reopened'] as const) {
+      await t.test(outcome, async phase => {
+        const {client} = await openCombinedControl(phase, mode, {
+          scratch, accountFile, realization: 'source-free-values',
+        });
+        const run = outcome === 'refused' ? await client.start(program) : await client.attach(reference);
+        if (outcome === 'refused') {
+          reference = run.ref;
+          revision = (await stoppedRun(run)).revision;
+        }
+        const result = run.result('answer');
+        const journal = new DatabaseSync(path, {readOnly: true});
+        phase.after(() => journal.close());
+        const publications = journal.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'public_index'");
+        const uses = journal.prepare(`SELECT record_key, revision, body FROM actql_records
+          WHERE namespace = 'manifest_read_grant_use' ORDER BY record_key`);
+        if (outcome === 'refused') {
+          original = publications.all();
+          assert.equal(original.length, 1);
+          previousUses = uses.all();
+          assert.equal(previousUses.length, 0);
+        }
+        assert.deepEqual(run.ref, reference);
+        assert.equal((await run.status()).revision, revision);
+        assert.deepEqual(publications.all(), original);
+        assert.deepEqual(uses.all(), previousUses);
+
+        const observed = await result.describe();
+        if (outcome === 'refused') description = observed;
+        else assert.deepEqual(observed, description);
+        const before = uses.all();
+        assert.equal(before.length, previousUses.length + 1);
+        if (outcome !== 'reopened') {
+          const exec = DatabaseSync.prototype.exec;
+          let faulted = false;
+          const fault = phase.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+            if (!faulted && sql === 'COMMIT' && this.location('main') === path &&
+                this.prepare(uses.sourceSQL).all().length === before.length + 1) {
+              faulted = true;
+              if (outcome === 'reply lost') Reflect.apply(exec, this, [sql]);
+              throw new Error('TEST_DESCRIPTION_COMMIT_UNCONFIRMED');
+            }
+            return Reflect.apply(exec, this, [sql]);
+          });
+          try {
+            await assert.rejects(result.describe(), {code: 'ResultDescriptionUnavailable'});
+            assert.equal(faulted, true);
+          } finally {
+            fault.mock.restore();
+          }
+        }
+        previousUses = uses.all();
+        if (outcome === 'reply lost') {
+          assert.equal(previousUses.length, before.length + 1);
+          for (const row of before) assert.ok(previousUses.some(saved => isDeepStrictEqual(saved, row)));
+        } else {
+          assert.deepEqual(previousUses, before);
+        }
+        assert.deepEqual(publications.all(), original);
+        const attempts = journal.prepare("SELECT COUNT(*) AS count FROM actql_records WHERE namespace = 'delivery_attempt'");
+        assert.equal(attempts.get()?.count, 0);
+      });
+    }
+    scratch.passed();
   });
 
   test(`${mode}: combined wait holds the same revision until its deadline`, async t => {
