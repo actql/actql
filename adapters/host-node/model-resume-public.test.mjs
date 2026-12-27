@@ -206,7 +206,41 @@ test('public Model HTTPS pages original Checkpoints and answers each item indepe
   assert.equal(batch.first[1].reason, 'ResolutionCheckpointMismatch');
   assert.deepEqual(batch.second.map(result => result.status), ['duplicate', 'conflicting', 'committed']);
   assert.deepEqual(batch.statuses, ['resuming', 'resuming', 'cancelled']);
-  assertSends(f, []);
+  // The first batch owns both approved continuations. Its queued second
+  // start may reach the provider during close. Neither answer may reclaim.
+  const path = join(f.root, 'host/state/client.sqlite3');
+  const db = new DatabaseSync(path, {readOnly: true});
+  try {
+    const sends = f.lines('provider-calls.jsonl').map(call => call.text);
+    const inputs = ['alpha', 'bravo', 'charlie'];
+    assert.ok(sends.every(text => inputs.includes(text)));
+    assert.equal(new Set(batch.references.map(ref => ref.runDefinitionCid)).size, 3);
+    const checkpoint = db.prepare(`SELECT json_extract(CAST(body AS TEXT), '$.checkpoint') AS saved
+      FROM actql_records WHERE namespace='client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid')=?`);
+    const entries = db.prepare(`SELECT record_key FROM actql_records WHERE namespace='client_model_call_originals'
+      AND json_extract(CAST(body AS TEXT), '$.run_definition_cid')=?`);
+    for (const [index, {runDefinitionCid}] of batch.references.entries()) {
+      const saved = JSON.parse(checkpoint.get(runDefinitionCid).saved);
+      const attempts = entries.all(runDefinitionCid);
+      const sent = sends.filter(text => text === inputs[index]).length;
+      if (index === 2) {
+        assert.equal(saved.resolution_cid, batch.second[2].resolutionCid);
+        assert.equal(saved.resume_intent, null);
+        assert.equal(attempts.length, 0);
+        assert.equal(sent, 0);
+        continue;
+      }
+      assert.equal(saved.resolution_cid, batch.first[index * 2].resolutionCid);
+      const claim = JSON.parse(saved.resume_intent);
+      assert.ok(['claimed', 'completed'].includes(claim.state));
+      assert.equal(claim.generation, '1');
+      assert.ok(sent <= attempts.length && attempts.length <= 1);
+      const [slot] = readOriginalModelCalls(path, runDefinitionCid, 1).calls;
+      assert.equal(slot.attemptCid, attempts[0]?.record_key);
+      if (slot.kind === 'saved') assert.equal(sent, 1);
+    }
+  } finally {db.close();}
 });
 
 test('public Model HTTPS preserves independent batch answers across a committed claim', async t => {

@@ -917,7 +917,7 @@ const execute = async () => { try {
     const mixedAnswers = [approveA, {...approveA, checkpointCid: c.checkpointCid}, approveB];
     if (phase === 'batch-model-answers') {
       const retained = () => readBatchCheckpoints(references).map(saved => ({
-        resolutionCid: saved.resolution_cid, intent: saved.resume_intent,
+        resolutionCid: saved.resolution_cid, intent: saved.resume_intent, verified: saved.verified_wire,
       }));
       const first = await client!.resolveCheckpoints(mixedAnswers);
       assert.deepEqual((await client!.checkpoints()).items, [c]);
@@ -927,16 +927,25 @@ const execute = async () => { try {
       assert.notEqual(before[0].resolutionCid, before[1].resolutionCid);
       assert.equal(before[0].resolutionCid, first.results[0].resolutionCid);
       assert.equal(before[1].resolutionCid, first.results[2].resolutionCid);
-      assert.deepEqual(before[2], {resolutionCid: null, intent: null});
+      assert.deepEqual(before[2], {resolutionCid: null, intent: null, verified: null});
+      for (const [index, answer] of [approveA, approveB].entries()) {
+        assert.deepEqual(JSON.parse(before[index].verified!).resolution, JSON.parse(answer.resolutionWire));
+      }
+      const originalClaim = JSON.parse(before[0].intent);
+      assert.equal(originalClaim.state, 'claimed');
+      assert.equal(originalClaim.generation, '1');
+      assert.equal(JSON.parse(before[1].intent).state, 'pending');
       const second = await client!.resolveCheckpoints([approveA, rejectB, rejectC]);
       const after = retained();
       assert.deepEqual(after.slice(0, 2), before.slice(0, 2));
       assert.equal(after[2].intent, null);
       assert.ok(after[2].resolutionCid);
+      assert.equal(second.results[0].resolutionCid, before[0].resolutionCid);
+      assert.equal(second.results[2].resolutionCid, after[2].resolutionCid);
+      assert.deepEqual(JSON.parse(after[2].verified!).resolution, JSON.parse(rejectC.resolutionWire));
       assert.deepEqual((await client!.checkpoints()).items, []);
       const statuses = await Promise.all(runs.map(async run => (await run.status()).status));
-      assert.equal(calls().length, 0);
-      output({first: first.results, second: second.results, statuses});
+      output({first: first.results, second: second.results, statuses, references});
       return;
     }
     save('batch-model-originals.json', {references, pending: c, answers: [approveA, approveB, rejectB, rejectC]});
