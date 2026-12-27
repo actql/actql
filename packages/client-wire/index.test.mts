@@ -43,6 +43,40 @@ test('the original Effect authorization returns only the live milliseconds', () 
   }
 });
 
+test('the original Effect exchange matches before observing and rechecks before using the secret', async () => {
+  const origin = 'https://owned-effect-fixture.invalid';
+  const binding = effectHttpOriginal(origin, origin, '/effect', 'POST', 'EFFECT_TOKEN', 'fixture-site', '{}', 16, []);
+  assert.ok(binding);
+  const observed: string[] = [];
+  let now = 99;
+  const prepare = (url: string) => binding.prepareRequest(url, 'EFFECT_TOKEN', 'POST',
+    ['accept', 'content-type'], ['application/json', 'application/json'], '{}', 100,
+    () => {observed.push('clock'); return now;},
+    () => {observed.push('physical');}, code => {throw new Error(code);});
+  assert.throws(() => prepare(origin + '/foreign'), {message: 'ForeignInstalledEffectTransport'});
+  assert.equal(observed.length, 0);
+
+  const original = prepare(origin + '/effect');
+  assert.equal(original.remaining, 1);
+  const maximum = () => {observed.push('header'); return 20;};
+  const current = () => {observed.push('current');};
+  const borrow = (reference: string, expiresAt: number) => {
+    observed.push('secret');
+    assert.equal(reference, 'EFFECT_TOKEN');
+    assert.equal(expiresAt, 100);
+    return Promise.resolve('fixture-token');
+  };
+  assert.deepEqual(await original.authorize(maximum, borrow, current), ['authorization', 'Bearer fixture-token']);
+  assert.deepEqual(observed, ['physical', 'clock', 'secret', 'current', 'clock', 'header']);
+
+  observed.length = 0;
+  await assert.rejects(original.authorize(maximum, (reference, expiresAt) => {
+    now = 100;
+    return borrow(reference, expiresAt);
+  }, current), {message: 'InstalledEffectCredentialExpired'});
+  assert.deepEqual(observed, ['secret', 'current', 'clock']);
+});
+
 test('a SQL API read only starts abortable timers at its admitted wait boundaries', async () => {
   const controller = new AbortController();
   const scheduled: number[] = [];

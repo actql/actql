@@ -79,39 +79,27 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
     names: readonly string[], values: readonly string[], wireBody: string) => {
     current();
     signal.throwIfAborted();
-    const admittedMethod = binding.matchRequest(url, secretPath, verb, names, values, wireBody);
-    if (admittedMethod === undefined) {
-      refuse('ForeignInstalledEffectTransport');
-    }
-    const remaining = binding.remainingAuthorizationMilliseconds(expiresAt, credential.now());
-    if (remaining === 0) refuse('InstalledEffectCredentialExpired');
-    const live = AbortSignal.any([signal, AbortSignal.timeout(Math.min(remaining, 2_147_483_647))]);
+    const admitted = binding.prepareRequest(url, secretPath, verb, names, values, wireBody,
+      expiresAt, () => credential.now(), () => undefined, refuse);
+    const live = AbortSignal.any([signal, AbortSignal.timeout(Math.min(admitted.remaining, 2_147_483_647))]);
     const controller = new AbortController();
     const abort = () => controller.abort(live.reason);
     live.addEventListener('abort', abort, {once: true});
-    const assertCurrent = () => {
+    const checkLive = () => {
       current();
       live.throwIfAborted();
-      if (binding.remainingAuthorizationMilliseconds(expiresAt, credential.now()) === 0) {
-        refuse('InstalledEffectCredentialExpired');
-      }
     };
     try {
-      const prepareOriginal = bindOriginalUndiciCredentialPort({endpoint, origin, path, method: admittedMethod, responseLimits,
+      const prepareOriginal = bindOriginalUndiciCredentialPort({endpoint, origin, path, method: admitted.verb, responseLimits,
         requestLimits: {maxBytes: Math.max(1, maxRequestBytes), maxHeaderBytes,
           maxHeaders: credentialHttpRequestHeaderLimit() + 3},
         physicalAcquisitionLimits: standardOriginalModelAcquisitionLimits,
         certificateAuthority: ca,
       }, controller,
-        async (selection, expiresAtMilliseconds) => {
-          const token = await credential.resolveSecret(Object.freeze({
+        () => admitted.authorize(() => credential.maxSecretBytes, (selection, expiresAtMilliseconds) =>
+          credential.resolveSecret(Object.freeze({
             ...credential.scope, operation, grantCid, secretPath: selection, expiresAtMilliseconds,
-          }), live);
-          assertCurrent();
-          const selected = typeof token === 'string' ? binding.authorizationHeader(token, credential.maxSecretBytes) : undefined;
-          if (selected === undefined) refuse('RemoteCredentialSecretUnavailable');
-          return selected;
-        });
+          }), live), checkLive));
       const transport = await prepareOriginal(url, secretPath, expiresAt, verb, [...names], [...values], wireBody);
       // From here the caller owns the original. Even a late cancellation has
       // to return this carrier so the existing Native cleanup can join it.
@@ -119,7 +107,7 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
       return Object.freeze({
         invoke() {
           if (started || stopping) refuse('InstalledEffectTransportUnavailable');
-          assertCurrent();
+          admitted.assertCurrent(checkLive);
           started = true;
           return transport.invoke();
         },

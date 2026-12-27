@@ -84,9 +84,16 @@ export declare function effectHttpOriginal(origin: string, resourceOrigin: strin
   environment: string | undefined, siteKey: string, body: string, limit: number,
   headers: readonly (readonly [string, string])[], authenticationName?: string, authenticationPrefix?: string): Readonly<{
     credentialReference: string;
-    matchRequest(url: string, secret: string, verb: string, names: readonly string[], values: readonly string[], body: string):
-      'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | undefined;
-    authorizationHeader(token: string, maximum: number): readonly [string, string] | undefined;
+    prepareRequest<Physical>(url: string, secret: string, verb: string, names: readonly string[],
+      values: readonly string[], body: string, expiresAt: number, now: () => number,
+      preparePhysical: () => Physical, refuse: (code: string) => never): Readonly<{
+      verb: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+      remaining: number;
+      physical: Physical;
+      assertCurrent(beforeClock: () => void): void;
+      authorize(maximum: () => number, borrowSecret: (reference: string, expiresAt: number) => unknown,
+        beforeClock: () => void): Promise<readonly [string, string]>;
+    }>;
     /** Returns a positive safe integer while authorized, or zero. */
     remainingAuthorizationMilliseconds(expiresAt: number, observed: number): number;
   }> | undefined;

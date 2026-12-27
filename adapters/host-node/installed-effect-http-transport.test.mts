@@ -232,15 +232,19 @@ test('installed DELETE uses the exact conditional target with an empty body and 
 test('the original Effect deadline fences the secret loan and the HTTPS invocation', async t => {
   const f = await setup(t, () => 'fixture-token');
   let now = f.expiresAt;
+  let clockReads = 0;
   let expireDuringLoan = true;
   let loans = 0;
-  const {prepare} = f.bind({...f.credential, now: () => now, resolveSecret() {
+  const {prepare} = f.bind({...f.credential, now: () => {clockReads++; return now;}, resolveSecret() {
     loans++;
     if (expireDuringLoan) now = f.expiresAt;
     return 'fixture-token';
   }});
   const args = [f.url, secretPath, f.expiresAt, 'POST', names, values, body] as const;
   const expired = {code: 'InstalledEffectCredentialExpired'};
+  await assert.rejects(prepare(f.url + '/foreign', secretPath, f.expiresAt, 'POST', names, values, body),
+    {code: 'ForeignInstalledEffectTransport'});
+  assert.equal(clockReads, 0);
   await assert.rejects(prepare(...args), expired);
   assert.equal(loans, 0);
 

@@ -53,7 +53,10 @@ test('the Workerd Effect port lends only the original request and returns its re
           }
           let deadline;
           try {
-            Date.now = () => now;
+            let clockReads = 0;
+            Date.now = () => {clockReads++; return now;};
+            const mismatch = await refusal(() => expirySite.prepareAdoptedCreateHttp({...request, url: origin + '/foreign'}));
+            const mismatchClockReads = clockReads;
             const beforeLoan = await refusal(() => expirySite.prepareAdoptedCreateHttp(request));
             now = Number.MIN_SAFE_INTEGER;
             const invalidRemaining = await refusal(() => expirySite.prepareAdoptedCreateHttp(
@@ -69,8 +72,26 @@ test('the Workerd Effect port lends only the original request and returns its re
             now = expires;
             const atInvoke = await refusal(() => ready.invoke());
             const closed = await ready.cleanup();
-            deadline = {beforeLoan, invalidRemaining, invalidType, earlyLoans, afterLoan, atInvoke, closed, expiryLoans, fetches};
+            deadline = {mismatch, mismatchClockReads, beforeLoan, invalidRemaining, invalidType, earlyLoans,
+              afterLoan, atInvoke, closed, expiryLoans, fetches};
           } finally {Date.now = readClock;}
+          const revoked = new Error('OriginalEffectNotCurrent');
+          const denied = new AbortController();
+          let revokedLoans = 0;
+          const deniedSite = bindWorkerdEffectHttp(host, async () => {
+            revokedLoans++;
+            denied.abort(revoked);
+            return undefined;
+          }, denied.signal);
+          const duringLoan = await refusal(() => deniedSite.prepareAdoptedCreateHttp(request));
+          const beforeLoan = await refusal(() => deniedSite.prepareAdoptedCreateHttp(request));
+          const stopped = new AbortController();
+          const stoppedSite = bindWorkerdEffectHttp(host, () => 'fixture-effect-token', stopped.signal);
+          const stoppedTransport = await stoppedSite.prepareAdoptedCreateHttp(request);
+          stopped.abort(revoked);
+          const beforeSend = await refusal(() => stoppedTransport.invoke());
+          const stoppedClosed = await stoppedTransport.cleanup();
+          const revocation = {duringLoan, beforeLoan, beforeSend, closed: stoppedClosed, revokedLoans, fetches};
           const beforePrepare = {loans: scoped.length, fetches};
           const transport = await site.prepareAdoptedCreateHttp(request);
           const afterPrepare = {loans: scoped.length, fetches};
@@ -87,7 +108,7 @@ test('the Workerd Effect port lends only the original request and returns its re
           reader.releaseLock();
           const closed = await transport.cleanup();
           const duplicate = await refuses(() => transport.invoke());
-          return Response.json({invalid, deadline, beforePrepare, afterPrepare, scoped, expires,
+          return Response.json({invalid, deadline, revocation, beforePrepare, afterPrepare, scoped, expires,
             status: response.status, requestId: response.headers.get('x-request-id'),
             receipt, closed, duplicate, fetches});
         } finally {globalThis.fetch = fetch;}
@@ -110,14 +131,19 @@ test('the Workerd Effect port lends only the original request and returns its re
   try {
     const response = await runtime.dispatchFetch('http://worker.test/', {signal: AbortSignal.timeout(15000)});
     assert.equal(response.status, 200, await response.clone().text());
-    const {expires, ...result} = await response.json();
+    const {expires, ...result} = await response.json() as {expires: number} & Record<string, unknown>;
     assert.ok(Number.isSafeInteger(expires));
     assert.deepEqual(result, {
       invalid: [true, true, true], beforePrepare: {loans: 0, fetches: 0}, afterPrepare: {loans: 1, fetches: 0},
       deadline: {
+        mismatch: 'ForeignInstalledEffectTransport', mismatchClockReads: 0,
         beforeLoan: 'InstalledEffectCredentialExpired', invalidRemaining: 'InstalledEffectCredentialExpired',
         invalidType: 'InstalledEffectCredentialExpired', earlyLoans: 0,
         afterLoan: 'InstalledEffectCredentialExpired', atInvoke: 'OriginalHttpExpired', closed: true, expiryLoans: 1, fetches: 0,
+      },
+      revocation: {
+        duringLoan: 'OriginalEffectNotCurrent', beforeLoan: 'OriginalEffectNotCurrent',
+        beforeSend: 'OriginalHttpUnavailable', closed: true, revokedLoans: 1, fetches: 0,
       },
       scoped: [{
         principal: 'reviewed-operator', connectorRegistration: 'fixture', resourceOrigin: 'https://owned-effect-fixture.invalid',

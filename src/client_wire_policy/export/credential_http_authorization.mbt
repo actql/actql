@@ -65,17 +65,41 @@ fn effect_authorization_remaining(
 }
 
 ///|
+extern "js" fn effect_resolve_secret(
+  secret : WireValue,
+  finalize : (WireValue) -> FixedArray[String],
+) -> WireValue = "(secret, finalize) => Promise.resolve(secret).then(finalize)"
+
+///|
+fn[T] refuse_effect_http(refuse : (String) -> Unit, code : String) -> T {
+  refuse(code)
+  abort("Effect HTTP refusal callback returned")
+}
+
+///|
+pub struct EffectHttpPreparedBinding {
+  verb : String
+  remaining : Double
+  physical : WireValue
+  assertCurrent : (() -> Unit) -> Unit
+  authorize : (() -> Double, (String, Double) -> WireValue, () -> Unit) -> WireValue
+}
+
+///|
 pub struct EffectHttpOriginalBinding {
   credentialReference : String
-  matchRequest : (
+  prepareRequest : (
     String,
     String,
     String,
     FixedArray[String],
     FixedArray[String],
     String,
-  ) -> String?
-  authorizationHeader : (String, Double) -> FixedArray[String]?
+    Double,
+    () -> Double,
+    () -> WireValue,
+    (String) -> Unit,
+  ) -> EffectHttpPreparedBinding
   remainingAuthorizationMilliseconds : (Double, Double) -> Double
 }
 
@@ -115,15 +139,54 @@ pub fn effect_http_original(
   }
   Some({
     credentialReference,
-    matchRequest: (url, secret, verb, names, values, wire) => {
-      if original.matches(url, secret, verb, names, values, wire) {
-        Some(verb)
-      } else {
-        None
+    prepareRequest: (
+      url,
+      secret,
+      verb,
+      names,
+      values,
+      wire,
+      expires_at,
+      now,
+      prepare_physical,
+      refuse,
+    ) => {
+      guard original.matches(url, secret, verb, names, values, wire) else {
+        return refuse_effect_http(refuse, "ForeignInstalledEffectTransport")
       }
-    },
-    authorizationHeader: (token, maximum) => {
-      authorize(token, maximum).map(header => [header.0, header.1])
+      let physical = prepare_physical()
+      let require_remaining = () => {
+        let remaining = effect_authorization_remaining(expires_at, now())
+        if remaining == 0.0 {
+          refuse_effect_http(refuse, "InstalledEffectCredentialExpired")
+        } else {
+          remaining
+        }
+      }
+      let remaining = require_remaining()
+      let assert_current = before_clock => {
+        before_clock()
+        ignore(require_remaining())
+      }
+      {
+        verb,
+        physical,
+        remaining,
+        assertCurrent: assert_current,
+        authorize: (maximum, borrow_secret, before_clock) => {
+          let secret = borrow_secret(credentialReference, expires_at)
+          effect_resolve_secret(secret, token => {
+            assert_current(before_clock)
+            guard wire_is_text(token) &&
+              authorize(wire_string(token), maximum()) is Some(header) else {
+              return refuse_effect_http(
+                refuse, "RemoteCredentialSecretUnavailable",
+              )
+            }
+            [header.0, header.1]
+          })
+        },
+      }
     },
     remainingAuthorizationMilliseconds: effect_authorization_remaining,
   })

@@ -49,32 +49,26 @@ export function bindWorkerdEffectHttp(host: Parameters<typeof workerdHttp>[0],
         body, max_request_bytes, headers.map(({name, value}) => [name, value] as const),
         request.authentication_name, request.authentication_prefix);
       if (binding === undefined) refuse('ForeignInstalledEffectTransport');
-      const secretPath = binding.credentialReference;
-      const method = binding.matchRequest(url, secretPath, verb, names, values, body);
-      if (method === undefined) refuse('ForeignInstalledEffectTransport');
-      const endpoint = new URL(url);
-      if (endpoint.protocol !== 'https:' || endpoint.origin !== origin || endpoint.href !== url ||
-          endpoint.username || endpoint.password || endpoint.hash) refuse('ForeignInstalledEffectTransport');
-      const physicalHeaders = new Headers();
-      names.forEach((name, i) => physicalHeaders.append(name, values[i]));
-      checkHeaderExtent(physicalHeaders);
-      const remaining = binding.remainingAuthorizationMilliseconds(expires_at_milliseconds, Date.now());
-      if (remaining === 0) refuse('InstalledEffectCredentialExpired');
+      const {verb: method, remaining, physical: {endpoint, physicalHeaders}, authorize} = binding.prepareRequest(
+        url, binding.credentialReference, verb, names, values, body, expires_at_milliseconds, () => Date.now(),
+        () => {
+          const endpoint = new URL(url);
+          if (endpoint.protocol !== 'https:' || endpoint.origin !== origin || endpoint.href !== url ||
+              endpoint.username || endpoint.password || endpoint.hash) refuse('ForeignInstalledEffectTransport');
+          const physicalHeaders = new Headers();
+          names.forEach((name, i) => physicalHeaders.append(name, values[i]));
+          checkHeaderExtent(physicalHeaders);
+          return {endpoint, physicalHeaders};
+        }, refuse);
       signal.throwIfAborted();
       const live = AbortSignal.any([signal, AbortSignal.timeout(Math.min(remaining, 2_147_483_647))]);
-      const token = await resolveSecret(Object.freeze({
-        principal: request.principal, connectorRegistration: request.connector_registration, resourceOrigin: origin,
-        namespaceId: request.namespace_id, environment: request.environment, siteKey: request.site_key,
-        siteGeneration: request.site_generation, operation: request.operation, grantCid: grant_cid, secretPath,
-        expiresAtMilliseconds: expires_at_milliseconds,
-      }), live);
-      live.throwIfAborted();
-      if (binding.remainingAuthorizationMilliseconds(expires_at_milliseconds, Date.now()) === 0) {
-        refuse('InstalledEffectCredentialExpired');
-      }
-      const selected = typeof token === 'string' ? binding.authorizationHeader(token, max_secret_bytes) : undefined;
-      if (selected === undefined) refuse('RemoteCredentialSecretUnavailable');
-      const [authName, authorization] = selected;
+      const [authName, authorization] = await authorize(() => max_secret_bytes, (secretPath, expiresAtMilliseconds) =>
+        resolveSecret(Object.freeze({
+          principal: request.principal, connectorRegistration: request.connector_registration, resourceOrigin: origin,
+          namespaceId: request.namespace_id, environment: request.environment, siteKey: request.site_key,
+          siteGeneration: request.site_generation, operation: request.operation, grantCid: grant_cid, secretPath,
+          expiresAtMilliseconds,
+        }), live), () => live.throwIfAborted());
       physicalHeaders.set(authName, authorization);
       if (physicalHeaders.get(authName) !== authorization) refuse('ForeignInstalledEffectTransport');
       checkHeaderExtent(physicalHeaders);

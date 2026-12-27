@@ -139,9 +139,16 @@ pub fn wait_after_http_read_response(Double, Int32, (Int32) -> WireValue) -> Wir
 // Types and methods
 pub struct EffectHttpOriginalBinding {
   credentialReference : String
-  matchRequest : (String, String, String, FixedArray[String], FixedArray[String], String) -> String?
-  authorizationHeader : (String, Double) -> FixedArray[String]?
+  prepareRequest : (String, String, String, FixedArray[String], FixedArray[String], String, Double, () -> Double, () -> WireValue, (String) -> Unit) -> EffectHttpPreparedBinding
   remainingAuthorizationMilliseconds : (Double, Double) -> Double
+}
+
+pub struct EffectHttpPreparedBinding {
+  verb : String
+  remaining : Double
+  physical : WireValue
+  assertCurrent : (() -> Unit) -> Unit
+  authorize : (() -> Double, (String, Double) -> WireValue, () -> Unit) -> WireValue
 }
 
 pub(all) struct HttpReadShapes {
