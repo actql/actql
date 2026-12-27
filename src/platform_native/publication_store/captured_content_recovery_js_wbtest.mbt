@@ -4,6 +4,7 @@ fn captured_recovery_store(
   path : String,
   authority : String,
   initialize~ : Bool,
+  route~ : (Int32) -> Int32 = _ => 0,
   pending~ : () -> Bool = () => false,
   payload_bytes~ : Int64 = 64L,
   max_objects~ : Int64 = 4L,
@@ -48,7 +49,7 @@ fn captured_recovery_store(
   }
   let original = database
     .managed_store_operation({
-      route: _ => 0,
+      route,
       read_current: () => true,
       pending,
       cleanup_only: () => false,
