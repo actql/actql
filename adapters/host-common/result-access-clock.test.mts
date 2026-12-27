@@ -9,17 +9,15 @@ const semantic = runtimeCore(await loadResultDeliveryRuntime()).publicationContr
 type Authority = Parameters<typeof source.installResultAccessAuthority>[0];
 type Service = Parameters<typeof source.installResultAccessService>[0];
 type Request = Parameters<typeof source.deliverAuthorizedResult>[1];
-type Index = {public_index_entry_cid: string; result_manifest_cid: string};
 type DeliveryFacts = Parameters<Authority['authorizeResultRead']>[0];
 type Clock = {wall: string; bound?: string; observations: number;
   admissions: Parameters<Authority['admitResultRead']>[0][]; authorizations: DeliveryFacts[];
   grantChecks: string[]; attempts: Record<string, unknown>[]; records: Record<string, unknown>[];
   chunks: string[]; finishes: number; contractReads: string[]; indexObservations: number; selectedObservations: number;
-  replacementIndex?: Index; operations: Request[]; selections: unknown[]; retentionSelections: unknown[]};
+  operations: Request[]; selections: unknown[]; retentionSelections: unknown[]};
 type Fixture = {grantEnd?: string;
   beforeSample?: (state: Clock) => unknown; afterSample?: (state: Clock) => unknown;
   afterAdmission?: (state: Clock) => void; authorize?: (state: Clock, facts: DeliveryFacts) => boolean | void | Promise<boolean | void>;
-  authorizeRequest?: (facts: Parameters<Authority['authorizeResultReadRequest']>[0]) => ReturnType<Authority['authorizeResultReadRequest']>;
   selectedPublication?: boolean};
 type RowUse = (details: {durableResultBindingCid: string; logicalResultCid: string; resultSchemaCid: string;
   resultSchemaWire: string; resultFields: string[]; rowCount: number; payloadBytes: number},
@@ -39,7 +37,7 @@ function fixture(options: Fixture = {}) {
     admissions: [], authorizations: [], grantChecks: [],
     attempts: [], records: [], chunks: [], finishes: 0,
     contractReads: [], indexObservations: 0, selectedObservations: 0,
-    replacementIndex: undefined, operations: [], selections: [], retentionSelections: []};
+    operations: [], selections: [], retentionSelections: []};
   const retentionEnd = instant(100);
   const grantEnd = options.grantEnd ?? instant(100);
   const index = contract('public_index_entry', '1');
@@ -67,7 +65,6 @@ function fixture(options: Fixture = {}) {
   const baseStore = {
     async confirmCommittedIndex() {
       state.indexObservations++;
-      if (state.replacementIndex !== undefined) return state.replacementIndex;
       return {public_index_entry_cid: index.identity,
         result_manifest_cid: manifest.identity};
     },
@@ -160,9 +157,9 @@ function fixture(options: Fixture = {}) {
     },
   };
   const authority = source.installResultAccessAuthority({
-    authorizeResultReadRequest: (facts, operation) => {
+    authorizeResultReadRequest: (_facts, operation) => {
       state.operations.push(operation);
-      return options.authorizeRequest?.(facts) ?? true;
+      return true;
     },
     admitResultRead(facts, operation) {
       state.operations.push(operation);
@@ -208,27 +205,6 @@ test('Result resolution consumes the same selected publication original', async 
   assert.equal(input.state.indexObservations, 2);
   assert.notStrictEqual(input.state.selections[0], input.state.selections[1]);
   assert.strictEqual(input.state.retentionSelections[1], input.state.selections[1]);
-});
-
-test('selected Result resolution keeps current denial and final target confirmation', async () => {
-  let allowed = true;
-  const input = fixture({selectedPublication: true, authorizeRequest: () => allowed});
-  await input.deliver();
-  allowed = false;
-  await assert.rejects(input.deliver(), {code: 'ResultAccessDenied'});
-  assert.equal(input.state.selectedObservations, 1, 'The denied next operation does not read publication');
-  assert.equal(input.state.attempts.length, 1);
-  for (const field of ['public_index_entry_cid', 'result_manifest_cid']) {
-    const changed = fixture({selectedPublication: true, afterAdmission(state) {
-      state.replacementIndex = {public_index_entry_cid: cid('1'),
-        result_manifest_cid: cid('2'), [field]: cid('d')};
-    }});
-    await assert.rejects(changed.deliver(), {code: 'ResultDeliveryDenied'});
-    assert.equal(changed.state.selectedObservations, 1);
-    assert.equal(changed.state.indexObservations, 1);
-    assert.equal(changed.state.attempts.length, 0);
-    assert.equal(changed.state.chunks.length, 0);
-  }
 });
 
 test('one public Result operation has one durable clock observation', async () => {

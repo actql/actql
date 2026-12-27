@@ -399,17 +399,33 @@ async fn verify_shared_saved_result_terminal(
     "answer",
     limits,
   ).unwrap()
-  let selected = @publication.select_stored_committed_result(
-    head,
-    publication,
-    context,
-    "answer",
-    rows[(@publication.COMMITTED_RESULT_RECORD_NAMESPACE, result_key)],
-    (namespace_name, key) => Ok(rows.get((namespace_name, key))),
-    key => Ok(rows.get((@publication.PUBLICATION_STORE_SCHEMA_NAMESPACE, key))),
-    limits,
-    issue => issue,
-  ).unwrap()
+  fn select_saved_result(
+    read : (String, String) -> Result[
+      Bytes?,
+      @publication.CommittedPublicationIssue,
+    ],
+  ) {
+    let record = read(
+        @publication.COMMITTED_RESULT_RECORD_NAMESPACE,
+        result_key,
+      )
+      .unwrap()
+      .unwrap()
+    @publication.select_stored_committed_result(
+      head,
+      publication,
+      context,
+      "answer",
+      record,
+      read,
+      key => read(@publication.PUBLICATION_STORE_SCHEMA_NAMESPACE, key),
+      limits,
+      issue => issue,
+    ).unwrap()
+  }
+  let selected = select_saved_result((namespace_name, key) => {
+    Ok(rows.get((namespace_name, key)))
+  })
   let request : @host.ClientSavedResultReadRequest = {
     principal_id: "local-cli",
     purpose: "read",
@@ -695,6 +711,7 @@ async fn verify_shared_saved_result_terminal(
     },
     () => cancelled.val,
   )
+  let reopened_publication_rows = Ref(0)
   async fn reopen(
     retained : @host.ClientSavedResultReadMaterials,
     requested : @host.ClientSavedResultReadRequest,
@@ -711,10 +728,14 @@ async fn verify_shared_saved_result_terminal(
           guard retained_allowed.val else {
             return Err(SavedResultAccessDenied)
           }
+          let selected = select_saved_result((namespace_name, key) => {
+            reopened_publication_rows.val += 1
+            Ok(rows.get((namespace_name, key)))
+          })
           @host.prepare_client_saved_result_read(
             requested,
             observed,
-            retained,
+            { ..retained, selected, },
             (),
             _ => abort("A retained delivery must not open the grant-use point"),
           ).map(original => {
@@ -1159,10 +1180,14 @@ async fn verify_shared_saved_result_terminal(
       Some(stored_contract("result_delivery_receipt", receipt_key, terminal)),
     ),
   }
+  let before_denial = reopened_publication_rows.val
   retained_allowed.val = false
+  assert_true(reopen(original, fresh) is Err(SavedResultAccessDenied))
   assert_true(reopen(retained, request) is Err(SavedResultAccessDenied))
+  assert_eq(reopened_publication_rows.val, before_denial)
   retained_allowed.val = true
   let recovered = reopen(retained, request).unwrap()
+  assert_true(reopened_publication_rows.val > before_denial)
   assert_true(recovered.origin is ConfirmedDelivery)
   assert_eq(
     @publication.delivery_attempt_requested_at(recovered.attempt),
@@ -1180,7 +1205,7 @@ async fn verify_shared_saved_result_terminal(
     @publication.publication_contract_json(recovered.receipt),
     receipt_wire,
   )
-  assert_eq(retained_reads, [retained_at, retained_at, retained_at])
+  assert_eq(retained_reads, [retained_at, retained_at, retained_at, retained_at])
   assert_eq(writes.length(), 2)
   assert_eq(
     @publication.publication_contract_identity(recovered.record),
