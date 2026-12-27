@@ -32,13 +32,28 @@ pub fn client_infer_occurrence_model_task_cid(
 pub fn client_infer_occurrence_original_task(
   value : ClientInferOccurrence,
 ) -> @environment.ModelTaskContract? {
+  checked_occurrence_infer(value).map(infer => @infer.model_task(infer))
+}
+
+///|
+/// Recovery must follow the original checked occurrence's failure policy.
+pub fn client_infer_occurrence_fails_on_non_success(
+  value : ClientInferOccurrence,
+) -> Bool? {
+  checked_occurrence_infer(value).map(infer => @infer.result_mode(infer) is Fail)
+}
+
+///|
+fn checked_occurrence_infer(
+  value : ClientInferOccurrence,
+) -> @infer.CheckedInfer? {
   guard client_infer_occurrence_matches(value, value.owner) &&
     @lower.node_at(@lower.bound_preparation(value.preparation), value.step)
     is Some(node) &&
     @lower.payload(node) is @lower.Infer(infer) else {
     return None
   }
-  Some(@infer.model_task(infer))
+  Some(infer)
 }
 
 ///|

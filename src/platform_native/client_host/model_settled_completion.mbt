@@ -446,6 +446,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             guard inventory.slots.get(0) is Some(Settled(_)) && current() else {
               return Err(CustodyLost)
             }
+            let mut provider_failure = None
             for slot, observed in inventory.slots {
               guard observed is Settled(attempt) else { continue }
               if !attempt.has_ordinal {
@@ -457,9 +458,6 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                 slot,
                 attempt,
                 require_raw: false,
-                // The first scope can stop before its successors have any
-                // captured inputs. Only the restored plan knows their count.
-                inspect_group_stop: true,
                 at,
               })
               match
@@ -489,17 +487,26 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                     ) {
                     Ok(response) => {
                       response.release()
-                      guard response.overrun is Some(_) && overrun is None else {
-                        return Err(CustodyLost)
+                      match response.failure {
+                        Some(UsageOverrun(proof)) => {
+                          guard overrun is None else { return Err(CustodyLost) }
+                          overrun = Some(proof)
+                        }
+                        Some(ProviderResponse(proof)) =>
+                          // The original plan decides whether this slot stops
+                          // dispatch. Outcomes may contain many failed slots.
+                          if provider_failure is None {
+                            provider_failure = Some(proof)
+                          }
+                        None => return Err(CustodyLost)
                       }
-                      overrun = response.overrun
                     }
                     Err(issue) => return Err(issue)
                   }
                 Ok(_) => ()
               }
             }
-            scopes.push({ input, inventory, })
+            scopes.push({ input, inventory, provider_failure, })
           }
           // The index is ordered by CID, not by task.
           scopes.sort_by((a, b) => {
@@ -935,6 +942,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       guard captured <= graphs.length() else {
         return Err(issue(ResumeJournal(CustodyLost)))
       }
+      let mut terminal = settled.overrun
       for i in 0..<captured {
         let observed = settled.preceding.get(i).unwrap_or(settled.saved)
         let boundary = @publication.model_invocation_scope_boundary(
@@ -946,6 +954,20 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
           @host.client_infer_plan_graph_barrier_cid(graphs[i]) &&
           boundary.principal == request.subjects.0 else {
           return Err(issue(ResumeJournal(CustodyLost)))
+        }
+        if observed.provider_failure is Some(proof) {
+          guard @host.client_infer_occurrence_fails_on_non_success(
+              graphs[i].occurrence,
+            )
+            is Some(strict) else {
+            return Err(issue(ResumeJournal(CustodyLost)))
+          }
+          if strict {
+            guard terminal is None && i == captured - 1 else {
+              return Err(issue(ResumeJournal(CustodyLost)))
+            }
+            terminal = Some(proof)
+          }
         }
       }
       if settled_only && captured != graphs.length() {
@@ -992,10 +1014,8 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
           return Err(issue(ResumeJournal(cause)))
         }
       }
-      if settled.overrun is Some(proof) {
-        guard graphs.length() > 1 &&
-          !settled_only &&
-          !settled.saved.inventory.inventory.unresolved else {
+      if terminal is Some(proof) {
+        guard !settled_only && !settled.saved.inventory.inventory.unresolved else {
           return Ok(None)
         }
         return bind_reconciliation_publisher(saved.definition).bind(publisher => {

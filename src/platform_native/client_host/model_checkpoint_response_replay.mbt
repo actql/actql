@@ -3,11 +3,17 @@
 /// borrower returns the Store and Journal before offering them to Core.
 priv struct NativeRecordedModelResponse {
   slot : Int32
-  overrun : @publication.BoundModelHttpFailure?
+  failure : NativeRecordedModelFailure?
   capture : @publication.RunEvidenceValue
   proof : @model.ModelAttemptRecords
   bundle : @publication.ModelCaptureBundleRead?
   attachment : @publication.RunEvidenceValue?
+}
+
+///|
+priv enum NativeRecordedModelFailure {
+  ProviderResponse(@publication.BoundModelHttpFailure)
+  UsageOverrun(@publication.BoundModelHttpFailure)
 }
 
 ///|
@@ -297,15 +303,7 @@ fn NativeLocalJournalCapture::read_resumed_model_response_locked(
       run,
       binding,
       store_authority,
-      ResumeSettlement({
-        claim,
-        scope,
-        slot,
-        attempt,
-        require_raw,
-        inspect_group_stop: false,
-        at,
-      }),
+      ResumeSettlement({ claim, scope, slot, attempt, require_raw, at, }),
       self.max_snapshot_bytes,
       reads,
     ) {
@@ -438,7 +436,7 @@ fn NativeLocalJournalCapture::read_resumed_model_response(
   }
   let response : NativeRecordedModelResponse = {
     slot,
-    overrun: None,
+    failure: None,
     capture,
     proof: {
       attempt: original.attempt,
@@ -457,6 +455,10 @@ fn NativeLocalJournalCapture::read_resumed_model_response(
         @publication.run_evidence_value_identity(original.attempt),
         raw,
       )
+      guard @publication.bound_model_slot_capture_outcome(bound) is Some(label) &&
+        @model.saved_model_failure_is_overrun(label) is Some(overrun) else {
+        return Err(CustodyLost)
+      }
       return @publication.bind_retained_model_http_failure(
           definition,
           original.scope_cid,
@@ -471,12 +473,12 @@ fn NativeLocalJournalCapture::read_resumed_model_response(
         )
         .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
         .map(proof => {
-          if @publication.bound_model_slot_capture_outcome(bound) ==
-            Some("failed:budget_exceeded") {
-            { ..response, overrun: Some(proof), }
+          let failure = if overrun {
+            NativeRecordedModelFailure::UsageOverrun(proof)
           } else {
-            response
+            NativeRecordedModelFailure::ProviderResponse(proof)
           }
+          { ..response, failure: Some(failure), }
         })
     }
   }
