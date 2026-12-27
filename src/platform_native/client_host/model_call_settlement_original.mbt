@@ -133,7 +133,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
           return Err(Journal(CustodyLost))
         }
         let mut refused_start = None
-        let mut input_staged = false
+        let mut holdings_staged = false
         let committed = host.journal.with_model_clocked_write(
           Some(self.current_time),
           operations.reads,
@@ -221,6 +221,34 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                 Ok(_) => return Err(CustodyLost)
                 Err(issue) => return Err(issue)
               }
+              if sources is FirstSourceReceipt(captures) {
+                guard self.model_source_after_empty_predecessors() is Some(_) &&
+                  borrowed is Some(write) &&
+                  !record.cancellation_requested() else {
+                  return Err(CustodyLost)
+                }
+                let fund = bytes => {
+                  self.capture.fund_model_captured_input_store(bytes)
+                }
+                match
+                  self.capture
+                  .read_saved_model_evidence_key(host, operations.reads)
+                  .bind(key => {
+                    store
+                    .stage_captured_model_sources_in_journal_write(
+                      write.rows,
+                      record.definition,
+                      captures[:],
+                      self.capture.crypto,
+                      key,
+                      fund,
+                    )
+                    .map_err(issue => PublicationObservation(issue))
+                  }) {
+                  Ok(_) => holdings_staged = true
+                  Err(issue) => return Err(issue)
+                }
+              }
             }
             // Retain the invocation inventory with its first settlement.
             // A later Read can authenticate the saved prefix even if no
@@ -249,7 +277,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                   saved.scope_cid,
                   sources,
                 ) {
-                Ok(_) => input_staged = true
+                Ok(_) => holdings_staged = true
                 Err(issue) => return Err(issue)
               }
             }
@@ -299,7 +327,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
             .map(_ => ())
             .map_err(issue => {
               if issue is @sqlite.Physical(_) &&
-                input_staged &&
+                holdings_staged &&
                 self.resumption is None &&
                 saved.slot == 0 &&
                 record.initial_compute_started() &&
@@ -362,7 +390,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                 ObservedModelResponse(saved.attempt_cid),
               )
             }
-            if input_staged && borrowed is Some(write) {
+            if holdings_staged && borrowed is Some(write) {
               return store
                 .recover_model_evidence_before_journal_write(write.rows, bytes => {
                   self.capture.fund_model_captured_input_store(bytes)
@@ -413,6 +441,77 @@ fn[T] NativeLocalJournalCapture::with_original_model_settlement_journal(
 }
 
 ///|
+/// A completed empty Work supplies no Entry or settlement to carry its
+/// fixed input. Retain the proved zero-slot scope on the original Write.
+fn NativeClientMockModelWork::retain_empty_model_input_in_original_read(
+  self : Self,
+  store : @publication_store.Store,
+  submitted : NativeClientSubmittedIntentRecord,
+  publisher : NativeLocalPublisherBinding,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  guard self.scope is Some(scope) && physical_equal(publisher.store, store) else {
+    return Err(ForeignOriginal)
+  }
+  let scope_cid = @publication.model_invocation_scope_cid(scope)
+  let boundary = @publication.model_invocation_scope_boundary(scope)
+  self.capture
+  .with_borrowed_journal_in_original_read(() => Err(Journal(CustodyLost)), (
+    host,
+    material,
+    operations,
+    write,
+  ) => {
+    let reads = operations.reads
+    host.journal
+    .with_model_clocked_write(Some(self.current_time), reads, _ => {
+      let record = match
+        host.journal.retained(self.request, reads=Some(reads)) {
+        Ok(Some(record)) => record
+        Ok(None) => return Err(CustodyLost)
+        Err(issue) => return Err(issue)
+      }
+      guard self.matches_model_call_journal_run(record) &&
+        !record.cancellation_requested() &&
+        record.publication_binding == Some(publisher.store_binding) &&
+        publisher.current_in_mode(true, reads=Some(reads)) &&
+        self.current_model_execution_account(host, material) is Ok(account) &&
+        account.account_id() == boundary.account_id &&
+        account.configuration_cid() == boundary.configuration_cid &&
+        @authorization.evaluate_account(account, {
+          principal: boundary.principal,
+          connection: boundary.connection,
+          resource: boundary.resource,
+          operation: "infer",
+        })
+        is Allow(entry) &&
+        entry == boundary.entry_id else {
+        return Err(AuthorizationDenied)
+      }
+      self.stage_initial_model_settlement_input(
+        host,
+        operations,
+        write,
+        store,
+        record,
+        submitted,
+        scope_cid,
+        NoSourceReceipt,
+        completed_empty=true,
+      )
+    })
+    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+    .bind(_ => {
+      store
+      .recover_model_evidence_before_journal_write(write.rows, bytes => {
+        self.capture.fund_model_captured_input_store(bytes)
+      })
+      .map_err(issue => Journal(PublicationObservation(issue)))
+    })
+  })
+  .map_err(issue => Original(issue))
+}
+
+///|
 /// Retain the exact captured Model input and any Whole Sources in the
 /// original settlement Write with the Run-keyed scope location.
 fn NativeClientMockModelWork::stage_initial_model_settlement_input(
@@ -425,12 +524,20 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
   submitted : NativeClientSubmittedIntentRecord,
   scope_cid : String,
   sources : NativeModelSettlementSources,
+  completed_empty~ : Bool = false,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard submitted.owns_model_run(record) &&
     self.active is Some(active) &&
     self.prepared is Some(prepared) &&
     self.scope is Some(scope) &&
-    @publication.model_invocation_scope_cid(scope) == scope_cid else {
+    @publication.model_invocation_scope_cid(scope) == scope_cid &&
+    (
+      !completed_empty ||
+      (
+        @publication.model_invocation_scope_slot_count(scope) == 0 &&
+        sources is NoSourceReceipt
+      )
+    ) else {
     return Err(CustodyLost)
   }
   let fund = (bytes, nodes, depth) => {
@@ -497,6 +604,25 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
     })
     .bind(_ => {
       apply_client_journal_mutation(host.database, index, operations)
+      .map(_ => ())
+      .map_err(issue => Physical(issue))
+    })
+    .bind(_ => {
+      if !completed_empty {
+        return Ok(())
+      }
+      let target = empty_model_scope_completion_key(input.receipt, scope_cid)
+      let body = @utf8.encode(input.receipt.cid)
+      guard fund_physical(body.length().to_int64()) else {
+        return Err(CapacityExceeded)
+      }
+      insert_client_journal_value(
+        host.database,
+        target.namespace_name,
+        target.key,
+        body,
+        operations,
+      )
       .map(_ => ())
       .map_err(issue => Physical(issue))
     })

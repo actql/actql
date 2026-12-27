@@ -65,24 +65,37 @@ const {connect} = runtime === undefined
 const {openInstalledRemoteHttpHost} = await import(runtime?.httpHost ?? '../../packages/local-node/http-host.mjs');
 const {providerBindingOriginals} = await import(runtime?.providerFixture ?? '../../scripts/fixtures/model-provider-binding-fixture.mjs');
 const {canonical} = await import(runtime?.inferFixture ?? '../../scripts/fixtures/installed-infer-fixture.mjs');
-const {program, modelConfiguration, sourceEnvironment, scenarios, instructionsA, expectedColumns} =
+const {program: originalProgram, modelConfiguration, sourceEnvironment, scenarios, instructionsA, expectedColumns} =
   await import(runtime?.sourceInferFixture ?? '../../scripts/fixtures/source-multi-infer-evidence.mjs');
 const checked = result => {assert.equal(result.$tag, 1); return result._0;};
-const [root, transport, scenarioName = 'unicode', observationMode = 'disabled', phase = 'complete'] = process.argv.slice(2);
+const [root, transport, scenarioName = 'unicode', observationMode = 'disabled', phase = 'complete', inputShape] = process.argv.slice(2);
 assert(root && ['local', 'https'].includes(transport) && scenarios[scenarioName]);
 const scenario = scenarios[scenarioName];
+const emptyFirst = inputShape === 'empty-first';
+const readingEmptyFirst = emptyFirst && phase === 'read-empty-first-adopted';
+const program = emptyFirst ? structuredClone(originalProgram) : originalProgram;
+if (emptyFirst) {
+  program.id = 'source-multi-infer-empty-first';
+  assert.equal(program.stages[1].id, 'first');
+  program.stages[1].steps.unshift({filter: 'id < 0'});
+  assert.equal(program.stages.pop().id, 'combine');
+  program.results = {
+    empty_first: {from: {stage: 'first', result: 'rows'}},
+    answer: {from: {stage: 'second', result: 'rows'}},
+  };
+}
 const waitingAdoptedApproval = phase === 'stop-second-adopted';
 const restoringAdoptedApproval = phase === 'approve-second-adopted';
 const stoppingAdoptedFirstSaved = phase === 'stop-first-saved-adopted';
 const restoringAdoptedFirstSaved = phase === 'resume-first-saved-adopted';
 const readingAdoptedFirstSaved = phase === 'read-first-saved-adopted';
-const reopeningAdopted = restoringAdoptedApproval || restoringAdoptedFirstSaved || readingAdoptedFirstSaved;
+const reopeningAdopted = restoringAdoptedApproval || restoringAdoptedFirstSaved || readingAdoptedFirstSaved || readingEmptyFirst;
 const approvesSecond = restoringAdoptedApproval || phase === 'approve-second';
 const adoptedComparison = scenarioName !== 'unicode' && observationMode === 'sampling-zero' && phase === 'complete';
 const adopted = runtime !== undefined && (adoptedComparison || (scenarioName === 'unicode' &&
   observationMode === 'disabled' &&
   (phase === 'complete' || waitingAdoptedApproval || stoppingAdoptedFirstSaved || reopeningAdopted)));
-if (stoppingAdoptedFirstSaved || restoringAdoptedFirstSaved || readingAdoptedFirstSaved) {
+if (emptyFirst || stoppingAdoptedFirstSaved || restoringAdoptedFirstSaved || readingAdoptedFirstSaved) {
   assert(adopted, 'The first-saved fixture uses the adopted installation');
 }
 const isUrgent = (first, instructions, text) => first && scenarioName !== 'unicode' &&
@@ -135,7 +148,7 @@ try {
   const sourcePath = join(root, 'source-calls.jsonl');
   const readLines = path => existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
   const priorSourceReads = reopeningAdopted
-    ? JSON.parse(await readFile(join(root, 'stop.json'), 'utf8')).sourceCalls : 0;
+    ? JSON.parse(await readFile(join(root, readingEmptyFirst ? 'empty-first-result.json' : 'stop.json'), 'utf8')).sourceCalls : 0;
   const sourceReads = () => adopted ? priorSourceReads + sourceProbe.snapshot().sourceReads : readLines(sourcePath).length;
   const observed = [], calls = readLines(callPath);
   const destination = 'local:source-multi-infer-evaluator';
@@ -162,7 +175,7 @@ try {
     if (name === 'acquisition_started') appendFileSync(sourcePath, JSON.stringify({pid: process.pid, detail}) + '\n');
   }
   let adoptedInstallation;
-  if (adopted && !readingAdoptedFirstSaved) {
+  if (adopted && !readingAdoptedFirstSaved && !readingEmptyFirst) {
     const certificate = join(root, 'host.crt');
     const endpointFile = join(root, 'adopted-model-endpoints.json');
     const originalEndpoints = reopeningAdopted
@@ -311,7 +324,7 @@ try {
       ? await client.start(program, {submissionRef})
       : await client.attach(found.admission.ref);
     assert.deepEqual(run.ref, found.admission.ref);
-  } else if (approvesSecond || phase === 'resume') {
+  } else if (approvesSecond || readingEmptyFirst || phase === 'resume') {
     const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
     const found = await client.lookupSubmission(submissionRef);
     assert.equal(found.kind, 'ready', inspect(found));
@@ -324,7 +337,7 @@ try {
       assert.deepEqual(summary, saved.summary);
       const review = JSON.parse(new TextDecoder().decode((await client.reviewCheckpoint(summary)).bytes));
       assert.deepEqual(review, saved.review);
-      assert.equal(calls.length, 2, 'the second INFER must remain unsent before approval');
+      assert.equal(calls.length, emptyFirst ? 0 : 2, 'the second INFER must remain unsent before approval');
       assert.equal((await run.status()).status, 'waiting_checkpoint');
       let signer = {keyId: 'fixture-reviewer', reviewerId: 'fixture-reviewer',
         sign: bytes => sign(null, bytes, keys.privateKey)};
@@ -351,7 +364,7 @@ try {
     process.once('beforeExit', () => console.error(inspect({observed, calls}, {depth: 8})));
     await new Promise(() => {});
   }
-  let terminal = readingAdoptedFirstSaved ? await run.status() : await run.wait();
+  let terminal = readingAdoptedFirstSaved || readingEmptyFirst ? await run.status() : await run.wait();
   // Resolving a Checkpoint publishes Resuming before its background owner
   // returns. Observe that transition through the SDK; it is not completion.
   while (approvesSecond &&
@@ -367,13 +380,31 @@ try {
     assert.equal(summary.kind, 'model_invocation');
     const review = JSON.parse(new TextDecoder().decode((await client.reviewCheckpoint(summary)).bytes));
     assert.equal(sourceReads(), 1);
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, emptyFirst ? 0 : 2);
     assert(calls.every(call => call.taskCid === installed.tasks[0].contract_cid));
     writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid,
       boundary: 'infer_waiting_checkpoint', calls, sourceCalls: sourceReads(), summary, review}));
     process.exit(77);
   }
-  if (readingAdoptedFirstSaved) {
+  if (emptyFirst) {
+    assert.equal(terminal.status, 'succeeded');
+    assert.equal(calls.length, 2);
+    assert(calls.every(call => call.taskCid === installed.tasks[1].contract_cid));
+    assert.equal(sourceReads(), 1);
+    if (readingEmptyFirst) {
+      assert.deepEqual(await run.result('empty_first').all(), []);
+      assert.deepEqual(await run.result('answer').all(),
+        scenario.expected.map(({id, second_outcome: outcome, second: value}) => ({id, outcome, value})));
+      const physical = sourceProbe.snapshot();
+      assert.equal(physical.sourceReadSessions, 0);
+      assert.equal(physical.sourceProviderOpens.length, 0);
+      assert.equal(captureScopes.length, 0);
+      assert.deepEqual(readLines(callPath), calls);
+    }
+    await writeFile(join(root, readingEmptyFirst ? 'empty-first-cold.json' : 'empty-first-result.json'), JSON.stringify({
+      pid: process.pid, ref: run.ref, calls, sourceCalls: sourceReads(),
+    }));
+  } else if (readingAdoptedFirstSaved) {
     assert.equal(terminal.status, 'succeeded');
     assert.equal(terminal.result_available, true);
     const result = run.result('answer');

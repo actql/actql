@@ -19,8 +19,10 @@ if (runtime === undefined) await (await import('./fixtures/source-node-client.mj
 const {expectedItems, instructionsA, instructionsB, unchangedInstructions} =
   await import(runtime?.sourceInferFixture ?? '../../scripts/fixtures/source-multi-infer-evidence.mjs');
 const worker = fileURLToPath(new URL('./source-multi-infer-evidence-worker.fixture.mjs', import.meta.url));
-async function executeHost(root, transport, scenario = 'unicode', observationMode = 'disabled', phase = 'complete', expectedCode = 0) {
-  const child = spawn(process.execPath, [worker, root, transport, scenario, observationMode, phase], {stdio: ['ignore', 'pipe', 'pipe']});
+async function executeHost(root, transport, scenario = 'unicode', observationMode = 'disabled', phase = 'complete', expectedCode = 0, inputShape) {
+  const args = [worker, root, transport, scenario, observationMode, phase];
+  if (inputShape !== undefined) args.push(inputShape);
+  const child = spawn(process.execPath, args, {stdio: ['ignore', 'pipe', 'pipe']});
   let output = '', bytes = 0, exceeded = false;
   const collect = chunk => {
     bytes += chunk.length;
@@ -57,6 +59,98 @@ function matchOriginalProviderSend(calls, slotCid, facts) {
   assert.deepEqual(facts.renderedInput, {instructions: sent.instructions, text: sent.text});
   return sent;
 }
+
+function emptyFirstOriginals(path, definitionCid) {
+  const database = new DatabaseSync(path, {readOnly: true});
+  try {
+    const selected = database.prepare('SELECT revision, body FROM actql_records WHERE namespace = ? AND record_key = ?');
+    const index = selected.get('client_model_call_scopes', definitionCid);
+    assert.equal(index?.revision, 1);
+    const locations = Buffer.from(index.body).toString('ascii').match(/sha256:[a-f0-9]{64}/gu);
+    assert.equal(locations?.length, 4);
+    assert.equal(new Set(locations).size, 4);
+    const callsInScope = database.prepare(`SELECT count(*) AS count FROM actql_records
+      WHERE namespace = ? AND json_extract(CAST(body AS TEXT), '$.scope_cid') = ?
+      AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?`);
+    const scopes = [];
+    for (let index = 0; index < locations.length; index += 2) {
+      const [scope, input] = locations.slice(index, index + 2);
+      assert.equal(selected.get('model_evidence_custody', `captured-input:${definitionCid}:${input}`)?.revision, 0);
+      const empty = selected.get('client_model_empty_scope_originals', `${definitionCid}:${scope}`);
+      if (empty !== undefined) {
+        assert.equal(empty.revision, 0);
+        assert.equal(Buffer.from(empty.body).toString('utf8'), input);
+      }
+      scopes.push({
+        scope,
+        input,
+        empty: empty !== undefined,
+        entries: callsInScope.get('client_model_call_originals', scope, definitionCid).count,
+        settlements: callsInScope.get('client_model_call_settlements', scope, definitionCid).count,
+      });
+    }
+    const sources = database.prepare(`SELECT count(*) AS count FROM actql_capacity
+      WHERE namespace = 'publication_payload' AND reservation_key LIKE 'model-source:%'`).get().count;
+    return {sources, scopes};
+  } finally {database.close();}
+}
+
+test('public File INFER retains the empty original and one Source receipt across both decisions',
+  {skip: runtime === undefined, timeout: 360000}, async t => {
+    for (const [transport, approval] of [['local', false], ['https', true]]) {
+      await t.test(transport, {timeout: 180000}, async t => {
+        const root = await mkdtemp(join(tmpdir(), 'actql-source-empty-first-'));
+        let complete = false;
+        t.after(async () => {
+          if (complete && !runtime.preserveArtifacts && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') {
+            await rm(root, {recursive: true, force: true});
+          } else t.diagnostic(`Retained empty-first Model Run: ${root}`);
+        });
+        const read = async name => JSON.parse(await readFile(join(root, name + '.json'), 'utf8'));
+        const execute = (phase, exit = 0) => executeHost(root, transport, 'unicode', 'disabled', phase, exit, 'empty-first');
+        const journal = join(root, 'host', 'state', 'client.sqlite3');
+        const first = await execute(approval ? 'stop-second-adopted' : 'complete', approval ? 77 : 0);
+        const ref = await read('run-ref');
+        let restored = first;
+        let waiting;
+        if (approval) {
+          const stopped = await read('stop');
+          assert.equal(stopped.pid, first);
+          assert.equal(stopped.sourceCalls, 1);
+          assert.deepEqual(stopped.calls, []);
+          waiting = emptyFirstOriginals(journal, ref.runDefinitionCid);
+          assert.equal(waiting.sources, 0);
+          assert(waiting.scopes.every(scope => scope.entries === 0 && scope.settlements === 0));
+          assert.equal(waiting.scopes.filter(scope => scope.empty).length, 1);
+          restored = await execute('approve-second-adopted');
+          assert.notEqual(restored, first);
+        }
+        const completed = await read('empty-first-result');
+        assert.equal(completed.pid, restored);
+        assert.deepEqual(completed.ref, ref);
+        assert.equal(completed.sourceCalls, 1);
+        assert.equal(completed.calls.length, 2);
+        const saved = emptyFirstOriginals(journal, ref.runDefinitionCid);
+        assert.equal(saved.sources, 1);
+        assert.deepEqual(saved.scopes.map(scope => [scope.entries, scope.settlements, scope.empty]).sort(),
+          [[0, 0, true], [2, 2, false]]);
+        if (waiting !== undefined) {
+          assert.deepEqual(saved.scopes.map(({scope, input}) => [scope, input]),
+            waiting.scopes.map(({scope, input}) => [scope, input]));
+        }
+        const coldPid = await execute('read-empty-first-adopted');
+        assert.notEqual(coldPid, first);
+        assert.notEqual(coldPid, restored);
+        const cold = await read('empty-first-cold');
+        assert.equal(cold.pid, coldPid);
+        assert.deepEqual(cold.ref, ref);
+        assert.equal(cold.sourceCalls, 1);
+        assert.deepEqual(cold.calls, completed.calls);
+        assert.deepEqual(emptyFirstOriginals(journal, ref.runDefinitionCid), saved);
+        complete = true;
+      });
+    }
+  });
 
 async function evaluateOriginalInventory(sink, saved) {
   const associations = [], attempts = new Set(), evaluatorPids = new Set();

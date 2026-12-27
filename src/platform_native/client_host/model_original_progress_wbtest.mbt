@@ -353,3 +353,76 @@ test "a Model checkpoint preserves both preceding settlement input locations" {
     is Err(ForeignOriginal),
   )
 }
+
+///|
+test "the first nonempty File Model owns the Source through its settlement acknowledgement" {
+  let store = Ref("same Store original")
+  let foreign = Ref("same Store original")
+  let owner = Ref(UnselectedModelSource)
+  let captures = Ref(0)
+  let unexpected = Ref(0)
+  let capture = () => {
+    captures.val += 1
+    Ok([
+      @publication_store.prepare_native_model_waiting_source_capture(
+        b"original checked Source",
+      ).unwrap(),
+    ])
+  }
+  let empty = advance_original_model_task_turn(
+    () => Ok(()),
+    () => {
+      Ok(@local_driver.LocalManagedAdvance::{
+        complete: true,
+        waiting: false,
+        await_io: false,
+        settlement: None,
+        progress: 0L,
+        work: 0L,
+      })
+    },
+    () => None,
+    () => {
+      unexpected.val += 1
+      Err(@local.Fenced)
+    },
+    () => {
+      unexpected.val += 1
+      Err(@local.Fenced)
+    },
+    () => {
+      unexpected.val += 1
+      Err(@local.Fenced)
+    },
+    () => (),
+    stage=0,
+    step=0,
+  )
+  assert_true(empty is Ok(@local.ModelComplete))
+  assert_eq(unexpected.val, 0)
+  assert_true(owner.val is UnselectedModelSource)
+  assert_true(
+    select_model_source_settlement(owner, store, capture)
+    is Ok(FirstSourceReceipt([_])),
+  )
+  assert_true(
+    select_model_source_settlement(owner, store, capture)
+    is Err(ForeignOriginal),
+  )
+  assert_true(
+    select_model_source_settlement(owner, foreign, capture)
+    is Err(ForeignOriginal),
+  )
+  assert_false(acknowledge_model_source_settlement(owner, foreign))
+  assert_true(acknowledge_model_source_settlement(owner, store))
+  assert_false(acknowledge_model_source_settlement(owner, store))
+  assert_true(
+    select_model_source_settlement(owner, store, capture)
+    is Ok(SettledSourceReceipt),
+  )
+  assert_true(
+    select_model_source_settlement(owner, foreign, capture)
+    is Err(ForeignOriginal),
+  )
+  assert_eq(captures.val, 1)
+}

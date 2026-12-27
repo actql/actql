@@ -6,10 +6,57 @@ priv enum NativeModelSettlementSources {
 }
 
 ///|
+priv enum NativeModelSourceSettlement[Store] {
+  UnselectedModelSource
+  PendingModelSource(Store)
+  AcknowledgedModelSource(Store)
+}
+
+///|
+fn[Store] select_model_source_settlement(
+  owner : Ref[NativeModelSourceSettlement[Store]],
+  store : Store,
+  capture : () -> Result[
+    Array[@publication_store.NativeModelWaitingSourceCapture],
+    NativeClientMockModelIssue,
+  ],
+) -> Result[NativeModelSettlementSources, NativeClientMockModelIssue] {
+  match owner.val {
+    UnselectedModelSource => {
+      owner.val = PendingModelSource(store)
+      capture().bind(sources => {
+        if sources.is_empty() {
+          Err(ForeignOriginal)
+        } else {
+          Ok(FirstSourceReceipt(sources))
+        }
+      })
+    }
+    AcknowledgedModelSource(original) if physical_equal(original, store) =>
+      Ok(SettledSourceReceipt)
+    _ => Err(ForeignOriginal)
+  }
+}
+
+///|
+fn[Store] acknowledge_model_source_settlement(
+  owner : Ref[NativeModelSourceSettlement[Store]],
+  store : Store,
+) -> Bool {
+  guard owner.val is PendingModelSource(original) &&
+    physical_equal(original, store) else {
+    return false
+  }
+  owner.val = AcknowledgedModelSource(store)
+  true
+}
+
+///|
 fn NativeLocalModelReadOwnership::settlement_sources(
   self : Self,
   work : NativeClientMockModelWork,
   store : @publication_store.Store,
+  previous : NativeClaimedModelResume?,
 ) -> Result[NativeModelSettlementSources, NativeClientMockModelIssue] {
   let task = @host.client_infer_plan_graph_coordinates(work.graph).0
   guard !self.returned &&
@@ -23,24 +70,9 @@ fn NativeLocalModelReadOwnership::settlement_sources(
     @host.client_infer_plan_graph_barrier_cid(work.graph) else {
     return Err(ForeignOriginal)
   }
-  let first = !self.graphs
-    .iter()
-    .any(graph => @host.client_infer_plan_graph_coordinates(graph).0 < task)
-  match (first, inputs.settled_source_store) {
-    (true, None) =>
-      inputs.file_work
-      .capture_model_waiting_sources(work, None)
-      .bind(sources => {
-        if sources.is_empty() {
-          Err(ForeignOriginal)
-        } else {
-          Ok(FirstSourceReceipt(sources))
-        }
-      })
-    (false, Some(original)) if physical_equal(original, store) =>
-      Ok(SettledSourceReceipt)
-    _ => Err(ForeignOriginal)
-  }
+  select_model_source_settlement(inputs.source_settlement, store, () => {
+    inputs.file_work.capture_model_waiting_sources(work, previous)
+  })
 }
 
 ///|

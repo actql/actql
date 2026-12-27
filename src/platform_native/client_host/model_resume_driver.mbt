@@ -361,6 +361,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
             observe_terminal,
           )
         },
+        file_reads=read_owner.val,
       )
       let driver = if works.length() == 1 {
         driver

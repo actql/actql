@@ -19,6 +19,17 @@ priv struct NativeCompletedModelScope {
 }
 
 ///|
+fn empty_model_scope_completion_key(
+  receipt : @host.ClientModelCapturedInputReceipt,
+  scope : String,
+) -> @host.ClientJournalPhysicalKey {
+  {
+    namespace_name: "client_model_empty_scope_originals",
+    key: receipt.run_definition_cid + ":" + scope,
+  }
+}
+
+///|
 /// Reuse the Store receiver borrowed by the authenticated Checkpoint selector.
 /// Its fixed input and attempt census both belong to that same Read.
 fn read_native_model_checkpoint_resume_input(
@@ -191,7 +202,11 @@ fn read_completed_model_scopes(
         return Err(CustodyLost)
       }
       let task = @publication.model_invocation_scope_boundary(saved.scope)
-      guard preceding.get(task.task_index) == Some(task.inference_barrier_cid) else {
+      guard preceding.get(task.task_index) == Some(task.inference_barrier_cid) &&
+        (
+          @publication.model_invocation_scope_slot_count(saved.scope) != 0 ||
+          saved.rows.is_empty()
+        ) else {
         return Err(CustodyLost)
       }
       preceding.remove(task.task_index)
@@ -207,6 +222,28 @@ fn read_completed_model_scopes(
   previous.bind(previous => {
     let completed = Array(capacity=previous.length())
     for saved in previous {
+      if @publication.model_invocation_scope_slot_count(saved.scope) == 0 {
+        let target = empty_model_scope_completion_key(
+          saved.receipt,
+          @publication.model_invocation_scope_cid(saved.scope),
+        )
+        let row = match
+          (reads.read_bounded)(
+            target.namespace_name,
+            target.key,
+            @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64(),
+          ) {
+          Ok(row) => row
+          Err(@sqlite.NotFound) => return Err(CustodyLost)
+          Err(issue) => return Err(Physical(issue))
+        }
+        guard fund(row.body.length(), 1, 1) else {
+          return Err(CapacityExceeded)
+        }
+        guard row.revision == 0L && row.body == @utf8.encode(saved.receipt.cid) else {
+          return Err(CustodyLost)
+        }
+      }
       match
         read_native_model_recovery_inventory(
           saved.scope,

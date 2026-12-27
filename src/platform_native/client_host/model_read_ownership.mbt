@@ -17,9 +17,7 @@ priv struct NativeLocalWholeModelInputs {
   sources : Array[@host.ClientInferComposedSources]
   file_work : NativeClientRelationFileWork
   mut pending : (Int32, NativeWholeModelResultInputs)?
-  // The first occurrence records this only after its original Journal and
-  // Model settlement have both acknowledged the Source receipt.
-  mut settled_source_store : @publication_store.Store?
+  source_settlement : Ref[NativeModelSourceSettlement[@publication_store.Store]]
 }
 
 ///|
@@ -99,7 +97,7 @@ pub fn NativeLocalModelReadOwnership::retain_whole_sources(
     sources,
     file_work,
     pending: None,
-    settled_source_store: None,
+    source_settlement: Ref(UnselectedModelSource),
   })
   true
 }

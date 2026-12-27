@@ -401,7 +401,7 @@ fn NativeClientMockModelWork::original_model_execution_driver(
     store_record_bytes.to_int(),
     self._retained_limits.model.max_work,
   )
-  self.original_scheduled_model_driver(
+  let driver = self.original_scheduled_model_driver(
     step => {
       // Carry the refusal as a value until Business has regained its Read.
       // A failed return must not be mistaken for a stopped, unsent call.
@@ -502,6 +502,46 @@ fn NativeClientMockModelWork::original_model_execution_driver(
     waiting,
     observe_terminal,
   )
+  (task, ports) => {
+    driver(task, ports).map(advance => {
+      quantum => {
+        advance(quantum).bind(progress => {
+          if progress is @local.ModelComplete &&
+            self.resumption is None &&
+            file_reads is Some(reads) &&
+            reads.model_index_for_task(task) is Ok(Some(index)) &&
+            index + 1 < reads.graphs.length() {
+            guard self.scope is Some(scope) else {
+              return Err(model_issue(ForeignOriginal))
+            }
+            if @publication.model_invocation_scope_slot_count(scope) != 0 {
+              return Ok(progress)
+            }
+            guard reads.completions.get(index) is Some(Some(held)) &&
+              @infer.output(held) is Some(output) &&
+              @execution.completed_row_count(output) == 0 &&
+              initial_publication() is Some((submitted, publisher)) else {
+              return Err(model_issue(ForeignOriginal))
+            }
+            return self
+              .with_scheduled_model_original_read(
+                operation,
+                () => {
+                  self
+                  .retain_empty_model_input_in_original_read(
+                    store, submitted, publisher,
+                  )
+                  .map_err(model_issue)
+                },
+                operation_issue,
+              )
+              .map(_ => progress)
+          }
+          Ok(progress)
+        })
+      }
+    })
+  }
 }
 
 ///|
@@ -799,29 +839,38 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
   })
   .bind(_ => {
     let mut sources = NoSourceReceipt
-    if initial_publication is Some((_, publisher)) &&
-      file_reads is Some(reads) &&
-      self.resumption is None &&
-      self.settlement is Some(saved) &&
-      saved.slot == 0 {
-      guard physical_equal(store, publisher.store) &&
-        reads.whole_inputs is Some(inputs) else {
+    let previous = self.model_source_after_empty_predecessors()
+    let initial_file = initial_publication is Some(_) && self.resumption is None
+    let file_owner = if initial_file || previous is Some(_) {
+      file_reads
+    } else {
+      None
+    }
+    if self.settlement is Some(saved) && saved.slot == 0 {
+      if file_owner is None && previous is Some(_) {
         return Err(issue(ForeignOriginal))
       }
-      if in_request(() => {
-          reads
-          .settlement_sources(self, store)
-          .map_err(issue)
-          .map(captured => {
-            sources = captured
-            if captured is FirstSourceReceipt(_) {
-              first_source = Some(inputs)
-            }
-            true
+      if file_owner is Some(reads) {
+        guard reads.whole_inputs is Some(inputs) &&
+          !(initial_publication is Some((_, publisher)) &&
+          !physical_equal(store, publisher.store)) else {
+          return Err(issue(ForeignOriginal))
+        }
+        if in_request(() => {
+            reads
+            .settlement_sources(self, store, previous)
+            .map_err(issue)
+            .map(captured => {
+              sources = captured
+              if captured is FirstSourceReceipt(_) {
+                first_source = Some(inputs)
+              }
+              true
+            })
           })
-        })
-        is Err(failure) {
-        return Err(failure)
+          is Err(failure) {
+          return Err(failure)
+        }
       }
     }
     self
@@ -831,10 +880,34 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
   .bind(input_retained => {
     in_request(() => {
       self.acknowledge_saved_settlement().map(_ => true).map_err(issue)
-    }).map(_ => {
-      if input_retained && first_source is Some(inputs) {
-        inputs.settled_source_store = Some(store)
+    }).bind(_ => {
+      if input_retained &&
+        first_source is Some(inputs) &&
+        !acknowledge_model_source_settlement(inputs.source_settlement, store) {
+        return Err(issue(ForeignOriginal))
       }
+      Ok(())
     })
   })
+}
+
+///|
+/// A resumed checked Source has only the Checkpoint's holding when every
+/// preceding Work completed without a call. Its first real settlement can
+/// retain the Run-level receipt from that already authenticated snapshot.
+fn NativeClientMockModelWork::model_source_after_empty_predecessors(
+  self : Self,
+) -> NativeClaimedModelResume? {
+  guard self.resumption
+    is Some({ mode: ClaimedModel, owner: CheckpointOwner(claim), .. }) &&
+    @host.prepared_client_has_checked_sources(self.compiled.owner) &&
+    !claim.original.preceding.is_empty() &&
+    claim.original.preceding
+    .iter()
+    .all(scope => {
+      @publication.model_invocation_scope_slot_count(scope.input.scope) == 0
+    }) else {
+    return None
+  }
+  Some(claim)
 }
