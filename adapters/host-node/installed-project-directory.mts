@@ -1,6 +1,8 @@
 import {localProjectFilesystem} from './local-files-native.mjs';
+import {prepareLocalFileWrite} from '../connectors/local/site/root-file-writer.mjs';
 import {openLocalFileRoot, physicalReadChild} from '../connectors/local/site/root-filesystem.mjs';
 import type {RootFileReaderRuntime} from '../connectors/local/site/root-filesystem.mjs';
+import type {RootFileWriterRuntime} from '../connectors/local/site/root-filesystem-write.mjs';
 
 type ListingItem = (path: string, version: string, size: bigint, seconds: bigint,
   nanos: number) => boolean;
@@ -23,6 +25,47 @@ const closed = (status: unknown) => status !== null && typeof status === 'object
   Object.getOwnPropertyDescriptor(status, 'pending')?.value === false;
 function fail(code: string): never {
   throw Object.assign(new Error(code), {code});
+}
+
+type FileWriteLayout = Readonly<{
+  nativeOriginalBytes: number;
+  maxRootBytes: number;
+  maxNameBytes: number;
+  maxDepth: number;
+  writeQuantumBytes: number;
+}>;
+
+export function installedProjectFileWritePort(moon: RootFileWriterRuntime) {
+  let native: Readonly<{localFileWriteConstructionProfile?(): FileWriteLayout}>;
+  try {
+    native = localProjectFilesystem() as typeof native;
+  } catch (cause) {
+    if ((cause as {code?: string} | null)?.code === 'LocalFilesNativeUnavailable') return undefined;
+    throw cause;
+  }
+  const layout = native.localFileWriteConstructionProfile?.();
+  if (layout === undefined) return undefined;
+  return Object.freeze({
+    layout,
+    prepare(rootPath: string, path: string, temporaryName: string, maxBytes: bigint,
+      overwrite: boolean, device: bigint, inode: bigint, current: () => boolean) {
+      const child = prepareLocalFileWrite({moon, native, rootPath, path, temporaryName,
+        maxBytes: Number(maxBytes), overwrite, writeQuantumBytes: layout.writeQuantumBytes,
+        rootMatches: (observedDevice, observedInode) => observedDevice === device && observedInode === inode,
+        assertCurrent() {
+          if (!current()) fail('LocalFileOriginalChanged');
+        }});
+      return Object.freeze({
+        start: child.start,
+        write(bytes: Uint8Array) {
+          child.write(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+        },
+        readStaging: child.readStaging,
+        publish: child.publish,
+        close: child.close,
+      });
+    },
+  });
 }
 
 export function installProjectDirectory(abi: InstalledProjectDirectoryAbi, original: unknown) {

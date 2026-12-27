@@ -208,13 +208,18 @@ extern "js" fn rename_file(from : String, to : String) -> Unit = "(from, to) => 
 #export_name("nodeLocalFilesystem")
 pub fn node_local_filesystem_for_runtime(
   open_linux_advisory_descriptor : (String, Bool, Bool) -> Int32,
+  write_port : NodeOrdinaryFileWritePort,
 ) -> @filesystem.LocalRootPrimitives {
-  node_local_filesystem(open_linux_advisory_descriptor~)
+  node_local_filesystem(
+    open_linux_advisory_descriptor~,
+    ordinary_file_write=node_ordinary_file_write(write_port),
+  )
 }
 
 ///|
 pub fn node_local_filesystem(
   open_linux_advisory_descriptor? : (String, Bool, Bool) -> Int32,
+  ordinary_file_write~ : @filesystem.LocalOrdinaryFileWrite? = None,
 ) -> @filesystem.LocalRootPrimitives {
   {
     real_path: path => {
@@ -280,6 +285,7 @@ pub fn node_local_filesystem(
         physical_create_failure,
       )
     },
+    ordinary_file_write,
     write_at: (descriptor, position, bytes, offset, amount) => {
       observe_local_io(() => {
         file_write_at(descriptor, bytes, offset, amount, position.to_double())

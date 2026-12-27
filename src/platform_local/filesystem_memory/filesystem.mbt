@@ -140,6 +140,7 @@ pub fn new_filesystem(
     read_at: (id, position, size) => self.read_at(id, position, size),
     close: id => self.close(id),
     create_exclusive: (path, mode) => self.create_exclusive(path, mode),
+    ordinary_file_write: None,
     write_at: (id, position, bytes, offset, amount) => {
       self.write_at(id, position, bytes, offset, amount)
     },

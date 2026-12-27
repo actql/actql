@@ -10,7 +10,9 @@ type NativeMethods = Readonly<{
   openFileDirectory(root: unknown, name: string, maxEntries: number): unknown;
   openRootFileWriter(root: unknown, temporary: string, name: string, maxBytes: number): unknown;
   fileRootCurrent(original: unknown): unknown;
-  fileRootStat(original: unknown): Readonly<{dev: bigint; ino: bigint; size: bigint; links: bigint}>;
+  fileRootStat(original: unknown): Readonly<{dev: bigint; ino: bigint; size: bigint; links: bigint;
+    modifiedSeconds: bigint; modifiedNanos: bigint; changedSeconds: bigint; changedNanos: bigint}>;
+  fileRootRead(original: unknown, offset: number, bytes: number): Buffer;
   withFileRootWriter(writer: unknown, bytes: Buffer, write: (loan: unknown) => void): unknown;
   withFileRootPublication(writer: unknown, publish: (loan: unknown) => void): unknown;
   fileRootClose(original: unknown): unknown;
@@ -55,11 +57,14 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
   if (components.length > localFileWriteMaxComponents || components.some(name =>
     !text(name,1024) || name === '.' || name === '..' || isNodeStoreOwnerArtifact(name)) ||
     components.at(-1) === temporaryName) fail('InvalidLocalFileWrite');
-  const methods = Object.freeze(Object.fromEntries(operations.map(name => {
-    const original = Object.getOwnPropertyDescriptor(native ?? {},name)?.value;
-    if (typeof original !== 'function') fail('LocalFileWriterUnavailable');
-    return [name,original];
-  })) as NativeMethods);
+  const methods = Object.freeze({
+    ...Object.fromEntries(operations.map(name => {
+      const original = Object.getOwnPropertyDescriptor(native ?? {},name)?.value;
+      if (typeof original !== 'function') fail('LocalFileWriterUnavailable');
+      return [name,original];
+    })),
+    fileRootRead: Object.getOwnPropertyDescriptor(native ?? {},'fileRootRead')?.value,
+  } as NativeMethods);
   const call = <Name extends keyof NativeMethods>(
     name: Name, ...args: Parameters<NativeMethods[Name]>
   ): ReturnType<NativeMethods[Name]> =>
@@ -68,6 +73,17 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
   const slots: Slot[] = [];
   let attempted = false, stopping = false, released = false, failure: unknown;
   let writer: unknown, written = 0, publishAttempted = false;
+  let observedStaging: ReturnType<NativeMethods['fileRootStat']> | undefined;
+  const sameStaging = (candidate: ReturnType<NativeMethods['fileRootStat']>) => {
+    const original = observedStaging;
+    return original === undefined || candidate.dev === original.dev &&
+      candidate.ino === original.ino && candidate.size === original.size &&
+      candidate.links === original.links &&
+      candidate.modifiedSeconds === original.modifiedSeconds &&
+      candidate.modifiedNanos === original.modifiedNanos &&
+      candidate.changedSeconds === original.changedSeconds &&
+      candidate.changedNanos === original.changedNanos;
+  };
   const current = () => {
     if (stopping || released) fail('LocalFileWriteClosing');
     if (failure !== undefined) throw failure;
@@ -132,7 +148,7 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
     },
     write(bytes: unknown) {
       return perform(()=>{
-        if (writer === undefined || publishAttempted || !Buffer.isBuffer(bytes))
+        if (writer === undefined || publishAttempted || observedStaging !== undefined || !Buffer.isBuffer(bytes))
           fail('LocalFileWriteUnavailable');
         // No concurrent SharedArrayBuffer writer may mutate bytes during the
         // same original Store callback. No conversion or lossy text path.
@@ -148,12 +164,30 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
         written += bytes.length;
       });
     },
+    readStaging(offset: number, length: number) {
+      return perform(() => {
+        if (writer === undefined || publishAttempted || !Number.isSafeInteger(offset) ||
+            !Number.isSafeInteger(length) || offset < 0 || length < 0 ||
+            (length === 0 && (written !== 0 || offset !== 0)) ||
+            offset + length > written) fail('LocalFileWriteUnavailable');
+        if (typeof methods.fileRootRead !== 'function') fail('LocalFileWriterUnavailable');
+        const staging = call('fileRootStat', writer);
+        if (staging.size !== BigInt(written) || staging.links !== 1n || !sameStaging(staging))
+          fail('LocalFileOriginalChanged');
+        observedStaging ??= staging;
+        const bytes = length === 0 ? Buffer.alloc(0) : call('fileRootRead', writer, offset, length);
+        if (bytes.length !== length || !sameStaging(call('fileRootStat', writer)))
+          fail('LocalFileOriginalChanged');
+        return bytes;
+      });
+    },
     publish() {
       return perform(()=>{
         if (writer === undefined || publishAttempted) fail('LocalFileWriteUnavailable');
         publishAttempted = true; // A thrown post-rename durability is Unknown, not resend.
         const staged = call('fileRootStat', writer);
-        if (staged.size !== BigInt(written) || staged.links !== 1n) fail('LocalFileOriginalChanged');
+        if (staged.size !== BigInt(written) || staged.links !== 1n || !sameStaging(staged))
+          fail('LocalFileOriginalChanged');
         publishRootFile(moon, overwrite, publish => call('withFileRootPublication', writer, publish));
         current();
         const published = call('fileRootStat', writer);

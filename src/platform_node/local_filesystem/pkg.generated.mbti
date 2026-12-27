@@ -44,9 +44,9 @@ pub fn node_file_missing(Int32) -> Bool
 
 pub fn node_local_crypto() -> @signature.LocalCryptoPrimitives
 
-pub fn node_local_filesystem(open_linux_advisory_descriptor? : (String, Bool, Bool) -> Int32) -> @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]
+pub fn node_local_filesystem(open_linux_advisory_descriptor? : (String, Bool, Bool) -> Int32, ordinary_file_write? : @physical_ports.LocalOrdinaryFileWrite[@filesystem.NativeFilesystemIssue]?) -> @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]
 
-pub fn node_local_filesystem_for_runtime((String, Bool, Bool) -> Int32) -> @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]
+pub fn node_local_filesystem_for_runtime((String, Bool, Bool) -> Int32, NodeOrdinaryFileWritePort) -> @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]
 
 pub fn node_stat_generation(NodeBorrowedFileStat) -> Result[@publication_payload.PublicationPayloadGeneration, Int32]
 
@@ -62,6 +62,9 @@ pub fn valid_retirement_name(String) -> Bool
 #external
 pub type NodeBorrowedFileStat
 pub fn NodeBorrowedFileStat::mode(Self) -> Int32
+
+#external
+pub type NodeOrdinaryFileWritePort
 
 #external
 pub type NodePayloadFileLoan

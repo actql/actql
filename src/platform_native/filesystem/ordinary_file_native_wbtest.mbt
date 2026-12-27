@@ -34,8 +34,17 @@ test "ordinary publication keeps the winner and returns only each original stagi
     is Err(GenerationMismatch),
   )
   foreign.close().unwrap()
+  let verified = winner.observe_ordinary_staging().unwrap()
+  assert_eq(winner.read_ordinary_staging(0, 2).unwrap(), b"on")
+  assert_eq(winner.read_ordinary_staging(2, 1).unwrap(), b"e")
   let generation = winner
-    .publish_ordinary_file(directory, "store-race.txt", false, () => true)
+    .publish_ordinary_file(
+      directory,
+      "store-race.txt",
+      false,
+      () => true,
+      verified_staging=Some(verified),
+    )
     .unwrap()
   assert_true(
     competitor.publish_ordinary_file(directory, "store-race.txt", false, () => {
@@ -71,6 +80,45 @@ test "ordinary publication keeps the winner and returns only each original stagi
   )
   assert_eq(checks, 2)
   denied.cancel().unwrap()
+  let changed = root
+    .create_file_writer_with_custody("store-changed-stage", 3L)
+    .unwrap()
+  changed.append(b"tw").unwrap()
+  let before_change = changed.observe_ordinary_staging().unwrap()
+  assert_eq(changed.read_ordinary_staging(0, 2).unwrap(), b"tw")
+  changed.append(b"o").unwrap()
+  assert_true(
+    changed.publish_ordinary_file(
+      directory,
+      "store-new.txt",
+      false,
+      () => true,
+      verified_staging=Some(before_change),
+    )
+    is Err(GenerationMismatch),
+  )
+  changed.cancel().unwrap()
+  assert_eq(root.inspect_file_generation("store-new.txt").unwrap(), None)
+  let empty = root
+    .create_file_writer_with_custody("store-empty-stage", 0L)
+    .unwrap()
+  let empty_original = empty.observe_ordinary_staging().unwrap()
+  assert_eq(empty.read_ordinary_staging(0, 0).unwrap(), b"")
+  let empty_generation = empty
+    .publish_ordinary_file(
+      directory,
+      "store-empty.txt",
+      false,
+      () => true,
+      verified_staging=Some(empty_original),
+    )
+    .unwrap()
+  assert_eq(empty_generation.size, 0L)
+  assert_eq(
+    root.inspect_file_generation("store-empty.txt").unwrap(),
+    Some(empty_generation),
+  )
+  empty.cancel().unwrap()
   let reader = root
     .open_file_reader_with_custody("store-race.txt", generation)
     .unwrap()

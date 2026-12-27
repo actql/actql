@@ -6,6 +6,7 @@ import {ClientError} from '@actql/sdk';
 import {openInstalledSdkHost} from './adapters/host-common/installed-sdk-port.mjs';
 import {requireInstalledHostOperation} from './adapters/host-common/runtime-result.mjs';
 import type {InstalledProjectDirectoryAbi} from '../../adapters/host-node/installed-project-directory.mjs';
+import type {RootFileWriterRuntime} from '../../adapters/connectors/local/site/root-filesystem-write.mjs';
 import type {HostDecider, RestConnectorOptions} from './index.js';
 import type {InstalledRuntimeOpening} from '../../adapters/host-node/installed-host-cleanup.mjs';
 
@@ -54,9 +55,11 @@ type HostPort = import('../../adapters/host-common/installed-sdk-port.mjs').Inst
     select: (connection: string, receive: (decoder: InstalledRestPageDecoder) => void) => void):
     Promise<MoonResult<boolean, string>>;
 };
-type LocalIo = {
+type ProjectDirectory = typeof import('../../adapters/host-node/installed-project-directory.mjs');
+type LocalIo = RootFileWriterRuntime & {
   nodeLocalFilesystem(openLinuxAdvisoryDescriptor:
-    (path: string, directory: boolean, shared: boolean) => number): unknown;
+    (path: string, directory: boolean, shared: boolean) => number,
+    writePort: ReturnType<ProjectDirectory['installedProjectFileWritePort']>): unknown;
   nodeLocalCrypto(): unknown;
   openNodeLocalJournal: OpenBundleJournal;
   openNodeConfiguredHttpsJournal: unknown;
@@ -86,10 +89,12 @@ export async function loadInstalledNodeRuntimeOriginals() {
   const {openLocalAdvisoryLock, readNodeLocalRuntime} = await import(
     new URL('./adapters/host-node/local-files-native.mjs', import.meta.url).href) as
     typeof import('../../adapters/host-node/local-files-native.mjs');
-  const [io, original]: [LocalIo, Awaited<ReturnType<typeof readNodeLocalRuntime>>] = await Promise.all([
-    import(disk.href), readNodeLocalRuntime(),
+  const directory = new URL('./adapters/host-node/installed-project-directory.mjs', import.meta.url);
+  const [io, original, project]: [LocalIo, Awaited<ReturnType<typeof readNodeLocalRuntime>>, ProjectDirectory] =
+    await Promise.all([
+      import(disk.href), readNodeLocalRuntime(), import(directory.href),
   ]);
-  const filesystem = io.nodeLocalFilesystem(openLocalAdvisoryLock);
+  const filesystem = io.nodeLocalFilesystem(openLocalAdvisoryLock, project.installedProjectFileWritePort(io));
   return {...original, io, filesystem};
 }
 

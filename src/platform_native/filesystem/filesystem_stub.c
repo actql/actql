@@ -2021,7 +2021,7 @@ static void *actql_create_rooted_writer(
   writer->fd = openat(
     root->fd,
     writer->staging_name,
-    O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW,
+    O_CREAT | O_EXCL | (ordinary ? O_RDWR : O_WRONLY) | O_CLOEXEC | O_NOFOLLOW,
     0600
   );
   if (writer->fd < 0) {
@@ -2073,6 +2073,21 @@ void *actql_native_filesystem_create_file_writer(
   int64_t max_bytes
 ) {
   return actql_create_rooted_writer(root, name, length, max_bytes, true);
+}
+
+// Read only bytes already appended to this original staging descriptor.
+moonbit_bytes_t actql_native_filesystem_read_ordinary_staging(
+  actql_native_filesystem_writer *writer, int64_t offset, int32_t length
+) {
+  if (writer == NULL || !writer->ready || writer->fd < 0 || !writer->staging_present ||
+      offset < 0 || length <= 0 || length > 65536 ||
+      offset > writer->written || length > writer->written - offset)
+    return moonbit_make_bytes_raw(0);
+  moonbit_bytes_t bytes = moonbit_make_bytes_raw(length);
+  ssize_t amount = pread(writer->fd, bytes, (size_t)length, (off_t)offset);
+  if (amount == length) return bytes;
+  moonbit_decref(bytes);
+  return moonbit_make_bytes_raw(0);
 }
 
 int32_t actql_native_filesystem_writer_ready(

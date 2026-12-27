@@ -27,6 +27,7 @@ pub(all) struct LocalFilesystemPrimitives[Issue] {
   read_at : (Int32, Int64, Int32) -> Result[Bytes, Issue]
   close : (Int32) -> Result[Unit, Issue]
   create_exclusive : (String, UInt32) -> Result[Int32, Issue]
+  ordinary_file_write : LocalOrdinaryFileWrite[Issue]?
   write_at : (Int32, Int64, Bytes, Int32, Int32) -> Result[Int32, Issue]
   link_exclusive : (String, String) -> Result[Unit, Issue]
   rename : (String, String) -> Result[Unit, Issue]
@@ -37,6 +38,27 @@ pub(all) struct LocalFilesystemPrimitives[Issue] {
   effective_user : UInt32
   private_file_platform : Byte
   read_effective_account : (Bytes) -> Int32
+}
+
+pub(all) struct LocalOrdinaryFileWrite[Issue] {
+  layout : LocalOrdinaryFileWriteLayout
+  prepare : (String, String, String, Int64, Bool, UInt64, UInt64, () -> Bool) -> Result[LocalOrdinaryFileWriter[Issue], Issue]
+}
+
+pub(all) struct LocalOrdinaryFileWriteLayout {
+  native_original_bytes : Int64
+  max_root_bytes : Int32
+  max_name_bytes : Int32
+  max_depth : Int32
+  write_quantum_bytes : Int32
+}
+
+pub(all) struct LocalOrdinaryFileWriter[Issue] {
+  start : () -> Result[Unit, Issue]
+  append : (Bytes) -> Result[Unit, Issue]
+  read_staging : (Int32, Int32) -> Result[Bytes, Issue]
+  publish : () -> Result[(UInt64, UInt64, Int64), Issue]
+  close : () -> Bool
 }
 
 // Type aliases

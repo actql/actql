@@ -1,4 +1,7 @@
 ///|
+type NativeOrdinaryStageObservation
+
+///|
 #cfg(not(target="js"))
 pub fn Writer::seal_file(
   _self : Writer,
@@ -14,7 +17,25 @@ pub fn Writer::publish_ordinary_file(
   _name : String,
   _overwrite : Bool,
   _current : () -> Bool,
+  verified_staging~ : NativeOrdinaryStageObservation? = None,
 ) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
+  ignore(verified_staging)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Writer::observe_ordinary_staging(
+  _self : Writer,
+) -> Result[NativeOrdinaryStageObservation, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Writer::read_ordinary_staging(
+  _self : Writer,
+  _offset : Int32,
+  _length : Int32,
+) -> Result[Bytes, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }
 

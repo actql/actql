@@ -166,8 +166,25 @@ test('actual Local write child retains exact POSIX names and rejects concurrentl
   const path=directory('writer-child-exact'),name='exact\\e\u0301.txt';
   const child=prepareLocalFileWrite({moon: fileRuntime, native,rootPath:path,path:name,temporaryName:'.stage',
     maxBytes:3,assertCurrent(){}});
-  child.start();child.write(Buffer.from('one'));assert.equal(child.publish().path,name);
+  child.start();child.write(Buffer.from('one'));
+  assert.deepEqual(child.readStaging(0,2),Buffer.from('on'));
+  assert.deepEqual(child.readStaging(2,1),Buffer.from('e'));
+  assert.equal(child.publish().path,name);
   assert.equal(child.close().pending,false);assert.equal(readFileSync(join(path,name),'utf8'),'one');
+  const empty=prepareLocalFileWrite({moon:fileRuntime,native,rootPath:path,path:'empty',temporaryName:'.empty',
+    maxBytes:0,assertCurrent(){}});
+  empty.start();
+  assert.deepEqual(empty.readStaging(0,0),Buffer.alloc(0));
+  assert.equal(empty.publish().generation.size,0n);
+  assert.equal(empty.close().pending,false);
+  assert.equal(lstatSync(join(path,'empty')).size,0);
+  const changed=prepareLocalFileWrite({moon:fileRuntime,native,rootPath:path,path:'unchanged',temporaryName:'.changed',
+    maxBytes:3,assertCurrent(){}});
+  changed.start();changed.write(Buffer.from('one'));
+  assert.deepEqual(changed.readStaging(0,3),Buffer.from('one'));
+  writeFileSync(join(path,'.changed'),'two');
+  assert.throws(()=>changed.publish(),{code:'LocalFileOriginalChanged'});
+  assert.equal(changed.close().pending,false);assert.equal(existsSync(join(path,'unchanged')),false);
   const shared=prepareLocalFileWrite({moon: fileRuntime, native,rootPath:path,path:'never',temporaryName:'.shared',
     maxBytes:3,assertCurrent(){}});
   shared.start();

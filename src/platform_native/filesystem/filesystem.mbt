@@ -161,6 +161,11 @@ pub type LocalRootPrimitives = @local_primitives.LocalFilesystemPrimitives[
 ]
 
 ///|
+pub type LocalOrdinaryFileWrite = @local_primitives.LocalOrdinaryFileWrite[
+  NativeFilesystemIssue,
+]
+
+///|
 /// Open a Root from the caller's entered Native Read or the operation table
 /// supplied by the installed environment. Neither provides Host authority.
 pub fn open_root_in_current_read_context_with_custody(

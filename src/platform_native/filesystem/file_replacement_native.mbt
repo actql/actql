@@ -298,6 +298,58 @@ pub fn Writer::replace_observed_file(
 }
 
 ///|
+#borrow(writer)
+extern "C" fn read_ordinary_staging_ffi(
+  writer : Writer,
+  offset : Int64,
+  length : Int32,
+) -> Bytes = "actql_native_filesystem_read_ordinary_staging"
+
+///|
+/// The same staging descriptor observed before the caller measured its bytes.
+pub struct NativeOrdinaryStageObservation {
+  slots : FixedArray[UInt64]
+}
+
+///|
+pub fn Writer::observe_ordinary_staging(
+  self : Writer,
+) -> Result[NativeOrdinaryStageObservation, NativeFilesystemIssue] {
+  let slots = FixedArray::make(12, 0UL)
+  if replacement_staging_stat_ffi(self, slots) {
+    Ok({ slots, })
+  } else {
+    Err(GenerationMismatch)
+  }
+}
+
+///|
+/// The ordinary Writer remains open while its caller checks the exact staged
+/// extent. This does not open or lend a different named file.
+pub fn Writer::read_ordinary_staging(
+  self : Writer,
+  offset : Int32,
+  length : Int32,
+) -> Result[Bytes, NativeFilesystemIssue] {
+  if offset == 0 && length == 0 {
+    let slots = FixedArray::make(12, 0UL)
+    if replacement_staging_stat_ffi(self, slots) &&
+      read_replacement_observation(slots).info.size == 0L {
+      return Ok(b"")
+    }
+    return Err(GenerationMismatch)
+  }
+  let bytes = read_ordinary_staging_ffi(self, offset.to_int64(), length)
+  if length > 0 && bytes.length() == length {
+    Ok(bytes)
+  } else {
+    Err(
+      Read("ordinary staging descriptor could not return its original extent"),
+    )
+  }
+}
+
+///|
 /// Publish this Writer under its original directory through one atomic rename.
 /// The caller owns the admitted Effect claim and the current write authority.
 pub fn Writer::publish_ordinary_file(
@@ -306,6 +358,7 @@ pub fn Writer::publish_ordinary_file(
   name : String,
   overwrite : Bool,
   current : () -> Bool,
+  verified_staging~ : NativeOrdinaryStageObservation? = None,
 ) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
   let root = directory.root
   let state = replacement_writer_state_ffi(self, root)
@@ -326,6 +379,12 @@ pub fn Writer::publish_ordinary_file(
     let value = read_replacement_observation(out)
     value.info.links == 1UL && replacement_generation_matches(value, generation)
   }
+  let same_staging = () => {
+    same_generation() &&
+    verified_staging
+    .map(observation => observation.slots == out)
+    .unwrap_or(true)
+  }
   let require_current = () => {
     if !current() {
       Err(GenerationMismatch)
@@ -338,7 +397,7 @@ pub fn Writer::publish_ordinary_file(
   }
   guard replacement_writer_state_ffi(self, root) == state &&
     replacement_staging_stat_ffi(self, out) &&
-    same_generation() else {
+    same_staging() else {
     return Err(GenerationMismatch)
   }
   latch_replacement_ffi(self)
@@ -358,7 +417,7 @@ pub fn Writer::publish_ordinary_file(
     },
     recheck_originals: () => {
       require_current().bind(_ => {
-        if replacement_staging_name_stat_ffi(self, out) && same_generation() {
+        if replacement_staging_name_stat_ffi(self, out) && same_staging() {
           Ok(())
         } else {
           Err(GenerationMismatch)
