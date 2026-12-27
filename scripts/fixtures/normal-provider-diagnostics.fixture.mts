@@ -157,6 +157,7 @@ export function normalProviderDiagnostics<Snapshot extends {complete?: boolean}>
 }) {
   const terminals: {index: number; path: string}[] = [], requests: {method: string; path: string}[] = [];
   const failures: {name: string | null; code: string | null}[] = [], dispatchFailures: Record<string, unknown>[] = [];
+  let waitUnavailable: {stage: string; reason: string} | undefined;
   let calls = 0;
   const problem = (cause: {name?: unknown; code?: unknown} | undefined) => ({name: typeof cause?.name === 'string' ? cause.name : null,
     code: typeof cause?.code === 'string' ? cause.code : null});
@@ -173,6 +174,15 @@ export function normalProviderDiagnostics<Snapshot extends {complete?: boolean}>
     catch (cause) {note(cause);return {complete: false, unavailable: true};}
   };
   return {
+    observeWait(event: unknown, detail: unknown) {
+      if (event !== 'run_wait_unavailable' || waitUnavailable !== undefined) return;
+      const stage = ownData(detail, 'stage');
+      const reason = ownData(detail, 'reason');
+      if ((stage === 'authorization' || stage === 'watch') &&
+          typeof reason === 'string' && /^[a-z_]{1,32}$/u.test(reason)) {
+        waitUnavailable = {stage, reason};
+      }
+    },
     dispatchFailure(event: string, detail: unknown) {
       if (event !== 'dispatch_failed') return;
       if (dispatchFailures.length === 2) {note(Error('NormalDiagnosticDispatchLimit'));return;}
@@ -220,7 +230,7 @@ export function normalProviderDiagnostics<Snapshot extends {complete?: boolean}>
       observationBeforeClose?: ReturnType<typeof import('./model-resource-cut.fixture.mjs').failedProviderObservation>) {
       const value = {phase, qualification: 'Instrumented caller diagnostics, not pristine timing or an internal physical ACK',
         terminals, dispatchFailures, http: {calls, requests}, work: snapshot(), firstClose, fd, cleanup,
-        observation, observationBeforeClose, diagnosticFailures: failures};
+        observation, observationBeforeClose, waitUnavailable, diagnosticFailures: failures};
       await put('normal-diagnostic.json', value, false);
       return {value, complete: failures.length === 0 && (work === undefined || value.work?.complete === true)};
     },

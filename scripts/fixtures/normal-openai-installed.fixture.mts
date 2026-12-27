@@ -651,7 +651,8 @@ async function checkUnpublishedDirectResult(run: Run, state: Awaited<ReturnType<
 const usageCaptures = 0, usageAuthorizations = 0;
 let checkedWithoutPhysicalWork = false;
 const openOptions = {stateDir: '.state',
-  installation: {llm: {transport: registerSdkProviders}, modelSdkRegistrations}} satisfies OpenOptions;
+  installation: {llm: {transport: registerSdkProviders}, modelSdkRegistrations,
+    ...(fresh && registeredUnknown ? {authorization: {observe: diagnostic.observeWait}} : {})}} satisfies OpenOptions;
 if (adoptedRegistered && fresh) {
   const taskRoutes = warmCampaign || capabilities ? [selectedRoute, selectedRoute] : routes;
   const tasks = await Promise.all(taskRoutes.map(async (route, index) => {

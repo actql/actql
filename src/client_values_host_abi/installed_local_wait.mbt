@@ -26,6 +26,38 @@ fn installed_local_wait_issue(
 }
 
 ///|
+fn observed_installed_local_wait_issue(
+  original : InstalledLocalRuntime,
+  stage : String,
+  issue : @installed_host.NativeLocalStatusWatchIssue[
+    InstalledLocalRuntimeIssue,
+  ],
+) -> String {
+  let code = installed_local_wait_issue(issue)
+  if code == "RunStateObservationUnavailable" &&
+    original.run_observer is Some(observer) &&
+    observer.wait_unavailable() is Some(emit) {
+    let reason = match issue {
+      Callback(Adoption(OriginalResourceScopePending)) =>
+        "original_read_pending"
+      Callback(Adoption(Closed)) => "original_closed"
+      Callback(Adoption(_)) => "adoption"
+      Callback(SavedState(Journal(_))) => "saved_state_journal"
+      Callback(SavedState(_)) => "saved_state"
+      Callback(SavedRead(_)) => "saved_read"
+      Callback(Submission(_)) => "submission"
+      Callback(_) => "callback"
+      ClockUnavailable => "clock"
+      ProgressFailed => "progress"
+      WaitUnavailable => "delay"
+      _ => "watch"
+    }
+    emit(stage, reason)
+  }
+  code
+}
+
+///|
 #export_name("clientInstalledLocalWait")
 pub fn client_installed_local_wait(
   lease : InstalledLocalSdkLease,
@@ -144,7 +176,11 @@ async fn wait_original_installed_run(
     reference,
     decide,
     issue => {
-      installed_local_wait_issue(interrupted().unwrap_or(Callback(issue)))
+      observed_installed_local_wait_issue(
+        original,
+        "authorization",
+        interrupted().unwrap_or(Callback(issue)),
+      )
     },
     owner => {
       @installed_host.watch_original_local_run_status(
@@ -189,7 +225,9 @@ async fn wait_original_installed_run(
         limits={ wire_bytes: 100000, nodes: 10000, depth: 64, },
       )
       .map(sample => sample.wire)
-      .map_err(installed_local_wait_issue)
+      .map_err(issue => {
+        observed_installed_local_wait_issue(original, "watch", issue)
+      })
     },
   )
 }

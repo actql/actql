@@ -76,7 +76,8 @@ type RunCleanupObserver = (namespaceId: string, authorityScopeCid: string, runDe
   counts: readonly bigint[]) => void;
 export function prepareLocalRunObserver(observe: unknown): Readonly<{
   start: RunStartObserver; cleanup: RunCleanupObserver; valuesFailure(detail: string): void;
-  preparationCapacityRefused(detail: string): void; close(): void;
+  preparationCapacityRefused(detail: string): void;
+  waitUnavailable(stage: string, reason: string): void; close(): void;
 }> | undefined {
   if (observe === undefined) return undefined;
   const sink = createDiagnosticObserver(observe);
@@ -93,6 +94,9 @@ export function prepareLocalRunObserver(observe: unknown): Readonly<{
     },
     preparationCapacityRefused(detail) {
       sink('preparation_capacity_refused', Object.freeze(JSON.parse(detail)));
+    },
+    waitUnavailable(stage, reason) {
+      sink('run_wait_unavailable', {stage, reason});
     },
     close: sink.close,
   });
