@@ -110,6 +110,26 @@ pub fn client_has_retained_connector_publication(
 }
 
 ///|
+/// A failed physical path observation cannot certify a fresh publisher.
+fn fresh_connector_publication_current(
+  directory : String,
+  inspect_path : (String) -> Int32,
+) -> Bool {
+  let mut uncertain = false
+  let retained = client_has_retained_connector_publication(directory, path => {
+    match inspect_path(path) {
+      0 => false
+      1 => true
+      _ => {
+        uncertain = true
+        false
+      }
+    }
+  })
+  !uncertain && !retained
+}
+
+///|
 extern "js" fn ConnectorPublicationValue::profile_wire(self : Self) -> Bytes = "originals => originals.profile"
 
 ///|
@@ -150,7 +170,10 @@ pub fn client_publish_installed_connector_profile(
     ConnectorPublicationValue,
   ],
   read_ca : (String, Int32) -> @js_async.Promise[ConnectorPublicationValue],
-  read_current : (String) -> ConnectorPublicationValue,
+  retained : InstalledLocalRuntime?,
+  state_root : String,
+  inspect_path : (String) -> Int32,
+  read_originals : () -> ConnectorPublicationValue,
   live : () -> Bool,
   cancellation : () -> ConnectorPublicationValue,
   on_stop : (() -> Unit) -> () -> Unit,
@@ -170,7 +193,17 @@ pub fn client_publish_installed_connector_profile(
     }
     let current = () => {
       guard live() else { return false }
-      let observed = read_current(prepared.account_wire())
+      let original_owner_current = match retained {
+        Some(original) =>
+          check_retained_connector_publication_account(
+            original,
+            @utf8.encode(prepared.account_wire()),
+          )
+          is Ok(_)
+        None => fresh_connector_publication_current(state_root, inspect_path)
+      }
+      guard original_owner_current else { return false }
+      let observed = read_originals()
       connector_publication_has_value(observed) &&
       prepared.originals_current(observed.profile_wire(), observed.site_wire())
     }

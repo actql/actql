@@ -1287,8 +1287,7 @@ pub fn client_check_retained_connector_publication(
 }
 
 ///|
-#export_name("clientCheckRetainedConnectorPublicationAccount")
-pub fn client_check_retained_connector_publication_account(
+fn check_retained_connector_publication_account(
   original : InstalledLocalRuntime,
   account_wire : Bytes,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {

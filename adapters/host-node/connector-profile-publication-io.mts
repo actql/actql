@@ -17,11 +17,11 @@ type SourceHttp = ReturnType<typeof Transport.bindInstalledSourceHttp>;
 type OnStop = (stop: () => void) => () => void;
 type CommitFile = () => Promise<void>;
 type Originals = Readonly<{profile: Uint8Array; site: Uint8Array}>;
+type PathObservation = -1 | 0 | 1;
 type PublicationHost = Readonly<{
   clientHasRetainedConnectorPublication(directory: string, exists: (path: string) => boolean): boolean;
   clientOpenRetainedConnectorPublication(artifact: string, directory: string, principal: string,
     filesystem: unknown, crypto: unknown, journal: unknown): InstalledRuntimeOpening<unknown>;
-  clientCheckRetainedConnectorPublicationAccount(original: unknown, accountWire: Uint8Array): Reply<unknown>;
   clientCloseInstalledLocalRuntime(original: unknown): Promise<Reply<unknown>>;
   clientConnectorPublicationInputLimits(): Readonly<{profile: number; site: number}>;
   clientReadConnectorPublicationProfile(wire: Uint8Array, effect: boolean): Reply<unknown>;
@@ -34,7 +34,8 @@ type PublicationHost = Readonly<{
     runCommand: typeof Transport.runInstalledSourceCredentialCommand, decode: typeof Transport.decodeInstalledSourceGzip,
     journal: (root: string, name: string, maxBodyBytes: bigint) => Reply<unknown>,
     ca: (path: string, maxBytes: number) => Promise<Uint8Array>,
-    readCurrent: (account: string) => Originals | undefined, live: () => boolean, cancellation: () => unknown,
+    retained: unknown, stateRoot: string, inspectPath: (path: string) => PathObservation,
+    readOriginals: () => Originals | undefined, live: () => boolean, cancellation: () => unknown,
     onStop: OnStop, stageWrite: (path: string, bytes: Uint8Array) => Promise<CommitFile>, close: () => Promise<void>,
     retain: (cause: unknown, retryHttp: () => boolean) => Promise<unknown>): Promise<unknown>;
 }>;
@@ -160,13 +161,15 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
       ? await readFile(new URL('../../spec/local-check-environment.json', import.meta.url))
       : new Uint8Array(0);
     const prepared = checked(host.clientPrepareConnectorProfilePublication(profile, originalSite, principal, environment));
-    const observed = (account: string) => {
+    const inspectPath = (path: string): PathObservation => {
       try {
-        if (retained === undefined) {
-          if (hasRetained()) return undefined;
-        } else if (host.clientCheckRetainedConnectorPublicationAccount(retained.original, Buffer.from(account)).$tag === 0) {
-          return undefined;
-        }
+        return lstatSync(path, {throwIfNoEntry: false}) === undefined ? 0 : 1;
+      } catch {
+        return -1;
+      }
+    };
+    const readOriginals = () => {
+      try {
         return {profile: readOriginal(profilePath, original.length, pending),
           site: readOriginal(sitePath, originalSite.length, pending)};
       } catch {
@@ -179,7 +182,7 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
     transport.runInstalledSourceCredentialCommand, transport.decodeInstalledSourceGzip,
     (directory, name, maxBodyBytes) => openPublicationJournal(io, directory, name, maxBodyBytes, pending),
     async (path, maxBytes) => Buffer.from(await readBoundedConfigurationUtf8(path, {maxBytes})),
-    observed, () => !signal?.aborted, () => signal?.reason,
+    retained?.original, root, inspectPath, readOriginals, () => !signal?.aborted, () => signal?.reason,
     stop => {
       signal?.addEventListener('abort', stop, {once: true});
       if (signal?.aborted) stop();
