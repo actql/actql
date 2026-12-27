@@ -19,7 +19,7 @@ import {packedReadmeCases, packedCompositionCases} from './test-packed-readme-wo
 import {packedEffectControlCases, assertMockEffectControlOutcome} from './packed-mock-effect-controls.mjs';
 import {nodeBenchmarkFailure} from './node-benchmark-evidence.mjs';
 import {packedModelControlPhases} from './packed-model-controls.mjs';
-import {twoModelDealReviewFiles, twoModelWholeDealReviewFiles, twoModelJoinedWholeDealReviewFiles, twoModelJoinedInputsDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
+import {signedTwoModelDealReviewFiles, twoModelDealReviewFiles, twoModelWholeDealReviewFiles, twoModelJoinedWholeDealReviewFiles, twoModelJoinedInputsDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 import {createCommandEvidence, checkCommandEvidenceUpload} from './packed-query-evidence.mjs';
 import {nativeCoreScopedChildEnvironment} from './native-core-test-selection.mjs';
@@ -56,7 +56,8 @@ type RunPhase = {phase: string; status?: string; completed?: boolean; exitCode?:
   actual?: ObservationFile; partialObservation?: ObservationFile; partialObservationUnavailable?: unknown;
   progressObservation?: ObservationFile; progressObservationUnavailable?: unknown; firstClose?: unknown;
   largeRowUnexecutedReason?: string; unexecutedReason?: string};
-type ReportCase = RunPhase & {case?: string; template?: string; variant?: string; mode?: string};
+type ReportCase = RunPhase & {case?: string; template?: string; variant?: string; mode?: string;
+  publicationLoss?: {phase: string; pid: number; status: string}[]};
 type RowControls = {collection: ReportCase[]; projectFiles: ReportCase[]; cases: ReportCase[];
   account: ReportCase; acquiredSerialization: {complete: boolean}; controls: ReportCase[];
   complete: boolean};
@@ -989,7 +990,7 @@ async function runnerFunctions(relative = './test-packed-readme-workflows.mjs') 
       const runAcquiredSerializationConsumer: NonNullable<InjectedRunnerPorts['runAcquiredSerializationConsumer']> = async ({report}) => {
         report.acquiredSerialization.complete = true;
       };
-      ports = {runAcquiredSerializationConsumer,
+      ports = {runAcquiredSerializationConsumer, signedMockReadmeAdopter,
         adoptModelBudget: () => assert.fail('Injected Model controls must not adopt a real Host'), ...ports};
     }
     const node = declarations.find(value => (value.id as {name: string}).name === name);
@@ -1125,7 +1126,15 @@ test('independent normal consumers continue after collection and variant failure
   const collectionFailure = new Error('Original collection failure'), variantFailure = new Error('Original churn failure');
   const cleanupFailure = new Error('Original alias cleanup failure');
   const verifyNodeBenchmarkPackages = async () => {};
+  const lossPhases = [
+    {phase: 'capture', pid: 100, status: 'passed'},
+    {phase: 'approve', pid: 101, status: 'publication-reply-lost'},
+    {phase: 'reconcile', pid: 102, status: 'passed'},
+    {phase: 'recover', pid: 103, status: 'passed'},
+  ];
+  let publicationLossCalls = 0;
   const runReadmeCases = load('runReadmeCases', {verifyNodeBenchmarkPackages, signedMockReadmeAdopter, assert, writeFile, join,
+    runLostEffectPublication: async () => {publicationLossCalls++; return lossPhases;},
     nodeBenchmarkFailure, async mockWorkflowMetrics({template, variant, onMetric, adoptProject}) {
       calls.push({template, variant});
       const failed = template === 'churn-risk-mock' && variant === 'readme';
@@ -1157,6 +1166,9 @@ test('independent normal consumers continue after collection and variant failure
   const report: RunReport = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
   assert.equal(report.complete, false);
   assert.deepEqual(report.cases.map(value => value.status), ['failed', 'passed', 'passed']);
+  assert.equal(publicationLossCalls, 1);
+  assert.deepEqual(report.cases.filter(value => value.publicationLoss !== undefined)
+    .map(value => [value.variant, value.publicationLoss]), [['two-models', lossPhases]]);
   assert.deepEqual(report.compositions.map(value => value.status), packedCompositionCases.map(() => 'passed'));
   const saved = report.collection.find(value => value.phase === 'saved')!;
   assert.equal(saved.status, 'unexecuted');
@@ -1184,6 +1196,7 @@ test('each required Model composition is distinct from README three and cannot p
       assert.equal(actual, consumer);
     };
     const runCases = load('runReadmeCases', {verifyNodeBenchmarkPackages, signedMockReadmeAdopter, assert, writeFile, join,
+      runLostEffectPublication: async () => [],
       nodeBenchmarkFailure, async mockWorkflowMetrics({template, variant, onMetric, prepared: actual}) {
         assert.strictEqual(actual, prepared); calls.push({template, variant});
         const failed = mode === 'failed' && variant === selected;
@@ -1602,11 +1615,33 @@ test('publication I/O fixture restores the SAME directory before FIRST close and
     const primary = Object.assign(new Error('Original wait failure'), {code: 'OriginalWaitFailure'});
     const terminal = {run_id: 'explicit-original', status: 'failed', result_available: false,
       control: {physical_stop: 'confirmed'}, terminal_error: {code: 'OriginalPublicationFailure'}};
+    const runDefinitionCid = `sha256:${'1'.repeat(64)}`;
+    type Settlement = {attemptCid: string; slot: number; runDefinitionCid: string};
+    let stop: ((boundary: string, detail: Settlement) => void) | undefined;
+    let settlementBody: Buffer | undefined;
+    class FixtureJournal {
+      constructor(path: string, options: {readOnly: boolean}) {
+        assert.equal(path, '/explicit/.actql/state/client.sqlite3');
+        assert.deepEqual(options, {readOnly: true});
+      }
+      exec() {}
+      prepare(query: string) {
+        assert.match(query, /client_model_call_settlements/u);
+        return {get: () => ({body: settlementBody})};
+      }
+      close() {}
+    }
+    const originalExec = FixtureJournal.prototype.exec;
     const ports = {assert, resolve: (...parts: string[]) => '/explicit/' + parts.join('/'),
       process: {argv: ['node', 'fixture', '/explicit/receipt'], pid: 7000, getuid: () => 501} as {argv: string[]; pid: number; getuid(): number; exitCode?: number},
       console: {log: (text: string) => rows.push(JSON.parse(text))},
-      mkdir: async () => {}, readFile: async (name: string) => name === 'deal-review.program.json' ? 'explicit-program' : 'unchanged-target',
-      lstat: async () => ({dev: 1n, ino: 2n, size: 16n, mtimeNs: 3n}),
+      readFile: async (name: string) => name === 'deal-review.program.json' ? 'explicit-program' : 'unchanged-target',
+      lstat: async () => ({dev: 1n, ino: 2n, size: 16n, mtimeNs: 3n, isDirectory: () => true}),
+      DatabaseSync: FixtureJournal,
+      stopAfterCommittedModelSettlement(options: {stop(boundary: string, detail: Settlement): void}) {
+        stop = options.stop;
+        FixtureJournal.prototype.exec = () => assert.fail('The observer must be restored before close');
+      },
       writeFile: async (path: string, bytes: string | Buffer, options: {flag: string}) => {
         assert.equal(options.flag, 'wx'); assert(!saved.has(path)); saved.set(path, JSON.parse(bytes as string));
         if (path.endsWith('.before-close.json')) events.push('primary-before-close');
@@ -1632,14 +1667,19 @@ test('publication I/O fixture restores the SAME directory before FIRST close and
       connect: async () => ({
         async startSource(program: string, options: {format: string;stopBefore?: string}) {
           assert.equal(program, 'explicit-program'); assert.deepEqual(options, {format: 'json', stopBefore: 'commit'});
-          return {ref: {original: 'explicit-only'},
+          return {ref: {original: 'explicit-only', runDefinitionCid},
             async wait() {
               assert(saved.has('/explicit/receipt.started.json'), 'Original reference precedes first wait');
               for (let i = 0; i < 2; i++) deliver!({operation: 'source', event: 'attempt_started'});
               for (let i = 0; i < 4; i++) {
                 deliver!({operation: 'infer', event: 'attempt_started'});
-                deliver!({operation: 'infer', event: 'attempt_observed', attributes: {'actql.outcome': 'succeeded',
-                  'actql.task.ordinal': Math.floor(i / 2), 'actql.model.slot.ordinal': i % 2, 'actql.attempt.ordinal': 0}});
+                const attemptCid = `sha256:${String(5 + i).repeat(64)}`;
+                const scopeCid = `sha256:${String(2 + Math.floor(i / 2)).repeat(64)}`;
+                settlementBody = Buffer.from(JSON.stringify({attempt_cid: attemptCid,
+                  run_definition_cid: runDefinitionCid, scope_cid: scopeCid, slot: i % 2,
+                  evidence: [{role: 'model_invocation_evidence'}]}));
+                assert.equal(mode, 0o700);
+                stop!('infer_model_settlement_committed', {attemptCid, slot: i % 2, runDefinitionCid});
               }
               if (scenario === 'wait-refusal-and-close-pending') throw primary;
               return terminal;
@@ -1649,6 +1689,7 @@ test('publication I/O fixture restores the SAME directory before FIRST close and
         },
         async close() {
           closes++; events.push('first-close'); assert.equal(mode, 0o700);
+          assert.equal(FixtureJournal.prototype.exec, originalExec);
           if (scenario === 'wait-refusal-and-close-pending') {
             throw Object.assign(new Error('Original close pending'), {code: 'ClientCleanupPending'});
           }
@@ -1680,51 +1721,66 @@ test('publication I/O fixture restores the SAME directory before FIRST close and
 test('normal Effect driver selects each fresh two-Model capture and public control exactly once', async t => {
   const {root, consumer} = await scratch(t), load = await runnerFunctions('./packed-mock-effect-controls.mjs');
   const prepared = {consumer, manifest: {}, manifestPath: '/exact-unchanged-normal-input'}, calls: unknown[] = [];
+  const adoptions = new Map<string, NodeJS.ProcessEnv>();
   const workflowSource = await readFile(join(repository, 'adapters/host-node/fixtures/mock-project-effect-public.mjs'), 'utf8');
   const run = load('runControl', {assert, mkdir, writeFile, readFile, copyFile, symlink, readlink, unlink, join, dirname,
-    twoModelDealReviewFiles, packedEffectControlCases, assertMockEffectControlOutcome, process, nodeBenchmarkFailure,
+    signedTwoModelDealReviewFiles, packedEffectControlCases, assertMockEffectControlOutcome, process, nodeBenchmarkFailure,
     verifyNodeBenchmarkPackages: async (...args) => assert.deepEqual(args, [prepared.manifest, prepared.manifestPath, consumer])});
   for (const mode of packedEffectControlCases) {
     const record: {mode: typeof mode; phases: RunPhase[]} = {mode, phases: []};
-    await run({prepared, root, repository, record, async command(_exe: string, args: readonly string[], options: CommandOptions) {
-      assert.equal(options.timeout, 30000);
-      assert.equal(await readlink(join(options.cwd, 'node_modules')), join(consumer, 'node_modules'));
-      const capture = args[1] === 'capture', publication = mode === 'publication-io-failure';
-      calls.push([mode, publication ? 'publication-failure' : capture ? 'capture' : 'control']);
-      assert.equal((await readFile(join(options.cwd, 'capture-original.mjs'), 'utf8')), workflowSource);
-      assert.equal(await readFile(join(options.cwd, 'mock-project-effect-protocol.fixture.mjs'), 'utf8'),
-        await readFile(join(repository, 'adapters/host-node/fixtures/mock-project-effect-protocol.fixture.mjs'), 'utf8'));
-      if (capture) {
-        assert.deepEqual(args.slice(1), ['capture', join(options.cwd, 'handoff.json'), 'deal-review-mock', 'two-models', 'original-run-control']);
-        assert.equal(JSON.parse(await readFile(join(options.cwd, 'model-tasks.json'), 'utf8')).tasks['model-task:deal-review-confirm.v1'],
-          './model-tasks/deal-review-confirm.v1.yaml');
-      } else if (publication) {
-        assert.deepEqual(args, [join(options.cwd, 'publication-failure.mjs'), join(options.cwd, 'handoff.json')]);
-        assert.equal(await readFile(args[0], 'utf8'),
-          await readFile(join(repository, 'scripts/fixtures/mock-project-publication-io-failure.mjs'), 'utf8'));
-      } else assert.deepEqual(args.slice(1), [join(options.cwd, 'handoff.json'), mode]);
-      const rows = capture ? [...Array.from({length: 10}, (_, i) => explicitStep('capture', String(i))),
-        {phase: 'capture', status: 'passed', firstFailedStep: null, firstClose: {attempted: true, returned: true},
-          workObservation: explicitWork('capture', 'two-models')},
-        {phase: 'capture', event: 'after-original-module', originalImportFailed: false, pid: 7000, aliveScopedFD: {after: 0}}]
-        : [explicitEffectControl(mode)];
-      return {pid: 7000, code: 0, signal: null, stdout: rows.map(value => JSON.stringify(value)).join('\n')};
-    }});
+    await run({prepared, root, repository, record,
+      async adopt(project: string, environment: NodeJS.ProcessEnv) {
+        assert(!adoptions.has(project));
+        assert.equal(environment.HOME, join(project, 'operator-home'));
+        assert.equal(await readFile(join(project, 'mock/upstream-model-outputs.json'), 'utf8'),
+          signedTwoModelDealReviewFiles()['mock/upstream-model-outputs.json']);
+        adoptions.set(project, environment);
+      },
+      async command(_exe: string, args: readonly string[], options: CommandOptions & {env: NodeJS.ProcessEnv}) {
+        assert.equal(options.timeout, 30000);
+        assert.equal(options.env, adoptions.get(options.cwd));
+        assert.equal(await readlink(join(options.cwd, 'node_modules')), join(consumer, 'node_modules'));
+        const capture = args[1] === 'capture', publication = mode === 'publication-io-failure';
+        calls.push([mode, publication ? 'publication-failure' : capture ? 'capture' : 'control']);
+        assert.equal((await readFile(join(options.cwd, 'capture-original.mjs'), 'utf8')), workflowSource);
+        assert.equal(await readFile(join(options.cwd, 'mock-project-effect-protocol.fixture.mjs'), 'utf8'),
+          await readFile(join(repository, 'adapters/host-node/fixtures/mock-project-effect-protocol.fixture.mjs'), 'utf8'));
+        if (capture) {
+          assert.deepEqual(args.slice(1), ['capture', join(options.cwd, 'handoff.json'), 'deal-review-mock', 'two-models', 'original-run-control']);
+          assert.equal(JSON.parse(await readFile(join(options.cwd, 'model-tasks.json'), 'utf8')).tasks['model-task:deal-review-confirm.v1'],
+            './model-tasks/deal-review-confirm.v1.yaml');
+        } else if (publication) {
+          assert.deepEqual(args, [join(options.cwd, 'publication-failure.mjs'), join(options.cwd, 'handoff.json')]);
+          assert.equal(await readFile(args[0], 'utf8'),
+            await readFile(join(repository, 'scripts/fixtures/mock-project-publication-io-failure.mjs'), 'utf8'));
+          assert.equal(await readFile(join(options.cwd, 'committed-model-settlement.fixture.mjs'), 'utf8'),
+            await readFile(join(repository, 'scripts/fixtures/committed-model-settlement.fixture.mjs'), 'utf8'));
+        } else assert.deepEqual(args.slice(1), [join(options.cwd, 'handoff.json'), mode]);
+        const rows = capture ? [...Array.from({length: 10}, (_, i) => explicitStep('capture', String(i))),
+          {phase: 'capture', status: 'passed', firstFailedStep: null, firstClose: {attempted: true, returned: true},
+            workObservation: explicitWork('capture', 'two-models')},
+          {phase: 'capture', event: 'after-original-module', originalImportFailed: false, pid: 7000, aliveScopedFD: {after: 0}}]
+          : [explicitEffectControl(mode)];
+        return {pid: 7000, code: 0, signal: null, stdout: rows.map(value => JSON.stringify(value)).join('\n')};
+      },
+    });
     assert(record.phases.every(phase => phase.completed));
     await assert.rejects(readlink(join(root, `mock-effect-control-${mode}`, 'node_modules')), {code: 'ENOENT'});
   }
   assert.deepEqual(calls, packedEffectControlCases.flatMap(mode => mode === 'publication-io-failure'
     ? [[mode, 'publication-failure']] : [[mode, 'capture'], [mode, 'control']]));
+  assert.equal(adoptions.size, packedEffectControlCases.length);
 });
 
 test('normal Effect driver retains failed capture and does not dispatch its public action', async t => {
   const {root, consumer} = await scratch(t), load = await runnerFunctions('./packed-mock-effect-controls.mjs');
   const failure = new Error('Original captured Run failed'), record = {mode: 'paused-cancel', phases: [] as RunPhase[]};
   const run = load('runControl', {assert, mkdir, writeFile, readFile, copyFile, symlink, readlink, unlink, join, dirname,
-    twoModelDealReviewFiles, packedEffectControlCases, assertMockEffectControlOutcome, process, nodeBenchmarkFailure,
+    signedTwoModelDealReviewFiles, packedEffectControlCases, assertMockEffectControlOutcome, process, nodeBenchmarkFailure,
     verifyNodeBenchmarkPackages: async () => {}});
   let calls = 0;
-  await assert.rejects(run({prepared: {consumer}, root, repository, record, async command(_exe: string, args: string[]) {
+  await assert.rejects(run({prepared: {consumer}, root, repository, record, async adopt() {},
+    async command(_exe: string, args: string[]) {
     calls++; assert.equal(args[1], 'capture'); throw failure;
   }}), error => error === failure);
   assert.equal(calls, 1); assert.equal(record.phases.length, 1); assert.equal(record.phases[0].completed, false);
@@ -1771,9 +1827,9 @@ test('normal Effect control timeout retains only the same child primary and neve
     const parent = join(root, String(partialPid)); await mkdir(parent);
     const record: {mode: string; phases: RunPhase[]} = {mode: 'paused-cancel', phases: []};
     const run = load('runControl', {assert, mkdir, writeFile, readFile, copyFile, symlink, readlink, unlink, join, dirname,
-      twoModelDealReviewFiles, packedEffectControlCases, assertMockEffectControlOutcome, process, nodeBenchmarkFailure,
+      signedTwoModelDealReviewFiles, packedEffectControlCases, assertMockEffectControlOutcome, process, nodeBenchmarkFailure,
       verifyNodeBenchmarkPackages: async () => {}});
-    await assert.rejects(run({prepared: {consumer}, root: parent, repository, record,
+    await assert.rejects(run({prepared: {consumer}, root: parent, repository, record, async adopt() {},
       async command(_exe: string, args: readonly string[], options: CommandOptions) {
         if (args[1] !== 'capture') {
           await writeFile(join(options.cwd, 'handoff.json.cancel.before-close.json'), JSON.stringify({
@@ -1801,7 +1857,7 @@ test('normal Effect control timeout retains only the same child primary and neve
 test('publication I/O driver retains same-child failure and timeout without inferring FIRST close', async t => {
   const {root, consumer} = await scratch(t), load = await runnerFunctions('./packed-mock-effect-controls.mjs');
   const run = load('runControl', {assert, mkdir, writeFile, readFile, copyFile, symlink, readlink, unlink, join, dirname,
-    twoModelDealReviewFiles, packedEffectControlCases, assertMockEffectControlOutcome, process, nodeBenchmarkFailure,
+    signedTwoModelDealReviewFiles, packedEffectControlCases, assertMockEffectControlOutcome, process, nodeBenchmarkFailure,
     verifyNodeBenchmarkPackages: async () => {}});
   for (const [code, partialPid] of [[1, 7000], [124, 7000], [124, 7001]]) {
     const parent = join(root, `${code}-${partialPid}`); await mkdir(parent);
@@ -1811,7 +1867,7 @@ test('publication I/O driver retains same-child failure and timeout without infe
       {commandResult: {pid: 7000, code, signal: code === 124 ? 'SIGTERM' : null, stdout: JSON.stringify(final)}});
     const record: {mode: string; phases: RunPhase[]} = {mode: 'publication-io-failure', phases: []};
     let calls = 0;
-    await assert.rejects(run({prepared: {consumer}, root: parent, repository, record,
+    await assert.rejects(run({prepared: {consumer}, root: parent, repository, record, async adopt() {},
       async command(_exe: string, args: readonly string[], options: CommandOptions) {
         calls++; assert.equal(options.timeout, 30000);
         assert.deepEqual(args, [join(options.cwd, 'publication-failure.mjs'), join(options.cwd, 'handoff.json')]);
