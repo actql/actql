@@ -20,30 +20,6 @@ const limits = Object.freeze({
   maxDepth: 64,
 });
 
-test('publication originals preserve owner identity and captured issuance bounds', () => {
-  const control = runtimeCore(moon).publicationControl;
-  const selected = {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64};
-  const original = control.seal('run_invocation', JSON.stringify({
-    version: 'actql-run-invocation/0.1', invocation_template_cid: cid('1'),
-    observation_set_cid: cid('2'),
-  }), selected);
-  selected.maxWireBytes = selected.maxNodes = selected.maxDepth = 1;
-  assert.equal(control.admitOriginal(original, limits), original);
-  assert.equal(control.admitOriginal(original, {...limits, maxNodes: original.wire.length}), original);
-  assert.equal(control.admitOriginal(original, {...limits, maxNodes: 1}), undefined);
-  assert.equal(control.admitOriginal(original, {...limits, maxDepth: 1}), undefined);
-  assert.equal(control.admitOriginal(original, {...limits,
-    maxWireBytes: Buffer.byteLength(original.wire, 'utf8') - 1}), undefined);
-  assert.equal(control.admitOriginal(Object.freeze({...original}), limits), undefined);
-  const foreign = runtimeCore(Object.freeze({...moon})).publicationControl;
-  assert.equal(foreign.admitOriginal(original, limits), undefined);
-  const admitted = control.admit(original.name, original.wire, limits);
-  assert.equal(control.admitOriginal(admitted, limits), admitted);
-  const {run, invoked} = admittedRun(control, cid('6'));
-  assert.equal(control.admitOriginal(run, limits), run, 'actual Run issuer retains its checked bounds');
-  assert.equal(control.admitOriginal(invoked, limits), invoked, 'actual Invocation issuer retains its checked bounds');
-});
-
 const canonical = (value: unknown): unknown => Array.isArray(value)
   ? value.map(canonical)
   : value !== null && typeof value === 'object'

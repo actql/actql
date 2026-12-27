@@ -487,7 +487,6 @@ function publicationControl(moon: RuntimeBindings) {
   const tokens: TokenTable<unknown> = new WeakMap<object, unknown>();
   const recoveredEffectCaptures: TokenTable<unknown> = new WeakMap<object, unknown>();
   const capturedComputationPreparations: TokenTable<unknown> = new WeakMap<object, unknown>();
-  const contractBounds: TokenTable<WireLimits> = new WeakMap<object, WireLimits>();
   const issuedDeliveryGrants: TokenTable<WeakValue<Parameters<typeof createResultDeliveryControls>[1]['issuedDeliveryGrants']>> = new WeakMap<object, WeakValue<Parameters<typeof createResultDeliveryControls>[1]['issuedDeliveryGrants']>>();
   const issuedDeliveryAttempts: TokenTable<WeakValue<Parameters<typeof createResultDeliveryControls>[1]['issuedDeliveryAttempts']>> = new WeakMap<object, WeakValue<Parameters<typeof createResultDeliveryControls>[1]['issuedDeliveryAttempts']>>();
   const originalDeliveryAttempts: TokenTable<WeakValue<Parameters<typeof createResultDeliveryControls>[1]['originalDeliveryAttempts']>> = new WeakMap<object, WeakValue<Parameters<typeof createResultDeliveryControls>[1]['originalDeliveryAttempts']>>();
@@ -620,7 +619,7 @@ function publicationControl(moon: RuntimeBindings) {
   const sourceAdvanceTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
   const computationPreviewTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
   const computationPreviewWires: TokenTable<WeakValue<Parameters<typeof createEffectPreviewControls>[1]['computationPreviewWires']>> = new WeakMap<object, WeakValue<Parameters<typeof createEffectPreviewControls>[1]['computationPreviewWires']>>();
-  const inspect = (contract: unknown, limits?: WireLimits) => {
+  const inspect = (contract: unknown) => {
     const value = Object.freeze({
       name: moon.strategyPublicationContractName(contract),
       identityField: moon.strategyPublicationContractIdentityField(contract),
@@ -628,17 +627,6 @@ function publicationControl(moon: RuntimeBindings) {
       wire: moon.strategyPublicationContractJson(contract),
     });
     tokens.set(value, contract);
-    if (limits !== undefined) {
-      // The actual issuer checked this complete immutable wire under these
-      // bounds. Each JSON node needs at least one UTF-16 code unit; at most
-      // three UTF-8 bytes encode one code unit. These conservative bounds
-      // can prove a later looser limit without parsing or hashing again.
-      contractBounds.set(value, Object.freeze({
-        maxWireBytes: Math.min(limits.maxWireBytes, value.wire.length * 3),
-        maxNodes: Math.min(limits.maxNodes, value.wire.length),
-        maxDepth: limits.maxDepth,
-      }));
-    }
     return value;
   };
   // Complete immutable DATA only; callers retain their original Read/Run
@@ -649,7 +637,7 @@ function publicationControl(moon: RuntimeBindings) {
     const actual = moon.clientProgramRecoveredEffectCapturedRunLimits(prepared);
     const limits = Object.freeze({maxWireBytes:runtimeField(actual,0) as number, maxNodes:runtimeField(actual,1) as number, maxDepth:runtimeField(actual,2) as number});
     issuanceLimits(limits, 'original Effect captured Run');
-    const captured = inspect(moon.clientProgramRecoveredEffectCapturedRunContract(prepared), limits);
+    const captured = inspect(moon.clientProgramRecoveredEffectCapturedRunContract(prepared));
     recoveredEffectCaptures.set(captured, prepared); recoveredEffectCaptures.set(prepared as object, captured);
     return captured;
   };
@@ -851,7 +839,7 @@ function publicationControl(moon: RuntimeBindings) {
         limits.maxWireBytes,
         limits.maxNodes,
         limits.maxDepth,
-      )), limits);
+      )));
     },
     admit(name: string, completeWire: string, limits: WireLimits) {
       limits = captureContractLimits(limits, 'publication contract');
@@ -861,16 +849,7 @@ function publicationControl(moon: RuntimeBindings) {
         limits.maxWireBytes,
         limits.maxNodes,
         limits.maxDepth,
-      )), limits);
-    },
-    describeNodeAdmittedRunDefinition(original: unknown) {
-      return inspect(original);
-    },
-    describeNodeSavedValuesRetention(original: object) {
-      return inspect(original);
-    },
-    describeNodeRetainedModelResultPolicy(original: unknown) {
-      return inspect(original, {maxWireBytes: 8192, maxNodes: 512, maxDepth: 8});
+      )));
     },
     // SAME private opaque contract and original READ capacity. These are
     // representation observations, not copied DATA admission or authority.
@@ -878,14 +857,6 @@ function publicationControl(moon: RuntimeBindings) {
       const value = tokens.get(original);
       if (value === undefined) throw new TypeError('Foreign publication contract');
       return checked(moon.clientProgramRetainRequestResultMetadataContract(parent, input, slot, value, mode));
-    },
-    admitOriginal(original: Contract, limits: WireLimits) {
-      const retained = contractBounds.get(original);
-      if (retained === undefined || !tokens.has(original)) return undefined;
-      const required = captureContractLimits(limits, 'publication contract');
-      return retained.maxWireBytes <= required.maxWireBytes &&
-        retained.maxNodes <= required.maxNodes &&
-        retained.maxDepth <= required.maxDepth ? original : undefined;
     },
     preparedClientNormalizationEvidence(prepared: unknown, limits: WireLimits) {
       issuanceLimits(limits, 'Run evidence');
@@ -957,7 +928,7 @@ function publicationControl(moon: RuntimeBindings) {
         limits.maxWireBytes,
         limits.maxNodes,
         limits.maxDepth,
-      )), limits);
+      )));
     },
     admitRunPublication(template: unknown, prepared: unknown, authorization: unknown, compiledPlan: unknown) {
       return inspectAdmission(checked(moon.strategyRunPublicationAdmit(
@@ -1295,11 +1266,6 @@ function publicationControl(moon: RuntimeBindings) {
       return modelCompilation === undefined ? write(value, originalDefinition, originalRetention) :
         write(value, originalDefinition, originalRetention, modelCompilation);
     },
-    inspectNodeValuesSealedBinding(original: object, limits: WireLimits) {
-      const selected = inspect(original, captureContractLimits(limits, 'Node Values sealed Result'));
-      if (selected.name !== 'durable_result_binding') throw new TypeError('Invalid Node Values sealed Result');
-      return selected;
-    },
     publicationCapacityFits(...input: Parameters<PublicationCapacityFits>) {
       return checkNodePublicationCapacity(moon, ...input);
     },
@@ -1449,7 +1415,7 @@ function publicationControl(moon: RuntimeBindings) {
             source.authorityScopeCid, dataPolicyCid, source.captureStartedAt, source.captureCompletedAt,
             limits.maxWireBytes, limits.maxNodes, limits.maxDepth]), 'RunHostTaskInvocationRejected');
           return Object.freeze({observation: inspectEvidence(runtimeField(issued, 0)),
-            invocation: inspect(runtimeField(issued, 1), limits), owner: runtimeField(issued, 1)});
+            invocation: inspect(runtimeField(issued, 1)), owner: runtimeField(issued, 1)});
         }
         if (kind !== 'query' || sources.some(({captured}) => captured.requirement === undefined)) {
           throw new TypeError('Invalid original publication invocation profile');
@@ -1462,7 +1428,7 @@ function publicationControl(moon: RuntimeBindings) {
           source.authorityScopeCid, dataPolicyCid, source.captureStartedAt, source.captureCompletedAt,
           limits.maxWireBytes, limits.maxNodes, limits.maxDepth), 'RunHostTaskInvocationRejected');
         return Object.freeze({observation: inspectEvidence(runtimeField(issued, 0)),
-          invocation: inspect(runtimeField(issued, 1), limits), owner: runtimeField(issued, 1)});
+          invocation: inspect(runtimeField(issued, 1)), owner: runtimeField(issued, 1)});
       }
       if (publicationPreparation !== undefined && compiled.kind !== 'values' && compiled.kind !== 'tasks') {
         throw new TypeError('Invalid original publication invocation profile');
@@ -1480,7 +1446,7 @@ function publicationControl(moon: RuntimeBindings) {
             limits.maxWireBytes, limits.maxNodes, limits.maxDepth))
       , 'RunHostInvocationRejected');
       return Object.freeze({observation: inspectEvidence(runtimeField(issued, 0)),
-        invocation: inspect(runtimeField(issued, 1), limits), owner: runtimeField(issued, 1)});
+        invocation: inspect(runtimeField(issued, 1)), owner: runtimeField(issued, 1)});
     },
     admitInferCapturedInput(prepared: unknown, captured: CapturedInput, sourceEvidence: unknown, authorityScopeCid: string,
       dataPolicyCid: string, startedAt: string, completedAt: string) {
@@ -1608,7 +1574,7 @@ function publicationControl(moon: RuntimeBindings) {
         moon.clientRequestAuthorityScopeCid(request),
         limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
       checked(moon.clientProgramKeyedLookupBindDeclaredFilePhysicalSource(lookup, fileReadDeclarations));
-      return inspect(retention, limits);
+      return inspect(retention);
     },
     keyedLookupActivationJournalRecord(original: unknown, request: unknown, compiled: CompiledRun, definition: unknown, graph: unknown, limits: WireLimits, sourceOriginal?: unknown) {
       limits = captureContractLimits(limits, 'keyed lookup activation');
@@ -2066,7 +2032,7 @@ function publicationControl(moon: RuntimeBindings) {
         limits.maxWireBytes,
         limits.maxNodes,
         limits.maxDepth,
-      )), limits);
+      )));
     },
     issueEffectFreeRunReceipt(chain: ReceiptChain, provenance: ReceiptProvenance, limits: WireLimits) {
       limits = captureContractLimits(limits, 'Run Receipt');
@@ -2098,7 +2064,7 @@ function publicationControl(moon: RuntimeBindings) {
         limits.maxNodes,
         limits.maxDepth,
         contentCaptures(provenance.contentGenerations),
-      )), limits);
+      )));
     },
     ...captureControls,
     ...effectArtifactControls,
@@ -2127,7 +2093,7 @@ function publicationControl(moon: RuntimeBindings) {
           limits.maxNodes,
           limits.maxDepth,
         ),
-      ), limits);
+      ));
     },
     ...resultReadControls,
     ...runIdentityControls,
