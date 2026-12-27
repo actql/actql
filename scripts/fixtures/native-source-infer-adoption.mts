@@ -42,6 +42,9 @@ const inputLimit = options.includes('--host-infer-items');
 const projectFiles = options.includes('--project-files');
 const projectWithDeclaredFile = options.includes('--project-with-declared-file');
 assert(!projectWithDeclaredFile || projectFiles);
+const projectListingView = options.find(option => option.startsWith('--project-listing-view='))
+  ?.slice('--project-listing-view='.length);
+assert(projectListingView === undefined || (projectFiles && /^sha256:[a-f0-9]{64}$/.test(projectListingView)));
 const declaredFile = options.includes('--declared-file');
 const heldProvider = options.includes('--hold-provider');
 const observeHeldProvider = options.includes('--observe-held-provider');
@@ -126,9 +129,21 @@ const cid = (body: unknown) => 'sha256:' + createHash('sha256').update(canonical
 const task = {...original, prompt_template_cid: cid(prompt), data_handling: {
   ...original.data_handling, allowed_regions: ['explicit-fixture-region'],
 }};
+const projectListingPolicy = (view: string) => {
+  const source_ref = 'connector://files/files#records';
+  const source_data_policy_cid = cid({schema: 'actql.contract/0.1', id: 'files/files/records/policy',
+    version: 'local/0.1', kind: 'data_policy', body: {
+      version: 'actql-source-data-policy/0.1', source_ref, classification: 'internal',
+    }});
+  const response = cid({version: 'actql-source-response-policy/0.1', classification: 'internal',
+    minimum_classification: null, source_data_policy_cid, source_ref, source_view_contract_cid: view});
+  return canonicalText({version: 'actql-effective-data-policy/0.1', classification: 'unknown',
+    unknown_provenance: true, source_data_policy_cids: [source_data_policy_cid], source_response_policy_cids: [response]});
+};
 const configured = await configureModelTask({
   project: source, endpoint, certPath: resolve(certificate),
-  dataPolicy: acquired !== undefined ? canonicalText(acquired.dataPolicy) : filePolicy === undefined
+  dataPolicy: projectListingView !== undefined ? projectListingPolicy(projectListingView)
+    : acquired !== undefined ? canonicalText(acquired.dataPolicy) : filePolicy === undefined
     ? await readFile(join(runtime, 'data', 'result-policy.json'), 'utf8')
     : canonicalText(filePolicy.modelRawDataPolicy),
   runtimeSha256: artifact.localRuntime.sha256,

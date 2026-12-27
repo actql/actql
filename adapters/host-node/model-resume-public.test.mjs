@@ -1350,6 +1350,8 @@ function projectListingModelOriginal(f) {
   const original = JSON.parse(run.local_run_policy_originals);
   const definition = JSON.parse(run.run_definition);
   const publication = JSON.parse(run.publication_policy_originals);
+  const adoptedPolicy = readFileSync(join(f.root, 'host', 'source', 'model-data.json'));
+  assert.equal(publication.root_policy_cid, `sha256:${createHash('sha256').update(adoptedPolicy).digest('hex')}`);
   const source = publication.bodies.filter(({kind, body}) =>
     kind === 'data_policy' && JSON.parse(body).version === 'actql-source-response-policy/0.1');
   assert.equal(source.length, 1);
@@ -1386,7 +1388,11 @@ for (const withDeclaredFile of [false, true]) {
 async function checkSignedProjectListingModel(t, withDeclaredFile) {
   const {f, filename, acceptedRuns} = await projectListingModelFixture(t, 'internal', withDeclaredFile);
 
-  const waiting = f.phase('wait');
+  const preview = f.phase('project-listing-policy');
+  assert.match(preview.listingView, /^sha256:[a-f0-9]{64}$/);
+  assert.equal(preview.source.sourceReadSessions, 0);
+  assertSends(f, []);
+  const waiting = f.phase('wait', {projectListingView: preview.listingView});
   assert.equal(waiting.status, 'waiting_checkpoint');
   assert.equal(waiting.summary.kind, 'model_invocation');
   assert.equal(waiting.source.sourceReadSessions, 1);

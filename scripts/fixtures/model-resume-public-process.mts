@@ -31,6 +31,7 @@ type FixtureArguments = {
   projectFiles?: boolean;
   projectWithDeclaredFile?: boolean;
   projectModelPath?: string;
+  projectListingView?: string;
   adopted?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
   modelAuthorizationLimits?: import('./adopted-model-authorization.mjs').AdoptedModelAuthorizationLimits;
@@ -349,6 +350,8 @@ const stopPeer = queuedCancel !== undefined || phase === 'ordinary-model-stop' |
 } : undefined;
 const owner = 'operator';
 const path = (name: string) => join(root, name);
+const projectPolicyPreview = phase === 'project-listing-policy';
+const modelHostDirectory = path(projectPolicyPreview ? 'project-model-policy-preview' : 'host');
 mkdirSync(root, {recursive: true});
 const read = <Value,>(name: string): Value => JSON.parse(readFileSync(path(name), 'utf8')) as Value;
 const save = (name: string, value: unknown) => writeFileSync(path(name),
@@ -779,7 +782,7 @@ async function openAdoptedModelProvider() {
     const adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER;
     assert.ok(adopter, 'Adopted Model recovery needs the Native Model adopter');
     const endpoint = `https://localhost:${(peer.address() as AddressInfo).port}/v1/chat/completions`;
-    const adoption = spawnSync(process.execPath, [adopter, path('host'), endpoint,
+    const adoption = spawnSync(process.execPath, [adopter, modelHostDirectory, endpoint,
       transport === 'https' ? 'remote' : 'local', certPath, '--result-answer',
       `--base-environment=${runtime.environment}`,
       `--model-items=${count}`,
@@ -798,11 +801,12 @@ async function openAdoptedModelProvider() {
       ...(options.permitCancellation ? ['--allow-run-cancellation'] : []),
       ...(stopPeer === undefined && options.holdApprovalReply === undefined ? [] : ['--hold-provider']),
       ...(acquired ? [`--acquired-duckdb=${sourceDatabase}`, `--source-environment=${runtime.sourceEnvironment}`] : []),
-      ...(options.sourceDeny ? ['--deny-acquired-source-read'] : [])],
+      ...(options.sourceDeny ? ['--deny-acquired-source-read'] : []),
+      ...(options.projectListingView === undefined ? [] : [`--project-listing-view=${options.projectListingView}`])],
     {stdio: 'inherit', timeout: 30000});
     assert.ifError(adoption.error);
     assert.equal(adoption.status, 0, 'Native Model adoption failed');
-    save('adopted-model-endpoint.json', endpoint);
+    if (!projectPolicyPreview) save('adopted-model-endpoint.json', endpoint);
   }
   setDefaultCACertificates([...getCACertificates('default'), certificate.toString('utf8')]);
 }
@@ -862,9 +866,10 @@ const execute = async () => { try {
       ...(telemetry === undefined ? {} : {traceContext: () => options.observation!.parent})});
   } else {
     const adoptProject = options.projectModelPath !== undefined &&
-      (phase === 'wait' || phase === 'project-listing-refused');
+      (phase === 'wait' || phase === 'project-listing-refused' || projectPolicyPreview);
     client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory: path('host'), observation, authorization: {observe},
+      installation: {directory: modelHostDirectory,
+        observation, authorization: {observe},
         ...(adoptProject ? {restConnectors: {projectDirectory: root}} : {})}});
   }
   };
@@ -872,6 +877,20 @@ const execute = async () => { try {
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
   contenderStage('opened');
+  if (projectPolicyPreview) {
+    // Use the actual Project's View CID from static Explain before adopting
+    // the Host that will submit, sign and resume the Model Run.
+    const explained = await client!.explain('SELECT path FROM LIST_FILES(files)', {format: 'sql'});
+    const [listing, extra] = explained.context.items.filter(item => item.kind === 'source');
+    assert.ok(listing && extra === undefined);
+    assert.equal(listing.source_view.connector, 'files');
+    assert.equal(listing.source_view.resource, 'files');
+    assert.equal(listing.link_state, 'linked');
+    await client!.close();
+    client = undefined;
+    output({listingView: listing.source_view.contract_cid});
+    return;
+  }
   if (options.projectFiles && options.projectModelPath === undefined) {
     const ref = phase === 'wait'
       ? (await client!.sql('SELECT path FROM LIST_FILES(files)')).ref
