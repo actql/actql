@@ -180,7 +180,7 @@ pub fn prepare_stopped_call_settlement_original(
 
 ///|
 struct StoppedUnknownModelOriginal {
-  entry : @model.ModelCallEntryJournalWrite
+  authority_cid : String
   scope_cid : String
   slot_cid : String
   attempt_cid : String
@@ -192,9 +192,9 @@ struct StoppedUnknownModelOriginal {
 /// the prepared inventory unavailable for dispatch.
 pub fn prepare_stopped_unknown_model_original(
   active : Execution,
-  entry : @model.ModelCallEntryJournalWrite,
+  entry : @model.ModelCallEntry,
 ) -> Result[StoppedUnknownModelOriginal, ModelCallSettlementOriginalIssue] {
-  let slot = entry.ordinal()
+  let slot = entry.slot
   guard active.model is Some(model) &&
     stopped_attempt_count(active) is Some(_) &&
     @model.stopped_model_call_entry_scope(model, entry) is Some(scope) &&
@@ -225,7 +225,7 @@ pub fn prepare_stopped_unknown_model_original(
     leaves.push(leaf)
   }
   Ok({
-    entry,
+    authority_cid: @publication.run_evidence_value_identity(authority),
     scope_cid: @publication.model_invocation_scope_cid(scope),
     slot_cid,
     attempt_cid: @publication.run_evidence_value_identity(attempt),

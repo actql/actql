@@ -127,7 +127,11 @@ test "the registered SDK refuses a stopped or denied Entry and does not reopen a
     lost.call,
     lost.registration,
   ).unwrap()
+  let entry = lost.call.entry.unwrap()
   gate(check, true).unwrap()
+  assert_true(
+    prepare_stopped_unknown_model_original(lost.active, entry) is Err(_),
+  )
   assert_true(check.observe_missing_response(false) is Err(@model.ForeignCall))
   lost.response.val = check.observe_missing_response(true).unwrap()
   assert_true(lost.response.val is @model.PhysicalUnknown(_))
@@ -148,6 +152,35 @@ test "the registered SDK refuses a stopped or denied Entry and does not reopen a
     fixture_finish(lost.active, initial_work=lost.work)
     is Failed(Model(@model.UnknownCalls), ..),
   )
+  let original = prepare_stopped_unknown_model_original(lost.active, entry).unwrap()
+  let proof = attempt_evidence(lost.active, entry.slot).unwrap()
+  let select = (slot, attempt) => {
+    prepare_stopped_unknown_model_holdings(
+      original,
+      lost.active.run_binding.unwrap().definition,
+      "sha256:" + "a".repeat(64),
+      lost.scope,
+      slot,
+      attempt,
+      @model.model_attempt_authority(proof),
+    )
+  }
+  let attempt = @model.model_attempt_identity(proof)
+  let first = select(entry.slot, attempt).unwrap()
+  assert_eq(first.length(), 4)
+  assert_true(select(entry.slot + 1, attempt) is None)
+  assert_true(select(entry.slot, denied.slot_original) is None)
+  let second = select(entry.slot, attempt).unwrap()
+  for index, holding in first {
+    assert_true(
+      @publication.run_evidence_value_wire_usage(holding.1) is Some(_),
+    )
+    assert_eq(second[index].0, holding.0)
+    assert_eq(
+      @publication.run_evidence_value_json(second[index].1),
+      @publication.run_evidence_value_json(holding.1),
+    )
+  }
   assert_true(!cleanup(lost.active).unwrap())
   stopped_confirmed.val = true
   assert_true(cleanup(lost.active).unwrap())

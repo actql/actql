@@ -153,7 +153,23 @@ test "saved Model failure Journal points bind the original Entry and selected se
     .unwrap()
     |> ignore
   }
+  let scope = "sha256:" + "d".repeat(64)
+  let ordinal = @model.model_call_entry_journal_scope_ordinal_key(scope, 0)
+  database
+  .insert(ordinal.namespace_name, ordinal.key, @utf8.encode(first.0))
+  .unwrap()
+  |> ignore
+  let entered = journal_test_read_access(database, [])
+  let check_entered = attempt => {
+    journal.transaction_with_reads(
+      () => require_unsettled_model_ordinal(entered, scope, 0, attempt),
+      reads=Some(entered),
+    )
+  }
+  check_entered(first.0).unwrap()
+  assert_true(check_entered(adjacent.0) is Err(CustodyLost))
   write(first)
+  assert_true(check_entered(first.0) is Err(CustodyLost))
   let settlement = database
     .scan_after("client_model_call_settlements", "")
     .unwrap()

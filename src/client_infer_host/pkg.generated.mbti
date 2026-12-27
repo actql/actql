@@ -318,9 +318,9 @@ pub fn prepare_preconsumer_whole_model_unit_observation(OutputUse, @run_publicat
 
 pub fn prepare_stopped_call_settlement_original(Execution, @model_execution.ModelPreparedCallSet, @run_publication.BoundModelInvocationScope, Int32) -> Result[ModelCallSettlementOriginal, ModelCallSettlementOriginalIssue]
 
-pub fn prepare_stopped_unknown_model_holdings(Execution, StoppedUnknownModelOriginal, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue]) -> Array[(String, @run_publication.RunEvidenceValue)]?
+pub fn prepare_stopped_unknown_model_holdings(StoppedUnknownModelOriginal, @run_publication.PublicationContract, String, @run_publication.BoundModelInvocationScope, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue) -> Array[(String, @run_publication.RunEvidenceValue)]?
 
-pub fn prepare_stopped_unknown_model_original(Execution, @model_execution.ModelCallEntryJournalWrite) -> Result[StoppedUnknownModelOriginal, ModelCallSettlementOriginalIssue]
+pub fn prepare_stopped_unknown_model_original(Execution, @model_execution.ModelCallEntry) -> Result[StoppedUnknownModelOriginal, ModelCallSettlementOriginalIssue]
 
 pub fn prepared_call_set(Execution) -> @model_execution.ModelPreparedCallSet?
 

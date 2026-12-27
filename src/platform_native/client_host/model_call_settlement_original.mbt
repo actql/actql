@@ -331,14 +331,14 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
 }
 
 ///|
-fn NativeLocalJournalCapture::with_original_model_settlement_journal(
+fn[T] NativeLocalJournalCapture::with_original_model_settlement_journal(
   self : Self,
   commit : (
     NativeLocalHostConnection,
     NativeClientJournalOperationAccess,
     NativeClientBorrowedJournalWrite?,
-  ) -> Result[Unit, NativeLocalAdoptionIssue],
-) -> Result[Unit, NativeLocalAdoptionIssue] {
+  ) -> Result[T, NativeLocalAdoptionIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
   self.with_original_journal_entries(
     (host, queries) => {
       self

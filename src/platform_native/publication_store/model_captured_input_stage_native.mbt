@@ -14,6 +14,79 @@ pub fn Store::stage_model_captured_input_in_journal_write(
   @run_host.ClientJournalPhysicalMutation,
   NativePublicationStoreIssue,
 ] {
+  let address = @run_host.client_model_captured_input_key(
+    receipt.run_definition_cid,
+    receipt.cid,
+  )
+  guard receipt.aad() is Some(aad) else { return Err(InvalidConfiguration) }
+  self.stage_model_file_in_journal_write(
+    write,
+    address,
+    aad,
+    receipt.cid,
+    @publication.ModelInput,
+    body,
+    crypto,
+    key,
+    fund,
+  )
+}
+
+///|
+pub fn Store::stage_stopped_model_leaf_in_journal_write(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  address : String,
+  leaf : @publication.RunEvidenceValue,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let cid = @publication.run_evidence_value_identity(leaf)
+  guard @publication.private_evidence_aad(
+      @publication.run_evidence_value_name(leaf),
+      cid,
+    )
+    is Some(aad) &&
+    @publication.run_evidence_value_wire_usage(leaf) is Some((size, _, _)) &&
+    size <= @publication.EvidenceLeaf.limit() else {
+    return Err(InvalidConfiguration)
+  }
+  if !fund(size.to_int64()) {
+    return Err(Database(@sqlite.CapacityExceeded))
+  }
+  let body = @utf8.encode(@publication.run_evidence_value_json(leaf))
+  self
+  .stage_model_file_in_journal_write(
+    write,
+    address,
+    aad,
+    cid,
+    @publication.EvidenceLeaf,
+    body,
+    crypto,
+    key,
+    fund,
+  )
+  .map(_ => ())
+}
+
+///|
+fn Store::stage_model_file_in_journal_write(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  address : String,
+  aad : Bytes,
+  cid : String,
+  kind : @publication.PrivateEvidenceExtent,
+  body : Bytes,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+) -> Result[
+  @run_host.ClientJournalPhysicalMutation,
+  NativePublicationStoreIssue,
+] {
   match self.require_borrowed_journal_write(write) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -22,16 +95,8 @@ pub fn Store::stage_model_captured_input_in_journal_write(
     return Err(CleanupPending)
   }
   let namespace_name = "model_evidence_custody"
-  let address = @run_host.client_model_captured_input_key(
-    receipt.run_definition_cid,
-    receipt.cid,
-  )
-  guard receipt.aad() is Some(aad) &&
-    @run_host.client_model_evidence_file_name(address) is Some(name) &&
-    @publication.private_evidence_record_bytes(
-      body.length(),
-      extent=@publication.ModelInput,
-    )
+  guard @run_host.client_model_evidence_file_name(address) is Some(name) &&
+    @publication.private_evidence_record_bytes(body.length(), extent=kind)
     is Some(extent) &&
     extent <= self.max_record_bytes else {
     return Err(InvalidConfiguration)
@@ -39,7 +104,9 @@ pub fn Store::stage_model_captured_input_in_journal_write(
   if !fund(4L * body.length().to_int64() + 3L * extent.to_int64() + 512L) {
     return Err(Database(@sqlite.CapacityExceeded))
   }
-  if "sha256:" + @sha.hex(body) != receipt.cid {
+  // Input receipts hash the bytes. A sealed leaf embeds its own identity,
+  // which authenticates the canonical preimage without that field.
+  if kind is @publication.ModelInput && "sha256:" + @sha.hex(body) != cid {
     return Err(DigestMismatch)
   }
   let rows = write.read_access()
@@ -54,13 +121,7 @@ pub fn Store::stage_model_captured_input_in_journal_write(
     Err(issue) => return Err(issue)
   }
   let envelope = match
-    seal_original_private_evidence(
-      crypto,
-      key,
-      aad,
-      body,
-      @publication.ModelInput,
-    ) {
+    seal_original_private_evidence(crypto, key, aad, body, kind) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

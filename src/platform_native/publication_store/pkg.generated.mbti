@@ -492,6 +492,7 @@ pub fn Store::stage_direct_effect_continuation_in_journal_write(Self, @sqlite.Na
 pub fn Store::stage_effect_checkpoint_review_in_journal_write(Self, @sqlite.NativeStoreWrite, @checkpoint_runtime.SealedCheckpoint, @run_publication_host.ClientEffectWaitingReview, @signature.Library, Bytes, (Int64) -> Bool) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::stage_invocation_waiting_holdings_in_journal_write(Self, @sqlite.NativeStoreWrite, @checkpoint_runtime.SealedCheckpoint, @run_publication.RunEvidenceValue, Bytes, @signature.Library, Bytes, (Int64) -> Bool, sources? : ArrayView[NativeModelWaitingSourceCapture]) -> Result[Array[@run_publication_host.ClientJournalPhysicalMutation], NativePublicationStoreIssue]
 pub fn Store::stage_model_captured_input_in_journal_write(Self, @sqlite.NativeStoreWrite, @run_publication_host.ClientModelCapturedInputReceipt, Bytes, @signature.Library, Bytes, (Int64) -> Bool) -> Result[@run_publication_host.ClientJournalPhysicalMutation, NativePublicationStoreIssue]
+pub fn Store::stage_stopped_model_leaf_in_journal_write(Self, @sqlite.NativeStoreWrite, String, @run_publication.RunEvidenceValue, @signature.Library, Bytes, (Int64) -> Bool) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::supports_capture_wire_replay(Self) -> Bool
 pub fn Store::uses_combined_publication(Self) -> Bool
 pub fn[T] Store::with_journal_publication_read(Self, @sqlite.NativeStoreRead, (NativePublicationRead) -> Result[T, NativePublicationStoreIssue]) -> Result[T, NativePublicationStoreIssue]

@@ -4,6 +4,7 @@ fn captured_recovery_store(
   path : String,
   authority : String,
   initialize~ : Bool,
+  pending~ : () -> Bool = () => false,
   payload_bytes~ : Int64 = 64L,
   record_bytes~ : Int64 = 65536L,
   run : (Store) -> Unit raise,
@@ -48,7 +49,7 @@ fn captured_recovery_store(
     .managed_store_operation({
       route: _ => 0,
       read_current: () => true,
-      pending: () => false,
+      pending,
       cleanup_only: () => false,
       prepare_publication: (_, _, _, _) => 0,
       prepare_delivery: _ => 0,
@@ -207,4 +208,102 @@ test "capture recovery retires an interrupted holding before its commit" {
 #cfg(target="js")
 test "capture recovery preserves the original holding after lost commit acknowledgment" {
   captured_recovery_case("captured-content-terminal-return", committed=true)
+}
+
+///|
+#cfg(target="js")
+test "stopped Model evidence returns the same private original after Journal reopen" {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("Model Store")
+  let key = Bytes::makei(32, i => i.to_byte())
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  let attempt = captured_recovery_cid("attempt")
+  let slot = captured_recovery_cid("slot")
+  let wire =
+    $|{"attempt_cid":"\{attempt}","category":"result_unknown","failure":"result_unknown","slot_cid":"\{slot}","version":"actql-model-attempt-outcome/0.1"}
+  let leaf = @publication.seal_run_evidence_value(
+    "model_attempt_outcome", wire, 16384, 256, 8,
+  ).unwrap()
+  let aad = @publication.private_evidence_aad(
+    "model_attempt_outcome",
+    @publication.run_evidence_value_identity(leaf),
+  ).unwrap()
+  let address = captured_recovery_cid("entered holding")
+  let pending = Ref(false)
+  let initial = Ref(b"")
+  for initialize in [true, false] {
+    captured_recovery_store(
+      path,
+      authority,
+      initialize~,
+      pending=() => pending.val,
+      payload_bytes=65536L,
+      store => {
+        if initialize {
+          let original = store.operation_original.unwrap()
+          let write = store.database
+            .enter_store_operation(Some(original))
+            .unwrap()
+          pending.val = true
+          store.database.begin_immediate().unwrap()
+          store
+          .stage_stopped_model_leaf_in_journal_write(
+            write,
+            address,
+            leaf,
+            crypto,
+            key,
+            _ => true,
+          )
+          .unwrap()
+          store.database.commit().unwrap()
+          store
+          .recover_model_evidence_before_journal_write(write, _ => true)
+          .unwrap()
+          original.leave_store().unwrap()
+          pending.val = false
+        }
+        let row = store
+          .with_read(read => {
+            read
+            .read_with_body_limit(
+              "model_evidence_custody",
+              address,
+              @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES.to_int64(),
+            )
+            .map_err(issue => Database(issue))
+          })
+          .unwrap()
+        assert_eq(row.revision, 0L)
+        if initialize {
+          initial.val = row.body
+        } else {
+          assert_eq(row.body, initial.val)
+        }
+        let reference = @run_host.ClientModelEvidenceFileReference::decode(
+          row.body,
+          65536,
+        ).unwrap()
+        let envelope = store
+          .read_model_evidence_file(
+            @run_host.client_model_evidence_file_name(address).unwrap(),
+            reference,
+          )
+          .unwrap()
+        assert_eq(
+          open_original_private_evidence(
+            crypto,
+            key,
+            aad,
+            envelope,
+            @publication.EvidenceLeaf,
+          ).unwrap(),
+          @utf8.encode(@publication.run_evidence_value_json(leaf)),
+        )
+      },
+    )
+  }
 }

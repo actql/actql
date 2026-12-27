@@ -195,7 +195,6 @@ fn matches_call_settlement_entry(
 priv enum ModelEvidenceWriteKind {
   ObservedSettlement
   StoppedSettlement
-  StoppedEntry
 }
 
 ///|
@@ -243,7 +242,7 @@ fn check_model_evidence_write_original(
     // An already accepted response may settle this exact Entry after
     // cancellation. A stopped proof alone does not authorize settlement.
     (match kind {
-      ObservedSettlement | StoppedEntry => true
+      ObservedSettlement => true
       StoppedSettlement => !record.cancellation_requested()
     }) &&
     record.publication_binding == Some(binding) else {
@@ -253,31 +252,23 @@ fn check_model_evidence_write_original(
 }
 
 ///|
-/// Authenticate the same started Run and Entry when retaining stopped evidence.
-/// This evidence can be retained after cancellation and cannot settle the call.
+/// The Journal owner has checked the unsettled Entry against the Run and ordinal.
 pub fn prepare_stopped_unknown_model_holdings(
-  active : Execution,
   original : StoppedUnknownModelOriginal,
-  request : @publication_host.ClientRequestIdentity,
-  publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
-  run_row : @publication_host.ClientJournalPhysicalRow,
-  entry_row : @publication_host.ClientJournalPhysicalRow,
-  before_run : (@publication_host.ClientRunJournalConstruction) -> Result[
-    Unit,
-    @publication_host.ClientJournalDecodingIssue,
-  ],
+  definition : @publication.PublicationContract,
+  authority : String,
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+  saved_attempt : @publication.RunEvidenceValue,
+  saved_authority : @publication.RunEvidenceValue,
 ) -> Array[(String, @publication.RunEvidenceValue)]? {
-  guard check_model_evidence_write_original(
-      active,
-      original.entry,
-      request,
-      publisher,
-      run_row,
-      entry_row,
-      before_run,
-      StoppedEntry,
-    )
-    is Some((definition, authority, _)) else {
+  guard original.scope_cid == @publication.model_invocation_scope_cid(scope) &&
+    @publication.model_invocation_scope_slot(scope, slot) is Some((cid, _, _)) &&
+    cid == original.slot_cid &&
+    original.attempt_cid ==
+    @publication.run_evidence_value_identity(saved_attempt) &&
+    original.authority_cid ==
+    @publication.run_evidence_value_identity(saved_authority) else {
     return None
   }
   let holdings = Array(capacity=original.leaves.length())

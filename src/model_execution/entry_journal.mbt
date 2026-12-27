@@ -633,21 +633,26 @@ pub fn model_call_entry_journal_matches_stopped_attempt(
 /// The retained scope does not make the prepared inventory current again.
 pub fn stopped_model_call_entry_scope(
   execution : ModelExecution,
-  selected : ModelCallEntryJournalWrite,
+  entry : ModelCallEntry,
 ) -> @publication.BoundModelInvocationScope? {
-  guard selected.original is LiveEntry({ entry, .. }) else { return None }
   guard !execution.state.reclaimed &&
     @bounded.session_stopped(execution.session) &&
-    entry.prepared.scope is Some(scope) &&
-    matches_issued_model_call_entry(
-      selected,
-      execution,
-      @publication.model_invocation_scope_cid(scope),
-      selected.target.key,
-    ) else {
+    issued_entry_matches_execution(entry, execution) else {
     return None
   }
-  Some(scope)
+  entry.prepared.scope
+}
+
+///|
+fn issued_entry_matches_execution(
+  entry : ModelCallEntry,
+  execution : ModelExecution,
+) -> Bool {
+  physical_equal(execution, entry.prepared.owner) &&
+  execution.state.attempts.get(entry.slot) is Some(trace) &&
+  physical_equal(trace, entry.trace) &&
+  entry.gate_issued &&
+  entry.send_started
 }
 
 ///|
@@ -658,11 +663,7 @@ fn matches_issued_model_call_entry(
   attempt_cid : String,
 ) -> Bool {
   guard selected.original is LiveEntry({ entry, .. }) else { return false }
-  physical_equal(execution, entry.prepared.owner) &&
-  execution.state.attempts.get(entry.slot) is Some(trace) &&
-  physical_equal(trace, entry.trace) &&
-  entry.gate_issued &&
-  entry.send_started &&
+  issued_entry_matches_execution(entry, execution) &&
   selected.meter_scope == scope_cid &&
   selected.target.key == attempt_cid
 }

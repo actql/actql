@@ -499,15 +499,15 @@ fn NativeLocalFileRun::defer_unknown_http_stop(
 }
 
 ///|
-fn confirm_unsettled_file_model_entry(
-  run : NativeClientRunRecord,
-  scope : @publication.BoundModelInvocationScope,
+fn require_unsettled_model_ordinal(
+  reads : NativeClientJournalReadAccess,
+  scope_cid : String,
   slot : Int32,
   attempt : String,
-  maximum : Int64,
-  reads : NativeClientJournalReadAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
+  let ordinal = @model.model_call_entry_journal_scope_ordinal_key(
+    scope_cid, slot,
+  )
   let indexed = match
     read_native_saved_model_row(
       reads,
@@ -527,6 +527,32 @@ fn confirm_unsettled_file_model_entry(
     Ok(_) | Err(@sqlite.BodyTooLarge) => return Err(CustodyLost)
     Err(issue) => return Err(Physical(issue))
   }
+  Ok(())
+}
+
+///|
+fn confirm_unsettled_file_model_entry(
+  run : NativeClientRunRecord,
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+  attempt : String,
+  maximum : Int64,
+  reads : NativeClientJournalReadAccess,
+  resumed_scope~ : @publication.BoundModelInvocationScope? = None,
+) -> Result[
+  (@publication.RunEvidenceValue, @publication.RunEvidenceValue),
+  NativeClientRunJournalIssue,
+] {
+  match
+    require_unsettled_model_ordinal(
+      reads,
+      @publication.model_invocation_scope_cid(scope),
+      slot,
+      attempt,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
   read_native_saved_model_row(
     reads, "client_model_call_originals", attempt, maximum,
   ).bind(body => {
@@ -539,8 +565,78 @@ fn confirm_unsettled_file_model_entry(
       slot,
       false,
       None,
-    ).map(_ => ())
+      resumed_scope~,
+    ).map(values => (values.1, values.2))
   })
+}
+
+///|
+fn NativeClientMockModelWork::stage_stopped_registered_entry(
+  self : Self,
+  host : NativeLocalHostConnection,
+  store : @publication_store.Store,
+  run : NativeClientRunRecord,
+  reads : NativeClientJournalReadAccess,
+  write : NativeClientBorrowedJournalWrite,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard self.settlement is None &&
+    self.active is Some(active) &&
+    self.entry is Some(entry) &&
+    self.scope is Some(scope) &&
+    self.entry_attempt is Some((slot, attempt)) &&
+    entry.slot == slot else {
+    return Err(CustodyLost)
+  }
+  let (saved, dispatch) = match
+    confirm_unsettled_file_model_entry(
+      run,
+      scope,
+      slot,
+      attempt,
+      self.capture.max_snapshot_bytes,
+      reads,
+      resumed_scope=Some(scope),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let (authority, _, _) = match store.custody_location() {
+    Ok(value) => value
+    Err(issue) => return Err(PublicationObservation(issue))
+  }
+  guard @infer.prepare_stopped_unknown_model_original(active, entry)
+    is Ok(original) &&
+    @infer.prepare_stopped_unknown_model_holdings(
+      original,
+      run.definition,
+      authority,
+      scope,
+      slot,
+      saved,
+      dispatch,
+    )
+    is Some(holdings) else {
+    return Err(CustodyLost)
+  }
+  let key = match self.capture.read_saved_model_evidence_key(host, reads) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  for (address, leaf) in holdings {
+    match
+      store.stage_stopped_model_leaf_in_journal_write(
+        write.rows,
+        address,
+        leaf,
+        self.capture.crypto,
+        key,
+        bytes => self.capture.fund_model_captured_input_store(bytes),
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(PublicationObservation(issue))
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -672,11 +768,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
     max_wire, max_nodes, max_depth,
   )
   .bind(_ => {
-    capture.with_current_adoption_material_in_original_read((
-      host,
-      _material,
-      operations,
-    ) => {
+    capture.with_original_model_settlement_journal((host, operations, borrowed) => {
       let authority = match
         native_local_policy_authority_for(
           host,
@@ -713,6 +805,15 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
         Ok(Submitted(_)) => ()
         Ok(_) => return Err(Journal(CustodyLost))
         Err(issue) => return Err(Journal(issue))
+      }
+      let stopped_write = if physical_stop_confirmed &&
+        !strict_failure &&
+        dispatch_refusal is None &&
+        http.installation.cooperative is Some(RegisteredCooperative(_)) {
+        guard borrowed is Some(write) else { return Err(Journal(CustodyLost)) }
+        Some(write)
+      } else {
+        None
       }
       journal
       .transaction_with_reads(
@@ -866,6 +967,19 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
           guard run.work_control(physical_stop_confirmed) is Some(control) else {
             return Err(CustodyLost)
           }
+          if stopped_write is Some(write) {
+            match
+              self.stage_stopped_registered_entry(
+                host,
+                publisher.store,
+                run,
+                operations.reads,
+                write,
+              ) {
+              Ok(_) => ()
+              Err(issue) => return Err(issue)
+            }
+          }
           match
             journal.retain_run_state_locked(
               original,
@@ -887,6 +1001,16 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
         },
         reads=Some(operations.reads),
       )
+      .bind(proof => {
+        guard stopped_write is Some(write) else { return Ok(proof) }
+        // Retire pending names only after the terminal transaction committed.
+        publisher.store
+        .recover_model_evidence_before_journal_write(write.rows, bytes => {
+          capture.fund_model_captured_input_store(bytes)
+        })
+        .map_err(issue => PublicationObservation(issue))
+        .map(_ => proof)
+      })
       .map_err(issue => Journal(issue))
     })
   })
