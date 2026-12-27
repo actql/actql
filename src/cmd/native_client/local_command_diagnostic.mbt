@@ -224,11 +224,15 @@ fn[T] local_stop_runtime_requirements(
 }
 
 ///|
-fn[T] local_stop_recorded_preparation_refusal(
+fn local_recorded_preparation_refusal(
   code : String,
   classification : String,
-) -> T raise ClientStop {
+  describe_plain~ : Bool,
+) -> ClientStop {
   let problem = @run_host.client_submission_problem_view(code, classification)
+  if !command_diagnostic_json.val && !describe_plain {
+    return ClientStop(problem.0)
+  }
   if problem ==
     @local_values.ClientLocalInitialRequirementsRefusal::RuntimeFragmentWork.problem() {
     command_preparation_diagnostic.val = RuntimeFragmentWork
@@ -241,7 +245,19 @@ fn[T] local_stop_recorded_preparation_refusal(
       problem.1 == "implementation_limit",
     )
   }
-  stop(problem.0)
+  ClientStop(problem.0)
+}
+
+///|
+fn[T] local_stop_recorded_preparation_refusal(
+  code : String,
+  classification : String,
+) -> T raise ClientStop {
+  raise local_recorded_preparation_refusal(
+    code,
+    classification,
+    describe_plain=true,
+  )
 }
 
 ///|

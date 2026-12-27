@@ -37,8 +37,10 @@ fn local_compiled_run_failure(
     SourceInstallationCapacity(_) =>
       ClientStop("LocalSourceCaptureCapacityUnavailable")
     SourcePreparationRefused((code, classification)) =>
-      ClientStop(
-        @run_host.client_submission_problem_view(code, classification).0,
+      local_recorded_preparation_refusal(
+        code,
+        classification,
+        describe_plain=false,
       )
     SourceRefusalAuthority => ClientStop("LocalSubmissionAuthorizationDenied")
     SourceRefusalWrite(issue) => {

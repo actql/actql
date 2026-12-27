@@ -146,6 +146,45 @@ test "A recorded input refusal uses its projected code in JSON and preserves the
 }
 
 ///|
+test "Fresh recorded Source refusals share the replay JSON diagnostic and keep the plain reply" {
+  defer local_command_diagnostic_reset()
+  for code in ["ACTQL_E_EXECUTION_LIMIT", "ClientProgramUnsupported"] {
+    local_command_diagnostic_reset()
+    let ClientStop(plain) = local_recorded_preparation_refusal(
+      code,
+      "implementation_limit",
+      describe_plain=false,
+    )
+    assert_eq(
+      local_command_failure_text(plain, false),
+      "actql-native-client: " + code,
+    )
+    command_diagnostic_json.val = true
+    let ClientStop(first) = local_recorded_preparation_refusal(
+      code,
+      "implementation_limit",
+      describe_plain=false,
+    )
+    let first_json = @json.parse(local_command_failure_text(first, true))
+    assert_eq(first_json, {
+      "code": Json::string(code),
+      "message": Json::string(
+        "The original input could not be prepared with the installed implementation limits.",
+      ),
+    })
+    local_command_diagnostic_reset()
+    command_diagnostic_json.val = true
+    let replay = try {
+      local_stop_recorded_preparation_refusal(code, "implementation_limit")
+      "unexpected success"
+    } catch {
+      ClientStop(message) => message
+    }
+    assert_eq(first_json, @json.parse(local_command_failure_text(replay, true)))
+  }
+}
+
+///|
 // This independently bounds every selected nullary presentation variant. It
 // does not fabricate read-only Request, normalization or authoring errors.
 test "Closed preparation stages fit the unchanged diagnostic writer envelope" {
