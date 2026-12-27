@@ -884,9 +884,11 @@ if (authorization.resumeAfterAnswer !== undefined) {
 }
 const installedEffect = process.env.PACKED_ADOPTED_EFFECT === '1';
 const adoptedSourceEffect = process.env.PACKED_ADOPTED_SOURCE_EFFECT === '1';
-const installation = installedEffect || adoptedSourceEffect ? {
+const adoptedSourceOnly = process.env.PACKED_ADOPTED_SOURCE_ONLY === '1';
+const adoptedSource = adoptedSourceEffect || adoptedSourceOnly;
+const installation = installedEffect || adoptedSource ? {
   directory: process.env.ACTQL_LOCAL_STATE_DIR,
-  resolveEffectSecret: async () => ${JSON.stringify(token)},
+  ...(adoptedSourceOnly ? {} : {resolveEffectSecret: async () => ${JSON.stringify(token)}}),
   authorization: {observe: authorization.observe},
 } : {
   directory: process.env.ACTQL_LOCAL_STATE_DIR,
@@ -959,13 +961,13 @@ let connection = {mode: 'local', owner: 'local',
   durability: 'durable', installation};
 if (process.env.PACKED_RCE_TRANSPORT === 'https') {
   let remoteInstallation = installation;
-  if (installedEffect || adoptedSourceEffect) {
+  if (installedEffect || adoptedSource) {
     const configuration = resolve(installation.directory, 'source');
     const config = JSON.parse(readFileSync(resolve(configuration, 'config.json'), 'utf8'));
     const {principal, connection} = config.native.local;
     const account = readFileSync(resolve(configuration, config.account_config));
     remoteInstallation = {...installation, authorization: {principal, connection,
-      realization: adoptedSourceEffect ? 'salesforce-acquired' : 'source-free-values',
+      realization: adoptedSource ? 'salesforce-acquired' : 'source-free-values',
       currentAccount: subject => subject === principal || (targetReadCombined && subject === 'admission-review-reader' &&
         config.native.local.effect_review_readers.includes(subject)) ? account : undefined,
       observe: authorization.observe}};
@@ -1540,7 +1542,8 @@ try {
       });
     } else if (step === 'admission-replay' || step === 'admission-without-source') {
       if (step === 'admission-without-source') {
-        assert.equal(installation.sourceProfilePath, undefined);
+        const physicalSource = process.getBuiltinModule('node:child_process').spawnSync('sf', ['--version']);
+        assert.equal(physicalSource.error?.code, 'ENOENT');
         assert.deepEqual(await client.lookupSubmission(original.submissionRef), original.lookup,
           'removing current execution support cannot erase original custody');
       }
@@ -1554,7 +1557,7 @@ try {
       assert.deepEqual(await client.lookupSubmission(original.submissionRef), original.lookup);
       if (signedSourceJournal !== undefined) {
         await assert.rejects(client.attach({...original.ref, authorityScopeCid: 'sha256:' + '0'.repeat(64)}),
-          {code: 'ClientConnectionDenied'});
+          {code: 'RunStateAccessDenied', status: 403});
         const attached = await client.attach(original.ref);
         assert.deepEqual(attached.ref, original.ref);
         assert.equal((await attached.status()).status, 'succeeded');
@@ -2467,7 +2470,6 @@ try {
       NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
       ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport)};
     if (composed) delete rceEnvironment.ACTQL_LOCAL_SOURCE_PROFILE;
-    const legacySourceEnvironment = rceEnvironment;
     if (!composed) {
       const directory = rceEnvironment.ACTQL_LOCAL_STATE_DIR;
       const operatorHome = directory + '-operator';
@@ -2988,10 +2990,13 @@ try {
         'rce-submission.json'), 'utf8'));
       const programSha256 = createHash('sha256').update(
         submission.document).digest('hex');
-      const unsupportedEnvironment: ProfileEnvironment = {...legacySourceEnvironment,
-        ACTQL_LOCAL_STATE_DIR: join(root, 'unsupported-rce-' + transport)};
-      delete unsupportedEnvironment.ACTQL_LOCAL_EFFECT_PROFILE;
+      const directory = join(root, 'unsupported-rce-' + transport);
       const providerBefore = server.seen.slice();
+      await adoptSalesforceReadSiteForTest({...sourceAdoption, directory, results: ['answer', 'updates'],
+        sourceInOperatorConfig: false, configuredHttps: transport === 'https'});
+      const unsupportedEnvironment: ProfileEnvironment = {...rceEnvironment,
+        ACTQL_LOCAL_STATE_DIR: directory, PACKED_ADOPTED_SOURCE_ONLY: '1', PACKED_ADOPTED_SOURCE_EFFECT: '0'};
+      assert.deepEqual(server.seen, providerBefore, 'Source-only adoption performs no provider I/O');
       assert.equal((await runChild('effect-run.mjs', unsupportedEnvironment,
         ['rce-empty'])).trim(), 'empty');
       const journalBefore = readTwoSourceJournal(
@@ -3112,10 +3117,9 @@ try {
         assert.deepEqual(readCustody(), originalCustody,
           'current principal refusal cannot consume or replace original custody');
       }
-      // The earlier Host has exited; this is a fresh ordinary installation,
-      // not a second client bypassing the open-root configuration guard.
-      const withoutSource = {...signedSource};
-      delete withoutSource.ACTQL_LOCAL_SOURCE_PROFILE;
+      // Reopen the same adopted Journal without the physical Source provider.
+      // Retain the adopted selection so the original Run remains readable.
+      const withoutSource = {...signedSource, PATH: dirname(process.execPath)};
       await observeOriginal('admission-without-source', withoutSource);
       assert.deepEqual(readCustody(), originalCustody,
         'new execution support cannot replace the existing accepted intent');

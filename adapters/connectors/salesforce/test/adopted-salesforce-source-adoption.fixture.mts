@@ -31,7 +31,7 @@ export async function adoptSalesforceReadSiteForTest(
       publicationPath: join(configRoot, name)};
   };
   const siteFile = input.siteFile ?? 'installed-site.json';
-  return adoptHttpsSiteForTest({...input, siteFile, sourceInOperatorConfig: true,
+  return adoptHttpsSiteForTest({...input, siteFile, sourceInOperatorConfig: input.sourceInOperatorConfig ?? true,
     profile: selected(input.profile, siteFile),
     additionalSources: input.additionalSources?.map(item => ({...item, profile: selected(item.profile, item.siteFile)})),
     async prepareOperator(source) {
