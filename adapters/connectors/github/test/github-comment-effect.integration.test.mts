@@ -147,8 +147,9 @@ async function addRetainedModel(t: TestContext, source: string, artifactDirector
 }
 
 async function installation(t: TestContext, {faults = [], commit, existingCombined = false,
-  adoptedTransport = 'https', twoMappings = false, fileInput, issueSource, valuesModel = false, storeObjects}: {faults?: Faults; commit?: string; existingCombined?: boolean;
+  adoptedTransport = 'https', twoMappings = false, reversedProfiles = false, fileInput, issueSource, valuesModel = false, storeObjects}: {faults?: Faults; commit?: string; existingCombined?: boolean;
     twoMappings?: boolean;
+    reversedProfiles?: boolean;
     fileInput?: 'rows' | 'model';
     issueSource?: GithubCommentRow;
     valuesModel?: boolean;
@@ -345,7 +346,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     const otherPublication = await publish(otherProfilePath);
     [otherMapping] = otherPublication.mappings;
     for (const file of Object.values(documents)) selectedFiles.add(file);
-    config.native.local.effect_http_installation = [originals, documents];
+    config.native.local.effect_http_installation = reversedProfiles ? [documents, originals] : [originals, documents];
   } else {
     config.native.local.effect_http_installation = originals;
   }
@@ -685,9 +686,10 @@ test('Native CLI submits a registered GitHub comment for SDK approval and cold r
   assert.equal(setup.api.seen().length, sends);
 });
 
-for (const adoptedTransport of ['local', 'https'] as const) {
-  test(`each adopted GitHub Mapping prepares and resumes its own Run over ${adoptedTransport}`, async t => {
-    const setup = await installation(t, {adoptedTransport, twoMappings: true});
+for (const [adoptedTransport, reversedProfiles] of [['local', false], ['https', false], ['https', true]] as const) {
+  const order = reversedProfiles ? ' with reversed profile order' : '';
+  test(`each adopted GitHub Mapping prepares and resumes its own Run over ${adoptedTransport}${order}`, async t => {
+    const setup = await installation(t, {adoptedTransport, twoMappings: true, reversedProfiles});
     assert.ok(setup.otherMapping);
     assert.notEqual(setup.mapping.mappingRef, setup.otherMapping.mappingRef);
     const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;
@@ -729,8 +731,28 @@ for (const adoptedTransport of ['local', 'https'] as const) {
       assert.deepEqual(completed.rows, [{node_id: 'I_7', [commentField]: rows[0].comment}]);
       assert.equal(setup.api.seen().length, completedRequests);
     }
+    if (reversedProfiles) {
+      const rows = [{node_id: 'I_7', comment: 'cancelled before dispatch'}];
+      const host = await open();
+      const program = githubCommentProgram(setup.otherMapping, rows, {commentField: 'feedback'});
+      const {execution, state, submissionRef} = await submitted({program: () => program}, host, 'cancel-reversed-mapping', rows);
+      const preview = requireGithubCommentPreview(state);
+      const requests = setup.api.seen().length;
+      const sends = commentSends(setup.api).length;
+      await resolveAdoptedComment(setup, host, execution, preview, adoptedTransport, 'rejected');
+      await host.close();
+      const saved = await readColdSaved({...setup.coldInput(execution.ref, false), submissionRef});
+      assert.notEqual(saved.pid, process.pid);
+      assert.equal(saved.runId, preview.runId);
+      assert.equal(saved.status, 'cancelled');
+      assert.equal(saved.resultAvailable, false);
+      assert.equal(commentSends(setup.api).length, sends);
+      assert.equal(setup.api.seen().length, requests);
+    }
   });
+}
 
+for (const adoptedTransport of ['local', 'https'] as const) {
   test(`a registered GitHub CREATE retains one approval checkpoint over ${adoptedTransport}`, async t => {
     const setup = await installation(t, {adoptedTransport});
     const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;
