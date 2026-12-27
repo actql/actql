@@ -16,6 +16,7 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
   let response: Response | undefined;
   let stopping: Promise<boolean> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let streamFailure: {error: unknown} | undefined;
   let finished = false;
   let started = false;
   const release = () => {
@@ -55,7 +56,10 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
           async read() {
             requireActive();
             if (finished) return {done: true};
-            const chunk = await reader!.read(new Uint8Array(quantum));
+            const chunk = await reader!.read(new Uint8Array(quantum)).catch(error => {
+              streamFailure = {error};
+              throw error;
+            });
             // A cancelled BYOB pull may resolve with done just like EOF.
             requireActive();
             if (chunk.done) finished = true;
@@ -71,12 +75,16 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
         if (!invocation || finished) return true;
         try {
           if (!response) controller.abort();
-          if (reader) {
-            try { await reader.cancel(); }
-            finally { release(); }
-          } else {
-            const received = response ?? await invocation.catch(() => undefined);
-            await received?.body?.cancel();
+          const original = reader;
+          const body = original ? undefined : (response ?? await invocation.catch(() => undefined))?.body;
+          try {
+            if (original) await original.cancel();
+            else await body?.cancel();
+          } catch (error) {
+            // An errored stream rejects cancel with the same read failure.
+            if (streamFailure === undefined || !Object.is(error, streamFailure.error)) return false;
+          } finally {
+            if (original) release();
           }
           return true;
         } catch {

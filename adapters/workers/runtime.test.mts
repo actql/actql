@@ -107,12 +107,23 @@ test('Workerd returns the original fetch reader on refusal, cancellation and EOF
         const cancelled = await partial.cleanup();
         const again = await partial.cleanup();
         const outbound = globalThis.fetch;
+        let eofReleases = 0;
+        let eofBody;
         globalThis.fetch = async request => {
           const response = await outbound(request);
           const headers = new Headers(response.headers);
           headers.set('link', ${JSON.stringify(link)});
           headers.set('etag', 'W/"a,b"');
-          return new Response(response.body, {status: response.status, headers});
+          const original = new Response(response.body, {status: response.status, headers});
+          eofBody = original.body;
+          const openReader = eofBody.getReader.bind(eofBody);
+          eofBody.getReader = options => {
+            const reader = openReader(options);
+            const release = reader.releaseLock.bind(reader);
+            reader.releaseLock = () => { eofReleases++; release(); };
+            return reader;
+          };
+          return original;
         };
         const complete = open(['content-type', 'link', 'etag']);
         const reply = await complete.invoke();
@@ -130,7 +141,7 @@ test('Workerd returns the original fetch reader on refusal, cancellation and EOF
         return Response.json({before, refused, length, cancelled, again, duplicate,
           body: new TextDecoder().decode(new Uint8Array(chunks)),
           link: reply.headers.get('link'), etag: reply.headers.get('etag'), combined: reply.headers.combined,
-          status: reply.status, returned: await complete.cleanup()});
+          status: reply.status, returned: await complete.cleanup(), eofReleases, eofLocked: eofBody.locked});
       }};
     `},
     bundle: true, write: false, platform: 'browser', format: 'esm',
@@ -140,7 +151,8 @@ test('Workerd returns the original fetch reader on refusal, cancellation and EOF
     const response = await runtime.dispatchFetch('http://worker.test/');
     assert.deepEqual(await response.json(), {before: true, refused: true, length: 3,
       cancelled: true, again: true, duplicate: true, body: 'outbound network forbidden by conformance harness',
-      link, etag: 'W/"a,b"', combined: true, status: 503, returned: true});
+      link, etag: 'W/"a,b"', combined: true, status: 503, returned: true,
+      eofReleases: 1, eofLocked: false});
   } finally { await runtime.dispose(); }
 });
 
@@ -551,22 +563,27 @@ test('a separately staged installed Workerd Host reads its original Run', async 
   } finally {await runtime.dispose();}
 });
 
-test('Workerd cancellation during a BYOB pull never publishes a partial response as EOF', async () => {
+test('Workerd disconnect or cancellation during BYOB never adopts a partial response', async () => {
   const {outputFiles} = await build({
     stdin: {resolveDir: import.meta.dirname, contents: `
       import {prepareWorkerdFetch} from './host-http.mjs';
-      async function interrupt(fail) {
-        let pending, pulls = 0, releases = 0, cancellations = 0;
+      async function interrupt(mode) {
+        const disconnected = mode.startsWith('disconnect');
+        const failure = new Error('OriginalStreamDisconnected');
+        let pending, sever, pulls = 0, releases = 0, cancellations = 0, cancelCalls = 0;
         const waiting = new Promise(resolve => { pending = resolve; });
         const stream = new ReadableStream({
           type: 'bytes',
           pull(controller) {
             if (++pulls === 1) controller.enqueue(new Uint8Array([7, 8]));
-            else pending();
+            else {
+              sever = () => controller.error(failure);
+              pending();
+            }
           },
           cancel() {
             cancellations++;
-            if (fail) throw new Error('Unconfirmed');
+            if (mode === 'cancel-fails') throw new Error('Unconfirmed');
           },
         });
         const response = new Response(stream);
@@ -574,9 +591,17 @@ test('Workerd cancellation during a BYOB pull never publishes a partial response
         response.body.getReader = options => {
           const original = open(options);
           const release = original.releaseLock.bind(original);
+          const cancel = original.cancel.bind(original);
           original.releaseLock = () => { releases++; release(); };
+          original.cancel = () => {
+            cancelCalls++;
+            return mode === 'disconnect-other-cancel-error'
+              ? Promise.reject(new Error(failure.message)) : cancel();
+          };
           return original;
         };
+        const cancelBody = response.body.cancel.bind(response.body);
+        response.body.cancel = () => { cancelCalls++; return cancelBody(); };
         globalThis.fetch = async () => response;
         const controller = new AbortController();
         const request = new Request('https://original.invalid/', {signal: controller.signal});
@@ -584,17 +609,26 @@ test('Workerd cancellation during a BYOB pull never publishes a partial response
         const reader = (await port.invoke()).body.getReader();
         const first = await reader.read();
         const result = reader.read().then(item => item.done ? first.value.length : -1, error => {
-          if (error.message !== 'OriginalHttpStopped') throw error;
+          if (disconnected ? error !== failure : error.message !== 'OriginalHttpStopped') throw error;
           return 0;
-        })
-          .finally(() => reader.releaseLock());
+        }).finally(() => {
+          if (!disconnected || mode === 'disconnect-released-reader') reader.releaseLock();
+        });
         await waiting;
+        if (disconnected) {
+          sever();
+          await result;
+        }
         const stopped = await port.cleanup();
         return {first: first.value.length, adopted: await result, stopped, again: await port.cleanup(),
-          locked: response.body.locked, releases, cancellations};
+          locked: response.body.locked, releases, cancellations, cancelCalls};
       }
       export default {async fetch() {
-        return Response.json([await interrupt(false), await interrupt(true)]);
+        const cases = ['cancel-succeeds', 'cancel-fails', 'disconnect-with-reader',
+          'disconnect-released-reader', 'disconnect-other-cancel-error'];
+        const observed = {};
+        for (const mode of cases) observed[mode] = await interrupt(mode);
+        return Response.json(observed);
       }};
     `},
     bundle: true, write: false, platform: 'browser', format: 'esm',
@@ -603,8 +637,15 @@ test('Workerd cancellation during a BYOB pull never publishes a partial response
   try {
     const response = await runtime.dispatchFetch('http://worker.test/');
     if (!response.ok) assert.fail(await response.text());
-    assert.deepEqual(await response.json(), [true, false].map(stopped => ({
-      first: 2, adopted: 0, stopped, again: stopped, locked: false, releases: 1, cancellations: 1,
-    })));
+    const expected = (stopped: boolean, cancellations: number) => ({
+      first: 2, adopted: 0, stopped, again: stopped, locked: false, releases: 1, cancellations, cancelCalls: 1,
+    });
+    assert.deepEqual(await response.json(), {
+      'cancel-succeeds': expected(true, 1),
+      'cancel-fails': expected(false, 1),
+      'disconnect-with-reader': expected(true, 0),
+      'disconnect-released-reader': expected(true, 0),
+      'disconnect-other-cancel-error': expected(false, 0),
+    });
   } finally { await runtime.dispose(); }
 });

@@ -1,10 +1,11 @@
 ///|
 extern "js" fn fragmented_source_body(
   overflow : Bool,
+  disconnect : Bool,
   on_read : () -> Unit,
   on_release : () -> Unit,
 ) -> @js_http.JsPrepareOriginalHttp =
-  #| (overflow, onRead, onRelease) => async () => {
+  #| (overflow, disconnect, onRead, onRelease) => async () => {
   #|   const chunks = [[1, 2], [3, 4, 5, 6], [7, 8, 9]];
   #|   if (overflow) chunks.push([10]);
   #|   let next = 0;
@@ -14,6 +15,7 @@ extern "js" fn fragmented_source_body(
   #|       return {status: 200, body: {getReader: () => ({
   #|         async read() {
   #|           onRead();
+  #|           if (disconnect && next === 1) throw Error('original stream disconnected');
   #|           if (next === chunks.length) return {done: true};
   #|           return {done: false, value: Uint8Array.from(chunks[next++])};
   #|         },
@@ -37,7 +39,7 @@ async test "configured Source HTTP accepts short fragments at its exact body bou
     max_request_bytes: 0,
     max_response_bytes: body_limit,
   }
-  for overflow in [false, true] {
+  for (overflow, disconnect) in [(false, false), (true, false), (false, true)] {
     let reads = Ref(0)
     let releases = Ref(0)
     let observed = @js_http.observe_guarded_js_original_http(
@@ -45,16 +47,23 @@ async test "configured Source HTTP accepts short fragments at its exact body bou
       "original-use",
       body_limit,
       configured_http_source_body_reads(body_limit),
-      fragmented_source_body(overflow, () => reads.val += 1, () => {
+      fragmented_source_body(overflow, disconnect, () => reads.val += 1, () => {
         releases.val += 1
       }),
       () => true,
     )
     assert_true(observed.entered)
-    assert_eq(reads.val, 4)
+    assert_eq(reads.val, if disconnect { 2 } else { 4 })
     assert_eq(releases.val, 1)
     assert_true(observed.observation.stopped)
-    if overflow {
+    if disconnect {
+      assert_eq(observed.observation.received_body_bytes, 2L)
+      assert_true(
+        observed.observation.result
+        is Err(OriginalHttpBody(BodyTransport(JsHttpBodyTransport(_)))),
+      )
+      assert_true(observed.interrupted_response is None)
+    } else if overflow {
       assert_eq(observed.observation.received_body_bytes, 10L)
       assert_true(
         observed.observation.result is Err(OriginalHttpBody(BodyByteLimit)),
