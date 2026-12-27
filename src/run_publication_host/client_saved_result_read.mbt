@@ -192,12 +192,10 @@ fn matches_saved_result_terminal_predecessor(
 
 ///|
 fn[Cause] check_saved_result_before_send(
-  clock : ClientSavedResultClock[Cause],
+  sample_time : () -> Result[String, ClientSavedResultReadIssue[Cause]],
   grant : @publication.PublicationContract,
 ) -> Result[Unit, ClientSavedResultReadIssue[Cause]] {
-  (clock.read)()
-  .map_err(cause => SavedResultClockFailure(cause))
-  .bind(at => {
+  sample_time().bind(at => {
     if @publication.result_read_grant_valid_at(grant, at) {
       Ok(())
     } else {
@@ -212,7 +210,7 @@ async fn[Evidence, Cause] transfer_saved_result(
   start : ClientSavedResultStart[Evidence],
   material : ClientSavedResultMaterialPort[Evidence, Cause],
   sink : ClientSavedResultSink[Cause],
-  clock : ClientSavedResultClock[Cause],
+  sample_time : () -> Result[String, ClientSavedResultReadIssue[Cause]],
   progress : @publication.DeliverySinkProgress,
   failure_tail : Ref[Int32?],
   cancelled : () -> Bool,
@@ -257,7 +255,7 @@ async fn[Evidence, Cause] transfer_saved_result(
       // Check after hashing and before invoking the sink. Once the sink
       // acknowledges bytes, the original authority applies until settlement.
       if offset == 0L &&
-        check_saved_result_before_send(clock, start.grant) is Err(issue) {
+        check_saved_result_before_send(sample_time, start.grant) is Err(issue) {
         ignore(progress.observe_failure(OfferNotInvoked))
         return Err(issue)
       }
@@ -308,19 +306,29 @@ async fn[Mark, Evidence, Attempt, Cause] drive_saved_result(
   clock : ClientSavedResultClock[Cause],
   cancelled : () -> Bool,
 ) -> Result[SavedResultCompletion, ClientSavedResultReadIssue[Cause]] {
-  let observed_at : Ref[Result[String, Cause]?] = Ref(None)
+  let observed_at : Ref[Result[String, ClientSavedResultReadIssue[Cause]]?] = Ref(
+    None,
+  )
+  let accept_time = @publication.bind_result_access_clock()
+  let invalid_time : ClientSavedResultReadIssue[Cause] = SavedResultIssuanceFailure(
+    DeliveryIssuanceContract(InvalidField("observed_at")),
+  )
   let failure_tail = Ref(None)
   let limits = request.limits
+  fn sample_time() -> Result[String, ClientSavedResultReadIssue[Cause]] {
+    (clock.read)()
+    .map_err(cause => SavedResultClockFailure(cause))
+    .bind(at => if accept_time(at, None) { Ok(at) } else { Err(invalid_time) })
+  }
   fn terminal_time() -> Result[String, ClientSavedResultReadIssue[Cause]] {
-    let at = match observed_at.val {
-      Some(at) => at
+    match observed_at.val {
+      Some(observed) => observed
       None => {
-        let value = (clock.read)()
+        let value = sample_time()
         observed_at.val = Some(value)
         value
       }
     }
-    at.map_err(cause => SavedResultClockFailure(cause))
   }
   @publication.drive_result_delivery_publication(
     () => {
@@ -341,7 +349,11 @@ async fn[Mark, Evidence, Attempt, Cause] drive_saved_result(
       match original {
         ConfirmSavedResult(completion) => Ok(ReturnResultDelivery(completion))
         BeginSavedResult(start) =>
-          Ok(ContinueResultDelivery((start, view.stamp)))
+          if accept_time(at, None) {
+            Ok(ContinueResultDelivery((start, view.stamp)))
+          } else {
+            Err(invalid_time)
+          }
       }
     },
     selected => {
@@ -351,7 +363,7 @@ async fn[Mark, Evidence, Attempt, Cause] drive_saved_result(
         Ok(value) => value
         Err(issue) => return Err(SavedResultProgressFailure(issue))
       }
-      if check_saved_result_before_send(clock, start.grant) is Err(issue) {
+      if check_saved_result_before_send(sample_time, start.grant) is Err(issue) {
         return Err(issue)
       }
       @async.protect_from_cancel(() => {
@@ -373,7 +385,7 @@ async fn[Mark, Evidence, Attempt, Cause] drive_saved_result(
     delivery => {
       let (start, _, progress) = delivery
       transfer_saved_result(
-        request, start, material, sink, clock, progress, failure_tail, cancelled,
+        request, start, material, sink, sample_time, progress, failure_tail, cancelled,
       )
     },
     (delivery, confirmed) => {
@@ -383,7 +395,7 @@ async fn[Mark, Evidence, Attempt, Cause] drive_saved_result(
           return Err(SavedResultCancelled)
         }
         if confirmed == 0L &&
-          check_saved_result_before_send(clock, start.grant) is Err(issue) {
+          check_saved_result_before_send(sample_time, start.grant) is Err(issue) {
           return Err(issue)
         }
         (sink.finish)().map_err(cause => SavedResultSinkFinishFailure(cause))

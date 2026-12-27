@@ -339,6 +339,9 @@ priv enum SavedResultTerminalScenario {
   RefuseRetainedSubstitutions
   ReplaceCommittedIndex
   ReplaceCommittedManifest
+  RollbackDuringAuthorization
+  RollbackDuringOpen
+  RollbackBeforeEmptyFinish
 }
 
 ///|
@@ -350,7 +353,8 @@ async fn verify_shared_saved_result_terminal(
   multi_row~ : Bool = false,
   accept_bytes~ : (Bytes) -> Bytes = bytes => bytes,
 ) -> Unit {
-  let row_count = if scenario == ExpireBeforeEmptyFinish {
+  let row_count = if scenario
+    is (ExpireBeforeEmptyFinish | RollbackBeforeEmptyFinish) {
     0
   } else if multi_row {
     3
@@ -420,6 +424,7 @@ async fn verify_shared_saved_result_terminal(
     limits,
   }
   let at = "2026-10-13T00:00:06.000Z"
+  let earlier = "2026-10-13T00:00:05.999Z"
   let expired = "2026-10-13T00:00:06.001Z"
   let now = Ref(at)
   let allowed = Ref(true)
@@ -491,6 +496,9 @@ async fn verify_shared_saved_result_terminal(
       if scenario == ExpireDuringAuthorization {
         @async.pause()
         now.val = expired
+      }
+      if scenario == RollbackDuringAuthorization {
+        now.val = earlier
       }
       if changed_head is Some(body) {
         assert_true(body != original.head.row.body)
@@ -586,6 +594,9 @@ async fn verify_shared_saved_result_terminal(
           @async.pause()
           now.val = expired
         }
+        if scenario == RollbackDuringOpen {
+          now.val = earlier
+        }
         Ok({
           read: (offset, maximum) => {
             assert_false(cancelled.val)
@@ -636,6 +647,9 @@ async fn verify_shared_saved_result_terminal(
             if scenario == ExpireBeforeEmptyFinish {
               now.val = expired
             }
+            if scenario == RollbackBeforeEmptyFinish {
+              now.val = earlier
+            }
             Ok(())
           },
         })
@@ -658,8 +672,12 @@ async fn verify_shared_saved_result_terminal(
     },
     {
       read: () => {
-        observations.push(now.val)
-        Ok(now.val)
+        let observed = now.val
+        observations.push(observed)
+        if scenario == RollbackBeforeEmptyFinish && observed == earlier {
+          now.val = expired
+        }
+        Ok(observed)
       },
     },
     () => cancelled.val,
@@ -710,8 +728,95 @@ async fn verify_shared_saved_result_terminal(
       () => false,
     )
   }
+  fn stored_contract(
+    name : String,
+    key : String,
+    write : @host.ClientJournalPhysicalWritePlan,
+  ) -> @publication.PublicationContract raise {
+    let row = write.mutations
+      .iter()
+      .find_first(change => {
+        change.target.namespace_name == "publication_contract" &&
+        change.target.key == key
+      })
+      .unwrap()
+    @publication.admit_publication_contract(
+      name,
+      @utf8.decode(row.body),
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    ).unwrap()
+  }
   assert_eq(authorization_checks.val, 1)
   match scenario {
+    RollbackDuringAuthorization => {
+      assert_true(
+        outcome
+        is Err(
+          SavedResultIssuanceFailure(
+            DeliveryIssuanceContract(InvalidField("observed_at")),
+          ),
+        ),
+      )
+      assert_eq(observations, [at, earlier])
+      assert_true(events.is_empty())
+      assert_true(writes.is_empty())
+      assert_eq(material_reads.val, 0)
+      return
+    }
+    RollbackDuringOpen => {
+      assert_true(
+        outcome
+        is Err(
+          SavedResultFailureUnrecorded(
+            SavedResultIssuanceFailure(
+              DeliveryIssuanceContract(InvalidField("observed_at")),
+            ),
+            SavedResultIssuanceFailure(
+              DeliveryIssuanceContract(InvalidField("observed_at")),
+            ),
+            None,
+          ),
+        ),
+      )
+      assert_eq(observations, [at, at, earlier, earlier])
+      assert_eq(events, ["START Write", "open material", "return material"])
+      assert_eq(material_reads.val, 1)
+      assert_eq(writes.length(), 1)
+      let initial = writes[0]
+      let start = initial.mutations
+        .iter()
+        .find_first(change => {
+          change.target.namespace_name == "delivery_record_head"
+        })
+        .unwrap()
+      let attempt = stored_contract(
+        "delivery_attempt",
+        start.target.key,
+        initial,
+      )
+      assert_eq(@publication.delivery_attempt_requested_at(attempt), Ok(at))
+      let streaming = @publication.admit_publication_contract(
+        "delivery_record",
+        @utf8.decode(start.body),
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      ).unwrap()
+      assert_eq(
+        @publication.project_delivery_record(streaming).unwrap().state,
+        "streaming",
+      )
+      let retained = {
+        ..original,
+        attempt: RetainedSavedResult(attempt, grant, Some(streaming), None),
+      }
+      assert_true(
+        reopen(retained, request) is Err(SavedResultAttemptUnresolved),
+      )
+      return
+    }
     ReplaceCommittedIndex | ReplaceCommittedManifest => {
       assert_true(
         outcome
@@ -754,6 +859,7 @@ async fn verify_shared_saved_result_terminal(
     | ExpireDuringOpen
     | ExpireDuringFirstRead
     | ExpireBeforeEmptyFinish
+    | RollbackBeforeEmptyFinish
     | MaterialFailureAfterAcknowledgement
     | RepeatTerminalRefusals => {
       assert_eq(writes.length(), 2)
@@ -812,6 +918,21 @@ async fn verify_shared_saved_result_terminal(
         ])
         assert_eq(material_reads.val, 2)
         (delivered_length, expired)
+      } else if scenario == RollbackBeforeEmptyFinish {
+        assert_true(
+          outcome
+          is Err(
+            SavedResultIssuanceFailure(
+              DeliveryIssuanceContract(InvalidField("observed_at")),
+            ),
+          ),
+        )
+        assert_eq(observations, [at, at, earlier, expired])
+        assert_eq(events, [
+          "START Write", "open material", "return material", "terminal Write",
+        ])
+        assert_eq(material_reads.val, 1)
+        (0L, expired)
       } else {
         assert_true(
           outcome
@@ -1000,26 +1121,6 @@ async fn verify_shared_saved_result_terminal(
     receipt.get("delivered_sha256"),
     Some(Json::string(expected_digest)),
   )
-  fn stored_contract(
-    name : String,
-    key : String,
-    write : @host.ClientJournalPhysicalWritePlan,
-  ) -> @publication.PublicationContract raise {
-    let row = write.mutations
-      .iter()
-      .find_first(change => {
-        change.target.namespace_name == "publication_contract" &&
-        change.target.key == key
-      })
-      .unwrap()
-    @publication.admit_publication_contract(
-      name,
-      @utf8.decode(row.body),
-      limits.wire_bytes,
-      limits.nodes,
-      limits.depth,
-    ).unwrap()
-  }
   let retained = {
     ..original,
     attempt: RetainedSavedResult(
@@ -1149,6 +1250,21 @@ async test "shared saved Result cancellation after sink acknowledgement keeps th
 ///|
 async test "shared saved Result expiry during authorization refuses before START" {
   verify_shared_saved_result_terminal(ExpireDuringAuthorization)
+}
+
+///|
+async test "a saved Result clock rollback during authorization refuses before START" {
+  verify_shared_saved_result_terminal(RollbackDuringAuthorization)
+}
+
+///|
+async test "a saved Result clock rollback during open returns the lease and leaves the original START unresolved" {
+  verify_shared_saved_result_terminal(RollbackDuringOpen)
+}
+
+///|
+async test "a saved Result clock rollback before empty finish records failure only with a recovered clock observation" {
+  verify_shared_saved_result_terminal(RollbackBeforeEmptyFinish)
 }
 
 ///|
