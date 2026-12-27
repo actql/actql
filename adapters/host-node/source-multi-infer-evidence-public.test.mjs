@@ -138,15 +138,23 @@ test('public File INFER retains the empty original and one Source receipt across
           assert.deepEqual(saved.scopes.map(({scope, input}) => [scope, input]),
             waiting.scopes.map(({scope, input}) => [scope, input]));
         }
-        const coldPid = await execute('read-empty-first-adopted');
-        assert.notEqual(coldPid, first);
-        assert.notEqual(coldPid, restored);
-        const cold = await read('empty-first-cold');
-        assert.equal(cold.pid, coldPid);
-        assert.deepEqual(cold.ref, ref);
-        assert.equal(cold.sourceCalls, 1);
-        assert.deepEqual(cold.calls, completed.calls);
-        assert.deepEqual(emptyFirstOriginals(journal, ref.runDefinitionCid), saved);
+        const readCold = async () => {
+          const pid = await execute('read-empty-first-adopted');
+          assert.notEqual(pid, first);
+          assert.notEqual(pid, restored);
+          const cold = await read('empty-first-cold');
+          assert.equal(cold.pid, pid);
+          assert.deepEqual(cold.ref, ref);
+          assert.equal(cold.sourceCalls, 1);
+          assert.deepEqual(cold.calls, completed.calls);
+          assert.deepEqual(emptyFirstOriginals(journal, ref.runDefinitionCid), saved);
+          return cold;
+        };
+        const cold = await readCold();
+        if (!approval) {
+          await writeFile(join(root, 'empty-first-first-cold.json'), JSON.stringify(cold));
+          assert.notEqual((await readCold()).pid, cold.pid);
+        }
         complete = true;
       });
     }
