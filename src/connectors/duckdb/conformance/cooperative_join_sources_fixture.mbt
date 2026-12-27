@@ -203,6 +203,7 @@ pub fn cooperative_join_sources_fixture(
     )
     let failed_acquisition_holdings : Ref[(Int64, Int64)?] = Ref(None)
     let attempts_before_compute = Ref(0)
+    let holdings_before_compute : Ref[(Int32, Int64)?] = Ref(None)
     let active = Ref(-1)
     let requested_stop = Ref(false)
     let retain_failure = (task, issue) => {
@@ -238,7 +239,9 @@ pub fn cooperative_join_sources_fixture(
           return Ok(None)
         }
         let task = @strategy.graph_task_original_index(graph, index).unwrap()
-        attempts_before_compute.val = owner.usage().attempts
+        let usage = owner.usage()
+        attempts_before_compute.val = usage.attempts
+        holdings_before_compute.val = Some((usage.holdings, usage.held_bytes))
         active.val = task
         owner
         .prepare_task_cooperative(task, Some(physical_compute), current, issue => {
@@ -377,15 +380,28 @@ pub fn cooperative_join_sources_fixture(
         Some((_, Compute(DuckDB(Execution(_))))) if observe_release
           is Some(observe) => {
           let first = owner.close()
-          let pending = owner.usage().reserved_execution_bytes > 0L
-          guard !first && pending && observe().wait() else {
+          let usage = owner.usage()
+          let pending = usage.reserved_execution_bytes > 0L
+          guard !first &&
+            pending &&
+            holdings_before_compute.val is Some((holdings, retained)) &&
+            holdings >= 2 &&
+            retained > 0L &&
+            usage.holdings == holdings &&
+            usage.held_bytes == retained &&
+            observe().wait() else {
             abort(
               "The unconfirmed physical close did not retain the original reservation",
             )
           }
           let closed = owner.close() && owner.close()
-          let settled = owner.usage().held_bytes == 0L &&
-            owner.usage().reserved_execution_bytes == 0L
+          let usage = owner.usage()
+          let settled = usage.held_bytes == 0L &&
+            usage.reserved_retention_bytes == 0L &&
+            usage.reserved_execution_bytes == 0L &&
+            usage.reserved_transfer_bytes == 0L &&
+            usage.reserved_attempts == 0 &&
+            usage.live_reservations == 0
           let result : Json = {
             "pending": Json::boolean(pending),
             "closed": Json::boolean(closed),

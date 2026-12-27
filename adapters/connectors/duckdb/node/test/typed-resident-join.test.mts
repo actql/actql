@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { setImmediate as waitForImmediate } from 'node:timers/promises';
 import { join } from 'node:path';
 import { DuckDBInstance } from '@duckdb/node-api';
 
@@ -229,6 +230,50 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
         assert.deepEqual({physicalCalls, failures, closes}, {physicalCalls: 1, failures: 1, closes: 1});
         assert.deepEqual(queries, [duckdbResultQueries[0]]);
       } finally { closeFault.mock.restore(); }
+    });
+    await t.test('an expired DuckDB cancellation retains both captures until the same Session stops', async () => {
+      const readsBefore = readPaths.length;
+      const cancellation = new AbortController();
+      const cancellableCompute = ports.bindCooperativeDuckDBCompute({...limits, cancelWaitMs: 0}, cancellation.signal);
+      let releaseBody!: () => void;
+      const heldBody = new Promise<void>(resolve => { releaseBody = resolve; });
+      let physicalCalls = 0;
+      let readJoin = false;
+      let finishPhysical: (() => boolean) | undefined;
+      try {
+        const stopped = await run(true, 1n, () => true,
+          async (memory, rowLimit, byteLimit, charge, execute, current, start) => {
+            physicalCalls++;
+            const operation = await cancellableCompute(memory, rowLimit, byteLimit, charge,
+              (begin, command, commit) => execute(begin, async (...args) => {
+                const received = await command(...args);
+                if (args[0].sql === duckdbResultQueries[0]) {
+                  readJoin = true;
+                  cancellation.abort();
+                  await heldBody;
+                }
+                return received;
+              }, commit), current, start);
+            assert.equal(operation.completed, false);
+            assert.equal(operation.stopped, false);
+            finishPhysical = operation.release;
+            return operation;
+          }, program, '', async () => {
+            assert.equal(readJoin, true);
+            assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
+            assert.ok(finishPhysical);
+            assert.equal(finishPhysical(), false);
+            releaseBody();
+            const deadline = AbortSignal.timeout(30_000);
+            while (!finishPhysical()) await waitForImmediate(undefined, {signal: deadline});
+            return true;
+          });
+        assert.deepEqual(JSON.parse(stopped), {pending: true, closed: true, settled: true});
+        assert.equal(physicalCalls, 1);
+        assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
+      } finally {
+        releaseBody();
+      }
     });
     await t.test('a completed DuckDB task keeps its holding until the original release succeeds', async () => {
       const readsBefore = readPaths.length;
