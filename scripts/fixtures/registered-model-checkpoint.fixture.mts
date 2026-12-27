@@ -383,7 +383,7 @@ try {
         const intactCheckpoint = await read<RunCheckpoint>('expiry-checkpoint.json');
         const wrongKey = generateKeyPairSync('ed25519').privateKey;
         const invalidProof = await client.resolveCheckpoints([{checkpoint: intactCheckpoint, decision: 'approved'}],
-          {signer: {keyId: 'http-reviewer', reviewerId: 'http-reviewer', sign: bytes => sign(null, bytes, wrongKey)}});
+          {signer: {...signer, sign: bytes => sign(null, bytes, wrongKey)}});
         const [invalid] = invalidProof.results;
         assert.equal(invalid.status, 'invalid');
         assert.equal(invalid.reason, 'ResolutionAuthenticationFailed');
