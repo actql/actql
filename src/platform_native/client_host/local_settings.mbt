@@ -289,8 +289,9 @@ fn read_model_configuration_selection(
       is Some(policy) else {
       return Err(InvalidInput)
     }
-    if policy.transport.authority is SystemCa && !model.system_ca_supported {
-      return Err(Journal(UnsupportedPreparation))
+    match (policy.transport.authority, model.system_ca_only) {
+      (ConfiguredCa(_, _), false) | (SystemCa, true) => ()
+      _ => return Err(Journal(UnsupportedPreparation))
     }
     for name in [policy.retention, policy.metadata, policy.clock, policy.data] {
       if name == "host.json" || !names.contains(name) {

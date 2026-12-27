@@ -103,10 +103,41 @@ async function observeMissingCredential(input: InstallInput) {
   }
 }
 
+async function observeUnsupportedTls(input: InstallInput) {
+  const {open, starts} = install(input);
+  const writes = {adoption: 0, checkpoints: 0};
+  const stopWrites = observeJournalWrites(namespace => {
+    if (namespace === 'client_local_adoption') writes.adoption++;
+    if (namespace === 'client_checkpoint_id_index') writes.checkpoints++;
+  });
+  const trySubmission = async () => {
+    try {
+      await session(await open(options), async client => {
+        const run = await client.start(input.program, {requestId: 'unsupported-model-tls'});
+        await run.wait({signal: AbortSignal.timeout(12000)});
+      });
+      return null;
+    } catch (error) {
+      if (!(error instanceof ClientError)) throw error;
+      return {code: error.code, cleanupPending: error.cleanupPending === true};
+    }
+  };
+  try {
+    const initial = await trySubmission();
+    const reopened = await trySubmission();
+    return {initial, reopened, writes, starts};
+  } finally {
+    stopWrites();
+  }
+}
+
 export default {
   async fetch(request: Request) {
     try {
       const path = new URL(request.url).pathname;
+      if (path === '/unsupported-tls') {
+        return Response.json(await observeUnsupportedTls(await request.json() as InstallInput));
+      }
       if (path === '/missing-credential') {
         return Response.json(await observeMissingCredential(await request.json() as InstallInput));
       }

@@ -935,7 +935,7 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
         (
           settings.selected_model_configurations(
             limits,
-            system_ca_supported=self.runtime is Some(runtime) &&
+            system_ca_only=self.runtime is Some(runtime) &&
               runtime.linked_manifest is Some(_),
           ),
           Some(

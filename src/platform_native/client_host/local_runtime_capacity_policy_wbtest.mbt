@@ -219,7 +219,7 @@ test "adoption inventory counts distinct Providers and rejects duplicate physica
       execution: None,
       policy: None,
       limits: { max_bytes: 8192, max_nodes: 16, max_depth: 4, max_members: 16, },
-      system_ca_supported: false,
+      system_ca_only: false,
     }
   }
   let original = selection("models/source", "source.json")

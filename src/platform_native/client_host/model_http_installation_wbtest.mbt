@@ -218,7 +218,7 @@ test "Native Model HTTP policy requires bounded transport and explicit evidence 
 }
 
 ///|
-test "Model configuration selection refuses system CA without the physical port" {
+test "Model configuration selection requires the original transport authority of its host" {
   let (path, _, _) = product_staging_test_roots(
     name="model-system-ca-selection",
   )
@@ -247,7 +247,7 @@ test "Model configuration selection refuses system CA without the physical port"
   for (name, wire) in files {
     local_adoption_write(source, name, @utf8.encode(wire)).unwrap() |> ignore
   }
-  fn select(policy : String, system_ca_supported : Bool) {
+  fn select(policy : String, system_ca_only : Bool) {
     select_native_local_configuration(
       source,
       "account.json",
@@ -266,7 +266,7 @@ test "Model configuration selection refuses system CA without the physical port"
           execution: None,
           policy: Some(policy),
           limits: @host.client_local_model_task_limits().bodies,
-          system_ca_supported,
+          system_ca_only,
         },
       ]),
       construction=Some(_ => true),
@@ -274,6 +274,9 @@ test "Model configuration selection refuses system CA without the physical port"
   }
   assert_true(
     select("system.json", false) is Err(Journal(UnsupportedPreparation)),
+  )
+  assert_true(
+    select("configured.json", true) is Err(Journal(UnsupportedPreparation)),
   )
   for
     (name, wire, supported) in [
@@ -287,6 +290,10 @@ test "Model configuration selection refuses system CA without the physical port"
       .find_first(file => file.name == name)
       .unwrap()
     assert_eq(policy.body, @utf8.encode(wire))
+    assert_eq(
+      policy.content_cid,
+      local_adoption_digest(epoch_test_crypto(), @utf8.encode(wire)).unwrap(),
+    )
   }
   assert_true(source.inspect_directory("state").unwrap() is None)
   assert_true(source.inspect_generation("model.key").unwrap() is None)

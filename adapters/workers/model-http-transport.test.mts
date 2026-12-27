@@ -258,21 +258,22 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
           resultArtifactCid: restored.snapshot.resultArtifactCid, stop: restored.snapshot.state.control?.physical_stop,
           modelRequests: 1, additionalRequests: requests.length - sent - 1, additionalStarts: restored.starts.length}));
 
-        const {reviewer: configuredReviewer, expected: _expected, ...configured} = await adoptedFiles(
-          join(dir, 'configured'), endpoints, await readFile(ca, 'utf8'), 'configured');
-        const previous = await send('submit', configured);
-        assert.equal(previous.state.status, 'waiting_checkpoint');
-        assert.equal(previous.summary.kind, 'model_invocation');
-        const oldAnswer = await signCheckpointAnswer(previous.summary, 'approved', {keyId: 'direct-model-reviewer-key',
-          reviewerId: 'direct-model-reviewer', sign: bytes => sign(null, bytes, configuredReviewer)});
-        const refused = await send('resolve', {ref: previous.ref, signed: oldAnswer});
-        assert.equal(refused.snapshot.state.status, 'failed');
-        assert.match(JSON.stringify(refused.snapshot.state), /ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE/u);
-        assert.equal(refused.snapshot.state.control?.physical_stop, 'confirmed');
-        const reread = await send('reopen', {ref: previous.ref});
-        assert.deepEqual(reread.snapshot, refused.snapshot);
-        assert.deepEqual(reread.starts, []);
-        assert.equal(requests.length, sent + 1);
+        await installedTest.test('configured CA is refused before Workerd adoption or Model approval', async evidence => {
+          const {reviewer: _reviewer, expected: _expected, ...configured} = await adoptedFiles(
+            join(dir, 'configured'), endpoints, await readFile(ca, 'utf8'), 'configured');
+          const response = await active.dispatchFetch('http://worker.test/unsupported-tls', {method: 'POST',
+            body: JSON.stringify(configured), signal: AbortSignal.timeout(25_000)});
+          assert.equal(response.status, 200, await response.clone().text());
+          const refused = await response.json() as {
+            initial: unknown; reopened: unknown; writes: unknown; starts: RunReference[];
+          };
+          assert.deepEqual(refused.initial, {code: 'LocalHostOpeningUnavailable', cleanupPending: false});
+          assert.deepEqual(refused.reopened, refused.initial);
+          assert.deepEqual(refused.writes, {adoption: 0, checkpoints: 0});
+          assert.deepEqual(refused.starts, []);
+          assert.equal(requests.length, sent + 1);
+          evidence.diagnostic(JSON.stringify({...refused, modelRequests: 0}));
+        });
 
         await installedTest.test('a failed initial credential projection closes the Journal and stays unavailable on reopen', async evidence => {
           const files = {...adoption.files};

@@ -79,17 +79,17 @@ test "Operator adoption keeps registered Task policy originals separate from por
   let limits = @host.client_local_model_task_limits().bodies
   let selection = settings.selected_model_configurations(limits).unwrap()
   assert_true(selection[0].files is PortableModelFiles(_))
-  assert_false(selection[0].system_ca_supported)
+  assert_false(selection[0].system_ca_only)
   assert_true(
     selection[1].files
     is RegisteredModelFiles("model-profile.json", "model-task:registered.v1"),
   )
   assert_eq(selection[1].execution, Some("model-execution.json"))
   let workerd = settings
-    .selected_model_configurations(limits, system_ca_supported=true)
+    .selected_model_configurations(limits, system_ca_only=true)
     .unwrap()
-  assert_true(workerd[0].system_ca_supported)
-  assert_false(workerd[1].system_ca_supported)
+  assert_true(workerd[0].system_ca_only)
+  assert_false(workerd[1].system_ca_only)
   assert_eq(selection[1].policy, Some("model-policy.json"))
 
   for
