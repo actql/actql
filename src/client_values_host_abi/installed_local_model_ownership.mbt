@@ -5,26 +5,9 @@ type InstalledLocalModelDrive = async (() -> Double, async () -> Bool noraise) -
 ] noraise
 
 ///|
-priv enum InstalledModelAnswerWaitOwner {
-  LocalAnswerWait(@host.ClientLocalConnectionLease)
-  HttpsAnswerWait(String, String)
-}
-
-///|
-fn InstalledModelAnswerWaitOwner::matches(self : Self, other : Self) -> Bool {
-  match (self, other) {
-    (LocalAnswerWait(a), LocalAnswerWait(b)) => physical_equal(a, b)
-    (HttpsAnswerWait(a, left), HttpsAnswerWait(b, right)) =>
-      a == b && left == right
-    _ => false
-  }
-}
-
-///|
-/// The answer connection watches the Host's detached Work lease. Its owner
-/// and Run survive the Work close until the Request has also been returned.
+/// This marker is held by the Host-owned answer Work until it returns the
+/// original Request. It does not supply authority to inspect that Run.
 priv struct InstalledModelAnswerReturn {
-  owner : InstalledModelAnswerWaitOwner
   reference : InstalledLocalRunRef
   mut unconfirmed : Bool
 }
@@ -32,10 +15,9 @@ priv struct InstalledModelAnswerReturn {
 ///|
 fn InstalledModelAnswerReturn::matches(
   self : Self,
-  owner : InstalledModelAnswerWaitOwner,
   reference : InstalledLocalRunRef,
 ) -> Bool {
-  self.reference == reference && self.owner.matches(owner)
+  self.reference == reference
 }
 
 ///|
