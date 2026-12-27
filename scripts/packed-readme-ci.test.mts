@@ -282,31 +282,46 @@ test('signed README takes one fresh adoption before capture and retains its envi
   assert.equal(metric.samples[0].verified, true);
 });
 
-test('signed deal review adopts the exact review output for confirm before starting', async t => {
-  const {root, consumer} = await scratch(t);
-  const stop = new Error('Stop before capture');
-  await assert.rejects(mockWorkflowMetrics({prepared: {consumer}, root, repository,
-    counts: {coldSamples: 1}, template: 'deal-review-mock', variant: 'two-models', onMetric() {},
-    async adoptProject(project, environment) {
-      assert.equal(environment.HOME, join(project, 'operator-home'));
-      const config = JSON.parse(await readFile(join(project, 'actql.config.json'), 'utf8'));
-      assert.equal(config.mock.upstream_model_outputs, './mock/upstream-model-outputs.json');
-      const body = await readFile(join(project, config.mock.upstream_model_outputs), 'utf8');
-      const policy = JSON.parse(body);
-      assert.equal(policy.receiving_task_cid, 'sha256:bfc321dc34a7c057afb8d5ba2e43f4f9acee05742a6e151e5f318b522598675a');
-      assert.equal(policy.inputs.length, 1);
-      const [input] = policy.inputs;
-      assert.equal(input.producer_task_cid, 'sha256:ba2d839eb17d7cdd90b27650376d05d421536eb28146a93a1d6dc4ba8466cae6');
-      assert.equal(input.classification, 'internal');
-      assert.equal(input.input_index, 0);
-      const program: ProgramFixture = JSON.parse(await readFile(join(project, 'deal-review.program.json'), 'utf8'));
-      assert.equal(program.stages[input.producer_stage].steps[input.producer_step].infer?.contract, 'model-task:deal-review.v1');
-      assert.equal(twoModelDealReviewFiles()['mock/upstream-model-outputs.json'], undefined);
-      throw stop;
-    },
-    async command() {assert.fail('An adoption refusal must precede capture');},
-  }), error => error === stop);
-});
+for (const [variant, unsigned, stage, step] of [
+  ['two-models', twoModelDealReviewFiles, 0, 3],
+  ['two-models-whole', twoModelWholeDealReviewFiles, 1, 3],
+  ['two-models-joined-inputs', twoModelJoinedInputsDealReviewFiles, 1, 1],
+  ['two-models-joined-whole', twoModelJoinedWholeDealReviewFiles, 1, 2],
+] as const) {
+  test(`signed deal review adopts the exact review output for confirm before starting (${variant})`, async t => {
+    const {root, consumer} = await scratch(t);
+    const stop = new Error('Stop before capture');
+    await assert.rejects(mockWorkflowMetrics({prepared: {consumer}, root, repository,
+      counts: {coldSamples: 1}, template: 'deal-review-mock', variant, onMetric() {},
+      async adoptProject(project, environment) {
+        assert.equal(environment.HOME, join(project, 'operator-home'));
+        const config = JSON.parse(await readFile(join(project, 'actql.config.json'), 'utf8'));
+        assert.equal(config.mock.upstream_model_outputs, './mock/upstream-model-outputs.json');
+        const body = await readFile(join(project, config.mock.upstream_model_outputs), 'utf8');
+        const policy = JSON.parse(body);
+        assert.equal(policy.receiving_task_cid, 'sha256:bfc321dc34a7c057afb8d5ba2e43f4f9acee05742a6e151e5f318b522598675a');
+        assert.equal(policy.inputs.length, 1);
+        const [input] = policy.inputs;
+        const joinedInputs = variant === 'two-models-joined-inputs';
+        assert.equal(input.producer_task_cid, joinedInputs
+          ? 'sha256:d4db9c13954e9eb8f501447f8881bb6b3eb46d1248cb38d6e142765fe46f1855'
+          : 'sha256:ba2d839eb17d7cdd90b27650376d05d421536eb28146a93a1d6dc4ba8466cae6');
+        assert.equal(input.classification, 'internal');
+        assert.equal(input.input_index, 0);
+        const program: ProgramFixture = JSON.parse(await readFile(join(project, 'deal-review.program.json'), 'utf8'));
+        assert.equal(input.producer_stage, stage);
+        assert.equal(input.producer_step, step);
+        assert.equal(program.stages[stage].steps[step].infer?.contract,
+          joinedInputs ? 'model-task:deal-review-joined-inputs.v1' : 'model-task:deal-review.v1');
+        assert.equal(input.producer_schema_cid, 'sha256:0d05df32d7be6d60f252d58ec6990fc1522ea2f9b7097fe6f5bd4f0746177dd6');
+        assert.equal(await readFile(join(project, 'deal-review.program.json'), 'utf8'), unsigned()['deal-review.program.json']);
+        assert.equal(unsigned()['mock/upstream-model-outputs.json'], undefined);
+        throw stop;
+      },
+      async command() {assert.fail('An adoption refusal must precede capture');},
+    }), error => error === stop);
+  });
+}
 
 test('record fixture bounds use authored Whole binary and three-Source occurrences on the original Run only', () => {
   const check = assertRecordWorkflowWork;

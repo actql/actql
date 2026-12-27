@@ -52,23 +52,34 @@ answers:
   return Object.freeze(files);
 }
 
-// Only the signed two-Model README adopts this review -> confirm policy.
-// The coordinates belong to this Program, not its Whole or JOIN variants.
-export function signedTwoModelDealReviewFiles(): ProjectFiles {
-  const files = {...twoModelDealReviewFiles()};
+// The signed fixtures declare only their own review -> confirm edge. Keep
+// unsigned Projects separate so missing authorization still fails closed.
+export function signedTwoModelDealReviewFiles(variant = 'two-models'): ProjectFiles {
+  const [originals, stage, step] = (() => {
+    switch (variant) {
+      case 'two-models': return [twoModelDealReviewFiles(), 0, 3] as const;
+      case 'two-models-whole': return [twoModelWholeDealReviewFiles(), 1, 3] as const;
+      case 'two-models-joined-whole': return [twoModelJoinedWholeDealReviewFiles(), 1, 2] as const;
+      case 'two-models-joined-inputs': return [twoModelJoinedInputsDealReviewFiles(), 1, 1] as const;
+      default: throw new Error('Unknown signed deal review fixture');
+    }
+  })();
+  const files = {...originals};
   const typedAnswers = {
     profile: 'sha256:edadf04e63295c8f8212755301ed48e1ee7b060ec91b4d2519dbc512d5905ff7',
     binding: 'sha256:83ee4689dc8e2955091645d7d2e07dc821ce93fe453dac76ac4a81e37b8decbe',
   };
   const policy = nativeDependentModelOutputPolicy({...typedAnswers,
-    task: 'sha256:ba2d839eb17d7cdd90b27650376d05d421536eb28146a93a1d6dc4ba8466cae6',
+    task: variant === 'two-models-joined-inputs'
+      ? 'sha256:d4db9c13954e9eb8f501447f8881bb6b3eb46d1248cb38d6e142765fe46f1855'
+      : 'sha256:ba2d839eb17d7cdd90b27650376d05d421536eb28146a93a1d6dc4ba8466cae6',
     outputSchema: 'sha256:0d05df32d7be6d60f252d58ec6990fc1522ea2f9b7097fe6f5bd4f0746177dd6',
   }, {...typedAnswers,
     task: 'sha256:bfc321dc34a7c057afb8d5ba2e43f4f9acee05742a6e151e5f318b522598675a',
     outputSchema: 'sha256:1e88e9649644836cfc51f9697eee96199e9cfe03455ff5eae0cdddded286273c',
   });
-  policy.inputs[0].producer_stage = 0;
-  policy.inputs[0].producer_step = 3;
+  policy.inputs[0].producer_stage = stage;
+  policy.inputs[0].producer_step = step;
   const config = JSON.parse(files['actql.config.json']) as MockConfig;
   const path = 'mock/upstream-model-outputs.json';
   files[path] = JSON.stringify(policy, null, 2) + '\n';

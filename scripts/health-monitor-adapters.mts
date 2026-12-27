@@ -506,10 +506,10 @@ export async function mockWorkflowMetrics({prepared, root, repository, command, 
   const multipleTargetFixture = multipleTargets ? await readFile(join(repository,
     'adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs')) : undefined;
   const files: Readonly<Record<string, string>> = multipleTargets ? multipleTargetMockProjectFiles()
+    : variant !== 'readme' && adoptProject ? signedTwoModelDealReviewFiles(variant)
     : variant === 'two-models-joined-inputs' ? twoModelJoinedInputsDealReviewFiles()
     : variant === 'two-models-joined-whole' ? twoModelJoinedWholeDealReviewFiles()
     : variant === 'two-models-whole' ? twoModelWholeDealReviewFiles()
-    : variant === 'two-models' && adoptProject ? signedTwoModelDealReviewFiles()
     : variant === 'two-models' ? twoModelDealReviewFiles() : projectTemplateFiles(template);
   const program = multipleTargets ? 'multiple-targets.program.json' : variant !== 'readme' ? 'deal-review.program.json'
     : template === 'deal-review-mock' ? 'deal-review.aql' : 'churn-risk.aql';
