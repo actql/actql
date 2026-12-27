@@ -1287,6 +1287,13 @@ jobs:
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --terminal-serialization-capacity
+      - name: Exercise approved Project File Store through the installed CLI and SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          node scripts/test-installed-local-source-interop.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
+            "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --project-file-store
       - name: Exercise one approved ordered File Model Effect through the installed SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
