@@ -10,6 +10,7 @@ type NativeMethods = Readonly<{
   openFileDirectory(root: unknown, name: string, maxEntries: number): unknown;
   openRootFileWriter(root: unknown, temporary: string, name: string, maxBytes: number): unknown;
   fileRootCurrent(original: unknown): unknown;
+  fileRootStat(original: unknown): Readonly<{dev: bigint; ino: bigint}>;
   withFileRootWriter(writer: unknown, bytes: Buffer, write: (loan: unknown) => void): unknown;
   withFileRootPublication(writer: unknown, publish: (loan: unknown) => void): unknown;
   fileRootClose(original: unknown): unknown;
@@ -24,6 +25,7 @@ type WriterInput = Readonly<{
   maxBytes: number;
   overwrite?: boolean;
   assertCurrent(): undefined;
+  rootMatches?(device: bigint, inode: bigint): boolean;
   signal?: AbortSignal;
   writeQuantumBytes?: number;
   observeWriteBytes?(bytes: bigint): undefined;
@@ -37,15 +39,16 @@ const bufferBacking = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint
 const ordinaryBacking = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')!.get!;
 export const localFileWriteMaxComponents = 128;
 const operations = ['openFileRoot','openFileDirectory','openRootFileWriter',
-  'fileRootCurrent','withFileRootWriter','withFileRootPublication','fileRootClose','withFileRootCleanup'] as const;
+  'fileRootCurrent','fileRootStat','withFileRootWriter','withFileRootPublication','fileRootClose','withFileRootCleanup'] as const;
 
 export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryName,
-  maxBytes, overwrite = false, assertCurrent, signal, writeQuantumBytes = 65536, observeWriteBytes}: WriterInput) {
+  maxBytes, overwrite = false, assertCurrent, rootMatches, signal, writeQuantumBytes = 65536, observeWriteBytes}: WriterInput) {
   if (!text(rootPath,4096) || !isAbsolute(rootPath) || !text(path,4096) || isAbsolute(path) ||
       !text(temporaryName,1024) || temporaryName.includes('/') ||
       ['.','..'].includes(temporaryName) || isNodeStoreOwnerArtifact(temporaryName) || typeof overwrite !== 'boolean' ||
       !Number.isSafeInteger(maxBytes) || maxBytes < 0 || maxBytes > 2147483647 ||
-      typeof assertCurrent !== 'function' || !Number.isSafeInteger(writeQuantumBytes) ||
+      typeof assertCurrent !== 'function' || rootMatches !== undefined && typeof rootMatches !== 'function' ||
+      !Number.isSafeInteger(writeQuantumBytes) ||
       writeQuantumBytes < 1 || writeQuantumBytes > 65536 ||
       observeWriteBytes !== undefined && typeof observeWriteBytes !== 'function') fail('InvalidLocalFileWrite');
   const components = path.split('/');
@@ -113,6 +116,11 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
       attempted = true;
       return perform(()=>{
         let parent = acquire('openFileRoot',rootPath);
+        if (rootMatches !== undefined) {
+          const {dev, ino} = call('fileRootStat', parent);
+          if (rootMatches(dev, ino) !== true) fail('LocalFileOriginalChanged');
+          current();
+        }
         for (const component of components.slice(0,-1))
           parent = acquire('openFileDirectory',parent,component,1);
         writer = acquire('openRootFileWriter',parent,temporaryName,components.at(-1)!,Math.max(1,maxBytes));

@@ -224,3 +224,11 @@ pub fn Root::directory_entry_kind(
     }
   })
 }
+
+///|
+pub fn NativeDirectoryObservation::lock_for_file_store(
+  _self : Self,
+) -> Result[Unit, NativeFilesystemIssue] {
+  // The Node File Writer takes its directory flock on its own descriptor.
+  Err(UnsupportedTarget)
+}

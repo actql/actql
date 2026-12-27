@@ -21,3 +21,10 @@ pub fn NativeDirectoryObservation::identity(
 ) -> Result[NativeFileOwnership, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+pub fn NativeDirectoryObservation::lock_for_file_store(
+  _self : Self,
+) -> Result[Unit, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}

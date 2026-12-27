@@ -8,6 +8,17 @@ pub fn Writer::seal_file(
 }
 
 ///|
+pub fn Writer::publish_ordinary_file(
+  _self : Writer,
+  _directory : NativeDirectoryObservation,
+  _name : String,
+  _overwrite : Bool,
+  _current : () -> Bool,
+) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 #cfg(not(target="js"))
 pub fn Root::inspect_file_generation(
   _self : Root,

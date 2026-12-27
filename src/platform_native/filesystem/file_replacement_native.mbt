@@ -90,6 +90,7 @@ extern "C" fn replacement_close_once_ffi(writer : Writer) -> Int32 = "actql_nati
 extern "C" fn replacement_rename_once_ffi(
   writer : Writer,
   target : Bytes,
+  overwrite : Bool,
 ) -> Int32 = "actql_native_filesystem_replacement_rename_once"
 
 ///|
@@ -269,7 +270,7 @@ pub fn Writer::replace_observed_file(
     rename_once: () => {
       self.replacement_os_result(
         b"replace observed file\x00",
-        replacement_rename_once_ffi(self, target),
+        replacement_rename_once_ffi(self, target, true),
       )
     },
     record_rename: () => record_replacement_rename_ffi(self),
@@ -291,6 +292,104 @@ pub fn Writer::replace_observed_file(
     },
   })
   result.map(_ => {
+    record_replacement_seal_ffi(self)
+    generation
+  })
+}
+
+///|
+/// Publish this Writer under its original directory through one atomic rename.
+/// The caller owns the admitted Effect claim and the current write authority.
+pub fn Writer::publish_ordinary_file(
+  self : Writer,
+  directory : NativeDirectoryObservation,
+  name : String,
+  overwrite : Bool,
+  current : () -> Bool,
+) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
+  let root = directory.root
+  let state = replacement_writer_state_ffi(self, root)
+  guard (state & 255U) == 7U else { return Err(WriterClosed) }
+  guard (state & 256U) != 0U else { return Err(GenerationMismatch) }
+  guard valid_file_component(name) else { return Err(InvalidName) }
+  let target = @utf8.encode(name + "\u{0000}")
+  guard compare_staging_name_ffi(self, target) != 0 else {
+    return Err(InvalidName)
+  }
+  let generation : NativeFileGeneration = {
+    device: writer_device_ffi(self),
+    inode: writer_inode_ffi(self),
+    size: writer_written_ffi(self),
+  }
+  let out = FixedArray::make(12, 0UL)
+  let same_generation = () => {
+    let value = read_replacement_observation(out)
+    value.info.links == 1UL && replacement_generation_matches(value, generation)
+  }
+  let require_current = () => {
+    if !current() {
+      Err(GenerationMismatch)
+    } else {
+      directory.check_current()
+    }
+  }
+  if require_current() is Err(issue) {
+    return Err(issue)
+  }
+  guard replacement_writer_state_ffi(self, root) == state &&
+    replacement_staging_stat_ffi(self, out) &&
+    same_generation() else {
+    return Err(GenerationMismatch)
+  }
+  latch_replacement_ffi(self)
+  @file_replacement.replace_admitted_file({
+    prepare_staging: () => {
+      self.replacement_os_result(
+        b"sync ordinary file staging\x00",
+        replacement_sync_staging_once_ffi(self),
+      )
+    },
+    close_staging: () => {
+      if replacement_close_once_ffi(self) == 0 {
+        Ok(())
+      } else {
+        Err(Write(writer_message(self)))
+      }
+    },
+    recheck_originals: () => {
+      require_current().bind(_ => {
+        if replacement_staging_name_stat_ffi(self, out) && same_generation() {
+          Ok(())
+        } else {
+          Err(GenerationMismatch)
+        }
+      })
+    },
+    rename_once: () => {
+      let result = replacement_rename_once_ffi(self, target, overwrite)
+      if result == filesystem_existing_errno_ffi() {
+        Err(Conflict)
+      } else {
+        self.replacement_os_result(b"publish ordinary file\x00", result)
+      }
+    },
+    record_rename: () => record_replacement_rename_ffi(self),
+    sync_parent_once: () => {
+      self.replacement_os_result(
+        b"sync ordinary file directory\x00",
+        writer_sync_cleanup_root_once_ffi(self),
+      )
+    },
+    check_replacement: () => {
+      require_current().bind(_ => {
+        if replacement_name_stat_ffi(root, target, out) && same_generation() {
+          Ok(())
+        } else {
+          Err(GenerationMismatch)
+        }
+      })
+    },
+  }).map(_ => {
     record_replacement_seal_ffi(self)
     generation
   })

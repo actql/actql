@@ -7,6 +7,83 @@ fn ordinary_file_fixture() -> String raise {
 }
 
 ///|
+test "ordinary publication keeps the winner and returns only each original staging file" {
+  let path = ordinary_file_fixture()
+  let root = open_root(path).unwrap()
+  let directory = root.observe_directory().unwrap()
+  directory.lock_for_file_store().unwrap()
+  let winner = root
+    .create_file_writer_with_custody("store-winner-stage", 3L)
+    .unwrap()
+  let competitor = root
+    .create_file_writer_with_custody("store-competitor-stage", 3L)
+    .unwrap()
+  winner.append(b"one").unwrap()
+  competitor.append(b"two").unwrap()
+  let foreign = open_root(path).unwrap()
+  assert_true(
+    foreign.observe_directory().unwrap().lock_for_file_store() is Err(Lock(_)),
+  )
+  assert_true(
+    competitor.publish_ordinary_file(
+      foreign.observe_directory().unwrap(),
+      "store-race.txt",
+      false,
+      () => true,
+    )
+    is Err(GenerationMismatch),
+  )
+  foreign.close().unwrap()
+  let generation = winner
+    .publish_ordinary_file(directory, "store-race.txt", false, () => true)
+    .unwrap()
+  assert_true(
+    competitor.publish_ordinary_file(directory, "store-race.txt", false, () => {
+      true
+    })
+    is Err(Conflict),
+  )
+  assert_true(
+    competitor.publish_ordinary_file(directory, "store-race.txt", true, () => {
+      true
+    })
+    is Err(WriterClosed),
+  )
+  winner.cancel().unwrap()
+  competitor.cancel().unwrap()
+  competitor.cancel().unwrap()
+  assert_eq(root.inspect_file_generation("store-winner-stage").unwrap(), None)
+  assert_eq(
+    root.inspect_file_generation("store-competitor-stage").unwrap(),
+    None,
+  )
+  let denied = root
+    .create_file_writer_with_custody("store-denied-stage", 3L)
+    .unwrap()
+  denied.append(b"bad").unwrap()
+  let mut checks = 0
+  assert_true(
+    denied.publish_ordinary_file(directory, "store-race.txt", true, () => {
+      checks += 1
+      checks == 1
+    })
+    is Err(GenerationMismatch),
+  )
+  assert_eq(checks, 2)
+  denied.cancel().unwrap()
+  let reader = root
+    .open_file_reader_with_custody("store-race.txt", generation)
+    .unwrap()
+  assert_eq(reader.next(3).unwrap().bytes, b"one")
+  reader.finish().unwrap()
+  reader.close().unwrap()
+  root.close().unwrap()
+  let fresh = open_root(path).unwrap()
+  fresh.observe_directory().unwrap().lock_for_file_store().unwrap()
+  fresh.close().unwrap()
+}
+
+///|
 test "Mock replacement keeps the new target through original writer cleanup" {
   let root = open_root(ordinary_file_fixture()).unwrap()
   let initial = root.create_writer("mock-original-stage", 3L).unwrap()

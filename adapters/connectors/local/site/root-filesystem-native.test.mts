@@ -137,6 +137,27 @@ test('actual Local write child keeps acquired cleanup before current refusal and
   assert.equal(readFileSync(join(path,'result'),'utf8'),'keep');assert.equal(pending.close().pending,false);
 });
 
+test('actual Local writer takes no staging file from a different adopted Root', () => {
+  const path = directory('writer-child-original-root');
+  const saved = lstatSync(path, {bigint: true});
+  writeFileSync(join(path, 'result'), 'keep');
+  renameSync(path, path + '-previous');
+  mkdirSync(path);
+  let planned = 0;
+  const child = prepareLocalFileWrite({moon: fileRuntime, native, rootPath: path, path: 'result',
+    temporaryName: '.stage', maxBytes: 4, assertCurrent() {},
+    rootMatches(device, inode) {
+      planned++;
+      return device === saved.dev && inode === saved.ino;
+    }});
+  assert.throws(() => child.start(), {code: 'LocalFileOriginalChanged'});
+  assert.equal(planned, 1);
+  assert.equal(child.close().pending, false);
+  assert.equal(existsSync(join(path, '.stage')), false);
+  assert.equal(existsSync(join(path, 'result')), false);
+  assert.equal(readFileSync(join(path + '-previous', 'result'), 'utf8'), 'keep');
+});
+
 test('actual Local write child retains exact POSIX names and rejects concurrently mutable byte backing',()=>{
   const path=directory('writer-child-exact'),name='exact\\e\u0301.txt';
   const child=prepareLocalFileWrite({moon: fileRuntime, native,rootPath:path,path:name,temporaryName:'.stage',

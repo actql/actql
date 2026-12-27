@@ -61,6 +61,7 @@ pub(all) enum NativeDirectoryMemberKind {
 type NativeDirectoryObservation
 pub fn NativeDirectoryObservation::check_current(Self) -> Result[Unit, NativeFilesystemIssue]
 pub fn NativeDirectoryObservation::identity(Self) -> Result[NativeFileOwnership, NativeFilesystemIssue]
+pub fn NativeDirectoryObservation::lock_for_file_store(Self) -> Result[Unit, NativeFilesystemIssue]
 
 pub(all) struct NativeFileChunk {
   bytes : Bytes
@@ -207,6 +208,7 @@ pub fn Writer::close_retaining_files(Self) -> Result[Unit, NativeFilesystemIssue
 pub fn Writer::is_sealed(Self) -> Bool
 pub fn Writer::link_staging_retaining_name(Self, Root, String) -> Result[NativeFileGeneration, NativeFilesystemIssue]
 pub fn Writer::ownership(Self) -> NativeFileOwnership
+pub fn Writer::publish_ordinary_file(Self, NativeDirectoryObservation, String, Bool, () -> Bool) -> Result[NativeFileGeneration, NativeFilesystemIssue]
 pub fn Writer::replace_observed_file(Self, NativeFileObservation, Lock) -> Result[NativeFileGeneration, NativeFilesystemIssue]
 pub fn Writer::seal(Self, String) -> Result[NativeFileGeneration, NativeFilesystemIssue]
 pub fn Writer::seal_file(Self, String) -> Result[NativeFileGeneration, NativeFilesystemIssue]

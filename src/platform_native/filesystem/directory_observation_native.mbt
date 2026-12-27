@@ -39,6 +39,13 @@ extern "C" fn observed_directory_inode_ffi(
 ) -> UInt64 = "actql_native_filesystem_observed_directory_inode"
 
 ///|
+#borrow(root, stat)
+extern "C" fn lock_observed_write_directory_ffi(
+  root : Root,
+  stat : NativeObservedDirectoryStat,
+) -> Bool = "actql_native_filesystem_lock_observed_write_directory"
+
+///|
 fn directory_observation_issue(
   root : Root,
   kind : Int32,
@@ -91,4 +98,17 @@ pub fn NativeDirectoryObservation::identity(
     device: observed_directory_device_ffi(self.stat),
     inode: observed_directory_inode_ffi(self.stat),
   })
+}
+
+///|
+/// The ordinary project Writer shares the nonblocking directory flock of the
+/// Node Writer. The caller keeps this Root until the original write returns.
+pub fn NativeDirectoryObservation::lock_for_file_store(
+  self : Self,
+) -> Result[Unit, NativeFilesystemIssue] {
+  if lock_observed_write_directory_ffi(self.root, self.stat) {
+    Ok(())
+  } else {
+    Err(Lock(decode_diagnostic_message(root_error_ffi(self.root))))
+  }
 }

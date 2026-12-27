@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #define _DARWIN_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 
@@ -1139,6 +1142,23 @@ int32_t actql_native_filesystem_private_root_identity(
 }
 
 
+static bool actql_lock_adopted_directory(
+  actql_native_filesystem_root *root, int32_t shared
+) {
+  if (root->directory_lock_attempted) {
+    actql_replace_bounded_error(&root->error, root->diagnostic_ceiling,
+      "Host directory lock already attempted");
+    return 0;
+  }
+  root->directory_lock_attempted = true;
+  if (flock(root->fd, (shared ? LOCK_SH : LOCK_EX) | LOCK_NB) != 0) {
+    actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling,
+      "acquire original Host directory lock", errno);
+    return 0;
+  }
+  return true;
+}
+
 /* Lock this already adopted descriptor. No path or new descriptor supplies
  * ownership. Its existing Root close returns the lock after owned children. */
 MOONBIT_FFI_EXPORT int32_t actql_native_filesystem_lock_original_directory(
@@ -1153,19 +1173,17 @@ MOONBIT_FFI_EXPORT int32_t actql_native_filesystem_lock_original_directory(
       "Host directory lock original changed");
     return 0;
   }
-  if (root->directory_lock_attempted) {
-    actql_replace_bounded_error(&root->error, root->diagnostic_ceiling,
-      "Host directory lock already attempted");
-    return 0;
-  }
-  root->directory_lock_attempted = true;
-  if (flock(root->fd, (shared ? LOCK_SH : LOCK_EX) | LOCK_NB) != 0) {
-    actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling,
-      "acquire original Host directory lock", errno);
-    return 0;
-  }
+  if (!actql_lock_adopted_directory(root, shared)) return 0;
   // Preserve the lock on refusal. Only this Root's close releases the FD.
   return actql_native_filesystem_private_root_identity(root);
+}
+
+int32_t actql_native_filesystem_lock_observed_write_directory(
+  actql_native_filesystem_root *root, actql_native_observed_directory_stat *original
+) {
+  return actql_directory_observation_current(root, original) == 0 &&
+    actql_lock_adopted_directory(root, false) &&
+    actql_directory_observation_current(root, original) == 0;
 }
 
 void *actql_native_filesystem_open_private_root_with_diagnostics(
@@ -2327,11 +2345,24 @@ int32_t actql_native_filesystem_replacement_close_once(actql_native_filesystem_w
 }
 
 int32_t actql_native_filesystem_replacement_rename_once(
-  actql_native_filesystem_writer *writer, moonbit_bytes_t target
+  actql_native_filesystem_writer *writer, moonbit_bytes_t target, int32_t overwrite
 ) {
   actql_native_acceptance_mutation(6); /* Actual syscall attempt. */
-  if (renameat(writer->root->fd, writer->staging_name,
-        writer->root->fd, (const char *)target) != 0) return errno;
+  int directory = writer->root->fd;
+  const char *name = (const char *)target;
+  int result;
+  if (overwrite) {
+    result = renameat(directory, writer->staging_name, directory, name);
+  } else {
+#if defined(__APPLE__)
+    result = renameatx_np(directory, writer->staging_name, directory, name, RENAME_EXCL);
+#elif defined(__linux__)
+    result = renameat2(directory, writer->staging_name, directory, name, RENAME_NOREPLACE);
+#else
+    return ENOTSUP;
+#endif
+  }
+  if (result != 0) return errno;
   actql_native_acceptance_mutation(7); /* Rename succeeded; sync can still fail. */
   return 0;
 }
