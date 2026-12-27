@@ -114,7 +114,7 @@ test('private key pending original FD close is retained by the actual installed 
   const bytes = Buffer.alloc(32, 7);
   const f = await fixture(t, bytes);
   let close;
-  let original, opens = 0, closes = 0, reads = 0, allowClose = false, failure;
+  let original, opens = 0, closes = 0, reads = 0, profileCloses = 0, allowClose = false, failure;
   const pending = Object.assign(new Error('OriginalKeyFdClosePending'), {code: 'EIO'});
   t.after(async () => {
     allowClose = true;
@@ -139,10 +139,14 @@ test('private key pending original FD close is retained by the actual installed 
     return error.cleanupHandle.status().pending;
   });
   assert(original.fd >= 0);
-  failure = await retainInstalledHostInitializationFailure(pending, {});
+  failure = await retainInstalledHostInitializationFailure(pending, {sourceProfile: {close() {
+    assert.equal(original.fd, -1);
+    profileCloses++;
+  }}});
   assert.strictEqual(failure.primaryFailure, pending);
-  assert.deepEqual(failure.cleanupHandle.status().owners, ['initialization']);
+  assert.deepEqual(failure.cleanupHandle.status().owners, ['initialization', 'source-profile']);
   assert.equal(failure.cleanupHandle.status().pending, true);
+  assert.equal(profileCloses, 0);
   assert.equal(closes, 2);
   assert.equal(reads, 2); // 32-byte content and the separate one-byte EOF probe.
   const saved = join(f.directory, 'original.key');
@@ -156,6 +160,7 @@ test('private key pending original FD close is retained by the actual installed 
   assert.equal(closes, 3);
   await failure.cleanupHandle.retry();
   assert.equal(closes, 3);
+  assert.equal(profileCloses, 1);
   assert.equal(opens, 1);
   assert.equal(reads, 2); // Cleanup does not reopen or reread the key.
   restore();
@@ -170,7 +175,7 @@ test('raced-away key plus frozen read failure never replaces pending FD custody 
   const f = await fixture(t, Buffer.alloc(32, 7));
   let close;
   const primary = Object.freeze(Object.assign(new Error('OriginalKeyReadLost'), {code: 'ENOENT'}));
-  let original, opens = 0, reads = 0, closes = 0, allowClose = false, failure;
+  let original, opens = 0, reads = 0, closes = 0, journalCloses = 0, allowClose = false, failure;
   const blocked = Object.freeze(new Error('OriginalKeyCloseFailed'));
   t.after(async () => {
     allowClose = true;
@@ -196,9 +201,13 @@ test('raced-away key plus frozen read failure never replaces pending FD custody 
     assert.equal(error.cleanupHandle.status().pending, true);
     return true;
   });
-  const installed = await retainInstalledHostInitializationFailure(failure, {});
+  const installed = await retainInstalledHostInitializationFailure(failure, {journal: {close() {
+    assert.equal(original.fd, -1);
+    journalCloses++;
+  }}});
   assert.strictEqual(installed.primaryFailure, failure);
-  assert.deepEqual(installed.cleanupHandle.status().owners, ['initialization']);
+  assert.deepEqual(installed.cleanupHandle.status().owners, ['initialization', 'journal']);
+  assert.equal(journalCloses, 0);
   assert.equal(closes, 2);
   await rename(f.path, join(f.directory, 'original.key'));
   await writeFile(f.path, Buffer.alloc(31), {mode: 0o600});
@@ -209,4 +218,5 @@ test('raced-away key plus frozen read failure never replaces pending FD custody 
   assert.equal(original.fd, -1);
   await installed.cleanupHandle.retry();
   assert.deepEqual({opens, reads, closes}, {opens: 1, reads: 1, closes: 3});
+  assert.equal(journalCloses, 1);
 });
