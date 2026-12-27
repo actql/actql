@@ -13,7 +13,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
   let (task, unit, _) = @host.client_infer_occurrence_coordinates(
     work.graph.occurrence,
   )
-  if self.model_source_units.iter().any(value => value.unit == unit) {
+  if self.retained_model_source_unit(unit) is Some(_) {
     return
   }
   let captured = self.effect_capture.require_original_effect_model_source_input()

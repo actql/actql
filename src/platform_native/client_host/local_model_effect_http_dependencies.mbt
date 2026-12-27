@@ -62,8 +62,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
       let ordinal = declaration.input
       guard @host.client_infer_occurrence_result_import_at(occurrence, ordinal)
         is Some((unit, name)) &&
-        self.model_source_units.iter().find_first(value => value.unit == unit)
-        is Some(original) &&
+        self.retained_model_source_unit(unit) is Some(original) &&
         original.original is Some(CompletedModel(evidence, _, _)) &&
         original.manifest is Some(manifest) &&
         retained_effect_model_unit_result(captured, original, name)

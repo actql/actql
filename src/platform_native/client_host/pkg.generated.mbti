@@ -2767,6 +2767,7 @@ pub(all) struct NativeLocalFileEffectWork {
   mut lookup : @run_publication_host.ClientKeyedLookupInput?
   mut model_read : NativeLocalEffectModelRead?
   model_source_units : Array[NativeLocalEffectModelSourceUnit]
+  model_source_positions : Map[Int32, Int32]
   following_model_reads : Array[(Int32, @run_publication_host.ClientModelReadPreparation)]
   mut direct_sources : NativeLocalFileEffectEvidence?
   mut _retained_local_model_observation : @actql/actql/run_publication.CapturedEffectDependencyBody?

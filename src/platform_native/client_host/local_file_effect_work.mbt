@@ -11,6 +11,7 @@ pub(all) struct NativeLocalFileEffectWork {
   mut lookup : @host.ClientKeyedLookupInput?
   mut model_read : NativeLocalEffectModelRead?
   model_source_units : Array[NativeLocalEffectModelSourceUnit]
+  model_source_positions : Map[Int32, Int32]
   following_model_reads : Array[(Int32, @host.ClientModelReadPreparation)]
   mut direct_sources : NativeLocalFileEffectEvidence?
   mut _retained_local_model_observation : @publication.CapturedEffectDependencyBody?
@@ -64,6 +65,7 @@ pub fn NativeLocalFileEffectWork::new(
     lookup: None,
     model_read: None,
     model_source_units: [],
+    model_source_positions: Map([]),
     following_model_reads: [],
     direct_sources: None,
     _retained_local_model_observation: None,
@@ -573,6 +575,7 @@ pub fn NativeLocalFileEffectWork::close_request(
       if !@strategy.release_captured_effect_local_unit_inputs(unit.inputs) {
         return Ok(false)
       }
+      self.model_source_positions.remove(unit.unit)
       self.model_source_units.truncate(index)
     }
   }

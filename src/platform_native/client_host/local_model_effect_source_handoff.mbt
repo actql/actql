@@ -8,6 +8,21 @@ fn[T] Option::require_original_effect_model_source_input(
 }
 
 ///|
+// Unit numbers come from checked producer edges, not retention order. The
+// array owns the original pins and still releases consumers before producers.
+fn NativeLocalFileEffectWork::retained_model_source_unit(
+  self : Self,
+  unit : Int32,
+) -> NativeLocalEffectModelSourceUnit? {
+  guard self.model_source_positions.get(unit) is Some(index) &&
+    self.model_source_units.get(index) is Some(held) &&
+    held.unit == unit else {
+    return None
+  }
+  Some(held)
+}
+
+///|
 // Bind the checked upstream Result, exported from the same acquired Source
 // task, before the Model derives its CallScope from the completed input.
 fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
@@ -42,8 +57,7 @@ fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
     let (unit, name) = @host.client_infer_occurrence_result_import_at(
       occurrence, index,
     ).require_original_effect_model_source_input()
-    let selected = match
-      self.model_source_units.iter().find_first(value => value.unit == unit) {
+    let selected = match self.retained_model_source_unit(unit) {
       Some(value) if value.manifest is Some(_) => value
       _ => {
         let originals = self.original_effect_model_source_unit_inputs(held)
@@ -228,8 +242,7 @@ fn NativeLocalFileEffectWork::retain_effect_model_unit_exports(
     @local.LocalValuesExecution,
   ]? = None,
 ) -> NativeLocalEffectModelSourceUnit raise Error {
-  if self.model_source_units.iter().find_first(value => value.unit == unit)
-    is Some(original) {
+  if self.retained_model_source_unit(unit) is Some(original) {
     return original
   }
   let plan = self._retained_plan
@@ -246,6 +259,7 @@ fn NativeLocalFileEffectWork::retain_effect_model_unit_exports(
     manifest: None,
     original: None,
   }
+  self.model_source_positions[unit] = self.model_source_units.length()
   self.model_source_units.push(selected)
   for index in 0..<@strategy.captured_effect_local_unit_result_count(inputs) {
     let entry = native_local_effect_unit_result(index)

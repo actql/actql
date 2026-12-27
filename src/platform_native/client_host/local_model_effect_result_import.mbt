@@ -153,8 +153,7 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
     } else {
       guard stage < producer &&
         self.model_source_units.length() <= max_work &&
-        self.model_source_units.iter().find_first(unit => unit.unit == stage)
-        is Some(unit) &&
+        self.retained_model_source_unit(stage) is Some(unit) &&
         unit.manifest is Some(owner) &&
         unit.results.length() <= max_work &&
         @strategy.captured_effect_local_unit_inputs_match_inputs(
