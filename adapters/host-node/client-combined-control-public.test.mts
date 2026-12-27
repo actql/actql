@@ -672,6 +672,20 @@ for (const mode of ['local', 'remote'] as const) {
     try {
       const update = edit.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'public_index' AND record_key = ?");
       const version = journal.prepare('PRAGMA data_version');
+      assert.equal(typeof original.revision, 'number');
+      const remove = edit.prepare("DELETE FROM actql_records WHERE namespace = 'public_index' AND record_key = ?");
+      const restore = edit.prepare(`INSERT INTO actql_records(namespace, record_key, revision, body)
+        VALUES ('public_index', ?, ?, ?)`);
+      assert.equal(remove.run(publicationKey).changes, 1);
+      try {
+        assert.deepEqual(publication.all(), []);
+        const withoutIndex = version.get();
+        await assert.rejects(result.describe(), {code: 'ResultDescriptionUnavailable'});
+        assert.deepEqual(version.get(), withoutIndex);
+        assert.deepEqual(publication.all(), []);
+      } finally {
+        assert.equal(restore.run(publicationKey, original.revision, originalBody).changes, 1);
+      }
       for (const body of [malformed, foreign]) {
         assert.equal(update.run(body, publicationKey).changes, 1);
         try {
