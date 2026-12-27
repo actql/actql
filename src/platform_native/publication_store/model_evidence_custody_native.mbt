@@ -687,15 +687,20 @@ pub fn ModelEvidenceCustody::persist(
   let child = self.private_custody
   let store = child.store
   store.with_write(fn(store_write) {
-    if store.uses_combined_publication() &&
-      store.database.journal_durability() is @run_host.Durable &&
-      store.database.uses_pinned_local_journal() &&
-      !store.preserve_abandoned_results {
+    if store.owns_model_evidence_files() {
       child.persist_model_evidence_file(store_write)
     } else {
       child.persist(store_write)
     }
   })
+}
+
+///|
+fn Store::owns_model_evidence_files(self : Store) -> Bool {
+  self.uses_combined_publication() &&
+  self.database.journal_durability() is @run_host.Durable &&
+  self.database.uses_pinned_local_journal() &&
+  !self.preserve_abandoned_results
 }
 
 ///|
@@ -728,7 +733,7 @@ fn PrivateEffectEvidenceCustody::persist_model_evidence_file(
   store
   .with_payload_admission_transaction(() => {
     match self.read(rows, model_files=true) {
-      Ok((_, false)) => Ok(())
+      Ok((_, false)) => require_model_evidence_not_retiring(rows, self.holding)
       Ok((_, true)) => Err(RecoveryRequired)
       Err(Database(@sqlite.NotFound)) =>
         recover_pending().bind(_ => {
@@ -784,7 +789,17 @@ pub fn ModelEvidenceCustody::retry_cleanup(
   self : ModelEvidenceCustody,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   self.private_custody.store.with_write(
-    fn(store_write) { self.private_custody.retry_cleanup(store_write) },
+    fn(store_write) {
+      let child = self.private_custody
+      if child.store.owns_model_evidence_files() {
+        match child.retry_model_evidence_file_cleanup(store_write) {
+          Ok(Some(retired)) => return Ok(retired)
+          Ok(None) => ()
+          Err(issue) => return Err(issue)
+        }
+      }
+      child.retry_cleanup(store_write)
+    },
     cleanup_work=true,
   )
 }
@@ -794,4 +809,277 @@ pub fn ModelEvidenceCustody::reserved_bytes(
   self : ModelEvidenceCustody,
 ) -> Int64 {
   self.private_custody.reserved_bytes()
+}
+
+///|
+// Keep the existing no-revival tombstone after the active file reference is
+// gone. It carries no evidence or capacity; its pending revision also keeps
+// the exact generation available across an uncertain unlink or SQLite reply.
+const MODEL_EVIDENCE_FILE_RETIREMENT : String = "model_evidence_file_retirement"
+
+///|
+fn require_model_evidence_not_retiring(
+  rows : @sqlite.NativeStoreRead,
+  holding : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  match rows.read_header(MODEL_EVIDENCE_FILE_RETIREMENT, holding) {
+    Err(@sqlite.NotFound) => Ok(())
+    Ok(_) => Err(RecoveryRequired)
+    Err(issue) => Err(Database(issue))
+  }
+}
+
+///|
+fn model_evidence_retirement_identity(value : UInt64) -> Bytes {
+  Bytes::makei(8, index => (value >> (index * 8)).to_byte())
+}
+
+///|
+fn model_evidence_retirement_word(value : BytesView) -> UInt64 {
+  let mut word = 0UL
+  for index in 0..<8 {
+    word = word | (value[index].to_int().to_uint64() << (index * 8))
+  }
+  word
+}
+
+///|
+fn PrivateEffectEvidenceCustody::retry_model_evidence_file_cleanup(
+  self : PrivateEffectEvidenceCustody,
+  write : @sqlite.NativeStoreWrite,
+) -> Result[Bool?, NativePublicationStoreIssue] {
+  let store = self.store
+  guard !store.closed &&
+    !store.retiring &&
+    !self.transaction_uncertain &&
+    store.database.transaction_state() is Ok(@sqlite.NoActiveSqliteTransaction) else {
+    return Err(CleanupPending)
+  }
+  let rows = write.read_access()
+  let marker = match
+    rows.read_with_body_limit(
+      MODEL_EVIDENCE_FILE_RETIREMENT,
+      self.holding,
+      (self.terminal.length() +
+      @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES +
+      16).to_int64(),
+    ) {
+    Ok(value) => Some(value)
+    Err(@sqlite.NotFound) => None
+    Err(issue) => return Err(Database(issue))
+  }
+  let row = match
+    read_publication_bounded_row(
+      rows,
+      self.table,
+      self.holding,
+      self.reservation_bytes,
+    ) {
+    Ok(value) => value
+    Err(@sqlite.NotFound) if marker is Some(value) &&
+      value.revision == 1L &&
+      value.body == self.terminal => return Ok(Some(false))
+    Err(issue) => return Err(Database(issue))
+  }
+  if row.body.length() != @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES &&
+    marker is None {
+    return Ok(None)
+  }
+  guard row.revision == 0L &&
+    @run_host.ClientModelEvidenceFileReference::decode(
+      row.body,
+      self.reservation_bytes.to_int(),
+    )
+    is Some(reference) &&
+    @run_host.client_model_evidence_file_name(self.holding) is Some(name) else {
+    return Err(StateCollision)
+  }
+  let extent = reference.bytes.to_int64()
+  let witness = store.with_model_evidence_pending(create=false, (files, pending) => {
+    match pending.inspect_file_generation(name) {
+      Ok(None) => ()
+      Ok(Some(_)) => return Err(RecoveryRequired)
+      Err(issue) => return Err(Filesystem(issue))
+    }
+    // Refuse an invalid charge before touching the physical original. The
+    // completing transaction rereads the aggregate for concurrent siblings.
+    match self.model_evidence_capacity_after_cleanup(rows, extent) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+    let observed = match files.inspect_file_generation(name) {
+      Ok(value) => value
+      Err(issue) => return Err(Filesystem(issue))
+    }
+    let offset = row.body.length()
+    let generation : @filesystem.NativeFileGeneration = match marker {
+      Some(value) => {
+        guard value.revision == 0L &&
+          value.body.length() == offset + 16 + self.terminal.length() &&
+          value.body[:offset].equal_to_bytes(row.body) &&
+          value.body[offset + 16:].equal_to_bytes(self.terminal) else {
+          return Err(StateCollision)
+        }
+        {
+          device: model_evidence_retirement_word(value.body[offset:offset + 8]),
+          inode: model_evidence_retirement_word(
+            value.body[offset + 8:offset + 16],
+          ),
+          size: extent,
+        }
+      }
+      None => {
+        guard observed is Some(generation) && generation.size == extent else {
+          return Err(DigestMismatch)
+        }
+        generation
+      }
+    }
+    if observed is Some(current) {
+      guard current == generation else {
+        return Err(Filesystem(@filesystem.GenerationMismatch))
+      }
+      match
+        store
+        .read_model_evidence_pending_generation(
+          files, pending, name, generation, reference,
+        )
+        .bind(envelope => self.authenticate_private_evidence_envelope(envelope)) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+    let body = row.body +
+      model_evidence_retirement_identity(generation.device) +
+      model_evidence_retirement_identity(generation.inode) +
+      self.terminal
+    if marker is None {
+      // Commit the generation before unlinking. The active reference and
+      // aggregate remain intact on both an ambiguous commit and a failed unlink.
+      match
+        store.with_payload_admission_transaction(() => {
+          guard rows.read(self.table, self.holding) is Ok(current) &&
+            current.revision == row.revision &&
+            current.body == row.body else {
+            return Err(StateCollision)
+          }
+          insert_owned_cleanup_record(
+            write,
+            store,
+            MODEL_EVIDENCE_FILE_RETIREMENT,
+            self.holding,
+            body,
+          )
+          .map(_ => ())
+          .map_err(issue => Database(issue))
+        }) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+    allocation_prepare(store, "model-evidence-before-file-reclaim", () => {
+      files
+      .reclaim_file_generation(name, generation)
+      .map_err(issue => Filesystem(issue))
+    }).map(_ => body)
+  })
+  guard witness is Ok(Some(body)) else {
+    return match witness {
+      Err(issue) => Err(issue)
+      Ok(_) => Err(StateCollision)
+    }
+  }
+  store
+  .with_payload_admission_transaction(() => {
+    guard rows.read(MODEL_EVIDENCE_FILE_RETIREMENT, self.holding) is Ok(intent) &&
+      intent.revision == 0L &&
+      intent.body == body else {
+      return Err(StateCollision)
+    }
+    let (capacity, remaining) = match
+      self.model_evidence_capacity_after_cleanup(rows, extent) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    match
+      write.remove_exact_with_body_extent(
+        self.table,
+        self.holding,
+        row.revision,
+        row.body,
+        row.body.length().to_int64(),
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(Database(issue))
+    }
+    match
+      write.release_capacity_in_transaction(
+        self.table,
+        "store",
+        capacity.reserved_bytes,
+        capacity.reserved_objects,
+      ) {
+      Ok(true) => ()
+      Ok(false) => return Err(StateCollision)
+      Err(issue) => return Err(Database(issue))
+    }
+    if remaining.reserved_objects > 0L {
+      match
+        write.reserve_capacity_in_transaction(
+          self.table,
+          "store",
+          remaining.reserved_bytes,
+          remaining.reserved_objects,
+          store.capacity_bytes,
+          store.max_objects,
+        ) {
+        Ok(true) => ()
+        Ok(false) => return Err(StateCollision)
+        Err(issue) => return Err(Database(issue))
+      }
+    }
+    write
+    .compare_exchange(
+      MODEL_EVIDENCE_FILE_RETIREMENT,
+      self.holding,
+      intent.revision,
+      self.terminal,
+    )
+    .map(_ => ())
+    .map_err(issue => Database(issue))
+  })
+  .map(_ => Some(true))
+}
+
+///|
+fn PrivateEffectEvidenceCustody::model_evidence_capacity_after_cleanup(
+  self : PrivateEffectEvidenceCustody,
+  rows : @sqlite.NativeStoreRead,
+  extent : Int64,
+) -> Result[
+  (@sqlite.NativeCapacityUsage, @sqlite.NativeCapacityUsage),
+  NativePublicationStoreIssue,
+] {
+  let aggregate = match rows.read_capacity(self.table, "store") {
+    Ok(value) => value
+    Err(issue) => return Err(Database(issue))
+  }
+  let usage = match rows.capacity_usage(self.table) {
+    Ok(value) => value
+    Err(issue) => return Err(Database(issue))
+  }
+  guard aggregate.reserved_bytes == usage.reserved_bytes &&
+    aggregate.reserved_objects == usage.reserved_objects &&
+    usage.reserved_bytes >= extent &&
+    usage.reserved_objects > 0L else {
+    return Err(StateCollision)
+  }
+  let remaining : @sqlite.NativeCapacityUsage = {
+    reserved_bytes: usage.reserved_bytes - extent,
+    reserved_objects: usage.reserved_objects - 1L,
+  }
+  guard (remaining.reserved_objects == 0L) == (remaining.reserved_bytes == 0L) else {
+    return Err(StateCollision)
+  }
+  Ok((usage, remaining))
 }

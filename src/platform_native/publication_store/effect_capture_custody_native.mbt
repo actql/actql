@@ -1103,6 +1103,14 @@ fn PrivateEffectEvidenceCustody::read(
   } else {
     row.body
   }
+  self.authenticate_private_evidence_envelope(envelope).map(_ => (row, false))
+}
+
+///|
+fn PrivateEffectEvidenceCustody::authenticate_private_evidence_envelope(
+  self : PrivateEffectEvidenceCustody,
+  envelope : Bytes,
+) -> Result[Unit, NativePublicationStoreIssue] {
   if (
       self.preparation is None &&
       envelope.length().to_int64() != self.reservation_bytes
@@ -1126,7 +1134,7 @@ fn PrivateEffectEvidenceCustody::read(
   if plain != @utf8.encode(self.wire) {
     return Err(StateCollision)
   }
-  Ok((row, false))
+  Ok(())
 }
 
 ///|

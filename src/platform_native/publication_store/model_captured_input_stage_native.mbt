@@ -132,6 +132,10 @@ fn Store::stage_model_evidence_envelope_in_scope(
     return Err(InvalidConfiguration)
   }
   let rows = write.read_access()
+  match require_model_evidence_not_retiring(rows, address) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
   match rows.observe_body_extent(namespace_name, address) {
     Err(@sqlite.NotFound) => ()
     Ok(_) => return Err(StateCollision)
@@ -379,35 +383,47 @@ fn Store::recover_model_evidence_file(
       if !fund(reference.bytes.to_int64()) {
         return Err(Database(@sqlite.CapacityExceeded))
       }
-      let reader = match files.open_file_reader_with_custody(name, generation) {
-        Ok(reader) => reader
-        Err(failure) => {
-          self.retain_model_evidence_close(
-            files,
-            pending,
-            Some(() => failure.retry_cleanup()),
-          )
-          return Err(Filesystem(failure.issue()))
-        }
-      }
-      self.retain_model_evidence_close(
-        files,
-        pending,
-        Some(() => reader.close()),
-      )
-      let observed = read_model_evidence_body(reader, reference)
-      match reader.close() {
-        Ok(_) => self.retain_model_evidence_close(files, pending, None)
-        Err(issue) => return Err(Filesystem(issue))
-      }
-      if observed is Err(issue) {
-        return Err(issue)
+      match
+        self.read_model_evidence_pending_generation(
+          files, pending, name, generation, reference,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
       }
     }
   }
   pending
   .reclaim_file_generation(name, generation)
   .map_err(issue => Filesystem(issue))
+}
+
+///|
+fn Store::read_model_evidence_pending_generation(
+  self : Store,
+  files : @filesystem.Root,
+  pending : @filesystem.Root,
+  name : String,
+  generation : @filesystem.NativeFileGeneration,
+  reference : @run_host.ClientModelEvidenceFileReference,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  let reader = match files.open_file_reader_with_custody(name, generation) {
+    Ok(reader) => reader
+    Err(failure) => {
+      self.retain_model_evidence_close(
+        files,
+        pending,
+        Some(() => failure.retry_cleanup()),
+      )
+      return Err(Filesystem(failure.issue()))
+    }
+  }
+  self.retain_model_evidence_close(files, pending, Some(() => reader.close()))
+  let observed = read_model_evidence_body(reader, reference)
+  match reader.close() {
+    Ok(_) => self.retain_model_evidence_close(files, pending, None)
+    Err(issue) => return Err(Filesystem(issue))
+  }
+  observed
 }
 
 ///|
