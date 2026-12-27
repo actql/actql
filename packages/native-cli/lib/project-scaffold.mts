@@ -40,7 +40,10 @@ const emptyDirectory = (path: string) => {
 // Each write is exclusive. A failed or interrupted preparation is retained for
 // inspection; retry cannot overwrite the partial project or any existing state.
 export function scaffoldProject(directory: string, template?: string) {
-  const files = projectTemplateFiles(template);
+  return writeProjectScaffold(directory, projectTemplateFiles(template));
+}
+
+function writeProjectScaffold(directory: string, files: ReturnType<typeof projectTemplateFiles>) {
   if (typeof directory !== 'string' || directory.length === 0 || directory.length > 4096 ||
       directory.includes('\0')) {
     fail('ACTQL_E_PROJECT_PATH', 'A project directory is required.');
@@ -253,7 +256,7 @@ export function nativeMockAcceptanceObservations(stderr: string) {
 
 // Implementation availability only, observed from the same admitted executable.
 // A positive answer cannot adopt a Store or supply runtime/Account authority.
-export function requireProjectInitSupport(executable: string, environment: NodeJS.ProcessEnv, template?: string, query: Query = spawnSync) {
+function supportedProjectTemplate(executable: string, environment: NodeJS.ProcessEnv, template?: string, query: Query = spawnSync) {
   const observing = environment.ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS === '1';
   const child = query(executable, ['project-init-support'], {
     // Default suppression remains; explicit acceptance observes this SAME
@@ -284,11 +287,22 @@ export function requireProjectInitSupport(executable: string, environment: NodeJ
   // Forward the exact admitted metadata stream in order. Failed diagnostic
   // output remains missing to acceptance; it supplies no successful authority.
   if (observing) { try { writeSync(2, child.stderr); } catch {} }
-  // Names and file contents still belong to the existing template preparation.
-  // No runtime supplier, grant, signer or fallback is selected by this answer.
-  projectTemplateFiles(template);
-  if (!(template === 'source-free' ? support.sourceFree : support.mock)) {
+  const files = projectTemplateFiles(template);
+  const {profile}: {profile?: unknown} = JSON.parse(files['actql.config.json']);
+  if (!(profile === undefined ? support.sourceFree : profile === 'mock' && support.mock)) {
     throw Object.assign(new Error(
       'The installed Native runtime does not implement the selected project bindings; no project files were created.'), {exitCode: 69});
   }
+  return files;
+}
+
+export function requireProjectInitSupport(executable: string, environment: NodeJS.ProcessEnv, template?: string, query?: Query) {
+  supportedProjectTemplate(executable, environment, template, query);
+}
+
+export function prepareProjectInitialization(executable: string, environment: NodeJS.ProcessEnv,
+  {directory, template, hostConfiguration}: Exclude<InitArguments, {help: true}>) {
+  const selected = template ?? (hostConfiguration === undefined ? undefined : 'source-free');
+  const files = supportedProjectTemplate(executable, environment, selected);
+  return projectInitialAdoptionArguments(writeProjectScaffold(directory, files), hostConfiguration);
 }

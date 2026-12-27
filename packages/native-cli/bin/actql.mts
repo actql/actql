@@ -9,7 +9,7 @@ import {spawnSync} from 'node:child_process';
 import {constants} from 'node:os';
 import {installedLocalRuntimeEnvironment} from '../lib/local-runtime.mjs';
 import {nativeExecutableAbiAvailable, nativeLauncherPlatform} from '../lib/startup-platform.generated.mjs';
-import {projectInitArguments, projectInitialAdoptionArguments, scaffoldProject, requireProjectInitSupport} from '../lib/project-scaffold.mjs';
+import {prepareProjectInitialization, projectInitArguments} from '../lib/project-scaffold.mjs';
 
 import type {SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns} from 'node:child_process';
 
@@ -112,11 +112,7 @@ export function launch(args: readonly string[]) {
     // Preparation creates no state or key. Only the same admitted Native image
     // may adopt the explicit project Store through its existing installation
     // Owner. Failure leaves partial files and original cleanup responsibilities.
-    const template = initialization.template ??
-      (initialization.hostConfiguration === undefined ? undefined : 'source-free');
-    requireProjectInitSupport(executable, selectedEnvironment, template);
-    const project = scaffoldProject(initialization.directory, template);
-    selectedArguments = projectInitialAdoptionArguments(project, initialization.hostConfiguration);
+    selectedArguments = prepareProjectInitialization(executable, selectedEnvironment, initialization);
     // Adoption opens the project this invocation just wrote. Profile
     // overrides select an existing project on subsequent commands.
     selectedEnvironment = {...selectedEnvironment, ACTQL_PROFILE: undefined};

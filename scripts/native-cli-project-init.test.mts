@@ -135,7 +135,8 @@ async function installedFixture(t: TestContext, {runtime = false} = {}) {
 test('installed init dispatcher forwards the original Host selector without reading or creating that file', installedTest, async t => {
   const f = await installedFixture(t, {runtime: true});
   const host = './operator/host.json';
-  const result = f.invoke(['init', 'project', '--host-config', host]);
+  const result = f.invoke(['init', 'project', '--host-config', host],
+    {ACTQL_INIT_FIXTURE_SUPPORT: supportReply().stdout});
   assert.ifError(result.error);
   assert.equal(result.signal, null);
   assert.equal(result.status, 0);
@@ -145,6 +146,9 @@ test('installed init dispatcher forwards the original Host selector without read
     ['--host-config', host, '--mode', 'local', '--config', join(project, 'actql.config.json'),
       '--state-dir', join(project, '.actql'), 'adopt']);
   assert.deepEqual(await readdir(f.cwd), ['project']);
+  assert.deepEqual(await readdir(project), ['actql.config.json', 'connectors.json', 'model-tasks.json']);
+  assert.equal(await readFile(join(project, 'actql.config.json'), 'utf8'),
+    projectTemplateFiles('source-free')['actql.config.json']);
   // This synthetic process observes dispatch only. Native still owns creation,
   // current/custody, Account admission, signer selection and all physical ACKs.
 });
