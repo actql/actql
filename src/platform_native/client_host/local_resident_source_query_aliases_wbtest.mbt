@@ -52,13 +52,11 @@ test "adopted resident Source query aliases use the selected view and current re
   ]
   let configuration = (reference : String) => {
     let body : Json = {
-      "query_aliases": [
-        {
-          "name": "fixture.records",
-          "source_ref": Json::string(reference),
-          "schema_contract_cid": Json::string(view.carrier_schema_cid),
-        },
-      ],
+      "query_aliases": ["fixture.records", "fixture.copy_records"].map(name => {
+        "name": Json::string(name),
+        "source_ref": Json::string(reference),
+        "schema_contract_cid": Json::string(view.carrier_schema_cid),
+      }),
     }
     let cursor = native_local_operator_settings_cursor(None, body.stringify())
     @decode.closed_object(cursor, ["query_aliases"]).unwrap()
@@ -91,31 +89,36 @@ test "adopted resident Source query aliases use the selected view and current re
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
-  for disclosed in [true, false] {
+  let names = ["fixture.records", "fixture.copy_records"]
+  // Visibility may change between checks of aliases for the same binding.
+  for
+    permissions in [[true, true], [false, false], [true, false], [false, true]] {
     let checked_refs = []
     let members = []
     append_native_local_source_aliases(members, aliases, entry => {
-      checked_refs.push(entry.source_ref)
-      disclosed
+      checked_refs.push((entry.name, entry.source_ref))
+      permissions[checked_refs.length() - 1]
     })
+    assert_eq(checked_refs, names.map(name => (name, view.source_ref)))
     let (prepared, _) = native_local_source_publication_from_members(
       environment,
       members,
       Some([]),
     ).unwrap()
-    let result = @source_publication.lower_prepared_published_query(
-      prepared,
-      environment,
-      "SELECT id FROM fixture.records",
-      @frontend.Sql,
-      None,
-    )
-    assert_eq(checked_refs, [view.source_ref])
-    if disclosed {
-      let (lowered, _) = result.unwrap()
-      assert_true(lowered.program is Some(_))
-    } else {
-      assert_true(result is Err(Frontend(_)))
+    for index, name in names {
+      let result = @source_publication.lower_prepared_published_query(
+        prepared,
+        environment,
+        "SELECT id FROM " + name,
+        @frontend.Sql,
+        None,
+      )
+      if permissions[index] {
+        let (lowered, _) = result.unwrap()
+        assert_true(lowered.program is Some(_))
+      } else {
+        assert_true(result is Err(Frontend(_)))
+      }
     }
   }
 }
