@@ -1344,6 +1344,33 @@ test "approved row appends recheck both heads and reject damaged middle history"
       original.cid == ledger[5].cid,
     )
     assert_eq(slots, [slot(4)])
+    // A fresh reader verifies the entire chain once, starting at the
+    // checkpoint slot. A denied lookup must not touch that chain.
+    slots.clear()
+    let cold = open_native_client_run_journal_with_reads(
+      database,
+      8,
+      reads=Some(reads),
+    ).unwrap()
+    assert_true(
+      cold.lookup_with_reads(request, false, reads=Some(reads))
+      is Err(AuthorizationDenied),
+    )
+    assert_true(slots.is_empty())
+    guard cold.lookup_with_reads(request, true, reads=Some(reads))
+      is Ok(Retained(recovered)) else {
+      fail("approved history missing on reopen")
+    }
+    assert_eq(
+      recovered.checkpoint.unwrap().effect_ledger.map(entry => entry.cid),
+      ledger.map(entry => entry.cid),
+    )
+    let first = @host.client_effect_ledger_entry_key(
+      scope,
+      claim.checkpoint_cid,
+      claim.checkpoint_cid,
+    )
+    assert_eq(slots, [first, slot(0), slot(1), slot(2), slot(3), slot(4)])
     let writer = if external { epoch_test_database(file) } else { database }
     writer.begin_immediate().unwrap()
     let middle = writer.read(effect_ledger_entry_table, slot(1)).unwrap()
