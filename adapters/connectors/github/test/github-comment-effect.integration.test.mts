@@ -1111,6 +1111,48 @@ for (const [kind, storeObjects, modelItems, adoptedTransport] of [
   });
 }
 
+function fileModelCapacityProgram() {
+  const {source} = nativeJoinedFileInput();
+  return {version: 'actql/0.1', id: 'file-model-store-capacity', stages: [
+    {id: 'accounts', inputs: {source: source.inputs.account},
+      steps: [{select: ['id', 'notes'], as: 'selected'}],
+      results: {rows: {from: 'selected', fields: ['id', 'notes']}}},
+    {id: 'usage', inputs: {source: source.inputs.usage},
+      steps: [{select: ['id', 'active_users', 'trend'], as: 'selected'}],
+      results: {rows: {from: 'selected', fields: ['id', 'active_users', 'trend']}}},
+    {id: 'model', inputs: {account: {result: {stage: 'accounts', result: 'rows'}},
+      usage: {result: {stage: 'usage', result: 'rows'}}},
+      steps: [source.steps[0], {from: 'joined', assert_rows: {unique_by: ['id']}, as: 'unique'},
+        {infer: {contract: 'model-task:packed-risk.v1', key: 'id', input: {text: {field: 'notes'}}},
+          as: 'inferred'}, {select: ['id', 'outcome'], as: 'answer'}],
+      results: {rows: {from: 'answer', fields: ['id', 'outcome']}}},
+  ], results: {answer: {from: {stage: 'model', result: 'rows'}}}};
+}
+
+test('confirmed Model capacity preserves the file original over local', async t => {
+  const setup = await installation(t, {adoptedTransport: 'local', storeObjects: 4, fileInput: 'model'});
+  const host = await setup.openLocal();
+  const client = await host.as('owner-token');
+  const submissionRef = client.newSubmission({nonce: 'confirmed-model-capacity-file'});
+  const execution = await client.startSource(JSON.stringify(fileModelCapacityProgram()),
+    {format: 'json', submissionRef, signal: AbortSignal.timeout(45_000)});
+  const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
+  assertModelStoreCapacityFailure(state);
+  await assert.rejects(execution.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+  const journal = join(setup.hostRoot, 'state', 'client.sqlite3');
+  const originals = readOriginalModelCalls(journal, execution.ref.runDefinitionCid, 1, true);
+  assert.equal(originals.runId, state.run_id);
+  assert.deepEqual(originals.calls.map(call => call.kind), ['unknown']);
+  assert.equal(setup.model?.calls(), 1);
+  await host.close();
+  const cold = await readColdSaved({...setup.coldInput(execution.ref, false), submissionRef, expectedState: state});
+  assert.notEqual(cold.pid, process.pid);
+  assert.equal(cold.runId, state.run_id);
+  assert.equal(setup.model?.calls(), 1);
+  assert.deepEqual(readOriginalModelCalls(journal, execution.ref.runDefinitionCid, 1, true), originals);
+  assert.deepEqual(commentSends(setup.api), []);
+});
+
 test('Native CLI settlement keeps the original Model Store capacity failure for a cold SDK', async t => {
   const setup = await installation(t, {valuesModel: true, adoptedTransport: 'local', storeObjects: 8});
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
