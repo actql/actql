@@ -69,11 +69,15 @@ async function evaluateOriginalInventory(sink, saved) {
       const reply = await sink.withEvaluatorEvidence({subject: saved.subject,
         attemptCid: item.attemptCid, references: item.references}, async resolvedEvidence => {
         const facts = checkModelCaptureCorrespondence(job, checkResolvedEvidence(job, resolvedEvidence));
-        const sent = saved.calls.filter(call => call.slotCid === item.modelCallSlotCid);
+        const sent = saved.calls.filter(call => call.providerRequestId !== undefined
+          ? call.providerRequestId === facts.validation.evidence.provider_request_id
+          : call.slotCid === item.modelCallSlotCid);
         assert.equal(sent.length, 1);
         assert.deepEqual(sent[0].key, facts.typedInput.key);
         assert.equal(sent[0].taskCid, facts.typedInput.model_task_contract_cid);
-        assert.equal(sent[0].semanticRequestCid, facts.typedInput.semantic_request_cid);
+        if (sent[0].providerRequestId === undefined) {
+          assert.equal(sent[0].semanticRequestCid, facts.typedInput.semantic_request_cid);
+        }
         assert.deepEqual(facts.renderedInput, {instructions: sent[0].instructions, text: sent[0].text});
         associations.push({target, key: facts.typedInput.key,
           keyContracts: facts.typedInput.key_contracts, text: facts.typedInput.inputs.text});
@@ -554,58 +558,82 @@ for (const transport of ['local', 'https']) {
     const {subject} = saved;
     const destination = 'local:source-multi-infer-evaluator';
     let readAllowed = true, sendAllowed = true, at = Date.now();
-    // This process receives saved references only: it has no Source session,
-    // Model provider, execution owner or replay/send callback.
-    const sink = await createCaptureSink({directory: join(root, 'evidence'), destination,
-      maxBytes: 131072, maxPendingBytes: 1048576, retentionMs: 300000,
-      now: () => at,
-      authorize: facts => readAllowed && facts.destination === destination &&
-        (facts.purpose !== 'external_evaluation' || sendAllowed)});
-    // Reuse the same identity and reversed-delivery checks after either
-    // completed-Run restoration or interrupted original-Run continuation.
-    const {associations} = await evaluateOriginalInventory(sink, saved);
-    const receipt = await sink.lookup(subject, 'first_assessment');
-    const item = receipt.manifest.items[0];
-    const request = {subject, attemptCid: item.attemptCid, references: item.references};
-    let evaluatorCalls = 0;
-    const forbidden = () => {evaluatorCalls++; assert.fail('unavailable Evidence reached the evaluator');};
-    readAllowed = false;
-    await assert.rejects(sink.withEvaluatorEvidence(request, forbidden), {code: 'EvidenceReadDenied'});
-    readAllowed = true; sendAllowed = false;
-    await assert.rejects(sink.withEvaluatorEvidence(request, forbidden), {code: 'EvidenceExternalSendDenied'});
-    sendAllowed = true;
-    await assert.rejects(sink.withEvaluatorEvidence({...request,
-      attemptCid: receipt.manifest.items[1].attemptCid}, forbidden), {code: 'EvidenceSubjectMismatch'});
-    await assert.rejects(sink.withEvaluatorEvidence({...request,
-      subject: {...subject, runDefinitionCid: 'sha256:' + 'b'.repeat(64)}}, forbidden), {code: 'EvidenceSubjectMismatch'});
-    const altered = structuredClone(request);
-    altered.references.typedInput.content.cid = 'sha256:' + 'b'.repeat(64);
-    await assert.rejects(sink.withEvaluatorEvidence(altered, forbidden), {code: 'InvalidEvidenceReference'});
-    const limited = await createCaptureSink({directory: join(root, 'evidence'), destination,
-      maxBytes: 131072, maxPendingBytes: 32768, maxRetainedBytes: 1048576,
-      retentionMs: 300000, authorize: () => true});
-    await assert.rejects(limited.withEvaluatorEvidence(request, forbidden), {code: 'EvaluationBudgetExceeded'});
-    assert.equal(limited.pendingBytes(), 0);
-    await sink.withEvaluatorEvidence(request, async resolvedEvidence => {
-      await assert.rejects(runEvaluatorProcess({job: {subject, evidence: {...receipt.manifest, ...item},
-        caseId: 'invalid-evaluator-input', expected: 'unsupported-rubric', role: 'selection'},
-        resolvedEvidence, deadline: Date.now() + 10000}), {code: 'EvaluatorInfrastructureFailure'});
+    let fullEvidencePassed = false;
+    await t.test('evaluates the original full inventory in separate processes', async () => {
+      // This process receives saved references only: it has no Source session,
+      // Model provider, execution owner or replay/send callback.
+      const sink = await createCaptureSink({directory: join(root, 'evidence'), destination,
+        maxBytes: 131072, maxPendingBytes: 1048576, retentionMs: 300000,
+        now: () => at,
+        authorize: facts => readAllowed && facts.destination === destination &&
+          (facts.purpose !== 'external_evaluation' || sendAllowed)});
+      // Reuse the same identity and reversed-delivery checks after either
+      // completed-Run restoration or interrupted original-Run continuation.
+      const {associations} = await evaluateOriginalInventory(sink, saved);
+      if (runtime !== undefined) {
+        for (const target of ['first_assessment', 'second_assessment']) {
+          const scopes = saved.captureScopes.filter(scope => scope.target === target);
+          const {manifest} = await sink.lookup(subject, target);
+          assert.equal(scopes.length, 1);
+          assert.equal(scopes[0].maxCalls, 2);
+          assert.deepEqual(scopes[0].slots, manifest.items.map(item => item.modelCallSlotCid));
+        }
+      }
+      const receipt = await sink.lookup(subject, 'first_assessment');
+      const item = receipt.manifest.items[0];
+      const request = {subject, attemptCid: item.attemptCid, references: item.references};
+      let evaluatorCalls = 0;
+      const forbidden = () => {evaluatorCalls++; assert.fail('unavailable Evidence reached the evaluator');};
+      readAllowed = false;
+      await assert.rejects(sink.withEvaluatorEvidence(request, forbidden), {code: 'EvidenceReadDenied'});
+      readAllowed = true; sendAllowed = false;
+      await assert.rejects(sink.withEvaluatorEvidence(request, forbidden), {code: 'EvidenceExternalSendDenied'});
+      sendAllowed = true;
+      await assert.rejects(sink.withEvaluatorEvidence({...request,
+        attemptCid: receipt.manifest.items[1].attemptCid}, forbidden), {code: 'EvidenceSubjectMismatch'});
+      await assert.rejects(sink.withEvaluatorEvidence({...request,
+        subject: {...subject, runDefinitionCid: 'sha256:' + 'b'.repeat(64)}}, forbidden), {code: 'EvidenceSubjectMismatch'});
+      const altered = structuredClone(request);
+      altered.references.typedInput.content.cid = 'sha256:' + 'b'.repeat(64);
+      await assert.rejects(sink.withEvaluatorEvidence(altered, forbidden), {code: 'InvalidEvidenceReference'});
+      const limited = await createCaptureSink({directory: join(root, 'evidence'), destination,
+        maxBytes: 131072, maxPendingBytes: 32768, maxRetainedBytes: 1048576,
+        retentionMs: 300000, authorize: () => true});
+      await assert.rejects(limited.withEvaluatorEvidence(request, forbidden), {code: 'EvaluationBudgetExceeded'});
+      assert.equal(limited.pendingBytes(), 0);
+      await sink.withEvaluatorEvidence(request, async resolvedEvidence => {
+        await assert.rejects(runEvaluatorProcess({job: {subject, evidence: {...receipt.manifest, ...item},
+          caseId: 'invalid-evaluator-input', expected: 'unsupported-rubric', role: 'selection'},
+          resolvedEvidence, deadline: Date.now() + 10000}), {code: 'EvaluatorInfrastructureFailure'});
+      });
+      at += 300000;
+      await assert.rejects(sink.withEvaluatorEvidence(request, forbidden), {code: 'EvidenceExpired'});
+      at -= 300000;
+      await unlink(join(root, 'evidence', item.references.typedOutput.evidenceRefCid.slice(7)));
+      await assert.rejects(sink.withEvaluatorEvidence(request, forbidden), {code: 'EvidenceOriginalMissing'});
+      assert.equal(evaluatorCalls, 0);
+      assert.equal(sink.pendingBytes(), 0);
+      assert.equal(sink.cleanupPending(), false);
+      assert.deepEqual(JSON.parse(await readFile(join(root, 'recovery.json'), 'utf8')), saved);
+      if (runtime) await writeFile(join(runtime.evidenceDirectory, `source-evidence-${transport}-disabled.json`),
+        JSON.stringify({revision: runtime.revision, transport, root, hostPid,
+          sourceCalls: saved.sourceCalls, providerCalls: saved.calls.length, restoredItems: associations,
+          refusalChecks: ['read', 'external-send', 'foreign-attempt', 'foreign-run', 'tamper', 'budget', 'expiry', 'missing'],
+          runStatus: saved.terminal.status, otlpRequests: saved.otlpRequests, complete: true}, null, 2) + '\n');
+      fullEvidencePassed = true;
     });
-    at += 300000;
-    await assert.rejects(sink.withEvaluatorEvidence(request, forbidden), {code: 'EvidenceExpired'});
-    at -= 300000;
-    await unlink(join(root, 'evidence', item.references.typedOutput.evidenceRefCid.slice(7)));
-    await assert.rejects(sink.withEvaluatorEvidence(request, forbidden), {code: 'EvidenceOriginalMissing'});
-    assert.equal(evaluatorCalls, 0);
-    assert.equal(sink.pendingBytes(), 0);
-    assert.equal(sink.cleanupPending(), false);
-    assert.deepEqual(JSON.parse(await readFile(join(root, 'recovery.json'), 'utf8')), saved);
-    if (runtime) await writeFile(join(runtime.evidenceDirectory, `source-evidence-${transport}-disabled.json`),
-      JSON.stringify({revision: runtime.revision, transport, root, hostPid,
-        sourceCalls: saved.sourceCalls, providerCalls: saved.calls.length, restoredItems: associations,
-        refusalChecks: ['read', 'external-send', 'foreign-attempt', 'foreign-run', 'tamper', 'budget', 'expiry', 'missing'],
-        runStatus: saved.terminal.status, otlpRequests: saved.otlpRequests, complete: true}, null, 2) + '\n');
-  complete = true;
+    if (runtime === undefined) {
+      complete = fullEvidencePassed;
+      return;
+    }
+    await t.test('serial INFER retains the implementation-limit refusal', async () => {
+      const serial = JSON.parse(await readFile(join(root, 'serial-infer-refusal.json'), 'utf8'));
+      assert.equal(serial.providerCalls, saved.calls.length);
+      assert.equal(serial.sourceCalls, saved.sourceCalls);
+      assert.deepEqual(serial.refusal, {code: 'SubmissionPreparationFailed',
+        problem: 'ClientProgramUnsupported', classification: 'implementation_limit'});
+      complete = fullEvidencePassed;
+    });
   });
 }
 

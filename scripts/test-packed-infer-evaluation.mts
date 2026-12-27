@@ -45,6 +45,7 @@ async ({root, directory, run, recordTarball}) => {
     'adapters/host-node/source-multi-infer-evidence-worker.fixture.mjs',
     'scripts/fixtures/installed-infer-fixture.mjs',
     'scripts/fixtures/packed-infer-http-peer.mjs',
+    'scripts/fixtures/public-query-input.mjs',
     'scripts/fixtures/source-multi-infer-evidence.mjs',
     'scripts/fixtures/model-provider-binding-fixture.mjs',
     'scripts/test-execution-reporter.mjs',
@@ -81,7 +82,8 @@ async ({root, directory, run, recordTarball}) => {
     duckdbRequire: pathToFileURL(join(root, 'package.json')).href,
     sourceEnvironment, environment}));
   const runtimeEnv: NodeJS.ProcessEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS: inputs,
-    ACTQL_TEST_INFER_SOURCE_ADOPTER: join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs')};
+    ACTQL_TEST_INFER_SOURCE_ADOPTER: join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs'),
+    ACTQL_TEST_MULTI_INFER_SOURCE_ADOPTER: join(repository, 'scripts/fixtures/native-source-multi-infer-adoption.mjs')};
   for (const name of ['NODE_PATH', 'NODE_OPTIONS', 'MOON_HOME', 'ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
   const deadline = performance.now() + 600000;
   for (const file of ['adapters/host-node/infer-evaluation-public.test.mjs',

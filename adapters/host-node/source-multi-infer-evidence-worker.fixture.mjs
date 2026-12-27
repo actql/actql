@@ -6,7 +6,10 @@ import {createRequire} from 'node:module';
 import {generateKeyPairSync, sign} from 'node:crypto';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {inspect} from 'node:util';
+import {observeTwoSourceProvider} from '../../scripts/fixtures/public-query-input.mjs';
+import {packedInferHttpPeer} from '../../scripts/fixtures/packed-infer-http-peer.mjs';
 import {createCaptureSink} from '../../examples/infer-evaluation/capture-sink.mjs';
 
 import {createServer as httpsServer} from 'node:https';
@@ -61,7 +64,6 @@ const {connect} = runtime === undefined
   ? await (await import('./fixtures/source-node-client.mjs')).prepareSourceNodeClient({assemble: false})
   : await import(runtime.client);
 const {openInstalledRemoteHttpHost} = await import(runtime?.httpHost ?? '../../packages/local-node/http-host.mjs');
-const {createNodeHostObservability} = await import(runtime?.observation ?? '../../packages/otel-node/index.mjs');
 const {providerBindingOriginals} = await import(runtime?.providerFixture ?? '../../scripts/fixtures/model-provider-binding-fixture.mjs');
 const {canonical} = await import(runtime?.inferFixture ?? '../../scripts/fixtures/installed-infer-fixture.mjs');
 const {program, modelConfiguration, sourceEnvironment, scenarios, instructionsA, expectedColumns} =
@@ -70,18 +72,30 @@ const checked = result => {assert.equal(result.$tag, 1); return result._0;};
 const [root, transport, scenarioName = 'unicode', observationMode = 'disabled', phase = 'complete'] = process.argv.slice(2);
 assert(root && ['local', 'https'].includes(transport) && scenarios[scenarioName]);
 const scenario = scenarios[scenarioName];
+// Only the completed cold inventory representative uses the adopted transport.
+const adopted = runtime !== undefined && scenarioName === 'unicode' &&
+  observationMode === 'disabled' && phase === 'complete';
+const modelPeers = [];
+function serialInferProgram() {
+  const serial = structuredClone(program);
+  serial.id = 'unsupported-serial-infer-evidence';
+  serial.stages[2].inputs.items.result.stage = 'first';
+  serial.stages[2].steps[1].infer.input = {text: {literal: 'downstream'}};
+  return serial;
+}
 const deferredResponse = ['approve-second-stop-provider-saved', 'resume-deferred-provider-saved'].includes(phase);
 const approval = deferredResponse ||
   ['stop-second-waiting', 'approve-second', 'stop-first-delegated', 'resume-denied'].includes(phase);
-let client, host, server, collector, telemetry, otlpRequests = 0;
+let client, host, server, collector, telemetry, sourceProbe, otlpRequests = 0;
 try {
-  const base = JSON.parse(await readFile(runtime?.environment ?? new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8'));
-  const source = sourceEnvironment(JSON.parse(await readFile(runtime?.sourceEnvironment ?? new URL('./fixtures/query-amount-environment.json', import.meta.url), 'utf8')),
-    base.host_policy_profile);
+  const environment = runtime?.environment ?? new URL('../../spec/local-check-environment.json', import.meta.url);
+  const base = JSON.parse(await readFile(environment, 'utf8'));
+  const sourceInput = runtime?.sourceEnvironment ?? new URL('./fixtures/query-amount-environment.json', import.meta.url);
+  const source = sourceEnvironment(JSON.parse(await readFile(sourceInput, 'utf8')), base.host_policy_profile);
   const database = join(root, 'source.duckdb');
-  const {DuckDBInstance} = createRequire(runtime?.duckdbRequire ?? new URL('../connectors/duckdb/node/package.json', import.meta.url))('@duckdb/node-api');
+  const duckdb = createRequire(runtime?.duckdbRequire ?? new URL('../connectors/duckdb/node/package.json', import.meta.url))('@duckdb/node-api');
   const initialize = !existsSync(database);
-  const instance = await DuckDBInstance.create(database);
+  const instance = await duckdb.DuckDBInstance.create(database);
   const connection = await instance.connect();
   try {
     if (initialize) await connection.run('CREATE TABLE records(id DOUBLE, amount VARCHAR)');
@@ -91,7 +105,7 @@ try {
       finally {insert.destroySync();}
     }
   } finally {connection.closeSync(); instance.closeSync();}
-  const installed = modelConfiguration(base, scenario);
+  let installed = modelConfiguration(base, scenario);
   const accountConfiguration = canonical({version: 'actql-execution-account-config/0.1', account_id: 'source-evidence-fixture',
     entries: approval ? [
       {entry_id: 'first-infer', outcome: 'allow', principal: {all: true}, connection: {all: true},
@@ -103,20 +117,24 @@ try {
     ] : [{entry_id: 'allow', outcome: 'allow', principal: {all: true}, connection: {all: true},
       resource: {all: true}, operation: {all: true}, exclusions: []}]});
   const sourceProfilePath = join(root, 'source-profile.json');
-  await writeFile(sourceProfilePath, canonical({version: 'actql-installed-duckdb-source/0.1', database,
-    schema: 'main', table: 'records', sourceRef: 'connector://crm/main/r#v',
-    acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
-    checkEnvironmentWire: canonical(source), accountConfigurationWire: accountConfiguration}));
-  const keyPath = join(root, 'host-keys.json');
-  if (!existsSync(keyPath)) {
-    const keys = generateKeyPairSync('ed25519');
-    await writeFile(keyPath, JSON.stringify({privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'}),
-      publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}), {mode: 0o600});
+  let keys;
+  if (!adopted) {
+    await writeFile(sourceProfilePath, canonical({version: 'actql-installed-duckdb-source/0.1', database,
+      schema: 'main', table: 'records', sourceRef: 'connector://crm/main/r#v',
+      acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
+      checkEnvironmentWire: canonical(source), accountConfigurationWire: accountConfiguration}));
+    const keyPath = join(root, 'host-keys.json');
+    if (!existsSync(keyPath)) {
+      const keys = generateKeyPairSync('ed25519');
+      await writeFile(keyPath, JSON.stringify({privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'}),
+        publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}), {mode: 0o600});
+    }
+    keys = JSON.parse(await readFile(keyPath, 'utf8'));
   }
-  const keys = JSON.parse(await readFile(keyPath, 'utf8'));
   const callPath = join(root, 'provider-calls.jsonl');
   const sourcePath = join(root, 'source-calls.jsonl');
   const readLines = path => existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
+  const sourceReads = () => adopted ? sourceProbe.snapshot().sourceReads : readLines(sourcePath).length;
   const observed = [], calls = readLines(callPath);
   const expectedFailure = phase === 'resume-denied' ? ['model_resume_failed', 'ExecutionAuthorizationDenied']
     : phase === 'resume-corrupt' ? ['model_recovery_failed', 'PublicationObjectCorrupt'] : undefined;
@@ -135,6 +153,7 @@ try {
     maxBytes: 131072, maxPendingBytes: 1048576, retentionMs: 300000,
     authorize: facts => facts.destination === destination}), ['first_assessment', 'second_assessment']);
   if (observationMode === 'sampling-zero') {
+    const {createNodeHostObservability} = await import(runtime?.observation ?? '../../packages/otel-node/index.mjs');
     collector = httpServer((request, response) => {otlpRequests++; request.resume(); response.end();}).listen(0, '127.0.0.1');
     await once(collector, 'listening');
     telemetry = createNodeHostObservability({environment: false,
@@ -143,16 +162,64 @@ try {
     assert.equal(telemetry.configuration().signals.traces.sampleRate, 0);
   } else assert.equal(observationMode, 'disabled');
   const captureScopes = [];
-  const installation = {
+  const inferEvidence = {target: ['first_assessment', 'second_assessment'], destination,
+    maxBytes: 262144, sink, authorizeCapture(scope) {
+      captureScopes.push(scope);
+      return JSON.parse(scope.policy.wire).unknown_provenance === true;
+    }};
+  function observe(name, detail) {
+    observed.push({name, detail});
+    if (expectedFailure && name === expectedFailure[0] && detail.code === expectedFailure[1]) {
+      failureNotification.resolve();
+    }
+    if (name === 'acquisition_started') appendFileSync(sourcePath, JSON.stringify({pid: process.pid, detail}) + '\n');
+  }
+  let adoptedInstallation;
+  if (adopted) {
+    const certificate = join(root, 'host.crt');
+    execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', join(root, 'host.key'),
+      '-out', certificate, '-days', '1', '-subj', '/CN=localhost',
+      '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {stdio: 'ignore'});
+    const tls = {key: await readFile(join(root, 'host.key')), cert: await readFile(certificate)};
+    const endpoints = [];
+    for (const [index, instructions] of [scenario.firstInstructions, scenario.secondInstructions].entries()) {
+      const peer = packedInferHttpPeer(tls, text => {
+        const row = scenario.rows.find(row => row.amount === text);
+        assert(row);
+        const providerRequestId = `source-evidence-${index}-${row.id}`;
+        assert(!calls.some(call => call.providerRequestId === providerRequestId));
+        calls.push({providerRequestId, taskCid: installed.tasks[index].contract_cid,
+          key: [row.id], instructions, text});
+        appendFileSync(callPath, JSON.stringify(calls.at(-1)) + '\n');
+        return {id: providerRequestId, risk: 'low', reason: text};
+      }, {instructions});
+      modelPeers.push(peer);
+      peer.server.listen(0, '127.0.0.1');
+      await once(peer.server, 'listening');
+      endpoints.push(`https://localhost:${peer.server.address().port}/v1/chat/completions`);
+    }
+    const adopter = process.env.ACTQL_TEST_MULTI_INFER_SOURCE_ADOPTER ??
+      fileURLToPath(new URL('../../scripts/fixtures/native-source-multi-infer-adoption.mjs', import.meta.url));
+    execFileSync(process.execPath, [adopter, root, transport, database, certificate,
+      typeof environment === 'string' ? environment : fileURLToPath(environment),
+      typeof sourceInput === 'string' ? sourceInput : fileURLToPath(sourceInput), ...endpoints],
+    {timeout: 30000, stdio: 'inherit'});
+    const directory = join(root, 'host');
+    const model = JSON.parse(await readFile(join(directory, 'source/environment.json'), 'utf8'));
+    installed = {tasks: installed.tasks.map(task => {
+      const adoptedTask = model.model_task_contracts.find(candidate => candidate.task_id === task.task_id);
+      assert(adoptedTask);
+      return adoptedTask;
+    })};
+    sourceProbe = observeTwoSourceProvider(duckdb, {original: database, adopted: join(directory, 'source.duckdb')});
+    adoptedInstallation = {directory, inferEvidence};
+  }
+  const installation = adoptedInstallation ?? {
     ...(telemetry === undefined ? {} : {observation: telemetry.connection}),
     directory: join(root, 'host'), sourceProfilePath, modelInstallation: installed.installation,
     // Both publications retain the same finite Host policy across processes.
     hostCapacityPolicy: base.host_policy_profile.capacity,
-    inferEvidence: {target: ['first_assessment', 'second_assessment'], destination,
-      maxBytes: 262144, sink, authorizeCapture(scope) {
-        captureScopes.push(scope);
-        return JSON.parse(scope.policy.wire).unknown_provenance === true;
-      }},
+    inferEvidence,
     authorization: {accountConfiguration,
       ...(deferredResponse ? {leaseMs: 8000} : {}),
       ...(phase === 'resume-denied' ? {decide: view => {
@@ -163,13 +230,7 @@ try {
       reviewers: [{keyId: 'fixture-reviewer', reviewerId: 'fixture-reviewer', principalId: userInfo().username,
         publicKey: keys.publicKey}],
       reviewReaders: [userInfo().username],
-      observe(name, detail) {
-        observed.push({name, detail});
-        if (expectedFailure && name === expectedFailure[0] && detail.code === expectedFailure[1]) {
-          failureNotification.resolve();
-        }
-        if (name === 'acquisition_started') appendFileSync(sourcePath, JSON.stringify({pid: process.pid, detail}) + '\n');
-      },
+      observe,
       async faultInjection(name, detail) {
         if (phase === 'resume-cleanup-pending' && name === 'infer_model_settlement_committed' &&
             calls.length === 4 && !cleanupRefusalInstalled) {
@@ -288,11 +349,17 @@ try {
     if (!existsSync(join(root, 'host.crt'))) execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: root, stdio: 'ignore'});
     const certificate = await readFile(join(root, 'host.crt'));
     setDefaultCACertificates([...getCACertificates('default'), certificate.toString()]);
-    host = await openInstalledRemoteHttpHost({...installation, authenticate: header => header === 'Bearer synthetic-evidence' ? userInfo().username : undefined});
+    const account = adopted ? await readFile(join(installation.directory, 'source/account.json')) : undefined;
+    const principal = adopted ? 'operator' : userInfo().username;
+    host = await openInstalledRemoteHttpHost({...installation,
+      ...(adopted ? {authorization: {principal, connection: 'cli', realization: 'duckdb-acquired',
+        currentAccount: subject => subject === principal ? account : undefined, observe}} : {}),
+      authenticate: header => header === 'Bearer synthetic-evidence' ? principal : undefined});
     server = httpsServer({key: await readFile(join(root, 'host.key')), cert: certificate}, host.handler).listen(0, '127.0.0.1');
     await once(server, 'listening');
     client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`, token: 'synthetic-evidence', durability: 'durable'});
-  } else client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation});
+  } else client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: adopted ? {...installation, authorization: {observe}} : installation});
   let run;
   if (deferredResponse || ['resume', 'approve-second', 'resume-provider-saved', 'resume-unknown', 'resume-denied',
     'resume-cleanup-pending', 'resume-cleanup-retry', 'resume-corrupt',
@@ -425,24 +492,28 @@ try {
   } else {
   if (terminal.status !== 'succeeded') {
     await writeFile(join(root, 'failed-recovery.json'), JSON.stringify({pid: process.pid,
-      phase, ref: run.ref, terminal, observed, calls, sourceCalls: readLines(sourcePath).length}));
+      phase, ref: run.ref, terminal, observed, calls, sourceCalls: sourceReads()}));
     console.error(inspect({terminal, observed, calls}, {depth: 8}));
   }
   assert.equal(terminal.status, 'succeeded');
+  for (const peer of modelPeers) peer.assertHealthy();
   const result = run.result('answer');
   const description = await result.describe();
   assert.deepEqual(description.columns, expectedColumns);
   assert.deepEqual(await result.all(), scenario.expected);
   assert.equal(calls.length, 4);
-  assert.equal(readLines(sourcePath).length, 1);
-  if (scenarioName === 'unicode' && phase === 'complete') {
-    const serial = structuredClone(program);
-    serial.id = 'unsupported-serial-infer-evidence';
-    serial.stages[2].inputs.items.result.stage = 'first';
-    serial.stages[2].steps[1].infer.input = {text: {literal: 'downstream'}};
+  assert.equal(sourceReads(), 1);
+  if (adopted) {
+    const physical = sourceProbe.snapshot();
+    assert.equal(physical.sourceReadSessions, 1);
+    const adoptedDatabase = join(installation.directory, 'source.duckdb');
+    assert.deepEqual(physical.sourceReadCommands.map(command => command.database), [adoptedDatabase]);
+    assert.deepEqual(physical.sourceProviderOpens, [adoptedDatabase]);
+  }
+  if (!adopted && scenarioName === 'unicode' && phase === 'complete') {
     // The original bound Check discloses this Host's downstream Model-input
     // implementation limit. This is not a complete language-validity verdict.
-    await assert.rejects(client.start(serial,
+    await assert.rejects(client.start(serialInferProgram(),
       {submissionRef: client.newSubmission({nonce: 'serial-infer-negative'})}),
       error => error.code === 'SubmissionPreparationFailed' &&
         error.outcome?.problem?.code === 'ClientProgramUnsupported' &&
@@ -457,14 +528,16 @@ try {
   const manifests = [];
   for (const target of ['first_assessment', 'second_assessment']) {
     const receipt = await sink.lookup(subject, target);
-    assert.equal(receipt.manifest.status, 'complete');
-    assert.equal(receipt.manifest.items.length, 2);
-    if (!retryingCleanup) {
-      const scopes = captureScopes.filter(scope => scope.target === target && scope.subject.runDefinitionCid === subject.runDefinitionCid);
-      assert.equal(scopes.length, 1);
-      assert.equal(scopes[0].maxCalls, 2);
-      assert.deepEqual(scopes[0].calls.map(call => call.modelCallSlotCid),
-        receipt.manifest.items.map(item => item.modelCallSlotCid));
+    if (!adopted) {
+      assert.equal(receipt.manifest.status, 'complete');
+      assert.equal(receipt.manifest.items.length, 2);
+      if (!retryingCleanup) {
+        const scopes = captureScopes.filter(scope => scope.target === target && scope.subject.runDefinitionCid === subject.runDefinitionCid);
+        assert.equal(scopes.length, 1);
+        assert.equal(scopes[0].maxCalls, 2);
+        assert.deepEqual(scopes[0].calls.map(call => call.modelCallSlotCid),
+          receipt.manifest.items.map(item => item.modelCallSlotCid));
+      }
     }
     manifests.push(receipt);
   }
@@ -476,7 +549,27 @@ try {
   await writeFile(join(root, 'recovery.json'), JSON.stringify({subject, manifests, pid: process.pid,
     scenario: scenarioName, observationMode, otlpRequests, originalSourcePolicy,
     modelTaskCids: installed.tasks.map(task => task.contract_cid),
-    calls, sourceCalls: readLines(sourcePath).length, terminal, description, ref: run.ref, revision: runtime?.revision}));
+    ...(adopted ? {transport, captureScopes: captureScopes.filter(scope => scope.subject.runDefinitionCid === subject.runDefinitionCid)
+      .map(({target, maxCalls, calls}) => ({target, maxCalls, slots: calls.map(call => call.modelCallSlotCid)}))} : {}),
+    calls, sourceCalls: sourceReads(), terminal, description, ref: run.ref, revision: runtime?.revision}));
+  if (adopted) {
+    // Persist the positive original inventory independently from the negative
+    // submission so the new process can grade the two contracts separately.
+    const serial = serialInferProgram();
+    const checks = {};
+    for (const scope of ['template_only', 'bound_input']) {
+      checks[scope] = await client.check(serial, {kind: 'program', scope});
+    }
+    const submissionRef = client.newSubmission({nonce: 'serial-infer-negative'});
+    const refusal = await client.start(serial, {submissionRef}).then(
+      () => assert.fail('the downstream INFER must be refused'),
+      error => ({code: error.code, problem: error.outcome?.problem?.code,
+        classification: error.outcome?.problem?.classification}));
+    assert.equal(calls.length, 4, 'the refused downstream INFER must not send');
+    assert.equal(sourceReads(), 1);
+    await writeFile(join(root, 'serial-infer-refusal.json'), JSON.stringify({checks, refusal,
+      sourceCalls: sourceReads(), providerCalls: calls.length}));
+  }
   }
   if (['resume-cleanup-pending', 'resume-cleanup-retry'].includes(phase)) {
     const closeOwners = async () => {
@@ -527,8 +620,13 @@ try {
   }
 } finally {
   await client?.close();
+  for (const {server: modelServer} of modelPeers) {
+    modelServer.closeAllConnections();
+    if (modelServer.listening) await new Promise(resolve => modelServer.close(resolve));
+  }
   if (server) {server.closeAllConnections(); await new Promise(resolve => server.close(resolve));}
   await host?.close();
+  sourceProbe?.restore();
   await telemetry?.close();
   if (collector) await new Promise(resolve => collector.close(resolve));
 }
