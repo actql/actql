@@ -144,6 +144,7 @@ extern "js" fn node_file_operation_failure(code : String) -> Unit = "code => { t
 pub fn client_publish_node_root_file(
   loan : NodeRootPublicationLoan,
   overwrite : Bool,
+  before_rename : () -> Bool,
 ) -> Unit {
   if loan.sync_file() != 0 {
     node_file_operation_failure("LocalFileSyncFailed")
@@ -151,6 +152,7 @@ pub fn client_publish_node_root_file(
   }
   let result = @file_replacement.publish_renamed_file(
     () => {
+      guard before_rename() else { return Err("LocalFileOriginalChanged") }
       let error = loan.rename_once(overwrite)
       if error == 0 {
         Ok(())

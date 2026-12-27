@@ -57,7 +57,7 @@ pub(all) struct LocalOrdinaryFileWriter[Issue] {
   start : () -> Result[Unit, Issue]
   append : (Bytes) -> Result[Unit, Issue]
   read_staging : (Int32, Int32) -> Result[Bytes, Issue]
-  publish : () -> Result[(UInt64, UInt64, Int64), Issue]
+  publish : (() -> Bool) -> Result[(UInt64, UInt64, Int64), Issue]
   close : () -> Bool
 }
 

@@ -220,6 +220,20 @@ fn native_project_file_store_installation(
 }
 
 ///|
+fn NativeLocalProjectFileStoreInstallation::account_allows_write(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  host : NativeLocalHostConnection,
+  material : NativeLocalAdoptionMaterial,
+) -> Bool {
+  @host.client_local_adopted_current_account(material, host.database)
+  is Ok(account) &&
+  account.configuration_cid() == self.account_configuration_cid &&
+  journal.operation_account(host, material, self.authority)
+  is Ok(@authorization.Allow(_))
+}
+
+///|
 /// Recheck the installed Project and the same Account tuple before entering a
 /// new physical attempt. A saved approval cannot issue this write permission.
 fn NativeLocalProjectFileStoreInstallation::current_in_original_read(
@@ -233,11 +247,7 @@ fn NativeLocalProjectFileStoreInstallation::current_in_original_read(
   ) => {
     Ok(
       self.project.current(journal, host, operations.reads) &&
-      @host.client_local_adopted_current_account(material, host.database)
-      is Ok(account) &&
-      account.configuration_cid() == self.account_configuration_cid &&
-      journal.operation_account(host, material, self.authority)
-      is Ok(@authorization.Allow(_)) &&
+      self.account_allows_write(journal, host, material) &&
       journal.operation_scope(
         host,
         material,
@@ -526,6 +536,26 @@ priv struct NativeLocalProjectFileStoreWriter {
 }
 
 ///|
+/// Physical staging uses the original continuation and its own descriptor
+/// checks. Only entry and the atomic rename reopen the full write authority.
+fn NativeLocalEffectResumeOriginal::file_store_work_live(
+  self : Self,
+  controlled : NativeLocalStoreOperation,
+) -> Bool {
+  let receiver = controlled.receiver
+  self.action is Some(Claimed(claim)) &&
+  @env.now().reinterpret_as_int64() < claim.acknowledged_expiry_ms &&
+  !self.retired &&
+  !self.host.closed &&
+  !self.host.journal.fenced &&
+  !receiver.closing &&
+  !receiver.closed &&
+  !receiver.cleanup &&
+  receiver.primary is None &&
+  !(receiver.source_control is Some(control) && control.stop_requested)
+}
+
+///|
 /// Admit the original Command request again only through its saved Preview
 /// row and fresh dispatch. The writer checks both the resumed claim and the
 /// distinct files.write tuple on the same Run's original Read.
@@ -544,26 +574,21 @@ fn NativeLocalEffectResumeOriginal::open_approved_project_file_writer(
   NativeLocalProjectFileStoreWriter,
   NativeLocalFileWriteInstallationIssue,
 ] {
-  let permitted = () => {
-    self.with_approved_effect_read(
-      () => {
-        if self.authority_current(dispatch=Some(dispatch)) &&
-          installation.current_in_original_read(controlled.receiver.capture) {
-          Ok(())
-        } else {
-          Err(HostAttestationUnavailable)
-        }
-      },
-      controlled~,
-    )
-    is Ok(_)
+  let live = () => self.file_store_work_live(controlled)
+  let write_current = () => {
+    live() &&
+    self.authority_current(dispatch=Some(dispatch), require_uncancelled=true) &&
+    installation.current_in_original_read(controlled.receiver.capture)
+  }
+  let before_rename = () => {
+    self.with_approved_effect_read(() => Ok(write_current()), controlled~)
+    is Ok(true)
   }
   let original = self.with_approved_effect_read(
     () => {
       guard physical_equal(dispatch.journal, self.host.journal) &&
         dispatch.request == self.request &&
-        self.authority_current(dispatch=Some(dispatch)) &&
-        installation.current_in_original_read(controlled.receiver.capture) &&
+        write_current() &&
         self.application_original_in_original_read() is Ok(original) &&
         @publication.effect_preview_member_kind(original.preview, member_index) ==
         Some("command") &&
@@ -598,7 +623,8 @@ fn NativeLocalEffectResumeOriginal::open_approved_project_file_writer(
   )
   guard original is Ok(request) else { return Err(ForeignOriginal) }
   installation.open_writer(
-    permitted,
+    live,
+    before_rename,
     request,
     temporary,
     max_bytes,
@@ -612,6 +638,7 @@ fn NativeLocalEffectResumeOriginal::open_approved_project_file_writer(
 fn NativeLocalProjectFileStoreInstallation::open_writer(
   self : Self,
   current : () -> Bool,
+  before_rename : () -> Bool,
   request : NativeLocalProjectFileStoreRequest,
   temporary : String,
   max_bytes : Int64,
@@ -623,7 +650,7 @@ fn NativeLocalProjectFileStoreInstallation::open_writer(
 ] {
   guard primitives is Some(physical) else {
     return self.open_native_writer(
-      current, request, temporary, max_bytes, cleanup,
+      current, before_rename, request, temporary, max_bytes, cleanup,
     )
   }
   guard physical.ordinary_file_write is Some(port) && current() else {
@@ -655,7 +682,7 @@ fn NativeLocalProjectFileStoreInstallation::open_writer(
     append: child.append,
     read_staging: child.read_staging,
     publish: () => {
-      (child.publish)().map(pair => {
+      (child.publish)(before_rename).map(pair => {
         let (device, inode, size) = pair
         @filesystem.NativeFileGeneration::{ device, inode, size, }
       })
@@ -730,6 +757,7 @@ fn NativeLocalProjectFileStoreWriter::write_approved_content(
 fn NativeLocalProjectFileStoreInstallation::open_native_writer(
   self : Self,
   current : () -> Bool,
+  before_rename : () -> Bool,
   request : NativeLocalProjectFileStoreRequest,
   temporary : String,
   max_bytes : Int64,
@@ -816,6 +844,7 @@ fn NativeLocalProjectFileStoreInstallation::open_native_writer(
             request.overwrite,
             root_current,
             verified_staging=sampled,
+            before_rename~,
           )
         },
       })
@@ -1070,9 +1099,15 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_project_file_store_row(
         @values.reference_available(input.reference) &&
         self.with_approved_effect_read(
           () => {
-            if installation.current_in_original_read(
-                controlled.receiver.capture,
-              ) {
+            let capture = controlled.receiver.capture
+            if capture.with_current_adoption_material_in_original_read((
+                host,
+                material,
+                _,
+              ) => {
+                Ok(installation.account_allows_write(capture, host, material))
+              })
+              is Ok(true) {
               Ok(())
             } else {
               Err(HostAttestationUnavailable)
@@ -1613,7 +1648,6 @@ fn NativeLocalEffectResumeOriginal::restore_generated_store_input(
   self : Self,
   original : NativeLocalSavedEffectApprovalOriginal,
   operation : NativeLocalStoreOperation,
-  installation : NativeLocalProjectFileStoreInstallation,
   store : @publication_store.Store,
   ledger : @resources.Ledger,
   input : NativeLocalProjectFileStoreRequest,
@@ -1659,19 +1693,14 @@ fn NativeLocalEffectResumeOriginal::restore_generated_store_input(
     max_depth: wire.max_depth,
     max_text_units: wire.max_wire_bytes,
   }
-  let current = () => {
-    self.with_approved_effect_read(
-      () => {
-        Ok(
-          self.authority_current() &&
-          installation.current_in_original_read(operation.receiver.capture),
-        )
-      },
+  let current = () => self.file_store_work_live(operation)
+  let read_allowed = self.with_approved_effect_read(
+      () => Ok(self.authority_current()),
       controlled=operation,
     )
     is Ok(true)
-  }
-  guard current() &&
+  guard read_allowed &&
+    current() &&
     @publication.prepare_stored_generated_content_reference(
       input.content_wire,
       binding,
@@ -1763,7 +1792,7 @@ async fn NativeLocalSavedEffectFileWork::drive_registered_store_attempt(
     original.wire_limits.max_wire_bytes,
     () => {
       continuation.restore_generated_store_input(
-        original, operation, installation, store, ledger, request, cleanup,
+        original, operation, store, ledger, request, cleanup,
       )
     },
     cleanup,

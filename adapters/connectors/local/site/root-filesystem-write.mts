@@ -27,9 +27,10 @@ export function closeRootFile(moon: RootFileWriterRuntime, cleanup: Cleanup, clo
     close as Parameters<RootFileWriterRuntime['clientCloseNodeRootFile']>[1]);
 }
 
-export function publishRootFile(moon: RootFileWriterRuntime, overwrite: boolean, borrow: (run: (loan: unknown) => void) => unknown) {
+export function publishRootFile(moon: RootFileWriterRuntime, overwrite: boolean,
+  borrow: (run: (loan: unknown) => void) => unknown, beforeRename = () => true) {
   return borrow(loan => moon.clientPublishNodeRootFile(
-    loan as Parameters<RootFileWriterRuntime['clientPublishNodeRootFile']>[0], overwrite));
+    loan as Parameters<RootFileWriterRuntime['clientPublishNodeRootFile']>[0], overwrite, beforeRename));
 }
 
 type PayloadLoan = Parameters<RootPayloadWriterRuntime['clientStageNodePayloadFile']>[0];

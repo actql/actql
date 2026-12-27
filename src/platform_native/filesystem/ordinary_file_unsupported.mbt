@@ -18,8 +18,10 @@ pub fn Writer::publish_ordinary_file(
   _overwrite : Bool,
   _current : () -> Bool,
   verified_staging~ : NativeOrdinaryStageObservation? = None,
+  before_rename~ : () -> Bool = () => true,
 ) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
   ignore(verified_staging)
+  ignore(before_rename)
   Err(UnsupportedTarget)
 }
 

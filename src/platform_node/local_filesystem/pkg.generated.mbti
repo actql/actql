@@ -18,7 +18,7 @@ pub fn client_measure_node_root_file(NodeResultPayloadReader, Int64, Bool) -> @j
 
 pub fn client_node_root_file_metadata_version(Int64, Int64, Int64) -> String
 
-pub fn client_publish_node_root_file(NodeRootPublicationLoan, Bool) -> Unit
+pub fn client_publish_node_root_file(NodeRootPublicationLoan, Bool, () -> Bool) -> Unit
 
 pub fn client_read_node_result_payload(NodeResultPayloadReader, Int64, String, Int32, Bool) -> @js_async.Promise[String]
 

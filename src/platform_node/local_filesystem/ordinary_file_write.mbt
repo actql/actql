@@ -48,7 +48,8 @@ extern "js" fn NodeOrdinaryFileWriter::read_staging(
 ///|
 extern "js" fn NodeOrdinaryFileWriter::publish(
   self : Self,
-) -> NodeOrdinaryFileGeneration = "child => child.publish().generation"
+  before_rename : () -> Bool,
+) -> NodeOrdinaryFileGeneration = "(child, beforeRename) => child.publish(beforeRename).generation"
 
 ///|
 extern "js" fn NodeOrdinaryFileWriter::close(self : Self) -> Bool = "child => child.close().pending === false"
@@ -122,9 +123,9 @@ fn node_ordinary_file_write(
             ordinary_file_write_issue,
           )
         },
-        publish: () => {
+        publish: before_rename => {
           observe_local_io(() => {
-            let generation = child.publish()
+            let generation = child.publish(before_rename)
             (generation.device(), generation.inode(), generation.size())
           }).map_err(ordinary_file_write_issue)
         },

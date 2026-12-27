@@ -211,7 +211,7 @@ pub fn Writer::is_sealed(Self) -> Bool
 pub fn Writer::link_staging_retaining_name(Self, Root, String) -> Result[NativeFileGeneration, NativeFilesystemIssue]
 pub fn Writer::observe_ordinary_staging(Self) -> Result[NativeOrdinaryStageObservation, NativeFilesystemIssue]
 pub fn Writer::ownership(Self) -> NativeFileOwnership
-pub fn Writer::publish_ordinary_file(Self, NativeDirectoryObservation, String, Bool, () -> Bool, verified_staging? : NativeOrdinaryStageObservation?) -> Result[NativeFileGeneration, NativeFilesystemIssue]
+pub fn Writer::publish_ordinary_file(Self, NativeDirectoryObservation, String, Bool, () -> Bool, verified_staging? : NativeOrdinaryStageObservation?, before_rename? : () -> Bool) -> Result[NativeFileGeneration, NativeFilesystemIssue]
 pub fn Writer::read_ordinary_staging(Self, Int32, Int32) -> Result[Bytes, NativeFilesystemIssue]
 pub fn Writer::replace_observed_file(Self, NativeFileObservation, Lock) -> Result[NativeFileGeneration, NativeFilesystemIssue]
 pub fn Writer::seal(Self, String) -> Result[NativeFileGeneration, NativeFilesystemIssue]

@@ -448,6 +448,7 @@ fn NativeLocalEffectResumeOriginal::authority_current(
   resume_write~ : Bool = false,
   dispatch~ : NativeClientEffectDispatchClaim? = None,
   publication~ : NativeLocalPublisherBinding? = None,
+  require_uncancelled~ : Bool = false,
 ) -> Bool {
   guard !self.retired &&
     !self.host.closed &&
@@ -590,6 +591,7 @@ fn NativeLocalEffectResumeOriginal::authority_current(
     }
   }
   guard metadata is Ok(Some(actual)) &&
+    (!require_uncancelled || !actual.cancellation_requested) &&
     actual.checkpoint_cid == checkpoint.artifact.checkpoint_cid &&
     actual.run_definition_cid ==
     @publication.publication_contract_identity(self.record.definition) &&

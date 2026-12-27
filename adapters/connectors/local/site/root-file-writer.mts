@@ -181,14 +181,18 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
         return bytes;
       });
     },
-    publish() {
+    publish(beforeRename: () => boolean = () => true) {
       return perform(()=>{
         if (writer === undefined || publishAttempted) fail('LocalFileWriteUnavailable');
         publishAttempted = true; // A thrown post-rename durability is Unknown, not resend.
         const staged = call('fileRootStat', writer);
         if (staged.size !== BigInt(written) || staged.links !== 1n || !sameStaging(staged))
           fail('LocalFileOriginalChanged');
-        publishRootFile(moon, overwrite, publish => call('withFileRootPublication', writer, publish));
+        publishRootFile(moon, overwrite, publish => call('withFileRootPublication', writer, publish), () => {
+          if (beforeRename() !== true) return false;
+          current();
+          return sameStaging(call('fileRootStat', writer));
+        });
         current();
         const published = call('fileRootStat', writer);
         if (published.dev !== staged.dev || published.ino !== staged.ino ||

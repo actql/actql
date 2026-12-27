@@ -359,6 +359,7 @@ pub fn Writer::publish_ordinary_file(
   overwrite : Bool,
   current : () -> Bool,
   verified_staging~ : NativeOrdinaryStageObservation? = None,
+  before_rename~ : () -> Bool = () => true,
 ) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
   let root = directory.root
   let state = replacement_writer_state_ffi(self, root)
@@ -416,6 +417,7 @@ pub fn Writer::publish_ordinary_file(
       }
     },
     recheck_originals: () => {
+      guard before_rename() else { return Err(GenerationMismatch) }
       require_current().bind(_ => {
         if replacement_staging_name_stat_ffi(self, out) && same_staging() {
           Ok(())

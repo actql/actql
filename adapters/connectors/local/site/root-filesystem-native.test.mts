@@ -141,6 +141,67 @@ test('actual Local write child keeps acquired cleanup before current refusal and
   assert.equal(readFileSync(join(path,'result'),'utf8'),'keep');assert.equal(pending.close().pending,false);
 });
 
+test('actual Local writer checks original publication once for one or several chunks', () => {
+  const path = directory('writer-child-publication-fence');
+  for (const [label, chunks, allow] of [
+    ['one', ['onetwo'], true],
+    ['many', ['one', 'two'], true],
+    ['revoked', ['one', 'two'], false],
+  ] as const) {
+    let rootChecks = 0, renameChecks = 0, renames = 0;
+    const observed = {...native, withFileRootPublication(original: unknown, publish: (loan: unknown) => void) {
+      return native.withFileRootPublication(original, raw => {
+        type Loan = {syncFile(): number; syncParent(): number; renameOnce(overwrite: boolean): number; recordRename(): void};
+        const loan = raw as Loan;
+        return publish({
+          syncFile: () => loan.syncFile(),
+          syncParent: () => loan.syncParent(),
+          renameOnce(overwrite: boolean) {renames++; return loan.renameOnce(overwrite);},
+          recordRename: () => loan.recordRename(),
+        } satisfies Loan);
+      });
+    }};
+    const temporaryName = '.' + label;
+    const destination = join(path, label);
+    if (!allow) writeFileSync(destination, 'keep');
+    const generation = () => {
+      const {dev, ino, size, mtimeNs, ctimeNs} = lstatSync(destination, {bigint: true});
+      return [dev, ino, size, mtimeNs, ctimeNs];
+    };
+    const unchanged = allow ? undefined : generation();
+    const child = prepareLocalFileWrite({moon: fileRuntime, native: observed, rootPath: path,
+      path: label, temporaryName, maxBytes: 6, assertCurrent() {},
+      rootMatches() {rootChecks++; return true;}});
+    child.start();
+    let offset = 0;
+    for (const chunk of chunks) child.write(Buffer.from(chunk));
+    for (const chunk of chunks) {
+      assert.equal(child.readStaging(offset, chunk.length).toString(), chunk);
+      offset += chunk.length;
+    }
+    const beforeRename = () => {
+      renameChecks++;
+      assert.equal(renames, 0);
+      assert.equal(rootChecks, 1);
+      return allow;
+    };
+    if (allow) {
+      const staged = lstatSync(join(path, temporaryName), {bigint: true});
+      assert.deepEqual(child.publish(beforeRename).generation,
+        {device: staged.dev, inode: staged.ino, size: 6n});
+    } else {
+      assert.throws(() => child.publish(beforeRename), {code: 'LocalFileOriginalChanged'});
+    }
+    assert.equal(rootChecks, 1);
+    assert.equal(renameChecks, 1);
+    assert.equal(renames, allow ? 1 : 0);
+    assert.equal(child.close().pending, false);
+    assert.equal(existsSync(join(path, temporaryName)), false);
+    assert.equal(readFileSync(destination, 'utf8'), allow ? 'onetwo' : 'keep');
+    if (unchanged !== undefined) assert.deepEqual(generation(), unchanged);
+  }
+});
+
 test('actual Local writer takes no staging file from a different adopted Root', () => {
   const path = directory('writer-child-original-root');
   const saved = lstatSync(path, {bigint: true});

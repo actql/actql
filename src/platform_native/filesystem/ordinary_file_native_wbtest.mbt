@@ -435,3 +435,55 @@ test "exclusive file lock keeps its marker on unknown close and never recloses a
   // Deliberately retain the original Unknown marker; no whole cleanup ACK.
   root.close().unwrap()
 }
+
+///|
+test "ordinary file validates once immediately before rename for one or several stages" {
+  let root = open_root(ordinary_file_fixture()).unwrap()
+  defer root.close().unwrap()
+  let directory = root.observe_directory().unwrap()
+  directory.lock_for_file_store().unwrap()
+  for
+    (name, chunks, allowed) in [
+      ("boundary-one", [b"onetwo"], true),
+      ("boundary-many", [b"one", b"two"], true),
+      ("boundary-revoked", [b"one", b"two"], false),
+    ] {
+    let stage = name + "-stage"
+    let writer = root.create_file_writer_with_custody(stage, 6L).unwrap()
+    let before_rename = Ref(0)
+    for chunk in chunks {
+      writer.append(chunk).unwrap()
+    }
+    let staged = writer.observe_ordinary_staging().unwrap()
+    let mut offset = 0
+    for chunk in chunks {
+      assert_eq(
+        writer.read_ordinary_staging(offset, chunk.length()).unwrap(),
+        chunk,
+      )
+      offset += chunk.length()
+    }
+    let published = writer.publish_ordinary_file(
+      directory,
+      name,
+      false,
+      () => true,
+      verified_staging=Some(staged),
+      before_rename=() => {
+        before_rename.val += 1
+        allowed
+      },
+    )
+    assert_eq(before_rename.val, 1)
+    if allowed {
+      let generation = published.unwrap()
+      assert_eq(root.inspect_file_generation(name).unwrap(), Some(generation))
+      assert_eq(generation.size, 6L)
+    } else {
+      assert_true(published is Err(GenerationMismatch))
+      assert_eq(root.inspect_file_generation(name).unwrap(), None)
+    }
+    writer.cancel().unwrap()
+    assert_eq(root.inspect_file_generation(stage).unwrap(), None)
+  }
+}
