@@ -54,7 +54,8 @@ const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra]
 assert(duckdbLibrary && extra.length === 0 &&
   (selection === undefined || selection === '--ordered-file-model-effect' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
-    selection === '--file-create-from-model' || selection === '--adopted-source-namespace'),
+    selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
+    selection === '--terminal-serialization-capacity'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -2129,13 +2130,15 @@ try {
 }
 `;
 
-async function prepareTerminalContentFixture(mode: 'local' | 'remote', label: string) {
+async function prepareTerminalContentFixture(mode: 'local' | 'remote', label: string,
+  capacity?: {source: string; rows: number}) {
   const input = terminalMockScenario('terminal-content');
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
   assert(runtime);
   const directory = join(scratch.path, `${label}-${mode}`);
   const configurationDirectory = await writeFiniteValuesOperatorFixture({
     artifactDirectory: platformPackage, artifact, directory, resultName: input.result,
+    numericRows: capacity?.rows,
   });
   const env: NodeJS.ProcessEnv = {...process.env, HOME: join(directory, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
   child([cli, '--mode', 'local', '--config-root', configurationDirectory, '--config-file', 'config.json',
@@ -2147,11 +2150,81 @@ async function prepareTerminalContentFixture(mode: 'local' | 'remote', label: st
     env.NODE_EXTRA_CA_CERTS = join(directory, 'host.crt');
   }
   const program = join(directory, input.path);
-  await writeFile(program, input.source, {flag: 'wx'});
+  await writeFile(program, capacity?.source ?? input.source, {flag: 'wx'});
   const run = (phase: 'submit' | 'read' | 'read-corrupt-index' | 'refuse-missing-journal', selection = 'original') =>
     child(['--input-type=module', '-e', terminalContentOperation, directory, mode, phase, program, input.result, selection],
       consumer, env, `${label}-${mode}-${phase}`);
-  return {directory, configurationDirectory, program, run};
+  return {directory, configurationDirectory, program, run, env};
+}
+
+async function checkTerminalSerializationCapacity() {
+  const input = terminalMockScenario('terminal-content');
+  const adoptedRows = 10001;
+  for (const rows of [10000, adoptedRows]) {
+    const program = JSON.parse(input.source);
+    const [values, serialization] = program.stages[0].steps;
+    const valuesRows = Array.from({length: rows}, (_, index) => ({id: rows - index}));
+    values.values.rows = valuesRows;
+    const bytes = valuesRows.map(row => JSON.stringify(row) + '\n').join('');
+    serialization.serialize.bounds = {max_rows: adoptedRows, max_bytes: 200000};
+    const source = JSON.stringify(program);
+    const verify = (answer: {row_count: number; size_bytes: number;
+      content: {metadata: {content_cid: string}}}[]) => {
+      assert.equal(answer.length, 1);
+      assert.equal(answer[0].row_count, rows);
+      assert.equal(answer[0].size_bytes, Buffer.byteLength(bytes));
+      assert.equal(answer[0].content.metadata.content_cid,
+        'sha256:' + createHash('sha256').update(bytes).digest('hex'));
+    };
+    for (const entry of ['cli', 'sdk']) {
+      const label = `terminal-capacity-${rows}-${entry}`;
+      const fixture = await prepareTerminalContentFixture('local', label, {source, rows: adoptedRows});
+      const {directory, configurationDirectory, run, env} = fixture;
+      const native = (phase: string, args: string[]) =>
+        child([cli, '--mode', 'local', '--config-root', configurationDirectory,
+          '--config-file', 'config.json', ...args], directory, env, label + '-' + phase);
+      let readSaved: () => void;
+      if (entry === 'cli') {
+        const execution = native('submit', ['run', basename(fixture.program), '--format', input.format, '--json']);
+        const state = JSON.parse(execution.stdout);
+        assert.equal(state.status, 'succeeded');
+        const read = ['result', state.run_id, '--result', input.result, '--format', 'jsonl'];
+        const original = JSON.parse(native('result', read).stdout);
+        verify([original]);
+        readSaved = () => {
+          const cold = native('cold', read);
+          assert.notEqual(cold.pid, execution.pid);
+          assert.deepEqual(JSON.parse(cold.stdout), original);
+          const saved = JSON.parse(native('status', ['status', state.run_id, '--json']).stdout);
+          assert.equal(saved.run_id, state.run_id);
+          assert.equal(saved.status, 'succeeded');
+        };
+      } else {
+        const execution = run('submit');
+        const original = JSON.parse(execution.stdout);
+        verify(original.rows);
+        assert.equal(original.starts, 1);
+        readSaved = () => {
+          const cold = run('read');
+          assert.notEqual(cold.pid, execution.pid);
+          assert.deepEqual(JSON.parse(cold.stdout), {...original, starts: 0});
+        };
+      }
+      const {native: {run: {store_name: storeName}}} =
+        JSON.parse(await readFile(join(configurationDirectory, 'run-installation.json'), 'utf8'));
+      const store = join(directory, storeName);
+      const contents = (await readdir(store)).filter(file => /^captured-content-[0-9a-f]{64}$/u.test(file));
+      assert.equal(contents.length, 1);
+      const holding = join(store, contents[0]);
+      const original = await stat(holding, {bigint: true});
+      await rename(fixture.program, fixture.program + '.withheld');
+      readSaved();
+      const cold = await stat(holding, {bigint: true});
+      assert.deepEqual([cold.dev, cold.ino, cold.mtimeNs, cold.ctimeNs],
+        [original.dev, original.ino, original.mtimeNs, original.ctimeNs]);
+      assert.equal(await readFile(holding, 'utf8'), bytes);
+    }
+  }
 }
 
 async function checkExpiredSubmissionEpoch() {
@@ -3203,6 +3276,8 @@ try {
     await checkAdoptedSourceNamespace();
   } else if (selection === '--file-create-from-model') {
     await checkDirectFileEffect('local', 'sdk', undefined, fileCreateMockProject({fromModel: true}));
+  } else if (selection === '--terminal-serialization-capacity') {
+    await checkTerminalSerializationCapacity();
   } else {
     await checkInstalledSourceInterop();
   }
