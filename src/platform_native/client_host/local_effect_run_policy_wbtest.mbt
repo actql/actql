@@ -198,6 +198,18 @@ test "Native Effect finite Policy commits with original material and reopens wit
         let (reference, preparation, request, allowed, definition, issued) = finite_policy_effect_input(
           capture, policy, "finite-original",
         )
+        let before_clock = finite_policy_submission_row(capture, reference)
+        assert_true(before_clock.run_admission is None)
+        assert_true(
+          capture.prepare_run_policy_in_original_read(
+            policy, reference, preparation, request, "not-a-time", 1002.0,
+          )
+          is Err(Journal(CustodyLost)),
+        )
+        let after_clock = finite_policy_submission_row(capture, reference)
+        assert_eq(after_clock.revision, before_clock.revision)
+        assert_true(after_clock.run_admission is None)
+        assert_true(finite_policy_saved_row(capture, request) is None)
         let accepted = finite_policy_accept_effect(
           capture, policy, reference, preparation, request, allowed, definition,
           issued, "2026-10-10T00:00:00.000Z", 1002.0,
@@ -279,6 +291,9 @@ test "Native Effect finite Policy commits with original material and reopens wit
           .unwrap()
         assert_eq(replayed.revision, accepted.revision)
         let after = finite_policy_saved_row(capture, request).unwrap()
+        assert_eq(after.revision, record.revision)
+        assert_false(after.physical_start_claimed)
+        assert_false(after.dispatch_reserved)
         assert_eq(
           run_record_body(after).unwrap(),
           run_record_body(record).unwrap(),
