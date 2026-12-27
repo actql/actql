@@ -510,6 +510,27 @@ fn native_saved_model_success_locations(
 }
 
 ///|
+/// A cancellation observation can authenticate the original HTTP response
+/// but cannot admit replay or entry. Require its exact accepted head at this
+/// revision. The ordinary initial read remains fenced by any cancellation.
+fn NativeClientRunRecord::admits_initial_settlement_read(
+  self : Self,
+  cancelled : @host.ClientAcceptedCancellationHead?,
+  require_raw : Bool,
+  has_ordinal : Bool,
+) -> Bool {
+  match cancelled {
+    None => self.checkpoint is None && !self.cancellation_requested()
+    Some(head) =>
+      require_raw &&
+      has_ordinal &&
+      self.initial_compute_claimed() &&
+      self.cancellation_head == Some(head) &&
+      head.observed_revision == self.revision
+  }
+}
+
+///|
 /// Read one settled call from the caller's entered Journal snapshot. A
 /// response replay can use a deferred Read without reserving a writer.
 fn read_native_model_settlement_in_snapshot(
@@ -519,6 +540,7 @@ fn read_native_model_settlement_in_snapshot(
   selection : NativeSavedModelSettlementSelection,
   max_bytes : Int64,
   reads : NativeClientJournalReadAccess,
+  cancelled~ : @host.ClientAcceptedCancellationHead? = None,
 ) -> Result[NativeSavedModelSettlement, NativeClientRunJournalIssue] {
   let (attempt_cid, selection_valid) = match selection {
     SavedFailure(attempt, raw) => (attempt, saved_effect_capture_cid_valid(raw))
@@ -543,7 +565,12 @@ fn read_native_model_settlement_in_snapshot(
         recorded.slot >= 0 &&
         (match recorded.claim {
           Some(claim) => claim.owns_recorded_model_response(run, recorded.at)
-          None => run.checkpoint is None && !run.cancellation_requested()
+          None =>
+            run.admits_initial_settlement_read(
+              cancelled,
+              recorded.require_raw,
+              recorded.attempt.has_ordinal,
+            )
         }),
       )
   }

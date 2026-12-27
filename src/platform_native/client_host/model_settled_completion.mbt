@@ -426,6 +426,15 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               head.observed_revision == run.revision else {
               return Ok(None)
             }
+            match
+              host.journal.confirmed_save_cancellation(
+                run,
+                request.namespace_id,
+                reads,
+              ) {
+              Ok(_) => ()
+              Err(issue) => return Err(issue)
+            }
           }
           let scopes : Array[NativeCompletedModelScope] = Array(
             capacity=locations.length(),
@@ -516,6 +525,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                   selection,
                   self.max_snapshot_bytes,
                   reads,
+                  cancelled=run.cancellation_head,
                 ) {
                 Err(issue) => return Err(issue)
                 Ok(original) if original.success is None || cancelling =>
