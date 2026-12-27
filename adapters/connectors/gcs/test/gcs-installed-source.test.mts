@@ -534,7 +534,7 @@ for (const storedGzip of [false, true]) {
       } : {body: Buffer.from('123456789'), crc32c: '4waSgw==',
         contentCid: 'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225'};
       const objects = [
-        {name: value.profile.prefix + 'first.pdf', ...first},
+        {name: value.profile.prefix + 'first%2F.pdf', ...first},
         {name: value.profile.prefix + 'second.pdf', body: Buffer.from('9876543210'), crc32c: '8NKNIA==',
           contentCid: 'sha256:7619ee8cea49187f309616e30ecf54be072259b43760f1f550a644945d5572f2'},
       ].map(({name, body, crc32c, contentCid, contentEncoding}) => ({body, contentCid, item: {
@@ -554,8 +554,10 @@ for (const storedGzip of [false, true]) {
           reply.end(JSON.stringify({kind: 'storage#objects', items: objects.map(object => object.item)}));
           return;
         }
-        const object = objects.find(({item}) => decodeURIComponent(url.pathname) === `${container}/${item.name}`);
+        const name = decodeURIComponent(url.pathname.slice(container.length + 1));
+        const object = objects.find(({item}) => name === item.name);
         assert.ok(object);
+        assert.equal(url.pathname, `${container}/${encodeURIComponent(object.item.name)}`);
         assert.equal(url.searchParams.get('generation'), object.item.generation);
         const media = url.searchParams.get('alt') === 'media';
         const gzip = media && object.item.contentEncoding === 'gzip';
@@ -634,6 +636,8 @@ for (const storedGzip of [false, true]) {
       assert.notEqual(reopened.pid, process.pid);
       assert.deepEqual(reopened.ref, run.ref);
       assert.equal(reopened.state, 'succeeded');
+      assert.equal(reopened.runId, terminal.run_id);
+      assert.equal(reopened.revision, terminal.revision);
       assert.equal(reopened.control?.physical_stop, 'confirmed');
       assert.equal(reopened.credentialReads, 0);
       assert.deepEqual(reopened.rows, rows);
