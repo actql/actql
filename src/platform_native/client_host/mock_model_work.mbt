@@ -1694,25 +1694,19 @@ pub fn NativeClientMockModelWork::close(
           }
           saved.exporter = None
         }
-        let capacity_refused = self.settlement
-          is Some({ capacity_refused_start: Some(_), .. })
-        if capacity_refused && self.settlement is Some(saved) {
-          // The refused evidence Write never granted a settlement ACK. Stop
-          // this Work and return the original physical Call on its false arm.
-          @infer.cancel(active) |> ignore
-          guard !saved.journal_recorded &&
-            @model.retire_refused_model_evidence_settlement(saved.original) else {
-            return Err(CleanupPending)
+        let refused = self.settlement is Some({ refusal: Some(_), .. })
+        if self.settlement is Some({ refusal: Some((reason, _)), .. } as saved) {
+          guard !saved.journal_recorded else { return Err(CleanupPending) }
+          let retired = match reason {
+            RefusedOverrun =>
+              saved.store_complete &&
+              @model.retire_refused_model_overrun(saved.original)
+            EvidenceCapacity | InputCapacity | SettlementIndexCapacity => {
+              @infer.cancel(active) |> ignore
+              @model.retire_refused_model_evidence_settlement(saved.original)
+            }
           }
-          self.settlement = None
-        }
-        let refused = self.settlement is Some({ refused_start: Some(_), .. })
-        if refused && self.settlement is Some(saved) {
-          guard !saved.journal_recorded &&
-            saved.store_complete &&
-            @model.retire_refused_model_overrun(saved.original) else {
-            return Err(CleanupPending)
-          }
+          guard retired else { return Err(CleanupPending) }
           self.settlement = None
         }
         if self.settlement is Some(saved) &&
@@ -1730,9 +1724,7 @@ pub fn NativeClientMockModelWork::close(
         @infer.cancel(active) |> ignore
         if !@infer.execution_stopped(active) {
           match @infer.advance_cancelled(active, NATIVE_MODEL_TURN_STEPS) {
-            Ok(@infer.Failed(@infer.Model(@model.Ledger(TokenLimit)), ..)) if (
-                refused || capacity_refused
-              ) &&
+            Ok(@infer.Failed(@infer.Model(@model.Ledger(TokenLimit)), ..)) if refused &&
               @infer.execution_stopped(active) => ()
             Ok(@infer.Failed(@infer.Model(@model.UnknownCalls), ..)) if self.provider_role
               is PortableHttp(_) &&

@@ -1248,6 +1248,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
               )
             ),
           ),
+          model_start=model_results.map(_ => start),
           failed_initial_model=if model_results is Some(_) &&
             start is FirstValuesStart(start) {
             Some(start)

@@ -132,9 +132,9 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
         if entry.body != expected_entry {
           return Err(Journal(CustodyLost))
         }
-        let mut refused_start = None
-        let mut capacity_start = None
+        let mut refused = None
         let mut holdings_staged = false
+        let mut staging_entered = false
         let committed = host.journal.with_model_clocked_write(
           Some(self.current_time),
           operations.reads,
@@ -228,6 +228,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                   !record.cancellation_requested() else {
                   return Err(CustodyLost)
                 }
+                staging_entered = true
                 let fund = bytes => {
                   self.capture.fund_model_captured_input_store(bytes)
                 }
@@ -247,6 +248,12 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                     .map_err(issue => PublicationObservation(issue))
                   }) {
                   Ok(_) => holdings_staged = true
+                  Err(
+                    PublicationObservation(Database(CapacityExceeded)) as issue,
+                  ) => {
+                    refused = Some(InputCapacity)
+                    return Err(issue)
+                  }
                   Err(issue) => return Err(issue)
                 }
               }
@@ -267,6 +274,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
               !record.cancellation_requested() &&
               publisher.current_in_mode(true, reads=Some(operations.reads)) {
               guard borrowed is Some(write) else { return Err(CustodyLost) }
+              staging_entered = true
               match
                 self.stage_initial_model_settlement_input(
                   host,
@@ -280,11 +288,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                 ) {
                 Ok(_) => holdings_staged = true
                 Err(PublicationObservation(Database(CapacityExceeded)) as issue) => {
-                  capacity_start = self.original_values_evidence_start(
-                    host.journal,
-                    record,
-                    saved,
-                  )
+                  refused = Some(InputCapacity)
                   return Err(issue)
                 }
                 Err(issue) => return Err(issue)
@@ -307,7 +311,10 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
               ) {
               Ok(value) => value
               Err(@model.ForeignOriginal) => return Err(ForeignRun)
-              Err(@model.Limit) => return Err(CapacityExceeded)
+              Err(@model.Limit) => {
+                refused = Some(SettlementIndexCapacity)
+                return Err(CapacityExceeded)
+              }
               Err(@model.Encoding) => return Err(Encoding)
             }
             match
@@ -323,7 +330,10 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                 operations,
               ) {
               Ok(_) => ()
-              Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
+              Err(@sqlite.CapacityExceeded) => {
+                refused = Some(SettlementIndexCapacity)
+                return Err(CapacityExceeded)
+              }
               Err(issue) => return Err(Physical(issue))
             }
             insert_client_journal_value(
@@ -335,23 +345,20 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
             )
             .map(_ => ())
             .map_err(issue => {
+              if issue is @sqlite.CapacityExceeded {
+                refused = Some(SettlementIndexCapacity)
+                return CapacityExceeded
+              }
               if issue is @sqlite.Physical(_) &&
                 holdings_staged &&
                 self.resumption is None &&
                 saved.slot == 0 &&
                 record.initial_compute_started() &&
                 !@host.prepared_client_has_checked_sources(self.compiled.owner) {
-                refused_start = Some(NativeClientWorkFirstStart::{
-                  journal: host.journal,
-                  request: self.request,
-                  definition_cid: @publication.publication_contract_identity(
-                    self.definition,
-                  ),
-                  _retained_physical_start_revision: None,
-                  target_claim: None,
-                  target_reads: None,
-                  observed_revision: record.revision,
-                })
+                if @model.model_call_settlement_failure_raw(saved.original)
+                  is Some(_) {
+                  refused = Some(RefusedOverrun)
+                }
               }
               Physical(issue)
             })
@@ -411,15 +418,25 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
           }
           // Only the original mutation error survives a confirmed rollback.
           // An uncertain COMMIT or failed ROLLBACK returns JournalStepFailed.
-          Err(PublicationObservation(Database(CapacityExceeded)) as issue) => {
-            saved.capacity_refused_start = capacity_start
+          Err(issue) => {
+            let confirmed = confirmed_model_settlement_refusal(refused, issue)
+            if confirmed is Some(InputCapacity | SettlementIndexCapacity) &&
+              staging_entered &&
+              borrowed is Some(write) {
+              match
+                store.recover_model_evidence_before_journal_write(write.rows, bytes => {
+                  self.capture.fund_model_captured_input_store(bytes)
+                }) {
+                Ok(_) => ()
+                Err(cleanup) =>
+                  return Err(Journal(PublicationObservation(cleanup)))
+              }
+            }
+            saved.refusal = confirmed.map(reason => {
+              (reason, @sha.hex(entry.body))
+            })
             Err(Journal(issue))
           }
-          Err(Physical(_) as issue) => {
-            saved.refused_start = refused_start
-            Err(Journal(issue))
-          }
-          Err(issue) => Err(Journal(issue))
         }
       })
       .map_err(issue => NativeClientMockModelIssue::Original(issue)),
@@ -716,5 +733,18 @@ pub fn NativeClientMockModelWork::acknowledge_saved_settlement(
     Ok(())
   } catch {
     NativeMockModelStop(issue) => Err(issue)
+  }
+}
+
+///|
+fn confirmed_model_settlement_refusal(
+  selected : NativeModelSettlementRefusalReason?,
+  returned : NativeClientRunJournalIssue,
+) -> NativeModelSettlementRefusalReason? {
+  match (selected, returned) {
+    (Some(InputCapacity), PublicationObservation(Database(CapacityExceeded)))
+    | (Some(SettlementIndexCapacity), CapacityExceeded)
+    | (Some(RefusedOverrun), Physical(_)) => selected
+    _ => None
   }
 }

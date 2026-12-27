@@ -8,6 +8,7 @@ fn saved_model_journal_rows(
   dependency~ : NativeModelEntryDependency? = None,
   attachment~ : Bool = false,
   retain_raw~ : Bool = true,
+  timestamped~ : Bool = false,
 ) -> (String, String, Bytes, Bytes) raise {
   let id = @publication.publication_contract_identity(run.definition)
   let context = @publication.publication_contract_json(run.definition)
@@ -123,8 +124,13 @@ fn saved_model_journal_rows(
     leaves.push(leaf)
   }
   let evidence = leaves.join(",")
+  let settled_at = if timestamped {
+    "\"settled_at\":\"2026-10-02T00:00:00.000Z\","
+  } else {
+    ""
+  }
   let settlement =
-    $|{"attempt_cid":"\{attempt_cid}","entry_digest":"\{digest}","request_scope_cid":"\{request}","run_definition_cid":"\{id}","scope_cid":"\{scope}","store_binding":"\{binding}","version":"actql-native-model-call-settlement-original/0.1","slot":\{slot},"evidence":[\{evidence}]}
+    $|{"attempt_cid":"\{attempt_cid}","entry_digest":"\{digest}","request_scope_cid":"\{request}","run_definition_cid":"\{id}","scope_cid":"\{scope}","store_binding":"\{binding}","version":"actql-native-model-call-settlement-original/0.1","slot":\{slot},\{settled_at}"evidence":[\{evidence}]}
   (attempt_cid, raw_cid, entry, @utf8.encode(settlement))
 }
 
@@ -791,4 +797,180 @@ test "pre-entry refusal rejects an ordinal, original Entry or settlement indepen
   |> ignore
   assert_true(check(other, second) is Err(CustodyLost))
   database.close_checked().unwrap()
+}
+
+///|
+test "A second Model settlement capacity refusal keeps the first settlement and both original Entries" {
+  let (database, journal, request) = journal_start_operation_fixture(
+    "second-model-settlement-refusal",
+  )
+  defer database.close_checked().unwrap()
+  let binding = "fixture-publication"
+  let run = {
+    ..journal.retained(request).unwrap().unwrap(),
+    dispatch_reserved: true,
+    physical_start_claimed: true,
+    publication_binding: Some(binding),
+  }
+  let store = "sha256:" + "f".repeat(64)
+  let scope = "sha256:" + "d".repeat(64)
+  let first = saved_model_journal_rows(run, store, binding, 0, timestamped=true)
+  let second = saved_model_journal_rows(
+    run,
+    store,
+    binding,
+    1,
+    timestamped=true,
+  )
+  let calls : Array[String] = []
+  let access = journal_test_operation_access(database, calls)
+  for slot, row in [first, second] {
+    let key = @model.model_call_entry_journal_scope_ordinal_key(scope, slot)
+    database.insert(key.namespace_name, key.key, @utf8.encode(row.0)).unwrap()
+    |> ignore
+    database.insert("client_model_call_originals", row.0, row.2).unwrap()
+    |> ignore
+  }
+  database.insert("client_model_call_settlements", first.0, first.3).unwrap()
+  |> ignore
+  let table = "client_model_call_originals"
+  let total = (first.2.length() + first.3.length() + second.2.length() + 142).to_int64()
+  journal
+  .transaction_with_reads(
+    () => {
+      reserve_client_journal_capacity(
+        database, table, scope, total, 3L, total, 6L, access,
+      )
+      .map(_ => ())
+      .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
+    },
+    reads=Some(access.reads),
+  )
+  .unwrap()
+  let original_budget = read_client_journal_capacity(
+    database, table, scope, access,
+  ).unwrap()
+  let refused = journal.transaction_with_reads(
+    () => {
+      // Rollback must also undo a body already issued by this Write.
+      insert_client_journal_value(
+        database,
+        "client_model_call_settlements",
+        second.0,
+        second.3,
+        access,
+      )
+      .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
+      .bind(_ => {
+        grow_client_journal_capacity(
+          database,
+          table,
+          scope,
+          original_budget,
+          second.3.length().to_int64(),
+          1L,
+          total,
+          6L,
+          Some(access),
+        ).map_err(issue => {
+          if issue is @sqlite.CapacityExceeded {
+            CapacityExceeded
+          } else {
+            Physical(issue)
+          }
+        })
+      })
+    },
+    reads=Some(access.reads),
+  )
+  guard refused is Err(issue) else {
+    abort("the second settlement must exceed the original capacity")
+  }
+  assert_true(
+    confirmed_model_settlement_refusal(Some(SettlementIndexCapacity), issue)
+    is Some(SettlementIndexCapacity),
+  )
+  assert_true(
+    confirmed_model_settlement_refusal(Some(InputCapacity), issue) is None,
+  )
+  for
+    reason in [
+      EvidenceCapacity,
+      InputCapacity,
+      SettlementIndexCapacity,
+      RefusedOverrun,
+    ] {
+    assert_true(
+      confirmed_model_settlement_refusal(
+        Some(reason),
+        journal_test_routed_commit_issue(),
+      )
+      is None,
+    )
+  }
+  let retained = read_client_journal_capacity(database, table, scope, access).unwrap()
+  assert_eq(retained.reserved_bytes, original_budget.reserved_bytes)
+  assert_eq(retained.reserved_objects, original_budget.reserved_objects)
+  assert_eq(
+    database.read_with_body_limit(table, first.0, 65536L).unwrap().body,
+    first.2,
+  )
+  assert_eq(
+    database.read_with_body_limit(table, second.0, 65536L).unwrap().body,
+    second.2,
+  )
+  assert_eq(
+    database
+    .read_with_body_limit("client_model_call_settlements", first.0, 65536L)
+    .unwrap().body,
+    first.3,
+  )
+  let verify = () => {
+    journal.transaction_with_reads(
+      () => {
+        recheck_model_settlement_refusal_prefix(
+          run,
+          binding,
+          scope,
+          3,
+          Some((1, second.0)),
+          65536L,
+          access.reads,
+        )
+      },
+      reads=Some(access.reads),
+    )
+  }
+  assert_true(verify() is Ok(_))
+  let verify_predecessor = () => {
+    journal.transaction_with_reads(
+      () => {
+        recheck_model_settlement_refusal_prefix(
+          run,
+          binding,
+          scope,
+          1,
+          None,
+          65536L,
+          access.reads,
+        )
+      },
+      reads=Some(access.reads),
+    )
+  }
+  assert_true(verify_predecessor() is Ok(_))
+  journal
+  .transaction_with_reads(
+    () => {
+      database
+      .remove_exact(table, first.0, 0L, first.2)
+      .bind(_ => database.insert(table, first.0, second.2))
+      .map(_ => ())
+      .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
+    },
+    reads=Some(access.reads),
+  )
+  .unwrap()
+  assert_true(verify() is Err(CustodyLost))
+  assert_true(verify_predecessor() is Err(CustodyLost))
 }

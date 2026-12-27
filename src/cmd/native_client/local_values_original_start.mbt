@@ -599,6 +599,7 @@ async fn local_publish_original_model_execution(
           issue => {
             selection.original.retain_primary(CommandBusinessModel(issue))
           },
+          settlement_reference=Some(reference),
           content_publication=Some(
             (
               publisher,

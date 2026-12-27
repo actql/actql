@@ -121,7 +121,7 @@ type ModelEnteredRawReadExtent
 
 type ModelEvidenceCustody
 pub fn ModelEvidenceCustody::confirm(Self) -> Result[@run_publication.RunEvidenceValue, NativePublicationStoreIssue]
-pub fn ModelEvidenceCustody::persist(Self) -> Result[Unit, NativePublicationStoreIssue]
+pub fn ModelEvidenceCustody::persist(Self, capacity_refused? : () -> Unit) -> Result[Unit, NativePublicationStoreIssue]
 pub fn ModelEvidenceCustody::reconcile_original_store_return(Self) -> Result[Bool, NativePublicationStoreIssue]
 pub fn ModelEvidenceCustody::reserved_bytes(Self) -> Int64
 pub fn ModelEvidenceCustody::retry_cleanup(Self) -> Result[Bool, NativePublicationStoreIssue]

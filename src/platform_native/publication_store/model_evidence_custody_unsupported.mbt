@@ -123,6 +123,7 @@ pub fn Store::restore_model_evidence_custody(
 ///|
 pub fn ModelEvidenceCustody::persist(
   _self : ModelEvidenceCustody,
+  capacity_refused~ : () -> Unit = () => (),
 ) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }

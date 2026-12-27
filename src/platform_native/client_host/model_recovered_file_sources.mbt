@@ -636,6 +636,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   retention : @publication.PublicationContract,
   retain_issue : (NativeClientMockModelIssue) -> Unit,
   terminal~ : (NativeLocalPublisherBinding, NativeClientSubmissionReference)? = None,
+  settlement_reference~ : NativeClientSubmissionReference? = None,
   content_publication~ : (
     NativeLocalPublisherBinding,
     (NativeLocalValuesPublicationStage) -> Unit,
@@ -719,7 +720,29 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   }
   match opened {
     Ok(work) => Ok(CompletedOriginalWholeModelFiles(work, generations))
-    Err(failure) =>
+    Err(failure) => {
+      let settlement_terminal = match terminal {
+        Some(_) => terminal
+        None =>
+          settlement_reference.bind(reference => {
+            content_publication.map(value => (value.0, reference))
+          })
+      }
+      if failure.issue() is LocalExecution(Fenced) &&
+        failure.model_start is Some(start) &&
+        settlement_terminal is Some((publisher, reference)) &&
+        selected_model_settlement_refusal(works, operation, publisher)
+        is Some(refusal) &&
+        operation.defer_model_settlement_refusal(
+          publisher,
+          reference,
+          reads.compiled,
+          start,
+          refusal,
+          clock,
+        ) {
+        return Ok(DeferredOriginalFileModelRefusal)
+      }
       match failure.issue() {
         LocalExecution(ModelApprovalPending(wire)) =>
           Ok(WaitingOriginalModel(wire))
@@ -806,5 +829,6 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
           Err(issue)
         }
       }
+    }
   }
 }

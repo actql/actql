@@ -34,6 +34,7 @@ pub struct NativeOriginalModelResumeExecution {
   original : @host.ClientModelResumePreparationOriginal
   work : NativeClientMockModelWork
   priv works : Array[NativeClientMockModelWork]
+  priv reads : NativeLocalModelReadOwnership?
   priv owner : NativeModelCompletionOwner
   priv managed : @local.ClientInstalledManagedRun
   priv requirements : @local.ClientLocalRequirements?
@@ -420,6 +421,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
         requirements,
         work,
         works,
+        reads: read_owner.val,
         driver,
         operation,
         store,
@@ -490,6 +492,7 @@ pub(all) enum NativeCompletedOriginalModelWork {
   CompletedOriginalWholeModelFiles(NativeClientRelationFileWork, Array[String])
   DeferredOriginalFileModelRefusal
   UnresolvedOriginalModel
+  ObservedOriginalModelRefusal(NativeClientSavedRunState)
 }
 
 ///|
@@ -589,7 +592,26 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
           ) &&
           restored_unknown_work(self.works) is Some(_) =>
           Ok(UnresolvedOriginalModel)
-        Some(Err(issue)) => Err(ModelValuesWork(issue))
+        Some(Err(failure)) => {
+          if self.reads is Some(reads) && self.terminal.val is Some(publication) {
+            match
+              reads.retain_values_input_refusal(
+                self.operation,
+                publication.publisher,
+                publication.reference,
+                failure,
+                self.works,
+                self.clock,
+                model_issue=original_model_issue(),
+              ) {
+              Ok(RecordedModelInputRefusal(state)) =>
+                return Ok(ObservedOriginalModelRefusal(state))
+              Ok(NoModelInputRefusal | DeferredModelInputRefusal) => ()
+              Err(issue) => return Err(ModelBusiness(issue))
+            }
+          }
+          Err(ModelValuesWork(failure))
+        }
         None => Err(ModelValuesUnavailable)
       }
     },

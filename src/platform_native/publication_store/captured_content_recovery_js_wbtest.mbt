@@ -1779,3 +1779,83 @@ test "Owned Model evidence save reads its committed file once and independent re
     )
   }
 }
+
+///|
+#cfg(target="js")
+test "Four original Model holdings survive a confirmed partial evidence capacity refusal" {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("four Model evidence slots")
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  let definition = model_evidence_capacity_definition("four original holdings")
+  let scope = captured_recovery_cid("the original evidence scope")
+  let slot = captured_recovery_cid("the original evidence slot")
+  let attempts = Array::makei(5, index => {
+    captured_recovery_cid("evidence " + index.to_string())
+  })
+  let first = []
+  for initialize in [true, false] {
+    captured_recovery_store(
+      path,
+      authority,
+      initialize~,
+      payload_bytes=65536L,
+      max_objects=4L,
+      store => {
+        let mut bytes = 0L
+        for index, attempt in attempts {
+          let wire =
+            $|{"attempt_cid":"\{attempt}","category":"result_unknown","failure":"result_unknown","slot_cid":"\{slot}","version":"actql-model-attempt-outcome/0.1"}
+          let original = @publication.seal_run_evidence_value(
+            "model_attempt_outcome", wire, 16384, 256, 8,
+          ).unwrap()
+          let child = store
+            .prepare_model_evidence_custody(
+              definition,
+              scope,
+              slot,
+              attempt,
+              original,
+              crypto,
+              Bytes::make(32, b'K'),
+            )
+            .unwrap()
+          if index == 4 {
+            let refused = Ref(0)
+            assert_true(
+              child.persist(capacity_refused=() => refused.val += 1)
+              is Err(Database(@sqlite.CapacityExceeded)),
+            )
+            assert_eq(refused.val, 1)
+            assert_true(child.confirm() is Err(Database(@sqlite.NotFound)))
+            continue
+          }
+          if initialize {
+            child
+            .persist(capacity_refused=() => abort("the original holding fits"))
+            .unwrap()
+            first.push(@publication.run_evidence_value_identity(original))
+          }
+          let confirmed = child.confirm().unwrap()
+          assert_eq(
+            @publication.run_evidence_value_identity(confirmed),
+            first[index],
+          )
+          assert_eq(
+            @publication.run_evidence_value_json(confirmed),
+            @publication.run_evidence_value_json(original),
+          )
+          bytes += child.reserved_bytes()
+        }
+        assert_shared_store_capacity(store, bytes, 4L)
+        assert_eq(
+          model_evidence_capacity_census(store, 4L),
+          (4L, 4L, bytes, 4L, bytes),
+        )
+        assert_true(store.close().unwrap())
+      },
+    )
+  }
+}

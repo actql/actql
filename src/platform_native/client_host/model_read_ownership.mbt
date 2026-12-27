@@ -307,42 +307,14 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     state.is_unpublished_terminal() {
     return Ok(RecordedModelInputRefusal(state))
   }
-  let capacity = match works {
-    [work] if failure.issue is Execution(Fenced) &&
-      work.capture.read_operation_issue is None &&
-      work.settlement is Some(saved) &&
-      saved.capacity_refused_start is Some(start) &&
-      !saved.journal_recorded &&
-      work.scope is Some(scope) &&
-      saved.store is Some(store) &&
-      physical_equal(store, publisher.store) &&
-      physical_equal(work.capture, operation.receiver.capture) &&
-      physical_equal(work.definition, publisher.definition) =>
-      Some((start, (scope, saved.slot, saved.attempt_cid)))
-    _ => None
+  let refused = if failure.issue is Execution(Fenced) {
+    selected_model_settlement_refusal(works, operation, publisher)
+  } else {
+    None
   }
-  let refused = match works {
-    [work] if failure.issue is Execution(Fenced) &&
-      work.capture.read_operation_issue is None &&
-      work.settlement is Some(saved) &&
-      saved.refused_start is Some(start) &&
-      work.scope is Some(scope) &&
-      saved.store is Some(store) &&
-      physical_equal(store, publisher.store) &&
-      physical_equal(work.capture, operation.receiver.capture) &&
-      work.provider_role is PortableHttp(http) &&
-      http.cooperative_calls.get(saved.slot) is Some(Some(call)) &&
-      call.io is Stopped &&
-      !call.interrupted_response &&
-      call.entry is Some(entry) &&
-      work.entry is Some(original) &&
-      physical_equal(entry, original) =>
-      Some((start, (scope, saved.slot, saved.attempt_cid)))
-    _ => None
-  }
-  let refused_entry = if capacity is Some(_) { capacity } else { refused }
-  let start = match (refused_entry, failure.failed_start) {
-    (Some((start, _)), _) | (_, Some(start)) => start
+  let start = match (refused, failure.model_start, failure.failed_start) {
+    (Some(_), Some(start), _) => start
+    (None, _, Some(start)) => FirstValuesStart(start)
     _ => return Ok(NoModelInputRefusal)
   }
   let dispatch_refusal = match failure.issue {
@@ -350,7 +322,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
       Some(ModelDispatchFailure(refusal))
     _ => None
   }
-  guard refused_entry is Some(_) ||
+  guard refused is Some(_) ||
     dispatch_refusal is Some(_) ||
     works.iter().all(work => !work.entry_recorded) else {
     return Ok(NoModelInputRefusal)
@@ -365,7 +337,17 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     close_original_model_works(works) is Ok(true) && failure.close()
   }
   let stopped = stop()
-  if !stopped && refused_entry is Some(_) {
+  if !stopped && refused is Some(original) {
+    if operation.defer_model_settlement_refusal(
+        publisher,
+        reference,
+        self.compiled,
+        start,
+        original,
+        observed_at,
+      ) {
+      return Ok(DeferredModelInputRefusal)
+    }
     return Ok(NoModelInputRefusal)
   }
   if !stopped && dispatch_refusal is Some(_) {
@@ -377,7 +359,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
       .with_original_read(_ => {
         capture
         .retain_original_work_failure_in_original_read(
-          FirstValuesStart(start),
+          start,
           publisher,
           reference,
           @host.client_compiled_run_result_names(self.compiled),
@@ -401,18 +383,17 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     capture => {
       capture
       .retain_original_work_failure_in_original_read(
-        FirstValuesStart(start),
+        start,
         publisher,
         reference,
         @host.client_compiled_run_result_names(self.compiled),
         observed_at(),
         execution_unknown=!stopped,
-        refused_model_entry=refused_entry.map(pair => pair.1),
+        model_settlement_refusal=refused,
         failure_message~,
-        values_failure=if capacity is Some(_) {
-          Some(ResultStoreCapacityExceeded)
-        } else {
-          dispatch_refusal
+        values_failure=match refused {
+          Some(original) => original.values_failure()
+          None => dispatch_refusal
         },
         returned_source_credentials=[],
       )

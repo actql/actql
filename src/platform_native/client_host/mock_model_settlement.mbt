@@ -16,6 +16,14 @@ priv enum NativeMockModelStorePhase {
 }
 
 ///|
+priv enum NativeModelSettlementRefusalReason {
+  EvidenceCapacity
+  InputCapacity
+  SettlementIndexCapacity
+  RefusedOverrun
+}
+
+///|
 // A retained child of the existing Native Model caller. Store children own
 // their own physical persistence; this record never creates an ACK or a send.
 priv struct NativeMockModelSettlement {
@@ -39,8 +47,7 @@ priv struct NativeMockModelSettlement {
   mut journal_attempted : Bool
   mut journal_recorded : Bool
   mut overrun_terminal : NativeClientSavedRunState?
-  mut refused_start : NativeClientWorkFirstStart?
-  mut capacity_refused_start : NativeClientWorkFirstStart?
+  mut refusal : (NativeModelSettlementRefusalReason, String)?
   mut evaluation_wire : String?
 }
 
@@ -272,8 +279,7 @@ pub fn NativeClientMockModelWork::prepare_settlement_export(
       journal_attempted: false,
       journal_recorded: false,
       overrun_terminal: None,
-      refused_start: None,
-      capacity_refused_start: None,
+      refusal: None,
       evaluation_wire: None,
     }
     self.settlement = Some(saved)
@@ -454,10 +460,23 @@ pub fn NativeClientMockModelWork::persist_settlement_evidence_in_original_read(
         .map_err(issue => NativeClientMockModelIssue::Store(issue)),
       )
       saved.children.push(child)
+      let refused = Ref(false)
+      let persisted = child.persist(capacity_refused=() => refused.val = true)
+      if refused.val {
+        self.capture
+        .with_current_adoption_material_in_original_read((_, _, operations) => {
+          read_native_saved_model_row(
+            operations.reads,
+            "client_model_call_originals",
+            saved.attempt_cid,
+            self.capture.max_snapshot_bytes,
+          ).map_err(issue => Journal(issue))
+        })
+        .map(entry => saved.refusal = Some((EvidenceCapacity, @sha.hex(entry))))
+        |> ignore
+      }
       mock_model_require(
-        child
-        .persist()
-        .map_err(issue => NativeClientMockModelIssue::Store(issue)),
+        persisted.map_err(issue => NativeClientMockModelIssue::Store(issue)),
       )
       let confirmed = mock_model_require(
         child
@@ -489,34 +508,6 @@ pub fn NativeClientMockModelWork::persist_settlement_evidence_in_original_read(
   } catch {
     NativeMockModelStop(issue) => Err(issue)
   }
-}
-
-///|
-// This is the source-free first Values start. Other Works retain their own
-// continuation and cleanup obligations and cannot use the Values terminal.
-fn NativeClientMockModelWork::original_values_evidence_start(
-  self : Self,
-  journal : NativeClientRunJournal,
-  record : NativeClientRunRecord,
-  saved : NativeMockModelSettlement,
-) -> NativeClientWorkFirstStart? {
-  guard self.resumption is None &&
-    saved.slot == 0 &&
-    saved.count == 1 &&
-    !@host.prepared_client_has_checked_sources(self.compiled.owner) &&
-    self.owns_initial_model_run(record) &&
-    record.initial_compute_started() else {
-    return None
-  }
-  Some({
-    journal,
-    request: self.request,
-    definition_cid: @publication.publication_contract_identity(self.definition),
-    _retained_physical_start_revision: None,
-    target_claim: None,
-    target_reads: None,
-    observed_revision: record.revision,
-  })
 }
 
 ///|

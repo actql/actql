@@ -76,6 +76,7 @@ struct NativeClientRelationFileWorkFailure {
   entry : NativeClientRelationFileWorkEntry?
   mut failed_acquisition : NativeLocalFailedSourceWork?
   failed_initial_model : NativeClientWorkFirstStart?
+  model_start : NativeValuesWorkStart?
 }
 
 ///|
@@ -139,8 +140,17 @@ fn relation_file_work_failure(
   entry~ : NativeClientRelationFileWorkEntry? = None,
   failed_acquisition~ : NativeLocalFailedSourceWork? = None,
   failed_initial_model~ : NativeClientWorkFirstStart? = None,
+  model_start~ : NativeValuesWorkStart? = None,
 ) -> NativeClientRelationFileWorkFailure {
-  { issue, access, cleanup, entry, failed_acquisition, failed_initial_model, }
+  {
+    issue,
+    access,
+    cleanup,
+    entry,
+    failed_acquisition,
+    failed_initial_model,
+    model_start,
+  }
 }
 
 ///|

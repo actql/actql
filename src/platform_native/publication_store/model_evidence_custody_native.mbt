@@ -683,16 +683,24 @@ pub fn Store::restore_model_evidence_custody(
 ///|
 pub fn ModelEvidenceCustody::persist(
   self : ModelEvidenceCustody,
+  capacity_refused~ : () -> Unit = () => (),
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let child = self.private_custody
   let store = child.store
-  store.with_write(fn(store_write) {
+  let staged_refusal = Ref(false)
+  let saved = store.with_write(fn(store_write) {
     if store.owns_model_evidence_files() {
-      child.persist_model_evidence_file(store_write)
+      child.persist_model_evidence_file(store_write, staged_refusal~)
     } else {
       child.persist(store_write)
     }
   })
+  // Observe only the mutation refusal that survived rollback and the Store
+  // return. Transaction and readback errors retain their original custody.
+  if staged_refusal.val && saved is Err(Database(CapacityExceeded)) {
+    capacity_refused()
+  }
+  saved
 }
 
 ///|
@@ -709,6 +717,7 @@ fn Store::owns_model_evidence_files(self : Store) -> Bool {
 fn PrivateEffectEvidenceCustody::persist_model_evidence_file(
   self : PrivateEffectEvidenceCustody,
   write : @sqlite.NativeStoreWrite,
+  staged_refusal~ : Ref[Bool] = Ref(false),
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let store = self.store
   guard @run_host.client_model_evidence_file_name(self.holding) is Some(name) else {
@@ -753,6 +762,10 @@ fn PrivateEffectEvidenceCustody::persist_model_evidence_file(
               () => Ok(self.envelope),
             )
             .map(written => committed_reference.val = Some(written.body))
+            .map_err(issue => {
+              staged_refusal.val = issue is Database(CapacityExceeded)
+              issue
+            })
           })
         })
       Err(issue) => Err(issue)

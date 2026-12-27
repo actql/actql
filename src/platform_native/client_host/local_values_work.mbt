@@ -84,6 +84,7 @@ struct NativeClientValuesWorkFailure {
   mut original_access : NativeLocalValuesOriginalAccess?
   requires_execution_scope : Bool
   failed_start : NativeClientWorkFirstStart?
+  model_start : NativeValuesWorkStart?
   carrier_start : NativeClientWorkFirstStart?
   mut carrier_reconciliation_retained : Bool
 }
@@ -134,6 +135,7 @@ fn local_values_work_failure(
   original_access~ : NativeLocalValuesOriginalAccess? = None,
   requires_execution_scope~ : Bool = false,
   failed_start~ : NativeClientWorkFirstStart? = None,
+  model_start~ : NativeValuesWorkStart? = None,
   carrier_start~ : NativeClientWorkFirstStart? = None,
 ) -> NativeClientValuesWorkFailure {
   {
@@ -144,6 +146,7 @@ fn local_values_work_failure(
     original_access,
     requires_execution_scope,
     failed_start,
+    model_start,
     carrier_start,
     carrier_reconciliation_retained: false,
   }
@@ -258,6 +261,7 @@ fn NativeClientValuesWork::execution_failure(
     original_access=access,
     requires_execution_scope=access is Some(_),
     failed_start~,
+    model_start=Some(self.start),
     carrier_start~,
   )
 }

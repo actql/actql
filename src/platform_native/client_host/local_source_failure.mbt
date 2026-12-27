@@ -505,7 +505,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   effect_failure~ : NativeLocalFileEffectTerminalFailure? = None,
   source_failure~ : NativeLocalSourceReadFailure? = None,
   model_failure~ : @publication.BoundModelHttpFailure? = None,
-  refused_model_entry~ : (@publication.BoundModelInvocationScope, Int32, String)? = None,
+  model_settlement_refusal~ : NativeBoundModelSettlementRefusal? = None,
   stopped_http_entry~ : (@publication.BoundModelInvocationScope, Int32, String)? = None,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
@@ -551,31 +551,77 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
-          if refused_model_entry is Some((scope, slot, attempt)) {
+          if model_settlement_refusal is Some(refusal) {
             guard !execution_unknown &&
-              run.initial_compute_started() &&
-              start is FirstValuesStart(first) &&
-              physical_equal(first.journal, journal) &&
+              physical_equal(start.journal(), journal) &&
               run.publication_binding == Some(publisher.store_binding) &&
+              (match start {
+                FirstValuesStart(_) => run.initial_compute_started()
+                ResumedModelValuesStart(original) =>
+                  original.owner.owns_recorded_model_response(run, observed_at)
+                ResumedTargetReadValuesStart(_) => false
+              }) &&
               (
-                publisher.store.owns_exclusive_advisory_writer() ||
                 (
-                  values_failure is Some(ResultStoreCapacityExceeded) &&
+                  refusal.reason is RefusedOverrun &&
+                  publisher.store.owns_exclusive_advisory_writer()
+                ) ||
+                (
+                  refusal.values_failure() is Some(_) &&
                   publisher.store.uses_combined_publication() &&
                   journal.database.uses_pinned_local_journal()
                 )
               ) else {
               return Err(CustodyLost)
             }
+            for earlier in refusal.predecessors {
+              match
+                recheck_model_settlement_refusal_prefix(
+                  run,
+                  publisher.store_binding,
+                  @publication.model_invocation_scope_cid(earlier),
+                  @publication.model_invocation_scope_slot_count(earlier),
+                  None,
+                  self.max_snapshot_bytes,
+                  operations.reads,
+                ) {
+                Ok(_) => ()
+                Err(issue) => return Err(issue)
+              }
+            }
+            let scope = refusal.scope
             match
-              confirm_unsettled_file_model_entry(
+              recheck_model_settlement_refusal_prefix(
                 run,
-                scope,
-                slot,
-                attempt,
+                publisher.store_binding,
+                @publication.model_invocation_scope_cid(scope),
+                @publication.model_invocation_scope_slot_count(scope),
+                Some((refusal.slot, refusal.attempt)),
                 self.max_snapshot_bytes,
                 operations.reads,
-              ) {
+              ).bind(_ => {
+                read_native_saved_model_row(
+                  operations.reads,
+                  "client_model_call_originals",
+                  refusal.attempt,
+                  self.max_snapshot_bytes,
+                ).bind(entry => {
+                  guard @sha.hex(entry) == refusal.entry_digest else {
+                    return Err(CustodyLost)
+                  }
+                  read_native_saved_model_entry(
+                    run,
+                    operations.reads,
+                    entry,
+                    refusal.attempt,
+                    @publication.model_invocation_scope_cid(scope),
+                    refusal.slot,
+                    true,
+                    None,
+                    resumed_scope=Some(scope),
+                  ).map(_ => ())
+                })
+              }) {
               Ok(_) => ()
               Err(issue) => return Err(issue)
             }

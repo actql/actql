@@ -531,6 +531,7 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
   saved_read~ : (() -> String, () -> Double)? = None,
 ) -> Result[NativeClientSavedRunState, E] {
   match work {
+    ObservedOriginalModelRefusal(state) => Ok(state)
     UnresolvedOriginalModel => {
       guard restored_unknown_work(models) is Some(model) &&
         physical_equal(self, model.capture) else {

@@ -829,3 +829,56 @@ test "stopped async kernel cannot freeze accounting before original physical usa
   assert_eq(calls.val, 1)
   assert_eq(limited_calls.val, 1)
 }
+
+///|
+test "A refused second settlement returns its call without another send" {
+  let calls = Ref(0)
+  let cleaned : Array[Bool] = []
+  let ready = Ref(false)
+  let (active, prefix) = async_response_fixture(
+    calls,
+    Ref(0),
+    Ref(0),
+    cleaned,
+    ready,
+    Ref(true),
+    @model.PhysicalResponse(async_response_observation(None)),
+    slots=2,
+    observe_response_call=Some((_, call) => {
+      @model.PhysicalIoQuiescent(
+        call,
+        @model.PhysicalResponse(async_response_observation(None)),
+      )
+    }),
+  )
+  guard fixture_finish(active, initial_work=prefix) is AwaitIo(work~) else {
+    abort("first pending call")
+  }
+  ready.val = true
+  guard fixture_finish(active, initial_work=work) is Settling(0, work=settled) else {
+    abort("first settlement")
+  }
+  let first = call_settlement(active).unwrap()
+  let original = async_settlement_wire(active)
+  assert_true(@model.acknowledge_model_call_settlement(first))
+  ready.val = false
+  guard fixture_finish(active, initial_work=settled) is AwaitIo(work=entered) else {
+    abort("second pending call")
+  }
+  ready.val = true
+  guard fixture_finish(active, initial_work=entered)
+    is Settling(1, work=refused) else {
+    abort("second settlement")
+  }
+  let second = call_settlement(active).unwrap()
+  assert_false(@model.retire_refused_model_evidence_settlement(second))
+  assert_true(cancel(active))
+  assert_true(@model.retire_refused_model_evidence_settlement(second))
+  assert_false(@model.acknowledge_model_call_settlement(second))
+  assert_false(@model.acknowledge_model_call_settlement(first))
+  assert_true(fixture_finish(active, initial_work=refused) is Stopped(_))
+  assert_true(original.contains("actql-model-invocation-evidence"))
+  assert_eq(cleaned, [true, false])
+  assert_eq(calls.val, 2)
+  assert_true(acquire_output(active) is None)
+}
