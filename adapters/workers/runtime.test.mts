@@ -485,31 +485,6 @@ test('installed Workerd preserves Native relation Results and isolates refused r
       assert.deepEqual(value.starts, [value.original.ref]);
     });
 
-    await t.test('durable Site original survives commit refusals and separate restoration', async () => {
-      const response = await runtime.dispatchFetch('http://worker.test/durable-site');
-      assert.equal(response.status, 200, await response.clone().text());
-      const value = await response.json() as ReturnType<typeof import('./durable-site.fixture.mjs').durableSiteCase>;
-      const {durableSiteCase} = await import('./durable-site.fixture.mjs');
-      const node = JSON.parse(JSON.stringify(durableSiteCase(), (_, item) =>
-        typeof item === 'bigint' ? String(item) : item));
-      assert.deepEqual(value, node);
-      for (const name of ['initialMatch', 'plannedMatch', 'unchangedAfterRefusal',
-        'initialIdentityMatches', 'originalWireMatches', 'restoredWireMatches', 'unchangedAfterStaleCommit'] as const) {
-        assert.equal(value[name], true, name);
-      }
-      assert.equal(value.outputRequestMatches, true);
-      assert.deepEqual(value.outputProjection, value.outputIntentInput);
-      assert.match(value.managedExecutionProfileCid, /^sha256:[0-9a-f]{64}$/);
-      assert.equal(value.expectedRevision, 0);
-      assert.equal(value.initialRevision, 0);
-      assert.equal(value.restoredRevision, 5);
-      assert.deepEqual(value.actions, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-      for (const name of ['refusedCommit', 'refusedAdmission', 'refusedStaleCommit',
-        'refusedConsumedCommit', 'collision', 'releasedCustody', 'malformed', 'unknownField'] as const) {
-        assert.equal(value[name], 'MoonBitHostFailure', name);
-      }
-    });
-
     await t.test('the Workerd audit detects ambient traffic during the installed Plan even when caught', async () => {
       const prepare = async (candidate: typeof runtime, outbound?: 'unchecked' | 'caught') => {
         const reply = await candidate.dispatchFetch('http://worker.test/plan-audit', {
@@ -625,8 +600,13 @@ test('a separately staged installed Workerd Host reads its original Run', async 
     outfile: hostPath,
   });
   assert.deepEqual(Object.values(host.metafile.outputs).flatMap(output => output.imports), []);
-  for (const input of Object.keys(host.metafile.inputs)) {
+  const hostInputs = Object.keys(host.metafile.inputs);
+  for (const input of hostInputs) {
     assert.doesNotMatch(input, /(?:^|\/)(?:fixtures|node_modules)(?:\/|$)|\bworkers_conformance\b|\.fixture\.mjs$/);
+  }
+  for (const retired of ['adapters/host-common/runtime-core.mjs',
+    'adapters/workers/finite.mjs', 'adapters/workers/finite-runtime.mjs']) {
+    assert.ok(!hostInputs.includes(retired), retired);
   }
   const consumer = await build({
     ...toolchain,

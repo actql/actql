@@ -708,12 +708,47 @@ test "execution transition requires durable exact CAS" {
   let bundle = cid(
     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   )
-  let (_, record) = accept(state, request("dispatch-a", 1, 1, bundle))
+  let dispatch = request("dispatch-a", 1, 1, bundle)
+  let admission = @remote_site_protocol.prepare_dispatch_acceptance(
+    state, dispatch,
+  ).unwrap()
+  let original_wire = @remote_site_protocol.dispatch_admission_durable_json(
+    admission,
+  ).unwrap()
+  assert_true(
+    @remote_site_protocol.commit_dispatch_acceptance(admission, false)
+    is Err(DurabilityUnconfirmed),
+  )
+  let (acceptance, record) = @remote_site_protocol.commit_dispatch_acceptance(
+    admission, true,
+  ).unwrap()
+  assert_true(acceptance is NewDispatch)
+  assert_eq(
+    @remote_site_protocol.dispatch_record_durable_json(record),
+    Ok(original_wire),
+  )
+  let initial = @remote_site_protocol.admit_durable_dispatch_record(
+    @utf8.encode(original_wire),
+  ).unwrap()
+  assert_eq(@remote_site_protocol.durable_dispatch_record_revision(initial), 0)
+  assert_eq(
+    @remote_site_protocol.durable_dispatch_record_request_identity(initial),
+    @remote_site_protocol.dispatch_request_identity(dispatch),
+  )
+  assert_eq(
+    @remote_site_protocol.durable_dispatch_record_json(initial),
+    original_wire,
+  )
   let first = @remote_site_protocol.prepare_begin_provisioning(
     record,
     execution_capability(),
   ).unwrap()
   assert_eq(@remote_site_protocol.dispatch_record_revision(record), 0)
+  assert_eq(
+    @remote_site_protocol.dispatch_transition_expected_revision(first),
+    0,
+  )
+  let planned = @remote_site_protocol.dispatch_transition_durable_json(first).unwrap()
   assert_eq(@remote_site_protocol.dispatch_transition_projection(first), [
     "0", "0", "0", "0", "0", "0", "", "", "", "1", "1", "0", "0", "0", "0", "", "",
     "",
@@ -721,6 +756,10 @@ test "execution transition requires durable exact CAS" {
   assert_eq(
     @remote_site_protocol.commit_dispatch_transition(first, false),
     Err(DurabilityUnconfirmed),
+  )
+  assert_eq(
+    @remote_site_protocol.dispatch_record_durable_json(record),
+    Ok(original_wire),
   )
   let competing = @remote_site_protocol.prepare_begin_provisioning(
     record,
@@ -731,6 +770,22 @@ test "execution transition requires durable exact CAS" {
   assert_eq(
     @remote_site_protocol.commit_dispatch_transition(competing, true),
     Err(StateCollision),
+  )
+  assert_eq(
+    @remote_site_protocol.commit_dispatch_transition(first, true),
+    Err(InvalidTransition),
+  )
+  assert_eq(
+    @remote_site_protocol.dispatch_record_durable_json(record),
+    Ok(planned),
+  )
+  assert_true(
+    @remote_site_protocol.restore_durable_dispatch_record(state, initial)
+    is Err(StateCollision),
+  )
+  assert_eq(
+    @remote_site_protocol.dispatch_record_durable_json(record),
+    Ok(planned),
   )
 }
 
@@ -1248,6 +1303,27 @@ test "runtime success progression owns every physical and durable step" {
   assert_eq(
     @remote_site_protocol.remote_runtime_success_action_code(finished),
     10,
+  )
+
+  let final_wire = @remote_site_protocol.dispatch_record_durable_json(record).unwrap()
+  let stored = @remote_site_protocol.admit_durable_dispatch_record(
+    @utf8.encode(final_wire),
+  ).unwrap()
+  let restored = @remote_site_protocol.restore_durable_dispatch_record(
+    journal(),
+    stored,
+  ).unwrap()
+  assert_eq(@remote_site_protocol.dispatch_record_revision(restored), 5)
+  assert_eq(
+    @remote_site_protocol.dispatch_record_durable_json(restored),
+    Ok(final_wire),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_output(custody),
+  )
+  assert_eq(
+    @remote_site_protocol.prepare_remote_runtime_success(record, custody),
+    Err(InvalidTransition),
   )
 }
 

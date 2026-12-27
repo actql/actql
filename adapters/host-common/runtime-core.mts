@@ -380,7 +380,6 @@ type DirectCommonBindings = Readonly<{
     original_wire: string, binding_wire: string, max_bytes: number, max_nodes: number, max_depth: number,
     max_text_units: number): unknown;
   clientRequestAuthorityScopeCid(value: unknown): string;
-  strategyHostManagedExecutionProfileCid(): string;
   strategyHostOutputExportIssueResultArtifact(value: unknown, invocation: unknown, retention: unknown,
     max_wire_bytes: number, max_nodes: number, max_depth: number): unknown;
   strategyIssueEffectFreeRunReceipt(admission: unknown, run_definition: unknown, invocation: unknown,
@@ -2197,7 +2196,6 @@ function publicationControl(moon: RuntimeBindings) {
 
 type RuntimeFacade = Readonly<{
   siteControl: ReturnType<typeof siteControl>;
-  managedExecutionProfileCid: RuntimeBindings['strategyHostManagedExecutionProfileCid'];
   remoteSiteControl: ReturnType<typeof remoteSiteControl>;
   remoteTransferControl: ReturnType<typeof remoteTransferControl>;
   remoteStandardSourceControl: ReturnType<typeof remoteStandardSourceControl>;
@@ -2217,7 +2215,6 @@ export function runtimeCore(moon: unknown): RuntimeFacade {
   const publications = publicationControl(runtime);
   return Object.freeze({
     siteControl: siteControl(runtime),
-    managedExecutionProfileCid: runtime.strategyHostManagedExecutionProfileCid,
     remoteSiteControl: remoteSiteControl(runtime),
     remoteTransferControl: remoteTransferControl(runtime),
     remoteStandardSourceControl: remoteStandardSourceControl(runtime),

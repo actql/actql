@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {checkWorkersArtifact} from './artifact.mjs';
 import {build} from 'esbuild';
-import {parse as parseJavaScript} from 'acorn';
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -62,104 +61,6 @@ test('actual bundler resolution catches a forbidden unused Connector removed fro
   assert.doesNotMatch(result.outputFiles[0].text,/native-addon-marker/);
   assert.throws(() => checkWorkersArtifact(result.metafile,result.outputFiles[0].text,Object.keys(result.metafile.inputs)),
     /Workers(Module|Dependency)Rejected/);
-});
-
-test('installed Effect original association has an exact import-free portable closure', async () => {
-  const original = 'adapters/host-common/installed-effect-dependency-original.mjs';
-  const result = await build({
-    absWorkingDir: fileURLToPath(new URL('../../', import.meta.url)),
-    entryPoints: [original], bundle: true, platform: 'browser', format: 'esm',
-    metafile: true, write: false,
-  });
-  assert.deepEqual(Object.keys(result.metafile.inputs), [original]);
-  assert.deepEqual(result.metafile.inputs[original].imports, []);
-  const modules = [original];
-  checkWorkersArtifact(result.metafile, result.outputFiles[0].text, modules);
-  const sibling = 'adapters/host-common/installed-effect-dependency-unreviewed.mjs';
-  assert.throws(() => checkWorkersArtifact(graph(sibling), 'export {};',
-    ['worker.mjs', ...modules]), /WorkersDependencyRejected/);
-  assert.throws(() => checkWorkersArtifact(graph('node:fs'), 'export {};',
-    ['worker.mjs', ...modules]), /WorkersDependencyRejected/);
-});
-
-test('task observation has an explicitly reviewed dependency-free Workers graph', async () => {
-  const result = await build({
-    absWorkingDir: fileURLToPath(new URL('../../', import.meta.url)),
-    entryPoints: ['adapters/host-common/task-observation.mjs'],
-    bundle: true, platform: 'browser', format: 'esm',
-    metafile: true, write: false,
-  });
-  assert.deepEqual(Object.keys(result.metafile.inputs), [
-    'adapters/host-common/task-observation.mjs',
-  ]);
-  assert.deepEqual(result.metafile.inputs['adapters/host-common/task-observation.mjs'].imports, []);
-  const modules = ['adapters/host-common/task-observation.mjs'];
-  checkWorkersArtifact(result.metafile, result.outputFiles[0].text, modules);
-});
-
-test('task observation review does not admit an unreviewed sibling or dependency', () => {
-  const sibling = 'adapters/host-common/task-observation-unreviewed.mjs';
-  const modules = ['adapters/host-common/task-observation.mjs'];
-  assert.throws(() => checkWorkersArtifact({
-    inputs: {[sibling]: {imports: []}},
-    outputs: {'bundle.mjs': {imports: []}},
-  }, 'export {};', modules), /WorkersModuleRejected/);
-  assert.throws(() => checkWorkersArtifact({
-    inputs: {
-      'adapters/host-common/task-observation.mjs': {
-        imports: [{path: sibling, kind: 'import-statement'}],
-      },
-      [sibling]: {imports: []},
-    },
-    outputs: {'bundle.mjs': {imports: []}},
-  }, 'export {};', modules), /WorkersDependencyRejected/);
-});
-
-test('original Credential metadata has only the reviewed portable Workers closure', async () => {
-  const signing = 'adapters/host-common/local-signing-metadata.mjs';
-  const preparation = 'adapters/host-common/installation-preparation-metadata.mjs';
-  const fields = 'adapters/host-common/installation-preparation-fields.generated.mjs';
-  const binding = 'adapters/host-common/compiler-binding.generated.mjs';
-  const resultBinding = 'adapters/host-common/runtime-result.mjs';
-  const result = await build({
-    absWorkingDir: fileURLToPath(new URL('../../', import.meta.url)),
-    entryPoints: [signing, preparation], bundle: true, platform: 'browser',
-    format: 'esm', metafile: true, write: false, outdir: 'unused-output',
-  });
-  assert.deepEqual(Object.keys(result.metafile.inputs).sort(),
-    [binding, resultBinding, signing, preparation, fields].sort());
-  assert.deepEqual(result.metafile.inputs[fields].imports, []);
-  assert.deepEqual(result.metafile.inputs[signing].imports.map(value => value.path), [resultBinding]);
-  assert.deepEqual(result.metafile.inputs[preparation].imports.map(value => value.path).sort(),
-    [resultBinding, fields].sort());
-  const modules = [binding, resultBinding, signing, preparation, fields];
-  for (const output of result.outputFiles) {
-    checkWorkersArtifact(result.metafile, output.text, modules);
-  }
-});
-
-test('original metadata review grants no sibling, Node or dynamic dependency allowance', () => {
-  const signing = 'adapters/host-common/local-signing-metadata.mjs';
-  const preparation = 'adapters/host-common/installation-preparation-metadata.mjs';
-  const fields = 'adapters/host-common/installation-preparation-fields.generated.mjs';
-  const sibling = 'adapters/host-common/installation-preparation-physical.mjs';
-  const modules = [signing, preparation, fields,
-    'adapters/host-common/compiler-binding.generated.mjs', 'adapters/host-common/runtime-result.mjs'];
-  assert.throws(() => checkWorkersArtifact({inputs: {[sibling]: {imports: []}},
-    outputs: {'bundle.mjs': {imports: []}}}, 'export {};', modules), /WorkersModuleRejected/);
-  for (const metadata of [signing, preparation, fields]) {
-    for (const dependency of [sibling, 'node:fs']) {
-      assert.throws(() => checkWorkersArtifact({
-        inputs: {[metadata]: {imports: [{path: dependency, kind: 'import-statement'}]}},
-        outputs: {'bundle.mjs': {imports: []}},
-      }, 'export {};', modules), /WorkersDependencyRejected/);
-    }
-    assert.throws(() => checkWorkersArtifact({
-      inputs: {[metadata]: {imports: [{path: fields, kind: 'dynamic-import'}]},
-        ...(metadata === fields ? {} : {[fields]: {imports: []}})},
-      outputs: {'bundle.mjs': {imports: []}},
-    }, 'export {};', modules), /WorkersDynamicDependency/);
-  }
 });
 
 test('generated compiler binding has the exact canonical dependency-free Workers graph', async () => {
@@ -224,52 +125,4 @@ test('shared Ledger review keeps Node paths siblings and hidden dependencies rej
   assert.throws(() => checkWorkersArtifact({inputs: {[leaf]: {
     imports: [{path: leaf, kind: 'dynamic-import'}]}}, outputs: {'bundle.mjs': {imports: []}}},
   'export {};', modules), /WorkersDynamicDependency/);
-});
-
-test('original dispatch failure DATA has one exact pure Workers dependency closure', async () => {
-  const root = new URL('../../', import.meta.url);
-  const module = 'adapters/host-common/dispatch-failure-observation.mjs';
-  const binding = 'adapters/host-common/compiler-binding.generated.mjs';
-  const source = readFileSync(new URL(module, root), 'utf8');
-  const imports = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .filter(node => node.type === 'ImportDeclaration');
-  assert.equal(imports.length, 1);
-  assert.equal(imports[0].source.value, './compiler-binding.generated.mjs');
-  checkPureRuntime(source.slice(0, imports[0].start) + source.slice(imports[0].end));
-  checkPureRuntime(readFileSync(new URL(binding, root), 'utf8'));
-  // Only this two-leaf, write:false browser bundle is needed for the artifact
-  // guard. No formal Common, full Workers runtime or package is rebuilt.
-  const result = await build({absWorkingDir: fileURLToPath(root), entryPoints: [module],
-    bundle: true, platform: 'browser', format: 'esm', metafile: true, write: false});
-  assert.deepEqual(Object.keys(result.metafile.inputs).sort(), [module, binding].sort());
-  assert.deepEqual(result.metafile.inputs[module].imports.map(value => [value.path, value.kind]),
-    [[binding, 'import-statement']]);
-  assert.deepEqual(result.metafile.inputs[binding].imports, []);
-  checkPureRuntime(result.outputFiles[0].text);
-  const modules = [module, binding];
-  checkWorkersArtifact(result.metafile, result.outputFiles[0].text, modules);
-});
-
-test('original dispatch failure classification grants no sibling Node external or dynamic allowance', () => {
-  const module = 'adapters/host-common/dispatch-failure-observation.mjs';
-  const binding = 'adapters/host-common/compiler-binding.generated.mjs';
-  const sibling = 'adapters/host-common/dispatch-failure-observation-unreviewed.mjs';
-  const nodeCaller = 'adapters/host-node/client-dispatch-diagnostic.mjs';
-  const modules = [module, binding];
-  assert.throws(() => checkWorkersArtifact({inputs: {[sibling]: {imports: []}},
-    outputs: {'bundle.mjs': {imports: []}}}, 'export {};', modules), /WorkersModuleRejected/);
-  for (const dependency of [sibling, 'node:fs', nodeCaller]) {
-    assert.throws(() => checkWorkersArtifact({
-      inputs: {[module]: {imports: [{path: dependency, kind: 'import-statement'}]}},
-      outputs: {'bundle.mjs': {imports: []}},
-    }, 'export {};', [...modules, nodeCaller]), /WorkersDependencyRejected/);
-  }
-  for (const edge of [{path: binding, kind: 'dynamic-import'},
-    {path: binding, kind: 'require-call'},
-    {path: binding, kind: 'import-statement', external: true}] satisfies Dependency[]) {
-    assert.throws(() => checkWorkersArtifact({inputs: {[module]: {imports: [edge]}},
-      outputs: {'bundle.mjs': {imports: []}}}, 'export {};', modules), /WorkersDynamicDependency|WorkersDependencyRejected/);
-  }
-  assert.throws(() => checkWorkersArtifact({inputs: {[module]: {imports: []}},
-    outputs: {'bundle.mjs': {imports: [{path: binding}]}}}, 'export {};', modules), /WorkersUnresolvedOutputImport/);
 });

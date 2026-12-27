@@ -5,7 +5,6 @@ import {
 import {type WorkerdHostInstallation, installWorkersHost} from './installed-host.mjs';
 import {options, refusal, session, testInstallation} from './installed-host.fixture.mjs';
 import {reopenNamedResults} from './installed-named-results.fixture.mjs';
-import {durableSiteCase} from './durable-site.fixture.mjs';
 import {forgetObservedPublication, holdNextJournalClose, observedPublication, observeNextStaticPlan,
   pauseNextDeliveryFinish} from './installed-journal-observer.fixture.mjs';
 
@@ -197,8 +196,5 @@ export default {async fetch(request: Request) {
   if (path === '/named-results') return Response.json(await reopenNamedResults(await request.json()));
   if (path === '/plan-audit') return Response.json(await auditStaticPlan(await request.json()));
   if (path === '/retry-close') return Response.json(await retryJournalClose(await request.json()));
-  if (path === '/durable-site') {
-    return new Response(JSON.stringify(durableSiteCase(), (_, item) => typeof item === 'bigint' ? String(item) : item));
-  }
   return Response.json(await exerciseParity(await request.json()));
 }};

@@ -107,6 +107,17 @@ test "outbound output carries exact intent without dispatch authority" {
     @remote_site_protocol.dispatch_request_identity(request),
   )
   guard admitted is Output(output) else { fail("expected output operation") }
+  let recovered_intent = @remote_site_protocol.remote_poll_output_intent(output)
+  let projection = @remote_site_protocol.remote_output_intent_projection(
+    recovered_intent,
+  )
+  let reconstructed = @remote_site_protocol.prepare_remote_output_intent(
+    request, projection,
+  ).unwrap()
+  assert_eq(
+    @remote_site_protocol.remote_output_intent_json(reconstructed),
+    @remote_site_protocol.remote_output_intent_json(intent),
+  )
   assert_eq(
     @remote_site_protocol.remote_output_intent_identity(
       @remote_site_protocol.remote_poll_output_intent(output),

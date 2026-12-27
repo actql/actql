@@ -55,6 +55,16 @@ test "durable dispatch record rejects noncanonical and impossible state" {
     )
     is Err(InvalidJournal),
   )
+  let unknown_field = body.replace(
+    old="\"holding_evidence_cid\":",
+    new="\"extra\":true,\"holding_evidence_cid\":",
+  )
+  assert_true(
+    @remote_site_protocol.admit_durable_dispatch_record(
+      @utf8.encode(unknown_field),
+    )
+    is Err(InvalidJournal),
+  )
   let changed_version = body.replace(
     old="actql-remote-dispatch-record/0.1",
     new="actql-remote-dispatch-record/0.2",
