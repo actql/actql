@@ -6,6 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {isAbsolute, join, resolve, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
 import {checkoutState} from './packed-client-packages.mjs';
 import {adoptNativeLocalForTest, signedMockReadmeAdopter} from './fixtures/native-local-adoption.mjs';
 import {adoptNativeDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
@@ -14,7 +15,8 @@ import {canonicalText} from './check-canonical-json.mjs';
 import {finiteValuesOperatorAccount, residentSourceFixturePermission,
   writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 import {collectionStateDirectory} from './fixtures/packed-collection-program.fixture.mjs';
-import {prepareHealthPackages, mockWorkflowMetrics, execute} from './health-monitor-adapters.mjs';
+import {signedTwoModelDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
+import {prepareHealthPackages, mockWorkflowMetrics, execute, healthFixtures} from './health-monitor-adapters.mjs';
 import {packedEffectControlCases, runMockEffectControls} from './packed-mock-effect-controls.mjs';
 import {runPackedAccountControls} from './packed-account-controls.mjs';
 import {packedModelControlPhases, runPackedModelControls} from './packed-model-controls.mjs';
@@ -38,7 +40,8 @@ type CollectionRecord = Receipt & {
 };
 type ProjectRecord = Receipt & {phase: ProjectPhase; observation?: ProjectObservation};
 type CaseMetric = Parameters<Parameters<typeof mockWorkflowMetrics>[0]['onMetric']>[0];
-type WorkflowCase = Receipt & {template: string; variant: string; metric?: CaseMetric};
+type WorkflowCase = Receipt & {template: string; variant: string; metric?: CaseMetric;
+  publicationLoss?: Awaited<ReturnType<typeof runLostEffectPublication>>};
 type PublicBudget = {phase: string; dimension: string; setting: string; policy: string;
   message: string; quantities: unknown};
 type Refusal = {verified: boolean; phase: string; kind: string; classification?: string;
@@ -566,6 +569,70 @@ async function runProjectFileJoinConsumer({prepared, root, repository, command, 
   }
 }
 
+// Keep a lost COMMIT separate from the ordinary latency sample: this
+// approving process must report the fenced close, never an invented ACK.
+async function runLostEffectPublication({prepared, root, repository, command}:
+  Pick<ConsumerOptions, 'prepared' | 'root' | 'repository' | 'command'>) {
+  await verifyNodeBenchmarkPackages(prepared.manifest, prepared.manifestPath, prepared.consumer);
+  const project = join(root, 'two-model-publication-loss');
+  const software = join(prepared.consumer, 'node_modules'), alias = join(project, 'node_modules');
+  const home = join(project, 'operator-home');
+  await mkdir(project, {mode: 0o700});
+  await mkdir(home, {mode: 0o700});
+  for (const [name, bytes] of Object.entries(signedTwoModelDealReviewFiles())) {
+    await mkdir(dirname(join(project, name)), {recursive: true});
+    await writeFile(join(project, name), bytes, {flag: 'wx'});
+  }
+  for (const [source, name] of [
+    [healthFixtures.workflow, 'workflow.mjs'],
+    [healthFixtures.workObservation, 'work-observation.fixture.mjs'],
+    [healthFixtures.workflowProtocol, 'mock-project-effect-protocol.fixture.mjs'],
+    ['scripts/fixtures/mock-project-publication-loss.mjs', 'publication-loss.mjs'],
+  ]) await copyFile(join(repository, source), join(project, name));
+  const env = {...process.env, HOME: home, ACTQL_TEST_PUBLISHED_EFFECT_INPUT: '1'};
+  await symlink(software, alias, 'dir');
+  const phases: {phase: string; pid: number; status: string}[] = [];
+  try {
+    await signedMockReadmeAdopter(command)(project, env);
+    for (const phase of ['capture', 'approve', 'reconcile', 'recover']) {
+      const script = phase === 'approve' || phase === 'reconcile' ? 'publication-loss.mjs' : 'workflow.mjs';
+      const result = await command(process.execPath, [join(project, script), phase,
+        join(project, 'handoff.json'), 'deal-review-mock', 'two-models'],
+      {cwd: project, env, timeout: 30_000, name: `publication-loss-${phase}`});
+      assert.equal(result.code, 0);
+      assert.equal(result.signal ?? null, null);
+      const receipt = JSON.parse(result.stdout.trim().split('\n').at(-1)!);
+      assert.equal(receipt.phase, phase);
+      const pending = JSON.parse(await readFile(join(project, phase + '.pending.json'), 'utf8'));
+      assert(result.pid && result.pid > 0);
+      assert.equal(pending.phase, phase);
+      assert.equal(pending.pid, result.pid);
+      assert.equal(receipt.status, phase === 'approve' ? 'publication-reply-lost' : 'passed');
+      if (phase === 'approve') {
+        assert.equal(receipt.code, 'RunStateObservationUnavailable');
+        assert.equal(receipt.cleanupCode, 'ClientCleanupPending');
+        // The original approval still owns its lease. Wait outside the next
+        // child's deadline and never rewrite a claim or advance its clock.
+        assert(Number.isSafeInteger(receipt.leaseExpires));
+        const remaining = receipt.leaseExpires - Date.now();
+        if (remaining >= 0) await delay(remaining + 1);
+      } else {
+        assert.deepEqual(receipt.firstClose, {attempted: true, returned: true});
+        assert.equal(receipt.workObservation.complete, true);
+        assert.equal(receipt.workObservation.effectReplacementReturns, 0);
+      }
+      phases.push({phase, pid: result.pid, status: receipt.status});
+      await writeFile(join(project, phase + '.observation.json'), JSON.stringify(receipt) + '\n', {flag: 'wx'});
+    }
+    assert.notEqual(phases[1].pid, phases[2].pid);
+    assert.notEqual(phases[2].pid, phases[3].pid);
+    return phases;
+  } finally {
+    assert.equal(await readlink(alias), software);
+    await unlink(alias);
+  }
+}
+
 async function runReadmeCases({prepared, root, repository, command, report, failures, cases = report.cases}:
   Omit<ConsumerOptions, 'cleanup'> & {failures: unknown[]; cases?: WorkflowCase[]}) {
   for (const record of cases) {
@@ -590,6 +657,9 @@ async function runReadmeCases({prepared, root, repository, command, report, fail
         }});
       assert.equal(record.metric!.samples!.length, 1);
       assert(record.metric!.samples![0].completed && record.metric!.samples![0].verified);
+      if (template === 'deal-review-mock' && variant === 'two-models') {
+        record.publicationLoss = await runLostEffectPublication({prepared, root, repository, command});
+      }
       record.completed = true; record.status = 'passed';
     } catch (error) {
       failures.push(error); record.status = 'failed'; record.error = nodeBenchmarkFailure(error);

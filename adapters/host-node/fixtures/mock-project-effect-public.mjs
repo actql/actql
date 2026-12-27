@@ -3,6 +3,7 @@
 // No internal Host port, application signer or replacement submission is used.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {readFile, writeFile, stat} from 'node:fs/promises';
 import {connect} from '@actql/node';
 import {getSubmissionCheckObservation} from '@actql/sdk';
@@ -10,7 +11,7 @@ import {mockProjectWorkflowChecks, startMockProjectSource} from './mock-project-
 import {workflowWorkObservation, readWholeResults, checkJoinedSourceRows, readJoinedWholeResults} from './work-observation.fixture.mjs';
 
 const [phase, handoffPath, template = 'churn-risk-mock', variant = 'readme', workPurpose = 'workflow'] = process.argv.slice(2);
-assert.ok(['capture', 'approve', 'recover'].includes(phase));
+assert.ok(['capture', 'approve', 'reconcile', 'recover'].includes(phase));
 assert.equal(typeof handoffPath, 'string');
 assert.ok(['churn-risk-mock', 'deal-review-mock'].includes(template));
 const dealReview = template === 'deal-review-mock';
@@ -24,83 +25,45 @@ const wholeProducer = variant === 'two-models-whole' || joinedWholeProducer;
 const C = /^sha256:[0-9a-f]{64}$/u;
 const {expected, checkRows, checkReview, expectedBytes} = await mockProjectWorkflowChecks({template, variant});
 const verifyPublishedInput = process.env.ACTQL_TEST_PUBLISHED_EFFECT_INPUT === '1';
+if (phase === 'reconcile') assert.ok(verifyPublishedInput && dealReview && variant === 'two-models');
 const sqlite = verifyPublishedInput && phase !== 'capture' ? await import('node:sqlite') : undefined;
 
-function effectInputCustody(ref) {
+function effectInputCustody(ref, checkpointCid) {
   const db = new sqlite.DatabaseSync('.actql/state/client.sqlite3', {readOnly: true});
   try {
     const rows = db.prepare(`SELECT h.record_key, h.revision, h.body, p.revision AS payload_revision,
-        p.body AS payload_body, c.reserved_bytes, c.reserved_objects
+        p.body AS payload_body, c.reserved_bytes, c.reserved_objects, r.record_key AS request_key
       FROM actql_records h
       JOIN actql_records p ON p.namespace = 'publication_payload' AND p.record_key = h.record_key
       JOIN actql_capacity c ON c.namespace = p.namespace AND c.reservation_key = p.record_key
-      WHERE h.namespace = 'effect_source_custody' AND length(h.record_key) = 71
-      ORDER BY h.record_key`).all();
+      JOIN actql_records r ON r.namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(r.body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?
+      WHERE h.namespace = 'effect_result_payload_owner'
+        AND json_extract(CAST(h.body AS TEXT), '$[1]') = ?
+        AND json_extract(CAST(h.body AS TEXT), '$[2]') = r.record_key
+        AND json_extract(CAST(h.body AS TEXT), '$[3]') = ?
+      ORDER BY h.record_key`).all(ref.runDefinitionCid, ref.runDefinitionCid, checkpointCid);
     const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-    return rows.flatMap(row => {
-      const custody = JSON.parse(Buffer.from(row.body).toString('utf8'));
-      if (JSON.parse(custody.run_definition).run_definition_cid !== ref.runDefinitionCid) return [];
-      assert.equal(custody.cleanup_complete, false);
-      assert.equal(JSON.parse(Buffer.from(row.payload_body).toString('utf8')).state, 'sealed');
-      return [{key: row.record_key, revision: row.revision, bodySha: digest(row.body),
+    return rows.map(row => {
+      assert.match(row.record_key, C);
+      const payload = JSON.parse(Buffer.from(row.payload_body).toString('utf8'));
+      const request = JSON.parse(payload.request_json);
+      assert.deepEqual(JSON.parse(Buffer.from(row.body).toString('utf8')),
+        ['actql-native-effect-result-payload-owner/0.1', ref.runDefinitionCid,
+          row.request_key, checkpointCid, payload.request_cid]);
+      assert.equal(payload.state, 'sealed');
+      assert.equal(request.material_generation_cid, row.record_key);
+      assert.equal(Number(request.row_count), 2);
+      assert.equal(Number(request.max_bytes), row.reserved_bytes);
+      assert.equal(Number(payload.actual_bytes), row.reserved_bytes);
+      const bytes = readFileSync('.actql/results/payload-' + row.record_key.slice(7));
+      assert.equal(bytes.byteLength, row.reserved_bytes);
+      assert.equal('sha256:' + digest(bytes), payload.physical_digest);
+      return {key: row.record_key, revision: row.revision, bodySha: digest(row.body),
         payloadRevision: row.payload_revision, payloadSha: digest(row.payload_body),
-        bytes: row.reserved_bytes, objects: row.reserved_objects}];
+        bytes: row.reserved_bytes, objects: row.reserved_objects};
     });
   } finally {db.close();}
-}
-
-function loseEffectPublicationReply() {
-  const {DatabaseSync, StatementSync} = sqlite;
-  const {exec} = DatabaseSync.prototype, {get, run} = StatementSync.prototype;
-  const marked = new Set(), reread = new Set();
-  let target = new Set();
-  let repliesLost = 0;
-  const bindings = args => (args[0] !== null && typeof args[0] === 'object' ? Object.values(args[0]) : args);
-  StatementSync.prototype.run = function(...args) {
-    const outcome = run.apply(this, args);
-    const [namespace, key, before, , after] = bindings(args);
-    if (namespace === 'effect_source_custody' && target.has(key) && before === 0n && after === 2n &&
-        this.sourceSQL.startsWith('UPDATE main.actql_records SET revision =') && outcome.changes === 1) {
-      marked.add(key);
-    }
-    return outcome;
-  };
-  DatabaseSync.prototype.exec = function(sql) {
-    if (sql === 'COMMIT' && marked.size && repliesLost === 0) {
-      assert.equal(this.isTransaction, true);
-      assert.equal(this.prepare("SELECT COUNT(*) AS n FROM actql_records WHERE namespace = 'public_index'").get().n, 1);
-      const point = this.prepare("SELECT revision FROM actql_records WHERE namespace = 'effect_source_custody' AND record_key = ?");
-      for (const key of marked) assert.equal(point.get(key)?.revision, 2);
-      exec.call(this, sql);
-      assert.equal(this.isTransaction, false);
-      repliesLost++;
-      throw Error('Fixture lost the committed Effect publication reply');
-    }
-    return exec.call(this, sql);
-  };
-  StatementSync.prototype.get = function(...args) {
-    const row = get.apply(this, args);
-    const [namespace, key, revision, body] = bindings(args);
-    if (repliesLost === 1 && namespace === 'effect_source_custody' && revision === 2n &&
-        marked.has(key) && body instanceof Uint8Array && row !== undefined) reread.add(key);
-    return row;
-  };
-  return {
-    arm(originals) {
-      target = new Set(originals.map(row => row.key));
-    },
-    check(originals) {
-      const keys = originals.map(row => row.key);
-      assert.equal(repliesLost, 1);
-      assert.deepEqual([...marked].sort(), keys);
-      assert.deepEqual([...reread].sort(), keys);
-    },
-    close() {
-      DatabaseSync.prototype.exec = exec;
-      StatementSync.prototype.run = run;
-      StatementSync.prototype.get = get;
-    },
-  };
 }
 
 async function effectHistory(execution) {
@@ -374,8 +337,6 @@ const targetState = async () => ({bytes: await readFile(dataPath, 'utf8'),
 const save = (path, value) => writeFile(path, JSON.stringify(value) + '\n',
   {encoding: 'utf8', mode: 0o600, flag: 'wx'});
 
-// Install the fixture hooks before the real Host captures its SQLite facility.
-const publicationFault = verifyPublishedInput && phase === 'approve' ? loseEffectPublicationReply() : undefined;
 let publicationInputBefore, publicationInputAfter, retainedEffectHistory;
 
 try {
@@ -424,48 +385,56 @@ try {
       assert.deepEqual(execution.ref, captured.ref);
       return execution;
     });
-    if (phase === 'approve') {
-      await step('recover original Checkpoint', async () => {
-        const state = await execution.status();
-        assert.equal(state.run_id, captured.runId);
-        assert.equal(state.status, 'waiting_checkpoint');
-        assert.ok(state.checkpoint);
-        assert.equal(state.checkpoint.id, captured.checkpointId);
-      });
-      await step('recover identical sealed review', async () => {
-        const review = await client.reviewCheckpoint(captured.summary);
-        assert.equal(Buffer.from(review.bytes).toString('base64'), captured.reviewBase64);
-      });
-      await step('still no write before approval', async () =>
-        assert.deepEqual(await targetState(), captured.before));
-      await step('explicit default-Local approval', async () => {
-        if (verifyPublishedInput) {
-          publicationInputBefore = effectInputCustody(execution.ref);
-          assert.equal(publicationInputBefore.length, 1);
-          assert.equal(publicationInputBefore[0].revision, 0);
-          assert.deepEqual(publicationInputBefore.map(({bytes, objects}) => ({bytes, objects})),
-            [{bytes: 742, objects: 1}]);
-          publicationFault.arm(publicationInputBefore);
-        }
-        const answer = await client.approve(captured.checkpointId);
-        assert.equal(answer.results.length, 1);
-        assert.equal(answer.results[0].status, 'committed');
-        assert.equal(answer.signed.length, 1);
-        const resolution = JSON.parse(answer.signed[0].resolutionWire);
-        assert.equal(resolution.decision, 'approved');
-        assert.equal(resolution.run_id, captured.runId);
-        assert.equal(resolution.run_definition_cid, captured.ref.runDefinitionCid);
-        assert.equal(resolution.checkpoint_cid, captured.summary.checkpointCid);
-        assert.equal(resolution.review_projection_cid, captured.summary.reviewProjectionCid);
-      });
+    if (phase === 'approve' || phase === 'reconcile') {
+      if (phase === 'reconcile') {
+        publicationInputBefore = JSON.parse(await readFile(handoffPath + '.owner.json', 'utf8'));
+        assert.deepEqual(effectInputCustody(execution.ref, captured.summary.checkpointCid), publicationInputBefore);
+        const settled = await execution.reconcile();
+        assert.equal(settled.run_id, captured.runId);
+        assert.equal(settled.status, 'succeeded');
+      } else {
+        await step('recover original Checkpoint', async () => {
+          const state = await execution.status();
+          assert.equal(state.run_id, captured.runId);
+          assert.equal(state.status, 'waiting_checkpoint');
+          assert.ok(state.checkpoint);
+          assert.equal(state.checkpoint.id, captured.checkpointId);
+        });
+        await step('recover identical sealed review', async () => {
+          const review = await client.reviewCheckpoint(captured.summary);
+          assert.equal(Buffer.from(review.bytes).toString('base64'), captured.reviewBase64);
+        });
+        await step('still no write before approval', async () =>
+          assert.deepEqual(await targetState(), captured.before));
+        await step('explicit default-Local approval', async () => {
+          if (verifyPublishedInput) {
+            publicationInputBefore = effectInputCustody(execution.ref, captured.summary.checkpointCid);
+            assert.equal(publicationInputBefore.length, 1);
+            assert.equal(publicationInputBefore[0].revision, 0);
+            assert.deepEqual(publicationInputBefore.map(({bytes, objects}) => ({bytes, objects})),
+              // The private payload holds the encrypted two-row public Result.
+              [{bytes: 128 + 4 * Math.ceil(604 / 3), objects: 1}]);
+            await save(handoffPath + '.owner.json', publicationInputBefore);
+          }
+          const answer = await client.approve(captured.checkpointId);
+          assert.equal(answer.results.length, 1);
+          assert.equal(answer.results[0].status, 'committed');
+          assert.equal(answer.signed.length, 1);
+          const resolution = JSON.parse(answer.signed[0].resolutionWire);
+          assert.equal(resolution.decision, 'approved');
+          assert.equal(resolution.run_id, captured.runId);
+          assert.equal(resolution.run_definition_cid, captured.ref.runDefinitionCid);
+          assert.equal(resolution.checkpoint_cid, captured.summary.checkpointCid);
+          assert.equal(resolution.review_projection_cid, captured.summary.reviewProjectionCid);
+        });
+      }
       const terminal = await step('same Run explicit UPDATE completion', async () => {
         const state = await execution.wait();
         assert.equal(state.status, 'succeeded');
         assert.equal(state.run_id, captured.runId);
-        if (publicationFault) {
-          publicationFault.check(publicationInputBefore);
-          publicationInputAfter = effectInputCustody(execution.ref);
-          assert.deepEqual(publicationInputAfter, publicationInputBefore.map(row => ({...row, revision: 2})));
+        if (verifyPublishedInput) {
+          publicationInputAfter = effectInputCustody(execution.ref, captured.summary.checkpointCid);
+          assert.deepEqual(publicationInputAfter, publicationInputBefore);
         }
         return state;
       });
@@ -473,7 +442,14 @@ try {
       const rows = await step('original Named Result', async () => {
         const rows = await execution.result('updates').all();
         checkRows(rows);
-        if (verifyPublishedInput) retainedEffectHistory = await effectHistory(execution);
+        if (verifyPublishedInput) {
+          // The applied input adds two authored columns to the public rows.
+          assert.equal(Buffer.byteLength(JSON.stringify(rows)), 604);
+          const input = rows.map(row => ({...row, next_stage: expected[row.id].stage,
+            next_step: expected[row.id].next_step}));
+          assert.equal(Buffer.byteLength(JSON.stringify(input)), 742);
+          retainedEffectHistory = await effectHistory(execution);
+        }
         if (wholeProducer) allResults = await (joinedWholeProducer ? readJoinedWholeResults : readWholeResults)(execution, rows);
         return rows;
       });
@@ -499,7 +475,7 @@ try {
         const rows = await execution.result('updates').all();
         checkRows(rows); assert.deepEqual(rows, approved.rows);
         if (verifyPublishedInput) {
-          assert.deepEqual(effectInputCustody(execution.ref), approved.publicationInputAfter);
+          assert.deepEqual(effectInputCustody(execution.ref, captured.summary.checkpointCid), approved.publicationInputAfter);
           assert.deepEqual(await effectHistory(execution), approved.retainedEffectHistory);
         }
         if (wholeProducer) assert.deepEqual(await (joinedWholeProducer ? readJoinedWholeResults : readWholeResults)(execution, rows), approved.allResults);
@@ -544,7 +520,6 @@ if (client !== undefined) {
   try {await client.close(); closeReturned = true;}
   catch (cause) {closeFailure = cause; closeFailed = true; firstFailedStep ??= 'close';}
 }
-publicationFault?.close();
 pending.firstClose = {attempted: client !== undefined, returned: closeReturned,
   state: closeReturned ? 'returned' : closeFailed ? 'threw' : 'not-attempted'};
 pending.firstFailedStep = firstFailedStep ?? null;
