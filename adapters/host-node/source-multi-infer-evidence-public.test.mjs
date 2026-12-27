@@ -69,8 +69,14 @@ function emptyFirstOriginals(path, definitionCid) {
     const locations = Buffer.from(index.body).toString('ascii').match(/sha256:[a-f0-9]{64}/gu);
     assert.equal(locations?.length, 4);
     assert.equal(new Set(locations).size, 4);
-    const callsInScope = database.prepare(`SELECT count(*) AS count FROM actql_records
-      WHERE namespace = ? AND json_extract(CAST(body AS TEXT), '$.scope_cid') = ?
+    const entriesInScope = database.prepare(`SELECT count(*) AS count FROM actql_records AS ordinal
+      JOIN actql_records AS entry ON entry.record_key = CAST(ordinal.body AS TEXT)
+      WHERE ordinal.namespace = 'client_model_call_ordinals' AND ordinal.record_key LIKE ?
+      AND entry.namespace = 'client_model_call_originals'
+      AND json_extract(CAST(entry.body AS TEXT), '$.run_definition_cid') = ?`);
+    const settlementsInScope = database.prepare(`SELECT count(*) AS count FROM actql_records
+      WHERE namespace = 'client_model_call_settlements'
+      AND json_extract(CAST(body AS TEXT), '$.scope_cid') = ?
       AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?`);
     const scopes = [];
     for (let index = 0; index < locations.length; index += 2) {
@@ -85,8 +91,8 @@ function emptyFirstOriginals(path, definitionCid) {
         scope,
         input,
         empty: empty !== undefined,
-        entries: callsInScope.get('client_model_call_originals', scope, definitionCid).count,
-        settlements: callsInScope.get('client_model_call_settlements', scope, definitionCid).count,
+        entries: entriesInScope.get(`${scope}:%`, definitionCid).count,
+        settlements: settlementsInScope.get(scope, definitionCid).count,
       });
     }
     const sources = database.prepare(`SELECT count(*) AS count FROM actql_capacity
