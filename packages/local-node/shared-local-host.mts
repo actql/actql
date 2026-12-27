@@ -49,6 +49,8 @@ type RegisteredSdkPort = Parameters<RegisteredSdk['loadSharedRegisteredSdkInstal
 type HostPort = import('../../adapters/host-common/installed-sdk-port.mjs').InstalledSdkOperations &
   RegisteredSdkPort & OptionAdmission & import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi &
   InstalledProjectDirectoryAbi & {
+  clientInstalledLocalProjectRestSelection(options: unknown, resolveDirectory: (directory: string) => string,
+    currentDirectory: () => string): Readonly<{_0: string; _1: boolean; _2: string}>;
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
     profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: () => number, projectDirectory: string): InstalledRuntimeOpening<unknown>;
   clientConfigureInstalledProjectRest(host: unknown, projectDirectory: string,
@@ -104,10 +106,8 @@ export const prepareInstalledNodeModelHttp: ModelHttp['prepareInstalledModelHttp
   return transport.prepareInstalledModelHttp(...args);
 };
 
-function selectedRestConnectors(options: RestConnectorOptions | undefined) {
-  if (options === undefined) return undefined;
+function nodeRestPageDecoders(read: RestConnectorOptions['decodePage'] = {}) {
   const decoders = new Map<string, RestPageDecoder>();
-  const read = options.decodePage ?? {};
   for (const [connection, field] of Object.entries(Object.getOwnPropertyDescriptors(read))) {
     const decode = field.value as ((rowsJson: string) => unknown) | undefined;
     if (decode === undefined) continue;
@@ -125,15 +125,12 @@ function selectedRestConnectors(options: RestConnectorOptions | undefined) {
       return undefined;
     });
   }
-  return {
-    directory: options.projectDirectory === undefined ? '' : resolve(options.projectDirectory),
-    select(connection: string, receive: (decoder: InstalledRestPageDecoder) => void) {
-      const decode = decoders.get(connection);
-      if (decode !== undefined) receive((rows, projected) => {
-        const result = decode(rows);
-        if (result !== undefined) projected(result);
-      });
-    },
+  return (connection: string, receive: (decoder: InstalledRestPageDecoder) => void) => {
+    const decode = decoders.get(connection);
+    if (decode !== undefined) receive((rows, projected) => {
+      const result = decode(rows);
+      if (result !== undefined) projected(result);
+    });
   };
 }
 
@@ -170,8 +167,9 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
   const {host, componentCid, saveCache} = await loadInstalledNodeHostAbi<HostPort>();
   const openFailure = (code: string, cause: unknown) => new ClientError(code, {cause});
   const selected = requireInstalledHostOperation(admitInstalledNodeOptions(host, options), openFailure);
-  const hasProject = Object.getOwnPropertyDescriptor(options, 'project')?.value !== undefined;
-  const restConnectors = selectedRestConnectors(options.installation?.restConnectors ?? (hasProject ? {} : undefined));
+  const restDecoders = nodeRestPageDecoders(options.installation?.restConnectors?.decodePage);
+  const {_0: projectDirectory, _1: configureRest, _2: restDirectory} =
+    host.clientInstalledLocalProjectRestSelection(selected, resolve, process.cwd);
   const authorization = options.installation === undefined ? undefined :
     Object.getOwnPropertyDescriptor(options.installation, 'authorization')?.value;
   const observation = options.installation === undefined ? undefined :
@@ -180,8 +178,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
     Object.getOwnPropertyDescriptor(authorization, 'observe')?.value;
   const decide: HostDecider | undefined = authorization === undefined ? undefined :
     Object.getOwnPropertyDescriptor(authorization, 'decide')?.value;
-  const projectDirectory = (restConnectors?.directory || (hasProject || options.profile === 'mock' ? process.cwd() : ''));
   const stateDirectory = options.installation?.directory ?? process.env.ACTQL_LOCAL_STATE_DIR;
+  const hasProject = Object.getOwnPropertyDescriptor(options, 'project')?.value !== undefined;
   const directory = (options.profile === 'mock' || hasProject) && stateDirectory === undefined
     ? '' : resolve(stateDirectory ?? resolve(homedir(), '.actql-node'));
   const [{runtime, io, artifact, filesystem}, {authorizedLocalResultFrames}] = await Promise.all([
@@ -195,9 +193,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
     const {installProjectDirectory}: typeof import('../../adapters/host-node/installed-project-directory.mjs') =
       await import(new URL('./adapters/host-node/installed-project-directory.mjs', import.meta.url).href);
     installProjectDirectory(host, original);
-    if (restConnectors !== undefined) {
-      const configured = await host.clientConfigureInstalledProjectRest(
-        original, hasProject ? projectDirectory : restConnectors.directory, restConnectors.select);
+    if (configureRest) {
+      const configured = await host.clientConfigureInstalledProjectRest(original, restDirectory, restDecoders);
       requireInstalledHostOperation(configured, openFailure);
     }
     const siteModule = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);

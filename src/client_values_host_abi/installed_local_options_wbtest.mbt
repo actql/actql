@@ -256,6 +256,57 @@ test "installed Local Project values use file metadata and explicit profiles" {
 }
 
 ///|
+test "installed Local keeps the REST adoption directory distinct from the Mock opening default" {
+  let absent = local_options_fixture(
+    (
+      #|{"mode":"local"}
+    ),
+  )
+  let mock = local_options_fixture(
+    (
+      #|{"mode":"local","profile":"mock"}
+    ),
+  )
+  let mock_decoders = local_options_fixture(
+    (
+      #|{"mode":"local","profile":"mock","installation":{"restConnectors":{"decodePage":{}}}}
+    ),
+  )
+  let explicit = local_options_fixture(
+    (
+      #|{"mode":"local","installation":{"restConnectors":{"projectDirectory":"rest"}}}
+    ),
+  )
+  let project = local_options_fixture(
+    (
+      #|{"mode":"local","project":{"version":"actql-config/0.1","state_dir":"./store"}}
+    ),
+  )
+  let project_explicit = local_options_fixture(
+    (
+      #|{"mode":"local","project":{"version":"actql-config/0.1","state_dir":"./store"},"installation":{"restConnectors":{"projectDirectory":"rest"}}}
+    ),
+  )
+  for
+    (options, expected) in [
+      (absent, ("", false, "")),
+      (mock, ("/working", false, "")),
+      (mock_decoders, ("/working", true, "")),
+      (explicit, ("/resolved/rest", true, "/resolved/rest")),
+      (project, ("/working", true, "/working")),
+      (project_explicit, ("/resolved/rest", true, "/resolved/rest")),
+    ] {
+    let admitted = client_admit_installed_local_options(options).unwrap()
+    let selected = client_installed_local_project_rest_selection(
+      admitted,
+      directory => "/resolved/" + directory,
+      () => "/working",
+    )
+    assert_eq(selected, expected)
+  }
+}
+
+///|
 extern "js" fn local_project_accessor() -> InstalledLocalOptions =
   #| () => ({mode:'local', project:{version:'actql-config/0.1', get state_dir(){ return 'must-not-read'; }}})
 

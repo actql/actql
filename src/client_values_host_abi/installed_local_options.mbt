@@ -142,6 +142,7 @@ pub(all) struct InstalledLocalOptionsSelection {
   project : @host.ClientProjectConfiguration?
   profile : InstalledLocalProfileSelection
   source_profile : String?
+  rest_project_directory : String?
   capacity_policy : Json?
   registered_sdk : Bool
   verify_request : InstalledLocalOptions?
@@ -197,6 +198,7 @@ pub fn client_admit_installed_local_options_with_host(
   let mut project_wire = None
   let mut profile = AdoptedInstallation
   let mut source_profile = None
+  let mut rest_project_directory = None
   let mut capacity_policy = None
   let mut sdk_registrations = false
   let mut evaluation = None
@@ -276,7 +278,11 @@ pub fn client_admit_installed_local_options_with_host(
               registered_transport = true
             "authorization" if installed_local_authorization_shape(value) => ()
             "restConnectors" if installed_local_rest_connectors_shape(value) =>
-              ()
+              rest_project_directory = Some(
+                installed_local_option_text(
+                  installed_local_option_own(value, "projectDirectory"),
+                ),
+              )
             "hostCapacityPolicy" => {
               guard installed_local_option_capacity_policy(value)
                 is Some(policy) else {
@@ -338,6 +344,7 @@ pub fn client_admit_installed_local_options_with_host(
     project,
     profile,
     source_profile,
+    rest_project_directory,
     capacity_policy,
     registered_sdk: sdk_registrations,
     verify_request,

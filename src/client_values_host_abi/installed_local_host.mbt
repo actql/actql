@@ -1349,6 +1349,7 @@ pub fn client_open_retained_connector_publication(
       project: None,
       profile: AdoptedInstallation,
       source_profile: None,
+      rest_project_directory: None,
       capacity_policy: None,
       verify_request: None,
       evaluation: None,
