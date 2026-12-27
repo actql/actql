@@ -767,7 +767,6 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
   physical : NativeRegisteredEffectApplication[Cause],
   occurrence : NativeRegisteredEffectCheckOccurrence,
   untouched~ : Bool,
-  first_check~ : Bool,
 ) -> Result[
   RegisteredEffectTerminalObservation?,
   NativeLocalSavedEffectAnswerIssue,
@@ -802,7 +801,9 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_effect(
         controlled=operation,
       ) {
       Ok(true) => ()
-      Ok(false) => return refuse(untouched && first_check)
+      // A previous preflight read is not a write attempt. The saved
+      // progress covers every member before this dispatch pass begins.
+      Ok(false) => return refuse(untouched)
       Err(issue) => return Err(SavedEffectAnswerResume(issue))
     }
   }
@@ -1099,7 +1100,6 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
   first : Int32,
   rows : Array[NativeRegisteredEffectRow],
   selected : NativeRegisteredMemberApplication[Cause],
-  first_member~ : Bool,
   untouched~ : Bool,
 ) -> Result[
   RegisteredEffectTerminalObservation?,
@@ -1141,7 +1141,6 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
         physical,
         MemberCheck(index),
         untouched~,
-        first_check=first_member && first == 0 && index == 0,
       ) {
       Ok(None) => ()
       result => return result
@@ -1171,10 +1170,6 @@ async fn[Cause] NativeLocalSavedEffectFileWork::check_registered_unsent(
           physical,
           RowCheck(index, checks_target=slot.checks_target),
           untouched~,
-          first_check=first_member &&
-            ordinal == 0 &&
-            index == 0 &&
-            physical.member_checks.is_empty(),
         ) {
         Ok(None) => ()
         result => return result
@@ -1253,7 +1248,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
           )
         Err(issue) => return Err(SavedEffectAnswerResume(issue))
       }
-      for position, pair in frontier.ready {
+      for pair in frontier.ready {
         let (member_index, first) = pair
         match
           self.check_registered_unsent(
@@ -1266,7 +1261,6 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
             first,
             rows,
             registered.members[member_index],
-            first_member=position == 0,
             untouched~,
           ) {
           Ok(None) => ()

@@ -1783,6 +1783,61 @@ export function registerSalesforceApprovalTests() {
   }
 }
 
+async function assertRevokedSalesforceApproval(
+    fixture: Awaited<ReturnType<typeof holdAdoptedSalesforceUpdate>>,
+    signed: Awaited<ReturnType<typeof stopAfterApproval>>, before: string[],
+    entryId: 'salesforce-update' | 'salesforce-target-read' | 'salesforce-update-second', member: 0 | 1) {
+  const {directory, members, hostInput, open, held, run, submissionRef, writes} = fixture;
+  const records = members.map(({provider}) => provider.records());
+  const initial = members.map(({provider}) => provider.seen.length);
+  const traffic = () => members.map(({provider}, i) =>
+    provider.seen.slice(initial[i]).map(({method, path}) => [method, path]));
+  const expected = members.map((_, i) => i < member
+    ? [['GET', `/services/data/v62.0/sobjects/${resource}/describe`]] : []);
+  const credentials = fixture.credentialRequests();
+  const account = JSON.parse(await readFile(hostInput.accountPath, 'utf8'));
+  const revoked = account.entries.find((entry: {entry_id: string}) => entry.entry_id === entryId);
+  assert.equal(revoked?.outcome, entryId === 'salesforce-target-read' ? 'allow' : 'delegate');
+  assert.deepEqual(revoked.connection.any_of, [`salesforce:${members[member].provider.orgId}`]);
+  revoked.outcome = 'deny';
+  const accountPath = join(directory, 'revoked-account.json');
+  await writeFile(accountPath, canonicalJson(account), {mode: 0o600});
+  const current = {...hostInput, accountPath};
+
+  const resumed = await open('https', current);
+  const original = await resumed.client.attach(run.ref);
+  assert.deepEqual(original.ref, run.ref);
+  const failed = await original.reconcile({signal: AbortSignal.timeout(12_000)});
+  assert.equal(failed.run_id, held.run_id);
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.terminal_error?.code, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
+  assert.equal(failed.control?.physical_stop, 'confirmed');
+  assert.equal(failed.result_available, false);
+  assert.deepEqual(await original.status(), failed);
+  assert.deepEqual((await resumed.client.checkpoints()).items, []);
+  assert.deepEqual(traffic(), expected);
+  assert.deepEqual(writes(), []);
+  await resumed.close();
+  assert.deepEqual(await capturedPayloadFiles(directory), before);
+
+  const cold = await open('https', current);
+  const found = await cold.client.lookupSubmission(submissionRef);
+  assert.equal(found.kind, 'ready');
+  assert.deepEqual(found.admission.ref, run.ref);
+  const restored = await cold.client.attach(run.ref);
+  assert.deepEqual(await restored.status(), failed);
+  assert.deepEqual(await restored.reconcile(), failed);
+  await assert.rejects(restored.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+  assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(item => item.status), ['duplicate']);
+  await cold.close();
+  fixture.assertRetired!('failed');
+  assert.deepEqual(await capturedPayloadFiles(directory), before);
+  assert.deepEqual(traffic(), expected);
+  assert.deepEqual(writes(), []);
+  assert.deepEqual(members.map(({provider}) => provider.records()), records);
+  assert.equal(fixture.credentialRequests(), credentials + member);
+}
+
 async function holdComposedSalesforceApproval(t: TestContext, transport: Transport) {
   const rows = [{left: 'left-original', right: 'right-original'}];
   const installed = await installAdoptedSalesforceUpdate(t, {create: 'two-sites', effectReviewReaders: [principal]});
@@ -1807,6 +1862,7 @@ async function holdComposedSalesforceApproval(t: TestContext, transport: Transpo
   } finally {await checking.close();}
   assert.deepEqual(traffic(), published);
   assert.equal(installed.credentialRequests(), 0);
+  const before = await capturedPayloadFiles(directory);
   const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-composed-effect', {
     initialTransport: transport, observeRetirement: true,
     valuesProgram: () => JSON.stringify(program),
@@ -1844,7 +1900,7 @@ async function holdComposedSalesforceApproval(t: TestContext, transport: Transpo
   const approved = journal();
   assert.ok(approved.verified);
   assert.deepEqual(approved, {...original, verified: approved.verified});
-  return {fixture, rows, traffic, journal, approved, signed, projection};
+  return {fixture, rows, traffic, journal, approved, signed, projection, before};
 }
 
 export function registerSalesforceRecoveryTests() {
@@ -1862,6 +1918,12 @@ export function registerSalesforceRecoveryTests() {
     assert.deepEqual(traffic(), before);
     assert.deepEqual(writes(), []);
     assert.deepEqual(journal(), approved);
+  });
+
+  test('a cold Salesforce approval rejects revocation at the second organization before either CREATE', {timeout: 35_000}, async t => {
+    const {fixture, signed, before} = await holdComposedSalesforceApproval(t, 'https');
+    assert.notDeepEqual(await capturedPayloadFiles(fixture.directory), before);
+    await assertRevokedSalesforceApproval(fixture, signed, before, 'salesforce-update-second', 1);
   });
 
   for (const transport of ['local', 'https'] as const) {
@@ -2683,51 +2745,10 @@ export function registerSalesforceAuthorizationTests() {
       const before = await capturedPayloadFiles(installed.directory);
       const fixture = await holdAdoptedSalesforceUpdate(
         t, `salesforce-revoked-${permission}-before-dispatch`, {observeRetirement: true}, installed);
-      const {directory, held, hostInput, open, org, run, submissionRef, writes} = fixture;
-      assert.notDeepEqual(await capturedPayloadFiles(directory), before);
+      assert.notDeepEqual(await capturedPayloadFiles(fixture.directory), before);
       const signed = await stopAfterApproval(fixture);
-      const records = org.records();
-      const traffic = org.seen.length;
-      const account = JSON.parse(await readFile(hostInput.accountPath, 'utf8'));
-      const entryId = permission === 'commit' ? 'salesforce-update' : 'salesforce-target-read';
-      const revoked = account.entries.find((entry: {entry_id: string}) => entry.entry_id === entryId);
-      assert.equal(revoked?.outcome, permission === 'commit' ? 'delegate' : 'allow');
-      revoked.outcome = 'deny';
-      const accountPath = join(directory, 'revoked-account.json');
-      await writeFile(accountPath, canonicalJson(account), {mode: 0o600});
-      const current = {...hostInput, accountPath};
-
-      const resumed = await open('https', current);
-      const original = await resumed.client.attach(run.ref);
-      assert.deepEqual(original.ref, run.ref);
-      const failed = await original.reconcile({signal: AbortSignal.timeout(12_000)});
-      assert.equal(failed.run_id, held.run_id);
-      assert.equal(failed.status, 'failed');
-      assert.equal(failed.terminal_error?.code, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
-      assert.equal(failed.control?.physical_stop, 'confirmed');
-      assert.equal(failed.result_available, false);
-      assert.deepEqual(await original.status(), failed);
-      assert.deepEqual((await resumed.client.checkpoints()).items, []);
-      assert.equal(org.seen.length, traffic);
-      assert.deepEqual(writes(), []);
-      await resumed.close();
-      assert.deepEqual(await capturedPayloadFiles(directory), before);
-
-      const cold = await open('https', current);
-      const found = await cold.client.lookupSubmission(submissionRef);
-      assert.equal(found.kind, 'ready');
-      assert.deepEqual(found.admission.ref, run.ref);
-      const restored = await cold.client.attach(run.ref);
-      assert.deepEqual(await restored.status(), failed);
-      assert.deepEqual(await restored.reconcile(), failed);
-      await assert.rejects(restored.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
-      assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(item => item.status), ['duplicate']);
-      await cold.close();
-      fixture.assertRetired!('failed');
-      assert.deepEqual(await capturedPayloadFiles(directory), before);
-      assert.equal(org.seen.length, traffic);
-      assert.deepEqual(writes(), []);
-      assert.deepEqual(org.records(), records);
+      await assertRevokedSalesforceApproval(fixture, signed, before,
+        permission === 'commit' ? 'salesforce-update' : 'salesforce-target-read', 0);
     });
 
     test(`revoking Salesforce ${permission} after a partial apply refuses the same Run without another write`, async t => {
