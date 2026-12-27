@@ -60,6 +60,13 @@ independently from literal expected rows, never from product results.
 
 ### Product Host and initialization
 
+The installed Workerd Host supports adopted HTTP Models with
+`"tls_authority": "system_ca"` and `operation_timeout_ms` in the Model HTTP
+policy. This choice uses the installation's TLS trust for the entire request
+and response. A policy specifying `ca_path` or `connect_timeout_ms` is refused
+before any request. The Workerd tests confirm signed approval, settlement,
+and Result reread after reopening the same installation.
+
 Generic JS composition lives in `adapters/host-common/local-js-host.mjs`;
 invocation-scoped consumption, cancellation and cleanup ownership live in
 `adapters/host-common/scoped-strategy.mjs`. Both reuse the existing common
