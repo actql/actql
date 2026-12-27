@@ -86,7 +86,6 @@ type RetentionSelection = Readonly<{
 }>;
 type PrivateStorage = Readonly<{namespaceId: string; storeAuthorityCid: string; availabilityEvidenceCid: string;
   issuerContractCid: string}>;
-type InstalledEffectOriginal = Readonly<{runtime: unknown; closed?: boolean; prepared: unknown; value?: unknown; request?: unknown}>;
 type EffectPreparationDependencyOwner = Parameters<Parameters<typeof createEffectPreparationControls>[1]['localEffectDependencyTokens']['set']>[1];
 type ModelEffectDependency = Readonly<{kind: 'preconsumer_model' | 'model'; issued: unknown; original: unknown}>;
 type ImportedEffectDependency = Readonly<{kind: 'imported'; issued: unknown; originalSources: readonly unknown[]}>;
@@ -226,12 +225,10 @@ type DirectCommonBindings = Readonly<{
   clientProgramEffectKeyedNativeActivationMatches(activation: unknown, request: unknown, original: unknown): boolean;
   clientProgramEffectKeyedNativeCapturedPageMatches(page: unknown, keyed_request: unknown, request: unknown,
     original: unknown): boolean;
-  clientProgramEffectKeyedOriginalSourceEvidenceFacts(original: unknown, owner: unknown, request: unknown): unknown;
   clientProgramInferInvocationBindingInvocation(binding: unknown): unknown;
   clientProgramInferInvocationBindingObservation(binding: unknown): unknown;
   clientProgramInferInvocationEvidence(active: unknown, slot: number): unknown;
   clientProgramInferModelIdentityBody(scan: unknown, receipt: unknown): string | undefined;
-  clientProgramInstalledEffectKeyedOriginal(owner: unknown, prepared: unknown, request: unknown): unknown;
   clientProgramInstalledManagedPublicationSourceKind(owner: unknown, prepared: unknown): unknown;
   clientProgramInstalledOriginalComposedKeyedHostInputLeft(owner: unknown, scope: unknown, compiled: unknown,
     definition: unknown, plan: unknown, keyed: unknown, rows: unknown, host: unknown): unknown;
@@ -344,15 +341,8 @@ type DirectCommonBindings = Readonly<{
     graph: unknown, snapshot_wire: string, authority_scope_cid: string, custody_available: () => boolean): unknown;
   clientProgramReadVerifiedInferSlotReplay(observation: unknown, records: unknown, bundle: unknown,
     proofs: unknown, saved: unknown, definition: unknown, max_slots: number, max_slot_wire_units: number): unknown;
-  clientProgramRecoveredContentIssuerKind(wire: string, max_bytes: number, max_nodes: number, max_depth: number,
-    max_text_units: number): unknown;
   clientProgramRecoveredEffectCapturedRunContract(value: unknown): unknown;
   clientProgramRecoveredEffectCapturedRunLimits(value: unknown): readonly [number, number, number];
-  clientProgramRecoveredSourceContentCandidate(original: unknown, owner: unknown, request: unknown,
-    reference_wire: string, binding_wire: string, max_bytes: number, max_nodes: number, max_depth: number,
-    max_text_units: number): unknown;
-  clientProgramRecoveredSourceContentConstructionCapacity(reference_wire: string, binding_wire: string,
-    max_bytes: number, max_nodes: number, max_depth: number, max_text_units: number, role: string): unknown;
   clientProgramRegisterInferRawCapture(compiled: unknown, definition: unknown, dispatch: unknown, scope: unknown,
     policy: unknown, profile: unknown, installation: unknown, probability: unknown, account: unknown, at: string,
     store_authority_cid: string, selection_available: () => boolean, observe_account: () => unknown,
@@ -1391,49 +1381,6 @@ function publicationControl(moon: RuntimeBindings) {
       if (value === undefined) throw new TypeError('Foreign Client compiled Run');
       return checked(moon.clientProgramStoredRunCapturedContentCandidate(value,
         token(definition), acquisition, originalWire, bindingWire, ...limits)) as CommonObject;
-    },
-    recoveredContentIssuerKind(wire: string, limits: ContentLimits) {
-      if (typeof wire !== 'string' || !(['maxBytes', 'maxNodes', 'maxDepth', 'maxTextUnits'] as const)
-        .every(key => Number.isInteger(limits?.[key]) && limits[key] > 0 && limits[key] <= 2147483647)) {
-        throw new TypeError('Invalid recovered Content reference limits');
-      }
-      return checked(moon.clientProgramRecoveredContentIssuerKind(wire,
-        limits.maxBytes, limits.maxNodes, limits.maxDepth, limits.maxTextUnits));
-    },
-    recoveredSourceContentConstructionCapacity(wire: string, bindingWire: string, limits: ContentLimits, role: string = 'metadata') {
-      if (typeof wire !== 'string' || typeof bindingWire !== 'string' ||
-          typeof role !== 'string' ||
-          !(['maxBytes', 'maxNodes', 'maxDepth', 'maxTextUnits'] as const).every(key =>
-            Number.isInteger(limits?.[key]) && limits[key] > 0 && limits[key] <= 2147483647)) {
-        throw new TypeError('Invalid recovered Source Content construction limits');
-      }
-      const capacity = moon.clientProgramRecoveredSourceContentConstructionCapacity(
-        wire, bindingWire, limits.maxBytes, limits.maxNodes, limits.maxDepth, limits.maxTextUnits, role);
-      if (capacity === undefined) throw new TypeError('Recovered Source Content construction unavailable');
-      return capacity;
-    },
-    installedEffectKeyedOriginal(managedContext: InstalledEffectOriginal | undefined, prepared: unknown) {
-      if (managedContext?.runtime !== moon || managedContext.closed ||
-          managedContext.prepared !== prepared || managedContext.value === undefined ||
-          managedContext.request === undefined) {
-        throw new TypeError('Foreign recovered Effect Source original');
-      }
-      return checked(moon.clientProgramInstalledEffectKeyedOriginal(
-        managedContext.value, prepared, managedContext.request));
-    },
-    effectKeyedOriginalSourceEvidenceFacts(original: unknown, prepared: unknown, request: unknown) {
-      const facts = checked(moon.clientProgramEffectKeyedOriginalSourceEvidenceFacts(
-        original, prepared, request));
-      if (!Array.isArray(facts) || facts.length !== 6 ||
-          !facts.every(value => typeof value === 'string')) {
-        throw new TypeError('Invalid recovered Effect Source facts');
-      }
-      return facts as unknown as readonly [string, string, string, string, string, string];
-    },
-    checkedRecoveredSourceContentCandidate(original: unknown, prepared: unknown, request: unknown,
-      referenceWire: string, bindingWire: string, limits: Tail<BindingParameters<'clientProgramRecoveredSourceContentCandidate'>, 5>) {
-      return checked(moon.clientProgramRecoveredSourceContentCandidate(original,
-        prepared, request, referenceWire, bindingWire, ...limits)) as CommonObject;
     },
     compiledRunResultTransformation(compiled: unknown, checkedProgram: unknown, result: number) {
       const value = compiledRunTokens.get(compiled);

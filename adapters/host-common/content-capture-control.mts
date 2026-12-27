@@ -24,10 +24,6 @@ type CapturePublicationBindings = Readonly<{
     compiled: unknown, definition: unknown, acquisition: unknown, originalWire: string, bindingWire: string,
     limits: LimitArguments,
   ): CommonObject;
-  checkedRecoveredSourceContentCandidate(
-    original: unknown, prepared: unknown, request: unknown, originalWire: string, bindingWire: string,
-    limits: LimitArguments,
-  ): CommonObject;
 }>;
 
 // Common owns the checked candidate, reference issuer, and workspace reservation.
@@ -37,7 +33,6 @@ type CommonContentCaptureBindings = {
     sizeBytes: number, ...limits: LimitArguments
   ): unknown;
   clientProgramCapturedContentCid(candidate: CommonObject): string;
-  clientProgramCapturedContentHoldingCid(candidate: CommonObject): string | undefined;
   clientProgramCapturedContentReissuer(resolve: ResolveOriginal): CommonObject;
   clientProgramCapturedContentStorage(candidate: CommonObject): readonly [string, string, string, number];
   clientProgramCapturedContentWire(candidate: CommonObject): string;
@@ -104,20 +99,6 @@ export function contentCaptureControl(moon: CommonContentCaptureBindings, public
       const value = publications.checkedClientStoredRunCapturedContentCandidate(
         compiled, definition, acquisition, originalWire, JSON.stringify(binding), args(limits));
       candidates.add(value);
-      return value;
-    },
-    recoveryCandidateForEffectOriginal(
-      original: unknown, prepared: unknown, request: unknown, originalWire: string, bindingWire: string, limits: ReferenceLimits,
-    ) {
-      if (typeof bindingWire !== 'string') throw new TypeError('Invalid recovered Source Content binding wire');
-      const value = publications.checkedRecoveredSourceContentCandidate(original,
-        prepared, request, originalWire, bindingWire, args(limits));
-      candidates.add(value);
-      return value;
-    },
-    holdingCid(candidate: CommonObject) {
-      const value = moon.clientProgramCapturedContentHoldingCid(own(candidates, candidate));
-      if (value === undefined) throw new TypeError('Captured Content requires original Run custody');
       return value;
     },
     reserveWorkspace(ledger: unknown, maxBytes: number, inventoryCount = 0) {

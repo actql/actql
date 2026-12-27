@@ -7,7 +7,6 @@ type CommandContentRequest = Readonly<{
   candidate: unknown; issued: unknown; limits: Limits & Readonly<{maxFields: number; maxWork: number}>;
 }>;
 type GeneratedContentRequest = CommandContentRequest & Readonly<{compiled: unknown; generationIndex: number}>;
-type SourceContentRequest = CommandContentRequest & Readonly<{sourceOriginal: unknown; request: unknown}>;
 type Claim = Readonly<{scope: unknown; locator: unknown; key: unknown}>;
 type TableLedgerBinding = Readonly<{
   preview: unknown; memberIndex: number; rowPreviewCid: string | undefined; operationWire: string;
@@ -33,23 +32,12 @@ type CommonEffectRecoveryBindings = Readonly<{
     storeAuthorityCid: string, generationIndex: number, memberIndex: number, row: number,
     inputName: string, candidate: unknown, content: unknown, maxFields: number, maxWork: number,
     maxBytes: number, maxNodes: number, maxDepth: number): unknown;
-  clientProgramRecoverSourceEffectCommandContent(original: unknown, owner: unknown, request: unknown,
-    definition: unknown, captured: unknown, preview: unknown, invocation: unknown, source: unknown,
-    storeAuthorityCid: string, memberIndex: number, row: number, inputName: string,
-    candidate: unknown, content: unknown, maxFields: number, maxWork: number, maxBytes: number,
-    maxNodes: number, maxDepth: number): unknown;
   clientProgramRecoveredEffectCommandContentMatches(value: unknown, run: unknown, owner: unknown,
     definition: unknown, captured: unknown, preview: unknown, memberIndex: number, row: number,
     inputName: string): boolean;
   clientProgramRecoveredEffectCommandContentMatchesIssued(value: unknown, content: unknown): boolean;
   clientProgramRecoveredEffectCommandContentRelease(value: unknown): undefined;
   clientProgramRecoveredEffectCommandContentWire(value: unknown): unknown;
-  clientProgramRecoveredSourceEffectCommandContentMatches(value: unknown, original: unknown,
-    owner: unknown, request: unknown, definition: unknown, captured: unknown, preview: unknown,
-    memberIndex: number, row: number, inputName: string): boolean;
-  clientProgramRecoveredSourceEffectCommandContentMatchesIssued(value: unknown, content: unknown): boolean;
-  clientProgramRecoveredSourceEffectCommandContentRelease(value: unknown): undefined;
-  clientProgramRecoveredSourceEffectCommandContentWire(value: unknown): unknown;
   clientProgramRecoveredTablePreviewCommitOutcome(value: unknown, responseWire: string,
     statusCode: number, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramRecoveredTablePreviewLedgerIdentity(value: unknown): unknown;
@@ -130,45 +118,6 @@ export function createEffectRecoveryControls(moon: CommonEffectRecoveryBindings,
         release() {
           if (retained === undefined) return;
           moon.clientProgramRecoveredEffectCommandContentRelease(view);
-          retained = undefined;
-        }});
-    },
-    recoverSourceEffectCommandContent({sourceOriginal, prepared, request, definition,
-      captured, preview, invocation, source, storeAuthorityCid, memberIndex, row,
-      inputName, candidate, issued, limits}: SourceContentRequest) {
-      issuanceLimits(limits, 'Recovered Source Effect Content');
-      const admittedPreview = computationPreviewTokens.get(preview as object);
-      if (admittedPreview === undefined || typeof inputName !== 'string' ||
-          ![memberIndex, row, limits.maxFields, limits.maxWork]
-            .every(value => Number.isSafeInteger(value) && value >= 0)) {
-        throw new TypeError('Invalid recovered Source Effect Content input');
-      }
-      const original = {sourceOriginal, prepared, request, definition: token(definition),
-        captured: token(captured), preview: admittedPreview, memberIndex, row, inputName};
-      const view = checked(moon.clientProgramRecoverSourceEffectCommandContent(sourceOriginal,
-        prepared, request, original.definition, original.captured, admittedPreview,
-        token(invocation), effectSourceToken(source), storeAuthorityCid, memberIndex,
-        row, inputName, candidate, issued, limits.maxFields, limits.maxWork,
-        limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
-      let retained: typeof original | undefined = original;
-      const current = () => retained !== undefined &&
-        moon.clientProgramRecoveredSourceEffectCommandContentMatches(view,
-          original.sourceOriginal, original.prepared, original.request, original.definition,
-          original.captured, original.preview, original.memberIndex, original.row,
-          original.inputName) && retained === original;
-      return Object.freeze({binding: view, current,
-        matchesIssued(value: unknown) {
-          return retained !== undefined &&
-            moon.clientProgramRecoveredSourceEffectCommandContentMatchesIssued(view, value) &&
-            retained === original;
-        },
-        wire() {
-          if (!current()) throw new TypeError('Recovered Source Effect Content unavailable');
-          return checked(moon.clientProgramRecoveredSourceEffectCommandContentWire(view)) as string;
-        },
-        release() {
-          if (retained === undefined) return;
-          moon.clientProgramRecoveredSourceEffectCommandContentRelease(view);
           retained = undefined;
         }});
     },
