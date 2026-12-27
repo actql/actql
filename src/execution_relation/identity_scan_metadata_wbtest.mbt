@@ -161,3 +161,59 @@ test "identity held-capacity yield samples Source once and fences reentry before
   assert_true(scan.closed)
   assert_true(completed_output_available(original))
 }
+
+///|
+test "funded schema slices cover every independent single-step inventory" {
+  let wire = { ..row_wire_limits(), max_nodes: 10, }
+  let start = () => {
+    start_completed_relation_identity_scan(
+      export_fixture(capture_fixture()),
+      2,
+      stream_value_limits(),
+      wire,
+      wire,
+      publication_schema_limits(),
+      10000,
+      47,
+      incremental_metadata=true,
+    ).unwrap()
+  }
+  let fast = start()
+  let single = start()
+  let mut enlarged = false
+  while fast.preparation is Some(_) {
+    let (held, budget) = completed_relation_identity_scan_slice_capacity(fast).unwrap()
+    let (_, used) = advance_completed_relation_identity_scan_funded_slice(
+      fast, budget,
+    ).unwrap()
+    assert_true(used > 0 && used <= budget)
+    for i in 0..<used {
+      let needed = completed_relation_identity_scan_next_construction_capacity(
+        single,
+      ).unwrap()
+      let r = execution_capacity_retained_bytes(needed)
+      let e = execution_capacity_execution_bytes(needed)
+      assert_true(r <= execution_capacity_retained_bytes(held))
+      assert_true(e <= execution_capacity_execution_bytes(held))
+      if i == 0 && r < execution_capacity_retained_bytes(held) {
+        enlarged = true
+        assert_true(
+          single.preparation.unwrap().schema_cursor.unwrap().pass == 1,
+        )
+      }
+      assert_eq(
+        advance_completed_relation_identity_scan(
+          single,
+          1,
+          construction_capacity=Some(held),
+        ).unwrap(),
+        (false, 1),
+      )
+    }
+    assert_eq(single.work, fast.work)
+  }
+  assert_true(enlarged)
+  assert_true(single.preparation is None)
+  assert_true(cancel_completed_relation_identity_scan(single))
+  assert_true(cancel_completed_relation_identity_scan(fast))
+}

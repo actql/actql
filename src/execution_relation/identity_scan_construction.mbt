@@ -257,6 +257,7 @@ fn completed_export_metadata_start_capacity(
 // validate these arrays but never allocate policy-sized storage here.
 fn completed_export_metadata_next_inventory(
   value : CompletedOutputExportPreparation,
+  fund_wire~ : Bool = false,
 ) -> PreparationRepresentationUnits? {
   guard !value.closed && value.rows is Some(rows) else { return None }
   let width = rows.names.capacity().to_int64()
@@ -295,7 +296,8 @@ fn completed_export_metadata_next_inventory(
   let mut t = 68L * keys + 66L
   let mut b = 0L
   if value.schema_cursor is Some(cursor) {
-    guard relation_schema_identity_next_inventory(cursor) is Some(schema) else {
+    guard relation_schema_identity_next_inventory(cursor, fund_wire~)
+      is Some(schema) else {
       return None
     }
     h += schema.record_headers
@@ -365,9 +367,9 @@ pub fn completed_relation_identity_scan_slice_capacity(
     return None
   }
   if value.preparation is Some(_) {
-    // Fund the first transition. The scanner may continue only while the
+    // Fund the first transition and known schema text. Continue while the
     // very same reservation covers every subsequent metadata transition.
-    identity_scan_next_capacity(value).map(capacity => {
+    identity_scan_next_capacity(value, fund_wire=true).map(capacity => {
       (capacity, IDENTITY_SCAN_MAX_STEPS_PER_TURN)
     })
   } else {
@@ -396,9 +398,11 @@ pub fn completed_relation_identity_scan_slice_capacity(
 fn identity_scan_next_capacity(
   value : CompletedRelationIdentityScan,
   slice~ : Int32 = 0,
+  fund_wire~ : Bool = false,
 ) -> ExecutionCapacity? {
   if value.preparation is Some(preparation) {
-    guard completed_export_metadata_next_inventory(preparation) is Some(units) else {
+    guard completed_export_metadata_next_inventory(preparation, fund_wire~)
+      is Some(units) else {
       return None
     }
     return identity_scan_add_retained_body_capacity(value, units)

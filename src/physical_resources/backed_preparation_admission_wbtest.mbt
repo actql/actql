@@ -769,6 +769,17 @@ test "Native publication growth preserves the same body while its original child
   )
   assert_eq(calls.val, 1)
   assert_eq(ledger_usage(ledger), after)
+  // A larger absolute quote must fail before any part of the increase
+  // becomes available. The existing reservation stays with this owner.
+  assert_true(
+    grow_prepared_run_native_work_capacity(admission, body, ledger, 13L, 20L)
+    is Err(Resource(RetentionLimit)),
+  )
+  assert_true(
+    grow_prepared_run_native_work_capacity(admission, body, ledger, 12L, 21L)
+    is Err(Resource(ExecutionLimit)),
+  )
+  assert_eq(ledger_usage(ledger), after)
   settle_capacity(ledger, child).unwrap()
   frame.origin.current = original_current
   assert_false(retire_transferred_preparation(retirement).unwrap())

@@ -4,6 +4,7 @@
 // traverses contracts nor emits/hash-parses a second schema to quote it.
 fn relation_schema_identity_next_inventory(
   value : RelationSchemaIdentityPreparation,
+  fund_wire~ : Bool = false,
 ) -> PreparationRepresentationUnits? {
   guard !value.closed &&
     !value.measurement_only &&
@@ -29,11 +30,20 @@ fn relation_schema_identity_next_inventory(
       depth,
     )
   } else {
+    // Pass one emits the same schema as the completed hash pass. Fund
+    // its remaining text and the ordinary final fragment in one slice.
+    // The writer still clamps the quote to its own remaining byte limit.
+    let fragment = @admitted.wire_emit_fragment_byte_bound()
+    let allowance = if fund_wire && value.pass == 1 {
+      let (total, _, _) = @encode.observed_writer_usage(hash_writer)
+      let (written, _, _) = @encode.observed_writer_usage(wire_writer)
+      fragment +
+      Int32::min(2147483647 - fragment, Int32::max(0, total - written))
+    } else {
+      fragment
+    }
     @encode.text_writer_next_construction_inventory(
-      wire_writer,
-      @admitted.wire_emit_fragment_byte_bound(),
-      8,
-      4,
+      wire_writer, allowance, 8, 4,
     )
   }
   let cursor = match value.contract {

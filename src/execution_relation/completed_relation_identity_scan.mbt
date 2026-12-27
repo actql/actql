@@ -722,8 +722,11 @@ pub fn advance_completed_relation_identity_scan_funded_slice(
   quantum : Int32,
 ) -> Result[(Bool, Int32), CompletedExportIssue] {
   let held = if quantum > 1 && value.preparation is Some(_) {
-    guard completed_relation_identity_scan_next_construction_capacity(value)
-      is Some(capacity) else {
+    // Reconstruct the same funded slice. Every later transition still
+    // checks its exact one-step inventory before construction.
+    guard !value.closed &&
+      !value.advancing &&
+      identity_scan_next_capacity(value, fund_wire=true) is Some(capacity) else {
       return Err(Closed)
     }
     Some(capacity)
