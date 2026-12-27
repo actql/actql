@@ -1158,6 +1158,7 @@ try {
     if (step === 'target-reject') {
       const signer = adoptedEffectOriginal.packedCompositionSigner(installation.directory,
         userInfo().username, ref.authorityScopeCid);
+      const {signCheckpointAnswer} = await import('@actql/node');
       const signed = [await signCheckpointAnswer(checkpoint, 'rejected', signer)];
       const answer = await client.resolveCheckpoints(signed);
       assert.deepEqual(answer.results.map(item => item.status), ['committed']);
