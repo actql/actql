@@ -23,6 +23,8 @@ extern "js" fn usage_boundary_observe(
   #|(loader,values,pending,phase) => {
   #|  const assert=loader('node:assert/strict');
   #|  const api=loader('../../../../../adapters/host-common/runtime-core.mjs');
+  #|  const ledger=loader('../../../../../adapters/host-common/ledger-usage.mjs');
+  #|  const fixture=loader('../../../../../adapters/host-common/ledger-usage.fixture.mjs');
   #|  const setup={}; let reads=0;
   #|  const runtime=api.runtimeCore({strategyRemoteManagedOutputEvidenceKind:()=> 'unused test metadata',
   #|    strategyHostUsage(actual) {assert.equal(actual,setup); reads++; return values;}});
@@ -30,9 +32,9 @@ extern "js" fn usage_boundary_observe(
   #|  assert(values.every(value=>typeof value==='bigint'));
   #|  const before=[...values], usage=runtime.usage(setup);
   #|  assert.equal(reads,1); assert.equal(Object.keys(usage).length,13);
-  #|  assert.equal(api.ledgerUsageHasPendingResources(values),pending);
-  #|  assert.equal(api.ledgerUsageSnapshotHasPendingResources(usage),pending);
-  #|  const diagnostic=api.ledgerUsageDiagnostic(values);
+  #|  assert.equal(fixture.ledgerUsageHasPendingResources(values),pending);
+  #|  assert.equal(fixture.ledgerUsageSnapshotHasPendingResources(usage),pending);
+  #|  const diagnostic=ledger.ledgerUsageDiagnostic(values);
   #|  assert.equal(diagnostic.transferredBytes,usage.transferredBytes.toString());
   #|  assert.equal(diagnostic.peakRetentionBytes,usage.peakRetentionBytes.toString());
   #|  if(phase>=7) {assert.equal(usage.transferredBytes,9007199254740993n);
