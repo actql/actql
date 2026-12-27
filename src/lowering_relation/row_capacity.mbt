@@ -87,6 +87,11 @@ fn node_row_count_bound_from_inputs(
         @join.cross_output_guard(join),
         inputs,
       )
+    Unpivot(operation) => {
+      let columns = @relation.unpivot_columns_count(operation)
+      guard inputs.count == 1 && columns > 0 else { return None }
+      expanded_row_count_bound(inputs.first, columns.to_int64())
+    }
     Unnest(operation) => {
       // The checked array bound and positional input count prove this product.
       // Missing bounds remain unknown; a policy ceiling is never an item bound.
@@ -98,12 +103,7 @@ fn node_row_count_bound_from_inputs(
         return None
       }
       let per_row = if outer { Int64::max(1L, items) } else { items }
-      let total = inputs.first.to_int64() * per_row
-      if total > 2147483647L {
-        None
-      } else {
-        Some(total.to_int())
-      }
+      expanded_row_count_bound(inputs.first, per_row)
     }
     Derive(_)
     | Where(_)
@@ -128,6 +128,16 @@ fn node_row_count_bound_from_inputs(
         Some(inputs.total.to_int())
       }
     _ => None
+  }
+}
+
+///|
+fn expanded_row_count_bound(rows : Int32, per_row : Int64) -> Int32? {
+  let total = rows.to_int64() * per_row
+  if total <= 2147483647L {
+    Some(total.to_int())
+  } else {
+    None
   }
 }
 

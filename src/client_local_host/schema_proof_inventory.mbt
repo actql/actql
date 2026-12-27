@@ -64,6 +64,30 @@ fn client_local_schema_proof_work() -> Int32 {
 }
 
 ///|
+/// Read each checked consumer port from its own input or producing Step.
+fn client_local_schema_step_row_bound(
+  node : @lower.PreparedNode,
+  rows_at : (@pipeline.Target) -> Int32?,
+  workspace~ : ClientLocalSchemaProofWorkspace? = None,
+) -> Int32? {
+  let ports = @lower.node_input_count(node)
+  let inputs : Array[Int32] = []
+  for port in 0..<ports {
+    if @lower.node_input_target(node, port).bind(rows_at) is Some(rows) {
+      inputs.push(rows)
+    }
+  }
+  if workspace is Some(actual) {
+    actual.input_rows = Int32::max(actual.input_rows, inputs.length())
+  }
+  if inputs.length() == ports {
+    @lower.node_row_count_bound(node, inputs)
+  } else {
+    @lower.node_input_independent_row_count_bound(node)
+  }
+}
+
+///|
 fn client_local_schema_proof_inventory(
   sequences : Array[@execution.GeneratedSequence],
   max_work~ : Int32 = client_local_schema_proof_work(),
@@ -276,26 +300,16 @@ fn client_local_schema_proof_inventory(
         return None
       }
       remaining -= row_ports
-      let input_rows : Array[Int32] = []
-      let mut known = true
-      for port in 0..<row_ports {
-        match @lower.node_input_target(node, port) {
-          Some(@pipeline.Step(index)) =>
-            match rows.get(index) {
-              Some(Some(count)) => input_rows.push(count)
-              _ => known = false
-            }
-          _ => known = false
-        }
-        if workspace is Some(actual) {
-          actual.input_rows = Int32::max(actual.input_rows, input_rows.length())
-        }
-      }
-      let bound = if known {
-        @lower.node_row_count_bound(node, input_rows)
-      } else {
-        @lower.node_input_independent_row_count_bound(node)
-      }
+      let bound = client_local_schema_step_row_bound(
+        node,
+        target => {
+          match target {
+            @pipeline.Step(index) => rows.get(index).bind(value => value)
+            _ => None
+          }
+        },
+        workspace~,
+      )
       rows.push(bound)
       if bound is Some(_) {
         row_bounds += 1

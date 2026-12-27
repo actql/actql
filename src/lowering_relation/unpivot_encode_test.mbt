@@ -93,3 +93,20 @@ test "unpivot lowers repeated columns and overlapping kept fields exactly" {
     )
   }
 }
+
+///|
+test "checked UNPIVOT cardinality counts repeated columns and declines overflow" {
+  let owner = unpivot_owner()
+  let node = @lowering_relation.node_at(
+    @lowering_relation.bound_preparation(owner),
+    0,
+  ).unwrap()
+  assert_eq(@lowering_relation.node_row_count_bound(node, [50]), Some(150))
+  assert_eq(
+    @lowering_relation.node_row_count_bound(node, [715827882]),
+    Some(2147483646),
+  )
+  assert_true(
+    @lowering_relation.node_row_count_bound(node, [715827883]) is None,
+  )
+}

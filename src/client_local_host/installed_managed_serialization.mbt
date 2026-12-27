@@ -225,14 +225,27 @@ fn prepare_installed_managed_serialization(
   let capacity = if whole_inputs == 0 {
     capacity
   } else {
+    let preparation = @lower.bound_preparation(
+      @execution.generated_sequence_owner(sequence),
+    )
+    let mut proof_steps = @lower.node_count(preparation)
+    for source in upstream {
+      let owner = @execution.generated_sequence_owner(source.sequence)
+      proof_steps = Int32::max(
+        proof_steps,
+        @lower.node_count(@lower.bound_preparation(owner)),
+      )
+    }
     guard @row_source_host.row_captured_inputs_construction_inventory(
         whole_inputs,
       )
       is Some(inventory) &&
       @execution.preparation_representation_cost(inventory) is Some(borrowed) &&
       @execution.preparation_representation_cost({
-        record_headers: 4L + 3L * whole_inputs.to_int64(),
-        reference_slots: 14L * whole_inputs.to_int64(),
+        record_headers: 6L + 3L * whole_inputs.to_int64(),
+        reference_slots: 14L * whole_inputs.to_int64() +
+        proof_steps.to_int64() +
+        @lower.preparation_input_count(preparation).to_int64(),
         scalar_words: 4L * whole_inputs.to_int64() +
         @execution.generated_sequence_step_count(sequence).to_int64(),
         owned_utf16_units: 0L,
@@ -545,26 +558,86 @@ pub fn start_installed_managed_acquired_serialization_prefix(
 ///|
 fn terminal_serialization_prefix_row_bound(
   sequence : @execution.GeneratedSequence,
-  input_rows : Int32,
+  input_rows : (Int32) -> Int32?,
+  input_peak : Int32,
+  output~ : @pipeline.Target? = None,
+) -> (Int32, Int32?)? {
+  let prepared = @lower.bound_preparation(
+    @execution.generated_sequence_owner(sequence),
+  )
+  let count = @lower.node_count(prepared)
+  let mut work = client_local_schema_proof_work() - count
+  guard work >= 0 else { return None }
+  let steps : Array[Int32?] = Array::make(count, None)
+  let rows_at = target => {
+    match target {
+      @pipeline.Input(port) => input_rows(port)
+      @pipeline.Step(step) => steps.get(step).bind(value => value)
+    }
+  }
+  let mut peak = input_peak
+  for index in 0..<@execution.generated_sequence_step_count(sequence) {
+    guard @execution.generated_sequence_step_index_at(sequence, index)
+      is Some(step) &&
+      @lower.node_at(prepared, step) is Some(node) else {
+      return None
+    }
+    let ports = @lower.node_input_count(node)
+    guard ports <= work &&
+      client_local_schema_step_row_bound(node, rows_at) is Some(bound) else {
+      return None
+    }
+    work -= ports
+    steps[step] = Some(bound)
+    peak = Int32::max(peak, bound)
+  }
+  Some((peak, output.bind(rows_at)))
+}
+
+///|
+fn settled_whole_serialization_row_bound(
+  sequence : @execution.GeneratedSequence,
+  upstream : Array[ClientSerializationUpstream],
+  inputs : Array[@local.ManagedProviderInput],
 ) -> Int32? {
   let prepared = @lower.bound_preparation(
     @execution.generated_sequence_owner(sequence),
   )
-  let mut rows = input_rows
-  for index in 0..<@execution.generated_sequence_step_count(sequence) {
-    guard @execution.generated_sequence_step_index_at(sequence, index)
-      is Some(step) &&
-      @lower.node_at(prepared, step) is Some(node) &&
-      @lower.node_row_count_bound(
-        node,
-        Array::make(@lower.node_input_count(node), rows),
-      )
-      is Some(bound) else {
-      return None
+  let ports : Array[Int32?] = Array::make(
+    @lower.preparation_input_count(prepared),
+    None,
+  )
+  let mut peak = 0
+  for index, input in inputs {
+    guard input is @local.SuppliedRelationInput(read) else { return None }
+    let count = @execution.supplied_relation_read_row_count(read)
+    let port = @execution.supplied_relation_read_input_index(read)
+    let (destination, rows) = match upstream.get(index) {
+      None if upstream.is_empty() => (port, count)
+      Some(source) => {
+        guard terminal_serialization_prefix_row_bound(
+            source.sequence,
+            input => if input == port { Some(count) } else { None },
+            count,
+            output=Some(source.target),
+          )
+          is Some((source_peak, Some(rows))) else {
+          return None
+        }
+        peak = Int32::max(peak, source_peak)
+        (source.input, rows)
+      }
+      None => return None
     }
-    rows = Int32::max(rows, bound)
+    guard ports.get(destination) is Some(None) else { return None }
+    ports[destination] = Some(rows)
+    peak = Int32::max(peak, rows)
   }
-  Some(rows)
+  terminal_serialization_prefix_row_bound(
+    sequence,
+    port => ports.get(port).bind(value => value),
+    peak,
+  ).map(pair => pair.0)
 }
 
 ///|
@@ -577,25 +650,13 @@ fn price_settled_whole_serialization_prefix(
   @execution.FixedInputGuardMeasureLimits,
   @execution.ExecutionCapacity,
 )? {
-  let mut input_rows = 0L
-  for index, input in inputs {
-    guard input is @local.SuppliedRelationInput(read) else { return None }
-    let rows = @execution.supplied_relation_read_row_count(read)
-    let rows = match selected.upstream.get(index) {
-      Some(upstream) =>
-        terminal_serialization_prefix_row_bound(upstream.sequence, rows).unwrap_or(
-          rows,
-        )
-      None => rows
-    }
-    input_rows += rows.to_int64()
-  }
-  guard input_rows <= 2147483647L else { return None }
-  let rows = terminal_serialization_prefix_row_bound(
-    selected.sequence,
-    input_rows.to_int(),
-  ).unwrap_or(input_rows.to_int())
-  if rows <= selected.execution.rows.max_rows {
+  guard settled_whole_serialization_row_bound(
+      selected.sequence,
+      selected.upstream,
+      inputs,
+    )
+    is Some(rows) &&
+    rows > selected.execution.rows.max_rows else {
     return Some(
       (
         selected.provider,
