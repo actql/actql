@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {chmod, mkdtemp, mkdir, readFile, rm, unlink, writeFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
+import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -10,6 +11,7 @@ import {checkResolvedEvidence, checkModelCaptureCorrespondence} from '../../exam
 import {runEvaluatorProcess} from '../../examples/infer-evaluation/evaluator-process.mjs';
 import {compareSourceInstructions, sourceEvaluationCases} from '../../examples/infer-evaluation/compare-source-instructions.mjs';
 import {instructionCandidate, evaluationValueCid} from '../../examples/infer-evaluation/evaluate.mjs';
+import {readOriginalModelCalls} from '../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 
 const runtime = process.env.ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS === undefined ? undefined :
   JSON.parse(await readFile(process.env.ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS, 'utf8'));
@@ -96,7 +98,18 @@ async function evaluateOriginalInventory(sink, saved) {
   return {associations, evaluatorPids: [...evaluatorPids], originalSlots};
 }
 
-async function recordInterruptedAcceptance({transport, boundary, root, firstPid, restoredPid, saved, evaluated}) {
+function originalModelCallCounts(database, runDefinitionCid) {
+  const journal = new DatabaseSync(database, {readOnly: true});
+  try {
+    return journal.prepare(`SELECT
+      count(CASE WHEN namespace = 'client_model_call_originals' THEN 1 END) AS entries,
+      count(CASE WHEN namespace = 'client_model_call_settlements' THEN 1 END) AS settlements
+      FROM actql_records WHERE namespace IN ('client_model_call_originals', 'client_model_call_settlements')
+      AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?`).get(runDefinitionCid);
+  } finally {journal.close();}
+}
+
+async function recordInterruptedAcceptance({transport, boundary, root, firstPid, restoredPid, saved, evaluated, cold}) {
   if (runtime === undefined) return;
   assert.equal(saved.revision, runtime.revision);
   await writeFile(join(runtime.evidenceDirectory, `source-recovery-${transport}-${boundary}.json`),
@@ -104,6 +117,7 @@ async function recordInterruptedAcceptance({transport, boundary, root, firstPid,
       ref: saved.ref, status: saved.terminal.status, sourceCalls: saved.sourceCalls,
       providerCalls: saved.calls.length, originalSlots: evaluated.originalSlots,
       columns: saved.description.columns,
+      ...(cold === undefined ? {} : {coldPid: cold.pid}),
       restoredItems: evaluated.associations, evaluatorPids: evaluated.evaluatorPids,
       observationMode: saved.observationMode, otlpRequests: saved.otlpRequests, complete: true}, null, 2) + '\n');
 }
@@ -311,29 +325,36 @@ for (const transport of ['local', 'https']) {
   });
 
   test(`public ${transport} resumes the original two-INFER Run after the first response set is saved`, {timeout: 180000}, async t => {
+    assert(runtime, 'The Source and both Models must use the adopted installation');
     const root = await mkdtemp(join(tmpdir(), 'actql-source-multi-infer-recovery-'));
     let complete = false;
     t.after(async () => {
       if (complete && !runtime?.preserveArtifacts && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') await rm(root, {recursive: true, force: true});
       else t.diagnostic(`Retained interrupted Run: ${root}`);
     });
-    const firstPid = await executeHost(root, transport, 'unicode', 'disabled', 'stop-first-saved', 77);
+    const firstPid = await executeHost(root, transport, 'unicode', 'disabled', 'stop-first-saved-adopted', 77);
     const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
     assert.equal(stopped.pid, firstPid);
     assert.equal(stopped.boundary, 'infer_model_settlement_committed');
     assert.equal(stopped.calls.length, 2);
     assert.equal(stopped.sourceCalls, 1);
     assert.deepEqual(stopped.calls.map(call => call.instructions), ['Return the original text.', 'Return the original text.']);
-    const originalRef = JSON.parse(await readFile(join(root, 'run-ref.json'), 'utf8'));
-    const restoredPid = await executeHost(root, transport, 'unicode', 'disabled', 'resume');
+    const journal = join(root, 'host', 'state', 'client.sqlite3');
+    const original = readOriginalModelCalls(journal, stopped.detail.runDefinitionCid, 2);
+    assert.equal(original.runId, stopped.runId);
+    assert.deepEqual(original.calls.map(call => call.kind), ['saved', 'saved']);
+    assert.equal(original.calls[1].attemptCid, stopped.detail.attemptCid);
+    const restoredPid = await executeHost(root, transport, 'unicode', 'disabled', 'resume-first-saved-adopted');
     assert.notEqual(firstPid, restoredPid);
     const restored = JSON.parse(await readFile(join(root, 'recovery.json'), 'utf8'));
-    assert.deepEqual(restored.ref, originalRef);
+    assert.equal(restored.ref.runDefinitionCid, stopped.detail.runDefinitionCid);
+    assert.equal(restored.terminal.run_id, stopped.runId);
     assert.equal(restored.terminal.status, 'succeeded');
     assert.equal(restored.sourceCalls, 1);
     assert.equal(restored.calls.length, 4);
     assert.deepEqual(restored.calls.slice(0, 2), stopped.calls);
-    assert.equal(new Set(restored.calls.map(call => call.slotCid)).size, 4);
+    assert.equal(new Set(restored.calls.map(call => call.providerRequestId)).size, 4);
+    assert(restored.calls.slice(2).every(call => call.taskCid === restored.modelTaskCids[1]));
     assert.equal(restored.manifests.length, 2);
     assert(restored.manifests.every(receipt => receipt.manifest.status === 'complete' && receipt.manifest.items.length === 2));
     const sink = await createCaptureSink({directory: join(root, 'evidence'),
@@ -341,9 +362,21 @@ for (const transport of ['local', 'https']) {
       maxPendingBytes: 1048576, retentionMs: 300000, authorize: () => true});
     const evaluated = await evaluateOriginalInventory(sink, restored);
     assert.equal((await readFile(join(root, 'provider-calls.jsonl'), 'utf8')).trim().split('\n').length, 4);
-    assert.equal((await readFile(join(root, 'source-calls.jsonl'), 'utf8')).trim().split('\n').length, 1);
+    const counts = originalModelCallCounts(journal, restored.ref.runDefinitionCid);
+    assert.equal(counts.entries, 4);
+    assert.equal(counts.settlements, 4);
+    const coldPid = await executeHost(root, transport, 'unicode', 'disabled', 'read-first-saved-adopted');
+    assert.deepEqual(originalModelCallCounts(journal, restored.ref.runDefinitionCid), counts);
+    const cold = JSON.parse(await readFile(join(root, 'first-saved-cold.json'), 'utf8'));
+    assert.equal(cold.pid, coldPid);
+    assert.equal(new Set([firstPid, restoredPid, coldPid]).size, 3);
+    assert.deepEqual(cold.ref, restored.ref);
+    assert.equal(cold.terminal.run_id, stopped.runId);
+    assert.deepEqual(cold.description.columns, restored.description.columns);
+    assert.deepEqual(cold.calls, restored.calls);
+    assert.equal(cold.sourceCalls, 1);
     await recordInterruptedAcceptance({transport, boundary: 'first-saved', root,
-      firstPid, restoredPid, saved: restored, evaluated});
+      firstPid, restoredPid, saved: restored, evaluated, cold});
     complete = true;
   });
 }

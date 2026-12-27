@@ -9,6 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {inspect} from 'node:util';
 import {prepareTextSourceInput} from '../connectors/duckdb/test/text-source-input.fixture.mjs';
 import {packedInferHttpPeer} from '../../scripts/fixtures/packed-infer-http-peer.mjs';
+import {stopAfterCommittedModelSettlement} from '../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 import {createCaptureSink} from '../../examples/infer-evaluation/capture-sink.mjs';
 
 import {createServer as httpsServer} from 'node:https';
@@ -73,10 +74,18 @@ assert(root && ['local', 'https'].includes(transport) && scenarios[scenarioName]
 const scenario = scenarios[scenarioName];
 const waitingAdoptedApproval = phase === 'stop-second-adopted';
 const restoringAdoptedApproval = phase === 'approve-second-adopted';
+const stoppingAdoptedFirstSaved = phase === 'stop-first-saved-adopted';
+const restoringAdoptedFirstSaved = phase === 'resume-first-saved-adopted';
+const readingAdoptedFirstSaved = phase === 'read-first-saved-adopted';
+const reopeningAdopted = restoringAdoptedApproval || restoringAdoptedFirstSaved || readingAdoptedFirstSaved;
 const approvesSecond = restoringAdoptedApproval || phase === 'approve-second';
 const adoptedComparison = scenarioName !== 'unicode' && observationMode === 'sampling-zero' && phase === 'complete';
 const adopted = runtime !== undefined && (adoptedComparison || (scenarioName === 'unicode' &&
-  observationMode === 'disabled' && (phase === 'complete' || waitingAdoptedApproval || restoringAdoptedApproval)));
+  observationMode === 'disabled' &&
+  (phase === 'complete' || waitingAdoptedApproval || stoppingAdoptedFirstSaved || reopeningAdopted)));
+if (stoppingAdoptedFirstSaved || restoringAdoptedFirstSaved || readingAdoptedFirstSaved) {
+  assert(adopted, 'The first-saved fixture uses the adopted installation');
+}
 const isUrgent = (first, instructions, text) => first && scenarioName !== 'unicode' &&
   (instructions === instructionsA ? text === 'urgent' : text.toLowerCase() === 'urgent');
 const modelPeers = [];
@@ -95,7 +104,7 @@ try {
   const base = JSON.parse(await readFile(environment, 'utf8'));
   const sourceInput = runtime?.sourceEnvironment ?? new URL('./fixtures/query-amount-environment.json', import.meta.url);
   const source = sourceEnvironment(JSON.parse(await readFile(sourceInput, 'utf8')), base.host_policy_profile);
-  const sourceFixture = await prepareTextSourceInput(root, scenario.rows, runtime?.duckdbRequire, restoringAdoptedApproval);
+  const sourceFixture = await prepareTextSourceInput(root, scenario.rows, runtime?.duckdbRequire, reopeningAdopted);
   const {database} = sourceFixture;
   let installed = modelConfiguration(base, scenario);
   const accountConfiguration = canonical({version: 'actql-execution-account-config/0.1', account_id: 'source-evidence-fixture',
@@ -126,7 +135,7 @@ try {
   const callPath = join(root, 'provider-calls.jsonl');
   const sourcePath = join(root, 'source-calls.jsonl');
   const readLines = path => existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
-  const priorSourceReads = restoringAdoptedApproval
+  const priorSourceReads = reopeningAdopted
     ? JSON.parse(await readFile(join(root, 'stop.json'), 'utf8')).sourceCalls : 0;
   const sourceReads = () => adopted ? priorSourceReads + sourceProbe.snapshot().sourceReads : readLines(sourcePath).length;
   const observed = [], calls = readLines(callPath);
@@ -168,12 +177,12 @@ try {
     if (name === 'acquisition_started') appendFileSync(sourcePath, JSON.stringify({pid: process.pid, detail}) + '\n');
   }
   let adoptedInstallation;
-  if (adopted) {
+  if (adopted && !readingAdoptedFirstSaved) {
     const certificate = join(root, 'host.crt');
     const endpointFile = join(root, 'adopted-model-endpoints.json');
-    const originalEndpoints = restoringAdoptedApproval
+    const originalEndpoints = reopeningAdopted
       ? JSON.parse(await readFile(endpointFile, 'utf8')) : undefined;
-    if (!restoringAdoptedApproval) {
+    if (!reopeningAdopted) {
       execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', join(root, 'host.key'),
         '-out', certificate, '-days', '1', '-subj', '/CN=localhost',
         '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {stdio: 'ignore'});
@@ -197,7 +206,7 @@ try {
       await once(peer.server, 'listening');
       endpoints.push(`https://localhost:${peer.server.address().port}/v1/chat/completions`);
     }
-    if (restoringAdoptedApproval) assert.deepEqual(endpoints, originalEndpoints);
+    if (reopeningAdopted) assert.deepEqual(endpoints, originalEndpoints);
     else {
       const adopter = process.env.ACTQL_TEST_MULTI_INFER_SOURCE_ADOPTER ??
         fileURLToPath(new URL('../../scripts/fixtures/native-source-multi-infer-adoption.mjs', import.meta.url));
@@ -205,8 +214,10 @@ try {
         typeof environment === 'string' ? environment : fileURLToPath(environment),
         typeof sourceInput === 'string' ? sourceInput : fileURLToPath(sourceInput), ...endpoints, scenarioName,
         ...(waitingAdoptedApproval ? ['--delegate-second-model'] : [])], {timeout: 30000, stdio: 'inherit'});
-      if (waitingAdoptedApproval) await writeFile(endpointFile, JSON.stringify(endpoints));
+      if (waitingAdoptedApproval || stoppingAdoptedFirstSaved) await writeFile(endpointFile, JSON.stringify(endpoints));
     }
+  }
+  if (adopted) {
     const directory = join(root, 'host');
     const model = JSON.parse(await readFile(join(directory, 'source/environment.json'), 'utf8'));
     installed = {tasks: installed.tasks.map(task => {
@@ -217,6 +228,16 @@ try {
     sourceProbe = sourceFixture.observe(directory);
     adoptedInstallation = {directory, inferEvidence,
       ...(telemetry === undefined ? {} : {observation: telemetry.connection})};
+    if (stoppingAdoptedFirstSaved) {
+      stopAfterCommittedModelSettlement({slot: 1, stop(boundary, detail, runId) {
+        assert.equal(calls.length, 2);
+        assert(calls.every(call => call.taskCid === installed.tasks[0].contract_cid));
+        assert.equal(sourceReads(), 1);
+        writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid,
+          boundary, detail, runId, calls, sourceCalls: sourceReads()}));
+        process.exit(77);
+      }});
+    }
   }
   const installation = adoptedInstallation ?? {
     ...(telemetry === undefined ? {} : {observation: telemetry.connection}),
@@ -341,7 +362,18 @@ try {
   } else client = await connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: adopted ? {...installation, authorization: {observe}} : installation});
   let run;
-  if (approvesSecond || ['resume', 'resume-unknown', 'resume-denied',
+  if (restoringAdoptedFirstSaved || readingAdoptedFirstSaved) {
+    const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
+    const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
+    const found = await client.lookupSubmission(submissionRef);
+    assert.equal(found.kind, 'ready', inspect(found));
+    assert.deepEqual(found.submissionRef, submissionRef);
+    assert.equal(found.admission.ref.runDefinitionCid, stopped.detail.runDefinitionCid);
+    run = restoringAdoptedFirstSaved
+      ? await client.start(program, {submissionRef})
+      : await client.attach(found.admission.ref);
+    assert.deepEqual(run.ref, found.admission.ref);
+  } else if (approvesSecond || ['resume', 'resume-unknown', 'resume-denied',
     'resume-cleanup-pending', 'resume-cleanup-retry'].includes(phase)) {
     const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
     const found = await client.lookupSubmission(submissionRef);
@@ -382,7 +414,7 @@ try {
     process.once('beforeExit', () => console.error(inspect({observed, calls}, {depth: 8})));
     await new Promise(() => {});
   }
-  let terminal = await run.wait();
+  let terminal = readingAdoptedFirstSaved ? await run.status() : await run.wait();
   // Resolving a Checkpoint publishes Resuming before its background owner
   // returns. Observe that transition through the SDK; it is not completion.
   while (approvesSecond &&
@@ -404,7 +436,23 @@ try {
       boundary: 'infer_waiting_checkpoint', calls, sourceCalls: sourceReads(), summary, review}));
     process.exit(77);
   }
-  if (phase === 'resume-denied') {
+  if (readingAdoptedFirstSaved) {
+    assert.equal(terminal.status, 'succeeded');
+    assert.equal(terminal.result_available, true);
+    const result = run.result('answer');
+    const description = await result.describe();
+    assert.deepEqual(description.columns, expectedColumns);
+    const rows = await result.all();
+    assert.deepEqual(rows, scenario.expected);
+    const physical = sourceProbe.snapshot();
+    assert.equal(physical.sourceReadSessions, 0);
+    assert.equal(physical.sourceProviderOpens.length, 0);
+    assert.equal(captureScopes.length, 0);
+    assert.deepEqual(readLines(callPath), calls);
+    await writeFile(join(root, 'first-saved-cold.json'), JSON.stringify({
+      pid: process.pid, ref: run.ref, terminal, description, rows, calls, sourceCalls: sourceReads(),
+    }));
+  } else if (phase === 'resume-denied') {
     await writeFile(join(root, 'denied-run-diagnostic.json'), JSON.stringify({pid: process.pid,
       ref: run.ref, terminal, calls, observed, sourceCalls: readLines(sourcePath).length}));
     // The existing restoration Owner refuses this new authorization without
@@ -474,7 +522,7 @@ try {
   if (adopted) {
     const physical = sourceProbe.snapshot();
     const adoptedDatabase = sourceFixture.adoptedDatabase(installation.directory);
-    const requiredReads = restoringAdoptedApproval ? [] : [adoptedDatabase];
+    const requiredReads = reopeningAdopted ? [] : [adoptedDatabase];
     assert.equal(physical.sourceReadSessions, requiredReads.length);
     assert.deepEqual(physical.sourceReadCommands.map(command => command.database), requiredReads);
     assert.deepEqual(physical.sourceProviderOpens, requiredReads);
