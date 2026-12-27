@@ -236,7 +236,34 @@ test "Model Source retirement extent ignores other Checkpoints and refuses orpha
     read.read("model_evidence_custody", sibling_key).unwrap().body,
     b"unrelated",
   )
+  // Lose the selected custody row while retaining its committed reservation.
+  let orphan = "model-checkpoint:" + later_key
+  database.begin_immediate().unwrap()
+  assert_true(
+    write
+    .reserve_capacity_in_transaction(
+      "publication_payload", orphan, 6L, 1L, 40L, 4L,
+    )
+    .unwrap(),
+  )
+  database.commit().unwrap()
   database.close_checked().unwrap()
+  let reopened = @local_journal.open_host_journal(path, false, 65536L).unwrap()
+  let read = reopened.enter_store_operation(None).unwrap().read_access()
+  assert_true(
+    @publication_store.model_waiting_source_holdings_present(read, checkpoint)
+    is Err(StateCollision),
+  )
+  let retained = read.read_capacity("publication_payload", orphan).unwrap()
+  assert_eq((retained.reserved_bytes, retained.reserved_objects), (6L, 1L))
+  assert_eq(
+    read.read("model_evidence_custody", sibling_key).unwrap().body,
+    b"unrelated",
+  )
+  assert_true(
+    read.read("model_evidence_custody", later_key) is Err(@sqlite.NotFound),
+  )
+  reopened.close_checked().unwrap()
 }
 
 ///|

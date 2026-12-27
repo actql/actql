@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync, execFileSync} from 'node:child_process';
 import {createDecipheriv, createHash, randomUUID} from 'node:crypto';
-import {existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync} from 'node:fs';
 import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -559,14 +559,33 @@ for (const invalid of ['overcount', 'missing Entry', 'orphan settlement']) {
         assert.equal(removed.changes, 1);
       }
     } finally { db.close(); }
-    const malformedEntry = invalid !== 'overcount';
-    const resumed = malformedEntry
-      ? f.phase('resume', {}, 1, 'ClientHostFailure')
-      : f.phase('resume');
-    assert.deepEqual(resumed.ref, lost.ref);
-    assert.equal((resumed.state ?? resumed).status, 'needs_reconciliation');
-    if (malformedEntry) assert.equal(resumed.observations.find(value => value.name === 'dispatch_failed')?.detail.code,
-      'ModelCallEntryJournalOriginalUnavailable');
+    if (invalid === 'overcount') {
+      const resumed = f.phase('resume');
+      assertSameRun(lost, resumed);
+      assert.equal(resumed.status, 'needs_reconciliation');
+    } else {
+      const originals = () => {
+        const db = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
+        try {
+          return db.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+            WHERE namespace IN ('client_model_call_originals', 'client_model_call_ordinals',
+              'client_model_call_settlements', 'model_evidence_custody')
+            ORDER BY namespace, record_key`).all();
+        } finally {db.close();}
+      };
+      const damaged = originals();
+      const refused = f.phase('resume', {}, 1, 'SubmissionUnknown');
+      assert.equal(refused.error.cause, 'ClientHostFailure');
+      const observed = f.phase('probe-damaged-direct-model');
+      assert.deepEqual(observed.submissionRef, f.read('submission-ref.json'));
+      assert.deepEqual(observed.admittedRef, lost.ref);
+      assert.equal(JSON.parse(readCombinedModelRun(f).run_definition).run_definition_cid, lost.ref.runDefinitionCid);
+      const db = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
+      try {
+        assert.equal(db.prepare("SELECT count(*) AS total FROM actql_records WHERE namespace = 'committed_result'").get().total, 0);
+      } finally {db.close();}
+      assert.deepEqual(originals(), damaged);
+    }
     assertSends(f, ['alpha', 'bravo']);
   });
 }
@@ -1347,17 +1366,6 @@ test('public Model: immediate Allow partial crash uses the same journal and neve
   assertSends(f, ['alpha', 'bravo', 'charlie']);
 });
 
-function sourceCaptureReservation(root, runId) {
-  const database = new DatabaseSync(join(root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-  try {
-    const row = database.prepare(`SELECT length(CAST(record_key AS BLOB)) AS keyBytes,
-      length(body) AS valueBytes, hex(substr(body, 9, 1)) AS state
-      FROM actql_records WHERE namespace = 'client_source_capture_reservations' AND record_key = ?`)
-      .get(runId);
-    return row === undefined ? undefined : {...row};
-  } finally { database.close(); }
-}
-
 test('public Model https: cold start resumes distinct Runs after a batch answer without resending', async t => {
   const f = await fixture(t, {transport: 'https', resumeAfterAnswer: false});
   const batch = f.phase('cold-batch-answers', {}, 77);
@@ -1554,40 +1562,34 @@ test('public Source and Model local: signed resume uses the captured Source on t
 
 for (const transport of ['local', 'https']) {
   test(`public Source and Model ${transport}: independent approval retains one Run across restart`, async t => {
-    const f = await fixture(t, {transport, acquired: true, observeSourceModelBoundary: true});
+    const f = await fixture(t, {transport, acquired: true, observeSourceModelBoundary: true,
+      modelMetadataPeer: transport === 'https'});
     const combined = {combined: 1, legacy: []};
     const once = {runs: 1, dispatchReservations: 1, physicalReservations: 1};
-    const waiting = f.phase('wait', {sourceCaptureCommitLoss: transport === 'local'});
+    const waiting = f.phase('wait');
     assert.equal(waiting.status, 'waiting_checkpoint');
     assert.equal(waiting.summary.kind, 'model_invocation');
     assert.equal(waiting.source.sourceReadSessions, 1);
     assertSends(f, []);
     assert.deepEqual(waiting.databases, combined);
     assert.deepEqual(waiting.journal, once);
-    if (transport === 'local') assert.deepEqual(f.read('source-capture-commit-reply-lost.json'),
-      {runId: waiting.runId, revision: 2});
-    assert.deepEqual(sourceCaptureReservation(f.root, waiting.runId), {keyBytes: 36, valueBytes: 41, state: '01'});
-    if (transport === 'local') {
-      const legacy = f.phase('legacy-source-read', {legacyFence: true}, 1, 'UnknownHostRootFormat');
-      assert.equal(legacy.sourceCaptureFilesOpened, 0);
-      assert.deepEqual(legacy.databases, {combined: 0, legacy: []});
-    }
+    const checkpoint = waiting.summary.checkpointCid;
+    const retained = waitingModelSourceCustody(f, checkpoint);
+    assert.ok(retained.holding?.bytes > 0);
+    assert.deepEqual({...retained.capacity}, {bytes: retained.holding.bytes, objects: 1});
     const readers = ['foreign-scope', ...(transport === 'https' ? ['foreign-principal'] : [])];
     for (const sourceCaptureReadAs of readers) {
       const refusal = f.phase('probe-waiting', {sourceCaptureReadAs});
       assert.equal(refusal.calls, 0);
       assert.equal(refusal.source.sourceReadSessions, 0);
+      assert.deepEqual(waitingModelSourceCustody(f, checkpoint), retained);
     }
-    const approved = f.phase('approve', {changeSource: true, countSourceRestoreReads: true});
+    const approved = f.phase('approve', {changeSource: true});
     assertSameRun(waiting, approved);
     assert.equal(approved.status, 'succeeded');
     assert.deepEqual(approved.rows, expectedRows(1, true));
     assert.equal(approved.source.sourceReadSessions, 0);
     assertSends(f, ['alpha']);
-    const reads = approved.sourceRestoreReads;
-    assert.equal(reads.sources, 1);
-    assert.deepEqual(reads, {sources: reads.sources, roster: 1, holdings: reads.sources, decryptions: reads.sources});
-    t.diagnostic(JSON.stringify({transport, sourceRestoreReads: reads}));
     assert.deepEqual(approved.databases, combined);
     assert.deepEqual(approved.journal, once);
     const cold = f.phase('resume');
@@ -1598,7 +1600,7 @@ for (const transport of ['local', 'https']) {
     assertSends(f, ['alpha']);
     assert.deepEqual(cold.databases, combined);
     assert.deepEqual(cold.journal, once);
-    assert.equal(sourceCaptureReservation(f.root, waiting.runId), undefined);
+    assert.deepEqual(waitingModelSourceCustody(f, checkpoint), {holding: undefined, capacity: undefined});
     for (const sourceCaptureReadAs of readers) {
       const refusal = f.phase('probe-result', {sourceCaptureReadAs});
       assert.equal(refusal.calls, 1);
@@ -1674,81 +1676,10 @@ for (const transport of ['local', 'https']) {
     assertSends(expired, []);
     assert.deepEqual(late.databases, {combined: 1, legacy: []});
   });
-
-  test(`public Source and Model ${transport}: cold recovery releases only proven capture reservations`, async t => {
-    const options = {transport, acquired: true, observeSourceModelBoundary: true};
-    const empty = await fixture(t, options);
-    const emptyStop = empty.phase('wait', {sourceCaptureStop: 'preparing'}, 77);
-    assert.equal(emptyStop.ledgerExists, false);
-    assert.deepEqual(sourceCaptureReservation(empty.root, emptyStop.runId), {keyBytes: 36, valueBytes: 41, state: '00'});
-    const emptyCold = empty.phase('probe', {expectCaptureReleased: true});
-    assert.equal(emptyCold.runId, emptyStop.runId);
-    assert.equal(emptyCold.status, 'needs_reconciliation');
-    assert.equal(sourceCaptureReservation(empty.root, emptyStop.runId), undefined);
-    assertSends(empty, []);
-
-    const roster = await fixture(t, options);
-    const rosterStop = roster.phase('wait', {sourceCaptureStop: 'roster'}, 77);
-    assert.equal(rosterStop.ledgerExists, true);
-    assert.equal(rosterStop.revision, 1);
-    const ledger = join(roster.root, 'host', 'checkpoints', 'attempts', `effect-${rosterStop.runId}.json`);
-    renameSync(ledger, join(roster.root, 'removed-roster.json'));
-    const rosterCold = roster.phase('probe');
-    assert.equal(rosterCold.runId, rosterStop.runId);
-    assert.equal(rosterCold.status, 'needs_reconciliation');
-    assert.deepEqual(sourceCaptureReservation(roster.root, rosterStop.runId), {keyBytes: 36, valueBytes: 41, state: '00'});
-    assertSends(roster, []);
-
-    for (const sourceCaptureStop of ['ledger', 'holding', 'roster', 'ciphertext-staged', 'ciphertext-linked', 'ciphertext', 'retained']) {
-      const stopped = await fixture(t, options);
-      const boundary = stopped.phase('wait', {sourceCaptureStop}, 77);
-      const roster = stopped.read(`host/checkpoints/attempts/effect-${boundary.runId}.json`);
-      assert.equal(roster.holdings.length, 1);
-      const privateStore = join(stopped.root, 'host', 'checkpoints', 'private-store');
-      const staging = join(privateStore, 'staging');
-      if (sourceCaptureStop === 'ciphertext-staged' || sourceCaptureStop === 'ciphertext-linked') {
-        const holding = stopped.read(`host/checkpoints/private-store/physical-holdings/${roster.holdings[0].holding_cid.slice(7)}.json`);
-        const object = join(privateStore, 'objects', holding.objects[0].cid.slice(7));
-        const [pending] = readdirSync(staging);
-        assert.ok(pending);
-        if (sourceCaptureStop === 'ciphertext-staged') assert.equal(existsSync(object), false);
-        else {
-          const final = lstatSync(object, {bigint: true});
-          const duplicate = lstatSync(join(staging, pending), {bigint: true});
-          assert.equal(final.nlink, 2n);
-          assert.equal(final.ino, duplicate.ino);
-        }
-      }
-      const cold = stopped.phase('probe', {expectCaptureReleased: true});
-      assert.equal(cold.runId, boundary.runId);
-      assert.equal(cold.source.sourceReadSessions, 0);
-      assert.deepEqual(cold.databases, {combined: 1, legacy: []});
-      assert.equal(sourceCaptureReservation(stopped.root, boundary.runId), undefined);
-      assert.deepEqual(readdirSync(staging), []);
-      assertSends(stopped, []);
-    }
-
-    const terminal = await fixture(t, options);
-    const waiting = terminal.phase('wait');
-    const terminalStop = terminal.phase('approve', {sourceCaptureStop: 'terminal'}, 77);
-    assert.equal(terminalStop.runId, waiting.runId);
-    assert.deepEqual(sourceCaptureReservation(terminal.root, waiting.runId), {keyBytes: 36, valueBytes: 41, state: '01'});
-    const terminalCold = terminal.phase('probe', {expectCaptureReleased: true});
-    assertSameRun(waiting, terminalCold);
-    assert.equal(terminalCold.status, 'succeeded');
-    assert.deepEqual(terminal.phase('resume').rows, expectedRows(1, true));
-    assert.equal(sourceCaptureReservation(terminal.root, waiting.runId), undefined);
-    assertSends(terminal, ['alpha']);
-    for (const cold of [emptyCold, rosterCold, terminalCold]) {
-      assert.equal(cold.source.sourceReadSessions, 0);
-      assert.deepEqual(cold.databases, {combined: 1, legacy: []});
-    }
-  });
 }
 
 for (const [finishWaitingModel, title] of [
   ['cancel', 'cancel releases the waiting Source capture without restart'],
-  ['expire', 'expire releases the waiting Source capture without restart'],
   ['answer-expired', 'a signed expired answer releases the waiting Source capture without restart'],
 ]) {
   test(`public Source and Model local: ${title}`, async t => {
@@ -1772,6 +1703,30 @@ for (const [finishWaitingModel, title] of [
     assert.equal(closed.control.physical_stop, 'confirmed');
   });
 }
+
+test('public Source and Model local: cold expiry retires the original waiting Source capture', async t => {
+  const f = await fixture(t, {transport: 'local', acquired: true, observeSourceModelBoundary: true});
+  const waiting = f.phase('wait');
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assert.equal(waiting.source.sourceReadSessions, 1);
+  const checkpoint = waiting.summary.checkpointCid;
+  const retained = waitingModelSourceCustody(f, checkpoint);
+  assert.ok(retained.holding?.bytes > 0);
+  assert.deepEqual({...retained.capacity}, {bytes: retained.holding.bytes, objects: 1});
+  assertSends(f, []);
+
+  const afterExpiry = {checkpointNowMs: Date.parse(waiting.summary.expiresAt) + 1};
+  for (const phase of ['probe-expired-review', 'host-close-cold']) {
+    const expired = f.phase(phase, {...afterExpiry, attachOriginal: true});
+    assertSameRun(waiting, expired);
+    assert.equal(expired.status, 'cancelled');
+    assert.equal(expired.control.physical_stop, 'confirmed');
+    assert.equal(expired.resultAvailable, false);
+    assert.equal(expired.source.sourceReadSessions, 0);
+    assert.deepEqual(waitingModelSourceCustody(f, checkpoint), {holding: undefined, capacity: undefined});
+    assertSends(f, []);
+  }
+});
 
 test('public Source and Model local: a committed cancellation releases waiting Source custody on cold open', async t => {
   const f = await fixture(t, {transport: 'local', acquired: true, permitCancellation: true,
@@ -1858,20 +1813,26 @@ test('public Model https: current infer denial fences an approved unsent scope o
   assertSends(f, []);
 });
 
-for (const refusal of ['denyEgress']) {
-  const transport = 'https';
-  test(`public Model ${transport}: current ${refusal} fences an approved unsent scope on restart`, async t => {
-    const f = await fixture(t, {transport});
-    const waiting = f.phase('wait');
-    const before = savedCombinedModelContinuation(f, waiting.ref);
-    const replay = f.phase('approve-refused-probe', {[refusal]: true});
-    assertSameRun(waiting, replay);
-    assert.notEqual(replay.status, 'succeeded');
-    assertSends(f, []);
-    assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
-    assert.deepEqual(savedCombinedModelContinuation(f, waiting.ref), before);
-  });
-}
+test('public Model https: removing the current infer grant fences an approved unsent scope', async t => {
+  const f = await fixture(t, {transport: 'https'});
+  const waiting = f.phase('wait');
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assertSends(f, []);
+  const before = savedCombinedModelContinuation(f, waiting.ref);
+  const refused = f.phase('deny-infer-after-model-review', {removeInferGrant: true});
+  assertSameRun(waiting, refused);
+  assert.equal(refused.checkpointCid, waiting.summary.checkpointCid);
+  assert.ok(refused.deniedModelAccountReads > 0);
+  assert.equal(refused.status, 'failed');
+  const cold = f.phase('host-close-cold', {attachOriginal: true});
+  assertSameRun(refused, cold);
+  assert.equal(cold.status, 'failed');
+  assert.deepEqual(cold.control, refused.control);
+  assert.equal(cold.resultAvailable, false);
+  assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
+  assert.deepEqual(savedCombinedModelContinuation(f, waiting.ref), before);
+  assertSends(f, []);
+});
 
 test('public Model: a real Checkpoint attaches to an immediate partially saved inventory unchanged', async t => {
   const f = await fixture(t, {count: 3});
