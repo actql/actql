@@ -145,6 +145,7 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
             catalog.original_wire(),
             wire,
             data_file,
+            fund_ordered=Some(ordered_file_key_funder(fund)),
             previous_writable_sources=if effect_runtime is Some(_) {
               Some(declarations)
             } else {
@@ -197,4 +198,16 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
     FilePreparationStop(issue) => return Err(issue)
   }
   Ok(sources)
+}
+
+///|
+fn ordered_file_key_funder(
+  fund : (Int64, Int64) -> Bool,
+) -> (@execution.ExecutionCapacity) -> Bool {
+  cost => {
+    fund(
+      @execution.execution_capacity_retained_bytes(cost),
+      @execution.execution_capacity_execution_bytes(cost),
+    )
+  }
 }

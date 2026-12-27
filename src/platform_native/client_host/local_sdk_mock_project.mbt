@@ -159,12 +159,7 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
         data,
         declarations,
         fund_projection=Some(fund),
-        fund_ordered=Some(cost => {
-          fund(
-            @execution.execution_capacity_retained_bytes(cost),
-            @execution.execution_capacity_execution_bytes(cost),
-          )
-        }),
+        fund_ordered=Some(ordered_file_key_funder(fund)),
       ).map_err(issue => {
         match issue {
           SourceProjectionCapacity => ConfigurationLimit
