@@ -1602,9 +1602,17 @@ const execute = async () => { try {
       }
       await run!.cancel();
     }
-    else if (phase === 'cancel-commit-loss' || phase === 'lookup-cancel-commit-loss') {
-      const cancelRef = phase === 'cancel-commit-loss'
-        ? await cancelWithCommitReplyLoss() : read<CancelRef>('cancel-ref.json');
+    else if (phase === 'cancel-commit-loss' || phase === 'lookup-cancel-commit-loss' ||
+        phase === 'cancel-source-commit-loss-exit') {
+      const cancelRef = phase === 'lookup-cancel-commit-loss'
+        ? read<CancelRef>('cancel-ref.json') : await cancelWithCommitReplyLoss();
+      if (phase === 'cancel-source-commit-loss-exit') {
+        assert.equal(options.commitLoss, 'after');
+        const summary = read<CheckpointSummary>('model_invocation-summary.json');
+        crash('model-cancellation-commit-reply-lost', {
+          cancelRef, unknownCode: 'CancellationUnknown', pid: process.pid,
+        }, (summary.subject as RunSubject).runId);
+      }
       if (phase === 'cancel-commit-loss') {
         // A lost COMMIT fences this Journal. Reconnect to the same Host before lookup.
         const ref = run!.ref;
@@ -1653,7 +1661,8 @@ const execute = async () => { try {
       }
     } else if (cancellationRecovery !== undefined) {
       const state = await run!.status();
-      output({runId: state.run_id, status: state.status, control: state.control, cancellationRecovery});
+      output({pid: process.pid, runId: state.run_id, status: state.status,
+        control: state.control, resultAvailable: state.result_available, cancellationRecovery});
     } else if (phase === 'cancel-unknown-during-lease') {
       const state = await run!.status();
       output({runId: state.run_id, status: state.status, control: state.control});

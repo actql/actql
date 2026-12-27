@@ -121,15 +121,7 @@ test('public Source and Model https: an adopted metadata peer cannot look up a f
   assert.equal(original.source.sourceReadSessions, 1);
   assertSends(f, []);
   const saved = combinedWaitingClosure(f, original.ref);
-  const retainedSource = () => {
-    const db = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-    try {
-      const key = original.summary.checkpointCid + '/source/0';
-      const holding = db.prepare("SELECT length(body) AS bytes, revision FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?").get(key);
-      const capacity = db.prepare("SELECT reserved_bytes AS bytes, reserved_objects AS objects FROM actql_capacity WHERE namespace = 'publication_payload' AND reservation_key = ?").get('model-checkpoint:' + key);
-      return {holding, capacity};
-    } finally { db.close(); }
-  };
+  const retainedSource = () => waitingModelSourceCustody(f, original.summary.checkpointCid);
   const retained = retainedSource();
   assert.ok(retained.holding && retained.holding.bytes > 0);
   assert.deepEqual({...retained.capacity}, {bytes: retained.holding.bytes, objects: 1});
@@ -265,6 +257,18 @@ function combinedWaitingClosure(f, ref) {
       acceptedCancellations: database.prepare("SELECT count(*) AS rows FROM actql_records WHERE namespace = 'client_cancellations' AND json_extract(CAST(body AS TEXT), '$.action') = 'accepted'").get().rows,
       pending: count('client_pending_checkpoints/' + ref.authorityScopeCid), entries: count('client_model_call_ordinals')};
   } finally {database.close();}
+}
+
+function waitingModelSourceCustody(f, checkpointCid) {
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const key = checkpointCid + '/source/0';
+    const holding = database.prepare(`SELECT length(body) AS bytes, revision FROM actql_records
+      WHERE namespace = 'model_evidence_custody' AND record_key = ?`).get(key);
+    const capacity = database.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects FROM actql_capacity
+      WHERE namespace = 'publication_payload' AND reservation_key = ?`).get('model-checkpoint:' + key);
+    return {holding, capacity};
+  } finally { database.close(); }
 }
 
 function openCombinedModelEvidence(body, key, role, cid) {
@@ -1635,6 +1639,51 @@ for (const finishWaitingModel of ['cancel', 'expire']) {
     assertSends(f, []);
   });
 }
+
+test('public Source and Model local: a committed cancellation releases waiting Source custody on cold open', async t => {
+  const f = await fixture(t, {transport: 'local', acquired: true, permitCancellation: true,
+    observeSourceModelBoundary: true, commitLoss: 'after'});
+  const waiting = f.phase('wait');
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assert.equal(waiting.source.sourceReadSessions, 1);
+  const checkpoint = waiting.summary.checkpointCid;
+  const retained = waitingModelSourceCustody(f, checkpoint);
+  assert.ok(retained.holding && retained.holding.bytes > 0);
+  assert.deepEqual({...retained.capacity}, {bytes: retained.holding.bytes, objects: 1});
+  assertSends(f, []);
+
+  const lost = f.phase('cancel-source-commit-loss-exit', {attachOriginal: true}, 77);
+  assertSameRun(waiting, lost);
+  assert.equal(lost.boundary, 'model-cancellation-commit-reply-lost');
+  assert.equal(lost.detail.unknownCode, 'CancellationUnknown');
+  assert.equal(lost.source.sourceReadSessions, 0);
+  const cancelRef = f.read('cancel-ref.json');
+  assert.deepEqual(lost.detail.cancelRef, cancelRef);
+  assert.deepEqual(waitingModelSourceCustody(f, checkpoint), retained);
+  const cancelled = combinedWaitingClosure(f, waiting.ref);
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.acceptedCancellations, 1);
+  assert.equal(cancelled.pending, 0);
+  assert.equal(cancelled.entries, 0);
+  assert.equal(cancelled.resolutionCid, null);
+  assertSends(f, []);
+
+  const cold = f.phase('lookup-cancel-commit-loss');
+  assert.ok(Number.isInteger(cold.pid) && Number.isInteger(lost.detail.pid));
+  assert.notEqual(cold.pid, lost.detail.pid);
+  assertSameRun(waiting, cold);
+  const expected = {kind: 'found', cancellation: {ref: waiting.ref, cancelRef,
+    kind: 'accepted', revision: cancelRef.expectedRevision + 1}};
+  assert.deepEqual(cold.cancellationRecovery.first, expected);
+  assert.deepEqual(cold.cancellationRecovery.second, expected);
+  assert.equal(cold.status, 'cancelled');
+  assert.equal(cold.control.physical_stop, 'confirmed');
+  assert.equal(cold.resultAvailable, false);
+  assert.equal(cold.source.sourceReadSessions, 0);
+  assert.deepEqual(waitingModelSourceCustody(f, checkpoint), {holding: undefined, capacity: undefined});
+  assert.deepEqual(combinedWaitingClosure(f, waiting.ref), cancelled);
+  assertSends(f, []);
+});
 
 test('public Model https: current infer denial fences an approved unsent scope on restart', async t => {
   const f = await fixture(t, {transport: 'https'});
