@@ -270,9 +270,14 @@ fn[Plan, E] read_client_saved_submission_row_with_task_original(
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
   before_run~ : (() -> Result[Unit, E])? = None,
   require_original~ : ((ClientSubmittedJournalEncoding) -> Result[Unit, E])? = None,
+  unreadable_run_admission~ : Ref[Bool]? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   let record = match
-    decode_client_submitted_journal_row(row.body, before_construction~) {
+    decode_client_submitted_journal_row_with_admission_observation(
+      row.body,
+      before_construction,
+      unreadable_run_admission,
+    ) {
     Ok(value) => value
     Err(_) => return Err(custody_lost)
   }
@@ -503,17 +508,20 @@ pub fn[E] read_client_saved_submission(
   ])? = None,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
   before_run~ : (() -> Result[Unit, E])? = None,
+  unreadable_admission_is_unresolved~ : Bool = false,
 ) -> Result[ClientSavedSubmissionSnapshot?, E] {
   let original : ClientTaskMaterialsOriginal[Unit]? = None
-  read_client_saved_submission_with_task_original(
-    reference,
+  read_client_saved_submission_at(
+    client_submission_reference_record_request_id(reference),
     read,
-    validate_run,
+    (row, _) => validate_run(row),
     custody_lost,
     original,
+    expected_reference=Some(reference),
     before_construction~,
     before_run~,
     read_task_slots~,
+    unreadable_admission_is_unresolved~,
   )
 }
 
@@ -599,6 +607,7 @@ fn[Plan, E] read_client_saved_submission_at(
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
   before_run~ : (() -> Result[Unit, E])? = None,
+  unreadable_admission_is_unresolved~ : Bool = false,
 ) -> Result[ClientSavedSubmissionSnapshot?, E] {
   let row = match read("client_submitted_intents", key) {
     Ok(Some(value)) if value.key == key => value
@@ -606,19 +615,33 @@ fn[Plan, E] read_client_saved_submission_at(
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
   }
-  read_client_saved_submission_row_with_task_original(
-    row,
-    read,
-    validate_run,
-    custody_lost,
-    task_original,
-    expected_reference~,
-    require_original~,
-    before_construction~,
-    before_run~,
-    read_task_slots~,
-    fund_task_read~,
-  ).map(snapshot => Some(snapshot))
+  // A reference-only lookup can report an unusable admission as unresolved.
+  // Resource and physical Read failures remain distinct.
+  let unreadable_run_admission = if unreadable_admission_is_unresolved {
+    Some(Ref(false))
+  } else {
+    None
+  }
+  match
+    read_client_saved_submission_row_with_task_original(
+      row,
+      read,
+      validate_run,
+      custody_lost,
+      task_original,
+      expected_reference~,
+      require_original~,
+      before_construction~,
+      before_run~,
+      read_task_slots~,
+      fund_task_read~,
+      unreadable_run_admission~,
+    ) {
+    Ok(snapshot) => Ok(Some(snapshot))
+    Err(_) if unreadable_run_admission is Some(observed) && observed.val =>
+      Ok(None)
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|

@@ -58,6 +58,22 @@ pub fn decode_client_submitted_journal_row(
     ClientJournalDecodingIssue,
   ])? = None,
 ) -> Result[ClientSubmittedJournalEncoding, ClientJournalDecodingIssue] {
+  decode_client_submitted_journal_row_with_admission_observation(
+    body,
+    before_construction,
+    None,
+  )
+}
+
+///|
+fn decode_client_submitted_journal_row_with_admission_observation(
+  body : Bytes,
+  before_construction : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])?,
+  unreadable_run_admission : Ref[Bool]?,
+) -> Result[ClientSubmittedJournalEncoding, ClientJournalDecodingIssue] {
   if before_construction is Some(reserve) {
     match reserve(SubmittedJournalParse(body.length())) {
       Err(issue) => return Err(issue)
@@ -68,6 +84,7 @@ pub fn decode_client_submitted_journal_row(
     body,
     before_construction is Some(_),
     before_construction~,
+    unreadable_run_admission~,
   ).bind(result => {
     let (row, retained) = result
     match (before_construction, retained) {
@@ -89,6 +106,7 @@ fn decode_client_submitted_journal_row_profile(
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
+  unreadable_run_admission~ : Ref[Bool]? = None,
 ) -> Result[
   (ClientSubmittedJournalEncoding, ClientSubmittedJournalConstruction?),
   ClientJournalDecodingIssue,
@@ -169,7 +187,12 @@ fn decode_client_submitted_journal_row_profile(
       guard @decode.text(value) is Ok(wire) else { return Err(CustodyLost) }
       match admit_client_submitted_run_admission_wire(wire) {
         Ok(value) => Some(value)
-        Err(_) => return Err(CustodyLost)
+        Err(_) => {
+          if unreadable_run_admission is Some(observed) {
+            observed.val = true
+          }
+          return Err(CustodyLost)
+        }
       }
     }
   }

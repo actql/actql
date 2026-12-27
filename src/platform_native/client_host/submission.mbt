@@ -358,9 +358,15 @@ fn NativeClientRunJournal::retained_submission(
   reference : NativeClientSubmissionReference,
   reads~ : NativeClientJournalReadAccess? = None,
   before_run~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
+  unreadable_admission_is_unresolved~ : Bool = false,
 ) -> Result[NativeClientSubmittedIntentRecord?, NativeClientRunJournalIssue] {
   self
-  .retained_submission_with_run(reference, reads~, before_run~)
+  .retained_submission_with_run(
+    reference,
+    reads~,
+    before_run~,
+    unreadable_admission_is_unresolved~,
+  )
   .map(value => value.map(pair => pair.0))
 }
 
@@ -370,6 +376,7 @@ fn NativeClientRunJournal::retained_submission_with_run(
   reference : NativeClientSubmissionReference,
   reads~ : NativeClientJournalReadAccess? = None,
   before_run~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
+  unreadable_admission_is_unresolved~ : Bool = false,
 ) -> Result[
   (NativeClientSubmittedIntentRecord, NativeClientRunRecord?)?,
   NativeClientRunJournalIssue,
@@ -455,7 +462,13 @@ fn NativeClientRunJournal::retained_submission_with_run(
   }
   let selected_run : Ref[NativeClientRunRecord?] = Ref(None)
   let result = self
-    .read_saved_submission_snapshot(reference, reads, selected_run, before_run~)
+    .read_saved_submission_snapshot(
+      reference,
+      reads,
+      selected_run,
+      before_run~,
+      unreadable_admission_is_unresolved~,
+    )
     .bind(value => {
       guard value is Some(snapshot) else { return Ok(None) }
       self
@@ -582,6 +595,7 @@ fn NativeClientRunJournal::read_saved_submission_snapshot(
   reads : NativeClientJournalReadAccess?,
   selected_run : Ref[NativeClientRunRecord?],
   before_run~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
+  unreadable_admission_is_unresolved~ : Bool = false,
 ) -> Result[@host.ClientSavedSubmissionSnapshot?, NativeClientRunJournalIssue] {
   @host.read_client_saved_submission(
     reference.original,
@@ -591,6 +605,7 @@ fn NativeClientRunJournal::read_saved_submission_snapshot(
     row => self.inspect_saved_submission_run(row, reads, selected_run),
     CustodyLost,
     before_run~,
+    unreadable_admission_is_unresolved~,
     before_construction=submitted_decode_construction(self.database, reads),
   )
 }
@@ -1049,7 +1064,12 @@ fn NativeClientRunJournal::lookup_submitted_intent_with_operations(
     now,
     (reads, epoch) => {
       self
-      .retained_submission(reference, reads~, before_run~)
+      .retained_submission(
+        reference,
+        reads~,
+        before_run~,
+        unreadable_admission_is_unresolved=true,
+      )
       .map(record => {
         match record {
           Some(value) => Submitted(value.with_current_recovery_epoch(epoch))

@@ -209,6 +209,7 @@ test "saved read propagates query and nested-original failures instead of missin
         },
         _ => Ok(saved_snapshot_run()),
         "custody",
+        unreadable_admission_is_unresolved=true,
       )
       is Err("query"),
     )
@@ -219,9 +220,39 @@ test "saved read propagates query and nested-original failures instead of missin
       (table, key) => inventory_read(rows, table, key),
       _ => Err("nested-originals"),
       "custody",
+      unreadable_admission_is_unresolved=true,
     )
     is Err("nested-originals"),
   )
+}
+
+///|
+test "reference lookup reports an unreadable saved admission without opening a Run" {
+  let body = saved_submission_ready.replace(
+    old="sha256:585c858537f5e7ec79a326a54e2891d2c3fc83c2dac4047e1b63f648d9d8f010",
+    new="sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  )
+  assert_true(body != saved_submission_ready)
+  let rows = saved_snapshot_rows(body)
+  for lookup in [false, true] {
+    let selected = []
+    let result = read_client_saved_submission(
+      saved_snapshot_reference(),
+      (table, key) => {
+        selected.push(table)
+        inventory_read(rows, table, key)
+      },
+      _ => Err("must-not-open-run"),
+      "custody",
+      unreadable_admission_is_unresolved=lookup,
+    )
+    assert_eq(selected, ["client_submitted_intents"])
+    if lookup {
+      assert_true(result is Ok(None))
+    } else {
+      assert_true(result is Err("custody"))
+    }
+  }
 }
 
 ///|
