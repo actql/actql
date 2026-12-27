@@ -99,7 +99,7 @@ pub fn validate_registered_sdk_generation_overrides(
   for index in 0..<count {
     let entry = read(index)
     let generation = entry.generation
-    guard @startup.insert_registered_sdk_selector(selectors, entry.selector) &&
+    guard @startup.insert_registered_sdk_name(selectors, entry.selector) &&
       registered_sdk_generation_options_valid(generation) &&
       generation.temperature >= 0.0 &&
       generation.temperature <= 2.0 &&
@@ -115,4 +115,39 @@ pub fn validate_registered_sdk_generation_overrides(
     guard remaining >= 0 else { return false }
   }
   true
+}
+
+///|
+pub fn validate_registered_sdk_provider_batch(
+  count : Int32,
+  provider : (Int32) -> String,
+) -> Bool {
+  guard @startup.startup_registered_sdk_route_budget(count, 0) > 0 else {
+    return false
+  }
+  let names : Map[String, Bool] = Map([])
+  for index in 0..<count {
+    guard @startup.insert_registered_sdk_name(names, provider(index)) else {
+      return false
+    }
+  }
+  true
+}
+
+///|
+pub fn registered_sdk_secret_limit(
+  provider : String,
+  contract_wire : String,
+  requested : Double?,
+) -> Int32? {
+  guard @startup.registered_sdk_name_valid(provider) &&
+    contract_wire.length() > 0 &&
+    contract_wire.length() <= 4096 else {
+    return None
+  }
+  let limit = requested.unwrap_or(4096.0)
+  guard registered_sdk_positive_i32(limit) && limit <= 4096.0 else {
+    return None
+  }
+  Some(limit.to_int())
 }

@@ -7,10 +7,12 @@ type Context = Parameters<ReturnType<typeof createRegisteredSdkProvider>>[1];
 const common = await import(new URL(
   '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js', import.meta.url,
 ).href) as {
+  clientValidateInstalledRegisteredSdkBatch: Context['validateSharedRegisteredSdkBatch'];
   clientValidateInstalledRegisteredSdkOptions: Context['validateSharedRegisteredSdkOptions'];
   clientValidateInstalledRegisteredSdkGeneration: Context['validateSharedRegisteredSdkGeneration'];
 };
 const validators = {
+  validateSharedRegisteredSdkBatch: common.clientValidateInstalledRegisteredSdkBatch,
   validateSharedRegisteredSdkOptions: common.clientValidateInstalledRegisteredSdkOptions,
   validateSharedRegisteredSdkGeneration: common.clientValidateInstalledRegisteredSdkGeneration,
 };
@@ -68,6 +70,8 @@ test('invalid generation, budget, deadline or route options refuse before handin
   const expectRefusal = (override: object, code: string) =>
     assert.rejects(createRegisteredSdkProvider({...options, ...override})({}, context), {code});
   for (const override of [
+    {providerId: ''}, {providerId: 'p'.repeat(257)}, {dataHandlingContractWire: 'x'.repeat(4097)},
+    {maxSecretBytes: 4097}, {maxSecretBytes: 0}, {maxSecretBytes: 1.5}, {maxSecretBytes: '64'},
     {modelId: 'foreign'}, {baseURL: 'https://foreign.invalid'}, {apiKeyFile: 'unread'},
     {budget: {...options.budget, maxCalls: 0n}},
     ...[0, -1, 64.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]
@@ -122,4 +126,22 @@ test('default and route generation accept the exact token budget and refuse one 
   assert.equal(admitted.length, 2);
   assert.equal(admitted[0]?.[0]?.generation.maxOutputTokens, 8);
   assert.equal(admitted[1]?.[0]?.modelGeneration?.[0]?.maxOutputTokens, 8);
+});
+
+test('the shared registration bounds the frozen batch before handing any member to the Host', async () => {
+  const counts: number[] = [];
+  const context: Context = {...validators, installSharedRegisteredSdk(entries) {
+    counts.push(entries.length);
+    assert.equal(entries[0]?.maxSecretBytes, 4096);
+  }};
+  const entries = Array.from({length: 65}, (_, i) => Object.freeze({
+    ...original(), providerId: String(i).padStart(256, 'p'),
+    dataHandlingContractWire: 'x'.repeat(4096), maxSecretBytes: 4096,
+  }));
+  await createRegisteredSdkProviders(Object.freeze(entries.slice(0, 64)))({}, context);
+  for (const batch of [[], entries, [entries[0], entries[0]]]) {
+    await assert.rejects(createRegisteredSdkProviders(Object.freeze(batch))({}, context),
+      {code: 'InvalidRegisteredSdkProviderConfigurations'});
+  }
+  assert.deepEqual(counts, [64]);
 });

@@ -164,9 +164,11 @@ type TransportTimeouts = Readonly<{connectMs: number; headersMs: number; bodyMs:
 type SharedRegistration = (runtime: object, context: object) => unknown;
 interface RegisteredSdkValidation {
   clientValidateInstalledRegisteredSdkRoute(data: RegisteredRouteData): string;
+  clientValidateInstalledRegisteredSdkBatch(count: number, read: (index: number) => string): boolean;
   clientValidateInstalledRegisteredSdkOptions(options: {
+    providerId: string; dataHandlingContractWire: string; maxSecretBytes: number | undefined;
     generation: unknown; budget: unknown; transportTimeouts: unknown;
-  }): string;
+  }, acceptSecretLimit: (limit: number) => void): string;
   clientValidateInstalledRegisteredSdkGeneration(count: number, maxTokens: bigint,
     read: (index: number) => unknown): boolean;
 }
@@ -185,9 +187,13 @@ export async function loadSharedRegisteredSdkInstallation(source: unknown, trans
   let open = true;
   try {
     await transport(Object.freeze({}), Object.freeze({
-      validateSharedRegisteredSdkOptions(options: Parameters<RegisteredSdkValidation['clientValidateInstalledRegisteredSdkOptions']>[0]) {
+      validateSharedRegisteredSdkBatch(count: number, read: (index: number) => string) {
         if (!open) fail(invalidSdkInstallation);
-        return validate.clientValidateInstalledRegisteredSdkOptions(options);
+        return validate.clientValidateInstalledRegisteredSdkBatch(count, read);
+      },
+      validateSharedRegisteredSdkOptions(...args: Parameters<RegisteredSdkValidation['clientValidateInstalledRegisteredSdkOptions']>) {
+        if (!open) fail(invalidSdkInstallation);
+        return validate.clientValidateInstalledRegisteredSdkOptions(...args);
       },
       validateSharedRegisteredSdkGeneration(count: number, maxTokens: bigint, read: (index: number) => unknown) {
         if (!open) fail(invalidSdkInstallation);

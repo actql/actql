@@ -6,6 +6,10 @@ pub type InstalledRegisteredSdkOptionsData
 extern "js" fn InstalledRegisteredSdkOptionsData::check(
   self : Self,
   validate : (
+    String,
+    String,
+    Double,
+    Bool,
     Double,
     Double,
     Double,
@@ -22,10 +26,11 @@ extern "js" fn InstalledRegisteredSdkOptionsData::check(
     Int32,
   ) -> String,
 ) -> String =
-  #| ({generation, budget, transportTimeouts: timeout}, validate) => {
+  #| ({providerId, dataHandlingContractWire, maxSecretBytes, generation, budget, transportTimeouts: timeout}, validate) => {
   #|   const {temperature, topP, maxOutputTokens, seed} = generation;
   #|   const {maxRows, maxCalls, maxTokens, maxCostUnits, maxDurationMs} = budget;
-  #|   return validate(temperature, topP, maxOutputTokens, seed ?? 0, seed !== undefined,
+  #|   return validate(providerId, dataHandlingContractWire, maxSecretBytes ?? 0, maxSecretBytes != null,
+  #|     temperature, topP, maxOutputTokens, seed ?? 0, seed !== undefined,
   #|     maxRows, maxCalls, maxTokens, maxCostUnits, maxDurationMs,
   #|     timeout?.connectMs ?? 0, timeout?.headersMs ?? 0, timeout?.bodyMs ?? 0, timeout?.callMs ?? 0);
   #| }
@@ -34,8 +39,13 @@ extern "js" fn InstalledRegisteredSdkOptionsData::check(
 #export_name("clientValidateInstalledRegisteredSdkOptions")
 pub fn client_validate_installed_registered_sdk_options(
   options : InstalledRegisteredSdkOptionsData,
+  accept_secret_limit : (Int32) -> Unit,
 ) -> String {
   options.check((
+    provider,
+    contract_wire,
+    requested,
+    supplied,
     temperature,
     top_p,
     max_output_tokens,
@@ -51,6 +61,18 @@ pub fn client_validate_installed_registered_sdk_options(
     body,
     call,
   ) => {
+    guard @installed_host.registered_sdk_secret_limit(
+        provider,
+        contract_wire,
+        if supplied {
+          Some(requested)
+        } else {
+          None
+        },
+      )
+      is Some(limit) else {
+      return "invalid_configuration"
+    }
     match
       @installed_host.validate_registered_sdk_configuration(
         {
@@ -66,7 +88,10 @@ pub fn client_validate_installed_registered_sdk_options(
         { rows, calls, tokens, cost_units, duration_ms, },
         (connect, headers, body, call),
       ) {
-      Ok(_) => ""
+      Ok(_) => {
+        accept_secret_limit(limit)
+        ""
+      }
       Err(InvalidConfiguration) => "invalid_configuration"
       Err(MissingCallTimeout) => "missing_call_timeout"
       Err(TimeoutBudgetExceeded) => "timeout_budget_exceeded"
@@ -233,4 +258,13 @@ pub fn client_validate_installed_registered_sdk_route(
       Err(CredentialMismatch) => "RegisteredSdkCredentialMismatch"
     }
   })
+}
+
+///|
+#export_name("clientValidateInstalledRegisteredSdkBatch")
+pub fn client_validate_installed_registered_sdk_batch(
+  count : Int32,
+  read : (Int32) -> String,
+) -> Bool {
+  @installed_host.validate_registered_sdk_provider_batch(count, read)
 }

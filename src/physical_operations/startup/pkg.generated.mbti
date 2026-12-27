@@ -8,7 +8,7 @@ pub fn compiled_platform_name(Int32) -> String?
 
 pub fn first_unsupported_library_abi(String, Int32, (Int32) -> String, (String) -> Double) -> Int32
 
-pub fn insert_registered_sdk_selector(Map[String, Bool], String) -> Bool
+pub fn insert_registered_sdk_name(Map[String, Bool], String) -> Bool
 
 pub fn installed_executable_abi_available(String, String, String, (String) -> Double) -> Bool
 
@@ -23,6 +23,8 @@ pub fn native_state_location(String?, String?) -> Result[(String, String), State
 pub fn node_files_platform_name(String, String) -> String?
 
 pub fn node_state_location(String?, (String) -> String, (String) -> String) -> String?
+
+pub fn registered_sdk_name_valid(String) -> Bool
 
 pub fn runtime_http_library_name(String, Bool) -> String
 

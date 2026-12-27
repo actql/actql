@@ -9,16 +9,19 @@ pub(all) struct StartupRegisteredSdkRoute {
 }
 
 ///|
-pub fn insert_registered_sdk_selector(
-  selectors : Map[String, Bool],
-  selector : String,
+pub fn registered_sdk_name_valid(name : String) -> Bool {
+  name.length() >= 1 && name.length() <= 256
+}
+
+///|
+pub fn insert_registered_sdk_name(
+  names : Map[String, Bool],
+  name : String,
 ) -> Bool {
-  guard selector.length() >= 1 &&
-    selector.length() <= 256 &&
-    !selectors.contains(selector) else {
+  guard registered_sdk_name_valid(name) && !names.contains(name) else {
     return false
   }
-  selectors[selector] = true
+  names[name] = true
   true
 }
 
@@ -59,7 +62,7 @@ pub fn validate_startup_registered_sdk_routes(
   }
   let selectors : Map[String, Bool] = Map([])
   for route in routes {
-    guard insert_registered_sdk_selector(selectors, route.selector) &&
+    guard insert_registered_sdk_name(selectors, route.selector) &&
       route.operation == "structured_generate" &&
       registered_sdk_support_value_valid(route.adapter) &&
       registered_sdk_support_value_valid(route.model) else {
@@ -94,11 +97,9 @@ pub fn admit_startup_sdk_installation(
   let mut used = 0
   for index in 0..<count {
     let registration = read(index)
-    let id = registration.provider
-    guard id.length() > 0 && id.length() <= 256 && !providers.contains(id) else {
+    guard insert_registered_sdk_name(providers, registration.provider) else {
       return false
     }
-    providers[id] = true
     let remaining = startup_registered_sdk_route_budget(count, used)
     guard remaining > 0 else { return false }
     let selected = routes(index, remaining)

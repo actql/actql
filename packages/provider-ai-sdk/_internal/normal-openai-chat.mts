@@ -10,11 +10,13 @@ const registrationIssues = {
 } as const;
 
 interface ConfigurationContext {
+  validateSharedRegisteredSdkBatch(count: number, read: (index: number) => string): boolean;
   validateSharedRegisteredSdkOptions(options: {
+    providerId: string; dataHandlingContractWire: string; maxSecretBytes: number | undefined;
     generation: RegisteredSdkProviderOptions['generation'];
     budget: RegisteredSdkProviderOptions['budget'];
     transportTimeouts: ReturnType<ReturnType<typeof originalLocalModelHttpTransport>['fixedOriginalTransportTimeouts']>;
-  }): '' | keyof typeof registrationIssues;
+  }, acceptSecretLimit: (limit: number) => void): '' | keyof typeof registrationIssues;
   validateSharedRegisteredSdkGeneration(count: number, maxTokens: bigint,
     read: (index: number) => RegisteredSdkModelGeneration): boolean;
   installSharedRegisteredSdk(entries: readonly SharedProviderOptions[],
@@ -35,8 +37,6 @@ function data(fields: PropertyDescriptorMap, required: readonly string[], option
       !Object.hasOwn(fields[key as string], 'value'))) refuse('InvalidOpenAIProviderConfiguration');
   return Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value as unknown]));
 }
-const text = (value: unknown, length: number) => typeof value === 'string' && value.length > 0 && value.length <= length;
-const integer = (value: unknown, min: number, max: number) => Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max;
 // The shared validator accepts Int64. Preserve the authored BigInt across that boundary.
 function representsInt64(value: unknown): value is bigint {
   return typeof value === 'bigint' && BigInt.asIntN(64, value) === value;
@@ -78,29 +78,31 @@ function sharedProviderOptions(fields: PropertyDescriptorMap, context: Configura
     ['temperature', 'topP', 'maxOutputTokens'], ['seed'])) as RegisteredSdkProviderOptions['generation'];
   const budget = Object.freeze(data(ownFields(value.budget),
     ['maxCalls', 'maxRows', 'maxTokens', 'maxCostUnits', 'maxDurationMs'])) as RegisteredSdkProviderOptions['budget'];
-  const maxSecretBytes = value.maxSecretBytes ?? 4096;
+  const {providerId, dataHandlingContractWire, maxSecretBytes: requested} = value;
   const transportTimeouts = originalLocalModelHttpTransport().fixedOriginalTransportTimeouts(value.transportTimeouts);
-  if (!text(value.providerId, 256) || !text(value.dataHandlingContractWire, 4096) ||
-      !integer(maxSecretBytes, 1, 4096) || !typedGeneration(generation) || typeof budget.maxRows !== 'number' ||
+  if (typeof providerId !== 'string' || typeof dataHandlingContractWire !== 'string' ||
+      requested != null && typeof requested !== 'number' || !typedGeneration(generation) || typeof budget.maxRows !== 'number' ||
       ![budget.maxCalls, budget.maxTokens, budget.maxCostUnits, budget.maxDurationMs].every(representsInt64)) {
     refuse('InvalidOpenAIProviderConfiguration');
   }
-  const issue = context.validateSharedRegisteredSdkOptions({generation, budget, transportTimeouts});
+  let maxSecretBytes: number | undefined;
+  const issue = context.validateSharedRegisteredSdkOptions({
+    providerId, dataHandlingContractWire, maxSecretBytes: requested, generation, budget, transportTimeouts,
+  }, limit => { maxSecretBytes = limit; });
   if (issue !== '') refuse(registrationIssues[issue]);
+  if (maxSecretBytes === undefined) refuse('InvalidOpenAIProviderConfiguration');
   const modelGeneration = readRegisteredModelGeneration(value.modelGeneration, budget.maxTokens, context);
-  return Object.freeze({providerId: value.providerId, dataHandlingContractWire: value.dataHandlingContractWire,
+  return Object.freeze({providerId, dataHandlingContractWire,
     generation, budget, maxSecretBytes, modelGeneration,
     transportTimeouts: transportTimeouts as RegisteredSdkProviderOptions['transportTimeouts']});
 }
 
-function registeredProviderBatch(options: unknown) {
-  if (!Array.isArray(options) || types.isProxy(options) || !Object.isFrozen(options) ||
-      !integer(options.length, 1, 64) || Reflect.ownKeys(options).length !== options.length + 1) {
+function registeredProviderBatch(options: unknown, context: ConfigurationContext) {
+  if (!Array.isArray(options) || types.isProxy(options) || !Object.isFrozen(options)) {
     refuse('InvalidRegisteredSdkProviderConfigurations');
   }
   const configurations: PropertyDescriptorMap[] = [];
-  const ids = new Set<string>();
-  for (let index = 0; index < options.length; index++) {
+  const accepted = context.validateSharedRegisteredSdkBatch(options.length, index => {
     const field = Object.getOwnPropertyDescriptor(options, index);
     if (!field?.enumerable || !Object.hasOwn(field, 'value')) refuse('InvalidRegisteredSdkProviderConfigurations');
     const option = field.value;
@@ -109,11 +111,14 @@ function registeredProviderBatch(options: unknown) {
     }
     const fields = Object.getOwnPropertyDescriptors(option);
     const id = Object.hasOwn(fields, 'providerId') ? fields.providerId : undefined;
-    if (!id?.enumerable || !Object.hasOwn(id, 'value') || !text(id.value, 256) || ids.has(id.value)) {
+    if (!id?.enumerable || !Object.hasOwn(id, 'value') || typeof id.value !== 'string') {
       refuse('InvalidRegisteredSdkProviderConfigurations');
     }
-    ids.add(id.value);
     configurations.push(fields);
+    return id.value;
+  });
+  if (!accepted || Reflect.ownKeys(options).length !== options.length + 1) {
+    refuse('InvalidRegisteredSdkProviderConfigurations');
   }
   return configurations;
 }
@@ -126,6 +131,7 @@ function registerSharedProvider(readOptions: (context: ConfigurationContext) => 
     if (used) refuse('OpenAIProviderConfigurationReused');
     used = true;
     if (typeof context?.installSharedRegisteredSdk !== 'function' ||
+        typeof context.validateSharedRegisteredSdkBatch !== 'function' ||
         typeof context.validateSharedRegisteredSdkOptions !== 'function' ||
         typeof context.validateSharedRegisteredSdkGeneration !== 'function') {
       refuse('OpenAIProviderConfigurationContextUnavailable');
@@ -140,5 +146,5 @@ export function createRegisteredSdkProvider(options: unknown): Registration {
 }
 
 export function createRegisteredSdkProviders(options: unknown): Registration {
-  return registerSharedProvider(context => registeredProviderBatch(options).map(fields => sharedProviderOptions(fields, context)));
+  return registerSharedProvider(context => registeredProviderBatch(options, context).map(fields => sharedProviderOptions(fields, context)));
 }
