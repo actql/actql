@@ -1762,7 +1762,7 @@ test('Source distribution and external REST acceptance use the prepared packages
   const interop = phase2.steps.filter(step => step.run?.includes('scripts/test-installed-local-source-interop.mjs'));
   assert.match(phase2.steps[installed]!.run!,
     /node scripts\/build-sdk-package\.mjs --stage "\$consumer\/node_modules\/@actql\/sdk\/internal\/client-observation\.generated\.mjs"/u);
-  assert.equal(interop.length, 4);
+  assert.equal(interop.length, 5);
   assert(interop.every(step => step.if === rest[0]!.if && phase2.steps.indexOf(step) > installed));
   const shell = workflowCommands(t, ['node', 'npm', 'moon', 'git']);
   const interopCalls = interop.map(step => {
@@ -1776,9 +1776,10 @@ test('Source distribution and external REST acceptance use the prepared packages
     return invocation;
   });
   assert(!interopCalls[0].includes('--ordered-file-model-effect'));
-  assert.deepEqual(interopCalls[1], [...interopCalls[0], '--ordered-file-model-effect']);
-  assert.deepEqual(interopCalls[2], [...interopCalls[0], '--ordered-mock-model-effect']);
-  assert.deepEqual(interopCalls[3], [...interopCalls[0], '--ordered-mock-model-effect-three-stage']);
+  assert.deepEqual(interopCalls[1], [...interopCalls[0], '--terminal-serialization-capacity']);
+  assert.deepEqual(interopCalls[2], [...interopCalls[0], '--ordered-file-model-effect']);
+  assert.deepEqual(interopCalls[3], [...interopCalls[0], '--ordered-mock-model-effect']);
+  assert.deepEqual(interopCalls[4], [...interopCalls[0], '--ordered-mock-model-effect-three-stage']);
   const remote = shell.run(packageScripts['test:remote-site-runtime']);
   assert.equal(remote.status, 0, remote.stderr);
   assert(!remote.calls.some(call => sourceBackedCases.some(file => call.argv.includes(file))));
