@@ -955,6 +955,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
   ],
   registered~ : NativeRegisteredModelRecoverySelector? = None,
   settled_only~ : Bool = false,
+  on_cancelled_commit~ : (() -> Unit)? = None,
   file_admission~ : ((
     NativeOriginalModelResumeRequest[Input],
     NativeWholeModelRecovery,
@@ -1145,6 +1146,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
               Ok(false)
             },
             model_settled=true,
+            on_cancelled_commit~,
             returned_source_credentials=[],
           )
           .map_err(cause => issue(ResumeJournal(cause)))

@@ -809,6 +809,7 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
   let clock = () => {
     @values.epoch_milliseconds_timestamp(now().to_int64()).unwrap_or("")
   }
+  let mut cancelled_commit = false
   let prepared = journal
     .prepare_settled_model_completion_in_original_read(
       runtime,
@@ -873,6 +874,7 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
         })
       },
       settled_only~,
+      on_cancelled_commit=Some(() => cancelled_commit = true),
       registered=Some((graph, limits) => {
         owner
         .prepare_registered_model_materials(
@@ -910,7 +912,7 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
   }
   guard submission.model.ready is Some(ready) &&
     submission.model.publication is Some(publication) else {
-    return Ok(false)
+    return Ok(cancelled_commit)
   }
   let work = ready(now, yield_turn)
   submission.model.ready = None

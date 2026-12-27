@@ -257,6 +257,19 @@ pub fn client_installed_configured_https_status(
 }
 
 ///|
+fn[T, Issue] status_after_model_completion(
+  first : Result[T, Issue],
+  completed : Result[Bool, Issue],
+  read : () -> Result[T, Issue],
+) -> Result[T, Issue] {
+  match completed {
+    Ok(true) => read()
+    Ok(false) => first
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
 async fn observe_installed_original_status(
   original : InstalledLocalRuntime,
   connection : @host.ClientLocalConnectionLease?,
@@ -282,11 +295,11 @@ async fn observe_installed_original_status(
   let first = read()
   let observation = if first is Ok(@installed_host.RetainedStatus(_)) &&
     selected.val is Some(run) {
-    match owner.complete_observed_model(run, realization) {
-      Ok(true) => read()
-      Ok(false) => first
-      Err(issue) => return Err(issue)
-    }
+    status_after_model_completion(
+      first,
+      owner.complete_observed_model(run, realization),
+      read,
+    )
   } else {
     first
   }

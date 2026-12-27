@@ -261,6 +261,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
   ) -> Result[Bool, NativeClientRunJournalIssue],
   require_allocated~ : Bool = false,
   model_settled~ : Bool = false,
+  on_cancelled_commit~ : (() -> Unit)? = None,
   effect_recovery~ : CancelledEffectSaveRecovery? = None,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
@@ -385,7 +386,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
           Err(issue) => return Err(issue)
         }
         if retained_cancelled_save_terminal(original, run) is Some(saved) {
-          return Ok(saved)
+          return Ok((saved, false))
         }
         let facts : @host.ClientRunCancellationFacts = {
           cancellation_requested: run.cancellation_requested(),
@@ -408,7 +409,8 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
           is Ok(Some(wire)) else {
           return Err(CustodyLost)
         }
-        journal.retain_run_state_locked(
+        journal
+        .retain_run_state_locked(
           original,
           run,
           wire,
@@ -421,10 +423,19 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
           supersede_producer_stop=before_claim,
           returned_source_credentials~,
         )
+        .map(saved => (saved, saved.control_revision > run.revision))
       },
       reads=Some(reads),
     )
-    .map_err(issue => Journal(issue))
+    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+    .map(pair => {
+      // Only a newly committed stop advances the observing caller. A terminal
+      // found on the second Read and a lost COMMIT reply are not this Write.
+      if pair.1 && on_cancelled_commit is Some(notify) {
+        notify()
+      }
+      pair.0
+    })
   })
 }
 

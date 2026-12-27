@@ -2083,6 +2083,16 @@ test('public Model local: cancellation finishes a Run when its stopped Model rec
   assert.equal(cancelled.control.cancellation_requested, true);
   assert.equal(cancelled.status, 'cancelled', JSON.stringify(cancelled));
   assert.equal(cancelled.control.physical_stop, 'confirmed');
+  const first = f.lines('recovery-order.jsonl').find(entry => entry.event === 'first_status');
+  assert.equal(first.revision, cancelled.control.revision);
+  const journal = join(f.root, 'host/state/client.sqlite3');
+  const retained = modelJournalSnapshot(journal);
+  const cold = f.phase('resume-again', {attachOriginal: true});
+  assertSameRun(cancelled, cold);
+  assert.equal(cold.status, cancelled.status);
+  assert.deepEqual(cold.control, cancelled.control);
+  assert.equal(modelJournalSnapshot(journal), retained);
+  assertSends(f, ['alpha']);
 });
 
 test('public Model local: a refused stopped settlement fails the same Run without a resend', async t => {

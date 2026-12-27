@@ -1856,7 +1856,23 @@ const execute = async () => { try {
       } else {
         const cancellation = await run!.cancel({expectedRevision});
         log('recovery-order.jsonl', {event: 'cancellation_returned', cancellation});
-        if (options.recoveryCommitMode === undefined) assert.equal(cancellation.kind, 'accepted');
+        if (options.recoveryCommitMode === undefined) {
+          assert.equal(cancellation.kind, 'accepted');
+          const first = await run!.status();
+          const journal = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+          try {
+            const head = journal.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_runs'").get();
+            const saved = journal.prepare("SELECT body FROM actql_records WHERE namespace = 'client_submitted_intents'").get();
+            assert.ok(head && saved);
+            const state = JSON.parse(JSON.parse(Buffer.from(saved.body as Uint8Array).toString('utf8')).run_state_key);
+            log('recovery-order.jsonl', {event: 'first_status', status: first.status, revision: first.control?.revision,
+              saved: state.status, storedRevision: head.revision});
+            assert.equal(state.status, 'cancelled');
+            assert.equal(state.control.revision, head.revision);
+            assert.equal(first.status, state.status);
+            assert.deepEqual(first.control, state.control);
+          } finally { journal.close(); }
+        }
         const terminal = await run!.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)});
         output({runId: terminal.run_id, status: terminal.status, control: terminal.control, cancellation});
       }
