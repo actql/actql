@@ -665,8 +665,6 @@ test('packed Source approval preserves the credential Site account identity', ()
   }));
   assert.equal(actual.accountConfiguration, accountConfiguration,
     'an unused Model rule must not make Host and Site configuration CIDs diverge');
-  assert(script.includes('if (!sourceReadApproval) {\n    const model = await modelConfiguration'),
-    'Source approval case still installs no Model');
 });
 
 test('packed Effect target reads keep distinct approval phases and independent provider counts', () => {

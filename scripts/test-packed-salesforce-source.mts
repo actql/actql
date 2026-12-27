@@ -802,6 +802,7 @@ const {classified:expectedClassified,classifiedColumns,updates:expectedUpdates,
 import {optionalEffectSubmission, optionalEffectExpectations} from './two-source-optional-effect.mjs';
 const optionalKind = process.env.PACKED_OPTIONAL_EFFECT_KIND;
 const optionalEnabled = process.env.PACKED_OPTIONAL_EFFECT_ENABLED === '1';
+const usesModel = process.env.PACKED_COMPOSITION_MODEL === '1';
 const step = process.argv[2];
 let targetOperation = step;
 const immediateAfterApproval = process.env.PACKED_IMMEDIATE_AFTER_APPROVAL === '1';
@@ -909,7 +910,7 @@ if (composed) {
     installation.sourceProfilePaths = JSON.parse(readFileSync(
       process.env.PACKED_COMPOSITION_PROFILES ?? 'composition-profiles.json', 'utf8'));
   }
-  if (!sourceReadApproval) {
+  if (usesModel) {
     const model = await modelConfiguration(JSON.parse(readFileSync(
       'base-environment.json', 'utf8')));
     installation.modelInstallation = model.installation;
@@ -2381,6 +2382,7 @@ try {
     const rceEnvironment: NodeJS.ProcessEnv = {...effectEnvironment,
       PACKED_RCE_TRANSPORT: transport,
       PACKED_COMPOSED_INFER: composed ? '1' : '0',
+      PACKED_COMPOSITION_MODEL: inferEnabled ? '1' : '0',
       PACKED_TWO_SOURCE_EFFECT: twoSourceEffect ? '1' : '0',
       PACKED_SOURCE_READ_APPROVAL: sourceReadApproval ? '1' : '0',
       PACKED_MODEL_APPROVAL: modelApproval ? '1' : '0',
@@ -3159,6 +3161,7 @@ try {
       server.target.name = 'prior-name';
       const environment: ProfileEnvironment = {...effectEnvironment,
         PACKED_RCE_TRANSPORT: transport, PACKED_COMPOSED_INFER: '1',
+        PACKED_COMPOSITION_MODEL: '0',
         PACKED_OPTIONAL_EFFECT_KIND: kind, PACKED_OPTIONAL_EFFECT_ENABLED: enabled ? '1' : '0',
         PACKED_COMPOSITION_PROFILES: 'optional-effect-' + kind + '-profiles.json',
         PACKED_COMPOSITION_DATABASES: 'optional-effect-databases.json',
