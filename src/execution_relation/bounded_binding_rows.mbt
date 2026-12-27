@@ -1302,6 +1302,8 @@ fn advance_output_cell(
       Some(indices) => indices[state.row]
       None => state.row
     }
+    // Local to this step: resumption must re-establish the original charge.
+    let mut name_bytes = -1
     let checked = if state.phase is MeasureOutputCell(cell) {
       cell
     } else {
@@ -1325,10 +1327,14 @@ fn advance_output_cell(
           state.name_charge = Some(cursor)
           return Ok(n + 1)
         } else {
+          let before = state.control.remaining
           match advance_binding_name_control_bytes(state, name) {
             Err(_) => return Err((Rows(RowLimit), n))
             Ok(false) => return Ok(n + 1)
-            Ok(true) => ()
+            Ok(true) =>
+              if direct && name.length() <= 64 {
+                name_bytes = before - state.control.remaining
+              }
           }
         }
         guard binding_row_source(state, state.column) is Some(row_source) else {
@@ -1456,7 +1462,8 @@ fn advance_output_cell(
       guard state.output is Some(output) else {
         return Err((InvalidExecution, n))
       }
-      match measure_output_cell(state, output, column, Some(checked)) {
+      match
+        measure_output_cell(state, output, column, Some(checked), name_bytes) {
         Err(issue) => return Err((issue, n))
         Ok(false) => {
           state.phase = MeasureOutputCell(checked)
@@ -1482,6 +1489,7 @@ fn measure_output_cell(
   output : AdmittedOutput,
   column : Int32,
   cell : BoundedOutputCell?,
+  name_bytes : Int32,
 ) -> Result[Bool, BoundedBindingRowsIssue] {
   let schema = output.buffer.schema
   let value = if state.preserve_presence {
@@ -1509,16 +1517,27 @@ fn measure_output_cell(
     }
   }
   if state.capture_charge_measure is None {
-    let name = if state.preserve_presence {
-      state.output_names[column]
+    // The output name was borrowed from this exact schema. The control
+    // charge above measured the complete short name; debit the value budget
+    // independently, at the original point after the contract check.
+    if name_bytes >= 0 &&
+      !state.preserve_presence &&
+      physical_equal(schema, state.output_schema) {
+      if !charge_admitted_name(output.buffer.budget, name_bytes) {
+        return Err(Capture(CaptureLimit))
+      }
     } else {
-      @schema.field_reference_name_at(schema, column).unwrap()
-    }
-    match advance_binding_name_value(state, name, output.buffer.budget) {
-      Err(NameValueLimit) => return Err(Capture(CaptureLimit))
-      Err(NameWorkspaceLimit) => return Err(Rows(RowLimit))
-      Ok(false) => return Ok(false)
-      Ok(true) => ()
+      let name = if state.preserve_presence {
+        state.output_names[column]
+      } else {
+        @schema.field_reference_name_at(schema, column).unwrap()
+      }
+      match advance_binding_name_value(state, name, output.buffer.budget) {
+        Err(NameValueLimit) => return Err(Capture(CaptureLimit))
+        Err(NameWorkspaceLimit) => return Err(Rows(RowLimit))
+        Ok(false) => return Ok(false)
+        Ok(true) => ()
+      }
     }
     guard value is Some(v) else {
       if !charge_node(output.buffer.budget, 2) {
@@ -3538,7 +3557,13 @@ fn bounded_binding_rows_step(
             continue
           }
           match
-            measure_output_cell(state, output, col, state.checked_row.get(col)) {
+            measure_output_cell(
+              state,
+              output,
+              col,
+              state.checked_row.get(col),
+              -1,
+            ) {
             Err(issue) =>
               return fail_bounded_binding_rows(issue, progress, used)
             Ok(_) => used += 1

@@ -191,3 +191,39 @@ test "JSON lazy prefix materialization stays inside the original scalar quantum"
   assert_eq(decoded, text)
   assert_eq(span.end_byte, 262)
 }
+
+///|
+test "ASCII span stops before the next scalar when its quantum is full" {
+  for size in [62, 63, 64, 65, 127, 128] {
+    let prefix = String::make(size, 'x')
+    for suffix in ["", "é", "😀"] {
+      let wire = "\"" + prefix + suffix + "\""
+      let parser = Parser::make(
+        wire,
+        "boundary.json",
+        limits(),
+        normalize_text=false,
+      )
+      let cursor = parser.start_string([])
+      let mut transitions = 0
+      for _ in 0..<4 {
+        transitions += 1
+        if cursor.advance(parser, []) is Some((text, span)) {
+          assert_eq(text, prefix + suffix)
+          assert_eq(span.end_byte, @utf8.encode(wire).length())
+          break
+        }
+        assert_eq(
+          parser.offset,
+          1 +
+          64 * transitions +
+          (if size < 64 * transitions { suffix.length() - 1 } else { 0 }),
+        )
+      }
+      assert_eq(
+        transitions,
+        (size + (if suffix == "" { 0 } else { 1 })) / 64 + 1,
+      )
+    }
+  }
+}

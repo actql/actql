@@ -134,13 +134,17 @@ fn JsonString::advance(
       self.byte_offset += count
       self.column += count
       used += count
-      continue
+      if used == 64 {
+        break
+      }
     }
+    // The span stopped on this delimiter. Consume it in the same quantum
+    // without starting another span scan. Keep its own funding boundary.
     used += 1
-    let unit = match self.peek() {
-      Some(value) => value
-      None => self.fail(UnexpectedEnd, path)
+    if end == length {
+      self.fail(UnexpectedEnd, path)
     }
+    let unit = source[end].to_int()
     if unit == 0x22 {
       let end = self.offset
       self.consume_ascii(path)

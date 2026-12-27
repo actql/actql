@@ -125,15 +125,12 @@ fn completed_export_progress_writer(
 
 ///|
 fn emit_export_number(
-  stream : CompletedOutputExport,
+  writer : @encode.Writer,
   cursor : CompletedExportRowProgress,
   number : Double,
   logical : Bool,
 ) -> Unit raise @encode.EncodeFailure {
-  @encode.number_value(
-    completed_export_progress_writer(stream, logical),
-    number,
-  )
+  @encode.number_value(writer, number)
   release_slots(cursor.workspace, 2)
   cursor.column += 1
   cursor.phase = if logical { EmitLogicalColumn } else { EmitPhysicalColumn }
@@ -142,19 +139,20 @@ fn emit_export_number(
 ///|
 fn start_completed_export_cell_wire(
   stream : CompletedOutputExport,
+  column : Int32,
   cursor : CompletedExportRowProgress,
   writer : @encode.Writer,
   logical : Bool,
   until_step : Int32,
 ) -> CompletedExportIssue? raise @encode.EncodeFailure {
-  let cell = completed_export_progress_cell(stream, cursor)
+  let cell = IndexedRows::read_cell(stream.rows, stream.row, column)
   if cell is Number(number) {
     // Keep the scalar wrapper and continuation slots at the original boundary.
     if !reserve_slots(cursor.workspace, 2) {
       return Some(Admission(CaptureLimit))
     }
     if enter_export_frame(stream, until_step) {
-      emit_export_number(stream, cursor, number, logical)
+      emit_export_number(writer, cursor, number, logical)
     } else {
       cursor.phase = EmitNumber(number, logical)
     }
@@ -288,7 +286,7 @@ fn start_completed_export_value_admission(
     cursor.phase = MeasureColumn
     return None
   }
-  let cell = completed_export_progress_cell(stream, cursor)
+  let cell = IndexedRows::read_cell(stream.rows, stream.row, column)
   if cell is Number(number) {
     // Keep the workspace admission and defer the node charge to the same step.
     if !reserve_slots(cursor.workspace, 1) {
@@ -575,7 +573,7 @@ fn advance_completed_export_row_frame(
               @encode.ordered_key(writer, name)
             }
             return start_completed_export_cell_wire(
-              stream, cursor, writer, logical, until_step,
+              stream, column, cursor, writer, logical, until_step,
             )
           }
         }
@@ -591,6 +589,7 @@ fn advance_completed_export_row_frame(
           }
           return start_completed_export_cell_wire(
             stream,
+            stream.order.columns[cursor.column].1,
             cursor,
             completed_export_progress_writer(stream, logical),
             logical,
@@ -598,7 +597,12 @@ fn advance_completed_export_row_frame(
           )
         }
       EmitNumber(number, logical) =>
-        emit_export_number(stream, cursor, number, logical)
+        emit_export_number(
+          completed_export_progress_writer(stream, logical),
+          cursor,
+          number,
+          logical,
+        )
       EmitCell(wire, logical) =>
         match advance_stepped_runtime_wire(wire) {
           Err(Workspace) => return Some(Admission(CaptureLimit))
