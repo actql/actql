@@ -214,9 +214,10 @@ test "checked Client Result transformation orders before identity and evidence" 
   )
   let logical_ids = []
   for
-    (index, expected) in [
-      (0, "[{\"id\":1},{\"id\":2},{\"id\":3}]"),
-      (1, "[{\"id\":3},{\"id\":1},{\"id\":2}]"),
+    (index, selected_view, expected) in [
+      (0, true, "[{\"id\":1},{\"id\":2},{\"id\":3}]"),
+      (1, true, "[{\"id\":3},{\"id\":1},{\"id\":2}]"),
+      (1, false, "[{\"id\":3},{\"id\":1},{\"id\":2}]"),
     ] {
     let selected = @publication_host.prepare_client_result_transformation(
       prepared, index, 100000, 10000, 100,
@@ -233,12 +234,26 @@ test "checked Client Result transformation orders before identity and evidence" 
         1 - index,
       ),
     )
-    let preparation = @publication_host.start_client_result_transformation(
-      selected, output, export_limits,
-    ).unwrap()
+    let preparation = if selected_view {
+      @publication_host.start_client_result_transformation(
+        selected, output, export_limits,
+      ).unwrap()
+    } else {
+      let occurrence = @strategy.graph_result_occurrence(
+        @publication_host.prepared_client_graph(prepared),
+        index,
+      ).unwrap()
+      @publication_host.start_result_publication_export(
+        output,
+        occurrence,
+        @publication_host.client_result_transformation_definition(selected),
+        export_limits,
+      ).unwrap()
+    }
     assert_true(preparation.finish() is Err(Output(NotFinished)))
     while true {
-      let (done, used) = preparation.advance(1).unwrap()
+      let (done, used, issue) = preparation.advance_progress(1)
+      assert_true(issue is None)
       assert_true(used <= 1)
       if done {
         break
@@ -298,6 +313,7 @@ test "checked Client Result transformation orders before identity and evidence" 
     result.cancel()
   }
   assert_true(logical_ids[0] != logical_ids[1])
+  assert_eq(logical_ids[2], logical_ids[1])
   let selected = @publication_host.prepare_client_result_transformation(
     prepared, 0, 100000, 10000, 100,
   ).unwrap()
@@ -311,9 +327,11 @@ test "checked Client Result transformation orders before identity and evidence" 
   let cancelled = @publication_host.start_client_result_transformation(
     selected, output, export_limits,
   ).unwrap()
+  assert_eq(cancelled.advance(1).unwrap(), (false, 1))
   assert_true(cancelled.cancel())
   assert_false(cancelled.cancel())
   assert_true(cancelled.advance(1) is Err(Output(Closed)))
+  assert_true(cancelled.finish() is Err(Output(Closed)))
   // The captured export retains its own Result borrow while the bounded
   // transformation is in flight. Equal content is not another owner.
   assert_true(
@@ -371,11 +389,14 @@ test "checked Client Result transformation orders before identity and evidence" 
     { ..export_limits, max_result_order_work: 0, },
     max_pins=1,
   ).unwrap()
-  assert_true(
-    unselected_limited.advance(1000)
-    is Err(Transform(Output(ResultView(Limit)))),
-  )
+  let (done, work, issue) = unselected_limited.advance_progress(1000)
+  assert_false(done)
+  assert_true(work > 0 && work <= 1000)
+  assert_true(issue is Some(Transform(Output(ResultView(Limit)))))
   unselected_limited.cancel()
+  assert_true(
+    unselected_limited.advance_progress(1) is (false, 0, Some(InvalidState)),
+  )
   let unselected = @publication_host.start_captured_managed_result_publication_export(
     run,
     0,
