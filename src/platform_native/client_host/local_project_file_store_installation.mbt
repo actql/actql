@@ -74,6 +74,37 @@ fn NativeLocalFileStoreProjectOriginal::current(
 }
 
 ///|
+fn NativeLocalFileStoreProjectOriginal::current_in_original_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+) -> Bool {
+  capture.with_current_adoption_material_in_original_read((host, _, operations) => {
+    Ok(self.current(capture, host, operations.reads))
+  })
+  is Ok(true)
+}
+
+///|
+fn NativeLocalFileStoreProjectOriginal::dispatch_in_original_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  dispatch : () -> Result[
+    NativeClientEffectRowDispatchAction,
+    NativeLocalInitialHostAttestationIssue,
+  ],
+) -> Result[
+  NativeClientEffectRowDispatchAction,
+  NativeLocalInitialHostAttestationIssue,
+] {
+  // Restoring Content left the previous Read. Only the current Project
+  // can enter dispatch in this Read, before a Writer can start.
+  guard self.current_in_original_read(capture) else {
+    return Err(HostAttestationUnavailable)
+  }
+  dispatch()
+}
+
+///|
 /// Project the same authorized installation for Check and Work without
 /// touching the physical directory. Its stamped Root has a separate CID.
 fn native_project_file_store_binding(
@@ -1141,13 +1172,18 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_project_file_store_row(
       }
       let action = self.with_approved_effect_read(
         () => {
-          self.dispatch_row(
-            original.preview,
-            member_index,
-            ordinal,
-            locator,
-            key,
-            basis,
+          installation.project.dispatch_in_original_read(
+            controlled.receiver.capture,
+            () => {
+              self.dispatch_row(
+                original.preview,
+                member_index,
+                ordinal,
+                locator,
+                key,
+                basis,
+              )
+            },
           )
         },
         controlled~,
@@ -1433,14 +1469,7 @@ fn NativeLocalProjectFileStorePlan::select_in_original_read(
   NativeLocalProjectFileStoreInstallation?,
   NativeLocalFileWriteInstallationIssue,
 ] {
-  let current = () => {
-    capture.with_current_adoption_material_in_original_read((
-      host,
-      _,
-      operations,
-    ) => Ok(self.project.current(capture, host, operations.reads)))
-    is Ok(true)
-  }
+  let current = () => self.project.current_in_original_read(capture)
   capture
   .select_project_file_store_target_in_original_read(
     self.catalog,

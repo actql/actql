@@ -377,3 +377,56 @@ test "saved Project STORE selection requires a STORE original for every member" 
     saved_effect_has_only_project_file_store_members([first, foreign], 2),
   )
 }
+
+///|
+#cfg(target="js")
+test "restoring STORE input cannot lend a replaced Project to a new dispatch" {
+  let open = execution_site_fixture(
+    execution_site_runtime_bundle_cid, "aarch64-apple-darwin", false,
+  )
+  let (capture, close) = open(@local_journal.open_host_journal)
+  defer close()
+  let install = (directory : String) => {
+    let body = local_project_source_body(
+      directory, "{\"version\":\"actql-connectors/0.1\",\"connections\":{}}",
+    )
+    capture
+    .with_original_read(_ => {
+      capture
+      .with_current_adoption_material_in_original_read((host, _, operations) => {
+        host.adopt_project_source_document(body, operations)
+      })
+      .unwrap()
+    })
+    .unwrap()
+    NativeLocalFileStoreProjectOriginal::ProjectSelection(
+      "sha256:" + @sha.hex(body),
+    )
+  }
+  let original = install("/original")
+  assert_true(
+    capture
+    .with_original_read(_ => original.current_in_original_read(capture))
+    .unwrap(),
+  )
+  let replacement = install("/replacement")
+  let attempts = Ref(0)
+  let denied = capture
+    .with_original_read(host => {
+      let result = original.dispatch_in_original_read(capture, () => {
+        attempts.val += 1
+        Err(HostAttestationUnavailable)
+      })
+      result is Err(HostAttestationUnavailable) &&
+      host.database.scan_after(effect_ledger_entry_table, "")
+      is Err(@sqlite.NotFound)
+    })
+    .unwrap()
+  assert_true(denied)
+  assert_eq(attempts.val, 0)
+  assert_true(
+    capture
+    .with_original_read(_ => replacement.current_in_original_read(capture))
+    .unwrap(),
+  )
+}
