@@ -372,7 +372,21 @@ async test "exact terminal readback confirms the original lost COMMIT without an
 }
 
 ///|
-async fn verify_shared_terminal_write(lost_reply : Bool) -> Unit {
+#derive(Eq)
+priv enum SharedTerminalReplyFixture {
+  TerminalCommitted
+  TerminalRefused
+  TerminalUnknown
+  TerminalInterrupted
+}
+
+///|
+priv suberror SharedTerminalPortInterrupted
+
+///|
+async fn verify_shared_terminal_write(
+  reply : SharedTerminalReplyFixture,
+) -> Unit {
   let namespace_name = @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE
   let target : ClientJournalPhysicalKey = { namespace_name, key: "attempt", }
   let plan : ClientJournalPhysicalWritePlan = {
@@ -407,22 +421,33 @@ async fn verify_shared_terminal_write(lost_reply : Bool) -> Unit {
       }
       assert_true(physical_equal(original, plan))
       writes.val += 1
-      if writes.val > 1 {
+      if writes.val == 1 {
+        return DefinitelyNotCommitted(
+          SavedResultStorageFailure("initial terminal refusal"),
+        )
+      }
+      if writes.val > 2 {
         return Committed(Some(()))
       }
-      if lost_reply {
-        OutcomeUnknown(
+      if reply == TerminalUnknown {
+        return OutcomeUnknown(
           Some("original write owner"),
           Some("lost terminal reply"),
         )
-      } else {
-        entered.release()
-        allow_reply.acquire()
-        DefinitelyNotCommitted(SavedResultStorageFailure("terminal refused"))
+      }
+      entered.release()
+      allow_reply.acquire()
+      match reply {
+        TerminalCommitted => Committed(Some(()))
+        TerminalRefused =>
+          DefinitelyNotCommitted(SavedResultStorageFailure("terminal refused"))
+        TerminalInterrupted => raise SharedTerminalPortInterrupted
+        TerminalUnknown =>
+          abort("The unknown result is observed by read_attempt")
       }
     },
     read_attempt: (owner, read, compare) => {
-      assert_true(lost_reply)
+      assert_true(reply == TerminalUnknown)
       assert_eq(owner, "original write owner")
       guard read is ObserveSavedResultWrite(_, mutations) else {
         abort("Expected the original terminal observation")
@@ -460,56 +485,87 @@ async fn verify_shared_terminal_write(lost_reply : Bool) -> Unit {
     None,
     other,
   )
+  assert_true(
+    write() is Err(SavedResultStorageFailure("initial terminal refusal")),
+  )
+  async fn request() {
+    write() catch {
+      cause => Err(SavedResultExecutionFailure(cause))
+    }
+  }
   @async.with_task_group(group => {
-    let first = group.spawn(write)
+    let first = group.spawn(request)
     entered.acquire()
-    let second = group.spawn(write)
+    let second = group.spawn(request)
     @async.pause()
     assert_true(pending())
     assert_true(write_other() is Ok(FirstDelivery))
     allow_reply.release()
     for result in [first.wait(), second.wait()] {
-      if lost_reply {
-        assert_true(
-          result
-          is Err(
-            SavedResultCommitUnknown(
-              SavedResultTerminalWrite,
-              "attempt",
-              Some("lost terminal reply"),
+      match reply {
+        TerminalCommitted => assert_true(result is Ok(FirstDelivery))
+        TerminalRefused =>
+          assert_true(
+            result is Err(SavedResultStorageFailure("terminal refused")),
+          )
+        TerminalUnknown =>
+          assert_true(
+            result
+            is Err(
+              SavedResultCommitUnknown(
+                SavedResultTerminalWrite,
+                "attempt",
+                Some("lost terminal reply"),
+              ),
             ),
-          ),
-        )
-      } else {
-        assert_true(
-          result is Err(SavedResultStorageFailure("terminal refused")),
-        )
+          )
+        TerminalInterrupted =>
+          assert_true(
+            result
+            is Err(SavedResultExecutionFailure(SharedTerminalPortInterrupted)),
+          )
       }
     }
   })
-  assert_true(pending())
-  assert_eq((writes.val, other_writes.val), (1, 1))
-  if lost_reply {
-    assert_eq(observations.val, 1)
-    assert_true(write() is Ok(RecoveredDeliveryCommit))
-    assert_false(pending())
-    assert_true(write() is Ok(RecoveredDeliveryCommit))
-    assert_eq((writes.val, observations.val), (1, 2))
-  } else {
-    assert_eq(observations.val, 0)
-    assert_true(write() is Ok(FirstDelivery))
-    assert_false(pending())
-    assert_true(write() is Ok(FirstDelivery))
-    assert_eq((writes.val, observations.val), (2, 0))
+  assert_eq((writes.val, other_writes.val), (2, 1))
+  assert_eq(pending(), reply != TerminalCommitted)
+  let next = write()
+  assert_false(pending())
+  match reply {
+    TerminalCommitted => {
+      assert_true(next is Ok(FirstDelivery))
+      assert_true(write() is Ok(FirstDelivery))
+      assert_eq((writes.val, observations.val), (2, 0))
+    }
+    TerminalUnknown => {
+      assert_true(next is Ok(RecoveredDeliveryCommit))
+      assert_true(write() is Ok(RecoveredDeliveryCommit))
+      assert_eq((writes.val, observations.val), (2, 2))
+    }
+    TerminalRefused | TerminalInterrupted => {
+      assert_true(next is Ok(FirstDelivery))
+      assert_true(write() is Ok(FirstDelivery))
+      assert_eq((writes.val, observations.val), (3, 0))
+    }
   }
 }
 
 ///|
+async test "concurrent terminal requests share the original confirmed retry" {
+  verify_shared_terminal_write(TerminalCommitted)
+}
+
+///|
 async test "concurrent terminal requests share refusal until a new request retries the original plan" {
-  verify_shared_terminal_write(false)
+  verify_shared_terminal_write(TerminalRefused)
 }
 
 ///|
 async test "concurrent terminal requests share the unknown reply and only the next request observes it" {
-  verify_shared_terminal_write(true)
+  verify_shared_terminal_write(TerminalUnknown)
+}
+
+///|
+async test "an interrupted terminal retry releases waiters and leaves the original plan pending" {
+  verify_shared_terminal_write(TerminalInterrupted)
 }

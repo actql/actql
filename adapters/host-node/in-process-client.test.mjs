@@ -12,7 +12,6 @@ import {setImmediate} from 'node:timers/promises';
 import {connectInProcess} from '../../packages/sdk/host-port.mjs';
 import {authorizedLocalResultFrames} from './in-process-result.mjs';
 import {createLocalRetainedStore} from '../store-local/files.mjs';
-  '../../scripts/fixtures/result-delivery-acceptance.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const ref = {namespaceId: 'namespace-a', authorityScopeCid: cid('a'),
