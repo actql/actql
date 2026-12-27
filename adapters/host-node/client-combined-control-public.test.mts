@@ -348,15 +348,25 @@ for (const mode of ['local', 'remote'] as const) {
       configuredHttps: mode === 'remote', resultNames: ['answer'],
       readAnsweringAuthorities: ['reader'], delegateResult: true,
     });
-    const original = JSON.parse(await readFile(accountFile, 'utf8'));
-    const runRead = original.entries.find((entry: {entry_id: string}) => entry.entry_id === 'run-read');
-    let account = Buffer.from(JSON.stringify(original));
+    const adoptedAccount = await readFile(accountFile);
+    const original = JSON.parse(adoptedAccount.toString('utf8')) as {
+      entries: Array<{entry_id: string; outcome: string}>;
+    };
+    const runRead = original.entries.find(entry => entry.entry_id === 'run-read');
+    assert.ok(runRead);
+    const resultRead = original.entries.find(entry => entry.entry_id === 'result-main-read');
+    assert.ok(resultRead);
+    assert.equal(resultRead.outcome, 'delegate');
+    const withdrawnAccount = Buffer.from(JSON.stringify({...original,
+      entries: original.entries.map(entry => entry === resultRead ? {...entry, outcome: 'deny'} : entry),
+    }));
+    let account = adoptedAccount;
     const setRead = (outcome: 'allow' | 'delegate' | 'deny') => {
       runRead.outcome = outcome;
       account = Buffer.from(JSON.stringify(original));
     };
     let decision = 'permit';
-    let whileAnswering: (() => void) | undefined;
+    let whileAnswering: (() => void | Promise<void>) | undefined;
     const calls: string[] = [];
     let ref: RunReference | undefined;
     const fixture = await openCombinedControl(t, mode, {
@@ -372,7 +382,7 @@ for (const mode of ['local', 'remote'] as const) {
         assert.equal(view.tuple.operation, 'read');
         calls.push(view.tuple.resource);
         await Promise.resolve();
-        whileAnswering?.();
+        await whileAnswering?.();
         if (decision === 'unavailable') throw new Error('private answering failure');
         if (decision === 'change') setRead('deny');
         return {decision: decision === 'change' ? 'permit' : decision, authority: 'reader',
@@ -404,6 +414,19 @@ for (const mode of ['local', 'remote'] as const) {
       decision = 'defer';
       await assert.rejects(result.all(), {code: 'ResultAccessDenied', rowsYielded: 0});
       decision = 'permit';
+      whileAnswering = async () => {
+        if (mode === 'local') await writeFile(accountFile, withdrawnAccount);
+        else account = withdrawnAccount;
+      };
+      try {
+        await assert.rejects(result.describe(), {code: 'ResultAccessDenied'});
+        assert.equal(publicationReads, 0);
+        assert.deepEqual(version.get(), before);
+      } finally {
+        whileAnswering = undefined;
+        if (mode === 'local') await writeFile(accountFile, adoptedAccount);
+        else account = adoptedAccount;
+      }
       const callerRef = {...ref};
       const attached = await fixture.client.attach(callerRef);
       const options = {maxWireBytes: 65536};
@@ -426,7 +449,7 @@ for (const mode of ['local', 'remote'] as const) {
     }
     assert.deepEqual(await result.all(), [{id: 1}, {id: 2}]);
     assert.deepEqual(await result.deliveryAttempt('unopened-delivery-attempt'), {kind: 'not_found'});
-    assert.deepEqual(calls.splice(0), Array(7).fill('result/answer'));
+    assert.deepEqual(calls.splice(0), Array(8).fill('result/answer'));
     if (mode === 'remote') {
       setRead('delegate');
       const attached = await fixture.client.attach(ref);
