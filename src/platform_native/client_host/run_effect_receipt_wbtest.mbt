@@ -3,6 +3,7 @@
 /// Derived references are signing inputs, never expected statuses/results.
 fn receipt_test_preview(
   run_identity? : String,
+  table? : @effect.TableOperation,
   file~ : Bool = false,
   wire_sink~ : (String) -> Unit = _ => (),
 ) -> (@publication.EffectPreviewIdentity, @effect.EffectDispatchKey) {
@@ -42,6 +43,10 @@ fn receipt_test_preview(
     "\"],\"effect_member_preview_cid\":\"" +
     a +
     "\",\"executed\":false}"
+  let preview_member = match table {
+    None => preview_member
+    Some(operation) => table_receipt_member(request, operation)
+  }
   let raw = "{\"version\":\"actql-effect-preview/0.1\",\"sensitivity\":\"private\",\"retention_class\":\"authority-evidence\",\"encryption_required\":true,\"program_semantics_cid\":\"" +
     a +
     "\",\"program_definition_cid\":\"" +
@@ -120,7 +125,10 @@ fn receipt_test_preview(
   let key = @effect.prepare_effect_dispatch_key(
     @host.client_request_logical_scope(request),
     cid,
-    "\"row-1\"",
+    match table {
+      None => "\"row-1\""
+      Some(operation) => "\"" + operation.cid + "\""
+    },
     128,
     16,
     4,
@@ -156,12 +164,35 @@ fn receipt_test_preview(
 fn receipt_test_checkpoint(
   definition : @publication.PublicationContract,
   file~ : Bool = false,
+  table? : @effect.TableOperation,
 ) -> @checkpoint.SealedCheckpoint {
   let original = checkpoint_test_artifact(definition)
-  let (preview, _) = receipt_test_preview(file~)
+  let wire = Ref("")
+  let (preview, _) = receipt_test_preview(file~, table?, wire_sink=value => {
+    wire.val = value
+  })
+  let review_projection_cid = if table is Some(_) {
+    let (request, _, _, _) = journal_test_run(
+      "checkpoint-request", "checkpoint-run",
+    )
+    let review = @publication.project_effect_review_projection(
+      preview,
+      wire.val,
+      @host.client_request_authority_scope_cid(request),
+      ["effect_scope_approved", "partial_application_accepted"],
+      @host.client_local_effect_review_redaction_policy_cid(),
+      65536,
+      4096,
+      32,
+    ).unwrap()
+    @publication.run_evidence_value_identity(review)
+  } else {
+    original.checkpoint.review_projection_cid
+  }
   @checkpoint.seal_checkpoint(
     {
       ..original.checkpoint,
+      review_projection_cid,
       required_artifact_cid: @publication.effect_preview_semantic_identity(
         preview,
       ),
@@ -176,6 +207,10 @@ test "export original Native receipt Checkpoint signing references" {
     "checkpoint-request", "checkpoint-run",
   )
   println("ACTQL_CLIENT_CHECKPOINT " + receipt_test_checkpoint(definition).wire)
+  println(
+    "ACTQL_CLIENT_TABLE_CHECKPOINT " +
+    receipt_test_checkpoint(definition, table=table_receipt_operation()).wire,
+  )
 }
 
 ///|
@@ -183,6 +218,7 @@ test "export original Native receipt Checkpoint signing references" {
 fn receipt_test_dispatch(
   name : String,
   file~ : Bool = false,
+  table? : @effect.TableOperation,
   original_database~ : @sqlite.Database? = None,
   preview_wire_sink~ : (String) -> Unit = _ => (),
   operations~ : NativeClientJournalOperationAccess? = None,
@@ -214,7 +250,7 @@ fn receipt_test_dispatch(
   .unwrap()
   |> ignore
   assert_true(journal.claim_physical_start(request, true).unwrap())
-  let artifact = receipt_test_checkpoint(definition, file~)
+  let artifact = receipt_test_checkpoint(definition, file~, table?)
   database
   .insert(
     "test_checkpoint_artifacts",
@@ -243,17 +279,16 @@ fn receipt_test_dispatch(
   )
   .unwrap()
   |> ignore
-  checkpoint_test_resolve(
-    journal,
-    request,
-    if file {
-      "FILE_RECEIPT_APPROVE"
-    } else {
-      "RECEIPT_APPROVE"
-    },
-    () => true,
-    () => "2026-10-10T00:02:00.000Z",
-  ).unwrap()
+  let resolution_mode = if file {
+    "FILE_RECEIPT_APPROVE"
+  } else if table is Some(_) {
+    "TABLE_RECEIPT_APPROVE"
+  } else {
+    "RECEIPT_APPROVE"
+  }
+  checkpoint_test_resolve(journal, request, resolution_mode, () => true, () => {
+    "2026-10-10T00:02:00.000Z"
+  }).unwrap()
   |> ignore
   guard resume_test_claim(
       journal,
@@ -263,11 +298,7 @@ fn receipt_test_dispatch(
       100L,
       resume_test_binding(),
       () => true,
-      resolution_mode=if file {
-        "FILE_RECEIPT_APPROVE"
-      } else {
-        "RECEIPT_APPROVE"
-      },
+      resolution_mode~,
       operations=operations.unwrap_or_else(() => {
         standalone_journal_access(database)
       }),
@@ -275,24 +306,48 @@ fn receipt_test_dispatch(
     is Ok(Claimed(claim)) else {
     fail("receipt resume claim missing")
   }
-  let (preview, key) = receipt_test_preview(file~, wire_sink=preview_wire_sink)
-  let (locator, _, _) = effect_row_test_binding(
-    request,
-    preview=@publication.effect_preview_semantic_identity(preview),
+  let (preview, key) = receipt_test_preview(
+    file~,
+    table?,
+    wire_sink=preview_wire_sink,
   )
-  let basis = @effect.prepare_effect_ledger_basis(
-    @host.client_request_logical_scope(request),
-    locator,
-    key,
-    "sha256:" + "c".repeat(64),
-    "sha256:" + "d".repeat(64),
-    "sha256:" + "e".repeat(64),
-    "sha256:" + "f".repeat(64),
-    "sha256:" + "0".repeat(64),
-    "unavailable",
-    "sha256:" + "1".repeat(64),
-    "sha256:" + "2".repeat(64),
-  ).unwrap()
+  let (locator, key, basis) = match table {
+    Some(operation) =>
+      retained_effect_application_row_basis(
+        preview,
+        @host.client_request_logical_scope(request),
+        key,
+        "original-program",
+        "unit-1",
+        "sha256:" + "c".repeat(64),
+        "sha256:" + "a".repeat(64),
+        0,
+        0,
+        operation.cid,
+        "sha256:" + "2".repeat(64),
+        64,
+      ).unwrap()
+    None => {
+      let (locator, _, _) = effect_row_test_binding(
+        request,
+        preview=@publication.effect_preview_semantic_identity(preview),
+      )
+      let basis = @effect.prepare_effect_ledger_basis(
+        @host.client_request_logical_scope(request),
+        locator,
+        key,
+        "sha256:" + "c".repeat(64),
+        "sha256:" + "d".repeat(64),
+        "sha256:" + "e".repeat(64),
+        "sha256:" + "f".repeat(64),
+        "sha256:" + "0".repeat(64),
+        "unavailable",
+        "sha256:" + "1".repeat(64),
+        "sha256:" + "2".repeat(64),
+      ).unwrap()
+      (locator, key, basis)
+    }
+  }
   guard journal.record_effect_row_dispatch_with_operations(
       claim,
       locator,

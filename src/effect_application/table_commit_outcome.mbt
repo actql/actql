@@ -48,6 +48,21 @@ fn table_noncommit_reason(
 }
 
 ///|
+/// Use the same codec bounds before requesting evidence and when decoding it.
+pub fn valid_table_commit_limits(
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Bool {
+  max_bytes >= 1 &&
+  max_bytes <= 65536 &&
+  max_nodes >= 1 &&
+  max_nodes <= 4096 &&
+  max_depth >= 1 &&
+  max_depth <= 16
+}
+
+///|
 /// Project only a bounded original-operation receipt from saved physical
 /// response bytes. A status code, current head, absent receipt or provider
 /// error is not proof of commit/noncommit. Errors leave the dispatch uncertain.
@@ -62,12 +77,7 @@ pub fn project_table_commit_outcome(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, TableCommitIssue] {
-  if max_bytes < 1 ||
-    max_bytes > 65536 ||
-    max_nodes < 1 ||
-    max_nodes > 4096 ||
-    max_depth < 1 ||
-    max_depth > 16 ||
+  if !valid_table_commit_limits(max_bytes, max_nodes, max_depth) ||
     expected_row_count < 0L {
     return Err(InvalidLimits)
   }

@@ -400,20 +400,26 @@ fn NativeClientRunJournal::read_effect_row_response(
     match saved {
       None => Ok(None)
       Some(response) =>
-        match response.protocol {
-          @host.HttpOriginal(credential_use_cid, status_code) =>
-            Ok(
-              Some({
-                credential_use_cid,
-                status_code,
-                body: Bytes::from_array(response.body.to_array()),
-              }),
-            )
-          @host.FileOriginal(_) | @host.StoreOriginal(_) =>
-            Err(Checkpoint(InvalidMaterial))
-        }
+        client_effect_saved_http_response(response).map(value => Some(value))
     }
   })
+}
+
+///|
+/// Copy only the bounded physical bytes before returning the Journal Read.
+fn client_effect_saved_http_response(
+  response : @host.ClientEffectJournalResponse,
+) -> Result[@journal.NativeEffectSavedResponse, NativeClientRunJournalIssue] {
+  match response.protocol {
+    @host.HttpOriginal(credential_use_cid, status_code) =>
+      Ok({
+        credential_use_cid,
+        status_code,
+        body: Bytes::from_array(response.body.to_array()),
+      })
+    @host.FileOriginal(_) | @host.StoreOriginal(_) =>
+      Err(Checkpoint(InvalidMaterial))
+  }
 }
 
 ///|

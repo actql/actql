@@ -1374,6 +1374,7 @@ pub fn NativeClientRunJournal::lookup_effect_row(Self, @run_publication_host.Cli
 pub fn NativeClientRunJournal::lookup_submitted_intent(Self, NativeClientEpochAuthority, NativeClientSubmissionReference, String, Bool, Double) -> Result[NativeClientSubmittedIntentLookup, NativeClientRunJournalIssue]
 pub fn NativeClientRunJournal::lookup_submitted_result_delivery(Self, NativeClientEpochAuthority, NativeClientSubmissionReference, String, () -> Bool, Double, @result_access.NativeResultAccessService, NativeClientDeliveryAttemptSelection) -> Result[@publication_store.NativeResultDeliveryLookup?, NativeClientSubmittedResultIssue]
 pub fn NativeClientRunJournal::open_submitted_result(Self, NativeClientEpochAuthority, NativeClientSubmissionReference, String, () -> Bool, Double, @result_access.NativeResultAccessService, NativeClientResultSelection) -> Result[@result_access.NativeResultAccessSession, NativeClientSubmittedResultIssue]
+pub async fn NativeClientRunJournal::reconcile_table_operation(Self, @run_publication_host.ClientRequestIdentity, NativeClientTableApplication, FixedArray[FixedArray[@run_publication_host.ClientEffectDispatchClaim]], String, @checkpoint_runtime.WireLimits, (@effect_application.TableOperation) -> Bool, async (@effect_application.TableOperation) -> Result[@remote_journal.NativeEffectSavedResponse?, NativeClientRunJournalIssue] noraise, (@remote_journal.NativeEffectSavedResponse) -> Result[String, NativeClientRunJournalIssue]) -> Result[(@actql/actql/run_publication.PublicationContract, @effect_application.EffectLedgerEntry)?, NativeClientRunJournalIssue] noraise
 pub fn NativeClientRunJournal::record_effect_row_receipt(Self, NativeClientEffectDispatchClaim, @actql/actql/run_publication.EffectPreviewIdentity, Int32, Int32, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, String, String, () -> Bool, Int32) -> Result[(@actql/actql/run_publication.PublicationContract, @effect_application.EffectLedgerEntry), NativeClientRunJournalIssue]
 pub fn NativeClientRunJournal::record_effect_row_response(Self, NativeClientEffectDispatchClaim, @remote_journal.NativeEffectSavedResponse, Int32) -> Result[Unit, NativeClientRunJournalIssue]
 pub fn NativeClientRunJournal::record_effect_row_unknown(Self, NativeClientEffectDispatchClaim) -> Result[@effect_application.EffectLedgerEntry, NativeClientRunJournalIssue]
@@ -1625,6 +1626,10 @@ pub(all) enum NativeClientSubmittedResultIssue {
 }
 
 type NativeClientSubmittedRunAdmission
+
+type NativeClientTableApplication
+pub fn NativeClientTableApplication::captured(@run_publication_host.ClientTablePreview) -> Self
+pub fn NativeClientTableApplication::recovered(@run_publication_host.RecoveredClientTablePreview) -> Self
 
 pub(all) enum NativeClientValuesPublicationIssue {
   Work(NativeClientValuesWorkIssue)

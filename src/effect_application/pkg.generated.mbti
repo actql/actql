@@ -245,6 +245,8 @@ pub fn table_operation_json(TableOperation) -> String
 
 pub fn table_operation_matches_input(TableOperation, @logical_request_scope.LogicalRequestScope, String, String, @carrier_contract.Kind, String, StorageMappingReference, String) -> Bool
 
+pub fn valid_table_commit_limits(Int32, Int32, Int32) -> Bool
+
 // Errors
 
 // Types and methods

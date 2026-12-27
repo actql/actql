@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {execFileSync, spawn, spawnSync, type SpawnSyncReturns} from 'node:child_process';
 import {createHash, createPublicKey, generateKeyPairSync, verify} from 'node:crypto';
 import {nativeResolutionFixture, savedEffectApprovalFixture} from './fixtures/native-effect-resolution-fixture.mjs';
+import {nativeClientCheckpointFixture} from './native-client-checkpoint-fixture.mjs';
 import {canonicalText, verifyIdentity} from './check-canonical-json.mjs';
 import {chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
   readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
@@ -1524,12 +1525,17 @@ if (['src/platform_native/client_host/run_checkpoint_wbtest.mbt',
   assert.equal(process.env.ACTQL_TEST_CLIENT_FILE_RECEIPT_APPROVE_RESOLUTION_WIRE, undefined);
   const fileReceipt = process.argv.includes('src/platform_native/client_host/run_effect_file_response_wbtest.mbt');
   const fixed = digit => 'sha256:' + digit.repeat(64);
-  console.log('ACTQL_CLIENT_CHECKPOINT ' + JSON.stringify({
+  const original = {
     checkpoint_id: 'mock-checkpoint', checkpoint_cid: fixed(fileReceipt ? '9' : '1'),
     run_id: 'mock-run', run_definition_cid: fixed('2'),
     required_artifact: {artifact_cid: fixed(fileReceipt ? '8' : '3')}, review_projection_cid: fixed('4'),
     requirements: ['effect_scope_approved'], created_at: '2026-10-10T00:00:00.000Z',
-  }));
+  };
+  console.log('ACTQL_CLIENT_CHECKPOINT ' + JSON.stringify(original));
+  if (process.argv.includes('src/platform_native/client_host/run_effect_receipt_wbtest.mbt')) {
+    console.log('ACTQL_CLIENT_TABLE_CHECKPOINT ' + JSON.stringify({...original,
+      checkpoint_cid: fixed('5'), required_artifact: {artifact_cid: fixed('6')}}));
+  }
   console.log('Total tests: 1, passed: 1, failed: 0.');
   process.exit(0);
 }
@@ -2049,33 +2055,47 @@ test('Native target child keeps a finite cold Core budget without widening ordin
   }
 });
 
-test('Native saved target approval fixture supplies both closed claim families without another producer', () => {
-  const source = readFileSync(new URL('native-client-checkpoint-fixture.mjs', import.meta.url), 'utf8');
-  const start = source.indexOf('export function nativeClientCheckpointFixture(');
-  assert(start >= 0);
-  const calls: [string, ...boolean[]][] = [];
+function checkpointProducer(t: TestContext, reference: string) {
+  const root = mkdtempSync(join(tmpdir(), 'native-checkpoint-producer-'));
+  t.after(() => rmSync(root, {recursive: true, force: true}));
+  mkdirSync(join(root, 'scripts'));
+  const calls = join(root, 'calls.jsonl');
+  const table = JSON.stringify({...JSON.parse(reference), checkpoint_cid: 'sha256:' + '9'.repeat(64)});
+  writeFileSync(join(root, 'scripts', 'test-execution.mjs'), `
+    import {appendFileSync} from 'node:fs';
+    import assert from 'node:assert/strict';
+    export function runFocusedTests(kind, args, settings) {
+      assert.equal(kind, 'moon');
+      assert.equal(settings.cwd, process.cwd());
+      assert.equal(process.env.selected, 'original');
+      appendFileSync('calls.jsonl', JSON.stringify(args) + '\\n');
+      const lines = ['ACTQL_CLIENT_CHECKPOINT ' + process.env.row];
+      if (args.some(arg => arg.endsWith('/run_effect_receipt_wbtest.mbt'))) {
+        const marker = 'ACTQL_CLIENT_TABLE_CHECKPOINT ' + process.env.table;
+        if (!process.env.omitTable) lines.push(marker);
+        if (process.env.duplicateTable) lines.push(marker);
+        console.log(JSON.stringify({output: lines.join('\\n')}));
+      } else console.log(lines[0]);
+      return 0;
+    }`);
+  return {root, env: {selected: 'original', row: reference, table},
+    calls: () => readFileSync(calls, 'utf8').trim().split('\n').map(line => JSON.parse(line) as string[])};
+}
+
+test('Native saved target approval fixture signs independent row and Table originals with the same claim keys', t => {
   const signers = {reviewer: generateKeyPairSync('ed25519'), host: generateKeyPairSync('ed25519')};
   const reference = nativeResolutionFixture(undefined, signers).ACTQL_TEST_EFFECT_CHECKPOINT_WIRE;
-  // Reuse one reviewer/Host key pair across the existing original producers
-  // and these pure admission inputs. No additional Native compilation runs.
-  let keyIndex = 0;
-  const keys = [signers.reviewer, signers.host];
-  const fixture = runInNewContext('(' + source.slice(start).replace('export ', '').trim() + ')', {
-    generateKeyPairSync: (kind: string) => { assert.equal(kind, 'ed25519'); return keys[keyIndex++]; },
-    nativeResolutionFixture, savedEffectApprovalFixture,
-    originalReference(root: string, env: NodeJS.ProcessEnv, file: string, ...mode: boolean[]) {
-      assert.equal(root, '/original/root'); assert.equal(env.selected, 'original');
-      calls.push([file, ...mode]); return reference;
-    },
-  });
-  const env = {selected: 'original', ACTQL_TEST_SAVED_EFFECT_APPROVAL_SINGLE_WIRE: 'foreign'};
-  const actual = fixture('/original/root', env, true, true, true);
-  assert.deepEqual(calls, [
-    ['src/platform_native/client_host/run_checkpoint_wbtest.mbt', true, true, true],
-    ['src/platform_native/client_host/run_effect_receipt_wbtest.mbt', true, true, true],
-  ]);
-  assert.equal(keyIndex, 2);
+  const producer = checkpointProducer(t, reference);
+  const env = {...producer.env, ACTQL_TEST_SAVED_EFFECT_APPROVAL_SINGLE_WIRE: 'foreign'};
+  const actual = nativeClientCheckpointFixture(producer.root, env, true, true, true, false, signers);
   assert.equal(env.ACTQL_TEST_SAVED_EFFECT_APPROVAL_SINGLE_WIRE, 'foreign');
+  for (const [prefix, wire] of [['RECEIPT_', reference], ['TABLE_RECEIPT_', producer.env.table]] as const) {
+    const expected = nativeResolutionFixture(wire, signers);
+    assert.equal(actual[`ACTQL_TEST_CLIENT_${prefix}APPROVE_RESOLUTION_WIRE`], expected.ACTQL_TEST_EFFECT_RESOLUTION_WIRE);
+    assert.equal(actual[`ACTQL_TEST_CLIENT_${prefix}APPROVE_VERIFIED_WIRE`], expected.ACTQL_TEST_EFFECT_VERIFIED_WIRE);
+  }
+  assert.throws(() => nativeClientCheckpointFixture(producer.root, {...env, omitTable: '1'}), /Missing original/);
+  assert.throws(() => nativeClientCheckpointFixture(producer.root, {...env, duplicateTable: '1'}), /Duplicate original/);
   const common = savedEffectApprovalFixture(signers);
   assert.equal(actual.ACTQL_TEST_SAVED_EFFECT_APPROVAL_SINGLE_WIRE,
     common.ACTQL_TEST_SAVED_EFFECT_APPROVAL_SINGLE_WIRE);
@@ -2113,29 +2133,24 @@ test('Native saved target approval fixture supplies both closed claim families w
   }
 });
 
-test('Native checkpoint producers retain the selected optimization and debug mode before the same full Core command', () => {
-  const source=readFileSync(new URL('native-client-checkpoint-fixture.mjs',import.meta.url),'utf8');
-  const before=source.indexOf('function originalReference(');
-  const after=source.indexOf('export function nativeClientCheckpointFixture(',before);
-  assert(before>=0&&after>before);
-  for(const strip of [false,true]) for(const denyWarn of [false,true]) for(const release of [false,true]){
-    const calls: string[][] = [];
-    const original=runInNewContext('('+source.slice(before,after).trim()+')',{
-      spawnSync(node: string, args: string[], options: CommandOptions){
-        assert.equal(node,process.execPath);assert.equal(options.cwd,'/original/root');
-        const prefix='import {runFocusedTests} from "./scripts/test-execution.mjs"; ';
-        assert(args[2].startsWith(prefix));
-        const execution: {argv: string[]; cwd: () => string; exitCode?: number}={argv:['node',...args.slice(3)],cwd:()=>'/original/root'};
-        runInNewContext(args[2].slice(prefix.length),{process:execution,
-          runFocusedTests(kind: string, argv: string[], settings: {cwd: string}){assert.equal(kind,'moon');
-            calls.push(Array.from(argv));assert.equal(settings.cwd,'/original/root');return 0;}});
-        assert.equal(execution.exitCode,0);
-        return {status:0,signal:null,stdout:'ACTQL_CLIENT_CHECKPOINT original-reference\n',stderr:''};
-      },process:{execPath:process.execPath,stdout:{write(){}},stderr:{write(){}}},
-    });
-    assert.equal(original('/original/root',{},'original_wbtest.mbt',strip,denyWarn,release),'original-reference');
-    assert.deepEqual(calls,[['--target','native',...(strip?['--strip']:[]),
-      ...(denyWarn?['--deny-warn']:[]),...(release?['--release']:[]),'original_wbtest.mbt','--index','0']]);
+test('Native checkpoint producers retain selected optimization and debug settings', t => {
+  const producer = checkpointProducer(t, nativeResolutionFixture().ACTQL_TEST_EFFECT_CHECKPOINT_WIRE);
+  let start = 0;
+  for (const strip of [false, true]) for (const denyWarn of [false, true]) for (const release of [false, true]) {
+    nativeClientCheckpointFixture(producer.root, producer.env, strip, denyWarn, release);
+    const current = producer.calls().slice(start);
+    start += current.length;
+    const producers = new Set<string>();
+    for (const args of current) {
+      assert.equal(args[args.indexOf('--target') + 1], 'native');
+      assert.equal(args[args.indexOf('--index') + 1], '0');
+      assert.equal(args.includes('--strip'), strip);
+      assert.equal(args.includes('--deny-warn'), denyWarn);
+      assert.equal(args.includes('--release'), release);
+      for (const arg of args) if (arg.endsWith('_wbtest.mbt')) producers.add(arg);
+    }
+    assert(producers.has('src/platform_native/client_host/run_checkpoint_wbtest.mbt'));
+    assert(producers.has('src/platform_native/client_host/run_effect_receipt_wbtest.mbt'));
   }
 });
 

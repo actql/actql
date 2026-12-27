@@ -641,12 +641,17 @@ fn NativeClientRunJournal::effect_row_observation_from_retained(
   self : Self,
   record : NativeClientRunRecord,
   locator_cid : String,
+  progress? : @host.ClientEffectLedgerProgress,
 ) -> Result[NativeClientEffectDispatchClaim?, NativeClientRunJournalIssue] {
   guard record.checkpoint is Some(checkpoint) &&
     checkpoint.resolution_cid is Some(resolution_cid) else {
     return Err(CustodyLost)
   }
-  guard effect_ledger_head(checkpoint.effect_ledger, locator_cid) is Some(head) else {
+  let entries = match progress {
+    Some(index) => index.history(locator_cid)
+    None => checkpoint.effect_ledger
+  }
+  guard effect_ledger_head(entries, locator_cid) is Some(head) else {
     // Missing head grants neither sending nor evidence of non-execution.
     return Ok(None)
   }
@@ -654,7 +659,7 @@ fn NativeClientRunJournal::effect_row_observation_from_retained(
   if state < 1 || state > 5 {
     return Err(Checkpoint(InvalidMaterial))
   }
-  let original = checkpoint.effect_ledger.filter(entry => {
+  let original = entries.filter(entry => {
     @effect.effect_ledger_entry_locator_cid(entry) == locator_cid &&
     entry.attempt_sequence == head.attempt_sequence &&
     @effect.effect_ledger_entry_state_code(entry) == 1
