@@ -7,7 +7,7 @@ async test "only the shortest original keyed deadline is lent to Source HTTP" {
     site_key: "site",
     site_generation: 1,
     runtime_bundle_cid: "runtime",
-    connector_registration: "gcs",
+    connector_registration: "source-registration",
     connector_revision: "revision",
     resource_origin: "https://source.invalid",
     operation: "read",
