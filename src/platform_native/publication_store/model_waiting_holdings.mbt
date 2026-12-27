@@ -273,6 +273,30 @@ fn Store::stage_model_waiting_envelope(
 }
 
 ///|
+/// Check the exact checkpoint's Source extent before restoring its Run or
+/// opening encrypted holdings. A reservation without its row is a mismatch.
+pub fn model_waiting_source_holdings_present(
+  rows : @sqlite.NativeStoreRead,
+  checkpoint_cid : String,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  let prefix = checkpoint_cid + "/source/"
+  let (target, _) = model_waiting_source_target(checkpoint_cid, 0)
+  match rows.observe_scan_body_extent(target.namespace_name, prefix) {
+    Ok((key, _)) if key.has_prefix(prefix) => return Ok(true)
+    Ok(_) | Err(@sqlite.NotFound) => ()
+    Err(issue) => return Err(Database(issue))
+  }
+  rows
+  .has_reservation_in_range(
+    "publication_payload",
+    "model-checkpoint:" + prefix,
+    "model-checkpoint:" + checkpoint_cid + "/source0",
+  )
+  .map_err(issue => Database(issue))
+  .bind(found => if found { Err(StateCollision) } else { Ok(false) })
+}
+
+///|
 fn model_waiting_source_target(
   checkpoint_cid : String,
   occurrence : Int32,

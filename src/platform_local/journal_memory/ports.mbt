@@ -45,6 +45,24 @@ fn Connection::ports(self : Connection) -> @sqlite.NativeLocalJournalConnection 
     read_capacity: key => {
       self.read().map(state => state.reservations.get(key).map(capacity))
     },
+    has_reservation_in_range: (name, lower, upper) => {
+      self
+      .read()
+      .map(state => {
+        let lower = @utf8.encode(lower)
+        let upper = @utf8.encode(upper)
+        for key, _ in state.reservations {
+          if key.namespace_name == name {
+            let bytes = @utf8.encode(key.key)
+            if bytes.lexical_compare(lower) >= 0 &&
+              bytes.lexical_compare(upper) < 0 {
+              return true
+            }
+          }
+        }
+        false
+      })
+    },
     capacity_usage: name => {
       self
       .read()

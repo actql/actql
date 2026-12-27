@@ -165,3 +165,71 @@ test "expired review recovery retries the unfinished page on the retained SQLite
     },
   )
 }
+
+///|
+test "Model Source retirement extent ignores other Checkpoints and refuses orphaned reservations" {
+  let database = epoch_test_database("model-source-retirement-extent")
+  let write = database.enter_store_operation(None).unwrap()
+  let checkpoint = "sha256:" + "a".repeat(64)
+  let sibling = "sha256:" + "b".repeat(64)
+  let read = write.read_access()
+  assert_false(
+    @publication_store.model_waiting_source_holdings_present(read, checkpoint).unwrap(),
+  )
+  database.begin_immediate().unwrap()
+  let sibling_key = sibling + "/source/0"
+  assert_true(
+    write
+    .reserve_capacity_in_transaction(
+      "publication_payload",
+      "model-checkpoint:" + sibling_key,
+      9L,
+      1L,
+      40L,
+      4L,
+    )
+    .unwrap(),
+  )
+  assert_eq(
+    write.insert("model_evidence_custody", sibling_key, b"unrelated").unwrap(),
+    0L,
+  )
+  database.commit().unwrap()
+  assert_false(
+    @publication_store.model_waiting_source_holdings_present(read, checkpoint).unwrap(),
+  )
+  let later_key = checkpoint + "/source/1"
+  database.begin_immediate().unwrap()
+  assert_true(
+    write
+    .reserve_capacity_in_transaction(
+      "publication_payload",
+      "model-checkpoint:" + later_key,
+      6L,
+      1L,
+      40L,
+      4L,
+    )
+    .unwrap(),
+  )
+  assert_true(
+    @publication_store.model_waiting_source_holdings_present(read, checkpoint)
+    is Err(StateCollision),
+  )
+  assert_eq(
+    write.insert("model_evidence_custody", later_key, b"source").unwrap(),
+    0L,
+  )
+  assert_true(
+    @publication_store.model_waiting_source_holdings_present(read, checkpoint).unwrap(),
+  )
+  database.rollback().unwrap()
+  assert_false(
+    @publication_store.model_waiting_source_holdings_present(read, checkpoint).unwrap(),
+  )
+  assert_eq(
+    read.read("model_evidence_custody", sibling_key).unwrap().body,
+    b"unrelated",
+  )
+  database.close_checked().unwrap()
+}

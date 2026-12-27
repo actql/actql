@@ -32,6 +32,8 @@ pub const SQLITE_DELETE_CAPACITY_USAGE : String = "DELETE FROM main.actql_capaci
 
 pub const SQLITE_DELETE_RESERVATION : String = "DELETE FROM main.actql_capacity WHERE namespace = ?1 AND reservation_key = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4"
 
+pub const SQLITE_HAS_RESERVATION_IN_RANGE : String = "SELECT 1 FROM main.actql_capacity WHERE namespace = ?1 AND reservation_key >= ?2 AND reservation_key < ?3 LIMIT 1"
+
 pub const SQLITE_INSERT_CAPACITY_USAGE : String = "INSERT INTO main.actql_capacity_usage(namespace, reservations, reserved_bytes, reserved_objects) VALUES (?1, ?2, ?3, ?4)"
 
 pub const SQLITE_INSERT_RESERVATION : String = "INSERT INTO main.actql_capacity(namespace, reservation_key, reserved_bytes, reserved_objects) VALUES (?1, ?2, ?3, ?4)"

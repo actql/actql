@@ -104,6 +104,34 @@ pub fn NativeStoreRead::observe_body_extent(
 }
 
 ///|
+pub fn NativeStoreRead::observe_scan_body_extent(
+  self : NativeStoreRead,
+  scope : String,
+  after : String,
+) -> Result[(String, NativeJournalHeader), NativeSqliteIssue] {
+  self.0.observe_scan_body_extent(scope, after)
+}
+
+///|
+/// Check the selected Store's reservation keys without reading their bodies.
+pub fn NativeStoreRead::has_reservation_in_range(
+  self : NativeStoreRead,
+  scope : String,
+  lower : String,
+  upper : String,
+) -> Result[Bool, NativeSqliteIssue] {
+  guard valid_name(@utf8.encode(scope)) &&
+    valid_name(@utf8.encode(lower)) &&
+    valid_name(@utf8.encode(upper)) else {
+    return Err(InvalidName)
+  }
+  guard self.0 is Pinned(journal) else { return Err(UnsupportedTarget) }
+  self.0.with_original_store_sql(true, () => {
+    (journal.connection.has_reservation_in_range)(scope, lower, upper)
+  })
+}
+
+///|
 pub fn NativeStoreRead::read_exact_body_extent(
   self : NativeStoreRead,
   scope : String,

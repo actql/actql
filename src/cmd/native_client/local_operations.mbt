@@ -279,6 +279,7 @@ fn local_cancellation_operation(
   original : @local_host.NativeLocalJournalCapture,
   record : Bool,
   open_store : (String) -> Result[(String, Int64), String],
+  configuration? : LocalCommandConfiguration,
 ) -> String raise ClientStop {
   let now = @env.now().to_double()
   let (locator, request) = match optional(child, "run") {
@@ -329,6 +330,7 @@ fn local_cancellation_operation(
       )
     }
   }
+  let retirement = Ref(None)
   let result = original.retained_cancellation_in_original_read(
     (settings.principal, settings.connection),
     locator,
@@ -387,9 +389,43 @@ fn local_cancellation_operation(
       }
     },
     issue => local_cancellation_issue(issue, record),
+    retirement~,
   )
   match result {
-    Ok(value) => value
+    Ok(value) => {
+      if configuration is Some(configuration) &&
+        retirement.val is Some(review) &&
+        review.has_model_sources() {
+        // The original cancellation receipt is already durable. A refused
+        // cleanup must not replace it or issue another cancellation attempt.
+        try {
+          let (run, managed) = owner.select_captured_reference_store(
+            host,
+            original,
+            configuration,
+            request.namespace_id,
+          )
+          guard owner.run_observation is Some(observation) &&
+            observation.selected_namespace == Some(run.namespace_id) &&
+            observation.root_bridge is Some(bridge) &&
+            observation.root is Some(root) else {
+            stop("LocalRunObservationOriginalUnavailable")
+          }
+          let combined = command_preparation_result(
+            observation.operation
+            .combined_journal_original()
+            .map_err(issue => CommandStoreOperation(issue)),
+          )
+          let store = owner.open_run_observation_store_from_root(
+            observation, bridge, combined, managed, run, root,
+          )
+          ignore(review.retire_in_original_read(original, store))
+        } catch {
+          ClientStop(_) => ()
+        }
+      }
+      value
+    }
     Err(message) => stop(message)
   }
 }

@@ -1050,6 +1050,14 @@ pub fn Store::retire_answered_model_review_in_journal_write(
 }
 
 ///|
+pub fn model_waiting_source_holdings_present(
+  _rows : @sqlite.NativeStoreRead,
+  _checkpoint_cid : String,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::retire_completed_model_sources_in_journal_write(
   _self : Self,
   _write : @sqlite.NativeStoreWrite,

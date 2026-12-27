@@ -188,7 +188,7 @@ fn[T] InstalledLocalRuntime::with_installed_cancellation_read(
   cancel : (
     @installed_host.NativeLocalJournalCapture,
     (
-      @installed_host.NativeCancelledEffectReview,
+      @installed_host.NativeCancelledCheckpoint,
       @client.ClientLocalRunInstallationData,
     ) -> Unit,
   ) -> Result[T, @installed_host.NativeLocalAdoptionIssue],

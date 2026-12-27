@@ -144,7 +144,7 @@ fn NativeLocalJournalCapture::cancel_operation_in_original_read(
   expected_revision : Int32,
   publication : NativeClientCancellationPublication,
   https_authority : NativeLocalPolicyAuthority?,
-  retirement? : Ref[NativeCancelledEffectReview?],
+  retirement? : Ref[NativeCancelledCheckpoint?],
 ) -> Result[NativeClientCancellationRecord, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -293,7 +293,7 @@ pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_re
     Result[NativeClientCancellationLookup, NativeLocalAdoptionIssue],
   ) -> Result[T, Issue],
   issue : (NativeLocalAdoptionIssue) -> Issue,
-  retirement? : Ref[NativeCancelledEffectReview?],
+  retirement? : Ref[NativeCancelledCheckpoint?],
 ) -> Result[T, Issue] {
   let {
     namespace_id,
@@ -449,7 +449,7 @@ pub fn NativeLocalJournalCapture::retained_configured_https_cancellation_in_orig
   current_account : () -> Bytes?,
   request : NativeRetainedCancellationRequest,
   retain_review? : (
-    NativeCancelledEffectReview,
+    NativeCancelledCheckpoint,
     @local.ClientLocalRunInstallationData,
   ) -> Unit,
 ) -> Result[String, NativeLocalAdoptionIssue] {
@@ -495,7 +495,7 @@ pub fn NativeLocalJournalCapture::retained_adopted_cancellation_in_original_read
   self : Self,
   request : NativeRetainedCancellationRequest,
   retain_review? : (
-    NativeCancelledEffectReview,
+    NativeCancelledCheckpoint,
     @local.ClientLocalRunInstallationData,
   ) -> Unit,
 ) -> Result[String, NativeLocalAdoptionIssue] {
@@ -520,7 +520,7 @@ fn NativeLocalJournalCapture::retained_public_cancellation_in_original_read(
   installation : @local.ClientLocalRunInstallationData?,
   request : NativeRetainedCancellationRequest,
   retain_review? : (
-    NativeCancelledEffectReview,
+    NativeCancelledCheckpoint,
     @local.ClientLocalRunInstallationData,
   ) -> Unit,
 ) -> Result[String, NativeLocalAdoptionIssue] {

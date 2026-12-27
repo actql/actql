@@ -469,3 +469,105 @@ test "completed Model Source retirement requires the saved publication and its e
     @publication.publication_contract_identity(manifest),
   )
 }
+
+///|
+test "cancelled Model Source retirement requires the exact stopped waiting producer" {
+  let (definition, _) = client_saved_manifest_fixture()
+  let run_id = @publication.run_definition_run_id(definition).unwrap()
+  let (effect, _) = checkpoint_journal_test_original()
+  let model = checkpoint_journal_test_model(effect)
+  let limits = client_checkpoint_journal_limits()
+  let artifact = @checkpoint.seal_checkpoint(
+    {
+      ..model.artifact.checkpoint,
+      subject: @checkpoint.RunUnit(
+        run_id~,
+        unit_id="original-unit",
+        run_definition_cid=@publication.publication_contract_identity(
+          definition,
+        ),
+      ),
+    },
+    limits,
+  ).unwrap()
+  let persisted = @checkpoint.confirm_checkpoint_persisted(
+    artifact,
+    artifact.wire,
+  ).unwrap()
+  let waiting = @checkpoint.issue_waiting_run_state(
+    persisted,
+    model.updated_at,
+    model.declared_results,
+    limits,
+  ).unwrap()
+  let paused = {
+    ..model,
+    artifact,
+    state: @checkpoint.admit_run_state_wire(waiting, limits).unwrap(),
+  }
+  let cancelled = client_cancel_paused_checkpoint_record(
+      paused,
+      () => abort("an unanswered Model has no resume intent"),
+      () => "2026-10-10T00:01:00.000Z",
+      () => true,
+    )
+    .unwrap()
+    .unwrap()
+  let revision = 8L
+  let running = @checkpoint.issue_lifecycle_run_state(
+    run_id,
+    @publication.Running,
+    model.updated_at,
+    model.declared_results,
+    limits,
+  ).unwrap()
+  let producer = (stopped : Bool) => {
+    let control : @publication.RunControlFacts = {
+      revision: revision.to_int(),
+      cancellation_requested: false,
+      pre_dispatch_failure_confirmed: false,
+      physically_unstarted: false,
+      physical_close_confirmed: stopped,
+    }
+    let observation = @publication.prepare_run_state_observation(
+      running,
+      run_id,
+      revision,
+      65536,
+      8192,
+      64,
+      control=Some(control),
+    ).unwrap()
+    let original = prepare_client_unpublished_run_state_original(
+      definition,
+      observation.wire(revision).unwrap(),
+    ).unwrap()
+    admit_client_retained_run_state_original(
+      definition,
+      original.wire(),
+      revision,
+      observation.key(),
+    ).unwrap()
+  }
+  let stopped = producer(true)
+  assert_true(
+    paused.cancelled_model_source_retirement(stopped, revision) is None,
+  )
+  assert_true(
+    cancelled.cancelled_model_source_retirement(producer(false), revision)
+    is None,
+  )
+  assert_true(
+    cancelled.cancelled_model_source_retirement(stopped, revision + 1L) is None,
+  )
+  assert_true(
+    { ..cancelled, artifact: model.artifact, }.cancelled_model_source_retirement(
+      stopped, revision,
+    )
+    is None,
+  )
+  let source = cancelled
+    .cancelled_model_source_retirement(stopped, revision)
+    .unwrap()
+  assert_eq(source.artifact.checkpoint_cid, artifact.checkpoint_cid)
+}

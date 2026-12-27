@@ -137,7 +137,6 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
     stop("LocalRunObservationStoreUnavailable")
   }
   let expected_parent = self.canonical_publication_parent(run.store_name)
-  let expected_managed = self.expected_publication_root()
   // A failed first acquisition never becomes a second open or initializer.
   original.attempted = true
   original.selected_namespace = Some(run.namespace_id)
@@ -159,6 +158,28 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
     run.store_name,
     expected_parent,
   )
+  self.open_run_observation_store_from_root(
+    original, bridge, combined, managed, run, root,
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::open_run_observation_store_from_root(
+  self : Self,
+  original : LocalCommandRunObservationOriginal,
+  bridge : @local_sqlite.NativeStoreOperationOriginal,
+  combined : (
+    @local_sqlite.Database,
+    @local_filesystem.Root,
+    @local_filesystem.NativeFileOwnership,
+    @run_host.ClientPublicationClockConfirmation,
+  ),
+  managed : String,
+  run : LocalRunInstallation,
+  root : @local_filesystem.Root,
+) -> @local_store.Store raise ClientStop {
+  let expected_parent = self.canonical_publication_parent(run.store_name)
+  let expected_managed = self.expected_publication_root()
   let ownership = root
     .private_ownership()
     .unwrap_or_else(() => stop("LocalRunObservationStoreCustodyUnavailable"))

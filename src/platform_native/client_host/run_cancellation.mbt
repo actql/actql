@@ -513,7 +513,7 @@ fn NativeClientRunJournal::cancel_operation_with_operations(
   publication : NativeClientCancellationPublication,
   operations : NativeClientJournalOperationAccess,
   return_refused_write~ : Bool,
-  retirement? : Ref[NativeCancelledEffectReview?],
+  retirement? : Ref[NativeCancelledCheckpoint?],
   observe_accepted~ : (NativeClientCancellationRecord) -> Unit = _ => (),
 ) -> Result[NativeClientCancellationRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
@@ -575,7 +575,7 @@ fn NativeClientRunJournal::record_run_cancellation_locked(
   publication : NativeClientCancellationPublication,
   operations : NativeClientJournalOperationAccess,
   retained : () -> Result[NativeClientRunRecord?, NativeClientRunJournalIssue],
-  retirement? : Ref[NativeCancelledEffectReview?],
+  retirement? : Ref[NativeCancelledCheckpoint?],
 ) -> Result[(NativeClientCancellationRecord, Bool), NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let selected = match
@@ -629,7 +629,9 @@ fn NativeClientRunJournal::record_run_cancellation_locked(
           return Err(CustodyLost)
         }
         if retirement is Some(selected) {
-          selected.val = cancelled_effect_review(run, saved, namespace_id)
+          selected.val = cancelled_checkpoint_retirement(
+            run, saved, namespace_id, model_producer_stop,
+          )
         }
       }
       guard @host.client_cancellation_append_rows(plan)

@@ -203,6 +203,7 @@ pub(all) struct NativeLocalJournalConnection {
   mutate_record : (@sqlite_journal_batch.RecordMutation, @run_publication_host.ClientJournalPhysicalKey, Bytes, Int64) -> Result[Int64, NativeSqliteIssue]
   replace_exact_record : (@run_publication_host.ClientJournalPhysicalExactReplacement, Int64) -> Result[Unit, NativeSqliteIssue]
   read_capacity : (@run_publication_host.ClientJournalPhysicalKey) -> Result[@run_publication_host.ClientJournalPhysicalCapacity?, NativeSqliteIssue]
+  has_reservation_in_range : (String, String, String) -> Result[Bool, NativeSqliteIssue]
   capacity_usage : (String) -> Result[@run_publication_host.ClientJournalPhysicalCapacity, NativeSqliteIssue]
   reserve_capacity : (@run_publication_host.ClientJournalPhysicalKey, @run_publication_host.ClientJournalPhysicalCapacity, @run_publication_host.ClientJournalPhysicalCapacity) -> Result[Bool, NativeSqliteIssue]
   release_capacity : (@run_publication_host.ClientJournalPhysicalKey, @run_publication_host.ClientJournalPhysicalCapacity) -> Result[Bool, NativeSqliteIssue]
@@ -353,8 +354,10 @@ pub fn NativeStoreOperationOriginal::primary_code(Self) -> Int32
 type NativeStoreRead
 pub fn NativeStoreRead::belongs_to(Self, Database) -> Bool
 pub fn NativeStoreRead::capacity_usage(Self, String) -> Result[NativeCapacityUsage, NativeSqliteIssue]
+pub fn NativeStoreRead::has_reservation_in_range(Self, String, String, String) -> Result[Bool, NativeSqliteIssue]
 pub fn NativeStoreRead::matches_original_store_operation(Self, NativeStoreOperationOriginal) -> Bool
 pub fn NativeStoreRead::observe_body_extent(Self, String, String) -> Result[NativeJournalHeader, NativeSqliteIssue]
+pub fn NativeStoreRead::observe_scan_body_extent(Self, String, String) -> Result[(String, NativeJournalHeader), NativeSqliteIssue]
 pub fn NativeStoreRead::publication_read_evidence_scope_usage(Self, String, Int64, Int64) -> Result[(Int64, Int64), NativeSqliteIssue]
 pub fn NativeStoreRead::read(Self, String, String) -> Result[NativeJournalValue, NativeSqliteIssue]
 pub fn NativeStoreRead::read_capacity(Self, String, String) -> Result[NativeCapacityUsage, NativeSqliteIssue]

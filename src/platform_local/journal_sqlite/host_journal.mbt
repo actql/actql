@@ -140,6 +140,11 @@ fn open_selected_connection(
       read_capacity: key => {
         database.read_capacity(key).map_err(pinned_sqlite_issue)
       },
+      has_reservation_in_range: (namespace_name, lower, upper) => {
+        database
+        .has_reservation_in_range(namespace_name, lower, upper)
+        .map_err(pinned_sqlite_issue)
+      },
       capacity_usage: scope => {
         database.capacity_usage(scope).map_err(pinned_sqlite_issue)
       },

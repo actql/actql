@@ -1106,8 +1106,8 @@ pub fn confirm_expired_client_model_review_original(
 }
 
 ///|
-/// Select the checkpoint's transient inputs from a confirmed publication.
-/// Its durable Model evidence and Result remain owned by the saved Run.
+/// Select the checkpoint's transient inputs after its original work stopped.
+/// The saved Run continues to own the durable Model evidence and any Result.
 pub struct ClientCompletedModelSourceRetirement {
   artifact : @checkpoint.SealedCheckpoint
 }
@@ -1125,12 +1125,7 @@ pub fn ClientCheckpointJournalRecord::completed_model_source_retirement(
     self.resolution_cid is Some(_) &&
     self.verified_wire is Some(_) &&
     self.unknown_effects.is_empty() &&
-    artifact.checkpoint.subject
-    is @checkpoint.RunUnit(run_id~, run_definition_cid~, ..) &&
-    @publication.run_definition_run_id(saved.definition) is Ok(saved_run_id) &&
-    saved_run_id == run_id &&
-    @publication.publication_contract_identity(saved.definition) ==
-    run_definition_cid &&
+    model_source_retirement_matches_run(artifact, self.state.run_id, saved) &&
     saved.control == Some((run_revision, true)) &&
     saved.resolve() is Ok(terminal) &&
     terminal.original_manifest() is Some(_) &&
@@ -1138,6 +1133,45 @@ pub fn ClientCheckpointJournalRecord::completed_model_source_retirement(
     return None
   }
   Some({ artifact, })
+}
+
+///|
+/// A cancelled waiting Checkpoint can return its captures only after the
+/// accepted cancellation was saved and its exact waiting producer stopped.
+pub fn ClientCheckpointJournalRecord::cancelled_model_source_retirement(
+  self : Self,
+  producer : ClientRetainedRunStateOriginal,
+  waiting_revision : Int64,
+) -> ClientCompletedModelSourceRetirement? {
+  let artifact = self.artifact
+  guard artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+    self.state.status == @publication.Cancelled &&
+    self.resolution_cid is None &&
+    self.verified_wire is None &&
+    self.resume_intent is None &&
+    self.resume_intent_id is None &&
+    self.unknown_effects.is_empty() &&
+    model_source_retirement_matches_run(artifact, self.state.run_id, producer) &&
+    producer.checkpoint_producer_stopped_revision(self) ==
+    Some(waiting_revision) else {
+    return None
+  }
+  Some({ artifact, })
+}
+
+///|
+fn model_source_retirement_matches_run(
+  artifact : @checkpoint.SealedCheckpoint,
+  state_run_id : String,
+  saved : ClientRetainedRunStateOriginal,
+) -> Bool {
+  artifact.checkpoint.subject
+  is @checkpoint.RunUnit(run_id~, run_definition_cid~, ..) &&
+  state_run_id == run_id &&
+  @publication.run_definition_run_id(saved.definition) is Ok(saved_run_id) &&
+  saved_run_id == run_id &&
+  @publication.publication_contract_identity(saved.definition) ==
+  run_definition_cid
 }
 
 ///|

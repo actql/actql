@@ -120,6 +120,20 @@ pub fn LocalJournalSqlite::read_capacity(
 }
 
 ///|
+fn LocalJournalSqlite::has_reservation_in_range(
+  self : Self,
+  namespace_name : String,
+  lower : String,
+  upper : String,
+) -> Result[Bool, LocalJournalSqliteIssue] {
+  self.with_statement(
+    @batch.SQLITE_HAS_RESERVATION_IN_RANGE,
+    [journal_text(namespace_name), journal_text(lower), journal_text(upper)],
+    statement => self.step_row(statement),
+  )
+}
+
+///|
 fn LocalJournalSqlite::write_reservation(
   self : LocalJournalSqlite,
   key : @host.ClientJournalPhysicalKey,

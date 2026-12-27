@@ -5072,6 +5072,7 @@ pub(all) struct ClientCheckpointJournalRecord {
   binding : @checkpoint_runtime.ResumeBinding
   effect_authorization : ClientEffectCheckpointAuthorization?
 }
+pub fn ClientCheckpointJournalRecord::cancelled_model_source_retirement(Self, ClientRetainedRunStateOriginal, Int64) -> ClientCompletedModelSourceRetirement?
 pub fn ClientCheckpointJournalRecord::completed_model_source_retirement(Self, ClientRetainedRunStateOriginal, Int64) -> ClientCompletedModelSourceRetirement?
 pub fn ClientCheckpointJournalRecord::expiry_milliseconds(Self) -> Int64?
 pub fn ClientCheckpointJournalRecord::is_unapproved_cancellation(Self) -> Bool

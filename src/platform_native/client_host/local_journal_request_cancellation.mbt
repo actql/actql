@@ -6,7 +6,7 @@ pub fn NativeLocalJournalCapture::cancel_installed_request_in_original_read(
   request_id : String,
   https_subject : (String, () -> Bytes?)?,
   retain_review? : (
-    NativeCancelledEffectReview,
+    NativeCancelledCheckpoint,
     @local.ClientLocalRunInstallationData,
   ) -> Unit,
 ) -> Result[String?, NativeLocalAdoptionIssue] {
@@ -140,7 +140,7 @@ fn NativeClientRunJournal::record_original_request_cancellation(
   ],
   operations : NativeClientJournalOperationAccess,
   return_refused_write~ : Bool,
-  retirement? : Ref[NativeCancelledEffectReview?],
+  retirement? : Ref[NativeCancelledCheckpoint?],
 ) -> Result[
   (@host.ClientRunCancellationAction, (String, Int64)?)?,
   NativeClientRunJournalIssue,

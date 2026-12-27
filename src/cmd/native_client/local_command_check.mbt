@@ -1274,6 +1274,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
                 ClientStop(message) => Err(message)
               }
             },
+            configuration~,
           )
         } else if operation == "explain" {
           if optional(child, "run") is Some(_) {

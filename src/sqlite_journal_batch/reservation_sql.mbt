@@ -2,6 +2,9 @@
 pub const SQLITE_READ_RESERVATION : String = "SELECT reserved_bytes, reserved_objects FROM main.actql_capacity WHERE namespace = ?1 AND reservation_key = ?2"
 
 ///|
+pub const SQLITE_HAS_RESERVATION_IN_RANGE : String = "SELECT 1 FROM main.actql_capacity WHERE namespace = ?1 AND reservation_key >= ?2 AND reservation_key < ?3 LIMIT 1"
+
+///|
 pub const SQLITE_READ_CAPACITY_USAGE : String = "SELECT reservations, reserved_bytes, reserved_objects FROM main.actql_capacity_usage WHERE namespace = ?1"
 
 ///|

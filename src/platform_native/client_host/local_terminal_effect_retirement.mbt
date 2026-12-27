@@ -1,24 +1,33 @@
 ///|
 /// The exact waiting review exited by the original cancellation Write.
-struct NativeCancelledEffectReview {
+struct NativeCancelledCheckpoint {
   request : @host.ClientRequestIdentity
   checkpoint_id : String
   checkpoint_cid : String
   namespace_id : String
+  revision : Int64
+  model_sources : @host.ClientCompletedModelSourceRetirement?
 }
 
 ///|
-fn cancelled_effect_review(
+fn cancelled_checkpoint_retirement(
   before : NativeClientRunRecord,
   after : NativeClientRunRecord,
   namespace_id : String,
-) -> NativeCancelledEffectReview? {
+  model_producer_stop : @host.ClientRetainedRunStateOriginal?,
+) -> NativeCancelledCheckpoint? {
   guard before.checkpoint is Some(waiting) &&
     waiting.state.status is @publication.WaitingCheckpoint &&
-    @host.client_effect_run_checkpoint(waiting.artifact) &&
     after.checkpoint is Some(closed) &&
     closed.state.status is @publication.Cancelled &&
     closed.artifact.checkpoint_cid == waiting.artifact.checkpoint_cid else {
+    return None
+  }
+  let model_sources = model_producer_stop.bind(producer => {
+    closed.cancelled_model_source_retirement(producer, before.revision)
+  })
+  guard @host.client_effect_run_checkpoint(waiting.artifact) ||
+    model_sources is Some(_) else {
     return None
   }
   Some({
@@ -26,15 +35,27 @@ fn cancelled_effect_review(
     checkpoint_id: closed.artifact.checkpoint.checkpoint_id,
     checkpoint_cid: closed.artifact.checkpoint_cid,
     namespace_id,
+    revision: after.revision,
+    model_sources,
   })
 }
 
 ///|
-pub fn NativeCancelledEffectReview::retire_in_original_read(
+pub fn NativeCancelledCheckpoint::has_model_sources(self : Self) -> Bool {
+  self.model_sources is Some(_)
+}
+
+///|
+pub fn NativeCancelledCheckpoint::retire_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   store : @publication_store.Store,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  if self.model_sources is Some(source) {
+    return journal.retire_cancelled_model_sources_in_original_read(
+      store, self, source,
+    )
+  }
   journal.retire_exact_terminal_effect_in_original_read(
     store,
     self.namespace_id,

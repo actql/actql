@@ -382,6 +382,10 @@ pub(all) struct NativeLocalJournalConnection {
     @host.ClientJournalPhysicalCapacity?,
     NativeSqliteIssue,
   ]
+  has_reservation_in_range : (String, String, String) -> Result[
+    Bool,
+    NativeSqliteIssue,
+  ]
   capacity_usage : (String) -> Result[
     @host.ClientJournalPhysicalCapacity,
     NativeSqliteIssue,
