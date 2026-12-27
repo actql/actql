@@ -98,6 +98,25 @@ test('Mock workflow timing keeps harness and original command scopes separate an
   }
 });
 
+test('Native Mock campaign requires all controls in the first receipt and refuses repeats', () => {
+  const phases: NativeMockHarnessRecord['phase'][] = [
+    'save-time-cancellation', 'effect-review-expiry', 'default-mock-project', 'waiting-status-entry',
+  ];
+  const controls = phases.map(phase => ({phase, state: 'completed' as const, wallNs: 1}));
+  performance.assertNativeMockCampaignControls(controls, 0);
+  for (const [index, control] of controls.entries()) {
+    const omitted = controls.filter((_, position) => position !== index);
+    assert.throws(() => performance.assertNativeMockCampaignControls(omitted, 0), /must complete once/u);
+    assert.throws(() => performance.assertNativeMockCampaignControls([...controls, control], 0), /must complete once/u);
+    assert.throws(() => performance.assertNativeMockCampaignControls(
+      [...omitted, {...control, state: 'failed'}], 0), /must complete once/u);
+    assert.throws(() => performance.assertNativeMockCampaignControls([control], 1), /must complete once/u);
+  }
+  for (let iteration = 1; iteration < 30; iteration++) {
+    performance.assertNativeMockCampaignControls([], iteration);
+  }
+});
+
 test('release timing projects only completed finite intervals and cannot supply acceptance evidence', () => {
   const phases = {sourcePreparation: {state: 'completed', wallNs: 17},
     artifactVerification: {state: 'completed', wallNs: 23}};

@@ -10,7 +10,8 @@ import {parseArgs} from 'node:util';
 import {admitNativeReleaseManifest} from './native-cli-release.mjs';
 import {openNativeMockCampaign} from './native-mock-campaign.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
-import {approvalCallCounts, assertApprovalCallCounts, assessNativeApproval, approvalPhases, assertNativeApprovalAcceptanceBinding, assertNativeApprovalObservation, nativeMockWorkflowTiming, nativeReleaseVerificationTiming} from './native-approval-performance.mjs';
+import {approvalCallCounts, assertApprovalCallCounts, assessNativeApproval, approvalPhases, assertNativeApprovalAcceptanceBinding,
+  assertNativeApprovalObservation, assertNativeMockCampaignControls, nativeMockWorkflowTiming, nativeReleaseVerificationTiming} from './native-approval-performance.mjs';
 import type {BinaryLike} from 'node:crypto';
 import type {ResourceSample} from './operation-performance-sample-summary.mjs';
 
@@ -93,9 +94,9 @@ try {
         stdout: result.stdout ?? '', stderr: result.stderr ?? ''});
       persist(); break;
     }
-    const match = /^Installed Native mock approval\/recovery passed: (.+)$/mu.exec(result.stdout);
-    assert(match && match[1] === result.receiptFile, 'Original installed consumer receipt missing or foreign');
     try {
+      const match = /^Installed Native mock approval\/recovery passed: (.+)$/mu.exec(result.stdout);
+      assert(match && match[1] === result.receiptFile, 'Original installed consumer receipt missing or foreign');
       const receiptPath = realpathSync(match[1]);
       assert.equal(dirname(receiptPath), directory, 'Foreign consumer receipt');
       // Keep the same bytes for the hash and the Buffer's original JSON text coercion.
@@ -105,6 +106,7 @@ try {
       report.receipts.push({iteration, path: receiptPath, sha256: hash(bytes)});
       report.workflowTimings.push({iteration, consumerWallNs, ...nativeMockWorkflowTiming(receipt),
         ...nativeReleaseVerificationTiming(result.stderr)});
+      assertNativeMockCampaignControls(receipt.harnessPhases, iteration);
       for (const selected of series) {
         const scenario = receipt.scenarios.find(value => value.template === selected.template);
         assert(scenario, 'Missing original template workflow');
@@ -121,7 +123,8 @@ try {
       persist();
       assert.deepEqual(checkoutState(root), source, 'Performance source changed during campaign');
     } catch (error) {
-      report.failures.push({iteration, stage: 'original workflow evidence', error: (error as Error).message});
+      report.failures.push({iteration, stage: 'original workflow evidence', error: (error as Error).message,
+        consumerWallNs, stdout: result.stdout, stderr: result.stderr});
       persist(); break;
     }
   }
