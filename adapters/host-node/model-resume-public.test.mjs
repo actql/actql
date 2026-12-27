@@ -611,18 +611,59 @@ test('public Model: another process cannot recover the same combined direct Run'
   assertSends(f, ['alpha', 'bravo', 'charlie']);
 });
 
-test('public Model: combined direct composed Run restores both Model scopes', async t => {
-  const f = await fixture(t, {immediate: true, combined: true, composed: true, count: 1});
-  const lost = f.phase('immediate-crash-saved', {}, 77);
-  assert.equal(lost.boundary, 'infer_model_settlement_committed');
+for (const count of [1, 2]) {
+  const title = 'public Model: combined direct composed Run restores both Model scopes';
+  test(count === 1 ? title : title + ' with an untouched suffix', async t => {
+    const f = await fixture(t, {immediate: true, combined: true, composed: true, count});
+    const lost = f.phase('immediate-crash-saved', {}, 77);
+    assert.equal(lost.boundary, 'infer_model_settlement_committed');
+    const resumed = f.phase('resume');
+    assert.deepEqual(resumed.ref, lost.ref);
+    assert.equal(resumed.status, 'succeeded');
+    assert.deepEqual(resumed.rows, expectedRows(count));
+    const inputs = ['alpha', 'bravo'].slice(0, count);
+    assertSends(f, [...inputs, ...inputs.map(input => 'second-' + input)]);
+    assertSameRun(resumed, f.phase('resume-again'));
+    assert.equal(f.lines('provider-calls.jsonl').length, 2 * count);
+  });
+}
+
+test('public Model https: direct composed Run retains a lost first response in the next scope', async t => {
+  const f = await fixture(t, {transport: 'https', immediate: true, combined: true, composed: true,
+    count: 1, lostResponseInput: 'second-alpha'});
+  const lost = f.phase('immediate-crash-unknown', {}, 77);
+  assert.equal(lost.boundary, 'provider_response_lost');
+  const sent = ['alpha', 'second-alpha'];
+  assertSends(f, sent);
   const resumed = f.phase('resume');
   assert.deepEqual(resumed.ref, lost.ref);
-  assert.equal(resumed.status, 'succeeded');
-  assert.deepEqual(resumed.rows, expectedRows(1));
-  assert.deepEqual(f.lines('provider-calls.jsonl').map(value => value.text).sort(), ['alpha', 'second-alpha']);
-  assertSameRun(resumed, f.phase('resume-again'));
-  assert.equal(f.lines('provider-calls.jsonl').length, 2);
+  assert.equal(resumed.status, 'needs_reconciliation');
+  assert.equal(resumed.rows, undefined);
+  assertSends(f, sent);
+  const again = f.phase('resume-again', {attachOriginal: true});
+  assertSameRun(resumed, again);
+  assert.equal(again.status, 'needs_reconciliation');
+  assert.equal(again.control.physical_stop, 'unknown');
+  assertSends(f, sent);
 });
+
+for (const input of ['alpha', 'bravo']) {
+  test('public Model https: direct composed Run retains the first scope overrun at ' + input, async t => {
+    const f = await fixture(t, {transport: 'https', immediate: true, combined: true, composed: true,
+      count: 3, usageOverflowInput: input});
+    const stopped = f.phase('immediate-crash-saved', {}, 77);
+    assert.equal(stopped.boundary, 'infer_model_settlement_committed');
+    const sent = input === 'alpha' ? ['alpha'] : ['alpha', 'bravo'];
+    assertSends(f, sent);
+    for (const phase of ['resume', 'resume-again']) {
+      const recovered = f.phase(phase);
+      assertSameRun(stopped, recovered);
+      assert.equal(recovered.status, 'failed');
+      assert.equal(recovered.rows, undefined);
+      assertSends(f, sent);
+    }
+  });
+}
 
 for (const onNonSuccess of ['outcomes', 'fail']) {
   const transport = 'https';

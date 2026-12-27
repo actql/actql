@@ -51,6 +51,7 @@ type FixtureArguments = {
   finishWaitingModel?: 'cancel' | 'expire' | 'answer-expired';
   signBeforeExpiry?: boolean;
   usageOverflowInput?: string;
+  lostResponseInput?: string;
   permitCancellation?: boolean;
   attachOriginal?: boolean;
   withdrawAccountAfterSave?: boolean;
@@ -745,7 +746,8 @@ function modelProviderReply(text: string) {
   firstEntered?.resolve();
   if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
   if (injectedProviderFailure !== undefined) throw injectedProviderFailure;
-  if (['approve-crash-unknown', 'immediate-crash-unknown'].includes(phase) && text === 'bravo') {
+  if (['approve-crash-unknown', 'immediate-crash-unknown'].includes(phase) &&
+      text === (options.lostResponseInput ?? 'bravo')) {
     crash('provider_response_lost', {text});
   }
   if (phase === 'resume-contended' && text === 'charlie') checkContendingProcess();
