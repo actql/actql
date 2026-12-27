@@ -2,13 +2,14 @@
 fn named_test_setup(
   name : String,
   max_records~ : Int32 = 8,
+  open_database~ : (String) -> @sqlite.Database = epoch_test_database,
 ) -> (
   @sqlite.Database,
   NativeClientRunJournal,
   NativeClientEpochAuthority,
   NativeClientSubmissionReference,
 ) {
-  let setup = submitted_test_setup(name, max_records~)
+  let setup = submitted_test_setup(name, max_records~, open_database~)
   setup.0.begin_immediate().unwrap()
   seed_test_journal_counters(setup.0, SubmittedName).unwrap()
   let name_schema_available = if setup.0.uses_pinned_local_journal() {
@@ -289,6 +290,198 @@ test "Native used reference and expired admission never acquire another name" {
   )
   assert_eq(journal.submitted_name_custody(authority).unwrap().0, 0)
   database.close_checked().unwrap()
+}
+
+///|
+#cfg(target="js")
+test "registered named submissions use the selected record budget and retain original access when full" {
+  let (path, cleanup) = prepare_test_pinned_journal_path("named-configured")
+  defer cleanup()
+  let registry = @local_backend.Registry::new([
+    @local_journal.registration(),
+    @journal_memory.registration(),
+  ]).unwrap()
+  for name in ["sqlite", "memory"] {
+    let backend = registry.select({ control: name, run: name, }).unwrap()
+    assert_named_record_budget(name, path, (file, fresh) => {
+      let db = backend.open(file, fresh, 65536L).unwrap()
+      if fresh {
+        initialize_test_pinned_journal_catalog(db)
+      }
+      db
+    })
+  }
+}
+
+///|
+#cfg(target="native")
+test "Native named submissions retain 1025 originals across collisions, rollback and reopen" {
+  assert_named_record_budget("native", "named-configured", (file, _) => {
+    epoch_test_database(file)
+  })
+}
+
+///|
+fn assert_named_record_budget(
+  name : String,
+  path : String,
+  open : (String, Bool) -> @sqlite.Database,
+) -> Unit raise {
+  let limit = 1025
+  let scope = "sha256:" + "a".repeat(64)
+  let intent = submitted_test_intent("SELECT 1 AS n")
+  let (db, journal, authority, seed) = named_test_setup(
+    path,
+    max_records=limit,
+    open_database=file => open(file, true),
+  )
+  for i in 1..<=limit {
+    let key = "name-" + i.to_string()
+    if i == limit {
+      let used = prepare_native_client_submission_reference(
+        seed.epoch,
+        "name-1",
+      ).unwrap()
+      assert_true(
+        journal.resolve_or_bind_submitted_name(
+          authority,
+          "workspace",
+          "actor",
+          key,
+          intent,
+          Some(used),
+          scope,
+          true,
+          1001.0,
+        )
+        is Err(SubmissionReferenceUsed),
+      )
+      assert_eq(journal.submitted_name_control().unwrap().0, limit - 1)
+    }
+    let candidate = prepare_native_client_submission_reference(seed.epoch, key).unwrap()
+    guard journal.resolve_or_bind_submitted_name(
+        authority,
+        "workspace",
+        "actor",
+        key,
+        intent,
+        Some(candidate),
+        scope,
+        true,
+        1001.0,
+      )
+      is Ok(NamedSubmission(true, retained)) else {
+      fail(name + " refused " + key)
+    }
+    assert_eq(retained.reference.wire, candidate.wire)
+  }
+  assert_true(
+    journal.resolve_or_bind_submitted_name(
+      authority,
+      "workspace",
+      "actor",
+      "name-1025",
+      submitted_test_intent("SELECT 2 AS n"),
+      Some(seed),
+      scope,
+      true,
+      1002.0,
+    )
+    is Err(ChangedIntent),
+  )
+  assert_true(
+    journal.resolve_or_bind_submitted_name(
+      authority,
+      "workspace",
+      "actor",
+      "over",
+      intent,
+      Some(seed),
+      scope,
+      true,
+      1002.0,
+    )
+    is Err(CapacityExceeded),
+  )
+  assert_eq(journal.submitted_name_control().unwrap().0, limit)
+  assert_eq(journal.submitted_intent_custody().unwrap().0, limit)
+  // A deletion beyond the former boundary must still own its counter
+  // change and roll back together with the authenticated original.
+  let original = db.scan_after("client_submission_names", "").unwrap()
+  db.begin_immediate().unwrap()
+  db
+  .remove_exact(
+    "client_submission_names",
+    original.key,
+    original.revision,
+    original.body,
+  )
+  .unwrap()
+  assert_eq(
+    db.read("client_submission_name_custody", "retained").unwrap().body,
+    b"1024",
+  )
+  db.rollback().unwrap()
+  db.close_checked().unwrap()
+  let db = open(path, false)
+  let journal = open_native_client_run_journal(db, limit).unwrap()
+  let authority = open_native_client_epoch_authority(
+    db,
+    epoch_test_crypto(),
+    100.0,
+  ).unwrap()
+  assert_eq(
+    db.read("client_submission_names", original.key).unwrap().body,
+    original.body,
+  )
+  assert_eq(journal.submitted_name_control().unwrap().0, limit)
+  assert_true(
+    journal.resolve_or_bind_submitted_name(
+      authority,
+      "workspace",
+      "actor",
+      "name-1",
+      intent,
+      None,
+      scope,
+      false,
+      5000.0,
+    )
+    is Err(AuthorizationDenied),
+  )
+  for key in ["name-1", "name-1025"] {
+    let expected = prepare_native_client_submission_reference(seed.epoch, key).unwrap()
+    guard journal.resolve_or_bind_submitted_name(
+        authority,
+        "workspace",
+        "actor",
+        key,
+        intent,
+        None,
+        scope,
+        true,
+        5000.0,
+      )
+      is Ok(NamedSubmission(false, retained)) else {
+      fail(name + " lost " + key)
+    }
+    assert_eq(retained.reference.wire, expected.wire)
+  }
+  assert_true(
+    journal.resolve_or_bind_submitted_name(
+      authority,
+      "workspace",
+      "actor",
+      "over",
+      intent,
+      None,
+      scope,
+      true,
+      5000.0,
+    )
+    is Ok(UnresolvedName),
+  )
+  db.close_checked().unwrap()
 }
 
 ///|

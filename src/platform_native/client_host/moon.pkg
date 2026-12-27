@@ -116,6 +116,8 @@ import {
 #cfg(target="js")
 import {
   "actql/actql/platform_node/local_filesystem" @node_filesystem,
+  "actql/actql/platform_local/journal" @local_backend,
+  "actql/actql/platform_local/journal_memory",
 } for "wbtest"
 
 #cfg(target="native")

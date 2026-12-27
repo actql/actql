@@ -54,13 +54,13 @@ fn ordinary_sqlite_catalog() -> SqliteCatalog {
         kind: "trigger",
         name: "actql_submission_names_insert",
         table: "actql_records",
-        ddl: "CREATE TRIGGER actql_submission_names_insert AFTER INSERT ON actql_records WHEN NEW.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)+1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>=0 AND CAST(body AS INTEGER)<1024 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END",
+        ddl: "CREATE TRIGGER actql_submission_names_insert AFTER INSERT ON actql_records WHEN NEW.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)+1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>=0 AND CAST(body AS INTEGER)<9223372036854775807 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END",
       },
       {
         kind: "trigger",
         name: "actql_submission_names_delete",
         table: "actql_records",
-        ddl: "CREATE TRIGGER actql_submission_names_delete AFTER DELETE ON actql_records WHEN OLD.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)-1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>0 AND CAST(body AS INTEGER)<=1024 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END",
+        ddl: "CREATE TRIGGER actql_submission_names_delete AFTER DELETE ON actql_records WHEN OLD.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)-1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>0 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END",
       },
     ],
   }
@@ -122,13 +122,13 @@ fn combined_sqlite_catalog() -> SqliteCatalog {
         kind: "trigger",
         name: "actql_submission_names_insert",
         table: "actql_records",
-        ddl: "CREATE TRIGGER actql_submission_names_insert AFTER INSERT ON actql_records WHEN NEW.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)+1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>=0 AND CAST(body AS INTEGER)<1024 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END",
+        ddl: "CREATE TRIGGER actql_submission_names_insert AFTER INSERT ON actql_records WHEN NEW.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)+1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>=0 AND CAST(body AS INTEGER)<9223372036854775807 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END",
       },
       {
         kind: "trigger",
         name: "actql_submission_names_delete",
         table: "actql_records",
-        ddl: "CREATE TRIGGER actql_submission_names_delete AFTER DELETE ON actql_records WHEN OLD.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)-1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>0 AND CAST(body AS INTEGER)<=1024 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END",
+        ddl: "CREATE TRIGGER actql_submission_names_delete AFTER DELETE ON actql_records WHEN OLD.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)-1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>0 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END",
       },
       {
         kind: "index",

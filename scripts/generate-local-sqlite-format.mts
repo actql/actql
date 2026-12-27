@@ -74,7 +74,7 @@ type LocalFormat = {
     readonly runDefinition: {readonly namespace: string; readonly expression: string};
     readonly readEvidenceRequest: {readonly namespace: string; readonly expression: string};
     readonly retainedNames: {readonly namespace: string; readonly recordKey: string};
-    readonly submittedNames: {readonly namespace: string; readonly sqlMaximum: number};
+    readonly submittedNames: {readonly namespace: string};
   };
   readonly catalog: readonly CatalogEntry[];
 };

@@ -32,13 +32,14 @@ fn submitted_test_setup(
   name : String,
   max_records~ : Int32 = 8,
   max_retained_intent_bytes~ : Int64 = 67108864L,
+  open_database~ : (String) -> @sqlite.Database = epoch_test_database,
 ) -> (
   @sqlite.Database,
   NativeClientRunJournal,
   NativeClientEpochAuthority,
   NativeClientSubmissionReference,
 ) {
-  let database = epoch_test_database(name)
+  let database = open_database(name)
   let crypto = epoch_test_crypto()
   initialize_native_client_epoch_authority(database, crypto).unwrap()
   initialize_native_client_run_journal(database).unwrap()

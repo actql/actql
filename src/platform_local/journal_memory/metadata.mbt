@@ -99,9 +99,7 @@ fn State::retain_name(
   }
   let before = self.names
   let after = before + delta
-  guard after >= 0 &&
-    after <= 1024 &&
-    row.body == @utf8.encode(before.to_string()) else {
+  guard after >= 0 && row.body == @utf8.encode(before.to_string()) else {
     return Err(Collision)
   }
   let body = @utf8.encode(after.to_string())

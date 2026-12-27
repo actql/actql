@@ -226,8 +226,7 @@
       "recordKey": "retained"
     },
     "submittedNames": {
-      "namespace": "client_submission_names",
-      "sqlMaximum": 1024
+      "namespace": "client_submission_names"
     }
   },
   "catalog": [
@@ -277,13 +276,13 @@
       "kind": "trigger",
       "name": "actql_submission_names_insert",
       "table": "actql_records",
-      "ddl": "CREATE TRIGGER actql_submission_names_insert AFTER INSERT ON actql_records WHEN NEW.namespace='{{submittedNames.namespace}}' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)+1 AS BLOB) WHERE namespace='{{retainedNames.namespace}}' AND record_key='{{retainedNames.recordKey}}' AND revision<{{maximumRevision}} AND CAST(body AS INTEGER)>=0 AND CAST(body AS INTEGER)<{{submittedNames.sqlMaximum}} AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"
+      "ddl": "CREATE TRIGGER actql_submission_names_insert AFTER INSERT ON actql_records WHEN NEW.namespace='{{submittedNames.namespace}}' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)+1 AS BLOB) WHERE namespace='{{retainedNames.namespace}}' AND record_key='{{retainedNames.recordKey}}' AND revision<{{maximumRevision}} AND CAST(body AS INTEGER)>=0 AND CAST(body AS INTEGER)<{{maximumRevision}} AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"
     },
     {
       "kind": "trigger",
       "name": "actql_submission_names_delete",
       "table": "actql_records",
-      "ddl": "CREATE TRIGGER actql_submission_names_delete AFTER DELETE ON actql_records WHEN OLD.namespace='{{submittedNames.namespace}}' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)-1 AS BLOB) WHERE namespace='{{retainedNames.namespace}}' AND record_key='{{retainedNames.recordKey}}' AND revision<{{maximumRevision}} AND CAST(body AS INTEGER)>0 AND CAST(body AS INTEGER)<={{submittedNames.sqlMaximum}} AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"
+      "ddl": "CREATE TRIGGER actql_submission_names_delete AFTER DELETE ON actql_records WHEN OLD.namespace='{{submittedNames.namespace}}' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)-1 AS BLOB) WHERE namespace='{{retainedNames.namespace}}' AND record_key='{{retainedNames.recordKey}}' AND revision<{{maximumRevision}} AND CAST(body AS INTEGER)>0 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"
     }
   ]
 }
