@@ -380,11 +380,18 @@ test "COMMON exhausted original phase Work refuses before Catalog selection and 
   let root = catalog_group_root(
     "sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf",
   )
+  let before_refusal = @resources.ledger_usage(ledger)
   assert_true(
     catalog_group_test_issue(owner, plan, [root]) is Err(Ledger(PlanningLimit)),
   )
+  let after_refusal = @resources.ledger_usage(ledger)
+  assert_eq(after_refusal.attempts, before_refusal.attempts)
+  assert_eq(after_refusal.reserved_attempts, before_refusal.reserved_attempts)
+  assert_eq(after_refusal.transferred_bytes, before_refusal.transferred_bytes)
   assert_eq(control.dependency_group, Some((1, 1)))
   assert_true(control.dependency_inventory is None)
+  assert_true(control.dependency_capture_slots is None)
+  assert_true(control.dependency_capture is None)
   assert_true(@strategy.release_captured_effect_inputs(inputs))
   assert_true(execution.close())
   retire_installed_managed_run(owner).unwrap()
