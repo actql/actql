@@ -219,6 +219,78 @@ test "keyed Request starts the same retained prefix once after reservation and r
 }
 
 ///|
+test "lost keyed prefix start reply retains the accepted child until its original return" {
+  let value = request_keyed_prefix_fixture()
+  let ledger = value.original.parent.ledger
+  let before = @resources.ledger_usage(ledger)
+  assert_true(
+    request_keyed_prefix_original_throw(lose_reply => {
+      if start_installed_managed_keyed_serialization_prefix(
+          value.run,
+          value.original.prepared,
+          value.selected,
+          value.source,
+          value.lookup,
+        )
+        is Ok(_) {
+        ignore(lose_reply())
+      }
+    }),
+  )
+  let prefix = value.run.serialization_prefix.unwrap()
+  assert_true(prefix.child is Some(_))
+  assert_true(@resources.reservation_open(prefix.reservation))
+  let accepted = @resources.ledger_usage(ledger)
+  assert_true(accepted.live_reservations > before.live_reservations)
+  assert_true(retire_installed_managed_run(value.run) is Err(CleanupPending))
+  assert_true(
+    start_installed_managed_keyed_serialization_prefix(
+      value.run,
+      value.original.prepared,
+      value.selected,
+      value.source,
+      value.lookup,
+    )
+    is Err(AlreadyBound),
+  )
+  assert_true(physical_equal(value.run.serialization_prefix.unwrap(), prefix))
+  assert_eq(@resources.ledger_usage(ledger), accepted)
+
+  assert_false(
+    cleanup_installed_managed_keyed_serialization_prefix(
+      value.run,
+      value.selected,
+    ).unwrap(),
+  )
+  assert_true(prefix.child is Some(_) && !prefix.released)
+  assert_eq(@resources.ledger_usage(ledger), accepted)
+  let mut returned_child = false
+  for _ in 0..<1000 {
+    advance_client_serialization_prefix(prefix, 1).unwrap() |> ignore
+    if cleanup_installed_managed_keyed_serialization_prefix(
+        value.run,
+        value.selected,
+      ).unwrap() {
+      returned_child = true
+      break
+    }
+  }
+  assert_true(returned_child)
+  assert_true(prefix.child is None && prefix.child_cleaned && prefix.released)
+  assert_false(@resources.reservation_open(prefix.reservation))
+  let returned = @resources.ledger_usage(ledger)
+  assert_eq(returned.live_reservations, before.live_reservations)
+  assert_true(
+    cleanup_installed_managed_keyed_serialization_prefix(
+      value.run,
+      value.selected,
+    ).unwrap(),
+  )
+  assert_eq(@resources.ledger_usage(ledger), returned)
+  request_keyed_prefix_close(value)
+}
+
+///|
 test "keyed Request input callback keeps original cause and cleans only the reserved never-entered provider slot" {
   let throwing : Ref[(() -> Bool)?] = Ref(None)
   let value = request_keyed_prefix_fixture(available=() => {
