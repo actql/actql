@@ -277,7 +277,7 @@ try {
       {...options, host: '127.0.0.1', port: (peer!.address() as AddressInfo).port}, ...args);
   }) as typeof tls.connect;
   const events: BoundEvent[] = [];
-  let waitingFor: 'dispatch_failed' | 'model_resume_failed' | undefined;
+  let waitingFor: 'dispatch_failed' | undefined;
   async function waitForEvent(name: NonNullable<typeof waitingFor>) {
     waitingFor = name;
     const end = realNow() + 10000;
@@ -310,7 +310,7 @@ try {
     installFixtureClock();
   }
   const missingBindingEvidence = !park && missingBinding ? omitFixtureCombinedModelInput(reference!) : undefined;
-  const intactOnReopen = approve && providerUnavailable ? fingerprintFixtureCombinedModelInput(reference!) : undefined;
+  const intactOnReopen = approve && (changedRoute || providerUnavailable) ? fingerprintFixtureCombinedModelInput(reference!) : undefined;
   if (expire) {
     const checkpoint = await read<RunCheckpoint>(checkpointFile);
     advancedTime = Date.parse(checkpoint.expiresAt) + 1;
@@ -434,13 +434,13 @@ try {
             assert.equal(terminalCause, 'ModelOriginalCurrentCutOutcomeUnknown', JSON.stringify(events));
           }
         } else if (changedRoute || providerUnavailable) {
-          const failure = await waitForEvent('model_resume_failed');
-          terminalCause = failure.code;
-          assert.equal(terminalCause, providerUnavailable
-            ? 'ClientModelProviderSelectionUnavailable' : 'ClientModelProviderSelectionChanged');
-          assert.deepEqual(failure.ref, reference);
-          const terminal = await run.status();
+          // Adoption records revalidation on the answered Run, not in a JS dispatch callback.
+          const terminal = await run.wait({until: 'terminal', signal: AbortSignal.timeout(10000)});
+          assert.equal(terminal.run_id, signed.run_id);
           assert.equal(terminal.status, 'failed');
+          assert.equal(terminal.result_available, false);
+          terminalCause = terminal.terminal_error?.code;
+          assert.equal(terminalCause, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
           if (providerUnavailable) unavailableProviderTerminal = terminal.status;
         } else if (rawDenied) {
           const failure = await waitForEvent('dispatch_failed');
@@ -528,6 +528,23 @@ try {
     if (reportedRecovery && phase === 'cold') {
       ({journal: reportedJournal, registeredEvidence, settlement} = reportedSettlement(reference!));
       assert.equal(reportedJournal.runId, checkpoint.subject.runId);
+    } else if (approve && (changedRoute || providerUnavailable)) {
+      const row = journal.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(reference!.runDefinitionCid);
+      assert(row?.body instanceof Uint8Array);
+      const saved = JSON.parse(JSON.parse(Buffer.from(row.body).toString('utf8')).checkpoint);
+      const resolution = JSON.parse(saved.verified_wire).resolution;
+      const state = JSON.parse(saved.state);
+      assert.deepEqual([resolution.decision, resolution.checkpoint_cid, resolution.run_id,
+        resolution.run_definition_cid, resolution.resolution_cid],
+      ['approved', checkpoint.checkpointCid, checkpoint.subject.runId, reference!.runDefinitionCid, saved.resolution_cid]);
+      assert.deepEqual([JSON.parse(saved.resume_intent).state, state.run_id, state.status, state.result_available,
+        state.terminal_error.code], ['completed', checkpoint.subject.runId, 'failed', false, terminalCause]);
+      for (const namespace of ['client_model_call_ordinals', 'client_model_call_originals', 'client_model_call_settlements']) {
+        assert.equal(journal.prepare('SELECT 1 FROM actql_records WHERE namespace = ? LIMIT 1').get(namespace), undefined);
+      }
+      registeredEvidence = adoptedRegisteredEvidence(resolve('.state'), reference!.runDefinitionCid);
+      assert.deepEqual(registeredEvidence, []);
     } else if (adopted) {
       registeredEvidence = adoptedRegisteredEvidence(resolve('.state'), reference!.runDefinitionCid);
       assert.equal(registeredEvidence.length, park ? 0 : 1);
@@ -591,7 +608,7 @@ try {
   }
   assert.deepEqual([tlsAttempts, peerConnections, posts], positiveSend ? [1, 1, 1] : [0, 0, 0]);
   assert.equal(credentialReads, approve && !changedRoute && !providerUnavailable && !missingBinding ? 1 : 0);
-  if (providerUnavailable) {
+  if (changedRoute || providerUnavailable) {
     originalInputFingerprint = fingerprintFixtureCombinedModelInput(reference!);
     if (approve) assert.equal(originalInputFingerprint, intactOnReopen);
   }
@@ -604,7 +621,7 @@ try {
     attempts, settlement, typedResult, usageCounts, registeredEvidence, credentialReads, tlsAttempts, peerConnections, posts,
     ...(adopted ? {enteredBeforeSend: resourceCutBeforeSend, checkpointIdentity, reviewRetired} : {resourceCutBeforeSend}),
     legacyDatabaseOpens: 0, lostCutCommit, missingOriginalExit, expiryReference, invalidSignatureReason, originalInputFingerprint,
-    ...(providerUnavailable ? {activeSelector, unavailableProviderTerminal} : {}),
+    ...(changedRoute || providerUnavailable ? {activeSelector, resolvedModel, unavailableProviderTerminal} : {}),
     ...(reportedJournal === undefined ? {} : {journal: reportedJournal}),
     ...(missingBindingEvidence === undefined ? {} : {missingBindingEvidence})}));
 } finally {

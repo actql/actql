@@ -46,13 +46,14 @@ export const registeredSafetyAcceptanceCases = Object.freeze([
 const registeredCapabilityCase = 'registered-capabilities';
 const registeredCheckpointCase = 'registered-checkpoint';
 const missingCheckpointOriginal = 'registered-checkpoint-missing-binding';
+const changedCheckpointProvider = 'registered-checkpoint-changed-route';
 const unavailableCheckpointProvider = 'registered-checkpoint-provider-unavailable';
 const registeredReportedRecovery = 'registered-checkpoint-reported-response-recovery';
 const registeredCheckpointFailures: Readonly<Record<string, string>> = Object.freeze({
   'registered-checkpoint-raw-denied': 'MoonBitHostFailure',
-  'registered-checkpoint-changed-route': 'ClientModelProviderSelectionChanged',
+  [changedCheckpointProvider]: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
   [missingCheckpointOriginal]: 'InvalidResolution',
-  [unavailableCheckpointProvider]: 'ClientModelProviderSelectionUnavailable',
+  [unavailableCheckpointProvider]: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
   'registered-checkpoint-stale-lease': 'ResumeClaimStale',
   'registered-checkpoint-link-ack-lost': 'ModelOriginalCurrentCutOutcomeUnknown',
   'registered-checkpoint-invalidation-ack-lost': 'ModelOriginalCurrentCutOutcomeUnknown',
@@ -126,6 +127,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const expired = phase === 'expire';
     const missingOriginal = caseId === missingCheckpointOriginal;
     const providerUnavailable = caseId === unavailableCheckpointProvider;
+    const providerChanged = caseId === changedCheckpointProvider;
     const expectedFailure = approved ? registeredCheckpointFailures[caseId] : undefined;
     const expectedPendingClose = approved && (expectedFailure === 'ResumeClaimStale' ||
       expectedFailure === 'ModelOriginalCurrentCutOutcomeUnknown');
@@ -147,17 +149,20 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert.deepEqual([loss?.phase, loss?.revision], expectedPhase);
       assert.match(loss.operationId, /^[0-9a-f-]{36}$/u);
     } else assert.equal(value.lostCutCommit, undefined);
-    assert.equal(value.credentialReads, approved && caseId !== 'registered-checkpoint-changed-route' &&
+    assert.equal(value.credentialReads, approved && !providerChanged &&
       !missingOriginal && !providerUnavailable ? 1 : 0);
-    if (providerUnavailable) {
+    if (providerUnavailable || providerChanged) {
       assert.match(value.originalInputFingerprint as string, cid);
-      assert.equal(value.activeSelector, approved ? 'replacement-selector' : 'fixture-selector');
-      assert.equal(value.unavailableProviderTerminal, approved ? 'failed' : undefined);
+      assert.equal(value.activeSelector, approved && providerUnavailable ? 'replacement-selector' : 'fixture-selector');
+      assert.equal(value.resolvedModel, approved ? 'replacement-chat' : 'fixture-chat');
+      assert.equal(value.unavailableProviderTerminal, approved && providerUnavailable ? 'failed' : undefined);
+      assert.deepEqual(value.registeredEvidence, []);
+      if (approved) assert.deepEqual(value.approval, value.checkpointIdentity);
     } else {
       assert.equal(value.originalInputFingerprint, undefined);
       assert.equal(value.activeSelector, undefined);
     }
-    assert.equal(value.invalidSignatureReason, approved && (missingOriginal || caseId === registeredCheckpointCase)
+    assert.equal(value.invalidSignatureReason, approved && (missingOriginal || providerChanged || providerUnavailable || caseId === registeredCheckpointCase)
       ? 'ResolutionAuthenticationFailed' : undefined);
     if (missingOriginal && !first) {
       const evidence = value.missingBindingEvidence as {originalSha256: string; admittedSha256: string} | undefined;

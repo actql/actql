@@ -945,15 +945,27 @@ test('approval commits with an intact original before an unavailable registered 
   const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   const caseId = 'registered-checkpoint-provider-unavailable';
   const reference = {runDefinitionCid: cid('1'), authorityScopeCid: cid('2')};
+  const checkpointIdentity = {checkpointId: 'c', checkpointCid: cid('5'), runId: 'run', runDefinitionCid: reference.runDefinitionCid};
   const observation = {caseId, phase: 'approve', pid: 22, firstClose: 'closed', scopedStateFd0: true, reference,
-    taskCid: cid('3'), terminalCause: 'ClientModelProviderSelectionUnavailable', originalInputFingerprint: cid('4'),
-    activeSelector: 'replacement-selector', unavailableProviderTerminal: 'failed', approval: {runDefinitionCid: reference.runDefinitionCid},
+    taskCid: cid('3'), terminalCause: 'ACTQL_E_RESUME_REVALIDATION_FAILED', originalInputFingerprint: cid('4'),
+    invalidSignatureReason: 'ResolutionAuthenticationFailed', checkpointIdentity, registeredEvidence: [], resolvedModel: 'replacement-chat',
+    activeSelector: 'replacement-selector', unavailableProviderTerminal: 'failed', approval: checkpointIdentity,
     enteredBeforeSend: false, tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0, attempts: [],
     legacyDatabaseOpens: 0, usageCounts: {authorize: 0, capture: 0, record: 0}};
   const check = (value: Observation) => checkPackedProviderObservation({
     caseId, phase: 'approve', pid: 22, originalPid: 21, observation: value,
   });
   check(observation);
+  const changed = {...observation, caseId: 'registered-checkpoint-changed-route', activeSelector: 'fixture-selector',
+    unavailableProviderTerminal: undefined};
+  const checkChanged = (value: Observation) => checkPackedProviderObservation({
+    caseId: changed.caseId, phase: 'approve', pid: 22, originalPid: 21, observation: value,
+  });
+  checkChanged(changed);
+  for (const wrong of [{resolvedModel: 'fixture-chat'}, {registeredEvidence: [{}]}, {activeSelector: 'replacement-selector'},
+    {checkpointIdentity: {...checkpointIdentity, runId: 'other'}}, {posts: 1}, {credentialReads: 1}]) {
+    assert.throws(() => checkChanged({...changed, ...wrong}), {code: 'ERR_ASSERTION'});
+  }
   for (const wrong of [{approval: undefined}, {originalInputFingerprint: undefined}, {activeSelector: 'fixture-selector'},
     {terminalCause: 'InvalidResolution'}, {unavailableProviderTerminal: 'resuming'}, {posts: 1}, {credentialReads: 1}]) {
     assert.throws(() => check({...observation, ...wrong}), {code: 'ERR_ASSERTION'});
