@@ -3,6 +3,7 @@ import test from 'node:test';
 import {runReleaseProjectNodeAction} from './release-project-node-action.mjs';
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 import {connectInProcess} from '../packages/sdk/index.mjs';
+import {effectfulStaticExplanationFixture} from './fixtures/effectful-static-plan-vectors.mjs';
 
 type Action = Parameters<typeof runReleaseProjectNodeAction>[0];
 type Close = Parameters<Action['retainClose']>[0];
@@ -67,7 +68,13 @@ function ports({decisionFailure, closeFailure, closeObservationFailure, closeObs
       const result = checkReply ? checkReply(value, text) : value;
       checkInputs.set(result, {kind: 'text', text}); return result;
     },
-    async plan() {calls.push('plan'); return {provider_io: 0};},
+    async plan() {calls.push('plan'); return effectfulStaticExplanationFixture().plan;},
+    async explain(text: string, options: unknown) {
+      assert.equal(text, source);
+      assert.deepEqual(options, {format: 'aql'});
+      calls.push('explain');
+      return effectfulStaticExplanationFixture();
+    },
     async close() {calls.push('close'); if (closeFailure) throw closeFailure;},
   };
   return {original, calls, closes, accepted, checks, setStatus: (value: string) => {status = value;},
@@ -244,6 +251,7 @@ for (const template of ['churn-risk-mock', 'deal-review-mock']) test(`RC static 
   assert.equal(f.checks[2].text, 'SELECT 1 AS id |> RESULT out |> EFFECT UPDATE private.unknown FROM RESULT out ID id SET (Name = 1)');
   for (const call of f.checks) assert.deepEqual(call.options, {kind: 'text', format: 'aql', scope: 'bound_input'});
   assert.deepEqual(result.staticChecks!.map(value => (value.check as Completed).report.verdict), ['invalid', 'undetermined']);
+  assert.equal(f.calls.filter(value => value === 'explain').length, template === 'deal-review-mock' ? 1 : 0);
   assert.equal(f.calls.filter(value => value === 'close').length, 1);
   assert(!f.calls.includes('start') && !f.calls.includes('approved'));
   assert.deepEqual(result.firstClose, {attempted: true, returned: true});

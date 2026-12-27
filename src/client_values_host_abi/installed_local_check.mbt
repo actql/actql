@@ -489,6 +489,18 @@ fn InstalledLocalCheckWork::run(
       issue =>
         return Err(installed_plan_refusal(issue, "InvalidClientHostPlanView"))
     }
+    let infers = if kind == @client.Effect &&
+      journal.sdk_mock_project_selected() {
+      match
+        self.prepare_static_mock_effect_graphs(journal, runtime, parent, input) {
+        Ok(graphs) => graphs
+        Err("InvalidClientHostPlanView") if read.explanation =>
+          return Err("InvalidClientHostStaticExplanationView")
+        Err(issue) => return Err(issue)
+      }
+    } else {
+      []
+    }
     if read.explanation {
       guard @client.client_local_preparation_initial_limits(policy)
         is Some(work) else {
@@ -516,6 +528,7 @@ fn InstalledLocalCheckWork::run(
             nodes,
             depth,
             work.planning_work,
+            infers~,
           )
       }
       return explanation.map_err(issue => {
@@ -525,16 +538,6 @@ fn InstalledLocalCheckWork::run(
           _ => "InvalidClientHostStaticExplanationView"
         }
       })
-    }
-    let infers = if kind == @client.Effect &&
-      journal.sdk_mock_project_selected() {
-      match
-        self.prepare_static_mock_effect_graphs(journal, runtime, parent, input) {
-        Ok(graphs) => graphs
-        Err(issue) => return Err(issue)
-      }
-    } else {
-      []
     }
     try {
       return Ok(

@@ -13,6 +13,7 @@ type CheckedControl = {name: string; check: CheckOutcome};
 type CompletedCheck = Extract<CheckOutcome, {outcome: 'completed'}>;
 type Response = {original?: Original; check?: CheckOutcome; state?: RunState;
   plan?: Awaited<ReturnType<Client['plan']>>; staticChecks?: CheckedControl[];
+  explanation?: Awaited<ReturnType<Client['explain']>>;
   rows?: Awaited<ReturnType<Result['all']>>; description?: Awaited<ReturnType<Result['describe']>>};
 type FirstClose = {attempted: boolean; returned: boolean; outcome?: 'threw' | 'returned' | 'not-attempted'};
 type ActionPorts = {connect: (options: EmbeddedLocalOptions) => Promise<Client>;
@@ -62,8 +63,23 @@ export async function runReleaseProjectNodeAction({connect, request, readProgram
     client = await connect({mode: 'local', installation: {directory: '.actql-node'}, profile: 'mock'});
     if (request.kind === 'static') {
       const source = await readProgram();
-      response = {check: await client.check(source, {kind: 'text', format: 'aql', scope: 'bound_input'}),
-        plan: await client.plan(source, {format: 'aql'})};
+      const check = await client.check(source, {kind: 'text', format: 'aql', scope: 'bound_input'});
+      const plan = await client.plan(source, {format: 'aql'});
+      response = {check, plan};
+      if (request.program === 'deal-review.aql') {
+        const explanation = await client.explain(source, {format: 'aql'});
+        assert.equal(explanation.version, 'actql-static-explanation/0.1');
+        assert(plan.version === 'actql-effectful-static-plan-view/0.1');
+        assert(explanation.plan.version === 'actql-effectful-static-plan-view/0.1');
+        assert.equal(explanation.plan.provider_io, 0);
+        assert.equal(explanation.context.binding.logical_map_cid, plan.computation.plan_view.logical_map.self_cid);
+        assert.deepEqual(explanation.plan.effect_set, plan.effect_set);
+        const inference = explanation.facts.steps.filter(step => step.operator === 'infer');
+        assert.equal(inference.length, 1);
+        const models = explanation.context.items.filter(item => item.kind === 'model_task');
+        assert.equal(models.length, 1);
+        response.explanation = explanation;
+      }
       response.staticChecks = [];
       for (const control of projectStaticCheckControls(request.program!, source)) {
         const check = await client.check(control.text, {kind: 'text', format: 'aql', scope: 'bound_input'});
