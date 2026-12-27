@@ -7,6 +7,7 @@ fn captured_recovery_store(
   route~ : (Int32) -> Int32 = _ => 0,
   pending~ : () -> Bool = () => false,
   refuse_unlink~ : (String) -> Bool = _ => false,
+  observe_read_open~ : (String) -> Unit = _ => (),
   payload_bytes~ : Int64 = 64L,
   max_objects~ : Int64 = 4L,
   record_bytes~ : Int64 = 65536L,
@@ -16,6 +17,12 @@ fn captured_recovery_store(
   let primitives = {
     ..filesystem,
     open_advisory_lock: None,
+    open_read: name => {
+      (filesystem.open_read)(name).map(opened => {
+        observe_read_open(name)
+        opened
+      })
+    },
     unlink: name => {
       if refuse_unlink(name) {
         Err(@filesystem.Cleanup("original unlink refused"))
@@ -1732,4 +1739,43 @@ test "Combined Store charges results and file Model evidence against the same by
       assert_true(store.close().unwrap())
     },
   )
+}
+
+///|
+#cfg(target="js")
+test "Owned Model evidence save reads its committed file once and independent reads recheck it" {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("Model evidence readback Store")
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  let reads = Ref(0)
+  for initialize in [true, false] {
+    captured_recovery_store(
+      path,
+      authority,
+      initialize~,
+      payload_bytes=65536L,
+      observe_read_open=name => {
+        if name.contains("/.model-evidence/leaf-") {
+          reads.val += 1
+        }
+      },
+      store => {
+        let evidence = shared_capacity_model(store, crypto)
+        if initialize {
+          evidence.persist().unwrap()
+          assert_eq(reads.val, 1)
+        }
+        let original = evidence.confirm().unwrap()
+        assert_eq(
+          @publication.run_evidence_value_identity(original),
+          @publication.run_evidence_value_identity(evidence.original),
+        )
+        assert_eq(reads.val, if initialize { 2 } else { 3 })
+        assert_true(store.close().unwrap())
+      },
+    )
+  }
 }

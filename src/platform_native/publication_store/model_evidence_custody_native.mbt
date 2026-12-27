@@ -715,16 +715,19 @@ fn PrivateEffectEvidenceCustody::persist_model_evidence_file(
     return Err(InvalidConfiguration)
   }
   let rows = write.read_access()
-  let recover_pending = () => {
+  let committed_reference : Ref[Bytes?] = Ref(None)
+  let authenticated = Ref(false)
+  let recover_pending = verify_readback => {
     store
     .with_model_evidence_pending(create=false, (files, pending) => {
       match pending.inspect_file_generation(name) {
         Ok(None) => Ok(())
         Ok(Some(_)) =>
           // The original custody already funded this envelope.
-          store.recover_model_evidence_file(rows, files, pending, name, bytes => {
-            bytes <= self.reservation_bytes
-          })
+          store.recover_model_evidence_file(
+            rows, files, pending, name, bytes => bytes <= self.reservation_bytes,
+            verify_readback~,
+          )
         Err(issue) => Err(Filesystem(issue))
       }
     })
@@ -736,7 +739,7 @@ fn PrivateEffectEvidenceCustody::persist_model_evidence_file(
       Ok((_, false)) => require_model_evidence_not_retiring(rows, self.holding)
       Ok((_, true)) => Err(RecoveryRequired)
       Err(Database(@sqlite.NotFound)) =>
-        recover_pending().bind(_ => {
+        recover_pending((_, _) => Ok(())).bind(_ => {
           allocation_prepare(store, self.step_prefix + "-before-persist", () => {
             store
             .stage_model_evidence_envelope_in_scope(
@@ -745,7 +748,7 @@ fn PrivateEffectEvidenceCustody::persist_model_evidence_file(
               self.envelope.length(),
               () => Ok(self.envelope),
             )
-            .map(_ => ())
+            .map(written => committed_reference.val = Some(written.body))
           })
         })
       Err(issue) => Err(issue)
@@ -755,8 +758,22 @@ fn PrivateEffectEvidenceCustody::persist_model_evidence_file(
     observe(store, self.step_prefix + "-persisted")
     allocation_prepare(store, self.step_prefix + "-after-persist-readback", () => {
       store
-      .with_payload_admission_transaction(recover_pending)
+      .with_payload_admission_transaction(() => {
+        recover_pending((row, envelope) => {
+          // This proof belongs to the reference just committed by this save.
+          // Recovery already read its original linked generation in full.
+          if committed_reference.val != Some(row.body) {
+            return Ok(())
+          }
+          self.authenticate_private_evidence_envelope(envelope).map(_ => {
+            authenticated.val = true
+          })
+        })
+      })
       .bind(_ => {
+        if authenticated.val {
+          return Ok(())
+        }
         match self.read(rows, model_files=true) {
           Ok((_, false)) => Ok(())
           Ok((_, true)) => Err(RecoveryRequired)
