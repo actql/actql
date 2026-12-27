@@ -119,6 +119,9 @@ pub type JsResolveInstalledHttpSource = (
 ) -> @js_async.Promise[JsInstalledSourceCredentialResolution]
 
 ///|
+extern "js" fn js_keyed_source_deadline(error : Error) -> Bool = "(error) => error?.code === 'UndiciOriginalKeyedSourceDeadline'"
+
+///|
 pub type JsPrepareInstalledHttpSource = (
   Bytes?,
   Int32,
@@ -134,6 +137,7 @@ pub type JsPrepareInstalledHttpSource = (
   FixedArray[String],
   FixedArray[String],
   String,
+  Bool,
 ) -> @js_async.Promise[@js_http.JsOriginalHttpTransport]
 
 ///|
@@ -309,7 +313,13 @@ fn configured_http_source_transport(
         })
       },
       exchange: (_, source) => {
-        async fn(request, token, response_bound, current) noraise {
+        async fn(
+          request,
+          token,
+          response_bound,
+          current,
+          keyed_deadline,
+        ) noraise {
           guard response_bound <= physical.max_response_bytes else {
             return Err(
               @effect.DefinitelyNotSent(@js_http.InvalidOriginalHttpRequest),
@@ -337,6 +347,7 @@ fn configured_http_source_transport(
                 .map(names => FixedArray::from_array(names.names()))
                 .unwrap_or([]),
                 body,
+                keyed_deadline,
               )
             },
             transport => pending.val = Some(transport),
@@ -358,6 +369,10 @@ fn configured_http_source_transport(
       failure: issue => {
         match issue {
           OriginalHttpBody(BodyByteLimit | BodyReadLimit) => ResponseLimit
+          OriginalHttpTransport(error)
+          | OriginalHttpBody(BodyTransport(@js_http.JsHttpBodyTransport(error))) if js_keyed_source_deadline(
+              error,
+            ) => KeyedDeadline
           OriginalHttpBody(InvalidBodyRead) | InvalidOriginalHttpRequest =>
             InvalidResponse
           OriginalHttpTransport(error) if js_source_credential_unavailable(

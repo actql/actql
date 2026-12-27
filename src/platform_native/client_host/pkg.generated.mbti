@@ -3075,6 +3075,7 @@ pub struct NativeLocalHttpEffectFiles {
 
 pub(all) enum NativeLocalHttpPhysicalFailure {
   ResponseLimit
+  KeyedDeadline
   InvalidResponse
   CredentialDenied
   Unavailable
@@ -3170,7 +3171,7 @@ pub(all) struct NativeLocalHttpSourceToken {
 pub(all) struct NativeLocalHttpSourceTransport[Issue] {
   gzip : (Bytes, Int32) -> Result[Bytes, @client_local_host.InstalledHttpSourceCodecIssue]
   resolve : async (@credential_resource.NativeCredentialScope, NativeLocalHttpSourceAccess, @credential_resource.NativeLocalCredentialExchangeRequest) -> Result[NativeLocalHttpSourceToken, Issue] noraise
-  exchange : (@credential_resource.NativeCredentialScope, NativeLocalHttpSourceAccess) -> async (@credential_resource.NativeLocalCredentialExchangeRequest, Bytes, Int32, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Issue]] noraise
+  exchange : (@credential_resource.NativeCredentialScope, NativeLocalHttpSourceAccess) -> async (@credential_resource.NativeLocalCredentialExchangeRequest, Bytes, Int32, () -> Bool, Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Issue]] noraise
   close : () -> Bool
   finish : async () -> Bool noraise
   wait : async (Int64) -> Result[Unit, Issue] noraise

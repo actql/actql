@@ -39,6 +39,7 @@ interface OriginalTransportRequest {
   signal: AbortSignal;
   controller: AbortController | undefined;
   headers: string[];
+  keyedSourceDeadline?: boolean;
   credential?: Readonly<{index: number; headerBytes: number; maxHeaderBytes: number}>;
 }
 interface Acquisition {
@@ -323,7 +324,8 @@ function checkedOriginalHttpEndpoint(endpoint: string, code: string, allowHttp: 
 // Undefined means the existing generic/native fetch path, not a fallback for
 // malformed selected Undici configuration. No caller-controlled hooks run at
 // transport start. This thin adapter reuses the original SDK/Model lifetime.
-export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init: OriginalRequest, responseLimits: ResponseLimits, controller?: AbortController): Readonly<PhysicalTransport> | undefined {
+export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init: OriginalRequest, responseLimits: ResponseLimits, controller?: AbortController,
+  keyedSourceDeadline = false): Readonly<PhysicalTransport> | undefined {
   const original = installations.get(fetch as object);
   if (original === undefined) return undefined;
   if (original.timeouts?.callMs !== undefined &&
@@ -363,7 +365,7 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
     throw issue('UndiciOriginalRequestMismatch');
   }
   return prepareOriginalUndiciTransport(original, {
-    body: requestBody as string | undefined, signal: init.signal, controller, headers,
+    body: requestBody as string | undefined, signal: init.signal, controller, headers, keyedSourceDeadline,
     ...(credentialIndex === undefined ? {} : {credential: {
       index: credentialIndex, headerBytes, maxHeaderBytes: original.maxHeaderBytes,
     }}),
@@ -373,6 +375,13 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
 function prepareOriginalUndiciTransport(original: OriginalTransportSelection, input: OriginalTransportRequest) {
   const {credential, limits} = original;
   const {body: requestBody, signal, controller} = input;
+  const keyedTimeout = input.keyedSourceDeadline
+    ? Object.freeze(issue('UndiciOriginalKeyedSourceDeadline')) : undefined;
+  const rejectRead = keyedTimeout === undefined ? undefined : (error: unknown): never => {
+    if (signal.reason === keyedTimeout &&
+        (error === keyedTimeout || (error as {code?: string} | null)?.code === 'UND_ERR_ABORTED')) throw keyedTimeout;
+    throw error;
+  };
   const credentialHeader = input.credential;
   let headers: string[] | undefined = input.headers;
   // These are acquisition/backpressure controls, NOT hard socket/TLS/chunk or
@@ -557,8 +566,8 @@ function prepareOriginalUndiciTransport(original: OriginalTransportSelection, in
       // Escaped unread/reader views retain this SAME close observation after
       // the transport drops its own references. Do not make their cancellation
       // consult a mutable cell that physical cleanup can retire first.
-      return originalResponseView(response, responseBody, bodyClosed!);
-    });
+      return originalResponseView(response, responseBody, bodyClosed!, rejectRead);
+    }, rejectRead);
     // Cleanup needs settlement of this SAME request, not another retained
     // fulfilled response/header view. Callers keep the original value/error;
     // the handled child carries Unit on either outcome, never an I/O ACK.
@@ -618,7 +627,7 @@ function prepareOriginalUndiciTransport(original: OriginalTransportSelection, in
   const physical = bindCredential === undefined ? Object.freeze({invoke, cleanup})
     : Object.freeze({invoke, cleanup, bindCredential});
   return original.timeouts?.callMs === undefined ? physical
-    : withOriginalCallDeadline(physical, controller!, original.timeouts.callMs);
+    : withOriginalCallDeadline(physical, controller!, original.timeouts.callMs, keyedTimeout);
 }
 
 // The common Host has already selected and funded the TLS authority and
@@ -654,7 +663,7 @@ export async function prepareInstalledModelHttp(
 export function bindOriginalUndiciCredentialPort<Selection = string>(options: Omit<OriginalFetchOptions, 'registeredCredential'> &
   {method: OriginalHttpMethod | 'DELETE'; origin: string; path: string},
   controller: AbortController, borrowHeader: (selection: Selection, expiresAtMs: number) =>
-    Promise<readonly [string, string]>) {
+    Promise<readonly [string, string]>, keyedSourceDeadline = false) {
   // Only this credential port holds the transport selected for the Effect.
   const {responseLimits, origin, path} = options;
   const fetch = selectOriginalUndiciFetch(options, {origin, path});
@@ -666,7 +675,7 @@ export function bindOriginalUndiciCredentialPort<Selection = string>(options: Om
     const transport = prepareOriginalUndiciFetch(fetch, url,
       {method, body: method === 'GET' || method === 'DELETE' ? undefined : body,
         redirect: 'error', signal: controller.signal, headers},
-      responseLimits, controller);
+      responseLimits, controller, keyedSourceDeadline);
     if (transport === undefined) throw issue('UndiciOriginalRequestNotPrepared');
     return transport;
   };
@@ -676,7 +685,8 @@ export function bindOriginalUndiciCredentialPort<Selection = string>(options: Om
 // normal factory adds their Common quote to its original per-Task Model demand
 // before Plan/Scope admission. This wraps the SAME transport and controller;
 // it is not another lifetime owner, RunCancel, retry or physical cleanup ACK.
-function withOriginalCallDeadline(physical: Readonly<PhysicalTransport>, controller: AbortController, ms: number): Readonly<PhysicalTransport> {
+function withOriginalCallDeadline(physical: Readonly<PhysicalTransport>, controller: AbortController, ms: number,
+  keyedTimeout?: Error): Readonly<PhysicalTransport> {
   const reason = Object.freeze({code: 'UndiciOriginalCallTimeout'});
   let timer: NodeJS.Timeout | undefined;
   let finished = false;
@@ -691,7 +701,7 @@ function withOriginalCallDeadline(physical: Readonly<PhysicalTransport>, control
       finished = true;
       // Abort the original physical request/read only. The SDK's Run-cancel
       // function also sets stopped; using it here would falsify cancellation.
-      controller.abort(reason);
+      controller.abort(keyedTimeout ?? reason);
     }
   };
   const port: PhysicalTransport = {
@@ -700,7 +710,11 @@ function withOriginalCallDeadline(physical: Readonly<PhysicalTransport>, control
       // No timer, observer, await or different request precedes this invoke.
       const response = physical.invoke();
       try { timer = setTimeout(expire, ms); }
-      catch (error) {expire(); throw error;}
+      catch (error) {
+        finishResponse();
+        controller.abort(reason);
+        throw error;
+      }
       return response;
     },
     cleanup() {finishResponse(); return physical.cleanup();},
@@ -723,7 +737,8 @@ function originalHeadersView(originalHeaders: Dispatcher.ResponseData['headers']
   }});
 }
 
-function originalResponseView(response: Dispatcher.ResponseData, body: Dispatcher.ResponseData['body'], closed: Promise<boolean>): Readonly<OriginalResponse> {
+function originalResponseView(response: Dispatcher.ResponseData, body: Dispatcher.ResponseData['body'], closed: Promise<boolean>,
+  rejectRead?: (error: unknown) => never): Readonly<OriginalResponse> {
   // Do not copy the body through Response()/BodyReadable.body/toWeb/text/json.
   const headers = originalHeadersView(response.headers);
   let iterator: AsyncIterator<unknown> | undefined;
@@ -739,7 +754,8 @@ function originalResponseView(response: Dispatcher.ResponseData, body: Dispatche
     const originalReader: Readonly<OriginalReader> = Object.freeze({read() {
       if (reader !== originalReader) throw issue('UndiciOriginalReaderReleased');
       if (reading !== undefined) throw issue('UndiciOriginalReadPending');
-      reading = (iterator!.next() as Promise<IteratorResult<unknown>>).finally(() => { reading = undefined; });
+      const pull = iterator!.next() as Promise<IteratorResult<unknown>>;
+      reading = (rejectRead === undefined ? pull : pull.catch(rejectRead)).finally(() => { reading = undefined; });
       return reading;
     }, cancel, releaseLock() {
       if (reader !== originalReader) throw issue('UndiciOriginalReaderReleased');

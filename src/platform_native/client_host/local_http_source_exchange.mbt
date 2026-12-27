@@ -15,6 +15,7 @@ pub(all) enum NativeLocalHttpSourceExchangeIssue[PhysicalIssue] {
 ///|
 pub(all) enum NativeLocalHttpPhysicalFailure {
   ResponseLimit
+  KeyedDeadline
   InvalidResponse
   CredentialDenied
   Unavailable
@@ -36,6 +37,7 @@ pub(all) struct NativeLocalHttpSourceTransport[Issue] {
     Bytes,
     Int32,
     () -> Bool,
+    Bool,
   ) -> Result[@http.NativeHttpResponse, @effect.EffectSendFailure[Issue]] noraise
   close : () -> Bool
   finish : async () -> Bool noraise
@@ -82,18 +84,18 @@ fn[Issue] native_local_http_source_send(
           }
         }
     }
-    let request = match token.expires_at_milliseconds {
-      None => request
-      Some(expiry) =>
-        {
-          ..request,
-          expires_at_milliseconds: Int64::min(
-            request.expires_at_milliseconds,
-            expiry,
-          ),
-        }
+    let authorized_expiry = Int64::min(
+      original.expires_at_milliseconds,
+      token.expires_at_milliseconds.unwrap_or(original.expires_at_milliseconds),
+    )
+    // A tie still belongs to credential authority.
+    let keyed_deadline = request.expires_at_milliseconds < authorized_expiry
+    let request = if request.expires_at_milliseconds <= authorized_expiry {
+      request
+    } else {
+      { ..request, expires_at_milliseconds: authorized_expiry, }
     }
-    send(request, token.bytes, bound, permitted)
+    send(request, token.bytes, bound, permitted, keyed_deadline)
   }
 }
 
@@ -391,13 +393,16 @@ fn[PhysicalIssue] NativeLocalHttpSourceExchangeIssue::source_failure(
     ) => HttpCredentialDenied
     Credential(PossiblySent(CredentialExchangeOwner(ResourceRejected(status)))) =>
       HttpStatus(status)
-    Credential(DefinitelyNotSent(CredentialExchangePhysical(issue)))
-    | Credential(PossiblySent(CredentialExchangePhysical(issue))) =>
+    Credential(
+      DefinitelyNotSent(CredentialExchangePhysical(issue))
+      | PossiblySent(CredentialExchangePhysical(issue)) as sent,
+    ) =>
       match classify(issue) {
         ResponseLimit => HttpResponseLimit
+        KeyedDeadline if sent is PossiblySent(_) => HttpDurationLimit
         InvalidResponse => HttpInvalidResponse
         CredentialDenied => HttpCredentialDenied
-        Unavailable => SourceUnavailable
+        KeyedDeadline | Unavailable => SourceUnavailable
       }
     ReadScope(_) | Grant(_) | Credential(_) => SourceUnavailable
   }

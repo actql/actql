@@ -197,7 +197,7 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
     maxRequestBytes: number, origin: string, url: string, credential: Uint8Array,
     authentication: Readonly<{name: string; prefix: string}>, expiresAt: number, requestTimeoutMs: number, verb: string,
     names: readonly string[], values: readonly string[], observedHeaders: readonly string[],
-    body: string): Promise<PreparedSourceTransport> => {
+    body: string, keyedDeadline = false): Promise<PreparedSourceTransport> => {
     if ((verb !== 'GET' && verb !== 'POST') || !url.startsWith(origin + '/') ||
         names.length !== values.length || expiresAt <= Date.now()) {
       throw new TypeError('InvalidInstalledSourceHttp');
@@ -209,6 +209,7 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
     const {maxPlaintextBytes, maxBorrowedBackingBytes, maxReads: parserReads} =
       standardOriginalModelAcquisitionLimits;
     const controller = new AbortController();
+    const remaining = expiresAt - Date.now();
     const bind = bindOriginalUndiciCredentialPort<Uint8Array>({
       origin, path: url.slice(origin.length), endpoint: url, method: verb,
       certificateAuthority: ca === undefined ? undefined : Buffer.from(ca.buffer, ca.byteOffset, ca.byteLength),
@@ -222,12 +223,12 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
         maxReads: Math.max(2 * maxReads, parserReads),
       },
       transportTimeouts: {connectMs: 5000, headersMs: requestTimeoutMs, bodyMs: requestTimeoutMs,
-        callMs: Math.max(1, Math.min(requestTimeoutMs, expiresAt - Date.now()))},
+        callMs: Math.max(1, Math.min(requestTimeoutMs, remaining))},
     }, controller, async (bytes, expires) => {
       if (Date.now() >= expires) throw new TypeError('SourceCredentialExpired');
       const token = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('ascii');
       return [authentication.name, authentication.prefix + token];
-    });
+    }, keyedDeadline && remaining < requestTimeoutMs);
     return bind(url, credential, expiresAt, verb, requestNames, requestValues, body);
   };
   return {resolve, prepare};
