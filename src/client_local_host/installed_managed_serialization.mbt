@@ -247,10 +247,10 @@ fn prepare_installed_managed_serialization(
       is Some(inventory) &&
       @execution.preparation_representation_cost(inventory) is Some(borrowed) &&
       @execution.preparation_representation_cost({
-        record_headers: 6L + 3L * whole_inputs.to_int64(),
+        record_headers: 7L + 3L * whole_inputs.to_int64(),
         reference_slots: 14L * whole_inputs.to_int64() +
         proof_steps.to_int64() +
-        @lower.preparation_input_count(preparation).to_int64(),
+        2L * @lower.preparation_input_count(preparation).to_int64(),
         scalar_words: 4L * whole_inputs.to_int64() +
         @execution.generated_sequence_step_count(sequence).to_int64(),
         owned_utf16_units: 0L,
@@ -566,13 +566,13 @@ fn terminal_serialization_prefix_row_bound(
   input_rows : (Int32) -> Int32?,
   input_peak : Int32,
   output~ : @pipeline.Target? = None,
-) -> (Int32, Int32?)? {
+) -> (Int32, Bool, Int32?) {
   let prepared = @lower.bound_preparation(
     @execution.generated_sequence_owner(sequence),
   )
   let count = @lower.node_count(prepared)
   let mut work = client_local_schema_proof_work() - count
-  guard work >= 0 else { return None }
+  guard work >= 0 else { return (input_peak, false, None) }
   let steps : Array[Int32?] = Array::make(count, None)
   let rows_at = target => {
     match target {
@@ -581,22 +581,27 @@ fn terminal_serialization_prefix_row_bound(
     }
   }
   let mut peak = input_peak
+  let mut complete = true
   for index in 0..<@execution.generated_sequence_step_count(sequence) {
     guard @execution.generated_sequence_step_index_at(sequence, index)
       is Some(step) &&
       @lower.node_at(prepared, step) is Some(node) else {
-      return None
+      return (peak, false, None)
     }
     let ports = @lower.node_input_count(node)
-    guard ports <= work &&
-      client_local_schema_step_row_bound(node, rows_at) is Some(bound) else {
-      return None
-    }
+    guard ports <= work else { return (peak, false, None) }
     work -= ports
-    steps[step] = Some(bound)
-    peak = Int32::max(peak, bound)
+    // Downstream proofs can still use independent ports or a checked guard.
+    // An unknown output never erases the rows already proven at other steps.
+    match client_local_schema_step_row_bound(node, rows_at) {
+      Some(bound) => {
+        steps[step] = Some(bound)
+        peak = Int32::max(peak, bound)
+      }
+      None => complete = false
+    }
   }
-  Some((peak, output.bind(rows_at)))
+  (peak, complete, output.bind(rows_at))
 }
 
 ///|
@@ -604,45 +609,45 @@ fn settled_whole_serialization_row_bound(
   sequence : @execution.GeneratedSequence,
   upstream : Array[ClientSerializationUpstream],
   inputs : Array[@local.ManagedProviderInput],
-) -> Int32? {
+) -> (Int32, Bool)? {
   let prepared = @lower.bound_preparation(
     @execution.generated_sequence_owner(sequence),
   )
-  let ports : Array[Int32?] = Array::make(
-    @lower.preparation_input_count(prepared),
-    None,
-  )
+  let count = @lower.preparation_input_count(prepared)
+  let ports : Array[Int32?] = Array::make(count, None)
+  let bound_ports = Array::make(count, false)
   let mut peak = 0
+  let mut complete = true
   for index, input in inputs {
     guard input is @local.SuppliedRelationInput(read) else { return None }
-    let count = @execution.supplied_relation_read_row_count(read)
+    let rows = @execution.supplied_relation_read_row_count(read)
     let port = @execution.supplied_relation_read_input_index(read)
-    let (destination, rows) = match upstream.get(index) {
-      None if upstream.is_empty() => (port, count)
+    peak = Int32::max(peak, rows)
+    let (destination, proven_rows) = match upstream.get(index) {
+      None if upstream.is_empty() => (port, Some(rows))
       Some(source) => {
-        guard terminal_serialization_prefix_row_bound(
-            source.sequence,
-            input => if input == port { Some(count) } else { None },
-            count,
-            output=Some(source.target),
-          )
-          is Some((source_peak, Some(rows))) else {
-          return None
-        }
+        let (source_peak, source_complete, bound) = terminal_serialization_prefix_row_bound(
+          source.sequence,
+          input => if input == port { Some(rows) } else { None },
+          rows,
+          output=Some(source.target),
+        )
+        complete = complete && source_complete && bound is Some(_)
         peak = Int32::max(peak, source_peak)
-        (source.input, rows)
+        (source.input, bound)
       }
       None => return None
     }
-    guard ports.get(destination) is Some(None) else { return None }
-    ports[destination] = Some(rows)
-    peak = Int32::max(peak, rows)
+    guard bound_ports.get(destination) == Some(false) else { return None }
+    bound_ports[destination] = true
+    ports[destination] = proven_rows
   }
-  terminal_serialization_prefix_row_bound(
+  let (peak, terminal_complete, _) = terminal_serialization_prefix_row_bound(
     sequence,
     port => ports.get(port).bind(value => value),
     peak,
-  ).map(pair => pair.0)
+  )
+  Some((peak, complete && terminal_complete))
 }
 
 ///|
@@ -655,30 +660,24 @@ fn price_settled_whole_serialization_prefix(
   @execution.FixedInputGuardMeasureLimits,
   @execution.ExecutionCapacity,
 )? {
-  let rows = match
-    settled_whole_serialization_row_bound(
+  guard settled_whole_serialization_row_bound(
       selected.sequence,
       selected.upstream,
       inputs,
-    ) {
-    Some(rows) => rows
-    None => {
-      guard selected.whole_plan is Some(original) &&
-        original.whole_sources.length() == inputs.length() else {
-        return None
-      }
-      // A declined proof supplies no output bound. Use the Whole Source
-      // admission envelope, and preserve every already supplied input.
-      let mut rows = installed_whole_source_input_rows(original.whole_sources)
-      for input in inputs {
-        guard input is @local.SuppliedRelationInput(read) else { return None }
-        rows = Int32::max(
-          rows,
-          @execution.supplied_relation_read_row_count(read),
-        )
-      }
-      rows
+    )
+    is Some((peak, complete)) else {
+    return None
+  }
+  let rows = if complete {
+    peak
+  } else {
+    guard selected.whole_plan is Some(original) &&
+      original.whole_sources.length() == inputs.length() else {
+      return None
     }
+    // Preserve all supplied inputs and intermediate proofs while leaving the
+    // unproved extent to the original Whole Source admission envelope.
+    Int32::max(peak, installed_whole_source_input_rows(original.whole_sources))
   }
   if rows <= selected.execution.rows.max_rows {
     return Some(

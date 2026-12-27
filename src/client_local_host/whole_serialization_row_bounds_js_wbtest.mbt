@@ -70,7 +70,7 @@ let whole_unpivot_serialization_document : String =
   #|{"version":"actql/0.1","id":"whole-unpivot","stages":[{"id":"main","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"from":"remote","derive":{"first":{"field":"id"},"second":{"field":"id"}},"as":"selected"},{"unpivot":{"columns":["first","second"],"keep":["id"],"name_column":"metric","value_column":"value"},"as":"reshaped"},{"assert_rows":{"unique_by":["id","metric"]}},{"serialize":{"format":"jsonl","fields":["id","metric","value"],"name":"rows.jsonl","order_by":[{"id":"asc"},{"metric":"asc"}],"bounds":{"max_rows":100,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
 
 ///|
-fn finish_whole_unpivot_prefix(
+fn finish_whole_serialization_prefix_for_test(
   prefix : ClientSerializationPrefix,
 ) -> @execution.CompletedOutput raise {
   let mut completed = None
@@ -150,9 +150,12 @@ async test "Whole Serialization bounds both sides of the original 100-row UNPIVO
   ).unwrap()
   for (count, expected) in [(50, 100), (51, 102)] {
     let input = whole_serialization_settled_input(sequence, 0, count)
-    let admitted_rows = settled_whole_serialization_row_bound(sequence, [], [
-      input,
-    ]).unwrap()
+    let (admitted_rows, complete) = settled_whole_serialization_row_bound(
+      sequence,
+      [],
+      [input],
+    ).unwrap()
+    assert_true(complete)
     assert_eq(admitted_rows, expected)
     let plan = client_local_capacity_plan(
       [sequence],
@@ -185,7 +188,7 @@ async test "Whole Serialization bounds both sides of the original 100-row UNPIVO
       ledger,
       None,
     ).unwrap()
-    let completion = finish_whole_unpivot_prefix(prefix)
+    let completion = finish_whole_serialization_prefix_for_test(prefix)
     assert_eq(@execution.completed_row_count(completion), expected)
     let encoder = @publication_host.start_client_serialization_encoder(
       component.barrier,
@@ -212,7 +215,8 @@ async test "Whole Serialization bounds both sides of the original 100-row UNPIVO
     assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   }
   assert_true(
-    terminal_serialization_prefix_row_bound(sequence, _ => None, 0) is None,
+    terminal_serialization_prefix_row_bound(sequence, _ => None, 0)
+    is (_, false, None),
   )
   assert_true(
     terminal_serialization_prefix_row_bound(
@@ -220,7 +224,7 @@ async test "Whole Serialization bounds both sides of the original 100-row UNPIVO
       _ => Some(1073741824),
       1073741824,
     )
-    is None,
+    is (1073741824, false, None),
   )
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
@@ -446,7 +450,7 @@ async test "settled Whole Serialization grows its original 100-row quote and wri
   let (prefix, ledger) = start_settled_whole_serialization_for_test(
     selected, captured, 102,
   )
-  let completed = finish_whole_unpivot_prefix(prefix)
+  let completed = finish_whole_serialization_prefix_for_test(prefix)
   let encoder = @publication_host.start_client_serialization_encoder(
     component.barrier,
     max_rows=demand.generation_rows,
@@ -468,9 +472,14 @@ async test "settled Whole Serialization grows its original 100-row quote and wri
 }
 
 ///|
-async test "Whole Serialization prices an unproved Lag with its original Whole capacity" {
-  let text =
-    #|{"version":"actql/0.1","id":"whole-window","stages":[{"id":"main","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"from":"remote","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","analytic":{"partition_by":[],"order_by":[{"field":"id","dir":"asc","nulls":"last"}],"functions":{"previous":{"fn":"lag","expr":{"field":"id"}}}},"as":"shifted"},{"serialize":{"format":"jsonl","fields":["id","previous"],"name":"lag.jsonl","order_by":[{"id":"asc"}],"bounds":{"max_rows":102,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
+async fn assert_whole_lag_serialization(
+  text : String,
+  expected_body : String,
+  adopted_rows~ : Int32,
+  captured_rows~ : Int32,
+  proven_peak~ : Int32,
+  priced_rows~ : Int32,
+) -> Unit {
   let original = @json.parse(source_query_original_environment)
   let window = @json.parse(before_limit_standard_environment)
   guard original is Object(root) &&
@@ -490,20 +499,24 @@ async test "Whole Serialization prices an unproved Lag with its original Whole c
   }
   let (parent, holder, selected, component) = whole_serialization_pricing_fixture(
     text,
-    128,
+    adopted_rows,
     environment_wire=original.stringify(),
   )
-  let captured = whole_serialization_settled_input(selected.sequence, 0, 101)
+  let captured = whole_serialization_settled_input(
+    selected.sequence,
+    0,
+    captured_rows,
+  )
   assert_eq(selected.execution.rows.max_rows, 100)
-  assert_true(
-    settled_whole_serialization_row_bound(selected.sequence, [], [captured])
-    is None,
+  assert_eq(
+    settled_whole_serialization_row_bound(selected.sequence, [], [captured]),
+    Some((proven_peak, false)),
   )
   let (prefix, ledger) = start_settled_whole_serialization_for_test(
-    selected, captured, 128,
+    selected, captured, priced_rows,
   )
-  let completed = finish_whole_unpivot_prefix(prefix)
-  assert_eq(@execution.completed_row_count(completed), 101)
+  let completed = finish_whole_serialization_prefix_for_test(prefix)
+  assert_eq(@execution.completed_row_count(completed), proven_peak)
   let demand = selected.terminal_output.unwrap()
   let encoder = @publication_host.start_client_serialization_encoder(
     component.barrier,
@@ -536,18 +549,59 @@ async test "Whole Serialization prices an unproved Lag with its original Whole c
       Ok(())
     },
   )
-  let expected = StringBuilder()
-  expected.write_string("{\"id\":1,\"previous\":null}\n")
-  for row in 2..<=101 {
-    expected.write_string("{\"id\":\{row},\"previous\":\{row - 1}}\n")
-  }
-  let body = @utf8.encode(expected.to_string())
+  let body = @utf8.encode(expected_body)
   assert_eq(Bytes::from_array(wire), body)
   assert_eq(written.unwrap().content_cid, "sha256:" + @sha.hex(body))
   assert_true(cleanup_client_serialization_prefix(prefix).unwrap())
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
   abort_request_preparation_after_cleanup(parent).unwrap()
+}
+
+///|
+async test "Whole Serialization keeps a proven peak before an unproved Lag" {
+  let text =
+    #|{"version":"actql/0.1","id":"whole-window","stages":[{"id":"main","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"from":"remote","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","analytic":{"partition_by":[],"order_by":[{"field":"id","dir":"asc","nulls":"last"}],"functions":{"previous":{"fn":"lag","expr":{"field":"id"}}}},"as":"shifted"},{"serialize":{"format":"jsonl","fields":["id","previous"],"name":"lag.jsonl","order_by":[{"id":"asc"}],"bounds":{"max_rows":102,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
+  let expected = StringBuilder()
+  expected.write_string("{\"id\":1,\"previous\":null}\n")
+  for row in 2..<=101 {
+    expected.write_string("{\"id\":\{row},\"previous\":\{row - 1}}\n")
+  }
+  assert_whole_lag_serialization(
+    text,
+    expected.to_string(),
+    adopted_rows=128,
+    captured_rows=101,
+    proven_peak=101,
+    priced_rows=128,
+  )
+  let lag =
+    #|{"analytic":{"partition_by":[],"order_by":[{"field":"id","dir":"asc","nulls":"last"},{"field":"metric","dir":"asc","nulls":"last"}],"functions":{"previous":{"fn":"lag","expr":{"field":"value"}}}}}
+  let expanded = whole_unpivot_serialization_document
+    .replace(old="\"max_rows\":100", new="\"max_rows\":102")
+    .replace(old="{\"serialize\"", new=lag + ",{\"serialize\"")
+    .replace(
+      old="[\"id\",\"metric\",\"value\"]",
+      new="[\"id\",\"metric\",\"previous\",\"value\"]",
+    )
+  let expected = StringBuilder()
+  for id in 1..<=51 {
+    let previous = if id == 1 { "null" } else { (id - 1).to_string() }
+    expected.write_string(
+      "{\"id\":\{id},\"metric\":\"first\",\"previous\":\{previous},\"value\":\{id}}\n",
+    )
+    expected.write_string(
+      "{\"id\":\{id},\"metric\":\"second\",\"previous\":\{id},\"value\":\{id}}\n",
+    )
+  }
+  assert_whole_lag_serialization(
+    expanded,
+    expected.to_string(),
+    adopted_rows=100,
+    captured_rows=51,
+    proven_peak=102,
+    priced_rows=102,
+  )
 }
 
 ///|
@@ -584,7 +638,7 @@ test "Whole Serialization uses each checked JOIN producer and receiving port" {
     ]
     assert_eq(
       settled_whole_serialization_row_bound(sequence, upstream, inputs),
-      Some(100),
+      Some((100, true)),
     )
   }
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -688,7 +742,7 @@ async test "Whole Serialization keeps three checked upstream results on their or
   })
   assert_eq(
     settled_whole_serialization_row_bound(sequence, upstream, inputs),
-    Some(3),
+    Some((3, true)),
   )
   let plan = client_local_capacity_plan(
     [sequence],
@@ -746,7 +800,7 @@ async test "Whole Serialization keeps three checked upstream results on their or
     plan.execution,
     plan.measurement,
   ).unwrap()
-  let completed = finish_whole_unpivot_prefix(prefix)
+  let completed = finish_whole_serialization_prefix_for_test(prefix)
   let encoder = @publication_host.start_client_serialization_encoder(
     component.barrier,
     max_rows=100,
