@@ -246,15 +246,6 @@ test('grant expiry after response authorization remains access denial', async ()
     {code: 'ResultAccessDenied'});
 });
 
-test('uncertain commit confirmation exposes no description and is not absence', async () => {
-  const failure = Object.assign(new Error('confirmation unavailable'),
-    {code: 'PublicationCommitUnknown'});
-  const {service, calls} = fixture({committed: () => { throw failure; }});
-  await assert.rejects(describeAuthorizedResult(service, request()),
-    error => error === failure);
-  assert.deepEqual(calls.map(([name]) => name), ['index']);
-});
-
 test('an aborted metadata request opens neither payload nor Run cancellation', async () => {
   const abort = new AbortController();
   const {service, calls} = fixture({authorize: async () => {

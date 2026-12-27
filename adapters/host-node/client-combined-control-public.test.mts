@@ -475,6 +475,57 @@ for (const mode of ['local', 'remote'] as const) {
     fixture.passed();
   });
 
+  test(`${mode}: Result description recovers the same publication after a Store read failure`, async t => {
+    const scratch = await controlScratch(t);
+    const accountFile = await adoptValuesHost(join(scratch.path, 'host'), {resultNames: ['answer', 'unpublished']});
+    const fixture = await openCombinedControl(t, mode, {scratch, accountFile, realization: 'source-free-values'});
+    const run = await fixture.client.start(program);
+    const state = await stoppedRun(run);
+    const result = run.result('answer');
+    const description = await result.describe();
+    const path = join(fixture.directory, 'state/client.sqlite3');
+    const journal = new DatabaseSync(path, {readOnly: true});
+    t.after(() => journal.close());
+    const publication = journal.prepare(`SELECT record_key, revision, body FROM actql_records
+      WHERE namespace = 'public_index'`);
+    const usage = journal.prepare(`SELECT record_key, revision, body FROM actql_records
+      WHERE namespace = 'manifest_read_grant_use' ORDER BY record_key`);
+    const [original, unexpected] = publication.all();
+    assert.ok(original);
+    assert.equal(unexpected, undefined);
+    const {record_key: publicationKey} = original;
+    assert.equal(typeof publicationKey, 'string');
+    const attempts = journal.prepare("SELECT COUNT(*) AS count FROM actql_records WHERE namespace = 'delivery_attempt'");
+    const iterate = StatementSync.prototype.iterate;
+    const before = usage.all();
+    let unavailableReads = 0;
+    const observation = t.mock.method(StatementSync.prototype, 'iterate', function(this: StatementSync,
+      ...args: Parameters<StatementSync['iterate']>) {
+      if (args.includes('public_index') && args.includes(publicationKey)) {
+        unavailableReads++;
+        throw new Error('TEST_PUBLICATION_INDEX_READ_UNAVAILABLE');
+      }
+      return Reflect.apply(iterate, this, args);
+    });
+    try {
+      await assert.rejects(result.describe(), {code: 'ResultDescriptionUnavailable'});
+      assert.equal(unavailableReads, 1);
+      assert.deepEqual(usage.all(), before);
+      assert.deepEqual(publication.all(), [original]);
+    } finally {
+      observation.mock.restore();
+    }
+
+    await assert.rejects(run.result('unpublished').describe(), {code: 'ResultAccessDenied'});
+    assert.deepEqual(usage.all(), before);
+    assert.deepEqual(await result.describe(), description);
+    assert.equal(usage.all().length, before.length + 1);
+    assert.deepEqual(publication.all(), [original]);
+    assert.equal(attempts.get()?.count, 0);
+    assert.equal((await run.status()).revision, state.revision);
+    fixture.passed();
+  });
+
   test(`${mode}: combined wait holds the same revision until its deadline`, async t => {
     const fixture = await openCombinedControl(t, mode);
     const run = await fixture.client.start(program);
