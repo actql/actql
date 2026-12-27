@@ -532,7 +532,7 @@ async fn refresh_original_publication_status(
   now : () -> Double,
   published : Bool,
   observe_owner~ : (@publication.RunOwnerObservation) -> Unit,
-) -> Result[String, InstalledLocalRuntimeIssue] {
+) -> Result[String, InstalledLocalRuntimeIssue] noraise {
   let (runtime, read, store, owned) = match
     begin_saved_run_observation(
       original,

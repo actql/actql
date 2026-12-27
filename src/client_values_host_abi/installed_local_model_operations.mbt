@@ -238,11 +238,34 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
       Some((principal, account))
     LocalStatus(_, _) => None
   }
-  let status = (reconcile_unobserved_start : Bool) => {
-    owner
-    .saved_status(reference, now(), reconcile_unobserved_start~)
-    .bind(saved => saved.map_err(issue => SavedState(issue)))
-    .bind(installed_local_project_saved_status)
+  async fn status(
+    reconcile_unobserved_start : Bool,
+  ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
+    let saved = match
+      owner.saved_status(reference, now(), reconcile_unobserved_start~) {
+      Ok(saved) => saved
+      Err(issue) => return Err(issue)
+    }
+    match @installed_host.native_saved_run_status_observation(saved) {
+      // The journal locator alone cannot attest a stopped dependent Entry.
+      Ok(ReadModelTerminalStatus) =>
+        refresh_original_publication_status(
+          self.original,
+          if configured_reviewer is None {
+            Some(self.connection)
+          } else {
+            None
+          },
+          owner,
+          reference,
+          now,
+          false,
+          observe_owner=_ => (),
+        )
+      Ok(ReadPublishedStatus(state)) | Ok(RetainedStatus(state)) =>
+        installed_local_project_saved_status(state)
+      Err(issue) => Err(SavedState(issue))
+    }
   }
   // A committed checkpoint can already own an active registered transfer.
   // Borrow its control Read just as status does. Only an idle Host can
@@ -262,9 +285,11 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
         return installed_local_project_saved_status(saved)
       Ok(ResumeEffect(target)) if target.checkpoint_kind() ==
         @checkpoint.ReadAccess =>
-        return self
-          .drive_target_read(target, now, yield_turn, ports, https_target)
-          .bind(_ => status(false))
+        match
+          self.drive_target_read(target, now, yield_turn, ports, https_target) {
+          Ok(_) => return status(false)
+          Err(issue) => return Err(issue)
+        }
       Ok(ResumeEffect(target)) =>
         return self
           .drive_original_effect_target(
