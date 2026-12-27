@@ -417,6 +417,19 @@ for (const mode of ['local', 'remote'] as const) {
     const run = await fixture.client.start(program);
     await stoppedRun(run);
     const result = run.result('answer');
+    const journal = new DatabaseSync(join(fixture.directory, 'state/client.sqlite3'), {readOnly: true});
+    try {
+      const readEffects = journal.prepare(`SELECT namespace, record_key, revision, body
+        FROM actql_records WHERE namespace IN ('manifest_read_grant_use', 'delivery_attempt', 'trusted_clock')
+        ORDER BY namespace, record_key`);
+      const before = readEffects.all();
+      for (const limits of [{maxWireBytes: 1}, {maxNodes: 1}, {maxDepth: 1}]) {
+        await assert.rejects(result.describe(limits), {code: 'ResultDescriptionTooLarge'});
+        assert.deepEqual(readEffects.all(), before);
+      }
+    } finally {
+      journal.close();
+    }
     const original = await result.describe();
     assert.equal(original.resultName, 'answer');
     assert.deepEqual(original.ref, run.ref);

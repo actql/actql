@@ -262,13 +262,6 @@ test('uncertain commit confirmation exposes no description and is not absence', 
   assert.deepEqual(calls.map(([name]) => name), ['index']);
 });
 
-test('oversized descriptions fail before consuming the Manifest grant', async () => {
-  const {service, calls} = fixture();
-  await assert.rejects(describeAuthorizedResult(service,
-    {...request(), maxNodes: 1}), {code: 'ResultDescriptionTooLarge'});
-  assert.equal(calls.some(([kind]) => kind === 'consume'), false);
-});
-
 test('an aborted metadata request opens neither payload nor Run cancellation', async () => {
   const abort = new AbortController();
   const {service, calls} = fixture({authorize: async () => {
