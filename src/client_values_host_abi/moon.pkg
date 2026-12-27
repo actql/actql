@@ -66,8 +66,6 @@ import {
   "actql/actql/physical_manifest" @manifest,
   "actql/actql/connectors/local/driver" @binding15,
   "actql/actql/effect_application" @effect,
-  "actql/actql/pipeline_check_context" @context,
-  "actql/actql/lowering_relation" @lower,
   "actql/actql/canonical_json" @identity,
   "actql/actql/canonical_value",
   "actql/actql/execution_authorization" @authorization,
