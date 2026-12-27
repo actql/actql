@@ -6,7 +6,7 @@ import {type WorkerdHostInstallation, installWorkersHost} from './installed-host
 import {options, refusal, session, testInstallation} from './installed-host.fixture.mjs';
 import {reopenNamedResults} from './installed-named-results.fixture.mjs';
 import {durableSiteCase} from './durable-site.fixture.mjs';
-import {holdNextJournalClose, observedPublication,
+import {forgetObservedPublication, holdNextJournalClose, observedPublication,
   pauseNextDeliveryFinish} from './installed-journal-observer.fixture.mjs';
 
 function start(client: Client, document: string, requestId: string) {
@@ -119,12 +119,15 @@ export async function reopenRelation({originals, document}: {
     const run = await start(client, document, 'relation');
     return snapshot(run);
   });
+  const discardedOriginalObservation = forgetObservedPublication(original.ref) &&
+    observedPublication(original.ref) === undefined;
   const restored = await session(await open(options), async client => {
     const changed = {...original.ref, runDefinitionCid: 'sha256:' + 'c'.repeat(64)};
     const denied = await refusal(() => client.attach(changed));
-    return {denied, snapshot: await snapshot(await client.attach(original.ref))};
+    const reopened = await snapshot(await client.attach(original.ref));
+    return {denied, snapshot: reopened, publicationFromJournal: observedPublication(original.ref, 'answer', true)};
   });
-  return {original, restored, starts};
+  return {original, discardedOriginalObservation, restored, starts};
 }
 
 export async function retryJournalClose(originals: WorkerdHostInstallation['originals']) {

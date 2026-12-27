@@ -480,14 +480,20 @@ test('installed Workerd preserves Native relation Results and isolates refused r
         method: 'POST', body: JSON.stringify({originals: workerdRuntimeOriginals('a'.repeat(40)), document}),
       });
       if (!reply.ok) assert.fail(name + ' ' + await reply.text());
-      const {original, restored, starts} = await reply.json() as
+      const {original, discardedOriginalObservation, restored, starts} = await reply.json() as
         Awaited<ReturnType<typeof import('./installed-result-parity.fixture.mjs').reopenRelation>>;
       assert.deepEqual(original.result.rows, expected, name);
-      assert.equal(original.result.publication?.artifact?.actual_row_count, expected.length, name);
+      const artifact = original.result.publication?.artifact;
+      assert.ok(artifact, name);
+      assert.equal(artifact.actual_row_count, expected.length, name);
+      assert.equal(artifact.result_artifact_cid, original.result.artifactCid, name);
+      assert.match(artifact.logical_result_cid, /^sha256:[0-9a-f]{64}$/, name);
       if (name === 'empty' || name === 'measured-nullable' || name === 'nullable') {
         assert.deepEqual(original.result.columns, [{name: 'id', type: 'number', nullable: true}]);
       }
+      assert.equal(discardedOriginalObservation, true, name);
       assert.equal(restored.denied, 'RunStateAccessDenied', name);
+      assert.deepEqual(restored.publicationFromJournal, original.result.publication, name);
       assert.deepEqual(restored.snapshot, original, name);
       assert.deepEqual(starts, [original.ref], name);
     });

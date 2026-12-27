@@ -2,11 +2,15 @@ import {instantiate as instantiateOriginal} from '../../_build/workers/modules/b
 import type {Execution} from '@actql/sdk';
 
 type Result<T> = {$tag: 0} | {$tag: 1; _0: T};
+type JournalRow = {body: Uint8Array};
+type JournalBodyBatch = {$tag: 0; _0: readonly Result<JournalRow | undefined>[]} | {$tag: 1 | 2 | 3};
 type JournalConnection = {
   close(): Result<void>;
   transaction_active(): Result<boolean>;
   transaction_step(step: 0 | 3): {result: Result<unknown>};
-  read_exact_body(...parameters: unknown[]): Result<{body: Uint8Array}>;
+  read_row(...parameters: unknown[]): Result<JournalRow | undefined>;
+  read_exact_body(...parameters: unknown[]): Result<JournalRow>;
+  read_body_batch(...parameters: unknown[]): Result<JournalBodyBatch>;
   mutate_record(mutation: unknown, key: unknown, body: Uint8Array, ...rest: unknown[]): Result<unknown>;
 };
 type Journal = {connect(...parameters: unknown[]): Result<{_0: JournalConnection}>};
@@ -26,8 +30,9 @@ type Manifest = {
 };
 
 const decoder = new TextDecoder('utf-8', {fatal: true});
-const indices = new Map<string, PublicIndex>();
-const manifests = new Map<string, Manifest>();
+type Observation<T> = {record: T; fromRead: boolean};
+const indices = new Map<string, Observation<PublicIndex>>();
+const manifests = new Map<string, Observation<Manifest>>();
 let pauseFinish = false;
 type HeldJournalClose = {connection?: JournalConnection; attempts: number; returns: number};
 let closePause: HeldJournalClose | undefined;
@@ -56,22 +61,32 @@ function recordKey(namespace: string, scope: string, definition: string) {
   return JSON.stringify([namespace, scope, definition]);
 }
 
-function remember(body: Uint8Array) {
+function remember(body: Uint8Array, fromRead: boolean) {
   if (body[0] !== 123) return;
   let record: PublicIndex | Manifest | null;
   try {record = JSON.parse(decoder.decode(body));}
   catch {return;}
   if (record?.version === 'actql-public-index-entry/0.1') {
-    indices.set(recordKey(record.namespace_id, record.authority_scope_cid, record.run_definition_cid), record);
+    indices.set(recordKey(record.namespace_id, record.authority_scope_cid, record.run_definition_cid), {record, fromRead});
   } else if (record?.version === 'actql-result-manifest/0.1') {
-    manifests.set(record.result_manifest_cid, record);
+    manifests.set(record.result_manifest_cid, {record, fromRead});
   }
 }
 
-export function observedPublication(ref: Execution['ref'], name = 'answer') {
+export function observedPublication(ref: Execution['ref'], name = 'answer', requireRead = false) {
   const index = indices.get(recordKey(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid));
   if (!index) return undefined;
-  return {index, artifact: manifests.get(index.result_manifest_cid)?.results[name]};
+  const manifest = manifests.get(index.record.result_manifest_cid);
+  if (requireRead && (!index.fromRead || !manifest?.fromRead)) return undefined;
+  return {index: index.record, artifact: manifest?.record.results[name]};
+}
+
+export function forgetObservedPublication(ref: Execution['ref']) {
+  const key = recordKey(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid);
+  const index = indices.get(key);
+  if (!index) return false;
+  indices.delete(key);
+  return manifests.delete(index.record.result_manifest_cid);
 }
 
 // The installed Workerd bridge supplies the actual Journal and owns every
@@ -104,7 +119,7 @@ export function instantiate(
         const opened = connect.apply(this, parameters);
         if (opened.$tag === 0) return opened;
         const connection = opened._0._0;
-        const {close, read_exact_body, mutate_record} = connection;
+        const {close, read_row, read_exact_body, read_body_batch, mutate_record} = connection;
         let heldClose: HeldJournalClose | undefined;
         connection.close = function () {
           const state = heldClose ?? closePause;
@@ -126,14 +141,28 @@ export function instantiate(
           }
           return reply;
         };
+        connection.read_row = function (...parameters) {
+          const reply = read_row.apply(this, parameters);
+          if (reply.$tag === 1 && reply._0) remember(reply._0.body, true);
+          return reply;
+        };
         connection.read_exact_body = function (...parameters) {
           const reply = read_exact_body.apply(this, parameters);
-          if (reply.$tag === 1) remember(reply._0.body);
+          if (reply.$tag === 1) remember(reply._0.body, true);
+          return reply;
+        };
+        connection.read_body_batch = function (...parameters) {
+          const reply = read_body_batch.apply(this, parameters);
+          if (reply.$tag === 1 && reply._0.$tag === 0) {
+            for (const row of reply._0._0) {
+              if (row.$tag === 1 && row._0) remember(row._0.body, true);
+            }
+          }
           return reply;
         };
         connection.mutate_record = function (mutation, key, body, ...rest) {
           const reply = mutate_record.call(this, mutation, key, body, ...rest);
-          if (reply.$tag === 1) remember(body);
+          if (reply.$tag === 1) remember(body, false);
           return reply;
         };
         return opened;
