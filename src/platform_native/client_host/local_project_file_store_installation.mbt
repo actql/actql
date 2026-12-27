@@ -1094,10 +1094,8 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_project_file_store_row(
     native_client_effect_storage_profile.response_bytes,
     saved,
     fn(locator, key, basis) {
-      guard source() is Some(input) &&
-        @values.reference_wire(input.reference) == request.content_wire &&
-        @values.reference_available(input.reference) &&
-        self.with_approved_effect_read(
+      // Restoring the input can open the original physical Content reader.
+      guard self.with_approved_effect_read(
           () => {
             let capture = controlled.receiver.capture
             if capture.with_current_adoption_material_in_original_read((
@@ -1115,7 +1113,10 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_project_file_store_row(
           },
           controlled~,
         )
-        is Ok(_) else {
+        is Ok(_) &&
+        source() is Some(input) &&
+        @values.reference_wire(input.reference) == request.content_wire &&
+        @values.reference_available(input.reference) else {
         return Err(HostAttestationUnavailable)
       }
       let action = self.with_approved_effect_read(
