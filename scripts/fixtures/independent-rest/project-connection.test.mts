@@ -472,34 +472,77 @@ import {connect} from '@actql/node';
 
 const [directory, originalsFile, mode, certificateRoot] = process.argv.slice(1);
 const originals = JSON.parse(await readFile(originalsFile, 'utf8'));
-async function checkSaved(options) {
+const isFresh = mode.endsWith('-fresh');
+async function checkSaved(options, changeAccount) {
   const client = await connect(options);
   try {
     const results = [];
+    const savedResults = [];
     for (const {run} of originals) {
       const saved = await client.attach(run);
       assert.deepEqual(saved.ref, run);
       assert.equal((await saved.status()).status, 'succeeded');
-      results.push(await saved.result('entries').all());
+      const result = saved.result('entries');
+      savedResults.push({saved, result});
+      results.push(await result.all());
+    }
+    if (changeAccount !== undefined) {
+      changeAccount(false);
+      for (const {saved, result} of savedResults) {
+        await assert.rejects(result.all(), {code: 'ResultAccessDenied', rowsYielded: 0});
+        assert.equal((await saved.status()).status, 'succeeded');
+      }
+      changeAccount(true);
+      for (const [index, {result}] of savedResults.entries()) {
+        assert.deepEqual(await result.all(), results[index]);
+      }
     }
     return results;
   } finally { await client.close(); }
 }
-if (mode === 'local') {
-  const installation = {directory};
-  console.log(JSON.stringify({pid: process.pid, results: await checkSaved({
-    mode: 'local', owner: 'local', durability: 'durable', installation,
-  })}));
+async function checkFresh(options) {
+  const client = await connect(options);
+  try {
+    async function acquire(connection) {
+      const submissionRef = client.newSubmission({nonce: 'mixed-' + mode + '-' + connection});
+      const execution = await client.startSource('SELECT id, label FROM ' + connection + '.entries |> RESULT entries',
+        {format: 'sql', submissionRef});
+      const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      return {execution, state};
+    }
+    const shop = await acquire('shop');
+    assert.equal(shop.state.status, 'succeeded', JSON.stringify(shop.state));
+    const second = await acquire('second');
+    assert.notDeepEqual(second.execution.ref, shop.execution.ref);
+    assert.equal(second.state.status, 'failed', JSON.stringify(second.state));
+    assert.equal(second.state.terminal_error?.code, 'ACTQL_E_SOURCE_READ_UNAVAILABLE');
+    assert.match(second.state.terminal_error?.message ?? '', /connections\\.second\\.definition requires SDK decodePage/u);
+    assert.equal(second.state.result_available, false);
+    return await shop.execution.result('entries').all();
+  } finally { await client.close(); }
+}
+if (mode.startsWith('local')) {
+  const options = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory}};
+  const results = isFresh ? await checkFresh(options) : await checkSaved(options);
+  console.log(JSON.stringify({pid: process.pid, results}));
 } else {
   const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
   const account = await readFile(join(directory, 'source', 'account.json'));
+  const deniedResultRead = JSON.parse(account);
+  const originalEntries = deniedResultRead.entries;
+  deniedResultRead.entries = originalEntries.filter(({entry_id}) =>
+    entry_id !== 'local-result-read' && entry_id !== 'local-result-original-read');
+  assert.equal(deniedResultRead.entries.length, originalEntries.length - 1);
+  const deniedAccount = Buffer.from(JSON.stringify(deniedResultRead));
+  let activeAccount = account;
   const token = 'mixed-project-fixture-token';
   const principal = 'local-cli';
   const host = await openInstalledRemoteHttpHost({
     directory, workspaceId: 'mixed-rest-project',
     authenticate: header => header === 'Bearer ' + token ? principal : undefined,
     authorization: {principal, connection: 'local', realization: 'https-source-query',
-      currentAccount: subject => subject === principal ? account : undefined},
+      currentAccount: subject => subject === principal ? activeAccount : undefined},
   });
   const server = createServer({
     key: await readFile(join(certificateRoot, 'resource.key')),
@@ -509,12 +552,12 @@ if (mode === 'local') {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const endpoint = 'https://127.0.0.1:' + server.address().port + '/';
-    const results = await checkSaved({
-      mode: 'remote', endpoint, token, durability: 'durable',
-    });
+    const options = {mode: 'remote', endpoint, token, durability: 'durable'};
+    const results = isFresh ? await checkFresh(options) :
+      await checkSaved(options, allowed => {activeAccount = allowed ? account : deniedAccount;});
     const python = process.env.ACTQL_CONNECTOR_ADDITION_PYTHON;
     let pythonResults;
-    if (python !== undefined) {
+    if (!isFresh && python !== undefined) {
       const script = [
         'import json, os, ssl, sys',
         'from actql_sdk import Client',
@@ -581,15 +624,19 @@ test('a mixed adopted REST Project reopens both Results without its second decod
   const originalsFile = join(root, 'mixed-originals.json');
   await writeFile(originalsFile, JSON.stringify(originals), {flag: 'wx'});
   await fixtureCertificates(root);
-  for (const mode of ['local', 'https']) {
-    const cold = execute(process.execPath, [
+  async function reconnect(mode: string) {
+    const child = execute(process.execPath, [
       '--input-type=module', '-e', reconnectMixedRestProject, project.directory, originalsFile, mode, root,
-    ], {cwd: project.consumer, timeout: 45_000, maxBuffer: 64 * 1024,
+    ], {cwd: project.consumer, timeout: 75_000, maxBuffer: 64 * 1024,
       env: {...process.env, NODE_EXTRA_CA_CERTS: join(root, 'ca.crt')}});
-    assert(cold.child.pid);
-    const observed = JSON.parse((await cold).stdout);
-    assert.equal(observed.pid, cold.child.pid);
+    assert(child.child.pid);
+    const observed = JSON.parse((await child).stdout);
+    assert.equal(observed.pid, child.child.pid);
     assert.notEqual(observed.pid, process.pid);
+    return observed;
+  }
+  for (const mode of ['local', 'https']) {
+    const observed = await reconnect(mode);
     assert.deepEqual(observed.results, [rows, transformed]);
     if (mode === 'https' && process.env.ACTQL_CONNECTOR_ADDITION_PYTHON !== undefined) {
       assert.notEqual(observed.pythonResults.pid, process.pid);
@@ -600,25 +647,19 @@ test('a mixed adopted REST Project reopens both Results without its second decod
   if (process.env.ACTQL_CONNECTOR_ADDITION_PYTHON === undefined) {
     t.diagnostic('Python Remote replay requires ACTQL_CONNECTOR_ADDITION_PYTHON with the installed SDK.');
   }
-  assert.deepEqual(await project.readCold(originals[0], 'mixed-cold-shop'), rows);
-  assert.deepEqual(await project.readCold(originals[1], 'mixed-cold-second'), transformed);
   assert.deepEqual(shop.targetsSeen(), targets);
   assert.deepEqual(second.targetsSeen(), targets);
   assert.deepEqual(projectedPages, rawSecondRows.map(row => [row]));
 
-  await project.submit(entriesQuery('shop'), 'mixed-new-shop', rows);
-  {
-    await using client = await project.openLocal();
-    const submissionRef = client.newSubmission({nonce: 'mixed-missing-second-decoder'});
-    const refused = await client.startSource(entriesQuery('second'), {format: 'sql', submissionRef});
-    const failed = await refused.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
-    assert.equal(failed.status, 'failed', JSON.stringify(failed));
-    assert.equal(failed.control?.physical_stop, 'confirmed');
-    assert.equal(failed.terminal_error?.code, 'ACTQL_E_SOURCE_READ_UNAVAILABLE');
-    assert.match(failed.terminal_error?.message ?? '', /connections\.second\.definition requires SDK decodePage/u);
-    assert.equal(failed.result_available, false);
+  for (const [index, mode] of ['local-fresh', 'https-fresh'].entries()) {
+    assert.deepEqual((await reconnect(mode)).results, rows);
+    assert.deepEqual(shop.targetsSeen(), Array.from({length: index + 2}, () => targets).flat());
+    assert.deepEqual(second.targetsSeen(), targets);
+    assert.deepEqual(projectedPages, rawSecondRows.map(row => [row]));
   }
-  assert.deepEqual(shop.targetsSeen(), [...targets, ...targets]);
+  assert.deepEqual(await project.readCold(originals[0], 'mixed-cold-shop'), rows);
+  assert.deepEqual(await project.readCold(originals[1], 'mixed-cold-second'), transformed);
+  assert.deepEqual(shop.targetsSeen(), [...targets, ...targets, ...targets]);
   assert.deepEqual(second.targetsSeen(), targets);
   assert.deepEqual(projectedPages, rawSecondRows.map(row => [row]));
   project.scratch.passed();

@@ -39,7 +39,8 @@ export async function fixtureCertificates(root: string, additionalDnsName?: stri
   assert(additionalDnsName === undefined || /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/u.test(additionalDnsName));
   openssl(root, 'genrsa', '-out', 'ca.key', '2048');
   openssl(root, 'req', '-x509', '-new', '-key', 'ca.key', '-out', 'ca.crt',
-    '-subj', '/CN=ActQL Exchange Fixture CA', '-days', '1');
+    '-subj', '/CN=ActQL Exchange Fixture CA', '-days', '1',
+    '-addext', 'keyUsage=critical,keyCertSign,cRLSign');
   openssl(root, 'genrsa', '-out', 'resource.key', '2048');
   openssl(root, 'req', '-new', '-key', 'resource.key', '-out', 'resource.csr',
     '-subj', '/CN=localhost');
