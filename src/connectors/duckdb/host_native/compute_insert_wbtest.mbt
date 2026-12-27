@@ -161,3 +161,30 @@ test "native Compute closes its prepared INSERT after the connection requests st
   assert_true(issue is Err(Parameter(Runtime(@native_duckdb.Closed))))
   assert_false(owned.val.unwrap().close())
 }
+
+///|
+test "native strategy projects only the original row or cell import preflight refusal" {
+  let rows : NativeStandardStrategyRunIssue = DuckDB(
+    Start(Physical(ImportRows)),
+  )
+  let cells : NativeStandardStrategyRunIssue = DuckDB(
+    Start(Physical(ImportCells)),
+  )
+  assert_true(rows.import_limit_refusal() is Some(Rows))
+  assert_true(cells.import_limit_refusal() is Some(Cells))
+  for limit in [NativeComputeExecutionIssue::ImportRows, ImportCells] {
+    let entered : NativeStandardStrategyRunIssue = DuckDB(
+      Execution({
+        primary: Physical(limit),
+        rollback: None,
+        settlement: None,
+        cleanup: Some("physical return unconfirmed"),
+      }),
+    )
+    assert_true(entered.import_limit_refusal() is None)
+  }
+  let columns : NativeStandardStrategyRunIssue = DuckDB(
+    Start(Physical(ImportColumns)),
+  )
+  assert_true(columns.import_limit_refusal() is None)
+}

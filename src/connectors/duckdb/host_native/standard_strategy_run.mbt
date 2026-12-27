@@ -120,6 +120,24 @@ pub fn NativeStandardStrategyRunIssue::search_refusal(
 }
 
 ///|
+pub(all) enum NativeComputeImportRefusal {
+  Rows
+  Cells
+}
+
+///|
+/// Only a refusal before physical import belongs to this projection.
+pub fn NativeStandardStrategyRunIssue::import_limit_refusal(
+  self : Self,
+) -> NativeComputeImportRefusal? {
+  match self {
+    DuckDB(Start(Physical(ImportRows))) => Some(Rows)
+    DuckDB(Start(Physical(ImportCells))) => Some(Cells)
+    _ => None
+  }
+}
+
+///|
 /// One exact task completed by the configured standard Host. The selected
 /// Connector remains private to the Host; remote and publication adapters
 /// receive only the checked task index and its admitted output.

@@ -116,53 +116,6 @@ test "Source terminal retention separates row rejection from unavailable executi
 }
 
 ///|
-test "Source Compute keeps the row or cell limit only from import preflight" {
-  let preflights : Array[(NativeClientSourceWorkIssue, String)] = [
-    (Work(Compute(DuckDB(Start(Physical(ImportRows))))), "row"),
-    (Work(Compute(DuckDB(Start(Physical(ImportCells))))), "cell"),
-  ]
-  for (resident, dimension) in preflights {
-    guard resident is Work(Compute(preflight)) else {
-      fail("expected the original Compute refusal")
-    }
-    let file : NativeClientSourceWorkIssue = LocalExecution(
-      Compute(@native_engine.Strategy(preflight)),
-    )
-    let expected = (
-      "ACTQL_E_EXECUTION_LIMIT",
-      "Compute import exceeded its \{dimension} limit",
-    )
-    assert_eq(
-      source_compute_import_limit(resident).unwrap().diagnostic(),
-      expected,
-    )
-    assert_eq(
-      original_source_compute_refusal(file).unwrap().diagnostic(),
-      expected,
-    )
-  }
-  let entered : NativeClientSourceWorkIssue = Work(
-    Compute(
-      DuckDB(
-        Execution({
-          primary: Physical(ImportRows),
-          rollback: None,
-          settlement: None,
-          cleanup: Some("physical return unconfirmed"),
-        }),
-      ),
-    ),
-  )
-  assert_true(source_compute_import_limit(entered) is None)
-  assert_true(
-    source_compute_import_limit(
-      Work(Compute(DuckDB(Start(Physical(ImportColumns))))),
-    )
-    is None,
-  )
-}
-
-///|
 test "Source Compute retains the confirmed request memory refusal" {
   let issue : @local_driver.LocalDispatchIssue = ExecutionCapacityRefusal(
     @resources.ExecutionLimit,

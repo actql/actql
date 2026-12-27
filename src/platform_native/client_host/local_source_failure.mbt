@@ -171,13 +171,15 @@ fn source_compute_import_limit(
     | LocalExecution(Compute(@native_engine.Strategy(strategy))) => strategy
     _ => return None
   }
-  match strategy {
-    DuckDB(Start(Physical(ImportRows))) =>
-      Some(ComputeCapacity("Compute import exceeded its row limit"))
-    DuckDB(Start(Physical(ImportCells))) =>
-      Some(ComputeCapacity("Compute import exceeded its cell limit"))
-    _ => None
-  }
+  strategy
+  .import_limit_refusal()
+  .map(limit => {
+    let dimension = match limit {
+      Rows => "row"
+      Cells => "cell"
+    }
+    ComputeCapacity("Compute import exceeded its \{dimension} limit")
+  })
 }
 
 ///|
