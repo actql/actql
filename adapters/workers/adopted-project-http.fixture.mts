@@ -1,11 +1,12 @@
 import type {Execution, RunReference} from '@actql/sdk';
 import {installWorkersHost, type WorkerdHostInstallation} from './installed-host.mjs';
-import {options, session, testInstallation} from './installed-host.fixture.mjs';
+import {options, refusal, session, testInstallation} from './installed-host.fixture.mjs';
 
 const origin = 'https://owned-project-fixture.invalid';
 const sourcePath = '/v1/entries';
 const token = 'owned-project-fixture-token';
 const resultName = 'entries';
+const connectorFile = 'sample-http/connector.json';
 
 const source = {
   version: 'actql-rest-connector/0.1',
@@ -28,7 +29,7 @@ const source = {
 const connections = {
   version: 'actql-connectors/0.1',
   connections: {
-    fixture: {connector: source.id, definition: './sample-http.json', credentials: {token: {env: 'FIXTURE_TOKEN'}}},
+    fixture: {connector: source.id, definition: './' + connectorFile, credentials: {token: {env: 'FIXTURE_TOKEN'}}},
   },
 };
 const project = {version: 'actql-config/0.1', state_dir: './state', connectors: './connectors.json'};
@@ -43,21 +44,23 @@ async function snapshot(run: Execution) {
 
 let installation: ReturnType<typeof createInstallation> | undefined;
 
-function createInstallation(originals: WorkerdHostInstallation['originals']) {
+function createInstallation(originals: WorkerdHostInstallation['originals'], extraPath?: string) {
   const starts: RunReference[] = [];
   const base = testInstallation(originals, (event, detail) => {
     if (event === 'physical_start_reserved') starts.push((detail as {ref: RunReference}).ref);
   });
   const encoder = new TextEncoder();
+  const projectFiles = Object.entries({'connectors.json': connections, [connectorFile]: source})
+    .map(([name, original]) => ({
+      path: base.storage.projectDirectory + '/' + name,
+      bytes: encoder.encode(JSON.stringify(original)),
+    }));
+  if (extraPath) projectFiles.push({path: extraPath, bytes: encoder.encode('{}')});
   const open = installWorkersHost({
     ...base,
     storage: {
       ...base.storage,
-      projectFiles: Object.entries({'connectors.json': connections, 'sample-http.json': source})
-        .map(([name, original]) => ({
-          path: base.storage.projectDirectory + '/' + name,
-          bytes: encoder.encode(JSON.stringify(original)),
-        })),
+      projectFiles,
     },
     resolveSourceSecret: async (selection, maxBytes) => {
       const bytes = encoder.encode(token);
@@ -73,6 +76,17 @@ export default {
   async fetch(request: Request): Promise<Response> {
     try {
       const path = new URL(request.url).pathname;
+      if (path === '/refuse-installation-paths' && installation === undefined) {
+        const originals = await request.json() as WorkerdHostInstallation['originals'];
+        const {projectDirectory, stateParent} = testInstallation(originals, () => {}).storage;
+        const reserve = (extraPath: string) => refusal(async () => createInstallation(originals, extraPath));
+        return Response.json({
+          duplicate: await reserve(projectDirectory + '/' + connectorFile),
+          sibling: await reserve(projectDirectory + '-other/sample-http/connector.json'),
+          traversal: await reserve(projectDirectory + '/sample-http/../../outside/connector.json'),
+          state: await reserve(stateParent + '/state/connector.json'),
+        });
+      }
       if (path === '/submit' && installation === undefined) {
         installation = createInstallation(await request.json() as WorkerdHostInstallation['originals']);
         const {open, starts} = installation;

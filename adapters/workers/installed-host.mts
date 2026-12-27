@@ -28,7 +28,7 @@ type WorkerdStorage = Readonly<{
 export type WorkerdInstalledRuntime = InstalledSdkOperations &
   Parameters<typeof workerdHttp>[0] & {
   clientWorkerdFilesystem(user: number, readAccount: WorkerdStorage['readEffectiveAccount'], home: string,
-    projectFiles: readonly ProjectFile[], operatorStateParent: string | undefined):
+    projectFiles: readonly ProjectFile[], projectDirectory: string, stateParent: string, adoptOperator: boolean):
     Readonly<{$tag: 1; _0: object}> | Readonly<{$tag: 0; _0: unknown}>;
   clientWorkerdJournal(): object | undefined;
   clientAdmitInstalledLocalOptions(options: unknown, isProxy: (value: unknown) => boolean):
@@ -83,7 +83,7 @@ export function installWorkersHost(installation: WorkerdHostInstallation) {
   if (cryptoModule === undefined) throw new ClientError('LocalHostOpeningUnavailable');
   const host = instantiate({hashSeed});
   const filesystem = host.clientWorkerdFilesystem(storage.effectiveUser, storage.readEffectiveAccount,
-    storage.operatorHome, storage.projectFiles ?? [], adoptOperator ? storage.stateParent : undefined);
+    storage.operatorHome, storage.projectFiles ?? [], storage.projectDirectory, storage.stateParent, adoptOperator === true);
   if (filesystem.$tag === 0) throw new ClientError('LocalHostOpeningUnavailable', {cause: filesystem._0});
   const journal = host.clientWorkerdJournal();
   if (!journal) throw new ClientError('LocalHostOpeningUnavailable');

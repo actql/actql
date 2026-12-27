@@ -9,6 +9,8 @@ import {
 // Values
 pub fn new_filesystem(effective_user~ : UInt32, operator_home? : String, read_effective_account~ : (Bytes) -> Int32) -> Result[@physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @filesystem.NativeFilesystemIssue]
 
+pub fn prepare_installation_file_parent(@physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], String, String) -> Result[Unit, @filesystem.NativeFilesystemIssue]
+
 // Errors
 
 // Types and methods

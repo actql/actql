@@ -907,7 +907,9 @@ pub fn client_workerd_filesystem(
   account : (Bytes) -> Int32,
   operator_home : String,
   project_files : FixedArray[WorkerdProjectFile],
-  operator_state_parent : String?,
+  project_directory : String,
+  state_parent : String,
+  adopt_operator : Bool,
 ) -> Result[
   @local_filesystem.LocalRootPrimitives,
   @local_filesystem.NativeFilesystemIssue,
@@ -921,11 +923,11 @@ pub fn client_workerd_filesystem(
     Ok(filesystem) => filesystem
     Err(issue) => return Err(issue)
   }
-  if operator_state_parent is Some(parent) {
+  if adopt_operator {
     for
       directory in [
-        parent,
-        parent + "/source",
+        state_parent,
+        state_parent + "/source",
         operator_home + "/.config",
         operator_home + "/.config/actql",
       ] {
@@ -935,7 +937,27 @@ pub fn client_workerd_filesystem(
       }
     }
   }
+  let journal_root = state_parent +
+    "/" +
+    @host.client_local_journal_state_directory()
   for file in project_files {
+    if !state_parent.is_empty() &&
+      (file.path == journal_root || file.path.has_prefix(journal_root + "/")) {
+      return Err(InvalidName)
+    }
+    if adopt_operator {
+      guard file.path.has_prefix(operator_home + "/") ||
+        file.path.has_prefix(state_parent + "/source/") else {
+        return Err(InvalidName)
+      }
+    } else if @filesystem_memory.prepare_installation_file_parent(
+        filesystem,
+        project_directory,
+        file.path,
+      )
+      is Err(issue) {
+      return Err(issue)
+    }
     let fd = match (filesystem.create_exclusive)(file.path, 0o600U) {
       Ok(fd) => fd
       Err(issue) => return Err(issue)

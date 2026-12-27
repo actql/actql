@@ -145,6 +145,42 @@ fn MemoryFilesystem::mkdir(
 }
 
 ///|
+/// Prepare the parents of a deployment file inside an existing installation
+/// root. The caller still creates the leaf exclusively.
+pub fn prepare_installation_file_parent(
+  filesystem : @filesystem.LocalRootPrimitives,
+  root : String,
+  path : String,
+) -> Result[Unit, Issue] {
+  let prefix = root + "/"
+  guard root.has_prefix("/") && root != "/" && path.has_prefix(prefix) else {
+    return Err(InvalidName)
+  }
+  let names = path[prefix.length():].split("/").collect()
+  guard !names.is_empty() && names.all(valid_memory_component) else {
+    return Err(InvalidName)
+  }
+  match (filesystem.sync_directory)(root) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let mut parent = root
+  for name in names[:names.length() - 1] {
+    parent = parent + "/" + name.to_owned()
+    let ensured = (filesystem.name_info)(parent).bind(existing => {
+      match existing {
+        None => (filesystem.mkdir)(parent, 0o700U)
+        Some(_) => (filesystem.sync_directory)(parent)
+      }
+    })
+    if ensured is Err(issue) {
+      return Err(issue)
+    }
+  }
+  Ok(())
+}
+
+///|
 fn MemoryFilesystem::link_exclusive(
   self : Self,
   from : String,

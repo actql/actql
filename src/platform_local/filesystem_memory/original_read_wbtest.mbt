@@ -404,3 +404,39 @@ test "only installation creates private home ancestors and leaves state to adopt
   let next = install("/home/worker").unwrap()
   assert_true((next.name_info)("/home/worker/state").unwrap() is None)
 }
+
+///|
+test "installation prepares only declared file parents beneath its existing root" {
+  let fs = new_filesystem(
+    effective_user=42U,
+    read_effective_account=_ => 0,
+    operator_home="/home/worker",
+  ).unwrap()
+  let root = "/home/worker"
+  let directory = root + "/sample-http"
+  let original = directory + "/connector.json"
+  let sibling = directory + "/checks/expected.json"
+  prepare_installation_file_parent(fs, root, original).unwrap()
+  let parent = (fs.name_info)(directory).unwrap().unwrap()
+  assert_eq(parent.mode, 0o040700U)
+  let fd = (fs.create_exclusive)(original, 0o600U).unwrap()
+  (fs.close)(fd).unwrap()
+  prepare_installation_file_parent(fs, root, sibling).unwrap()
+  assert_eq((fs.name_info)(directory).unwrap().unwrap().inode, parent.inode)
+  assert_true((fs.name_info)(sibling).unwrap() is None)
+  assert_true((fs.create_exclusive)(original, 0o600U) is Err(Conflict))
+  assert_true(
+    prepare_installation_file_parent(fs, root, original + "/child") is Err(_),
+  )
+  for
+    path in [
+      "/home/worker-other/missing/source.json",
+      root + "/missing/../source.json",
+    ] {
+    assert_true(
+      prepare_installation_file_parent(fs, root, path) is Err(InvalidName),
+    )
+  }
+  assert_true((fs.name_info)(root + "/missing").unwrap() is None)
+  assert_true((fs.name_info)("/home/worker-other").unwrap() is None)
+}
