@@ -176,6 +176,7 @@ fn NativeLocalJournalReadQueries::insert_original_settings_row(
   guard write.expected_revision is None &&
     !file.unavailable &&
     physical_equal(write.body, file.body) &&
+    original.content_cid == file.content_cid &&
     original.size == write.body.length().to_int64() else {
     return Err(@sqlite.Collision)
   }

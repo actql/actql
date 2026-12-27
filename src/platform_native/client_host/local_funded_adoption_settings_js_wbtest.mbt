@@ -45,6 +45,7 @@ fn with_funded_adoption_settings(
   fresh : Bool,
   observe : (NativeLocalJournalCapture, NativeLocalJournalCaptureIssue?) -> Unit raise,
   open_journal~ : NativeLocalJournalOpen = @local_journal.open_host_journal,
+  additional_names~ : Array[String] = [],
 ) -> Unit raise {
   let resources = open_fixed_test_read_resources()
   let (host, read, pair) = resources.originals().unwrap()
@@ -62,7 +63,7 @@ fn with_funded_adoption_settings(
           source_name: "account.json",
           account_id: "operator",
           configuration_files: [
-            "environment.json", "site.json", "source-installation.json",
+            "environment.json", "site.json", "source-installation.json", ..additional_names,
           ],
           managed_root_path: Some(
             path + "/" + @host.client_local_publication_results_directory(),
