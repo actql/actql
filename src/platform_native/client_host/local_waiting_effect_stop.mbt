@@ -601,6 +601,15 @@ fn NativeClientSubmittedIntentRecord::require_waiting_producer_stop(
   run : NativeClientRunRecord,
   reads : NativeClientJournalReadAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
+  self.waiting_producer_stop_row(run, reads).map(_ => ())
+}
+
+///|
+fn NativeClientSubmittedIntentRecord::waiting_producer_stop_row(
+  self : Self,
+  run : NativeClientRunRecord,
+  reads : NativeClientJournalReadAccess,
+) -> Result[@host.ClientJournalPhysicalRow, NativeClientRunJournalIssue] {
   guard run.checkpoint is Some(checkpoint) &&
     self.restored_state_original.bind(original => {
       original.checkpoint_producer_stopped_revision(checkpoint)
@@ -632,5 +641,5 @@ fn NativeClientSubmittedIntentRecord::require_waiting_producer_stop(
     Ok(row.body) else {
     return Err(CustodyLost)
   }
-  Ok(())
+  Ok({ key, body: row.body, revision: row.revision, })
 }

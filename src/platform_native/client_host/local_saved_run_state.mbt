@@ -832,11 +832,7 @@ fn NativeLocalPolicyAuthority::restore_saved_run_in_snapshot(
     _ => None
   }
   let checkpoint_locator = match
-    authority.host.journal.stopped_target_rejection_locator(
-      submitted,
-      run,
-      operations.reads,
-    ) {
+    submitted.stopped_target_rejection_locator(run, operations.reads) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

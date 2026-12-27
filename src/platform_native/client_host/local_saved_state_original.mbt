@@ -64,9 +64,8 @@ fn restore_native_saved_run_state(
 ///|
 // The read of a signed, unsent Target rejection rejoins its original waiting
 // locator in the same authorized snapshot. No other checkpoint reads it.
-fn NativeClientRunJournal::stopped_target_rejection_locator(
+fn NativeClientSubmittedIntentRecord::stopped_target_rejection_locator(
   self : Self,
-  submitted : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
   reads : NativeClientJournalReadAccess,
 ) -> Result[@host.ClientCheckpointLocator?, NativeClientRunJournalIssue] {
@@ -76,26 +75,17 @@ fn NativeClientRunJournal::stopped_target_rejection_locator(
     checkpoint.is_unsent_cancelled_effect() &&
     checkpoint.resolution_cid is Some(_) &&
     checkpoint.verified_wire is Some(_) &&
-    submitted.restored_state_original is Some(saved) &&
+    self.restored_state_original is Some(saved) &&
     saved.checkpoint_producer_stopped_revision(checkpoint) ==
     Some(run.revision - 1L) else {
     return Ok(None)
   }
-  self
-  .checkpoint_locator_by_id_locked(
-    @host.client_request_authority_scope_cid(run.request),
-    checkpoint.artifact.checkpoint.checkpoint_id,
-    reads=Some(reads),
-  )
-  .bind(location => {
-    match location {
-      Some(value) if @host.client_request_identity_relation(
-          value.request,
-          run.request,
-        )
-        is @host.SameRequest => Ok(location)
-      Some(_) => Err(ForeignRun)
-      None => Ok(None)
-    }
-  })
+  match self.waiting_producer_stop_row(run, reads) {
+    Ok(row) =>
+      @host.decode_client_checkpoint_locator(row)
+      .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
+      .map(location => Some(location))
+    Err(Physical(@sqlite.NotFound)) => Ok(None)
+    Err(issue) => Err(issue)
+  }
 }

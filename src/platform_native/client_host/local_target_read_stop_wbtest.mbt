@@ -316,6 +316,157 @@ test "target Source failure and an expired entered generation settle only their 
 }
 
 ///|
+test "signed Target rejection observes the stopped producer in a Journal read snapshot" {
+  let {
+    database,
+    journal,
+    request,
+    reference,
+    reviewer,
+    account,
+    target,
+    before,
+    allowed,
+    persisted,
+    ..
+  } = target_read_test_original("target-read-rejected-snapshot")
+  let operations = standalone_journal_access(database)
+  let at = "2026-10-10T00:01:00.000Z"
+  let waiting = journal
+    .wait_effect_checkpoint_with_operations(
+      request,
+      allowed,
+      persisted,
+      before.revision,
+      target.review.resume_binding(),
+      [],
+      at,
+      () => true,
+      operations~,
+      target=Some(target),
+      stage_review=Some(() => Ok(())),
+    )
+    .unwrap()
+  let checkpoint = waiting.checkpoint.unwrap()
+  journal
+  .transaction_with_reads(() => {
+    journal
+    .saved_run_state_locked(reference, request)
+    .bind(row => {
+      journal.retain_checkpoint_producer_stop_locked(
+        row.0,
+        row.1,
+        checkpoint,
+        at,
+        () => true,
+        operations,
+      )
+    })
+  })
+  .unwrap()
+  let limits = native_checkpoint_limits()
+  let writer = @encode.writer(
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  )
+  emit_saved_effect_resolution(
+    writer,
+    target.artifact,
+    reviewer.reviewer_id,
+    "rejected",
+    at,
+  )
+  let proof = @checkpoint.prepare_resolution_proof(
+    target.artifact,
+    @encode.finish(writer),
+    limits,
+  ).unwrap()
+  let signature = "A".repeat(86) + "=="
+  let wire = @checkpoint.seal_prepared_resolution_proof(
+    proof,
+    reviewer.key_id,
+    signature,
+  ).unwrap()
+  let admitted = @checkpoint.admit_checkpoint_resolution(
+    target.artifact,
+    wire,
+    None,
+    {
+      key_id: reviewer.key_id,
+      reviewer_id: reviewer.reviewer_id,
+      expected_authority_scope_cid: target.review.context_cid,
+      authority_context_cid: target.review.context_cid,
+      policy_cid: account.configuration_cid(),
+      proof_preimage: proof.preimage(),
+    },
+    [reviewer],
+    at,
+    limits,
+  ).unwrap()
+  let answer = @checkpoint.seal_verified_resolution(
+    admitted, "host-key", signature, limits,
+  ).unwrap()
+  guard checkpoint.prepare_verified_answer(
+      answer,
+      at,
+      limits,
+      check_commit_deadline=true,
+      cancellation_requested=false,
+    )
+    is Ok(WriteCheckpointAnswer(rejected)) else {
+    fail("missing signed Target rejection")
+  }
+  journal
+  .transaction_with_reads(() => {
+    journal.save_observed_run(
+      { ..waiting, checkpoint: Some(rejected), },
+      waiting,
+      operations,
+    )
+  })
+  .unwrap()
+  |> ignore
+
+  let calls = []
+  let reads = journal_test_read_access(database, calls)
+  client_journal_transaction_operation(database, JournalReadBegin, Some(reads)).unwrap()
+  assert_false(journal.transaction_active)
+  let (submitted, run) = journal
+    .saved_run_state_locked(reference, request, reads=Some(reads))
+    .unwrap()
+  calls.clear()
+  assert_true(
+    journal.checkpoint_locator_by_id_locked(
+      @host.client_request_authority_scope_cid(request),
+      target.artifact.checkpoint.checkpoint_id,
+      reads=Some(reads),
+    )
+    is Err(CustodyLost),
+  )
+  assert_true(calls.is_empty())
+  let location = submitted.stopped_target_rejection_locator(run, reads).unwrap()
+  assert_true(
+    location is Some(locator) && locator.waiting_revision == waiting.revision,
+  )
+  assert_eq(calls.length(), 1)
+  let (restored, needs_model) = restore_native_saved_run_state(
+    submitted,
+    run,
+    checkpoint_locator=location,
+  ).unwrap()
+  assert_false(needs_model)
+  let restored = restored.unwrap()
+  assert_eq(restored.control_revision(), waiting.revision + 1L)
+  assert_true(restored.is_unpublished_terminal())
+  let observed = restored.owner_observation().unwrap()
+  assert_eq(observed.status, @publication.Cancelled)
+  assert_true(observed.physical_stop_confirmed)
+  client_journal_transaction_operation(database, JournalRollback, Some(reads)).unwrap()
+  database.close_checked().unwrap()
+}
+
+///|
 async test "a pending Model keeps the same entered target claim beyond thirty seconds" {
   let (fixture, start, clock) = entered_target_read_test("target-model-renew")
   let { journal, database, request, .. } = fixture
