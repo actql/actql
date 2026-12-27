@@ -66,8 +66,8 @@ fn NativeModelWorkResumption::restore_recorded_model_response(
 ///|
 /// Restore an entered attempt without a response into a prepared call set.
 /// The Entry must still be present, and no settlement may have appeared since
-/// the approved inventory. This operation cannot grant a fresh send.
-fn NativeClaimedModelResume::restore_pending_model_attempt(
+/// the original inventory. This operation cannot grant a fresh send.
+fn NativeModelWorkResumption::restore_pending_model_attempt(
   self : Self,
   capture : NativeLocalJournalCapture,
   principal : String,
@@ -76,9 +76,16 @@ fn NativeClaimedModelResume::restore_pending_model_attempt(
   slot : Int32,
   clock : () -> String,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  let slots = self.original.inventory.slots
-  let scope = self.original.input.scope
-  guard self.matches_prepared_response_scope(prepared) &&
+  guard self.mode is ClaimedModel &&
+    self.input() is Some(input) &&
+    self.inventory() is Some(inventory) else {
+    return Err(ForeignOriginal)
+  }
+  let slots = inventory.slots
+  let scope = input.scope
+  guard @model.prepared_model_scope(prepared) is Some(prepared_scope) &&
+    @publication.model_invocation_scope_cid(prepared_scope) ==
+    @publication.model_invocation_scope_cid(scope) &&
     slot >= 0 &&
     slot < slots.length() &&
     slots[slot] is Pending(recorded) &&
@@ -88,7 +95,7 @@ fn NativeClaimedModelResume::restore_pending_model_attempt(
   }
   let attempt_cid = recorded.cid
   let scope_cid = @publication.model_invocation_scope_cid(scope)
-  NativeModelCompletionOwner::CheckpointOwner(self)
+  self.owner
   .with_recorded_model_run(capture, principal, connection, clock, (
     record,
     queries,
@@ -97,16 +104,24 @@ fn NativeClaimedModelResume::restore_pending_model_attempt(
   ) => {
     let maximum = capture.max_snapshot_bytes
     let reads = queries.operation_access().reads
-    match
-      queries.physical_header(
-        @host.ReadKey({
-          namespace_name: "client_model_call_settlements",
-          key: attempt_cid,
-        }),
-      ) {
-      Ok(None) => ()
-      Ok(Some(_)) => return Err(CustodyLost)
-      Err(issue) => return Err(Physical(issue))
+    if self.owner is SettledOwner(_) {
+      guard recorded.has_ordinal else { return Err(CustodyLost) }
+      if require_unsettled_model_ordinal(reads, scope_cid, slot, attempt_cid)
+        is Err(issue) {
+        return Err(issue)
+      }
+    } else {
+      match
+        queries.physical_header(
+          @host.ReadKey({
+            namespace_name: "client_model_call_settlements",
+            key: attempt_cid,
+          }),
+        ) {
+        Ok(None) => ()
+        Ok(Some(_)) => return Err(CustodyLost)
+        Err(issue) => return Err(Physical(issue))
+      }
     }
     read_native_saved_model_row(
       reads, "client_model_call_originals", attempt_cid, maximum,
@@ -139,16 +154,6 @@ fn NativeClaimedModelResume::restore_pending_model_attempt(
       },
     )
   })
-}
-
-///|
-fn NativeClaimedModelResume::matches_prepared_response_scope(
-  self : Self,
-  prepared : @model.ModelPreparedCallSet,
-) -> Bool {
-  @model.prepared_model_scope(prepared) is Some(scope) &&
-  @publication.model_invocation_scope_cid(scope) ==
-  @publication.model_invocation_scope_cid(self.original.input.scope)
 }
 
 ///|
@@ -505,9 +510,8 @@ fn NativeClientMockModelWork::restore_resumed_model_history(
           self.requires_model_output_dependencies(),
           self.current_time,
         )
-      Pending(_) if resumed.mode is ClaimedModel &&
-        resumed.owner is CheckpointOwner(claim) =>
-        claim.restore_pending_model_attempt(
+      Pending(_) if resumed.mode is ClaimedModel =>
+        resumed.restore_pending_model_attempt(
           self.capture,
           self.principal,
           resumed.connection,

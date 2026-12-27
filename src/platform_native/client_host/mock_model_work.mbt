@@ -422,7 +422,7 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
             }
           (Some(resumed), Some(account)) if resumed.owner
             is SettledOwner(initial) &&
-            initial.saved.inventory.has_settled_prefix() => {
+            initial.saved.inventory.has_replayable_prefix() => {
             guard initial.matches_run(record) &&
               initial.allows_suffix(account, at) &&
               self.provider_role is PortableHttp(http) &&
