@@ -76,8 +76,33 @@ fn NativeLocalJournalCapture::finish_recovered_model_stop(
   compiled : @host.ClientCompiledRun,
   clock : () -> String,
 ) -> Result[NativeOriginalModelContinuation, NativeLocalAdoptionIssue] {
+  guard !claim.permits_entry else { return Err(CustodyLost) }
+  self.record_recovered_model_stop(
+    claim,
+    principal,
+    connection,
+    namespace_id,
+    store,
+    compiled,
+    clock,
+    restored=None,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::record_recovered_model_stop(
+  self : Self,
+  claim : NativeClaimedModelResume,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  store : @publication_store.Store,
+  compiled : @host.ClientCompiledRun,
+  clock : () -> String,
+  restored~ : NativeModelRecoveryInventory?,
+) -> Result[NativeOriginalModelContinuation, NativeLocalAdoptionIssue] {
   let selected = claim.selected
-  guard !claim.permits_entry &&
+  guard claim.permits_entry == (restored is Some(_)) &&
     @host.client_request_identity_relation(
       claim.original.request,
       selected.request(),
@@ -116,6 +141,10 @@ fn NativeLocalJournalCapture::finish_recovered_model_stop(
         self.max_snapshot_bytes,
         (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
       ).bind(inventory => {
+        if restored is Some(prefix) &&
+          !prefix.preserves_pending_entries(inventory) {
+          return Err(CustodyLost)
+        }
         original
         .prepare_resume_stop_observation(
           claim.lease,
@@ -148,8 +177,13 @@ fn NativeLocalJournalCapture::finish_recovered_model_stop(
       connection,
       plan,
       () => {
-        guard @values.timestamp_epoch_milliseconds(clock()) is Some(now) &&
-          now < claim.lease.lease_expires_ms else {
+        let at = clock()
+        guard @values.timestamp_epoch_milliseconds(at) is Some(now) &&
+          now < claim.acknowledged_expiry_ms &&
+          (
+            restored is None ||
+            @checkpoint.model_invocation_grant_current(claim.original.grant, at)
+          ) else {
           return Err(CustodyLost)
         }
         Ok(())

@@ -515,6 +515,149 @@ fn initial_model_entry_without_input(
 }
 
 ///|
+/// Never use restored uncertainty to close a newly outstanding call.
+fn NativeModelRecoveryInventory::preserves_pending_entries(
+  self : Self,
+  current : Self,
+) -> Bool {
+  guard self.inventory.unresolved &&
+    current.inventory.unresolved &&
+    self.slots.length() == current.slots.length() else {
+    return false
+  }
+  for slot, previous in self.slots {
+    match (previous, current.slots[slot]) {
+      (Pending(a), Pending(b)) | (Settled(a), Settled(b)) if a.cid == b.cid &&
+        a.has_ordinal == b.has_ordinal => ()
+      (Untouched, Untouched)
+      | (Untouched, Settled({ has_ordinal: true, .. })) => ()
+      _ => return false
+    }
+  }
+  true
+}
+
+///|
+/// A stopped Core is not proof that an earlier process stopped its transport.
+fn NativeClientMockModelWork::restored_model_unknown(
+  self : Self,
+) -> NativeModelWorkResumption? {
+  guard self.resumption is Some(resumed) &&
+    resumed.mode is ClaimedModel &&
+    resumed.input() is Some(input) &&
+    resumed.inventory() is Some(prefix) &&
+    prefix.inventory.unresolved &&
+    self.restored_model_entries == prefix.inventory.entered_slots &&
+    self.scope is Some(scope) &&
+    @publication.model_invocation_scope_cid(scope) ==
+    @publication.model_invocation_scope_cid(input.scope) &&
+    self.active is Some(active) &&
+    @infer.execution_stopped(active) &&
+    @infer.unknown_calls(active) else {
+    return None
+  }
+  Some(resumed)
+}
+
+///|
+fn NativeClientMockModelWork::retain_restored_model_unknown(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
+  guard self.restored_model_unknown() is Some(resumed) &&
+    self.provider_role is PortableHttp(http) &&
+    physical_equal(http.store, publisher.store) &&
+    physical_equal(publisher.definition, self.definition) &&
+    @host.client_request_identity_relation(
+      publisher.request,
+      resumed.owner.request(),
+    )
+    is @host.SameRequest else {
+    return Err(CustodyLost)
+  }
+  let capture = self.capture
+  match resumed.owner {
+    SettledOwner(original) => {
+      let (fund, _) = capture.original_model_resume_read_funding()
+      resumed.owner
+      .with_recorded_model_run(
+        capture,
+        self.principal,
+        resumed.connection,
+        self.current_time,
+        (_, queries, current, _) => {
+          read_native_model_recovery_inventory(
+            original.saved.input.scope,
+            None,
+            queries,
+            queries.operation_access(),
+            capture.max_snapshot_bytes,
+            (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+          ).bind(inventory => {
+            guard original.saved.inventory.preserves_pending_entries(inventory) &&
+              current() else {
+              return Err(CustodyLost)
+            }
+            Ok(())
+          })
+        },
+      )
+      .bind(_ => {
+        capture.retain_initial_model_recovery_needed(
+          publisher,
+          reference,
+          original.request,
+          original.definition_cid,
+          original.revision,
+          (self.current_time)(),
+        )
+      })
+    }
+    CheckpointOwner(claim) =>
+      capture
+      .record_recovered_model_stop(
+        claim,
+        self.principal,
+        resumed.connection,
+        self.namespace_id,
+        http.store,
+        self.compiled,
+        self.current_time,
+        restored=Some(claim.original.inventory),
+      )
+      .bind(result => {
+        guard result is StoppedOriginalModel(wire) &&
+          @values.timestamp_epoch_milliseconds((self.current_time)())
+          is Some(now) else {
+          return Err(CustodyLost)
+        }
+        capture.with_current_adoption_material_in_original_read((
+          host,
+          _,
+          operations,
+        ) => {
+          match
+            host.lookup_submitted_run_state_with_operations(
+              capture.crypto,
+              self.principal,
+              resumed.connection,
+              reference,
+              self.request,
+              now.to_double(),
+              operations~,
+              capture=Some(capture),
+            ) {
+            Ok(saved) if saved.wire() == wire => Ok(saved)
+            Err(Journal(issue)) => Err(Journal(issue))
+            _ => Err(CustodyLost)
+          }
+        })
+      })
+  }
+}
+
+///|
 fn NativeLocalJournalCapture::retain_initial_model_recovery_needed(
   self : Self,
   publisher : NativeLocalPublisherBinding,
