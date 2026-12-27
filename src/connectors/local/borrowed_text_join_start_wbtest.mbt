@@ -1,9 +1,10 @@
 ///|
-// Distinct checked producer originals exercise the same Text-key JOIN and
+// Distinct checked producer originals exercise the same bounded JOIN and
 // borrowed binding chain as installed multi-Source UPDATE computation. This
 // qualifies the constructor, not provider authentication or public approval.
-fn borrowed_text_join_fixture(
+fn borrowed_join_fixture(
   count : Int32,
+  ordered_signed : Bool,
 ) -> (
   @execution.GeneratedSequence,
   Array[@execution.ProducerRead],
@@ -17,11 +18,23 @@ fn borrowed_text_join_fixture(
     max_tokens: 1000,
     max_depth: 100,
   }
-  let key = "é😀".repeat(64)
-  let schema = "{\"id\":{\"type\":\"string\",\"nullable\":false},\"name\":{\"type\":\"string\",\"nullable\":false}}"
-  let rows = "[{\"id\":" +
-    Json::string(key).stringify() +
-    ",\"name\":\"selected\"},{\"id\":\"control\",\"name\":\"unchanged\"}]"
+  let (schema, rows) = if ordered_signed {
+    (
+      (
+        #|{"id":{"type":"int64","nullable":false},"name":{"type":"int64","nullable":false}}
+      ),
+      (
+        #|[{"id":"9007199254740993","name":"11"},{"id":"9007199254740992","name":"22"}]
+      ),
+    )
+  } else {
+    let key = "é😀".repeat(64)
+    let schema = "{\"id\":{\"type\":\"string\",\"nullable\":false},\"name\":{\"type\":\"string\",\"nullable\":false}}"
+    let rows = "[{\"id\":" +
+      Json::string(key).stringify() +
+      ",\"name\":\"selected\"},{\"id\":\"control\",\"name\":\"unchanged\"}]"
+    (schema, rows)
+  }
   let owners = []
   let outputs = []
   let inputs = []
@@ -74,14 +87,22 @@ fn borrowed_text_join_fixture(
     )
     from = name
   }
-  steps.push(
-    "{\"from\":\"" +
-    from +
-    "\",\"derive\":{\"next_name\":{\"literal\":\"updated\"}},\"as\":\"updated\"}",
-  )
-  steps.push(
-    "{\"from\":\"updated\",\"select\":[\"id\",\"name\",\"next_name\"]}",
-  )
+  if ordered_signed {
+    steps.push(
+      (
+        #|{"from":"joined1","sort":[{"field":"id","dir":"asc","nulls":"last"}]}
+      ),
+    )
+  } else {
+    steps.push(
+      "{\"from\":\"" +
+      from +
+      "\",\"derive\":{\"next_name\":{\"literal\":\"updated\"}},\"as\":\"updated\"}",
+    )
+    steps.push(
+      "{\"from\":\"updated\",\"select\":[\"id\",\"name\",\"next_name\"]}",
+    )
+  }
   let receiver = chain_lifetime_bind(
     @pipeline.check_with_evidence(
       chain_lifetime_cursor("[" + steps.join(",") + "]"),
@@ -110,95 +131,110 @@ fn borrowed_text_join_fixture(
 ///|
 test "required Text-key multi-input Join borrows originals under bounded startup and preserves work refusal" {
   for count in [2, 3] {
-    let (sequence, reads, parents) = borrowed_text_join_fixture(count)
-    let values : @execution.ValueLimits = {
-      max_nodes: 20000,
-      max_text_bytes: 20000000,
-      max_depth: 100,
-      max_work: 20000000,
-    }
-    let limits = {
-      ..chain_lifetime_limits(),
-      rows: {
-        ..chain_lifetime_limits().rows,
-        input_values: values,
-        output_values: values,
+    check_borrowed_join(count, false)
+  }
+}
+
+///|
+test "ordered Signed64 Inner Join meters original rows and keeps adjacent wide keys exact" {
+  check_borrowed_join(2, true)
+}
+
+///|
+fn check_borrowed_join(count : Int32, ordered_signed : Bool) -> Unit raise {
+  let (sequence, reads, parents) = borrowed_join_fixture(count, ordered_signed)
+  let values : @execution.ValueLimits = {
+    max_nodes: 20000,
+    max_text_bytes: 20000000,
+    max_depth: 100,
+    max_work: 20000000,
+  }
+  let limits = {
+    ..chain_lifetime_limits(),
+    rows: {
+      ..chain_lifetime_limits().rows,
+      input_values: values,
+      output_values: values,
+    },
+    max_work: 20000000,
+  }
+  let registry = @connector.prepare_capability_registry(
+    [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
+    1,
+    100,
+  ).unwrap()
+  let installed = prepare_local_compute_module(
+    registry,
+    @connector.capability_registration_at(registry, 0).unwrap(),
+    [sequence],
+    limits,
+    chain_lifetime_measurement(),
+    100000,
+    1,
+  ).unwrap()
+  let full = local_module_capacity_for_sequence(installed, 0, sequence).unwrap()
+  let startup = local_module_metered_output_start_capacity(
+    installed, 0, sequence,
+  ).unwrap()
+  assert_true(startup.retained_bytes < full.retained_bytes)
+  assert_true(startup.execution_bytes < full.execution_bytes)
+  assert_true(startup.retained_bytes + startup.execution_bytes < 536870912L)
+  for small in [false, true] {
+    let selected = if small { { ..limits, max_work: 1, } } else { limits }
+    let requests = []
+    let funded = @execution.bind_generated_workspace_growth(
+      sequence,
+      selected,
+      536870912L,
+      bytes => {
+        requests.push(bytes)
+        Ok(())
       },
-      max_work: 20000000,
-    }
-    let registry = @connector.prepare_capability_registry(
-      [
-        {
-          name: "local",
-          acquisition: false,
-          fixed_compute: true,
-          effect: false,
-        },
-      ],
-      1,
-      100,
+      meter_retained_outputs=true,
     ).unwrap()
-    let installed = prepare_local_compute_module(
-      registry,
-      @connector.capability_registration_at(registry, 0).unwrap(),
-      [sequence],
-      limits,
+    let (active, state) = bounded_relation_chain_execution_state(
+      funded,
+      reads.map(managed_provider_relation_input),
+      selected,
       chain_lifetime_measurement(),
-      100000,
-      1,
+      10000,
+      None,
+      [],
     ).unwrap()
-    let full = local_module_capacity_for_sequence(installed, 0, sequence).unwrap()
-    let startup = local_module_metered_output_start_capacity(
-      installed, 0, sequence,
-    ).unwrap()
-    assert_true(startup.retained_bytes < full.retained_bytes)
-    assert_true(startup.execution_bytes < full.execution_bytes)
-    assert_true(startup.retained_bytes + startup.execution_bytes < 536870912L)
-    for small in [false, true] {
-      let selected = if small { { ..limits, max_work: 1, } } else { limits }
-      let requests = []
-      let funded = @execution.bind_generated_workspace_growth(
-        sequence,
-        selected,
-        536870912L,
-        bytes => {
-          requests.push(bytes)
-          Ok(())
-        },
-        meter_retained_outputs=true,
-      ).unwrap()
-      let (active, state) = bounded_relation_chain_execution_state(
-        funded,
-        reads.map(managed_provider_relation_input),
-        selected,
-        chain_lifetime_measurement(),
-        10000,
-        None,
-        [],
-      ).unwrap()
-      let mut output = None
-      let mut failed = false
-      for _ in 0..<100000 {
-        if output is Some(_) || failed {
-          break
-        }
-        match advance_managed_provider(active, 1).unwrap() {
-          Continue(..) | Waiting(..) => ()
-          Complete(value, ..) => output = Some(value)
-          Failed(issue, ..) => {
-            assert_true(small)
-            assert_true(issue is @connector.Execution(@execution.InputLimit))
-            failed = true
-          }
-          _ => fail("unexpected original Text JOIN outcome")
-        }
+    let mut output = None
+    let mut failed = false
+    for _ in 0..<100000 {
+      if output is Some(_) || failed {
+        break
       }
-      if small {
-        assert_true(failed)
-        assert_true(output is None)
+      match advance_managed_provider(active, 1).unwrap() {
+        Continue(..) | Waiting(..) => ()
+        Complete(value, ..) => output = Some(value)
+        Failed(issue, ..) => {
+          assert_true(small)
+          assert_true(issue is @connector.Execution(@execution.InputLimit))
+          failed = true
+        }
+        _ => fail("unexpected original JOIN outcome")
+      }
+    }
+    if small {
+      assert_true(failed)
+      assert_true(output is None)
+    } else {
+      let output = output.unwrap()
+      assert_eq(@execution.completed_row_count(output), 2)
+      if ordered_signed {
+        for row, pair in [[9007199254740992L, 22L], [9007199254740993L, 11L]] {
+          for field, expected in pair {
+            assert_true(
+              @execution.completed_cell(output, row, field)
+              is Some(Captured(Signed64(actual))) &&
+              actual == expected,
+            )
+          }
+        }
       } else {
-        let output = output.unwrap()
-        assert_eq(@execution.completed_row_count(output), 2)
         for
           row, (id, name) in [
             ("é😀".repeat(64), "selected"),
@@ -212,23 +248,23 @@ test "required Text-key multi-input Join borrows originals under bounded startup
             )
           }
         }
-        assert_false(requests.is_empty())
-        assert_true(requests.all(bytes => bytes >= 0L && bytes < 536870912L))
       }
-      let mut clean = false
-      for _ in 0..<10000 {
-        if cleanup_managed_provider(active).unwrap() {
-          clean = true
-          break
-        }
-      }
-      assert_true(clean)
-      assert_true(state.current is None)
-      assert_true(state.children.is_empty())
-      assert_true(state.completed.is_empty())
-      assert_true(reads.all(@execution.producer_read_available))
-      assert_true(parents.all(@execution.completed_output_available))
+      assert_false(requests.is_empty())
+      assert_true(requests.all(bytes => bytes >= 0L && bytes < 536870912L))
     }
-    @connector.close_capability_registry(registry)
+    let mut clean = false
+    for _ in 0..<10000 {
+      if cleanup_managed_provider(active).unwrap() {
+        clean = true
+        break
+      }
+    }
+    assert_true(clean)
+    assert_true(state.current is None)
+    assert_true(state.children.is_empty())
+    assert_true(state.completed.is_empty())
+    assert_true(reads.all(@execution.producer_read_available))
+    assert_true(parents.all(@execution.completed_output_available))
   }
+  @connector.close_capability_registry(registry)
 }

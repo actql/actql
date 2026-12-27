@@ -1055,7 +1055,7 @@ fn local_module_default_output_start_capacity(
       Some(@lower.JoinStep(kernel)) =>
         // The same bounded JOIN child funds every complete output row before
         // commit, including inside a reclaimed Relation chain. Admit only
-        // required scalar input/output cells here. Text requires the same
+        // required scalar cells. Text and Signed64 require the same
         // borrowed-cell proof under the checked Join kind; other DATA keeps
         // its full prepaid lifecycle. This changes no comparison or row bound.
         if count > 1 {
@@ -1083,7 +1083,10 @@ fn local_module_default_output_start_capacity(
             for field in 0..<@schema.field_count(schema) {
               match @schema.field_at(schema, field).unwrap().contract.shape {
                 @contract.Number | @contract.Boolean => ()
-                @contract.Text(_) => if !append_chain { return None }
+                @contract.Text(_) | @contract.Signed64 =>
+                  if !append_chain {
+                    return None
+                  }
                 _ => return None
               }
             }
