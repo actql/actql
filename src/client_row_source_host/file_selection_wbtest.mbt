@@ -110,7 +110,8 @@ fn selection_read_fixture(
   // still uses the production evidence codec and its original limits.
   let retention = match issued {
     None => { ..row_presence_retention(), max_work, }
-    Some(_) => { max_nodes: nodes, max_depth: 16, max_text_bytes: bytes, max_work, }
+    Some(_) =>
+      { max_nodes: nodes, max_depth: 16, max_text_bytes: bytes, max_work, }
   }
   let limits = [
     ("max_listing_items", items.to_int64()),
