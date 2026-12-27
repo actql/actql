@@ -2068,18 +2068,30 @@ test('public Model local: a lost reply confirms the exact saved failure after re
 test('public Model local: an unreadable stop recovery keeps cancellation fenced', async t => {
   const f = await fixture(t, {immediate: true, combined: true, usageOverflow: true, permitCancellation: true});
   const stopped = f.phase('immediate-crash-saved', {}, 77);
-  const recovered = f.phase('cancel-recovery-commit-refused', {recoveryCommitMode: 'unreadable'}, 1);
+  const originals = () => {
+    const journal = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
+    try {
+      const [state] = journal.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'client_runs'").all();
+      assert.equal(JSON.parse(Buffer.from(state.body).toString('utf8')).cancellation_head, null);
+      assert.equal(journal.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_cancellations'").get(),
+        undefined);
+      const entries = journal.prepare(`SELECT record_key, revision, body FROM actql_records
+        WHERE namespace = 'client_model_call_originals'`).all();
+      assert.equal(entries.length, 1);
+      return {state, entries};
+    } finally { journal.close(); }
+  };
+  const before = originals();
+  const recovered = f.phase('cancel-recovery-commit-refused', {
+    recoveryCommitMode: 'unreadable', recoveryRef: stopped.ref,
+  });
   assert.deepEqual(recovered.ref, stopped.ref);
   assert.equal(recovered.cancellationRefused, true);
   assert.equal(recovered.statusRefused, true);
-  assert.ok(f.lines('recovery-order.jsonl').some(({event}) => event === 'recovery_read_refused'));
-  const journal = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
-  try {
-    const state = journal.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
-    assert.equal(JSON.parse(Buffer.from(state.body).toString('utf8')).cancellation_head, null);
-    assert.equal(journal.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_cancellations'").get(),
-      undefined);
-  } finally { journal.close(); }
+  const events = f.lines('recovery-order.jsonl').map(({event}) => event);
+  assert.deepEqual(events.slice(0, 2), ['recovery_commit_refused', 'cancellation_requested']);
+  assert.ok(events.filter(event => event === 'recovery_read_refused').length >= 2);
+  assert.deepEqual(originals(), before);
   assertSends(f, ['alpha']);
 });
 
