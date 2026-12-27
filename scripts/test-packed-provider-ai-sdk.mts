@@ -165,7 +165,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const providerUnavailable = caseId === unavailableCheckpointProvider;
     const providerChanged = caseId === changedCheckpointProvider || caseId === changedHttpsProvider;
     const rawDenied = caseId === rawCaptureDenied;
-    const savedRefusal = rawDenied || caseId === changedHttpsProvider;
+    const savedRefusal = rawDenied || providerChanged || providerUnavailable;
     const expectedFailure = approved || savedRefusal && !first ? registeredCheckpointFailures[caseId] : undefined;
     const fault = approved ? checkpointFaults[caseId] : undefined;
     const expectedPendingClose = fault === 'entry';
@@ -204,8 +204,9 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert.equal(value.intentConflict, approved ? 'intent' : undefined);
     }
     if (providerUnavailable || providerChanged) {
+      assert.equal(value.reviewRetired, phase === 'cold' ? true : undefined);
       assert.match(value.originalInputFingerprint as string, cid);
-      assert.equal(value.activeSelector, approved && providerUnavailable ? 'replacement-selector' : 'fixture-selector');
+      assert.equal(value.activeSelector, !first && providerUnavailable ? 'replacement-selector' : 'fixture-selector');
       assert.equal(value.resolvedModel, !first ? 'replacement-chat' : 'fixture-chat');
       assert.equal(value.unavailableProviderTerminal, approved && providerUnavailable ? 'failed' : undefined);
       assert.deepEqual(value.registeredEvidence, []);
@@ -764,7 +765,8 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
     [registeredCheckpointCase, 'approve', 'cold'], [registeredReportedRecovery, 'approve', 'cold'],
     ...checkpointRefusals.map(id =>
       id === missingCheckpointOriginal ? [id, 'approve', 'expire']
-        : id === rawCaptureDenied || id === changedHttpsProvider ? [id, 'approve', 'cold'] : [id, 'approve']),
+        : [rawCaptureDenied, changedCheckpointProvider, changedHttpsProvider, unavailableCheckpointProvider].includes(id)
+          ? [id, 'approve', 'cold'] : [id, 'approve']),
     ...directProviderCases.map(id => [id, 'cold']),
     ...Object.keys(registeredTerminalFailures).map(id => [id, 'cold']),
     ...registeredRefusalCases.map(id => [id])].filter(([id]) => cases.includes(id));

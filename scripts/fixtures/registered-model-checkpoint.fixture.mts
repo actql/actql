@@ -34,6 +34,7 @@ const rawDenied = caseId === 'registered-checkpoint-raw-denied';
 const httpsRoute = caseId === 'registered-checkpoint-changed-route-https';
 const changedRoute = httpsRoute || caseId === 'registered-checkpoint-changed-route';
 const providerUnavailable = caseId === 'registered-checkpoint-provider-unavailable';
+const providerRefusal = changedRoute || providerUnavailable;
 const missingBinding = caseId === 'registered-checkpoint-missing-binding';
 assert(!expire || missingBinding);
 const leaseExpired = caseId === 'registered-checkpoint-stale-lease';
@@ -41,7 +42,7 @@ const reportedRecovery = caseId === 'registered-checkpoint-reported-response-rec
 const fault = leaseExpired ? 'expiry' : caseId === 'registered-checkpoint-link-ack-lost' ? 'claim'
   : caseId === 'registered-checkpoint-invalidation-ack-lost' ? 'entry' : undefined;
 assert(caseId === 'registered-checkpoint' || rawDenied || changedRoute || providerUnavailable || missingBinding || fault !== undefined || reportedRecovery);
-assert(phase !== 'cold' || caseId === 'registered-checkpoint' || reportedRecovery || rawDenied || httpsRoute);
+assert(phase !== 'cold' || caseId === 'registered-checkpoint' || reportedRecovery || rawDenied || providerRefusal);
 const refused = rawDenied || changedRoute || providerUnavailable || missingBinding || fault !== undefined;
 const positiveSend = approve && !refused;
 const put = (file: string, value: unknown) => writeFile(file, JSON.stringify(value), {mode: 0o600, flag: 'wx'});
@@ -69,7 +70,10 @@ function observeModelOriginals(ref: RunReference, adoptedCheckpointCid?: string)
       assert(typeof record_key === 'string');
       return record_key;
     });
-    return {deleteBy, run: sha256(Buffer.from(run.body)), keys};
+    const reservation = adoptedCheckpointCid === undefined ? undefined :
+      database.prepare(`SELECT reserved_bytes, reserved_objects FROM actql_capacity
+        WHERE namespace = 'publication_payload' AND reservation_key = ?`).get('effect-review:' + adoptedCheckpointCid);
+    return {deleteBy, run: sha256(Buffer.from(run.body)), keys, reservation};
   } finally {database.close();}
 }
 const providerId = 'models/http', task = 'model-task:first', selector = 'fixture-selector';
@@ -93,8 +97,8 @@ const lock = await image('npm-shrinkwrap.json', new URL('npm-shrinkwrap.json', p
 const sdk = await image('dist/index.js', sdkModule, '@ai-sdk/openai', sdkVersion);
 // On reopen this case no longer offers the selected route. A valid different
 // registration keeps Host startup independent from the refusal of this Run.
-const activeSelector = approve && providerUnavailable ? 'replacement-selector' : selector;
-const resolvedModel = !park && (changedRoute || providerUnavailable) ? 'replacement-chat' : 'fixture-chat';
+const activeSelector = !park && providerUnavailable ? 'replacement-selector' : selector;
+const resolvedModel = !park && providerRefusal ? 'replacement-chat' : 'fixture-chat';
 const routes = Object.freeze([Object.freeze({selector: activeSelector, modelId: resolvedModel, apiMode: 'chat_completions', endpoint,
   structuredCapability: Object.freeze({operation: 'structured_generate', adapter: 'supported', model: 'supported'}),
   providerOptions: Object.freeze({store: false, strictJsonSchema: true}),
@@ -360,7 +364,7 @@ try {
     installFixtureClock();
   }
   const missingBindingEvidence = !park && missingBinding ? omitFixtureCombinedModelInput(reference!) : undefined;
-  const intactOnReopen = !park && (changedRoute || providerUnavailable) ? fingerprintFixtureCombinedModelInput(reference!) : undefined;
+  const intactOnReopen = !park && providerRefusal ? fingerprintFixtureCombinedModelInput(reference!) : undefined;
   if (expire) {
     const checkpoint = await read<RunCheckpoint>(checkpointFile);
     advancedTime = Date.parse(checkpoint.expiresAt) + 1;
@@ -537,26 +541,19 @@ try {
             })]);
           } finally { clearTimeout(timer); }
           waitingFor = undefined;
-        } else if (changedRoute && !httpsRoute || providerUnavailable) {
-          // Adoption records revalidation on the answered Run, not in a JS dispatch callback.
-          const terminal = await run.wait({until: 'terminal', signal: AbortSignal.timeout(10000)});
-          assert.equal(terminal.run_id, signed.run_id);
-          assert.equal(terminal.status, 'failed');
-          assert.equal(terminal.result_available, false);
-          terminalCause = terminal.terminal_error?.code;
-          assert.equal(terminalCause, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
-          if (providerUnavailable) unavailableProviderTerminal = terminal.status;
-        } else if (!rawDenied && !httpsRoute) {
+        } else if (!rawDenied && !providerRefusal) {
           assert.equal((await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)})).status, 'succeeded');
         }
       }
-      if (rawDenied || httpsRoute) {
+      if (rawDenied || providerRefusal) {
         const checkpoint = await read<RunCheckpoint>(checkpointFile);
         const terminal = approve ? await run.wait({until: 'terminal', signal: AbortSignal.timeout(10000)}) : await run.status();
         terminalCause = terminal.terminal_error?.code;
-        assert.deepEqual([terminal.run_id, terminal.status, terminal.control?.physical_stop, terminal.result_available, terminalCause],
-          [checkpoint.subject.runId, 'failed', 'confirmed', false,
-            httpsRoute ? 'ACTQL_E_RESUME_REVALIDATION_FAILED' : 'ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED']);
+        assert.equal(terminal.status, 'failed');
+        assert.deepEqual([terminal.run_id, terminal.control?.physical_stop, terminal.result_available, terminalCause],
+          [checkpoint.subject.runId, 'confirmed', false,
+            providerRefusal ? 'ACTQL_E_RESUME_REVALIDATION_FAILED' : 'ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED']);
+        if (providerUnavailable && approve) unavailableProviderTerminal = terminal.status;
         refusalJournal = {runId: terminal.run_id, revision: terminal.control!.revision, status: terminal.status,
           physicalStop: terminal.control!.physical_stop, resultAvailable: terminal.result_available};
       }
@@ -691,11 +688,15 @@ try {
       }
     }
   } finally { journal.close(); }
-  if (phase === 'cold' && caseId === 'registered-checkpoint') {
+  if (phase === 'cold' && (caseId === 'registered-checkpoint' || providerRefusal)) {
     const checkpoint = await read<RunCheckpoint>(checkpointFile);
     const reviewCid = adopted ? checkpoint.checkpointCid : undefined;
     const saved = observeModelOriginals(reference!, reviewCid);
     assert(saved.keys.length > 0);
+    if (adopted) {
+      assert.deepEqual(saved.keys, [checkpoint.checkpointCid]);
+      assert(saved.reservation && Number(saved.reservation.reserved_bytes) > 0 && Number(saved.reservation.reserved_objects) > 0);
+    }
     const paths = adopted ? [] : saved.keys.map(key =>
       '.state/checkpoints/private-store/' + key.replace(':', '-'));
     for (const path of paths) await access(path);
@@ -710,12 +711,19 @@ try {
             assert.deepEqual(observeModelOriginals(reference!, reviewCid), saved);
           } else {
             const timeout = realNow() + 10_000;
-            while (observeModelOriginals(reference!, reviewCid).keys.length !== 0 && realNow() < timeout) await pause(20);
-            assert.deepEqual(observeModelOriginals(reference!, reviewCid), {...saved, keys: []});
+            while (realNow() < timeout) {
+              const retained = observeModelOriginals(reference!, reviewCid);
+              if (!retained.keys.length && retained.reservation === undefined) break;
+              await pause(20);
+            }
+            assert.deepEqual(observeModelOriginals(reference!, reviewCid), {...saved, keys: [], reservation: undefined});
             for (const path of paths) await assert.rejects(access(path), {code: 'ENOENT'});
             if (adopted) reviewRetired = true;
           }
-        } finally {await reopened.close();}
+        } finally {
+          await reopened.close();
+          if (httpsRoute) await closeRemote();
+        }
       }
     } finally {globalThis.Date = RealDate;}
     assert.equal(observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0, true);

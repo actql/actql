@@ -1016,6 +1016,7 @@ test('approval commits with an intact original before an unavailable registered 
     taskCid: cid('3'), terminalCause: 'ACTQL_E_RESUME_REVALIDATION_FAILED', originalInputFingerprint: cid('4'),
     invalidSignatureReason: 'ResolutionAuthenticationFailed', checkpointIdentity, registeredEvidence: [], resolvedModel: 'replacement-chat',
     activeSelector: 'replacement-selector', unavailableProviderTerminal: 'failed', approval: checkpointIdentity,
+    journal: {runId: 'run', revision: 5, status: 'failed', physicalStop: 'confirmed', resultAvailable: false},
     enteredBeforeSend: false, tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0, attempts: [],
     legacyDatabaseOpens: 0, usageCounts: {authorize: 0, capture: 0, record: 0}};
   const check = (value: Observation) => checkPackedProviderObservation({
@@ -1028,18 +1029,17 @@ test('approval commits with an intact original before an unavailable registered 
     caseId: changed.caseId, phase: 'approve', pid: 22, originalPid: 21, observation: value,
   });
   checkChanged(changed);
-  const https = {...changed, caseId: 'registered-checkpoint-changed-route-https', intentConflict: 'intent',
-    journal: {runId: 'run', revision: 5, status: 'failed', physicalStop: 'confirmed', resultAvailable: false}};
+  const https = {...changed, caseId: 'registered-checkpoint-changed-route-https', intentConflict: 'intent'};
   const checkHttps = (value: Observation) => checkPackedProviderObservation({
     caseId: https.caseId, phase: 'approve', pid: 22, originalPid: 21, observation: value,
   });
   checkHttps(https);
-  const cold = {...https, phase: 'cold', pid: 23, approval: undefined, invalidSignatureReason: undefined, intentConflict: undefined};
+  const cold = {...https, phase: 'cold', reviewRetired: true, pid: 23, approval: undefined, invalidSignatureReason: undefined, intentConflict: undefined};
   const checkCold = (value: Observation) => checkPackedProviderObservation({
     caseId: https.caseId, phase: 'cold', pid: 23, originalPid: 21, observation: value,
   });
   checkCold(cold);
-  for (const wrong of [{journal: undefined}, {credentialReads: 1}, {posts: 1}, {settlement: {}}, {resolvedModel: 'fixture-chat'}]) {
+  for (const wrong of [{reviewRetired: undefined}, {journal: undefined}, {credentialReads: 1}, {posts: 1}, {settlement: {}}, {resolvedModel: 'fixture-chat'}]) {
     assert.throws(() => checkCold({...cold, ...wrong}), {code: 'ERR_ASSERTION'});
   }
   for (const wrong of [{intentConflict: undefined}, {journal: {...https.journal, physicalStop: 'unknown'}}, {approval: undefined}, {posts: 1}, {attempts: 1}]) {
