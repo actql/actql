@@ -34,6 +34,9 @@ test('the original Effect authorization returns only the live milliseconds', () 
   assert.equal(remaining(100, 99), 1);
   assert.equal(remaining(100, 100), 0);
   assert.equal(remaining(100, 101), 0);
+  assert.equal(remaining(Number.MAX_SAFE_INTEGER, 0), Number.MAX_SAFE_INTEGER);
+  assert.equal(remaining(Number.MAX_SAFE_INTEGER, -1), 0);
+  assert.equal(remaining(Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER), 0);
   for (const invalid of [NaN, Infinity, 99.5, Number.MAX_SAFE_INTEGER + 1]) {
     assert.equal(remaining(100, invalid), 0);
     assert.equal(remaining(invalid, 99), 0);

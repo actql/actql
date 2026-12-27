@@ -2417,7 +2417,7 @@ export declare function effectHttpOriginal(origin: string, resourceOrigin: strin
     matchRequest(url: string, secret: string, verb: string, names: readonly string[], values: readonly string[], body: string):
       'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | undefined;
     authorizationHeader(token: string, maximum: number): readonly [string, string] | undefined;
-    /** Returns zero when the authorization has expired or either timestamp is invalid. */
+    /** Returns a positive safe integer while authorized, or zero. */
     remainingAuthorizationMilliseconds(expiresAt: number, observed: number): number;
   }> | undefined;
 export declare function credentialHttpBearerPrefix(): string;

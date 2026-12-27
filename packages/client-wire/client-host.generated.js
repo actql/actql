@@ -29219,7 +29219,12 @@ function _M0FP45actql5actql20client__wire__policy6export29valid__credential__gra
   return _M0FP35actql5actql20client__wire__policy9wire__cid(cid);
 }
 function _M0FP45actql5actql20client__wire__policy6export32effect__authorization__remaining(expires_at, observed) {
-  return _M0FP45actql5actql20client__wire__policy6export38effect__millisecond__is__safe__integer(expires_at) && (_M0FP45actql5actql20client__wire__policy6export38effect__millisecond__is__safe__integer(observed) && observed < expires_at) ? expires_at - observed : 0;
+  if (_M0FP45actql5actql20client__wire__policy6export38effect__millisecond__is__safe__integer(expires_at) && (_M0FP45actql5actql20client__wire__policy6export38effect__millisecond__is__safe__integer(observed) && observed < expires_at)) {
+    const remaining = expires_at - observed;
+    return _M0FP45actql5actql20client__wire__policy6export38effect__millisecond__is__safe__integer(remaining) ? remaining : 0;
+  } else {
+    return 0;
+  }
 }
 function _M0FP45actql5actql20client__wire__policy6export22effect__http__original(origin, resource_origin, path, verb_name, credential_environment, site_key, body, limit, headers, authentication_name, authentication_prefix) {
   const credentialReference = _M0MPC16option6Option10unwrap__orGAsE(credential_environment, site_key);

@@ -55,6 +55,9 @@ test('the Workerd Effect port lends only the original request and returns its re
           try {
             Date.now = () => now;
             const beforeLoan = await refusal(() => expirySite.prepareAdoptedCreateHttp(request));
+            now = Number.MIN_SAFE_INTEGER;
+            const invalidRemaining = await refusal(() => expirySite.prepareAdoptedCreateHttp(
+              {...request, expires_at_milliseconds: Number.MAX_SAFE_INTEGER}));
             now = expires - 10_000;
             const invalidType = await refusal(() => expirySite.prepareAdoptedCreateHttp(
               {...request, expires_at_milliseconds: expires + 0.5}));
@@ -66,7 +69,7 @@ test('the Workerd Effect port lends only the original request and returns its re
             now = expires;
             const atInvoke = await refusal(() => ready.invoke());
             const closed = await ready.cleanup();
-            deadline = {beforeLoan, invalidType, earlyLoans, afterLoan, atInvoke, closed, expiryLoans, fetches};
+            deadline = {beforeLoan, invalidRemaining, invalidType, earlyLoans, afterLoan, atInvoke, closed, expiryLoans, fetches};
           } finally {Date.now = readClock;}
           const beforePrepare = {loans: scoped.length, fetches};
           const transport = await site.prepareAdoptedCreateHttp(request);
@@ -112,7 +115,8 @@ test('the Workerd Effect port lends only the original request and returns its re
     assert.deepEqual(result, {
       invalid: [true, true, true], beforePrepare: {loans: 0, fetches: 0}, afterPrepare: {loans: 1, fetches: 0},
       deadline: {
-        beforeLoan: 'InstalledEffectCredentialExpired', invalidType: 'InstalledEffectCredentialExpired', earlyLoans: 0,
+        beforeLoan: 'InstalledEffectCredentialExpired', invalidRemaining: 'InstalledEffectCredentialExpired',
+        invalidType: 'InstalledEffectCredentialExpired', earlyLoans: 0,
         afterLoan: 'InstalledEffectCredentialExpired', atInvoke: 'OriginalHttpExpired', closed: true, expiryLoans: 1, fetches: 0,
       },
       scoped: [{

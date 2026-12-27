@@ -244,6 +244,10 @@ test('the original Effect deadline fences the secret loan and the HTTPS invocati
   await assert.rejects(prepare(...args), expired);
   assert.equal(loans, 0);
 
+  now = Number.MIN_SAFE_INTEGER;
+  await assert.rejects(prepare(f.url, secretPath, Number.MAX_SAFE_INTEGER, 'POST', names, values, body), expired);
+  assert.equal(loans, 0);
+
   now = f.expiresAt - 10_000;
   await assert.rejects(prepare(f.url, secretPath, f.expiresAt + 0.5, 'POST', names, values, body), expired);
   assert.equal(loans, 0);

@@ -39,10 +39,14 @@ fn effect_authorization_remaining(
   expires_at : Double,
   observed : Double,
 ) -> Double {
-  if effect_millisecond_is_safe_integer(expires_at) &&
+  guard effect_millisecond_is_safe_integer(expires_at) &&
     effect_millisecond_is_safe_integer(observed) &&
-    observed < expires_at {
-    expires_at - observed
+    observed < expires_at else {
+    return 0.0
+  }
+  let remaining = expires_at - observed
+  if effect_millisecond_is_safe_integer(remaining) {
+    remaining
   } else {
     0.0
   }
