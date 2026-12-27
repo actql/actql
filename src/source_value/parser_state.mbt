@@ -169,7 +169,9 @@ fn Parser::advance_scalar(
   }
   let first = self.source[self.offset].to_int()
   if first >= 0xd800 && first <= 0xdbff {
-    self.require_projection_bytes(4, path)
+    if !self.fund_projection_bytes(4) {
+      self.fail(InputLimit, path)
+    }
     let low = self.source[self.offset + 1].to_int()
     let scalar = 0x10000 + ((first - 0xd800) << 10) + low - 0xdc00
     self.offset += 2
@@ -178,7 +180,9 @@ fn Parser::advance_scalar(
     return scalar
   }
   let width = utf8_width(first)
-  self.require_projection_bytes(width, path)
+  if !self.fund_projection_bytes(width) {
+    self.fail(InputLimit, path)
+  }
   self.offset += 1
   self.byte_offset += width
   if first == 0x0a {
@@ -196,20 +200,17 @@ fn Parser::advance_scalar(
 }
 
 ///|
-fn Parser::require_projection_bytes(
-  self : Parser,
-  count : Int32,
-  path : Array[PathSegment],
-) -> Unit raise ParseAbort {
+fn Parser::fund_projection_bytes(self : Parser, count : Int32) -> Bool {
   if self.projection_window is Some(window) {
     let needed = self.byte_offset - window.retired_bytes + count
     if needed > window.bytes {
       guard window.fund is Some(fund) && fund(window.nodes, needed) else {
-        self.fail(InputLimit, path)
+        return false
       }
       window.bytes = needed
     }
   }
+  true
 }
 
 ///|

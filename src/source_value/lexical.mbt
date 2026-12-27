@@ -126,7 +126,9 @@ fn JsonString::advance(
     }
     if end > start {
       let count = end - start
-      self.require_projection_bytes(count, path)
+      if !self.fund_projection_bytes(count) {
+        self.fail(InputLimit, path)
+      }
       if cursor.output is Some(output) {
         output.write_view(source[start:end])
       }
@@ -209,7 +211,9 @@ fn Parser::consume_ascii(
   path : Array[PathSegment],
 ) -> Unit raise ParseAbort {
   // The caller has matched one non-newline ASCII unit.
-  self.require_projection_bytes(1, path)
+  if !self.fund_projection_bytes(1) {
+    self.fail(InputLimit, path)
+  }
   self.offset += 1
   self.byte_offset += 1
   self.column += 1

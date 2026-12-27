@@ -1546,6 +1546,29 @@ fn measure_output_cell(
       state.capture_charge_column += 1
       return Ok(true)
     }
+    // These admitted leaves finish on the first poll. Keep the frame's
+    // workspace peak and release it before the same depth-two debit.
+    if !state.preserve_presence && state.measure_projected_capture_once {
+      match v {
+        @admitted.Null
+        | @admitted.Boolean(_)
+        | @admitted.Number(_)
+        | @admitted.Signed64(_) => {
+          if !reserve_slots(state.workspace, 1) {
+            return Err(Rows(RowLimit))
+          }
+          release_slots(state.workspace, 1)
+          guard charge_stepped_admitted_value(output.buffer.budget, v, 2)
+            is MeasuredAdmittedValue else {
+            return Err(Capture(CaptureLimit))
+          }
+          state.capture_row.push(v)
+          state.capture_charge_column += 1
+          return Ok(true)
+        }
+        _ => ()
+      }
+    }
     guard start_stepped_measure_result(
         if state.preserve_presence {
           capture(v)

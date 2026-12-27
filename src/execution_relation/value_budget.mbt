@@ -114,6 +114,14 @@ fn charge_node(
   depth : Int32,
   storage~ : Int64? = None,
 ) -> Bool {
+  match storage {
+    None => charge_node_work(b, depth)
+    Some(bytes) => charge_stored_node(b, depth, bytes)
+  }
+}
+
+///|
+fn charge_node_work(b : ValueBudget, depth : Int32) -> Bool {
   if depth > b.limits.max_depth ||
     b.nodes >= b.limits.max_nodes ||
     remaining_value_work(b) < 1 {
@@ -121,10 +129,16 @@ fn charge_node(
   }
   b.nodes += 1
   b.work += 1
-  if storage is Some(bytes) {
-    b.storage_nodes += 1
-    b.storage_bytes += bytes
+  true
+}
+
+///|
+fn charge_stored_node(b : ValueBudget, depth : Int32, bytes : Int64) -> Bool {
+  if !charge_node_work(b, depth) {
+    return false
   }
+  b.storage_nodes += 1
+  b.storage_bytes += bytes
   true
 }
 
@@ -182,10 +196,10 @@ fn measure(value : @admitted.Value, depth : Int32, b : ValueBudget) -> Bool {
     | @admitted.Boolean(_)
     | @admitted.Number(_)
     | @admitted.Signed64(_) =>
-      return charge_node(
+      return charge_stored_node(
         b,
         depth,
-        storage=Some(estimated_admitted_value_storage_bytes(value)),
+        estimated_admitted_value_storage_bytes(value),
       )
     _ => ()
   }
@@ -196,7 +210,7 @@ fn measure(value : @admitted.Value, depth : Int32, b : ValueBudget) -> Bool {
         let storage = estimated_admitted_value_storage_bytes(value)
         if value is @admitted.JsonData(_) {
           b.storage_bytes += storage
-        } else if !charge_node(b, depth, storage=Some(storage)) {
+        } else if !charge_stored_node(b, depth, storage) {
           return false
         }
         match value {
@@ -517,7 +531,7 @@ fn charge_stepped_admitted_value(
     budget.storage_bytes += storage
     return DescendAdmittedJson(payload)
   }
-  if !charge_node(budget, depth, storage=Some(storage)) {
+  if !charge_stored_node(budget, depth, storage) {
     return AdmittedMeasureLimit
   }
   match value {
@@ -590,13 +604,9 @@ fn advance_stepped_measure_result(
   }
   release_slots(cursor.workspace, 1)
   let valid = match frame {
-    SteppedScalar(storage) => charge_node(budget, 2, storage=Some(storage))
+    SteppedScalar(storage) => charge_stored_node(budget, 2, storage)
     SteppedText(text) =>
-      charge_node(
-        budget,
-        2,
-        storage=Some(estimated_text_storage_bytes(text.length())),
-      ) &&
+      charge_stored_node(budget, 2, estimated_text_storage_bytes(text.length())) &&
       step_stepped_measure_text_start(cursor, text, budget)
     SteppedTextNext(text, index) =>
       step_stepped_measure_text(cursor, text, index, budget)

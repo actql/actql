@@ -129,11 +129,14 @@ fn emit_export_number(
   cursor : CompletedExportRowProgress,
   number : Double,
   logical : Bool,
-) -> Unit raise @encode.EncodeFailure {
-  @encode.number_value(writer, number)
+) -> CompletedExportIssue? {
+  @encode.number_value(writer, number) catch {
+    issue => return Some(Wire(Encoding(issue)))
+  }
   release_slots(cursor.workspace, 2)
   cursor.column += 1
   cursor.phase = if logical { EmitLogicalColumn } else { EmitPhysicalColumn }
+  None
 }
 
 ///|
@@ -144,7 +147,7 @@ fn start_completed_export_cell_wire(
   writer : @encode.Writer,
   logical : Bool,
   until_step : Int32,
-) -> CompletedExportIssue? raise @encode.EncodeFailure {
+) -> CompletedExportIssue? {
   let cell = IndexedRows::read_cell(stream.rows, stream.row, column)
   if cell is Number(number) {
     // Keep the scalar wrapper and continuation slots at the original boundary.
@@ -152,7 +155,7 @@ fn start_completed_export_cell_wire(
       return Some(Admission(CaptureLimit))
     }
     if enter_export_frame(stream, until_step) {
-      emit_export_number(writer, cursor, number, logical)
+      return emit_export_number(writer, cursor, number, logical)
     } else {
       cursor.phase = EmitNumber(number, logical)
     }
@@ -597,7 +600,7 @@ fn advance_completed_export_row_frame(
           )
         }
       EmitNumber(number, logical) =>
-        emit_export_number(
+        return emit_export_number(
           completed_export_progress_writer(stream, logical),
           cursor,
           number,
