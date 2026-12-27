@@ -24,7 +24,7 @@ type Workflow = {jobs: Record<string, WorkflowJob> & {
   'native-cli-linux-local-installed': WorkflowJob & {'timeout-minutes': number};
   'native-cli-linux-local-mock': WorkflowJob & {'timeout-minutes': number}};
   on: {workflow_dispatch: {inputs: Record<string, {type: string; default: boolean}>}; schedule: {cron: string}[]}};
-type ManualSelection = {event?: string; inputs?: Record<string, boolean | undefined>;
+type ManualSelection = {event?: string; inputs?: Record<string, boolean | string | undefined>;
   repository?: {visibility: string; private: boolean}; result?: string; profile?: string; cancelled?: boolean};
 
 const workflow: Workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
@@ -72,11 +72,16 @@ test('manual shared Remote qualification selects only the existing Linux produce
   const backendSelection = produce.env.NATIVE_CLI_COMPILER_BACKEND;
   const installed = workflow.jobs['native-cli-installed'].steps.find(step => step.run?.includes('ci-native-cli-installed.mjs'))!;
   assert(backendSelection);
-  assert.equal(installed.env.NATIVE_CLI_COMPILER_BACKEND, backendSelection);
   for (const [event, backend] of [['pull_request', 'moonc-object'], ['push', 'moonc-object'],
     ['schedule', 'c'], ['workflow_dispatch', 'c']]) {
     assert.equal(evaluate(backendSelection, {event}), backend);
+    assert.equal(evaluate(installed.env.NATIVE_CLI_COMPILER_BACKEND!, {event}), backend);
   }
+  const diagnostic = {event: 'workflow_dispatch', inputs: {diagnostic_job: 'client-distribution'},
+    result: 'success', profile: 'diagnostic'};
+  assert.equal(evaluate(job.if, diagnostic), true);
+  assert.equal(evaluate(workflow.jobs['native-cli-installed'].if, diagnostic), false);
+  assert.equal(evaluate(backendSelection, diagnostic), 'moonc-object');
   const pack = job.steps.find(step => step.id === 'local_cohort')!;
   const consumer = job.steps.find(step => step.run?.includes('test-native-cli-release-install.mjs'))!;
   assert.equal(evaluate(consumer.if), true);

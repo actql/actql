@@ -657,7 +657,10 @@ test('packed Source approval preserves the credential Site account identity', ()
       resource: {any_of: ['unused-task']}, operation: {any_of: ['infer']}, exclusions: []}],
   });
   const end = script.indexOf('const pendingScratch =');
-  const setup = script.slice(script.lastIndexOf('const authorization = JSON.parse(readFileSync', end), end);
+  const start = script.lastIndexOf('const authorization = JSON.parse(readFileSync', end);
+  assert(start >= 0 && start < end);
+  const template = script.slice(start, end);
+  const setup = runInNewContext('`' + template + '`', {admissionReviewReader: 'admission-review-reader'});
   const actual = JSON.parse(runInNewContext(setup + '\nJSON.stringify(authorization)', {
     readFileSync: () => JSON.stringify({accountConfiguration}),
     sourceReadApproval: true, modelApproval: false, targetReadCombined: false,
@@ -717,8 +720,14 @@ test('distribution runs the SDK Explanation consumer after runtime preparation',
   assert(prerequisite && job.steps.indexOf(prerequisite) < job.steps.indexOf(consumer!));
   assert(nativeRuntime && job.steps.indexOf(nativeRuntime) < job.steps.indexOf(consumer!));
   const wireReady = "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}";
-  assert.equal(consumer!.if!, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' && steps.distribution-local-runtime.outcome == 'success' }}");
+  assert.equal(consumer!.if!, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' && steps.distribution-local-runtime.outcome == 'success' && !inputs.diagnostic_test_pattern }}");
   assert.equal(consumer!['continue-on-error'], undefined);
+  const diagnostic = job.steps.find(step => step.name === 'Test selected source-backed Model recovery');
+  assert(diagnostic?.run);
+  assert.equal(diagnostic.if, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' && steps.distribution-local-runtime.outcome == 'success' && inputs.diagnostic_job == 'client-distribution' && inputs.diagnostic_test_pattern }}");
+  assert.equal(diagnostic['continue-on-error'], undefined);
+  assert(diagnostic.run.includes('adapters/host-node/model-resume-public.test.mjs'));
+  assert(!diagnostic.run.includes(file));
   assert.deepEqual(consumer!.env!, {...prerequisite.env, ACTQL_TEST_LOCAL_NODE_PREBUILT: '1',
     ACTQL_TEST_NATIVE_LOCAL_CLI: nativeRuntime.with?.['test-cli-path']});
   const custody = 'adapters/host-node/client-preparation-custody-public.test.mjs';
@@ -895,11 +904,15 @@ test('local commands remain available for each independently retryable group', (
   for (const name of [...consumers, 'client-salesforce']) {
     const child = spawnSync(process.execPath, ['scripts/local-checks.mjs', 'run', name, '--dry-run'], {cwd: root, encoding: 'utf8'});
     assert.equal(child.status, 0, child.stderr);
-    for (const command of runs(name)) {
+    for (const step of jobs[name].steps) {
+      const command = step.run?.trim();
+      if (!command) continue;
       if (installDependencies.includes(command)) {
         assert(!child.stdout.includes(command), 'Local checks retain installed dependencies');
+      } else if (name === 'client-distribution' && step.name === 'Test selected source-backed Model recovery') {
+        assert(!child.stdout.includes(command), 'The local command uses the full ordinary distribution checks');
       } else assert(child.stdout.includes(name === 'client-packed'
-        ? command.replace('${{ matrix.query-part }}', 'portable') : command));
+        ? command.replace('${{ matrix.query-part }}', 'portable') : command), command);
     }
   }
 });
