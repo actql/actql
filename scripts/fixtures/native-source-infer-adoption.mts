@@ -85,7 +85,7 @@ const source = acquired !== undefined
     artifactDirectory: runtime, artifact, directory, configuredHttps: mode === 'remote', capacity,
     // Keep the ordinary per-Run allowance alongside the evidence series under test.
     storeObjects, cancellation: options.includes('--allow-run-cancellation'),
-    ...(retainedEvidenceObjects === 0 ? {} : {storeCapacityRuns: retainedRuns}),
+    ...(retainedEvidenceObjects === 0 ? {} : {storeCapacityRuns: retainedRuns, journalRecordLimit: retainedRuns}),
     ...(options.includes('--delegate-preparation') ? {computeOutcome: 'delegate'} : {}),
     ...(options.includes('--result-answer') ? {resultName: 'answer'} : {}),
     ...(projectFiles ? {resultNames: ['answer', 'main']} : {}),
