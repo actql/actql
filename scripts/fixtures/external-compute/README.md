@@ -67,10 +67,10 @@ record, or output handle is reimplemented here.
 
 The final pack harness imports `verifyExternalComputeFixture` from
 `consumer.mjs`, then calls it with the single linked `moon` runtime, its generated
-`installStrategyContributions`, and the unchanged common Host exports
-`runtimeCore` and `checked` from the
-normally packed package. These are trusted build inputs, not request data or
-user-selectable runtime implementations.
+`installStrategyContributions`, and the shared `ledgerUsageSnapshot` and
+`checked` projections from the normally packed package. The consumer uses the
+linked MoonBit exports to select tasks, inspect completion, and stop the Host.
+These are trusted build inputs.
 
 The authored consumer asserts:
 

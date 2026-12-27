@@ -13,16 +13,17 @@ function assertHostFailure(action) {
   assert.throws(action, error => error?.code === 'MoonBitHostFailure');
 }
 
-// The pack harness supplies the single linked external runtime, its generated
-// installer, and these unchanged common Host exports from the packed package.
+// The pack harness supplies the linked external runtime, its generated
+// installer, and the shared projections for ledger counters and replies.
 // No private scheduler, output constructor, or settlement callback is supplied.
 export async function verifyExternalComputeFixture({
   moon,
   installStrategyContributions,
-  runtimeCore,
+  ledgerUsageSnapshot,
   checked,
 }) {
-  const core = runtimeCore(moon);
+  const nextTask = setup => checked(moon.strategyHostNext(setup));
+  const usage = setup => ledgerUsageSnapshot(moon.strategyHostUsage(setup));
   const scenarios = new Set();
   const results = [];
   const prepare = () => {
@@ -42,7 +43,7 @@ export async function verifyExternalComputeFixture({
   const close = ({scenario, setup}) => {
     moon.closeScenario(scenario);
     scenarios.delete(scenario);
-    assertReclaimed(core.usage(setup));
+    assertReclaimed(usage(setup));
   };
 
   try {
@@ -54,23 +55,23 @@ export async function verifyExternalComputeFixture({
       const [adapter] = entries(setup);
       const outputs = [];
       for (const expected of [1, 2, 3]) {
-        const task = core.next(setup);
+        const task = nextTask(setup);
         assert.ok(task != null);
-        assert.equal(core.task(task), expected);
-        assert.equal(core.registration(task), adapter.registration);
+        assert.equal(moon.strategyHostTask(task), expected);
+        assert.equal(moon.strategyHostRegistration(task), adapter.registration);
         if (scope === 'installed-adapter') {
           const {diagnostic} = await adapter.run(task);
           assert.equal(diagnostic.realization, 'external-numeric');
         } else {
           checked(moon.strategyModule_external_numeric_Dispatch(setup, task, () => true));
         }
-        assert.equal(core.completed(setup, expected), true);
-        const output = core.output(setup, expected);
+        assert.equal(moon.strategyHostTaskCompleted(setup, expected), true);
+        const output = moon.strategyHostOutput(setup, expected);
         assert.equal(moon.outputAvailable(output), true);
         outputs.push(output);
       }
-      assert.equal(core.finished(setup), true);
-      assert.ok(core.next(setup) == null);
+      assert.equal(moon.strategyHostFinished(setup), true);
+      assert.ok(nextTask(setup) == null);
       assert.equal(moon.outputRows(outputs[2]), 1);
       const rows = [{id: moon.outputValue(outputs[2])}];
       assert.deepEqual(rows, [{id: 3}]);
@@ -86,7 +87,7 @@ export async function verifyExternalComputeFixture({
       assert.throws(() => installStrategyContributions(
         {strategyHostModules: () => keys}, owned.setup, checked, {},
       ), /Configured module has no unique Node implementation/);
-      assert.equal(core.completed(owned.setup, 1), false);
+      assert.equal(moon.strategyHostTaskCompleted(owned.setup, 1), false);
       close(owned);
       results.push({case: 'invalid-module-selection', keys, refused: true, reclaimed: true});
     }
@@ -100,26 +101,26 @@ export async function verifyExternalComputeFixture({
         moon.strategyModule_external_numeric_Registration(a.setup),
         moon.strategyModule_external_numeric_Registration(b.setup),
       );
-      const task = core.next(a.setup);
+      const task = nextTask(a.setup);
       assert.ok(task != null);
-      assert.equal(core.task(task), 1);
+      assert.equal(moon.strategyHostTask(task), 1);
       assertHostFailure(() => checked(
         moon.strategyModule_external_numeric_Dispatch(b.setup, task, () => true),
       ));
-      assert.equal(core.completed(a.setup, 1), false);
-      assert.equal(core.completed(b.setup, 1), false);
+      assert.equal(moon.strategyHostTaskCompleted(a.setup, 1), false);
+      assert.equal(moon.strategyHostTaskCompleted(b.setup, 1), false);
       checked(moon.strategyModule_external_numeric_Dispatch(
         a.setup, task, () => true,
       ));
-      assert.equal(core.completed(a.setup, 1), true);
-      assert.equal(core.completed(b.setup, 1), false);
-      const output = core.output(a.setup, 1);
+      assert.equal(moon.strategyHostTaskCompleted(a.setup, 1), true);
+      assert.equal(moon.strategyHostTaskCompleted(b.setup, 1), false);
+      const output = moon.strategyHostOutput(a.setup, 1);
       assert.equal(moon.outputAvailable(output), true);
-      const beforeReplay = core.usage(a.setup);
+      const beforeReplay = usage(a.setup);
       assertHostFailure(() => checked(
         moon.strategyModule_external_numeric_Dispatch(a.setup, task, () => true),
       ));
-      assert.deepEqual(core.usage(a.setup), beforeReplay);
+      assert.deepEqual(usage(a.setup), beforeReplay);
       close(a);
       close(b);
       assert.equal(moon.outputAvailable(output), false);
@@ -131,7 +132,7 @@ export async function verifyExternalComputeFixture({
     // Synchronous evaluation can settle, but it cannot publish a task output.
     {
       const owned = prepare();
-      const task = core.next(owned.setup);
+      const task = nextTask(owned.setup);
       assert.ok(task != null);
       let permitChecks = 0;
       assertHostFailure(() => checked(
@@ -141,9 +142,9 @@ export async function verifyExternalComputeFixture({
         }),
       ));
       assert.equal(permitChecks, 1);
-      assert.equal(core.completed(owned.setup, 1), false);
-      assert.ok(core.output(owned.setup, 1) == null);
-      const deniedUsage = core.usage(owned.setup);
+      assert.equal(moon.strategyHostTaskCompleted(owned.setup, 1), false);
+      assert.ok(moon.strategyHostOutput(owned.setup, 1) == null);
+      const deniedUsage = usage(owned.setup);
       assert.equal(deniedUsage.reservedTransferBytes, 0n);
       assert.equal(deniedUsage.reservedRetentionBytes, 0n);
       assert.equal(deniedUsage.reservedExecutionBytes, 0n);
@@ -156,16 +157,16 @@ export async function verifyExternalComputeFixture({
     {
       const owned = prepare();
       const [adapter] = entries(owned.setup);
-      const task = core.next(owned.setup);
+      const task = nextTask(owned.setup);
       assert.ok(task != null);
-      core.stop(owned.setup);
+      moon.strategyHostStop(owned.setup);
       let permitChecks = 0;
       await assert.rejects(adapter.run(task, undefined, {
         isAvailable() { permitChecks++; return true; },
       }), {code: 'MoonBitHostFailure'});
       assert.equal(permitChecks, 0);
-      assert.equal(core.completed(owned.setup, 1), false);
-      assert.ok(core.output(owned.setup, 1) == null);
+      assert.equal(moon.strategyHostTaskCompleted(owned.setup, 1), false);
+      assert.ok(moon.strategyHostOutput(owned.setup, 1) == null);
       close(owned);
       results.push({case: 'cancel-before-dispatch', permitChecks, reclaimed: true});
     }
