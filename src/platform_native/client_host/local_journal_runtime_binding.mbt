@@ -581,7 +581,11 @@ fn NativeLocalJournalCapture::read_adopted_check_wire_in_original_read(
       return Err(ConfigurationLimit)
     }
     let text = @utf8.decode(body) catch { _ => return Err(Encoding) }
-    self.admit_adopted_wire_text_in_original_read(text, evidence)
+    self.admit_adopted_wire_text_in_original_read(
+      text,
+      evidence,
+      original_body=body,
+    )
   })
 }
 
@@ -590,13 +594,44 @@ fn NativeLocalJournalCapture::admit_adopted_wire_text_in_original_read(
   self : Self,
   text : String,
   evidence : String,
+  original_body? : Bytes,
 ) -> Result[@environment.WireEnvironment, NativeLocalAdoptionIssue] {
-  guard @host.client_project_model_environment_read_inventory(text).bind(
-      @execution.preparation_representation_cost,
-    )
-    is Some(bytes) &&
-    self.fund_saved_result_read_metadata(bytes, bytes) else {
-    return Err(ConfigurationLimit)
+  if original_body is Some(body) &&
+    body.length() > local_runtime_environment_max_bytes {
+    guard @execution.json_source_preflight_capacity(
+        body.length(),
+        object_width_depth=64,
+      )
+      is Some(preflight) &&
+      self.fund_saved_result_read_metadata(
+        0L,
+        @execution.execution_capacity_execution_bytes(preflight),
+        retain_output=false,
+      ) &&
+      local_runtime_source_wire_read_geometry(body, text) is Some(geometry) &&
+      @environment.wire_admission_construction_extent(geometry).bind(extent => {
+        @execution.preparation_representation_cost(
+          native_model_http_metadata_units(extent),
+        )
+      })
+      is Some(execution) &&
+      @environment.wire_admission_retained_extent(geometry).bind(extent => {
+        @execution.preparation_representation_cost(
+          native_model_http_metadata_units(extent),
+        )
+      })
+      is Some(retained) &&
+      self.fund_saved_result_read_metadata(retained, execution) else {
+      return Err(ConfigurationLimit)
+    }
+  } else {
+    guard @host.client_project_model_environment_read_inventory(text).bind(
+        @execution.preparation_representation_cost,
+      )
+      is Some(bytes) &&
+      self.fund_saved_result_read_metadata(bytes, bytes) else {
+      return Err(ConfigurationLimit)
+    }
   }
   match @host.admit_client_check_environment_wire(text, evidence) {
     Some(wire) => Ok(wire)

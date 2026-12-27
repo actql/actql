@@ -354,6 +354,7 @@ fn fund_local_runtime_environment_comparison(
   operations : NativeClientJournalOperationAccess,
   source~ : Bool = false,
   canonical_copies~ : Int64 = if source { 2L } else { 1L },
+  retained_members? : @execution.PreparationRepresentationUnits,
 ) -> Bool {
   let source_index_nodes = if source { nodes.to_int64() } else { 0L }
   guard native_model_http_configuration_parse(
@@ -403,6 +404,16 @@ fn fund_local_runtime_environment_comparison(
     ])
     is Some(working) else {
     return false
+  }
+  let working = match retained_members {
+    Some(members) => {
+      guard @execution.compose_preparation_representation([working, members])
+        is Some(combined) else {
+        return false
+      }
+      combined
+    }
+    None => working
   }
   fund_native_model_http_configuration(
     operations,
@@ -781,46 +792,66 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
           }
           files.push(selected)
         }
-        guard fund_local_runtime_configured_environment(
-          authored,
-          installed,
-          operations,
-          source=true,
-        ) else {
-          return Err(CapacityExceeded)
-        }
-        let authored_model = providers
-          .map(value => SelectConfiguredModels(value))
-          .unwrap_or(PreserveModels)
-        let packaged_model = if providers is Some(_) {
-          RequireEmptyPackagedModels
-        } else {
-          PreserveModels
-        }
-        guard local_runtime_capacity_environment_original(
+        if site_connectors.is_empty() ||
+          files[0].body.length() <= local_runtime_environment_max_bytes {
+          guard fund_local_runtime_configured_environment(
             authored,
-            model=authored_model,
-            funded_source=true,
-            selected_calendar~,
-          )
-          is Some(authored) &&
-          local_runtime_capacity_environment_original(
             installed,
-            model=packaged_model,
-          )
-          is Some(installed) else {
-          return Err(RuntimeBinding(EnvironmentMismatch))
-        }
-        let source_compatible = local_runtime_source_installations_environment_compatible(
-          authored,
-          installed,
-          sources,
-          site_connectors~,
-        ) catch {
-          _ => false
-        }
-        if !source_compatible {
-          return Err(RuntimeBinding(EnvironmentMismatch))
+            operations,
+            source=true,
+          ) else {
+            return Err(CapacityExceeded)
+          }
+          let authored_model = providers
+            .map(value => SelectConfiguredModels(value))
+            .unwrap_or(PreserveModels)
+          let packaged_model = if providers is Some(_) {
+            RequireEmptyPackagedModels
+          } else {
+            PreserveModels
+          }
+          guard local_runtime_capacity_environment_original(
+              authored,
+              model=authored_model,
+              funded_source=true,
+              selected_calendar~,
+            )
+            is Some(authored) &&
+            local_runtime_capacity_environment_original(
+              installed,
+              model=packaged_model,
+            )
+            is Some(installed) else {
+            return Err(RuntimeBinding(EnvironmentMismatch))
+          }
+          let source_compatible = local_runtime_source_installations_environment_compatible(
+            authored,
+            installed,
+            sources,
+            site_connectors~,
+          ) catch {
+            _ => false
+          }
+          if !source_compatible {
+            return Err(RuntimeBinding(EnvironmentMismatch))
+          }
+        } else {
+          match
+            local_runtime_configured_site_projection(
+              authored,
+              files[0].body.length(),
+              checked_wire,
+              installed,
+              operations,
+              providers,
+              selected_calendar,
+              sources,
+              site_connectors,
+            ) {
+            Ok(true) => ()
+            Ok(false) => return Err(RuntimeBinding(EnvironmentMismatch))
+            Err(issue) => return Err(issue)
+          }
         }
       }
     }

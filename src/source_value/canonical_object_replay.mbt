@@ -40,11 +40,14 @@ fn Parser::canonical_object_string(
 /// Verify and replay an already canonical DATA object without constructing its
 /// source tree. Input and output share the existing scalar readers and checked
 /// canonical writer. The two stacks retain only open containers and their
-/// most recent keys. A token receiver never grants admission to an input.
+/// most recent keys. `observe_span` sees the half-open original UTF-16 range
+/// before each token, including the colon of a Name. A token receiver never
+/// grants admission to an input.
 pub fn replay_canonical_object(
   source : String,
   limits : ParseLimits,
   receive : (CanonicalObjectToken) -> Unit raise @encode.EncodeFailure,
+  observe_span? : (Int32, Int32) -> Unit,
 ) -> Unit raise @encode.EncodeFailure {
   guard valid_limits(limits) &&
     @scalar.admit_utf8_length(source, limits.max_input_bytes) is Ok(_) &&
@@ -69,6 +72,7 @@ pub fn replay_canonical_object(
   let containers : Array[Bool] = []
   let mut position = Item
   while true {
+    let start = parser.offset
     let next = parser.peek()
     let event : CanonicalObjectToken = try {
       match position {
@@ -159,6 +163,9 @@ pub fn replay_canonical_object(
       NumberValue(value) => @encode.number_value(writer, value)
       BooleanValue(value) => @encode.bool_value(writer, value)
       NullValue => @encode.null_value(writer)
+    }
+    if observe_span is Some(observe) {
+      observe(start, parser.offset)
     }
     receive(event)
   }

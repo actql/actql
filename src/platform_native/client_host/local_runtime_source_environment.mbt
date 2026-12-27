@@ -9,47 +9,70 @@ pub(all) struct NativeLocalRuntimeSourceOriginal {
 }
 
 ///|
-// Supplement a packaged environment only with the evidence attached to the
-// operator's selected Source. Every packaged entry must still be present.
-fn local_runtime_source_additions(
+// Large settings retain only per-declaration identities and a bounded reader.
+// The matcher materializes an individual declaration only while inspecting it.
+priv struct NativeLocalRuntimeSourceEntry {
+  identity : String
+  body : () -> @canonical.CanonicalValue raise @encode.EncodeFailure
+}
+
+///|
+type NativeLocalRuntimeSourceEntries = (String) -> Array[
+  NativeLocalRuntimeSourceEntry,
+]? raise @encode.EncodeFailure
+
+///|
+fn local_runtime_canonical_source_entries(
   original : @canonical.CanonicalValue,
-  installed : @canonical.CanonicalValue,
   name : String,
-  added_identities~ : Set[String]? = None,
-) -> Array[@canonical.CanonicalValue]? raise @encode.EncodeFailure {
-  guard @canonical.object_field(original, name) is Some(@canonical.Array(after)) &&
-    @canonical.object_field(installed, name) is Some(@canonical.Array(before)) else {
+) -> Array[NativeLocalRuntimeSourceEntry]? raise @encode.EncodeFailure {
+  guard @canonical.object_field(original, name)
+    is Some(@canonical.Array(values)) else {
+    return None
+  }
+  let entries = []
+  for index in 0..<@canonical.array_count(values) {
+    let value = @canonical.array_at(values, index).unwrap()
+    entries.push({
+      identity: @canonical.cid_value(value, 65536, 8192, 64),
+      body: () => value,
+    })
+  }
+  Some(entries)
+}
+
+///|
+fn local_runtime_added_source_entries(
+  original : NativeLocalRuntimeSourceEntries,
+  installed : NativeLocalRuntimeSourceEntries,
+  name : String,
+) -> Array[NativeLocalRuntimeSourceEntry]? raise @encode.EncodeFailure {
+  guard original(name) is Some(authored) && installed(name) is Some(packaged) else {
     return None
   }
   let expected : Set[String] = Set([])
-  for index in 0..<@canonical.array_count(before) {
-    let entry = @canonical.array_at(before, index).unwrap()
-    let cid = @canonical.cid_value(entry, 65536, 8192, 64)
-    if expected.contains(cid) {
+  for entry in packaged {
+    if expected.contains(entry.identity) {
       return None
     }
-    expected.insert(cid)
+    expected.insert(entry.identity)
   }
-  let additions = []
+  let added = []
   let seen : Set[String] = Set([])
-  for index in 0..<@canonical.array_count(after) {
-    let entry = @canonical.array_at(after, index).unwrap()
-    let cid = @canonical.cid_value(entry, 65536, 8192, 64)
-    if seen.contains(cid) {
+  for entry in authored {
+    let identity = entry.identity
+    if seen.contains(identity) {
       return None
     }
-    seen.insert(cid)
-    if expected.contains(cid) {
-      expected.remove(cid)
+    seen.insert(identity)
+    if expected.contains(identity) {
+      expected.remove(identity)
     } else {
-      additions.push(entry)
-      if added_identities is Some(identities) {
-        identities.insert(cid)
-      }
+      added.push(entry)
     }
   }
   if expected.is_empty() {
-    Some(additions)
+    Some(added)
   } else {
     None
   }
@@ -68,10 +91,11 @@ fn local_runtime_source_member_text(
 
 ///|
 fn local_runtime_source_evidence_index(
-  entries : Array[@canonical.CanonicalValue],
-) -> Map[(String, String), String]? {
+  entries : Array[NativeLocalRuntimeSourceEntry],
+) -> Map[(String, String), String]? raise @encode.EncodeFailure {
   let index : Map[(String, String), String] = Map([])
-  for entry in entries {
+  for source in entries {
+    let entry = (source.body)()
     guard local_runtime_source_member_text(entry, "source_ref")
       is Some(reference) &&
       local_runtime_source_member_text(entry, "source_contract_cid")
@@ -90,13 +114,9 @@ fn local_runtime_source_evidence_index(
 ///|
 fn local_runtime_source_ref_matches_view(
   reference : String,
-  view : @canonical.CanonicalValue,
+  connector : String,
+  view_id : String,
 ) -> Bool {
-  guard local_runtime_source_member_text(view, "connector_id")
-    is Some(connector) &&
-    local_runtime_source_member_text(view, "view_id") is Some(view_id) else {
-    return false
-  }
   !connector.is_empty() &&
   !view_id.is_empty() &&
   reference.length() >
@@ -107,14 +127,15 @@ fn local_runtime_source_ref_matches_view(
 
 ///|
 fn local_runtime_source_catalog_contracts(
-  catalogs : Array[@canonical.CanonicalValue],
-  views : Map[String, @canonical.CanonicalValue],
+  catalogs : Array[NativeLocalRuntimeSourceEntry],
+  views : Map[String, (String, String, String)],
   site_connectors : Set[String],
 ) -> Set[String]? raise @encode.EncodeFailure {
   let remaining = views.copy()
   let seen : Set[String] = Set([])
   let registered : Set[String] = Set([])
-  for catalog in catalogs {
+  for entry in catalogs {
+    let catalog = (entry.body)()
     guard local_runtime_source_member_text(catalog, "connector_id")
       is Some(connector) &&
       !seen.contains(connector) &&
@@ -136,11 +157,9 @@ fn local_runtime_source_catalog_contracts(
       let catalog_view = @canonical.array_at(catalog_views, index).unwrap()
       guard local_runtime_source_member_text(catalog_view, "contract_cid")
         is Some(cid) &&
-        remaining.get(cid) is Some(view) &&
-        local_runtime_source_member_text(view, "connector_id") ==
-        Some(connector) &&
-        @canonical.cid_value(catalog_view, 65536, 8192, 64) ==
-        @canonical.cid_value(view, 65536, 8192, 64) else {
+        remaining.get(cid) is Some((view_connector, _, view_identity)) &&
+        view_connector == connector &&
+        @canonical.cid_value(catalog_view, 65536, 8192, 64) == view_identity else {
         return None
       }
       remaining.remove(cid)
@@ -167,31 +186,36 @@ fn local_runtime_source_catalog_contracts(
 /// Only the selected Catalogs contribute commands and store mappings. The
 /// Sites must still reconstruct this exact Environment before serving a Run.
 fn local_runtime_site_catalog_declarations_match(
-  original : @canonical.CanonicalValue,
-  installed : @canonical.CanonicalValue,
-  catalogs : Array[@canonical.CanonicalValue],
+  original : NativeLocalRuntimeSourceEntries,
+  installed : NativeLocalRuntimeSourceEntries,
+  catalogs : Array[NativeLocalRuntimeSourceEntry],
   manifests : Map[String, @canonical.CanonicalValue],
+  connectors : Set[String],
 ) -> Bool raise @encode.EncodeFailure {
-  let command_identities : Set[String] = Set([])
-  guard local_runtime_source_additions(
-      original,
-      installed,
-      "command_contracts",
-      added_identities=Some(command_identities),
+  guard local_runtime_added_source_entries(
+      original, installed, "command_contracts",
     )
-    is Some(_) &&
-    local_runtime_source_additions(original, installed, "mapping_contracts")
-    is Some(mappings) &&
-    catalogs.length() == manifests.length() else {
+    is Some(commands) &&
+    local_runtime_added_source_entries(original, installed, "mapping_contracts")
+    is Some(mappings) else {
     return false
   }
+  let command_identities : Set[String] = Set(
+    commands.map(entry => entry.identity),
+  )
   let declarations : Map[String, (String, String, Set[(String, String)])] = Map([],
   )
   let catalog_connectors : Set[String] = Set([])
-  for catalog in catalogs {
+  for entry in catalogs {
+    let catalog = (entry.body)()
     guard local_runtime_source_member_text(catalog, "connector_id")
-      is Some(connector) &&
-      manifests.get(connector) is Some(manifest) &&
+      is Some(connector) else {
+      return false
+    }
+    if !connectors.contains(connector) {
+      continue
+    }
+    guard manifests.get(connector) is Some(manifest) &&
       !catalog_connectors.contains(connector) &&
       @canonical.object_field(catalog, "commands")
       is Some(@canonical.Array(commands)) else {
@@ -222,7 +246,8 @@ fn local_runtime_site_catalog_declarations_match(
       declarations[manifest_cid] = (connector, catalog_cid, declared)
     }
   }
-  for mapping in mappings {
+  for entry in mappings {
+    let mapping = (entry.body)()
     guard local_runtime_source_member_text(mapping, "connector_manifest_cid")
       is Some(manifest) &&
       declarations.get(manifest) is Some((connector, catalog_cid, commands)) &&
@@ -241,6 +266,7 @@ fn local_runtime_site_catalog_declarations_match(
       return false
     }
   }
+  catalog_connectors.length() == manifests.length() &&
   command_identities.is_empty()
 }
 
@@ -262,9 +288,17 @@ fn local_runtime_site_manifest_additions(
     Some(before) => {
       guard local_runtime_source_member_text(before, "version") ==
         Some("actql-connectors/0.1") &&
-        local_runtime_source_additions(after, before, "connectors")
-        is Some(added) else {
+        local_runtime_added_source_entries(
+          name => local_runtime_canonical_source_entries(after, name),
+          name => local_runtime_canonical_source_entries(before, name),
+          "connectors",
+        )
+        is Some(entries) else {
         return None
+      }
+      let added = []
+      for entry in entries {
+        added.push((entry.body)())
       }
       added
     }
@@ -297,20 +331,47 @@ fn local_runtime_source_installations_environment_compatible(
   selected : Array[(String, String)],
   site_connectors~ : Array[String] = [],
 ) -> Bool raise @encode.EncodeFailure {
-  guard local_runtime_source_additions(original, installed, "schema_snapshots")
+  local_runtime_source_entry_comparison(
+    name => local_runtime_canonical_source_entries(original, name),
+    name => local_runtime_canonical_source_entries(installed, name),
+    original,
+    installed,
+    selected,
+    site_connectors~,
+  )
+}
+
+///|
+fn local_runtime_source_entry_comparison(
+  original_entries : NativeLocalRuntimeSourceEntries,
+  installed_entries : NativeLocalRuntimeSourceEntries,
+  original : @canonical.CanonicalValue,
+  installed : @canonical.CanonicalValue,
+  selected : Array[(String, String)],
+  site_connectors~ : Array[String],
+) -> Bool raise @encode.EncodeFailure {
+  guard local_runtime_added_source_entries(
+      original_entries, installed_entries, "schema_snapshots",
+    )
     is Some(snapshots) &&
     local_runtime_source_evidence_index(snapshots) is Some(snapshot_by_source) &&
-    local_runtime_source_additions(
-      original, installed, "connector_capabilities",
+    local_runtime_added_source_entries(
+      original_entries, installed_entries, "connector_capabilities",
     )
     is Some(capabilities) &&
     local_runtime_source_evidence_index(capabilities)
     is Some(capability_by_source) &&
-    local_runtime_source_additions(original, installed, "source_views")
+    local_runtime_added_source_entries(
+      original_entries, installed_entries, "source_views",
+    )
     is Some(views) &&
-    local_runtime_source_additions(original, installed, "connector_catalogs")
+    local_runtime_added_source_entries(
+      original_entries, installed_entries, "connector_catalogs",
+    )
     is Some(catalogs) &&
-    local_runtime_source_additions(original, installed, "contract_registry")
+    local_runtime_added_source_entries(
+      original_entries, installed_entries, "contract_registry",
+    )
     is Some(registry) else {
     return false
   }
@@ -328,14 +389,7 @@ fn local_runtime_source_installations_environment_compatible(
     guard local_runtime_site_manifest_additions(original, installed, connectors)
       is Some(manifests) &&
       local_runtime_site_catalog_declarations_match(
-        original,
-        installed,
-        catalogs.filter(catalog => {
-          local_runtime_source_member_text(catalog, "connector_id")
-          .map(connector => connectors.contains(connector))
-          .unwrap_or(false)
-        }),
-        manifests,
+        original_entries, installed_entries, catalogs, manifests, connectors,
       ) else {
       return false
     }
@@ -350,25 +404,25 @@ fn local_runtime_source_installations_environment_compatible(
     capabilities.length() == sources.length() else {
     return false
   }
-  let by_view : Map[String, @canonical.CanonicalValue] = Map([])
-  for view in views {
+  let by_view : Map[String, (String, String, String)] = Map([])
+  for entry in views {
+    let view = (entry.body)()
     guard local_runtime_source_member_text(view, "contract_cid") is Some(cid) &&
+      local_runtime_source_member_text(view, "connector_id") is Some(connector) &&
+      local_runtime_source_member_text(view, "view_id") is Some(view_id) &&
       !by_view.contains(cid) else {
       return false
     }
-    by_view[cid] = view
+    by_view[cid] = (connector, view_id, entry.identity)
   }
   let used_views : Set[String] = Set([])
   for source in sources {
     let (reference, _) = source
     guard snapshot_by_source.get(source) is Some(cid) &&
       capability_by_source.get(source) == Some(cid) &&
-      by_view.get(cid) is Some(view) &&
-      local_runtime_source_ref_matches_view(reference, view) &&
-      local_runtime_source_member_text(view, "connector_id")
-      .map(connector => connectors.contains(connector))
-      .unwrap_or(false) ==
-      !resident_sources.contains(source) else {
+      by_view.get(cid) is Some((connector, view_id, _)) &&
+      local_runtime_source_ref_matches_view(reference, connector, view_id) &&
+      connectors.contains(connector) == !resident_sources.contains(source) else {
       return false
     }
     snapshot_by_source.remove(source)
@@ -380,7 +434,7 @@ fn local_runtime_source_installations_environment_compatible(
     return false
   }
   for binding in registry {
-    if !registered.contains(@canonical.cid_value(binding, 65536, 8192, 64)) {
+    if !registered.contains(binding.identity) {
       return false
     }
   }

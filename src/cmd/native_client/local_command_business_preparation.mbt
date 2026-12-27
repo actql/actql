@@ -128,6 +128,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         environment_name,
         run_file,
         "runtime.json",
+        admitted_environment=configuration.environment,
       ),
     )
   }
