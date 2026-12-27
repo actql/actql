@@ -160,6 +160,27 @@ pub fn native_local_compute_row_limit_diagnostic() -> (String, String) {
 }
 
 ///|
+// Only the physical import preflight can supply this refusal. The enclosing
+// Source publication still requires the original Compute and Source to return
+// before it can confirm stop and retain the terminal.
+fn source_compute_import_limit(
+  issue : NativeClientSourceWorkIssue,
+) -> NativeLocalSourceReadFailure? {
+  let strategy = match issue {
+    Work(Compute(strategy))
+    | LocalExecution(Compute(@native_engine.Strategy(strategy))) => strategy
+    _ => return None
+  }
+  match strategy {
+    DuckDB(Start(Physical(ImportRows))) =>
+      Some(ComputeCapacity("Compute import exceeded its row limit"))
+    DuckDB(Start(Physical(ImportCells))) =>
+      Some(ComputeCapacity("Compute import exceeded its cell limit"))
+    _ => None
+  }
+}
+
+///|
 // These limits refuse the next dispatch under the original plan. The Source
 // owner still has to confirm physical stop before the Run can retain failure.
 fn resident_source_search_limit(

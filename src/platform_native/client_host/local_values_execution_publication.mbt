@@ -1069,7 +1069,10 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                   OriginalOperation(Start(NeedsOriginalReconciliation)) as issue,
                 ) => (issue, true, None)
                 Progress(issue) => {
-                  let diagnostic = resident_source_search_limit(issue)
+                  let diagnostic = match source_compute_import_limit(issue) {
+                    Some(refusal) => Some(refusal)
+                    None => resident_source_search_limit(issue)
+                  }
                   (
                     issue,
                     diagnostic is Some(_) ||

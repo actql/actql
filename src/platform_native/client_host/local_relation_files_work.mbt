@@ -1300,10 +1300,10 @@ fn original_source_compute_refusal(
       )
       is ValuesCapacityExceeded(message) => Some(ComputeCapacity(message))
     LocalExecution(Compute(@native_engine.Strategy(physical))) =>
-      if physical.is_missing_task_offer() {
-        Some(ComputeUnsupported)
-      } else {
-        physical.search_refusal().bind(source_compute_search_limit)
+      match source_compute_import_limit(issue) {
+        Some(refusal) => Some(refusal)
+        None if physical.is_missing_task_offer() => Some(ComputeUnsupported)
+        None => physical.search_refusal().bind(source_compute_search_limit)
       }
     _ => None
   }
