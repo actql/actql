@@ -122,6 +122,45 @@ pub fn NativeLocalHostConnection::accept_submitted_effect_material_original(
 }
 
 ///|
+/// The standalone Values entry drives one task. An installed mapped CREATE
+/// may select a later Unit under the same policy only when each managed
+/// task is independent. No import or captured prefix can borrow this policy.
+fn native_effect_values_policy_tasks(
+  allowed : @host.ClientEffectAllowedRun,
+  graph : @strategy.CheckedDAG,
+  installed~ : Bool,
+) -> Bool {
+  let count = @strategy.graph_task_count(graph)
+  if count == 1 {
+    return @strategy.graph_task_input_count(graph, 0) == Some(0)
+  }
+  guard installed &&
+    count > 1 &&
+    physical_equal(
+      graph,
+      @strategy.checked_effect_computation_graph(
+        @host.prepared_client_effect_computation_graph(
+          allowed.compilation.owner,
+        ),
+      ),
+    ) &&
+    @checked.unit_count(@strategy.graph_program(graph)) > 1 &&
+    native_local_effect_source_free_operations(
+      allowed,
+      mutations=false,
+      staged_create=true,
+    ) else {
+    return false
+  }
+  for task in 0..<count {
+    if @strategy.graph_task_input_count(graph, task) != Some(0) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 // All entry points retain the same existing acceptance transaction.
 // The optional finite original can only enter with its current selected Host
 // binding; Common metadata by itself never supplies that physical authority.
@@ -275,9 +314,10 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
         @strategy.graph_captured_prefix(graph) != 0 ||
         (
           !store_content &&
-          (
-            @strategy.graph_task_count(graph) != 1 ||
-            @strategy.graph_task_input_count(graph, 0) != Some(0)
+          !native_effect_values_policy_tasks(
+            allowed,
+            graph,
+            installed=local_policy is Some(_),
           )
         ) ||
         !(@host.prepared_client_effect_infer_count(prepared) == Some(0) ||

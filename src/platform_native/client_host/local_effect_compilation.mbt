@@ -195,6 +195,8 @@ fn NativeLocalEffectCompilation::is_source_free_file_values(
   native_local_effect_source_free_operations(
     self.allowed,
     mutations=@local.installed_effect_managed_plan_has_host_input(plan),
+    staged_create=@local.installed_effect_registered_capture_codec(plan)
+      is Some(_),
   )
 }
 
@@ -526,6 +528,7 @@ fn NativeLocalEffectCompilation::prepare_file_model_component(
 fn native_local_effect_source_free_operations(
   allowed : @host.ClientEffectAllowedRun,
   mutations~ : Bool,
+  staged_create~ : Bool = false,
 ) -> Bool {
   let prepared = @host.client_effect_compilation_owner(allowed.compilation)
   let candidate = @host.prepared_client_effect_computation_candidate(prepared)
@@ -536,6 +539,9 @@ fn native_local_effect_source_free_operations(
     return false
   }
   let single = @checked.unit_count(program) == 1
+  if !single && !staged_create {
+    return false
+  }
   // A later Values producer has its own checked Unit and Result ports.
   // Only mapped CREATE members pinned to that same Unit can share them.
   let unit = if single { 0 } else { @syntax.effect_header_stage(first) }

@@ -72,3 +72,79 @@ test "Native Values shape admits checked UNION graphs beyond the old 32 tasks" {
     assert_true(requirements.finalization_round_limit(prepared).unwrap() > 0)
   }
 }
+
+///|
+test "installed CREATE policy accepts both original Values tasks only for one selected producer" {
+  let prelude =
+    #|{"id":"before","inputs":{},"steps":[{"as":"selected","values":{"rows":[{"value":"prior"}],"schema":{"value":{"nullable":false,"type":"string"}}}}],"results":{"out":{"fields":["value"],"from":"selected"}}}
+  let write =
+    #|{"create":{"from":{"result":"out"},"mapping":"mapping:crm.account.v1","target":"connector://crm/account"}}
+  let pair = native_client_effect_fixture_document.replace(
+    old="\"save\":" + write,
+    new="\"save\":" + write + ",\"other\":" + write,
+  )
+  let staged = pair.replace(
+    old="\"stages\":[",
+    new="\"stages\":[" + prelude + ",",
+  )
+  let own_values =
+    #|"inputs":{},"results":{"out":{"fields":["value"],"from":"selected"}},"steps":[{"as":"selected","values":{"rows":[{"value":"e\u0301\r\n"}],"schema":{"value":{"nullable":false,"type":"string"}}}}]
+  let imported_values =
+    #|"inputs":{"input":{"result":{"stage":"before","result":"out"}}},"results":{"out":{"fields":["value"],"from":"selected"}},"steps":[{"as":"selected","select":["value"]}]
+  let dependent = staged.replace(old=own_values, new=imported_values)
+  let manifests = @host.admit_client_compilation_manifests(
+    @environment.compiler_grammar_manifest_wire(),
+    @environment.compiler_barrier_contract_manifest_wire(),
+    10000,
+    1000,
+    20,
+  ).unwrap()
+  let checked = document => {
+    @host.prepare_client_effect_computation(
+      document,
+      Json,
+      native_client_effect_fixture_environment(),
+      None,
+      [],
+      @host.client_standard_effect_computation_limits(),
+    )
+  }
+  let prepare = document => {
+    let prepared = checked(document).unwrap()
+    let (compiled, _) = @host.issue_first_local_effect_compilation(
+      prepared,
+      manifests,
+      [],
+    ).unwrap()
+    let allowed = @host.issue_client_effect_allowed_run(
+      compiled,
+      "sha256:" + "a".repeat(64),
+      "sha256:" + "b".repeat(64),
+      "2099-01-01T00:00:00.000Z",
+    ).unwrap()
+    let graph = @strategy.checked_effect_computation_graph(
+      @host.prepared_client_effect_computation_graph(prepared),
+    )
+    (allowed, graph)
+  }
+  let (single, first) = prepare(pair)
+  assert_true(native_effect_values_policy_tasks(single, first, installed=false))
+  let (allowed, graph) = prepare(staged)
+  assert_eq(@strategy.graph_task_count(graph), 2)
+  assert_false(
+    native_local_effect_source_free_operations(allowed, mutations=false),
+  )
+  assert_false(
+    native_effect_values_policy_tasks(allowed, graph, installed=false),
+  )
+  assert_true(native_effect_values_policy_tasks(allowed, graph, installed=true))
+  let (foreign, _) = prepare(staged)
+  assert_false(
+    native_effect_values_policy_tasks(foreign, graph, installed=true),
+  )
+  let (imported, chain) = prepare(dependent)
+  assert_eq(@strategy.graph_task_input_count(chain, 1), Some(1))
+  assert_false(
+    native_effect_values_policy_tasks(imported, chain, installed=true),
+  )
+}
