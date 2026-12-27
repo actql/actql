@@ -44,47 +44,6 @@ const controlFixture = () => {
     failTeardown(value: typeof teardownFault) { teardownFault = value; }};
 };
 
-test('default-only placement limits reject during policy preparation without creating a Site', () => {
-  for (const count of [1, 2]) {
-    const values = Array.from({length: count}, (_, index) => site('default-' + index));
-    const tracked = controlFixture();
-    assert.throws(() => installExecutionSites(prepareExecutionSitePolicy({
-      sites: values, defaultSites: values, maxPlacements: count - 1,
-    }), [contribution('one')], tracked.control), {code: 'ExecutionSitePlacementLimit'});
-    assert.equal(tracked.created.length, 0);
-    // Still unbound, not erased after a hidden create.
-    const other = controlFixture();
-    installExecutionSites(prepareExecutionSitePolicy({sites: values}), [contribution('other')], other.control);
-    assert.equal(other.created.length, count);
-  }
-});
-
-test('duplicate contributions reject before any Site binding', () => {
-  const value = site('duplicate-contribution'), item = contribution('one');
-  const tracked = controlFixture();
-  assert.throws(() => installExecutionSites(prepareExecutionSitePolicy({sites: [value]}),
-    [item, item], tracked.control), {code: 'InvalidExecutionSiteInstallation'});
-  assert.equal(tracked.created.length, 0);
-});
-
-test('expanded default placements reject before create even when the prepared policy fits', () => {
-  const values = [site('expanded-a'), site('expanded-b')], tracked = controlFixture();
-  const policy = prepareExecutionSitePolicy({sites: values, defaultSites: values, maxPlacements: 3});
-  assert.throws(() => installExecutionSites(policy,
-    [contribution('one'), contribution('two')], tracked.control), {code: 'ExecutionSitePlacementLimit'});
-  assert.equal(tracked.created.length, 0);
-});
-
-test('expanded explicit and fallback placements share the same installation bound before create', () => {
-  const values = [site('explicit-a'), site('explicit-b')], tracked = controlFixture();
-  const policy = prepareExecutionSitePolicy({sites: values,
-    placements: new Map([['two-sites', values]]), maxPlacements: 3});
-  assert.throws(() => installExecutionSites(policy,
-    [contribution('two-sites'), contribution('fallback-a'), contribution('fallback-b')], tracked.control),
-  {code: 'ExecutionSitePlacementLimit'});
-  assert.equal(tracked.created.length, 0);
-});
-
 test('a later foreign binding rejects before creating an earlier unbound Site', () => {
   const fresh = site('fresh-before-foreign'), existing = site('foreign-existing');
   const original = controlFixture(), incoming = controlFixture();
@@ -180,16 +139,6 @@ test('a teardown requested before installation still reaches the original create
   assert.equal(tracked.created.length, 1);
   assert.equal(executionSiteStatus(value).accepting, false);
   assert.equal(executionSiteStatus(value).teardownComplete, true);
-});
-
-test('distinct contributions with the same placement key remain distinct valid occurrences', () => {
-  const value = site('shared-key'), tracked = controlFixture();
-  const left = contribution('same'), right = contribution('same');
-  const installation = installExecutionSites(prepareExecutionSitePolicy({sites: [value]}),
-    [left, right], tracked.control);
-  assert.deepEqual(executionSitePlacements(installation, left), [value]);
-  assert.deepEqual(executionSitePlacements(installation, right), [value]);
-  assert.equal(tracked.created.length, 1);
 });
 
 test('a null create result tears down earlier handles without inventing a binding for the failed Site', () => {

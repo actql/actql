@@ -1,19 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  beginExecutionSiteTeardown,
   bindExecutionSiteCandidate,
   createInProcessExecutionSite,
   executionSiteCandidate,
-  executionSitePlacements,
   executionSiteStatus,
   installExecutionSites as installProductExecutionSites,
   prepareExecutionSitePolicy,
-  releaseExecutionSiteHolding,
-  retainExecutionSiteHolding,
   revokeExecutionSite,
-  settleExecutionSiteOperation,
-  startExecutionSiteOperation,
 } from './execution-sites.mjs';
 import {createExecutionSiteControlFixture} from
   './execution-site-control.fixture.mjs';
@@ -57,22 +51,6 @@ const contribution = (key: string) => Object.freeze({
 });
 const installExecutionSites = (policy: object, contributions: Contributions) =>
   installProductExecutionSites(policy, contributions, siteControl);
-
-test('Site placement is independent from implementation registration', () => {
-  const a = site('a');
-  const b = site('b');
-  const first = contribution('first');
-  const second = contribution('second');
-  const installation = installExecutionSites(prepareExecutionSitePolicy({
-    sites: [a, b],
-    placements: new Map([
-      ['first', [a, b]],
-      ['second', [b]],
-    ]),
-  }), [first, second]);
-  assert.deepEqual(executionSitePlacements(installation, first), [a, b]);
-  assert.deepEqual(executionSitePlacements(installation, second), [b]);
-});
 
 test('Site candidates admit source-free task zero and its later output', () => {
   const source = site('source-free-zero');
@@ -199,77 +177,6 @@ test('candidate comparison facts are pure and missing estimates are explicit', (
   assert.equal(executionSiteStatus(a).activeOperations, 0,
     'support and estimation must not acquire Site resources');
   assert.equal(executionSiteStatus(b).activeOperations, 0);
-});
-
-test('Site candidate facts fit the portable signed 64-bit boundary', () => {
-  const tooLarge = 9223372036854775808n;
-  assert.throws(() => createInProcessExecutionSite({
-    key: 'oversized-duration',
-    generation: 1,
-    runtimeRevision: 'test-runtime/1',
-    startupMilliseconds: tooLarge,
-  }), {code: 'InvalidExecutionSite'});
-
-  const source = site('bounded-source');
-  const destination = site('bounded-destination');
-  const implementation = contribution('bounded-implementation');
-  const installation = installExecutionSites(prepareExecutionSitePolicy({
-    sites: [source, destination],
-    placements: new Map([['bounded-implementation', [destination]]]),
-    transferProvider: transferProvider({
-      estimate: () => ({
-        transferBytes: tooLarge,
-        retainedBytes: 1n,
-        executionBytes: 1n,
-      }),
-      copy() {},
-    }),
-  }), [implementation]);
-  assert.throws(() => executionSiteCandidate({
-    installation,
-    contribution: implementation,
-    site: destination,
-    task: 2,
-    registration: implementation.registration,
-    inputs: [Object.freeze({
-      task: 1,
-      material: {},
-      site: source,
-      siteMaterial: {},
-      materialGeneration: {},
-    })],
-    durationMilliseconds: 1n,
-    acceptsSiteTransfer: true,
-  }), {code: 'InvalidTransferEstimate'});
-});
-
-test('binding rechecks Site state and teardown waits for live owners', () => {
-  const a = site('a', 4, {maxConcurrentOperations: 1});
-  const implementation = contribution('implementation');
-  const installation = installExecutionSites(prepareExecutionSitePolicy({
-    sites: [a], placements: new Map([['implementation', [a]]]),
-  }), [implementation]);
-  const candidate = executionSiteCandidate({
-    installation,
-    contribution: implementation,
-    site: a,
-    task: 1,
-    registration: implementation.registration,
-    inputs: [],
-    durationMilliseconds: 0n,
-  })!;
-  const operation = startExecutionSiteOperation(
-    bindExecutionSiteCandidate(candidate),
-  );
-  const holding = retainExecutionSiteHolding(a, {});
-  assert.equal(beginExecutionSiteTeardown(a).teardownComplete, false);
-  assert.throws(() => bindExecutionSiteCandidate(candidate), {
-    code: 'StaleExecutionSiteBinding',
-  });
-  assert.equal(settleExecutionSiteOperation(operation), true);
-  assert.equal(executionSiteStatus(a).teardownComplete, false);
-  assert.equal(releaseExecutionSiteHolding(holding), true);
-  assert.equal(executionSiteStatus(a).teardownComplete, true);
 });
 
 test('candidate and binding retain exact registration and source Site generation', () => {

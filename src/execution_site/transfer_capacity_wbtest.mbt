@@ -1,4 +1,21 @@
 ///|
+test "Site teardown fences its binding and waits for both original owners" {
+  let site = create_site("site", 4, "test-runtime/1", 1, 1, 10L, 5L).unwrap()
+  assert_true(site_binding_current(site, 4, "test-runtime/1"))
+  let operation = start_site_operation(site, 0L, 0L).unwrap()
+  let holding = retain_site_holding(site, 0L).unwrap()
+
+  begin_site_teardown(site)
+  assert_false(site_binding_current(site, 4, "test-runtime/1"))
+  assert_eq(site_status(site)[10], 0L)
+  assert_true(start_site_operation(site, 0L, 0L) is None)
+  assert_true(settle_site_operation(operation))
+  assert_eq(site_status(site)[10], 0L)
+  assert_true(release_site_holding(holding))
+  assert_eq(site_status(site)[10], 1L)
+}
+
+///|
 test "each Site keeps its Transfer slot until its own side stops" {
   let source = create_site("source", 1, "test-runtime/1", 1, 1, 10L, 5L).unwrap()
   let destination = create_site(
