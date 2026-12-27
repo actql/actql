@@ -4505,6 +4505,7 @@ pub(all) enum NativeLocalSignedCheckpointSelection {
   ActiveSignedCheckpoint(NativeLocalCheckpointSelection)
   PreparationSignedCheckpoint(NativeLocalPreparationSelection)
   RecordedSignedCheckpoint(NativeLocalSavedEffectAnswerResult)
+  AnswerCheckpointCidMismatch
 }
 
 type NativeLocalSigningAccountBinding

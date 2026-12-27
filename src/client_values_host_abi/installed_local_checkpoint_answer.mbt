@@ -645,6 +645,12 @@ fn resolve_installed_checkpoint_in_original_read(
         AnswerWork(_) => None
       },
     ) {
+    Ok(Some(AnswerCheckpointCidMismatch)) =>
+      return Ok(
+        refused_installed_model_checkpoint_answer(
+          checkpoint_cid, "ResolutionCheckpointMismatch",
+        ),
+      )
     Ok(Some(AnswerPrincipalMismatch)) =>
       return Ok(
         refused_installed_model_checkpoint_answer(

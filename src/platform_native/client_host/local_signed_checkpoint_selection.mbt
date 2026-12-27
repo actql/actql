@@ -6,6 +6,7 @@ pub(all) enum NativeLocalSignedCheckpointSelection {
   ActiveSignedCheckpoint(NativeLocalCheckpointSelection)
   PreparationSignedCheckpoint(NativeLocalPreparationSelection)
   RecordedSignedCheckpoint(NativeLocalSavedEffectAnswerResult)
+  AnswerCheckpointCidMismatch
 }
 
 ///|
@@ -129,9 +130,11 @@ pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_rea
       resolution_wire, limits,
     )
     is Ok(proof) &&
-    proof.checkpoint_reference() is Some((id, cid)) &&
-    cid == checkpoint_cid else {
+    proof.checkpoint_reference() is Some((id, cid)) else {
     return Err(InvalidInput)
+  }
+  if cid != checkpoint_cid {
+    return Ok(Some(AnswerCheckpointCidMismatch))
   }
   // Reject a foreign Model signer before the ID index can disclose whether
   // the Checkpoint exists. This check cannot authorize a resolution.
