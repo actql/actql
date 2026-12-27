@@ -40,7 +40,6 @@ function fixture({admissionFailure}: {admissionFailure?: unknown}={}){
     },
     clientProgramRecoveredEffectCapturedRunContract(p: unknown){assert.equal(p,prepared);return original;},
     clientProgramRecoveredEffectCapturedRunLimits(p: unknown){assert.equal(p,prepared);return {_0:2000000,_1:100000,_2:64};},
-    clientProgramRecoveredEffectCapturedRunSchemas(p: unknown){assert.equal(p,prepared);calls.push('schemas');return [{_0:cid(3),_1:'{"original":true}'}];},
     clientProgramRecoveredEffectCapturedRunPayloads(p: unknown){assert.equal(p,prepared);calls.push('payloads');return payloads;},
   };
   const moon: typeof capturePorts & SourcePorts = capturePorts;
@@ -50,11 +49,9 @@ function fixture({admissionFailure}: {admissionFailure?: unknown}={}){
     admit(){return control.admitRecoveredEffectCapturedRun(parent,input,request,definition,original.wire,limits);}};
 }
 
-test('recovered schema and4097 payload projections use exact prepared DATA without reparsing wire',()=>{
+test('4097 recovered payload projections use exact prepared DATA without reparsing wire',()=>{
   const f=fixture(),captured=f.admit();
   assert.equal(f.admit(),captured);
-  assert.deepEqual(f.control.capturedEffectDependencySchemas(captured),[{cid:cid(3),wire:'{"original":true}'}]);
-  assert.throws(()=>f.control.capturedEffectDependencySchemas({...captured}),/Foreign publication contract/);
   const bindings=f.payloads.map((artifact_cid,i)=>({artifact_cid,physical_cid:cid(i+5000),byte_count:1}));
   assert.equal(f.control.capturedEffectDependencyPayloadBindings(captured,bindings).length,4097);
   assert.throws(()=>f.control.capturedEffectDependencyPayloadBindings(captured,bindings.slice(1)),/IncompleteEffectDependencyPayloadBindings/);
@@ -97,13 +94,6 @@ test('prepared Source adapter projects N original handles with one Core call and
     const legacy=f.control.admit('captured_run','legacy captured',f.limits);
     assert.equal(f.control.prepareCapturedEffectSourceInventory({...chain,capturedRun:legacy},preview,sources,cid(4),f.limits),undefined);
   }
-});
-
-test('unprepared legacy captured schema inventory retains4096 guard',()=>{
-  const f=fixture();
-  const captured=f.control.admit('captured_run',JSON.stringify({effect_context:{effect_dependency_inventory:
-    Array.from({length:4097},()=>({kind:'relation_schema',cid:cid(1),body:{}}))}}),f.limits);
-  assert.throws(()=>f.control.capturedEffectDependencySchemas(captured),/InvalidEffectDependencySchemas/);
 });
 
 test('original cold admission refusal has no legacy parse fallback or prepared projection',()=>{

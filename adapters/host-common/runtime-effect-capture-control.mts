@@ -38,7 +38,6 @@ type CommonEffectCaptureBindings = Readonly<{
     definitions: unknown, artifacts: unknown, manifest: unknown, receipt: unknown, captured: unknown,
     prepared: unknown, preview: unknown, maxBytes: number, maxNodes: number, maxDepth: number): boolean;
   clientProgramRecoveredEffectCapturedRunPayloads(value: unknown): readonly string[];
-  clientProgramRecoveredEffectCapturedRunSchemas(value: unknown): readonly unknown[];
   clientProgramRecoveredEffectCapturedRunSources(runDefinition: unknown, invocation: unknown,
     definitions: unknown, resultArtifacts: unknown, manifest: unknown, receipt: unknown, captured: unknown,
     prepared: unknown, preview: unknown, memberIndices: unknown, artifacts: unknown,
@@ -416,26 +415,6 @@ export function createEffectCaptureControls(moon: CommonEffectCaptureBindings, {
           owned, token(runDefinition)));
         return Object.freeze({artifactCid: artifact.identity,
           physicalCid: runtimeField(binding, 0) as string, byteCount: runtimeField(binding, 1) as number});
-      },
-      // Schema material from the authenticated capture, not current configuration.
-      capturedEffectDependencySchemas(capturedRun: unknown) {
-        const prepared = recoveredEffectCaptures.get(capturedRun as object);
-        if (prepared !== undefined) return Object.freeze(moon.clientProgramRecoveredEffectCapturedRunSchemas(prepared)
-          .map(pair => Object.freeze({cid:runtimeField(pair,0) as string, wire:runtimeField(pair,1) as string})));
-        const captured = inspect(token(capturedRun));
-        const inventory = (JSON.parse(captured.wire) as CapturedRunWire).effect_context?.effect_dependency_inventory;
-        if (captured.name !== 'captured_run' || !Array.isArray(inventory) || inventory.length > 4096) {
-          throw new TypeError('InvalidEffectDependencySchemas');
-        }
-        // Original canonical bodies admitted by the CapturedRun/dependency Owner,
-        // never reconstructed from current Catalogs or observed row values.
-        return Object.freeze(inventory.filter(entry => entry.kind === 'relation_schema').map(entry => {
-          if (typeof entry.cid !== 'string' || !/^sha256:[0-9a-f]{64}$/u.test(entry.cid) ||
-              entry.body === null || typeof entry.body !== 'object' || Array.isArray(entry.body)) {
-            throw new TypeError('InvalidEffectDependencySchemas');
-          }
-          return Object.freeze({cid: entry.cid, wire: JSON.stringify(entry.body)});
-        }));
       },
       // Physical custody metadata is not semantic identity or permission.
       // Callers first validate the Captured Run chain; issuance binds receipts.

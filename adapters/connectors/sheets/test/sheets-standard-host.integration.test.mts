@@ -8,7 +8,6 @@ import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/
 import {createPublishedSheetsSiteAdopter} from './sheets-adopted-source.fixture.mjs';
 import {registerSheetsAcceptance} from './sheets-public-acceptance.fixture.mjs';
 import {fileURLToPath} from 'node:url';
-import '../../../host-common/captured-effect-dependency-schemas.test.mjs';
 
 await registerSheetsAcceptance({connect, connectLocal,
   openInstalledRemoteHttpHost, publishInstalledSource, publishInstalledEffect,

@@ -60,3 +60,83 @@ test "schema cursor cannot replace the original canonical body or identity" {
     is Err(InvalidBody),
   )
 }
+
+///|
+test "a recovered dependency inventory preserves its exact canonical nested schema" {
+  let wire =
+    #|{"line\n":{"nullable":false,"type":"string"},"rows":{"items":{"additional_properties":false,"fields":{"é":{"nullable":false,"type":"boolean"}},"nullable":false,"type":"object"},"max_items":2,"nullable":false,"type":"array"}}
+  // Independent SHA-256 of the normalized, UTF-8 schema bytes.
+  let cid = "sha256:2679b107b8cbf00b11bcfc22750e8d40a731568a2f1d44841efcd2732add93dc"
+  let schema = admit_captured_effect_dependency_body(
+    "relation_schema",
+    Some(cid),
+    wire,
+    8192,
+    128,
+    16,
+  ).unwrap()
+  let expected = "[{\"body\":" +
+    wire +
+    ",\"cid\":\"" +
+    cid +
+    "\",\"kind\":\"relation_schema\"}]"
+  let byte_limit = @utf8.encode(expected).length()
+  let limits : CapturedEffectDependencyLimits = {
+    max_entries: 1,
+    max_total_bytes: byte_limit,
+    max_depth: 2,
+    max_references: 1,
+  }
+  let prepared = prepare_captured_effect_dependency_inventory(
+    [schema],
+    [schema],
+    128,
+    16,
+    _ => true,
+    bounded_limits=Some(limits),
+  ).unwrap()
+  let issued = issue_prepared_captured_effect_dependency_inventory(prepared, _ => {
+    true
+  }).unwrap()
+  assert_eq(captured_effect_dependency_inventory_json(issued), expected)
+  let recovered = admit_captured_effect_dependency_inventory(
+    expected,
+    [schema],
+    limits,
+    128,
+    16,
+  ).unwrap()
+  assert_eq(captured_effect_dependency_inventory_count(recovered), 1)
+  assert_eq(captured_effect_dependency_body_json(recovered.bodies[0]), wire)
+  assert_eq(captured_effect_dependency_body_cid(recovered.bodies[0]), cid)
+  for
+    invalid in [
+      "null",
+      "[]",
+      wire.replace(old="é", new="e\u{0301}"),
+      wire.replace(old="\\n", new="\\r\\n"),
+    ] {
+    assert_true(
+      admit_captured_effect_dependency_body(
+        "relation_schema",
+        Some(cid),
+        invalid,
+        8192,
+        128,
+        16,
+      )
+      is Err(InvalidBody),
+    )
+  }
+  assert_true(
+    admit_captured_effect_dependency_body(
+      "relation_schema",
+      Some("malformed-cid"),
+      wire,
+      8192,
+      128,
+      16,
+    )
+    is Err(InvalidBody),
+  )
+}
