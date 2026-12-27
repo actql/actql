@@ -271,6 +271,19 @@ function waitingModelSourceCustody(f, checkpointCid) {
   } finally { database.close(); }
 }
 
+function waitingModelReviewCustody(f, checkpointCid) {
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const ciphertext = database.prepare(`SELECT length(body) AS bytes FROM actql_records
+      WHERE namespace = 'effect_review_custody' AND record_key = ?`).get(checkpointCid);
+    const capacity = database.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects FROM actql_capacity
+      WHERE namespace = 'publication_payload' AND reservation_key = ?`).get('effect-review:' + checkpointCid);
+    const marker = database.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
+      WHERE namespace = 'expired_checkpoint_review' AND record_key = ?`).get(checkpointCid);
+    return {ciphertext, capacity, marker};
+  } finally {database.close();}
+}
+
 function openCombinedModelEvidence(body, key, role, cid) {
   const envelope = JSON.parse(Buffer.from(body));
   assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
@@ -1096,19 +1109,7 @@ describe('signed Model claim recovery', {concurrency: true}, () => {
     const f = await fixture(t, {transport, checkpointTtlMs: 1000});
     const waiting = f.phase('wait', {checkpointNowMs: Date.now()});
     const {checkpointCid, checkpointId} = waiting.summary;
-    const retainedReview = () => {
-      const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-      try {
-        const ciphertext = database.prepare(`SELECT length(body) AS bytes FROM actql_records
-          WHERE namespace = 'effect_review_custody' AND record_key = ?`).get(checkpointCid);
-        const capacity = database.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects FROM actql_capacity
-          WHERE namespace = 'publication_payload' AND reservation_key = ?`).get('effect-review:' + checkpointCid);
-        const marker = database.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
-          WHERE namespace = 'expired_checkpoint_review' AND record_key = ?`).get(checkpointCid);
-        return {ciphertext, capacity, marker};
-      } finally {database.close();}
-    };
-    const before = retainedReview();
+    const before = waitingModelReviewCustody(f, checkpointCid);
     assert.ok(before.ciphertext.bytes > 0);
     assert.deepEqual({...before.capacity}, {bytes: before.ciphertext.bytes, objects: 1});
     assert.equal(before.marker, undefined);
@@ -1126,7 +1127,7 @@ describe('signed Model claim recovery', {concurrency: true}, () => {
     assert.equal(closed.pending, 0);
     assert.equal(closed.entries, 0);
     assert.equal(closed.resumeIntent, null);
-    const after = retainedReview();
+    const after = waitingModelReviewCustody(f, checkpointCid);
     assert.equal(after.ciphertext, undefined);
     assert.equal(after.capacity, undefined);
     assert.deepEqual({...after.marker}, {revision: 0, body: 'expired\n' + checkpointId});
@@ -1648,6 +1649,9 @@ test('public Source and Model local: a committed cancellation releases waiting S
   assert.equal(waiting.source.sourceReadSessions, 1);
   const checkpoint = waiting.summary.checkpointCid;
   const retained = waitingModelSourceCustody(f, checkpoint);
+  const review = waitingModelReviewCustody(f, checkpoint);
+  assert.ok(review.ciphertext?.bytes > 0);
+  assert.deepEqual({...review.capacity}, {bytes: review.ciphertext.bytes, objects: 1});
   assert.ok(retained.holding && retained.holding.bytes > 0);
   assert.deepEqual({...retained.capacity}, {bytes: retained.holding.bytes, objects: 1});
   assertSends(f, []);
@@ -1681,6 +1685,22 @@ test('public Source and Model local: a committed cancellation releases waiting S
   assert.equal(cold.resultAvailable, false);
   assert.equal(cold.source.sourceReadSessions, 0);
   assert.deepEqual(waitingModelSourceCustody(f, checkpoint), {holding: undefined, capacity: undefined});
+  assert.deepEqual(combinedWaitingClosure(f, waiting.ref), cancelled);
+  assert.deepEqual(waitingModelReviewCustody(f, checkpoint), review);
+  const afterExpiry = {checkpointNowMs: Date.parse(waiting.summary.expiresAt) + 1};
+  const first = f.phase('probe-expired-review', afterExpiry);
+  assertSameRun(waiting, first);
+  assert.equal(first.status, 'cancelled');
+  assert.equal(first.source.sourceReadSessions, 0);
+  const retired = waitingModelReviewCustody(f, checkpoint);
+  assert.equal(retired.ciphertext, undefined);
+  assert.equal(retired.capacity, undefined);
+  assert.deepEqual({...retired.marker}, {revision: 0, body: 'expired\n' + waiting.summary.checkpointId});
+  const repeated = f.phase('probe-expired-review', afterExpiry);
+  assertSameRun(waiting, repeated);
+  assert.equal(repeated.status, 'cancelled');
+  assert.equal(repeated.source.sourceReadSessions, 0);
+  assert.deepEqual(waitingModelReviewCustody(f, checkpoint), retired);
   assert.deepEqual(combinedWaitingClosure(f, waiting.ref), cancelled);
   assertSends(f, []);
 });

@@ -1660,6 +1660,7 @@ fn stage_expired_model_review(
   fund : (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
   fund_task_read : (Int64) -> Result[Unit, NativeClientRunJournalIssue],
   current : () -> Bool,
+  cancelled_source~ : @host.ClientCompletedModelSourceRetirement? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let artifact = checkpoint.artifact
   let limits = native_checkpoint_limits()
@@ -1683,8 +1684,10 @@ fn stage_expired_model_review(
           at,
           (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
           current,
+          cancelled_source~,
         ).to_option()
       },
+      repeatable_sources=cancelled_source is Some(_),
     ) {
     Ok(value) => value
     Err(issue) => return Err(PublicationObservation(issue))

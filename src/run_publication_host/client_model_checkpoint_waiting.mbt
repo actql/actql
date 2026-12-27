@@ -1080,11 +1080,19 @@ pub fn confirm_expired_client_model_review_original(
   at : String,
   fund : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
+  cancelled_source~ : ClientCompletedModelSourceRetirement? = None,
 ) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue] {
   let artifact = checkpoint.artifact
   guard current() &&
     artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
-    checkpoint.state.status == @publication.WaitingCheckpoint &&
+    (
+      checkpoint.state.status == @publication.WaitingCheckpoint ||
+      (
+        checkpoint.state.status == @publication.Cancelled &&
+        cancelled_source is Some(proof) &&
+        proof.artifact == artifact
+      )
+    ) &&
     checkpoint.resolution_cid is None &&
     checkpoint.verified_wire is None &&
     checkpoint.resume_intent_id is None &&

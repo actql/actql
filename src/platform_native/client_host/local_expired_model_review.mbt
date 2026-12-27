@@ -112,14 +112,21 @@ fn NativeLocalHostConnection::expire_model_review(
           policy.scope == @host.client_request_authority_scope_cid(request) else {
           return Ok(())
         }
-        match
+        let source_pending = match
           @publication_store.model_waiting_source_holdings_present(
             write.read_access(),
             location.checkpoint_cid,
           ) {
-          Ok(false) => return Ok(())
-          Ok(true) => ()
+          Ok(value) => value
           Err(issue) => return Err(PublicationObservation(issue))
+        }
+        let review_expired = @checkpoint.checkpoint_expired_at(
+            checkpoint.artifact,
+            now,
+          )
+          is Ok(true)
+        if !source_pending && !review_expired {
+          return Ok(())
         }
         guard current() else { return Err(AuthorizationDenied) }
         // A lost cancellation reply leaves the same Run and stopped producer
@@ -144,6 +151,22 @@ fn NativeLocalHostConnection::expire_model_review(
                 )
                 is Some(source) else {
                 return Err(CustodyLost)
+              }
+              if review_expired {
+                let (fund, fund_task_read) = capture.model_review_funding()
+                return stage_expired_model_review(
+                  self,
+                  capture,
+                  store,
+                  write,
+                  operations,
+                  checkpoint,
+                  now,
+                  fund,
+                  fund_task_read,
+                  current,
+                  cancelled_source=Some(source),
+                )
               }
               native_content_evidence_key(self, operations.reads)
               .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
