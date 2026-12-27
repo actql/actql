@@ -2310,11 +2310,7 @@ async fn run_installed_local_submission(
                 record,
                 installation.namespace_id,
                 scope,
-                () => {
-                  journal
-                  .require_submitted_run_read_in_original_read(policy, scope)
-                  .map_err(installed_local_submission_lookup_issue)
-                },
+                CheckAtProjection(policy),
                 refusal_report=if fresh &&
                   @installed_host.native_client_submitted_preparation_problem(
                     record,

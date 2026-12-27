@@ -298,6 +298,7 @@ fn installed_local_submission_lookup_issue(
 ///|
 fn installed_local_submission_lookup_projection(
   journal : @installed_host.NativeLocalJournalCapture,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
   ref_json : Json,
   observed : @installed_host.NativeClientSubmittedIntentLookup,
   namespace_id : String,
@@ -319,8 +320,15 @@ fn installed_local_submission_lookup_projection(
     record,
     namespace_id,
     scope,
-    () => Ok(()),
+    AdmissionReadChecked(policy),
   )
+}
+
+///|
+priv enum InstalledLocalSubmissionProjectionRead {
+  // The original reference lookup invoked before_run for admitted records.
+  AdmissionReadChecked(@installed_host.NativeLocalRunPolicyBinding)
+  CheckAtProjection(@installed_host.NativeLocalRunPolicyBinding)
 }
 
 ///|
@@ -330,16 +338,26 @@ fn installed_local_recorded_submission_projection(
   record : @installed_host.NativeClientSubmittedIntentRecord,
   namespace_id : String,
   scope : String,
-  require_run_read : () -> Result[Unit, String],
+  read : InstalledLocalSubmissionProjectionRead,
   refusal_report~ : Json? = None,
 ) -> Result[Json, String] {
+  let policy = match read {
+    AdmissionReadChecked(policy) | CheckAtProjection(policy) => policy
+  }
+  let require_current_run_read = () => {
+    journal
+    .require_submitted_run_read_in_original_read(policy, scope)
+    .map_err(installed_local_submission_lookup_issue)
+  }
   let intent = @installed_host.native_client_submitted_intent(record)
   let outcome = match
     @installed_host.native_local_submission_record_phase(record) {
     AlreadyAdmitted(admission) => {
-      match require_run_read() {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
+      if read is CheckAtProjection(_) {
+        match require_current_run_read() {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
       }
       // The Native Submission reader has already validated this stored
       // admission and its original Run in the selected Journal.
@@ -360,7 +378,7 @@ fn installed_local_recorded_submission_projection(
         "intentCid": @host.client_submitted_intent_cid(intent),
       })
     PreparationRefused(code, classification) =>
-      require_run_read().map(_ => {
+      require_current_run_read().map(_ => {
         installed_local_preparation_problem_outcome(
           ref_json,
           intent,
@@ -557,6 +575,7 @@ async fn lookup_installed_submission(
           .bind(observed => {
             installed_local_submission_lookup_projection(
               journal,
+              policy,
               ref_json,
               observed,
               installation.namespace_id,
@@ -598,11 +617,6 @@ fn installed_local_named_existing_reply(
     Ok(UnresolvedName) => Ok(None)
     Ok(UnresolvedNamedSubmissionHistory) => Err(PublicationUnavailable)
     Ok(NamedSubmission(fresh, record)) => {
-      let require_read = () => {
-        journal
-        .require_submitted_run_read_in_original_read(policy, scope)
-        .map_err(installed_local_submission_lookup_issue)
-      }
       if defer_recovery && !fresh {
         let (principal, connection) = policy.subjects()
         match
@@ -632,7 +646,7 @@ fn installed_local_named_existing_reply(
         record,
         installation.namespace_id,
         scope,
-        require_read,
+        CheckAtProjection(policy),
       )
       .map(outcome => {
         Some(installed_local_submit_reply(submitted, "observed", outcome))

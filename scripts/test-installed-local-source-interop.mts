@@ -1141,10 +1141,14 @@ try {
     withoutRead.entries = withoutRead.entries.filter(entry => entry.entry_id !== 'run-read');
     const originalFetch = globalThis.fetch;
     const submissions = [];
+    const lookups = [];
     globalThis.fetch = async (...args) => {
       const response = await originalFetch(...args);
-      if (new URL(response.url).pathname.endsWith('/submit-intent')) {
+      const path = new URL(response.url).pathname;
+      if (path.endsWith('/submit-intent')) {
         submissions.push({status: response.status, body: await response.clone().json()});
+      } else if (path.endsWith('/lookup-submission')) {
+        lookups.push({status: response.status, body: await response.clone().json()});
       }
       return response;
     };
@@ -1176,8 +1180,14 @@ try {
       assert(submissions[0].status < 300);
       assert(submissions[1].status >= 400);
       assert.deepEqual(submissions[1].body, {code: 'ClientHostFailure'});
+      assert.equal(lookups.length, 0);
+      await assert.rejects(client.lookupSubmission(withdrawnRef),
+        {code: 'ClientConnectionDenied', status: 403});
+      assert.deepEqual(lookups, [{status: 403, body: {code: 'ClientConnectionDenied'}}]);
       currentAccount = account;
       const recovered = await client.lookupSubmission(withdrawnRef);
+      assert.equal(lookups.length, 2);
+      assert.equal(lookups[1].status, 200);
       assert.equal(recovered.kind, 'preparation_failed');
       assert.deepEqual(recovered.submissionRef, withdrawnRef);
       assert.deepEqual(recovered.problem, expected);
@@ -1193,8 +1203,8 @@ try {
       assert.deepEqual(acquisition, {
         sourceIo: 0, sourceReads: 0, sourceReadSessions: 0, sourceReadCommands: [], sourceProviderOpens: [],
       });
-      console.log(JSON.stringify({submissions: submissions.length, savedRevision: Number(saved.revision),
-        physicalStarts: starts.length, provider: acquisition}));
+      console.log(JSON.stringify({submissions: submissions.length, lookupStatuses: lookups.map(({status}) => status),
+        savedRevision: Number(saved.revision), physicalStarts: starts.length, provider: acquisition}));
     } finally {
       DatabaseSync.prototype.exec = execute;
       globalThis.fetch = originalFetch;

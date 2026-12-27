@@ -443,6 +443,13 @@ fn local_submission_lookup_selected(
     select_reference,
     capture~,
   )
+  if capture is Some(original) &&
+    observed is Submitted(record) &&
+    @local_host.native_local_submission_record_phase(record)
+    is PreparationRefused(_, _) &&
+    !local_captured_run_operation_allowed(original, settings, scope, "read") {
+    stop("LocalSubmissionLookupUnavailable")
+  }
   local_submission_lookup_reply(
     host,
     settings,
