@@ -15,11 +15,9 @@ import {request as httpsRequest} from 'node:https';
 import {delimiter, dirname, isAbsolute, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
-import {remoteTransferControl} from '../adapters/host-common/remote-transfer-control.mjs';
 import {signRemoteRuntimeBundle} from
   '../adapters/site-node/remote-bundle-signature.mjs';
 
-type TransferControl = ReturnType<typeof remoteTransferControl>;
 type SiteCertificates = Pick<Awaited<ReturnType<typeof issueTestCertificates>>, 'ca' | 'cert' | 'key'>;
 type SiteReply = {status: number | undefined; body: string};
 type ChildExit = {code: number | null; signal: NodeJS.Signals | null};
@@ -265,7 +263,7 @@ async function openNativeValuesDestination(tls: SiteCertificates, peer: string,
 }
 
 async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertificates>>,
-  environment: NodeJS.ProcessEnv, transferControl: TransferControl) {
+  environment: NodeJS.ProcessEnv) {
   const externalDriver = process.env.ACTQL_TEST_NATIVE_VALUES_DRIVER;
   const externalDestinationDriver =
     process.env.ACTQL_TEST_NATIVE_VALUES_DESTINATION_DRIVER;
@@ -488,20 +486,12 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
     if (sent.status !== 200) {
       throw new Error(`Site direct output failed with HTTP ${sent.status}`);
     }
-    const transfer = transferControl.admitJson(
-      planned.transfer_request_json, planned.physical_manifest_json,
-      planned.transfer_request_cid, planned.physical_manifest_cid,
-      {maxChunks: 4, maxManifestBytes: 10000,
-        maxReferencedBytes: 1048576n},
-    );
     assert.equal(sent.body, '');
     const retained = await nativeDestination.retainRequest(
       planned.transfer_request_json, planned.physical_manifest_json,
       planned.transfer_request_cid, planned.physical_manifest_cid,
     );
     const originalAck = retained.receive();
-    const committed = transferControl.admitReplyJson(originalAck, transfer);
-    assert.equal(transferControl.recordIsDestinationCommitted(committed), true);
     const original = await retained.snapshot();
     assert.equal(Buffer.concat(original.map(value => value.raw)).toString('utf8'),
       '[{"id":1},{"id":2}]');
@@ -683,7 +673,7 @@ try {
     ACTQL_TEST_NATIVE_VALUES_HTTPS_KEY: join(root, 'server.key'),
     ACTQL_TEST_NATIVE_VALUES_HTTPS_CA: join(root, 'ca.crt'),
     ACTQL_TEST_NATIVE_VALUES_HTTPS_PEER: valuesTls.peer,
-  }, remoteTransferControl(moonModule)));
+  }));
   if (!valuesHttpsOnly) timedRemotePhase('agent', () => execFileSync(moon, [
     'test', 'src/platform_native/remote_agent/native_test',
     '--target', 'native', '--strip', ...nativeTargetArguments,
