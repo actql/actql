@@ -27,16 +27,21 @@ test "source-free fixed requests expose no ordered input ports" {
 }
 
 ///|
+fn fixed_compute_candidate_input() -> @execution.ProducerRead raise {
+  duckdb_captured_input(filter="id > 2")
+}
+
+///|
 test "managed fixed Compute selection uses complete estimates or explicit Host priority" {
   let registry = @connector.prepare_capability_registry(
     [
-      { name: "local", acquisition: false, fixed_compute: true, effect: false, },
-      { name: "duckdb", acquisition: true, fixed_compute: true, effect: false, },
+      { name: "compute_z", acquisition: false, fixed_compute: true, effect: false, },
+      { name: "compute_a", acquisition: true, fixed_compute: true, effect: false, },
     ],
     2,
     100,
   ).unwrap()
-  let input = duckdb_captured_input(filter="id > 2")
+  let input = fixed_compute_candidate_input()
   let owner = @execution.producer_read_receiver(input)
   let request : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
     owner,
@@ -101,7 +106,7 @@ test "managed fixed Compute selection uses complete estimates or explicit Host p
 
 ///|
 test "selected fixed requests bind the checked operation input" {
-  let input = duckdb_captured_input(filter="id > 2")
+  let input = fixed_compute_candidate_input()
   let owner = @execution.producer_read_receiver(input)
   let capacity : @connector.FixedComputeCapacity = {
     contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
