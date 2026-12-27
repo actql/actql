@@ -85,6 +85,43 @@ fn retry_export(
 }
 
 ///|
+test "the completed Result owns the measurements of its exact exported rows" {
+  for
+    (rows, count, null_count) in [
+      ("[]", 0, 0),
+      ("[{\"id\":7},{\"id\":null},{\"id\":7}]", 3, 1),
+    ] {
+    let document = run_materials_document
+      .replace(old="\"nullable\":false", new="\"nullable\":true")
+      .replace(old="[{\"id\":1},{\"id\":2}]", new=rows)
+    let output = retry_export(document~, max_batch_bytes=32)
+    assert_true(output.measurement() is Err(InvalidState))
+    assert_true(output.fixed_measurement() is Err(InvalidState))
+    let wire = StringBuilder()
+    while output.next(batch=true).unwrap() is Some(chunk) {
+      wire.write_string(chunk)
+    }
+    assert_true(output.measurement() is Err(InvalidState))
+    wire.write_string(output.finish().unwrap())
+    assert_eq(wire.to_string(), rows)
+    let measurement = output.measurement().unwrap()
+    assert_eq(output.row_count().unwrap(), count)
+    assert_eq(measurement.row_count, count)
+    assert_eq(measurement.column_rows, [count])
+    assert_eq(measurement.column_null_rows, [null_count])
+    measurement.column_rows[0] = -1
+    assert_eq(output.measurement().unwrap().column_rows, [count])
+    let fixed = output.fixed_measurement().unwrap()
+    assert_eq(fixed.row_count, count)
+    assert_eq(fixed.column_rows, FixedArray::from_array([count]))
+    assert_eq(fixed.column_null_rows, FixedArray::from_array([null_count]))
+    output.cancel()
+    assert_true(output.measurement() is Err(InvalidState))
+    assert_true(output.fixed_measurement() is Err(InvalidState))
+  }
+}
+
+///|
 test "staged Result digest requires the completed canonical handoff" {
   let output = retry_export()
   output.start_logical_mirror().unwrap()

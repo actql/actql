@@ -400,6 +400,8 @@ test('installed Workerd preserves Native relation Results and isolates refused r
     const nullable = [{id: 3}, {id: null}, {id: 3}, {id: 1}];
     for (const [name, document, expected] of [
       ['empty', valuesDocument([], true), []],
+      ['measured-nullable', valuesDocument([{id: 7}, {id: null}, {id: 7}], true),
+        [{id: 7}, {id: null}, {id: 7}]],
       ['nullable', valuesDocument(nullable, true), nullable],
       ['count', countDocument(), [{region: 'east', order_count: 2}, {region: 'west', order_count: 1}]],
       ['hundred', hundredOrderDocument(), [{region: 'central', order_count: 10}, {region: 'east', order_count: 10},
@@ -416,6 +418,9 @@ test('installed Workerd preserves Native relation Results and isolates refused r
         Awaited<ReturnType<typeof import('./installed-result-parity.fixture.mjs').reopenRelation>>;
       assert.deepEqual(original.result.rows, expected, name);
       assert.equal(original.result.publication?.artifact?.actual_row_count, expected.length, name);
+      if (name === 'empty' || name === 'measured-nullable' || name === 'nullable') {
+        assert.deepEqual(original.result.columns, [{name: 'id', type: 'number', nullable: true}]);
+      }
       assert.equal(restored.denied, 'RunStateAccessDenied', name);
       assert.deepEqual(restored.snapshot, original, name);
       assert.deepEqual(starts, [original.ref], name);

@@ -110,10 +110,10 @@ test('finite cleanup retries the original held output without repeating Compute 
   });
 });
 
-test('original serialized materials and live canonical export survive the same Node/workerd owner boundary', async () => {
+test('original serialized materials retain their Run owner on Node and workerd', async () => {
   await onBoth([
-    {restoreMaterials: true, exportMeasurement: true, rows: [{id: 7}, {id: null}, {id: 7}], nullable: true},
-    {restoreMaterials: true, exportMeasurement: true, rows: []},
+    {restoreMaterials: true, rows: [{id: 7}, {id: null}, {id: 7}], nullable: true},
+    {restoreMaterials: true, rows: []},
   ], value => {
     assert.equal(value.status, 'completed', JSON.stringify(value));
     assert.equal(value.materialsChecks!.originalIdentity, value.materialsChecks!.restoredIdentity);
@@ -121,14 +121,6 @@ test('original serialized materials and live canonical export survive the same N
     assert.equal(value.materialsChecks!.wrongIdentity, 'MoonBitHostFailure');
     assert.equal(value.materialsChecks!.foreignPreparation, 'InvalidWorkersFiniteInstallation');
     assert.equal(value.materialsChecks!.duplicateAdmission, 'WorkersFiniteRunAlreadyOpened');
-    assert.deepEqual(value.exportRows, value.rows);
-    assert.equal(value.measurement!.rowCount, value.rows.length);
-    assert.deepEqual(value.measurement!.columnRows, [value.rows.length]);
-    assert.deepEqual(value.measurement!.columnNullRows, [value.rows.filter(row => row.id === null).length]);
-    assert.equal(value.exportIdentity!.rows, value.measurement!.rowCount);
-    assert.equal(value.measurementFrozen, true);
-    assert.equal(value.measurementBeforeFinish, 'MoonBitHostFailure');
-    assert.equal(value.measurementAfterCancel, 'MoonBitHostFailure');
     released(value);
   });
 });

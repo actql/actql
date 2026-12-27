@@ -3,7 +3,6 @@ import {valuesDocument} from './fixtures/relation-documents.mjs';
 // compilation, authorization, selection, execution and cleanup are product code.
 import {instantiate} from '../../_build/workers/modules/fixture.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
 import {bindWorkersFiniteHost} from './finite.mjs';
 import type {ScopedStrategyFailure} from './finite.mjs';
@@ -18,11 +17,9 @@ type Host = ReturnType<typeof bindWorkersFiniteHost>;
 type Runtime = ReturnType<typeof instantiate>;
 type Prepared = ReturnType<Host['prepare']> & {program: Parameters<Runtime['workersFiniteFixtureOriginal']>[0]; compilation: Parameters<Runtime['workersFiniteFixtureOriginal']>[1]};
 type Report = Parameters<Parameters<Host['withExecution']>[2]>[0];
-type ExportControl = ReturnType<typeof runtimeCore>['outputExportControl'];
-type Measurement = ReturnType<ExportControl['measurement']>;
 type CaseInput = Readonly<{rows?: readonly unknown[]; nullable?: boolean; hashSeed?: number;
   maxRows?: number; consumeFailure?: boolean;
-  pendingClose?: boolean; restoreMaterials?: boolean; exportMeasurement?: boolean}>;
+  pendingClose?: boolean; restoreMaterials?: boolean}>;
 
 function configuration(moon: Runtime, maxRows: number): Configuration {
   const [registry, values, grammar, barriers] = checked(moon.workersFiniteFixtureContracts()) as [string, string, string, string];
@@ -99,7 +96,7 @@ export function finiteOriginalMaterials({hashSeed = 0, rows = [{id: 1}, {id: 2}]
 
 export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false,
   maxRows = 100, consumeFailure = false,
-  pendingClose = false, hashSeed = 0, restoreMaterials = false, exportMeasurement = false}: CaseInput = {}) {
+  pendingClose = false, hashSeed = 0, restoreMaterials = false}: CaseInput = {}) {
   const moon = instantiate({hashSeed});
   let allowRelease = false, releaseObservations = 0;
   const runtime = pendingClose ? {
@@ -167,45 +164,12 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
       const [rowsWire, schemaWire] = moon.workersFiniteFixtureOutput(output);
       const observation: {rows: readonly {id: number | null}[]; schema: unknown; finishedAtConsumption: boolean;
           completedTasks: readonly unknown[]; sites: readonly unknown[];
-          consumedUsage: ReturnType<Report['usage']>; measurementBeforeFinish?: ReturnType<typeof refusal>;
-          exportRows?: unknown; exportIdentity?: ReturnType<ExportControl['identity']>; measurement?: Measurement; measurementFrozen?: boolean;
-          measurementAfterCancel?: ReturnType<typeof refusal>} = {
+          consumedUsage: ReturnType<Report['usage']>} = {
         rows: JSON.parse(rowsWire), schema: JSON.parse(schemaWire),
         finishedAtConsumption: moon.strategyHostFinished(setup!),
         completedTasks: report.completed.map(item => item.task),
         sites: report.completed.map(item => item.executionSite),
         consumedUsage: report.usage()};
-      if (exportMeasurement) {
-        const control = host.core.outputExportControl as ExportControl;
-        const exported = await control.beginResult(setup!, 0, {
-          maxResultFields: 10, maxResultMappingWork: 10000,
-          maxResultOrderWork: 10000, maxResultWorkspaceEntries: 1000,
-          maxRows: 100, maxValueNodes: 10000, maxValueTextBytes: 100000,
-          maxValueDepth: 100, maxValueWork: 100000, maxWireBytes: 100000,
-          maxWireNodes: 10000, maxWireDepth: 100, maxColumns: 100,
-          maxOrderWork: 10000, maxLogicalWireBytes: 100000,
-          maxLogicalWireNodes: 10000, maxLogicalWireDepth: 100,
-          maxSchemaFields: 100, maxSchemaBytes: 10000, maxSchemaNodes: 1000,
-          maxSchemaDepth: 100, maxBatchBytes: 32,
-        });
-        try {
-          observation.measurementBeforeFinish = refusal(() => control.measurement(exported));
-          let wire = '';
-          while (true) {
-            const progress = control.advance(exported, 8);
-            if (progress.issue !== undefined) throw new Error(progress.issue as string);
-            if (progress.batch !== undefined) wire += progress.batch;
-            if (progress.complete) break;
-          }
-          wire += control.finish(exported);
-          observation.exportRows = JSON.parse(wire);
-          observation.exportIdentity = control.identity(exported);
-          observation.measurement = control.measurement(exported);
-          observation.measurementFrozen = Object.isFrozen(observation.measurement) &&
-            Object.isFrozen(observation.measurement.columnRows);
-        } finally { control.cancel(exported); }
-        observation.measurementAfterCancel = refusal(() => control.measurement(exported));
-      }
       await Promise.resolve();
       if (consumeFailure) throw new Error('finite consumer failure');
       return observation;

@@ -32,7 +32,9 @@ async function read(run: Execution) {
   const rows = await answer.all();
   const description = await answer.describe();
   const tasks = (await run.plan()).execution_attempts?.map(task => task.task);
-  return {status, rows, tasks, artifactCid: description.resultArtifactCid, publication: observedPublication(run.ref)};
+  const columns = description.columns.map(({name, contract}) => ({name, type: contract.type, nullable: contract.nullable}));
+  return {status, rows, tasks, columns, artifactCid: description.resultArtifactCid,
+    publication: observedPublication(run.ref)};
 }
 
 async function readAfterCancellation(cross: Execution, values: Execution) {
