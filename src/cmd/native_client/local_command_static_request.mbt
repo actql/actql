@@ -230,7 +230,22 @@ fn LocalCheckContext::project_request(
     None => None
   }
   let (environment, project) = match (authored_http, selected_sources) {
-    (None, Some(selection)) if project_directory =>
+    (None, Some(selection)) if project_directory => {
+      // STORE target identities consume the admitted Runtime from this Read,
+      // as normal Run preparation does before publishing its Project aliases.
+      if original.runtime is Some(runtime) &&
+        configuration.run_original is Some(OperatorRun(run)) {
+        local_host_result(
+          capture.bind_packaged_runtime_in_original_read(
+            runtime,
+            self.audience,
+            self.connection,
+            self.environment_name,
+            run.name,
+            "runtime.json",
+          ),
+        )
+      }
       match
         original.file.prepare_adopted_project_file_check(
           capture,
@@ -243,6 +258,7 @@ fn LocalCheckContext::project_request(
         Ok(None) => (environment, project)
         Err(issue) => local_command_file_preparation_failure(original, issue)
       }
+    }
     _ => (environment, project)
   }
   let mut namespace_site : ((String) -> @local_host.NativeLocalSiteProfile?)? = None
