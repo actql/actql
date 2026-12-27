@@ -445,7 +445,7 @@ test "signed Target rejection observes the stopped producer in a Journal read sn
     is Err(CustodyLost),
   )
   assert_true(calls.is_empty())
-  let location = submitted.stopped_target_rejection_locator(run, reads).unwrap()
+  let location = submitted.stopped_waiting_exit_locator(run, reads).unwrap()
   assert_true(
     location is Some(locator) && locator.waiting_revision == waiting.revision,
   )

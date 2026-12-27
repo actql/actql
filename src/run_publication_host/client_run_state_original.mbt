@@ -339,6 +339,29 @@ pub fn ClientRetainedRunStateOriginal::checkpoint_producer_stopped_revision(
 }
 
 ///|
+/// A terminal answer can still refer to the stopped waiting producer. The
+/// original locator and the exact successor revision are checked separately.
+pub fn ClientCheckpointJournalRecord::waiting_exit_retains_producer_stop(
+  self : Self,
+) -> Bool {
+  match self.artifact.checkpoint.kind {
+    @checkpoint.ModelInvocation =>
+      self.state.status == @publication.Cancelled &&
+      self.resolution_cid is None &&
+      self.verified_wire is None &&
+      self.resume_intent_id is None &&
+      self.resume_intent is None &&
+      @checkpoint.checkpoint_expired_at(self.artifact, self.updated_at) ==
+      Ok(true)
+    @checkpoint.ReadAccess =>
+      self.is_unsent_cancelled_effect() &&
+      self.resolution_cid is Some(_) &&
+      self.verified_wire is Some(_)
+    _ => false
+  }
+}
+
+///|
 /// Restore the state of an already authenticated Submission/Run pair. The
 /// original state and observation coordinates must agree. An active checkpoint
 /// with no saved observation retains its own original projection and revision.
@@ -411,14 +434,11 @@ pub fn[E] restore_client_saved_run_state(
           current.state.status is @publication.Cancelled
         ) &&
         stopped_revision + 1L == control_revision
-      // The decoded Run row only admits a signed rejection with no resume
-      // intent. Reuse the stopped waiting producer across that one successor.
-      let rejected_after_stop = !facts.cancellation_requested &&
-        current.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+      // A signed Target rejection or a Model expiry can close a stopped
+      // wait in one successor without requesting cancellation.
+      let exited_after_stop = !facts.cancellation_requested &&
+        current.waiting_exit_retains_producer_stop() &&
         selected.original.original_manifest() is None &&
-        current.is_unsent_cancelled_effect() &&
-        current.resolution_cid is Some(_) &&
-        current.verified_wire is Some(_) &&
         checkpoint_locator is Some(locator) &&
         locator.state is ActiveCheckpointLocator &&
         locator.checkpoint_id == current.artifact.checkpoint.checkpoint_id &&
@@ -427,7 +447,7 @@ pub fn[E] restore_client_saved_run_state(
         stopped_revision + 1L == control_revision
       {
         ..facts,
-        physical_close_confirmed: rejected_after_stop ||
+        physical_close_confirmed: exited_after_stop ||
         (
           stopped &&
           (

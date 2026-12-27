@@ -62,19 +62,16 @@ fn restore_native_saved_run_state(
 }
 
 ///|
-// The read of a signed, unsent Target rejection rejoins its original waiting
-// locator in the same authorized snapshot. No other checkpoint reads it.
-fn NativeClientSubmittedIntentRecord::stopped_target_rejection_locator(
+// Rejoin the original waiting locator in the same authorized snapshot for
+// the terminal exits that can still carry the stopped producer.
+fn NativeClientSubmittedIntentRecord::stopped_waiting_exit_locator(
   self : Self,
   run : NativeClientRunRecord,
   reads : NativeClientJournalReadAccess,
 ) -> Result[@host.ClientCheckpointLocator?, NativeClientRunJournalIssue] {
   guard !run.cancellation_requested() &&
     run.checkpoint is Some(checkpoint) &&
-    checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
-    checkpoint.is_unsent_cancelled_effect() &&
-    checkpoint.resolution_cid is Some(_) &&
-    checkpoint.verified_wire is Some(_) &&
+    checkpoint.waiting_exit_retains_producer_stop() &&
     self.restored_state_original is Some(saved) &&
     saved.checkpoint_producer_stopped_revision(checkpoint) ==
     Some(run.revision - 1L) else {

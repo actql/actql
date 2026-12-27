@@ -1007,6 +1007,123 @@ fn checkpoint_journal_test_model(
 }
 
 ///|
+test "Model expiry keeps only the matching original waiting producer stop" {
+  let (effect, definition) = checkpoint_journal_test_original()
+  let waiting = checkpoint_journal_test_model(effect)
+  let limits = @checkpoint.installed_checkpoint_wire_limits()
+  let run_id = waiting.state.run_id
+  let producer = @checkpoint.issue_lifecycle_run_state(
+    run_id,
+    Running,
+    waiting.updated_at,
+    waiting.declared_results,
+    limits,
+  ).unwrap()
+  let stop : @publication.RunControlFacts = {
+    revision: 5,
+    cancellation_requested: false,
+    physically_unstarted: false,
+    pre_dispatch_failure_confirmed: false,
+    physical_close_confirmed: true,
+  }
+  let observation = @publication.prepare_run_state_observation(
+    producer,
+    run_id,
+    5L,
+    65536,
+    8192,
+    64,
+    control=Some(stop),
+  ).unwrap()
+  let original = prepare_client_unpublished_run_state_original(
+    definition,
+    observation.wire(5L).unwrap(),
+  ).unwrap()
+  let retained = admit_client_retained_run_state_original(
+    definition,
+    original.wire(),
+    5L,
+    observation.key(),
+  ).unwrap()
+  let request = journal_encoding_original().request
+  let checkpoint = waiting.artifact.checkpoint
+  let locator = decode_client_checkpoint_locator({
+    key: client_checkpoint_locator_key(
+      client_request_authority_scope_cid(request),
+      checkpoint.checkpoint_id,
+    ),
+    revision: 0L,
+    body: client_checkpoint_locator_body(request, waiting.artifact, 5L).unwrap(),
+  }).unwrap()
+  fn close(at) {
+    let state = @checkpoint.issue_waiting_exit_run_state(
+        run_id,
+        at,
+        waiting.declared_results,
+        [],
+        limits,
+      )
+      .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+      .unwrap()
+    let authorization : ClientEffectCheckpointAuthorization = {
+      authorities: [{ key_id: "model-key", reviewer_id: "model-reviewer", }],
+      decision_subject_cid: checkpoint.required_artifact_cid,
+      requested_claims: [@checkpoint.InvocationScopeApproved],
+      configuration_cid: Some("sha256:" + "c".repeat(64)),
+    }
+    let candidate = {
+      ..waiting,
+      state,
+      updated_at: at,
+      effect_authorization: Some(authorization),
+    }
+    decode_client_checkpoint_journal_row(
+      client_checkpoint_journal_row_body(candidate).unwrap(),
+      definition,
+      limits,
+    ).unwrap()
+  }
+  fn verify(current, revision, locator, expected_stop) raise {
+    let control = { ..stop, revision, physical_close_confirmed: false, }
+    let restored : Result[
+      ClientSavedRunState?,
+      ClientSavedRunStateRestoreIssue[Unit],
+    ] = restore_client_saved_run_state(
+      definition,
+      revision.to_int64(),
+      Some(current),
+      Some(original.wire()),
+      Some((5L, Some(observation.key()))),
+      Some(retained),
+      checkpoint_control=Some(control),
+      checkpoint_locator=locator,
+    )
+    let state = restored.unwrap().unwrap()
+    assert_eq(state.control_revision, revision.to_int64())
+    assert_eq(
+      state.state_wire,
+      checkpoint_journal_status_wire(
+        current.state,
+        revision.to_int64(),
+        control=Some({ ..control, physical_close_confirmed: expected_stop, }),
+      ).unwrap(),
+    )
+  }
+  let expired = close(checkpoint.expires_at)
+  verify(expired, 6, Some(locator), true)
+  verify(expired, 6, None, false)
+  verify(expired, 6, Some({ ..locator, waiting_revision: 4L, }), false)
+  verify(
+    expired,
+    6,
+    Some({ ..locator, checkpoint_cid: effect.artifact.checkpoint_cid, }),
+    false,
+  )
+  verify(expired, 7, Some(locator), false)
+  verify(close(waiting.updated_at), 6, Some(locator), false)
+}
+
+///|
 test "Model waiting requires an acknowledged Write or the observed original successor" {
   let (effect, _) = checkpoint_journal_test_original()
   let model = checkpoint_journal_test_model(effect)

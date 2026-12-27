@@ -1738,7 +1738,8 @@ const execute = async () => { try {
           assert.equal(reservation.get(reservationKey), undefined);
         }
         output({runId: closed.run_id, status: closed.status, control: closed.control,
-          resultAvailable: closed.result_available, sourceCaptureReleased: true, cancellation});
+          checkpointCid: summary.checkpointCid, resultAvailable: closed.result_available,
+          sourceCaptureReleased: true, cancellation});
         return;
       } finally {audit.close();}
     }
