@@ -675,3 +675,84 @@ test "refused allocation returns only its reservation while the original directo
     assert_true(store.close().unwrap())
   })
 }
+
+///|
+#cfg(target="js")
+test "private Effect Capture keeps its original reservation until authenticated return after reopen" {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("Effect Store")
+  let holding = captured_recovery_cid("private Effect Capture")
+  let wire = "[{\"value\":7}]"
+  let semantic = captured_recovery_cid(wire)
+  let key = Bytes::makei(32, i => i.to_byte())
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  let original = Ref(b"")
+  for phase in ["commit", "return", "reopen"] {
+    captured_recovery_store(
+      path,
+      authority,
+      initialize=phase == "commit",
+      payload_bytes=65536L,
+      max_objects=1L,
+      store => {
+        fn prepare(secret : Bytes) {
+          prepare_private_effect_custody(
+            store, holding, "effect_capture", semantic, wire, "effect_capture_custody",
+            "effect-capture", "retired", crypto, secret,
+          ).unwrap()
+        }
+        let child = prepare(key)
+        if phase == "commit" {
+          store.with_write(write => child.persist(write)).unwrap()
+          original.val = child.envelope
+        }
+        let (row, retired) = store.with_read(read => child.read(read)).unwrap()
+        let usage = store.capacity_usage().unwrap()
+        if phase == "reopen" {
+          assert_true(retired)
+          assert_eq(row.revision, 1L)
+          assert_eq(row.body, b"retired")
+          assert_eq((usage.reserved_bytes, usage.reserved_objects), (0L, 0L))
+          assert_true(
+            store.with_write(write => child.persist(write))
+            is Err(RecoveryRequired),
+          )
+        } else {
+          assert_false(retired)
+          assert_eq(row.revision, 0L)
+          assert_eq(row.body, original.val)
+          assert_eq(
+            (usage.reserved_bytes, usage.reserved_objects),
+            (original.val.length().to_int64(), 1L),
+          )
+          if phase == "return" {
+            let foreign = prepare(Bytes::make(32, 0))
+            assert_true(
+              store.with_write(write => foreign.retry_cleanup(write))
+              is Err(PrivateEvidence(_)),
+            )
+            let (same, stopped) = store
+              .with_read(read => child.read(read))
+              .unwrap()
+            assert_false(stopped)
+            assert_eq(same.revision, 0L)
+            assert_eq(same.body, original.val)
+            assert_eq(
+              store.capacity_usage().unwrap().reserved_bytes,
+              usage.reserved_bytes,
+            )
+            assert_true(
+              store.with_write(write => child.retry_cleanup(write)).unwrap(),
+            )
+            assert_false(
+              store.with_write(write => child.retry_cleanup(write)).unwrap(),
+            )
+          }
+        }
+      },
+    )
+  }
+}
