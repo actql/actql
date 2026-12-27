@@ -15,14 +15,12 @@ import {externalRestProvider} from '../external-rest/provider.fixture.mjs';
 import {publishStandardRestBarrier} from '../external-rest/publish-barrier.mjs';
 import {exerciseDecoderRefusals} from './decode-page-refusal.mjs';
 import {loadInstalledRestProject} from './installed-project.mjs';
+import {
+  sampleRestRows as rows, sampleRestPath as listPath, sampleRestCursor as cursor,
+  sampleRestTargets as targets, sampleRestQuery as entriesQuery, sampleRestPageBody, sampleRestToken,
+} from './sample-http-pages.fixture.mjs';
 
 const execute = promisify(execFile);
-const rows = [{id: 'one', label: 'first'}, {id: 'two', label: 'second'}];
-const listPath = '/v1/entries';
-const cursor = 'opaque/+';
-// The same two pages and encoded cursor as test/receipt_wbtest.mbt.
-const targets = ['/v1/entries?limit=1', '/v1/entries?limit=1&after=opaque%2F%2B'];
-const entriesQuery = (alias: string) => `SELECT id, label FROM ${alias}.entries |> RESULT entries`;
 
 async function sampleProvider(t: TestContext, scratchPath: string, token: string, expected: typeof rows) {
   const tokenFile = `./${token}.token`;
@@ -34,10 +32,10 @@ async function sampleProvider(t: TestContext, scratchPath: string, token: string
       assert.equal(request.query.limit, '1');
       assert.equal(request.body, '');
       if (request.query.after === undefined) {
-        return {body: {entries: [expected[0]], cursor}};
+        return {rawBody: Buffer.from(sampleRestPageBody(expected, 0))};
       }
       assert.equal(request.query.after, cursor);
-      return {body: {entries: [expected[1]]}};
+      return {rawBody: Buffer.from(sampleRestPageBody(expected, 1))};
     }}],
   });
   return {
@@ -218,7 +216,7 @@ test('the public Project retains a two-page Run and cancels a later read at the 
 
 test('a definition-only REST connection reads two pages through Native CLI and Local SDK', async t => {
   const project = await restProject();
-  const provider = await sampleProvider(t, project.scratch.path, 'sample-rest-fixture-token', rows);
+  const provider = await sampleProvider(t, project.scratch.path, sampleRestToken, rows);
   t.after(() => project.scratch.close());
   const query = entriesQuery('sample_api');
   await project.select('sample_api', provider.connection);

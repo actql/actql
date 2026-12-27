@@ -1,36 +1,15 @@
 import type {Execution, RunReference} from '@actql/sdk';
+import {sampleRestQuery, sampleRestToken} from '../../scripts/fixtures/independent-rest/sample-http-pages.fixture.mjs';
 import {installWorkersHost, type WorkerdHostInstallation} from './installed-host.mjs';
 import {options, refusal, session, testInstallation} from './installed-host.fixture.mjs';
 
-const origin = 'https://owned-project-fixture.invalid';
-const sourcePath = '/v1/entries';
-const token = 'owned-project-fixture-token';
 const resultName = 'entries';
 const connectorFile = 'sample-http/connector.json';
 const projectDirectory = '/home/worker/project';
-
-const source = {
-  version: 'actql-rest-connector/0.1',
-  id: 'sample_http',
-  origin,
-  auth: {kind: 'bearer'},
-  connection: {},
-  sources: {
-    entries: {
-      read: {method: 'GET', path: sourcePath, sizeParameter: 'limit'},
-      pagination: {kind: 'cursor', items: ['entries'], next: ['cursor'], parameter: 'after', pageLimit: 2},
-      uniqueKey: 'id',
-      fields: [
-        {name: 'id', type: 'string', nullable: false},
-        {name: 'label', type: 'string', nullable: false},
-      ],
-    },
-  },
-};
 const connections = {
   version: 'actql-connectors/0.1',
   connections: {
-    fixture: {connector: source.id, definition: './' + connectorFile, credentials: {token: {env: 'FIXTURE_TOKEN'}}},
+    sample_api: {connector: 'sample_http', definition: './' + connectorFile, credentials: {token: {env: 'FIXTURE_TOKEN'}}},
   },
 };
 const project = {version: 'actql-config/0.1', state_dir: './state', connectors: './connectors.json'};
@@ -45,7 +24,9 @@ async function snapshot(run: Execution) {
 
 let installation: ReturnType<typeof createInstallation> | undefined;
 
-function createInstallation(originals: WorkerdHostInstallation['originals'], {
+type SourceInput = Readonly<{originals: WorkerdHostInstallation['originals']; definition: string}>;
+
+function createInstallation({originals, definition}: SourceInput, {
   extraPath, directory = projectDirectory, stateParent,
 }: {extraPath?: string; directory?: string; stateParent?: string} = {}) {
   const starts: RunReference[] = [];
@@ -53,10 +34,10 @@ function createInstallation(originals: WorkerdHostInstallation['originals'], {
     if (event === 'physical_start_reserved') starts.push((detail as {ref: RunReference}).ref);
   });
   const encoder = new TextEncoder();
-  const projectFiles = Object.entries({'connectors.json': connections, [connectorFile]: source})
+  const projectFiles = Object.entries({'connectors.json': JSON.stringify(connections), [connectorFile]: definition})
     .map(([name, original]) => ({
       path: directory + '/' + name,
-      bytes: encoder.encode(JSON.stringify(original)),
+      bytes: encoder.encode(original),
     }));
   if (extraPath) projectFiles.push({path: extraPath, bytes: encoder.encode('{}')});
   const open = installWorkersHost({
@@ -68,7 +49,7 @@ function createInstallation(originals: WorkerdHostInstallation['originals'], {
       projectFiles,
     },
     resolveSourceSecret: async (selection, maxBytes) => {
-      const bytes = encoder.encode(token);
+      const bytes = encoder.encode(sampleRestToken);
       return selection.$tag === 1 && selection._0 === 'FIXTURE_TOKEN' && bytes.length <= maxBytes
         ? {kind: 'acquired', bytes}
         : {kind: 'refused', issue: new Error('SourceCredentialUnavailable'), close: async () => true};
@@ -82,22 +63,22 @@ export default {
     try {
       const path = new URL(request.url).pathname;
       if (path === '/refuse-installation-paths' && installation === undefined) {
-        const originals = await request.json() as WorkerdHostInstallation['originals'];
+        const input = await request.json() as SourceInput;
         const stateParent = projectDirectory + '/journal-owner';
-        const reserve = (extraPath: string) => refusal(async () => createInstallation(originals, {extraPath, stateParent}));
+        const reserve = (extraPath: string) => refusal(async () => createInstallation(input, {extraPath, stateParent}));
         return Response.json({
           duplicate: await reserve(projectDirectory + '/' + connectorFile),
           sibling: await reserve(projectDirectory + '-other/sample-http/connector.json'),
           traversal: await reserve(projectDirectory + '/sample-http/../../outside/connector.json'),
           state: await reserve(stateParent + '/state/connector.json'),
-          outsideHome: await refusal(async () => createInstallation(originals, {directory: '/home'})),
+          outsideHome: await refusal(async () => createInstallation(input, {directory: '/home'})),
         });
       }
       if (path === '/submit' && installation === undefined) {
-        installation = createInstallation(await request.json() as WorkerdHostInstallation['originals']);
+        installation = createInstallation(await request.json() as SourceInput);
         const {open, starts} = installation;
         const original = await session(await open(connectionOptions), async client => {
-          const run = await client.startSource('SELECT id, label FROM fixture.entries |> RESULT entries',
+          const run = await client.startSource(sampleRestQuery('sample_api'),
             {format: 'sql', requestId: 'adopted-project-http'});
           const terminal = await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)});
           if (terminal.status !== 'succeeded') throw new Error(JSON.stringify(terminal));
