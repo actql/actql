@@ -631,6 +631,16 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
     await assert.rejects(item.context.sink.withEvaluatorEvidence({...request,
       subject: {...request.subject, runDefinitionCid: cid('other-run')}},
       () => assert.fail('other Run cannot retrieve original content')), {code: 'EvidenceSubjectMismatch'});
+    const limitedReader = await createCaptureSink({directory: join(root, 'A', 'evidence'),
+      destination: 'local:independent-evaluator', maxBytes: 65536,
+      maxPendingBytes: 32768, maxRetainedBytes: 1048576, retentionMs: 300000,
+      authorize: () => true});
+    await assert.rejects(limitedReader.withEvaluatorEvidence(request,
+      () => assert.fail('the read budget refusal must precede evaluator handoff')),
+    {code: 'EvaluationBudgetExceeded'});
+    assert.equal(limitedReader.pendingBytes(), 0);
+    assert.equal(limitedReader.cleanupPending(), false);
+    assert.equal(physicalCalls, 4);
     let malformedEvaluatorStarts = 0;
     await assert.rejects(item.context.sink.withEvaluatorEvidence(request, resolvedEvidence =>
       runEvaluatorProcess({job: {subject: item.subject, evidence: {...receipt.manifest, ...receipt.manifest.items[0]},
