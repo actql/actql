@@ -24,6 +24,7 @@ export const resolveInstalled = createRequire(join(consumer, 'package.json')).re
 const local = new URL('.', pathToFileURL(resolveInstalled('@actql/local-node')));
 export const installedLocalRuntime = fileURLToPath(new URL('_build/local-runtime', local));
 const {connect}: typeof import('@actql/node') = await import(pathToFileURL(resolveInstalled('@actql/node')).href);
+const gmailFixtureSecret = 'gmail-fixture-secret';
 const mailbox = 'support+box@example.test';
 const item = 'a/+';
 const subject = 'Original e\u0301';
@@ -61,7 +62,7 @@ async function sourceEnvironment(resource: 'threads' | 'labels') {
 
 export async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe,
   onFirstList?: () => Promise<void>, artifactDirectory?: string,
-  labels?: {path: string; body: unknown}) {
+  labels?: {path: string; body: unknown; credentialEnvironment?: string}) {
   const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(binary);
   const runtime = artifactDirectory ?? dirname(dirname(binary));
@@ -78,7 +79,9 @@ export async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe,
   const resource = labels === undefined ? 'threads' : 'labels';
   const scratch = await createOwnedScratch({parent: await realpath(tmpdir()),
     prefix: 'actql-gmail-adopted-', label: `Adopted Gmail ${resource}`});
-  const provider = await openHttpsExchangeFixture(t, {credential: probe?.credential(), routes: labels ? [
+  const credential = labels?.credentialEnvironment === undefined ? probe?.credential()
+    : {name: 'authorization', value: 'Bearer ' + gmailFixtureSecret};
+  const provider = await openHttpsExchangeFixture(t, {credential, routes: labels ? [
     {method: 'GET', pathname: labels.path.split('?')[0]!, handle(request) {
       assert(request.authorized);
       assert.equal(request.path, labels.path);
@@ -111,7 +114,7 @@ export async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe,
   const key = generateKeyPairSync('ed25519').privateKey;
   await Promise.all([
     writeFile(credentialPrivateKeyPath, key.export({format: 'pem', type: 'pkcs8'}), {mode: 0o600, flag: 'wx'}),
-    writeFile(credentialSecretPath, 'gmail-fixture-secret', {mode: 0o600, flag: 'wx'}),
+    writeFile(credentialSecretPath, gmailFixtureSecret, {mode: 0o600, flag: 'wx'}),
   ]);
   const environment = await sourceEnvironment(resource);
   const sourceRef = `connector://mailbox/${resource}#records`;
@@ -122,7 +125,9 @@ export async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe,
   const site = {
     version: 'actql-installed-gmail-site/0.1', apiOrigin: provider.origin,
     credentialAuthorityId: 'gmail-fixture', credentialKeyId: 'key', credentialPrivateKeyPath,
-    ...(probe?.siteCredential(credentialSecretPath) ?? {credentialSecretPath}),
+    ...(labels?.credentialEnvironment === undefined
+      ? (probe?.siteCredential(credentialSecretPath) ?? {credentialSecretPath})
+      : {tokenEnvironment: labels.credentialEnvironment}),
     environment: 'test', namespaceId: 'gmail-fixture', siteGeneration: 1, siteKey: 'gmail-fixture',
     caPath: provider.caPath, journalRoot: join(scratch.path, 'credential-journal'),
   };
@@ -146,4 +151,4 @@ export async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe,
   return {nativeArtifact, scratch, provider, directory, configuration};
 }
 
-export {connect};
+export {connect, gmailFixtureSecret};
