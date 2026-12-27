@@ -285,7 +285,22 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
   failure : NativeClientValuesWorkFailure,
   works : Array[NativeClientMockModelWork],
   observed_at : () -> String,
+  model_issue~ : NativeClientMockModelIssue? = None,
 ) -> Result[NativeModelInputRefusal, NativeLocalStoreOperationIssue] noraise {
+  if works is [work] &&
+    original_overrun_failure(failure.issue, model_issue) &&
+    work.resumption is None &&
+    work.capture.read_operation_issue is None &&
+    physical_equal(work.capture, operation.receiver.capture) &&
+    physical_equal(work.definition, publisher.definition) &&
+    work.closed_http_failure() is Some(Ledger(TokenLimit)) &&
+    work.settlement is Some(saved) &&
+    saved.store is Some(store) &&
+    physical_equal(store, publisher.store) &&
+    saved.overrun_terminal is Some(state) &&
+    state.is_unpublished_terminal() {
+    return Ok(RecordedModelInputRefusal(state))
+  }
   let refused = match works {
     [work] if failure.issue is Execution(Fenced) &&
       work.capture.read_operation_issue is None &&
@@ -490,4 +505,13 @@ pub fn[Input] NativeLocalModelReadOwnership::begin_managed_run(
     first,
     scopes=if self.scopes.length() == 1 { None } else { Some(self.scopes) },
   )
+}
+
+///|
+fn original_overrun_failure(
+  failure : NativeClientValuesWorkIssue,
+  issue : NativeClientMockModelIssue?,
+) -> Bool {
+  failure is Execution(Driver(Configuration(ComputeUnsupported))) &&
+  issue is Some(Model(@infer.Model(@model.Ledger(TokenLimit))))
 }

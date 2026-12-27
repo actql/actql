@@ -38,6 +38,7 @@ priv struct NativeMockModelSettlement {
   mut store_complete : Bool
   mut journal_attempted : Bool
   mut journal_recorded : Bool
+  mut overrun_terminal : NativeClientSavedRunState?
   mut refused_start : NativeClientWorkFirstStart?
   mut evaluation_wire : String?
 }
@@ -269,6 +270,7 @@ pub fn NativeClientMockModelWork::prepare_settlement_export(
       store_complete: false,
       journal_attempted: false,
       journal_recorded: false,
+      overrun_terminal: None,
       refused_start: None,
       evaluation_wire: None,
     }
