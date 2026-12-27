@@ -1125,6 +1125,81 @@ try {
     assert.deepEqual(starts, []);
     assert.equal(provider.snapshot().sourceIo, 0);
     console.log(JSON.stringify({complete, physicalStarts: starts.length, provider: provider.snapshot()}));
+  } else if (operation === 'initial-refusal-disclosure') {
+    client = await connect(connection);
+    const source = await readFile(input, 'utf8');
+    const expected = {code: 'ACTQL_E_EXECUTION_LIMIT', classification: 'implementation_limit'};
+    const allowedRef = client.newSubmission({nonce: 'allowed-source-refusal'});
+    const withdrawnRef = client.newSubmission({nonce: 'withdrawn-source-refusal'});
+    const retained = (database, reference) => database.prepare(
+      "SELECT revision, CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = 'client_submitted_intents'"
+    ).all().find(row => {
+      const record = JSON.parse(row.body);
+      return record.phase === 'preparation_failed' && JSON.parse(record.reference).nonce === reference.nonce;
+    });
+    const withoutRead = JSON.parse(account);
+    withoutRead.entries = withoutRead.entries.filter(entry => entry.entry_id !== 'run-read');
+    const originalFetch = globalThis.fetch;
+    const submissions = [];
+    globalThis.fetch = async (...args) => {
+      const response = await originalFetch(...args);
+      if (new URL(response.url).pathname.endsWith('/submit-intent')) {
+        submissions.push({status: response.status, body: await response.clone().json()});
+      }
+      return response;
+    };
+    const execute = DatabaseSync.prototype.exec;
+    let saved;
+    try {
+      await assert.rejects(client.startSource(source, {format: 'json', submissionRef: allowedRef}), error => {
+        assert.equal(error.code, 'SubmissionPreparationFailed');
+        assert.deepEqual(error.outcome?.submissionRef, allowedRef);
+        assert.deepEqual(error.outcome?.problem, expected);
+        return true;
+      });
+      DatabaseSync.prototype.exec = function(sql) {
+        const reply = execute.call(this, sql);
+        if (sql === 'COMMIT' && this.location('main') === journal && saved === undefined) {
+          const record = retained(this, withdrawnRef);
+          if (record !== undefined) {
+            saved = record;
+            currentAccount = Buffer.from(JSON.stringify(withoutRead));
+          }
+        }
+        return reply;
+      };
+      const denied = await client.startSource(source, {format: 'json', submissionRef: withdrawnRef}).then(
+        () => assert.fail('Withheld preparation refusal returned a Run'), error => error);
+      assert(saved, 'Withdraw read authority only after the original refusal commits');
+      assert.equal(denied.code, 'SubmissionUnknown');
+      assert.equal(submissions.length, 2);
+      assert(submissions[0].status < 300);
+      assert(submissions[1].status >= 400);
+      assert.deepEqual(submissions[1].body, {code: 'ClientHostFailure'});
+      currentAccount = account;
+      const recovered = await client.lookupSubmission(withdrawnRef);
+      assert.equal(recovered.kind, 'preparation_failed');
+      assert.deepEqual(recovered.submissionRef, withdrawnRef);
+      assert.deepEqual(recovered.problem, expected);
+      assert.equal(recovered.admission, undefined);
+      const db = new DatabaseSync(journal, {readOnly: true});
+      try {
+        assert.deepEqual(retained(db, withdrawnRef), saved);
+        assert.equal(db.prepare("SELECT revision FROM actql_records WHERE namespace = 'public_index'").all().length, 0);
+      } finally { db.close(); }
+      assert.equal(submissions.length, 2);
+      assert.deepEqual(starts, []);
+      const acquisition = provider.snapshot();
+      assert.deepEqual(acquisition, {
+        sourceIo: 0, sourceReads: 0, sourceReadSessions: 0, sourceReadCommands: [], sourceProviderOpens: [],
+      });
+      console.log(JSON.stringify({submissions: submissions.length, savedRevision: Number(saved.revision),
+        physicalStarts: starts.length, provider: acquisition}));
+    } finally {
+      DatabaseSync.prototype.exec = execute;
+      globalThis.fetch = originalFetch;
+      currentAccount = account;
+    }
   } else if (operation === 'explain-source') {
     client = await connect(connection);
     const program = JSON.parse(await readFile(input, 'utf8'));
@@ -1379,9 +1454,9 @@ try {
 }
 `;
 
-async function prepareHttpsSourceFixture(name: string, preferBroadForSecond = false) {
+async function prepareHttpsSourceFixture(name: string, preferBroadForSecond = false, repeatedSourceAttempts?: number) {
   const installed = await fixture(name, {https: true, cancellation: true, residentQueryAlias: true,
-    preferBroadForSecond});
+    preferBroadForSecond, repeatedSourceAttempts});
   const {root, sourceDirectory, runtime} = installed;
   const env = {...process.env, HOME: join(root, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
   child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
@@ -1835,6 +1910,13 @@ async function checkLocalSourceRegistrationVisibility() {
     for (const file of sourceFiles) await rename(file, file + '.withheld');
     child(['--input-type=module', '-e', sdkOperation, root, action, program], consumer, env, 'sdk-local-' + action);
   }
+}
+
+async function checkHttpsInitialRefusalDisclosure() {
+  const {sourceFiles, remote} = await prepareHttpsSourceFixture('initial-refusal-disclosure', false, 1);
+  const [left, right] = sourceFiles;
+  const observed = remote('initial-refusal-disclosure', {left, right});
+  report.push({case: 'initial-refusal-disclosure', ...JSON.parse(observed.stdout)});
 }
 
 async function checkHttpsFailedAcquisition() {
@@ -3055,7 +3137,8 @@ async function checkInstalledSourceInterop() {
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
     checkLocalProjectFileDiagnostic(), checkLocalProjectCsvExtent(),
-    checkFirstLocalOpening(), checkRefusedInitialAdoption({platformPackage, artifact, cli, scratch: scratch.path}, child), checkHttpsFailedAcquisition(),
+    checkFirstLocalOpening(), checkRefusedInitialAdoption({platformPackage, artifact, cli, scratch: scratch.path}, child),
+    checkHttpsFailedAcquisition(), checkHttpsInitialRefusalDisclosure(),
     checkHttpsFailedSecondSourceTable(), checkTerminalContent(), checkExpiredSubmissionEpoch(),
     checkDirectFileEffect('local'), checkDirectFileEffect('remote'),
     checkDirectFileEffect('local', 'sdk', 'permit'), checkDirectFileEffect('remote', 'sdk', 'permit'),
