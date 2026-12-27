@@ -34,6 +34,7 @@ import {
   "actql/actql/platform_native/runtime_bundle",
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/sqlite",
+  "actql/actql/platform_node/local_crypto",
   "actql/actql/program_check",
   "actql/actql/publication_payload",
   "actql/actql/remote_bundle",
@@ -217,7 +218,7 @@ pub fn client_open_installed_local_runtime(@installed_arena_control.InstalledAre
 
 pub fn client_open_installed_local_sdk(String, String, String, String, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], () -> Double, String) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
-pub fn client_open_installed_workerd_sdk(String, String, String, String, String, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, @journal.Backend, () -> Double, String, Bytes?) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
+pub fn client_open_installed_workerd_sdk(String, String, String, String, String, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @local_crypto.NodeCryptoModule, @journal.Backend, () -> Double, String, Bytes?) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
 pub fn client_open_retained_connector_publication(String, String, String, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
@@ -984,8 +985,6 @@ pub fn client_values_host_validate_retained_input_plan(ClientValuesHostRetainedI
 pub fn client_values_host_validate_retained_task_input(@run_publication_host.ClientRetainedTaskHandoff) -> Result[Unit, @run_publication_host.ClientRetainedTaskInputIssue]
 
 pub fn client_values_host_watch_explorer_signals((String, () -> Unit) -> Unit, () -> @js_async.Promise[Unit], () -> Unit) -> Unit
-
-pub fn client_workerd_crypto((Int32) -> Bytes?, (Bytes, Bytes) -> Bool?, () -> Bytes?, (Bytes) -> Bytes?, (String) -> Bytes?, (Bytes, Bytes, Bytes) -> Bytes?, (String, Bytes, Bytes) -> Bool?) -> @signature.LocalCryptoPrimitives
 
 pub fn client_workerd_filesystem(UInt32, (Bytes) -> Int32, String, FixedArray[WorkerdProjectFile]) -> Result[@physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @filesystem.NativeFilesystemIssue]
 

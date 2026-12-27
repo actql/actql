@@ -1,6 +1,6 @@
 ///|
-test "Node Local authenticates the Native continuation and Effect capture envelopes" {
-  let library = @signature.bind_local_crypto(node_local_crypto()).unwrap()
+test "Local crypto authenticates the Native continuation and Effect capture envelopes" {
+  let library = @signature.bind_local_crypto(test_local_crypto()).unwrap()
   let key = Bytes::makei(32, i => i.to_byte())
   let cid = "sha256:" + "0".repeat(64)
   let plain = b"native-private-evidence-fixture"

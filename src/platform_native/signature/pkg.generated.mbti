@@ -13,8 +13,6 @@ pub fn load_current_crypto_component(String, Int64, Int32, command_member? : @fi
 
 pub fn load_library(String, diagnostic_ceiling? : Int32?) -> Result[Library, NativeSignatureIssue]
 
-pub fn workerd_crypto_primitives((Int32) -> Bytes?, (Bytes, Bytes) -> Bool?) -> LocalCryptoPrimitives
-
 // Errors
 
 // Types and methods

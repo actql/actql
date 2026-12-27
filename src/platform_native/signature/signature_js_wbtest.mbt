@@ -1,4 +1,31 @@
 ///|
+fn test_crypto_primitives(
+  random : (Int32) -> Bytes?,
+  compare : (Bytes, Bytes) -> Bool?,
+) -> LocalCryptoPrimitives {
+  {
+    random: count => {
+      match random(count) {
+        Some(bytes) => Ok(bytes)
+        None => Err(Verification("secure random generation failed"))
+      }
+    },
+    equal_tag: (left, right) => {
+      match compare(left, right) {
+        Some(equal) => Ok(equal)
+        None => Err(Verification("secure comparison failed"))
+      }
+    },
+    verify_ed25519: None,
+    ed25519_public_key_raw32: None,
+    generate_ed25519_private_pem: None,
+    sign_original_ed25519: None,
+    project_original_ed25519: None,
+    private_cipher: None,
+  }
+}
+
+///|
 #module("node:crypto")
 extern "js" fn test_random_bytes(count : Int32) -> Bytes = "randomBytes"
 
@@ -9,7 +36,7 @@ extern "js" fn test_timing_safe_equal(left : Bytes, right : Bytes) -> Bool = "ti
 ///|
 test "managed Host crypto uses the original primitives and authenticates exact bytes" {
   let library = bind_local_crypto(
-    workerd_crypto_primitives(count => Some(test_random_bytes(count)), (
+    test_crypto_primitives(count => Some(test_random_bytes(count)), (
       left,
       right,
     ) => Some(test_timing_safe_equal(left, right))),
@@ -119,9 +146,9 @@ test "managed Ed25519 verifies only the exact canonical signature and original p
 }
 
 ///|
-test "Workerd entropy and comparison failures never authenticate a tag" {
+test "physical entropy and comparison failures never authenticate a tag" {
   let library = bind_local_crypto(
-    workerd_crypto_primitives(_ => None, (_, _) => None),
+    test_crypto_primitives(_ => None, (_, _) => None),
   ).unwrap()
   assert_true(library.random_bytes(32) is Err(Verification(_)))
   let key = Bytes::make(32, 1)

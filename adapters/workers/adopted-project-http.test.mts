@@ -53,6 +53,8 @@ test('an adopted HTTP Project reopens its original named Result without fetching
     };
     try {
       const originals = workerdRuntimeOriginals('a'.repeat(40));
+      // Fresh adoption generates the Source key. The first read projects that
+      // original key and signs and verifies its grant before making the request.
       const first = await request('/submit', originals);
       assert.equal(first.snapshot.status, 'succeeded');
       assert.equal(first.snapshot.stop, 'confirmed');

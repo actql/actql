@@ -8,7 +8,6 @@ import {prepareLocalRunObserver} from '../host-common/diagnostic-observer.mjs';
 import {authorizedLocalResultFrames} from '../host-node/in-process-result.mjs';
 import type {InstalledRuntimeOpening} from '../host-node/installed-host-cleanup.mjs';
 import type {InstalledSiteInitialization} from '../host-node/installed-site-initialization.mjs';
-import {workerdCrypto} from './host-crypto.mjs';
 import {workerdHttp} from './host-http.mjs';
 
 type Http = ReturnType<typeof workerdHttp>;
@@ -25,7 +24,7 @@ type WorkerdStorage = Readonly<{
   projectFiles?: readonly ProjectFile[];
 }>;
 
-export type WorkerdInstalledRuntime = InstalledSdkOperations & Parameters<typeof workerdCrypto>[0] &
+export type WorkerdInstalledRuntime = InstalledSdkOperations &
   Parameters<typeof workerdHttp>[0] & {
   clientWorkerdFilesystem(user: number, readAccount: WorkerdStorage['readEffectiveAccount'], home: string,
     projectFiles: readonly ProjectFile[]):
@@ -34,7 +33,7 @@ export type WorkerdInstalledRuntime = InstalledSdkOperations & Parameters<typeof
   clientAdmitInstalledLocalOptions(options: unknown, isProxy: (value: unknown) => boolean):
     Readonly<{$tag: 1; _0: unknown}> | Readonly<{$tag: 0; _0: {_0: string; _1: string}}>;
   clientOpenInstalledWorkerdSdk(wire: string, source: string, digest: string, state: string,
-    operatorHome: string, options: unknown, filesystem: object, crypto: unknown,
+    operatorHome: string, options: unknown, filesystem: object, crypto: typeof import('node:crypto'),
     journal: object, now: () => number, projectDirectory: string,
     protectedAccount: Uint8Array | undefined): InstalledRuntimeOpening<unknown>;
   clientConfigureInstalledProjectRest(original: unknown, directory: string,
@@ -76,6 +75,8 @@ function delay(milliseconds: number, signal?: AbortSignal): Promise<boolean> {
 // Worker installation. The SDK client cannot supply its own runtime or store.
 export function installWorkersHost(installation: WorkerdHostInstallation) {
   const {hashSeed, originals, storage, now, isProxy, protectedValues} = installation;
+  const cryptoModule = typeof process === 'object' ? process.getBuiltinModule?.('node:crypto') : undefined;
+  if (cryptoModule === undefined) throw new ClientError('LocalHostOpeningUnavailable');
   const host = instantiate({hashSeed});
   const filesystem = host.clientWorkerdFilesystem(storage.effectiveUser, storage.readEffectiveAccount,
     storage.operatorHome, storage.projectFiles ?? []);
@@ -88,7 +89,7 @@ export function installWorkersHost(installation: WorkerdHostInstallation) {
     const {project, ...connectionOptions} = options;
     const http = workerdHttp(host);
     const opened = host.clientOpenInstalledWorkerdSdk(originals.wire, originals.sourceSha, originals.sha256,
-      storage.stateParent, storage.operatorHome, selected, filesystem._0, workerdCrypto(host),
+      storage.stateParent, storage.operatorHome, selected, filesystem._0, cryptoModule,
       journal, now, storage.projectDirectory,
       protectedValues === undefined ? undefined : new Uint8Array(protectedValues.account ?? []));
     return openInstalledSdkHost(host, opened, false, async original => {

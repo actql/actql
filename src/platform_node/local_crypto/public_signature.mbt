@@ -3,8 +3,11 @@
 priv type NodePublicKey
 
 ///|
-extern "js" fn open_public_spki(der : Bytes) -> NodePublicKey =
-  #| der => process.getBuiltinModule('node:crypto')
+extern "js" fn open_public_spki(
+  provider : NodeCryptoModule,
+  der : Bytes,
+) -> NodePublicKey =
+  #| (provider, der) => provider
   #|   .createPublicKey({ key: der, format: 'der', type: 'spki' })
 
 ///|
@@ -16,17 +19,19 @@ extern "js" fn NodePublicKey::spki_der(key : NodePublicKey) -> Bytes =
 
 ///|
 extern "js" fn verify_public_signature(
+  provider : NodeCryptoModule,
   key : NodePublicKey,
   message : Bytes,
   signature : Bytes,
 ) -> Bool =
-  #| (key, message, signature) =>
-  #|   process.getBuiltinModule('node:crypto').verify(null, message, key, signature)
+  #| (provider, key, message, signature) =>
+  #|   provider.verify(null, message, key, signature)
 
 ///|
 // Decode the public PEM body and select the SPKI parser explicitly. Node's
 // general PEM reader can derive a public key from a private document.
 fn decode_node_ed25519_public_key(
+  provider : NodeCryptoModule,
   pem : String,
 ) -> Result[NodePublicKey, @signature.NativeSignatureIssue] {
   let begin = "-----BEGIN PUBLIC KEY-----"
@@ -39,7 +44,7 @@ fn decode_node_ed25519_public_key(
   let der = @base64.decode(body, ignore_whitespace=true) catch {
     _ => return Err(InvalidPublicKey("public key decode failed"))
   }
-  observe_local_io(() => open_public_spki(der))
+  observe_crypto_io(() => open_public_spki(provider, der))
   .map_err(_ => @signature.InvalidPublicKey("public key decode failed"))
   .bind(key => {
     if key.key_type() == "ed25519" {
@@ -52,24 +57,25 @@ fn decode_node_ed25519_public_key(
 
 ///|
 fn verify_node_ed25519(
+  provider : NodeCryptoModule,
   pem : String,
   message : Bytes,
   signature : Bytes,
 ) -> Result[Bool, @signature.NativeSignatureIssue] {
-  decode_node_ed25519_public_key(pem).bind(key => {
-    observe_local_io(() => verify_public_signature(key, message, signature)).map_err(_ => {
-        @signature.Verification("signature verification failed")
-      },
-    )
+  decode_node_ed25519_public_key(provider, pem).bind(key => {
+    observe_crypto_io(() => {
+      verify_public_signature(provider, key, message, signature)
+    }).map_err(_ => @signature.Verification("signature verification failed"))
   })
 }
 
 ///|
 fn project_node_ed25519_public_key(
+  provider : NodeCryptoModule,
   pem : String,
 ) -> Result[Bytes, @signature.NativeSignatureIssue] {
-  decode_node_ed25519_public_key(pem).bind(key => {
-    observe_local_io(() => key.spki_der())
+  decode_node_ed25519_public_key(provider, pem).bind(key => {
+    observe_crypto_io(() => key.spki_der())
     .map_err(_ => @signature.Verification("public key projection failed"))
     .bind(node_ed25519_public_der_raw32)
   })

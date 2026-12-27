@@ -1,0 +1,10 @@
+supported_targets = "js"
+
+import {
+  "actql/actql/platform_native/signature",
+  "moonbitlang/core/encoding/base64",
+}
+
+import {
+  "moonbitlang/core/encoding/utf8",
+} for "wbtest"

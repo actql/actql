@@ -1,4 +1,4 @@
-import {createHash, timingSafeEqual} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -54,53 +54,6 @@ test('the installed Worker bundle admits only node:crypto lookups', () => {
   assert.throws(() => checkWorkerNodeBuiltins("process.getBuiltinModule('node:fs');"), /WorkersBuiltinRejected: node:fs/u);
   assert.throws(() => checkWorkerNodeBuiltins('process.getBuiltinModule(selected);'), /WorkersDynamicModuleRejected/u);
   assert.throws(() => checkWorkerNodeBuiltins('const lookup = process.getBuiltinModule;'), /WorkersIndirectBuiltinLookup/u);
-});
-
-test('the Workerd physical callbacks generate, project, sign and verify the original Ed25519 key synchronously', async () => {
-  const {outputFiles} = await build({
-    stdin: {resolveDir: import.meta.dirname, contents: `
-      import {workerdCrypto} from './host-crypto.mjs';
-      export default {fetch() {
-        const {generate, projectOriginal, projectPublic, signOriginal, verify} = workerdCrypto({
-          clientWorkerdCrypto(_random, _compare, generate, projectOriginal, projectPublic, signOriginal, verify) {
-            return {generate, projectOriginal, projectPublic, signOriginal, verify};
-          },
-        });
-        const node = process.getBuiltinModule('node:crypto');
-        const pem = generate();
-        const foreign = generate();
-        const publicPem = node.createPublicKey(node.createPrivateKey({
-          key: Buffer.from(pem), format: 'pem',
-        })).export({type: 'spki', format: 'pem'});
-        const original = projectOriginal(pem);
-        const projected = projectPublic(publicPem);
-        const message = new TextEncoder().encode('owned Ed25519 fixture');
-        const signature = signOriginal(pem, projected, message);
-        const verified = verify(publicPem, message, signature);
-        const mismatch = signOriginal(pem, projectOriginal(foreign), message);
-        pem.fill(0);
-        foreign.fill(0);
-        return Response.json({
-          privateBytes: pem.length, publicBytes: publicPem.length,
-          publicKeyMatches: node.timingSafeEqual(original, projected),
-          signatureBytes: signature.length, verified, mismatchRefused: mismatch === undefined,
-          alteredMessage: verify(publicPem, new Uint8Array(1), signature),
-        });
-      }};
-    `},
-    bundle: true, platform: 'browser', format: 'esm', write: false,
-  });
-  const source = outputFiles[0].text;
-  checkWorkerNodeBuiltins(source);
-  const runtime = createTestRuntime(source);
-  try {
-    const reply = await runtime.dispatchFetch('http://worker.test/');
-    assert.equal(reply.status, 200, await reply.clone().text());
-    assert.deepEqual(await reply.json(), {privateBytes: 119, publicBytes: 113, signatureBytes: 64,
-      publicKeyMatches: true, verified: true, mismatchRefused: true, alteredMessage: false});
-  } finally {
-    await runtime.dispose();
-  }
 });
 
 test('injected module-initialization I/O fails before a Worker can serve a request', async () => {
@@ -273,16 +226,7 @@ test('the installed SDK on Node enforces the same Worker Account, cancellation a
   const {workerdRuntimeOriginals} = await import('../../scripts/native-cli-default-assets.mjs');
   const originals = workerdRuntimeOriginals('a'.repeat(40));
   const {exerciseProtected, exercise} = await import('./installed-host.fixture.mjs');
-  // Workerd exposes this primitive on SubtleCrypto. Node exports it separately.
-  const subtle = crypto.subtle;
-  const previous = Object.getOwnPropertyDescriptor(subtle, 'timingSafeEqual');
-  Object.defineProperty(subtle, 'timingSafeEqual', {value: timingSafeEqual, configurable: true});
-  try {
-    checkInstalledRuns(await exerciseProtected(originals), await exercise(originals));
-  } finally {
-    if (previous) Object.defineProperty(subtle, 'timingSafeEqual', previous);
-    else Reflect.deleteProperty(subtle, 'timingSafeEqual');
-  }
+  checkInstalledRuns(await exerciseProtected(originals), await exercise(originals));
 });
 
 test('the installed SDK on workerd reopens one volatile Run under a nested home and refuses another registration', async () => {

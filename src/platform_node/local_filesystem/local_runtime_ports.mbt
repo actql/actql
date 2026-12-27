@@ -1,32 +1,11 @@
 ///|
-#module("node:crypto")
-extern "js" fn timing_safe_equal(left : Bytes, right : Bytes) -> Bool = "timingSafeEqual"
+extern "js" fn node_crypto_module() -> @local_crypto.NodeCryptoModule =
+  #| () => process.getBuiltinModule('node:crypto')
 
 ///|
 #export_name("nodeLocalCrypto")
 pub fn node_local_crypto() -> @signature.LocalCryptoPrimitives {
-  {
-    verify_ed25519: Some(verify_node_ed25519),
-    ed25519_public_key_raw32: Some(project_node_ed25519_public_key),
-    generate_ed25519_private_pem: Some(() => {
-      observe_local_io(generate_node_ed25519_private_pem).map_err(_ => {
-        Signing("Ed25519 key generation unavailable")
-      })
-    }),
-    sign_original_ed25519: Some(sign_node_original_ed25519),
-    project_original_ed25519: Some(project_node_original_ed25519),
-    private_cipher: Some(node_private_cipher),
-    random: count => {
-      observe_local_io(() => @crypto.random_bytes(count)).map_err(_ => {
-        Verification("secure random generation failed")
-      })
-    },
-    equal_tag: (left, right) => {
-      observe_local_io(() => timing_safe_equal(left, right)).map_err(_ => {
-        Verification("secure comparison failed")
-      })
-    },
-  }
+  @local_crypto.local_crypto(node_crypto_module())
 }
 
 ///|

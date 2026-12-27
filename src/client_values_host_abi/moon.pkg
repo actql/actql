@@ -17,6 +17,7 @@ import {
   "actql/actql/platform_native/filesystem" @local_filesystem,
   "actql/actql/platform_native/installed_arena_control" @installed_arena,
   "actql/actql/platform_native/signature" @local_crypto,
+  "actql/actql/platform_node/local_crypto" @node_crypto,
   "actql/actql/platform_native/publication_store" @local_store,
   "actql/actql/platform_native/sqlite" @profile_sqlite,
   "actql/actql/platform_native/run_publication" @local_publication,

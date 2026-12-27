@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/platform_node/local_crypto"
+
+import {
+  "actql/actql/platform_native/signature",
+}
+
+// Values
+pub fn local_crypto(NodeCryptoModule) -> @signature.LocalCryptoPrimitives
+
+// Errors
+
+// Types and methods
+#external
+pub type NodeCryptoModule
+
+// Type aliases
+
+// Traits
