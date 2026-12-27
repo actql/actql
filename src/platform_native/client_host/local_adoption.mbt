@@ -32,6 +32,7 @@ struct NativeLocalAdoptionSession {
   saved_account : NativeLocalSavedAccountOriginal?
   configuration : @authorization.AdmittedAccountConfiguration
   settings : NativeLocalConfigurationSelection
+  funded_journal_settings : (String, String)?
   linked_effect_sources : Array[NativeLocalLinkedEffectSource]
   source_originals : NativeLocalInstalledSources?
   existing_only : Bool

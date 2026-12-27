@@ -81,6 +81,21 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
     } else if bootstrap is Some(_) {
       return Err(InvalidInput)
     }
+    let funded_settings = match self.funded_journal_settings {
+      None => None
+      Some((environment, inventory)) => {
+        guard canonical_queries is Some(_) &&
+          self.settings.files
+          .iter()
+          .find_first(file => file.name == environment)
+          is Some(environment) &&
+          self.settings.files.iter().find_first(file => file.name == inventory)
+          is Some(inventory) else {
+          return Err(CustodyLost)
+        }
+        Some((environment, inventory))
+      }
+    }
     match
       initialize_native_local_client_custody(
         database,
@@ -90,6 +105,7 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
         initial_signing=initial,
         bootstrap~,
         canonical_queries~,
+        funded_settings~,
         adoption_marker~,
       ) {
       Ok(_) => ()

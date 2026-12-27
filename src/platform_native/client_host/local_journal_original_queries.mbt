@@ -502,6 +502,8 @@ fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
 fn NativeLocalJournalReadQueries::fund_journal_guards(
   self : NativeLocalJournalReadQueries,
   positions : Int32,
+  additional_bindings~ : Int64 = 0L,
+  largest_binding~ : Int64 = 0L,
 ) -> Result[Unit, NativeLocalJournalPhysicalIssue] {
   let count = positions.to_int64()
   guard @execution.preparation_representation_cost({
@@ -509,7 +511,7 @@ fn NativeLocalJournalReadQueries::fund_journal_guards(
       reference_slots: 32L + 12L * count,
       scalar_words: 16L + 6L * count,
       owned_utf16_units: 133L * count,
-      owned_wire_bytes: 544L * count,
+      owned_wire_bytes: 544L * count + additional_bindings,
     })
     is Some(execution) else {
     return Err(PhysicalSqlite(@sqlite.Busy))
@@ -518,9 +520,42 @@ fn NativeLocalJournalReadQueries::fund_journal_guards(
   .prepare_metadata_construction(
     0L,
     execution,
-    @resources.managed_byte_buffer_placement(512L),
+    @resources.managed_byte_buffer_placement(Int64::max(512L, largest_binding)),
   )
   .map_err(_ => PhysicalSqlite(@sqlite.Busy))
+}
+
+///|
+fn NativeLocalJournalReadQueries::match_retained_configuration_rows(
+  self : Self,
+  rows : FixedArray[@host.ClientJournalPhysicalExactRow],
+) -> Result[Bool, NativeLocalJournalPhysicalIssue] {
+  // The selected file loans are already funded. SQLite keeps the transient
+  // binding copies together for the duration of this exact-row comparison.
+  let mut bindings = 0L
+  let mut largest = 0L
+  for row in rows {
+    if row.row.body.length() > @host.CLIENT_RUN_JOURNAL_BODY_BYTES {
+      let size = row.row.body.length().to_int64()
+      bindings += Int64::max(
+        size,
+        @resources.managed_byte_buffer_placement(size),
+      )
+      largest = Int64::max(largest, size)
+    }
+  }
+  if bindings > 0L {
+    match
+      self.fund_journal_guards(
+        rows.length(),
+        additional_bindings=bindings,
+        largest_binding=largest,
+      ) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+  }
+  self.physical_match_exact_rows(rows)
 }
 
 ///|
@@ -530,7 +565,7 @@ fn NativeLocalJournalReadQueries::check_retained_configuration(
   manifest : Bytes?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   @host.check_client_journal_retained_configuration(
-    native_local_journal_physical_port.match_exact_rows,
+    Some(NativeLocalJournalReadQueries::match_retained_configuration_rows),
     self,
     config,
     manifest,
@@ -540,7 +575,7 @@ fn NativeLocalJournalReadQueries::check_retained_configuration(
       let original = selected.files[index]
       (original.name, original.body)
     },
-    NativeLocalJournalReadQueries::fund_journal_guards,
+    (queries, positions) => queries.fund_journal_guards(positions),
     PhysicalSqlite(@sqlite.Collision),
   ).map_err(_ => CustodyLost)
 }

@@ -18,6 +18,7 @@ fn initialize_native_local_client_custody(
   initial_signing~ : NativeLocalInitialSigningCapture? = None,
   bootstrap~ : NativeClientJournalBootstrapAccess? = None,
   canonical_queries~ : NativeLocalJournalReadQueries? = None,
+  funded_settings~ : (NativeLocalSelectedFile, NativeLocalSelectedFile)? = None,
   adoption_marker~ : Bytes? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if !(initialization is WithOperationCustody) && initial_signing is Some(_) {
@@ -84,7 +85,13 @@ fn initialize_native_local_client_custody(
         }
       })
       .bind(_ => {
-        insert_bootstrap_journal_mutations(database, installation, bootstrap)
+        insert_bootstrap_journal_mutations(
+          database,
+          installation,
+          bootstrap,
+          canonical_queries~,
+          funded_settings~,
+        )
       })
     })
   let result = match result {
@@ -122,21 +129,89 @@ fn insert_bootstrap_journal_mutations(
   database : @sqlite.Database,
   rows : Array[@host.ClientJournalPhysicalMutation],
   bootstrap : NativeClientJournalBootstrapAccess?,
+  canonical_queries~ : NativeLocalJournalReadQueries? = None,
+  funded_settings~ : (NativeLocalSelectedFile, NativeLocalSelectedFile)? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   for write in rows {
-    match
-      insert_bootstrap_journal_value(
-        database,
-        write.target.namespace_name,
-        write.target.key,
-        write.body,
-        bootstrap,
-      ) {
+    let funded = if write.body.length() <= @host.CLIENT_RUN_JOURNAL_BODY_BYTES {
+      None
+    } else {
+      funded_settings.bind(settings => {
+        let environment = settings.0
+        let inventory = settings.1
+        if write.target ==
+          @host.client_local_journal_settings_file_point(
+            environment.original.description(),
+          ).key {
+          Some(environment)
+        } else if write.target ==
+          @host.client_local_journal_settings_file_point(
+            inventory.original.description(),
+          ).key {
+          Some(inventory)
+        } else {
+          None
+        }
+      })
+    }
+    let inserted = match (canonical_queries, funded) {
+      (Some(queries), Some(file)) =>
+        queries.insert_original_settings_row(write, file)
+      (_, Some(_)) => Err(@sqlite.Collision)
+      (_, None) =>
+        insert_bootstrap_journal_value(
+          database,
+          write.target.namespace_name,
+          write.target.key,
+          write.body,
+          bootstrap,
+        )
+    }
+    match inserted {
       Err(issue) => return Err(Physical(issue))
       Ok(_) => ()
     }
   }
   Ok(())
+}
+
+///|
+fn NativeLocalJournalReadQueries::insert_original_settings_row(
+  self : Self,
+  write : @host.ClientJournalPhysicalMutation,
+  file : NativeLocalSelectedFile,
+) -> Result[Unit, @sqlite.NativeSqliteIssue] {
+  let original = file.original.description()
+  guard write.expected_revision is None &&
+    !file.unavailable &&
+    physical_equal(write.body, file.body) &&
+    original.size == write.body.length().to_int64() else {
+    return Err(@sqlite.Collision)
+  }
+  // The file already belongs to the Read. Reserve the transient SQLite bind
+  // before entering SQL, so a refusal follows the original rollback path.
+  let placement = @resources.managed_byte_buffer_placement(original.size)
+  guard self.reserve_metadata_construction(
+      0L,
+      Int64::max(original.size, placement),
+      placement,
+      optional_limit=true,
+      retain_output=false,
+    )
+    is Ok(true) else {
+    return Err(@sqlite.CapacityExceeded)
+  }
+  self
+  .query(() => {
+    self.database.insert_with_body_extent(
+      write.target.namespace_name,
+      write.target.key,
+      write.body,
+      original.size,
+    )
+  })
+  .bind(result => result)
+  .bind(revision => if revision == 0L { Ok(()) } else { Err(@sqlite.Collision) })
 }
 
 ///|

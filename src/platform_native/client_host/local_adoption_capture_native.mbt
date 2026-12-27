@@ -87,6 +87,7 @@ struct NativeLocalAdoptionCapture {
   model_authorization : NativeLocalModelAuthorizationOriginal?
   source_originals : NativeLocalInstalledSources?
   source_documents : Array[String]
+  funded_journal_settings : (String, String)?
   crypto : @crypto.Library
   root_opening : NativeLocalAdoptionRootOpening
   existing_only : Bool
@@ -126,6 +127,7 @@ fn prepare_local_existing_adoption_capture(
     return Err(ConfigurationLimit)
   }
   let source_documents : Array[String] = []
+  let mut funded_journal_settings = None
   if (source_originals, construction) is (Some(sources), Some(prepare)) {
     let fund = (retained, execution) => {
       prepare({
@@ -141,11 +143,15 @@ fn prepare_local_existing_adoption_capture(
     }
     // Only the selected Check Environment shares the funded Source document
     // reader. Preserve the ordinary file bound on unrelated installation data.
-    if environment_file is Some(name) && sources.https_site() is Some(_) {
+    if environment_file is Some(name) && sources.https_site() is Some(site) {
       guard input.configuration_files.contains(name) else {
         return Err(InvalidInput)
       }
       source_documents.push(name)
+      if NativeLocalSourceInstallation::HttpsSite(site).uses_funded_site_inventory_file() {
+        guard name != site.name else { return Err(InvalidInput) }
+        funded_journal_settings = Some((name, site.name))
+      }
     }
     for original in sources.originals {
       if original is HttpsSite(site) {
@@ -213,6 +219,7 @@ fn prepare_local_existing_adoption_capture(
     model_authorization,
     source_originals,
     source_documents,
+    funded_journal_settings,
     crypto,
     root_opening,
     existing_only,
@@ -365,6 +372,7 @@ pub fn NativeLocalAdoptionCapture::open(
         journal_adoption_open~,
         source_originals=self.source_originals,
         source_documents=self.source_documents,
+        funded_journal_settings=self.funded_journal_settings,
         retained_sdk_read~,
         read_effective_account?,
         retained_product~,
