@@ -1178,20 +1178,9 @@ describe('signed Model claim recovery', {concurrency: true}, () => {
   });
 }
 
-// Local uses the adopted registered-checkpoint-changed-route case.
-test('public Model https: approving an old provider scope never authorizes a replacement binding', async t => {
-  const f = await fixture(t, {transport: 'https'});
-  const waiting = f.phase('wait');
-  const original = savedCombinedModelContinuation(f, waiting.ref);
-  const replay = f.phase('approve-replacement-probe', {providerRevision: 'public-model-fixture-2'});
-  assertSameRun(waiting, replay);
-  assert.equal(replay.replayConflict, true);
-  assert.equal(replay.resolution.results[0].status, 'committed');
-  assert.equal(replay.status, 'failed');
-  assertSends(f, []);
-  assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
-  assert.deepEqual(savedCombinedModelContinuation(f, waiting.ref), original);
-});
+// registered-checkpoint-changed-route and its HTTPS counterpart change the actual route.
+// The old providerRevision only labelled a log. Intent conflicts and resume revalidation
+// are distinct under docs/spec/execution.md:1607–1633 and 2090–2127.
 
 for (const corruption of ['additional capacity row', 'missing Entry', 'settlement without Entry']) {
   test(`public Model local: rejects a resumed predecessor with ${corruption}`, async t => {

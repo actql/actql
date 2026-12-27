@@ -46,12 +46,14 @@ export const registeredSafetyAcceptanceCases = Object.freeze([
 const registeredCapabilityCase = 'registered-capabilities';
 const registeredCheckpointCase = 'registered-checkpoint';
 const missingCheckpointOriginal = 'registered-checkpoint-missing-binding';
+const changedHttpsProvider = 'registered-checkpoint-changed-route-https';
 const changedCheckpointProvider = 'registered-checkpoint-changed-route';
 const unavailableCheckpointProvider = 'registered-checkpoint-provider-unavailable';
 const registeredReportedRecovery = 'registered-checkpoint-reported-response-recovery';
 const rawCaptureDenied = 'registered-checkpoint-raw-denied';
 const registeredCheckpointFailures: Readonly<Record<string, string>> = Object.freeze({
   [rawCaptureDenied]: 'ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED',
+  [changedHttpsProvider]: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
   [changedCheckpointProvider]: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
   [missingCheckpointOriginal]: 'InvalidResolution',
   [unavailableCheckpointProvider]: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
@@ -161,7 +163,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const expired = phase === 'expire';
     const missingOriginal = caseId === missingCheckpointOriginal;
     const providerUnavailable = caseId === unavailableCheckpointProvider;
-    const providerChanged = caseId === changedCheckpointProvider;
+    const providerChanged = caseId === changedCheckpointProvider || caseId === changedHttpsProvider;
     const rawDenied = caseId === rawCaptureDenied;
     const expectedFailure = approved || rawDenied && !first ? registeredCheckpointFailures[caseId] : undefined;
     const fault = approved ? checkpointFaults[caseId] : undefined;
@@ -197,6 +199,10 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
         settlementPresent: false, enteredEvidenceMatches: null});
     } else assert.equal(value.boundary, undefined);
     assert.equal(value.credentialReads, shouldSend ? 1 : 0);
+    if (caseId === changedHttpsProvider) {
+      assert.equal(value.intentConflict, approved ? 'intent' : undefined);
+      assert.equal(value.resumeStop, approved ? 'confirmed' : undefined);
+    }
     if (providerUnavailable || providerChanged) {
       assert.match(value.originalInputFingerprint as string, cid);
       assert.equal(value.activeSelector, approved && providerUnavailable ? 'replacement-selector' : 'fixture-selector');
