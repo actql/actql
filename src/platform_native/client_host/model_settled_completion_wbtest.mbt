@@ -51,3 +51,56 @@ test "initial Model continuation needs the captured first response and an untouc
     is Err(ForeignOriginal),
   )
 }
+
+///|
+test "restored uncertainty preserves each original attempt and admits only settled additions" {
+  let alpha : NativeRecoveredModelAttempt = {
+    cid: "sha256:" + "a".repeat(64),
+    has_ordinal: true,
+  }
+  let bravo = { ..alpha, cid: "sha256:" + "b".repeat(64), }
+  let charlie = { ..alpha, cid: "sha256:" + "c".repeat(64), }
+  let census = (slots : FixedArray[NativeRecoveredModelSlot], rows : Int64) => {
+    let inventory = @model.model_call_recovery_inventory(
+      slots.length(),
+      Some((rows, rows)),
+      slot => {
+        Ok(
+          match slots[slot] {
+            Untouched => (None, 0L)
+            Pending(_) => (Some(false), 1L)
+            Settled(_) => (Some(true), 2L)
+          },
+        )
+      },
+    ).unwrap()
+    NativeModelRecoveryInventory::{ inventory, slots, }
+  }
+  let prefix = census([Settled(alpha), Pending(bravo), Untouched], 3L)
+  assert_true(prefix.preserves_pending_entries(prefix))
+  assert_true(
+    prefix.preserves_pending_entries(
+      census([Settled(alpha), Pending(bravo), Settled(charlie)], 5L),
+    ),
+  )
+  assert_false(
+    prefix.preserves_pending_entries(
+      census([Settled(alpha), Pending(bravo), Pending(charlie)], 4L),
+    ),
+  )
+  assert_false(
+    prefix.preserves_pending_entries(
+      census([Settled(alpha), Pending(charlie), Untouched], 3L),
+    ),
+  )
+  assert_false(
+    prefix.preserves_pending_entries(
+      census([Settled(charlie), Pending(bravo), Untouched], 3L),
+    ),
+  )
+  assert_false(
+    prefix.preserves_pending_entries(
+      census([Settled(alpha), Settled(bravo), Untouched], 4L),
+    ),
+  )
+}

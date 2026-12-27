@@ -468,6 +468,7 @@ pub(all) enum NativeCompletedOriginalModelWork {
   CompletedOriginalModelValues(NativeClientValuesWork, String)
   CompletedOriginalWholeModelFiles(NativeClientRelationFileWork, Array[String])
   DeferredOriginalFileModelRefusal
+  UnresolvedOriginalModel
 }
 
 ///|
@@ -542,6 +543,9 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
       match
         self.open_values_work(host, assets, now, retain_values, yield_turn~) {
         Some(Ok(work)) => Ok(work)
+        Some(Err(_)) if self.works is [work] &&
+          work.restored_model_unknown() is Some(_) =>
+          Ok(UnresolvedOriginalModel)
         Some(Err(issue)) => Err(ModelValuesWork(issue))
         None => Err(ModelValuesUnavailable)
       }

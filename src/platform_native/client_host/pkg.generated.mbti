@@ -1678,6 +1678,7 @@ pub(all) enum NativeCompletedOriginalModelWork {
   CompletedOriginalModelValues(NativeClientValuesWork, String)
   CompletedOriginalWholeModelFiles(NativeClientRelationFileWork, Array[String])
   DeferredOriginalFileModelRefusal
+  UnresolvedOriginalModel
 }
 
 pub struct NativeConfirmedModelWaiting {

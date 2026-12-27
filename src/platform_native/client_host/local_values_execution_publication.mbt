@@ -531,6 +531,14 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
   saved_read~ : (() -> String, () -> Double)? = None,
 ) -> Result[NativeClientSavedRunState, E] {
   match work {
+    UnresolvedOriginalModel => {
+      guard models is [model] && physical_equal(self, model.capture) else {
+        return Err(refuse(TerminalMissing))
+      }
+      model
+      .retain_restored_model_unknown(publisher, reference)
+      .map_err(issue => refuse(TerminalRetention(issue)))
+    }
     WaitingOriginalModel(_) | DeferredOriginalFileModelRefusal =>
       Err(refuse(TerminalMissing))
     CompletedOriginalModelValues(values, policy) =>
