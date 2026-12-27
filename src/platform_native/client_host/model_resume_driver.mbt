@@ -366,7 +366,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
         driver
       } else if owner is SettledOwner(initial) {
         guard read_owner.val is Some(reads) &&
-          initial.saved.inventory.is_complete() else {
+          initial.saved.inventory.can_resume_direct_group() else {
           return Err(issue(ResumeFileUnavailable))
         }
         let drivers = works.map(model => {

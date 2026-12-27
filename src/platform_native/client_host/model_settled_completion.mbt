@@ -46,6 +46,14 @@ fn NativeModelRecoveryInventory::is_complete(self : Self) -> Bool {
 }
 
 ///|
+/// A successor may run only after the scheduler has finished replaying
+/// the active scope. A pending Entry still fences the entire group.
+fn NativeModelRecoveryInventory::can_resume_direct_group(self : Self) -> Bool {
+  !self.inventory.unresolved &&
+  (self.is_complete() || self.has_replayable_prefix())
+}
+
+///|
 /// The authenticated census includes every Entry and its reservation.
 /// The first settlement owns the captured input. Later unanswered entries
 /// are restored as unknown, never sent again. Core decides whether an
@@ -449,7 +457,9 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                 slot,
                 attempt,
                 require_raw: false,
-                inspect_group_stop: locations.length() > 1,
+                // The first scope can stop before its successors have any
+                // captured inputs. Only the restored plan knows their count.
+                inspect_group_stop: true,
                 at,
               })
               match
@@ -462,8 +472,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                   reads,
                 ) {
                 Err(issue) => return Err(issue)
-                Ok(original) if locations.length() > 1 &&
-                  original.success is None =>
+                Ok(original) if original.success is None =>
                   // Authenticate the retained HTTP response, including EOF, before
                   // considering a contract overrun a stop for the entire group.
                   match
@@ -972,7 +981,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         }
       }
       if settled.overrun is Some(proof) {
-        guard captured == graphs.length() &&
+        guard graphs.length() > 1 &&
           !settled_only &&
           !settled.saved.inventory.inventory.unresolved else {
           return Ok(None)
@@ -993,7 +1002,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
           .map(_ => None)
         })
       }
-      if graphs.length() > 1 && !settled.saved.inventory.is_complete() {
+      if graphs.length() > 1 && !settled.saved.inventory.can_resume_direct_group() {
         return mark_unsettled(
           saved.definition,
           settled.request,
@@ -1033,5 +1042,5 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
 fn NativeModelWorkResumption::direct_successor(self : Self) -> Bool {
   self.mode is WaitingSuccessor &&
   self.owner is SettledOwner(original) &&
-  original.saved.inventory.is_complete()
+  original.saved.inventory.can_resume_direct_group()
 }
