@@ -835,9 +835,7 @@ fn NativeClientMockModelWork::open_original_model(
             active,
             full_evaluation=self.full_evaluation,
             completion_only=self.resumption is Some(resumed) &&
-              !resumed.direct_successor() &&
-              resumed.owner is SettledOwner(initial) &&
-              initial.saved.inventory.is_complete(),
+              resumed.completion_only(),
           ),
         )
         egress
@@ -1043,10 +1041,21 @@ fn NativeClientMockModelWork::bind_prepared(
       resource,
       operation: "infer",
     })
+    let predecessor = self.resumption.bind(resumed => {
+      resumed.settled_predecessor()
+    })
+    if predecessor is Some(saved) && !saved.inventory.is_complete() {
+      return Err(Original(Journal(CustodyLost)))
+    }
     let initial = self.resumption is Some({ owner: SettledOwner(_), .. })
-    let entry = match outcome {
-      @authorization.Allow(entry) if self.resumption is None || initial => entry
-      @authorization.Delegate(original) if !initial &&
+    let entry = match (predecessor, outcome) {
+      (Some(saved), @authorization.Allow(entry)) if saved.allows_initial_account(
+          account, at,
+        ) => entry
+      (Some(_), _) => return Err(Account(outcome))
+      (None, @authorization.Allow(entry)) if self.resumption is None || initial =>
+        entry
+      (None, @authorization.Delegate(original)) if !initial &&
         (self.model_waiting_enabled || self.resumption is Some(_)) =>
         original.entry_id
       _ => return Err(Account(outcome))
@@ -1106,12 +1115,7 @@ fn NativeClientMockModelWork::bind_prepared(
     self.scope = Some(bound)
     // An initial Delegate can only retain the wait. A resumed Delegate with
     // expired send authority may still restore a recorded response.
-    if (
-        self.resumption is Some(resumed) &&
-        !resumed.direct_successor() &&
-        resumed.owner is SettledOwner(saved) &&
-        saved.saved.inventory.is_complete()
-      ) ||
+    if (self.resumption is Some(resumed) && resumed.completion_only()) ||
       (
         outcome is @authorization.Delegate(_) &&
         self.resume_authorization is None

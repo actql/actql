@@ -73,15 +73,35 @@ fn NativeSettledModelCompletion::allows_initial_account(
   account : @authorization.AdmittedAccountConfiguration,
   at : String,
 ) -> Bool {
-  let scope = self.saved.input.scope
-  let boundary = @publication.model_invocation_scope_boundary(scope)
+  self.saved.allows_initial_account(account, at)
+}
+
+///|
+fn NativeCompletedModelScope::allows_initial_account(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  at : String,
+) -> Bool {
+  let scope = self.input.scope
+  native_original_model_allow_current(
+    @publication.model_invocation_scope_boundary(scope),
+    @publication.model_invocation_scope_valid_until(scope),
+    account,
+    at,
+  )
+}
+
+///|
+fn native_original_model_allow_current(
+  boundary : @publication.ModelInvocationBoundary,
+  valid_until : String,
+  account : @authorization.AdmittedAccountConfiguration,
+  at : String,
+) -> Bool {
   account.configuration_cid() == boundary.configuration_cid &&
   account.account_id() == boundary.account_id &&
   @values.timestamp_epoch_milliseconds(at) is Some(now) &&
-  @values.timestamp_epoch_milliseconds(
-    @publication.model_invocation_scope_valid_until(scope),
-  )
-  is Some(until) &&
+  @values.timestamp_epoch_milliseconds(valid_until) is Some(until) &&
   now < until &&
   @authorization.evaluate_account(account, {
     principal: boundary.principal,

@@ -20,42 +20,66 @@ priv enum NativeRecordedModelFailure {
 /// Restore one settled call into the same original prepared Model scope.
 /// The physical reads return before Core replaces the slot; no Entry is made
 /// and the provider is never called by this operation.
-fn NativeModelWorkResumption::restore_recorded_model_response(
+fn NativeClientMockModelWork::restore_recorded_model_response(
   self : Self,
-  capture : NativeLocalJournalCapture,
-  principal : String,
-  connection : String,
+  resumed : NativeModelWorkResumption,
   store : @publication_store.Store,
-  namespace_id : String,
   prepared : @model.ModelPreparedCallSet,
   slot : Int32,
-  require_raw : Bool,
-  clock : () -> String,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  guard self.input() is Some(input) && self.inventory() is Some(inventory) else {
+  guard resumed.input() is Some(input) && resumed.inventory() is Some(inventory) else {
     return Err(ForeignOriginal)
   }
   let scope = input.scope
-  let claim = self.owner.checkpoint_claim()
+  let claim = resumed.owner.checkpoint_claim()
   guard @model.prepared_model_scope(prepared) is Some(prepared_scope) &&
     @publication.model_invocation_scope_cid(prepared_scope) ==
     @publication.model_invocation_scope_cid(scope) else {
     return Err(ForeignOriginal)
   }
+  let check_account = resumed
+    .settled_predecessor()
+    .map(previous => {
+      (host, material, at) => {
+        if !previous.inventory.is_complete() {
+          return Err(NativeLocalAdoptionIssue::Journal(CustodyLost))
+        }
+        self
+        .current_model_execution_account(host, material)
+        .bind(account => {
+          if previous.allows_initial_account(account, at) {
+            Ok(())
+          } else {
+            Err(Journal(AuthorizationDenied))
+          }
+        })
+      }
+    })
+  let require_raw = self.requires_model_output_dependencies()
   let mut held = None
-  let returned = self.owner.with_recorded_model_run(
-    capture,
-    principal,
-    connection,
-    clock,
+  let returned = resumed.owner.with_recorded_model_run(
+    self.capture,
+    self.principal,
+    resumed.connection,
+    self.current_time,
     (record, queries, current, at) => {
-      capture
+      self.capture
       .read_resumed_model_response_locked(
-        claim, record, store, namespace_id, scope, inventory, slot, require_raw,
-        at, queries, current,
+        claim,
+        record,
+        store,
+        self.namespace_id,
+        scope,
+        inventory,
+        slot,
+        require_raw,
+        at,
+        queries,
+        current,
       )
       .map(response => held = Some(response))
     },
+    check_account~,
   )
   match (returned, held) {
     (Ok(_), Some(response)) =>
@@ -188,6 +212,11 @@ fn[T] NativeModelCompletionOwner::with_recorded_model_run(
     () -> Bool,
     String,
   ) -> Result[T, NativeClientRunJournalIssue],
+  check_account~ : ((
+    NativeLocalHostConnection,
+    NativeLocalAdoptionMaterial,
+    String,
+  ) -> Result[Unit, NativeLocalAdoptionIssue])? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   let request = self.request()
   let authority_scope = @host.client_request_authority_scope_cid(request)
@@ -221,6 +250,9 @@ fn[T] NativeModelCompletionOwner::with_recorded_model_run(
       }
       guard self.owns_recorded_model_response(record, at) else {
         return Err(Journal(CustodyLost))
+      }
+      if check_account is Some(check) && check(host, material, at) is Err(issue) {
+        return Err(issue)
       }
       host.journal
       .recheck_model_run_cut(request, reads)
@@ -551,16 +583,11 @@ fn NativeClientMockModelWork::restore_resumed_model_history(
   for slot in self.restored_model_entries..<inventory.inventory.entered_slots {
     let restored = match inventory.slots[slot] {
       Settled(_) =>
-        resumed.restore_recorded_model_response(
-          self.capture,
-          self.principal,
-          resumed.connection,
+        self.restore_recorded_model_response(
+          resumed,
           work.store,
-          self.namespace_id,
           prepared,
           slot,
-          self.requires_model_output_dependencies(),
-          self.current_time,
         )
       Pending(_) if resumed.pending_scope() is Some(_) =>
         resumed.restore_pending_model_attempt(

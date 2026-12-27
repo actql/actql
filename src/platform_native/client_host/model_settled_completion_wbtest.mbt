@@ -148,3 +148,58 @@ test "an earlier unknown cannot absorb a new Journal or physical failure" {
     ),
   )
 }
+
+///|
+test "saved Model Allow requires the original Account entry and a live scope" {
+  let task = "sha256:" + "a".repeat(64)
+  let admit = (outcome : String) => {
+    let wire =
+      $|{"version":"actql-execution-account-config/0.1","account_id":"fixture","entries":[{"entry_id":"first","outcome":"\{outcome}","principal":{"any_of":["operator"]},"connection":{"any_of":["site"]},"resource":{"any_of":["\{task}"]},"operation":{"any_of":["infer"]},"exclusions":[]}]}
+    @authorization.admit_account_configuration_json(wire).unwrap()
+  }
+  let account = admit("allow")
+  let boundary : @publication.ModelInvocationBoundary = {
+    unit_id: "fixture",
+    task_index: 1L,
+    strategy_revision: 0L,
+    inference_barrier_cid: task,
+    account_id: account.account_id(),
+    configuration_cid: account.configuration_cid(),
+    entry_id: "first",
+    principal: "operator",
+    connection: "site",
+    resource: task,
+    context_cid: task,
+    installation_revision_cid: task,
+    configuration_contract_cid: task,
+    provider_configuration_cid: task,
+  }
+  let before = "2026-12-27T00:00:00.000Z"
+  let until = "2026-12-28T00:00:00.000Z"
+  assert_true(
+    native_original_model_allow_current(boundary, until, account, before),
+  )
+  assert_false(
+    native_original_model_allow_current(
+      { ..boundary, entry_id: "different", },
+      until,
+      account,
+      before,
+    ),
+  )
+  assert_false(
+    native_original_model_allow_current(boundary, until, account, until),
+  )
+  let revoked = admit("deny")
+  assert_false(
+    native_original_model_allow_current(boundary, until, revoked, before),
+  )
+  assert_false(
+    native_original_model_allow_current(
+      { ..boundary, configuration_cid: revoked.configuration_cid(), },
+      until,
+      revoked,
+      before,
+    ),
+  )
+}

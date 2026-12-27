@@ -1660,6 +1660,26 @@ priv enum NativeModelResumptionMode {
 }
 
 ///|
+fn NativeModelWorkResumption::settled_predecessor(
+  self : Self,
+) -> NativeCompletedModelScope? {
+  match self.mode {
+    SettledPredecessor(original) => Some(original)
+    _ => None
+  }
+}
+
+///|
+fn NativeModelWorkResumption::completion_only(self : Self) -> Bool {
+  self.mode is SettledPredecessor(_) ||
+  (
+    !self.direct_successor() &&
+    self.owner is SettledOwner(initial) &&
+    initial.saved.inventory.is_complete()
+  )
+}
+
+///|
 fn NativeModelWorkResumption::input(
   self : Self,
 ) -> @host.ClientModelResumeInputOriginal? {
