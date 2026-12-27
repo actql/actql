@@ -1,7 +1,8 @@
 ///|
 priv struct NativeLocalRuntimeSourceProjection {
   entries : NativeLocalRuntimeSourceEntries
-  context : @canonical.CanonicalValue
+  context : @canonical.CanonicalValue?
+  capacity : @canonical.CanonicalValue
 }
 
 ///|
@@ -138,7 +139,7 @@ fn local_runtime_source_comparison_context(
   manifest : @canonical.CanonicalValue?,
   model : NativeLocalRuntimeModelProjection,
   selected_calendar : Bool,
-) -> @canonical.CanonicalValue raise @encode.EncodeFailure {
+) -> (@canonical.CanonicalValue?, @canonical.CanonicalValue) raise @encode.EncodeFailure {
   let limits = local_runtime_source_ordinary_member_limits
   guard @canonical.object_field(policy, "capacity") is Some(capacity) &&
     @canonical.object_without_field(policy, "capacity") is Some(policy) else {
@@ -179,10 +180,7 @@ fn local_runtime_source_comparison_context(
       @canonical.object_set_field(root, "connector_manifest", value).unwrap()
     None => root
   }
-  guard local_runtime_model_environment_context(root, model) is Some(context) else {
-    raise @encode.InvalidStructure
-  }
-  context
+  (local_runtime_model_environment_context(root, model), capacity)
 }
 
 ///|
@@ -203,6 +201,7 @@ fn local_runtime_source_wire_projection(
     limits.max_nodes,
     limits.max_depth,
   )
+  errdefer @canonical.cancel_material(models)
   @canonical.material_begin_array(models)
   for index in 0..<@environment.member_count(wire, ModelTaskContracts) {
     let entry = @environment.member_at(wire, ModelTaskContracts, index).unwrap()
@@ -210,14 +209,19 @@ fn local_runtime_source_wire_projection(
       models,
       local_runtime_source_cursor_value(@environment.member_body(entry)),
     )
+    while !@canonical.advance_material(models) {
+
+    }
   }
   @canonical.material_end_array(models)
   let (models, _) = @canonical.finish_material(models)
+  let (context, capacity) = local_runtime_source_comparison_context(
+    policy, models, manifest, model, selected_calendar,
+  )
   {
     entries: name => local_runtime_source_wire_members(wire, name, reserve),
-    context: local_runtime_source_comparison_context(
-      policy, models, manifest, model, selected_calendar,
-    ),
+    context,
+    capacity,
   }
 }
 
@@ -381,16 +385,14 @@ fn local_runtime_source_replay_projection(
     controls.get("model_task_contracts") is Some(models) else {
     raise @encode.InvalidStructure
   }
-  {
-    entries: name => sections.get(name),
-    context: local_runtime_source_comparison_context(
-      policy,
-      models,
-      controls.get("connector_manifest"),
-      model,
-      selected_calendar,
-    ),
-  }
+  let (context, capacity) = local_runtime_source_comparison_context(
+    policy,
+    models,
+    controls.get("connector_manifest"),
+    model,
+    selected_calendar,
+  )
+  { entries: name => sections.get(name), context, capacity, }
 }
 
 ///|
@@ -451,6 +453,7 @@ fn local_runtime_configured_site_projection(
   selected_calendar : Bool,
   sources : Array[(String, String)],
   site_connectors : Array[String],
+  capacity_policy~ : Json? = None,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
   let authored_model = providers
     .map(value => SelectConfiguredModels(value))
@@ -512,7 +515,19 @@ fn local_runtime_configured_site_projection(
         )
       }
     }
-    guard local_runtime_capacity_environment_original(
+    if capacity_policy is Some(requested) {
+      guard fund_local_runtime_capacity_match(operations) else {
+        return Err(CapacityExceeded)
+      }
+      if !local_runtime_canonical_capacity_matches(
+          authored_projection.capacity,
+          requested,
+        ) {
+        return Err(RuntimeBinding(CapacityPolicyMismatch))
+      }
+    }
+    guard authored_projection.context is Some(context) &&
+      local_runtime_capacity_environment_original(
         installed,
         model=packaged_model,
       )
@@ -523,7 +538,7 @@ fn local_runtime_configured_site_projection(
       local_runtime_source_entry_comparison(
         authored_projection.entries,
         name => local_runtime_canonical_source_entries(packaged, name),
-        authored_projection.context,
+        context,
         packaged,
         sources,
         site_connectors~,

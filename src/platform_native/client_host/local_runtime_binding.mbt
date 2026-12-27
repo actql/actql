@@ -258,13 +258,44 @@ fn local_runtime_selected_capacity_matches(
       profile.get("capacity") is Some(capacity) else {
       return false
     }
-    let selected = @canonical.from_json(capacity, 64, 4, 4096)
+    local_runtime_canonical_capacity_matches(
+      @canonical.from_json(capacity, 64, 4, 4096),
+      requested,
+    )
+  } catch {
+    _ => false
+  }
+}
+
+///|
+fn local_runtime_canonical_capacity_matches(
+  selected : @canonical.CanonicalValue,
+  requested : Json,
+) -> Bool {
+  try {
     let proposed = @canonical.from_json(requested, 64, 4, 4096)
     @canonical.cid_value(selected, 4096, 64, 4) ==
     @canonical.cid_value(proposed, 4096, 64, 4)
   } catch {
     _ => false
   }
+}
+
+///|
+fn fund_local_runtime_capacity_match(
+  operations : NativeClientJournalOperationAccess,
+) -> Bool {
+  // The selected capacity component and the caller's requested policy
+  // can coexist. Both keep the existing 4 KiB, 64 node, depth 4 bound.
+  fund_local_runtime_environment_comparison(
+    4096,
+    4096,
+    64,
+    4,
+    4096,
+    operations,
+    canonical_copies=2L,
+  )
 }
 
 ///|
@@ -631,7 +662,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
   access : NativeLocalRuntimeBindingAccess,
   operations~ : NativeClientJournalOperationAccess,
   capacity_policy~ : Json? = None,
-  admitted_environment~ : @checked.CheckEnvironment? = None,
+  checked_wire~ : @environment.WireEnvironment? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   native_timing_begin(16)
   defer native_timing_end(16)
@@ -653,9 +684,6 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
       Err(issue) => return Err(issue)
     }
   }
-  let checked_wire = admitted_environment.map(
-    @checked.checking_environment_wire,
-  )
   if checked_wire is Some(wire) &&
     !local_runtime_check_environment_is_original(wire, files[0]) {
     return Err(RuntimeBinding(EnvironmentMismatch))
@@ -668,20 +696,32 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if capacity_policy is Some(requested) {
+  let current_wire = match current.original_manifest_wire() {
+    Ok(value) => value
+    Err(_) => return Err(CustodyLost)
+  }
+  let installed_assets = match current.installed_assets() {
+    Ok(value) => value
+    Err(_) => return Err(CustodyLost)
+  }
+  let (assets, _) = installed_assets
+  let selected_sources = self.session.source_originals.map(sources => {
+    sources.originals
+  })
+  let unavailable_source = self.session.retained_product.bind(opening => {
+    opening.unavailable_source
+  })
+  let compare_sites = original_wire == current_wire &&
+    (
+      selected_sources
+      .map(sources => sources.any(original => original is HttpsSite(_)))
+      .unwrap_or(false) ||
+      unavailable_source is Some((_, HttpsSite(_)))
+    )
+  if !compare_sites && capacity_policy is Some(requested) {
     let matches = match checked_wire {
       Some(wire) => {
-        // The selected capacity component and the caller's requested policy
-        // can coexist. Both keep the existing 4 KiB, 64 node, depth 4 bound.
-        guard fund_local_runtime_environment_comparison(
-          4096,
-          4096,
-          64,
-          4,
-          4096,
-          operations,
-          canonical_copies=2L,
-        ) else {
+        guard fund_local_runtime_capacity_match(operations) else {
           return Err(CapacityExceeded)
         }
         local_runtime_checked_capacity_matches(wire, requested)
@@ -704,15 +744,6 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
       return Err(RuntimeBinding(CapacityPolicyMismatch))
     }
   }
-  let current_wire = match current.original_manifest_wire() {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
-  }
-  let installed_assets = match current.installed_assets() {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
-  }
-  let (assets, _) = installed_assets
   let pair = if original_wire == current_wire {
     // The unchanged cohort is not a migration; preserve its original path.
     if original_assets.registry != assets.registry ||
@@ -722,43 +753,44 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
       original_assets.result_policy != assets.result_policy {
       return Err(RuntimeBinding(InstalledAssetsMismatch))
     }
-    if original_assets.environment != assets.environment {
+    if compare_sites || original_assets.environment != assets.environment {
       let authored = original_assets.environment
       let installed = assets.environment
       let providers = self.session.settings.model_providers
       let selected_calendar = self.session.settings.selected_calendar
-      let compatible = match providers {
-        None =>
-          local_runtime_capacity_environment_compatible(
-            authored,
-            installed,
-            selected_calendar~,
-          )
-        Some(providers) => {
-          guard fund_local_runtime_configured_environment(
-            authored, installed, operations,
-          ) else {
-            return Err(CapacityExceeded)
+      let compatible = if compare_sites {
+        false
+      } else {
+        match providers {
+          None =>
+            local_runtime_capacity_environment_compatible(
+              authored,
+              installed,
+              selected_calendar~,
+            )
+          Some(providers) => {
+            guard fund_local_runtime_configured_environment(
+              authored, installed, operations,
+            ) else {
+              return Err(CapacityExceeded)
+            }
+            local_runtime_configured_model_environment_compatible(
+              authored,
+              installed,
+              providers,
+              selected_calendar~,
+            )
           }
-          local_runtime_configured_model_environment_compatible(
-            authored,
-            installed,
-            providers,
-            selected_calendar~,
-          )
         }
       }
       if !compatible {
         let source_originals = []
         let sources = []
         let site_connectors = []
-        let originals = self.session.source_originals
-          .map(source => source.originals.copy())
+        let originals = selected_sources
+          .map(sources => sources.copy())
           .unwrap_or([])
-        if self.session.retained_product.bind(opening => {
-            opening.unavailable_source
-          })
-          is Some((_, original)) {
+        if unavailable_source is Some((_, original)) {
           originals.push(original)
         }
         for original in originals {
@@ -792,8 +824,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
           }
           files.push(selected)
         }
-        if site_connectors.is_empty() ||
-          files[0].body.length() <= local_runtime_environment_max_bytes {
+        if site_connectors.is_empty() {
           guard fund_local_runtime_configured_environment(
             authored,
             installed,
@@ -847,6 +878,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
               selected_calendar,
               sources,
               site_connectors,
+              capacity_policy~,
             ) {
             Ok(true) => ()
             Ok(false) => return Err(RuntimeBinding(EnvironmentMismatch))

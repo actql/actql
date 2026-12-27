@@ -3,8 +3,10 @@
 extern "js" fn large_catalog_environment_wire(
   base : String,
   declaration : String,
+  model : Bool,
+  dense_member : Bool,
 ) -> String =
-  #|(base, wire) => {
+  #|(base, wire, model, denseMember) => {
   #|  const crypto = process.getBuiltinModule("node:crypto");
   #|  const encode = value => value === null || typeof value !== "object" ? JSON.stringify(value)
   #|    : Array.isArray(value) ? "[" + value.map(encode).join(",") + "]"
@@ -13,22 +15,34 @@ extern "js" fn large_catalog_environment_wire(
   #|  const members = values => values.map(value => JSON.parse(value)).sort((left, right) => cid(left).localeCompare(cid(right)));
   #|  const {evidence_bundle_cid, ...original} = JSON.parse(base);
   #|  const declaration = JSON.parse(wire);
-  #|  const environment = {...original, connector_catalogs: [JSON.parse(declaration.catalog)],
+  #|  const catalog = JSON.parse(declaration.catalog);
+  #|  const contracts = [...declaration.contracts];
+  #|  if (denseMember) {
+  #|    const contract = {values: Array(4200).fill(0)};
+  #|    contracts.push(encode(contract));
+  #|    catalog.contracts.push(contract);
+  #|    const {catalog_cid, ...body} = catalog;
+  #|    catalog.catalog_cid = cid(body);
+  #|  }
+  #|  const environment = {...original, connector_catalogs: [catalog],
   #|    connector_capabilities: members(declaration.evidence_capabilities),
-  #|    contract_registry: members(declaration.contracts), schema_snapshots: members(declaration.evidence_schemas),
+  #|    contract_registry: members(contracts), schema_snapshots: members(declaration.evidence_schemas),
   #|    source_views: members(declaration.view_bodies),
   #|    connector_manifest: {version: "actql-connectors/0.1", connectors: [JSON.parse(declaration.manifest_entry)]}};
+  #|  if (model) environment.model_task_contracts = [{connector_id: "models/fixture"}];
   #|  return encode({...environment, evidence_bundle_cid: cid(environment)});
   #|}
 
 ///|
 #cfg(target="js")
-test "a generated wide Source catalog borrows its exact original on warm and cold Runtime reads" {
-  let connector = "wide_fixture"
+fn runtime_catalog_fixture_declaration(
+  connector : String,
+  columns : Int32,
+) -> String {
   let schema : @rows.RowViewSpec = {
     resource: "records",
     resource_kind: "record",
-    fields: Array::makei(480, index => {
+    fields: Array::makei(columns, index => {
       name: "field_\{index}_" + "x".repeat(235),
       value_type: "string",
       nullable: true,
@@ -47,10 +61,19 @@ test "a generated wide Source catalog borrows its exact original on warm and col
       max_fields: 480,
     },
   ).unwrap()
+  @rows.row_declaration_original_json(generated)
+}
+
+///|
+#cfg(target="js")
+test "a generated wide Source catalog borrows its exact original on warm and cold Runtime reads" {
+  let connector = "wide_fixture"
   let packaged = @host.client_local_product_assets().environment
   let authored = large_catalog_environment_wire(
     packaged,
-    @rows.row_declaration_original_json(generated),
+    runtime_catalog_fixture_declaration(connector, 480),
+    false,
+    false,
   )
   guard @json.parse(authored) is Object(fields) &&
     fields.get("evidence_bundle_cid") is Some(String(cid)) else {

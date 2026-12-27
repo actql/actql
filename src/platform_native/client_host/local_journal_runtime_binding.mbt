@@ -165,7 +165,9 @@ pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(
           access,
           operations~,
           capacity_policy~,
-          admitted_environment~,
+          checked_wire=admitted_environment.map(
+            @checked.checking_environment_wire,
+          ),
         ) {
         Err(issue) => Err(issue)
         Ok(_) =>
