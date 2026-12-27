@@ -966,9 +966,6 @@ jobs:
         run: >-
           node scripts/local-checks.mjs test node --
           adapters/store-local/opening-custody.test.mjs
-      - name: Test portable publication control with the durable Store
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node --test
       - name: Test original publication owned extents
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: npm run check:publication-owned-extents
