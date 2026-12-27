@@ -516,6 +516,12 @@ function checkContendingProcess() {
     input: JSON.stringify({...options, phase: 'contending-open'}), encoding: 'utf8', timeout: 10_000,
   });
   const stages = child.stderr?.match(/^contender:(?:opening|opened|submitting|same-run|failed|closing)$/gmu);
+  if (phase === 'resume-cancelled-contended') {
+    // A callback failure after COMMIT can be surfaced as an unknown ACK.
+    // Preserve only the child's process outcome and fixed stage names.
+    process.stderr.write(`cancel-takeover:child ${JSON.stringify({status: child.status,
+      code: (child.error as NodeJS.ErrnoException | undefined)?.code, stages})}\n`);
+  }
   assert.equal(child.error, undefined, `Contender ${(child.error as NodeJS.ErrnoException | undefined)?.code} after ${stages?.join(', ') ?? 'startup'}`);
   assert.equal(child.status, 1, child.stderr);
   save('contending-process.json', {status: child.status});
@@ -534,6 +540,7 @@ if (phase === 'resume-cancelled-contended') {
       const wire = run.checkpoint === null ? null : JSON.parse(run.checkpoint).resume_intent;
       if (run.cancellation_head != null && typeof wire === 'string' && BigInt(JSON.parse(wire).generation) === generation) {
         checkedContender = true;
+        process.stderr.write('cancel-takeover:committed\n');
         checkContendingProcess();
       }
     }
