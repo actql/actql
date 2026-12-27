@@ -60,6 +60,10 @@ on:
         description: Optional diagnostic job key on refs/heads/diagnostics/* (no integration gate)
         type: string
         default: ''
+      diagnostic_test_pattern:
+        description: Optional Model test name pattern for the client-distribution diagnostic
+        type: string
+        default: ''
       native_macos:
         description: Also run the macOS native diagnostic job
         type: boolean
@@ -100,12 +104,14 @@ jobs:
       moon_test_selection: ${{ steps.select.outputs.moon_test_selection }}
     steps:
       - name: Admit a targeted diagnostic dispatch
-        if: inputs.diagnostic_job
+        if: inputs.diagnostic_job || inputs.diagnostic_test_pattern
         env:
           DIAGNOSTIC_JOB: ${{ inputs.diagnostic_job }}
+          DIAGNOSTIC_TEST_PATTERN: ${{ inputs.diagnostic_test_pattern }}
           CONFLICTING_INPUT: ${{ inputs.performance_matrix || inputs.packed_query_evidence_probe || inputs.native_shared_remote_linux || inputs.native_macos }}
         run: |
           [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/diagnostics/* && "$CONFLICTING_INPUT" == false ]] || exit 1
+          [[ -z "$DIAGNOSTIC_TEST_PATTERN" || "$DIAGNOSTIC_JOB" == client-distribution ]] || exit 1
           case "$DIAGNOSTIC_JOB" in
             client-distribution|client-model-packed-22|client-model-packed-24|client-readme-packed-22|client-readme-packed-24|client-packed-infer|client-packed-composition|phase2-source-run) ;;
             *) exit 1 ;;
@@ -1894,8 +1900,23 @@ jobs:
           artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
+      - name: Test selected source-backed Model recovery
+        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' && steps.distribution-local-runtime.outcome == 'success' && inputs.diagnostic_job == 'client-distribution' && inputs.diagnostic_test_pattern }}
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+          ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+          DIAGNOSTIC_TEST_PATTERN: ${{ inputs.diagnostic_test_pattern }}
+        run: |
+          node --input-type=module <<'JS'
+          import {runFocusedTests} from './scripts/test-execution.mjs';
+          process.exitCode = runFocusedTests('node', [
+            '--test-name-pattern', process.env.DIAGNOSTIC_TEST_PATTERN,
+            'adapters/host-node/model-resume-public.test.mjs',
+          ], {requireAllPassed: true});
+          JS
       - name: Test source-backed distribution contracts
-        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' && steps.distribution-local-runtime.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' && steps.distribution-local-runtime.outcome == 'success' && !inputs.diagnostic_test_pattern }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
           ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'

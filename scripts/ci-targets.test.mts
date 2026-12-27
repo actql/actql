@@ -1351,9 +1351,10 @@ test('targeted diagnostic dispatch schedules only the selected job and its produ
   assert.equal(input.type, 'string');
   assert.equal(input.default, '');
   const admit = jobs['select-targets'].steps.find(step => step.name === 'Admit a targeted diagnostic dispatch')!;
-  const runAdmission = (job: string, ref = 'refs/heads/diagnostics/candidate', conflicting = 'false') =>
+  const runAdmission = (job: string, ref = 'refs/heads/diagnostics/candidate', conflicting = 'false', pattern = '') =>
     spawnSync('bash', ['-ec', admit.run!], {env: {...process.env,
-      GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: ref, DIAGNOSTIC_JOB: job, CONFLICTING_INPUT: conflicting}});
+      GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: ref, DIAGNOSTIC_JOB: job,
+      DIAGNOSTIC_TEST_PATTERN: pattern, CONFLICTING_INPUT: conflicting}});
   const producers = ['select-targets', 'native-cli-linux-local', 'client-distribution-runtime'];
   const needs: GateNeeds = {
     ...Object.fromEntries(Object.keys(jobs).map(name => [name, {result: 'success', outputs: {}}])),
@@ -1396,6 +1397,24 @@ test('targeted diagnostic dispatch schedules only the selected job and its produ
   assert.deepEqual(normalPacked.include.map((entry: {group: string}) => entry.group), normalPacked.group.slice(1));
   assert.notEqual(runAdmission('unknown').status, 0);
   assert.notEqual(runAdmission('client-distribution', undefined, 'true').status, 0);
+  assert.equal(runAdmission('client-distribution', undefined, undefined, '^public Model local:').status, 0);
+  assert.notEqual(runAdmission('client-model-packed-22', undefined, undefined, '^public Model local:').status, 0);
+  const distributionSteps = jobs['client-distribution'].steps;
+  const full = distributionSteps.find(step => step.name === 'Test source-backed distribution contracts')!;
+  const focused = distributionSteps.find(step => step.name === 'Test selected source-backed Model recovery')!;
+  const runStep = (step: WorkflowStep, inputs: Record<string, string>) =>
+    Boolean(runInNewContext(step.if!.slice(3, -2)
+      .replace(/steps\.([a-z][a-z0-9-]*)/gu, (_, key) => `steps[${JSON.stringify(key)}]`),
+    {inputs, cancelled: () => false, steps: {
+      'distribution-preparation': {outcome: 'success'},
+      'distribution-local-runtime': {outcome: 'success'},
+    }}, {timeout: 100}));
+  assert.deepEqual([runStep(full, {}), runStep(focused, {})], [true, false]);
+  assert.deepEqual([runStep(full, {diagnostic_job: 'client-distribution'}),
+    runStep(focused, {diagnostic_job: 'client-distribution'})], [true, false]);
+  const filtered = {diagnostic_job: 'client-distribution', diagnostic_test_pattern: '^public Model local:'};
+  assert.deepEqual([runStep(full, filtered), runStep(focused, filtered)], [false, true]);
+  assert.match(focused.run!, /--test-name-pattern/u);
 });
 
 test('ordinary external REST acceptance installs the accepted same-run Python wheel', () => {

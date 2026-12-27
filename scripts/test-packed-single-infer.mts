@@ -142,21 +142,32 @@ async ({root, directory, run, recordTarball}) => {
       : [{name: 'Local and shared', pattern: '^public Model(?: local)?:'},
         {name: 'HTTPS', pattern: '^public Model https:'},
         {name: 'Source and Model', pattern: '^public Source and Model (local|https):'}];
+    const recoveryFailures: Error[] = [];
     for (const {name, pattern} of recoveryGroups) {
-      const args = nodeTestArguments(['--test-name-pattern', pattern,
-        'adapters/host-node/model-resume-public.test.mjs']);
-      // The external consumer owns its own copied reporter, not a source link.
-      args[1] = '--test-reporter=' + pathToFileURL(join(root,
-        'scripts/test-execution-reporter.mjs')).href;
       const start = performance.now();
-      const stdout = run(process.execPath, args, {cwd: root,
-        env: {...runtimeEnv, ACTQL_MODEL_ACCEPTANCE_INPUTS: inputs}, timeout: 360000});
-      const checked = assertTestExecution('node', process.execPath, args,
-        {status: 0, stdout});
-      const {tests, passed} = checked.counts!;
-      assert.equal(passed, tests, `${name}: all selected cases must pass without skipping`);
-      console.log(stdout.trimEnd());
-      console.log(`Packed Model recovery (${name}): ${passed} passed in ${((performance.now() - start) / 1000).toFixed(3)} s`);
+      const elapsed = () => ((performance.now() - start) / 1000).toFixed(3);
+      try {
+        const args = nodeTestArguments(['--test-name-pattern', pattern,
+          'adapters/host-node/model-resume-public.test.mjs']);
+        // The external consumer owns its own copied reporter, not a source link.
+        args[1] = '--test-reporter=' + pathToFileURL(join(root,
+          'scripts/test-execution-reporter.mjs')).href;
+        const stdout = run(process.execPath, args, {cwd: root,
+          env: {...runtimeEnv, ACTQL_MODEL_ACCEPTANCE_INPUTS: inputs}, timeout: 360000});
+        const checked = assertTestExecution('node', process.execPath, args,
+          {status: 0, stdout});
+        const {tests, passed} = checked.counts!;
+        assert.equal(passed, tests, `${name}: all selected cases must pass without skipping`);
+        console.log(stdout.trimEnd());
+        console.log(`Packed Model recovery (${name}): ${passed} passed in ${elapsed()} s`);
+      } catch (cause) {
+        const failure = new Error(`Packed Model recovery (${name}) failed after ${elapsed()} s`, {cause});
+        recoveryFailures.push(failure);
+        console.error(failure);
+      }
+    }
+    if (recoveryFailures.length > 0) {
+      throw new AggregateError(recoveryFailures, 'Packed Model recovery failed');
     }
   }
   if (!recoveryOnly && !cancellationOnly) {
