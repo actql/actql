@@ -266,6 +266,9 @@ fn Store::retain_model_evidence_close(
 fn[T] Store::with_model_evidence_pending(
   self : Store,
   create~ : Bool,
+  check_files~ : (@filesystem.Root) -> Result[Unit, NativePublicationStoreIssue] = _ => {
+    Ok(())
+  },
   operation : (@filesystem.Root, @filesystem.Root) -> Result[
     T,
     NativePublicationStoreIssue,
@@ -278,6 +281,10 @@ fn[T] Store::with_model_evidence_pending(
     .open_model_evidence_child(self.root, ".model-evidence", create, None)
     .bind(files => {
       guard files is Some(files) else { return Ok(None) }
+      match check_files(files) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
       self
       .open_model_evidence_child(files, "pending", create, Some(files))
       .bind(pending => {

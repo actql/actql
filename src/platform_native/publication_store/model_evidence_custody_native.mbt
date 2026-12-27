@@ -876,9 +876,13 @@ fn PrivateEffectEvidenceCustody::retry_model_evidence_file_cleanup(
       self.reservation_bytes,
     ) {
     Ok(value) => value
-    Err(@sqlite.NotFound) if marker is Some(value) &&
-      value.revision == 1L &&
-      value.body == self.terminal => return Ok(Some(false))
+    Err(@sqlite.NotFound) =>
+      return match marker {
+        Some(value) if value.revision == 1L && value.body == self.terminal =>
+          Ok(Some(false))
+        Some(_) => Err(StateCollision)
+        None => self.fence_unstored_model_evidence(write).map(_ => None)
+      }
     Err(issue) => return Err(Database(issue))
   }
   if row.body.length() != @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES &&
@@ -1049,6 +1053,47 @@ fn PrivateEffectEvidenceCustody::retry_model_evidence_file_cleanup(
     .map_err(issue => Database(issue))
   })
   .map(_ => Some(true))
+}
+
+///|
+// A cleanup can own an as-yet unstored handle. Serialize absence and the old
+// tombstone against file staging, which links its names inside a Journal Write.
+fn PrivateEffectEvidenceCustody::fence_unstored_model_evidence(
+  self : PrivateEffectEvidenceCustody,
+  write : @sqlite.NativeStoreWrite,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let store = self.store
+  let rows = write.read_access()
+  guard @run_host.client_model_evidence_file_name(self.holding) is Some(name) else {
+    return Err(InvalidConfiguration)
+  }
+  let absent = fn(root : @filesystem.Root) {
+    match root.inspect_file_generation(name) {
+      Ok(None) => Ok(())
+      Ok(Some(_)) => Err(RecoveryRequired)
+      Err(issue) => Err(Filesystem(issue))
+    }
+  }
+  store.with_payload_admission_transaction(() => {
+    match rows.read_header(self.table, self.holding) {
+      Err(@sqlite.NotFound) => ()
+      Ok(_) => return Err(StateCollision)
+      Err(issue) => return Err(Database(issue))
+    }
+    require_model_evidence_not_retiring(rows, self.holding)
+    .bind(_ => {
+      store.with_model_evidence_pending(
+        create=false, check_files=absent, (_, pending) => absent(pending),
+      )
+    })
+    .bind(_ => {
+      allocation_prepare(store, self.step_prefix + "-before-cleanup", () => {
+        insert_owned_cleanup_record(
+          write, store, self.table, self.holding, self.terminal,
+        ).map(_ => ()).map_err(issue => Database(issue))
+      })
+    })
+  })
 }
 
 ///|
