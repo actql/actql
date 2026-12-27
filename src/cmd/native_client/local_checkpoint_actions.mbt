@@ -374,6 +374,7 @@ fn LocalCommandPreparationOriginal::reconcile_saved_run(
     selected,
     Reconcile,
     pending_resume,
+    project_file_store_only=false,
   )
 }
 
@@ -455,7 +456,7 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
   action : @local_host.NativeLocalConfiguredEffectAction,
   pending_resume : Ref[LocalCommandCheckpointContinuation?],
   signer~ : String? = None,
-  project_file_store_only~ : Bool = false,
+  project_file_store_only~ : Bool,
 ) -> String raise ClientStop {
   guard self.host is Some(host) &&
     self.runtime is Some(runtime) &&

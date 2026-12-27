@@ -683,7 +683,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
   answer : NativeLocalSavedEffectAction[Reply],
   now : Double,
   signer~ : String? = None,
-  project_file_store_only~ : Bool = false,
+  project_file_store_only~ : Bool,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
   configured_effect_owner~ : (String, () -> Bytes?)? = None,
   effect_current_account~ : ((String) -> Bytes?)? = None,
@@ -874,6 +874,7 @@ pub fn NativeLocalSavedEffectAnswer::restore_application_in_original_read(
     selected,
     ResumeApplication(_ => ()),
     now,
+    project_file_store_only=false,
     configured_reviewer~,
     configured_effect_owner~,
     effect_current_account~,
@@ -894,7 +895,7 @@ pub fn NativeLocalSavedEffectAnswer::configured_action(
   action : NativeLocalConfiguredEffectAction,
   now : Double,
   signer~ : String? = None,
-  project_file_store_only~ : Bool = false,
+  project_file_store_only~ : Bool,
 ) -> Result[
   NativeLocalSavedEffectAnswerResult,
   NativeLocalSavedEffectAnswerIssue,
@@ -950,6 +951,7 @@ pub fn NativeLocalSavedEffectAnswer::resolve(
     SignedAnswer(resolution_wire, approval_wire, may_have_answered, result =>
       result),
     now,
+    project_file_store_only=false,
     configured_reviewer~,
   )
 }

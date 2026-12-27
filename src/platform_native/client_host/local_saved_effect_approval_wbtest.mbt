@@ -297,6 +297,12 @@ test "File and registered Effects use one measured capture reference with distin
   assert_eq(restored[0].kind, recovery.kind)
   assert_eq(restored[0].observation_cid, recovery.observation_cid)
   assert_eq(restored[0].wire, recovery.wire)
+  assert_false(
+    saved_effect_has_only_project_file_store_members(
+      restored,
+      @publication.effect_preview_member_count(preview),
+    ),
+  )
   assert_eq(
     epoch_text(fields, "captured_run_cid"),
     Some(@publication.publication_contract_identity(first)),
@@ -362,6 +368,7 @@ test "saved Project STORE selection requires a STORE original for every member" 
     saved_effect_has_only_project_file_store_members([first, second], 2),
   )
   assert_false(saved_effect_has_only_project_file_store_members([], 0))
+  assert_false(saved_effect_has_only_project_file_store_members([foreign], 1))
   assert_false(saved_effect_has_only_project_file_store_members([first], 2))
   assert_false(
     saved_effect_has_only_project_file_store_members([first, second], 1),
