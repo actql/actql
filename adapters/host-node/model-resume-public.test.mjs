@@ -2079,6 +2079,9 @@ test('Configured INFER retains more Model evidence objects than the Journal rese
   const count = 16;
   const batches = 36;
   const retainedEvidenceObjects = batches * (count * 7 + 3);
+  // Keep the adopted budget. Each current Run saves one captured input,
+  // plus the original Raw body and seven settled leaves for every slot.
+  const expectedEvidenceObjects = batches + batches * count * (1 + 7);
   const f = await fixture(t, {immediate: true, combined: true, count, batches, retainedEvidenceObjects,
     inputTexts: Array.from({length: count}, (_, index) => `input-${String(index).padStart(4, '0')}`)});
   const report = f.phase('evidence-capacity');
@@ -2093,7 +2096,7 @@ test('Configured INFER retains more Model evidence objects than the Journal rese
   try {
     const {reserved_bytes, reserved_objects} = store.prepare(`SELECT reserved_bytes, reserved_objects FROM actql_capacity
       WHERE namespace = 'model_evidence_custody' AND reservation_key = 'store'`).get();
-    assert.equal(reserved_objects, retainedEvidenceObjects);
+    assert.equal(reserved_objects, expectedEvidenceObjects);
     assert.ok(reserved_objects > 4096);
     const records = store.prepare(`SELECT count(*) AS count, min(length(body)) AS minimum, max(length(body)) AS maximum
       FROM actql_records WHERE namespace = 'model_evidence_custody'`).get();
