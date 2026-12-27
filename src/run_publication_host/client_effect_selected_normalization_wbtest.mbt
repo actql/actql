@@ -221,3 +221,95 @@ test "common update normalization never drops a real original projection complet
   )
   assert_true(owner.normalization is None)
 }
+
+///|
+fn ordered_mapped_create_fixture(
+  with_payload~ : Bool = false,
+) -> PreparedClientEffectComputation {
+  let (document, environment, limits) = client_composed_effect_base_fixture()
+  let first =
+    #|{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}
+  let last = if with_payload {
+    (
+      #|{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","payload":{"Name":7}}}
+    )
+  } else {
+    first
+  }
+  let program = document.replace(
+    old="\"save\":" + first,
+    new="\"first\":" + first + ",\"last\":" + last,
+  )
+  prepare_client_effect_computation(program, Json, environment, None, [], {
+    ..limits,
+    max_members: 2,
+    effects: { ..limits.effects, max_members: 2, },
+  }).unwrap()
+}
+
+///|
+test "ordered mapped CREATE uses its own original catalog and journal across compilation" {
+  let owner = ordered_mapped_create_fixture()
+  assert_true(
+    issue_prepared_client_effect_normalization(owner)
+    is Err(Inventory(ProfileNotInstalled)),
+  )
+  let (compiled, proof) = issue_first_local_effect_compilation(
+    owner,
+    run_materials_manifests(),
+    [],
+  ).unwrap()
+  guard proof.inventory is CommonMappedCreate(candidate, _) else {
+    fail("ordered mapped CREATE inventory")
+  }
+  assert_true(physical_equal(candidate, owner.candidate))
+  assert_true(
+    same_client_effect_normalization_profile(
+      compiled.normalization_profile,
+      Some(proof.inventory),
+    ),
+  )
+  let catalog = "sha256:d91ad4e72decb8d8be495d80f4e8df949f7e6a9bb353bae5f1cb215e666b3ed3"
+  let expected =
+    #|{"entries":[],"journal_cid":"sha256:80e6bc1e68a678452ae2fe1d72b3c62c021ce0d94710854505cd9995672c53a2","rule_catalog_cid":"sha256:d91ad4e72decb8d8be495d80f4e8df949f7e6a9bb353bae5f1cb215e666b3ed3","version":"actql-normalization-journal/0.1"}
+  assert_eq(client_effect_normalization_catalog_cid(proof), catalog)
+  let journal = prepared_client_effect_normalization_evidence(owner, proof).unwrap()
+  assert_eq(@publication.run_evidence_value_json(journal), expected)
+  assert_true(
+    restore_prepared_client_effect_normalization(
+      owner, proof, expected, catalog,
+    )
+    is Ok(_),
+  )
+  for
+    previous in [
+      client_effect_completion_free_catalog_cid(),
+      "sha256:2075ece6d128a994a837014da3c1db57c183e0d8908eb17deff99bfab2c84837",
+    ] {
+    assert_true(
+      restore_prepared_client_effect_normalization(
+        owner, proof, expected, previous,
+      )
+      is Err(ForeignCatalog),
+    )
+  }
+  assert_true(
+    restore_prepared_client_effect_normalization(
+      ordered_mapped_create_fixture(),
+      proof,
+      expected,
+      catalog,
+    )
+    is Err(ForeignPreparation),
+  )
+}
+
+///|
+test "a literal CREATE after a mapped Result refuses the whole ordered inventory" {
+  let owner = ordered_mapped_create_fixture(with_payload=true)
+  assert_true(
+    issue_prepared_client_effect_selected_normalization(owner)
+    is Err(Inventory(ProfileNotInstalled)),
+  )
+  assert_true(owner.normalization is None)
+}

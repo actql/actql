@@ -66,7 +66,7 @@ fn audit_local_mapped_write(
   let ordered = profile == OrderedFile
   let scalar_upsert = profile == ScalarUpsert
   let mapped_create = profile == MappedCreateOnly
-  if (scalar_upsert || mapped_create) && member_count != 1 {
+  if scalar_upsert && member_count != 1 {
     return ProfileNotInstalled
   }
   for index in 0..<member_count {
@@ -97,7 +97,10 @@ fn audit_local_mapped_write(
       @results.effect_mapping_rule_selection(rule),
     )
     if mapped_create {
-      guard kind == operation &&
+      guard @syntax.effect_header_at(computation.headers, index)
+        is Some(original) &&
+        physical_equal(header, original) &&
+        kind == operation &&
         selector == "none" &&
         literal_count == 0 &&
         @results.effect_mapping_rule_row_fields(rule) is Some(row_fields) else {

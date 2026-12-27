@@ -90,6 +90,14 @@ test('mapped CREATE binds the common Source normalization rules to its own catal
   assert.deepEqual(create.applicability.selector_classes, ['none']);
   assert.deepEqual(create.applicability.change_sources, ['create:result_field']);
   assert.equal(machineCid(create), 'sha256:2075ece6d128a994a837014da3c1db57c183e0d8908eb17deff99bfab2c84837');
+  const ordered = read('actql-local-common-ordered-mapped-create-normalization-catalog.json');
+  assert.equal(create.applicability.effect_kind, 'one_mapped_create');
+  assert.equal(ordered.applicability.effect_kind, 'ordered_multiple_mapped_creates');
+  assert.equal(ordered.applicability.audit_work_limit, create.applicability.audit_work_limit);
+  assert.deepEqual(ordered.rules, create.rules);
+  assert.deepEqual(ordered.applicability.change_sources, create.applicability.change_sources);
+  assert.deepEqual(ordered.applicability.selector_classes, create.applicability.selector_classes);
+  assert.equal(machineCid(ordered), 'sha256:d91ad4e72decb8d8be495d80f4e8df949f7e6a9bb353bae5f1cb215e666b3ed3');
 });
 
 test('registered Commands retain the original Source rules with a distinct contract and Result proof', () => {

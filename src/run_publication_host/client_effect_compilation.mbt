@@ -219,7 +219,8 @@ pub fn issue_first_local_effect_compilation(
   let result = match first_kind {
     "create" if @syntax.effect_header_count(headers) == 1 =>
       issue_prepared_client_effect_normalization(owner)
-    "update" | "delete" if first_kind == "update" || allow_file_mutation =>
+    "create" | "update" | "delete" if first_kind != "delete" ||
+      allow_file_mutation =>
       issue_prepared_client_effect_selected_normalization(
         owner,
         allow_source_completion=true,
