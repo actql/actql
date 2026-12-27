@@ -8,6 +8,7 @@ priv struct SDKReadFixture {
   owner : @publication.PublicationCommitPreparation
   view : @publication.PublicationCommitReadView
   result : LocalResultPublication
+  canonical_rows : Array[String]
   payload : @payload.PublicationPayloadRecord?
   cleanup : () -> Unit raise
 }
@@ -31,6 +32,7 @@ fn memory_fixture_finite_result_read(
 fn sdk_read_fixture(
   bound_scope~ : Bool = false,
   sealed_payload~ : Bool = false,
+  multi_row~ : Bool = false,
   result_name~ : String = "answer",
   read_account~ : @authorization.AdmittedAccountConfiguration? = None,
 ) -> SDKReadFixture raise {
@@ -47,10 +49,24 @@ fn sdk_read_fixture(
     Some(value) => value
   }
   let env = environment()
-  let statement = if result_name == "answer" {
-    "SELECT 1 AS n"
+  let query = if multi_row {
+    "SELECT n FROM UNNEST([1,2,3]) AS n ORDER BY n"
   } else {
-    "SELECT 1 AS n |> RESULT " + result_name
+    "SELECT 1 AS n"
+  }
+  let expected_rows = if multi_row {
+    ["{\"n\":1}", "{\"n\":2}", "{\"n\":3}"]
+  } else {
+    ["{\"n\":1}"]
+  }
+  let expected_wire = "[" + expected_rows.join(",") + "]"
+  let expected_bytes = @utf8.encode(expected_wire)
+  let expected_size = expected_bytes.length().to_int64()
+  let expected_sha = @sha.hex(expected_bytes)
+  let statement = if result_name == "answer" {
+    query
+  } else {
+    query + " |> RESULT " + result_name
   }
   let input = @input.prepare_local_input_material(
     @input.Aql(statement),
@@ -235,18 +251,19 @@ fn sdk_read_fixture(
     100000,
     65536,
   ).unwrap()
-  assert_eq((operations.output_rows)(), 1)
-  assert_eq((operations.output_row)(0).unwrap(), "{\"n\":1}")
-  @execution.append_managed_publication_bridge_wire(
-    bridge,
-    (operations.output_row)(0).unwrap(),
-    {
+  assert_eq((operations.output_rows)(), expected_rows.length())
+  let canonical_rows = Array::makei(expected_rows.length(), i => {
+    (operations.output_row)(i).unwrap()
+  })
+  assert_eq(canonical_rows, expected_rows)
+  for row in canonical_rows {
+    @execution.append_managed_publication_bridge_wire(bridge, row, {
       max_bytes: 65536,
       max_nodes: 10000,
       max_depth: 64,
       max_text_bytes: 65536,
-    },
-  ).unwrap()
+    }).unwrap()
+  }
   let output = @execution.finish_managed_publication_bridge(bridge).unwrap()
   let transform = @host.start_captured_managed_result_publication_export(
     local_compute_run(host),
@@ -270,7 +287,7 @@ fn sdk_read_fixture(
   // its final tail. A transport chunk is not a single SDK row.
   let bytes = StringBuilder()
   let mut eof = false
-  for _ in 0..<3 {
+  for _ in 0..<(canonical_rows.length() + 2) {
     match exported.next().unwrap() {
       Some(chunk) => bytes.write_string(chunk)
       None => {
@@ -281,8 +298,8 @@ fn sdk_read_fixture(
   }
   assert_true(eof)
   bytes.write_string(exported.finish().unwrap())
-  assert_eq(bytes.to_string(), "[{\"n\":1}]")
-  assert_eq(exported.row_count().unwrap(), 1)
+  assert_eq(bytes.to_string(), expected_wire)
+  assert_eq(exported.row_count().unwrap(), canonical_rows.length())
   assert_eq(exported.result_fields().unwrap(), ["n"])
   let result = issue_local_preflight_result_publication(
     preflight, 0, exported, current, 1048576, 100000, 64,
@@ -304,7 +321,7 @@ fn sdk_read_fixture(
   let snapshot = @publication.admit_captured_result_snapshot(
     contracts[0],
     contracts[1],
-    "[{\"n\":1}]",
+    expected_wire,
     ["n"],
     65536,
     4096,
@@ -343,7 +360,7 @@ fn sdk_read_fixture(
       current,
       "sha256:" + "4".repeat(64),
       "sha256:" + "2".repeat(64),
-      9L,
+      expected_size,
     ).unwrap()
     let record = @payload.prepare_publication_payload_record(request)
     @payload.commit_publication_payload_transition(
@@ -367,8 +384,8 @@ fn sdk_read_fixture(
     @payload.commit_publication_payload_transition(
       @payload.prepare_publication_payload_sealed(
         record,
-        { device: 7UL, inode: 9UL, size: 9L, },
-        "sha256:8cd664de3db2ebc3a68f6507c3d786addcdaffc9393fea9ce94364129ba27a98",
+        { device: 7UL, inode: 9UL, size: expected_size, },
+        "sha256:" + expected_sha,
       ).unwrap(),
       true,
     ).unwrap()
@@ -395,9 +412,9 @@ fn sdk_read_fixture(
         schema,
         "sha256:" + "2".repeat(64),
         "sha256:" + "4".repeat(64),
-        1,
-        9,
-        "8cd664de3db2ebc3a68f6507c3d786addcdaffc9393fea9ce94364129ba27a98",
+        canonical_rows.length().to_int64(),
+        expected_size,
+        expected_sha,
         1048576,
         100000,
         64,
@@ -471,6 +488,7 @@ fn sdk_read_fixture(
     owner,
     view,
     result,
+    canonical_rows,
     payload,
     cleanup,
   }

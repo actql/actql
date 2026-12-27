@@ -341,9 +341,10 @@ priv enum SavedResultTerminalScenario {
 async fn verify_shared_saved_result_terminal(
   scenario : SavedResultTerminalScenario,
   format~ : String = "jsonl",
+  multi_row~ : Bool = false,
   accept_bytes~ : (Bytes) -> Bytes = bytes => bytes,
 ) -> Unit {
-  let fixture = sdk_read_fixture()
+  let fixture = sdk_read_fixture(multi_row~)
   defer (fixture.cleanup)()
   let limits : @publication.CommittedPublicationLimits = {
     wire_bytes: 1048576,
@@ -397,7 +398,11 @@ async fn verify_shared_saved_result_terminal(
     result_name: "answer",
     attempt_id: "sdk-read-original",
     format,
-    chunk_bytes: 16,
+    chunk_bytes: if multi_row {
+      4096
+    } else {
+      16
+    },
     max_output_bytes: None,
     limits,
   }
@@ -416,7 +421,7 @@ async fn verify_shared_saved_result_terminal(
         principal_id: request.principal_id,
         purpose: request.purpose,
         data_ceiling_cid: "sha256:" + "1".repeat(64),
-        max_bytes: 16L,
+        max_bytes: request.chunk_bytes.to_int64(),
         max_uses: 1,
         expires_at: at,
         authorization_context_cid: "sha256:" + "2".repeat(64),
@@ -474,10 +479,18 @@ async fn verify_shared_saved_result_terminal(
     },
     read_attempt: (_, _, _) => abort("The committed Write must not be retried"),
   }
-  let output = if format == "json" { "[{\"n\":1}]" } else { "{\"n\":1}\n" }
+  let output = if multi_row {
+    "{\"n\":1}\n{\"n\":2}\n{\"n\":3}\n"
+  } else if format == "json" {
+    "[{\"n\":1}]"
+  } else {
+    "{\"n\":1}\n"
+  }
   let delivered = @utf8.encode(output)
   let delivered_length = delivered.length().to_int64()
-  let expected_digest = if format == "json" {
+  let expected_digest = if multi_row {
+    "648e3954868a0606386e50f684e5cfaf7143852074e534672ca41c547d636fc0"
+  } else if format == "json" {
     "8cd664de3db2ebc3a68f6507c3d786addcdaffc9393fea9ce94364129ba27a98"
   } else {
     sdk_payload_expected_delivery_hash
@@ -487,7 +500,10 @@ async fn verify_shared_saved_result_terminal(
     journal,
     {
       open: (material, format, _) => {
-        assert_eq(material.row_count, 1L)
+        assert_eq(
+          material.row_count,
+          fixture.canonical_rows.length().to_int64(),
+        )
         assert_eq(format, request.format)
         events.push("open material")
         if scenario == ExpireDuringOpen {
@@ -495,7 +511,7 @@ async fn verify_shared_saved_result_terminal(
           now.val = expired
         }
         Ok({
-          read: (offset, _) => {
+          read: (offset, maximum) => {
             assert_false(cancelled.val)
             material_reads.val += 1
             if scenario == ExpireDuringFirstRead {
@@ -503,7 +519,31 @@ async fn verify_shared_saved_result_terminal(
               now.val = expired
             }
             match offset {
-              0L => Ok(Some({ bytes: @utf8.encode(output), rows: 1L, }))
+              0L => {
+                let serializer = @publication.prepare_result_delivery_serializer(
+                  format,
+                  schema,
+                  material.result_fields,
+                  limits.wire_bytes,
+                  limits.nodes,
+                  limits.depth,
+                ).unwrap()
+                let frame = StringBuilder()
+                frame.write_string(
+                  @publication.begin_result_delivery(serializer).unwrap(),
+                )
+                for row in fixture.canonical_rows {
+                  frame.write_string(
+                    @publication.next_result_delivery_row(serializer, row).unwrap(),
+                  )
+                }
+                frame.write_string(
+                  @publication.finish_result_delivery(serializer).unwrap(),
+                )
+                let bytes = @utf8.encode(frame.to_string())
+                assert_true(bytes.length() <= maximum)
+                Ok(Some({ bytes, rows: material.row_count, }))
+              }
               offset if offset == delivered_length => Ok(None)
               _ => abort("Unexpected material offset")
             }

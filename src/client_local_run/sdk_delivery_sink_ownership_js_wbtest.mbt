@@ -26,3 +26,13 @@ async test "saved Result keeps its original JSON receipt when a JS sink owns the
     )
   }
 }
+
+///|
+#cfg(target="js")
+async test "one bounded Result frame transfers all three ordered rows to a JS sink" {
+  verify_shared_saved_result_terminal(
+    ExpireAfterAcknowledgement,
+    multi_row=true,
+    accept_bytes=bytes => receive_saved_result_bytes(bytes, true),
+  )
+}

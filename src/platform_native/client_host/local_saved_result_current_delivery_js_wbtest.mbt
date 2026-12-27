@@ -85,6 +85,21 @@ async test "a named Result delivery finishes its admitted lease and the next Rea
     is Err(SavedResultNativeStore(@publication_store.StateCollision)),
   )
   assert_false(route.pending_scope().unwrap())
+  let framed_request = { ..request, chunk_bytes: 4096, }
+  let (_, framed_material) = saved_result_chunk_ports(
+    store, evidence, framed_request,
+  )
+  let framed = (framed_material.open)(
+    evidence.selected,
+    framed_request.format,
+    evidence,
+  ).unwrap()
+  let frame = (framed.read)(0L, framed_request.chunk_bytes).unwrap().unwrap()
+  assert_eq(frame.rows, 3L)
+  assert_eq(frame.bytes, b"{\"n\":1}\n{\"n\":2}\n{\"n\":3}\n")
+  assert_true((framed.read)(24L, framed_request.chunk_bytes).unwrap() is None)
+  (framed.release)().unwrap()
+  assert_false(route.pending_scope().unwrap())
   let lease = (material.open)(evidence.selected, request.format, evidence).unwrap()
   let prefix = (lease.read)(0L, 4).unwrap().unwrap()
   assert_eq(prefix.bytes, b"{\"n\"")
