@@ -92,7 +92,7 @@ test('execution failures install authored rows without sending fixture metadata 
         async status() { return {status: 'failed'}; }, result() {
           return {
             async all() { throw Object.assign(new Error('unpublished'), {code: 'ResultUnavailable', rowsYielded: 0}); },
-            async describe() { throw Object.assign(new Error('unpublished'), {code: 'ResultDescriptionUnavailable'}); },
+            async describe() { throw Object.assign(new Error('unpublished'), {code: 'ResultAccessDenied'}); },
           };
         }};
       executions.set(key, execution);

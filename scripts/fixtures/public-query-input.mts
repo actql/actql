@@ -1463,7 +1463,7 @@ export async function exercisePublicQueryInput<Rows>(connect: (options: NodeConn
         await assert.rejects(execution.result(resultName).all(), {
           code: 'ResultUnavailable', rowsYielded: 0,
         });
-        await assert.rejects(execution.result(resultName).describe(), {code: 'ResultDescriptionUnavailable'});
+        await assert.rejects(execution.result(resultName).describe(), {code: 'ResultAccessDenied'});
       }
       const attached = await client.attach(execution.ref);
       assert.equal((await attached.status()).status, 'failed');
