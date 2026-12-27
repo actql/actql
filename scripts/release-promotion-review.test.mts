@@ -32,7 +32,7 @@ type SyntheticProvider = {
     usageMode?: string; tasks?: number; requests?: number;
     originalModelStarts: number; originalRunDefinitionCid: string;
     registeredEvidence: {providerId: string; attemptCid: string; modelTaskCid: string; slotCid: string;
-      rawCid: string; contentCid: string; tokens: number[]}[];
+      rawHoldingCid: string; invocationCid: string; accountingCid: string; state: string}[];
     originalSavedFirst?: boolean;
   }}[];
 };
@@ -127,7 +127,8 @@ test('promotion review: the optional Provider target requires both ordinary inst
   const original = {
     originalRunDefinitionCid: cid('1'),
     registeredEvidence: [{providerId: 'models/http', attemptCid: cid('2'), modelTaskCid: cid('3'),
-      slotCid: cid('4'), rawCid: cid('5'), contentCid: cid('6'), tokens: [2, 3]}],
+      slotCid: cid('4'), rawHoldingCid: cid('5'), invocationCid: cid('6'), accountingCid: cid('7'),
+      state: 'SavedSuccess'}],
   };
   const installed = (entry: string, artifacts: (typeof f.artifacts)): SyntheticInstalled => ({entry, version: f.body.releaseSetBinding.version,
     lockfileVersion: 3, lockBytes: 80, lockSha256: 'd'.repeat(64),
@@ -158,7 +159,8 @@ test('promotion review: the optional Provider target requires both ordinary inst
     value => {value.phases[1].actual.projectCredential = false;},
     value => {value.phases[1].actual.projectTlsConnects = 1;},
     value => {value.phases[1].actual.originalModelStarts = 1;},
-    value => {value.phases[0].actual.registeredEvidence[0].tokens = [0, 0];},
+    value => {value.phases[0].actual.registeredEvidence[0].accountingCid = 'unavailable';},
+    value => {value.phases[1].actual.registeredEvidence[0].state = 'EnteredUnknown';},
     value => {value.phases[1].actual.originalSavedFirst = false;},
     value => {value.phases[1].actual.firstCloseReturned = false;},
   ] satisfies ((value: SyntheticProvider) => void)[]) {
