@@ -720,9 +720,17 @@ test "complete original observation refuses duplicate and foreign parent before 
 // Real checked two-Model Program, Task compiler, original Scope group and
 // native Model executions. Provider/Account and finite Resource allowances are
 // explicit component ports, not normal installed IO/backing or public Saved.
-test "complete original observation keeps compiler order when the second Model owns the one publication borrow" {
-  let source =
+fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
+  let single_row =
     #|{"version":"actql/0.1","id":"two-original-publications","stages":[{"id":"first","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":"a","text":"first"}]},"as":"seed"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"assessment"}],"results":{"rows":{"from":"assessment","fields":["id","outcome","value"]}}},{"id":"second","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":"a","text":"second"}]},"as":"seed"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"assessment"}],"results":{"rows":{"from":"assessment","fields":["id","outcome","value"]}}}],"results":{"first":{"from":{"stage":"first","result":"rows"}},"second":{"from":{"stage":"second","result":"rows"}}}}
+  let source = if deny_second {
+    single_row.replace(
+      old="{\"id\":\"a\",\"text\":\"first\"}",
+      new="{\"id\":\"a\",\"text\":\"first\"},{\"id\":\"b\",\"text\":\"first too\"}",
+    )
+  } else {
+    single_row
+  }
   let prepared = fixture_prepared(source~)
   let occurrences = @publication_host.prepared_client_composed_infer_occurrences(
     prepared,
@@ -813,7 +821,8 @@ test "complete original observation keeps compiler order when the second Model o
   ]
   let owners : Array[Execution?] = [None, None]
   let calls = [Ref(0), Ref(0)]
-  for index in [1, 0] {
+  let starts = if deny_second { [0, 1] } else { [1, 0] }
+  for index in starts {
     let provider = original_funded_start_provider(calls[index])
     let occurrence = occurrences[index]
     let prefix = @input.prepare_client_composed_infer_prefix(
@@ -854,42 +863,102 @@ test "complete original observation keeps compiler order when the second Model o
     // BoundModelInvocationScope. The singular no-scope getter must refuse;
     // it cannot choose a first Plan or grant another member its authority.
     let account = Ref(evidence_account(@authorization.Allow))
+    let slots = if deny_second && index == 0 { 2 } else { 1 }
     let (active, prepared_calls, admission, prefix_work) = entry_gate_fixture(
       calls[index],
       account,
       Ref("2026-11-04T00:00:00.000Z"),
       Ref(Some(egress_fixture_observation())),
       start_original=Some(() => active),
-      slots=1,
+      slots~,
     )
+    let entries = Ref(0)
     bind_model_dispatch(active, prepared_calls, admission, entry => {
+      entries.val += 1
       @model.acknowledge_model_call_entry(entry, prepared_calls).unwrap()
       |> ignore
       true
     }).unwrap()
-    let after = fixture_finish(active, initial_work=prefix_work)
-    match after {
-      Complete(_, ..) => ()
-      Settling(_, work~) => {
-        assert_true(
-          @model.acknowledge_model_call_settlement(
-            call_settlement(active).unwrap(),
+    let current_denied = deny_second && index == 1
+    if current_denied {
+      let first = owners[0].unwrap()
+      let evidence = Array::makei(2, slot => {
+        invocation_evidence(first, slot).unwrap()
+      })
+      account.val = evidence_account(@authorization.Deny)
+      assert_true(
+        fixture_finish(active, initial_work=prefix_work)
+        is Failed(
+          Model(
+            @model.Authorization(
+              @publication_host.Authorization(@authorization.ForeignDecision),
+            ),
           ),
-        )
+          ..
+        ),
+      )
+      assert_eq(entries.val, 0)
+      assert_eq(calls[1].val, 0)
+      assert_true(
+        acquire_output(active) is None && acquire_capture(active) is None,
+      )
+      for slot, original in evidence {
         assert_true(
-          fixture_finish(active, initial_work=work) is Complete(_, ..),
+          physical_equal(invocation_evidence(first, slot).unwrap(), original),
         )
       }
-      _ =>
-        abort(
-          "actual original Model must complete or retain its original settlement",
-        )
+    } else {
+      let mut work = prefix_work
+      for _ in 0..<slots {
+        match fixture_finish(active, initial_work=work) {
+          Complete(_, work=final_work) => {
+            work = final_work
+            break
+          }
+          Settling(_, work=settling_work) => {
+            assert_true(
+              @model.acknowledge_model_call_settlement(
+                call_settlement(active).unwrap(),
+              ),
+            )
+            work = settling_work
+          }
+          _ =>
+            abort(
+              "actual original Model must complete or retain its original settlement",
+            )
+        }
+      }
+      assert_true(fixture_finish(active, initial_work=work) is Complete(_, ..))
+      assert_eq(calls[index].val, slots)
     }
     owners[index] = Some(active)
     assert_true(active.identity_body.unwrap().retained > 7L)
   }
   assert_eq(calls[0].val + calls[1].val, 2)
   let ordered = [owners[0].unwrap(), owners[1].unwrap()]
+  if deny_second {
+    for index, owner in ordered {
+      assert_true(cleanup(owner).unwrap())
+      @publication_host.settle_client_model_read(reads[index], true).unwrap()
+    }
+    @resources.settle_capacity(ledger, parent_window).unwrap()
+    for index in 0..<2 {
+      assert_eq(
+        @publication_host.finish_client_model_read_scope(
+          scopes[index],
+          compiled,
+          definition,
+          plans[index],
+          true,
+        ).unwrap(),
+        index == 1,
+      )
+    }
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+    assert_eq(@resources.ledger_usage(ledger).attempts, 2)
+    return
+  }
   let before_quote = @resources.ledger_usage(ledger)
   let (publication_limits, publication_bytes) = original_model_observation_requirements(
     ordered, plans,
@@ -1138,6 +1207,16 @@ test "complete original observation keeps compiler order when the second Model o
   )
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   assert_eq(@resources.ledger_usage(ledger).attempts, 2)
+}
+
+///|
+test "complete original observation keeps compiler order when the second Model owns the one publication borrow" {
+  check_two_original_model_observations(deny_second=false)
+}
+
+///|
+test "current infer denial fences the second Model and retains both settled originals of the first" {
+  check_two_original_model_observations(deny_second=true)
 }
 
 ///|
