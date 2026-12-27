@@ -135,6 +135,49 @@ test('logical boundary metadata preserves the original key separately from physi
   assert.equal(records[0].attributes['actql.unit.ordinal'], undefined);
 });
 
+for (const allowed of [true, false]) {
+  test(`logical boundary return retry adds no delivery after ${allowed ? 'dispatch' : 'current access loss'}`, async () => {
+    const records: ObservationRecord[] = [];
+    const observer = installHostObservation(createHostObservationConnection({
+      include: ['compute'],
+      correlation: {include: ['task']},
+      deliver: record => {records.push(record);},
+    }))!;
+    const firstReturn = Promise.withResolvers<void>();
+    let current = true;
+    let currentChecks = 0;
+    let returnAttempts = 0;
+    const originalLoan = {
+      current() {currentChecks++; return current;},
+      release() {
+        returnAttempts++;
+        if (returnAttempts === 1) {
+          firstReturn.resolve();
+          throw new Error('Original observation return is pending');
+        }
+      },
+    };
+    assert.equal(observer.logicalBoundary({task: 19},
+      {state: 'projected', keyWire: originalLogicalKey, phase: 'settled'}, originalLoan), true);
+    current = allowed;
+    await firstReturn.promise;
+    assert.equal(observer.status().active, 1);
+    assert.equal(observer.status().loss.logicalBoundaryReturnPending, 1);
+    assert.equal(observer.status().loss.logicalBoundaryUnavailable, allowed ? undefined : 1);
+    const deliveredKeys = () => records.map(record => record.attributes['actql.logical_step.key']);
+    const originalDelivery = allowed ? [originalLogicalKey] : [];
+    assert.deepEqual(deliveredKeys(), originalDelivery);
+
+    current = true;
+    await observer.close();
+    await observer.close();
+    assert.equal(returnAttempts, 2);
+    assert.equal(currentChecks, 1);
+    assert.equal(observer.status().cleanupPending, false);
+    assert.deepEqual(deliveredKeys(), originalDelivery);
+  });
+}
+
 test('logical boundary metadata reports explicit unavailable and rejects fabricated completion or reserved-event bypass', async () => {
   const records: ObservationRecord[] = [], observer = installHostObservation(createHostObservationConnection({
     include: ['compute'], correlation: {include: ['task']}, deliver: (record => records.push(record)) as CaptureRecord,
