@@ -35,7 +35,7 @@ import {runPackedCompositionChild} from './packed-composition-child.mjs';
 import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
 import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
-import {committedEffectApprovalExit, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
+import {committedEffectApprovalExit, readCommittedEffectReceipts, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
@@ -1742,8 +1742,9 @@ try {
       assert.deepEqual((await execution.result('answer').describe()).columns,
         targetReadApprovalExpected.columns);
     }
-    console.log(compositionOriginal ? JSON.stringify({ref, pid: process.pid, run: state.run_id,
-      status: state.status, physicalStop: state.control?.physical_stop}) : 'published');
+    console.log(compositionOriginal || targetReadApproval
+      ? JSON.stringify({ref, pid: process.pid, run: state.run_id,
+        status: state.status, physicalStop: state.control?.physical_stop}) : 'published');
   } else {
     throw new Error('InvalidPackedEffectStep');
   }
@@ -1871,15 +1872,12 @@ try {
     break acceptance;
   }
   async function adoptPackedEffect(environment: ProfileEnvironment, profile: object,
-    publicationPath: string, accountWire: string) {
+    publicationPath: string, accountWire: string, storeObjects?: number) {
     const effectDirectory = environment.ACTQL_LOCAL_STATE_DIR;
     const artifactDirectory = sourceAdoption.artifactDirectory;
     const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
     const configuration = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
-      directory: effectDirectory, configuredHttps: true, resultName: 'answer',
-      // The two read approvals and the Effect each retain a checkpoint,
-      // continuation and review alongside the capture, preview and result.
-      ...(environment.PACKED_TARGET_READ_APPROVAL === '1' ? {storeObjects: 12} : {})});
+      directory: effectDirectory, configuredHttps: true, resultName: 'answer', storeObjects});
     const operatorHome = effectDirectory + '-operator';
     const operatorConfiguration = join(operatorHome, '.config', 'actql');
     await mkdir(operatorConfiguration, {recursive: true, mode: 0o700});
@@ -2095,9 +2093,9 @@ try {
 } finally {verifyOpens();}
 `);
   }
-  const adoptTargetRead = (environment: ProfileEnvironment) =>
+  const adoptTargetRead = (environment: ProfileEnvironment, storeObjects = 12) =>
     adoptPackedEffect({...environment, PACKED_EFFECT_AUTHORIZATION: join(root, 'target-read-authorization.json')},
-      coinstalledProfile, join(root, 'effect-publication.json'), targetReadAccount);
+      coinstalledProfile, join(root, 'effect-publication.json'), targetReadAccount, storeObjects);
   const targetPaths = targetReadApprovalExpected.writes.map(({target}: {target: string}) =>
     '/services/data/v62.0/sobjects/' + target) as string[];
   const descriptions = [...new Set(targetPaths.map(path => path.slice(0, path.lastIndexOf('/')) + '/describe'))];
@@ -2125,7 +2123,9 @@ try {
       }
     }
     const beforeAdopt = server.seen.length;
-    environment = await adoptTargetRead(environment);
+    // Three approvals each hold a checkpoint, continuation and review. The
+    // capture, preview and private Result remain held while saving the public Result.
+    environment = await adoptTargetRead(environment, 13);
     assert.equal(server.seen.length, beforeAdopt, 'adopting without running performs no provider I/O');
     if (mode === 'combined') {
       assert.equal((await runChild('effect-run.mjs', environment, ['target-seed-root'])).trim(), 'combined-root-ready');
@@ -2139,13 +2139,39 @@ try {
       ['target-resume', ['2'], 'held'], ['answer', [], 'approved'],
     ] as const;
     const phases = [...approvalPhases, ['resume', [], 'published'], ['recheck', [], 'published']] as const;
+    let publishedTarget: {pid: number; run: string; status: string; physicalStop: string; ref: unknown} | undefined;
+    let publishedReceipts: ReturnType<typeof readCommittedEffectReceipts> | undefined;
     async function runPhase(env: ProfileEnvironment, start: number, [step, args, expected]: typeof phases[number]) {
       if (step === 'answer' || (step === 'target-answer' && args[0] === '1')) {
         await runChild('effect-run.mjs', env, [step, ...args], committedEffectApprovalExit);
       } else {
         const offset = server.seen.length;
         try {
-          assert.equal((await runChild('effect-run.mjs', env, [step, ...args])).trim(), expected);
+          const observed = (await runChild('effect-run.mjs', env, [step, ...args])).trim();
+          if (step === 'resume' || step === 'recheck') {
+            const publication = JSON.parse(observed) as NonNullable<typeof publishedTarget>;
+            const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
+            assert.deepEqual(publication.ref, ref);
+            assert.equal(publication.status, 'succeeded');
+            assert.equal(publication.physicalStop, 'confirmed');
+            const receipts = readCommittedEffectReceipts(env.ACTQL_LOCAL_STATE_DIR, ref.runDefinitionCid);
+            assert.equal(receipts.length, targetPaths.length);
+            for (const {body} of receipts) {
+              assert.ok(body instanceof Uint8Array);
+              assert.equal(JSON.parse(Buffer.from(body).toString('utf8')).typed_outcome.state, 'applied');
+            }
+            if (step === 'resume') {
+              publishedTarget = publication;
+              publishedReceipts = receipts;
+            } else {
+              assert.ok(publishedTarget);
+              assert.notEqual(publication.pid, publishedTarget.pid);
+              assert.deepEqual(publication, {...publishedTarget, pid: publication.pid});
+              assert.deepEqual(receipts, publishedReceipts);
+            }
+          } else {
+            assert.equal(observed, expected);
+          }
         } catch (error) {
           if (step === 'resume' || step === 'recheck') {
             const attempts = server.seen.slice(offset);
@@ -2220,6 +2246,7 @@ try {
     console.log('packed Effect target-read approval acceptance ' + JSON.stringify({
       transport, rootKind: targetReadFreshOnly ? mode : targetReadCombined ? 'retained-combined' : 'fresh',
       phases: phases.map(([step]) => step), targetReads, effectWrites,
+      appliedReceipts: publishedReceipts?.length, physicalStop: publishedTarget?.physicalStop,
       ...(targetReadCombined ? {legacyDatabaseOpens: 0, ledgerAtDispatch} : {}),
       expected: 'effect-target-read-approval.expected.json'}));
     if (mode === 'combined' && transport === 'local') {
