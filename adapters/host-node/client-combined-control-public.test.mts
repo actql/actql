@@ -165,6 +165,42 @@ for (const mode of ['local', 'remote'] as const) {
     await writeFile(path, malformed);
     const fixture = await openCombinedControl(t, mode, {scratch, accountFile: join(directory, 'source/account.json'),
       realization: 'https-source-query'});
+    const originalPath = fs.realpathSync(path);
+    const {openSync, readSync, closeSync} = fs;
+    type Reader = {bytes: number; returned: boolean};
+    const readers: Reader[] = [];
+    const active = new Map<number, Reader>();
+    const opened = t.mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
+      const fd = openSync(...args);
+      if (args[0] === originalPath) {
+        const reader = {bytes: 0, returned: false};
+        readers.push(reader);
+        active.set(fd, reader);
+      }
+      return fd;
+    });
+    const read = t.mock.method(fs, 'readSync', (fd: number, ...args: unknown[]) => {
+      const count = Reflect.apply(readSync, fs, [fd, ...args]) as number;
+      const reader = active.get(fd);
+      if (reader !== undefined) reader.bytes += count;
+      return count;
+    });
+    const closed = t.mock.method(fs, 'closeSync', (fd: number) => {
+      closeSync(fd);
+      const reader = active.get(fd);
+      if (reader !== undefined) {
+        reader.returned = true;
+        active.delete(fd);
+      }
+    });
+    syncBuiltinESMExports();
+    t.after(() => {
+      opened.mock.restore();
+      read.mock.restore();
+      closed.mock.restore();
+      syncBuiltinESMExports();
+    });
+
     const signal = AbortSignal.timeout(15_000);
     const query = 'SELECT id, left_vector, right_vector FROM vectors ORDER BY id';
     const run = await fixture.client.startSource(query, {format: 'sql', signal});
@@ -172,6 +208,9 @@ for (const mode of ['local', 'remote'] as const) {
     assert.equal(state.status, 'failed');
     assert.equal(state.control?.physical_stop, 'confirmed');
     assert.equal(state.result_available, false);
+    const refusedReader = {bytes: Buffer.byteLength(malformed), returned: true};
+    assert.deepEqual(readers, [refusedReader]);
+    assert.equal(active.size, 0);
     await assert.rejects(run.result('main').all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
     const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
     try {
@@ -187,6 +226,8 @@ for (const mode of ['local', 'remote'] as const) {
       assert.equal(again.status, 'failed');
       await assert.rejects(retained.result('main').all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
       assert.equal(published.get()?.count, 0);
+      assert.deepEqual(readers, [refusedReader]);
+      assert.equal(active.size, 0);
 
       const next = await fixture.client.startSource(query, {format: 'sql', signal});
       assert.notDeepEqual(next.ref, run.ref);
@@ -195,6 +236,11 @@ for (const mode of ['local', 'remote'] as const) {
       assert.deepEqual(rows.map(row => row.id), [1, 2, 3]);
       assert.equal(rows[2].right_vector, null);
       assert.equal(published.get()?.count, 1);
+      const successfulReader = {bytes: Buffer.byteLength(original), returned: true};
+      assert.deepEqual(readers, [refusedReader, successfulReader]);
+      assert.equal(active.size, 0);
+      await fixture.client.close();
+      assert.deepEqual(readers, [refusedReader, successfulReader]);
     } finally {
       journal.close();
     }
