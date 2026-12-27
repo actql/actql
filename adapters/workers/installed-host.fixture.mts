@@ -63,6 +63,17 @@ export async function exercise(originals: WorkerdHostInstallation['originals']) 
   const open = install();
   const owner = await open(options);
   const original = await session(owner, async client => {
+    const text = 'SELECT 7 AS n';
+    const check = (program: string) => client.check(program, {kind: 'text', scope: 'bound_input', format: 'sql'});
+    const checked = await check(text);
+    const unsupported = await check("SELECT fetch('https://must-not-resolve.invalid/') AS n");
+    const plan = await client.plan(text, {format: 'sql'});
+    const planning = {
+      accepted: checked.outcome === 'completed' && checked.report.verdict === 'verified',
+      unsupportedVerified: unsupported.outcome === 'completed' && unsupported.report.verdict === 'verified',
+      steps: 'logical_map' in plan ? plan.logical_map.steps.length : 0,
+      starts,
+    };
     const aborted = await refusal(() => client.startSource('SELECT 5 AS n',
       {format: 'sql', requestId: 'before-start', signal: AbortSignal.abort()}));
     let siblingStarts = 0;
@@ -81,7 +92,7 @@ export async function exercise(originals: WorkerdHostInstallation['originals']) 
       return [code, await completed.result('answer').all()] as const;
     });
     const startsBeforeSubmission = starts;
-    const run = await client.startSource('SELECT 7 AS n', {format: 'sql', requestId: 'workerd-original'});
+    const run = await client.startSource(text, {format: 'sql', requestId: 'workerd-original'});
     const issued = getSubmissionOutcome(run);
     if (issued?.kind !== 'ready') throw new Error('Missing original admission');
     const result = await read(run);
@@ -90,7 +101,7 @@ export async function exercise(originals: WorkerdHostInstallation['originals']) 
     const closeWhileLeased = await refusal(() => owner.close());
     return {result, submissionRef: issued.submissionRef, admission: issued.admission,
       durability: client.profile.durability, aborted, stopped, startsBeforeSubmission, siblingRows, siblingStarts,
-      closeWhileLeased};
+      closeWhileLeased, planning};
   });
   const closed = await refusal(() => owner.connect());
   const reopened = await session(await open(options), async client => {

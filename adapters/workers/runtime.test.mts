@@ -162,6 +162,10 @@ function checkInstalledRuns(activation: Awaited<ReturnType<InstalledCases['exerc
   assert.equal(activation.cleanups.length, 1);
   assert.equal((activation.cleanups[0] as {resourceUsage: {attempts: string}}).resourceUsage.attempts, '1');
   const {original, reopened, starts, closed, foreign} = admission;
+  assert.equal(original.planning.accepted, true);
+  assert.equal(original.planning.unsupportedVerified, false);
+  assert.ok(original.planning.steps > 0);
+  assert.equal(original.planning.starts, 0);
   assert.equal(original.aborted, 'SubmissionNotSent');
   assert.equal(original.stopped, 'SubmissionNotSent');
   assert.equal(original.startsBeforeSubmission, 0);

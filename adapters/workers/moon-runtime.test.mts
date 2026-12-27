@@ -50,6 +50,12 @@ test('generated-runtime gate rejects unreviewed side channels without rejecting 
     assert.throws(() => checkPureRuntime(source, true), /GeneratedRuntime(IO|Import)/, source);
   }
   checkPureRuntime('Date.now(); performance.now(); setTimeout(() => {}, 0);', true);
+  assert.throws(() => checkPureRuntime(`
+    const capturedFetch = fetch;
+    async function plan() {
+      try { await capturedFetch('https://must-not-resolve.invalid/'); } catch {}
+    }
+  `, true), {message: 'GeneratedRuntimeIO: fetch'});
   checkPureRuntime('// fetch and process are documentation\nconst description = "node:fs";');
 });
 
