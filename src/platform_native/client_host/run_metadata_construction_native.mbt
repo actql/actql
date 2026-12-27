@@ -23,11 +23,9 @@ fn NativeLocalJournalReadQueries::fund_read_metadata(
   execution : Int64,
   retain_output~ : Bool = true,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  let raw = if @resources.has_managed_allocator_placement() {
-    Int64::max(retained, execution)
-  } else {
-    0L
-  }
+  let raw = native_read_metadata_working_placement(
+    Int64::max(retained, execution),
+  )
   self
   .reserve_metadata_construction(retained, execution, raw, retain_output~)
   .map(_ => ())

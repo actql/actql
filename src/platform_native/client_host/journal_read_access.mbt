@@ -52,6 +52,17 @@ priv struct NativeClientJournalReadAccess {
 }
 
 ///|
+// An original Read can back a single metadata allocation with the full
+// measured peak. JS does not use the Native working placement.
+fn native_read_metadata_working_placement(peak : Int64) -> Int64 {
+  if @resources.has_managed_allocator_placement() {
+    peak
+  } else {
+    0L
+  }
+}
+
+///|
 fn client_journal_run_definition_schema(
   database : @sqlite.Database,
   reads : NativeClientJournalReadAccess?,
