@@ -1,8 +1,8 @@
-import type {runtimeCore} from '../host-common/runtime-core.mjs';
+import type {remoteSiteControl} from '../host-common/remote-site-control.mjs';
 import type {projectRemoteDispatchResponse} from './remote-site-client.mjs';
 import type {bindDirectTransferHttps} from '../site-node/https-direct-transfer.mjs';
 
-type SiteControl = ReturnType<typeof runtimeCore>['remoteSiteControl'];
+type SiteControl = ReturnType<typeof remoteSiteControl>;
 type SiteBinding = Readonly<{siteKey: string; siteGeneration: number}>;
 type DispatchOperation = {dispatch: Parameters<SiteControl['identity']>[0]; signal?: AbortSignal};
 type DispatchAnswer = ReturnType<typeof projectRemoteDispatchResponse>;
