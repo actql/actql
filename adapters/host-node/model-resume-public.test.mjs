@@ -1766,7 +1766,8 @@ test('public Model: exactly one expired Model cancellation takeover can record r
 test('Configured INFER retains more Model evidence objects than the Journal reservation limit', async t => {
   const count = 16;
   const batches = 36;
-  const f = await fixture(t, {immediate: true, combined: true, count, batches,
+  const retainedEvidenceObjects = batches * (count * 7 + 3);
+  const f = await fixture(t, {immediate: true, combined: true, count, batches, retainedEvidenceObjects,
     inputTexts: Array.from({length: count}, (_, index) => `input-${String(index).padStart(4, '0')}`)});
   const report = f.phase('evidence-capacity');
   assert.equal(report.calls, count * batches);
@@ -1776,7 +1777,7 @@ test('Configured INFER retains more Model evidence objects than the Journal rese
   try {
     const {reserved_bytes, reserved_objects} = store.prepare(`SELECT reserved_bytes, reserved_objects FROM actql_capacity
       WHERE namespace = 'model_evidence_custody' AND reservation_key = 'store'`).get();
-    assert.equal(reserved_objects, batches * (count * 7 + 3));
+    assert.equal(reserved_objects, retainedEvidenceObjects);
     assert.ok(reserved_objects > 4096);
     const records = store.prepare(`SELECT count(*) AS count, min(length(body)) AS minimum, max(length(body)) AS maximum
       FROM actql_records WHERE namespace = 'model_evidence_custody'`).get();

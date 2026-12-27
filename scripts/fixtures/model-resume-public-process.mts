@@ -26,7 +26,8 @@ type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' |
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
     'contextManager' | 'journalObserver', string>;
-  root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
+  root: string; phase: string; batches?: number; retainedEvidenceObjects?: number;
+  transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   projectFiles?: boolean;
   adopted?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
@@ -743,6 +744,10 @@ async function openAdoptedModelProvider() {
       transport === 'https' ? 'remote' : 'local', certPath, '--result-answer',
       `--base-environment=${runtime.environment}`,
       `--model-items=${count}`,
+      ...(options.retainedEvidenceObjects === undefined ? [] : [
+        `--retained-model-runs=${options.batches}`,
+        `--retained-model-evidence-objects=${options.retainedEvidenceObjects}`,
+      ]),
       ...(options.projectFiles ? ['--project-files'] : []),
       ...(options.immediate ? [] : ['--delegate-model']),
       ...(phase === 'preparation-delegate' ? ['--delegate-preparation'] : []),

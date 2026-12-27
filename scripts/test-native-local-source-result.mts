@@ -349,14 +349,16 @@ export function finiteValuesOperatorAccount(omitRead?: FixtureRunRead, cancellat
 // Install the existing finite Values originals for a public adopted HTTPS fixture.
 export async function writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory,
   omitRead, cancellation = false, resultName = 'main', resultNames = [resultName],
-  computeOutcome = 'allow', configuredHttps, resultFormats, resultBytes, capacity, numericRows, storeObjects, valuesMaxRows,
+  computeOutcome = 'allow', configuredHttps, resultFormats, resultBytes, capacity, numericRows, storeObjects,
+  storeCapacityRuns, valuesMaxRows,
   requestMemory, sourceFreeMaxWork, readAnsweringAuthorities, delegateResult = false}: {
   artifactDirectory: string; artifact: Parameters<typeof writeFiniteSourcePolicyFixture>[0]['artifact'];
   directory: string; omitRead?: FixtureRunRead; cancellation?: boolean; resultName?: string;
   resultNames?: string[]; computeOutcome?: 'allow' | 'delegate'; configuredHttps?: boolean;
   resultFormats?: ReadFixture['native']['result_read']['formats']; resultBytes?: number; capacity?: JsonObject; numericRows?: number;
   requestMemory?: FixtureRequestMemory; sourceFreeMaxWork?: number;
-  storeObjects?: number; valuesMaxRows?: number; readAnsweringAuthorities?: string[]; delegateResult?: boolean;
+  storeObjects?: number; storeCapacityRuns?: number; valuesMaxRows?: number;
+  readAnsweringAuthorities?: string[]; delegateResult?: boolean;
 }) {
   const sourceDirectory = join(directory, 'source');
   await mkdir(directory, {mode: 0o700});
@@ -371,6 +373,14 @@ export async function writeFiniteValuesOperatorFixture({artifactDirectory, artif
   if (sourceFreeMaxWork !== undefined) runPolicy.source_free.max_work = sourceFreeMaxWork;
   if (valuesMaxRows !== undefined) runPolicy.source_free.values_max_rows = valuesMaxRows;
   if (storeObjects !== undefined) runPolicy.store_objects = storeObjects;
+  if (storeCapacityRuns !== undefined) {
+    assert(Number.isSafeInteger(storeCapacityRuns) && storeCapacityRuns > 0);
+    const capacityPerRun = runPolicy.store_capacity_bytes;
+    assert(capacityPerRun !== undefined && capacityPerRun > 0);
+    const retainedCapacity = capacityPerRun * storeCapacityRuns;
+    assert(Number.isSafeInteger(retainedCapacity));
+    runPolicy.store_capacity_bytes = retainedCapacity;
+  }
   readOriginal.native.result_read.result_names = resultNames;
   if (resultFormats !== undefined) readOriginal.native.result_read.formats = resultFormats;
   if (resultBytes !== undefined) {

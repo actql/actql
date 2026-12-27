@@ -51,6 +51,14 @@ const retainedRunsOption = options.find(option => option.startsWith('--retained-
 const retainedRuns = retainedRunsOption === undefined ? 1 : Number(retainedRunsOption.slice('--retained-model-runs='.length));
 assert(Number.isSafeInteger(retainedRuns) && retainedRuns > 0 &&
   (retainedRunsOption === undefined || acquiredDatabase === undefined));
+const retainedEvidenceOption = options.find(option => option.startsWith('--retained-model-evidence-objects='));
+const retainedEvidenceObjects = retainedEvidenceOption === undefined ? 0 :
+  Number(retainedEvidenceOption.slice('--retained-model-evidence-objects='.length));
+if (retainedEvidenceOption !== undefined) {
+  assert(retainedRunsOption !== undefined && Number.isSafeInteger(retainedEvidenceObjects) && retainedEvidenceObjects > 0);
+}
+const storeObjects = 32 * retainedRuns + retainedEvidenceObjects;
+assert(Number.isSafeInteger(storeObjects));
 const secondModelScope = options.includes('--second-model-scope');
 const filePolicy = declaredFile ? nativeFileModelEffectPolicy() : undefined;
 const capacity = inputLimit
@@ -73,8 +81,9 @@ const source = acquired !== undefined
   }, resolve('node_modules/@actql/local-node'))).configurationDirectory
   : await writeFiniteValuesOperatorFixture({
     artifactDirectory: runtime, artifact, directory, configuredHttps: mode === 'remote', capacity,
-    // Reserve the existing Model evidence and Result allowance per retained Run.
-    storeObjects: 32 * retainedRuns, cancellation: options.includes('--allow-run-cancellation'),
+    // Keep the ordinary per-Run allowance alongside the evidence series under test.
+    storeObjects, cancellation: options.includes('--allow-run-cancellation'),
+    ...(retainedEvidenceObjects === 0 ? {} : {storeCapacityRuns: retainedRuns}),
     ...(options.includes('--delegate-preparation') ? {computeOutcome: 'delegate'} : {}),
     ...(options.includes('--result-answer') ? {resultName: 'answer'} : {}),
     ...(projectFiles ? {resultNames: ['answer', 'main']} : {}),
