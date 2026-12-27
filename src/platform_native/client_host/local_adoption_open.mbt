@@ -24,7 +24,7 @@ fn begin_native_local_host_adoption_original(
   journal_adoption_open~ : NativeLocalJournalAdoptionOpen? = None,
   source_originals~ : NativeLocalInstalledSources? = None,
   source_documents~ : Array[String] = [],
-  funded_journal_settings~ : (String, String)? = None,
+  funded_journal_settings~ : Array[String] = [],
   retained_sdk_read~ : Bool = false,
   read_effective_account? : (Bytes) -> Int32,
   retained_product~ : NativeLocalRetainedProductOpening? = None,

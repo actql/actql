@@ -88,7 +88,7 @@ struct NativeLocalAdoptionCapture {
   model_authorization : NativeLocalModelAuthorizationOriginal?
   source_originals : NativeLocalInstalledSources?
   source_documents : Array[String]
-  funded_journal_settings : (String, String)?
+  funded_journal_settings : Array[String]
   crypto : @crypto.Library
   root_opening : NativeLocalAdoptionRootOpening
   existing_only : Bool
@@ -128,7 +128,7 @@ fn prepare_local_existing_adoption_capture(
     return Err(ConfigurationLimit)
   }
   let source_documents : Array[String] = []
-  let mut funded_journal_settings = None
+  let funded_journal_settings : Array[String] = []
   if (source_originals, construction) is (Some(sources), Some(prepare)) {
     let fund = (retained, execution) => {
       prepare({
@@ -149,13 +149,17 @@ fn prepare_local_existing_adoption_capture(
         return Err(InvalidInput)
       }
       source_documents.push(name)
+      funded_journal_settings.push(name)
       if NativeLocalSourceInstallation::HttpsSite(site).uses_funded_site_inventory_file() {
         guard name != site.name else { return Err(InvalidInput) }
-        funded_journal_settings = Some((name, site.name))
       }
     }
     for original in sources.originals {
       if original is HttpsSite(site) {
+        if input.configuration_files.contains(site.name) &&
+          !funded_journal_settings.contains(site.name) {
+          funded_journal_settings.push(site.name)
+        }
         if original.uses_funded_site_inventory_file() {
           guard input.configuration_files.contains(site.name) else {
             return Err(InvalidInput)

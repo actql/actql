@@ -81,20 +81,14 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
     } else if bootstrap is Some(_) {
       return Err(InvalidInput)
     }
-    let funded_settings = match self.funded_journal_settings {
-      None => None
-      Some((environment, inventory)) => {
-        guard canonical_queries is Some(_) &&
-          self.settings.files
-          .iter()
-          .find_first(file => file.name == environment)
-          is Some(environment) &&
-          self.settings.files.iter().find_first(file => file.name == inventory)
-          is Some(inventory) else {
-          return Err(CustodyLost)
-        }
-        Some((environment, inventory))
-      }
+    // Each selected original carries its own measured extent from adoption.
+    let funded_settings = self.settings.files.filter(file => {
+      self.funded_journal_settings.contains(file.name) &&
+      file.original.description().size >
+      @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()
+    })
+    if !funded_settings.is_empty() && canonical_queries is None {
+      return Err(CustodyLost)
     }
     match
       initialize_native_local_client_custody(

@@ -1,10 +1,9 @@
 ///|
 #cfg(target="js")
-fn funded_adoption_settings_fixture() -> (
-  String,
-  NativeLocalInstalledSources,
-  Array[(String, Bytes)],
-) raise {
+fn funded_adoption_settings_fixture(
+  environment_bytes~ : Int32 = 3969549,
+  inventory_bytes~ : Int32 = 169168,
+) -> (String, NativeLocalInstalledSources, Array[(String, Bytes)]) raise {
   let path = create_epoch_test_directory()
   let root = open_private_host_test_root(path~)
   defer root.close().unwrap()
@@ -16,11 +15,13 @@ fn funded_adoption_settings_fixture() -> (
   let originals = [
     (
       "environment.json",
-      @utf8.encode(environment + " ".repeat(3969549 - environment.length())),
+      @utf8.encode(
+        environment + " ".repeat(environment_bytes - environment.length()),
+      ),
     ),
     (
       "source-installation.json",
-      @utf8.encode(inventory + " ".repeat(169168 - inventory.length())),
+      @utf8.encode(inventory + " ".repeat(inventory_bytes - inventory.length())),
     ),
   ]
   local_adoption_write(root, "account.json", @utf8.encode(account)).unwrap()
@@ -117,46 +118,53 @@ fn with_funded_adoption_settings(
 
 ///|
 #cfg(target="js")
+fn check_funded_adoption_settings_read(
+  journal : NativeLocalJournalCapture,
+  issue : NativeLocalJournalCaptureIssue?,
+  originals : Array[(String, Bytes)],
+) -> Unit raise {
+  guard issue is None && journal.opening is JournalAcquired(connection) else {
+    fail("the selected originals did not open")
+  }
+  for (name, body) in originals {
+    let stored = journal
+      .with_original_read(_ => {
+        journal.with_original_journal_queries((_, queries) => {
+          let manifest = connection.session.settings.manifest
+          let point = @host.client_local_journal_settings_manifest_point(
+            funded=true,
+          )
+          guard queries.funded_row(
+              @host.ReadKey(point.key),
+              point.max_body_bytes,
+              NativeLocalJournalReadQueries::fund_bounded_row,
+            )
+            is Ok(row) &&
+            row.revision == 0L &&
+            row.body == manifest &&
+            @host.client_local_retained_product_manifest_descriptions(row.body)
+            is Ok(files) &&
+            files.iter().find_first(file => file.name == name) is Some(expected) &&
+            expected.size == body.length().to_int64() &&
+            expected.content_cid == "sha256:" + @sha.hex(body) else {
+            return Err(CustodyLost)
+          }
+          retained_product_settings_file(queries, expected)
+        })
+      })
+      .unwrap()
+      .unwrap()
+    assert_true(stored == body)
+  }
+}
+
+///|
+#cfg(target="js")
 test "funded adoption settings keep each original extent and CID on a cold Journal Read" {
   let (path, sources, originals) = funded_adoption_settings_fixture()
   for fresh in [true, false] {
     with_funded_adoption_settings(path, sources, fresh, (journal, issue) => {
-      guard issue is None && journal.opening is JournalAcquired(connection) else {
-        fail("the selected originals did not open")
-      }
-      for (name, body) in originals {
-        let stored = journal
-          .with_original_read(_ => {
-            journal.with_original_journal_queries((_, queries) => {
-              let manifest = connection.session.settings.manifest
-              let point = @host.client_local_journal_settings_manifest_point(
-                funded=true,
-              )
-              guard queries.funded_row(
-                  @host.ReadKey(point.key),
-                  point.max_body_bytes,
-                  NativeLocalJournalReadQueries::fund_bounded_row,
-                )
-                is Ok(row) &&
-                row.revision == 0L &&
-                row.body == manifest &&
-                @host.client_local_retained_product_manifest_descriptions(
-                  row.body,
-                )
-                is Ok(files) &&
-                files.iter().find_first(file => file.name == name)
-                is Some(expected) &&
-                expected.size == body.length().to_int64() &&
-                expected.content_cid == "sha256:" + @sha.hex(body) else {
-                return Err(CustodyLost)
-              }
-              retained_product_settings_file(queries, expected)
-            })
-          })
-          .unwrap()
-          .unwrap()
-        assert_true(stored == body)
-      }
+      check_funded_adoption_settings_read(journal, issue, originals)
     })
   }
   let filename = funded_adoption_settings_database(path)

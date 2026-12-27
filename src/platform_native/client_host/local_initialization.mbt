@@ -18,7 +18,7 @@ fn initialize_native_local_client_custody(
   initial_signing~ : NativeLocalInitialSigningCapture? = None,
   bootstrap~ : NativeClientJournalBootstrapAccess? = None,
   canonical_queries~ : NativeLocalJournalReadQueries? = None,
-  funded_settings~ : (NativeLocalSelectedFile, NativeLocalSelectedFile)? = None,
+  funded_settings~ : Array[NativeLocalSelectedFile] = [],
   adoption_marker~ : Bytes? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if !(initialization is WithOperationCustody) && initial_signing is Some(_) {
@@ -130,28 +130,19 @@ fn insert_bootstrap_journal_mutations(
   rows : Array[@host.ClientJournalPhysicalMutation],
   bootstrap : NativeClientJournalBootstrapAccess?,
   canonical_queries~ : NativeLocalJournalReadQueries? = None,
-  funded_settings~ : (NativeLocalSelectedFile, NativeLocalSelectedFile)? = None,
+  funded_settings~ : Array[NativeLocalSelectedFile] = [],
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   for write in rows {
     let funded = if write.body.length() <= @host.CLIENT_RUN_JOURNAL_BODY_BYTES {
       None
     } else {
-      funded_settings.bind(settings => {
-        let environment = settings.0
-        let inventory = settings.1
-        if write.target ==
-          @host.client_local_journal_settings_file_point(
-            environment.original.description(),
-          ).key {
-          Some(environment)
-        } else if write.target ==
-          @host.client_local_journal_settings_file_point(
-            inventory.original.description(),
-          ).key {
-          Some(inventory)
-        } else {
-          None
-        }
+      funded_settings
+      .iter()
+      .find_first(file => {
+        write.target ==
+        @host.client_local_journal_settings_file_point(
+          file.original.description(),
+        ).key
       })
     }
     let inserted = match (canonical_queries, funded) {
