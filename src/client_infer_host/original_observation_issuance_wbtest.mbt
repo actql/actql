@@ -1003,6 +1003,44 @@ test "complete original observation keeps compiler order when the second Model o
       )
     }
   }
+  // The aggregate proof lets the sibling quote its inventory on the same
+  // Ledger, without turning the issuer's reservation into the sibling's.
+  assert_eq(observation_issuance_owner_slot_offset(issued, ordered[0]), Some(0))
+  let before_inventory = @resources.ledger_usage(ledger)
+  let (count, retained, execution) = original_infer_capture_inventory_capacity(
+    ordered[0],
+    publication,
+  ).unwrap()
+  assert_eq(count, 1)
+  assert_eq(@resources.ledger_usage(ledger), before_inventory)
+  assert_true(
+    grow_original_infer_publication_capacity(
+      ordered[0],
+      publication,
+      retained,
+      execution,
+    )
+    is Err(Model(@model.OutputIdentity)),
+  )
+  assert_eq(@resources.ledger_usage(ledger), before_inventory)
+  let inventory = reserve_original_infer_publication_capacity(
+    ordered[0],
+    retained,
+    execution,
+  ).unwrap()
+  let funded_inventory = @resources.ledger_usage(ledger)
+  assert_eq(
+    funded_inventory.peak_retention_bytes,
+    Int64::max(
+      before_inventory.peak_retention_bytes,
+      funded_inventory.reserved_retention_bytes,
+    ),
+  )
+  assert_true(release_original_infer_publication_capacity(inventory).unwrap())
+  assert_eq(@resources.ledger_usage(ledger), {
+    ..before_inventory,
+    peak_retention_bytes: funded_inventory.peak_retention_bytes,
+  })
   // This publication lifetime may exceed the immutable component limit if
   // the same parent Ledger admits it, with no Model work or extra authority.
   grow_original_infer_publication_capacity(

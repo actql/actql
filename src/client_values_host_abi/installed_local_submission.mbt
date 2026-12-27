@@ -1800,7 +1800,9 @@ async fn InstalledLocalSubmission::run_computation(
       }),
     )
     if result is Ok(_) {
-      self.model.publish_evaluation()
+      // Regular multi-INFER publication issues the Run observation on its
+      // leading Work. Every projected member must use that same issuer.
+      self.model.publish_evaluation(issuer=self.model.work.get(0))
     }
     match result {
       Err(SourcePreparationRefused(problem)) => {

@@ -116,9 +116,10 @@ pub struct NativeEvaluationInventory {
 }
 
 ///|
-/// An Effect has one completed issuer for its Model group. Verify exact
-/// membership once, then borrow that issuer while each Work keeps its own
-/// Scope, acknowledged slots, authorization and publication reservation.
+/// The completed Run has one observation issuer for its Model group. Verify
+/// exact membership before projecting the Work's own Scope and acknowledged
+/// slots. The issuer's Ledger can quote an unfunded ordinary sibling, while
+/// its publication reservation must be owned by that sibling.
 pub fn NativeClientMockModelWork::evaluation_inventory(
   self : Self,
   issuer : Self,
@@ -135,30 +136,59 @@ pub fn NativeClientMockModelWork::evaluation_inventory(
     self.active is Some(active) &&
     @infer.observation_issuance_owner_slot_offset(observation, active)
     is Some(_) &&
-    self.publication_capacity is Some(capacity) &&
+    issuer.publication_capacity is Some(issuer_capacity) &&
     self.scope is Some(scope) &&
     self.prepared is Some(prepared) &&
     @model.prepared_model_scope(prepared) is Some(bound) &&
     physical_equal(scope, bound) &&
     @publication.run_definition_run_id(self.definition) is Ok(run_id) &&
-    @infer.original_infer_capture_inventory_capacity(active, capacity)
+    @infer.original_infer_capture_inventory_capacity(
+      active,
+      self.publication_capacity.unwrap_or(issuer_capacity),
+    )
     is Ok((count, r, e)) &&
     count > 0 &&
     count == slots.length() &&
-    @publication.model_invocation_scope_slot_count(scope) == count &&
-    @execution.checked_preparation_add_product(self.publication_retained, r, 1L)
-    is Some(retained) &&
-    @execution.checked_preparation_add_product(
-      self.publication_execution,
-      e,
-      1L,
-    )
-    is Some(execution) &&
-    @infer.grow_original_infer_publication_capacity(
-      active, capacity, retained, execution,
-    )
-    is Ok(_) else {
+    @publication.model_invocation_scope_slot_count(scope) == count else {
     return None
+  }
+  let (retained, execution) = match self.publication_capacity {
+    Some(capacity) => {
+      guard @execution.checked_preparation_add_product(
+          self.publication_retained,
+          r,
+          1L,
+        )
+        is Some(retained) &&
+        @execution.checked_preparation_add_product(
+          self.publication_execution,
+          e,
+          1L,
+        )
+        is Some(execution) &&
+        @infer.grow_original_infer_publication_capacity(
+          active, capacity, retained, execution,
+        )
+        is Ok(_) else {
+        return None
+      }
+      (retained, execution)
+    }
+    None => {
+      // File Effect Work already supplies the reservation for its receipt.
+      // An ordinary sibling reserves the measured inventory on the same Run
+      // Ledger. Its later capture must use its own Model and CallScope.
+      guard issuer.grouped_observation_extent is None &&
+        @infer.reserve_original_infer_publication_capacity(active, r, e)
+        is Ok(capacity) else {
+        return None
+      }
+      self.publication_capacity = Some(capacity)
+      (
+        @model.original_model_publication_retained_bytes(capacity),
+        @model.original_model_publication_execution_bytes(capacity),
+      )
+    }
   }
   self.publication_retained = retained
   self.publication_execution = execution
