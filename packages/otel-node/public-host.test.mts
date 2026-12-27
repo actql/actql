@@ -116,12 +116,13 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
   const exportFailure = mode.endsWith('export-failure');
   const unsampled = mode === 'unsampled-parent' || mode === 'check-only-unsampled';
   const sink = await collect(t, exportFailure);
-  const adapter = createNodeHostObservability(mode === 'disabled' ? {} : {endpoint: sink.endpoint,
+  const openObservation = () => createNodeHostObservability(mode === 'disabled' ? {} : {endpoint: sink.endpoint,
     metrics: {endpoint: `${sink.endpoint}/v1/metrics`},
     logs: {endpoint: `${sink.endpoint}/v1/logs`},
     ...(['row-diagnostics', 'denied-run-read'].includes(mode) ? {events: {level: 'diagnostic'},
       measurements: {include: ['duration', 'resources', 'rows']}} : {}),
     ...(mode === 'overflow' ? {projectionLimits: {queueRecords: 1}} : {})});
+  const adapter = openObservation();
   const directory = join(root, 'host');
   const installation = {directory, observation: adapter.connection};
   const owner = 'operator';
@@ -238,6 +239,56 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
         for (let n = 0; n < 2; n++) assert.equal((await run.status()).status, 'succeeded');
         assert.equal(adapter.status().projection!.repeated, before + 2,
           'each unchanged public status suppresses the same Owner fact');
+        if (transport === 'local') {
+          const ref = run.ref;
+          const key = [ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid] as const;
+          const readBudget = () => {
+            const database = new DatabaseSync(journal, {readOnly: true});
+            try {
+              return database.prepare(`SELECT records, bytes, owner_fact_key, configuration_revision FROM client_observation_runs
+                WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?`)
+                .get(...key);
+            } finally {database.close();}
+          };
+          const budget = readBudget();
+          assert(typeof budget?.owner_fact_key === 'string');
+          await closeHost();
+          const reopenedObservation = openObservation();
+          try {
+            client = await localConnect({mode: 'local', owner: 'local', durability: 'durable',
+              installation: {...installation, observation: reopenedObservation.connection}});
+            const restored = await client.attach(ref);
+            assert.deepEqual(restored.ref, ref);
+            assert.equal((await restored.status()).status, 'succeeded');
+            assert.ok(reopenedObservation.status().projection!.repeated > 0);
+            assert.deepEqual(readBudget(), budget);
+            const setBudgetOriginal = (ownerFact: string, revision: string) => {
+              const database = new DatabaseSync(journal);
+              try {
+                const updated = database.prepare(`UPDATE client_observation_runs
+                  SET owner_fact_key = ?, configuration_revision = ?
+                  WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?`)
+                  .run(ownerFact, revision, ...key);
+                assert.equal(updated.changes, 1);
+              } finally {database.close();}
+            };
+            const originalFact = budget.owner_fact_key;
+            const originalRevision = budget.configuration_revision;
+            assert(typeof originalRevision === 'string');
+            try {
+              for (const [ownerFact, revision] of [['invalid-owner-fact', originalRevision],
+                [originalFact, `${originalRevision}-foreign`]] as const) {
+                setBudgetOriginal(ownerFact, revision);
+                const rejectedBudget = readBudget();
+                const before = reopenedObservation.status().projection!.budgetUnavailable;
+                assert.equal((await restored.status()).status, 'succeeded');
+                assert.ok(reopenedObservation.status().projection!.budgetUnavailable > before);
+                assert.deepEqual(readBudget(), rejectedBudget);
+              }
+            } finally {setBudgetOriginal(originalFact, originalRevision);}
+            assert.equal(runRows(), 1);
+          } finally {await closeHost(); await reopenedObservation.close();}
+        }
       }
     }
     await closeHost();
