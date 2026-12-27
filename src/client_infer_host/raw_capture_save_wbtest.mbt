@@ -431,6 +431,20 @@ test "raw save acknowledgement refuses revocation and cancellation without erasi
         @model.acknowledge_saved_model_raw_capture(save) is Err(@model.Stopped),
       )
     } else {
+      assert_true(@model.model_raw_capture_save_current(save) is Ok(_))
+      // The Call may still infer after the Account withdraws only Raw capture.
+      // The existing Save stays bound, but it cannot advance to the Store.
+      original.current.val = evidence_account(@authorization.Allow, operations=[
+        "infer",
+      ])
+      assert_true(
+        @model.model_raw_capture_save_current(save)
+        is Err(@model.Capture(@publication_host.Authorization(_))),
+      )
+      assert_true(
+        @model.acknowledge_saved_model_raw_capture(save)
+        is Err(@model.Capture(@publication_host.Authorization(_))),
+      )
       original.current.val = evidence_account(@authorization.Deny, operations=[
         "infer", "model_raw_capture",
       ])
