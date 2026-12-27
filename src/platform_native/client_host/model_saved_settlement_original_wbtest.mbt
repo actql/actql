@@ -655,6 +655,73 @@ test "dependent Model success Journal points select the exact originating slot a
     is Err(CustodyLost),
   )
 
+  let malformed_dependencies : Array[(String, NativeModelEntryDependency)] = [
+    (
+      "duplicate receiving port",
+      { ..dependency, ports: [dependency.ports[0], dependency.ports[0]], },
+    ),
+    (
+      "missing producer",
+      {
+        ..dependency,
+        ports: [
+          dependency.ports[0],
+          { ..dependency.ports[1], producer_scope: second_observation, },
+        ],
+      },
+    ),
+    (
+      "foreign producer",
+      {
+        ..dependency,
+        producers: [{ ..dependency.producers[0], scope: second_observation, }],
+      },
+    ),
+  ]
+  // Use a new attempt for each saved Entry, preserving the valid original.
+  // Rejection must precede any producer read.
+  for index, (label, malformed) in malformed_dependencies {
+    let (attempt, _, entry, _) = saved_model_journal_rows(
+      run,
+      store,
+      binding,
+      index + 5,
+      dependency=Some(malformed),
+    )
+    database.insert("client_model_call_originals", attempt, entry).unwrap()
+    |> ignore
+    let digest = "sha256:" + @sha.hex(entry)
+    calls.clear()
+    let recovered = journal.transaction_with_reads(
+      () => {
+        journal
+        .read_dependent_model_entry_locked(
+          attempt,
+          digest,
+          entry.length().to_int64(),
+          reads,
+        )
+        .bind(body => {
+          admit_native_saved_dependent_model_entry(reads, run, body, attempt)
+        })
+      },
+      reads=Some(reads),
+    )
+    guard recovered is Err(CustodyLost) else {
+      fail("expected the saved dependency to refuse " + label)
+    }
+    assert_eq(calls, [
+      "fenced",
+      "begin",
+      "read-bounded:client_model_call_originals:" + attempt,
+      "rollback",
+    ])
+  }
+  assert_eq(
+    select(store, dependent_selection, dependent_cap).unwrap().raw_cid,
+    Some(dependent.1),
+  )
+
   assert_true(
     observe_entry(dependent.0, digest, extent - 1L) is Err(CapacityExceeded),
   )
