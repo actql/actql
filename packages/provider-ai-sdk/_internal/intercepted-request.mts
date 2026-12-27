@@ -49,6 +49,7 @@ interface TransportState {
   failure: string | undefined; readerRetired: boolean; retiring: boolean;
   unreadResponse: unknown;
   finishResponse?: () => void;
+  remainingCleanupMs?: () => number;
   bindCredential?: () => void;
   credentialAttempted?: boolean;
 }
@@ -320,7 +321,7 @@ export function prepareSdkTransport(handle: unknown, {fetch, responseLimits, obs
   // Generic/native transports retain their original fetch behavior.
   const physical = originalLocalModelHttpTransport()
     .prepareOriginalUndiciFetch(fetch, original.url, init, limits, state.controller);
-  state.transport = {invoke: physical?.invoke ?? (() => fetch(original.url, init as RequestInit)),
+  const transport: TransportState = {invoke: physical?.invoke ?? (() => fetch(original.url, init as RequestInit)),
     physicalCleanup: physical?.cleanup, physicalRetired: physical === undefined,
     physicalRetirement: undefined, limits, observeAt,
     observedAt: undefined, rawObservation: undefined, responseMode,
@@ -328,8 +329,32 @@ export function prepareSdkTransport(handle: unknown, {fetch, responseLimits, obs
     readerRetired: false, retiring: false, unreadResponse: undefined};
   // Extend the SAME already admitted record only for the selected clock.
   // No temporary spread/empty record on the legacy NONE path.
-  if (physical?.finishResponse !== undefined) state.transport.finishResponse = physical.finishResponse;
-  if (physical?.bindCredential !== undefined) state.transport.bindCredential = physical.bindCredential;
+  state.transport = transport;
+  const callTimeoutMs = physical?.callTimeoutMs;
+  if (callTimeoutMs !== undefined) {
+    let cleanupDeadlineAt: number | undefined;
+    const markInterruption = () => {
+      cleanupDeadlineAt ??= performance.now() + callTimeoutMs;
+    };
+    const abort = () => {
+      markInterruption();
+      // An OS lookup can delay the Request Promise even after abort.
+      // Start the same cleanup before headers and let it retire that Request.
+      if (transport.started && !transport.settled &&
+          transport.unreadResponse === undefined && transport.raw === undefined) {
+        advanceOriginalPhysicalCleanup(state, transport);
+      }
+    };
+    init.signal.addEventListener('abort', abort, {once: true});
+    transport.finishResponse = () => {
+      init.signal.removeEventListener('abort', abort);
+      markInterruption();
+      physical?.finishResponse?.();
+    };
+    transport.remainingCleanupMs = () => cleanupDeadlineAt === undefined
+      ? 0 : Math.max(0, cleanupDeadlineAt - performance.now());
+  }
+  if (physical?.bindCredential !== undefined) transport.bindCredential = physical.bindCredential;
 }
 
 export function bindSdkTransportCredential(handle: unknown) {
@@ -564,7 +589,6 @@ function advanceOriginalPhysicalCleanup(state: PreparationState, transport: Tran
     transport.physicalRetirement = transport.physicalCleanup!().then(retired => {
       transport.physicalRetired = retired === true;
     }, () => { /* Preserve the same original physical cleanup duty. */ }).finally(() => {
-      transport.physicalRetirement = undefined;
       try { state.notify?.(); } catch { /* Physical wake is not Run release. */ }
     });
   }
@@ -592,13 +616,28 @@ export function progressSdkOriginalIoCleanup(handle: unknown) {
   return advanceOriginalPhysicalCleanup(state, transport);
 }
 
-// Join the original return before the Model resumes its Journal Read.
+// Join the original return before the Model resumes its Journal Read, using
+// one window from interruption with the same configured Call duration.
 export async function awaitSdkOriginalIoCleanup(handle: unknown) {
   if (progressSdkOriginalIoCleanup(handle) === true) return true;
   const transport = preparations.get(handle as object)?.transport;
   if (transport?.physicalRetirement === undefined) return false;
-  await transport.physicalRetirement;
-  return transport.physicalRetired;
+  const {physicalRetirement, remainingCleanupMs} = transport;
+  if (remainingCleanupMs === undefined) return false;
+  const remaining = remainingCleanupMs();
+  if (remaining <= 0) return false;
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<false>(resolve => {
+    timer = setTimeout(() => resolve(false), Math.ceil(remaining));
+  });
+  try {
+    return await Promise.race([
+      physicalRetirement.then(() => transport.physicalRetired && remainingCleanupMs() > 0),
+      deadline,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function cleanupSdkPreparation(handle: unknown) {
