@@ -41,7 +41,7 @@ const reportedRecovery = caseId === 'registered-checkpoint-reported-response-rec
 const fault = leaseExpired ? 'expiry' : caseId === 'registered-checkpoint-link-ack-lost' ? 'claim'
   : caseId === 'registered-checkpoint-invalidation-ack-lost' ? 'entry' : undefined;
 assert(caseId === 'registered-checkpoint' || rawDenied || changedRoute || providerUnavailable || missingBinding || fault !== undefined || reportedRecovery);
-assert(phase !== 'cold' || caseId === 'registered-checkpoint' || reportedRecovery || rawDenied);
+assert(phase !== 'cold' || caseId === 'registered-checkpoint' || reportedRecovery || rawDenied || httpsRoute);
 const refused = rawDenied || changedRoute || providerUnavailable || missingBinding || fault !== undefined;
 const positiveSend = approve && !refused;
 const put = (file: string, value: unknown) => writeFile(file, JSON.stringify(value), {mode: 0o600, flag: 'wx'});
@@ -94,7 +94,7 @@ const sdk = await image('dist/index.js', sdkModule, '@ai-sdk/openai', sdkVersion
 // On reopen this case no longer offers the selected route. A valid different
 // registration keeps Host startup independent from the refusal of this Run.
 const activeSelector = approve && providerUnavailable ? 'replacement-selector' : selector;
-const resolvedModel = approve && (changedRoute || providerUnavailable) ? 'replacement-chat' : 'fixture-chat';
+const resolvedModel = !park && (changedRoute || providerUnavailable) ? 'replacement-chat' : 'fixture-chat';
 const routes = Object.freeze([Object.freeze({selector: activeSelector, modelId: resolvedModel, apiMode: 'chat_completions', endpoint,
   structuredCapability: Object.freeze({operation: 'structured_generate', adapter: 'supported', model: 'supported'}),
   providerOptions: Object.freeze({store: false, strictJsonSchema: true}),
@@ -122,7 +122,7 @@ let resourceCutBeforeSend = false;
 let peer: Server | undefined;
 let remote: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
 let listener: Server | undefined, hostPort: number | undefined;
-let intentConflict: string | undefined, resumeStop: string | undefined;
+let intentConflict: string | undefined;
 async function closeRemote() {
   if (listener?.listening) {
     const server = listener;
@@ -360,7 +360,7 @@ try {
     installFixtureClock();
   }
   const missingBindingEvidence = !park && missingBinding ? omitFixtureCombinedModelInput(reference!) : undefined;
-  const intactOnReopen = approve && (changedRoute || providerUnavailable) ? fingerprintFixtureCombinedModelInput(reference!) : undefined;
+  const intactOnReopen = !park && (changedRoute || providerUnavailable) ? fingerprintFixtureCombinedModelInput(reference!) : undefined;
   if (expire) {
     const checkpoint = await read<RunCheckpoint>(checkpointFile);
     advancedTime = Date.parse(checkpoint.expiresAt) + 1;
@@ -537,7 +537,7 @@ try {
             })]);
           } finally { clearTimeout(timer); }
           waitingFor = undefined;
-        } else if (changedRoute || providerUnavailable) {
+        } else if (changedRoute && !httpsRoute || providerUnavailable) {
           // Adoption records revalidation on the answered Run, not in a JS dispatch callback.
           const terminal = await run.wait({until: 'terminal', signal: AbortSignal.timeout(10000)});
           assert.equal(terminal.run_id, signed.run_id);
@@ -545,18 +545,18 @@ try {
           assert.equal(terminal.result_available, false);
           terminalCause = terminal.terminal_error?.code;
           assert.equal(terminalCause, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
-          if (httpsRoute) resumeStop = terminal.control?.physical_stop;
           if (providerUnavailable) unavailableProviderTerminal = terminal.status;
-        } else if (!rawDenied) {
+        } else if (!rawDenied && !httpsRoute) {
           assert.equal((await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)})).status, 'succeeded');
         }
       }
-      if (rawDenied) {
+      if (rawDenied || httpsRoute) {
         const checkpoint = await read<RunCheckpoint>(checkpointFile);
         const terminal = approve ? await run.wait({until: 'terminal', signal: AbortSignal.timeout(10000)}) : await run.status();
         terminalCause = terminal.terminal_error?.code;
         assert.deepEqual([terminal.run_id, terminal.status, terminal.control?.physical_stop, terminal.result_available, terminalCause],
-          [checkpoint.subject.runId, 'failed', 'confirmed', false, 'ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED']);
+          [checkpoint.subject.runId, 'failed', 'confirmed', false,
+            httpsRoute ? 'ACTQL_E_RESUME_REVALIDATION_FAILED' : 'ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED']);
         refusalJournal = {runId: terminal.run_id, revision: terminal.control!.revision, status: terminal.status,
           physicalStop: terminal.control!.physical_stop, resultAvailable: terminal.result_available};
       }
@@ -626,7 +626,7 @@ try {
     if (reportedRecovery && phase === 'cold') {
       ({journal: reportedJournal, registeredEvidence, settlement} = reportedSettlement(reference!));
       assert.equal(reportedJournal.runId, checkpoint.subject.runId);
-    } else if (approve && (changedRoute || providerUnavailable) || rawDenied && !park) {
+    } else if (!park && (changedRoute || providerUnavailable || rawDenied)) {
       const row = journal.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_runs'
         AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(reference!.runDefinitionCid);
       assert(row?.body instanceof Uint8Array);
@@ -724,7 +724,7 @@ try {
   assert.equal(credentialReads, positiveSend ? 1 : 0);
   if (changedRoute || providerUnavailable) {
     originalInputFingerprint = fingerprintFixtureCombinedModelInput(reference!);
-    if (approve) assert.equal(originalInputFingerprint, intactOnReopen);
+    if (!park) assert.equal(originalInputFingerprint, intactOnReopen);
   }
   assert.deepEqual(Object.values(usageCounts), [0, 0, 0]);
   if (missingBindingEvidence !== undefined) {
@@ -735,7 +735,7 @@ try {
     attempts, settlement, typedResult, usageCounts, registeredEvidence, credentialReads, tlsAttempts, peerConnections, posts,
     ...(adopted ? {enteredBeforeSend: resourceCutBeforeSend, checkpointIdentity, reviewRetired} : {resourceCutBeforeSend}),
     legacyDatabaseOpens: 0, boundary, missingOriginalExit, expiryControl, invalidSignatureTarget, invalidSignatureReason, originalInputFingerprint,
-    ...(httpsRoute ? {intentConflict, resumeStop} : {}),
+    ...(httpsRoute ? {intentConflict} : {}),
     ...(changedRoute || providerUnavailable ? {activeSelector, resolvedModel, unavailableProviderTerminal} : {}),
     ...(refusalJournal === undefined ? {} : {journal: refusalJournal}),
     ...(reportedJournal === undefined ? {} : {journal: reportedJournal}),

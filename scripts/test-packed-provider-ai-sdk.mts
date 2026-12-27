@@ -165,11 +165,12 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const providerUnavailable = caseId === unavailableCheckpointProvider;
     const providerChanged = caseId === changedCheckpointProvider || caseId === changedHttpsProvider;
     const rawDenied = caseId === rawCaptureDenied;
-    const expectedFailure = approved || rawDenied && !first ? registeredCheckpointFailures[caseId] : undefined;
+    const savedRefusal = rawDenied || caseId === changedHttpsProvider;
+    const expectedFailure = approved || savedRefusal && !first ? registeredCheckpointFailures[caseId] : undefined;
     const fault = approved ? checkpointFaults[caseId] : undefined;
     const expectedPendingClose = fault === 'entry';
     const shouldSend = approved && caseId === registeredCheckpointCase;
-    assert(first || approved || expired && missingOriginal || phase === 'cold' && (caseId === registeredCheckpointCase || rawDenied));
+    assert(first || approved || expired && missingOriginal || phase === 'cold' && (caseId === registeredCheckpointCase || savedRefusal));
     if (!first) assert.notEqual(pid, originalPid);
     assert.match(original.runDefinitionCid, cid);
     assert.match(original.authorityScopeCid, cid);
@@ -201,12 +202,11 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.equal(value.credentialReads, shouldSend ? 1 : 0);
     if (caseId === changedHttpsProvider) {
       assert.equal(value.intentConflict, approved ? 'intent' : undefined);
-      assert.equal(value.resumeStop, approved ? 'confirmed' : undefined);
     }
     if (providerUnavailable || providerChanged) {
       assert.match(value.originalInputFingerprint as string, cid);
       assert.equal(value.activeSelector, approved && providerUnavailable ? 'replacement-selector' : 'fixture-selector');
-      assert.equal(value.resolvedModel, approved ? 'replacement-chat' : 'fixture-chat');
+      assert.equal(value.resolvedModel, !first ? 'replacement-chat' : 'fixture-chat');
       assert.equal(value.unavailableProviderTerminal, approved && providerUnavailable ? 'failed' : undefined);
       assert.deepEqual(value.registeredEvidence, []);
       if (approved) assert.deepEqual(value.approval, value.checkpointIdentity);
@@ -241,7 +241,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       if (approved) assert.deepEqual(approval, identity);
       assert.equal(value.reviewRetired, phase === 'cold' ? true : undefined);
     }
-    if (rawDenied && !first) {
+    if (savedRefusal && !first) {
       if (approved) assert.deepEqual(approval, value.checkpointIdentity);
       const terminal = value.journal as {runId: string; revision: number};
       assert(terminal && Number.isSafeInteger(terminal.revision) && terminal.revision > 0);
@@ -249,7 +249,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
         status: 'failed', physicalStop: 'confirmed', resultAvailable: false});
       assert.deepEqual(value.registeredEvidence, []);
     }
-    if (shouldSend || phase === 'cold' && !rawDenied) {
+    if (shouldSend || phase === 'cold' && !savedRefusal) {
       const settlement = value.settlement as {slotCid: string; attemptCid: string};
       assert.match(settlement.slotCid, /^sha256:[0-9a-f]{64}$/u);
       assert.match(settlement.attemptCid, /^sha256:[0-9a-f]{64}$/u);
@@ -763,7 +763,8 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
     [registeredCapabilityCase, 'cold', 'changed-route', 'retained-unbound'],
     [registeredCheckpointCase, 'approve', 'cold'], [registeredReportedRecovery, 'approve', 'cold'],
     ...checkpointRefusals.map(id =>
-      id === missingCheckpointOriginal ? [id, 'approve', 'expire'] : id === rawCaptureDenied ? [id, 'approve', 'cold'] : [id, 'approve']),
+      id === missingCheckpointOriginal ? [id, 'approve', 'expire']
+        : id === rawCaptureDenied || id === changedHttpsProvider ? [id, 'approve', 'cold'] : [id, 'approve']),
     ...directProviderCases.map(id => [id, 'cold']),
     ...Object.keys(registeredTerminalFailures).map(id => [id, 'cold']),
     ...registeredRefusalCases.map(id => [id])].filter(([id]) => cases.includes(id));
