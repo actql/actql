@@ -105,7 +105,8 @@ test('package checks retain exact DuckDB and ActQL dependency boundaries', async
     '@actql/local-node/unknown', '@duckdb/node-api/lib/hidden.js']) {
     await assert.rejects(f.graph(specifier, 'provider'), /UndeclaredLocalNodeDependency/);
   }
-  await assert.rejects(f.graph('../../packages/run-host-core/index.mjs'), /UndeclaredLocalNodeDependency/);
+  await assert.rejects(f.graph('../../packages/run-host-core/index.mjs'),
+    /UnpackagedLocalNodeImport:[^\n]+:run-host-core\/index\.mjs/u);
   f.update('local-node', value => { delete value.dependencies['@duckdb/node-api']; });
   await assert.rejects(f.graph('@duckdb/node-api'), /UndeclaredLocalNodeDependency/);
 });
