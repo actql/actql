@@ -1366,9 +1366,25 @@ const execute = async () => { try {
       writeFileSync(file, bytes);
     }
     assert.ok(changed, 'The original submission must commit before the Account changes');
+    const tags: number[] = [];
+    let issue: unknown = (refusal?.cause as Error | undefined)?.cause;
+    while (issue && typeof issue === 'object' && tags.length < 8) {
+      if (!('$tag' in issue) || typeof issue.$tag !== 'number') break;
+      tags.push(issue.$tag);
+      issue = '_0' in issue ? issue._0 : undefined;
+    }
     const db = new DatabaseSync(journal, {readOnly: true});
     try {
       const count = db.prepare('SELECT count(*) AS n FROM actql_records WHERE namespace = ?');
+      const reserved = observations.find(({name}) => name === 'physical_start_reserved')?.detail.ref;
+      const saved = db.prepare(`SELECT revision,
+        json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ? AS same_run,
+        json_extract(json_extract(CAST(body AS TEXT), '$.request'), '$.authority_scope_cid') = ? AS same_scope,
+        json_extract(CAST(body AS TEXT), '$.checkpoint') IS NOT NULL AS checkpoint
+        FROM actql_records WHERE namespace = 'client_runs'`).get(reserved?.runDefinitionCid ?? null, reserved?.authorityScopeCid ?? null);
+      process.stderr.write('preparation evidence ' + JSON.stringify({saved, tags, calls: calls().length,
+        entries: count.get('client_model_call_ordinals')?.n, settlements: count.get('client_model_call_settlements')?.n,
+        returned: observations.some(({name}) => name === 'dispatch_cleanup_completed')}) + '\n');
       assert.equal(count.get('client_submitted_intents')?.n, 1);
       for (const name of ['client_runs', 'client_model_call_ordinals', 'client_model_call_settlements']) {
         assert.equal(count.get(name)?.n, 0, name);
@@ -1377,14 +1393,6 @@ const execute = async () => { try {
     assert.ok(!observations.some(({name}) => name === 'physical_start_reserved'));
     assert.equal(calls().length, 0);
     assert.equal(refusal?.code, 'SubmissionUnknown');
-    const tags: number[] = [];
-    let issue: unknown = (refusal?.cause as Error | undefined)?.cause;
-    while (issue && typeof issue === 'object' && tags.length < 8) {
-      if (!('$tag' in issue) || typeof issue.$tag !== 'number') break;
-      tags.push(issue.$tag);
-      issue = '_0' in issue ? issue._0 : undefined;
-    }
-    process.stderr.write('intent committed, no Run/Entry/settlement/send, cause tags ' + JSON.stringify(tags) + '\n');
     assert.equal(refusal?.cause?.code, 'ClientRequestLookupDenied');
     output({preparationRefused: true});
     return;
