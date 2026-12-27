@@ -2287,15 +2287,44 @@ test "Native original Request parser failure retains invalid input after payload
     command_request_query_diagnostic_fixture(
       facility, environment, publication, text,
     )
-    ignore(
-      @local_values.abort_request_preparation_after_cleanup(facility.parent),
+    assert_eq(
+      @local_values.request_preparation_work_calls(facility.parent),
+      (1L, 0L, 0L, 0L),
+    )
+    assert_true(
+      @local_values.abort_request_preparation_after_cleanup(facility.parent)
+      is Err(Initial(@initial_resources.Unavailable)),
+    )
+    assert_true(
+      facility.arena.close_domain_retained_execution(facility.physical)
+      is Err(Domain(Bootstrap(ReadersPending))),
+    )
+    assert_true(command_preparation_diagnostic.val is QuerySyntaxInvalid)
+    assert_true(
+      facility.arena.require_domain_retained_execution_current(
+        facility.physical,
+      )
+      is Err(Domain(Bootstrap(Closing))),
     )
     facility.arena.leave_domain_retained_execution(facility.physical).unwrap()
     facility.arena.close_domain_retained_execution(facility.physical).unwrap()
     @local_values.abort_request_preparation_after_cleanup(facility.parent).unwrap()
+    assert_eq(
+      @local_values.request_preparation_work_calls(facility.parent),
+      (1L, 0L, 0L, 0L),
+    )
+    assert_true(facility.run is None)
+    let (retained, execution, held, _, request_retained, request_execution) = @local_values.request_preparation_accounting(
+      facility.parent,
+    )
+    assert_eq(
+      (retained, execution, held, request_retained, request_execution),
+      (0L, 0L, 0L, 0L, 0L),
+    )
     facility.arena.close_domain_after_owner_ack(facility.domain).unwrap()
     facility.arena.try_close().unwrap()
     let (code, _) = local_command_primary_diagnostic("ignored")
+    assert_true(command_preparation_diagnostic.val is QuerySyntaxInvalid)
     assert_eq(code, "ACTQL_E_PROGRAM_INVALID")
     for json in [false, true] {
       let rendered = local_command_failure_text(text, json)
