@@ -51,6 +51,7 @@ struct WireEnvironment {
   // `check_connector_manifest`.
   manifest : @decode.Cursor?
   cid : String
+  content_cid : String
   sections : Array[Array[Entry]]
   bytes : Int32
   nodes : Int32
@@ -303,6 +304,7 @@ pub fn read(
       policy,
       manifest,
       cid: identity,
+      content_cid: full_hash,
       sections,
       bytes: size,
       nodes,
@@ -329,6 +331,12 @@ pub fn connector_manifest(v : WireEnvironment) -> @decode.Cursor? {
 ///|
 pub fn cid(v : WireEnvironment) -> String {
   v.cid
+}
+
+///|
+/// Identity of the complete original canonical bytes, including the evidence CID.
+pub fn original_content_cid(v : WireEnvironment) -> String {
+  v.content_cid
 }
 
 ///|

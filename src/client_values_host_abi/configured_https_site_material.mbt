@@ -105,6 +105,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
           runtime,
           policy,
           capacity_policy=original.capacity_policy,
+          admitted_environment=context.map(value => value.environment),
         )
         is Ok(_) else {
         return site_refused("InstalledSourceInitializationUnavailable")

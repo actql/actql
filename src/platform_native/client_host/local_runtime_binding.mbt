@@ -210,6 +210,42 @@ fn local_runtime_capacity_environment_original(
 }
 
 ///|
+// The prior admission authenticates the complete bytes, including all
+// members and the evidence CID. The current Read still owns selection.
+fn local_runtime_check_environment_is_original(
+  wire : @environment.WireEnvironment,
+  file : NativeLocalSelectedFile,
+) -> Bool {
+  let (bytes, _, _) = @environment.emission_geometry(wire)
+  !file.unavailable &&
+  bytes == file.body.length() &&
+  bytes.to_int64() == file.generation.size &&
+  @environment.original_content_cid(wire) == file.content_cid
+}
+
+///|
+fn local_runtime_checked_capacity_matches(
+  wire : @environment.WireEnvironment,
+  requested : Json,
+) -> Bool {
+  guard @environment.read_capacity(wire, {
+      max_bytes: 4096,
+      max_nodes: 64,
+      max_depth: 4,
+    })
+    is Ok(capacity) else {
+    return false
+  }
+  try {
+    let proposed = @canonical.from_json(requested, 64, 4, 4096)
+    @capacity_policy.cid(@environment.capacity_policy(capacity)) ==
+    @canonical.cid_value(proposed, 4096, 64, 4)
+  } catch {
+    _ => false
+  }
+}
+
+///|
 // The SDK can select the adopted capacity data by exact identity. Its
 // caller-supplied policy cannot override the current Operator original.
 fn local_runtime_selected_capacity_matches(
@@ -297,7 +333,28 @@ fn fund_local_runtime_configured_environment(
   let bytes = Int64::min(limit.to_int64(), 3L * text.to_int64()).to_int()
   let nodes = Int32::min(local_runtime_environment_max_nodes, bytes)
   let depth = Int32::min(local_runtime_environment_max_depth, nodes)
-  let canonical_copies = if source { 2L } else { 1L }
+  fund_local_runtime_environment_comparison(
+    bytes,
+    limit,
+    nodes,
+    depth,
+    text,
+    operations,
+    source~,
+  )
+}
+
+///|
+fn fund_local_runtime_environment_comparison(
+  bytes : Int32,
+  limit : Int32,
+  nodes : Int32,
+  depth : Int32,
+  text : Int32,
+  operations : NativeClientJournalOperationAccess,
+  source~ : Bool = false,
+  canonical_copies~ : Int64 = if source { 2L } else { 1L },
+) -> Bool {
   let source_index_nodes = if source { nodes.to_int64() } else { 0L }
   guard native_model_http_configuration_parse(
       bytes,
@@ -521,6 +578,8 @@ fn local_runtime_binding_current_with_access(
   }
   for file in binding.files {
     if !((access.selected)(file.name) is Ok(current) &&
+      current.generation == file.generation &&
+      current.content_cid == file.content_cid &&
       current.body == file.body) {
       return false
     }
@@ -561,6 +620,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
   access : NativeLocalRuntimeBindingAccess,
   operations~ : NativeClientJournalOperationAccess,
   capacity_policy~ : Json? = None,
+  admitted_environment~ : @checked.CheckEnvironment? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   native_timing_begin(16)
   defer native_timing_end(16)
@@ -582,6 +642,13 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
       Err(issue) => return Err(issue)
     }
   }
+  let checked_wire = admitted_environment.map(
+    @checked.checking_environment_wire,
+  )
+  if checked_wire is Some(wire) &&
+    !local_runtime_check_environment_is_original(wire, files[0]) {
+    return Err(RuntimeBinding(EnvironmentMismatch))
+  }
   let original_wire = @utf8.decode(files[2].body) catch {
     _ => return Err(CustodyLost)
   }
@@ -591,17 +658,38 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
     Err(issue) => return Err(issue)
   }
   if capacity_policy is Some(requested) {
-    guard fund_local_runtime_configured_environment(
-      original_assets.environment,
-      original_assets.environment,
-      operations,
-    ) else {
-      return Err(CapacityExceeded)
+    let matches = match checked_wire {
+      Some(wire) => {
+        // The selected capacity component and the caller's requested policy
+        // can coexist. Both keep the existing 4 KiB, 64 node, depth 4 bound.
+        guard fund_local_runtime_environment_comparison(
+          4096,
+          4096,
+          64,
+          4,
+          4096,
+          operations,
+          canonical_copies=2L,
+        ) else {
+          return Err(CapacityExceeded)
+        }
+        local_runtime_checked_capacity_matches(wire, requested)
+      }
+      None => {
+        guard fund_local_runtime_configured_environment(
+          original_assets.environment,
+          original_assets.environment,
+          operations,
+        ) else {
+          return Err(CapacityExceeded)
+        }
+        local_runtime_selected_capacity_matches(
+          original_assets.environment,
+          requested,
+        )
+      }
     }
-    if !local_runtime_selected_capacity_matches(
-        original_assets.environment,
-        requested,
-      ) {
+    if !matches {
       return Err(RuntimeBinding(CapacityPolicyMismatch))
     }
   }
@@ -784,8 +872,8 @@ fn NativeLocalHostConnection::retain_packaged_runtime_original(
   // Rebinding cannot replace another physical observation or original role set.
   if self.packaged_runtime is Some(previous) {
     if !physical_equal(previous.current, binding.current) ||
-      previous.files.map(file => (file.name, file.content_cid)) !=
-      binding.files.map(file => (file.name, file.content_cid)) ||
+      previous.files.map(file => (file.name, file.generation, file.content_cid)) !=
+      binding.files.map(file => (file.name, file.generation, file.content_cid)) ||
       previous.scope != binding.scope {
       return Err(ChangedIntent)
     }

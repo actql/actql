@@ -1309,6 +1309,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
               environment_name,
               run_file,
               "runtime.json",
+              admitted_environment=configuration.environment,
             ),
           )
           let account = local_host_result(

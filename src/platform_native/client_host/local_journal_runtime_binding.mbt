@@ -150,6 +150,7 @@ pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(
   runtime_file : String,
   capacity_policy~ : Json? = None,
   https_authority~ : NativeLocalPolicyAuthority? = None,
+  admitted_environment~ : @checked.CheckEnvironment? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self.with_runtime_binding_access(
     (host, access, operations) => {
@@ -164,6 +165,7 @@ pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(
           access,
           operations~,
           capacity_policy~,
+          admitted_environment~,
         ) {
         Err(issue) => Err(issue)
         Ok(_) =>
@@ -190,6 +192,7 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
   policy : NativeLocalRunPolicyBinding,
   capacity_policy~ : Json? = None,
   https_authority~ : NativeLocalPolicyAuthority? = None,
+  admitted_environment~ : @checked.CheckEnvironment? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let https_authority = match https_authority {
     Some(_) => https_authority
@@ -210,6 +213,7 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
       "runtime.json",
       capacity_policy~,
       https_authority~,
+      admitted_environment~,
     )
   }
   self.with_runtime_binding_access(

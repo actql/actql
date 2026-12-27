@@ -82,12 +82,12 @@ fn wire_admission_envelope_retained(
   g : WireAdmissionConstructionGeometry,
 ) -> RegistryConstructionExtent {
   let m = g.members.to_int64()
-  // WireEnvironment, root CID, policy Cursor and optional manifest Cursor/
+  // WireEnvironment, evidence and content CIDs, policy Cursor and optional manifest Cursor/
   // Some. Each member retains Entry(2R3W), Cursor(2R1W) and its new CID String.
   // Eight section arrays and their outer array retain exactly these entries.
   let value = @shape.collection_construction_extent({
-    records: 5L + 3L * m,
-    record_references: 11L + 4L * m,
+    records: 6L + 3L * m,
+    record_references: 12L + 4L * m,
     record_words: 6L + 4L * m,
     reference_arrays: 9L,
     reference_items: 8L + m,
@@ -96,7 +96,7 @@ fn wire_admission_envelope_retained(
     maps: 0L,
     map_entries: 0L,
   }).unwrap()
-  { ..wire_admission_units(value), owned_utf16_units: 71L * (m + 1L), }
+  { ..wire_admission_units(value), owned_utf16_units: 71L * (m + 2L), }
 }
 
 ///|

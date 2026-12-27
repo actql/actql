@@ -690,6 +690,8 @@ pub fn observe_source_request_contracts(CarrierSchemas, SourceRequestLimits) -> 
 
 pub fn observe_source_view_shapes(ProtocolValueContracts, SourceViewShapeLimits) -> (Result[SourceViewShapes, SourceViewShapeIssue], Int32)
 
+pub fn original_content_cid(WireEnvironment) -> String
+
 pub fn original_model_tasks_admission_limits(WireEnvironment) -> ModelTaskLimits?
 
 pub fn preparation_data_geometry(WireEnvironment, SourceRequestContracts) -> EnvironmentPreparationData
