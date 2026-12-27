@@ -167,7 +167,7 @@ pub fn cooperative_join_sources_fixture(
       prepared,
       request,
       captures,
-      [0L, 0L],
+      selected.map(_ => 0L),
       selected.map(selection => selection.1.memory_bytes),
       installation.installed_contracts,
       values_wire,

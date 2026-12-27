@@ -298,6 +298,33 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
       assert.deepEqual(queries, duckdbResultQueries);
       assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
     });
+    await t.test('two join inputs from the same Source inspect its DuckDB file once', async t => {
+      const document: {stages: {id: string; inputs: {right_rows?: {result: {stage: string}}}}[]} =
+        JSON.parse(program);
+      document.stages = document.stages.filter(stage => stage.id !== 'acquire_right');
+      const joinStage = document.stages.find(stage => stage.id === 'join_sources');
+      const rightRows = joinStage?.inputs.right_rows;
+      assert.ok(rightRows);
+      rightRows.result.stage = 'acquire_left';
+      const readsBefore = readPaths.length;
+      const physicalSourcePath = await realpath(left);
+      const open = t.mock.method(DuckDBInstance, 'create');
+      const queries: string[] = [];
+      try {
+        const observed: {name: string; rows: unknown}[] =
+          JSON.parse(await run(false, 1n, () => true, observeResultQueries(queries), JSON.stringify(document)));
+        assert.equal(queries.filter(sql => /\bINNER JOIN\b/u.test(sql)).length, 1);
+        assert.deepEqual(observed.find(({name}) => name === 'joined')?.rows, [
+          {id: 2, left_amount: 22, right_amount: 22}, {id: 1, left_amount: 11, right_amount: 11},
+        ]);
+        assert.deepEqual(readPaths.slice(readsBefore), [left]);
+        assert.deepEqual(open.mock.calls.map(call => call.arguments[0]).filter(path => path !== ':memory:'),
+          [physicalSourcePath]);
+        assert.equal(statements.get(left)?.length, 2);
+      } finally {
+        open.mock.restore();
+      }
+    });
     await t.test('captured DuckDB branches feed TopK and deduplication into the same Result graph', async () => {
       const original = JSON.parse(program);
       const [leftSource, rightSource, , independent] = original.stages;
