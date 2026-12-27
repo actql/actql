@@ -4,7 +4,9 @@ import {
 } from '../../scripts/fixtures/native-workerd-relations.mjs';
 import {type WorkerdHostInstallation, installWorkersHost} from './installed-host.mjs';
 import {options, refusal, session, testInstallation} from './installed-host.fixture.mjs';
-import {observedPublication} from './installed-journal-observer.fixture.mjs';
+import {durableSiteCase} from './durable-site.fixture.mjs';
+import {holdNextJournalClose, observedPublication,
+  pauseNextDeliveryFinish} from './installed-journal-observer.fixture.mjs';
 
 function start(client: Client, document: string, requestId: string) {
   return client.startSource(document, {format: 'json', requestId});
@@ -51,12 +53,27 @@ async function readAfterCancellation(cross: Execution, values: Execution) {
   return {first, bounded, refused, siblingRows, delivery, originalDelivery, rows, statuses};
 }
 
+async function readAfterDirectReturn(run: Execution) {
+  const answer = run.result('answer');
+  pauseNextDeliveryFinish();
+  const reader = answer.rows();
+  const iterator = reader[Symbol.asyncIterator]();
+  const first = await iterator.next();
+  if (!iterator.return) throw new Error('Result iterator has no return operation');
+  const returned = await iterator.return();
+  const next = await iterator.next();
+  const delivery = await answer.deliveryAttempt(reader.attemptId);
+  return {first, returned, next, delivery, snapshot: await snapshot(run)};
+}
+
 function observeStarts(originals: WorkerdHostInstallation['originals']) {
   const starts: Execution['ref'][] = [];
+  const returns: {ref: Execution['ref']; resourceUsage: Record<string, string>}[] = [];
   const open = installWorkersHost(testInstallation(originals, (event, details) => {
     if (event === 'physical_start_reserved') starts.push((details as {ref: Execution['ref']}).ref);
+    if (event === 'dispatch_cleanup_completed') returns.push(details as (typeof returns)[number]);
   }));
-  return {starts, open};
+  return {starts, returns, open};
 }
 
 async function snapshot(run: Execution) {
@@ -65,7 +82,7 @@ async function snapshot(run: Execution) {
 }
 
 export async function exerciseParity(originals: WorkerdHostInstallation['originals']) {
-  const {starts, open} = observeStarts(originals);
+  const {starts, returns, open} = observeStarts(originals);
   return session(await open(options), async client => {
     const values = await start(client, valuesDeriveDocument, 'installed-values');
     const valuesResult = await read(values);
@@ -76,6 +93,7 @@ export async function exerciseParity(originals: WorkerdHostInstallation['origina
 
     const startsBeforeRetry = starts.slice();
     const retry = await readAfterCancellation(cross, values);
+    const directReturn = await readAfterDirectReturn(cross);
     const startsAfterRetry = starts.slice();
 
     const limited = JSON.parse(groupedJoinDocument);
@@ -85,7 +103,7 @@ export async function exerciseParity(originals: WorkerdHostInstallation['origina
     const refused = await resultRefusal(() => bounded.result('answer').all());
     const capacity = {status, refused, publication: observedPublication(bounded.ref) ?? null};
 
-    return {valuesResult, crossResult, groupedResult, retry, startsBeforeRetry, startsAfterRetry,
+    return {valuesResult, crossResult, groupedResult, retry, directReturn, startsBeforeRetry, startsAfterRetry, returns,
       starts, refs: {values: values.ref, cross: cross.ref, grouped: grouped.ref, bounded: bounded.ref}, capacity};
   });
 }
@@ -106,7 +124,33 @@ export async function reopenRelation({originals, document}: {
   return {original, restored, starts};
 }
 
+export async function retryJournalClose(originals: WorkerdHostInstallation['originals']) {
+  const {starts, open} = observeStarts(originals);
+  const owner = await open(options);
+  const client = await owner.connect();
+  let original;
+  try {
+    original = await snapshot(await start(client, valuesDeriveDocument, 'retry-journal-close'));
+  } finally {
+    await client.close();
+  }
+  const held = holdNextJournalClose();
+  const pending = await refusal(() => owner.close());
+  const before = held.observed();
+  const fenced = await refusal(() => owner.connect());
+  held.release();
+  await owner.close();
+  const after = held.observed();
+  const restored = await session(await open(options), async client => snapshot(await client.attach(original.ref)));
+  return {original, restored, pending, fenced, before, after, starts};
+}
+
 export default {async fetch(request: Request) {
-  if (new URL(request.url).pathname === '/reopen') return Response.json(await reopenRelation(await request.json()));
+  const path = new URL(request.url).pathname;
+  if (path === '/reopen') return Response.json(await reopenRelation(await request.json()));
+  if (path === '/retry-close') return Response.json(await retryJournalClose(await request.json()));
+  if (path === '/durable-site') {
+    return new Response(JSON.stringify(durableSiteCase(), (_, item) => typeof item === 'bigint' ? String(item) : item));
+  }
   return Response.json(await exerciseParity(await request.json()));
 }};

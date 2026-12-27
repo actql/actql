@@ -1023,7 +1023,13 @@ test "export handles empty and nullable numeric column storage without materiali
     ).unwrap()
     let output = completed_output(test_typed_completion(generated, 7), Step(1)).unwrap()
     assert_true(output.table is Some(NumberTable(_)))
-    let (receipt, text) = export_all(output)
+    let (relation_receipt, text) = export_relation_all(output)
+    let measurement = completed_relation_export_measurement(relation_receipt)
+    let receipt = relation_receipt.rows
+    let count = if rows == "[]" { 0 } else { 2 }
+    assert_eq(measurement.row_count, count)
+    assert_eq(measurement.column_rows, [count, count])
+    assert_eq(measurement.column_null_rows, [if count == 0 { 0 } else { 1 }, 0])
     assert_eq(
       text,
       if rows == "[]" {
@@ -1041,7 +1047,7 @@ test "export handles empty and nullable numeric column storage without materiali
     })
     let copy = bind_completed_output_export(receipt, material.material).unwrap()
     assert_false(completed_has_cell_access(copy))
-    assert_eq(completed_row_count(copy), if rows == "[]" { 0 } else { 2 })
+    assert_eq(completed_row_count(copy), count)
   }
 }
 

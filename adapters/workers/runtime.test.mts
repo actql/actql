@@ -3,6 +3,7 @@ import {build} from 'esbuild';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {ledgerUsageSnapshotHasPendingResources} from '../host-common/ledger-usage.mjs';
 import {createTestRuntime, runtimeProfile} from './runtime.mjs';
 
 test('local harness explicitly disables optional external Request.cf metadata', () => {
@@ -291,7 +292,7 @@ test('installed Workerd preserves Native relation Results and isolates refused r
     if (!response.ok) assert.fail(await response.text());
     const observed = await response.json() as
       Awaited<ReturnType<typeof import('./installed-result-parity.fixture.mjs').exerciseParity>>;
-    const {valuesResult, crossResult, groupedResult, retry, refs, capacity} = observed;
+    const {valuesResult, crossResult, groupedResult, retry, directReturn, refs, capacity} = observed;
     for (const [actual, rows, logicalCid, tasks] of [
       [valuesResult, valuesDeriveRows, valuesDeriveLogicalResultCid, [0]],
       [crossResult, crossJoinRows, crossJoinLogicalResultCid, [0, 1, 2, 3]],
@@ -301,6 +302,7 @@ test('installed Workerd preserves Native relation Results and isolates refused r
       assert.deepEqual(actual.rows, rows);
       assert.deepEqual(actual.tasks, tasks);
       assert.ok(actual.publication?.artifact);
+      assert.equal(actual.publication.artifact.actual_row_count, rows.length);
       assert.equal(actual.publication.artifact.result_artifact_cid, actual.artifactCid);
       assert.equal(actual.publication.artifact.logical_result_cid, logicalCid);
     }
@@ -314,6 +316,15 @@ test('installed Workerd preserves Native relation Results and isolates refused r
     assert.deepEqual(retry.originalDelivery, retry.delivery);
     assert.deepEqual(retry.siblingRows, valuesDeriveRows);
     assert.deepEqual(retry.rows, crossJoinRows);
+    assert.deepEqual(directReturn.first, {done: false, value: crossJoinRows[0]});
+    assert.deepEqual(directReturn.returned, {done: true});
+    assert.deepEqual(directReturn.next, {done: true});
+    assert.equal(directReturn.delivery.kind, 'found');
+    assert.equal(directReturn.delivery.record?.state, 'cancelled');
+    assert.equal(directReturn.snapshot.runId, crossResult.status.run_id);
+    assert.equal(directReturn.snapshot.revision, crossResult.status.revision);
+    assert.deepEqual(directReturn.snapshot.result.rows, crossJoinRows);
+    assert.deepEqual(directReturn.snapshot.result.publication, crossResult.publication);
     for (const [state, original] of [[retry.statuses[0], crossResult.status], [retry.statuses[1], valuesResult.status]]) {
       assert.equal(state.run_id, original.run_id);
       assert.equal(state.revision, original.revision);
@@ -331,6 +342,54 @@ test('installed Workerd preserves Native relation Results and isolates refused r
     assert.deepEqual(capacity.refused, {code: 'ResultUnavailable', rowsYielded: 0});
     assert.equal(capacity.publication, null);
     assert.deepEqual(observed.starts, [...observed.startsBeforeRetry, refs.bounded]);
+    assert.deepEqual(observed.returns.map(record => record.ref), observed.starts);
+    assert.deepEqual(observed.returns.slice(0, 3).map(record => record.resourceUsage.attempts), ['1', '4', '6']);
+    for (const {resourceUsage} of observed.returns) {
+      assert.ok(BigInt(resourceUsage.attempts) > 0n);
+      const counters = Object.fromEntries(Object.entries(resourceUsage).map(([key, value]) => [key, BigInt(value)]));
+      assert.equal(ledgerUsageSnapshotHasPendingResources(counters), false);
+    }
+
+    await t.test('a busy original Journal returns on retry without restarting the Run', async () => {
+      const response = await runtime.dispatchFetch('http://worker.test/retry-close', {
+        method: 'POST', body: JSON.stringify(workerdRuntimeOriginals('a'.repeat(40))),
+      });
+      assert.equal(response.status, 200, await response.clone().text());
+      const value = await response.json() as
+        Awaited<ReturnType<typeof import('./installed-result-parity.fixture.mjs').retryJournalClose>>;
+      assert.equal(value.pending, 'ClientCleanupPending');
+      assert.equal(value.fenced, 'ClientConnectionDenied');
+      assert.deepEqual(value.before, {attempts: 1, returned: false});
+      assert.deepEqual(value.after, {attempts: 2, returned: true});
+      assert.deepEqual(value.restored, value.original);
+      assert.deepEqual(value.original.result.rows, valuesDeriveRows);
+      assert.deepEqual(value.starts, [value.original.ref]);
+    });
+
+    await t.test('durable Site original survives commit refusals and separate restoration', async () => {
+      const response = await runtime.dispatchFetch('http://worker.test/durable-site');
+      assert.equal(response.status, 200, await response.clone().text());
+      const value = await response.json() as ReturnType<typeof import('./durable-site.fixture.mjs').durableSiteCase>;
+      const {durableSiteCase} = await import('./durable-site.fixture.mjs');
+      const node = JSON.parse(JSON.stringify(durableSiteCase(), (_, item) =>
+        typeof item === 'bigint' ? String(item) : item));
+      assert.deepEqual(value, node);
+      for (const name of ['initialMatch', 'plannedMatch', 'unchangedAfterRefusal',
+        'initialIdentityMatches', 'originalWireMatches', 'restoredWireMatches', 'unchangedAfterStaleCommit'] as const) {
+        assert.equal(value[name], true, name);
+      }
+      assert.equal(value.outputRequestMatches, true);
+      assert.deepEqual(value.outputProjection, value.outputIntentInput);
+      assert.match(value.managedExecutionProfileCid, /^sha256:[0-9a-f]{64}$/);
+      assert.equal(value.expectedRevision, 0);
+      assert.equal(value.initialRevision, 0);
+      assert.equal(value.restoredRevision, 5);
+      assert.deepEqual(value.actions, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      for (const name of ['refusedCommit', 'refusedAdmission', 'refusedStaleCommit',
+        'refusedConsumedCommit', 'collision', 'releasedCustody', 'malformed', 'unknownField'] as const) {
+        assert.equal(value[name], 'MoonBitHostFailure', name);
+      }
+    });
 
     const {valuesDocument, countDocument, hundredOrderDocument, sumDocument, numericDocument} =
       await import('./fixtures/relation-documents.mjs');
@@ -352,6 +411,7 @@ test('installed Workerd preserves Native relation Results and isolates refused r
       const {original, restored, starts} = await reply.json() as
         Awaited<ReturnType<typeof import('./installed-result-parity.fixture.mjs').reopenRelation>>;
       assert.deepEqual(original.result.rows, expected, name);
+      assert.equal(original.result.publication?.artifact?.actual_row_count, expected.length, name);
       assert.equal(restored.denied, 'RunStateAccessDenied', name);
       assert.deepEqual(restored.snapshot, original, name);
       assert.deepEqual(starts, [original.ref], name);

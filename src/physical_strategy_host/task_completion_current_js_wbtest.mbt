@@ -519,7 +519,12 @@ test "Debug task commit preserves the first identical settlement reentered by th
     ),
   )
   return_captured_task_boundary(current_boundary).unwrap()
+  let target = captured_task_target(run, 0).unwrap()
+  assert_true(@resources.holding_available(ledger, holding))
+  assert_true(captured_task_output(run, 0, target) is Some(_))
   close_captured_task_output(run, 0)
+  assert_true(captured_task_output(run, 0, target) is None)
+  assert_false(@resources.holding_available(ledger, holding))
   stop_captured_dag(run)
   refresh_captured_retention(run)
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
