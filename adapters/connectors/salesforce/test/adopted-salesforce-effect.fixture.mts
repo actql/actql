@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
-import {execFileSync, fork, spawnSync} from 'node:child_process';
+import {execFile, execFileSync, fork, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 import {writeFileSync} from 'node:fs';
-import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
-import {dirname, join} from 'node:path';
+import {delimiter, dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test, {mock, type TestContext} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import type {HostDecider, HostDecisionView} from '@actql/local-node';
 import type {WireRunExecutionAttempt} from '@actql/client-wire';
 import {connect, type RunReference} from '@actql/node';
@@ -583,6 +584,79 @@ if (process.argv[2] === 'read-committed-source-update') {
   throw new Error(`The Salesforce Host did not stop at the ${at} COMMIT`);
 }
 
+async function submitSalesforceQueryEffectThroughCli(
+  host: UpdateHost, directory: string, profilePath: string, staging: string, document: string,
+): Promise<{kind: 'submit'} & HeldLocalUpdate> {
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(cli);
+  const site = JSON.parse(await readFile(profilePath, 'utf8'));
+  const bin = join(directory, 'fixture-bin');
+  const trace = join(directory, 'fixture-command-trace');
+  await mkdir(bin);
+  const argumentsByCommand = [
+    ['org', 'display', '--target-org', site.cliAlias, '--json'],
+    ['org', 'auth', 'show-access-token', '--target-org', site.cliUsername, '--json'],
+  ];
+  const connection = {alias: site.cliAlias, username: site.cliUsername, id: site.orgId, instanceUrl: site.apiOrigin};
+  const credentialCommand = join(bin, 'sf');
+  await writeFile(credentialCommand, `#!/usr/bin/env node
+const {appendFileSync} = require('node:fs');
+const expected = ${JSON.stringify(argumentsByCommand)};
+const trace = ${JSON.stringify(trace)};
+const record = event => appendFileSync(trace, event + String.fromCharCode(10));
+record('started');
+const index = expected.findIndex(args => JSON.stringify(args) === JSON.stringify(process.argv.slice(2)));
+if (index < 0) {
+  record('unexpected_arguments');
+  process.exit(1);
+}
+record(index === 0 ? 'display' : 'token');
+const result = index === 0 ? ${JSON.stringify(connection)} : {accessToken: 'test-only-secret'};
+console.log(JSON.stringify({status: 0, result}));
+`, {mode: 0o700});
+  await promisify(execFile)(process.execPath, ['--check', credentialCommand]);
+
+  const runtime = await nativeLocalAdoptionRuntimeForTest(fileURLToPath(new URL(
+    './_build/local-runtime', salesforceLocalPackage)));
+  const run = (...args: string[]) => promisify(execFile)(cli, [
+    '--mode', 'local', '--config-root', join(directory, 'source'), '--config-file', 'config.json',
+    '--input-root', staging, ...args,
+  ], {cwd: staging, timeout: 30_000, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime,
+    PATH: [bin, process.env.PATH].filter(Boolean).join(delimiter)}});
+  const nonce = 'duckdb-effect-native';
+  const issued = await run('new-submission', '--request-id', nonce);
+  const submissionRef: SubmissionReference = JSON.parse(issued.stdout);
+  await writeFile(join(staging, 'native-submission.json'), issued.stdout);
+  await writeFile(join(staging, 'program.json'), document);
+  const refArgs = ['--submission-ref-file', 'native-submission.json'];
+  const submitted = await run('run', '--program-file', 'program.json', '--format', 'aql-json', '--json',
+    ...refArgs, '--request-id', nonce, '--operation-attempt-id', nonce, '--stop-before', 'commit');
+  const nativeState: RunState = JSON.parse(submitted.stdout);
+  const found: {ref: RunReference; submissionRef: SubmissionReference} =
+    JSON.parse((await run('lookup-submission', ...refArgs)).stdout);
+  assert.deepEqual(found.submissionRef, submissionRef);
+  assert.ok(found.ref);
+
+  const {client, close} = await openUpdateClient(host, 'local');
+  try {
+    const attached = await client.attach(found.ref);
+    const held = await attached.status();
+    assert.equal(held.status, 'waiting_checkpoint');
+    assert.equal(held.run_id, nativeState.run_id);
+    assert.ok(nativeState.checkpoint && held.checkpoint);
+    const {checkpoint_id: checkpointId, checkpoint_cid: checkpointCid} = nativeState.checkpoint;
+    assert.equal(checkpointId, held.checkpoint.checkpoint_id);
+    assert.equal(checkpointCid, held.checkpoint.checkpoint_cid);
+    const checkpoint = await updateCheckpoint(client, checkpointId, checkpointCid);
+    await assert.rejects(client.reviewCheckpoint(checkpoint), {code: 'CheckpointReviewDenied'});
+    assert.deepEqual((await readFile(trace, 'utf8')).trimEnd().split('\n'),
+      ['started', 'display', 'started', 'token', 'started', 'display']);
+    return {kind: 'submit', ref: found.ref, submissionRef, held};
+  } finally {
+    await close();
+  }
+}
+
 function registerSalesforceQueryEffectTest(inferQuery: boolean) {
   const name = inferQuery ? 'adopted DuckDB Query and Model supply one signed Salesforce UPDATE and its cold Result' :
     'adopted DuckDB Query supplies one signed Salesforce UPDATE and its cold Result';
@@ -654,7 +728,9 @@ function registerSalesforceQueryEffectTest(inferQuery: boolean) {
     assert.equal(org.seen.length, beforeCheck);
     if (model) assert.deepEqual(model.inputs, []);
     const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
-    const original = await runLocalUpdateStep({host, kind: 'submit', document});
+    const original = !inferQuery && process.env.ACTQL_TEST_SALESFORCE_NATIVE_ENTRY === '1'
+      ? await submitSalesforceQueryEffectThroughCli(host, directory, org.profilePath, staging, document)
+      : await runLocalUpdateStep({host, kind: 'submit', document});
     assert.equal(original.kind, 'submit');
     assert.deepEqual(writes(), []);
     if (model) {
