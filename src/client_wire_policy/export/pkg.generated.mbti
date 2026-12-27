@@ -102,6 +102,8 @@ pub fn project_owner_snapshot(WireValue, Int32, (FixedArray[String], () -> Doubl
 
 pub fn read_bounded_inspect_wire(WireValue, Double, (String) -> Double, (String) -> WireValue) -> WireValue
 
+pub fn registered_sdk_credential_wire_position_valid(String, String, String, Double) -> Bool
+
 pub fn registered_sdk_request_header_count_valid(Double) -> Bool
 
 pub fn same_control_operation_ref(WireValue, WireValue) -> Bool

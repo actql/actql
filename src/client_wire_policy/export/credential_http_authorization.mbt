@@ -38,6 +38,19 @@ pub fn registered_sdk_request_header_count_valid(count : Double) -> Bool {
 }
 
 ///|
+#export_name("registeredSdkCredentialWirePositionValid")
+pub fn registered_sdk_credential_wire_position_valid(
+  header : String,
+  prefix : String,
+  placeholder : String,
+  maximum : Double,
+) -> Bool {
+  @http.registered_sdk_credential_wire_position_valid(
+    header, prefix, placeholder, maximum,
+  )
+}
+
+///|
 #export_name("validCredentialGrantCid")
 pub fn valid_credential_grant_cid(cid : String) -> Bool {
   @policy.wire_cid(cid)

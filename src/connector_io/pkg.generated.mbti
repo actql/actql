@@ -96,6 +96,8 @@ pub fn observed_http_unsigned_decimal(String) -> Int64?
 
 pub fn observed_http_unsigned_header(Array[(String, String)], String) -> Int64?
 
+pub fn registered_sdk_credential_wire_position_valid(String, String, String, Double) -> Bool
+
 pub fn registered_sdk_request_header_count_valid(Double) -> Bool
 
 pub fn reserved_credential_header(String) -> Bool

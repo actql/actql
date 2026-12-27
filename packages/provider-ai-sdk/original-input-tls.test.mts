@@ -176,9 +176,13 @@ async function registeredCredentialWitness() {
         header, prefix, placeholder: 'unbound-test-marker', maxBytes: 'fixture-key'.length};
       assert.throws(() => createOriginalUndiciFetch({...factory, endpoint: endpoint + '/foreign', registeredCredential}),
         {code: 'RegisteredSdkCredentialUnavailable'});
-      assert.throws(() => createOriginalUndiciFetch({...factory, endpoint,
-        registeredCredential: {...registeredCredential, header: 'host'}}),
-      {code: 'RegisteredSdkCredentialUnavailable'});
+      const priorRequests = requests.length;
+      for (const invalid of [{header: 'host'}, {prefix: 'Bearer\t'}, {placeholder: 'two tokens'}, {maxBytes: 4097}]) {
+        assert.throws(() => createOriginalUndiciFetch({...factory, endpoint,
+          registeredCredential: {...registeredCredential, ...invalid}}),
+        {code: 'RegisteredSdkCredentialUnavailable'});
+      }
+      assert.equal(requests.length, priorRequests);
       const fetch = createOriginalUndiciFetch({...factory, endpoint, registeredCredential});
       registeredCredential.reference = 'ACTQL_TEST_FOREIGN_MODEL_KEY';
       const init = {method: 'POST', body: '{}', redirect: 'error', signal: new AbortController().signal,

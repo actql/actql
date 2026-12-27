@@ -36,6 +36,56 @@ pub fn valid_model_http_credential_environment(name : String) -> Bool {
 }
 
 ///|
+/// Validate the registered SDK's original credential position. Ordinary
+/// captured request headers have a different policy for authorization.
+pub fn registered_sdk_credential_wire_position_valid(
+  header : String,
+  prefix : String,
+  placeholder : String,
+  maximum : Double,
+) -> Bool {
+  guard !header.is_empty() && header.length() <= 64 else { return false }
+  for index, c in header {
+    if !(c >= 'a' && c <= 'z') &&
+      !(index > 0 && ((c >= '0' && c <= '9') || c == '-')) {
+      return false
+    }
+  }
+  match header {
+    "connection"
+    | "content-length"
+    | "expect"
+    | "host"
+    | "proxy-authorization"
+    | "proxy-connection"
+    | "te"
+    | "trailer"
+    | "transfer-encoding"
+    | "upgrade" => return false
+    _ => ()
+  }
+  if !prefix.is_empty() {
+    guard prefix.length() >= 2 &&
+      prefix.length() <= 17 &&
+      prefix.has_suffix(" ") else {
+      return false
+    }
+    for index, c in prefix {
+      let letter = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+      if index < prefix.length() - 1 &&
+        !letter &&
+        !(index > 0 && ((c >= '0' && c <= '9') || c == '_' || c == '-')) {
+        return false
+      }
+    }
+  }
+  credential_token_fits(placeholder, 64.0) &&
+  maximum > 0.0 &&
+  maximum <= 4096.0 &&
+  maximum == maximum.floor()
+}
+
+///|
 /// Preserve declared order. An explicit Accept replaces the default. The
 /// installed operation owns the JSON media type for methods with a body.
 pub fn credential_exchange_headers(

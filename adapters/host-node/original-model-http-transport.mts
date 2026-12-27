@@ -1,4 +1,5 @@
-import {credentialTokenFits, modelHttpCredentialEnvironmentValid, registeredSdkRequestHeaderCountValid} from '@actql/client-wire';
+import {credentialTokenFits, modelHttpCredentialEnvironmentValid, registeredSdkCredentialWirePositionValid,
+  registeredSdkRequestHeaderCountValid} from '@actql/client-wire';
 import {Client, buildConnector} from 'undici';
 import type {Dispatcher} from 'undici';
 import {lookup as platformLookup} from 'node:dns';
@@ -249,12 +250,10 @@ function snapshotRegisteredCredential(value: unknown, endpoint: string, protocol
   const {reference, header, prefix, placeholder, maxBytes} = fields;
   if (fields.endpoint !== endpoint || protocol !== 'https:' ||
       typeof reference !== 'string' || !modelHttpCredentialEnvironmentValid(reference) ||
-      typeof header !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/u.test(header) ||
-      ['connection', 'content-length', 'expect', 'host', 'proxy-authorization', 'proxy-connection',
-        'te', 'trailer', 'transfer-encoding', 'upgrade'].includes(header) ||
-      typeof prefix !== 'string' || prefix !== '' && !/^[A-Za-z][A-Za-z0-9_-]{0,15} $/u.test(prefix) ||
-      typeof placeholder !== 'string' || !credentialTokenFits(placeholder, 64) ||
-      !positive(maxBytes) || maxBytes > 4096) throw issue('RegisteredSdkCredentialUnavailable');
+      typeof header !== 'string' || typeof prefix !== 'string' || typeof placeholder !== 'string' ||
+      typeof maxBytes !== 'number' || !registeredSdkCredentialWirePositionValid(header, prefix, placeholder, maxBytes)) {
+    throw issue('RegisteredSdkCredentialUnavailable');
+  }
   return Object.freeze({reference, header, prefix, marker: prefix + placeholder, maxBytes,
     missing: 'ModelProjectCredentialUnavailable', unavailable: 'ModelProjectCredentialPreparationUnavailable'});
 }

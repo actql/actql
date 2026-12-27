@@ -331,3 +331,79 @@ test "Model credential reference and registered request header ceiling keep thei
     assert_false(registered_sdk_request_header_count_valid(count))
   }
 }
+
+///|
+test "registered SDK credential positions retain distinct authorization and exact field limits" {
+  let last_header = "x" + "-".repeat(63)
+  let last_prefix = "A" + "_0-".repeat(5) + " "
+  let last_placeholder = "~".repeat(64)
+  assert_true(
+    registered_sdk_credential_wire_position_valid(
+      "authorization", "Bearer ", "token", 1.0,
+    ),
+  )
+  assert_true(
+    registered_sdk_credential_wire_position_valid(
+      last_header, last_prefix, last_placeholder, 4096.0,
+    ),
+  )
+  assert_true(
+    registered_sdk_credential_wire_position_valid(
+      "x-api-key", "", "token", 4096.0,
+    ),
+  )
+  for
+    header in [
+      "",
+      "Authorization",
+      "0token",
+      "x_token",
+      last_header + "-",
+      "connection",
+      "content-length",
+      "expect",
+      "host",
+      "proxy-authorization",
+      "proxy-connection",
+      "te",
+      "trailer",
+      "transfer-encoding",
+      "upgrade",
+    ] {
+    assert_false(
+      registered_sdk_credential_wire_position_valid(
+        header, "Bearer ", "token", 4096.0,
+      ),
+    )
+  }
+  for
+    prefix in [
+      " ",
+      "Bearer",
+      "Bearer  ",
+      "1Name ",
+      "Náme ",
+      "N+ ",
+      "A" + "b".repeat(16) + " ",
+    ] {
+    assert_false(
+      registered_sdk_credential_wire_position_valid(
+        "authorization", prefix, "token", 4096.0,
+      ),
+    )
+  }
+  for placeholder in ["", last_placeholder + "!", "two tokens", "token\n", "é"] {
+    assert_false(
+      registered_sdk_credential_wire_position_valid(
+        "authorization", "", placeholder, 4096.0,
+      ),
+    )
+  }
+  for maximum in [0.0, -1.0, 1.5, 4097.0] {
+    assert_false(
+      registered_sdk_credential_wire_position_valid(
+        "authorization", "", "token", maximum,
+      ),
+    )
+  }
+}
