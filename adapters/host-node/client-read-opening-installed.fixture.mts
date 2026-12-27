@@ -363,7 +363,13 @@ function admissionOriginal(runRef: WireRunRef) {
 let client, host, server, endpoint: string | undefined;
 const retainedDeliveryRecords = ref === undefined ? undefined : deliveryRecords();
 const counts = () => ({readers, physicalStarts, interruptions, admissions: admissions().rows.length});
+let lookupTime: number | undefined;
 try {
+  if (entrance === 'local' && phase !== undefined && ref === undefined) {
+    // The installed Local Host captures its clock when the connection opens.
+    const now = Date.now;
+    mock.method(Date, 'now', () => lookupTime ?? now());
+  }
   if (entrance === 'local') client = await connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: {directory: hostDirectory, authorization: {observe}}});
   else {
@@ -1132,9 +1138,9 @@ try {
         const expires = Date.parse(grant.expires_at);
         assert(Number.isFinite(expires) && expires > Date.now());
         if (entrance === 'local') {
-          const clock = mock.method(Date, 'now', () => expires);
+          lookupTime = expires;
           try {await assert.rejects(result.deliveryAttempt(reader.attemptId), {code: 'ResultUnavailable'});}
-          finally {clock.mock.restore();}
+          finally {lookupTime = undefined;}
         } else {
           await withWithdrawnReadAccount(() =>
             assert.rejects(result.deliveryAttempt(reader.attemptId), {code: 'ResultAccessDenied'}));
