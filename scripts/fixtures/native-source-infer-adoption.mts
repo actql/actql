@@ -92,7 +92,7 @@ const source = acquired !== undefined
     ...(options.includes('--delegate-preparation') ? {computeOutcome: 'delegate'} : {}),
     ...(options.includes('--result-answer') ? {resultName: 'answer'} : {}),
     ...(projectFiles ? {resultNames: ['answer', 'main']} : {}),
-    ...(secondModelScope ? {resultNames: ['answer', 'other']} : {}),
+    ...(secondModelScope || options.includes('--result-other') ? {resultNames: ['answer', 'other']} : {}),
   });
 if (options.includes('--signing-only')) {
   assert.equal(mode, 'remote');
