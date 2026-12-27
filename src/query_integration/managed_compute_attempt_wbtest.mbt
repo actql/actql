@@ -170,8 +170,18 @@ test "managed DuckDB output rejects malformed values and preserves input plus ou
 test "managed fixed Compute selection uses complete estimates or explicit Host priority" {
   let registry = @connector.prepare_capability_registry(
     [
-      { name: "compute_z", acquisition: false, fixed_compute: true, effect: false, },
-      { name: "compute_a", acquisition: true, fixed_compute: true, effect: false, },
+      {
+        name: "compute_z",
+        acquisition: false,
+        fixed_compute: true,
+        effect: false,
+      },
+      {
+        name: "compute_a",
+        acquisition: true,
+        fixed_compute: true,
+        effect: false,
+      },
     ],
     2,
     100,
