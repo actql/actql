@@ -36,7 +36,6 @@ type CommonEffectPreviewBindings = Readonly<{
     maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
   strategyEffectComputationCaptureHoldingCid(runDefinition: unknown, storeAuthorityCid: string): unknown;
   strategyEffectComputationRecordHoldingCid(runDefinition: unknown, storeAuthorityCid: string): unknown;
-  strategyEffectPreviewPrivateHoldingCid(preview: unknown, storeAuthorityCid: string): unknown;
   strategyEffectPreviewSemanticCid(preview: unknown): string;
 }>;
 
@@ -187,21 +186,6 @@ export function createEffectPreviewControls(moon: CommonEffectPreviewBindings, {
       return checked(moon.clientProgramRequestedEffectStopCheckpoint(original,
         bodyWire, continuationWire, limits.maxWireBytes, limits.maxNodes,
         limits.maxDepth)) as string;
-    },
-    effectPrivateEvidenceBinding(preview: unknown, storeAuthorityCid: string) {
-      const ownedPreview = computationPreviewTokens.get(preview as object);
-      if (ownedPreview === undefined) {
-        throw new TypeError('Foreign Effect computation Preview');
-      }
-      return Object.freeze({
-        name: 'effect_preview',
-        semanticCid: moon.strategyEffectPreviewSemanticCid(ownedPreview),
-        holdingCid: checked(moon.strategyEffectPreviewPrivateHoldingCid(
-          ownedPreview, storeAuthorityCid,
-        )) as string,
-        // Preview admission records the token and wire under the same original key.
-        wire: computationPreviewWires.get(preview as object)!,
-      });
     },
     effectComputationCaptureHoldingCid(runDefinition: unknown, storeAuthorityCid: string) {
       if (typeof storeAuthorityCid !== 'string') {

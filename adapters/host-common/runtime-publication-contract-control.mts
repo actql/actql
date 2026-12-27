@@ -83,7 +83,6 @@ type CommonPublicationBindings = Readonly<{
   strategyIssuePublicIndexEntry(runDefinition: unknown, invocation: unknown, manifest: unknown, receipt: unknown,
     capturedRun: unknown, durableBindings: readonly unknown[], request: unknown, attempt: unknown, committedAt: string,
     maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
-  strategyPublicIndexSameCommittedContent(committed: unknown, candidate: unknown): boolean;
   strategyIssuePublicationRecord(attempt: unknown, previous: unknown, state: string, observedAt: string,
     publicIndexEntry: unknown, failureCid: string | undefined, cleanupOwnerCids: readonly string[],
     uncommittedConfirmed: boolean, maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
@@ -270,10 +269,6 @@ export function createPublicationContractControls(moon: CommonPublicationBinding
           limits.maxNodes,
           limits.maxDepth,
         )), limits);
-      },
-      publicIndexSameCommittedContent(committed: unknown, candidate: unknown) {
-        return moon.strategyPublicIndexSameCommittedContent(
-          token(committed), token(candidate));
       },
       issuePublicationRecord(attempt: unknown, previous: unknown, update: RecordUpdate, limits: Limits) {
         limits = captureContractLimits(limits, 'Publication Record');
