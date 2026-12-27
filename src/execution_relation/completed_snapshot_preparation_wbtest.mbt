@@ -53,6 +53,15 @@ test "snapshot original extent observes exact completed writer and refuses equal
 test "snapshot preparation preserves exact wire and fields across quanta" {
   let source = export_fixture(capture_fixture())
   let (stream, receipt) = snapshot_export_fixture(source)
+  for (bytes, nodes, depth) in [(-1, 7, 2), (37, -1, 2), (37, 7, -1)] {
+    assert_true(
+      start_completed_relation_export_snapshot(
+        stream, receipt, bytes, nodes, depth, 100,
+      )
+      is Err(Wire(InvalidLimits)),
+    )
+    assert_true(completed_relation_export_matches_output(receipt, source))
+  }
   for quantum in [1, 7, 64] {
     let preparation = start_completed_relation_export_snapshot(
       stream, receipt, 37, 7, 2, 100,
@@ -136,6 +145,12 @@ test "snapshot cancellation returns private custody without revoking its receipt
   cancel_completed_relation_export_receipt(receipt)
   assert_true(revoked.advance(1) is Err(Closed))
   assert_eq(revoked.workspace.live, 0)
+  assert_true(
+    start_completed_relation_export_snapshot(
+      stream, receipt, 1000, 100, 20, 100,
+    )
+    is Err(Closed),
+  )
 }
 
 ///|

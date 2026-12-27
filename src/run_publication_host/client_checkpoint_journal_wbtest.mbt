@@ -974,8 +974,9 @@ test "Checkpoint replacement binds the Run archive to its Control locator" {
 }
 
 ///|
-test "Model and Effect waiting retain the admitted Checkpoint and exact Run wire" {
-  let (effect, _) = checkpoint_journal_test_original()
+fn checkpoint_journal_test_model(
+  effect : ClientCheckpointJournalRecord,
+) -> ClientCheckpointJournalRecord {
   let limits = client_checkpoint_journal_limits()
   let model_artifact = @checkpoint.seal_checkpoint(
     {
@@ -998,11 +999,74 @@ test "Model and Effect waiting retain the admitted Checkpoint and exact Run wire
     effect.declared_results,
     limits,
   ).unwrap()
-  let model = {
+  {
     ..effect,
     artifact: model_artifact,
     state: @checkpoint.admit_run_state_wire(wire, limits).unwrap(),
   }
+}
+
+///|
+test "Model waiting requires an acknowledged Write or the observed original successor" {
+  let (effect, _) = checkpoint_journal_test_original()
+  let model = checkpoint_journal_test_model(effect)
+  let waiting = client_checkpoint_waiting_projection(model)
+  let failed : Result[ClientCheckpointWaitingProjection, String] = Err("write")
+  let no_attempt : (String, String)? = None
+  assert_true(
+    finish_client_model_waiting_reply(failed, None, no_attempt) is Err("write"),
+  )
+  let unknown = finish_client_model_waiting_reply(
+    failed,
+    None,
+    Some((model.artifact.checkpoint_cid, "unknown")),
+  ).unwrap()
+  assert_true(
+    unknown.confirm_after_return(_ => {
+      (Ok(None) : Result[ClientCheckpointWaitingProjection?, String])
+    })
+    is Err("unknown"),
+  )
+  assert_true(unknown.confirm_after_return(_ => Err("read")) is Err("unknown"))
+  let confirmed = unknown
+    .confirm_after_return(attempt => {
+      if attempt == model.artifact.checkpoint_cid {
+        Ok(Some(waiting))
+      } else {
+        Err("wrong attempt")
+      }
+    })
+    .unwrap()
+  assert_eq(confirmed.0.2.wire, model.state.wire)
+  assert_eq(confirmed.1, None)
+  let pending = finish_client_model_waiting_reply(
+    Err("return"),
+    Some(waiting),
+    no_attempt,
+  ).unwrap()
+  let committed = finish_client_model_waiting_reply(
+    Ok(waiting),
+    Some(waiting),
+    no_attempt,
+  ).unwrap()
+  let reads = Ref(0)
+  for (reply, returned) in [(committed, None), (pending, Some("return"))] {
+    let confirmed = reply
+      .confirm_after_return(_ => {
+        reads.val += 1
+        Err("unexpected")
+      })
+      .unwrap()
+    assert_eq(confirmed.0.2.wire, model.state.wire)
+    assert_eq(confirmed.1, returned)
+  }
+  assert_eq(reads.val, 0)
+}
+
+///|
+test "Model and Effect waiting retain the admitted Checkpoint and exact Run wire" {
+  let (effect, _) = checkpoint_journal_test_original()
+  let model = checkpoint_journal_test_model(effect)
   assert_true(model.artifact.checkpoint_cid != effect.artifact.checkpoint_cid)
   for record in [model, effect] {
     let (cid, id, waiting) = client_checkpoint_waiting_projection(record)

@@ -53,6 +53,7 @@ test "standard Local bootstrap covers pure configured reads registered Tasks and
       standard_at("provider", "sha256:" + "b".repeat(64), "infer"),
       standard_at("foreign", "sha256:" + "a".repeat(64), "infer"),
       standard_at("crm", "Account", "write"),
+      standard_at("crm", "Account", "infer"),
       standard_at("local-host", "key:reviewer", "sign"),
     ] {
     assert_true(evaluate_account(config, tuple) is Deny(NoMatch))

@@ -2037,6 +2037,22 @@ test "sealed Result replay refuses occupied retention without reopening the occu
 }
 
 ///|
+test "sealed Result replay registers the live export and issued artifact once" {
+  collection_request_publication_case(1, false, sealed_replay=true, simple=true)
+}
+
+///|
+test "sealed Result replay after cancellation registers no occurrence" {
+  collection_request_publication_case(
+    1,
+    false,
+    sealed_replay=true,
+    stop_before_replay=true,
+    simple=true,
+  )
+}
+
+///|
 test "collection original Request publishes 9999 with explicit finite work" {
   collection_request_publication_case(
     9999,
@@ -2127,6 +2143,7 @@ fn collection_request_publication_case(
   count : Int32,
   occupied : Bool,
   sealed_replay~ : Bool = false,
+  stop_before_replay~ : Bool = false,
   source_free_max_work~ : Int32? = None,
   expect_work_refusal~ : Bool = false,
   initial_limits~ : @resources.LedgerLimits? = None,
@@ -3557,19 +3574,22 @@ fn collection_request_publication_case(
       64,
     )
     .unwrap()
+  let replay = () => {
+    let fields = stream.result_fields().unwrap()
+    let bytes = stream.content_bytes().unwrap().to_int64()
+    let row_bytes = sealed_capture_row_bound(stream, fields, bytes).unwrap()
+    register_program_replayed_snapshot(
+      publication,
+      stream,
+      artifact,
+      row_bytes,
+      stream_wire=true,
+    )
+  }
   if occupied {
     let start = () => {
       if sealed_replay {
-        let fields = stream.result_fields().unwrap()
-        let bytes = stream.content_bytes().unwrap().to_int64()
-        let row_bytes = sealed_capture_row_bound(stream, fields, bytes).unwrap()
-        register_program_replayed_snapshot(
-          publication,
-          stream,
-          artifact,
-          row_bytes,
-          stream_wire=true,
-        ).map(_ => ())
+        replay().map(_ => ())
       } else {
         begin_program_snapshot(publication, stream).map(_ => ())
       }
@@ -3596,6 +3616,25 @@ fn collection_request_publication_case(
     // Failed constructor admission consumed the occurrence; releasing a
     // different reservation cannot authorize a retry or issue a snapshot.
     assert_true(start() is Err(WrongPhase))
+  } else if sealed_replay {
+    if stop_before_replay {
+      clear_program_publication(publication)
+      assert_true(replay() is Err(ForeignOriginal))
+      assert_eq(publication.next_snapshot_index, 0)
+      assert_eq(publication.completed_snapshots.length(), 0)
+    } else {
+      let captured = replay().unwrap()
+      assert_true(physical_equal(publication.completed_snapshots[0], captured))
+      assert_true(
+        physical_equal(
+          @publication.captured_result_snapshot_artifact(captured),
+          artifact,
+        ),
+      )
+      assert_true(replay() is Err(WrongPhase))
+      assert_eq(publication.next_snapshot_index, 1)
+      assert_eq(publication.completed_snapshots.length(), 1)
+    }
   } else {
     let snapshot = begin_program_snapshot(publication, stream).unwrap()
     let mut done = false

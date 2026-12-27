@@ -201,6 +201,10 @@ test "Model Checkpoint admits only the exact closed table and waiting kind" {
   assert_true(
     !checkpoint_requirements_valid(ModelInvocation, [EffectScopeApproved]),
   )
+  assert_true(
+    confirm_checkpoint_persisted(checkpoint, checkpoint.wire + " ")
+    is Err(PersistedWireMismatch),
+  )
   let persisted = confirm_checkpoint_persisted(checkpoint, checkpoint.wire).unwrap()
   let state = issue_waiting_run_state(
     persisted,
@@ -308,25 +312,38 @@ test "Model scope compares every trusted activation and provider binding field" 
   let scope = model_evidence_of("model_invocation_scope")
   let value = parse_wire(@publication.run_evidence_value_json(scope), limits()).unwrap()
   let context = @json.object_field(value, "authorization_context").unwrap()
+  let change_context = (changed, replacement) => {
+    let fields : Map[String, Json] = Map([])
+    for (key, item) in @json.object_fields(context).unwrap() {
+      fields[key] = if key == changed {
+        Json::string(replacement)
+      } else {
+        to_json(item)
+      }
+    }
+    model_changed(scope, "authorization_context", Some(Json::object(fields)))
+  }
   for
     changed in [
       "account_id", "configuration_cid", "entry_id", "principal", "connection", "resource",
       "context_cid",
     ] {
-    let fields : Map[String, Json] = Map([])
-    for (key, item) in @json.object_fields(context).unwrap() {
-      fields[key] = if key == changed {
-        Json::string(cid("9"))
-      } else {
-        to_json(item)
-      }
-    }
-    let altered = model_changed(
-      scope,
-      "authorization_context",
-      Some(Json::object(fields)),
-    ).unwrap()
+    let altered = change_context(changed, cid("9")).unwrap()
     assert_true(model_bind_fixture(scope=altered) is Err(_))
+  }
+  for
+    (field, incorrect) in [
+      ("operation", "read"),
+      ("operation", "write"),
+      ("boundary", "acquisition"),
+      ("boundary", "preparation"),
+      ("boundary", "effect_commit"),
+      ("boundary", "transfer"),
+    ] {
+    assert_eq(
+      change_context(field, incorrect).map(_ => ()),
+      Err(@publication.RunEvidenceInvalidShape),
+    )
   }
   for
     changed in [
@@ -343,6 +360,25 @@ test "Model scope compares every trusted activation and provider binding field" 
       Some(Json::string(@publication.run_evidence_value_identity(provider))),
     ).unwrap()
     assert_true(model_bind_fixture(scope=altered, provider~) is Err(_))
+  }
+}
+
+///|
+test "Model approval rejects a different checkpoint kind or substituted scope" {
+  let original = model_checkpoint_fixture().checkpoint
+  let scope = model_bind_fixture().unwrap()
+  let review = model_evidence_of("run_review_projection")
+  for
+    other in [
+      { ..original, kind: CostScope, },
+      { ..original, kind: ReadAccess, },
+      { ..original, kind: DataEgress, },
+      { ..original, required_artifact_cid: cid("9"), },
+    ] {
+    assert_true(
+      bind_model_checkpoint(sealed_of(other), scope, review)
+      is Err(CheckpointBindingMismatch("model_invocation_scope")),
+    )
   }
 }
 
