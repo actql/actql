@@ -734,6 +734,15 @@ test "a missing route cannot borrow another occurrence's saved provider" {
   let sibling = { ..original, task_index: 2L, }
   let changed = { ..original, provider_cid: Some("sha256:" + "2".repeat(64)), }
   assert_true(
+    model_provider_occurrence_replay(original, [missing, sibling])
+    is Some(ProviderUnavailable),
+  )
+  assert_true(model_provider_occurrence_replay(original, [sibling]) is None)
+  assert_true(
+    model_provider_occurrence_replay(original, [missing, original]) is None,
+  )
+  assert_true(model_provider_occurrence_replay(missing, [original]) is None)
+  assert_true(
     client_model_provider_replay(original, [missing, sibling])
     is ProviderUnavailable,
   )
@@ -763,7 +772,9 @@ test "only an unclaimed and unentered first refusal retains the Model producer s
   assert_true(retains(pending, None, ProviderChanged, true, false))
   assert_true(retains(pending, None, ProviderUnchanged, false, false))
   assert_false(retains(pending, None, ProviderUnchanged, true, false))
-  assert_false(retains(pending, None, ProviderUnavailable, true, false))
+  assert_true(retains(pending, None, ProviderUnavailable, true, false))
+  assert_false(retains(pending, None, ProviderUnavailable, false, false))
+  assert_false(retains(pending, None, ProviderUnavailable, true, true))
   assert_false(retains(pending, None, ProviderChanged, false, false))
   assert_false(retains(pending, Some(1L), ProviderChanged, true, false))
   assert_false(retains(pending, None, ProviderChanged, true, true))
@@ -780,5 +791,6 @@ test "only an unclaimed and unentered first refusal retains the Model producer s
       },
     ] {
     assert_false(retains(intent, None, ProviderChanged, true, false))
+    assert_false(retains(intent, None, ProviderUnavailable, true, false))
   }
 }
