@@ -375,6 +375,7 @@ fn local_request_lookup(
   crypto : @local_crypto.Library,
   child : @argparse.Matches,
   capture~ : @local_host.NativeLocalJournalCapture? = None,
+  namespace_id~ : String? = None,
 ) -> String raise ClientStop {
   if capture is Some(original) {
     let scope = local_host_result(
@@ -390,6 +391,7 @@ fn local_request_lookup(
         scope,
         required(child, "request-id"),
         @env.now().to_double(),
+        namespace_id~,
       )
       .unwrap_or_else(() => stop("LocalRequestLookupUnavailable"))
       .unwrap_or_else(() => stop("LocalRequestHistoryUnavailable"))

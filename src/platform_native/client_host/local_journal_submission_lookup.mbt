@@ -76,42 +76,54 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_in_original_read(
     }
   })
   observed.bind(value => {
-    guard value is Submitted(record) &&
-      record.revision == 0L &&
-      record.preparation_problem is Some(_) else {
-      return Ok(value)
-    }
-    let selected_namespace = match namespace_id {
-      Some(name) => Ok(name)
-      None =>
-        self
-        .bind_adopted_sdk_run_policy_in_original_read()
-        .bind(policy => {
-          guard policy.sdk_publication_store() is Some(store) else {
-            return Err(CustodyLost)
-          }
-          Ok(store.namespace_id)
-        })
-    }
-    selected_namespace.bind(name => {
-      self.with_original_journal_queries((host, queries) => {
-        @host.read_client_submission_preparing_attempt(
-          name,
-          record.reference.original,
-          record.intent,
-          (namespace_name, key, max_body_bytes) => {
-            host.journal.read_bounded_journal_point(
-              { key: { namespace_name, key, }, max_body_bytes, },
-              Some(queries.operation_access().reads),
-            )
-          },
-          CustodyLost,
-        )
-        .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
-        .bind(attempt => {
-          guard attempt is Some(_) else { return Err(CustodyLost) }
-          Ok(value)
-        })
+    guard value is Submitted(record) else { return Ok(value) }
+    self
+    .confirm_initial_submission_attempt(record, namespace_id)
+    .map(_ => value)
+  })
+}
+
+///|
+/// Initial refusal custody joins the selected row to its original attempt.
+/// Keep the selected row from either lookup, without replaying its query.
+fn NativeLocalJournalCapture::confirm_initial_submission_attempt(
+  self : Self,
+  record : NativeClientSubmittedIntentRecord,
+  namespace_id : String?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard record.revision == 0L && record.preparation_problem is Some(_) else {
+    return Ok(())
+  }
+  let selected_namespace = match namespace_id {
+    Some(name) => Ok(name)
+    None =>
+      self
+      .bind_adopted_sdk_run_policy_in_original_read()
+      .bind(policy => {
+        guard policy.sdk_publication_store() is Some(store) else {
+          return Err(CustodyLost)
+        }
+        Ok(store.namespace_id)
+      })
+  }
+  selected_namespace.bind(name => {
+    self.with_original_journal_queries((host, queries) => {
+      @host.read_client_submission_preparing_attempt(
+        name,
+        record.reference.original,
+        record.intent,
+        (namespace_name, key, max_body_bytes) => {
+          host.journal.read_bounded_journal_point(
+            { key: { namespace_name, key, }, max_body_bytes, },
+            Some(queries.operation_access().reads),
+          )
+        },
+        CustodyLost,
+      )
+      .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+      .bind(attempt => {
+        guard attempt is Some(_) else { return Err(CustodyLost) }
+        Ok(())
       })
     })
   })
@@ -128,8 +140,9 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_by_request_id_in_origi
   expected_scope : String,
   request_id : String,
   now : Double,
+  namespace_id~ : String? = None,
 ) -> Result[NativeClientSubmittedIntentLookup?, NativeLocalAdoptionIssue] {
-  self.with_current_adoption_material_in_original_read((
+  let selected = self.with_current_adoption_material_in_original_read((
     host,
     material,
     operations,
@@ -159,10 +172,16 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_by_request_id_in_origi
       self.original_submit_allowed(
         host, material, principal, connection, expected_scope,
       ) {
-      Ok(true) => Ok(selected.map(record => Submitted(record)))
+      Ok(true) => Ok(selected)
       Ok(false) => Err(Journal(AuthorizationDenied))
       Err(issue) => Err(issue)
     }
+  })
+  selected.bind(value => {
+    guard value is Some(record) else { return Ok(None) }
+    self
+    .confirm_initial_submission_attempt(record, namespace_id)
+    .map(_ => Some(Submitted(record)))
   })
 }
 

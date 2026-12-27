@@ -1139,12 +1139,6 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
         } else if operation == "new-submission" {
           local_new_submission_reference(settings, capture, child)
         } else if operation == "lookup-submission" {
-          let namespace_id = settings.run_file.map(file => {
-            let body = local_host_result(
-              capture.selected_configuration_in_original_read(file),
-            )
-            configuration.run_installation(file, body).namespace_id
-          })
           local_submission_lookup(
             host,
             settings,
@@ -1152,7 +1146,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
             input_root,
             child,
             capture=Some(capture),
-            namespace_id~,
+            namespace_id=configuration.submission_namespace(capture),
           )
         } else if operation == "lookup-request" {
           local_request_lookup(
@@ -1161,6 +1155,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
             crypto,
             child,
             capture=Some(capture),
+            namespace_id=configuration.submission_namespace(capture),
           )
         } else if operation == "checkpoint-state" {
           local_checkpoint_metadata_lookup_with_capture(

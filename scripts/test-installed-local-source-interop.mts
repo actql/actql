@@ -1704,9 +1704,13 @@ async function checkInitialInputRefusal(kind: string,
   for (const [path, first] of [[cliRef, refused], [sdkRef, submitted]] as const) {
     const native = cliCall('lookup', ['lookup-submission', '--submission-ref-file', basename(path)]);
     const sdk = sdkCall('lookup-refusal', path);
-    assert.equal(new Set([first.pid, sdk.pid, native.pid]).size, 3);
     const nativeSaved = JSON.parse(native.stdout);
     const sdkSaved = JSON.parse(sdk.stdout);
+    assert.match(nativeSaved.requestId, /^sha256:[a-f0-9]{64}$/u);
+    assert.notEqual(nativeSaved.requestId, nativeSaved.submissionRef.nonce);
+    const byRequest = cliCall('lookup-request', ['lookup-request', '--request-id', nativeSaved.requestId]);
+    assert.equal(new Set([first.pid, sdk.pid, native.pid, byRequest.pid]).size, 4);
+    assert.deepEqual(JSON.parse(byRequest.stdout), nativeSaved);
     assert.equal(nativeSaved.phase, 'not_accepted');
     assert.equal(sdkSaved.kind, 'not_accepted');
     assert.deepEqual(sdkSaved.submissionRef, JSON.parse(await readFile(path, 'utf8')));

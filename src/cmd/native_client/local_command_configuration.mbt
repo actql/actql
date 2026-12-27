@@ -118,6 +118,18 @@ fn LocalCommandConfiguration::run_installation(
 }
 
 ///|
+fn LocalCommandConfiguration::submission_namespace(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+) -> String? raise ClientStop {
+  guard self.settings.run_file is Some(file) else { return None }
+  let body = local_host_result(
+    capture.selected_configuration_in_original_read(file),
+  )
+  Some(self.run_installation(file, body).namespace_id)
+}
+
+///|
 fn local_admitted_check_environment(
   environment : String,
   evidence : String,
