@@ -268,8 +268,13 @@ pub fn issue_source_free_exported_client_effect_local_result_artifact(
   }
   // Reuse the source-free issuer's original guards, including the absence of
   // imports and external inputs. An imported Unit cannot take this branch.
-  if issue_source_free_client_effect_local_invocation(
-      owner, unit, max_bytes, max_nodes, max_depth,
+  if issue_source_free_effect_unit_invocation(
+      owner,
+      unit,
+      Some(inputs),
+      max_bytes,
+      max_nodes,
+      max_depth,
     )
     is Err(_) ||
     !client_effect_local_invocation_matches(invocation, owner, unit) {

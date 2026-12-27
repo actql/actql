@@ -382,6 +382,7 @@ fn effect_parent_bound_run(
 ///|
 fn effect_parent_bound_compilation(
   prepared : @publication_host.PreparedClientEffectComputation,
+  normalization~ : @publication_host.ClientEffectNormalization? = None,
 ) -> (
   @publication_host.ClientEffectCompilation,
   @publication_host.PreparedClientEffectRun,
@@ -402,6 +403,7 @@ fn effect_parent_bound_compilation(
     1000000,
     100000,
     100,
+    normalization~,
   ).unwrap()
   let allowed = @publication_host.issue_client_effect_allowed_run(
     compiled,
@@ -578,6 +580,167 @@ test "planned Effect Compute executes retained sequence on the original managed 
   assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
   assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
   assert_true(owner.source_free_captured is None)
+}
+
+///|
+test "mapped CREATE pins the selected Values Unit across a distinct earlier Result with the same name" {
+  let document =
+    #|{"version":"actql/0.1","id":"mapped-values-units","stages":[{"id":"prelude","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":9}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id"]}}},{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id"]}},"effects":{"first":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"rows"}}},"second":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"rows"}}}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
+  // The existing CRM test mapping is UPDATE-only. Pin an independent
+  // CREATE permission rule and its original mapping and environment CIDs.
+  let bundle_cid = "sha256:3c291e337104d6a4a8be962da2b424e67f8aa666253f441ab11f13b248c89aca"
+  let bundle = source_query_original_environment
+    .replace(
+      old="\"effect_kind\":\"update\",\"permissions\":[\"scope:update\"],\"selector_class\":\"id\"",
+      new="\"effect_kind\":\"create\",\"permissions\":[\"scope:create\"],\"selector_class\":\"none\"",
+    )
+    .replace(
+      old="sha256:6b7f55c5a13eb57ce8c6b54d8b77abd5854b47ec29c461530bd0ad4274d097d8",
+      new="sha256:c7428d35dab84b097b949cc391dbec04a20b976062889a5a6cba796b72a88572",
+    )
+    .replace(
+      old="sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
+      new=bundle_cid,
+    )
+  let environment = @publication_host.admit_client_check_environment(
+    bundle,
+    bundle_cid,
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let prepare = () => {
+    @publication_host.prepare_client_effect_computation(
+      document,
+      Json,
+      environment,
+      None,
+      [],
+      @publication_host.client_standard_effect_computation_limits(),
+    ).unwrap()
+  }
+  let owner = prepare()
+  let proof = @publication_host.issue_prepared_client_effect_selected_normalization(
+    owner,
+  ).unwrap()
+  let request = @publication_host.prepare_client_effect_request_identity(
+    owner,
+    "sha256:" + "a".repeat(64),
+    "two-create",
+    "sha256:" + "b".repeat(64),
+  ).unwrap()
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let extent = prepare_installed_effect_operation_extent(
+    "operation",
+    @execution.execution_capacity(4L, 8L).unwrap(),
+    3L,
+    true,
+  ).unwrap()
+  let members = ["first", "second"].map(name => {
+    prepare_installed_effect_operation_demand(owner, 1, name, [extent], [extent]).unwrap()
+  })
+  let plan = prepare_installed_effect_managed_plan(
+    owner,
+    request,
+    [],
+    "",
+    "",
+    [],
+    [],
+    contracts,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+    members,
+    provider_factory=_ => [],
+  ).unwrap()
+  let bound = effect_parent_bound_compilation(owner, normalization=Some(proof)).1
+  let quote = prepared_installed_effect_managed_requirements(plan)
+  // Same parent as the dependency pin fixture, with the original input
+  // carrier held beside the live operation controls.
+  quote[4] = 536870912L - 10L
+  quote[5] = 536870912L - 10L
+  let (input, initial, _, capacity) = effect_parent_test_preparation(
+    plan, quote,
+  )
+  let parent = begin_preparation_owned_installed_effect_managed_run(
+    initial, input, capacity, owner, request, plan,
+  ).unwrap()
+  let ledger = require_installed_managed_run(parent).unwrap()
+  retain_installed_effect_operation_controls_before_construction(
+    parent, owner, request, plan,
+  ).unwrap()
+  |> ignore
+  let (host, captured, sequences) = open_installed_effect_managed_host(
+      parent,
+      bound,
+      [],
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(sequences.length(), 2)
+  let execution = execute_retained_effect_local_tasks_guarded(
+    host,
+    captured,
+    64,
+    10000,
+    () => true,
+  ).unwrap()
+  assert_eq(execution.rows().unwrap(), ["{\"id\":1}"])
+  let pins = pin_installed_effect_sources(
+    parent, owner, request, plan, captured, 2,
+  ).unwrap()
+  assert_eq(@strategy.captured_effect_inputs_count(pins), 2)
+  assert_true(
+    @publication_host.issue_source_free_client_effect_local_invocation(
+      owner, 1, 16384, 1024, 20,
+    )
+    is Err(NotSourceFree),
+  )
+  let issue = fn(index) {
+    @publication_host.issue_source_free_captured_client_effect_local_invocation(
+      owner, pins, index, 16384, 1024, 20,
+    )
+  }
+  for index in 0..<2 {
+    let input = @strategy.captured_effect_input_at(pins, index).unwrap()
+    assert_eq(@strategy.captured_effect_input_stage(input), 1)
+    let invocation = match issue(index) {
+      Ok(value) => value
+      Err(reason) => fail(@debug.to_string(reason))
+    }
+    assert_true(
+      @publication_host.client_effect_local_invocation_matches(
+        invocation, owner, 1,
+      ),
+    )
+    assert_false(
+      @publication_host.client_effect_local_invocation_matches(
+        invocation, owner, 0,
+      ),
+    )
+  }
+  assert_true(issue(2) is Err(MissingCapturedInput))
+  let foreign = prepare()
+  assert_true(
+    @publication_host.issue_source_free_captured_client_effect_local_invocation(
+      foreign, pins, 0, 16384, 1024, 20,
+    )
+    is Err(ForeignCapturedInput),
+  )
+  assert_true(@strategy.release_captured_effect_inputs(pins))
+  assert_true(issue(0) is Err(ForeignCapturedInput))
+  assert_true(execution.close())
+  retire_installed_managed_run(parent).unwrap()
+  let usage = @resources.ledger_usage(ledger)
+  assert_eq(usage.attempts, 2)
+  assert_eq(usage.held_bytes, 0L)
+  assert_eq(usage.reserved_retention_bytes, 0L)
+  assert_eq(usage.reserved_execution_bytes, 0L)
 }
 
 ///|

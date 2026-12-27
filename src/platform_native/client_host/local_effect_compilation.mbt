@@ -532,22 +532,32 @@ fn native_local_effect_source_free_operations(
   let program = @checked.effect_program_static_checked_computation(candidate)
   let headers = @checked.effect_program_static_headers(candidate)
   let count = @syntax.effect_header_count(headers)
-  if count == 0 {
+  guard @syntax.effect_header_at(headers, 0) is Some(first) else {
     return false
   }
+  let single = @checked.unit_count(program) == 1
+  // A later Values producer has its own checked Unit and Result ports.
+  // Only mapped CREATE members pinned to that same Unit can share them.
+  let unit = if single { 0 } else { @syntax.effect_header_stage(first) }
   for index in 0..<count {
     guard @syntax.effect_header_at(headers, index) is Some(header) else {
       return false
     }
+    if @syntax.effect_header_stage(header) != unit {
+      return false
+    }
     match @syntax.effect_header_kind(header) {
-      "create" => ()
-      "update" | "upsert" | "delete" if mutations => ()
+      "create" if single ||
+        (
+          @syntax.effect_header_contract_ref(header).has_prefix("mapping:") &&
+          @syntax.effect_header_source_result(header) is Some(_)
+        ) => ()
+      "update" | "upsert" | "delete" if single && mutations => ()
       _ => return false
     }
   }
-  @checked.unit_count(program) == 1 &&
-  @checked.unit_result_import_count(program, 0) == Some(0) &&
-  @checked.unit_import_cid_count(program, 0) == Some(0) &&
+  @checked.unit_result_import_count(program, unit) == Some(0) &&
+  @checked.unit_import_cid_count(program, unit) == Some(0) &&
   @host.client_effect_direct_acquisition_count(prepared, 100000) is Ok(0) &&
   @host.prepared_client_effect_infer_count(prepared) == Some(0) &&
   @strategy.graph_source_free_inputs_complete(

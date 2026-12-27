@@ -24,8 +24,19 @@ pub fn client_effect_source_free_result_original_scope(
 ) -> @publication.PublicationContract? {
   guard artifact.run_invocation is Some(invocation) &&
     physical_equal(invocation, publication.invocation) &&
-    physical_equal(artifact.invocation.owner, publication.compilation.owner) &&
-    artifact.invocation.unit == 0 &&
+    client_effect_local_invocation_matches(
+      artifact.invocation,
+      publication.compilation.owner,
+      artifact.invocation.unit,
+    ) &&
+    (
+      artifact.invocation.unit == 0 ||
+      client_effect_values_unit_pinned(
+        publication.compilation.owner,
+        artifact.invocation.unit,
+        client_effect_local_artifact_inputs(artifact),
+      )
+    ) &&
     artifact.scope is Some(scope) &&
     source_free_effect_result_scope_matches(scope) else {
     return None

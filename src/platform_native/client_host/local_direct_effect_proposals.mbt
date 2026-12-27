@@ -703,9 +703,8 @@ pub fn prepare_native_local_direct_effect_proposals(
           guard direct._retained_values_publication is Some(_) &&
             (
               first.is_source_free_file_values(plan) ||
-              first.is_source_free_store_content(plan)
+              (unit == 0 && first.is_source_free_store_content(plan))
             ) &&
-            unit == 0 &&
             count == 0 else {
             raise NativeLocalEffectProposalStop::InvocationUnavailable
           }

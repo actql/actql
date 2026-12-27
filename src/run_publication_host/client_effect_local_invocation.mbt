@@ -73,6 +73,44 @@ pub fn issue_source_free_client_effect_local_invocation(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
+  issue_source_free_effect_unit_invocation(
+    owner,
+    unit,
+    None,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+/// A later Values Unit needs the live Result pin from the selected mapped
+/// CREATE. A stage number or an equal Result name cannot supply that pin.
+fn client_effect_values_unit_pinned(
+  owner : PreparedClientEffectComputation,
+  unit : Int32,
+  captured : @strategy.CapturedEffectInputs?,
+) -> Bool {
+  guard captured is Some(inputs) &&
+    @strategy.captured_effect_inputs_match_computation(inputs, owner.graph) &&
+    @strategy.captured_effect_input_at(inputs, 0) is Some(input) &&
+    @strategy.captured_effect_input_stage(input) == unit &&
+    owner.normalization is Some(proof) &&
+    proof.inventory is CommonMappedCreate(candidate, _) else {
+    return false
+  }
+  physical_equal(candidate, owner.candidate)
+}
+
+///|
+fn issue_source_free_effect_unit_invocation(
+  owner : PreparedClientEffectComputation,
+  unit : Int32,
+  captured : @strategy.CapturedEffectInputs?,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   let program = @checked.effect_program_static_checked_computation(
     owner.candidate,
   )
@@ -82,7 +120,7 @@ pub fn issue_source_free_client_effect_local_invocation(
     @checked.unit_pipeline(program, unit) is Some(pipeline) else {
     return Err(MissingUnit)
   }
-  if unit != 0 ||
+  if (unit != 0 && !client_effect_values_unit_pinned(owner, unit, captured)) ||
     @pipeline.input_count(pipeline) != 0 ||
     !@pipeline.starts_with_values(pipeline) ||
     @checked.unit_result_import_count(program, unit) != Some(0) ||
@@ -289,8 +327,13 @@ pub fn issue_source_free_captured_client_effect_local_invocation(
     }
     @strategy.captured_effect_input_stage(input)
   }
-  issue_source_free_client_effect_local_invocation(
-    owner, unit, max_wire_bytes, max_nodes, max_depth,
+  issue_source_free_effect_unit_invocation(
+    owner,
+    unit,
+    Some(inputs),
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
   )
 }
 
