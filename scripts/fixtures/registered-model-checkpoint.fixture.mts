@@ -13,7 +13,7 @@ import tls from 'node:tls';
 import {open, type CheckpointSummary, type InstalledModelSdkRegistration, type RunReference} from '@actql/node';
 import {createRegisteredSdkProvider} from '@actql/provider-ai-sdk';
 import {observeOwnScopedStateFds} from './conformance.mjs';
-import {adoptedRegisteredEvidence} from './adopted-registered-model-evidence.fixture.mjs';
+import {adoptedProviderBinding, adoptedRegisteredEvidence} from './adopted-registered-model-evidence.fixture.mjs';
 import {assertNoLegacyModelDatabases, modelJournalPath, observeLegacyModelDatabaseOpens, readCombinedModelJournal,
   readConfirmedModelResourceCut, fingerprintFixtureCombinedModelInput, omitFixtureCombinedModelInput, verifyFixtureCombinedModelInputStillAbsent} from './model-resource-cut.fixture.mjs';
 
@@ -121,7 +121,7 @@ let resourceCutBeforeSend = false;
 let peer: Server | undefined;
 const originalEnv = process.env, originalConnect = tls.connect;
 let claimAtParkedCommit: ReturnType<typeof readClaim> | undefined, advancedTime: number | undefined, terminalCause: string | undefined, firstClose = 'unobserved';
-let approval, scopedStateFd0, typedResult;
+let approval: typeof checkpointIdentity, scopedStateFd0, typedResult;
 let registeredEvidence: ReturnType<typeof adoptedRegisteredEvidence> | undefined;
 let postedContentCid: string | undefined;
 let checkpointIdentity: {checkpointId: string; checkpointCid: string; runId: string; runDefinitionCid: string} | undefined;
@@ -160,18 +160,31 @@ let stoppedRunId: string | undefined;
 let leaseDefinitionCid: string | undefined;
 let approvalReference: RunReference | undefined;
 let lostCutCommit: {revision: number; phase: string; operationId: string} | undefined;
+function reportedSettlement(ref: RunReference) {
+  const {journal, entrySha256, settlementSha256, providerBindingCid} = readCombinedModelJournal(ref, 'SavedFailure',
+    false, (scope, slot) => adoptedProviderBinding(resolve('.state'), ref.runDefinitionCid, scope, slot));
+  const registeredEvidence = adoptedRegisteredEvidence(resolve('.state'), ref.runDefinitionCid, true);
+  assert.equal(registeredEvidence.length, 1);
+  const [saved] = registeredEvidence;
+  assert('terminalFailure' in saved);
+  assert.deepEqual([saved.attemptCid, saved.slotCid, saved.modelTaskCid, saved.providerId, saved.terminalFailure],
+    [journal.attemptCid, journal.slotCid, taskCid, providerId, 'truncated']);
+  assert.match(settlementSha256!, cidFormat);
+  return {journal, registeredEvidence, settlement: {entrySha256, settlementSha256, providerBindingCid}};
+}
 function stopAfterReportedSettlement(database: DatabaseSync, ref: RunReference) {
   const original = database.prepare(`SELECT record_key FROM actql_records
     WHERE namespace = 'client_model_call_settlements' LIMIT 2`).all();
   if (original.length === 0) return;
-  const {journal} = readCombinedModelJournal(ref, 'SavedFailure');
+  const {journal, registeredEvidence, settlement} = reportedSettlement(ref);
   assert.deepEqual(original.map(row => row.record_key), [journal.attemptCid]);
   assert.equal(journal.runId, stoppedRunId);
+  assert.deepEqual(approval, checkpointIdentity);
   assert.deepEqual([tlsAttempts, peerConnections, posts], [1, 1, 1]);
   assert.equal(resourceCutBeforeSend, true);
   stopObservingOpens();
   writeSync(1, JSON.stringify({caseId, phase, reference: ref, pid: process.pid, adapter, lock, sdk, taskCid,
-    legacyDatabaseOpens: 0, stoppedAfterSettlement: true, journal, tlsAttempts, peerConnections, posts}) + '\n');
+    legacyDatabaseOpens: 0, stoppedAfterSettlement: true, journal, registeredEvidence, settlement, checkpointIdentity, tlsAttempts, peerConnections, posts}) + '\n');
   // Exit from the COMMIT hook before the Run can publish or return its lease.
   process.exit(0);
 }
@@ -381,6 +394,8 @@ try {
         process.env.OPENAI_API_KEY = secret;
         const checkpoint = await read<RunCheckpoint>(checkpointFile);
         stoppedRunId = checkpoint.subject.runId;
+        checkpointIdentity = {checkpointId: checkpoint.checkpointId, checkpointCid: checkpoint.checkpointCid,
+          runId: checkpoint.subject.runId, runDefinitionCid: checkpoint.subject.runDefinitionCid};
         if (adopted) {
           const wrongKey = generateKeyPairSync('ed25519').privateKey;
           const rejected = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
@@ -440,8 +455,13 @@ try {
       if (!refused) {
         if (reportedRecovery) {
           assert.equal(phase, 'cold');
-          assert.equal((await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)})).status, 'succeeded',
-            JSON.stringify(events));
+          // Observation alone does not take over the expired claim.
+          const signal = AbortSignal.timeout(15000);
+          const recovered = await run.reconcile({signal});
+          const terminal = recovered.status === 'succeeded' ? recovered : await run.wait({until: 'terminal', signal});
+          assert.equal(terminal.status, 'succeeded');
+          assert.equal(terminal.run_id, (await read<RunCheckpoint>(checkpointFile)).subject.runId);
+          assert.equal(terminal.control?.physical_stop, 'confirmed');
         }
         typedResult = await run.result('answer').all();
         assert.deepEqual(typedResult, reportedRecovery ? [{id: 'original-text', outcome: 'failed:truncated', value: null}]
@@ -505,7 +525,10 @@ try {
     assert(index?.body instanceof Uint8Array);
     assert.equal(index.body.byteLength, 142);
     assert.equal(Buffer.from(index.body).toString('utf8', 0, 71), checkpoint.requiredArtifact.cid);
-    if (adopted) {
+    if (reportedRecovery && phase === 'cold') {
+      ({journal: reportedJournal, registeredEvidence, settlement} = reportedSettlement(reference!));
+      assert.equal(reportedJournal.runId, checkpoint.subject.runId);
+    } else if (adopted) {
       registeredEvidence = adoptedRegisteredEvidence(resolve('.state'), reference!.runDefinitionCid);
       assert.equal(registeredEvidence.length, park ? 0 : 1);
       if (!park) {
