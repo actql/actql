@@ -123,7 +123,6 @@ async function checkSourceRegistration(client, source, canRead) {
   if (canRead) {
     assert.equal(present.outcome, 'completed');
     assert.equal(present.report.verdict, 'verified', JSON.stringify(present.report));
-    return;
   }
   const registeredName = firstStage.inputs.remote.connector;
   const absentName = 'unregistered-fixture-source';
@@ -132,8 +131,9 @@ async function checkSourceRegistration(client, source, canRead) {
   const unregistered = structuredClone(registered);
   unregistered.stages[0].inputs.remote.connector = absentName;
   const absent = await check(unregistered);
-  assert.deepEqual(requireProtectedSource(present), requireProtectedSource(absent));
-  for (const result of [present, absent]) {
+  const absentRunnable = requireProtectedSource(absent);
+  if (!canRead) assert.deepEqual(requireProtectedSource(present), absentRunnable);
+  for (const result of canRead ? [absent] : [present, absent]) {
     const diagnostics = JSON.stringify(result.report);
     assert(!diagnostics.includes(registeredName));
     assert(!diagnostics.includes(absentName));
@@ -215,7 +215,17 @@ try {
     const sql = await readFile(input, 'utf8');
     console.log(JSON.stringify(await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'})));
   } else if (action === 'check-visible-source-registration' || action === 'check-hidden-source-registration') {
-    await checkSourceRegistration(client, JSON.parse(await readFile(input, 'utf8')), action === 'check-visible-source-registration');
+    const canRead = action === 'check-visible-source-registration';
+    await checkSourceRegistration(client, JSON.parse(await readFile(input, 'utf8')), canRead);
+    if (canRead) {
+      const sqlCheck = relation => client.check('SELECT id FROM ' + relation, {
+        kind: 'text', format: 'sql', scope: 'bound_input',
+      });
+      assert.equal((await sqlCheck('fixture.records')).report?.verdict, 'verified');
+      const absent = await sqlCheck('fixture.absent');
+      requireProtectedSource(absent);
+      assert(!JSON.stringify(absent.report).includes('fixture.absent'));
+    }
   } else if (action === 'submit' || action === 'refuse' || action === 'fail-acquisition') {
     const submissionRef = client.newSubmission();
     await writeFile(submission, JSON.stringify(submissionRef));
@@ -1146,6 +1156,9 @@ try {
           kind: 'text', format: 'sql', scope: 'bound_input',
         });
         assert.equal((await checkSource()).report?.verdict, 'verified');
+        const unprovedAbsence = await checkSource('fixture.absent');
+        requireProtectedSource(unprovedAbsence);
+        assert(!JSON.stringify(unprovedAbsence.report).includes('fixture.absent'));
         const sourceDocument = JSON.parse(program);
         await checkSourceRegistration(client, sourceDocument, true);
         const withoutSource = {...withoutWrite,
@@ -1681,13 +1694,18 @@ async function checkLocalSourceRegistrationVisibility() {
   for (const canRead of [true, false]) {
     const action = canRead ? 'check-visible-source-registration' : 'check-hidden-source-registration';
     const {root, sourceDirectory, sourceFiles, program, runtime} = await fixture('local-' + action, {residentQueryAlias: true});
-    if (!canRead) {
-      const path = join(sourceDirectory, 'account.json');
-      const account = JSON.parse(await readFile(path, 'utf8'));
-      const entries = account.entries.filter((entry: {entry_id: string}) => entry.entry_id !== 'read-source-0');
+    const path = join(sourceDirectory, 'account.json');
+    const account = JSON.parse(await readFile(path, 'utf8'));
+    const entries = account.entries.filter((entry: {entry_id: string}) => canRead || entry.entry_id !== 'read-source-0');
+    if (canRead) {
+      // A current permission is insufficient without the original complete namespace.
+      entries.push({...permission('inspect-source-absence', 'fixture-sources', 'inspect_absence'),
+        connection: {any_of: ['actql-source-namespace']}});
+      entries.sort((left: {entry_id: string}, right: {entry_id: string}) => left.entry_id.localeCompare(right.entry_id));
+    } else {
       assert.equal(entries.length + 1, account.entries.length);
-      await writeFile(path, canonicalText({...account, entries}));
     }
+    await writeFile(path, canonicalText({...account, entries}));
     const env = {...process.env, HOME: join(root, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
     child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
       'adopt', '--json'], root, env, 'adopt-local-' + action);
