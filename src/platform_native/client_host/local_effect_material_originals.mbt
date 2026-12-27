@@ -213,19 +213,28 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
     Ok(value) => value
     Err(_) => return Err(Journal(ForeignRun))
   }
-  let plan = match
-    capture_native_effect_run_plan_original(
-      prepared,
-      allowed,
-      definition,
-      observation,
-      before_construction=run_metadata_construction(
-        self.journal.database,
-        Some(operations.reads),
-      ),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
+  let store_content = source_free_run_file is Some(_) &&
+    native_effect_source_free_store_content_run(allowed) is Some(_)
+  // LogicalMap/0.1 has no SERIALIZE representation. Keep the original
+  // compiled Plan and observation; omit only the optional static view as
+  // ordinary generated Content already does.
+  let plan = if store_content {
+    None
+  } else {
+    match
+      capture_native_effect_run_plan_original(
+        prepared,
+        allowed,
+        definition,
+        observation,
+        before_construction=run_metadata_construction(
+          self.journal.database,
+          Some(operations.reads),
+        ),
+      ) {
+      Ok(value) => Some(value)
+      Err(issue) => return Err(Journal(issue))
+    }
   }
   let packet : NativeClientEffectMaterialOriginalPacket = {
     intent_cid: preparation.intent_cid,
@@ -264,8 +273,13 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
       // This finite metadata connection does not claim that those are present.
       if !@strategy.graph_source_free_inputs_complete(graph) ||
         @strategy.graph_captured_prefix(graph) != 0 ||
-        @strategy.graph_task_count(graph) != 1 ||
-        @strategy.graph_task_input_count(graph, 0) != Some(0) ||
+        (
+          !store_content &&
+          (
+            @strategy.graph_task_count(graph) != 1 ||
+            @strategy.graph_task_input_count(graph, 0) != Some(0)
+          )
+        ) ||
         !(@host.prepared_client_effect_infer_count(prepared) == Some(0) ||
         @host.client_effect_compilation_infer_originals(allowed.compilation)
         is Some([(_, _)])) {
@@ -341,7 +355,7 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
     publication_policy_originals=policy_wire,
     local_run_policy_original~,
     run_observation_originals=Some(observation),
-    run_plan_original=Some(plan),
+    run_plan_original=plan,
     current_fence=Some(current),
     operations~,
   )

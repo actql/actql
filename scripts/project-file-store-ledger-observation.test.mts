@@ -15,8 +15,17 @@ const files = [{path: 'one.jsonl', body: '{"id":1}\n'}];
 const ref = {namespaceId: 'namespace', authorityScopeCid: 'authority', runDefinitionCid: 'definition'};
 const stateRecord = 'scope';
 const responseNamespace = 'client_effect_response_bytes';
-const response = (path: string) => Buffer.from(JSON.stringify(
-  {action: 'stored', bytes: 9, path, request_cid: 'request'}));
+const contentSha256 = createHash('sha256').update(files[0].body).digest('hex');
+const response = (path: string) => Buffer.from(JSON.stringify({
+  receipt_cid: 'operation', version: 'actql-local-effect-operation-receipt/0.1',
+  backend_kind: 'local_file_store', operation_kind: 'command',
+  run_definition_cid: ref.runDefinitionCid, canonical_request_cid: 'request', dispatch_entry_cid: 'dispatch',
+  effect_preview_cid: 'preview', effect_member_preview_cid: 'member', row_preview_cid: 'row',
+  publication_status: 'acknowledged', relative_path: path, overwrite: false,
+  content_cid: 'sha256:' + contentSha256, content_byte_count: 9, content_ref_cid: 'content-ref',
+  replacement_generation: {device: '1', inode: '2', size: '9'},
+  replacement_byte_count: 9, replacement_physical_sha256: contentSha256, typed_outcome_cid: 'outcome',
+}));
 
 function writeMaterials(db: DatabaseSync, sourceOriginal: string) {
   const material = Buffer.from(sourceOriginal);
@@ -54,15 +63,14 @@ async function fixture(t: TestContext) {
       effect_preview_cid: 'preview', outcome_receipt_cid: 'receipt'});
     const bytes = response('one.jsonl');
     const digest = createHash('sha256').update(bytes).digest('hex');
-    const credential = 'sha256:' + 'a'.repeat(64);
-    insert.run('client_effect_response_meta', 'dispatch', Buffer.from(`${credential}\n200\n${digest}`));
-    const replacementKey = `${stateRecord}/${digest}`;
-    insert.run(responseNamespace, replacementKey, bytes);
+    insert.run('client_effect_response_meta', 'dispatch', bytes);
+    insert.run(responseNamespace, 'dispatch', Buffer.alloc(0));
     insert.run('client_effect_row_receipt', 'receipt', Buffer.from(JSON.stringify({
-      version: 'actql-effect-row-outcome-receipt/0.1', typed_outcome: {state: 'applied'},
+      receipt_cid: 'receipt', version: 'actql-effect-row-outcome-receipt/0.1',
+      typed_outcome: {state: 'applied', result: {}}, typed_outcome_cid: 'outcome',
       dispatch_entry_cid: 'dispatch', effect_preview_cid: 'preview', effect_member_preview_cid: 'member',
-      credential_use_cid: credential, http_status_code: 200, response_byte_count: bytes.length,
-      response_physical_sha256: digest,
+      row_preview_cid: 'row', response_kind: 'local_operation', local_operation_receipt_cid: 'operation',
+      response_byte_count: bytes.length, response_physical_sha256: digest,
     })));
     return {root, path};
   } finally {db.close();}
@@ -98,10 +106,8 @@ test('oracle rejects wrong destination receipt and pre-approval write', async t 
   try {
     const bytes = response('foreign.jsonl'), digest = createHash('sha256').update(bytes).digest('hex');
     const receipt = original.receipts[0].receipt;
-    db.prepare("UPDATE actql_records SET record_key = ?, body = ? WHERE namespace = ?")
-      .run(`${stateRecord}/${digest}`, bytes, responseNamespace);
     db.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'client_effect_response_meta'")
-      .run(Buffer.from(`${receipt.credential_use_cid}\n200\n${digest}`));
+      .run(bytes);
     db.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'client_effect_row_receipt'")
       .run(Buffer.from(JSON.stringify({...receipt, response_byte_count: bytes.length, response_physical_sha256: digest})));
   } finally {db.close();}

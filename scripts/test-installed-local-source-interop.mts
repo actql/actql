@@ -18,6 +18,7 @@ import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
 import {runInstalledSaveCancellationReplay} from './native-save-cancellation-scenario.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
+import {checkInstalledProjectFileStore} from './fixtures/installed-project-file-store.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
 import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
 import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
@@ -57,7 +58,8 @@ assert(duckdbLibrary && extra.length === 0 &&
   (selection === undefined || selection === '--ordered-file-model-effect' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
-    selection === '--terminal-serialization-capacity' || selection === '--initial-fragment-work-refusal'),
+    selection === '--terminal-serialization-capacity' || selection === '--initial-fragment-work-refusal' ||
+    selection === '--project-file-store'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -3388,6 +3390,9 @@ try {
     await checkTerminalSerializationCapacity();
   } else if (selection === '--initial-fragment-work-refusal') {
     await checkInitialFragmentWorkRefusal();
+  } else if (selection === '--project-file-store') {
+    await checkInstalledProjectFileStore({root: join(scratch.path, 'project-file-store'), artifact,
+      consumer, platformPackage, cli, report});
   } else {
     await checkInstalledSourceInterop();
   }

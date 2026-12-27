@@ -1,13 +1,13 @@
 ///|
-// Early source-free receipt: record1H3R plus its extra existing Plan field1R
-// are48 retained bytes. The new outer Ok receipt carrier1H1R1W is32 bytes
+// Early source-free receipt: record1H4R plus its extra existing Plan field1R
+// are56 retained bytes. The outer Ok receipt carrier1H1R1W is32 bytes
 // of workspace, coheld before return; the real issuer's existing tuple/Result
 // remains in its original quote. Admit this SAME Request delta before issue.
 fn installed_effect_early_publication_receipt_capacity() -> @execution.ExecutionCapacity {
   @execution.preparation_execution_capacity({
     retained: {
       record_headers: 1L,
-      reference_slots: 4L,
+      reference_slots: 5L,
       scalar_words: 0L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -191,8 +191,20 @@ pub fn bind_installed_effect_source_free_invocation(
   ClientClosedValuesPreparationIssue,
 ] {
   if !@publication_host.client_effect_source_free_invocation_original_matches(
-      issued, compilation,
+      issued, compilation, definition,
     ) {
+    return Err(ForeignOriginal)
+  }
+  let generated = @publication_host.client_effect_source_free_invocation_original_content(
+    issued,
+  )
+  if (match plan.content {
+      None => generated is Some(_)
+      Some(content) =>
+        generated is None ||
+        !physical_equal(content.definition, definition) ||
+        !physical_equal(content.compilation, compilation)
+    }) {
     return Err(ForeignOriginal)
   }
   let original_control = match

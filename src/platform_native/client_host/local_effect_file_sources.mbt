@@ -205,6 +205,7 @@ pub fn prepare_native_local_registered_effect_plan(
   files~ : Array[LocalProjectMockEffectSourceInput] = [],
   catalog~ : Array[NativeLocalEffectCatalogQuery] = [],
   model~ : @local.ClientInstalledEffectModelDemand? = None,
+  content~ : @local.ClientInstalledEffectContentPreparation? = None,
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @compute_local.ManagedProvider,
   ] = native_local_request_provider_factory(),
@@ -248,6 +249,7 @@ pub fn prepare_native_local_registered_effect_plan(
     Array::from_fixed_array(operations),
     provider_factory~,
     model~,
+    content~,
     runtime_admission=true,
   )
 }
@@ -321,6 +323,33 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
   } else {
     None
   }
+  let prepared = first.materials.prepared
+  let (content, content_work) = if model is None &&
+    self.members.any(selected => selected is Store(_)) &&
+    !@host.prepared_client_effect_serialization_occurrences(prepared).is_empty() {
+    guard native_effect_source_free_store_content_run(first.allowed)
+      is Some(compiled) &&
+      @host.client_compiled_run_serialization(compiled) is Some(component) else {
+      return Err(Plan(ForeignOriginal))
+    }
+    let owner = NativeFileEffectContent::new(compiled, component.task)
+    match
+      @local.prepare_installed_effect_buffered_content(
+        prepared,
+        compiled,
+        first.materials.compilation,
+        first.definition,
+        contracts,
+        assets,
+        { cancel: () => true, stopped: () => true, cleanup: () => Ok(true), },
+        (step, limits) => owner.retain_step(step, limits),
+      ) {
+      Ok(value) => (Some(value), Some(owner))
+      Err(issue) => return Err(Plan(issue))
+    }
+  } else {
+    (None, None)
+  }
   prepare_native_local_registered_effect_plan(
     selected_site.map(site => site.sources).unwrap_or([]),
     first.materials.prepared,
@@ -333,6 +362,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
     catalog~,
     provider_factory~,
     model=model.map(selected => selected.demand),
+    content~,
   )
   .map_err(issue => NativeLocalFileEffectAdoptionIssue::Plan(issue))
   .bind(plan => {
@@ -363,6 +393,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
       work => {
         work.acquisition.catalog_queries.append(catalog)
         work.acquisition.registered_site = selected_site
+        work.store_content = content_work
         retain(work)
       },
       body_returned,

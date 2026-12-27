@@ -400,6 +400,25 @@ test "Native generated Content issues and reopens only under its verified Store 
     @admitted.reference_identity_cid(saved_reference),
     @admitted.reference_identity_cid(reference),
   )
+  let staged : Array[Byte] = []
+  readback
+  .stage_effect_content(
+    SavedGenerated(saved),
+    saved_reference,
+    4,
+    () => reopened.capacity_usage() is Ok(_),
+    bytes => {
+      for byte in bytes {
+        staged.push(byte)
+      }
+      Ok(())
+    },
+  )
+  .captured_content_stage(
+    "lend the original Reader after returning the Store Read",
+  )
+  assert_eq(Bytes::from_array(staged), bytes)
+  assert_true(readback.reader is None)
   assert_true(
     readback.retry_cleanup().captured_content_stage("close same saved reader"),
   )

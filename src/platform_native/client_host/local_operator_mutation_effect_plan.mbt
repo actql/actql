@@ -31,6 +31,7 @@ pub struct NativeRegisteredEffectPlan {
 priv enum NativeRegisteredMemberPlan {
   Create(NativeRegisteredCreatePlan)
   Mutation(NativeRegisteredMutationPlan)
+  Store(NativeLocalProjectFileStorePlan)
 }
 
 ///|
@@ -41,8 +42,14 @@ fn NativeRegisteredEffectPlan::demands(
     match selected_member {
       Create(plan) => plan.demand
       Mutation(plan) => plan.demand
+      Store(plan) => plan.demand
     }
   })
+}
+
+///|
+pub fn NativeRegisteredEffectPlan::uses_http(self : Self) -> Bool {
+  self.members.any(member_plan => !(member_plan is Store(_)))
 }
 
 ///|
@@ -61,7 +68,8 @@ priv struct NativeRegisteredEffectDescriptor {
 pub fn NativeLocalJournalCapture::prepare_registered_effect_in_original_read(
   self : Self,
   prepared : @host.PreparedClientEffectComputation,
-  sizing : NativeSavedCreateTransportSizing,
+  sizing : NativeSavedCreateTransportSizing?,
+  store_principal~ : String? = None,
 ) -> Result[NativeRegisteredEffectPlan?, NativeLocalAdoptionIssue] {
   let headers = @checked.effect_program_static_headers(
     @host.prepared_client_effect_computation_candidate(prepared),
@@ -92,6 +100,15 @@ pub fn NativeLocalJournalCapture::prepare_registered_effect_in_original_read(
     is Err(issue) {
     return Err(issue)
   }
+  let store_catalogs = if store_principal is Some(_) &&
+    @host.prepared_client_effect_published_store_selected(prepared) {
+    match self.prepare_project_file_store_catalogs() {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    None
+  }
   let members = Array(capacity=count)
   for index in 0..<count {
     guard @syntax.effect_header_at(headers, index) is Some(header) &&
@@ -114,6 +131,22 @@ pub fn NativeLocalJournalCapture::prepare_registered_effect_in_original_read(
       Err(WorkLimit) => return Err(ConfigurationLimit)
       _ => return Err(CustodyLost)
     }
+    if store_principal is Some(principal) &&
+      store_catalogs is Some(catalogs) &&
+      descriptor.kind == "command" {
+      match
+        self.prepare_project_file_store_plan(
+          catalogs, prepared, descriptor, principal,
+        ) {
+        Ok(Some(plan)) => {
+          members.push(NativeRegisteredMemberPlan::Store(plan))
+          continue
+        }
+        Ok(None) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+    guard sizing is Some(sizing) else { return Ok(None) }
     if descriptor.kind == "create" {
       match
         self.prepare_registered_create_in_original_read(

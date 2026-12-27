@@ -391,6 +391,7 @@ fn prepare_original_effect_proposal_inputs(
   original : NativeLocalDirectEffectProposalInputs,
   max_bytes : Int32,
   registered : Bool,
+  published_target_for : (@strategy.CapturedEffectInputs, Int32) -> @strategy.CapturedEffectCommandTarget?,
   retain : (NativeLocalEffectProposals) -> Unit,
   report : (NativeLocalEffectProposalIssue) -> Unit,
 ) -> (NativeLocalEffectProposals, @host.PublicationOutputExportLimits, Int32) raise NativeLocalEffectProposalStop {
@@ -447,6 +448,7 @@ fn prepare_original_effect_proposal_inputs(
         index,
         limits.payload_wire.max_columns,
         @host.client_standard_effect_computation_limits().effects.max_work,
+        published_target=published_target_for(inputs, index),
         create_max_fields=create_codec.map(codec => codec.max_nodes),
       )
       .map_err(issue => NativeLocalEffectProposalIssue::Proposal(issue))
@@ -466,6 +468,10 @@ pub fn prepare_native_local_direct_effect_proposals(
   max_bytes : Int32,
   retain : (NativeLocalEffectProposals) -> Unit,
   report : (NativeLocalEffectProposalIssue) -> Unit,
+  published_target_for~ : (@strategy.CapturedEffectInputs, Int32) -> @strategy.CapturedEffectCommandTarget? = (
+    _,
+    _,
+  ) => None,
 ) -> (
   NativeLocalEffectProposals,
   @publication.RunEvidenceValue,
@@ -485,7 +491,7 @@ pub fn prepare_native_local_direct_effect_proposals(
   } = original
   let registered = producer is Registered
   let (held, limits, unit) = prepare_original_effect_proposal_inputs(
-    run, original, max_bytes, registered, retain, report,
+    run, original, max_bytes, registered, published_target_for, retain, report,
   )
   guard direct.publication_originals() is Some((observation, invocation)) else {
     raise NativeLocalEffectProposalStop::Unavailable
@@ -500,7 +506,8 @@ pub fn prepare_native_local_direct_effect_proposals(
   // for those CREATE originals; construction still quotes their actual extent.
   let (metadata_nodes, metadata_depth) = if first.is_source_free_file_values(
       plan,
-    ) {
+    ) ||
+    first.is_source_free_store_content(plan) {
     (effect_limits.max_admission_nodes, effect_limits.max_admission_depth)
   } else {
     (wire.max_nodes, wire.max_depth)
@@ -694,7 +701,10 @@ pub fn prepare_native_local_direct_effect_proposals(
         }
         None => {
           guard direct._retained_values_publication is Some(_) &&
-            first.is_source_free_file_values(plan) &&
+            (
+              first.is_source_free_file_values(plan) ||
+              first.is_source_free_store_content(plan)
+            ) &&
             unit == 0 &&
             count == 0 else {
             raise NativeLocalEffectProposalStop::InvocationUnavailable

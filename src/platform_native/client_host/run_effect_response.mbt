@@ -389,6 +389,41 @@ fn NativeClientRunJournal::read_effect_row_response(
   max_response_bytes : Int32,
   reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[@journal.NativeEffectSavedResponse?, NativeClientRunJournalIssue] {
+  self
+  .read_original_effect_row_response(
+    dispatch,
+    current,
+    max_response_bytes,
+    reads~,
+  )
+  .bind(saved => {
+    match saved {
+      None => Ok(None)
+      Some(response) =>
+        match response.protocol {
+          @host.HttpOriginal(credential_use_cid, status_code) =>
+            Ok(
+              Some({
+                credential_use_cid,
+                status_code,
+                body: Bytes::from_array(response.body.to_array()),
+              }),
+            )
+          @host.FileOriginal(_) | @host.StoreOriginal(_) =>
+            Err(Checkpoint(InvalidMaterial))
+        }
+    }
+  })
+}
+
+///|
+fn NativeClientRunJournal::read_original_effect_row_response(
+  self : Self,
+  dispatch : NativeClientEffectDispatchClaim,
+  current : () -> Bool,
+  max_response_bytes : Int32,
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[@host.ClientEffectJournalResponse?, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)
   }
@@ -400,7 +435,7 @@ fn NativeClientRunJournal::read_effect_row_response(
     return Err(CapacityExceeded)
   }
   fn read() -> Result[
-    @journal.NativeEffectSavedResponse?,
+    @host.ClientEffectJournalResponse?,
     NativeClientRunJournalIssue,
   ] {
     match self.require_effect_dispatch_locked(dispatch, reads~) {
@@ -423,22 +458,7 @@ fn NativeClientRunJournal::read_effect_row_response(
     if !current() {
       return Err(AuthorizationDenied)
     }
-    match saved {
-      None => Ok(None)
-      Some(response) =>
-        match response.protocol {
-          @host.HttpOriginal(credential_use_cid, status_code) =>
-            Ok(
-              Some({
-                credential_use_cid,
-                status_code,
-                body: Bytes::from_array(response.body.to_array()),
-              }),
-            )
-          @host.FileOriginal(_) | @host.StoreOriginal(_) =>
-            Err(Checkpoint(InvalidMaterial))
-        }
-    }
+    Ok(saved)
   }
   match reads {
     Some(access) if physical_equal(self.database, access.database) => read()

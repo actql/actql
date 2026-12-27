@@ -77,6 +77,13 @@ pub fn build_native_local_effect_computation(
   let values_publication = direct_sources.bind(value => {
     value._retained_values_publication
   })
+  let content_generations = match
+    values_publication.bind(
+      @host.client_effect_source_free_invocation_original_content,
+    ) {
+    Some(original) => [original]
+    None => []
+  }
   guard proposals.materials is Some(materials) &&
     (
       proposals.acquired is Some(_) ||
@@ -370,6 +377,7 @@ pub fn build_native_local_effect_computation(
       max_nodes,
       max_depth,
       manifest => held._retained_manifest = Some(manifest),
+      content_generations~,
       fund=if measured_capture {
         Some(capacity => construction.prepare_body(report, capacity))
       } else {
@@ -403,6 +411,7 @@ pub fn build_native_local_effect_computation(
       preview,
       inventory,
       held,
+      content_generations,
       wire.max_columns,
       policy.effects.max_work,
       max_bytes,
@@ -509,6 +518,17 @@ fn native_local_values_effect_result_evidence(
     ) else {
     return Err(ForeignInvocation)
   }
+  let inputs = match
+    @host.client_effect_source_free_invocation_original_content(publication) {
+    None => []
+    Some(original) => {
+      guard @publication.bound_content_generation_input_relation_cid(original)
+        is Some(input) else {
+        return Err(ForeignInvocation)
+      }
+      [input]
+    }
+  }
   @publication.resolve_run_local_result_evidence_refs(
     @host.client_effect_allowed_run_admission(materials.allowed),
     materials.run_definition,
@@ -522,7 +542,7 @@ fn native_local_values_effect_result_evidence(
       @publication.publication_contract_identity(
         @host.client_effect_compilation_compiled_plan(materials.compilation),
       ),
-      [],
+      inputs,
       @publication.publication_contract_identity(scope),
       value.1,
       value.2,
@@ -737,6 +757,7 @@ fn issue_native_local_direct_effect_capture(
   preview : NativeLocalEffectPreview,
   inventory : @publication.CapturedEffectDependencyInventory,
   held : NativeLocalEffectComputation,
+  content_generations : Array[@publication.BoundContentGeneration],
   max_fields : Int32,
   max_work : Int32,
   max_bytes : Int32,
@@ -752,6 +773,7 @@ fn issue_native_local_direct_effect_capture(
     held.snapshots.length().to_int64() +
     preview._retained_captured_sources.length().to_int64() +
     preview._retained_local_sources.length().to_int64() +
+    content_generations.length().to_int64() +
     2L * @publication.effect_preview_member_count(identity).to_int64()
   if slots > 2147483647L {
     report(Managed(InsufficientCapacity))
@@ -830,7 +852,7 @@ fn issue_native_local_direct_effect_capture(
       names,
       wires,
       @publication.captured_effect_dependency_inventory_json(inventory),
-      [],
+      content_generations,
       max_bytes,
       max_nodes,
       max_depth,

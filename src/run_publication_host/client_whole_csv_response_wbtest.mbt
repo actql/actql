@@ -115,6 +115,113 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
     #|{"version":"actql-execution-account-config/0.1","account_id":"local","entries":[{"entry_id":"csv","outcome":"allow","principal":{"any_of":["reader"]},"connection":{"any_of":["local"]},"resource":{"any_of":["small"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
   let account = @authorization.admit_account_configuration_json(account_wire).unwrap()
   let catalogs = [catalog]
+  let store_binding = "sha256:" + "7".repeat(64)
+  let store_owner = "sha256:" + "8".repeat(64)
+  assert_true(
+    catalog.select_store_target(account, "reader", store_binding, store_owner)
+    is None,
+  )
+  let writer = @authorization.admit_account_configuration_json(
+    (
+      #|{"version":"actql-execution-account-config/0.1","account_id":"local","entries":[{"entry_id":"write-files","outcome":"allow","principal":{"any_of":["writer"]},"connection":{"any_of":["local"]},"resource":{"any_of":["files"]},"operation":{"any_of":["files.write"]},"exclusions":[]}]}
+    ),
+  ).unwrap()
+  let store = catalog
+    .select_store_target(writer, "writer", store_binding, store_owner)
+    .unwrap()
+  assert_true(
+    prepare_funded_client_project_local_file_check(
+      base,
+      catalogs,
+      account,
+      "reader",
+      _ => Ok(()),
+      issue => issue,
+      store_targets=[store],
+    )
+    is Err(InvalidCatalog),
+  )
+  assert_true(
+    prepare_funded_client_project_local_file_check(
+      base,
+      [issue_catalog()],
+      writer,
+      "writer",
+      _ => Ok(()),
+      issue => issue,
+      store_targets=[store],
+    )
+    is Err(InvalidCatalog),
+  )
+  let store_check = prepare_funded_client_project_local_file_check(
+    base,
+    catalogs,
+    writer,
+    "writer",
+    _ => Ok(()),
+    issue => issue,
+    store_targets=[store],
+  ).unwrap()
+  let stores = @source_publication.published_store_targets(
+      store_check.environment,
+      store_check.publication,
+    )
+    .unwrap()
+    .unwrap()
+  let selected = @update_targets.resolve_concrete_store_target_binding(
+    stores, "connector://local/files", "mapping:local.local.files.store.v1", 10000,
+  ).unwrap()
+  let (_, mapping_cid, binding_cid, owner_cid) = @update_targets.resolved_store_target_identity(
+    selected,
+  )
+  assert_eq(
+    mapping_cid,
+    @row_host.local_file_store_target_identity(declaration).unwrap().mapping_cid,
+  )
+  assert_eq(binding_cid, store_binding)
+  assert_eq(owner_cid, store_owner)
+  let pair = @update_targets.resolved_store_target_command(selected).unwrap()
+  let original = @row_host.local_file_store_target_identity(declaration).unwrap()
+  let resource_wire = client_project_mock_wire({
+    "$actql_ref": "resource",
+    "authority_scope_cid": Json::string(evidence),
+    "boundary_cid": Json::string(declaration.catalog_cid),
+    "identity_cid": Json::string(original.resource_identity_cid),
+    "provider_identity_cid": Json::string(catalog.scope_cid),
+    "provider_namespace": "local",
+    "resource_kind": "file_collection",
+    "version": "actql-resource-ref/0.1",
+  }).unwrap()
+  let grant = @source_publication.prepare_adopted_published_store_command_from_binding(
+    pair,
+    selected_catalog => {
+      guard @environment.catalog_identity(selected_catalog).2 ==
+        declaration.catalog_cid else {
+        return Err(Publication)
+      }
+      Ok({
+        command_ref: "command:local.local.files.store.v1",
+        mapping_member_cid: "sha256:" + @sha.hex(@utf8.encode(mapping_wire)),
+        resource_kind: "file_collection",
+        resource_wire,
+      })
+    },
+  ).unwrap()
+  let live = Ref(true)
+  guard grant.issue_checked(() => live.val) is Some(checked) &&
+    checked.value is @values.Reference(reference) else {
+    fail("the selected original collection cannot issue its checked reference")
+  }
+  assert_eq(
+    @values.reference_identity_cid(reference),
+    original.resource_identity_cid,
+  )
+  live.val = false
+  assert_false(@values.reference_available(reference))
+  guard @json.parse(store_check.publication) is Object(wire) else {
+    fail("expected the original project publication")
+  }
+  assert_eq(wire.get("aliases"), Some(Json::array([])))
   let check = prepare_funded_client_project_local_file_check(
     base,
     catalogs,

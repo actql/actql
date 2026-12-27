@@ -654,7 +654,7 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_rows(
         journal.prepare_registered_effect_application(
           evidence,
           live,
-          Some(ports.target.transport),
+          ports.target.transport,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -744,10 +744,11 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_rows(
           guard selected.count == row_count &&
             selected.offset + ordinal == claims.length() &&
             ready.rows.get(claims.length()) is Some(row) &&
-            @effect.effect_dispatch_key_cid(key) == row.dispatch_key_cid else {
+            @effect.effect_dispatch_key_cid(key) ==
+            row.ledger_item().dispatch_key_cid else {
             return Err(changed)
           }
-          row.request_cid
+          row.ledger_item().canonical_request_cid
         }
         FileRows(rows) => {
           guard rows.get(claims.length()) is Some(row) &&
@@ -864,7 +865,9 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_capture(
       }
       let (connection, resource) = match application.delivery {
         RegisteredRows(ready, _) => {
-          let row = ready.rows[offset]
+          guard ready.rows[offset] is RegisteredHttpRow(row) else {
+            return Err(NativeClientRunJournalIssue::ChangedIntent)
+          }
           (row.connection, row.resource)
         }
         FileRows(rows) => rows[offset].file_write_subject()
@@ -1129,7 +1132,11 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
       if !progress.ready_at(member_index, ordinal) {
         break
       }
-      let delivery = target.members[member_index].direct_delivery()
+      guard target.members[member_index].direct_delivery() is Some(delivery) else {
+        raise DirectRegisteredPreparation(
+          SavedEffectAnswerAdoption(CustodyLost),
+        )
+      }
       match
         self.drive_direct_registered_row(
           journal,
@@ -1361,9 +1368,11 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
     self.preview is Some(current_preview) &&
     application.delivery is RegisteredRows(registered, _) &&
     registered.members.get(member_index) is Some(selected) &&
+    selected.physical is RegisteredHttp(owner) &&
     ordinal >= 0 &&
     ordinal < selected.count &&
-    registered.rows.get(selected.offset + ordinal) is Some(row) &&
+    registered.rows.get(selected.offset + ordinal)
+    is Some(RegisteredHttpRow(row)) &&
     application.by_member[member_index].get(ordinal) is Some(claim) else {
     return Err(DirectRowRequest(HostAttestationUnavailable))
   }
@@ -1375,7 +1384,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
     current_preview._retained_invocation,
   )
   if delivery.check_slot is Some(first_slot) {
-    for index, check in selected.physical.row_checks {
+    for index, check in owner.row_checks {
       let read = match (check.prepare)(ordinal, row) {
         Ok(read) => read
         Err(issue) => return Err(DirectRowRequest(issue))
@@ -1463,14 +1472,8 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
     Ok(value) => value
     Err(issue) => return Err(DirectRowResource(issue))
   }
-  let send = (selected.physical.exchange)(
-    ordinal,
-    row.dispatch_key_cid,
-    row.request_cid,
-  )
-  let transfer = @local.installed_effect_operation_extent_transfer(
-    selected.physical.extent,
-  )
+  let send = (owner.exchange)(ordinal, row.dispatch_key_cid, row.request_cid)
+  let transfer = @local.installed_effect_operation_extent_transfer(owner.extent)
   let charged = charge_direct_registered_exchange(physical, transfer, send)
   let disposition = journal.drive_direct_effect_http_in_original_read(
     first,
@@ -1522,7 +1525,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
     Ok(value) => value
     Err(issue) => return Err(DirectRowJournal(issue))
   }
-  let outcome_wire = match (selected.physical.project)(ordinal, response) {
+  let outcome_wire = match (owner.project)(ordinal, response) {
     Ok(RegisteredTerminal(wire)) => wire
     Ok(RegisteredConfirmation(confirmation)) => {
       guard delivery.confirmation_slot is Some(slot) else {

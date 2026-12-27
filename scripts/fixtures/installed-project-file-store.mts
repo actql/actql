@@ -1,0 +1,342 @@
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {generateKeyPairSync} from 'node:crypto';
+import {mkdir, readdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
+import {basename, join} from 'node:path';
+import type {RunReference, RunState} from '../../packages/sdk/index.mjs';
+import {canonicalText} from '../check-canonical-json.mjs';
+import {
+  residentSourceFixturePermission as permission, writeFiniteValuesOperatorFixture,
+} from '../test-native-local-source-result.mjs';
+import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
+import {
+  projectFileStoreEmptyContent, projectFileStoreInventoryAcceptance,
+  projectFileStoreMember1, projectFileStoreMembers2, projectFileStoreMembers17,
+} from './project-file-store-inventory-cases.mjs';
+import {
+  assertCombinedProjectFileStore, assertProjectFileStoreNotAccepted,
+  observeProjectFileStoreAttempts, observeProjectFileStoreLedger,
+} from './project-file-store-ledger-observation.mjs';
+
+const sdkStorePhase = String.raw`
+import assert from 'node:assert/strict';
+import {createPrivateKey, sign} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {connect, signCheckpointAnswer} from '@actql/node';
+
+const [phase, directory, input, handoff, key, timeout] = process.argv.slice(1);
+const client = await connect({mode: 'local', durability: 'durable', installation: {directory}});
+let answer;
+let primary;
+try {
+  if (phase === 'submit' || phase === 'refuse') {
+    const program = JSON.parse(await readFile(input, 'utf8'));
+    const checked = await client.check(program, {kind: 'program', scope: 'bound_input'});
+    assert.equal(checked.outcome, 'completed');
+    const submissionRef = client.newSubmission({nonce: 'project-file-store'});
+    if (phase === 'refuse') {
+      assert.equal(checked.report.verdict, 'undetermined');
+      assert.deepEqual(checked.report.coverage, {limits: [{code: 'implementation_limit'}],
+        unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}]});
+      await assert.rejects(client.start(program, {submissionRef}), {code: 'SubmissionUnknown'});
+      answer = {verdict: checked.report.verdict};
+    } else {
+      assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked));
+      const run = await client.start(program, {submissionRef});
+      const state = await run.wait({signal: AbortSignal.timeout(Number(timeout))});
+      answer = {ref: run.ref, state};
+    }
+  } else {
+    await assert.rejects(readFile(input), {code: 'ENOENT'});
+    const {ref, runId, checkpoint, conflict} = JSON.parse(await readFile(handoff, 'utf8'));
+    const run = await client.attach(ref);
+    assert.equal((await run.status()).run_id, runId);
+    if (phase === 'approve') {
+      const {items} = await client.checkpoints({checkpointId: checkpoint});
+      assert.equal(items.length, 1);
+      const signingKey = createPrivateKey(await readFile(key));
+      const signed = await signCheckpointAnswer(items[0], 'approved', {
+        keyId: 'file-store-key', reviewerId: 'file-store-reviewer',
+        authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, signingKey),
+      });
+      const response = await client.resolveCheckpoints([signed]);
+      assert.deepEqual(response.results.map(result => [result.status, result.decision]), [['committed', 'approved']]);
+    }
+    const state = await run.wait({signal: AbortSignal.timeout(Number(timeout))});
+    assert.equal(state.status, conflict ? 'failed' : 'succeeded', JSON.stringify(state));
+    assert.equal(state.run_id, runId);
+    const rows = conflict ? undefined : (await run.result('answer').all()).map(({name, content, size_bytes, row_count}) => ({
+      name, contentCid: content.metadata.content_cid,
+      size_bytes: Number(size_bytes), row_count: Number(row_count),
+    }));
+    answer = {ref: run.ref, state, rows};
+  }
+} catch (issue) {
+  primary = issue;
+  throw issue;
+} finally {
+  try {
+    await client.close();
+  } catch (issue) {
+    if (primary !== undefined) throw new AggregateError([primary, issue], 'Local STORE execution and close');
+    throw issue;
+  }
+}
+console.log(JSON.stringify(answer));
+`;
+
+type StorePhase = {
+  ref: RunReference;
+  state: RunState;
+  rows?: {contentCid: string; name: string; size_bytes: number; row_count: number}[];
+};
+
+function compareSavedStoreState(saved: RunState, original: RunState) {
+  assert.equal(saved.run_id, original.run_id);
+  assert.equal(saved.revision, original.revision);
+  assert.equal(saved.status, original.status);
+  assert.equal(saved.updated_at, original.updated_at);
+  assert.deepEqual(saved.control, original.control);
+  assert.deepEqual(saved.next_action, original.next_action);
+  assert.deepEqual(saved.terminal_error, original.terminal_error);
+  assert.equal(saved.result_available, original.result_available);
+  assert.equal(saved.result_availability?.answer?.state, original.result_availability?.answer?.state);
+  assert.equal(saved.result_availability?.answer?.reason, original.result_availability?.answer?.reason);
+}
+
+type FixtureOptions = {
+  root: string;
+  entry: 'cli' | 'sdk';
+  platformPackage: string;
+  writeAuthorized: boolean;
+  artifact: Parameters<typeof writeFiniteValuesOperatorFixture>[0]['artifact'];
+};
+
+async function prepareInstalledStore({root, entry, artifact, platformPackage, writeAuthorized}: FixtureOptions) {
+  const directory = join(root, 'installation');
+  const home = join(root, 'home');
+  const operator = join(home, '.config', 'actql');
+  await mkdir(operator, {recursive: true, mode: 0o700});
+  const configuration = await writeFiniteValuesOperatorFixture({
+    artifactDirectory: platformPackage, artifact, directory, resultName: 'answer',
+  });
+  const destination = join(directory, 'destination');
+  await mkdir(destination, {mode: 0o700});
+  await writeFile(join(destination, 'existing.txt'), 'original bytes\n', {flag: 'wx'});
+  const config = JSON.parse(await readFile(join(configuration, 'config.json'), 'utf8'));
+  const account = JSON.parse(await readFile(join(configuration, 'account.json'), 'utf8'));
+  const nativeLocal = config.native.local;
+  nativeLocal.initial_host_signing = {
+    principal: 'operator', connection: 'cli', resource: 'key/initial-host-attestation',
+  };
+  nativeLocal.effect_review_readers = ['operator'];
+  nativeLocal.installation_files.push('actql.config.json', 'connectors.json');
+  account.entries.push(
+    permission('effect-reviewer-run', 'run', 'resolve'),
+    permission('effect-host-attestation', 'key/initial-host-attestation', 'sign'),
+    {...permission('read-destination-files', 'files', 'read'), connection: {any_of: ['destination']}},
+    {...permission('review-destination-files', 'files', 'effect'), connection: {any_of: ['destination']}, outcome: 'delegate'},
+  );
+  if (writeAuthorized) account.entries.push(
+    {...permission('write-destination-files', 'files', 'files.write'), connection: {any_of: ['destination']}},
+  );
+  const key = join(operator, 'reviewer.key.pem');
+  if (entry === 'sdk') {
+    const {privateKey, publicKey} = generateKeyPairSync('ed25519');
+    const publicKeyPem = publicKey.export({type: 'spki', format: 'pem'});
+    await Promise.all([
+      writeFile(key, privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600, flag: 'wx'}),
+      writeFile(join(operator, 'reviewer.pub.pem'), publicKeyPem, {mode: 0o600, flag: 'wx'}),
+      writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1', signers: {
+        'file-store-reviewer': {principal: 'operator', key_id: 'file-store-key',
+          private_key: './reviewer.key.pem', public_key: './reviewer.pub.pem', checkpoint_kinds: ['effect_set']},
+      }}), {mode: 0o600, flag: 'wx'}),
+      writeFile(join(configuration, 'reviewer.json'), canonicalText({
+        version: 'actql-config/0.1', native: {effect_reviewer: {
+          enabled: true, principal: 'operator', connection: 'cli', key_id: 'file-store-key',
+          reviewer_id: 'file-store-reviewer', public_key_pem: publicKeyPem,
+        }},
+      }), {flag: 'wx'}),
+    ]);
+    nativeLocal.reviewer_file = 'reviewer.json';
+    nativeLocal.installation_files.push('host.json', 'reviewer.json');
+  }
+  nativeLocal.installation_files.sort();
+  account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) =>
+    left.entry_id.localeCompare(right.entry_id));
+  await Promise.all(Object.entries({
+    'config.json': config,
+    'account.json': account,
+    'actql.config.json': {version: 'actql-config/0.1', connectors: 'connectors.json'},
+    'connectors.json': {version: 'actql-connectors/0.1', connections: {
+      destination: {connector: 'local', root: '../destination'},
+    }},
+  }).map(([name, body]) => writeFile(join(configuration, name), canonicalText(body))));
+  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+  assert(runtime);
+  const env = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime,
+    ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
+  await adoptNativeLocalForTest({runtime: platformPackage, directory, configurationDirectory: configuration,
+    initializeSigning: true, environment: env});
+  return {directory, configuration, destination, env, key};
+}
+
+async function observeFile(root: string, name: string) {
+  const path = join(root, name);
+  const value = await stat(path, {bigint: true});
+  return {name, body: await readFile(path, 'utf8'), generation: {
+    device: String(value.dev), inode: String(value.ino), size: String(value.size),
+  }, mtime: String(value.mtimeNs), ctime: String(value.ctimeNs)};
+}
+
+export async function checkInstalledProjectFileStore(
+  options: Omit<FixtureOptions, 'entry' | 'writeAuthorized'> & {consumer: string; cli: string; report: object[]},
+) {
+  const one = projectFileStoreMember1();
+  const cases = [one, projectFileStoreMembers2(), projectFileStoreMembers17(), projectFileStoreEmptyContent(),
+    {...one, name: one.name + '-conflict', conflict: true},
+    {...one, name: one.name + '-without-write', refuse: true}];
+  const timeout = projectFileStoreInventoryAcceptance.captureTimeoutMs;
+  for (const entry of ['cli', 'sdk'] as const) {
+    for (const authored of cases) {
+      const conflict = 'conflict' in authored;
+      const refuse = 'refuse' in authored;
+      const root = join(options.root, entry, authored.name);
+      const {directory, configuration, destination, env, key} =
+        await prepareInstalledStore({...options, root, entry, writeAuthorized: !refuse});
+      const input = join(root, 'store.json');
+      const handoff = join(root, 'original.json');
+      await writeFile(input, authored.source, {flag: 'wx'});
+      const competitor = await observeFile(destination, 'existing.txt');
+      const run = (label: string, args: string[], cwd: string, refused = false) => {
+        const child = spawnSync(process.execPath, args, {cwd, env, timeout, encoding: 'utf8', maxBuffer: 1048576});
+        options.report.push({case: authored.name, entry, label, pid: child.pid, status: child.status,
+          stdout: child.stdout, stderr: child.stderr});
+        assert.ifError(child.error);
+        if (refused) {
+          assert.equal(child.signal, null, child.stderr);
+          assert.notEqual(child.status, 0, child.stdout);
+        } else assert.equal(child.status, 0, child.stderr);
+        assert(child.pid > 0);
+        assert.throws(() => process.kill(child.pid, 0), {code: 'ESRCH'});
+        return child;
+      };
+      const cliArguments = (...args: string[]) => [
+        options.cli, '--mode', 'local', '--config-root', configuration, '--config-file', 'config.json',
+        '--state-dir', directory, '--input-root', root, ...args,
+      ];
+      const cli = (label: string, ...args: string[]) => run(label, cliArguments(...args), root);
+      const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse') =>
+        run(phase, ['--input-type=module', '-e', sdkStorePhase, phase, directory, input, handoff, key,
+          String(timeout)], options.consumer);
+      if (refuse) {
+        if (entry === 'sdk') sdk('refuse');
+        else run('refuse', cliArguments('run', basename(input), '--format', 'aql-json',
+          '--stop-before', 'commit'), root, true);
+        assertProjectFileStoreNotAccepted(directory);
+        assert.deepEqual(await readdir(destination), ['existing.txt']);
+        assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
+        continue;
+      }
+      let startPid: number;
+      let submitted: StorePhase;
+      if (entry === 'cli') {
+        const checked = JSON.parse(cli('check', 'check', '--json', '--format', 'json',
+          '--program-file', basename(input)).stdout);
+        assert.equal(checked.outcome, 'completed');
+        assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked));
+        const reference = join(root, 'submission.json');
+        await writeFile(reference, cli('new-submission', 'new-submission', '--request-id',
+          'project-file-store').stdout, {flag: 'wx'});
+        const started = cli('run', 'run', basename(input), '--format', 'aql-json', '--stop-before', 'commit',
+          '--submission-ref-file', basename(reference), '--operation-attempt-id', 'project-file-store');
+        startPid = started.pid;
+        const line = started.stdout.split('\n').find(line => line.startsWith('Run: '));
+        assert(line);
+        const runId: string = JSON.parse(line.slice(5));
+        const lookup = JSON.parse(cli('lookup', 'lookup-submission', '--submission-ref-file',
+          basename(reference)).stdout);
+        assert.equal(lookup.phase, 'ready');
+        submitted = {ref: lookup.ref, state: JSON.parse(cli('status', 'status', runId, '--json').stdout)};
+        assert.equal(submitted.state.run_id, runId);
+      } else {
+        const started = sdk('submit');
+        startPid = started.pid;
+        submitted = JSON.parse(started.stdout);
+      }
+      const {ref, state: waiting} = submitted;
+      assert.equal(waiting.status, 'waiting_checkpoint');
+      assert(waiting.checkpoint);
+      assert.deepEqual(await readdir(destination), ['existing.txt']);
+      assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
+      assertCombinedProjectFileStore(directory);
+      const attempts = observeProjectFileStoreAttempts(directory, ref);
+      await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
+      await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id,
+        checkpoint: waiting.checkpoint.checkpoint_id, conflict}), {flag: 'wx'});
+      await rename(input, input + '.withheld');
+      const expected = authored.expectedFiles;
+      const conflicted = conflict ? expected[0].path : undefined;
+      if (conflicted) await writeFile(join(destination, conflicted), 'competing bytes\n', {flag: 'wx'});
+      const beforeConflict = conflicted ? await observeFile(destination, conflicted) : undefined;
+      const approved = entry === 'cli'
+        ? cli('approve', 'approve', waiting.checkpoint.checkpoint_id, '--wait', '--json') : sdk('approve');
+      const approval = JSON.parse(approved.stdout);
+      const terminal: RunState = entry === 'cli' ? approval : approval.state;
+      assert.equal(terminal.status, conflict ? 'failed' : 'succeeded', JSON.stringify(terminal));
+      assert.equal(terminal.run_id, waiting.run_id);
+      const ledger = await observeProjectFileStoreLedger(directory, expected, {conflict});
+      assert.equal(ledger.successfulStores, conflict ? 0 : authored.expectedWrites);
+      assert.equal(ledger.memberPreviews, authored.expectedDefinitions);
+      const applied = await Promise.all(expected.map(file => observeFile(destination, file.path)));
+      for (const [index, file] of expected.entries()) {
+        if (conflict) {
+          assert.deepEqual(applied[index], beforeConflict);
+          continue;
+        }
+        assert.equal(applied[index].body, file.body);
+        const receipt = ledger.receipts.find(receipt => receipt.path === file.path);
+        assert(receipt);
+        assert.deepEqual(applied[index].generation, receipt.acknowledgment.replacement_generation);
+      }
+      const cold = entry === 'cli' ? cli('cold', 'status', waiting.run_id, '--json') : sdk('cold');
+      assert.equal(new Set([startPid, approved.pid, cold.pid]).size, 3);
+      let rows: StorePhase['rows'];
+      if (entry === 'cli') {
+        compareSavedStoreState(JSON.parse(cold.stdout), terminal);
+        const lookup = JSON.parse(cli('cold-lookup', 'lookup-submission',
+          '--submission-ref-file', 'submission.json').stdout);
+        assert.equal(lookup.phase, 'ready');
+        assert.deepEqual(lookup.ref, ref);
+        if (!conflict) {
+          const result = cli('cold-result', 'result', waiting.run_id, '--result',
+            authored.resultName, '--format', 'jsonl');
+          const row = JSON.parse(result.stdout);
+          rows = [{name: row.name, contentCid: row.content.metadata.content_cid,
+            size_bytes: row.size_bytes, row_count: row.row_count}];
+        }
+      } else {
+        const saved: StorePhase = JSON.parse(cold.stdout);
+        assert.deepEqual(saved.ref, ref);
+        compareSavedStoreState(saved.state, terminal);
+        assert.deepEqual(saved.rows, approval.rows);
+        rows = saved.rows;
+      }
+      if (conflict) {
+        assert.equal(rows, undefined);
+      } else {
+        assert(rows);
+        assert.deepEqual(rows.map(({contentCid, ...row}) => {
+          assert.equal(contentCid, ledger.receipts[0].acknowledgment.content_cid);
+          return row;
+        }), authored.expectedProjection);
+      }
+      assert.deepEqual(await observeProjectFileStoreLedger(directory, expected, {conflict}), ledger);
+      assert.deepEqual(observeProjectFileStoreAttempts(directory, ref), attempts);
+      assert.deepEqual(await Promise.all(expected.map(file => observeFile(destination, file.path))), applied);
+      assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
+      options.report.push({case: authored.name, entry, ref, runId: terminal.run_id,
+        successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts: 0});
+    }
+  }
+}

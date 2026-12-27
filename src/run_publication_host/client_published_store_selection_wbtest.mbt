@@ -245,6 +245,7 @@ test "valid mixed UPDATE and published STORE keep ordered separate original occu
     Ok(()),
   )
   let prepared = admitted.unwrap()
+  assert_false(prepared_client_effect_published_store_selected(prepared))
   let expected =
     #|[{"check_environment_cid":"sha256:e37fcd7156e160b1bc76222165d3bc839b8cf49e39302cf735423c86aaa1488d","effect_id":"save","installation_binding_cid":"sha256:8888888888888888888888888888888888888888888888888888888888888888","installation_owner_cid":"sha256:83a8d70240b5ff70509fe61c30e141a5ab8caf859a48e1ae9605dc69df4763c7","mapping_cid":"sha256:099095124044b1d8e07c947c97b7eae00a18b35df18573ba6b569441451aae7a","mapping_ref":"mapping:fixture.archive.v1","stage_index":0,"target_ref":"connector://storage/archive"},{"check_environment_cid":"sha256:e37fcd7156e160b1bc76222165d3bc839b8cf49e39302cf735423c86aaa1488d","effect_id":"update","installation_binding_cid":"sha256:6666666666666666666666666666666666666666666666666666666666666666","installation_owner_cid":"sha256:9fb1b923109be7230392d96d2dd4f3e62dc6ba6a661a8c218148e7858142d506","mapping_cid":"sha256:099095124044b1d8e07c947c97b7eae00a18b35df18573ba6b569441451aae7a","mapping_ref":"mapping:fixture.archive.v1","stage_index":0,"target_ref":"connector://storage/archive"}]
   assert_eq(prepared_client_effect_target_selections(prepared), Some(expected))
@@ -289,6 +290,32 @@ test "published STORE refuses equivalent foreign Environment publication and mis
   let absent = published_selection_prepare(selected=false).unwrap()
   assert_eq(prepared_client_effect_target_selections(absent), None)
   let present = published_selection_prepare().unwrap()
+  assert_false(prepared_client_effect_published_store_selected(absent))
+  assert_true(prepared_client_effect_published_store_selected(present))
+  assert_true(
+    issue_prepared_client_effect_selected_normalization(
+      absent,
+      allow_registered_command=true,
+    )
+    is Err(Inventory(ProfileNotInstalled)),
+  )
+  assert_true(
+    issue_prepared_client_effect_selected_normalization(
+      present,
+      allow_registered_command=true,
+    )
+    is Ok(_),
+  )
+  guard prepared_client_effect_target_member(present, 0, "save")
+    is Some(selected) &&
+    client_effect_member_descriptor(present, 0, "save", 100)
+    is Ok((_, _, _, kind, _, command, _, _, _)) else {
+    fail("missing original published STORE or checked Command")
+  }
+  assert_eq(selected.target_ref, "connector://storage/archive")
+  assert_eq(kind, "file")
+  assert_not_eq(selected.mapping_cid, command)
+  assert_true(prepared_client_effect_target_member(absent, 0, "save") is None)
   let original = client_effect_target_selection_original(present)[0]
   assert_false(
     client_effect_target_selection_matches_prepared(original, absent),

@@ -806,6 +806,8 @@ pub fn installed_effect_keyed_original(ClientInstalledManagedRun, @run_publicati
 
 pub fn installed_effect_managed_operation_plan(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue]
 
+pub fn installed_effect_managed_plan_has_content(ClientInstalledEffectManagedPlan) -> Bool
+
 pub fn installed_effect_managed_plan_has_host_input(ClientInstalledEffectManagedPlan) -> Bool
 
 pub fn installed_effect_managed_publication_limits(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, Int32) -> @run_publication_host.PublicationOutputExportLimits?
@@ -1344,6 +1346,8 @@ pub fn prepare_installed_captured_compute_scope(ClientInstalledManagedCapturePla
 
 pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, @client_row_source_host.RowInputLimits, serialization? : @run_publication_host.ClientSerializationPlanGraph?, input_only? : Bool) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
+pub fn prepare_installed_effect_buffered_content(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientEffectCompilation, @run_publication.PublicationContract, ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, ClientLocalContentPhysicalPort, (ClientLocalContentStep, ClientSerializationWorkspaceLimits) -> Bool) -> Result[ClientInstalledEffectContentPreparation, ClientInstalledManagedRunIssue]
+
 pub fn prepare_installed_effect_capture_extent(String, @execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_capture_recipe_extent(String, Array[@execution_relation.ExecutionCapacity]) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
@@ -1354,7 +1358,7 @@ pub fn prepare_installed_effect_combined_source_result_artifact(ClientInstalledM
 
 pub fn prepare_installed_effect_combined_source_unit(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectDirectSourcesPublication, Int32, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[@run_publication_host.ClientEffectCombinedSourceUnit, ClientEffectUnitPreparationIssue]
 
-pub fn prepare_installed_effect_content(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientEffectCompilation, @run_publication.PublicationContract, @run_publication_host.ClientSerializationPlanGraph, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool) -> Result[ClientInstalledEffectContentPreparation, ClientInstalledManagedRunIssue]
+pub fn prepare_installed_effect_content(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientEffectCompilation, @run_publication.PublicationContract, @run_publication_host.ClientSerializationPlanGraph, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool, buffer_output? : Bool) -> Result[ClientInstalledEffectContentPreparation, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_debug_control(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @execution_authorization.AdmittedAccountConfiguration, String, String) -> Result[Unit, @physical_strategy_host.CapturedTaskControlIssue]
 

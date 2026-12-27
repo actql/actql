@@ -843,3 +843,11 @@ pub fn cancel_captured_effect_plan_verifier(
 ) -> Unit {
   value.live = false
 }
+
+///|
+/// The verifier borrows the same retained collection issued for this proposal.
+pub fn captured_effect_proposal_original_command_target(
+  plan : CapturedEffectProposalPlan,
+) -> CapturedEffectCommandTarget? {
+  plan.published_target
+}

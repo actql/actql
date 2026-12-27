@@ -92,7 +92,7 @@ pub(all) struct NativeLocalRegisteredEffectPorts {
 ///|
 pub struct NativeLocalRegisteredEffectTarget {
   priv members : FixedArray[NativeRegisteredMemberTarget]
-  priv transport : NativeRegisteredCreateTransport[Unit]
+  priv transport : NativeRegisteredCreateTransport[Unit]?
   priv close_key : NativeLocalHttpSourceCleanup
 }
 
@@ -100,19 +100,27 @@ pub struct NativeLocalRegisteredEffectTarget {
 priv enum NativeRegisteredMemberTarget {
   InstalledCreate(NativeRegisteredCreateSubmission)
   InstalledMutation(NativeRegisteredMutationSubmission)
+  InstalledStore(NativeLocalProjectFileStorePlan)
 }
 
 ///|
 priv enum NativeRegisteredTargetCapture {
   CapturedCreate(NativeRegisteredCreateCapture)
   CapturedMutation(NativeRegisteredMutationCapture)
+  CapturedStore(
+    NativeLocalProjectFileStoreInstallation,
+    NativeLocalProjectFileStoreCapture,
+  )
 }
 
 ///|
 pub async fn NativeLocalRegisteredEffectTarget::return_targets(
   self : Self,
 ) -> Bool noraise {
-  let returned = (self.transport.return_transport)()
+  let returned = match self.transport {
+    None => true
+    Some(transport) => (transport.return_transport)()
+  }
   let key = self.close_key.close()
   returned && key
 }
@@ -135,6 +143,7 @@ pub fn NativeRegisteredEffectPlan::bind_transport(
           close_key,
           diagnostic_ceiling,
         })
+      Store(plan) => InstalledStore(plan)
       Mutation(plan) =>
         InstalledMutation({
           plan,
@@ -145,16 +154,51 @@ pub fn NativeRegisteredEffectPlan::bind_transport(
         })
     }
   })
-  { members, transport, close_key, }
+  { members, transport: Some(transport), close_key, }
+}
+
+///|
+/// A Project-only plan needs no HTTP transport or credential owner.
+pub fn NativeRegisteredEffectPlan::bind_project_file_store(
+  self : Self,
+  close_key : NativeLocalHttpSourceCleanup,
+) -> NativeLocalRegisteredEffectTarget? {
+  let members = []
+  for selected in self.members {
+    guard selected is Store(plan) else { return None }
+    members.push(InstalledStore(plan))
+  }
+  Some({ members: FixedArray::from_array(members), transport: None, close_key, })
+}
+
+///|
+fn NativeLocalRegisteredEffectTarget::bind_project_store_proposal(
+  self : Self,
+  inputs : @strategy.CapturedEffectInputs,
+  member_index : Int32,
+  authority_scope : String,
+  current : () -> Bool,
+) -> @strategy.CapturedEffectCommandTarget? {
+  guard self.members.get(member_index) is Some(InstalledStore(plan)) else {
+    return None
+  }
+  plan.bind_captured_target(
+    inputs,
+    member_index,
+    authority_scope,
+    current,
+    @host.client_standard_effect_computation_limits().effects.max_work,
+  )
 }
 
 ///|
 fn NativeRegisteredMemberTarget::direct_delivery(
   self : Self,
-) -> NativeDirectRegisteredDelivery {
+) -> NativeDirectRegisteredDelivery? {
   match self {
-    InstalledCreate(create) => create.direct_delivery()
-    InstalledMutation(linked) => linked.direct_delivery()
+    InstalledCreate(create) => Some(create.direct_delivery())
+    InstalledMutation(linked) => Some(linked.direct_delivery())
+    InstalledStore(_) => None
   }
 }
 
@@ -1049,30 +1093,42 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     },
     ports,
   )
-  let (execution, proposals, observation, invocation, limits) = ports.with_request(
+  ports.with_request(journal, () => {
+    if registered is Some(_) &&
+      (source is Some(_) || direct.captures.is_empty()) {
+      guard operation.install_registered_effect_execution_decision_recorder(
+        start,
+        policy,
+        @strategy.captured_effect_run_dag(captured),
+        self.first.definition,
+        source.map(site => site.sources).unwrap_or([]),
+        current,
+      ) else {
+        raise NativeLocalDirectFileEffectIssue::Execution(Fenced)
+      }
+    }
+  })
+  let execution = match self.store_content {
+    Some(content) =>
+      self.execute_store_content_capture(
+        content, journal, operation, store, policy, run, host, captured, direct,
+        ports, current,
+      )
+    None =>
+      ports.with_request(journal, () => {
+        self.execute_direct_effect_capture(
+          run,
+          host,
+          captured,
+          direct,
+          ports.execution_current,
+          ports.clock,
+        )
+      })
+  }
+  let (proposals, observation, invocation, limits) = ports.with_request(
     journal,
     () => {
-      if registered is Some(_) &&
-        (source is Some(_) || direct.captures.is_empty()) {
-        guard operation.install_registered_effect_execution_decision_recorder(
-          start,
-          policy,
-          @strategy.captured_effect_run_dag(captured),
-          self.first.definition,
-          source.map(site => site.sources).unwrap_or([]),
-          current,
-        ) else {
-          raise NativeLocalDirectFileEffectIssue::Execution(Fenced)
-        }
-      }
-      let execution = self.execute_direct_effect_capture(
-        run,
-        host,
-        captured,
-        direct,
-        ports.execution_current,
-        ports.clock,
-      )
       let (proposals, observation, invocation, limits) = prepare_native_local_direct_effect_proposals(
         run,
         {
@@ -1094,8 +1150,18 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
         max_bytes,
         held => self.proposals = Some(held),
         ports.report_proposal,
+        published_target_for=(inputs, index) => {
+          registered.bind(physical => {
+            physical.target.bind_project_store_proposal(
+              inputs,
+              index,
+              @host.client_request_authority_scope_cid(request),
+              ports.execution_current,
+            )
+          })
+        },
       )
-      (execution, proposals, observation, invocation, limits)
+      (proposals, observation, invocation, limits)
     },
   )
   let (registered_targets, captures) = self.observe_effect_targets_in_original_read(
@@ -1239,11 +1305,32 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
         }
         let selected_member = members[member_index]
         let runtime = match selected_member {
-          InstalledCreate(create) => create.runtime
-          InstalledMutation(linked) => linked.runtime
+          InstalledCreate(create) => Some(create.runtime)
+          InstalledMutation(linked) => Some(linked.runtime)
+          InstalledStore(_) => None
         }
-        guard runtime.runtime_bundle_cid() is Ok(runtime_cid) else {
-          raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
+        let runtime_cid = match selected_member {
+          InstalledStore(plan) => plan.runtime_cid
+          _ => {
+            guard runtime is Some(runtime) &&
+              runtime.runtime_bundle_cid() is Ok(cid) else {
+              raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
+            }
+            cid
+          }
+        }
+        let store_installation = match selected_member {
+          InstalledStore(plan) => {
+            // The original Run Read is active before proposal capture. The
+            // physical Writer will borrow approval only during application.
+            guard physical_equal(operation.receiver.capture, journal) &&
+              plan.select_in_original_read(journal, physical.target.close_key)
+              is Ok(Some(value)) else {
+              raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
+            }
+            Some(value)
+          }
+          _ => None
         }
         let capture : NativeRegisteredTargetCapture = ports.with_request(
           journal,
@@ -1258,6 +1345,20 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
                     ports.report_proposal,
                   ),
                 )
+              InstalledStore(_) => {
+                guard store_installation is Some(installation) &&
+                  installation.capture_proposal_rows(
+                    runtime_cid,
+                    @host.client_request_authority_scope_cid(request),
+                    proposal.rows,
+                    native_client_effect_storage_profile.receipt.max_wire_bytes,
+                    capture_current,
+                  )
+                  is Some(original) else {
+                  raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
+                }
+                CapturedStore(installation, original)
+              }
               InstalledMutation(linked) =>
                 CapturedMutation(
                   linked.plan.capture_rows(
@@ -1305,6 +1406,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
                   ) catch {
                     issue => Err(issue)
                   }
+                (InstalledStore(_), CapturedStore(_, original)) =>
+                  Ok(original.preview)
                 _ => Err(Unavailable)
               }
               observed.map_err(issue => {
@@ -1388,6 +1491,8 @@ async fn[ScopeIssue] seal_effect_connector_recovery_in_original_read(
       let keys = FixedArray::from_array(preview._retained_keys[index])
       try {
         match original {
+          CapturedStore(installation, capture) =>
+            installation.seal_store_recovery(capture, keys)
           CapturedCreate(capture) => capture.seal_recovery(keys)
           CapturedMutation(capture) =>
             capture.seal_recovery(index, keys, (held, peak) => {

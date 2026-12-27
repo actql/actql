@@ -162,6 +162,33 @@ test "Effect Content plan retains and quotes the same original family without ph
     Some(source_query_original_fragment),
     None,
   ).unwrap()
+  let buffered = prepare_installed_effect_buffered_content(
+    content.prepared,
+    content.compiled,
+    content.compilation,
+    content.definition,
+    contracts,
+    {
+      environment: "",
+      registry: source_query_original_registry,
+      values: source_query_original_values,
+      fragment: source_query_original_fragment,
+      ordered: None,
+      result_policy: "",
+    },
+    {
+      cancel: () => abort("no physical work while preparing"),
+      stopped: () => abort("no physical work while preparing"),
+      cleanup: () => abort("no physical work while preparing"),
+    },
+    (_, _) => abort("no encoder started while preparing"),
+  ).unwrap()
+  assert_true(
+    installed_effect_content_preparation_matches(buffered, content.prepared),
+  )
+  assert_false(
+    installed_effect_content_preparation_matches(buffered, foreign.prepared),
+  )
   let request = @publication_host.prepare_client_effect_request_identity(
     content.prepared,
     "sha256:" + "a".repeat(64),
@@ -198,6 +225,7 @@ test "Effect Content plan retains and quotes the same original family without ph
     content=Some(content),
     provider_factory=_ => [],
   ).unwrap()
+  assert_true(installed_effect_managed_plan_has_content(plan))
   assert_true(physical_equal(plan.content.unwrap(), content))
   assert_true(plan.limits.retained_bytes > 0L)
   assert_true(plan.limits.execution_bytes > 0L)

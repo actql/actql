@@ -236,6 +236,7 @@ fn checked_client_effect_normalization_inventory(
     "command" if allow_registered_command =>
       @checked.effect_program_registered_command_normalization_inventory(
         owner.candidate,
+        published_store=prepared_client_effect_published_store_selected(owner),
       )
       .map(value => RegisteredCommand(owner.candidate, value))
       .map_err(issue => Inventory(issue))

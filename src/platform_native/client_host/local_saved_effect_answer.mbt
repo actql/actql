@@ -6,6 +6,7 @@ struct NativeLocalSavedEffectAnswer {
   file : NativeLocalFileRun
   mut review : NativeLocalSavedEffectReview?
   mut application : NativeLocalSavedEffectFileWork?
+  mut registered_store_cleanup : NativeLocalHttpSourceCleanup?
   mut recovered_publication : NativeFileEffectPublication?
   mut continuation : NativeLocalEffectResumeOriginal?
   mut _retained_publisher : NativeLocalPublisherBinding?
@@ -69,6 +70,7 @@ pub fn NativeLocalSavedEffectAnswer::new(
     file: NativeLocalFileRun::new(),
     review: None,
     application: None,
+    registered_store_cleanup: None,
     recovered_publication: None,
     continuation: None,
     _retained_publisher: None,
@@ -407,7 +409,13 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       .application_original_in_original_read()
       .map_err(issue => SavedEffectAnswerResume(issue)),
     )
-    if target_answer is Some(answer) {
+    // A saved STORE set has no target reads. Its Writer still checks the
+    // original signed Approval, current files.write and the adopted Root.
+    let store_only = !approval.connector_recovery.is_empty() &&
+      approval.connector_recovery.length() ==
+      @publication.effect_preview_member_count(approval.preview) &&
+      approval.connector_recovery.all(saved => saved.kind == "local_file_store")
+    if target_answer is Some(answer) && !store_only {
       guard self.scope.retained_execution() is Some(execution) else {
         return Err(SavedEffectAnswerAdoption(OriginalResourceScopePending))
       }
@@ -428,8 +436,19 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       .prepare_saved_publication_construction_in_original_read()
       .map_err(issue => SavedEffectAnswerPublication(issue)),
     )
+    let file_store = if approval.connector_recovery.any(saved => {
+        saved.kind == "local_file_store"
+      }) {
+      let owner = NativeLocalHttpSourceCleanup::new()
+      self.registered_store_cleanup = Some(owner)
+      Some(owner)
+    } else {
+      None
+    }
     let registered = require_saved_effect_answer(
-      continuation.borrow_saved_registered_effect(approval, journal, transport),
+      continuation.borrow_saved_registered_effect(
+        approval, journal, transport, file_store,
+      ),
     )
     guard self.application is Some(work) &&
       self.scope.retained_execution() is Some(execution) &&
@@ -462,7 +481,7 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       ),
       async fn() noraise {
         work.drive_registered_rows(
-          continuation, approval, policy, operation, registered,
+          continuation, approval, policy, operation, registered, store, file_store,
         )
       },
       issue => SavedEffectAnswerStoreOperation(issue),
@@ -956,6 +975,7 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
     )
   if !application_children &&
     self.recovered_publication is None &&
+    self.registered_store_cleanup is None &&
     self.rejected_review is None {
     // A failed restoration may leave only aliases and a Store-owned reader.
     // Retire the aliases before returning the Store through its cleanup route.
@@ -969,6 +989,12 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
           return Err(SavedEffectAnswerAdoption(OriginalResourceScopePending))
         }
         self.recovered_publication = None
+      }
+      if self.registered_store_cleanup is Some(owner) {
+        guard owner.close() else {
+          return Err(SavedEffectAnswerAdoption(OriginalResourceScopePending))
+        }
+        self.registered_store_cleanup = None
       }
       if self.application is Some(work) {
         if work.response_pending is Some(_) {

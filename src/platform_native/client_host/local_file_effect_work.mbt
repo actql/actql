@@ -6,6 +6,7 @@ pub(all) struct NativeLocalFileEffectWork {
   _retained_plan : @local.ClientInstalledEffectManagedPlan
   _retained_import_recipes : Array[Array[@execution.ExecutionCapacity]]
   mut source_start : NativeClientWorkFirstStart?
+  priv mut store_content : NativeFileEffectContent?
   mut scopes : Array[@host.ClientModelReadScope]?
   mut prefix : @local.ClientOriginalComposedKeyedPrefix?
   mut lookup : @host.ClientKeyedLookupInput?
@@ -60,6 +61,7 @@ pub fn NativeLocalFileEffectWork::new(
     _retained_plan: plan,
     _retained_import_recipes: capture_recipes,
     source_start: None,
+    store_content: None,
     scopes: None,
     prefix: None,
     lookup: None,
@@ -334,7 +336,10 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
       (
         !proposals._retained_combined_source_units.is_empty() ||
         (
-          self.first.is_source_free_file_values(self._retained_plan) &&
+          (
+            self.first.is_source_free_file_values(self._retained_plan) ||
+            self.first.is_source_free_store_content(self._retained_plan)
+          ) &&
           self.direct_sources is Some(direct) &&
           direct._retained_values_publication is Some(_)
         )
@@ -489,8 +494,45 @@ fn NativeLocalFileEffectWork::close_effect_captured_consumers(
       Ok(true) => ()
     }
   }
+  if self.store_content is Some(content) {
+    content.active = None
+    content.generation = None
+  }
   self.effect_host = None
   self.effect_capture = None
+  Ok(true)
+}
+
+///|
+/// The remaining Store child belongs to the returned computation.
+pub fn NativeLocalFileEffectWork::generated_content_pending_return(
+  self : Self,
+) -> Bool {
+  self.store_content is Some(content) &&
+  content.custody is Some(_) &&
+  content.active is None &&
+  content.generation is None &&
+  self.effect_host is None &&
+  self.effect_capture is None &&
+  self.direct_sources is None
+}
+
+///|
+/// Return a generated Content child that failed before its verified reference
+/// could be lent to the Request. Retire it from the Store's final cleanup phase.
+pub fn NativeLocalFileEffectWork::close_generated_content(
+  self : Self,
+) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
+  guard self.store_content is Some(content) && content.custody is Some(custody) else {
+    return Ok(true)
+  }
+  guard self.generated_content_pending_return() else { return Ok(false) }
+  match custody.abandon_unpublished_generated() {
+    Err(issue) => return Err(Review(Store(issue)))
+    Ok(false) => return Ok(false)
+    Ok(true) => content.custody = None
+  }
+  self.store_content = None
   Ok(true)
 }
 

@@ -848,7 +848,7 @@ fn registered_effect_read_issue(
 }
 
 ///|
-fn[T] NativeLocalEffectResumeOriginal::with_saved_http_receipt_read(
+fn[T] NativeLocalEffectResumeOriginal::with_saved_effect_receipt_read(
   self : Self,
   dispatch : NativeClientEffectDispatchClaim,
   controlled : NativeLocalStoreOperation,
@@ -1166,7 +1166,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
 fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
   self : Self,
   controlled : NativeLocalStoreOperation,
-  rows : Array[NativeRegisteredEffectHttpRow],
+  rows : Array[NativeRegisteredEffectRow],
   receipts : Array[NativeFileEffectRowTerminal],
 ) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
   self.retain_registered_effect_terminal(controlled, (checkpoint, claim, now) => {
@@ -1232,7 +1232,7 @@ fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
   self : Self,
   original : NativeLocalSavedEffectApprovalOriginal,
   member_index : Int32,
-  rows : ArrayView[NativeRegisteredEffectHttpRow],
+  rows : ArrayView[NativeRegisteredEffectRow],
   receipts : Array[NativeFileEffectRowTerminal],
   entries : Array[@effect.EffectLedgerEntry],
   retain_unsent : NativeLocalJournalCapture?,
@@ -1254,11 +1254,12 @@ fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
   let heads = Array(capacity=count)
   let outcomes = Array(capacity=count)
   for ordinal, row in rows {
+    let item = row.ledger_item()
     if receipts.get(ordinal) is Some(terminal) {
       guard terminal.member_index == member_index &&
         terminal.ordinal == ordinal &&
-        terminal.head.canonical_request_cid == row.request_cid &&
-        row.ledger_item().same_item(terminal.head) &&
+        terminal.head.canonical_request_cid == item.canonical_request_cid &&
+        item.same_item(terminal.head) &&
         effect_ledger_head(entries, terminal.locator.cid) is Some(head) &&
         head.cid == terminal.head.cid else {
         return Err(CustodyLost)
@@ -1275,7 +1276,7 @@ fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
         self.prepare_application_file_row_in_original_read(
           member_index,
           ordinal,
-          row.request_cid,
+          item.canonical_request_cid,
         ) {
         Ok((locator, key, basis)) => {
           locators.push(locator)
@@ -1354,7 +1355,7 @@ fn NativeLocalEffectResumeOriginal::retain_registered_effect_failure(
   self : Self,
   controlled : NativeLocalStoreOperation,
   original : NativeLocalSavedEffectApprovalOriginal,
-  rows : Array[NativeRegisteredEffectHttpRow],
+  rows : Array[NativeRegisteredEffectRow],
   receipts : Array[NativeFileEffectRowTerminal],
 ) -> Result[NativeClientSavedRunState, NativeLocalInitialHostAttestationIssue] {
   self.retain_registered_effect_terminal(controlled, (checkpoint, _, now) => {
@@ -1383,7 +1384,7 @@ fn NativeLocalEffectResumeOriginal::registered_effect_failure_successor_in_origi
   checkpoint : NativeClientCheckpointRecord,
   now : Int64,
   original : NativeLocalSavedEffectApprovalOriginal,
-  rows : Array[NativeRegisteredEffectHttpRow],
+  rows : Array[NativeRegisteredEffectRow],
   receipts : Array[NativeFileEffectRowTerminal],
   cause : NativeRegisteredEffectFailureCause,
 ) -> Result[NativeClientCheckpointRecord, NativeClientRunJournalIssue] {
@@ -1616,57 +1617,15 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
   NativeFileEffectRowTerminal?,
   NativeLocalInitialHostAttestationIssue,
 ] {
-  let (locator, key, basis) = match
-    self.with_approved_effect_read(
-      () => {
-        self.prepare_application_file_row_in_original_read(
-          member_index,
-          ordinal,
-          row.request_cid,
-        )
-      },
-      controlled~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let terminal = (
-    pair : (@publication.PublicationContract, @effect.EffectLedgerEntry),
-  ) => {
-    let (receipt, head) = pair
-    Some({ member_index, ordinal, locator, key, basis, head, receipt, })
-  }
-  let dispatch = match saved {
-    RegisteredUnknown => return Ok(None)
-    RegisteredReceipt(dispatch, _) =>
-      return self
-        .with_saved_http_receipt_read(dispatch, controlled, (
-          operations,
-          current,
-        ) => {
-          dispatch.journal
-          .read_effect_row_receipt(
-            dispatch,
-            original.preview,
-            member_index,
-            ordinal,
-            locator,
-            key,
-            row.request_cid,
-            current,
-            row.response_bytes,
-            reads=Some(operations.reads),
-          )
-          .bind(receipt => {
-            match receipt {
-              Some(value) => Ok(value)
-              None => Err(CustodyLost)
-            }
-          })
-        })
-        .map(terminal)
-    RegisteredResponse(dispatch) => dispatch
-    RegisteredUnsent => {
+  self.drive_saved_registered_effect_row(
+    original,
+    controlled,
+    member_index,
+    ordinal,
+    row.request_cid,
+    row.response_bytes,
+    saved,
+    async fn(locator, key, basis) {
       guard exchange is Some(send) else {
         return Err(HostAttestationUnavailable)
       }
@@ -1699,15 +1658,113 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
           installation={ row, member_index, ordinal, },
           controlled~,
         ) {
-        Ok(@effect.Acquired(EffectHttpResponseSaved(dispatch))) => dispatch
-        Ok(@effect.Acquired(EffectHttpUncertain(_))) => return Ok(None)
-        Ok(_) => return Err(HostAttestationUnavailable)
+        Ok(@effect.Acquired(EffectHttpResponseSaved(dispatch))) =>
+          Ok(Some(dispatch))
+        Ok(@effect.Acquired(EffectHttpUncertain(_))) => Ok(None)
+        Ok(_) => Err(HostAttestationUnavailable)
+        Err(issue) => Err(issue)
+      }
+    },
+    async fn(dispatch, saved) noraise {
+      guard saved.protocol is @host.HttpOriginal(use_cid, status_code) else {
+        return Err(HostAttestationUnavailable)
+      }
+      project(dispatch, {
+        dispatch_key_cid: dispatch.dispatching.dispatch_key_cid,
+        request_cid: dispatch.dispatching.canonical_request_cid,
+        use_cid,
+        status_code,
+        body: Bytes::from_array(saved.body.to_array()),
+      })
+    },
+  )
+}
+
+///|
+/// Keep the same approved row, saved response and terminal receipt across
+/// physical implementations. Only an original unsent row can enter dispatch.
+async fn NativeLocalEffectResumeOriginal::drive_saved_registered_effect_row(
+  self : Self,
+  original : NativeLocalSavedEffectApprovalOriginal,
+  controlled : NativeLocalStoreOperation,
+  member_index : Int32,
+  ordinal : Int32,
+  canonical_request_cid : String,
+  response_bytes : Int32,
+  saved : NativeSavedRegisteredEffectRow,
+  dispatch_unsent : async (
+    @effect.LogicalItemLocator,
+    @effect.EffectDispatchKey,
+    @effect.EffectLedgerBasis,
+  ) -> Result[
+    NativeClientEffectDispatchClaim?,
+    NativeLocalInitialHostAttestationIssue,
+  ],
+  project : async (
+    NativeClientEffectDispatchClaim,
+    @host.ClientEffectJournalResponse,
+  ) -> Result[String, NativeLocalInitialHostAttestationIssue] noraise,
+) -> Result[
+  NativeFileEffectRowTerminal?,
+  NativeLocalInitialHostAttestationIssue,
+] {
+  let (locator, key, basis) = match
+    self.with_approved_effect_read(
+      () => {
+        self.prepare_application_file_row_in_original_read(
+          member_index, ordinal, canonical_request_cid,
+        )
+      },
+      controlled~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let terminal = (
+    pair : (@publication.PublicationContract, @effect.EffectLedgerEntry),
+  ) => {
+    let (receipt, head) = pair
+    Some({ member_index, ordinal, locator, key, basis, head, receipt, })
+  }
+  let dispatch = match saved {
+    RegisteredUnknown => return Ok(None)
+    RegisteredReceipt(dispatch, _) =>
+      return self
+        .with_saved_effect_receipt_read(dispatch, controlled, (
+          operations,
+          current,
+        ) => {
+          dispatch.journal
+          .read_effect_row_receipt(
+            dispatch,
+            original.preview,
+            member_index,
+            ordinal,
+            locator,
+            key,
+            canonical_request_cid,
+            current,
+            response_bytes,
+            reads=Some(operations.reads),
+          )
+          .bind(receipt => {
+            match receipt {
+              Some(value) => Ok(value)
+              None => Err(CustodyLost)
+            }
+          })
+        })
+        .map(terminal)
+    RegisteredResponse(dispatch) => dispatch
+    RegisteredUnsent =>
+      match dispatch_unsent(locator, key, basis) {
+        Ok(Some(dispatch)) => dispatch
+        Ok(None) => return Ok(None)
         Err(issue) => return Err(issue)
       }
-    }
   }
   let response = match
-    self.with_saved_http_receipt_read(dispatch, controlled, (
+    self.with_saved_effect_receipt_read(dispatch, controlled, (
       operations,
       current,
     ) => {
@@ -1719,27 +1776,21 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
           ordinal,
           locator,
           key,
-          row.request_cid,
+          canonical_request_cid,
         )
         is Ok(_) else {
         return Err(Checkpoint(InvalidMaterial))
       }
       dispatch.journal
-      .read_effect_row_response(
+      .read_original_effect_row_response(
         dispatch,
         current,
-        row.response_bytes,
+        response_bytes,
         reads=Some(operations.reads),
       )
       .bind(response => {
         guard response is Some(response) else { return Err(CustodyLost) }
-        Ok({
-          dispatch_key_cid: dispatch.dispatching.dispatch_key_cid,
-          request_cid: dispatch.dispatching.canonical_request_cid,
-          use_cid: response.credential_use_cid,
-          status_code: response.status_code,
-          body: response.body,
-        })
+        Ok(response)
       })
     }) {
     Ok(response) => response
@@ -1764,7 +1815,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
     }
   }
   self
-  .with_saved_http_receipt_read(dispatch, controlled, (operations, current) => {
+  .with_saved_effect_receipt_read(dispatch, controlled, (operations, current) => {
     dispatch.journal.record_effect_row_receipt_with_operations(
       dispatch,
       original.preview,
@@ -1772,10 +1823,10 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_saved_registered_http_row
       ordinal,
       locator,
       key,
-      row.request_cid,
+      canonical_request_cid,
       outcome,
       current,
-      row.response_bytes,
+      response_bytes,
       operations,
     )
   })

@@ -150,8 +150,8 @@ test "registered saved Effect accounts one member read before the row operations
   let row_capacity = compound.application_capacity().unwrap()
   let set : NativeRegisteredEffectSet[Unit] = {
     members: [
-      { offset: 0, count: 0, physical: compound, },
-      { offset: 0, count: 0, physical: original, },
+      { offset: 0, count: 0, physical: RegisteredHttp(compound), },
+      { offset: 0, count: 0, physical: RegisteredHttp(original), },
     ],
     rows: [],
   }

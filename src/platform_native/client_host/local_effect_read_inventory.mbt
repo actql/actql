@@ -15,6 +15,13 @@ fn NativeRegisteredMemberTarget::read_member(
       )
     InstalledMutation({ plan, .. }) =>
       plan.original.read_member(plan.context_cid, plan.environment_cid)
+    // The original Writer checks absence atomically after approval.
+    InstalledStore(plan) =>
+      Some({
+        connection: plan.catalog.declaration.connector_id,
+        binding_cid: plan.binding,
+        resources: [],
+      })
   }
 }
 

@@ -55,7 +55,10 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   let limits = @host.client_standard_effect_computation_limits().effects
   let units = proposals._retained_combined_source_units
   let values_scope = if units.is_empty() {
-    guard first.is_source_free_file_values(plan) &&
+    guard (
+        first.is_source_free_file_values(plan) ||
+        first.is_source_free_store_content(plan)
+      ) &&
       direct._retained_values_publication is Some(publication) &&
       !proposals.members.is_empty() else {
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable

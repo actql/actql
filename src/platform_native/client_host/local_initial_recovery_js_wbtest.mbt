@@ -209,6 +209,7 @@ test "SDK installation refuses to regenerate an interrupted Content key on reope
   let opens = Ref(0)
   let primitives = {
     ..filesystem,
+    ordinary_file_write: None,
     create_exclusive: (target, mode) => {
       if target.has_suffix(stage) {
         creates.val += 1

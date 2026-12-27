@@ -228,7 +228,8 @@ async fn local_effect_prepare_start_with_clocks(
       local_host_result(
         selected.capture.prepare_registered_effect_in_original_read(
           prepared,
-          native_registered_create_sizing(),
+          Some(native_registered_create_sizing()),
+          store_principal=Some(settings.principal),
         ),
       )
     _ => None

@@ -294,6 +294,7 @@ pub fn issue_native_local_effect_publication_records(
   max_depth : Int32,
   retain_manifest : (@publication.PublicationContract) -> Unit,
   fund~ : ((@execution.ExecutionCapacity?) -> Bool)? = None,
+  content_generations~ : Array[@publication.BoundContentGeneration] = [],
 ) -> Result[
   @publication.PublicationContract,
   NativeLocalEffectPublicationRecordsIssue,
@@ -392,6 +393,7 @@ pub fn issue_native_local_effect_publication_records(
     max_bytes,
     max_nodes,
     max_depth,
+    content_generations~,
     funding=receipt_funding,
   ).map_err(issue => Receipt(issue))
 }

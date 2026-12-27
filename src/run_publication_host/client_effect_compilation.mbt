@@ -178,6 +178,7 @@ pub fn compile_selected_client_effect(
   manifests : ClientCompilationManifests,
   normalization : ClientEffectNormalization,
   infers : Array[ClientInferPlanGraph],
+  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
   let bounds = prepared_client_effect_compilation_limits(owner)
   issue_prepared_client_effect_compilation(
@@ -192,6 +193,7 @@ pub fn compile_selected_client_effect(
     normalization=Some(normalization),
     infer=if infers.length() == 1 { Some(infers[0]) } else { None },
     infers=if infers.length() == 1 { [] } else { infers },
+    source_free_policy~,
   )
 }
 

@@ -19,30 +19,39 @@ export function projectFileStoreRows101() {
       'JOIN source.contents AS c ON f.resource = c.resource AND f.version = c.version '+
       '|> RESULT answer '+
       '|> EFFECT STORE destination.files SET (path = path, content = content)',
-    inputs:Object.freeze(inputs.map(Object.freeze)),
+    inputs:Object.freeze(inputs.map(file=>Object.freeze(file))),
     expectedWrites:101,expectedDefinitions:1,resultName:'answer',
     expectedProjection:Object.freeze(expected.map(({path,body})=>Object.freeze({path,size_bytes:Buffer.byteLength(body)}))),
-    expectedFiles:Object.freeze(expected.map(Object.freeze))});
+    expectedFiles:Object.freeze(expected.map(file=>Object.freeze(file)))});
 }
 
-function projectFileStoreMembers(count: 2 | 17) {
-  const body='{"id":1}\n';
+function projectFileStoreMembers(count: 1 | 2 | 17, empty = false) {
+  const rows = empty ? [] : [{id: 1}];
+  const body = empty ? '' : '{"id":1}\n';
   const files=Array.from({length:count},(_,index)=>({path:`member-${String(index).padStart(2,'0')}.jsonl`,body}));
   const effects=Object.fromEntries(files.map((_,index)=>[
     `save${String(index).padStart(2,'0')}`,{command:{from:{result:'content'},
       target:{published_store:{...store}},contract:`command:${connection}.local.files.store.v1`,
       input:{path:{literal:files[(index*5)%count].path},content:{field:'content'}}}}]));
-  const program={version:'actql/0.1',id:`project-file-store-${count}definitions-one-row`,
+  const program={version:'actql/0.1',id:`project-file-store-${count}definitions-${empty ? 'empty-content' : 'one-row'}`,
     stages:[{id:'source',inputs:{},steps:[
-      {values:{schema:{id:{type:'number',nullable:false}},rows:[{id:1}]},as:'seed'},
+      {values:{schema:{id:{type:'number',nullable:false}},rows},as:'seed'},
       {serialize:{format:'jsonl',fields:['id'],name:'one.jsonl',preserve_order:true,
         bounds:{max_rows:1,max_bytes:32}},as:'attachment'}],
       results:{content:{from:'attachment',fields:['name','content','media_type','size_bytes','row_count']}},effects}],
     results:{answer:{from:{stage:'source',result:'content'}}}};
   return Object.freeze({name:program.id,format:'json',source:JSON.stringify(program),
     inputs:Object.freeze([]),expectedWrites:count,expectedDefinitions:count,resultName:'answer',
-    expectedProjection:Object.freeze([Object.freeze({name:'one.jsonl',size_bytes:Buffer.byteLength(body),row_count:1})]),
-    expectedFiles:Object.freeze(files.map(Object.freeze))});
+    expectedProjection:Object.freeze([Object.freeze({name:'one.jsonl',size_bytes:Buffer.byteLength(body),row_count:rows.length})]),
+    expectedFiles:Object.freeze(files.map(file=>Object.freeze(file)))});
+}
+
+export function projectFileStoreMember1() {
+  return projectFileStoreMembers(1);
+}
+
+export function projectFileStoreEmptyContent() {
+  return projectFileStoreMembers(1, true);
 }
 
 export function projectFileStoreMembers2() {

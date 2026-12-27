@@ -49,6 +49,7 @@ pub fn prepare_installed_effect_content(
   workspace : ClientSerializationWorkspaceLimits,
   physical : ClientLocalContentPhysicalPort,
   retain : (ClientLocalContentStep) -> Bool,
+  buffer_output~ : Bool = false,
 ) -> Result[
   ClientInstalledEffectContentPreparation,
   ClientInstalledManagedRunIssue,
@@ -82,6 +83,7 @@ pub fn prepare_installed_effect_content(
       workspace,
       physical,
       retain,
+      buffer_output~,
     )
     is Some(provider) else {
     return Err(Unsupported)
@@ -103,4 +105,54 @@ pub fn installed_effect_content_provider(
   original : ClientInstalledEffectContentPreparation,
 ) -> @local.ManagedProvider {
   original.provider
+}
+
+///|
+/// The native installed Content holder uses the existing checked serialization
+/// workspace and retains the common encoder backing until its Store return.
+pub fn prepare_installed_effect_buffered_content(
+  prepared : @publication_host.PreparedClientEffectComputation,
+  compiled : @publication_host.ClientCompiledRun,
+  compilation : @publication_host.ClientEffectCompilation,
+  definition : @publication.PublicationContract,
+  contracts : ClientInstalledSequenceContracts,
+  assets : @publication_host.ClientLocalProductAssets,
+  physical : ClientLocalContentPhysicalPort,
+  retain : (ClientLocalContentStep, ClientSerializationWorkspaceLimits) -> Bool,
+) -> Result[
+  ClientInstalledEffectContentPreparation,
+  ClientInstalledManagedRunIssue,
+] {
+  guard @publication_host.client_compiled_run_serialization(compiled)
+    is Some(component) &&
+    client_terminal_serialization_workspace_limits(component) is Some(workspace) else {
+    return Err(Unsupported)
+  }
+  let (_, execution, measurement) = client_local_execution_limits(
+    max_rows=component.max_rows,
+  )
+  prepare_installed_effect_content(
+    prepared,
+    compiled,
+    compilation,
+    definition,
+    component,
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+    execution,
+    measurement,
+    workspace,
+    physical,
+    step => retain(step, workspace),
+    buffer_output=true,
+  )
+}
+
+///|
+pub fn installed_effect_managed_plan_has_content(
+  plan : ClientInstalledEffectManagedPlan,
+) -> Bool {
+  plan.content is Some(_)
 }

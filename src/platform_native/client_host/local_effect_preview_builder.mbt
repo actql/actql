@@ -1102,6 +1102,9 @@ fn build_native_local_effect_preview(
         index,
         max_fields,
         max_work,
+        published_target=@strategy.captured_effect_proposal_original_command_target(
+          entry.plan,
+        ),
       )
       .map_err(issue => NativeLocalEffectProposalIssue::PreviewPlan(issue))
       .require_native_local_preview_proposal(report)

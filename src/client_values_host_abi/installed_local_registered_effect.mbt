@@ -40,7 +40,7 @@ async fn InstalledRegisteredEffectWork::return_transport(
 ///|
 fn InstalledRegisteredEffectWork::close(self : Self) -> Bool {
   if self.active {
-    self.site.abort()
+    self.site.stop_port().map(stop => stop()) |> ignore
     return false
   }
   if self.start_transport_return() is Some(_) {

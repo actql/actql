@@ -54,17 +54,22 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
       }
       let close_key = @local_host.NativeLocalHttpSourceCleanup::new()
       self.original.http_sources.retain(() => close_key.close())
-      Some({
-        target: plan.bind_transport(
+      let target = if plan.uses_http() {
+        plan.bind_transport(
           runtime,
           self.original
           .registered_create_transport(self.capture, runtime, operation)
           .capture_transport(),
           close_key,
           self.original.profile.diagnostic_ceiling,
-        ),
-        stop: () => (),
-      })
+        )
+      } else {
+        guard plan.bind_project_file_store(close_key) is Some(target) else {
+          stop("LocalOriginalEffectContinuationUnavailable")
+        }
+        target
+      }
+      Some({ target, stop: () => (), })
     }
   }
   let installations = match

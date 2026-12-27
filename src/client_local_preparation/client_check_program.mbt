@@ -765,15 +765,15 @@ pub fn client_program_project_original_static_effect_check(
   let matched = @publication.prepared_published_query_environment_publication_matches(
     publication, environment, visible_publication,
   )
-  let update = if matched {
+  let (update, store) = if matched {
     match
       @publication.prepared_published_effect_parts(publication, environment) {
-      Ok((update, _, _, _)) => update
+      Ok((update, store, _, _)) => (update, store)
       Err(_) =>
         return check_failed_json("check_context_invalid", correlation_ref)
     }
   } else {
-    None
+    (None, None)
   }
   let documents : CheckDocuments = {
     scope: BoundInput,
@@ -849,6 +849,16 @@ pub fn client_program_project_original_static_effect_check(
       )
     _ => None
   }
+  let store_commands = match (result, store) {
+    (Ok(complete), Some(_)) =>
+      Some(
+        @effect_results.effect_static_candidate_command_targets(
+          @checked.effect_program_static_effects(complete),
+        ),
+      )
+    _ => None
+  }
+  let mut command_index = 0
   let mut issue_visible = false
   for index in 0..<@syntax.effect_header_count(headers) {
     let header = @syntax.effect_header_at(headers, index).unwrap()
@@ -859,6 +869,58 @@ pub fn client_program_project_original_static_effect_check(
       )
     if kind == "command" {
       let reference = @syntax.effect_header_contract_ref(header)
+      let position = command_index
+      command_index += 1
+      if @syntax.effect_header_published_store_target(header)
+        is Some((target_ref, mapping_ref)) {
+        let visible = store
+          .map(original => {
+            match
+              @query.resolve_concrete_store_target_binding(
+                original, target_ref, mapping_ref, 1000000,
+              ) {
+              Ok(resolved) =>
+                match result {
+                  Err(_) =>
+                    @query.resolved_store_target_command(resolved) is Some(pair) &&
+                    @environment.command_target_id(
+                      @environment.store_command_target(pair),
+                    ) ==
+                    reference
+                  Ok(_) =>
+                    store_commands.bind(commands => {
+                      @effect_results.effect_command_target_at(
+                        commands, position,
+                      )
+                    })
+                    is Some(command) &&
+                    physical_equal(
+                      @effect_results.effect_result_binding_header(
+                        @effect_results.effect_command_target_effect(command),
+                      ),
+                      header,
+                    ) &&
+                    @host.client_effect_published_store_target_matches(
+                      @checked.checking_environment_wire(environment),
+                      command,
+                      resolved,
+                    )
+                }
+              Err(WorkLimit) => {
+                findings.push(Limit("analysis_budget_exhausted"))
+                false
+              }
+              Err(_) => false
+            }
+          })
+          .unwrap_or(false)
+        if !visible {
+          findings.push(Unresolved("source_resolution"))
+        } else if original_issue {
+          issue_visible = true
+        }
+        continue
+      }
       guard matched && registered_mappings.commands.get(reference) is Some(cid) else {
         findings.push(Unresolved("source_resolution"))
         continue

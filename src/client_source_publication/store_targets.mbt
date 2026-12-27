@@ -117,6 +117,23 @@ pub fn prepare_adopted_published_store_command(
       Err(WorkLimit) => return Err(Limit)
       Err(_) => return Err(Publication)
     }
+    prepare_adopted_published_store_command_from_binding(original, project)
+  } catch {
+    PublicationStop(issue) => Err(issue)
+  }
+}
+
+///|
+/// Use the checked pair already lent by a retained occurrence.
+pub fn prepare_adopted_published_store_command_from_binding(
+  original : @check_environment.StoreCommandBinding,
+  project : (@check_environment.Catalog) -> Result[
+    AdoptedStoreCommandProjection,
+    PublicationIssue,
+  ],
+) -> Result[AdoptedPublishedStoreCommand, PublicationIssue] {
+  let mapping = @check_environment.store_command_mapping(original)
+  try {
     let command = @check_environment.store_command_target(original)
     let catalog = @check_environment.command_target_catalog(command)
     let projection = match project(catalog) {
@@ -205,6 +222,19 @@ pub fn AdoptedPublishedStoreCommand::issue(
   self : Self,
   current : () -> Bool,
 ) -> AdoptedPublishedStoreReference? {
+  guard self.issue_checked(current) is Some(checked) &&
+    checked.value is @admitted.Reference(reference) else {
+    return None
+  }
+  Some({ reference, command: self.original, })
+}
+
+///|
+/// Lend the checked reference to the original captured Command member.
+pub fn AdoptedPublishedStoreCommand::issue_checked(
+  self : Self,
+  current : () -> Bool,
+) -> @admitted.CheckedValue? {
   guard adopted_store_resource_contract(self.resource_kind) is Some(contract) else {
     return None
   }
@@ -226,7 +256,7 @@ pub fn AdoptedPublishedStoreCommand::issue(
     @admitted.reference_identity_cid(reference) == self.resource_identity else {
     return None
   }
-  Some({ reference, command: self.original, })
+  Some(checked)
 }
 
 ///|

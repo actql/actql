@@ -212,10 +212,6 @@ fn prepare_client_effect_store_target_entries(
       is Some((target_ref, mapping_ref)) else {
       continue
     }
-    guard @stage_results.effect_command_target_store_binding(command)
-      is Some(pair) else {
-      return Err(ForeignSelection)
-    }
     let resolved = match
       @update_targets.resolve_concrete_store_target_binding(
         publication, target_ref, mapping_ref, lookup_work,
@@ -223,8 +219,9 @@ fn prepare_client_effect_store_target_entries(
       Ok(value) => value
       Err(issue) => return Err(StorePublication(issue))
     }
-    guard @update_targets.resolved_store_target_command(resolved)
-      is Some(selected_pair) else {
+    guard client_effect_published_store_target_matches(
+      environment, command, resolved,
+    ) else {
       return Err(ForeignSelection)
     }
     let (
@@ -233,31 +230,6 @@ fn prepare_client_effect_store_target_entries(
       installation_binding_cid,
       installation_owner_cid,
     ) = @update_targets.resolved_store_target_identity(resolved)
-    let mapping = @environment.store_command_mapping(pair)
-    let target = @environment.store_command_target(pair)
-    let selected_target = @environment.store_command_target(selected_pair)
-    // Both checked wrappers derive from this very same immutable Environment;
-    // no caller-supplied pair, schema or digest is accepted as a nominal original.
-    if @update_targets.resolved_store_target(resolved) !=
-      (target_ref, mapping_ref) ||
-      environment_cid != @environment.cid(environment) ||
-      mapping_cid != @environment.mapping_shape_cid(mapping) ||
-      @environment.mapping_shape_reference(mapping) != mapping_ref ||
-      @environment.mapping_shape_target(mapping) != target_ref ||
-      @environment.command_target_id(target) !=
-      @syntax.effect_header_contract_ref(header) ||
-      @environment.command_target_id(selected_target) !=
-      @environment.command_target_id(target) ||
-      @environment.command_target_cid(selected_target) !=
-      @environment.command_target_cid(target) ||
-      @environment.catalog_identity(
-        @environment.command_target_catalog(selected_target),
-      ) !=
-      @environment.catalog_identity(@environment.command_target_catalog(target)) ||
-      !valid_client_request_cid(installation_binding_cid) ||
-      !valid_client_request_cid(installation_owner_cid) {
-      return Err(ForeignSelection)
-    }
     entries.push({
       stage_index: @syntax.effect_header_stage(header),
       effect_id: @syntax.effect_header_id(header),
@@ -270,6 +242,52 @@ fn prepare_client_effect_store_target_entries(
     })
   }
   Ok(entries)
+}
+
+///|
+/// Compare the public alias with the checked Command/Mapping original. This
+/// comparison supplies neither an installed resource reference nor authority.
+pub fn client_effect_published_store_target_matches(
+  environment : @environment.WireEnvironment,
+  command : @stage_results.EffectCommandTargetBinding,
+  resolved : @update_targets.ResolvedStoreTarget,
+) -> Bool {
+  let header = @stage_results.effect_result_binding_header(
+    @stage_results.effect_command_target_effect(command),
+  )
+  guard @syntax.effect_header_published_store_target(header)
+    is Some((target_ref, mapping_ref)) &&
+    @stage_results.effect_command_target_store_binding(command) is Some(pair) &&
+    @update_targets.resolved_store_target_command(resolved)
+    is Some(selected_pair) else {
+    return false
+  }
+  let (
+    environment_cid,
+    mapping_cid,
+    installation_binding_cid,
+    installation_owner_cid,
+  ) = @update_targets.resolved_store_target_identity(resolved)
+  let mapping = @environment.store_command_mapping(pair)
+  let target = @environment.store_command_target(pair)
+  let selected_target = @environment.store_command_target(selected_pair)
+  @update_targets.resolved_store_target(resolved) == (target_ref, mapping_ref) &&
+  environment_cid == @environment.cid(environment) &&
+  mapping_cid == @environment.mapping_shape_cid(mapping) &&
+  @environment.mapping_shape_reference(mapping) == mapping_ref &&
+  @environment.mapping_shape_target(mapping) == target_ref &&
+  @environment.command_target_id(target) ==
+  @syntax.effect_header_contract_ref(header) &&
+  @environment.command_target_id(selected_target) ==
+  @environment.command_target_id(target) &&
+  @environment.command_target_cid(selected_target) ==
+  @environment.command_target_cid(target) &&
+  @environment.catalog_identity(
+    @environment.command_target_catalog(selected_target),
+  ) ==
+  @environment.catalog_identity(@environment.command_target_catalog(target)) &&
+  valid_client_request_cid(installation_binding_cid) &&
+  valid_client_request_cid(installation_owner_cid)
 }
 
 ///|
@@ -319,6 +337,45 @@ fn prepare_client_effect_target_selections(
   } else {
     encode_client_effect_target_selections(entries).map(value => Some(value))
   }
+}
+
+///|
+/// An already selected published STORE must cover every checked member.
+/// This is selection evidence for the existing Command profile. A physical
+/// Host still has to lend the exact installed operation for each member.
+pub fn prepared_client_effect_published_store_selected(
+  prepared : PreparedClientEffectComputation,
+) -> Bool {
+  guard prepared.target_selections is Some(selection) else { return false }
+  let headers = @checked.effect_program_static_headers(prepared.candidate)
+  let count = @syntax.effect_header_count(headers)
+  count > 0 &&
+  selection.entries.length() == count &&
+  (for index in 0..<count {
+    guard @syntax.effect_header_at(headers, index) is Some(header) &&
+      @syntax.effect_header_published_store_target(header) is Some(_) else {
+      break false
+    }
+  } nobreak {
+    true
+  })
+}
+
+///|
+/// Borrow the existing target facts for this exact checked member. Current
+/// authority and the physical installation are still owned by the Host.
+pub fn prepared_client_effect_target_member(
+  prepared : PreparedClientEffectComputation,
+  stage : Int32,
+  effect_id : String,
+) -> ClientEffectUpdateTargetSelection? {
+  prepared.target_selections.bind(selection => {
+    selection.entries
+    .iter()
+    .find_first(entry => {
+      entry.stage_index == stage && entry.effect_id == effect_id
+    })
+  })
 }
 
 ///|

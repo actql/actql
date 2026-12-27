@@ -255,7 +255,22 @@ fn LocalCommandPreparationOriginal::close_business_children(
   @local_host.close_original_local_values_children(
     () => business.close_publication_children(),
     () => self.close_business_compute_children(business),
-    () => self.close_business_request_children(business),
+    () => {
+      self
+      .close_business_request_children(business)
+      .bind(_ => {
+        guard business.effect_model is Some(effect) else { return Ok(()) }
+        match effect.close_generated_content() {
+          Ok(true) => {
+            business.effect_model = None
+            Ok(())
+          }
+          Ok(false) => Err(CommandBusinessChildren)
+          Err(Review(issue)) => Err(CommandBusinessModel(issue))
+          Err(_) => Err(CommandBusinessChildren)
+        }
+      })
+    },
     () => {
       @local_host.close_original_local_values_store(
         business.store_failure,
@@ -286,7 +301,10 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       Err(issue) => return Err(CommandBusinessModelHttp(issue))
     }
   }
-  if !business.model_work.is_empty() || business.effect_model is Some(_) {
+  let effect_request = business.effect_model.filter(effect => {
+    !effect.generated_content_pending_return()
+  })
+  if !business.model_work.is_empty() || effect_request is Some(_) {
     guard self.host is Some(host) && business.execution is Some(execution) else {
       return Err(CommandBusinessChildren)
     }
@@ -299,7 +317,7 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
     if !business.file.retire_model_publication() {
       return Err(CommandBusinessPublication)
     }
-    if business.effect_model is Some(state) {
+    if effect_request is Some(state) {
       match
         state.close_request(
           business.request_run,
@@ -313,7 +331,10 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
         Err(Source(issue)) => return Err(CommandBusinessSource(issue))
         Err(Evidence(issue)) => return Err(CommandBusinessSourceIdentity(issue))
         Err(_) | Ok(false) => return Err(CommandBusinessChildren)
-        Ok(true) => business.effect_model = None
+        Ok(true) =>
+          if !state.generated_content_pending_return() {
+            business.effect_model = None
+          }
       }
     } else {
       if business.model_run is Some(model) {

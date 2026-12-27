@@ -230,9 +230,22 @@ fn NativeLocalJournalCapture::prepare_project_listing_check(
   if catalogs.is_empty() {
     return Ok(None)
   }
-  guard journal.configuration_in_original_read() is Ok(account) else {
+  guard journal.configuration_in_original_read() is Ok(account) &&
+    journal.opening is JournalAcquired(host) else {
     return Err(Environment)
   }
+  let store_targets = match
+    journal.project_file_store_check_targets(
+      catalogs,
+      host.adoption_cid,
+      account,
+      principal,
+      visibility.unwrap_or((_, _) => true),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard store_targets.is_empty() || current() else { return Err(Environment) }
   @host.prepare_funded_client_project_local_file_check(
     environment,
     catalogs.map(binding => binding.catalog),
@@ -242,6 +255,7 @@ fn NativeLocalJournalCapture::prepare_project_listing_check(
     _ => (),
     lookup_policy=Some(project_file_lookup_policy()),
     prepare_working=Some(working),
+    store_targets~,
     visible=(connection, resource) => {
       (resource == "files" || resource == "contents") &&
       visible(connection, resource)
@@ -411,6 +425,17 @@ fn NativeLocalJournalCapture::prepare_selected_project_files(
   } else {
     current
   }
+  let store_targets = match
+    journal.project_file_store_check_targets(
+      catalogs,
+      selection.selection_cid,
+      current,
+      principal,
+      visible,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   @host.prepare_funded_client_project_local_file_check(
     environment,
     catalogs.map(binding => binding.catalog),
@@ -423,6 +448,7 @@ fn NativeLocalJournalCapture::prepare_selected_project_files(
       journal.fund_project_read_construction(units, false)
     }),
     visible~,
+    store_targets~,
   )
   .map_err(_ => Environment)
   .map(check => Some({ check, catalogs, account, standard_account, }))

@@ -105,18 +105,21 @@ async fn InstalledLocalSubmission::run_file_effect(
         }
       None => []
     }
-    let registered_plan = if physical.site_request.has_create_transport() {
-      require_installed_local_submission(
-        journal
-        .prepare_registered_effect_in_original_read(
-          prepared,
-          physical.site_request.registered_create_sizing(),
-        )
-        .map_err(issue => Journal(issue)),
-      )
+    let (principal, _) = policy.subjects()
+    let http_sizing = if physical.site_request.has_create_transport() {
+      Some(physical.site_request.registered_create_sizing())
     } else {
       None
     }
+    let registered_plan = require_installed_local_submission(
+      journal
+      .prepare_registered_effect_in_original_read(
+        prepared,
+        http_sizing,
+        store_principal=Some(principal),
+      )
+      .map_err(issue => Journal(issue)),
+    )
     let mock = journal.sdk_mock_project_selected()
     let models = if @host.prepared_client_effect_infer_count(prepared) ==
       Some(0) {
@@ -298,18 +301,26 @@ async fn InstalledLocalSubmission::run_file_effect(
     let registered_target : @installed_host.NativeLocalRegisteredEffectTarget? = match
       registered_plan {
       Some(plan) => {
-        let transport_owner : InstalledRegisteredEffectWork = {
-          site: physical.site_request,
-          active: false,
-          transport: None,
-          returning: None,
+        let close_key = @installed_host.NativeLocalHttpSourceCleanup::new()
+        let target = if plan.uses_http() {
+          let transport_owner : InstalledRegisteredEffectWork = {
+            site: physical.site_request,
+            active: false,
+            transport: None,
+            returning: None,
+          }
+          plan.bind_transport(
+            runtime,
+            transport_owner.create_transport(journal, owner).capture_transport(),
+            close_key,
+            owner.diagnostic_ceiling,
+          )
+        } else {
+          guard plan.bind_project_file_store(close_key) is Some(target) else {
+            return Err(UnsupportedProfile)
+          }
+          target
         }
-        let target = plan.bind_transport(
-          runtime,
-          transport_owner.create_transport(journal, owner).capture_transport(),
-          @installed_host.NativeLocalHttpSourceCleanup::new(),
-          owner.diagnostic_ceiling,
-        )
         self.registered_target = Some(target)
         Some(target)
       }

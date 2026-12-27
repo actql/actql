@@ -512,6 +512,11 @@ pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(
       .map_err(issue => Installed(issue)),
     )
     |> ignore
+    if first.is_source_free_store_content(plan) {
+      // The checked Content task will issue the same source-free owner with
+      // its actual byte-generation evidence before any proposal is built.
+      return Ok(held)
+    }
     let original = direct_source_original(
       @host.issue_client_effect_source_free_invocation_original(
         first.allowed.compilation,

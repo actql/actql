@@ -478,8 +478,8 @@ test "closed publication current fence blocks reentry and never publishes after 
 ///|
 test "trusted Model transition rejects foreign receipt changed tuple reuse and abort without granting authority" {
   let early = installed_effect_early_publication_receipt_capacity()
-  assert_eq(@execution.execution_capacity_retained_bytes(early), 48L)
-  assert_eq(@execution.execution_capacity_execution_bytes(early), 80L)
+  assert_eq(@execution.execution_capacity_retained_bytes(early), 56L)
+  assert_eq(@execution.execution_capacity_execution_bytes(early), 88L)
   let ordinary = installed_effect_publication_binding_capacity(false)
   let model = installed_effect_publication_binding_capacity(true)
   assert_eq(@execution.execution_capacity_retained_bytes(ordinary), 64L)

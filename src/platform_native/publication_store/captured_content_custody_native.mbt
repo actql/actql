@@ -624,76 +624,111 @@ fn CapturedContentCustody::verify_original_bytes(
     self.failed_reader is Some(_) {
     return Err(RecoveryRequired)
   }
-  self.store.with_read(fn(store_read) {
-    if stage is Some(_) {
-      match self.confirm_record_in_scope(store_read) {
-        Ok(_) => ()
+  match stage {
+    None =>
+      self.store.with_read(_ => {
+        self
+        .open_original_verification_reader()
+        .bind(reader => {
+          self.verify_open_original_bytes(reader, chunk_bytes, current, None)
+        })
+      })
+    Some(_) =>
+      // Confirm and open the same generation while the Store owns its Read.
+      // Account and dispatch checks need the returned Journal route. The
+      // registered file descriptor remains with this custody until it closes.
+      self.store
+      .with_read(store_read => {
+        self
+        .confirm_record_in_scope(store_read)
+        .bind(_ => self.open_original_verification_reader())
+      })
+      .bind(reader => {
+        self.verify_open_original_bytes(reader, chunk_bytes, current, stage)
+      })
+  }
+}
+
+///|
+fn CapturedContentCustody::open_original_verification_reader(
+  self : Self,
+) -> Result[@filesystem.Reader, NativePublicationStoreIssue] {
+  guard self.generation is Some(generation) else {
+    return Err(RecoveryRequired)
+  }
+  match self.store.root.open_reader_with_custody(self.name, generation) {
+    Ok(reader) => {
+      self.reader = Some(reader)
+      Ok(reader)
+    }
+    Err(failure) => {
+      self.failed_reader = Some(failure)
+      Err(Filesystem(failure.issue()))
+    }
+  }
+}
+
+///|
+fn CapturedContentCustody::verify_open_original_bytes(
+  self : Self,
+  reader : @filesystem.Reader,
+  chunk_bytes : Int32,
+  current : () -> Bool,
+  stage : ((Bytes) -> Result[Unit, @filesystem.NativeFilesystemIssue])?,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard current() else { return Err(RecoveryRequired) }
+  let hash = @sha.hasher()
+  let received = match self.original {
+    LookupRaw(raw) =>
+      match raw.read_digest(reader, chunk_bytes, hash) {
+        Ok(value) => value
         Err(issue) => return Err(issue)
       }
-    }
-    guard current() else { return Err(RecoveryRequired) }
-    let generation = self.generation.unwrap()
-    match self.store.root.open_reader_with_custody(self.name, generation) {
-      Ok(reader) => self.reader = Some(reader)
-      Err(failure) => {
-        self.failed_reader = Some(failure)
-        return Err(Filesystem(failure.issue()))
-      }
-    }
-    let reader = self.reader.unwrap()
-    let hash = @sha.hasher()
-    let received = match self.original {
-      LookupRaw(raw) =>
-        match raw.read_digest(reader, chunk_bytes, hash) {
+    _ => {
+      let mut received = 0L
+      while true {
+        guard current() else { return Err(RecoveryRequired) }
+        let chunk = match filesystem(reader.next(chunk_bytes)) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-      _ => {
-        let mut received = 0L
-        while true {
+        received += chunk.bytes.length().to_int64()
+        if received > self.bytes {
+          return Err(DigestMismatch)
+        }
+        @sha.update(hash, chunk.bytes) catch {
+          _ => return Err(DigestMismatch)
+        }
+        if stage is Some(append) && !chunk.bytes.is_empty() {
           guard current() else { return Err(RecoveryRequired) }
-          let chunk = match filesystem(reader.next(chunk_bytes)) {
-            Ok(value) => value
-            Err(issue) => return Err(issue)
-          }
-          received += chunk.bytes.length().to_int64()
-          if received > self.bytes {
-            return Err(DigestMismatch)
-          }
-          @sha.update(hash, chunk.bytes) catch {
-            _ => return Err(DigestMismatch)
-          }
-          if stage is Some(append) && !chunk.bytes.is_empty() {
-            guard current() else { return Err(RecoveryRequired) }
-            if filesystem(append(chunk.bytes)) is Err(issue) {
-              return Err(issue)
-            }
-          }
-          if chunk.eof {
-            break
+          if filesystem(append(chunk.bytes)) is Err(issue) {
+            return Err(issue)
           }
         }
-        received
+        if chunk.eof {
+          break
+        }
       }
+      received
     }
-    match filesystem(reader.finish()) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let digest = try "sha256:" + @sha.finish_hex(hash) catch {
-      _ => return Err(DigestMismatch)
-    }
-    if received != self.bytes || digest != self.digest {
-      return Err(DigestMismatch)
-    }
-    match filesystem(reader.close()) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    self.reader = None
-    self.verified = true
-    Ok(())
-  })
+  }
+  match filesystem(reader.finish()) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let digest = ("sha256:" + @sha.finish_hex(hash)) catch {
+    _ => return Err(DigestMismatch)
+  }
+  if received != self.bytes || digest != self.digest {
+    return Err(DigestMismatch)
+  }
+  match filesystem(reader.close()) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  self.reader = None
+  self.verified = true
+  Ok(())
 }
 
 ///|

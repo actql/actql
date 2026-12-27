@@ -349,23 +349,17 @@ fn NativeLocalPublisherBinding::generated_content_reference_selection(
   ),
   NativeTerminalContentIssue,
 ] {
-  guard @publication.run_definition_lifetime(publisher.definition)
-    is Some((_, expires)) &&
-    @host.client_compiled_run_serialization_policy_body(compiled)
-    is Some(policy) &&
-    @publication.captured_effective_data_policy_classification(policy)
-    is Some(classification) else {
-    return Err(TerminalContentOriginal)
-  }
-  let scope = @host.client_request_authority_scope_cid(publisher.request)
   let authority = publisher.target_cid
-  let (availability, issuer) = @host.local_captured_content_storage_policy(
-    authority,
-    scope,
-    @publication.publication_contract_identity(publisher.definition),
-    expires,
-  ) catch {
-    _ => return Err(TerminalContentOriginal)
+  let binding = match
+    native_generated_content_binding(
+      compiled,
+      publisher.definition,
+      publisher.request,
+      publisher.namespace_id,
+      authority,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   guard @host.client_serialization_byte_holding_cid(
       compiled,
@@ -376,25 +370,7 @@ fn NativeLocalPublisherBinding::generated_content_reference_selection(
     return Err(TerminalContentOriginal)
   }
   let candidate = match
-    @publication.prepare_generated_content_reference(
-      encoder,
-      {
-        content_store_id: publisher.namespace_id,
-        content_store_cid: authority,
-        workspace_scope_cid: scope,
-        storage_scope: "workspace",
-        retention_class: "local-content",
-        expires_at: Some(expires),
-        availability_evidence_cid: availability,
-        effective_data_policy_cid: @publication.captured_effect_dependency_body_cid(
-          policy,
-        ),
-        data_classification: classification,
-        issuer_contract_cid: issuer,
-        capture_authority_cid: scope,
-      },
-      limits,
-    ) {
+    @publication.prepare_generated_content_reference(encoder, binding, limits) {
     Ok(value) => value
     Err(issue) => return Err(TerminalContentReference(issue))
   }
@@ -408,10 +384,58 @@ fn NativeLocalPublisherBinding::generated_content_reference_selection(
 }
 
 ///|
+/// Build the same installed binding for generation and cold re-admission.
+fn native_generated_content_binding(
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  request : @host.ClientRequestIdentity,
+  namespace_id : String,
+  authority : String,
+) -> Result[@publication.GeneratedContentBinding, NativeTerminalContentIssue] {
+  guard @publication.run_definition_lifetime(definition) is Some((_, expires)) &&
+    @host.client_compiled_run_serialization_policy_body(compiled)
+    is Some(policy) &&
+    @publication.captured_effective_data_policy_classification(policy)
+    is Some(classification) else {
+    return Err(TerminalContentOriginal)
+  }
+  let scope = @host.client_request_authority_scope_cid(request)
+  let (availability, issuer) = @host.local_captured_content_storage_policy(
+    authority,
+    scope,
+    @publication.publication_contract_identity(definition),
+    expires,
+  ) catch {
+    _ => return Err(TerminalContentOriginal)
+  }
+  Ok({
+    content_store_id: namespace_id,
+    content_store_cid: authority,
+    workspace_scope_cid: scope,
+    storage_scope: "workspace",
+    retention_class: "local-content",
+    expires_at: Some(expires),
+    availability_evidence_cid: availability,
+    effective_data_policy_cid: @publication.captured_effect_dependency_body_cid(
+      policy,
+    ),
+    data_classification: classification,
+    issuer_contract_cid: issuer,
+    capture_authority_cid: scope,
+  })
+}
+
+///|
 fn native_generated_content_reference_limits(
   demand : @local.ClientSerializationOutputDemand,
 ) -> @values.ReferenceLimits {
-  let limits = demand.limits
+  native_content_workspace_reference_limits(demand.limits)
+}
+
+///|
+fn native_content_workspace_reference_limits(
+  limits : @local.ClientSerializationWorkspaceLimits,
+) -> @values.ReferenceLimits {
   {
     max_bytes: limits.reference_bytes,
     max_nodes: limits.reference_nodes,

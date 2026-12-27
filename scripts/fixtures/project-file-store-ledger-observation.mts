@@ -11,10 +11,21 @@ import {observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs'
 type Definition = Parameters<typeof observeProjectEffectDependencies>[1];
 type OriginalReference = Definition & {namespaceId: string; authorityScopeCid: string};
 type ProjectStoreRecord = {key: string; revision: number; body: Buffer};
-type StoreReply = {action: string; bytes: number; path: string; request_cid: string};
-type StoreReceipt = {version: string; typed_outcome: {state: string}; dispatch_entry_cid: string;
-  effect_preview_cid: string; effect_member_preview_cid: string; credential_use_cid: string;
-  http_status_code: number; response_byte_count: number; response_physical_sha256: string};
+type StoreAcknowledgment = {
+  receipt_cid: string; version: string; backend_kind: string; operation_kind: string;
+  run_definition_cid: string; canonical_request_cid: string; dispatch_entry_cid: string;
+  effect_preview_cid: string; effect_member_preview_cid: string; row_preview_cid: string;
+  publication_status: string; relative_path: string; overwrite: boolean;
+  content_cid: string; content_byte_count: number; content_ref_cid: string;
+  replacement_generation?: {device: string; inode: string; size: string};
+  replacement_byte_count?: number; replacement_physical_sha256?: string; typed_outcome_cid: string;
+};
+type StoreReceipt = {
+  receipt_cid: string; version: string; typed_outcome: {state: string; result?: object; error?: object};
+  dispatch_entry_cid: string; effect_preview_cid: string; effect_member_preview_cid: string;
+  row_preview_cid: string; response_kind: string; local_operation_receipt_cid: string;
+  response_byte_count: number; response_physical_sha256: string; typed_outcome_cid: string;
+};
 
 // File reads use the captured lookup attempt chain, not the optional BigQuery
 // Job-original table below. Inspect the SAME authenticated completed capture;
@@ -91,6 +102,11 @@ export function assertCombinedProjectFileStore(stateDir: string) {
   }
 }
 
+export function assertProjectFileStoreNotAccepted(stateDir: string) {
+  const {owners, ledger, receipts, metadata, replacements} = observeCombinedProjectStore(stateDir);
+  for (const originals of [owners, ledger, receipts, metadata, replacements]) assert.equal(originals.length, 0);
+}
+
 export function observeProjectFileStoreAttempts(stateDir: string, ref: OriginalReference) {
   const combined = observeCombinedProjectStore(stateDir);
   assert.equal(combined.owners.length, 1);
@@ -114,65 +130,93 @@ export function observeProjectFileStoreAttempts(stateDir: string, ref: OriginalR
 }
 
 export async function observeProjectFileStoreLedger(stateDir: string, expectedFiles: readonly {path: string; body: string | Uint8Array}[],
-  {beforeApproval = false} = {}) {
+  {beforeApproval = false, conflict = false} = {}) {
   const combined = observeCombinedProjectStore(stateDir);
   const ledger = combined.ledger.map(row => JSON.parse(row.body.toString('utf8')));
   const dispatch = ledger.filter(entry => entry.state === 'dispatching');
-  const finished = ledger.filter(entry => entry.state === 'applied');
+  const finished = ledger.filter(entry => entry.state === (conflict ? 'failed' : 'applied'));
   const expectedCount = beforeApproval ? 0 : expectedFiles.length;
   assert.equal(dispatch.length, expectedCount);
   assert.equal(finished.length, expectedCount);
   assert.equal(combined.metadata.length, expectedCount);
   assert.equal(combined.replacements.length, expectedCount);
   assert.equal(combined.receipts.length, expectedCount);
-  const expected = new Map(expectedFiles.map(file => [file.path, Buffer.byteLength(file.body)]));
+  const expected = new Map(expectedFiles.map(file => [file.path, Buffer.from(file.body)]));
   const members = new Set<string>();
   const paths: string[] = [];
-  const receipts: {path: string; receipt: StoreReceipt}[] = [];
+  const receipts: {path: string; receipt: StoreReceipt; acknowledgment: StoreAcknowledgment}[] = [];
   for (const entry of finished) {
     const previous = dispatch.find(candidate => candidate.self_cid === entry.prior_entry_cid);
     assert(previous);
     assert.equal(entry.attempt_sequence, 1);
     assert.equal(previous.logical_item_locator_cid, entry.logical_item_locator_cid);
     assert.equal(previous.canonical_request_cid, entry.canonical_request_cid);
-    const receiptRow: ProjectStoreRecord | undefined =
-      combined.receipts.find(row => row.key === entry.outcome_receipt_cid);
-    const metadataRow: ProjectStoreRecord | undefined =
-      combined.metadata.find(row => row.key === previous.self_cid);
-    assert(receiptRow && metadataRow);
-    assert.equal(metadataRow.body.length, 140);
-    const [credentialUseCid, status, digest, ...extra]: string[] = metadataRow.body.toString('utf8').split('\n');
-    assert.deepEqual(extra, []);
-    assert.match(digest, /^[0-9a-f]{64}$/u);
-    assert.equal(status, '200');
-    const bodyKey: string = combined.owners[0].key + '/' + digest;
-    const replacement: ProjectStoreRecord | undefined =
-      combined.replacements.find(row => row.key === bodyKey);
-    assert(replacement);
+    const receiptRow = combined.receipts.find(row => row.key === entry.outcome_receipt_cid);
+    const metadataRow = combined.metadata.find(row => row.key === previous.self_cid);
+    const bodyRow = combined.replacements.find(row => row.key === previous.self_cid);
+    assert(receiptRow && metadataRow && bodyRow);
+    assert.equal(bodyRow.body.length, 0);
     const receipt: StoreReceipt = JSON.parse(receiptRow.body.toString('utf8'));
+    const acknowledgment: StoreAcknowledgment = JSON.parse(metadataRow.body.toString('utf8'));
     assert.equal(receipt.version, 'actql-effect-row-outcome-receipt/0.1');
-    assert.equal(receipt.typed_outcome.state, 'applied');
+    assert.equal(receipt.receipt_cid, receiptRow.key);
+    assert.deepEqual(receipt.typed_outcome, conflict ? {
+      state: 'failed', error: {code: 'conflict', message: 'The destination already exists'},
+    } : {state: 'applied', result: {}});
     assert.equal(receipt.dispatch_entry_cid, previous.self_cid);
     assert.equal(receipt.effect_preview_cid, entry.effect_preview_cid);
-    assert.equal(receipt.credential_use_cid, credentialUseCid);
-    assert.equal(receipt.http_status_code, 200);
-    assert.equal(receipt.response_byte_count, replacement.body.length);
-    assert.equal(receipt.response_physical_sha256, digest);
-    assert.equal(createHash('sha256').update(replacement.body).digest('hex'), digest);
-    const value: StoreReply = JSON.parse(replacement.body.toString('utf8'));
-    assert.deepEqual(Object.keys(value).sort(), ['action', 'bytes', 'path', 'request_cid']);
-    assert.equal(value.action, 'stored'); assert(expected.has(value.path));
-    assert.equal(value.bytes, expected.get(value.path));
-    assert.equal(value.request_cid, entry.canonical_request_cid);
+    assert.equal(receipt.response_kind, 'local_operation');
+    assert.equal(receipt.local_operation_receipt_cid, acknowledgment.receipt_cid);
+    assert.equal(receipt.response_byte_count, metadataRow.body.length);
+    assert.equal(receipt.response_physical_sha256, createHash('sha256').update(metadataRow.body).digest('hex'));
+    assert.deepEqual(Object.keys(receipt).sort(), [
+      'dispatch_entry_cid', 'effect_member_preview_cid', 'effect_preview_cid', 'local_operation_receipt_cid',
+      'receipt_cid', 'response_byte_count', 'response_kind', 'response_physical_sha256',
+      'row_preview_cid', 'typed_outcome', 'typed_outcome_cid', 'version',
+    ]);
+
+    const path = acknowledgment.relative_path;
+    const bytes = expected.get(path);
+    assert(bytes);
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    assert.equal(acknowledgment.version, 'actql-local-effect-operation-receipt/0.1');
+    assert.equal(acknowledgment.backend_kind, 'local_file_store');
+    assert.equal(acknowledgment.operation_kind, 'command');
+    assert.equal(acknowledgment.publication_status, conflict ? 'conflict' : 'acknowledged');
+    assert.equal(acknowledgment.overwrite, false);
+    assert.equal(acknowledgment.run_definition_cid, combined.owners[0].definition.run_definition_cid);
+    assert.equal(acknowledgment.canonical_request_cid, entry.canonical_request_cid);
+    assert.equal(acknowledgment.dispatch_entry_cid, receipt.dispatch_entry_cid);
+    assert.equal(acknowledgment.effect_preview_cid, receipt.effect_preview_cid);
+    assert.equal(acknowledgment.effect_member_preview_cid, receipt.effect_member_preview_cid);
+    assert.equal(acknowledgment.row_preview_cid, receipt.row_preview_cid);
+    assert.equal(acknowledgment.typed_outcome_cid, receipt.typed_outcome_cid);
+    assert.equal(acknowledgment.content_byte_count, bytes.length);
+    assert.equal(acknowledgment.content_cid, 'sha256:' + digest);
+    const generation = acknowledgment.replacement_generation;
+    if (conflict) {
+      assert.equal(acknowledgment.replacement_byte_count, undefined);
+      assert.equal(acknowledgment.replacement_physical_sha256, undefined);
+      assert.equal(generation, undefined);
+    } else {
+      assert.equal(acknowledgment.replacement_byte_count, bytes.length);
+      assert.equal(acknowledgment.replacement_physical_sha256, digest);
+      assert(generation);
+      assert.match(generation.device, /^(?:0|[1-9][0-9]*)$/u);
+      assert.match(generation.inode, /^[1-9][0-9]*$/u);
+      assert.equal(generation.size, String(bytes.length));
+    }
     members.add(receipt.effect_member_preview_cid);
-    paths.push(value.path); receipts.push({path: value.path, receipt});
+    paths.push(path);
+    receipts.push({path, receipt, acknowledgment});
   }
   if (!beforeApproval) {
     assert.deepEqual(paths.sort(), [...expected.keys()].sort());
   }
-  return {successfulStores: dispatch.length, memberPreviews: members.size,
+  return {successfulStores: conflict ? 0 : dispatch.length, memberPreviews: members.size,
     receipts: receipts.sort((a, b) => a.path.localeCompare(b.path)), snapshot: {
     dispatch, finished,
     receipts: combined.receipts.map(row => row.body.toString('utf8')),
+    acknowledgments: combined.metadata.map(row => row.body.toString('utf8')),
   }};
 }

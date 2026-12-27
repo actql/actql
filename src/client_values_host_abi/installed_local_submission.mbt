@@ -153,7 +153,22 @@ fn InstalledLocalSubmission::close(
   @installed_host.close_original_local_values_children(
     () => self.close_publication(),
     () => self.close_work(),
-    () => self.close_request(),
+    () => {
+      self
+      .close_request()
+      .bind(_ => {
+        guard self.effect_work is Some(work) else { return Ok(()) }
+        match work.close_generated_content() {
+          Ok(true) => {
+            self.effect_work = None
+            Ok(())
+          }
+          Ok(false) => Err(PublicationUnavailable)
+          Err(Review(issue)) => Err(ModelWork(issue))
+          Err(_) => Err(PublicationUnavailable)
+        }
+      })
+    },
     () => {
       self.publication_store
       .close()
@@ -273,13 +288,16 @@ fn InstalledLocalSubmission::close_work(
         }
       }
     }
+    let effect_request = self.effect_work.filter(work => {
+      !work.generated_content_pending_return()
+    })
     if !self.entered &&
       (
         self.parent is Some(_) ||
         (self.managed is Some(_) && self.scope.retained_execution() is Some(_)) ||
         self.work is Some(_) ||
         self.work_failure is Some(_) ||
-        self.effect_work is Some(_) ||
+        effect_request is Some(_) ||
         self.resident.has_work() ||
         self.file.has_work() ||
         self.model.has_work()
@@ -289,7 +307,7 @@ fn InstalledLocalSubmission::close_work(
       )
       self.entered = true
     }
-    if self.effect_work is Some(work) {
+    if effect_request is Some(work) {
       work.read_lifetime.stop()
       guard self.scope.original_execution() is Some((arena, execution)) else {
         return Err(PublicationUnavailable)
@@ -297,7 +315,10 @@ fn InstalledLocalSubmission::close_work(
       match
         work.close_request(self.managed, self.model.work, arena~, execution~) {
         Err(Review(issue) | Model(issue)) => return Err(ModelWork(issue))
-        Ok(true) => self.effect_work = None
+        Ok(true) =>
+          if !work.generated_content_pending_return() {
+            self.effect_work = None
+          }
         _ => return Err(PublicationUnavailable)
       }
     }
@@ -572,7 +593,10 @@ async fn InstalledLocalSubmission::prepare(
       let count = @host.prepared_client_effect_infer_count(effect)
       let selected_models = count is Some(size) &&
         (size == 0 || model_http || journal.sdk_mock_project_selected())
-      let selected_write = owner.retained
+      let selected_write = @host.prepared_client_effect_published_store_selected(
+          effect,
+        ) ||
+        owner.retained
         .map(original => original.has_operator_http_effect())
         .unwrap_or(false) ||
         file_sources

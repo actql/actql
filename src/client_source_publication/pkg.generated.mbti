@@ -42,6 +42,8 @@ pub fn[Binding] new_source_declaration_publication(String) -> SourceDeclarationP
 
 pub fn prepare_adopted_published_store_command(@program_check.CheckEnvironment, String, String, (@check_environment.Catalog) -> Result[AdoptedStoreCommandProjection, PublicationIssue]) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
 
+pub fn prepare_adopted_published_store_command_from_binding(@check_environment.StoreCommandBinding, (@check_environment.Catalog) -> Result[AdoptedStoreCommandProjection, PublicationIssue]) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
+
 pub fn[T] prepare_installation_preparation_read(@client_host_buffers.OriginalWorkspaceRead[T], T, @client_host_buffers.WorkspaceLoan, Int64, Int64) -> Result[InstallationPreparationRead[T], @physical_resources.OriginalReadIssue]
 
 pub fn prepare_published_query_environment(@program_check.CheckEnvironment, String) -> Result[PreparedPublishedQueryEnvironment, PublicationIssue]
@@ -86,6 +88,7 @@ pub struct AdoptedPublishedStoreCommand {
 }
 pub fn AdoptedPublishedStoreCommand::catalog_cid(Self) -> String
 pub fn AdoptedPublishedStoreCommand::issue(Self, () -> Bool) -> AdoptedPublishedStoreReference?
+pub fn AdoptedPublishedStoreCommand::issue_checked(Self, () -> Bool) -> @value_admission.CheckedValue?
 
 pub struct AdoptedPublishedStoreReference {
   reference : @value_admission.ReferenceValue

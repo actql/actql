@@ -15,7 +15,7 @@ fn NativeLocalEffectResumeOriginal::preflight_registered_effect_ledger(
   self : Self,
   operation : NativeLocalStoreOperation,
   original : NativeLocalSavedEffectApprovalOriginal,
-  rows : Array[NativeRegisteredEffectHttpRow],
+  rows : Array[NativeRegisteredEffectRow],
   effect_ids : Array[String],
 ) -> Result[Unit, NativeLocalInitialHostAttestationIssue] {
   guard self.action is Some(Claimed(claim)) else {
@@ -24,7 +24,10 @@ fn NativeLocalEffectResumeOriginal::preflight_registered_effect_ledger(
   let response_limit = registered_effect_saved_response_limit()
   if !rows
     .iter()
-    .all(row => row.response_bytes > 0 && row.response_bytes <= response_limit) {
+    .all(row => {
+      let bytes = row.response_bytes()
+      bytes > 0 && bytes <= response_limit
+    }) {
     return Err(HostAttestationJournal(CapacityExceeded))
   }
   let capture = operation.receiver.capture

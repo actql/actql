@@ -157,6 +157,35 @@ pub fn NativeLocalEffectCompilation::can_prepare_file_effect(
 }
 
 ///|
+fn NativeLocalEffectCompilation::is_source_free_store_content(
+  self : Self,
+  plan : @local.ClientInstalledEffectManagedPlan,
+) -> Bool {
+  self._retained_models.is_empty() &&
+  self._retained_sources.is_empty() &&
+  @local.installed_effect_managed_plan_has_content(plan) &&
+  native_effect_source_free_store_content_run(self.allowed) is Some(_)
+}
+
+///|
+/// The approved STORE preparation may borrow the real Content component from
+/// its checked Run. This projection issues no new Plan, Policy or admission.
+fn native_effect_source_free_store_content_run(
+  allowed : @host.ClientEffectAllowedRun,
+) -> @host.ClientCompiledRun? {
+  guard @host.prepared_client_effect_published_store_selected(
+      allowed.compilation.owner,
+    ) &&
+    allowed.compilation.compiled.infers.is_empty() &&
+    @host.client_effect_allowed_serialization_run(allowed) is Ok(compiled) &&
+    @host.client_compiled_run_source_free_result_policy_body(compiled)
+    is Some(_) else {
+    return None
+  }
+  Some(compiled)
+}
+
+///|
 fn NativeLocalEffectCompilation::is_source_free_file_values(
   self : Self,
   plan : @local.ClientInstalledEffectManagedPlan,
@@ -263,11 +292,36 @@ pub fn compile_native_local_effect(
       return Err(NormalizationProfileNotInstalled)
     Err(_) => return Err(NormalizationUnavailable)
   }
+  let source_free_policy = if infers.is_empty() &&
+    registered_mapping &&
+    @host.prepared_client_effect_published_store_selected(prepared) &&
+    !@host.prepared_client_effect_serialization_occurrences(prepared).is_empty() &&
+    @strategy.graph_source_free_inputs_complete(
+      @strategy.checked_effect_computation_graph(
+        @host.prepared_client_effect_computation_graph(prepared),
+      ),
+    ) {
+    guard values is Some(values) &&
+      @host.admit_source_free_result_policy_body(
+        values.result_policy_cid,
+        values.result_policy_wire,
+        8192,
+        512,
+        8,
+      )
+      is Ok(policy) else {
+      return Err(CompilationUnavailable)
+    }
+    Some(policy)
+  } else {
+    None
+  }
   guard @host.compile_selected_client_effect(
       prepared,
       native_local_request_compilation_manifests(),
       normalization,
       infers,
+      source_free_policy~,
     )
     is Ok(compilation) else {
     return Err(CompilationUnavailable)

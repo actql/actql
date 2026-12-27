@@ -6,6 +6,7 @@ struct ClientEffectSourceFreeInvocationOriginal {
   compilation : ClientEffectCompilation
   observation : @publication.RunEvidenceValue
   invocation : @publication.PublicationContract
+  generated_content : ClientSerializationGeneration?
 }
 
 ///|
@@ -25,8 +26,60 @@ pub fn issue_client_effect_source_free_invocation_original(
     ) {
     Err(issue) => Err(issue)
     Ok((observation, invocation)) =>
-      Ok({ compilation, observation, invocation, })
+      Ok({ compilation, observation, invocation, generated_content: None, })
   }
+}
+
+///|
+/// Preserve the source-free Result owner while issuing the actual Content
+/// observation for the retained encoder, checked input, and original Run.
+pub fn issue_client_effect_source_free_content_invocation_original(
+  compilation : ClientEffectCompilation,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  generation : ClientSerializationGeneration,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  ClientEffectSourceFreeInvocationOriginal,
+  @publication.RunEvidenceValueIssue,
+] {
+  if !client_compiled_run_matches_effect(
+      compiled,
+      compilation.owner,
+      compilation,
+    ) ||
+    client_compiled_run_source_free_result_policy_body(compiled) is None ||
+    !@strategy.graph_source_free_inputs_complete(compiled.owner.graph) {
+    return Err(@publication.RunEvidenceReferenceMismatch("local_content_run"))
+  }
+  guard client_serialization_generation_capture_for(
+      generation, compiled, definition,
+    )
+    is Some(_) else {
+    return Err(
+      @publication.RunEvidenceReferenceMismatch("local_content_generation"),
+    )
+  }
+  issue_client_serialization_invocation(
+    compiled, definition, generation, max_bytes, max_nodes, max_depth,
+  ).map(pair => {
+    let (observation, invocation) = pair
+    {
+      compilation,
+      observation,
+      invocation,
+      generated_content: Some(generation),
+    }
+  })
+}
+
+///|
+pub fn client_effect_source_free_invocation_original_content(
+  value : ClientEffectSourceFreeInvocationOriginal,
+) -> @publication.BoundContentGeneration? {
+  value.generated_content.map(generation => generation.evidence)
 }
 
 ///|
@@ -47,8 +100,12 @@ pub fn client_effect_source_free_invocation_original_invocation(
 pub fn client_effect_source_free_invocation_original_matches(
   value : ClientEffectSourceFreeInvocationOriginal,
   compilation : ClientEffectCompilation,
+  definition : @publication.PublicationContract,
 ) -> Bool {
-  physical_equal(value.compilation, compilation)
+  physical_equal(value.compilation, compilation) &&
+  value.generated_content.map_or(true, generation => {
+    physical_equal(generation.definition, definition)
+  })
 }
 
 ///|

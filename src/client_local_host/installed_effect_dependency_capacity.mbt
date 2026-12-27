@@ -757,7 +757,20 @@ pub fn reserve_installed_effect_registered_capture_capacity(
   guard owner.preparation is Some(preparation) &&
     preparation is PlannedEffectManaged(admission, plan) &&
     physical_equal(plan, expected) &&
-    plan.content is None &&
+    (
+      plan.content is None ||
+      (
+        plan.content is Some(content) &&
+        plan.model is None &&
+        plan.captures.is_empty() &&
+        owner.publication_definition is Some(definition) &&
+        physical_equal(definition, content.definition) &&
+        owner.publication_invocation is Some(_) &&
+        @publication_host.prepared_client_effect_published_store_selected(
+          prepared,
+        )
+      )
+    ) &&
     !plan.operations.is_empty() &&
     plan.operations.length() == @strategy.captured_effect_inputs_count(inputs) &&
     owner.ledger is Some(ledger) &&

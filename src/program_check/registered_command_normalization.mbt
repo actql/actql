@@ -3,6 +3,7 @@
 /// Result occurrence. This audit issues no target, authority or dispatch.
 pub fn effect_program_registered_command_normalization_inventory(
   candidate : EffectProgramStaticCandidate,
+  published_store~ : Bool = false,
 ) -> Result[LocalCommonNormalizationInventory, CompletionFreeInventoryIssue] {
   let (computation, work) = match
     audit_common_effect_source_inventory(candidate, true) {
@@ -29,17 +30,20 @@ pub fn effect_program_registered_command_normalization_inventory(
     guard remaining >= 2 &&
       fields <= (remaining - 2) / 2 &&
       @results.effect_command_target_published_binding(target) is None &&
-      @results.effect_command_target_store_binding(target) is None &&
+      (@results.effect_command_target_store_binding(target) is Some(_)) ==
+      published_store &&
       @results.effect_command_input_key(input) is None else {
       return Err(ProfileNotInstalled)
     }
-    // Static input admission also permits literals. This profile uses the
-    // original Result for every input, so keep this narrower selection.
+    // Keep the original Result-backed inputs. The published STORE also
+    // accepts the checked literal destination path from its same Command.
     for field in 0..<fields {
       let original = @results.effect_command_input_field_at(input, field).unwrap()
-      guard @results.effect_command_input_field_value(original)
-        is ResultField(_) else {
-        return Err(ProfileNotInstalled)
+      match @results.effect_command_input_field_value(original) {
+        ResultField(_) => ()
+        Literal(_) if published_store &&
+          @results.effect_command_input_field_name(original) == "path" => ()
+        Literal(_) => return Err(ProfileNotInstalled)
       }
     }
     remaining -= 2 + 2 * fields

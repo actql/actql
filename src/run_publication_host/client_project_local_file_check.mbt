@@ -12,6 +12,73 @@ pub struct ClientProjectLocalFileCheck {
 }
 
 ///|
+/// A writable member supplied by the installed Effect owner. The same
+/// Catalog supplies the Mapping, resource and command in both Check and Run.
+pub struct ClientProjectLocalFileStoreTarget {
+  priv catalog : ClientProjectLocalFileCatalog
+  priv mapping_wire : String
+  priv target : @row_host.LocalFileStoreTargetIdentity
+  priv binding_cid : String
+  priv owner_cid : String
+}
+
+///|
+pub fn ClientProjectLocalFileCatalog::select_store_target(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  principal : String,
+  binding_cid : String,
+  owner_cid : String,
+) -> ClientProjectLocalFileStoreTarget? {
+  let declaration = self.declaration
+  guard local_file_store_allowed(
+      account,
+      principal,
+      self.project_files.connection,
+    ) &&
+    valid_client_request_cid(binding_cid) &&
+    valid_client_request_cid(owner_cid) &&
+    @row_host.local_file_store_declaration_wires(declaration)
+    is Some((_, mapping_wire, _)) &&
+    @row_host.local_file_store_target_identity(declaration) is Some(target) else {
+    return None
+  }
+  Some({ catalog: self, mapping_wire, target, binding_cid, owner_cid, })
+}
+
+///|
+fn local_file_store_allowed(
+  account : @authorization.AdmittedAccountConfiguration,
+  principal : String,
+  connection : String,
+) -> Bool {
+  @authorization.evaluate_account(
+    account,
+    client_project_local_file_store_access(principal, connection),
+  )
+  is Allow(_)
+}
+
+///|
+/// The original Local Files write tuple. A Source read cannot supply it.
+pub fn client_project_local_file_store_access(
+  principal : String,
+  connection : String,
+) -> @authorization.AccessTuple {
+  { principal, connection, resource: "files", operation: "files.write", }
+}
+
+///|
+fn ClientProjectLocalFileStoreTarget::publication_entry(self : Self) -> Json {
+  {
+    "name": Json::string(self.catalog.project_files.connection + ".files"),
+    "targetRef": Json::string(self.target.target_ref),
+    "installationBindingCid": Json::string(self.binding_cid),
+    "installationOwnerCid": Json::string(self.owner_cid),
+  }
+}
+
+///|
 pub(all) struct ClientProjectReadSource {
   query_alias : String
   connection : String
@@ -47,6 +114,7 @@ pub(all) enum ClientProjectLocalFileCheckIssue {
 fn[T] project_read_check_alias_inventory(
   catalogs : Array[T],
   bind : (T) -> ClientProjectReadSource,
+  store_targets : Array[ClientProjectLocalFileStoreTarget],
 ) -> @execution.PreparationRepresentationUnits? {
   let mut aliases = 0L
   let mut bytes = 256L
@@ -72,7 +140,20 @@ fn[T] project_read_check_alias_inventory(
         )
     }
   }
-  let nodes = 4L + 5L * aliases
+  for target in store_targets {
+    aliases += 1L
+    bytes += 384L +
+      6L *
+      (
+        target.catalog.project_files.connection.length().to_int64() +
+        target.target.target_ref.length().to_int64() +
+        target.binding_cid.length().to_int64() +
+        target.owner_cid.length().to_int64()
+      )
+  }
+  let nodes = 4L +
+    5L * aliases +
+    (if store_targets.is_empty() { 0L } else { 2L })
   guard bytes <= 4000000L && nodes <= 400000L else { return None }
   mock_check_codec_inventory(bytes.to_int(), nodes.to_int(), aliases, 2L)
 }
@@ -143,6 +224,7 @@ pub fn[E] prepare_funded_client_project_local_file_check(
     Unit,
     E,
   ])? = None,
+  store_targets~ : Array[ClientProjectLocalFileStoreTarget] = [],
 ) -> Result[ClientProjectLocalFileCheck, E] {
   prepare_funded_client_project_read_check(
     base,
@@ -163,6 +245,7 @@ pub fn[E] prepare_funded_client_project_local_file_check(
     visible~,
     lookup_policy~,
     prepare_working~,
+    store_targets~,
   ).map(check => {
     environment: check.environment,
     publication: check.publication,
@@ -193,8 +276,35 @@ pub fn[T, E] prepare_funded_client_project_read_check(
     Unit,
     E,
   ])? = None,
+  store_targets~ : Array[ClientProjectLocalFileStoreTarget] = [],
 ) -> Result[ClientProjectReadCheck, E] {
   guard !catalogs.is_empty() else { return Err(invalid(InvalidCatalog)) }
+  for target in store_targets {
+    guard catalogs.any(original => {
+      let source = bind(original)
+      physical_equal(source.declaration, target.catalog.declaration) &&
+      source.connection == target.catalog.project_files.connection &&
+      local_file_store_allowed(
+        account_for(original),
+        principal,
+        source.connection,
+      )
+    }) else {
+      return Err(invalid(InvalidCatalog))
+    }
+  }
+  let mappings = original => {
+    let declaration = bind(original).declaration
+    store_targets
+    .iter()
+    .filter_map(target => {
+      if physical_equal(declaration, target.catalog.declaration) {
+        Some(target.mapping_wire)
+      } else {
+        None
+      }
+    })
+  }
   guard @execution.preparation_array_representation(
       1L,
       catalogs.length().to_int64(),
@@ -219,12 +329,13 @@ pub fn[T, E] prepare_funded_client_project_read_check(
       catalogs,
       catalog => bind(catalog).declaration,
       _ => "{}",
-      _ => Iter::empty(),
+      mappings,
       true,
       lookup_policy,
     )
     is Some(environment_inventory) &&
-    project_read_check_alias_inventory(catalogs, bind) is Some(alias_inventory) &&
+    project_read_check_alias_inventory(catalogs, bind, store_targets)
+    is Some(alias_inventory) &&
     @execution.compose_preparation_representation([
       alias_inventory, source_custody,
     ])
@@ -241,7 +352,7 @@ pub fn[T, E] prepare_funded_client_project_read_check(
       () => lookup_policy,
       catalog => bind(catalog).declaration,
       (_, _) => Iter::empty(),
-      _ => Iter::empty(),
+      mappings,
     )
     is Some((body, cid)) else {
     return Err(invalid(InvalidCheckEnvironment))
@@ -268,10 +379,16 @@ pub fn[T, E] prepare_funded_client_project_read_check(
   let aliases = Json::array(
     project_read_check_aliases(catalogs, bind, account_for, principal, visible),
   )
-  guard client_project_mock_wire({
-      "environmentCid": Json::string(cid),
-      "aliases": aliases,
-    })
+  let publication_fields : Map[String, Json] = {
+    "environmentCid": Json::string(cid),
+    "aliases": aliases,
+  }
+  if !store_targets.is_empty() {
+    publication_fields["storeTargets"] = Json::array(
+      store_targets.map(target => target.publication_entry()),
+    )
+  }
+  guard client_project_mock_wire(Json::object(publication_fields))
     is Ok(publication) &&
     client_project_mock_wire(aliases) is Ok(visible) else {
     return Err(invalid(InvalidPublication))
