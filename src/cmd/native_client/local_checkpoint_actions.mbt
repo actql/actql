@@ -195,16 +195,15 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
       pending_resume,
     )
   }
-  if self.project is None {
-    // Without a Project, the independently adopted Host must supply the
-    // selected registered Effect and its original Account and signer.
-    guard settings.effect_http_installation is Some(_) &&
-      (
-        selected.checkpoint_kind() == @checkpoint.EffectSet ||
-        selected.checkpoint_kind() == @checkpoint.ReadAccess
-      ) else {
-      stop("LocalCheckpointContinuationUnavailable")
-    }
+  let project_file_store_only = self.project is None &&
+    settings.effect_http_installation is None
+  if self.project is None &&
+    selected.checkpoint_kind() != @checkpoint.EffectSet &&
+    (
+      project_file_store_only ||
+      selected.checkpoint_kind() != @checkpoint.ReadAccess
+    ) {
+    stop("LocalCheckpointContinuationUnavailable")
   }
   self.run_saved_checkpoint_effect(
     capture,
@@ -217,6 +216,7 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
     },
     pending_resume,
     signer~,
+    project_file_store_only~,
   )
 }
 
@@ -455,6 +455,7 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
   action : @local_host.NativeLocalConfiguredEffectAction,
   pending_resume : Ref[LocalCommandCheckpointContinuation?],
   signer~ : String? = None,
+  project_file_store_only~ : Bool = false,
 ) -> String raise ClientStop {
   guard self.host is Some(host) &&
     self.runtime is Some(runtime) &&
@@ -546,6 +547,7 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
     action,
     @env.now().to_double(),
     signer~,
+    project_file_store_only~,
   )
   match answer {
     Ok(SavedEffectAnswered(wire)) => wire
@@ -560,6 +562,8 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
     }
     Ok(SavedEffectReviewerRejected) =>
       stop("LocalCheckpointResolutionUnavailable")
+    Err(SavedEffectAnswerAdoption(Journal(ForeignRun))) if project_file_store_only =>
+      stop("LocalCheckpointContinuationUnavailable")
     Err(SavedEffectAnswerSigning(SavedResolutionUnavailable)) if signer
       is Some(_) => stop("LocalConfiguredCheckpointSignerUnavailable")
     Err(SavedEffectAnswerSigning(cause)) => {

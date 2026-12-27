@@ -271,6 +271,7 @@ export async function checkInstalledProjectFileStore(
       const {ref, state: waiting} = submitted;
       assert.equal(waiting.status, 'waiting_checkpoint');
       assert(waiting.checkpoint);
+      assert.equal(waiting.checkpoint.kind, 'effect_set');
       assert.deepEqual(await readdir(destination), ['existing.txt']);
       assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
       assertCombinedProjectFileStore(directory);
@@ -279,6 +280,20 @@ export async function checkInstalledProjectFileStore(
       await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id,
         checkpoint: waiting.checkpoint.checkpoint_id, conflict}), {flag: 'wx'});
       await rename(input, input + '.withheld');
+      if (entry === 'cli' && authored.name === one.name) {
+        const refused = run('approve-unregistered-reviewer',
+          cliArguments('approve', waiting.checkpoint.checkpoint_id,
+            '--signer', 'unregistered-store-reviewer'), root, true);
+        assert.match(refused.stderr, /LocalConfiguredCheckpointSignerUnavailable/u);
+        const pending: RunState = JSON.parse(cli('status-after-refused-signature',
+          'status', waiting.run_id, '--json').stdout);
+        compareSavedStoreState(pending, waiting);
+        assert.deepEqual(pending.checkpoint, waiting.checkpoint);
+        assert.deepEqual(observeProjectFileStoreAttempts(directory, ref), attempts);
+        await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
+        assert.deepEqual(await readdir(destination), ['existing.txt']);
+        assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
+      }
       const expected = authored.expectedFiles;
       const conflicted = conflict ? expected[0].path : undefined;
       if (conflicted) await writeFile(join(destination, conflicted), 'competing bytes\n', {flag: 'wx'});

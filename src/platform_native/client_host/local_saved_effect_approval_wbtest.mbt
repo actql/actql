@@ -343,3 +343,30 @@ test "File and registered Effects use one measured capture reference with distin
     "schema 雪", "schema two",
   ])
 }
+
+///|
+test "saved Project STORE selection requires a STORE original for every member" {
+  let first : @host.EffectConnectorRecovery = {
+    kind: "local_file_store",
+    observation_cid: "sha256:" + "1".repeat(64),
+    wire: "first recovered STORE",
+  }
+  let second = {
+    ..first,
+    observation_cid: "sha256:" + "2".repeat(64),
+    wire: "second recovered STORE",
+  }
+  let foreign = { ..second, kind: "https_create", }
+  assert_true(saved_effect_has_only_project_file_store_members([first], 1))
+  assert_true(
+    saved_effect_has_only_project_file_store_members([first, second], 2),
+  )
+  assert_false(saved_effect_has_only_project_file_store_members([], 0))
+  assert_false(saved_effect_has_only_project_file_store_members([first], 2))
+  assert_false(
+    saved_effect_has_only_project_file_store_members([first, second], 1),
+  )
+  assert_false(
+    saved_effect_has_only_project_file_store_members([first, foreign], 2),
+  )
+}

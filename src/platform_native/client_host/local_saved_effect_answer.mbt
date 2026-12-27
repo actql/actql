@@ -406,6 +406,26 @@ fn NativeLocalSavedEffectAnswer::finish(
 }
 
 ///|
+fn saved_effect_has_only_project_file_store_members(
+  recovery : Array[@host.EffectConnectorRecovery],
+  members : Int32,
+) -> Bool {
+  !recovery.is_empty() &&
+  recovery.length() == members &&
+  recovery.all(saved => saved.kind == "local_file_store")
+}
+
+///|
+fn NativeLocalSavedEffectApprovalOriginal::is_project_file_store_set(
+  self : Self,
+) -> Bool {
+  saved_effect_has_only_project_file_store_members(
+    self.connector_recovery,
+    @publication.effect_preview_member_count(self.preview),
+  )
+}
+
+///|
 pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -442,11 +462,7 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
     )
     // A saved STORE set has no target reads. Its Writer still checks the
     // original signed Approval, current files.write and the adopted Root.
-    let store_only = !approval.connector_recovery.is_empty() &&
-      approval.connector_recovery.length() ==
-      @publication.effect_preview_member_count(approval.preview) &&
-      approval.connector_recovery.all(saved => saved.kind == "local_file_store")
-    if target_answer is Some(answer) && !store_only {
+    if target_answer is Some(answer) && !approval.is_project_file_store_set() {
       guard self.scope.retained_execution() is Some(execution) else {
         return Err(SavedEffectAnswerAdoption(OriginalResourceScopePending))
       }
@@ -667,6 +683,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
   answer : NativeLocalSavedEffectAction[Reply],
   now : Double,
   signer~ : String? = None,
+  project_file_store_only~ : Bool = false,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
   configured_effect_owner~ : (String, () -> Bytes?)? = None,
   effect_current_account~ : ((String) -> Bytes?)? = None,
@@ -683,6 +700,16 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
     self.restore(
       limits, journal, operation, store, original, runtime, selected, action, now,
     )
+    // The Operator needs no current Project input to answer this already
+    // authenticated STORE set. Only its restored, ordered members can select
+    // this route. The original reviewer and current Account still decide.
+    if project_file_store_only {
+      guard selected.kind == @checkpoint.EffectSet &&
+        self.review.unwrap().approval_original is Some(approval) &&
+        approval.is_project_file_store_set() else {
+        return Err(SavedEffectAnswerAdoption(Journal(ForeignRun)))
+      }
+    }
     if configured_reviewer is Some((principal, account)) {
       let scope = @host.client_request_authority_scope_cid(selected.request())
       guard account() is Some(wire) &&
@@ -867,6 +894,7 @@ pub fn NativeLocalSavedEffectAnswer::configured_action(
   action : NativeLocalConfiguredEffectAction,
   now : Double,
   signer~ : String? = None,
+  project_file_store_only~ : Bool = false,
 ) -> Result[
   NativeLocalSavedEffectAnswerResult,
   NativeLocalSavedEffectAnswerIssue,
@@ -887,6 +915,7 @@ pub fn NativeLocalSavedEffectAnswer::configured_action(
     answer,
     now,
     signer~,
+    project_file_store_only~,
   )
 }
 
