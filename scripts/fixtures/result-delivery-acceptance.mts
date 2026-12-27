@@ -36,9 +36,6 @@ type DeliveryState = {
   authorizations: DeliveryAuthorization['delivery'][];
   receiptReads: number;
 };
-type FixtureReadRows = (accept: ((row: string) => unknown) &
-  Readonly<{batch?(rows: readonly string[], firstIndex: number): unknown}>,
-  beforeBufferGrowth?: (required: number) => number | PromiseLike<number>) => Promise<unknown>;
 type FixtureOptions = Readonly<{
   rows?: readonly string[];
   authorize?: (facts: AuthorizationFacts, operation: Omit<ReadRequest, 'format'>) => boolean | PromiseLike<boolean>;
@@ -46,7 +43,6 @@ type FixtureOptions = Readonly<{
     request: LookupRequest) => unknown;
   beforeAppend?: (record: Contract) => unknown;
   resultSchemaWire?: string;
-  readRows?: FixtureReadRows;
   maxBytes?: number;
   deliveryLimits?: Service['limits'];
   frameLimits?: Service['frameLimits'];
@@ -54,22 +50,6 @@ type FixtureOptions = Readonly<{
   afterWrite?: (state: DeliveryState) => unknown;
   afterFinish?: (state: DeliveryState) => unknown;
 }>;
-type CleanupStatus = Readonly<{pending: boolean; errors: readonly unknown[]}>;
-type DeliveryFailure = Error & Readonly<{
-  primaryFailure?: unknown;
-  cleanupPending: boolean;
-  cleanupErrors: readonly unknown[];
-  cleanupHandle: Readonly<{status(): CleanupStatus; retry(): Promise<CleanupStatus>}>;
-}>;
-
-function deliveryFailure(error: unknown): DeliveryFailure {
-  assert(error instanceof Error && 'cleanupHandle' in error);
-  const handle = error.cleanupHandle;
-  assert(handle && typeof handle === 'object' && 'retry' in handle && 'status' in handle &&
-    typeof handle.retry === 'function' && typeof handle.status === 'function');
-  return error as DeliveryFailure;
-}
-
 const cid = (value: string) => `sha256:${value.repeat(64)}`;
 const limits = {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64};
 const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
@@ -202,7 +182,8 @@ function fixture(api: Api, control: Control, options: FixtureOptions = {}) {
       _key: Parameters<ReadRows>[0], definition: string,
       authorize: (facts: {resultDefinitionCid: string}) => unknown,
       _limits: Parameters<ReadRows>[3],
-      use: (metadata: Parameters<Parameters<ReadRows>[4]>[0], reader: FixtureReadRows) => unknown,
+      use: (metadata: Parameters<Parameters<ReadRows>[4]>[0],
+        reader: (accept: (row: string) => unknown) => Promise<void>) => unknown,
       _control: Parameters<ReadRows>[5], attempt?: unknown, readDemand?: ReadDemand,
     ) {
       assert.equal(definition, cid('1'));
@@ -218,9 +199,9 @@ function fixture(api: Api, control: Control, options: FixtureOptions = {}) {
         resultSchemaCid: cid('4'), resultSchemaWire,
         resultFields: ['value'], rowCount: rows.length,
         payloadBytes: rows.reduce((bytes, row) => bytes + Buffer.byteLength(row), Math.max(0, rows.length - 1))},
-      options.readRows ?? (async accept => {
+      async accept => {
         for (const row of rows) await accept(row);
-      }));
+      });
     },
   };
   const authority = api.installResultAccessAuthority({
@@ -270,44 +251,6 @@ export {fixture as createResultDeliveryFixture};
 export const deliveryAcceptanceCases: {
   [name: string]: (api: Api, control: Control) => Promise<void>;
 } = {
-  async 'repeated cleanup retains first/latest failures without repeating the original delivery'(api, control) {
-    const original = Object.freeze(new Error('reading result material failed'));
-    const firstAppend = Object.freeze(new Error('terminal append failed'));
-    const retries = [undefined, Object.freeze(new Error('retry failure')), 'primitive retry', null];
-    const wires: string[] = [];
-    const f = fixture(api, control, {
-      format: 'jsonl',
-      async readRows() { throw original; },
-      beforeAppend(record) {
-        if (JSON.parse(record.wire).state === 'streaming') return;
-        wires.push(record.wire);
-        if (wires.length === 1) throw firstAppend;
-        if (wires.length <= retries.length + 1) throw retries[wires.length - 2];
-      },
-    });
-    let failure!: DeliveryFailure;
-    await assert.rejects(f.deliver(), error => {failure = deliveryFailure(error); return true;});
-    const initial = failure.cleanupHandle.status();
-    assert.deepEqual(initial.errors, [firstAppend]);
-    for (let index = 0; index < retries.length; index++) {
-      const status = await failure.cleanupHandle.retry();
-      assert.equal(status.pending, true);
-      assert.deepEqual(status.errors, [firstAppend, retries[index]]);
-      assert.deepEqual(initial.errors, [firstAppend]);
-      assert.equal(f.state.readers, 1); assert.deepEqual(f.state.chunks, []);
-      assert.equal(f.state.finishes, 0);
-      assert.deepEqual(f.state.records.map(wire => JSON.parse(wire).state), ['streaming']);
-      assert.equal(wires.at(-1), wires[0]);
-    }
-    assert.equal((await failure.cleanupHandle.retry()).pending, false);
-    assert.equal(failure.cause, original); assert.equal(failure.primaryFailure, original);
-    assert.deepEqual(failure.cleanupErrors, [firstAppend, retries.at(-1)]);
-    assert.deepEqual(f.state.records.map(wire => JSON.parse(wire).state), ['streaming', 'failed']);
-    assert.equal(f.state.readers, 1); assert.deepEqual(f.state.chunks, []);
-    assert.equal(f.state.finishes, 0);
-    const finishedAppends = wires.length;
-    await failure.cleanupHandle.retry(); assert.equal(wires.length, finishedAppends);
-  },
   async 'advanced-time replay uses the retained attempt without another reader'(api, control) {
     const f = fixture(api, control);
     const first = await f.deliver();

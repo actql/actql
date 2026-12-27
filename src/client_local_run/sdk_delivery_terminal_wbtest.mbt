@@ -335,6 +335,7 @@ priv enum SavedResultTerminalScenario {
   ExpireAfterAcknowledgement
   CancelAfterAcknowledgement
   MaterialFailureAfterAcknowledgement
+  RepeatTerminalRefusals
   RefuseRetainedSubstitutions
 }
 
@@ -451,6 +452,10 @@ async fn verify_shared_saved_result_terminal(
   }
   let writes : Array[@host.ClientJournalPhysicalWritePlan] = []
   let events : Array[String] = []
+  let terminal_refusals = [
+    "first terminal write refused", "terminal storage busy", "terminal storage unavailable",
+    "latest terminal write refused",
+  ]
   let journal : @host.ClientSavedResultJournal[Unit, Unit, Unit, String] = {
     read_original: read => {
       authorization_checks.val += 1
@@ -482,9 +487,20 @@ async fn verify_shared_saved_result_terminal(
         @async.pause()
         now.val = expired
       }
+      if !start && scenario == RepeatTerminalRefusals {
+        assert_true(physical_equal(write, writes[1]))
+        let attempt = writes.length() - 2
+        if attempt < terminal_refusals.length() {
+          return DefinitelyNotCommitted(
+            SavedResultStorageFailure(terminal_refusals[attempt]),
+          )
+        }
+      }
       Committed(Some(()))
     },
-    read_attempt: (_, _, _) => abort("The committed Write must not be retried"),
+    read_attempt: (_, _, _) => {
+      abort("A confirmed Write must not be observed again")
+    },
   }
   let output = if multi_row {
     "{\"n\":1}\n{\"n\":2}\n{\"n\":3}\n"
@@ -526,6 +542,8 @@ async fn verify_shared_saved_result_terminal(
               now.val = expired
             }
             match offset {
+              0L if scenario == RepeatTerminalRefusals =>
+                Err("original material read failed")
               0L if material.row_count == 0L => Ok(None)
               0L => {
                 let serializer = @publication.prepare_result_delivery_serializer(
@@ -651,8 +669,54 @@ async fn verify_shared_saved_result_terminal(
     | ExpireDuringOpen
     | ExpireDuringFirstRead
     | ExpireBeforeEmptyFinish
-    | MaterialFailureAfterAcknowledgement => {
-      let confirmed_bytes = if scenario == MaterialFailureAfterAcknowledgement {
+    | MaterialFailureAfterAcknowledgement
+    | RepeatTerminalRefusals => {
+      assert_eq(writes.length(), 2)
+      let (confirmed_bytes, terminal_at) = if scenario == RepeatTerminalRefusals {
+        guard outcome
+          is Err(
+            SavedResultFailureUnrecorded(
+              SavedResultMaterialFailure("original material read failed"),
+              SavedResultStorageFailure("first terminal write refused"),
+              Some(cleanup),
+            ),
+          ) else {
+          fail(
+            "Expected the original failed transfer and pending terminal Write",
+          )
+        }
+        assert_eq(observations, [at, at, at])
+        assert_eq(events, [
+          "START Write", "open material", "return material", "terminal Write",
+        ])
+        assert_eq(material_reads.val, 1)
+        for refusal in terminal_refusals[1:] {
+          assert_true(
+            cleanup.retry_write() is Err(SavedResultStorageFailure(current)) &&
+            current == refusal,
+          )
+          assert_true(
+            outcome
+            is Err(
+              SavedResultFailureUnrecorded(
+                SavedResultMaterialFailure("original material read failed"),
+                SavedResultStorageFailure("first terminal write refused"),
+                Some(original),
+              ),
+            ) &&
+            physical_equal(original, cleanup),
+          )
+        }
+        assert_true(cleanup.release())
+        assert_true(cleanup.release())
+        assert_eq(writes.length(), terminal_refusals.length() + 2)
+        assert_eq(events, [
+          "START Write", "open material", "return material", "terminal Write", "terminal Write",
+          "terminal Write", "terminal Write", "terminal Write",
+        ])
+        assert_eq(observations, [at, at, at])
+        (0L, at)
+      } else if scenario == MaterialFailureAfterAcknowledgement {
         assert_true(
           outcome
           is Err(SavedResultMaterialFailure("original material read failed")),
@@ -662,7 +726,7 @@ async fn verify_shared_saved_result_terminal(
           "START Write", "open material", "write bytes", "return material", "terminal Write",
         ])
         assert_eq(material_reads.val, 2)
-        delivered_length
+        (delivered_length, expired)
       } else {
         assert_true(
           outcome
@@ -673,9 +737,8 @@ async fn verify_shared_saved_result_terminal(
           "START Write", "open material", "return material", "terminal Write",
         ])
         assert_eq(material_reads.val, 1)
-        0L
+        (0L, expired)
       }
-      assert_eq(writes.length(), 2)
       let start = writes[0].mutations
         .iter()
         .find_first(change => {
@@ -710,7 +773,10 @@ async fn verify_shared_saved_result_terminal(
         fail("Expected the original failed delivery record")
       }
       assert_eq(terminal_record.get("exposure"), Some(Json::string("exact")))
-      assert_eq(terminal_record.get("observed_at"), Some(Json::string(expired)))
+      assert_eq(
+        terminal_record.get("observed_at"),
+        Some(Json::string(terminal_at)),
+      )
       let stored_attempt = writes[0].mutations
         .iter()
         .find_first(change => {
@@ -988,6 +1054,11 @@ async test "shared saved Result records the acknowledged prefix when the next ma
 ///|
 async test "shared saved Result refuses substituted saved attempts before reopening material" {
   verify_shared_saved_result_terminal(RefuseRetainedSubstitutions)
+}
+
+///|
+async test "shared saved Result keeps the first failure and retries only the original terminal Write" {
+  verify_shared_saved_result_terminal(RepeatTerminalRefusals)
 }
 
 ///|
