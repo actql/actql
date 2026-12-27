@@ -1984,20 +1984,6 @@ fn reclaim_record_internal(
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
-  } else if !known_unallocated {
-    if found.0 is Some(value) {
-      reclaim_staging = match reclaimable_generation(record, value, false) {
-        Ok(result) => result
-        Err(issue) => return Err(issue)
-      }
-    }
-    if found.1 is Some(value) {
-      reclaim_committed = match reclaimable_generation(record, value, true) {
-        Ok(result) => result
-        Err(issue) => return Err(issue)
-      }
-    }
-    reclaim_allocation = found.2 is Some(_)
   }
   if !known_unallocated {
     match allocation_owner_unknown(store_write.read_access(), store, request) {
