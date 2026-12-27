@@ -8390,6 +8390,7 @@ pub struct ClientModelResumeLease {
   // private fields
 }
 pub fn ClientModelResumeLease::authorize_observed_model_resume(Self, ClientCheckpointJournalRecord, @checkpoint_runtime.ModelInvocationGrant, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[@execution_authorization.RuntimeAction, ClientEffectResolutionOriginalIssue]
+pub fn ClientModelResumeLease::complete_recorded_model_publication(Self, ClientCheckpointJournalRecord, @checkpoint_runtime.ModelInvocationGrant, String, String) -> ClientCheckpointJournalRecord?
 pub fn ClientModelResumeLease::entry_identity_admission(Self, ClientRunJournalEncoding, String, Int64) -> (String, String, @run_publication.ModelJournalEntryAdmissionIdentity)?
 pub fn ClientModelResumeLease::execution_attempt(Self) -> Int32?
 pub fn ClientModelResumeLease::identifies(Self, @checkpoint_runtime.ResumeClaim, String, String, String) -> Bool

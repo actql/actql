@@ -4,6 +4,7 @@
 struct NativeAtomicValuesTerminal {
   publisher : NativeLocalPublisherBinding
   reference : NativeClientSubmissionReference
+  mut model_claim : NativeClaimedModelResume?
   mut saved : (NativeClientSavedRunState, String)?
   mut physical_stop_confirmed : Bool
   mut returned_source_credentials : Array[
@@ -19,6 +20,7 @@ pub fn NativeLocalPublisherBinding::atomic_values_terminal(
   {
     publisher: self,
     reference,
+    model_claim: None,
     saved: None,
     physical_stop_confirmed: false,
     returned_source_credentials: [],
@@ -140,6 +142,34 @@ fn NativeAtomicValuesTerminal::save_locked(
     @publication.publication_contract_identity(definition) ==
     @publication.publication_contract_identity(fenced_run.definition) else {
     return Err(CustodyLost)
+  }
+  // Complete the approved checkpoint in the publication transaction.
+  // Physical closure remains a separate observation after Work returns.
+  let fenced_run = match self.model_claim {
+    None => fenced_run
+    Some(claim) => {
+      guard claim.matches_run(fenced_run) &&
+        !fenced_run.cancellation_requested() &&
+        fenced_run.checkpoint is Some(checkpoint) &&
+        claim.lease.complete_recorded_model_publication(
+          checkpoint,
+          claim.original.grant,
+          wire,
+          at,
+        )
+        is Some(completed) else {
+        return Err(CustodyLost)
+      }
+      match
+        journal.save_observed_run(
+          { ..fenced_run, checkpoint: Some(completed), },
+          fenced_run,
+          operations,
+        ) {
+        Ok(saved) => saved
+        Err(issue) => return Err(issue)
+      }
+    }
   }
   let control : @publication.RunControlFacts? = if self.physical_stop_confirmed {
     guard fenced_run.work_control(true) is Some(control) else {

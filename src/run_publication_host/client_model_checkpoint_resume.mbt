@@ -659,6 +659,43 @@ pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop_observation(
 }
 
 ///|
+/// Publication consumes an already recorded response. Verify the exact
+/// approval and live claim without authorizing another provider entry.
+pub fn ClientModelResumeLease::complete_recorded_model_publication(
+  self : Self,
+  checkpoint : ClientCheckpointJournalRecord,
+  grant : @checkpoint.ModelInvocationGrant,
+  wire : String,
+  at : String,
+) -> ClientCheckpointJournalRecord? {
+  guard self.observes_saved_model_response(checkpoint, grant, at) else {
+    return None
+  }
+  checkpoint.published_model_checkpoint(wire, at)
+}
+
+///|
+fn ClientCheckpointJournalRecord::published_model_checkpoint(
+  self : Self,
+  wire : String,
+  at : String,
+) -> ClientCheckpointJournalRecord? {
+  guard self.resume_intent is Some(intent) &&
+    @checkpoint.admit_run_state_wire(wire, client_checkpoint_journal_limits())
+    is Ok(state) &&
+    state.status == @publication.Succeeded &&
+    state.run_id == self.state.run_id else {
+    return None
+  }
+  Some({
+    ..self,
+    state,
+    updated_at: at,
+    resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+  })
+}
+
+///|
 /// Close the exact claimed Model Run in the same Write that publishes its
 /// result. The predecessor row prevents cancellation or a newer claim from
 /// racing publication even if the payload was staged earlier.
@@ -679,7 +716,6 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_published_run(
     self.approval is Some(approval) &&
     !run.cancellation_requested() &&
     lease.matches_current_claim(checkpoint, approval, lease.scope_cid, now) &&
-    checkpoint.resume_intent is Some(intent) &&
     publication.view_contract(view, 0) is Ok(definition) &&
     @publication.publication_contract_identity(definition) ==
     @publication.publication_contract_identity(run.definition) &&
@@ -692,15 +728,8 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_published_run(
       limits.max_depth,
     )
     is Ok(state_wire) &&
-    @checkpoint.admit_run_state_wire(state_wire, limits) is Ok(state) &&
-    state.run_id == checkpoint.state.run_id else {
+    checkpoint.published_model_checkpoint(state_wire, at) is Some(next) else {
     return Err(InvalidOriginal)
-  }
-  let next = {
-    ..checkpoint,
-    state,
-    updated_at: at,
-    resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
   }
   encode_effect_checkpoint_on_run(
     run,

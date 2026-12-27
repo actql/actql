@@ -237,6 +237,33 @@ test "a renewed Model claim crosses its original sixty-second lease without exte
     checkpoint.binding,
   ).unwrap()
   let updated = { ..checkpoint, resume_intent: Some(intent), }
+  let published = @publication.issue_succeeded_run_state(
+    "original-run",
+    issued_at,
+    ["answer"],
+    [{ name: "answer", state: Unknown, reason: VerificationPending, }],
+    [issued_at],
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let completed = updated
+    .published_model_checkpoint(published, issued_at)
+    .unwrap()
+  assert_true(completed.state.status is @publication.Succeeded)
+  assert_true(
+    completed.resume_intent is Some({ state: @checkpoint.ResumeCompleted, .. }),
+  )
+  assert_eq(completed.resume_intent.unwrap().generation, claim.generation)
+  assert_eq(completed.resume_intent.unwrap().claimant, claim.claimant)
+  assert_eq(completed.recoverable_model_resume(), None)
+  assert_true(
+    updated.published_model_checkpoint(client_saved_manifest_state, issued_at)
+    is None,
+  )
+  assert_true(
+    updated.published_model_checkpoint(updated.state.wire, issued_at) is None,
+  )
   assert_eq(checkpoint_wire, artifact.wire)
   assert_eq(verified_wire, proof)
   assert_eq(updated.resume_intent.unwrap().lease_expires_ms, start + 80000L)

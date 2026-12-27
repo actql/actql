@@ -697,6 +697,11 @@ pub fn NativeLocalJournalCapture::finish_original_local_publication(
   if return_original_publication_to_read(operation, retain) is Err(issue) {
     return Err(issue)
   }
+  if observation is Atomic(terminal) &&
+    model is Some(work) &&
+    work.resumption is Some(resumption) {
+    terminal.model_claim = resumption.owner.checkpoint_claim()
+  }
   retain(CommitEntered)
   let acknowledgement = pending.commit_original_local_save()
   retain(CommitObserved(acknowledgement))

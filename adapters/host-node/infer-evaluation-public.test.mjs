@@ -265,6 +265,21 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
           return {settlements: stored.rows, resolution: checkpoint.resolution_cid, intent: JSON.parse(checkpoint.resume_intent)};
         } finally {journal.close();}
       }
+      function assertPublishedRevision(status) {
+        const journal = new DatabaseSync(join(installation.directory, 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          const rows = journal.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_submitted_intents'
+            AND json_extract(json_extract(CAST(body AS TEXT), '$.run_admission'), '$.run_definition_cid') = ?`)
+            .all(run.ref.runDefinitionCid);
+          assert.equal(rows.length, 1);
+          const submitted = JSON.parse(Buffer.from(rows[0].body).toString('utf8'));
+          const saved = JSON.parse(JSON.parse(submitted.run_state_original).state);
+          assert.equal(saved.run_id, status.run_id);
+          assert.equal(saved.status, status.status);
+          assert.equal(saved.revision, submitted.run_state_revision);
+          assert.equal(status.revision, saved.revision);
+        } finally {journal.close();}
+      }
       const authored = structuredClone(program);
       const resultRows = structuredClone(expected);
       if (deferred === 'multi') {
@@ -392,7 +407,14 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         }
       } else {
         // Force a status Read inside the first capture even on a fast filesystem.
-        observeCapture = () => observeStatus(attached, 'during-capture');
+        observeCapture = async () => {
+          const status = await observeStatus(attached, 'during-capture');
+          // Publication is committed here, but the original Work is still borrowed.
+          assertPublishedRevision(status);
+          assert.notEqual(status.control?.physical_stop, 'confirmed');
+          assert.equal(readModelResume(run).intent.state, 'completed');
+          return status;
+        };
         const {result: receipt, writes: acceptedWrites} = await countAnswerWrites(() =>
           reopened.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer}));
         assert.equal(receipt.results[0].status, 'committed');
@@ -409,7 +431,8 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       let terminal = await observeStatus(attached, 'after-approval');
       const liveApproval = deferred === 'resume' || deferred === 'multi';
       while (Date.now() < deadline && (['resuming', 'running'].includes(terminal.status) ||
-          (liveApproval && terminal.status === 'succeeded' && reports.length === 0))) {
+          (liveApproval && terminal.status === 'succeeded' &&
+            (reports.length === 0 || terminal.control?.physical_stop !== 'confirmed')))) {
         await new Promise(resolve => setTimeout(resolve, 20));
         terminal = await observeStatus(attached, 'in-progress');
       }
@@ -417,7 +440,11 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       if (liveApproval) {
         assert.equal(captureStatus?.run_id, waiting.run_id);
         assert.equal(captureStatus.status, 'succeeded');
-        assert.equal(captureStatus.revision, terminal.revision);
+        // Returning Work saves a second observation. Compare each public
+        // revision with its own committed original, including the final stop.
+        assert.equal(terminal.control.physical_stop, 'confirmed');
+        assertPublishedRevision(terminal);
+        assert.ok(terminal.revision > captureStatus.revision);
         assert.equal(reports.length, 1);
         assert.equal(reports[0].runDefinitionCid, run.ref.runDefinitionCid);
       }
