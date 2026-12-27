@@ -124,9 +124,15 @@ let claimAtParkedCommit: ReturnType<typeof readClaim> | undefined, advancedTime:
 let approval: typeof checkpointIdentity, scopedStateFd0, typedResult;
 let registeredEvidence: ReturnType<typeof adoptedRegisteredEvidence> | undefined;
 let postedContentCid: string | undefined;
-let checkpointIdentity: {checkpointId: string; checkpointCid: string; runId: string; runDefinitionCid: string} | undefined;
+function identityOf(checkpoint: RunCheckpoint) {
+  return {checkpointId: checkpoint.checkpointId, checkpointCid: checkpoint.checkpointCid,
+    runId: checkpoint.subject.runId, runDefinitionCid: checkpoint.subject.runDefinitionCid};
+}
+type CheckpointIdentity = ReturnType<typeof identityOf>;
+let checkpointIdentity: CheckpointIdentity | undefined;
+let expiryControl: {reference: RunReference; checkpointIdentity: CheckpointIdentity} | undefined;
+let invalidSignatureTarget: CheckpointIdentity | undefined;
 let reviewRetired: boolean | undefined;
-let expiryReference: RunReference | undefined;
 let originalInputFingerprint: string | undefined;
 let invalidSignatureReason: string | undefined;
 let unavailableProviderTerminal: 'failed' | undefined;
@@ -308,7 +314,6 @@ try {
   const checkpointFile = expire ? 'expiry-checkpoint.json' : 'checkpoint.json';
   const submissionFile = expire ? 'expiry-submission.json' : 'submission-0.json';
   let reference = park ? undefined : await read<RunReference>(runFile);
-  if (expire) expiryReference = reference;
   if (reportedRecovery && phase === 'cold') {
     const saved = new DatabaseSync(modelJournalPath, {readOnly: true});
     try { advancedTime = readClaim(saved, reference!.runDefinitionCid).lease_expires_ms + 1; }
@@ -356,7 +361,8 @@ try {
       await put(submissionFile, original.submissionRef);
       if (missingBinding) {
         const expires = await parkRun('registered-checkpoint-expiry');
-        expiryReference = expires.ref;
+        const expiryReference = expires.ref;
+        expiryControl = {reference: expiryReference, checkpointIdentity: identityOf(expires.checkpoint as RunCheckpoint)};
         assert.notDeepEqual(expiryReference, reference);
         await put('expiry-run.json', expiryReference);
         await put('expiry-checkpoint.json', expires.checkpoint);
@@ -403,6 +409,7 @@ try {
         assert.equal(invalid.status, 'invalid');
         assert.equal(invalid.reason, 'ResolutionAuthenticationFailed');
         invalidSignatureReason = invalid.reason;
+        invalidSignatureTarget = identityOf(intactCheckpoint);
         assert.equal((await client.checkpoints({checkpointId: intactCheckpoint.checkpointId})).items.length, 1);
         const before = await run.status();
         assert.equal(before.status, 'waiting_checkpoint');
@@ -426,8 +433,7 @@ try {
         process.env.OPENAI_API_KEY = secret;
         const checkpoint = await read<RunCheckpoint>(checkpointFile);
         stoppedRunId = checkpoint.subject.runId;
-        checkpointIdentity = {checkpointId: checkpoint.checkpointId, checkpointCid: checkpoint.checkpointCid,
-          runId: checkpoint.subject.runId, runDefinitionCid: checkpoint.subject.runDefinitionCid};
+        checkpointIdentity = identityOf(checkpoint);
         if (adopted) {
           const wrongKey = generateKeyPairSync('ed25519').privateKey;
           const rejected = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
@@ -554,8 +560,7 @@ try {
   let reportedJournal: ReturnType<typeof readCombinedModelJournal>['journal'] | undefined;
   try {
     const checkpoint = await read<RunCheckpoint>(checkpointFile);
-    if (adopted) checkpointIdentity = {checkpointId: checkpoint.checkpointId, checkpointCid: checkpoint.checkpointCid,
-      runId: checkpoint.subject.runId, runDefinitionCid: checkpoint.subject.runDefinitionCid};
+    if (adopted) checkpointIdentity = identityOf(checkpoint);
     const index = journal.prepare(`SELECT body FROM actql_records
       WHERE namespace = 'client_model_call_scopes' AND record_key = ?`).get(reference!.runDefinitionCid);
     assert(index?.body instanceof Uint8Array);
@@ -663,7 +668,7 @@ try {
     adapter, lock, sdk, firstClose, scopedStateFd0, taskCid, terminalCause, approval,
     attempts, settlement, typedResult, usageCounts, registeredEvidence, credentialReads, tlsAttempts, peerConnections, posts,
     ...(adopted ? {enteredBeforeSend: resourceCutBeforeSend, checkpointIdentity, reviewRetired} : {resourceCutBeforeSend}),
-    legacyDatabaseOpens: 0, lostCutCommit, missingOriginalExit, expiryReference, invalidSignatureReason, originalInputFingerprint,
+    legacyDatabaseOpens: 0, lostCutCommit, missingOriginalExit, expiryControl, invalidSignatureTarget, invalidSignatureReason, originalInputFingerprint,
     ...(changedRoute || providerUnavailable ? {activeSelector, resolvedModel, unavailableProviderTerminal} : {}),
     ...(refusalJournal === undefined ? {} : {journal: refusalJournal}),
     ...(reportedJournal === undefined ? {} : {journal: reportedJournal}),

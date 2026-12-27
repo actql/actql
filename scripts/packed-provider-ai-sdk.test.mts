@@ -8,7 +8,7 @@ import {basename, dirname, join} from 'node:path';
 import {parse} from 'yaml';
 import {CLIENT_PACKAGES, packClientPackages} from './packed-client-packages.mjs';
 import {prepareHealthPackages} from './health-monitor-adapters.mjs';
-import {runPackedProviderAI, checkPackedProviderObservation,
+import {runPackedProviderAI, checkPackedProviderObservation, checkPackedCheckpointReplay,
   registeredAuthorityAcceptanceCases, registeredProviderAcceptanceCases} from './test-packed-provider-ai-sdk.mjs';
 
 import {adoptedDirectModelCases, adoptedDirectModelProfile, directProviderRefusalBody, expectedDirectModelResult, isAdoptedDirectModelCase} from './fixtures/direct-model-physical.fixture.mjs';
@@ -952,6 +952,27 @@ test('a registered checkpoint without its original rejects approval and can exit
       {missingOriginalExit: {...missingOriginalExit, trigger: phase === 'approve' ? 'expire' : 'cancel'}}]) {
       assert.throws(() => check({...observation, ...wrong}), {code: 'ERR_ASSERTION'});
     }
+  }
+});
+
+test('missing binding keeps cancellation and the intact signature and expiry control distinct', () => {
+  const control = (name: string) => ({
+    reference: {runDefinitionCid: name},
+    checkpointIdentity: {runDefinitionCid: name, checkpointId: name, checkpointCid: name, runId: name},
+  });
+  const original = control('original'), expiry = control('expiry');
+  const first = {caseId: 'registered-checkpoint-missing-binding', ...original, expiryControl: expiry};
+  const approval = {...original, invalidSignatureTarget: expiry.checkpointIdentity,
+    invalidSignatureReason: 'ResolutionAuthenticationFailed'};
+  checkPackedCheckpointReplay(first, 'approve', approval);
+  checkPackedCheckpointReplay(first, 'expire', expiry);
+  for (const change of [{invalidSignatureTarget: original.checkpointIdentity},
+    {invalidSignatureReason: 'InvalidResolution'}, expiry]) {
+    assert.throws(() => checkPackedCheckpointReplay(first, 'approve', {...approval, ...change}), {code: 'ERR_ASSERTION'});
+  }
+  for (const change of [{reference: original.reference}, {checkpointIdentity: original.checkpointIdentity},
+    {checkpointIdentity: {...expiry.checkpointIdentity, checkpointCid: 'other'}}]) {
+    assert.throws(() => checkPackedCheckpointReplay(first, 'expire', {...expiry, ...change}), {code: 'ERR_ASSERTION'});
   }
 });
 

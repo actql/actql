@@ -96,6 +96,36 @@ export const registeredProviderAcceptanceCases = Object.freeze([
 // Assertions over the original child report only; this issues no Run authority
 // or substitute provider result. The caller still owns actual process/state
 // selection, same-source software verification and independent installations.
+type CheckpointControl = {
+  reference: {runDefinitionCid: string};
+  checkpointIdentity: {checkpointId: string; checkpointCid: string; runId: string; runDefinitionCid: string};
+};
+
+// The invalid signature is submitted against the intact expiry control. The
+// missing original is cancelled separately and never supplies its identity.
+export function checkPackedCheckpointReplay(first: Observation, phase: string, value: Observation) {
+  let expected = first;
+  if (first.caseId === missingCheckpointOriginal) {
+    const expiry = first.expiryControl as CheckpointControl;
+    const original = first.checkpointIdentity as CheckpointControl['checkpointIdentity'];
+    assert(expiry?.checkpointIdentity && original);
+    assert.equal(original.runDefinitionCid, (first.reference as CheckpointControl['reference']).runDefinitionCid);
+    assert.equal(expiry.checkpointIdentity.runDefinitionCid, expiry.reference.runDefinitionCid);
+    assert.notEqual(expiry.reference.runDefinitionCid, original.runDefinitionCid);
+    assert.notEqual(expiry.checkpointIdentity.checkpointId, original.checkpointId);
+    if (phase === 'expire') expected = expiry;
+    else {
+      assert.equal(phase, 'approve');
+      assert.equal(value.invalidSignatureReason, 'ResolutionAuthenticationFailed');
+      assert.deepEqual(value.invalidSignatureTarget, expiry.checkpointIdentity);
+    }
+  }
+  assert.deepEqual(value.reference, expected.reference);
+  assert.deepEqual(value.checkpointIdentity, expected.checkpointIdentity);
+  assert.equal(value.originalInputFingerprint, first.originalInputFingerprint);
+  for (const field of ['adapter', 'lock', 'sdk', 'taskCid']) assert.deepEqual(value[field], first[field]);
+}
+
 export function checkPackedProviderObservation({caseId, phase, pid, originalPid, observation: value}: ObservationInput) {
   assert.equal(value.phase, phase);
   assert(Number.isSafeInteger(pid) && pid > 0);
@@ -824,12 +854,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
             if (phase === id) checkpointOriginal = value;
             else {
               assert(checkpointOriginal);
-              const expectedReference = phase === 'expire' ? checkpointOriginal.expiryReference : checkpointOriginal.reference;
-              assert.deepEqual(value.reference, expectedReference);
-              assert.equal(value.originalInputFingerprint, checkpointOriginal.originalInputFingerprint);
-              for (const field of ['adapter', 'lock', 'sdk', 'taskCid', 'checkpointIdentity']) {
-                assert.deepEqual(value[field], checkpointOriginal[field]);
-              }
+              checkPackedCheckpointReplay(checkpointOriginal, phase, value);
               if (phase === 'approve') checkpointApproval = {pid: actual.pid,
                 settlement: value.settlement, registeredEvidence: value.registeredEvidence, journal: value.journal};
               if (phase === 'cold') {
