@@ -101,7 +101,7 @@ test('the Values destination selects both Native tools from the same private bui
   assert.equal(commands.length,2);
 });
 
-test('all overlapping portable consumers select their existing verified original before importing its returned URL',()=>{
+test('overlapping portable consumers verify their original Core or coordinator before import',()=>{
   for(const path of ['test-native-http-client.mjs','test-native-remote-runtime.mjs','test-native-runtime-bundle-cli.mjs']) {
     const body=readFileSync(new URL(path,import.meta.url),'utf8');
     const tree=parse(body,{ecmaVersion:'latest',sourceType:'module'});
@@ -115,14 +115,18 @@ test('all overlapping portable consumers select their existing verified original
     const sharedArgs=spread?.type==='SpreadElement'?spread.argument:args;
     assert(sharedArgs.type==='Identifier');
     assert.equal(sharedArgs.name,'nativeResidentPortableCoreBuildArgs');
-    const selected=nodes(tree,'VariableDeclarator').filter(node=>node.id.type==='Identifier'&&node.id.name==='portableCorePath');
-    assert.equal(selected.length,1);
-    const initializer=selected[0].init;assert(initializer?.type==='CallExpression');
-    if(callee(initializer)==='timedRemotePhase') {
-      const run=initializer.arguments[1];assert(run.type==='ArrowFunctionExpression');
-      assert.equal(run.body,core[0]);
-    } else assert.equal(initializer,core[0]);
-    assert(body.includes('await import(pathToFileURL(portableCorePath).href)'));
+    if(path==='test-native-http-client.mjs') {
+      const selected=nodes(tree,'VariableDeclarator').filter(node=>node.id.type==='Identifier'&&node.id.name==='portableCorePath');
+      assert.equal(selected.length,1);
+      assert.equal(selected[0].init,core[0]);
+      assert(body.includes('await import(pathToFileURL(portableCorePath).href)'));
+    } else {
+      assert.equal(value(property(options,'coordinator')?.value),true);
+      const coordinatorImport="await import(new URL('../_build/js/release/build/remote_coordinator_abi/remote_coordinator_abi.js', import.meta.url).href)";
+      assert(body.indexOf(coordinatorImport)>core[0].end,path+' must prepare the verified coordinator before import');
+      assert(body.includes('const { coordinatorBundleFixturePrepare } = '+coordinatorImport),path);
+      assert(body.includes('checked(coordinatorBundleFixturePrepare('),path);
+    }
     assert(!body.includes('runtimeCore('));
   }
 });
