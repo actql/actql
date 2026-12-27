@@ -204,10 +204,6 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
     }
     const requestNames = [...names];
     const requestValues = [...values];
-    if (verb === 'POST' && !requestNames.includes('content-type')) {
-      requestNames.push('content-type');
-      requestValues.push('application/json');
-    }
     const chunkBytes = Math.min(4096, maxResponseBytes);
     const maxReads = Math.ceil(maxResponseBytes / chunkBytes) + 1;
     const {maxPlaintextBytes, maxBorrowedBackingBytes, maxReads: parserReads} =

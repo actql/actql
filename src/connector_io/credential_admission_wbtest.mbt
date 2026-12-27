@@ -279,6 +279,11 @@ test "credential exchange binds the admitted header sequence, target and body" {
   assert_eq(credential_exchange_headers([], Delete), [
     ("accept", "application/json"),
   ])
+  assert_eq(credential_exchange_headers([("x-source", "v1")], Post), [
+    ("x-source", "v1"),
+    ("accept", "application/json"),
+    ("content-type", "application/json"),
+  ])
   assert_true(credential_token_fits("!~", 2.0))
   for value in ["", "abc", "a ", "a\n", "\u007f", "é"] {
     assert_false(credential_token_fits(value, 2.0))
