@@ -163,6 +163,8 @@ function checkInstalledRuns(activation: Awaited<ReturnType<InstalledCases['exerc
   assert.equal(original.aborted, 'SubmissionNotSent');
   assert.equal(original.stopped, 'SubmissionNotSent');
   assert.equal(original.startsBeforeSubmission, 0);
+  assert.equal(original.siblingStarts, 1);
+  assert.deepEqual(original.siblingRows, [{id: 8}, {id: 8}]);
   assert.equal(original.closeWhileLeased, 'ClientCleanupPending');
   assert.equal(original.durability, 'volatile');
   assert.equal(original.result.status, 'succeeded');

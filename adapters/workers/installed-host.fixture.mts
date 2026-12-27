@@ -1,5 +1,6 @@
 import {getSubmissionOutcome, type Client, type Execution} from '@actql/sdk';
 import {installWorkersHost, type WorkerdHostInstallation} from './installed-host.mjs';
+import {valuesDocument} from './fixtures/relation-documents.mjs';
 
 export const options = {mode: 'local', owner: 'local', durability: 'volatile'} as const;
 
@@ -64,11 +65,21 @@ export async function exercise(originals: WorkerdHostInstallation['originals']) 
   const original = await session(owner, async client => {
     const aborted = await refusal(() => client.startSource('SELECT 5 AS n',
       {format: 'sql', requestId: 'before-start', signal: AbortSignal.abort()}));
-    const controller = new AbortController();
-    const pending = client.startSource('SELECT 6 AS n',
-      {format: 'sql', requestId: 'immediate-stop', signal: controller.signal});
-    controller.abort();
-    const stopped = await refusal(() => pending);
+    let siblingStarts = 0;
+    const sibling = installWorkersHost(testInstallation(originals, name => {
+      if (name === 'physical_start_reserved') siblingStarts++;
+    }));
+    const [stopped, siblingRows] = await session(await sibling(options), async other => {
+      const controller = new AbortController();
+      const pending = client.startSource('SELECT 6 AS n',
+        {format: 'sql', requestId: 'immediate-stop', signal: controller.signal});
+      const independent = other.startSource(valuesDocument([{id: 8}, {id: 8}]),
+        {format: 'json', requestId: 'independent'});
+      controller.abort();
+      const [code, completed] = await Promise.all([refusal(() => pending), independent]);
+      await completed.wait({signal: AbortSignal.timeout(15000)});
+      return [code, await completed.result('answer').all()] as const;
+    });
     const startsBeforeSubmission = starts;
     const run = await client.startSource('SELECT 7 AS n', {format: 'sql', requestId: 'workerd-original'});
     const issued = getSubmissionOutcome(run);
@@ -78,7 +89,8 @@ export async function exercise(originals: WorkerdHostInstallation['originals']) 
     // same owner after the client returns it, without repeating consumption.
     const closeWhileLeased = await refusal(() => owner.close());
     return {result, submissionRef: issued.submissionRef, admission: issued.admission,
-      durability: client.profile.durability, aborted, stopped, startsBeforeSubmission, closeWhileLeased};
+      durability: client.profile.durability, aborted, stopped, startsBeforeSubmission, siblingRows, siblingStarts,
+      closeWhileLeased};
   });
   const closed = await refusal(() => owner.connect());
   const reopened = await session(await open(options), async client => {

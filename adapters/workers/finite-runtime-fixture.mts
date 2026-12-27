@@ -21,7 +21,7 @@ type Report = Parameters<Parameters<Host['withExecution']>[2]>[0];
 type ExportControl = ReturnType<typeof runtimeCore>['outputExportControl'];
 type Measurement = ReturnType<ExportControl['measurement']>;
 type CaseInput = Readonly<{rows?: readonly unknown[]; nullable?: boolean; hashSeed?: number;
-  maxRows?: number; cancel?: boolean; consumeFailure?: boolean;
+  maxRows?: number; consumeFailure?: boolean;
   directClose?: boolean; pendingClose?: boolean; durableRecords?: boolean; restoreMaterials?: boolean; exportMeasurement?: boolean}>;
 
 function configuration(moon: Runtime, maxRows: number): Configuration {
@@ -190,7 +190,7 @@ function durableRecordCase(moon: Runtime) {
 }
 
 export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false,
-  maxRows = 100, cancel = false, consumeFailure = false,
+  maxRows = 100, consumeFailure = false,
   directClose = false, pendingClose = false, hashSeed = 0, durableRecords = false, restoreMaterials = false, exportMeasurement = false}: CaseInput = {}) {
   const moon = instantiate({hashSeed});
   if (durableRecords) return durableRecordCase(moon);
@@ -252,8 +252,7 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
     }
     const duplicateOpenUsage = usage();
     phase = 'execution';
-    const abort = new AbortController();
-    const pending = host.withExecution(setup, authorization, async report => {
+    const observation = await host.withExecution(setup, authorization, async report => {
       consumed++;
       saved = report;
       const output = report.output(0);
@@ -312,9 +311,7 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
       await Promise.resolve();
       if (consumeFailure) throw new Error('finite consumer failure');
       return observation;
-    }, abort.signal);
-    if (cancel) abort.abort(new Error('finite cancellation'));
-    const observation = await pending;
+    });
     duplicateExecution = refusal(() => host.withExecution(setup!, authorization, () => {}));
     result = {status: 'completed' as const, ...observation, openedUsage, duplicateOpenUsage,
       finishedAfterExecution: moon.strategyHostFinished(setup), scopedUsage: usage()};
@@ -354,9 +351,7 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
 }
 
 export default {async fetch(request: Request) {
-  const input = await request.json() as CaseInput | CaseInput[];
-  const value = Array.isArray(input) ? await Promise.all(input.map(runFiniteCase))
-    : await runFiniteCase(input);
+  const value = await runFiniteCase(await request.json() as CaseInput);
   return new Response(JSON.stringify(value, (_, item) => typeof item === 'bigint' ? String(item) : item),
     {headers: {'content-type': 'application/json'}});
 }};

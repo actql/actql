@@ -122,27 +122,6 @@ test('canonical direct close releases retained finite task zero before scoped cl
   });
 });
 
-test('concurrent finite original Runs retain independent results and cancellation in one Worker', async () => {
-  bundle ??= buildFiniteConformance();
-  const runtime = createTestRuntime((await bundle).source);
-  try {
-    const response = await runtime.dispatchFetch('http://worker.test/', {
-      method: 'POST', body: JSON.stringify([
-        {rows: [{id: 7}], cancel: true}, {rows: [{id: 8}, {id: 8}]},
-      ]),
-    });
-    assert.equal(response.status, 200, await response.clone().text());
-    const [cancelled, completed] = await response.json() as Wire<Execution>[];
-    assert.equal(cancelled.status, 'failed');
-    assert.equal(cancelled.finalUsage[1], '0');
-    assert.equal(completed.status, 'completed');
-    assert.deepEqual(completed.rows, [{id: 8}, {id: 8}]);
-    released(cancelled);
-    released(completed);
-  } finally { await runtime.dispose(); }
-});
-
-
 test('original serialized materials and live canonical export survive the same Node/workerd owner boundary', async () => {
   await onBoth([
     {restoreMaterials: true, exportMeasurement: true, rows: [{id: 7}, {id: null}, {id: 7}], nullable: true},
