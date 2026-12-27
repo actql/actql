@@ -19,7 +19,9 @@ import {packedReadmeCases, packedCompositionCases} from './test-packed-readme-wo
 import {packedEffectControlCases, assertMockEffectControlOutcome} from './packed-mock-effect-controls.mjs';
 import {nodeBenchmarkFailure} from './node-benchmark-evidence.mjs';
 import {packedModelControlPhases} from './packed-model-controls.mjs';
-import {signedTwoModelDealReviewFiles, twoModelDealReviewFiles, twoModelWholeDealReviewFiles, twoModelJoinedWholeDealReviewFiles, twoModelJoinedInputsDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
+import {signedMixedDealReviewFiles, signedTwoModelDealReviewFiles, twoModelDealReviewFiles,
+  twoModelWholeDealReviewFiles, twoModelJoinedWholeDealReviewFiles,
+  twoModelJoinedInputsDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 import {createCommandEvidence, checkCommandEvidenceUpload} from './packed-query-evidence.mjs';
 import {nativeCoreScopedChildEnvironment} from './native-core-test-selection.mjs';
@@ -201,6 +203,25 @@ test('additional minimal joined input fixture preserves the broader Content case
   assert.equal(original.stages[1].inputs.contents.connector, 'drive');
   assert(original.stages[1].steps.some(step => step.join?.with === 'contents'));
   // This is authored-source correspondence, not an observed Model request.
+});
+
+test('mixed Apply selects values from both the completed Model and the earlier Source', () => {
+  const files = signedMixedDealReviewFiles();
+  const program: ProgramFixture = JSON.parse(files['deal-review.program.json']);
+  const apply = program.stages.find(stage => stage.id === 'apply')!;
+  assert.equal(apply.from, 'confirmed');
+  assert.deepEqual(apply.inputs, {
+    confirmed: {result: {stage: 'confirm', result: 'rows'}},
+    originals: {result: {stage: 'source_opportunities', result: 'rows'}},
+  });
+  assert.deepEqual(apply.steps[0].join, {kind: 'inner', with: 'originals', on: [{left: 'id', right: 'id'}],
+    select: {id: 'right.id', StageName: 'right.StageName', NextStep: 'right.NextStep',
+      review: 'left.review', confirmation: 'left.confirmation'}});
+  assert.deepEqual(program.results, {
+    answer: {from: {stage: 'source_opportunities', result: 'rows'}},
+    main: {from: {stage: 'review', result: 'rows'}},
+    updates: {from: {stage: 'apply', result: 'rows'}},
+  });
 });
 
 test('distinct Whole producer fixture retains both Model Units and all public Result readers', async () => {

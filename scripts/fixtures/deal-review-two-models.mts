@@ -111,6 +111,24 @@ export function twoModelWholeDealReviewFiles() {
   return Object.freeze(files);
 }
 
+// Rejoin the original Source Unit and the completed confirmation at Apply.
+// Each selected value has a distinct checked producer and Result import.
+export function signedMixedDealReviewFiles(): ProjectFiles {
+  const files = {...signedTwoModelDealReviewFiles('two-models-whole')};
+  const program = JSON.parse(files['deal-review.program.json']) as FixtureProgram;
+  program.id = 'fixture.deal-review-model-source-apply';
+  const apply = program.stages.at(-1)!;
+  apply.from = 'confirmed';
+  apply.inputs.originals = {result: {stage: 'source_opportunities', result: 'rows'}};
+  apply.steps.unshift({join: {
+    with: 'originals', kind: 'inner', on: [{left: 'id', right: 'id'}],
+    select: {id: 'right.id', StageName: 'right.StageName', NextStep: 'right.NextStep',
+      review: 'left.review', confirmation: 'left.confirmation'},
+  }});
+  files['deal-review.program.json'] = JSON.stringify(program, null, 2) + '\n';
+  return Object.freeze(files);
+}
+
 // Minimal distinct connection: two independent Sources JOIN inside one Unit,
 // whose ONE six-field Result is the genuine input of the later Model Unit.
 // Existing README and Whole fixtures retain their original bodies/oracles.
