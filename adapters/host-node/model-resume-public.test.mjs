@@ -2084,6 +2084,10 @@ test('Configured INFER retains more Model evidence objects than the Journal rese
   const report = f.phase('evidence-capacity');
   assert.equal(report.calls, count * batches);
   assert.equal(report.batches, batches);
+  const cold = f.phase('evidence-capacity-cold');
+  assert.notEqual(cold.pid, report.pid);
+  assert.equal(cold.recovered, 2);
+  assert.equal(cold.calls, report.calls);
   const root = join(f.root, 'host');
   const store = new DatabaseSync(join(root, 'state', 'client.sqlite3'), {readOnly: true});
   try {

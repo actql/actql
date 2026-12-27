@@ -1271,13 +1271,27 @@ const execute = async () => { try {
   if (phase === 'evidence-capacity') {
     const {batches} = options;
     assert.ok(batches !== undefined && Number.isSafeInteger(batches) && batches > 0);
+    const batchWaitMs = 20_000;
+    const retained: {submissionRef: SubmissionReference; ref: RunReference; runId: string; rows: unknown[]}[] = [];
     for (let batch = 1; batch <= batches; batch++) {
       capacityBatch = batch;
-      const submissionRef = client!.newSubmission({nonce: `evidence-capacity-${batch}`});
+      const nonce = `evidence-capacity-${batch}`;
+      let submissionRef = client!.newSubmission({nonce});
+      // A connection retains its epoch. Give each new batch a full Run
+      // wait window on the same adopted Host before issuing its first submit.
+      if (submissionRef.epoch.expiresAt - wallClockNow() <= batchWaitMs) {
+        const previousEpoch = submissionRef.epoch;
+        await client!.close();
+        client = undefined;
+        run = undefined;
+        await open();
+        submissionRef = client!.newSubmission({nonce});
+        assert.equal(submissionRef.epoch.authorityScopeCid, previousEpoch.authorityScopeCid);
+        assert.ok(submissionRef.epoch.expiresAt > previousEpoch.expiresAt);
+      }
       try {
         run = await client!.start(program, {submissionRef});
       } catch (error) {
-        // The last successful handle belongs to the preceding batch.
         try {
           const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
           try {
@@ -1293,12 +1307,31 @@ const execute = async () => { try {
         }
         throw error;
       }
-      const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)});
+      const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(batchWaitMs)});
       assert.equal(state.status, 'succeeded', `Run ${batch} of ${batches}`);
       const rows = await run.result('answer').all();
       assert.equal(rows.length, count);
+      if (batch === 1 || batch === batches) retained.push({submissionRef, ref: run.ref, runId: state.run_id, rows});
     }
-    output({status: 'succeeded', batches});
+    save('evidence-capacity-runs.json', retained);
+    output({status: 'succeeded', batches, pid: process.pid});
+    return;
+  }
+  if (phase === 'evidence-capacity-cold') {
+    const originals = read<{submissionRef: SubmissionReference; ref: RunReference; runId: string; rows: unknown[]}[]>(
+      'evidence-capacity-runs.json');
+    for (const {submissionRef, ref, runId, rows} of originals) {
+      const receipt = await client!.lookupSubmission(submissionRef);
+      assert.equal(receipt.kind, 'ready');
+      assert.deepEqual(receipt.submissionRef, submissionRef);
+      assert.deepEqual(receipt.admission.ref, ref);
+      run = await client!.attach(ref);
+      const state = await run.status();
+      assert.equal(state.run_id, runId);
+      assert.equal(state.status, 'succeeded');
+      assert.deepEqual(await run.result('answer').all(), rows);
+    }
+    output({recovered: originals.length, pid: process.pid});
     return;
   }
   if (phase === 'preparation-delegate') {
