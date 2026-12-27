@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {instantiate} from '../../_build/workers/modules/bridge.mjs';
+import {instantiate} from '../../_build/workers/modules/finite_bridge.mjs';
 import {bindWorkersFiniteHost as bindOriginalWorkersFiniteHost} from './finite.mjs';
 import type {ExecutionSiteHostCleanup} from '../host-common/execution-sites.mjs';
 

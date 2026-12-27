@@ -81,9 +81,9 @@ const runtimeCoreModules = [
   'adapters/host-common/site-control.mjs',
 ];
 
-// Only the explicitly reviewed portable controls enter the finite bundle.
+// Only the reviewed portable controls enter the private finite bundle.
 export const finiteRuntimeModules = [
-  '_build/workers/modules/bridge.mjs',
+  '_build/workers/modules/finite_bridge.mjs',
   'adapters/host-common/execution-sites.mjs',
   'adapters/host-common/task-observation.mjs',
   'adapters/host-common/authorization-gate.mjs',
@@ -109,12 +109,12 @@ export const finiteRuntimeModules = [
   'adapters/workers/finite-runtime.mjs',
 ];
 
-// Same audited product closure with an independent source-free test Owner.
+// Same audited private closure with an independent source-free test Owner.
 export const finiteConformanceModules = [...finiteRuntimeModules,
   '_build/workers/modules/fixture.mjs',
   'adapters/workers/fixtures/relation-documents.mjs',
   'adapters/workers/finite-runtime-fixture.mjs'];
 
-// The ordinary builder and source inventory share the authored entry. This
+// The private builder and source inventory share the authored entry. This
 // does not replace the reviewed module policy or emitted-artifact checks.
 export const finiteRuntimeEntry = 'adapters/workers/finite-runtime.mjs';

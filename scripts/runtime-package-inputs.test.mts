@@ -86,6 +86,8 @@ test('Local Host source coverage excludes internal Worker stages', async () => {
   assert.equal(result.qualification, 'source-input-coverage-only');
   assert(!result.modules.some(value => value.module === 'adapters/workers/finite-runtime.mjs'));
   assert(!result.artifacts.some(value => value.module === '_build/workers/modules/bridge.mjs'));
+  assert(!result.artifacts.some(value => value.module === '_build/workers/modules/finite_bridge.mjs'));
+  assert(!result.moon.packages.includes('workers_finite_conformance'));
   assert(result.moon.packages.includes('platform_native/client_host'));
   assert(!result.moon.packages.includes('platform_native/executor_slot'));
   const ordinary = new Set(finiteRuntimeModules);

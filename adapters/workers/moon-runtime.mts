@@ -140,7 +140,7 @@ export function adaptSharedHostRuntime(source: string) {
   return factory.trimEnd().replace(declaration, '\nexport const instantiate = (function(') + ');\n';
 }
 
-// Worker production does not depend on either test-only numeric link unit.
+// The installed Worker links only the shared Host.
 export const productionRuntimeModules = Object.freeze([
   Object.freeze(['bridge', 'client_values_host_abi', {sharedHost: true}] as const),
 ]);
@@ -150,7 +150,8 @@ export function prepareProductionRuntimeModule() {
 
 export function prepareRuntimeModules() {
   prepareProductionRuntimeModule();
-  prepareSelectedRuntimeModules([['fixture', 'workers_conformance', {adaptNextTurnScheduler: true}],
+  prepareSelectedRuntimeModules([['finite_bridge', 'workers_finite_conformance', {sharedHost: true}],
+    ['fixture', 'workers_conformance', {adaptNextTurnScheduler: true}],
     ['async_bridge', 'connectors_workers_async_bridge', {adaptNextTurnScheduler: true}]]);
 }
 

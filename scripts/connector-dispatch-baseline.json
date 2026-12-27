@@ -656,5 +656,6 @@
   "src/stage_local_inputs/snapshot_driver_matrix_test.mbt": 1,
   "src/stage_results/effect_mapping_shapes_test.mbt": 1,
   "src/workers_conformance/async_scenario.mbt": 2,
-  "src/workers_conformance/moon.pkg": 4
+  "src/workers_conformance/moon.pkg": 4,
+  "src/workers_finite_conformance/moon.pkg": 1
 }

@@ -1,4 +1,4 @@
-import {instantiate} from '../../_build/workers/modules/bridge.mjs';
+import {instantiate} from '../../_build/workers/modules/finite_bridge.mjs';
 import {bindWorkersFiniteHost} from './finite.mjs';
 import {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
 
@@ -6,7 +6,7 @@ import type {WorkersFiniteAuthorization, WorkersFiniteAuthorizationOptions, Work
   createWorkersFiniteRuntime as InstalledWorkersFiniteRuntime} from './workers-finite.js';
 
 // Trusted installation only. Every opaque handle and authorization gate in
-// this assembly belongs to one invocation-created production MoonBit runtime
+// this assembly belongs to one invocation-created MoonBit runtime
 // driving one original Run. Do not cache the returned assembly across requests.
 // Programs and received run materials cannot choose a runtime or verifier.
 export function createWorkersFiniteRuntime(hashSeed: number, configuration: WorkersFiniteConfiguration): ReturnType<typeof InstalledWorkersFiniteRuntime> {

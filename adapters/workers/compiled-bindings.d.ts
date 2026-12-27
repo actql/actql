@@ -1,7 +1,10 @@
 // Static ports for the generated package build inputs, available before their emit.
 declare module '*_build/workers/modules/bridge.mjs' {
-  export function instantiate(inputs: import('./moon-runtime.mjs').WorkersRuntimeInputs): import('./finite.mjs').WorkersRuntime &
-    import('./installed-host.mjs').WorkerdInstalledRuntime;
+  export function instantiate(inputs: import('./moon-runtime.mjs').WorkersRuntimeInputs): import('./installed-host.mjs').WorkerdInstalledRuntime;
+}
+
+declare module '*_build/workers/modules/finite_bridge.mjs' {
+  export function instantiate(inputs: import('./moon-runtime.mjs').WorkersRuntimeInputs): import('./finite.mjs').WorkersRuntime;
 }
 
 declare module '*_build/workers/finite-test-runtime.mjs' {

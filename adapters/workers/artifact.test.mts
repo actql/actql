@@ -219,7 +219,7 @@ test('generated compiler binding review grants no sibling or dependency allowanc
   }
 });
 
-test('public finite Host excludes the former Workers runner and conformance modules', async t => {
+test('private finite Host excludes the former Workers runner and producer fixtures', async t => {
   const artifact = await buildFiniteRuntime();
   const modules = Object.keys(artifact.metafile.inputs);
   for (const removed of ['adapters/connectors-workers/strategy.generated.mjs',
@@ -237,10 +237,11 @@ test('public finite Host excludes the former Workers runner and conformance modu
   t.diagnostic(JSON.stringify({profile:'finite-runtime',bytes:artifact.bytes,gzipBytes:artifact.gzipBytes,modules:modules.length}));
 });
 
-test('finite package entry bundles only the explicitly seeded production runtime', async t => {
+test('finite package entry bundles only the explicitly seeded private runtime', async t => {
   const artifact = await buildFiniteRuntime();
   const modules = Object.keys(artifact.metafile.inputs);
-  assert.ok(modules.includes('_build/workers/modules/bridge.mjs'));
+  assert.ok(modules.includes('_build/workers/modules/finite_bridge.mjs'));
+  assert.ok(!modules.includes('_build/workers/modules/bridge.mjs'));
   assert.ok(modules.includes('adapters/workers/finite-runtime.mjs'));
   assert.ok(modules.includes('adapters/workers/finite.mjs'));
   assert.ok(modules.every(path => !/conformance|reference|fixture|async_bridge/.test(path)));

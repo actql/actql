@@ -7,7 +7,9 @@ import {buildFiniteRuntime} from '../adapters/workers/build.mjs';
 import {finiteOriginalMaterials} from '../adapters/workers/finite-runtime-fixture.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
-await buildFiniteRuntime();
+const {metafile} = await buildFiniteRuntime();
+assert(Object.hasOwn(metafile.inputs, '_build/workers/modules/finite_bridge.mjs'));
+assert(!Object.hasOwn(metafile.inputs, '_build/workers/modules/bridge.mjs'));
 const output = join(repository, '_build/workers');
 const installation = await mkdtemp(join(output, 'finite-cold-'));
 for (const name of ['finite-test-runtime.mjs', 'finite-runtime.mjs']) {
