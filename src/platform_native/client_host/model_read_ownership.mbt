@@ -307,6 +307,20 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     state.is_unpublished_terminal() {
     return Ok(RecordedModelInputRefusal(state))
   }
+  let capacity = match works {
+    [work] if failure.issue is Execution(Fenced) &&
+      work.capture.read_operation_issue is None &&
+      work.settlement is Some(saved) &&
+      saved.capacity_refused_start is Some(start) &&
+      !saved.journal_recorded &&
+      work.scope is Some(scope) &&
+      saved.store is Some(store) &&
+      physical_equal(store, publisher.store) &&
+      physical_equal(work.capture, operation.receiver.capture) &&
+      physical_equal(work.definition, publisher.definition) =>
+      Some((start, (scope, saved.slot, saved.attempt_cid)))
+    _ => None
+  }
   let refused = match works {
     [work] if failure.issue is Execution(Fenced) &&
       work.capture.read_operation_issue is None &&
@@ -326,7 +340,8 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
       Some((start, (scope, saved.slot, saved.attempt_cid)))
     _ => None
   }
-  let start = match (refused, failure.failed_start) {
+  let refused_entry = if capacity is Some(_) { capacity } else { refused }
+  let start = match (refused_entry, failure.failed_start) {
     (Some((start, _)), _) | (_, Some(start)) => start
     _ => return Ok(NoModelInputRefusal)
   }
@@ -335,7 +350,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
       Some(ModelDispatchFailure(refusal))
     _ => None
   }
-  guard refused is Some(_) ||
+  guard refused_entry is Some(_) ||
     dispatch_refusal is Some(_) ||
     works.iter().all(work => !work.entry_recorded) else {
     return Ok(NoModelInputRefusal)
@@ -350,7 +365,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     close_original_model_works(works) is Ok(true) && failure.close()
   }
   let stopped = stop()
-  if !stopped && refused is Some(_) {
+  if !stopped && refused_entry is Some(_) {
     return Ok(NoModelInputRefusal)
   }
   if !stopped && dispatch_refusal is Some(_) {
@@ -392,9 +407,13 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
         @host.client_compiled_run_result_names(self.compiled),
         observed_at(),
         execution_unknown=!stopped,
-        refused_model_entry=refused.map(pair => pair.1),
+        refused_model_entry=refused_entry.map(pair => pair.1),
         failure_message~,
-        values_failure=dispatch_refusal,
+        values_failure=if capacity is Some(_) {
+          Some(ResultStoreCapacityExceeded)
+        } else {
+          dispatch_refusal
+        },
         returned_source_credentials=[],
       )
       .map(state => RecordedModelInputRefusal(state))

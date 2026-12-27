@@ -133,6 +133,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
           return Err(Journal(CustodyLost))
         }
         let mut refused_start = None
+        let mut capacity_start = None
         let mut holdings_staged = false
         let committed = host.journal.with_model_clocked_write(
           Some(self.current_time),
@@ -278,6 +279,14 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                   sources,
                 ) {
                 Ok(_) => holdings_staged = true
+                Err(PublicationObservation(Database(CapacityExceeded)) as issue) => {
+                  capacity_start = self.original_values_evidence_start(
+                    host.journal,
+                    record,
+                    saved,
+                  )
+                  return Err(issue)
+                }
                 Err(issue) => return Err(issue)
               }
             }
@@ -402,6 +411,10 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
           }
           // Only the original mutation error survives a confirmed rollback.
           // An uncertain COMMIT or failed ROLLBACK returns JournalStepFailed.
+          Err(PublicationObservation(Database(CapacityExceeded)) as issue) => {
+            saved.capacity_refused_start = capacity_start
+            Err(Journal(issue))
+          }
           Err(Physical(_) as issue) => {
             saved.refused_start = refused_start
             Err(Journal(issue))

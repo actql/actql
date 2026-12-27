@@ -436,7 +436,7 @@ fn cancel_model_physical_call(call : ModelPhysicalCall) -> Unit {
 // does not prove local cleanup, response persistence or remote cancellation.
 fn cleanup_model_physical_call(
   state : ModelState,
-  refused_overrun~ : ModelCallSettlement? = None,
+  refused~ : RefusedModelPhysicalSettlement? = None,
 ) -> Bool {
   guard state.progress.call is Some(call) else { return true }
   if call.polling || (call.raw_capture is Some(raw) && raw.usage_advancing) {
@@ -473,7 +473,7 @@ fn cleanup_model_physical_call(
     // is fenced. Retry the same remaining duty, never re-clean the SDK child.
     call.cleanup_acknowledged = true
   }
-  if !retire_model_slot_io_holding(state, call, refused_overrun) {
+  if !retire_model_slot_io_holding(state, call, refused) {
     return false
   }
   if !call.retired {

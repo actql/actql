@@ -557,7 +557,14 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
               start is FirstValuesStart(first) &&
               physical_equal(first.journal, journal) &&
               run.publication_binding == Some(publisher.store_binding) &&
-              publisher.store.owns_exclusive_advisory_writer() else {
+              (
+                publisher.store.owns_exclusive_advisory_writer() ||
+                (
+                  values_failure is Some(ResultStoreCapacityExceeded) &&
+                  publisher.store.uses_combined_publication() &&
+                  journal.database.uses_pinned_local_journal()
+                )
+              ) else {
               return Err(CustodyLost)
             }
             match

@@ -1694,6 +1694,18 @@ pub fn NativeClientMockModelWork::close(
           }
           saved.exporter = None
         }
+        let capacity_refused = self.settlement
+          is Some({ capacity_refused_start: Some(_), .. })
+        if capacity_refused && self.settlement is Some(saved) {
+          // The refused evidence Write never granted a settlement ACK. Stop
+          // this Work and return the original physical Call on its false arm.
+          @infer.cancel(active) |> ignore
+          guard !saved.journal_recorded &&
+            @model.retire_refused_model_evidence_settlement(saved.original) else {
+            return Err(CleanupPending)
+          }
+          self.settlement = None
+        }
         let refused = self.settlement is Some({ refused_start: Some(_), .. })
         if refused && self.settlement is Some(saved) {
           guard !saved.journal_recorded &&
@@ -1718,7 +1730,9 @@ pub fn NativeClientMockModelWork::close(
         @infer.cancel(active) |> ignore
         if !@infer.execution_stopped(active) {
           match @infer.advance_cancelled(active, NATIVE_MODEL_TURN_STEPS) {
-            Ok(@infer.Failed(@infer.Model(@model.Ledger(TokenLimit)), ..)) if refused &&
+            Ok(@infer.Failed(@infer.Model(@model.Ledger(TokenLimit)), ..)) if (
+                refused || capacity_refused
+              ) &&
               @infer.execution_stopped(active) => ()
             Ok(@infer.Failed(@infer.Model(@model.UnknownCalls), ..)) if self.provider_role
               is PortableHttp(_) &&

@@ -490,7 +490,48 @@ pub fn retire_refused_model_overrun(value : ModelCallSettlement) -> Bool {
   guard check_model_original_resources_mutable(state) is Ok(_) &&
     value.progress.call is Some(call) &&
     value.owns_refused_overrun(state, call) &&
-    cleanup_model_physical_call(state, refused_overrun=Some(value)) else {
+    cleanup_model_physical_call(state, refused=Some(RefusedOverrun(value))) else {
+    return false
+  }
+  value.progress.settlement = None
+  true
+}
+
+///|
+priv enum RefusedModelPhysicalSettlement {
+  RefusedOverrun(ModelCallSettlement)
+  RefusedEvidence(ModelCallSettlement)
+}
+
+///|
+fn ModelCallSettlement::owns_refused_evidence(
+  self : Self,
+  state : ModelState,
+  call : ModelPhysicalCall,
+) -> Bool {
+  state.stop_requested &&
+  physical_equal(self.owner.state, state) &&
+  physical_equal(self.progress, state.progress) &&
+  model_call_settlement_slot(self) is Some(slot) &&
+  call.entry is Some(entry) &&
+  entry.slot == slot &&
+  self.progress.call is Some(original) &&
+  physical_equal(original, call) &&
+  call.io_observation is Some(_) &&
+  !call.settlement_acknowledged
+}
+
+///|
+/// Return the stopped Call after the original evidence owner confirms its
+/// refusal. The unchanged physical cleanup receives false for settlement ACK.
+pub fn retire_refused_model_evidence_settlement(
+  value : ModelCallSettlement,
+) -> Bool {
+  let state = value.owner.state
+  guard check_model_original_resources_mutable(state) is Ok(_) &&
+    value.progress.call is Some(call) &&
+    value.owns_refused_evidence(state, call) &&
+    cleanup_model_physical_call(state, refused=Some(RefusedEvidence(value))) else {
     return false
   }
   value.progress.settlement = None

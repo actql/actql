@@ -229,23 +229,25 @@ fn retire_model_slot_io_never_entered(state : ModelState) -> Bool {
 }
 
 ///|
-// A settlement ACK or a rolled-back terminal overrun requires actual physical/SDK
+// A settlement ACK or confirmed refusal requires actual physical/SDK
 // cleanup. A failed Resource retirement keeps the original call/duty; physical
 // cleanup must not run a second time simply because the final release failed.
 fn retire_model_slot_io_holding(
   state : ModelState,
   call : ModelPhysicalCall,
-  refused_overrun : ModelCallSettlement?,
+  refused : RefusedModelPhysicalSettlement?,
 ) -> Bool {
   guard call.entry is Some(entry) && entry.progress.io_duty is Some(duty) else {
     return true
   }
+  let refused_original = match refused {
+    Some(RefusedOverrun(original)) => original.owns_refused_overrun(state, call)
+    Some(RefusedEvidence(original)) =>
+      original.owns_refused_evidence(state, call)
+    None => false
+  }
   if !call.cleanup_acknowledged ||
-    (
-      !call.settlement_acknowledged &&
-      !(refused_overrun is Some(original) &&
-      original.owns_refused_overrun(state, call))
-    ) ||
+    (!call.settlement_acknowledged && !refused_original) ||
     !duty.io_retired ||
     duty.entry is None ||
     !physical_equal(duty.entry.unwrap(), entry) {
