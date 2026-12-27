@@ -39,12 +39,16 @@ export const stableFocusedFiles = Object.freeze([
 // These pins are source classification, NOT
 // cached test/proof results. Unknown fixture revisions fall back to full.
 export const focusedFixtureObjects = Object.freeze({
+  // Query whiteboxes share the mapped connector fixture and its row limits.
+  'src/mapped_effect_fixture/mapped_effect.mbt': '60621c6d41d7781e6e9d42a99bcee8be8a2613cb',
+  'src/mapped_effect_fixture/moon.pkg': '5e85ede3f7d5bd176316a2de7c804186e02db8b5',
+  'src/mapped_effect_fixture/pinned_engine_contracts.generated.mbt': '27e525b45fc98f161dc47263cd1dacd7ffa73355',
   'src/query_integration/duckdb_compute_attempt_wbtest.mbt': '45a1e1c9460d92ade5b31a4d6573de7b22a04a78',
   'src/query_integration/duckdb_fixed_import_wbtest.mbt': '4078103593e63a5f1f5e6c427244a4ea9ffcab2f',
   'src/query_integration/duckdb_native_query_wbtest.mbt': 'b32cbe013055b19be26c3db899181a95c0ea487e',
-  'src/query_integration/engine_fixtures_wbtest.mbt': '1e78886d09eddd47ecbddc552ace3ed6297fdf8d',
+  'src/query_integration/engine_fixtures_wbtest.mbt': 'eb9516f862bb8f2d4625ea2ce2262e3a577714f8',
   'src/query_integration/managed_zero_input_request_wbtest.mbt': 'd34b2433e06929baa87f38d47c195b0432ab198b',
-  'src/query_integration/moon.pkg': '70fe74b70933cfa8da7468ff25ab77bc70b2a0d8',
+  'src/query_integration/moon.pkg': 'b20444e65e1a8616f143001bfe67aede1b2776ac',
   'src/query_integration/pinned_engine_contracts_wbtest.mbt': '27e525b45fc98f161dc47263cd1dacd7ffa73355',
   'src/query_integration/query_capture_wbtest.mbt': '4075ab85106806651f9f625575506310d1ce0586',
   'src/query_integration/query_catalog_fixture_wbtest.mbt': 'fc2bcc85671af50bef2b8d226f55d6b245854e8b',
@@ -180,7 +184,7 @@ export function checkFocusedSource(source: string, packageSymbols: readonly stri
 }
 
 function packageContract(git: GitRead) {
-  const raw = git(['ls-tree', '-rz', 'HEAD', '--', focusedPackage]);
+  const raw = git(['ls-tree', '-rz', 'HEAD', '--', focusedPackage, 'src/mapped_effect_fixture']);
   assert(raw.endsWith('\0'), 'Missing or truncated package tree');
   const files = new Map<string, FileIdentity>();
   for (const entry of raw.slice(0, -1).split('\0')) {
@@ -192,7 +196,7 @@ function packageContract(git: GitRead) {
     assert.deepEqual(files.get(path), {mode: '100644', object: expected}, `Unreviewed fixture/package contract: ${path}`);
   const symbols = new Set<string>();
   for (const [path, entry] of files) {
-    if (!path.endsWith('.mbt')) continue;
+    if (!path.startsWith(`${focusedPackage}/`) || !path.endsWith('.mbt')) continue;
     assert.equal(entry.mode, '100644', 'Nonregular package source');
     const source = git(['show', entry.object]);
     // Definitions only. Unsupported symbol declarations in a changed file are

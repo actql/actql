@@ -194,6 +194,10 @@ test('only exact A/M regular-file identities qualify; deleted/renamed/mode/symli
 test('fixture, import-manifest or missing stable-family drift falls back to full', () => {
   const changes = [change()], paths = [current];
   assert.equal(readFocusedTests(paths, changes, gitFixture({badPin: true}).git), null);
+  const changedMappedFixture = gitFixture({
+    extra: [['src/mapped_effect_fixture/mapped_effect.mbt', {mode: '100644', object: '9'.repeat(40)}]],
+  });
+  assert.equal(readFocusedTests(paths, changes, changedMappedFixture.git), null);
   const absent = gitFixture().git;
   assert.equal(readFocusedTests(paths, changes, args => args[0] === 'ls-tree'
     ? absent(args).split('\0').filter(line => !line.endsWith(stableFocusedFiles[1])).join('\0') : absent(args)), null);
