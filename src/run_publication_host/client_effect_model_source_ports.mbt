@@ -345,6 +345,7 @@ fn model_effect_keyed_artifact_lends_original(
     client_keyed_lookup_native_completion(observed.lookup) is Some(completion) &&
     client_keyed_acquisition_coordinates(observed.lookup.left.acquisition)
     is Some((_, task, _)) &&
+    original.keyed.composed_model_input_slot() is Some(input) &&
     artifact.source is ResultSource(_, definition) &&
     definition.unit_definition_cid == interface.producer_unit_definition_cid &&
     definition.result_name == interface.result_name &&
@@ -359,23 +360,17 @@ fn model_effect_keyed_artifact_lends_original(
     ) else {
     return false
   }
-  @strategy.captured_effect_completed_input_matches(
-    host,
-    task,
-    @acquisition.keyed_join_input(observed.lookup.left.acquisition.binding.join),
-    read,
-    custody_current=() => {
-      client_composed_keyed_retained_observation_sources_match(
-        observed.lookup,
-        sources.occurrence,
-        sources.inputs.map(input => input.source),
-      ) &&
-      @strategy.captured_effect_local_unit_inputs_match_run(pin, host) &&
-      (observed.lookup.read is Some(same) && physical_equal(same, read)) &&
-      client_keyed_lookup_native_completion(observed.lookup) is Some(same) &&
-      physical_equal(same, completion)
-    },
-  )
+  @strategy.captured_effect_completed_input_matches(host, task, input, read, custody_current=() => {
+    client_composed_keyed_retained_observation_sources_match(
+      observed.lookup,
+      sources.occurrence,
+      sources.inputs.map(input => input.source),
+    ) &&
+    @strategy.captured_effect_local_unit_inputs_match_run(pin, host) &&
+    (observed.lookup.read is Some(same) && physical_equal(same, read)) &&
+    client_keyed_lookup_native_completion(observed.lookup) is Some(same) &&
+    physical_equal(same, completion)
+  })
 }
 
 ///|

@@ -1228,8 +1228,16 @@ pub fn client_composed_keyed_lookup_input_slot(
     ) else {
     return None
   }
-  let subject = @checked.source_execution_subject(original.keyed.check)
-  let pipeline = @lower.pipeline(@lower.bound_preparation(original.keyed.owner))
+  original.keyed.composed_model_input_slot()
+}
+
+///|
+// Source request ordinals omit imported Results. Both the active lookup and
+// its completed provenance use the declared port on the same original owner.
+// This projection alone conveys neither a read nor evidence of completion.
+fn ClientKeyedAcquisition::composed_model_input_slot(self : Self) -> Int32? {
+  let subject = @checked.source_execution_subject(self.check)
+  let pipeline = @lower.pipeline(@lower.bound_preparation(self.owner))
   match
     @pipeline.lookup(
       pipeline,

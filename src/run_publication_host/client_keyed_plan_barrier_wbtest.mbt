@@ -468,6 +468,13 @@ test "keyed Model construction retains original imported Result as its direct le
   assert_true(
     @acquisition.keyed_join_left(keyed.binding.join) is @pipeline.Input(_),
   )
+  // The imported Result occupies the first pipeline port. Rechecking
+  // completion with the Source request ordinal would pick that Result.
+  let pipeline = @lower.pipeline(@lower.bound_preparation(keyed.owner))
+  assert_eq(@acquisition.keyed_join_input(keyed.binding.join), 0)
+  assert_eq(keyed.composed_model_input_slot(), Some(1))
+  assert_true(@pipeline.input_at(pipeline, 0) is Some(("left_rows", _)))
+  assert_true(@pipeline.input_at(pipeline, 1) is Some(("remote", _)))
   assert_true(
     client_keyed_plan_metadata_storage(occurrence) is Some(_),
     msg="original imported Result left metadata must remain measurable",
