@@ -691,15 +691,21 @@ test "Native cancellation fences sending without erasing resume observation resp
     fail("Run missing")
   }
   journal.accept_fixture_cancellation(record)
+  let calls : Array[String] = []
+  let access = journal_test_operation_access(database, calls)
+  let current_key = "read:client_runs:" +
+    @host.client_request_scope_cid(request)
   assert_true(
     journal.effect_resume_fence_with_operations(
       first,
       () => true,
       () => 1001L,
-      standalone_journal_access(journal.database),
+      access,
     )
     is Ok(SettlementOnly),
   )
+  assert_eq(calls.iter().filter(call => call == current_key).count(), 1)
+  assert_false(calls.any(call => call.has_prefix("compare_exchange:")))
   guard resume_test_claim(
       journal,
       request,
@@ -1019,6 +1025,8 @@ test "Resume original operations preserve claim fence and construction on the sa
     fail("Run missing")
   }
   assert_eq(saved.revision, approved.revision + 1L)
+  let request_key = @host.client_request_scope_cid(request)
+  let current_key = "read:client_runs:" + request_key
   calls.clear()
   assert_true(
     journal.effect_resume_fence_with_operations(
@@ -1029,7 +1037,7 @@ test "Resume original operations preserve claim fence and construction on the sa
     )
     is Ok(Current),
   )
-  assert_true(calls.any(value => value.has_prefix("read:client_runs:")))
+  assert_eq(calls.iter().filter(call => call == current_key).count(), 1)
   assert_true(calls.contains("begin"))
   assert_eq(calls[calls.length() - 1], "commit")
   calls.clear()
@@ -1048,9 +1056,8 @@ test "Resume original operations preserve claim fence and construction on the sa
     .unwrap()
   assert_eq(current.revision, saved.revision)
   assert_eq(current.request, saved.request)
-  let request_key = @host.client_request_scope_cid(request)
-  let current_key = "read:client_runs:" + request_key
   assert_eq(calls.iter().filter(call => call == current_key).count(), 1)
+  calls.clear()
   assert_true(
     journal.transaction_with_reads(
       () => {
@@ -1064,6 +1071,19 @@ test "Resume original operations preserve claim fence and construction on the sa
     )
     is Err(Checkpoint(StaleRevision)),
   )
+  assert_eq(calls.iter().filter(call => call == current_key).count(), 1)
+  assert_false(calls.any(call => call.has_prefix("compare_exchange:")))
+  calls.clear()
+  assert_true(
+    journal.effect_resume_fence_with_operations(
+      claim,
+      () => true,
+      () => -1L,
+      access,
+    )
+    is Err(Checkpoint(Resume(InvalidClock))),
+  )
+  assert_false(calls.contains(current_key))
   assert_true(
     journal.effect_resume_fence_with_operations(
       claim,
