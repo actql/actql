@@ -88,6 +88,116 @@ fn captured_recovery_cid(label : String) -> String {
 
 ///|
 #cfg(target="js")
+fn generated_recovery_case(step : String, committed~ : Bool) -> Unit raise {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("generated-store")
+  let binding : @publication.GeneratedContentBinding = {
+    content_store_id: "generated-recovery-fixture",
+    content_store_cid: authority,
+    workspace_scope_cid: captured_recovery_cid("generated-workspace"),
+    storage_scope: "workspace",
+    retention_class: "component",
+    expires_at: None,
+    availability_evidence_cid: captured_recovery_cid("availability"),
+    effective_data_policy_cid: captured_recovery_cid("data-policy"),
+    data_classification: "internal",
+    issuer_contract_cid: captured_recovery_cid("issuer"),
+    capture_authority_cid: captured_recovery_cid("capture-authority"),
+  }
+  let limits : @admitted.ReferenceLimits = {
+    max_bytes: 4096,
+    max_nodes: 100,
+    max_depth: 8,
+    max_text_units: 4096,
+  }
+  let (encoder, rows) = generated_jsonl_test_input()
+  let output = start_native_generated_content_output(encoder).unwrap()
+  assert_true(output.advance(64).0 is Ok(true))
+  for row in rows {
+    @publication.start_content_byte_row(encoder, _ => Some(row)).unwrap()
+    assert_true(output.advance(64).0 is Ok(true))
+  }
+  let extent = @publication.finish_content_bytes(encoder).unwrap()
+  assert_eq((extent.row_count, extent.size_bytes), (2, 18))
+  let original = @publication.prepare_generated_content_reference(
+    encoder, binding, limits,
+  ).unwrap()
+  let wire = @publication.generated_content_reference_wire(original)
+  let holding = captured_recovery_cid("generated-holding")
+  let original_file = Ref(None)
+  captured_recovery_store(path, authority, initialize=true, store => {
+    let pending = store
+      .prepare_generated_content_custody(original, holding)
+      .unwrap()
+    store.allocation_failure.val = Some(observed => {
+      if observed == step {
+        Some(Filesystem(@filesystem.Write("generated commit interrupted")))
+      } else {
+        None
+      }
+    })
+    assert_true(
+      pending.persist_generated_output(output)
+      is Err(Filesystem(@filesystem.Write("generated commit interrupted"))),
+    )
+    store.allocation_failure.val = None
+    assert_true(
+      pending.persist_generated_output(output) is Err(RecoveryRequired),
+    )
+    assert_true(store.close() is Err(CleanupPending))
+    let generation = store.root
+      .inspect_generation(pending.name)
+      .unwrap()
+      .unwrap()
+    original_file.val = Some((pending.key, pending.name, generation))
+    assert_true(pending.retry_cleanup().unwrap())
+    assert_true(store.close().unwrap())
+  })
+  captured_recovery_store(path, authority, initialize=false, store => {
+    let saved = @publication.prepare_stored_generated_content_reference(
+      wire, binding, limits,
+    ).unwrap()
+    let original = store
+      .prepare_saved_generated_content_custody(saved, holding)
+      .unwrap()
+    let (key, name, generation) = original_file.val.unwrap()
+    assert_eq((original.key, original.name), (key, name))
+    if committed {
+      original.restore().unwrap()
+      original.confirm(4).unwrap()
+      assert_true(original.matches_saved_generated_confirmed(saved))
+      assert_eq(original.generation, Some(generation))
+      let reader = store.root.open_reader(name, generation).unwrap()
+      assert_eq(reader.next(32).unwrap().bytes, b"{\"id\":1}\n{\"id\":2}\n")
+      reader.finish().unwrap()
+      let usage = store.capacity_usage().unwrap()
+      assert_eq((usage.reserved_bytes, usage.reserved_objects), (18L, 1L))
+    } else {
+      assert_true(original.restore() is Err(StateCollision))
+      assert_true(store.root.inspect_generation(name).unwrap() is None)
+      let usage = store.capacity_usage().unwrap()
+      assert_eq((usage.reserved_bytes, usage.reserved_objects), (0L, 0L))
+    }
+    assert_true(original.writer is None)
+    assert_true(original.retry_cleanup().unwrap())
+    assert_true(store.close().unwrap())
+  })
+}
+
+///|
+#cfg(target="js")
+test "generated recovery retires an interrupted holding before its commit" {
+  generated_recovery_case("captured-content-terminal", committed=false)
+}
+
+///|
+#cfg(target="js")
+test "generated recovery preserves the original holding after lost commit acknowledgment" {
+  generated_recovery_case("captured-content-terminal-return", committed=true)
+}
+
+///|
+#cfg(target="js")
 fn captured_recovery_case(step : String, committed~ : Bool) -> Unit raise {
   let path = writer_loan_test_directory()
   let authority = captured_recovery_cid("capture-store")
