@@ -32,7 +32,7 @@ pub fn client_begin_configured_https_request_body(
       let lane = @client.client_http_request_body_lane(operation, target_read_active=() => {
         original.active_target_checkpoint() is Some(_)
       })
-      original.acquire_configured_https_body_turn(lane)
+      original.acquire_configured_https_body_turn(lane, operation)
       original
       .begin_configured_https_request_body(lane)
       .map(body => (body, body.lane is Submit))
@@ -45,6 +45,7 @@ pub fn client_begin_configured_https_request_body(
 async fn InstalledLocalRuntime::acquire_configured_https_body_turn(
   self : Self,
   lane : @client.ClientHttpRequestBodyLane,
+  operation : String,
 ) -> Unit {
   let available = () => {
     self.active_run_control_store() is None || self.submission_return_blocked()
@@ -52,12 +53,19 @@ async fn InstalledLocalRuntime::acquire_configured_https_body_turn(
   while true {
     self.https_body_turn.acquire()
     guard self.journal is Some(journal) else { return }
-    if !(lane is Submit) || (!journal.original_read_is_entered() && available()) {
+    // A second signed batch needs its own Read. A Model resume can
+    // yield the Journal before the physical reply, but cannot lend the
+    // active Run's control Read or its Account to another answer.
+    let independent_answer = lane is Independent &&
+      operation == "resolve" &&
+      self.foreground_submission() is Some(work) &&
+      work.model.resume_reference is Some(_) &&
+      !self.submission_return_blocked()
+    if (!(lane is Submit) && !independent_answer) ||
+      (!journal.original_read_is_entered() && available()) {
       return
     }
-    // An independent operation keeps its existing immediate admission
-    // check. A submission waiting for the Read leaves this turn available
-    // to cancellation and other controls of the active Run.
+    // Leave the turn available to cancellation and other controls.
     self.https_body_turn.release()
     journal.wait_for_original_read_return(available)
   }
