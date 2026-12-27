@@ -295,11 +295,12 @@ fn finish_local_whole_unit_result_export(
   max_rounds : Int32,
   current : () -> Bool,
 ) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue] {
+  // Both export loops advance synchronously without lending the owner to a callback.
+  if !current() {
+    return Err(ForeignOriginal)
+  }
   let mut ready = false
   for _ in 0..<max_rounds {
-    if !current() {
-      return Err(ForeignOriginal)
-    }
     match
       @execution.advance_completed_result_relation_export(preparation, quantum) {
       Ok((true, _)) => {
@@ -313,16 +314,19 @@ fn finish_local_whole_unit_result_export(
   if !ready {
     return Err(Capacity)
   }
+  if !current() {
+    return Err(ForeignOriginal)
+  }
   let stream = match
     @execution.finish_completed_result_relation_export_preparation(preparation) {
     Ok(value) => value
     Err(issue) => return Err(Export(issue))
   }
+  if !current() {
+    return Err(ForeignOriginal)
+  }
   let mut count = 0
   while true {
-    if !current() {
-      return Err(ForeignOriginal)
-    }
     match @execution.next_completed_output_export(stream, batch=false) {
       Ok(None) => break
       Ok(Some(_)) if count < rows => count += 1
