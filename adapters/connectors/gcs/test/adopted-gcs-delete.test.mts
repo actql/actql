@@ -16,7 +16,7 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
-import {gcsSourceFixtureData} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
+import {gcsSourceFixtureData, gcsSourceFixtureEnvironment} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
 import {gcsFixtureReadLimits} from './gcs-source-declaration.fixture.mjs';
 import {approveDelete, deleteInNewProcess, openGcsHttps, openGcsLocal, providerHostname,
   redirectProviderSocket, type GcsHost} from './adopted-gcs-delete-process.fixture.mjs';
@@ -51,8 +51,9 @@ async function publicationOriginal(siteProfilePath: string, accountConfiguration
   const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
   const {wire: publication, evidenceCid: publicationEvidenceCid} =
     declaredSourceFixtureEnvironment(base, declaration, [mappingWire]);
-  const sourceEnvironment = withSource
-    ? declaredSourceFixtureEnvironment(base, declaration, [original.mapping, mappingWire]) : undefined;
+  // First adoption checks the Source Site's declaration. The Effect profile
+  // contributes DELETE later through the same Site's retained publication.
+  const sourceEnvironment = withSource ? gcsSourceFixtureEnvironment(base, original) : undefined;
   assert(Buffer.byteLength(publication) <= 65536);
   return {publication, catalogCid, publicationEvidenceCid, mappingRef: mapping.mapping_ref, sourceProfile, sourceEnvironment};
 }
@@ -273,8 +274,8 @@ test('GCS DELETE fixture publishes the exact Source Catalog and single DELETE Ma
       assert(sourceEnvironment);
       const source = JSON.parse(sourceEnvironment.wire);
       assert.deepEqual(source.connector_catalogs, environment.connector_catalogs);
-      assert.deepEqual(source.mapping_contracts.map((mapping: {mapping_ref: string}) => mapping.mapping_ref).sort(),
-        [mappingRef, 'mapping:exports.gcs.objects.upload.v1'].sort());
+      assert.deepEqual(source.mapping_contracts.map((mapping: {mapping_ref: string}) => mapping.mapping_ref),
+        ['mapping:exports.gcs.objects.upload.v1']);
     }
     t.diagnostic(`GCS publication ${publicationEvidenceCid} has ${Buffer.byteLength(publication)} bytes`);
   }
