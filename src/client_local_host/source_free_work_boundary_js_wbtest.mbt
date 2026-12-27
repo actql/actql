@@ -69,6 +69,25 @@ test "source-free work bounds Fragment preparation after independent Program che
     )
   }
   assert_eq(client_local_source_free_max_work(Some(1)), Some(1))
-  assert_true(prepare(1) is Err(RuntimeFragmentWorkLimit(1, 1)))
+  let cause = prepare(1).unwrap_err()
+  assert_true(cause is RuntimeFragmentWorkLimit(1, 1))
+  let code = Some("ClientProgramRuntimeFragmentWorkLimit")
+  assert_eq(cause.work_refusal_code(), code)
+  let public_code = code.unwrap()
+  let classification = @publication_host.client_submit_problem_classification(
+    public_code,
+  )
+  assert_eq(classification, "operation_failed")
+  assert_eq(
+    @publication_host.client_submission_problem_view(
+      public_code, classification,
+    ),
+    (public_code, classification),
+  )
+  assert_eq(request_program_plan_work_refusal_code(Installed(cause)), code)
+  assert_eq(
+    ClientInstalledManagedRunIssue::Unsupported.work_refusal_code(),
+    None,
+  )
   assert_eq(prepare(100000).unwrap().length(), 1)
 }

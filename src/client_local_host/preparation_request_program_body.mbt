@@ -486,12 +486,10 @@ pub fn request_program_plan_issue_is_sequence_limit(
 pub fn request_program_plan_work_refusal_code(
   issue : ClientRequestProgramPlanIssue,
 ) -> String? {
-  guard issue is Installed(RuntimeFragmentWorkLimit(step, selected)) &&
-    step >= 0 &&
-    selected > 0 else {
-    return None
+  match issue {
+    Installed(cause) => cause.work_refusal_code()
+    _ => None
   }
-  Some("ClientProgramRuntimeFragmentWorkLimit")
 }
 
 ///|

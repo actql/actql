@@ -188,6 +188,19 @@ pub(all) enum ClientInstalledManagedRunIssue {
 }
 
 ///|
+/// Keep the original selected computation work ceiling on its typed cause.
+pub fn ClientInstalledManagedRunIssue::work_refusal_code(
+  self : Self,
+) -> String? {
+  guard self is RuntimeFragmentWorkLimit(step, selected) &&
+    step >= 0 &&
+    selected > 0 else {
+    return None
+  }
+  Some("ClientProgramRuntimeFragmentWorkLimit")
+}
+
+///|
 fn installed_managed_run_purpose_supported(
   prepared : @publication_host.PreparedClientProgram,
 ) -> Bool {

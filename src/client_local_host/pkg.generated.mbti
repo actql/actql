@@ -2596,6 +2596,7 @@ pub(all) enum ClientInstalledManagedRunIssue {
   MetadataCapacityUnavailable
   RuntimeFragmentWorkLimit(Int32, Int32)
 }
+pub fn ClientInstalledManagedRunIssue::work_refusal_code(Self) -> String?
 
 type ClientInstalledManagedSerializationPreparation
 

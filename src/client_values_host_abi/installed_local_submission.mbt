@@ -619,6 +619,12 @@ async fn InstalledLocalSubmission::prepare(
       Err(
         Capacity(SequencePreparation(Sequence(ValuesFailure(_, ValuesLimit)))),
       ) => (None, Some(("ClientProgramUnsupported", "implementation_limit")))
+      Err(Capacity(SequencePreparation(original) as issue)) => {
+        guard original.work_refusal_code() is Some(code) else {
+          return Err(Capacity(issue))
+        }
+        (None, Some((code, @host.client_submit_problem_classification(code))))
+      }
       Err(Capacity(issue)) => return Err(Capacity(issue))
     }
     require_installed_local_submission(
