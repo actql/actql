@@ -66,22 +66,29 @@ test "a cold settled-only observer authenticates the original empty Model scope 
 }
 
 ///|
+fn model_replay_test_inventory(
+  slots : FixedArray[NativeRecoveredModelSlot],
+  reservation : (Int64, Int64)?,
+) -> Result[NativeModelRecoveryInventory, @model.ModelCallEntryJournalIssue] {
+  @model.model_call_recovery_inventory(slots.length(), reservation, slot => {
+    Ok(
+      match slots[slot] {
+        Untouched => (None, 0L)
+        Pending(_) => (Some(false), 7L)
+        Settled(_) => (Some(true), 12L)
+      },
+    )
+  }).map(inventory => { inventory, slots, })
+}
+
+///|
 test "initial Model continuation needs the captured first response and an untouched suffix" {
   let attempt : NativeRecoveredModelAttempt = {
     cid: "sha256:" + "a".repeat(64),
     has_ordinal: true,
   }
   let inspect = (slots : FixedArray[NativeRecoveredModelSlot], reservation) => {
-    @model.model_call_recovery_inventory(slots.length(), reservation, slot => {
-      Ok(
-        match slots[slot] {
-          Untouched => (None, 0L)
-          Pending(_) => (Some(false), 7L)
-          Settled(_) => (Some(true), 12L)
-        },
-      )
-    }).map(inventory => {
-      let original : NativeModelRecoveryInventory = { inventory, slots, }
+    model_replay_test_inventory(slots, reservation).map(original => {
       (
         original.has_replayable_prefix(),
         original.is_complete(),
@@ -121,6 +128,37 @@ test "initial Model continuation needs the captured first response and an untouc
     inspect([Settled(attempt), Untouched], Some((12L, 3L)))
     is Err(ForeignOriginal),
   )
+}
+
+///|
+test "only explicit File replay can advance from fully settled inputs to a later task" {
+  let attempt : NativeRecoveredModelAttempt = {
+    cid: "sha256:" + "a".repeat(64),
+    has_ordinal: true,
+  }
+  let replay = (
+    last : NativeRecoveredModelSlot,
+    observe : Bool,
+    captured : Int32,
+  ) => {
+    let slots : FixedArray[NativeRecoveredModelSlot] = [Settled(attempt), last]
+    let reservation = match last {
+      Settled(_) => (24L, 4L)
+      Pending(_) => (19L, 3L)
+      Untouched => (12L, 2L)
+    }
+    let original = model_replay_test_inventory(slots, Some(reservation)).unwrap()
+    original.can_replay_file_predecessor(
+      settled_only=observe,
+      captured~,
+      tasks=2,
+    )
+  }
+  assert_true(replay(Settled(attempt), false, 1))
+  assert_false(replay(Settled(attempt), true, 1))
+  assert_false(replay(Settled(attempt), false, 2))
+  assert_false(replay(Untouched, false, 1))
+  assert_false(replay(Pending(attempt), false, 1))
 }
 
 ///|
