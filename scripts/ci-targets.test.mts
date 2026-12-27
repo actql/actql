@@ -2678,6 +2678,9 @@ test('same-environment duplicate checks retain one explicit owner without weaken
   assert(pkg.scripts['check:retained-boundary'].includes('adapters/local-node/managed-output-custody.test.mjs'));
   assert(pkg.scripts['check:distribution-client'].includes('scripts/owned-scratch.test.mjs'));
   assert.doesNotMatch(pkg.scripts['check:spec-after-preflight'], /(?:^|&& )node --test(?:$| &&)/u);
+  const callers = jobs['client-distribution-callers'].steps;
+  assert(callers.some(step => step.run?.includes('preparation-journal-failure-public.test.mjs')));
+  assert(callers.every(step => step.run?.trim() !== 'node scripts/local-checks.mjs test node --'));
   const scratch = jobs.lint.steps.find(step => step.run === 'node --test scripts/owned-scratch.test.mjs');
   for (const profile of ['full', 'maintenance', 'focused-tests']) assert.equal(draftStepEnabled(scratch!, profile), true);
   for (const profile of ['draft', 'draft-focused', 'documentation']) assert.equal(draftStepEnabled(scratch!, profile), false);
