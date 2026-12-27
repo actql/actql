@@ -1031,7 +1031,10 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
     assert_eq(scopes.length(), 129)
     let last_read = prepare_client_model_read(scopes[128], 1L, 1L)
     if retained == 131L {
-      assert_true(last_read is Err(Resource(@resources.Resource(@resources.RetentionLimit))))
+      assert_true(
+        last_read
+        is Err(Resource(@resources.Resource(@resources.RetentionLimit))),
+      )
     } else {
       settle_client_model_read(last_read.unwrap(), true).unwrap()
       for index in 0..<128 {
@@ -1041,7 +1044,13 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
     }
     for index, scope in scopes {
       assert_eq(
-        finish_client_model_read_scope(scope, compiled, definition, inverse[index], true).unwrap(),
+        finish_client_model_read_scope(
+          scope,
+          compiled,
+          definition,
+          inverse[index],
+          true,
+        ).unwrap(),
         index == 128,
       )
     }
