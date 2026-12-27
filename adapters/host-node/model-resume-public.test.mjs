@@ -1165,16 +1165,22 @@ function sourceCaptureReservation(root, runId) {
 
 test('public Model https: cold start resumes distinct Runs after a batch answer without resending', async t => {
   const f = await fixture(t, {transport: 'https', resumeAfterAnswer: false});
-  const batch = f.phase('cold-batch-answers');
-  assert.deepEqual(batch.resolution.results.map(result => result.status), ['committed', 'committed', 'committed']);
-  assert.deepEqual(batch.statuses, ['resuming', 'resuming', 'cancelled']);
+  const batch = f.phase('cold-batch-answers', {}, 77);
+  assert.equal(batch.boundary, 'model-batch-answers-committed');
+  assert.deepEqual(batch.detail.map(answer => answer.status), ['resuming', 'resuming', 'cancelled']);
   assertSends(f, []);
 
-  const expected = batch.runs.map((run, index) => ({...run, status: index < 2 ? 'succeeded' : 'cancelled'}));
+  const originals = f.read('cold-batch-runs.json');
+  assert.equal(new Set(originals.map(run => run.runId)).size, 3);
+  const expected = originals.map((run, index) => ({...run, status: index < 2 ? 'succeeded' : 'cancelled'}));
   const sends = () => f.lines('provider-calls.jsonl').map(call => call.text).sort();
   assert.deepEqual(f.phase('cold-batch-reopen').runs, expected);
   assert.deepEqual(sends(), ['alpha', 'bravo']);
-  assert.deepEqual(f.phase('cold-batch-reopen').runs, expected);
+  const replay = f.phase('cold-batch-replay');
+  assert.deepEqual(replay.runs, expected);
+  assert.deepEqual(replay.resolution.results.map(({checkpointCid, resolutionCid, status}) =>
+    ({checkpointCid, resolutionCid, status})), batch.detail.map(({checkpointCid, resolutionCid}) =>
+    ({checkpointCid, resolutionCid, status: 'duplicate'})));
   assert.deepEqual(sends(), ['alpha', 'bravo']);
 });
 

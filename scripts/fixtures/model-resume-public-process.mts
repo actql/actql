@@ -264,9 +264,10 @@ if (captureStage === 'ledger' || captureStage === 'holding' || captureStage === 
 const originalSqliteExec = DatabaseSync.prototype.exec;
 const originalSqlitePrepare = DatabaseSync.prototype.prepare;
 let cancellationCommitFault: typeof originalSqliteExec | undefined;
+let batchApprovalCommitCut: typeof originalSqliteExec | undefined;
 let sourceCaptureReplyLost = false;
 if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
-    options.sourceCaptureStop !== undefined) DatabaseSync.prototype.exec = function(sql) {
+    options.sourceCaptureStop !== undefined || options.phase === 'cold-batch-answers') DatabaseSync.prototype.exec = function(sql) {
   if ((captureStage === 'preparing' || captureStage === 'roster' || captureStage === 'retained' || captureStage === 'terminal') &&
       /^COMMIT(?:\s|;|$)/iu.test(sql.trimStart()) &&
       this.location() === join(options.root, 'host', 'state', 'client.sqlite3') &&
@@ -297,7 +298,7 @@ if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true
       throw new Error('FixtureRetainedSourceCaptureReplyLost');
     }
   }
-  return (cancellationCommitFault ?? originalSqliteExec).call(this, sql);
+  return (batchApprovalCommitCut ?? cancellationCommitFault ?? originalSqliteExec).call(this, sql);
 };
 const journal = options.observeSourceModelBoundary
   ? (await import(runtime.journalObserver) as typeof import('./packed-query-journal.mjs')).observePackedQueryJournal()
@@ -379,7 +380,8 @@ assert.equal(new Set(fixtureInputs).size, count);
 const fixtureRisk = new Map(fixtureInputs.map((text, index) =>
   [text, ['high', 'low', 'medium'][index % 3]]));
 const batchInputs = ['alpha', 'bravo', 'charlie'];
-if (['batch-model-answers', 'cold-batch-answers', 'cold-batch-reopen', 'cold-batch-wait'].includes(phase)) {
+if (['batch-model-answers', 'cold-batch-answers', 'cold-batch-reopen',
+  'cold-batch-replay', 'cold-batch-wait'].includes(phase)) {
   // The fixture detects resends by input text. Each Run needs its own input.
   for (const text of batchInputs) fixtureRisk.set(text, 'high');
 }
@@ -1069,34 +1071,61 @@ const execute = async () => { try {
     return;
   }
   if (phase === 'cold-batch-answers' || phase === 'cold-batch-wait') {
-    const runs: Run[] = [];
+    const originals: {ref: RunReference; runId: string}[] = [];
     const inputs = phase === 'cold-batch-wait' ? batchInputs.slice(0, 2) : batchInputs;
     for (const [index, text] of inputs.entries()) {
       const submissionRef = client!.newSubmission({nonce: `cold-batch-${index}`});
       const run = await client!.start({...program, stages: [modelStage(unitId, [text])]}, {submissionRef});
-      await until(async () => (await run.status()).status === 'waiting_checkpoint' || undefined);
-      runs.push(run);
+      const waiting = await until(async () => {
+        const state = await run.status();
+        return state.status === 'waiting_checkpoint' ? state : undefined;
+      });
+      originals.push({ref: run.ref, runId: waiting.run_id});
     }
     const {items} = await client!.checkpoints();
-    assert.equal(items.length, runs.length);
+    assert.equal(items.length, originals.length);
+    save('cold-batch-runs.json', originals);
     if (phase === 'cold-batch-wait') {
-      const originals = await Promise.all(runs.map(async run => ({ref: run.ref, runId: (await run.status()).run_id})));
-      save('cold-batch-runs.json', originals);
       output({runs: originals});
       return;
     }
-    const answers = runs.map((run, index) => {
+    const answers = await Promise.all(originals.map(({ref, runId}, index) => {
       const checkpoint = items.find(item => item.subject.kind === 'run_unit' &&
-        item.subject.runDefinitionCid === run.ref.runDefinitionCid);
+        item.subject.runDefinitionCid === ref.runDefinitionCid && item.subject.runId === runId);
       assert.ok(checkpoint);
       return signCheckpointAnswer(checkpoint, index < 2 ? 'approved' : 'rejected', signer);
-    });
-    const resolution = await client!.resolveCheckpoints(await Promise.all(answers));
-    const states = await Promise.all(runs.map(run => run.status()));
-    const originals = runs.map((run, index) => ({ref: run.ref, runId: states[index].run_id}));
-    save('cold-batch-runs.json', originals);
-    output({resolution, runs: originals, statuses: states.map(state => state.status)});
-    return;
+    }));
+    save('cold-batch-signed.json', answers);
+    const journal = path('host/state/client.sqlite3');
+    // The Host starts approved Work only after all items have returned their writes.
+    batchApprovalCommitCut = function(this: DatabaseSync, sql) {
+      const result = originalSqliteExec.call(this, sql);
+      if (sql !== 'COMMIT' || this.location('main') !== journal) return result;
+      const find = originalSqlitePrepare.call(this, `SELECT json_extract(CAST(body AS TEXT), '$.checkpoint') AS checkpoint
+        FROM actql_records WHERE namespace = 'client_runs'
+          AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`);
+      const saved = originals.map(({ref}) => {
+        const row = find.get(ref.runDefinitionCid);
+        return typeof row?.checkpoint === 'string' ? JSON.parse(row.checkpoint) : undefined;
+      });
+      if (saved.some(checkpoint => checkpoint?.resolution_cid == null)) return result;
+      const committed = saved.map((checkpoint, index) => {
+        const answer = answers[index];
+        assert.deepEqual(JSON.parse(checkpoint.verified_wire).resolution, JSON.parse(answer.resolutionWire));
+        const status = JSON.parse(checkpoint.state).status;
+        assert.equal(status, index < 2 ? 'resuming' : 'cancelled');
+        if (index < 2) {
+          assert.deepEqual(JSON.parse(checkpoint.resume_intent), {
+            claimant: '', generation: '0', lease_expires_ms: '0', state: 'pending',
+          });
+        } else assert.equal(checkpoint.resume_intent, null);
+        return {checkpointCid: answer.checkpointCid, resolutionCid: checkpoint.resolution_cid, status};
+      });
+      crash('model-batch-answers-committed', committed);
+      return result;
+    };
+    await client!.resolveCheckpoints(answers);
+    assert.fail('Stop after the last original batch answer commits and before handing off Model Work');
   }
   if (phase === 'probe-changed-request') {
     const [original] = read<{ref: RunReference; runId: string}[]>('cold-batch-runs.json');
@@ -1111,14 +1140,23 @@ const execute = async () => { try {
     output({code, selectedRun});
     return;
   }
-  if (phase === 'cold-batch-reopen') {
+  if (phase === 'cold-batch-reopen' || phase === 'cold-batch-replay') {
     const originals = read<{ref: RunReference; runId: string}[]>('cold-batch-runs.json');
-    const runs = await Promise.all(originals.map(async ({ref}) => {
-      const run = await client!.attach(ref);
-      const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)});
-      return {ref: run.ref, runId: state.run_id, status: state.status};
-    }));
-    output({runs});
+    const recovering = phase === 'cold-batch-reopen';
+    if (recovering) assert.equal(calls().length, 0);
+    const runs = [];
+    for (const [index, original] of originals.entries()) {
+      const selected = await client!.attach(original.ref);
+      const observed = await selected.status();
+      assert.equal(observed.run_id, original.runId);
+      assert.equal(observed.status, index >= 2 ? 'cancelled' : recovering ? 'resuming' : 'succeeded');
+      const reconciled = recovering && index < 2 ? await selected.reconcile() : observed;
+      const terminal = reconciled.status === 'resuming' ?
+        await selected.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)}) : reconciled;
+      runs.push({ref: selected.ref, runId: terminal.run_id, status: terminal.status});
+    }
+    const resolution = recovering ? undefined : await client!.resolveCheckpoints(read<ResolveItem[]>('cold-batch-signed.json'));
+    output({runs, resolution});
     return;
   }
   if (phase === 'evidence-capacity') {
