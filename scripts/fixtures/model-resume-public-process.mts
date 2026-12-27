@@ -517,7 +517,7 @@ function checkContendingProcess() {
   });
   const stages = child.stderr?.match(/^contender:(?:opening|opened|submitting|same-run|failed|closing)$/gmu);
   assert.equal(child.error, undefined, `Contender ${(child.error as NodeJS.ErrnoException | undefined)?.code} after ${stages?.join(', ') ?? 'startup'}`);
-  assert.equal(child.status, 1, child.stderr);
+  assert.equal(child.status, phase === 'resume-cancelled-contended' ? 0 : 1, child.stderr);
   save('contending-process.json', {status: child.status});
 }
 if (phase === 'resume-cancelled-contended') {
@@ -534,7 +534,17 @@ if (phase === 'resume-cancelled-contended') {
       const wire = run.checkpoint === null ? null : JSON.parse(run.checkpoint).resume_intent;
       if (run.cancellation_head != null && typeof wire === 'string' && BigInt(JSON.parse(wire).generation) === generation) {
         checkedContender = true;
+        const ref = read<RunReference>('run.json');
+        const [claimed] = savedBatchCheckpoints(this, [ref]);
+        assert.equal(claimed.resume_intent, wire);
+        const claim = JSON.parse(wire);
+        assert.equal(claim.state, 'claimed');
+        assert.ok(Number(claim.lease_expires_ms) > Date.now());
         checkContendingProcess();
+        // The child may observe the submission, but cannot replace or renew this claim.
+        assert.deepEqual(savedBatchCheckpoints(this, [ref]), [claimed]);
+        assert.ok(Number(claim.lease_expires_ms) > Date.now());
+        save('takeover-claim.json', {claimant: claim.claimant, generation: claim.generation});
       }
     }
     return result;
@@ -1495,6 +1505,17 @@ const execute = async () => { try {
     assert.deepEqual(run!.ref, original);
     contenderStage('same-run');
   } else save('run.json', run!.ref);
+  if (phase === 'contending-open' && options.previousGeneration !== undefined) {
+    // The owner is still inside COMMIT. Terminal observation belongs after its return.
+    const receipt = await client!.lookupSubmission(submissionRef);
+    assert.equal(receipt.kind, 'ready');
+    assert.deepEqual(receipt.admission.ref, run!.ref);
+    const current = await run!.status();
+    assert.equal(current.status, 'resuming');
+    assert.equal(current.control?.cancellation_requested, true);
+    output({runId: current.run_id, status: current.status});
+    return;
+  }
   const recoverySignal = phase === 'reconcile-crashed'
     ? AbortSignal.timeout(Math.max(0, deadline - wallClockNow())) : undefined;
   if (recoverySignal) {
