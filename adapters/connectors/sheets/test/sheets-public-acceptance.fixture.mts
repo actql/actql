@@ -89,6 +89,7 @@ type Acceptance = Readonly<{
   openHttpsExchangeFixture: typeof httpsFixture;
   replayEntry: URL; scratch: string;
   adoptPublishedSite: AdoptPublishedSheetsSite;
+  approveLocal?(directory: string, checkpoint: string, token: string): Promise<Pick<RunState, 'run_id' | 'status'>>;
 }>;
 
 // Close live handles even when the caller retains the original fixture custody.
@@ -106,7 +107,7 @@ export async function closeSheetsAcceptanceCustody({root, closers = [],
 export async function registerSheetsAcceptance({connect, connectLocal,
   openInstalledRemoteHttpHost, publishInstalledSource, publishInstalledEffect,
   canonicalJson, fixtureCertificates, openHttpsExchangeFixture,
-  replayEntry, scratch, adoptPublishedSite}: Acceptance) {
+  replayEntry, scratch, adoptPublishedSite, approveLocal}: Acceptance) {
 // Independent profile versions, not values extracted from implementation source.
 const SHEETS_SITE_VERSION = 'actql-installed-sheets-site/0.1';
 const SHEETS_SOURCE_VERSION = 'actql-installed-sheets-source/0.1';
@@ -491,6 +492,38 @@ async function approvedAppend(setup: Setup, rows: readonly RawRow[], atMetadata?
 }
 const row = {text: '=literal e\u0301\r\n', number: 0, flag: false};
 
+function assertSingleClear(setup: Setup) {
+  assert.equal(setup.state.cleared!.length, 1);
+  assert.deepEqual(setup.state.cleared![0].requests![0], {updateCells: {
+    range: {sheetId: 7, startRowIndex: 2, endRowIndex: 4, startColumnIndex: 0, endColumnIndex: 3},
+    rows: [], fields: 'userEnteredValue'}});
+  assert.equal(setup.state.updated!.length, 0);
+  assert.equal(setup.state.appended.length, 0);
+}
+
+// The checkout supplies the Native CLI used for adoption. Packed consumers
+// exercise the Local and HTTPS SDK owners independently below.
+if (approveLocal) test('Sheets Local SDK submits clear for Native CLI approval and cold SDK verification', async t => {
+  const setup = await installation(t, {rangeCommand: 'clear'});
+  const [command] = (await setup.publish(true)).commands!;
+  const first = await setup.openEffect(true);
+  const run = await first.client.startSource(clearProgram(command.commandRef), {
+    format: 'json', submissionRef: first.client.newSubmission({nonce: 'clear-cli'})});
+  const pending = await settled(run);
+  assert.equal(pending.status, 'waiting_checkpoint', JSON.stringify(pending));
+  const ref = run.ref;
+  await first.client.close();
+  assert.equal(setup.state.cleared!.length, 0);
+  const completed = await approveLocal(first.directory, pending.checkpoint!.checkpoint_id, await secret());
+  assert.equal(completed.run_id, pending.run_id);
+  assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
+  assertSingleClear(setup);
+  const calls = setup.api.seen().length;
+  await setup.replayInNewProcess(ref, 'succeeded', [{receipt: 'clear-request'}]);
+  assert.equal(setup.api.seen().length, calls, 'cold attach neither reacquires nor resends');
+  setup.state.acceptanceComplete = true;
+});
+
 test('Sheets clear Command retains original requests through Local and HTTPS approval and cold restore', async t => {
   for (const local of [true, false]) {
     const setup = await installation(t, {rangeCommand: 'clear'});
@@ -517,12 +550,7 @@ test('Sheets clear Command retains original requests through Local and HTTPS app
     });
     assert.equal(done.status, 'succeeded', JSON.stringify(done));
     assert.deepEqual(await restored.result('answer').all(), [{receipt: 'clear-request'}]);
-    assert.equal(setup.state.cleared!.length, 1);
-    assert.deepEqual(setup.state.cleared![0].requests![0], {updateCells: {
-      range: {sheetId: 7, startRowIndex: 2, endRowIndex: 4, startColumnIndex: 0, endColumnIndex: 3},
-      rows: [], fields: 'userEnteredValue'}});
-    assert.equal(setup.state.updated!.length, 0);
-    assert.equal(setup.state.appended.length, 0);
+    assertSingleClear(setup);
     const before = setup.api.seen().length;
     if (resumed.client) await resumed.client.close(); else await resumed.close();
     await setup.replayInNewProcess(execution.ref, 'succeeded', [{receipt: 'clear-request'}]);
