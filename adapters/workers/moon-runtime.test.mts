@@ -24,6 +24,10 @@ for (const name of ['client_values_host_abi', 'connectors_workers_async_bridge',
     const adapted = name === 'client_values_host_abi'
       ? adaptSharedHostRuntime(source)
       : adaptWorkersRuntime(source, {adaptNextTurnScheduler: true});
+    if (name === 'client_values_host_abi') {
+      assert.match(adapted, /\nexport const instantiate = \(function\(\{hashSeed, scheduleNextTurn\}\)/);
+      assert.ok(adapted.endsWith('});\n'));
+    }
     const {instantiate} = await import(`data:text/javascript;base64,${Buffer.from(adapted).toString('base64')}`);
     for (const seed of [-2147483648, 0, 2147483647]) {
       assert.equal(instantiate({hashSeed: seed}).observeHashSeed(), seed);

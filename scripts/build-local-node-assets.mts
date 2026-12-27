@@ -12,14 +12,6 @@ type BuildOptions = {root?: string; inputs?: LocalInputs; destination?: string;
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 
-// Let V8 include the outer factory in Node's normal module code cache.
-// Each call still creates independent state with the caller's physical seed.
-function eager(source: string) {
-  const start = 'export function instantiate(';
-  if (!source.includes(start) || !source.endsWith('}\n')) throw new Error('UnexpectedSharedHostFactory');
-  return source.trimEnd().replace(start, 'export const instantiate = (function(') + ');\n';
-}
-
 export function buildLocalNodeAssets({root = repository, inputs = localNodePackageInputs(root),
   destination = join(root, 'packages/local-node'), compiledDirectory, check = false}: BuildOptions = {}) {
   const external = inputs.buildInputs;
@@ -38,7 +30,7 @@ export function buildLocalNodeAssets({root = repository, inputs = localNodePacka
     // Minify the shared Host to fit the startup image bound while preserving
     // its exported ABI keys.
     const built = name === 'client_values_host_abi/client_values_host_abi.js'
-      ? Buffer.from(transformSync(eager(adaptSharedHostRuntime(readFileSync(source, 'utf8'))), {
+      ? Buffer.from(transformSync(adaptSharedHostRuntime(readFileSync(source, 'utf8')), {
         loader: 'js', format: 'esm', target: 'node22', minifyWhitespace: true,
         minifyIdentifiers: true, legalComments: 'inline',
       }).code)

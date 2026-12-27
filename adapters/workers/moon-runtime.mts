@@ -130,7 +130,14 @@ function prepareSelectedRuntimeModules(entries: readonly (readonly [string, stri
 // Local SDK and Workers wrap the same MoonBit linked application. Only the
 // supplied caller, entropy and physical ports distinguish runtime instances.
 export function adaptSharedHostRuntime(source: string) {
-  return adaptWorkersRuntime(source, {sharedHost: true});
+  const factory = adaptWorkersRuntime(source, {sharedHost: true});
+  const declaration = '\nexport function instantiate(';
+  if (!factory.includes(declaration) || !factory.endsWith('}\n')) {
+    throw new Error('UnexpectedSharedHostFactory');
+  }
+  // Let V8 compile the outer factory early. Each call still receives its own
+  // physical seed and allocates independent Host state.
+  return factory.trimEnd().replace(declaration, '\nexport const instantiate = (function(') + ');\n';
 }
 
 // Worker production does not depend on either test-only numeric link unit.
