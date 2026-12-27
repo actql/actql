@@ -721,27 +721,38 @@ for (const transport of ['local', 'https']) {
 
   async function deferredModelApproval(t, observeHost) {
     const checkpointTtlMs = 90_000;
-    const f = await fixture(t, {transport, observeHost, resumeAfterAnswer: false, checkpointTtlMs, maxReviewBytes: 128 * 1024});
+    const f = await fixture(t, {transport, observeHost, resumeAfterAnswer: false,
+      modelAuthorizationLimits: {checkpoint_ttl_ms: checkpointTtlMs, max_review_bytes: 128 * 1024}});
     const waiting = f.phase('wait');
     assert.equal(waiting.status, 'waiting_checkpoint');
     assert.equal(Date.parse(waiting.summary.expiresAt) - Date.parse(waiting.summary.createdAt), checkpointTtlMs);
-    const limited = f.phase('probe-small-review', {maxReviewBytes: 16});
+    const limited = f.phase('probe-small-review', {reviewRequestBytes: 16});
     assertSameRun(waiting, limited);
     assert.equal(limited.status, 'waiting_checkpoint');
     assertSends(f, []);
-    const approved = f.phase('approve-deferred');
+    const approved = f.phase('approve-deferred', {}, 77);
     assertSameRun(waiting, approved);
-    assert.equal(approved.resolution.results[0].status, 'committed');
+    assert.equal(approved.checkpointCid, waiting.summary.checkpointCid);
+    const saved = JSON.parse(readCombinedModelRun(f).checkpoint);
+    const [answer] = f.read('model_invocation-signed.json');
+    assert.deepEqual(JSON.parse(saved.verified_wire).resolution, JSON.parse(answer.resolutionWire));
+    assert.equal(JSON.parse(saved.state).status, 'resuming');
+    assert.equal(JSON.parse(saved.resume_intent).state, 'pending');
     assertSends(f, []);
-    const recovered = f.phase('resume');
+    const recovered = f.phase('reconcile-approved', {attachOriginal: true});
     assertSameRun(waiting, recovered);
     assert.equal(recovered.status, 'succeeded');
+    assert.equal(recovered.control.physical_stop, 'confirmed');
     assert.deepEqual(recovered.rows, expectedRows());
     assertSends(f, ['alpha']);
-    const replay = f.phase('resume-again');
+    const replay = f.phase('resume-approved-again');
     assertSameRun(waiting, replay);
     assert.equal(replay.status, 'succeeded');
     assert.deepEqual(replay.rows, expectedRows());
+    assert.deepEqual(replay.resolution.results.map(result =>
+      [result.status, result.checkpointCid, result.resolutionCid]), [
+      ['duplicate', waiting.summary.checkpointCid, saved.resolution_cid],
+    ]);
     assertSends(f, ['alpha']);
   }
 

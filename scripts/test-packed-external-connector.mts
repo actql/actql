@@ -105,7 +105,7 @@ export async function buildExternalComputeFixture({coreRoot, connectorRoot, host
   await writeFile(runtimeManifest, 'supported_targets = "js"\n' +
     'pkgtype(kind: "foreign_library")\nimport {\n' +
     [...aliases].map(([alias, path]) => `  ${JSON.stringify(path)} @${alias},\n`).join('') + '}\n');
-  run('moon', ['build', '--frozen', '--target', 'js', '--release', '--target-dir', outputRoot,
+  run('moon', ['build', '--frozen', '--target', 'js', '--release', '-j', '2', '--target-dir', outputRoot,
     'src/runtime'], hostRoot, process.env);
   // The owned output directory was empty and this command requested exactly
   // one foreign-library target. Never select an older repository executable.
@@ -117,7 +117,7 @@ export async function buildExternalComputeFixture({coreRoot, connectorRoot, host
   await writeFile(entry,
     `import * as moon from ${modulePath(runtimes[0])};\nexport {moon};\n` +
     `export {installStrategyContributions} from './adapters/installed/strategy.generated.mjs';\n` +
-    `export {runtimeCore} from ${modulePath(join(coreRoot, 'adapters/host-common/runtime-core.mjs'))};\n` +
+    `export {ledgerUsageSnapshot} from ${modulePath(join(coreRoot, 'adapters/host-common/ledger-usage.mjs'))};\n` +
     `export {checked} from ${modulePath(join(coreRoot, 'adapters/host-common/runtime-result.mjs'))};\n`);
   // Preserve Node's URL semantics for relative ESM specifiers, and keep the
   // bundler inside the explicit package roots before it reads imported bytes.
@@ -147,7 +147,11 @@ export async function buildExternalComputeFixture({coreRoot, connectorRoot, host
         });
       },
     }]});
-  for (const path of Object.keys(bundled.metafile.inputs)) resolveOwned(resolve(path));
+  for (const path of Object.keys(bundled.metafile.inputs)) {
+    const input = resolveOwned(resolve(path));
+    assert.notEqual(input, join(coreRoot, 'adapters/host-common/runtime-core.mjs'),
+      'External Compute runs directly on the linked Host');
+  }
   assert.equal(bundled.outputFiles.length, 1);
   await writeFile(join(hostRoot, 'dist/index.mjs'), bundled.outputFiles[0].contents);
   await writeFile(join(hostRoot, 'build-receipt.json'), JSON.stringify({
