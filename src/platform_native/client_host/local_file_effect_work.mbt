@@ -531,6 +531,10 @@ pub fn NativeLocalFileEffectWork::close_request(
   self : Self,
   run : @local.ClientInstalledManagedRun?,
   models : Array[NativeClientMockModelWork],
+  source_execution? : (
+    @arena.InstalledArenaHost,
+    @arena.InstalledArenaRetainedExecution,
+  ),
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
   if self.first._retained_models.is_empty() {
     return self.close_direct_request(run)
@@ -603,6 +607,25 @@ pub fn NativeLocalFileEffectWork::close_request(
   // until those original physical children have retired and cut aliases.
   if self.lookup is Some(lookup) {
     @host.stop_client_keyed_lookup_input(lookup)
+  }
+  // Returning the Model's Store children can leave the previously entered
+  // Request frame. Reborrow only that original to return its Source children.
+  if !self.acquisition.sources.is_empty() &&
+    source_execution is Some((arena, execution)) {
+    let placement = match
+      arena.observe_domain_retained_execution_scope(execution) {
+      Ok(value) => Ok(value)
+      Err(_) => arena.observe_domain_retained_execution_cleanup_scope(execution)
+    }
+    match placement {
+      Err(issue) => return Err(Source(Execution(issue)))
+      Ok(@resources.RetainedReadEntered) => ()
+      Ok(@resources.RetainedReadUnentered) =>
+        match arena.enter_domain_retained_execution_cleanup(execution) {
+          Err(issue) => return Err(Source(Execution(issue)))
+          Ok(_) => ()
+        }
+    }
   }
   match self.acquisition.close_captures() {
     Err(issue) => return Err(Source(issue))
