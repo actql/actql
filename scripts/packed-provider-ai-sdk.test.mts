@@ -1008,20 +1008,20 @@ test('unsupported registered model has one saved refusal and no second admission
   }
 });
 
-test('retained original without a selected binding remains readable and refuses execution replay', () => {
+test('published original without a retained input replays the same intent and rejects a different one', () => {
   const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   const observation = {phase: 'retained-unbound', firstCloseReturned: true, aliveScopedFD0: true,
     projectCredential: true, registeredSdk: true, capabilityRoutes: ['fixture-chat', 'fixture-unsupported'],
     originalRunDefinitionCid: cid('1'), capabilityJournal: {supported: {
       providerBindingCid: cid('2'), savedAttempts: 1, attemptCid: cid('3'), entrySha256: cid('4'), settlementSha256: cid('5'),
     }}, calls: 0, projectTlsConnects: 0, originalModelStarts: 0, capabilityCredentialReads: 0,
-    deniedCredentialReads: 0, historicalSavedAfterChange: true, changedIssue: 'SubmissionRefused',
-    changedReason: 'model_provider_selection_unavailable',
+    deniedCredentialReads: 0, historicalSavedAfterChange: true, replayedSubmissionRef: {id: 'first'}, changedIssue: 'SubmissionConflict',
+    changedReason: 'intent',
     missingBindingEvidence: {originalSha256: cid('6'), admittedSha256: cid('7')}};
   const check = (value: Observation, pid = 22) => checkPackedProviderObservation({caseId: 'registered-capabilities',
     phase: 'retained-unbound', pid, originalPid: 21, observation: value});
   check(observation);
-  for (const wrong of [{historicalSavedAfterChange: false}, {changedIssue: 'SubmissionConflict'}, {changedReason: 'model_provider_selection'},
+  for (const wrong of [{historicalSavedAfterChange: false}, {replayedSubmissionRef: undefined}, {changedIssue: 'SubmissionRefused'}, {changedReason: 'model_provider_selection'},
     {calls: 1}, {originalModelStarts: 1}, {capabilityCredentialReads: 1}, {missingBindingEvidence: undefined},
     {capabilityJournal: {supported: {...observation.capabilityJournal.supported, settlementSha256: 'missing'}}}]) {
     assert.throws(() => check({...observation, ...wrong}), {code: 'ERR_ASSERTION'});

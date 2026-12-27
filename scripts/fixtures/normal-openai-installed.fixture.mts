@@ -879,7 +879,7 @@ let externalCredentialReads = 0, trackedCredentialReads = 0, duplicateObservatio
 let cancellation, unknownControl;
 let deniedSubmission, replayedSubmissionRef, changedIssue, changedReason, historicalSavedAfterChange;
 let missingBinding, savedAdmissionBefore: {providerBindingCid: string} | undefined;
-const enteredBefore = registeredUnknown || responsesOverLimit ? await startupModelJournalCounts() : undefined;
+const enteredBefore = retainedUnbound || registeredUnknown || responsesOverLimit ? await startupModelJournalCounts() : undefined;
 const registeredBinding = capabilities || registeredUnknown
   ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedProviderBinding : undefined;
 function readSelectedModelJournal(ref: RunRef, expected: 'saved' | 'unknown') {
@@ -1020,18 +1020,20 @@ try {
     const readOriginal = async () => {
       const lookup = await client!.lookupSubmission(submissionRef);
       assert.equal(lookup.kind, 'ready');
+      assert.deepEqual(lookup.submissionRef, submissionRef);
       assert.deepEqual(lookup.admission.ref, ref);
       await checkResult(await client!.attach(ref),
         {id: 'original-text', outcome: 'ok', value: {answer: true}}, 0);
+      return lookup;
     };
     const selected = program('model-task:first', 'text', 'first', 'string');
+    const baseline = retainedUnbound ? await readOriginal() : undefined;
+    const replay = await client.start(selected, {submissionRef});
+    assert.deepEqual(replay.ref, ref);
+    replayedSubmissionRef = submissionRef;
+    await checkResult(replay, {id: 'original-text', outcome: 'ok', value: {answer: true}}, 0);
     if (changedRoute) {
-      // The saved submission is bound to the original route. Only a new
-      // submission selects the replacement, which cannot produce this Task.
-      const replay = await client.start(selected, {submissionRef});
-      assert.deepEqual(replay.ref, ref);
-      replayedSubmissionRef = submissionRef;
-      await checkResult(replay, {id: 'original-text', outcome: 'ok', value: {answer: true}}, 0);
+      // Only a new submission selects the replacement route.
       const next = client.newSubmission({nonce: 'changed-provider'});
       assert.notDeepEqual(next, submissionRef);
       deniedModel = true;
@@ -1051,17 +1053,25 @@ try {
       assert.equal(refusal.intentCid, deniedSubmission!.intentCid);
       await readOriginal();
     } else {
-      await readOriginal();
-      await assert.rejects(client.start(selected, {submissionRef}), error => {
+      // A published Run needs no new execution. Its original intent still binds the ref.
+      assert(baseline);
+      const before = await replay.status();
+      assert.equal(before.status, 'succeeded');
+      assert.equal(before.control?.physical_stop, 'confirmed');
+      const other = program('model-task:first', 'text', 'different', 'string');
+      await assert.rejects(client.start(other, {submissionRef}), error => {
         changedIssue = (error as ModelIssue).code;
         const attempt = getSubmissionAttempt(error);
-        assert.equal(attempt?.kind, 'refused');
-        changedReason = attempt.reason;
+        assert.equal(attempt?.kind, 'conflict');
         assert('submissionRef' in attempt);
+        changedReason = attempt.reason;
         assert.deepEqual(attempt.submissionRef, submissionRef);
-        assert.equal(attempt.guarantee, 'attempt_uncommitted_unconsumed');
-        return changedIssue === 'SubmissionRefused' && changedReason === 'model_provider_selection_unavailable';
+        assert.notEqual(attempt.intentCid, baseline.intentCid);
+        return changedIssue === 'SubmissionConflict' && changedReason === 'intent';
       });
+      assert.deepEqual(await readOriginal(), baseline);
+      assert.deepEqual((await replay.status()).control, before.control);
+      assert.deepEqual([unexpectedProjectConnection, peerTcpAccepts], [false, 0]);
     }
     historicalSavedAfterChange = true;
     assert.equal(calls, 0);
@@ -1339,7 +1349,10 @@ if (directJournal !== undefined) assert.equal(observeOwnScopedStateFds([resolve(
 if (deniedSubmission) assertSingleModelAdmission(originalRef!, 'SavedSuccess');
 const capabilityJournal = capabilities ? {supported: readSelectedModelJournal(originalRef!, 'saved')} : undefined;
 if (changedRoute || retainedUnbound) assert.deepEqual(capabilityJournal!.supported, savedAdmissionBefore);
+let replayStarts;
 if (retainedUnbound) {
+  replayStarts = assertSingleModelAdmission(originalRef!, 'SavedSuccess') - enteredBefore!.modelAttempts;
+  assert.equal(replayStarts, 0);
   verifyFixtureCombinedModelInputStillAbsent(originalRef!, missingBinding!);
 }
 const enteredAfter = registeredUnknown ? assertSingleModelAdmission(originalRef!, 'EnteredUnknown') : undefined;
@@ -1408,7 +1421,7 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
   ...(capabilities ? {capabilityRoutes: [selectedRoute.selector, deniedAlias], capabilityCredentialReads,
     deniedCredentialReads, capabilityJournal,
     ...(deniedSubmission === undefined ? {} : {deniedSubmission}),
-    ...(changedRoute ? {replayedSubmissionRef} : {}),
+    ...(changedRoute || retainedUnbound ? {replayedSubmissionRef} : {}),
     ...(changedIssue === undefined ? {} : {changedIssue, changedReason, historicalSavedAfterChange})} : {}),
   ...(retainedUnbound ? {missingBindingEvidence: missingBinding!} : {}),
   ...(mixed ? {mixedProviders: routes.map(original => original.providerId),
@@ -1416,7 +1429,7 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
   ...(warmOriginals === undefined ? {} : {warmOriginals}),
   ...(registeredEvidence === undefined ? {} : {
     ...(registeredHttpFailure === undefined ? {registeredEvidence} : {}),
-    originalModelStarts: fresh ? registeredEvidence.length : 0, originalRunDefinitionCid: originalRef!.runDefinitionCid,
+    originalModelStarts: fresh ? registeredEvidence.length : replayStarts ?? 0, originalRunDefinitionCid: originalRef!.runDefinitionCid,
   }),
   ...(trackOriginal ? {originalModelStarts: work.forOriginal(originalRef!).modelCallStarts,
     originalRunDefinitionCid: originalRef!.runDefinitionCid} : {}),

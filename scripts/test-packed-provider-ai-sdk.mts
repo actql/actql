@@ -435,8 +435,9 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
         journal.supported.settlementSha256]) assert.match(identity as string, /^sha256:[0-9a-f]{64}$/u);
     }
     if (phase === 'retained-unbound') {
-      assert.equal(value.changedIssue, 'SubmissionRefused');
-      assert.equal(value.changedReason, 'model_provider_selection_unavailable');
+      assert(value.replayedSubmissionRef);
+      assert.equal(value.changedIssue, 'SubmissionConflict');
+      assert.equal(value.changedReason, 'intent');
       const evidence = value.missingBindingEvidence as {originalSha256: string; admittedSha256: string} | undefined;
       assert(evidence !== undefined);
       for (const identity of [evidence.originalSha256, evidence.admittedSha256]) assert.match(identity, /^sha256:[0-9a-f]{64}$/u);
