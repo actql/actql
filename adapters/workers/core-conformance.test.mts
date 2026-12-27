@@ -112,18 +112,19 @@ test('shared Run status confirms a lost COMMIT reply inside the original Journal
 test('shared saved Result read preserves acknowledged bytes and the original attempt in workerd', async t => {
   const {source} = await buildCoreConformance();
   const runtime = createTestRuntime(source);
-  const opening = ['clock', 'read', 'authorize', 'grant', 'usage', 'start'];
+  const opening = ['clock', 'read', 'authorize', 'grant', 'usage', 'clock', 'start'];
+  const firstChunk = ['clock', 'open', 'clock', 'chunk'];
   const output = '{"value":7}\n';
-  const transfer = ['open', 'chunk', 'write', 'chunk', 'write', 'chunk', 'release', 'finish', 'clock', 'terminal'];
-  const failed = ['open', 'chunk', 'write', 'chunk', 'write', 'release', 'clock', 'terminal'];
+  const transfer = [...firstChunk, 'clock', 'write', 'chunk', 'write', 'chunk', 'release', 'finish', 'clock', 'terminal'];
+  const failed = [...firstChunk, 'clock', 'write', 'chunk', 'write', 'release', 'clock', 'terminal'];
   try {
     for (const [mode, reply, delivered, state, trace] of [
       ['complete', 'delivered', output, 'succeeded', [...opening, ...transfer]],
       ['retained', 'retained', output, 'succeeded', [...opening, ...transfer, 'clock', 'read', 'authorize']],
       ['reused-grant', 'delivered', output + output, 'succeeded', [...opening, ...transfer, ...opening, ...transfer]],
       ['denied', 'denied', '', undefined, ['clock', 'read', 'authorize']],
-      ['cancel', 'cancelled', '{"value":', 'cancelled', [...opening, 'open', 'chunk', 'write', 'release', 'clock', 'terminal']],
-      ['cancel-during-read', 'cancelled', '', 'cancelled', [...opening, 'open', 'chunk', 'release', 'clock', 'terminal']],
+      ['cancel', 'cancelled', '{"value":', 'cancelled', [...opening, ...firstChunk, 'clock', 'write', 'release', 'clock', 'terminal']],
+      ['cancel-during-read', 'cancelled', '', 'cancelled', [...opening, ...firstChunk, 'release', 'clock', 'terminal']],
       ['start-lost', 'start-unknown', '', 'streaming', [...opening, 'read-attempt']],
       ['terminal-lost', 'recovered', output, 'succeeded', [...opening, ...transfer, 'read-attempt']],
       ['terminal-read-return-lost', 'terminal-read-recovered', output, 'succeeded',
@@ -137,7 +138,7 @@ test('shared saved Result read preserves acknowledged bytes and the original att
       ['material-failure-write-refused', 'material-failure-recorded', '{"value":7', 'failed',
         [...opening, ...failed, 'terminal']],
       ['output-limited', 'output-limited', '', 'failed',
-        [...opening, 'open', 'chunk', 'release', 'clock', 'terminal']],
+        [...opening, ...firstChunk, 'release', 'clock', 'terminal']],
       ['invalid-chunk-bound', 'invalid-chunk-bound', '', undefined, []],
       ['failure-write-refused', 'failure-recorded', '{"value":7', 'failed', [...opening, ...failed, 'terminal']],
     ] as const) {

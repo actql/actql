@@ -357,24 +357,6 @@ test('initial availability uses the returned durable sample', async () => {
   assert.equal(input.state.chunks.length, 0);
 });
 
-test('authorization and persistence delays cannot extend expiry', async () => {
-  for (const phase of ['authorization', 'persistence']) {
-    const input = fixture({grantEnd: instant(0),
-      authorize(state) {
-        if (phase === 'authorization') state.wall = instant(1);
-      },
-      afterSample(state) {
-        if (phase === 'persistence' && state.observations === 1) {
-          state.wall = instant(1);
-        }
-      }});
-    await assert.rejects(input.deliver(), {code: 'ResultDeliveryDenied'});
-    assert.equal(input.state.chunks.length, 0);
-    assert.equal(input.state.finishes, 0);
-    assert.equal(input.state.attempts.length, 0);
-  }
-});
-
 test('true clock rollback is refused with no sink effect', async () => {
   for (const phase of ['durable', 'callback', 'post-persistence']) {
     const input = fixture({

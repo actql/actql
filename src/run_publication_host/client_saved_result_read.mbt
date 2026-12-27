@@ -191,17 +191,37 @@ fn matches_saved_result_terminal_predecessor(
 }
 
 ///|
+fn[Cause] check_saved_result_before_send(
+  clock : ClientSavedResultClock[Cause],
+  grant : @publication.PublicationContract,
+) -> Result[Unit, ClientSavedResultReadIssue[Cause]] {
+  (clock.read)()
+  .map_err(cause => SavedResultClockFailure(cause))
+  .bind(at => {
+    if @publication.result_read_grant_valid_at(grant, at) {
+      Ok(())
+    } else {
+      Err(SavedResultIssuanceFailure(DeliveryIssuanceExpiredGrant))
+    }
+  })
+}
+
+///|
 async fn[Evidence, Cause] transfer_saved_result(
   request : ClientSavedResultReadRequest,
   start : ClientSavedResultStart[Evidence],
   material : ClientSavedResultMaterialPort[Evidence, Cause],
   sink : ClientSavedResultSink[Cause],
+  clock : ClientSavedResultClock[Cause],
   progress : @publication.DeliverySinkProgress,
   failure_tail : Ref[Int32?],
   cancelled : () -> Bool,
 ) -> Result[Int64, ClientSavedResultReadIssue[Cause]] {
   if cancelled() || @async.is_being_cancelled() {
     return Err(SavedResultCancelled)
+  }
+  if check_saved_result_before_send(clock, start.grant) is Err(issue) {
+    return Err(issue)
   }
   let selected = start.selected.material()
   let returned : Ref[Result[Unit, Cause]] = Ref(Ok(()))
@@ -213,6 +233,9 @@ async fn[Evidence, Cause] transfer_saved_result(
     }
     defer {
       returned.val = @async.protect_from_cancel(() => (lease.release)())
+    }
+    if check_saved_result_before_send(clock, start.grant) is Err(issue) {
+      return Err(issue)
     }
     let mut rows = 0L
     let mut offset = 0L
@@ -236,6 +259,13 @@ async fn[Evidence, Cause] transfer_saved_result(
       }
       if progress.offer(chunk.bytes, false) is Err(issue) {
         return Err(SavedResultProgressFailure(issue))
+      }
+      // Check after hashing and before invoking the sink. Once the sink
+      // acknowledges bytes, the original authority applies until settlement.
+      if offset == 0L &&
+        check_saved_result_before_send(clock, start.grant) is Err(issue) {
+        ignore(progress.observe_failure(OfferNotInvoked))
+        return Err(issue)
       }
       match (sink.write)(chunk.bytes) {
         Ok(_) =>
@@ -327,6 +357,9 @@ async fn[Mark, Evidence, Attempt, Cause] drive_saved_result(
         Ok(value) => value
         Err(issue) => return Err(SavedResultProgressFailure(issue))
       }
+      if check_saved_result_before_send(clock, start.grant) is Err(issue) {
+        return Err(issue)
+      }
       @async.protect_from_cancel(() => {
         let outcome = (journal.compare_exchange)(start.plan, start.evidence)
         confirm_saved_result_write(
@@ -346,13 +379,18 @@ async fn[Mark, Evidence, Attempt, Cause] drive_saved_result(
     delivery => {
       let (start, _, progress) = delivery
       transfer_saved_result(
-        request, start, material, sink, progress, failure_tail, cancelled,
+        request, start, material, sink, clock, progress, failure_tail, cancelled,
       )
     },
-    (_, _) => {
+    (delivery, confirmed) => {
+      let (start, _, _) = delivery
       @async.handle_cancellation(() => {
         if cancelled() {
           return Err(SavedResultCancelled)
+        }
+        if confirmed == 0L &&
+          check_saved_result_before_send(clock, start.grant) is Err(issue) {
+          return Err(issue)
         }
         (sink.finish)().map_err(cause => SavedResultSinkFinishFailure(cause))
       }).unwrap_or(Err(SavedResultCancelled)) catch {

@@ -325,9 +325,22 @@ test "SDK terminal proposal requires explicit sink completion and is not saved s
 }
 
 ///|
+#derive(Eq)
+priv enum SavedResultTerminalScenario {
+  ExpireDuringAuthorization
+  ExpireDuringStart
+  ExpireDuringOpen
+  ExpireDuringFirstRead
+  ExpireAfterAcknowledgement
+  CancelAfterAcknowledgement
+}
+
+///|
 // Use the shared driver with typed material, sink and journal ports. The
 // packed tests observe the durable receipt through the public Client.
-async fn verify_shared_saved_result_terminal(cancel_after_ack : Bool) -> Unit {
+async fn verify_shared_saved_result_terminal(
+  scenario : SavedResultTerminalScenario,
+) -> Unit {
   let fixture = sdk_read_fixture()
   defer (fixture.cleanup)()
   let limits : @publication.CommittedPublicationLimits = {
@@ -392,6 +405,7 @@ async fn verify_shared_saved_result_terminal(cancel_after_ack : Bool) -> Unit {
   let allowed = Ref(true)
   let cancelled = Ref(false)
   let authorization_checks = Ref(0)
+  let material_reads = Ref(0)
   let observations : Array[String] = []
   let grant = selected
     .issue_result_grant(
@@ -430,22 +444,30 @@ async fn verify_shared_saved_result_terminal(cancel_after_ack : Bool) -> Unit {
       guard read is ReadSavedResult(observed) else {
         abort("Expected an original Result read")
       }
-      @host.prepare_client_saved_result_read(request, observed, original, (), _ => {
-        Ok(None)
-      }).map(admission => {
+      let admission = @host.prepare_client_saved_result_read(
+        request,
+        observed,
+        original,
+        (),
+        _ => Ok(None),
+      )
+      if scenario == ExpireDuringAuthorization {
+        @async.pause()
+        now.val = expired
+      }
+      admission.map(admission => {
         original: SavedResultReadOriginal(admission),
         stamp: Some(()),
       })
     },
     compare_exchange: (write, _) => {
-      events.push(
-        if writes.is_empty() {
-          "START Write"
-        } else {
-          "terminal Write"
-        },
-      )
+      let start = writes.is_empty()
+      events.push(if start { "START Write" } else { "terminal Write" })
       writes.push(write)
+      if start && scenario == ExpireDuringStart {
+        @async.pause()
+        now.val = expired
+      }
       Committed(Some(()))
     },
     read_attempt: (_, _, _) => abort("The committed Write must not be retried"),
@@ -459,9 +481,18 @@ async fn verify_shared_saved_result_terminal(cancel_after_ack : Bool) -> Unit {
         assert_eq(material.row_count, 1L)
         assert_eq(format, "jsonl")
         events.push("open material")
+        if scenario == ExpireDuringOpen {
+          @async.pause()
+          now.val = expired
+        }
         Ok({
           read: (offset, _) => {
             assert_false(cancelled.val)
+            material_reads.val += 1
+            if scenario == ExpireDuringFirstRead {
+              @async.pause()
+              now.val = expired
+            }
             match offset {
               0L => Ok(Some({ bytes: delivered, rows: 1L, }))
               8L => Ok(None)
@@ -481,7 +512,7 @@ async fn verify_shared_saved_result_terminal(cancel_after_ack : Bool) -> Unit {
         assert_eq(bytes, delivered)
         now.val = expired
         allowed.val = false
-        cancelled.val = cancel_after_ack
+        cancelled.val = scenario == CancelAfterAcknowledgement
         events.push("write bytes")
         Ok(())
       },
@@ -499,13 +530,143 @@ async fn verify_shared_saved_result_terminal(cancel_after_ack : Bool) -> Unit {
     },
     () => cancelled.val,
   )
-  if cancel_after_ack {
+  async fn reopen(retained : @host.ClientSavedResultReadMaterials) {
+    @host.client_read_saved_result(
+      request,
+      {
+        ..journal,
+        read_original: read => {
+          guard read is ReadSavedResult(observed) else {
+            abort("Expected the original retained delivery")
+          }
+          @host.prepare_client_saved_result_read(
+            request,
+            observed,
+            retained,
+            (),
+            _ => abort("A retained delivery must not open the grant-use point"),
+          ).map(original => {
+            original: SavedResultReadOriginal(original),
+            stamp: Some(()),
+          })
+        },
+        compare_exchange: (_, _) => {
+          abort("A retained delivery must not write again")
+        },
+      },
+      {
+        open: (_, _, _) => {
+          abort("A retained delivery must not reopen its material")
+        },
+      },
+      {
+        write: _ => abort("A retained delivery must not offer its material"),
+        finish: () => {
+          abort("A retained delivery must not finish the sink again")
+        },
+      },
+      { read: () => Ok(expired), },
+      () => false,
+    )
+  }
+  assert_eq(authorization_checks.val, 1)
+  assert_eq(observations[0], at)
+  assert_eq(observations[observations.length() - 1], expired)
+  match scenario {
+    ExpireDuringAuthorization => {
+      assert_true(
+        outcome is Err(SavedResultIssuanceFailure(DeliveryIssuanceExpiredGrant)),
+      )
+      assert_true(events.is_empty())
+      assert_true(writes.is_empty())
+      assert_eq(material_reads.val, 0)
+      return
+    }
+    ExpireDuringStart | ExpireDuringOpen | ExpireDuringFirstRead => {
+      assert_true(
+        outcome is Err(SavedResultIssuanceFailure(DeliveryIssuanceExpiredGrant)),
+      )
+      assert_eq(
+        events,
+        if scenario == ExpireDuringStart {
+          ["START Write", "terminal Write"]
+        } else {
+          ["START Write", "open material", "return material", "terminal Write"]
+        },
+      )
+      assert_eq(
+        material_reads.val,
+        if scenario == ExpireDuringFirstRead {
+          1
+        } else {
+          0
+        },
+      )
+      assert_eq(writes.length(), 2)
+      let start = writes[0].mutations
+        .iter()
+        .find_first(change => {
+          change.target.namespace_name == "delivery_record_head"
+        })
+        .unwrap()
+      let terminal = writes[1]
+      assert_eq(terminal.guards.length(), 1)
+      assert_eq(terminal.guards[0].row.body, start.body)
+      assert_eq(terminal.mutations.length(), 2)
+      let closed = terminal.mutations
+        .iter()
+        .find_first(change => {
+          change.target.namespace_name == "delivery_record_head"
+        })
+        .unwrap()
+      assert_eq(closed.target.key, start.target.key)
+      assert_eq(closed.expected_revision, Some(0L))
+      let record = @publication.admit_publication_contract(
+        "delivery_record",
+        @utf8.decode(closed.body),
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      ).unwrap()
+      let facts = @publication.project_delivery_record(record).unwrap()
+      assert_eq(facts.delivery_attempt_cid, start.target.key)
+      assert_eq(facts.state, "failed")
+      assert_eq(facts.confirmed_byte_count, 0L)
+      assert_eq(facts.result_delivery_receipt_cid, None)
+      guard @json.parse(@utf8.decode(closed.body)) is Object(terminal_record) else {
+        fail("Expected the original failed delivery record")
+      }
+      assert_eq(terminal_record.get("exposure"), Some(Json::string("exact")))
+      assert_eq(terminal_record.get("observed_at"), Some(Json::string(expired)))
+      let stored_attempt = writes[0].mutations
+        .iter()
+        .find_first(change => {
+          change.target.namespace_name == "publication_contract" &&
+          change.target.key == start.target.key
+        })
+        .unwrap()
+      let attempt = @publication.admit_publication_contract(
+        "delivery_attempt",
+        @utf8.decode(stored_attempt.body),
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      ).unwrap()
+      let retained = {
+        ..original,
+        attempt: RetainedSavedResult(attempt, grant, Some(record), None),
+      }
+      assert_true(reopen(retained) is Err(SavedResultAttemptClosed))
+      return
+    }
+    ExpireAfterAcknowledgement | CancelAfterAcknowledgement => ()
+  }
+  assert_eq(observations.iter().filter(value => value == expired).count(), 1)
+  if scenario == CancelAfterAcknowledgement {
     assert_true(outcome is Err(SavedResultCancelled))
     assert_eq(events, [
       "START Write", "open material", "write bytes", "return material", "terminal Write",
     ])
-    assert_eq(authorization_checks.val, 1)
-    assert_eq(observations, [at, expired])
     assert_eq(writes.length(), 2)
     let initial = writes[0].mutations
       .iter()
@@ -539,8 +700,6 @@ async fn verify_shared_saved_result_terminal(cancel_after_ack : Bool) -> Unit {
     "START Write", "open material", "write bytes", "return material", "finish sink",
     "terminal Write",
   ])
-  assert_eq(observations, [at, expired])
-  assert_eq(authorization_checks.val, 1)
   assert_true(result.origin is FirstDelivery)
   assert_eq(result.confirmed, 8L)
   assert_eq(result.sha256, sdk_payload_expected_delivery_hash)
@@ -624,41 +783,7 @@ async fn verify_shared_saved_result_terminal(cancel_after_ack : Bool) -> Unit {
       Some(result.receipt),
     ),
   }
-  let recovered = @host.client_read_saved_result(
-    request,
-    {
-      ..journal,
-      read_original: read => {
-        guard read is ReadSavedResult(observed) else {
-          abort("Expected the original retained delivery")
-        }
-        @host.prepare_client_saved_result_read(
-          request,
-          observed,
-          retained,
-          (),
-          _ => abort("A retained delivery must not open the grant-use point"),
-        ).map(original => {
-          original: SavedResultReadOriginal(original),
-          stamp: Some(()),
-        })
-      },
-      compare_exchange: (_, _) => {
-        abort("A retained delivery must not write again")
-      },
-    },
-    {
-      open: (_, _, _) => {
-        abort("A retained delivery must not reopen its material")
-      },
-    },
-    {
-      write: _ => abort("A retained delivery must not offer its material"),
-      finish: () => abort("A retained delivery must not finish the sink again"),
-    },
-    { read: () => Ok(at), },
-    () => false,
-  ).unwrap()
+  let recovered = reopen(retained).unwrap()
   assert_true(recovered.origin is ConfirmedDelivery)
   assert_eq(
     @publication.publication_contract_identity(recovered.record),
@@ -672,12 +797,32 @@ async fn verify_shared_saved_result_terminal(cancel_after_ack : Bool) -> Unit {
 
 ///|
 async test "shared saved Result success returns its material before offering the exact terminal Write" {
-  verify_shared_saved_result_terminal(false)
+  verify_shared_saved_result_terminal(ExpireAfterAcknowledgement)
 }
 
 ///|
 async test "shared saved Result cancellation after sink acknowledgement keeps the original prefix" {
-  verify_shared_saved_result_terminal(true)
+  verify_shared_saved_result_terminal(CancelAfterAcknowledgement)
+}
+
+///|
+async test "shared saved Result expiry during authorization refuses before START" {
+  verify_shared_saved_result_terminal(ExpireDuringAuthorization)
+}
+
+///|
+async test "shared saved Result expiry at START acknowledgement closes the same attempt" {
+  verify_shared_saved_result_terminal(ExpireDuringStart)
+}
+
+///|
+async test "shared saved Result expiry during open returns the exact lease without reading" {
+  verify_shared_saved_result_terminal(ExpireDuringOpen)
+}
+
+///|
+async test "shared saved Result expiry during the first read returns the lease without sending" {
+  verify_shared_saved_result_terminal(ExpireDuringFirstRead)
 }
 
 ///|
