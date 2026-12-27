@@ -376,6 +376,11 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
       }
   }
   submission.model.resume_reference = None
+  // A confirmed capacity refusal was already recorded by the original stop
+  // owner. Reconciliation can now read it through the current Run authority.
+  if closed is Ok(_) && submission.model.acknowledged_capacity_failure {
+    return Ok(())
+  }
   published.bind(_ => closed)
 }
 

@@ -175,6 +175,7 @@ fn NativeLocalStoreOperation::defer_model_settlement_refusal(
   start : NativeValuesWorkStart,
   refusal : NativeBoundModelSettlementRefusal,
   clock : () -> String,
+  retain_capacity~ : ((NativeLocalValuesPublicationStage) -> Unit)? = None,
 ) -> Bool {
   guard self.receiver.run_stop_after_return is None else { return false }
   let capture = self.receiver.capture
@@ -193,7 +194,12 @@ fn NativeLocalStoreOperation::defer_model_settlement_refusal(
       )
     })
     .bind(result => result)
-    .map(_ => None)
+    .map(state => {
+      if refusal.values_failure() is Some(_) && retain_capacity is Some(retain) {
+        retain(ObservedCapacityFailure(state))
+      }
+      None
+    })
   })
   true
 }

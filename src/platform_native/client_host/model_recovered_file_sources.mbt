@@ -740,6 +740,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
           start,
           refusal,
           clock,
+          retain_capacity=content_publication.map(value => value.1),
         ) {
         return Ok(DeferredOriginalFileModelRefusal)
       }

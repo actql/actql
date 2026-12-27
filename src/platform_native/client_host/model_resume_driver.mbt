@@ -603,6 +603,7 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
                 self.works,
                 self.clock,
                 model_issue=original_model_issue(),
+                retain_capacity=retain_publication,
               ) {
               Ok(RecordedModelInputRefusal(state)) =>
                 return Ok(ObservedOriginalModelRefusal(state))

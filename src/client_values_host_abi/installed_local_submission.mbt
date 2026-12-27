@@ -2803,6 +2803,8 @@ fn InstalledLocalSubmission::retain_publication_stage(
 ) -> Unit {
   match stage {
     ResultContexts(contexts) => self.contexts = Some(contexts)
+    ObservedCapacityFailure(_) =>
+      self.model.acknowledged_capacity_failure = true
     PreparedSave(pending) => self.pending = Some(pending)
     GeneratedTerminalContent(content) => self.terminal_content = Some(content)
     AbandonedTerminalContent => self.terminal_content = None

@@ -292,6 +292,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
   works : Array[NativeClientMockModelWork],
   observed_at : () -> String,
   model_issue~ : NativeClientMockModelIssue? = None,
+  retain_capacity~ : ((NativeLocalValuesPublicationStage) -> Unit)? = None,
 ) -> Result[NativeModelInputRefusal, NativeLocalStoreOperationIssue] noraise {
   if works is [work] &&
     original_overrun_failure(failure.issue, model_issue) &&
@@ -345,6 +346,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
         start,
         original,
         observed_at,
+        retain_capacity~,
       ) {
       return Ok(DeferredModelInputRefusal)
     }
