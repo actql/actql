@@ -7,7 +7,7 @@ test "registered SDK configuration preserves finite defaults and the original am
     seed: Some(-9007199254740991.0),
   }
   let budget : RegisteredSdkBudgetOptions = {
-    rows: 64.0,
+    rows: 65.0,
     calls: 9007199254740991L,
     tokens: 9007199254740991L,
     cost_units: 9007199254740991L,
@@ -21,6 +21,24 @@ test "registered SDK configuration preserves finite defaults and the original am
     )
     is Ok(_),
   )
+  assert_true(
+    validate_registered_sdk_configuration(
+      generation,
+      { ..budget, rows: 9007199254740991.0, },
+      (100, 200, 300, 400),
+    )
+    is Ok(_),
+  )
+  for rows in [0.0, -1.0, 64.5, 9007199254740992.0] {
+    assert_true(
+      validate_registered_sdk_configuration(
+        generation,
+        { ..budget, rows, },
+        (100, 200, 300, 400),
+      )
+      is Err(InvalidConfiguration),
+    )
+  }
   assert_true(
     validate_registered_sdk_configuration(
       generation,

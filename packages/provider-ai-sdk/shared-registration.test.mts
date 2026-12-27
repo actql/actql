@@ -30,7 +30,8 @@ test('the public registration lends one immutable batch of provider options to t
   const route = {selector: 'alias', temperature: 0.25, topP: 0.5, maxOutputTokens: 2, taskMaxOutputTokens: 6, seed: 19};
   const register = createRegisteredSdkProviders(Object.freeze([
     Object.freeze({...options, modelGeneration: Object.freeze([route])}),
-    Object.freeze({...options, providerId: 'models/second', maxSecretBytes: 64}),
+    Object.freeze({...options, providerId: 'models/second', maxSecretBytes: 64,
+      budget: {...options.budget, maxRows: Number.MAX_SAFE_INTEGER}}),
   ]));
   const captures: Parameters<Context['installSharedRegisteredSdk']>[0][] = [];
   const context: Context = {
@@ -57,6 +58,7 @@ test('the public registration lends one immutable batch of provider options to t
   assert.deepEqual(configurations[0]!.modelGeneration, [
     {selector: 'alias', temperature: 0.25, topP: 0.5, maxOutputTokens: 2, taskMaxOutputTokens: 6, seed: 19},
   ]);
+  assert.equal(configurations[1]!.budget.maxRows, Number.MAX_SAFE_INTEGER);
   assert.equal(configurations[1]!.modelGeneration, undefined);
 });
 
@@ -69,6 +71,8 @@ test('invalid generation, budget, deadline or route options refuse before handin
   for (const override of [
     {modelId: 'foreign'}, {baseURL: 'https://foreign.invalid'}, {apiKeyFile: 'unread'},
     {budget: {...options.budget, maxCalls: 0n}},
+    ...[0, -1, 64.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]
+      .map(maxRows => ({budget: {...options.budget, maxRows}})),
     {budget: {...options.budget, maxTokens: 9007199254740992n}},
     {budget: {...options.budget, maxCostUnits: 18446744073709551617n}},
     {generation: {...options.generation, seed: Number.NaN}},

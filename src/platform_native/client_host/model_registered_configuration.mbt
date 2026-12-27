@@ -60,7 +60,7 @@ pub fn validate_registered_sdk_configuration(
 ) -> Result[Unit, RegisteredSdkConfigurationIssue] {
   guard registered_sdk_generation_options_valid(generation) &&
     budget.rows >= 1.0 &&
-    budget.rows <= 64.0 &&
+    budget.rows <= 9007199254740991.0 &&
     budget.rows.trunc() == budget.rows &&
     registered_sdk_budget_amount(budget.calls) &&
     registered_sdk_budget_amount(budget.tokens) &&
