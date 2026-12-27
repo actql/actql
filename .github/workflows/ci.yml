@@ -119,7 +119,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          fetch-depth: 0
+          # CI branch pushes select all targets and only verify the tested HEAD.
+          fetch-depth: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ci/') && '1' || '0' }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22.22.0
@@ -3556,7 +3557,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 1
       - name: Set up pinned Node for the required gate and evidence consumers
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
