@@ -175,7 +175,7 @@ function checkInstalledRuns(activation: Awaited<ReturnType<InstalledCases['exerc
   assert.deepEqual(activation.failures, []);
   assert.equal(activation.cleanups.length, 1);
   assert.equal((activation.cleanups[0] as {resourceUsage: {attempts: string}}).resourceUsage.attempts, '1');
-  const {original, reopened, starts, closed, foreign} = admission;
+  const {original, reopened, starts, closed, foreign, maximumSeed} = admission;
   assert.equal(original.planning.accepted, true);
   assert.equal(original.planning.unsupportedVerified, false);
   assert.ok(original.planning.steps > 0);
@@ -199,6 +199,18 @@ function checkInstalledRuns(activation: Awaited<ReturnType<InstalledCases['exerc
   assert.equal(starts, 1);
   assert.equal(closed, 'ClientConnectionDenied');
   assert.equal(foreign, 'RunStateAccessDenied');
+  assert.equal(maximumSeed.original.value.status, 'succeeded');
+  assert.equal(maximumSeed.original.stop, 'confirmed');
+  assert.deepEqual(maximumSeed.original.value.rows, [{id: 2}]);
+  assert.deepEqual(maximumSeed.original.columns, [{name: 'id', type: 'number', nullable: false}]);
+  assert.deepEqual(maximumSeed.original.tasks, [0]);
+  assert.deepEqual(maximumSeed.reopened, maximumSeed.original);
+  assert.deepEqual(maximumSeed.starts, [maximumSeed.original.value.ref]);
+  assert.deepEqual(maximumSeed.returns.map(({ref}) => ref), maximumSeed.starts);
+  const budget = Object.fromEntries(Object.entries(maximumSeed.returns[0].resourceUsage)
+    .map(([name, value]) => [name, BigInt(value)]));
+  assert.equal(budget.attempts, 1n);
+  assert.equal(ledgerUsageSnapshotHasPendingResources(budget), false);
 }
 
 test('the installed SDK on Node enforces the same Worker Account, cancellation and reopening', async () => {

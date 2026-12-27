@@ -13,7 +13,7 @@ export async function refusal(operation: () => Promise<unknown>) {
   throw new Error('Expected refusal');
 }
 
-async function read(run: Execution) {
+async function read(run: Execution, result = 'main') {
   const waited = await run.wait({signal: AbortSignal.timeout(15000)});
   const status = await run.status();
   if (status.status !== waited.status) throw new Error('Run state changed after termination');
@@ -22,7 +22,7 @@ async function read(run: Execution) {
     port.role === 'output' && port.carrier === 'relation'));
   if (!step) throw new Error('No output step');
   const sample = await run.sample({step: {by: 'id', step_id: step.step_id}, role: 'output'});
-  return {ref: run.ref, status: status.status, sample, rows: await run.result('main').all()};
+  return {ref: run.ref, status: status.status, sample, rows: await run.result(result).all()};
 }
 
 export function testInstallation(originals: WorkerdHostInstallation['originals'],
@@ -52,6 +52,37 @@ export async function session<T>(host: InstalledHost, execute: (client: Client) 
     try {return await execute(client);}
     finally {await client.close();}
   } finally {await host.close();}
+}
+
+async function exerciseMaximumHashSeed(originals: WorkerdHostInstallation['originals']) {
+  const starts: Execution['ref'][] = [];
+  const returns: {ref: Execution['ref']; resourceUsage: Record<string, string>}[] = [];
+  const installation = testInstallation(originals, (name, detail) => {
+    if (name === 'physical_start_reserved') starts.push((detail as {ref: Execution['ref']}).ref);
+    if (name === 'dispatch_cleanup_completed') returns.push(detail as (typeof returns)[number]);
+  });
+  const open = installWorkersHost({...installation, hashSeed: 2147483647});
+  const document = valuesDocument([{id: 2}]);
+  const snapshot = async (run: Execution) => {
+    const value = await read(run, 'answer');
+    const result = await run.result('answer').describe();
+    const columns = result.columns.map(({name, contract}) =>
+      ({name, type: contract.type, nullable: contract.nullable}));
+    const {execution_attempts: attempts} = await run.plan();
+    const status = await run.status();
+    return {value, columns, tasks: attempts?.map(attempt => attempt.task),
+      runId: status.run_id, revision: status.revision, stop: status.control?.physical_stop};
+  };
+  const original = await session(await open(options), async client => {
+    const submissionRef = client.newSubmission();
+    const run = await client.startSource(document, {format: 'json', submissionRef});
+    return {submissionRef, snapshot: await snapshot(run)};
+  });
+  const reopened = await session(await open(options), async client => {
+    const run = await client.startSource(document, {format: 'json', submissionRef: original.submissionRef});
+    return snapshot(run);
+  });
+  return {original: original.snapshot, reopened, starts, returns};
 }
 
 export async function exercise(originals: WorkerdHostInstallation['originals']) {
@@ -113,7 +144,8 @@ export async function exercise(originals: WorkerdHostInstallation['originals']) 
     return {submission: submission.admission, lookup, result: await read(await client.attach(original.result.ref))};
   });
   const foreign = await session(await install()(options), client => refusal(() => client.attach(original.result.ref)));
-  return {original, reopened, starts, closed, foreign};
+  const maximumSeed = await exerciseMaximumHashSeed(originals);
+  return {original, reopened, starts, closed, foreign, maximumSeed};
 }
 
 export default {async fetch(request: Request) {

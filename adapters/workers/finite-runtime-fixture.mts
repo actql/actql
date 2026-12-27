@@ -17,7 +17,7 @@ type Host = ReturnType<typeof bindWorkersFiniteHost>;
 type Runtime = ReturnType<typeof instantiate>;
 type Prepared = ReturnType<Host['prepare']> & {program: Parameters<Runtime['workersFiniteFixtureOriginal']>[0]; compilation: Parameters<Runtime['workersFiniteFixtureOriginal']>[1]};
 type Report = Parameters<Parameters<Host['withExecution']>[2]>[0];
-type CaseInput = Readonly<{rows?: readonly unknown[]; nullable?: boolean; hashSeed?: number;
+type CaseInput = Readonly<{rows?: readonly unknown[]; nullable?: boolean;
   maxRows?: number; consumeFailure?: boolean; restoreMaterials?: boolean}>;
 
 function configuration(moon: Runtime, maxRows: number): Configuration {
@@ -76,10 +76,10 @@ const refusal = (action: () => unknown) => {
   try { action(); return null; } catch (error) { return (error as {message?: string}).message; }
 };
 
-export function finiteOriginalMaterials({hashSeed = 0, rows = [{id: 1}, {id: 2}], nullable = false,
+export function finiteOriginalMaterials({rows = [{id: 1}, {id: 2}], nullable = false,
   document = valuesDocument(rows, nullable), installation}:
-  Pick<CaseInput, 'hashSeed' | 'rows' | 'nullable'> & {document?: string; installation?: Configuration} = {}) {
-  const moon = instantiate({hashSeed}), selected = installation ?? configuration(moon, 100);
+  Pick<CaseInput, 'rows' | 'nullable'> & {document?: string; installation?: Configuration} = {}) {
+  const moon = instantiate({hashSeed: 0}), selected = installation ?? configuration(moon, 100);
   const host = bindWorkersFiniteHost(moon, selected);
   const preparation = host.prepare(document) as Prepared;
   const original = moon.workersFiniteFixtureOriginal(preparation.program, preparation.compilation);
@@ -94,8 +94,8 @@ export function finiteOriginalMaterials({hashSeed = 0, rows = [{id: 1}, {id: 2}]
 }
 
 export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false,
-  maxRows = 100, consumeFailure = false, hashSeed = 0, restoreMaterials = false}: CaseInput = {}) {
-  const moon = instantiate({hashSeed});
+  maxRows = 100, consumeFailure = false, restoreMaterials = false}: CaseInput = {}) {
+  const moon = instantiate({hashSeed: 0});
   const host = bindWorkersFiniteHost(moon, configuration(moon, maxRows));
   const authorization = gate(moon);
   let preparation = host.prepare(valuesDocument(rows, nullable));

@@ -51,7 +51,6 @@ test('finite public entry prepares and executes one original Values Run on Node 
     {rows: [{id: 4}, {id: 3}, {id: 4}, {id: 2}]},
     {rows: []},
     {rows: [{id: null}, {id: 3}, {id: null}], nullable: true},
-    {rows: [{id: 2}], hashSeed: 2147483647},
   ], (value, input) => {
     assert.equal(value.status, 'completed', JSON.stringify(value));
     assert.equal(value.openedFinished, false, 'fresh source-free task zero is not completed');
