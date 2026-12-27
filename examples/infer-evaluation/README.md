@@ -164,15 +164,9 @@ The existing Owner reports `ExecutionAuthorizationDenied`; Source acquisition
 stays at one and Model sends stay at two. The interrupted Run remains
 `needs_reconciliation`, without a fabricated terminal failure or Result.
 
-The cleanup-restart case recovers the interrupted Run, then denies unlink in
-its test-owned continuation Store before terminal retirement. The real Store
-records `EACCES` and keeps those holdings `retiring`; successful publication
-does not imply successful cleanup. After that Host exits, a third process
-retries the durable deletion records under the existing Store Owner. The same
-holding identities become `retired`, while request identity and Named Result
-retention remain separate. Result retrieval and external evaluation still use
-the original four captures, with one Source acquisition and four Model sends
-in total. This does not claim that every transient holder is observable.
+The Native Store regression checks that a failed retirement preserves the
+original Model Evidence ciphertext and quota. On reopening the same Store,
+the original owner retries the return and releases its reservation once.
 
 The common Store regression checks the encrypted Model input after the
 original Journal reopens. A byte change at the retained file identity is

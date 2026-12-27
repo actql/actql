@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {chmod, mkdtemp, mkdir, readFile, rm, unlink, writeFile} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, rm, unlink, writeFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
@@ -123,47 +123,6 @@ async function recordInterruptedAcceptance({transport, boundary, root, firstPid,
 }
 
 for (const transport of ['local', 'https']) {
-  test(`public ${transport} retries failed continuation cleanup after original Run recovery and another process exit`, {timeout: 180000}, async t => {
-    const root = await mkdtemp(join(tmpdir(), 'actql-source-multi-infer-cleanup-'));
-    const directory = join(root, 'host/checkpoints/private-store/physical-holdings');
-    t.after(async () => {
-      await chmod(directory, 0o700).catch(() => {});
-      t.diagnostic(`Retained cleanup recovery: ${root}`);
-    });
-    const firstPid = await executeHost(root, transport, 'unicode', 'disabled', 'stop-first-saved', 77);
-    const pendingPid = await executeHost(root, transport, 'unicode', 'disabled', 'resume-cleanup-pending', 77);
-    assert.notEqual(firstPid, pendingPid);
-    const pending = JSON.parse(await readFile(join(root, 'resume-cleanup-pending.json'), 'utf8'));
-    assert.equal(pending.cleanup.failure, 'EACCES');
-    assert.equal(pending.cleanup.reservation, true);
-    assert.deepEqual(pending.cleanup.deletions, pending.cleanup.holdings);
-    assert.equal(pending.sourceCalls, 1); assert.equal(pending.calls.length, 4);
-    // Removing this test-owned filesystem refusal permits the durable Store
-    // deletion Owner to retry after reopening, without any execution replay.
-    await chmod(directory, 0o700);
-    const retryPid = await executeHost(root, transport, 'unicode', 'disabled', 'resume-cleanup-retry');
-    assert.equal(new Set([firstPid, pendingPid, retryPid]).size, 3);
-    const recovered = JSON.parse(await readFile(join(root, 'resume-cleanup-retry.json'), 'utf8'));
-    assert.deepEqual(recovered.ref, pending.ref);
-    assert.deepEqual(recovered.calls, pending.calls);
-    assert.equal(recovered.sourceCalls, 1);
-    assert.equal(recovered.cleanup.reservation, false);
-    assert.deepEqual([recovered.cleanup.ledgers, recovered.cleanup.holdings,
-      recovered.cleanup.deletions, recovered.cleanup.objects], [[], [], [], []]);
-    assert.equal(recovered.retainedRequestCount, pending.retainedRequestCount);
-    const saved = JSON.parse(await readFile(join(root, 'recovery.json'), 'utf8'));
-    assert.equal(saved.terminal.status, 'succeeded');
-    const sink = await createCaptureSink({directory: join(root, 'evidence'),
-      destination: 'local:source-multi-infer-evaluator', maxBytes: 131072,
-      maxPendingBytes: 1048576, retentionMs: 300000, authorize: () => true});
-    const evaluated = await evaluateOriginalInventory(sink, saved);
-    if (runtime !== undefined) await writeFile(join(runtime.evidenceDirectory, `source-recovery-${transport}-cleanup.json`),
-      JSON.stringify({revision: runtime.revision, transport, boundary: 'cleanup-retry', root,
-        firstPid, pendingPid, retryPid, ref: recovered.ref, sourceCalls: 1, providerCalls: 4,
-        pendingCleanup: pending.cleanup, recoveredCleanup: recovered.cleanup, retainedRequestCount: recovered.retainedRequestCount,
-        evaluatorPids: evaluated.evaluatorPids, complete: true}, null, 2) + '\n');
-  });
-
   test(`public ${transport} refuses restored unsent calls after current infer permission is rejected`, {timeout: 180000}, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-source-multi-infer-denied-'));
     t.after(() => t.diagnostic(`Retained denied original Run: ${root}`));

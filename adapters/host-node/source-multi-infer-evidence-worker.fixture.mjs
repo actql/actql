@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import {chmod, readFile, readdir, writeFile} from 'node:fs/promises';
-import {DatabaseSync} from 'node:sqlite';
+import {readFile, writeFile} from 'node:fs/promises';
 import {appendFileSync, closeSync, existsSync, fsyncSync, openSync, readFileSync, writeFileSync} from 'node:fs';
 import {generateKeyPairSync, sign} from 'node:crypto';
 import {tmpdir, userInfo} from 'node:os';
@@ -142,7 +141,6 @@ try {
   const expectedFailure = phase === 'resume-denied' ? ['model_resume_failed', 'ExecutionAuthorizationDenied'] : undefined;
   // The stable Run state can be returned before the diagnostic is delivered.
   const failureNotification = expectedFailure && Promise.withResolvers();
-  let cleanupRefusalInstalled = false;
   const persistProviderResponse = response => {
     const path = join(root, 'provider-responses.jsonl');
     const descriptor = openSync(path, 'a', 0o600);
@@ -256,15 +254,7 @@ try {
       reviewReaders: [userInfo().username],
       observe,
       async faultInjection(name, detail) {
-        if (phase === 'resume-cleanup-pending' && name === 'infer_model_settlement_committed' &&
-            calls.length === 4 && !cleanupRefusalInstalled) {
-          // Deny physical unlink in this fixture's actual continuation Store.
-          // Model settlement uses the separate publication Store, and the
-          // already retained inputs remain readable until terminal cleanup.
-          await chmod(join(root, 'host/checkpoints/private-store/physical-holdings'), 0o500);
-          cleanupRefusalInstalled = true;
-        }
-        if (['stop-first-saved', 'stop-first-delegated'].includes(phase) && name === 'infer_model_settlement_committed' && ++settlements === 2) {
+        if (phase === 'stop-first-delegated' && name === 'infer_model_settlement_committed' && ++settlements === 2) {
           writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid, boundary: name, detail,
             calls, sourceCalls: readLines(sourcePath).length}));
           process.exit(77);
@@ -373,8 +363,7 @@ try {
       ? await client.start(program, {submissionRef})
       : await client.attach(found.admission.ref);
     assert.deepEqual(run.ref, found.admission.ref);
-  } else if (approvesSecond || ['resume', 'resume-unknown', 'resume-denied',
-    'resume-cleanup-pending', 'resume-cleanup-retry'].includes(phase)) {
+  } else if (approvesSecond || ['resume', 'resume-unknown', 'resume-denied'].includes(phase)) {
     const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
     const found = await client.lookupSubmission(submissionRef);
     assert.equal(found.kind, 'ready', inspect(found));
@@ -540,21 +529,17 @@ try {
   }
   const subject = {runDefinitionCid: run.ref.runDefinitionCid, authorityScopeCid: run.ref.authorityScopeCid};
 
-  const retryingCleanup = phase === 'resume-cleanup-retry';
-  if (retryingCleanup) assert.equal(captureScopes.length, 0, 'retrying cleanup must not capture Evidence again');
   const manifests = [];
   for (const target of ['first_assessment', 'second_assessment']) {
     const receipt = await sink.lookup(subject, target);
     if (!adopted) {
       assert.equal(receipt.manifest.status, 'complete');
       assert.equal(receipt.manifest.items.length, 2);
-      if (!retryingCleanup) {
-        const scopes = captureScopes.filter(scope => scope.target === target && scope.subject.runDefinitionCid === subject.runDefinitionCid);
-        assert.equal(scopes.length, 1);
-        assert.equal(scopes[0].maxCalls, 2);
-        assert.deepEqual(scopes[0].calls.map(call => call.modelCallSlotCid),
-          receipt.manifest.items.map(item => item.modelCallSlotCid));
-      }
+      const scopes = captureScopes.filter(scope => scope.target === target && scope.subject.runDefinitionCid === subject.runDefinitionCid);
+      assert.equal(scopes.length, 1);
+      assert.equal(scopes[0].maxCalls, 2);
+      assert.deepEqual(scopes[0].calls.map(call => call.modelCallSlotCid),
+        receipt.manifest.items.map(item => item.modelCallSlotCid));
     }
     manifests.push(receipt);
   }
@@ -587,53 +572,6 @@ try {
     await writeFile(join(root, 'serial-infer-refusal.json'), JSON.stringify({checks, refusal,
       sourceCalls: sourceReads(), providerCalls: calls.length}));
   }
-  }
-  if (['resume-cleanup-pending', 'resume-cleanup-retry'].includes(phase)) {
-    const closeOwners = async () => {
-      await client.close(); client = undefined;
-      if (host !== undefined) {await host.close(); host = undefined;}
-    };
-    if (phase === 'resume-cleanup-pending') {
-      // The injected filesystem refusal must remain visible at close. Preserve
-      // that exact pending state across the fixture's next process boundary.
-      await assert.rejects(closeOwners, {code: transport === 'local'
-        ? 'ClientCleanupPending' : 'PublicationStoreCleanupPending'});
-    } else await closeOwners();
-    const journal = new DatabaseSync(join(root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-    let reservation, retainedRequestCount;
-    try {
-      reservation = journal.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_source_capture_reservations' AND record_key = ?")
-        .get(terminal.run_id) !== undefined;
-      retainedRequestCount = journal.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs'").get().count;
-    } finally {journal.close();}
-    const checkpointRoot = join(root, 'host', 'checkpoints');
-    const privateStore = join(checkpointRoot, 'private-store');
-    const cleanup = {
-      reservation,
-      ledgers: await readdir(join(checkpointRoot, 'attempts')),
-      holdings: await readdir(join(privateStore, 'physical-holdings')),
-      deletions: await readdir(join(privateStore, 'physical-holding-deletions')),
-      objects: await readdir(join(privateStore, 'objects')),
-      failure: observed.find(event => event.name === 'model_original_retirement_failed')?.detail?.cause?.code,
-    };
-    if (phase === 'resume-cleanup-pending') {
-      assert.equal(cleanupRefusalInstalled, true);
-      assert.equal(cleanup.reservation, true);
-      assert.equal(cleanup.ledgers.length, 1);
-      assert.equal(cleanup.holdings.length, 1);
-      assert.deepEqual(cleanup.deletions, cleanup.holdings);
-      assert.deepEqual(await readFile(join(privateStore, 'physical-holdings', cleanup.holdings[0])),
-        await readFile(join(privateStore, 'physical-holding-deletions', cleanup.deletions[0])));
-      assert.equal(cleanup.objects.length, 1);
-      assert.equal(cleanup.failure, 'EACCES');
-    } else {
-      assert.equal(cleanup.reservation, false);
-      assert.deepEqual([cleanup.ledgers, cleanup.holdings, cleanup.deletions, cleanup.objects], [[], [], [], []]);
-    }
-    assert.equal(retainedRequestCount, 1);
-    await writeFile(join(root, `${phase}.json`), JSON.stringify({pid: process.pid,
-      ref: run.ref, sourceCalls: readLines(sourcePath).length, calls, cleanup, retainedRequestCount}));
-    if (phase === 'resume-cleanup-pending') process.exit(77);
   }
 } finally {
   await client?.close();

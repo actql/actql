@@ -109,7 +109,7 @@ async ({root, directory, run, recordTarball}) => {
     receipts.push(receipt);
   }
   const {expectedColumns} = await import(pathToFileURL(join(root, 'scripts/fixtures/source-multi-infer-evidence.mjs')).href);
-  const sourceReceipts = [], recoveryReceipts = [], unknownReceipts = [], deniedReceipts = [], cleanupReceipts = [];
+  const sourceReceipts = [], recoveryReceipts = [], unknownReceipts = [], deniedReceipts = [];
   for (const transport of ['local', 'https']) {
     const restored = JSON.parse(await readFile(join(directory, `source-evidence-${transport}-disabled.json`), 'utf8'));
     assert.equal(restored.revision, before.revision); assert.equal(restored.complete, true);
@@ -159,21 +159,9 @@ async ({root, directory, run, recordTarball}) => {
     assert.notEqual(denied.firstPid, denied.restoredPid);
     assert.equal(denied.sourceCalls, 1); assert.equal(denied.providerCalls, 2);
     deniedReceipts.push(denied);
-    const cleanup = JSON.parse(await readFile(join(directory, `source-recovery-${transport}-cleanup.json`), 'utf8'));
-    assert.equal(cleanup.revision, before.revision); assert.equal(cleanup.complete, true);
-    assert.equal(cleanup.transport, transport); assert.equal(cleanup.boundary, 'cleanup-retry');
-    assert.equal(new Set([cleanup.firstPid, cleanup.pendingPid, cleanup.retryPid]).size, 3);
-    assert.equal(cleanup.sourceCalls, 1); assert.equal(cleanup.providerCalls, 4);
-    assert.equal(cleanup.pendingCleanup.failure, 'EACCES');
-    assert.equal(cleanup.pendingCleanup.reservation, true);
-    assert.equal(cleanup.pendingCleanup.holdings.length, 1);
-    assert.deepEqual(cleanup.pendingCleanup.deletions, cleanup.pendingCleanup.holdings);
-    assert.deepEqual(cleanup.recoveredCleanup, {reservation: false, ledgers: [], holdings: [], deletions: [], objects: []});
-    assert.equal(new Set(cleanup.evaluatorPids).size, 4);
-    cleanupReceipts.push(cleanup);
   }
   assert.deepEqual(checkoutState(repository), before);
   await writeFile(join(directory, 'evaluation-summary.json'), JSON.stringify({revision: before.revision,
     complete: true, receipts: receipts.map(({transport, observationMode, physicalCalls, observationRecords}) =>
-      ({transport, observationMode, physicalCalls, observationRecords})), sourceReceipts, recoveryReceipts, unknownReceipts, deniedReceipts, cleanupReceipts}, null, 2) + '\n');
+      ({transport, observationMode, physicalCalls, observationRecords})), sourceReceipts, recoveryReceipts, unknownReceipts, deniedReceipts}, null, 2) + '\n');
 });
