@@ -417,7 +417,8 @@ async function openCalendarClients(transport: 'local' | 'https', fixture: {
 
   const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
     await import(pathToFileURL(resolveInstalled('@actql/local-node/http-host')).href);
-  const certificates = await fixtureCertificates(scratch.path);
+  // The adopted Model policy keeps its CA path for execution and cold open.
+  const certificates = await fixtureCertificates(await fs.mkdtemp(join(scratch.path, 'host-tls-')));
   const token = 'calendar-active-source-control';
   const host = await openInstalledRemoteHttpHost({directory,
     authenticate: value => value === `Bearer ${token}` ? subject.principal : undefined,
