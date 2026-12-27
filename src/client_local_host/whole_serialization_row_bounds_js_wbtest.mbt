@@ -605,9 +605,93 @@ async test "Whole Serialization keeps a proven peak before an unproved Lag" {
 }
 
 ///|
+let whole_join_ports_document =
+  #|{"version":"actql/0.1","id":"whole-join-ports","stages":[{"id":"left","inputs":{"external":{"connector":"pure-provider","resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"right","inputs":{"external":{"connector":"pure-provider","resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"joined","inputs":{"right":{"result":{"stage":"right","result":"rows"}},"left":{"result":{"stage":"left","result":"rows"}}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"max_output_rows":10000},"as":"selected"},{"serialize":{"format":"jsonl","fields":["id"],"name":"rows.jsonl","order_by":[{"id":"asc"}],"bounds":{"max_rows":100,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"joined","result":"file"}}}}
+
+///|
+test "captured equality JOIN keeps ordered rows across polls and rejects exhausted work without output" {
+  let count = 100000
+  let (parent, _, _, _, original) = whole_serialization_bound_fixture(
+    whole_join_ports_document.replace(
+      old="\"max_output_rows\":10000",
+      new="\"max_output_rows\":100000",
+    ),
+  )
+  let owner = @execution.generated_sequence_owner(original)
+  let (values, limits, _) = client_local_execution_limits(
+    max_rows=count,
+    scalar_sequences=Some([original]),
+  )
+  let values = materialized_local_value_limits(values)
+  let step = @execution.generated_sequence_step_index_at(original, 0).unwrap()
+  let node = @lower.node_at(@lower.bound_preparation(owner), step).unwrap()
+  let sequence = @execution.select_generated_sequence_step(original, step).unwrap()
+  assert_true(
+    @execution.generated_sequence_step_at(sequence, 0) is Some(JoinStep(_)),
+  )
+  let input = fn(edge : Int32) {
+    guard @lower.node_input_target(node, edge) is Some(@pipeline.Input(port)) else {
+      abort("expected two captured JOIN inputs")
+    }
+    let rows = @execution.capture_input(
+      owner,
+      port,
+      Array::makei(count, i => {
+        let key = if edge == 0 { i } else { count - i - 1 }
+        funded_value_cursor("{\"id\":" + key.to_string() + "}")
+      }),
+      max_rows=count,
+      values,
+    ).unwrap()
+    @execution.trusted_output_supplied_relation_input(
+      @execution.prepare_supplied_relation_read(owner, port, rows, () => true).unwrap(),
+    )
+  }
+  let left = input(0)
+  let right = input(1)
+  let restricted = count * 10
+  for work in [restricted, limits.max_work] {
+    let join = @execution.start_bounded_join(
+      @bounded.control(),
+      sequence,
+      left,
+      right,
+      count,
+      values,
+      values,
+      work,
+      limits.max_frames,
+      10 * count,
+      10000,
+    ).unwrap()
+    for _ in 0..<10000 {
+      match @execution.advance_bounded_join(join, 16384).unwrap() {
+        BoundedJoinContinue(..) => continue
+        BoundedJoinFailed(Rows(RowLimit), ..) => assert_eq(work, restricted)
+        BoundedJoinComplete(output, ..) => {
+          assert_eq(work, limits.max_work)
+          assert_eq(@execution.completed_row_count(output), count)
+          for i in 0..<count {
+            guard @execution.completed_cell(output, i, 0) is Some(Number(id)) else {
+              fail("missing numeric key")
+            }
+            assert_eq(id, i.to_double())
+          }
+        }
+        _ => fail("unexpected join outcome")
+      }
+      break
+    } nobreak {
+      fail("join did not settle")
+    }
+    assert_true(@execution.cleanup_bounded_join(join).unwrap())
+  }
+  abort_request_preparation_after_cleanup(parent).unwrap()
+}
+
+///|
 test "Whole Serialization uses each checked JOIN producer and receiving port" {
-  let text =
-    #|{"version":"actql/0.1","id":"whole-join-ports","stages":[{"id":"left","inputs":{"external":{"connector":"pure-provider","resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"right","inputs":{"external":{"connector":"pure-provider","resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"joined","inputs":{"right":{"result":{"stage":"right","result":"rows"}},"left":{"result":{"stage":"left","result":"rows"}}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"max_output_rows":10000},"as":"selected"},{"serialize":{"format":"jsonl","fields":["id"],"name":"rows.jsonl","order_by":[{"id":"asc"}],"bounds":{"max_rows":100,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"joined","result":"file"}}}}
+  let text = whole_join_ports_document
   let (parent, prepared, contracts, task, sequence) = whole_serialization_bound_fixture(
     text,
   )
