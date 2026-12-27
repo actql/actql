@@ -104,13 +104,44 @@ test "one funded Slack Catalog keeps the four original views and five operations
   guard definition.catalog is AdoptedDeclaration(catalog) else {
     fail("the views must share the retained adoption original")
   }
-  assert_true(
-    !funding.is_empty() &&
-    funding.iter().all(quote => quote.0 > 0L && quote.1 == quote.0),
+  let mut retained = 0L
+  let mut peak = 0L
+  let mut workspace = 0L
+  for (bytes, work) in funding {
+    peak = Int64::max(peak, retained + work)
+    retained += bytes
+    if bytes == 0L {
+      workspace = Int64::max(workspace, work)
+    }
+  }
+  let wires = [
+    catalog.catalog,
+    catalog.manifest_entry,
+    ..catalog.contracts,
+    ..catalog.view_bodies,
+  ]
+  let wire_bytes = wires.fold(
+    (size, wire) => size + wire.length().to_int64(),
+    init=0L,
   )
-  assert_true(
-    slack_source_catalog({ ..adoption, fund: (_, _) => false, }) is Err(Limits),
-  )
+  assert_true(retained >= wire_bytes)
+  assert_true(workspace > retained)
+  let admit = (retained_limit, work_limit) => {
+    let live = Ref(0L)
+    slack_source_catalog({
+      ..adoption,
+      fund: (bytes, work) => {
+        if bytes > retained_limit - live.val || work > work_limit - live.val {
+          return false
+        }
+        live.val += bytes
+        true
+      },
+    })
+  }
+  assert_true(admit(retained, peak) is Ok(_))
+  assert_true(admit(retained - 1L, peak) is Err(Limits))
+  assert_true(admit(retained, peak - 1L) is Err(Limits))
   assert_eq(catalog.views.length(), 4)
   let views = Map::from_array(catalog.views.map(view => (view.resource, view)))
   for view in original.declaration.views {
