@@ -29,6 +29,7 @@ pub(all) struct NativeLocalEffectComputationInputs {
   prepared : @host.PreparedClientEffectComputation
   request : @host.ClientRequestIdentity
   plan : @local.ClientInstalledEffectManagedPlan
+  model_source_units : Array[NativeLocalEffectModelSourceUnit]
   direct_sources : NativeLocalFileEffectEvidence?
 }
 
@@ -71,6 +72,7 @@ pub fn build_native_local_effect_computation(
     request,
     plan,
     direct_sources,
+    ..
   } = original
   let values_publication = direct_sources.bind(value => {
     value._retained_values_publication
@@ -130,8 +132,10 @@ pub fn build_native_local_effect_computation(
   for
     index in 0..<@strategy.graph_result_count(@strategy.captured_dag_graph(run)) {
     if reuse_original_exports {
-      guard proposals.original_public_result_export(materials, index)
-        is Some((original, stream, receipt)) else {
+      let selected = original.public_result_at(materials, index)
+      guard selected.exported is Some(original) &&
+        selected.stream is Some(stream) &&
+        selected.receipt is Some(receipt) else {
         raise NativeLocalEffectComputationIssue::ResultUnavailable
       }
       let output = @host.borrow_captured_effect_result_publication_export(
@@ -174,48 +178,43 @@ pub fn build_native_local_effect_computation(
     held.outputs.push(output.output_export())
   }
   for index, output in held.outputs {
-    // Public Named Results include the complete Unit, including
-    // Results outside the Effect members. Select by the same checked
-    // occurrence; neither equal rows nor an export failure chooses a source.
-    let consumed = proposals.members
-      .iter()
-      .find_first(entry => {
-        entry._retained_artifact
-        .map(artifact => {
-          @host.client_effect_local_result_artifact_matches_public_result(
-            materials.prepared,
-            proposals.inputs,
-            artifact,
-            index,
-          )
-        })
-        .unwrap_or(false)
-      })
-      .bind(entry => entry._retained_artifact)
-    let original = match consumed {
-      Some(artifact) => artifact
-      None =>
-        proposals.unit_results
-        .iter()
-        .find_first(entry => {
-          entry.artifact
-          .map(artifact => {
-            @host.client_effect_local_result_artifact_matches_public_result(
-              materials.prepared,
-              proposals.inputs,
-              artifact,
-              index,
-            )
-          })
-          .unwrap_or(false)
-        })
-        .bind(entry => entry.artifact)
-        .unwrap_or_else(() => {
-          raise NativeLocalEffectComputationIssue::ResultUnavailable
-        })
+    let selected = original.public_result_at(materials, index)
+    let original = selected.artifact
+    if selected.producer is Some(_) {
+      @host.bind_client_effect_unit_artifact_run_context(
+        materials.prepared,
+        proposals.inputs,
+        original,
+        @host.client_effect_allowed_run_admission(materials.allowed),
+        materials.run_definition,
+        preview._retained_invocation,
+        preview._retained_observation,
+      )
+      .map_err(issue => NativeLocalEffectProposalIssue::Artifact(issue))
+      .require_native_local_effect_computation(report)
     }
     let (computation, relations, scope, data_policy, authority) = (match
         (proposals.acquired, proposals._retained_combined_source_units) {
+        (Some(_), []) if selected.producer is Some(AcquiredSource(combined)) =>
+          @host.client_effect_combined_source_public_result_evidence_refs(
+            materials,
+            proposals.inputs,
+            combined,
+            original,
+            index,
+            preview._retained_invocation,
+            preview._retained_observation,
+          )
+        (Some(_), []) if selected.producer is Some(CompletedModel(_, prior, _)) =>
+          @host.client_effect_model_public_result_evidence_refs(
+            materials,
+            proposals.inputs,
+            prior,
+            original,
+            index,
+            preview._retained_invocation,
+            preview._retained_observation,
+          )
         (Some(_), []) if proposals.model_result_import is Some((_, imported)) &&
           physical_equal(
             @host.client_effect_local_artifact_invocation(original),
@@ -653,48 +652,76 @@ fn native_local_measured_effect_capture(
 }
 
 ///|
-// Pin selection is by the same public Result occurrence and the same inputs.
-// The original proposal record remains the sole owner of the export and
-// receipt. A selected incomplete export is a refusal, even for equal rows.
-fn NativeLocalEffectProposals::original_public_result_export(
+// Borrow the original export and receipt. No pin or ownership changes hands.
+priv struct NativeLocalEffectPublicResult {
+  artifact : @host.ClientEffectLocalResultArtifact
+  exported : @strategy.CapturedEffectLocalResultExport?
+  stream : @execution.CompletedOutputExport?
+  receipt : @execution.CompletedRelationExportReceipt?
+  producer : NativeEffectModelUnitOriginal?
+}
+
+///|
+// The public output and its evidence must borrow the same checked Result.
+// Earlier Units still own their pins, receipts and Invocation. Their local
+// indices are not indices in the final Effect's Result array.
+fn NativeLocalEffectComputationInputs::public_result_at(
   self : Self,
   materials : @host.ClientEffectRunMaterials,
   index : Int32,
-) -> (
-  @strategy.CapturedEffectLocalResultExport,
-  @execution.CompletedOutputExport,
-  @execution.CompletedRelationExportReceipt,
-)? {
+) -> NativeLocalEffectPublicResult raise NativeLocalEffectComputationIssue {
+  let proposals = self.proposals
   let matches = fn(artifact) {
     @host.client_effect_local_result_artifact_matches_public_result(
       materials.prepared,
-      self.inputs,
+      proposals.inputs,
       artifact,
       index,
     )
   }
-  if self.acquired is Some(_) &&
-    self.members
-    .iter()
-    .find_first(entry => entry._retained_artifact.map(matches).unwrap_or(false))
-    is Some(entry) {
-    guard entry.exported is Some(original) &&
-      entry.stream is Some(stream) &&
-      entry.receipt is Some(receipt) else {
-      return None
+  if proposals.acquired is Some(_) {
+    for proposal in proposals.members {
+      if proposal._retained_artifact is Some(artifact) && matches(artifact) {
+        return {
+          artifact,
+          exported: proposal.exported,
+          stream: proposal.stream,
+          receipt: proposal.receipt,
+          producer: None,
+        }
+      }
     }
-    return Some((original, stream, receipt))
   }
-  guard self.unit_results
-    .iter()
-    .find_first(entry => entry.artifact.map(matches).unwrap_or(false))
-    is Some(entry) &&
-    entry.exported is Some(original) &&
-    entry.stream is Some(stream) &&
-    entry.receipt is Some(receipt) else {
-    return None
+  let find = fn(entries : Array[NativeLocalEffectUnitResult], producer) {
+    for entry in entries {
+      if entry.artifact is Some(artifact) && matches(artifact) {
+        return Some(NativeLocalEffectPublicResult::{
+          artifact,
+          exported: entry.exported,
+          stream: entry.stream,
+          receipt: entry.receipt,
+          producer,
+        })
+      }
+    }
+    None
   }
-  Some((original, stream, receipt))
+  if find(proposals.unit_results, None) is Some(result) {
+    return result
+  }
+  if proposals.acquired is Some(_) {
+    for unit in self.model_source_units {
+      if unit.original is Some(producer) &&
+        @strategy.captured_effect_local_unit_inputs_match_inputs(
+          unit.inputs,
+          proposals.inputs,
+        ) &&
+        find(unit.results, Some(producer)) is Some(result) {
+        return result
+      }
+    }
+  }
+  raise NativeLocalEffectComputationIssue::ResultUnavailable
 }
 
 ///|

@@ -2309,6 +2309,7 @@ pub(all) struct NativeLocalEffectComputationInputs {
   prepared : @run_publication_host.PreparedClientEffectComputation
   request : @run_publication_host.ClientRequestIdentity
   plan : @client_local_host.ClientInstalledEffectManagedPlan
+  model_source_units : Array[NativeLocalEffectModelSourceUnit]
   direct_sources : NativeLocalFileEffectEvidence?
 }
 

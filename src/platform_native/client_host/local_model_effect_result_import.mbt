@@ -133,6 +133,7 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
     include_members=false,
   )
   let observations = []
+  let mut uses_completed_model = false
   for ordinal in 0..<count {
     let edge = @strategy.capture_effect_result_import(
         held.inputs,
@@ -142,9 +143,45 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
       )
       .map_err(issue => NativeLocalEffectProposalIssue::Capture(issue))
       .require_native_local_effect_proposal(report)
+    // The same named Result may occur on both incoming edges. The
+    // completed consumer determines the producer, never the input ordinal.
+    let result = @strategy.captured_effect_result_import_producer(edge)
+    let stage = @strategy.captured_effect_local_result_stage(result)
+    let (owner, artifact) = if stage == producer {
+      uses_completed_model = true
+      (manifest, held.import_artifact(edge, consumer, max_work))
+    } else {
+      guard stage < producer &&
+        self.model_source_units.length() <= max_work &&
+        self.model_source_units.iter().find_first(unit => unit.unit == stage)
+        is Some(unit) &&
+        unit.manifest is Some(owner) &&
+        unit.results.length() <= max_work &&
+        @strategy.captured_effect_local_unit_inputs_match_inputs(
+          unit.inputs,
+          held.inputs,
+        ) &&
+        self.effect_capture is Some(captured) else {
+        raise NativeLocalEffectProposalStop::ImportsUnavailable
+      }
+      let name = @execution.managed_result_occurrence_name(
+        @strategy.captured_any_result_borrow_occurrence(
+          @strategy.captured_effect_local_result_borrow(result),
+        ),
+      )
+      guard retained_effect_model_unit_result(captured, unit, name)
+        is Some(entry) &&
+        entry.artifact is Some(artifact) else {
+        raise NativeLocalEffectProposalStop::ImportsUnavailable
+      }
+      (owner, artifact)
+    }
     observe_native_local_effect_result_import(
-      held, observations, prepared, edge, manifest, consumer, max_work, report,
+      held, observations, prepared, edge, owner, artifact, report,
     )
+  }
+  guard uses_completed_model else {
+    raise NativeLocalEffectProposalStop::ImportsUnavailable
   }
   let imported = prepare_native_local_effect_result_imports(
     held, prepared, consumer, observations, report,

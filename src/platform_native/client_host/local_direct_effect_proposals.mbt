@@ -1068,8 +1068,7 @@ pub fn prepare_native_local_direct_effect_proposals(
         prepared,
         imported,
         manifest,
-        unit,
-        effect_limits.max_work,
+        held.import_artifact(imported, unit, effect_limits.max_work),
         report,
       )
     }
@@ -1138,18 +1137,13 @@ fn installed_command_projection_workspace(
 ///|
 // Use the actual producer already exported from this capture. It is not an
 // Effect member. Its complete Manifest supplies the retained import edge.
-fn observe_native_local_effect_result_import(
-  held : NativeLocalEffectProposals,
-  observations : Array[@host.ClientEffectResultImportObservation],
-  prepared : @host.PreparedClientEffectComputation,
+fn NativeLocalEffectProposals::import_artifact(
+  held : Self,
   imported : @strategy.CapturedEffectResultImport,
-  manifest : @host.ClientEffectLocalManifest,
   unit : Int32,
   max_work : Int32,
-  report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> Unit raise NativeLocalEffectProposalStop {
-  guard held.construction is Some(construction) &&
-    held.unit_results.length() <= max_work &&
+) -> @host.ClientEffectLocalResultArtifact raise NativeLocalEffectProposalStop {
+  guard held.unit_results.length() <= max_work &&
     held.unit_results
     .iter()
     .find_first(entry => {
@@ -1166,6 +1160,22 @@ fn observe_native_local_effect_result_import(
     })
     is Some(entry) &&
     entry.artifact is Some(artifact) else {
+    raise NativeLocalEffectProposalStop::ImportsUnavailable
+  }
+  artifact
+}
+
+///|
+fn observe_native_local_effect_result_import(
+  held : NativeLocalEffectProposals,
+  observations : Array[@host.ClientEffectResultImportObservation],
+  prepared : @host.PreparedClientEffectComputation,
+  imported : @strategy.CapturedEffectResultImport,
+  manifest : @host.ClientEffectLocalManifest,
+  artifact : @host.ClientEffectLocalResultArtifact,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> Unit raise NativeLocalEffectProposalStop {
+  guard held.construction is Some(construction) else {
     raise NativeLocalEffectProposalStop::ImportsUnavailable
   }
   let measuring = native_local_effect_dependency_measurement_bytes(1024, 20).unwrap_or_else(() => {

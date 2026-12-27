@@ -1030,11 +1030,22 @@ pub fn client_effect_combined_source_public_result_evidence_refs(
     ) else {
     return Err(ForeignDefinition)
   }
-  guard combined.final_context
-    is Some((original_invocation, original_observation)) &&
-    physical_equal(invocation, original_invocation) &&
-    physical_equal(observation, original_observation) else {
-    return Err(ForeignInvocation)
+  match combined.final_context {
+    Some((original_invocation, original_observation)) =>
+      if !physical_equal(invocation, original_invocation) ||
+        !physical_equal(observation, original_observation) {
+        return Err(ForeignInvocation)
+      }
+    // The pre-consumer Unit predates the Run's Model observations. Accept
+    // only its live Artifact already bound to this actual final Invocation.
+    // The same admission, observation and retention are resolved below.
+    None => {
+      guard artifact.custody is AcquiredUnit(_) &&
+        artifact.run_invocation is Some(bound) &&
+        physical_equal(bound, invocation) else {
+        return Err(ForeignInvocation)
+      }
+    }
   }
   let run_cid = @publication.publication_contract_identity(
     materials.run_definition,

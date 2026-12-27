@@ -1835,6 +1835,27 @@ fn combined_source_unit_completed_fixture(
           client_effect_local_artifact_run_invocation_cid(artifact) is None,
         )
         let original = publication.unwrap().source
+        let materials : ClientEffectRunMaterials = {
+          normalization: None,
+          original_materials_cid: None,
+          prepared,
+          compilation,
+          allowed,
+          run_definition: definition,
+          request: None,
+        }
+        assert_true(
+          client_effect_combined_source_public_result_evidence_refs(
+            materials,
+            final_inputs,
+            combined,
+            artifact,
+            0,
+            original.invocation,
+            original.observation,
+          )
+          is Err(ForeignInvocation),
+        )
         // The final consumer can use the already selected Source-only Unit
         // context with the real final Run evidence. This independent issuer
         // checks semantic equality; the normal early Artifact is bound below.
@@ -1893,6 +1914,48 @@ fn combined_source_unit_completed_fixture(
           artifact_wire,
           @publication.publication_contract_json(artifact.artifact),
         )
+        let (_, relations, scope, data_policy, _) = client_effect_combined_source_public_result_evidence_refs(
+          materials,
+          final_inputs,
+          combined,
+          artifact,
+          0,
+          original.invocation,
+          original.observation,
+        ).unwrap()
+        assert_eq(
+          relations,
+          combined.relations.map(@publication.publication_contract_identity),
+        )
+        assert_eq(
+          scope,
+          @publication.publication_contract_identity(combined.scope),
+        )
+        assert_eq(data_policy, policy)
+        assert_true(
+          client_effect_combined_source_public_result_evidence_refs(
+            materials,
+            final_inputs,
+            combined,
+            artifact,
+            1,
+            original.invocation,
+            original.observation,
+          )
+          is Err(ForeignDefinition),
+        )
+        assert_true(
+          client_effect_combined_source_public_result_evidence_refs(
+            materials,
+            final_inputs,
+            combined,
+            artifact,
+            0,
+            foreign,
+            original.observation,
+          )
+          is Err(ForeignInvocation),
+        )
         if reuse_export {
           let original_receipt = artifact.export_receipt
           let physical = @strategy.start_captured_effect_local_result_export(
@@ -1921,15 +1984,6 @@ fn combined_source_unit_completed_fixture(
           }
           let (rows, _) = snapshot.finish().unwrap()
           snapshot.cancel()
-          let materials : ClientEffectRunMaterials = {
-            normalization: None,
-            original_materials_cid: None,
-            prepared,
-            compilation,
-            allowed,
-            run_definition: definition,
-            request: None,
-          }
           let capture = admit_client_effect_unit_dependency_capture(
             materials, final_inputs, unit, artifact, 0, exported, receipt, rows,
             100000, 10000, 100,

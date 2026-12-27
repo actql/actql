@@ -244,6 +244,7 @@ pub fn NativeLocalFileEffectWork::build_computation(
       prepared: state._retained_prepared,
       request: state.first.request,
       plan: state._retained_plan,
+      model_source_units: state.model_source_units,
       direct_sources,
     },
     limits,
