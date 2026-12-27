@@ -321,15 +321,10 @@ test "shared dispatch binds both completed join inputs and enforces native reser
         run,
         @duckdb_driver.captured_duckdb_execution(attempt),
       )
-      @strategy.close_resident_environment(
-        run,
-        @duckdb_driver.resident_store_environment(env),
-      ).unwrap()
+      let resident = @duckdb_driver.resident_store_environment(env)
+      @strategy.close_resident_environment(run, resident).unwrap()
       assert_true(
-        @strategy.settle_resident_environment(
-          run,
-          @duckdb_driver.resident_store_environment(env),
-        )
+        @strategy.settle_resident_environment(run, resident)
         is Err(InvalidCharge),
       )
       // Neither cancellation nor a repeated unconfirmed stop can return
@@ -350,10 +345,7 @@ test "shared dispatch binds both completed join inputs and enforces native reser
         assert_eq(current.held_bytes, pending.held_bytes)
         assert_eq(current.transferred_bytes, pending.transferred_bytes)
         assert_true(
-          @strategy.settle_resident_environment(
-            run,
-            @duckdb_driver.resident_store_environment(env),
-          )
+          @strategy.settle_resident_environment(run, resident)
           is Err(InvalidCharge),
         )
       }
@@ -368,10 +360,7 @@ test "shared dispatch binds both completed join inputs and enforces native reser
         @duckdb_driver.captured_duckdb_execution(attempt),
         true,
       ).unwrap()
-      @strategy.settle_resident_environment(
-        run,
-        @duckdb_driver.resident_store_environment(env),
-      ).unwrap()
+      @strategy.settle_resident_environment(run, resident).unwrap()
       @strategy.close_captured_task_output(run, 1)
       @strategy.close_captured_task_output(run, 2)
       let usage = @resources.ledger_usage(ledger)

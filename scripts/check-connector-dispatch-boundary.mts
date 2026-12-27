@@ -28,6 +28,15 @@ const generatedOutputs = new Set([
 ]);
 const dependencyOnly = new Set(['local', 'mock', 'calendar']);
 const providerNames = ['anthropic', 'gemini', 'openai'];
+// Public integration fixtures exercise an explicitly selected original
+// connector. All other connector names and production imports stay checked.
+const ownedIntegrationFixtures = new Map([
+  ['adapters/workers/adopted-operator-effect.fixture.mts', 'github'],
+  ['adapters/workers/adopted-operator-effect.test.mts', 'github'],
+  ['adapters/workers/model-http-transport.test.mts', 'openai'],
+  ['src/query_integration/notion_original_mapping_wbtest.mbt', 'notion'],
+]);
+const notionConformanceCatalog = 'actql/actql/connectors/notion/catalog';
 // Dedicated fixture packages compile these imports as ordinary package inputs.
 const connectorFixtureManifests = new Set([
   'src/connectors/duckdb/conformance/moon.pkg',
@@ -66,7 +75,8 @@ function wordPattern(names: ReadonlySet<string>) {
 function connectorDependency(path: string, specifier: string, names: ReadonlySet<string>) {
   const target = specifier.startsWith('.') ? posix.normalize(posix.join(posix.dirname(path), specifier)) : specifier;
   const name = /(?:^|\/)(?:connectors|@actql-connectors)\/([^/]+)/u.exec(target)?.[1];
-  return name !== undefined && names.has(name.toLowerCase().replaceAll('-', '_'));
+  const normalized = name?.toLowerCase().replaceAll('-', '_');
+  return normalized !== undefined && names.has(normalized) ? normalized : undefined;
 }
 
 function isModuleSpecifier(node: ts.StringLiteralLike): boolean {
@@ -95,14 +105,21 @@ function literalValue(token: string) {
 
 function scanConnectorDispatch(source: string, names: ReadonlySet<string>, words: RegExp, path: string): Violation[] {
   const result: Violation[] = [];
+  const fixtureConnector = isTest(path) ? ownedIntegrationFixtures.get(path) : undefined;
+  const notionTestOnly = path === 'src/query_integration/moon.pkg' &&
+    !productionPackageImports(source).includes('connectors/notion/catalog');
   const add = (text: string, line: number, module = false) => {
-    if (module && connectorDependency(path, text, names)) {
-      result.push({line, token: text, kind: 'dependency'});
+    const dependency = module ? connectorDependency(path, text, names) : undefined;
+    if (dependency !== undefined) {
+      if (dependency !== fixtureConnector && !(notionTestOnly && text === notionConformanceCatalog)) {
+        result.push({line, token: text, kind: 'dependency'});
+      }
     } else if (module && jsSource.test(path) && !isTest(path) && isConnectorTestFixture(text)) {
       result.push({line, token: text, kind: 'fixture dependency'});
     } else {
       for (const match of text.matchAll(words)) {
-        if (hasWordBoundary(text, match.index) && hasWordBoundary(text, match.index + match[0].length)) {
+        if (match[0].toLowerCase() !== fixtureConnector &&
+            hasWordBoundary(text, match.index) && hasWordBoundary(text, match.index + match[0].length)) {
           result.push({line, token: match[0], kind: 'name'});
         }
       }

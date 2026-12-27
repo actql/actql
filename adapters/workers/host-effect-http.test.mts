@@ -27,9 +27,9 @@ test('the Workerd Effect port lends only the original request and returns its re
             max_request_bytes: 4096, max_response_bytes: 4096, max_secret_bytes: 32,
             credential_environment: 'EFFECT_TOKEN', principal: 'reviewed-operator',
             namespace_id: 'fixture-store', environment: 'local', site_key: 'fixture-site', site_generation: 1,
-            connector_registration: 'github', operation: 'github:issues:comment:create',
+            connector_registration: 'fixture', operation: 'fixture:records:create',
             headers: [], names: ['accept', 'content-type'], values: ['application/json', 'application/json'],
-            response_headers: ['x-github-request-id'],
+            response_headers: ['x-request-id'],
           };
           async function refuses(operation) {
             try {await operation();} catch {return true;}
@@ -88,7 +88,7 @@ test('the Workerd Effect port lends only the original request and returns its re
           const closed = await transport.cleanup();
           const duplicate = await refuses(() => transport.invoke());
           return Response.json({invalid, deadline, beforePrepare, afterPrepare, scoped, expires,
-            status: response.status, requestId: response.headers.get('x-github-request-id'),
+            status: response.status, requestId: response.headers.get('x-request-id'),
             receipt, closed, duplicate, fetches});
         } finally {globalThis.fetch = fetch;}
       }};
@@ -104,7 +104,7 @@ test('the Workerd Effect port lends only the original request and returns its re
     outboundService(request) {
       visits.push({url: request.url, method: request.method, authorization: request.headers.get('authorization')});
       bodies.push(request.text());
-      return new Response('original fixture response', {status: 201, headers: {'x-github-request-id': 'fixture-receipt'}});
+      return new Response('original fixture response', {status: 201, headers: {'x-request-id': 'fixture-receipt'}});
     },
   }));
   try {
@@ -120,9 +120,9 @@ test('the Workerd Effect port lends only the original request and returns its re
         afterLoan: 'InstalledEffectCredentialExpired', atInvoke: 'OriginalHttpExpired', closed: true, expiryLoans: 1, fetches: 0,
       },
       scoped: [{
-        principal: 'reviewed-operator', connectorRegistration: 'github', resourceOrigin: 'https://owned-effect-fixture.invalid',
+        principal: 'reviewed-operator', connectorRegistration: 'fixture', resourceOrigin: 'https://owned-effect-fixture.invalid',
         namespaceId: 'fixture-store', environment: 'local', siteKey: 'fixture-site', siteGeneration: 1,
-        operation: 'github:issues:comment:create', grantCid: 'sha256:' + 'e'.repeat(64),
+        operation: 'fixture:records:create', grantCid: 'sha256:' + 'e'.repeat(64),
         secretPath: 'EFFECT_TOKEN', expiresAtMilliseconds: expires,
       }],
       status: 201, requestId: 'fixture-receipt', receipt: 'original fixture response',

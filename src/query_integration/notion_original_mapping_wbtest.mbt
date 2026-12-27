@@ -27,8 +27,8 @@ fn notion_original_execution() -> (
 }
 
 ///|
-fn notion_original_catalog() -> @notion.NotionDataSourceCatalog {
-  let limits : @notion.NotionDatabaseLimits = {
+fn notion_original_catalog() -> @property_catalog.NotionDataSourceCatalog {
+  let limits : @property_catalog.NotionDatabaseLimits = {
     max_bytes: 8192,
     max_nodes: 512,
     max_depth: 16,
@@ -41,8 +41,8 @@ fn notion_original_catalog() -> @notion.NotionDataSourceCatalog {
     #|{"object":"database","id":"db","data_sources":[{"id":"other","name":"Main"},{"id":"selected","name":"Main"}]}
   let source =
     #|{"object":"data_source","id":"selected","parent":{"type":"database_id","database_id":"db"},"properties":{"Budget":{"id":"amount%3Aid","name":"Budget","type":"number","number":{}},"Period":{"id":"date%3Aid","name":"Period","type":"date","date":{}},"Notes":{"id":"text%3Aid","name":"Notes","type":"rich_text","rich_text":{}}}}
-  @notion.project_notion_data_source(
-    @notion.project_notion_database(@utf8.encode(db), limits).unwrap(),
+  @property_catalog.project_notion_data_source(
+    @property_catalog.project_notion_database(@utf8.encode(db), limits).unwrap(),
     1,
     @utf8.encode(source),
     limits,
@@ -95,7 +95,7 @@ test "checked Notion Mapping writes preserve exact Decimal and nullable ranges f
   ).unwrap()
   let source = notion_original_catalog()
   let foreign = notion_original_catalog()
-  let limits : @notion.NotionPropertyWriteLimits = {
+  let limits : @property_catalog.NotionPropertyWriteLimits = {
     max_bytes: 65536,
     max_nodes: 4096,
     max_depth: 16,
@@ -136,26 +136,26 @@ test "checked Notion Mapping writes preserve exact Decimal and nullable ranges f
     let end = notion_mapping_field(row, 1, "End")
     let plain = notion_mapping_field(row, 2, "Plain")
     let start = notion_mapping_field(row, 3, "Start")
-    let number = @notion.prepare_notion_property_write(
+    let number = @property_catalog.prepare_notion_property_write(
       source, 0, amount, limits,
     ).unwrap()
-    let period = @notion.prepare_notion_date_range_property_write(
+    let period = @property_catalog.prepare_notion_date_range_property_write(
       source, 1, start, end, limits,
     ).unwrap()
     assert_true(
-      @notion.prepare_notion_property_write(source, 1, plain, limits)
+      @property_catalog.prepare_notion_property_write(source, 1, plain, limits)
       is Err(InvalidValue(_)),
     )
     assert_true(
-      @notion.notion_property_write_matches(number, source, 0, amount),
+      @property_catalog.notion_property_write_matches(number, source, 0, amount),
     )
     assert_true(
-      @notion.notion_date_range_property_write_matches(
+      @property_catalog.notion_date_range_property_write_matches(
         period, source, 1, start, end,
       ),
     )
     assert_false(
-      @notion.notion_property_write_matches(
+      @property_catalog.notion_property_write_matches(
         number,
         source,
         0,
@@ -163,7 +163,7 @@ test "checked Notion Mapping writes preserve exact Decimal and nullable ranges f
       ),
     )
     assert_false(
-      @notion.notion_date_range_property_write_matches(
+      @property_catalog.notion_date_range_property_write_matches(
         period,
         source,
         1,
@@ -172,7 +172,7 @@ test "checked Notion Mapping writes preserve exact Decimal and nullable ranges f
       ),
     )
     assert_false(
-      @notion.notion_date_range_property_write_matches(
+      @property_catalog.notion_date_range_property_write_matches(
         period,
         source,
         1,
@@ -181,11 +181,15 @@ test "checked Notion Mapping writes preserve exact Decimal and nullable ranges f
       ),
     )
     assert_true(
-      @notion.notion_page_properties_write_wire(foreign, [number], limits)
+      @property_catalog.notion_page_properties_write_wire(
+        foreign,
+        [number],
+        limits,
+      )
       is Err(ForeignOriginal),
     )
     assert_true(
-      @notion.notion_page_properties_write_wire(
+      @property_catalog.notion_page_properties_write_wire(
         source,
         [number, number],
         limits,
@@ -193,7 +197,7 @@ test "checked Notion Mapping writes preserve exact Decimal and nullable ranges f
       is Err(DuplicateProperty("amount%3Aid")),
     )
     assert_eq(
-      @notion.notion_page_properties_write_wire(
+      @property_catalog.notion_page_properties_write_wire(
         source,
         [number, period],
         limits,

@@ -113,6 +113,27 @@ test('common production imports cannot borrow fixture custody', t => {
   assert.throws(() => checkConnectorDispatchBoundary(root), /\(fixture dependency: "\.\/worker-fixture\.mjs"\)/u);
 });
 
+test('reviewed public fixtures can exercise only their selected connector', t => {
+  const {root, write} = fixture(t);
+  const entry = 'adapters/workers/adopted-operator-effect.fixture.mts';
+  const manifest = 'src/query_integration/moon.pkg';
+  const catalogImport = 'import { "actql/actql/connectors/notion/catalog" @property_catalog }';
+  write('src/connectors/github/moon.pkg', '');
+  write('src/connectors/notion/catalog/moon.pkg', '');
+  const original = 'import "../connectors/github/test/github-comment-exchange.fixture.mjs";';
+  write(entry, original);
+  write(manifest, catalogImport + ' for "wbtest"');
+  checkConnectorDispatchBoundary(root);
+  write(entry, original + '\nconst foreign = "gmail:message:send";');
+  assert.throws(() => checkConnectorDispatchBoundary(root), /adopted-operator-effect.fixture.mts: expected 0, found 1/u);
+  write(entry, original);
+  write('adapters/workers/product.mts', 'import "./adopted-operator-effect.fixture.mjs";');
+  assert.throws(() => checkConnectorDispatchBoundary(root), /product.mts: expected 0, found 1/u);
+  rmSync(join(root, 'adapters/workers/product.mts'));
+  write(manifest, catalogImport);
+  assert.throws(() => checkConnectorDispatchBoundary(root), /src\/query_integration\/moon.pkg: expected 0, found 1/u);
+});
+
 test('baseline rejects increases, decreases, removals and new violating files', t => {
   const {root, write, baseline} = fixture(t);
   const path = 'src/shared/existing.mbt';

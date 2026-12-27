@@ -575,7 +575,7 @@
   "src/query_integration/physical_dispatch_wbtest.mbt": 2,
   "src/query_integration/physical_duckdb_resources_wbtest.mbt": 73,
   "src/query_integration/physical_duckdb_wbtest.mbt": 54,
-  "src/query_integration/physical_join_dispatch_wbtest.mbt": 74,
+  "src/query_integration/physical_join_dispatch_wbtest.mbt": 72,
   "src/query_integration/physical_retention_wbtest.mbt": 13,
   "src/query_integration/physical_search_wbtest.mbt": 1,
   "src/query_integration/policy_candidates_body_wbtest.mbt": 12,
