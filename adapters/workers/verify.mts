@@ -17,6 +17,7 @@ run('node',['adapters/workers/build.mjs']);
 run('node',['--test', '--test-concurrency=1',
   'scripts/workers-composition.test.mjs',
   'adapters/workers/runtime.test.mjs',
+  'adapters/workers/adopted-project-http.test.mjs',
   'adapters/workers/source-keyed-deadline.test.mjs',
   'adapters/workers/moon-runtime.test.mjs',
   'adapters/workers/artifact.test.mjs',
