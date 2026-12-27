@@ -365,7 +365,7 @@ test "installation cold use DATA preserves original grant and rejects substitute
   let schema_scope = {
     ..scope,
     metadata_occurrence_id: "schema-1",
-    operation: "notion:data-sources:retrieve",
+    operation: scope.subject.fields().connector_registration + ":data-sources:retrieve",
     request_path: "/v1/data_sources/selected",
   }
   let schema_grant = installation_grant(schema_scope)
