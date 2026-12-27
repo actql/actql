@@ -1129,6 +1129,7 @@ test "Resume original operations preserve claim fence and construction on the sa
   assert_eq(calls.iter().filter(call => call == current_key).count(), 1)
   assert_eq(calls[calls.length() - 1], "rollback")
   let after_failure_row = database.read("client_runs", request_key).unwrap()
+  assert_eq(after_failure_row.revision, before_failure.revision)
   assert_eq(after_failure_row.body, before_failure.body)
   guard journal.lookup(request, true) is Ok(Retained(after_failure)) else {
     fail("original Run missing after read failure")
@@ -1138,6 +1139,7 @@ test "Resume original operations preserve claim fence and construction on the sa
   // Remove the actual row after the ordinary and failed observations, while
   // the original issuance anchor remains. Authorizing a lookup cannot invent
   // a retained Run or cause a second read of its absent index entry.
+  database.begin_immediate().unwrap()
   database
   .remove_exact(
     "client_runs",
@@ -1146,6 +1148,10 @@ test "Resume original operations preserve claim fence and construction on the sa
     before_failure.body,
   )
   .unwrap()
+  database.commit().unwrap()
+  assert_true(
+    database.read("client_runs", request_key) is Err(@sqlite.NotFound),
+  )
   calls.clear()
   assert_true(
     journal.lookup_with_reads(request, true, reads~, observe_fresh_run=true)
