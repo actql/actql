@@ -3333,7 +3333,7 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(Self, S
 pub fn NativeLocalJournalCapture::adopted_operator_https_source_in_original_read(Self, NativeLocalInstalledSources, String, @program_check.CheckEnvironment) -> Result[NativeLocalAdoptedRequestEnvironment?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_https_effects_in_original_read(Self) -> Result[Array[NativeLocalAdoptedHttpsEffectDocuments], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_authorization_in_original_read(Self) -> Result[(LocalHostSettings, NativeLocalModelAuthorizationOriginal)?, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(Self, project_selection? : String?) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
+pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(Self, NativeLocalRunPolicyBinding, project_selection? : String?) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_original_read(Self, @program_check.CheckEnvironment, Bool, project_selection? : String?) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_read(Self, NativeLocalRunPolicyBinding) -> Result[NativeLocalAdoptedRequestEnvironment, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(Self, site_material? : Bool) -> Result[NativeLocalAdoptedRequestEnvironment?, NativeLocalAdoptionIssue]

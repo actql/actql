@@ -404,8 +404,9 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           checkpoint,
           request,
           project_selection => {
-            let approval = if configuration.adopted_sdk() is Some(_) {
+            let approval = if configuration.adopted_sdk() is Some(adopted) {
               capture.adopted_sdk_model_recovery_approval_in_original_read(
+                adopted.policy,
                 project_selection~,
               )
             } else {

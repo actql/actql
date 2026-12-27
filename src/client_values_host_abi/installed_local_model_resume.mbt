@@ -378,6 +378,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
             project_selection => {
               journal
               .adopted_sdk_model_recovery_approval_in_original_read(
+                original.policy,
                 project_selection~,
               )
               .map_err(issue => ModelApproval(issue))

@@ -963,6 +963,7 @@ fn[T] require_native_model_provider_original(
 /// A saved Run cannot supply its own current ResumeBinding.
 pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(
   self : Self,
+  policy : NativeLocalRunPolicyBinding,
   project_selection~ : String? = None,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   self
@@ -999,10 +1000,18 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
       )
     }
     if settings.source_file is None {
+      // Restore the same registered Effect projection bound during submission.
       return self
-        .adopted_operator_environment_in_original_read()
+        .adopted_sdk_request_environment_in_original_read(policy)
+        .bind(context => {
+          self.registered_effect_request_environment_in_original_read(
+            context,
+            policy.effect_preparation_visibility(self),
+          )
+        })
         .map_err(issue => ModelAuthorizationAdoption(issue))
-        .bind(environment => {
+        .bind(context => {
+          let environment = context.environment
           let selected = match
             self.project_source_selection_in_original_read() {
             Ok(value) => value
