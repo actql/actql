@@ -14,16 +14,21 @@ type WorkflowStep = {
   'timeout-minutes'?: number; 'continue-on-error'?: boolean;
 };
 type WorkflowJob = {needs: string[]; steps: WorkflowStep[]};
+type PackedMatrix = {group: string[]; include?: Record<string, string>[]};
 type PackedJob = WorkflowJob & {'timeout-minutes': number; 'continue-on-error'?: boolean;
-  strategy: {'fail-fast': boolean; matrix: {group: string[]; include: Record<string, string>[]}}};
+  strategy: {'fail-fast': boolean; matrix: string}};
 const workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as {jobs: {'client-packed': PackedJob; 'client-packed-query-native': WorkflowJob; client: WorkflowJob}};
 const job = workflow.jobs['client-packed'];
+const matrixFor = (diagnosticJob = ''): PackedMatrix => runInNewContext(
+  job.strategy.matrix.replace(/^\$\{\{\s*|\s*\}\}$/gu, ''),
+  {inputs: {diagnostic_job: diagnosticJob}, fromJSON: JSON.parse}, {timeout: 100});
+const ordinaryMatrix = matrixFor();
 const condition = (expression: string | undefined, group: string, ready = true): boolean => {
   assert.ok(expression);
   return runInNewContext(
   expression.replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
     .replace(/\.([a-z]+(?:-[a-z]+)+)/gu, "['$1']"), {
-    matrix: {group, ...job.strategy.matrix.include.find(row => row.group === group)},
+    matrix: {group, ...ordinaryMatrix.include?.find(row => row.group === group)},
     cancelled: () => false, always: () => true,
     steps: new Proxy({}, {get: () => ({outcome: ready ? 'success' : 'failure',
       outputs: {'evidence-directory': '/owned'}})}),
@@ -42,8 +47,9 @@ test('packed CI parts refuse narrowing, duplicate parts and ambient selective ca
   const portable = job.steps.find(step => step.id === 'packed-query');
   const native = workflow.jobs['client-packed-query-native'].steps.find(step => step.id === 'packed-query-native');
   assert.ok(portable && native);
-  assert.deepEqual(job.strategy.matrix.group, ['infer', ...parts.map(part => `query-${part}`)]);
-  assert.deepEqual(job.strategy.matrix.include.map(row => row['query-part']), parts);
+  assert.deepEqual(ordinaryMatrix.group, ['infer', ...parts.map(part => `query-${part}`)]);
+  assert.deepEqual(ordinaryMatrix.include?.map(row => row['query-part']), parts);
+  assert.deepEqual(matrixFor('client-packed-infer'), {group: ['infer']});
   for (const part of parts) {
     assert.equal(condition(portable.if, `query-${part}`), true);
     assert.equal(condition(portable.if, `query-${part}`, false), false);
