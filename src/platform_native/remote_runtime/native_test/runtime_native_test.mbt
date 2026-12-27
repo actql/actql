@@ -108,6 +108,8 @@ test "native remote runtime owns success failure and cleanup progression" {
   let oversized_reads = [false]
   let file_handoffs = Ref(0)
   let handoff_was_durable = Ref(false)
+  let file_readers_opened = Ref(0)
+  let file_readers_returned = Ref(0)
   let executor = @runtime.install_native_remote_task_executor(
     runtime_test_cid(
       "0000000000000000000000000000000000000000000000000000000000000000",
@@ -201,6 +203,37 @@ test "native remote runtime owns success failure and cleanup progression" {
           measurement,
         },
         () => {
+          if output_file is Some((name, generation)) {
+            guard root.open_reader(name, generation) is Ok(physical) else {
+              return Err("open-output-original")
+            }
+            file_readers_opened.val += 1
+            let close_attempted = Ref(false)
+            return Ok(
+              @runtime.prepare_native_remote_physical_reader(
+                max_bytes => {
+                  physical
+                  .next(max_bytes)
+                  .map(chunk => @runtime.NativeRemoteOutputChunk::{
+                    bytes: chunk.bytes,
+                    eof: chunk.eof,
+                  })
+                  .map_err(_ => "read-output-original")
+                },
+                () => physical.finish().map_err(_ => "finish-output-original"),
+                () => {
+                  if !close_attempted.val {
+                    close_attempted.val = true
+                    return Err("close-pending")
+                  }
+                  physical
+                  .close()
+                  .map(_ => file_readers_returned.val += 1)
+                  .map_err(_ => "close-output-original")
+                },
+              ),
+            )
+          }
           let emitted = [false]
           let close_attempts = [0]
           Ok(
@@ -744,10 +777,19 @@ test "native remote runtime owns success failure and cleanup progression" {
   let second_generation = closing_output_generations[second_output_name]
   assert_true(runtime.retains_dispatch_resources())
   let prior_release_calls = released[0]
-  assert_true(
-    runtime.release(closing_c) is Err(@runtime.CleanupPending("output")),
-  )
-  assert_eq(released[0], prior_release_calls + 1)
+  let readers = [closing_c, closing_d].map(request => {
+    runtime.open_output_reader(request, "native-material-a", 1).unwrap()
+  })
+  for reader in readers {
+    assert_eq(reader.next().unwrap().bytes, b"x")
+    assert_true(
+      reader.close() is Err(@runtime.OutputReaderPhysical("close-pending")),
+    )
+  }
+  assert_eq(file_readers_opened.val, 2)
+  assert_eq(file_readers_returned.val, 0)
+  assert_false(runtime.release(closing_c).unwrap())
+  assert_eq(released[0], prior_release_calls)
   assert_eq(
     root.inspect_generation(first_output_name).unwrap(),
     Some(first_generation),
@@ -763,6 +805,26 @@ test "native remote runtime owns success failure and cleanup progression" {
     is Err(@runtime.RuntimeUnsupported),
   )
   assert_eq(executions[0], executions_before_draining_process)
+  assert_true(runtime.close() is Err(@runtime.CleanupPending("runtime")))
+  assert_eq(released[0], prior_release_calls)
+  assert_eq(file_readers_returned.val, 0)
+  for
+    (name, generation) in [
+      (first_output_name, first_generation),
+      (second_output_name, second_generation),
+    ] {
+    assert_eq(root.inspect_generation(name).unwrap(), Some(generation))
+  }
+  for reader in readers {
+    assert_true(reader.close().unwrap())
+    assert_false(reader.close().unwrap())
+  }
+  assert_eq(file_readers_opened.val, 2)
+  assert_eq(file_readers_returned.val, 2)
+  assert_true(
+    runtime.release(closing_c) is Err(@runtime.CleanupPending("output")),
+  )
+  assert_eq(released[0], prior_release_calls + 1)
   assert_true(runtime.close() is Err(@runtime.CleanupPending("output")))
   assert_eq(released[0], prior_release_calls + 3)
   assert_true(runtime.retains_dispatch_resources())
@@ -804,6 +866,7 @@ test "native remote runtime owns success failure and cleanup progression" {
     @remote.dispatch_record_revision(first_settled),
   )
   assert_eq(released[0], prior_release_calls + 4)
+  assert_eq(file_readers_returned.val, 2)
   assert_false(bundles.release("runtime-process:native-runtime-test").unwrap())
   assert_true(journal.close())
   assert_true(bundles.close().unwrap())
