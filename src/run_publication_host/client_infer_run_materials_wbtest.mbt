@@ -987,6 +987,70 @@ test "plural saved inventory uses original checked Model occurrences beyond128 a
     )
     is Err(Binding(UnsupportedProgram)),
   )
+
+  let compilation = issue_prepared_client_multi_infer_compilation(
+    prepared,
+    inverse,
+    run_materials_manifests(),
+    bounds.sequence,
+    4096,
+    8192,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
+  ).unwrap()
+  let compiled = issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = issue_client_compiled_run_definition(
+    compiled, "complete-model-reads", "same-original", "2026-11-04T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let partition_bytes = Array::make(129, 1L)
+  // The original census holds three bytes beside the 129 read partitions.
+  for retained in [131L, 132L] {
+    let ledger = @resources.create_ledger({
+      planning_work: 10,
+      attempts: 1,
+      holdings: 1,
+      transfer_bytes: 0L,
+      retained_bytes: retained,
+      execution_bytes: 256L,
+    }).unwrap()
+    let bootstrap = @resources.reserve_capacity(ledger, 3L, 2L).unwrap()
+    let identity = @resources.begin_original_ledger_inventory(
+      ledger, bootstrap, 8, 1, 0,
+    ).unwrap()
+    let scopes = bind_client_model_read_scopes(
+      compiled, definition, inverse, ledger, identity, partition_bytes, partition_bytes,
+    ).unwrap()
+    assert_eq(scopes.length(), 129)
+    let last_read = prepare_client_model_read(scopes[128], 1L, 1L)
+    if retained == 131L {
+      assert_true(last_read is Err(Resource(@resources.Resource(@resources.RetentionLimit))))
+    } else {
+      settle_client_model_read(last_read.unwrap(), true).unwrap()
+      for index in 0..<128 {
+        let read = prepare_client_model_read(scopes[index], 1L, 1L).unwrap()
+        settle_client_model_read(read, true).unwrap()
+      }
+    }
+    for index, scope in scopes {
+      assert_eq(
+        finish_client_model_read_scope(scope, compiled, definition, inverse[index], true).unwrap(),
+        index == 128,
+      )
+    }
+    let returned = @resources.ledger_usage(ledger)
+    assert_eq(
+      (returned.live_reservations, returned.held_bytes, returned.attempts),
+      (0, 0L, 0),
+    )
+  }
 }
 
 ///|
