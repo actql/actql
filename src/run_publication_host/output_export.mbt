@@ -88,6 +88,7 @@ pub fn borrow_captured_effect_result_publication_export(
   stream : @execution.CompletedOutputExport,
   receipt : @execution.CompletedRelationExportReceipt,
   limits : PublicationOutputExportLimits,
+  producer~ : ClientEffectLocalResultArtifact? = None,
 ) -> Result[PublicationOutputExport, PublicationOutputExportIssue] {
   let run = @strategy.captured_effect_run_dag(captured)
   let (task, occurrence, definition) = match
@@ -110,8 +111,8 @@ pub fn borrow_captured_effect_result_publication_export(
       @execution.managed_result_occurrence_port(occurrence),
       @execution.managed_result_occurrence_port(original),
     ) ||
-    !@strategy.captured_effect_local_result_export_matches_receipt(
-      inputs, exported, receipt,
+    !publication_export_receipt_matches(
+      inputs, exported, receipt, borrow, result, producer,
     ) {
     return Err(Output(ForeignMaterial))
   }
@@ -168,6 +169,45 @@ pub fn borrow_captured_effect_result_publication_export(
     evidence: None,
     artifact: None,
   })
+}
+
+///|
+// A preconsumer Unit owns its original export through publication. The
+// final inputs identify the Run but cannot substitute their own receipt.
+// Receipt validation may call the installed material. Recheck the live
+// Run and retention after that call without querying availability again.
+fn publication_export_receipt_matches(
+  inputs : @strategy.CapturedEffectInputs,
+  exported : @strategy.CapturedEffectLocalResultExport,
+  receipt : @execution.CompletedRelationExportReceipt,
+  borrow : @strategy.CapturedAnyResultBorrow,
+  result : Int32,
+  producer : ClientEffectLocalResultArtifact?,
+) -> Bool {
+  match producer {
+    None =>
+      @strategy.captured_effect_local_result_export_matches_receipt(
+        inputs, exported, receipt,
+      )
+    Some(artifact) =>
+      artifact.custody is AcquiredUnit(unit) &&
+      artifact.source is ResultSource(original, _) &&
+      physical_equal(original, borrow) &&
+      physical_equal(artifact.export_receipt, receipt) &&
+      client_effect_local_result_artifact_matches_public_result(
+        artifact.invocation.owner,
+        inputs,
+        artifact,
+        result,
+      ) &&
+      @strategy.captured_effect_local_unit_result_export_matches_receipt(
+        unit, exported, receipt,
+      ) &&
+      @strategy.captured_effect_local_unit_inputs_match_inputs(unit, inputs) &&
+      @strategy.captured_effect_local_unit_result_export_retained(
+        unit, exported,
+      )
+  }
 }
 
 ///|

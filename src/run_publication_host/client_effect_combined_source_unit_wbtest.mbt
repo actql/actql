@@ -160,6 +160,25 @@ fn combined_unit_whole_capture(
 }
 
 ///|
+fn combined_unit_output_limits(
+  values : @execution.ValueLimits,
+  wire : @execution.RowWireLimits,
+) -> PublicationOutputExportLimits {
+  {
+    max_result_fields: 2,
+    max_result_mapping_work: 1000,
+    max_result_order_work: 10000,
+    max_result_workspace_entries: 20,
+    max_rows: 10,
+    values,
+    payload_wire: wire,
+    logical_wire: wire,
+    schema: { max_fields: 2, max_bytes: 10000, max_nodes: 1000, max_depth: 20, },
+    max_batch_bytes: 1000,
+  }
+}
+
+///|
 fn combined_source_unit_completed_fixture(
   foreign_controls~ : Bool = false,
   canonical_request~ : Bool = false,
@@ -1974,8 +1993,82 @@ fn combined_source_unit_completed_fixture(
             { max_fields: 2, max_bytes: 10000, max_nodes: 1000, max_depth: 20, },
             1000,
           ).unwrap()
-          let (_, physical_receipt) = combined_unit_finish_export(physical)
+          let (physical_stream, physical_receipt) = combined_unit_finish_export(
+            physical,
+          )
           assert_false(physical_equal(original_receipt, physical_receipt))
+          // The final export names the same checked port and has the same
+          // bytes, but only the producer owns the receipt used by its Result.
+          let limits = combined_unit_output_limits(
+            execution.rows.input_values,
+            wire,
+          )
+          let public = borrow_captured_effect_result_publication_export(
+            run,
+            final_inputs,
+            0,
+            exported,
+            stream,
+            receipt,
+            limits,
+            producer=Some(artifact),
+          ).unwrap()
+          assert_true(
+            public.matches_captured_run(@strategy.captured_effect_run_dag(run)),
+          )
+          assert_true(
+            public.receipt is Some(same) &&
+            physical_equal(same, original_receipt),
+          )
+          assert_true(
+            borrow_captured_effect_result_publication_export(
+              run, final_inputs, 0, exported, stream, receipt, limits,
+            )
+            is Err(Output(ForeignMaterial)),
+          )
+          assert_true(
+            borrow_captured_effect_result_publication_export(
+              run,
+              final_inputs,
+              0,
+              physical,
+              physical_stream,
+              physical_receipt,
+              limits,
+              producer=Some(artifact),
+            )
+            is Err(Output(ForeignMaterial)),
+          )
+          assert_true(
+            borrow_captured_effect_result_publication_export(
+              run,
+              final_inputs,
+              0,
+              exported,
+              physical_stream,
+              receipt,
+              limits,
+              producer=Some(artifact),
+            )
+            is Err(Output(ForeignMaterial)),
+          )
+          assert_true(
+            borrow_captured_effect_result_publication_export(
+              run,
+              final_inputs,
+              0,
+              exported,
+              stream,
+              receipt,
+              { ..limits, max_rows: 0, },
+              producer=Some(artifact),
+            )
+            is Err(Output(Admission(CaptureLimit))),
+          )
+          public.cancel()
+          assert_true(
+            @execution.completed_relation_export_receipt_live(receipt),
+          )
           let snapshot = @execution.start_completed_relation_export_snapshot(
             stream, receipt, 20000, 10000, 20, 10000,
           ).unwrap()
@@ -2145,23 +2238,7 @@ fn combined_source_unit_completed_fixture(
     let (other_stream, other_receipt) = combined_unit_finish_export(
       other_export,
     )
-    let limits : PublicationOutputExportLimits = {
-      max_result_fields: 2,
-      max_result_mapping_work: 1000,
-      max_result_order_work: 10000,
-      max_result_workspace_entries: 20,
-      max_rows: 10,
-      values: execution.rows.input_values,
-      payload_wire: wire,
-      logical_wire: wire,
-      schema: {
-        max_fields: 2,
-        max_bytes: 10000,
-        max_nodes: 1000,
-        max_depth: 20,
-      },
-      max_batch_bytes: 1000,
-    }
+    let limits = combined_unit_output_limits(execution.rows.input_values, wire)
     let public = borrow_captured_effect_result_publication_export(
       run, inputs, 0, exported, stream, receipt, limits,
     ).unwrap()

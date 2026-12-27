@@ -146,6 +146,7 @@ pub fn build_native_local_effect_computation(
           stream,
           receipt,
           limits,
+          producer=selected.producer.map(_ => selected.artifact),
         )
         .map_err(issue => NativeLocalEffectProposalIssue::PublicExport(issue))
         .require_native_local_effect_computation(report)
