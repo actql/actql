@@ -336,8 +336,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             )
           Err(Capacity(issue)) =>
             match issue.initial_input_refusal() {
-              Some(RuntimeFragmentWork as refusal) if resumed_input is None =>
-                (None, Some(refusal))
+              Some(refusal) if resumed_input is None => (None, Some(refusal))
               _ => local_stop_runtime_requirements(issue)
             }
         }

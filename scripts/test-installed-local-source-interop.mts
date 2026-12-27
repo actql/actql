@@ -1664,24 +1664,32 @@ async function checkLocalProjectFileDiagnostic() {
 }
 
 async function checkInitialFragmentWorkRefusal() {
-  const directory = join(scratch.path, 'initial-fragment-work-refusal');
+  await checkInitialInputRefusal('fragment-work', {sourceFreeMaxWork: 1},
+    {code: 'ClientProgramRuntimeFragmentWorkLimit', classification: 'operation_failed'});
+  await checkInitialInputRefusal('values-rows', {valuesMaxRows: 1},
+    {code: 'ClientProgramUnsupported', classification: 'implementation_limit'});
+}
+
+async function checkInitialInputRefusal(kind: string,
+  capacity: Pick<Parameters<typeof writeFiniteValuesOperatorFixture>[0], 'sourceFreeMaxWork' | 'valuesMaxRows'>,
+  problem: {code: string; classification: string}) {
+  const directory = join(scratch.path, `initial-${kind}-refusal`);
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory: platformPackage, artifact,
-    directory, sourceFreeMaxWork: 1, resultName: 'answer'});
+    directory, resultName: 'answer', ...capacity});
   const env = {...process.env, HOME: join(directory, 'home'),
     ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(platformPackage)};
   const cliCall = (label: string, args: string[], status = 0) =>
     child([cli, '--mode', 'local', '--config-root', source, '--config-file', 'config.json',
-      '--input-root', directory, ...args], directory, env, 'fragment-work-cli-' + label, status);
-  const problem = {code: 'ClientProgramRuntimeFragmentWorkLimit', classification: 'operation_failed'};
+      '--input-root', directory, ...args], directory, env, `${kind}-cli-${label}`, status);
   const sdkCall = (action: string, ref: string) =>
     child(['--input-type=module', '-e', sdkOperation, directory, action, program, '', ref, '', '',
-      JSON.stringify(problem)], consumer, env, 'fragment-work-sdk-' + action);
+      JSON.stringify(problem)], consumer, env, `${kind}-sdk-${action}`);
   const program = join(directory, 'program.json');
   const cliRef = join(directory, 'cli-ref.json');
   const sdkRef = join(directory, 'sdk-ref.json');
   await writeFile(program, valuesDeriveDocument, {flag: 'wx'});
   cliCall('adopt', ['adopt', '--json']);
-  const nonce = 'original-fragment-work-limit';
+  const nonce = `original-${kind}-limit`;
   const issued = cliCall('reference', ['new-submission', '--request-id', nonce]);
   await writeFile(cliRef, issued.stdout, {flag: 'wx'});
   const refused = cliCall('submit', ['run', '--format', 'aql-json', '--json', '--program-file',
