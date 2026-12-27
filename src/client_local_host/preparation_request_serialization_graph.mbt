@@ -248,11 +248,34 @@ fn[I] prepare_request_serialization_graph_owned(
       }
       let policy_collections = match policy_geometry {
         None => 0L
-        Some(value) =>
-          match serialization_policy_collection_cost(value) {
-            None => return Err(Preparation(Policy))
-            Some(value) => value
+        Some(value) => {
+          let graph = @publication_host.prepared_client_graph(prepared)
+          let producers = @strategy.graph_captured_prefix(graph)
+          let bindings = if producers > 0 &&
+            @strategy.graph_data_count(graph) == producers &&
+            @strategy.graph_task_count(graph) - 1 == producers &&
+            task == producers {
+            producers.to_int64()
+          } else {
+            0L
           }
+          // A borrowed Edge supplies each target. Account for the selection
+          // and its co-resident producer table, input flags and result table.
+          let bindings = @execution.preparation_representation_cost({
+            record_headers: 4L + bindings,
+            reference_slots: 2L + 4L * bindings,
+            scalar_words: bindings,
+            owned_utf16_units: 0L,
+            owned_wire_bytes: 0L,
+          })
+          guard serialization_policy_collection_cost(value) is Some(policy) &&
+            bindings is Some(bindings) &&
+            @execution.checked_preparation_add_product(policy, bindings, 1L)
+            is Some(total) else {
+            return Err(Preparation(Policy))
+          }
+          total
+        }
       }
       guard @execution.checked_preparation_add_product(
           storage, policy_collections, 1L,

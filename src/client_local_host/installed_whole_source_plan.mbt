@@ -131,6 +131,9 @@ fn installed_terminal_serialization_whole_source(
   let count = @publication_host.client_direct_acquisition_occurrence_count(
     direct,
   )
+  let upstream_inputs = @publication_host.prepared_client_serialization_upstream_inputs(
+    prepared, task, count, 1000000,
+  )
   let mut found = false
   for index in 0..<count {
     guard @publication_host.client_direct_acquisition_occurrence_at(
@@ -140,10 +143,9 @@ fn installed_terminal_serialization_whole_source(
       return false
     }
     if @strategy.graph_task_unit_index(graph, task) != Some(original_stage) &&
-      !(count <= 2 &&
-      terminal_serialization_upstream_edge(prepared, task, upstream) is Some(_) &&
+      !(upstream_inputs.bind(bindings => bindings.get(upstream)) is Some(_) &&
       (
-        count == 2 ||
+        count > 1 ||
         select_installed_source_input_graph(
           graph, original_stage, original_source,
         )
@@ -447,14 +449,10 @@ fn prepare_installed_whole_source_capacity_original(
         @strategy.graph_task_owner(graph, component.task) is Some(receiver) &&
         (
           physical_equal(receiver, owner) ||
-          (
-            @publication_host.client_direct_acquisition_occurrence_count(
-              occurrences,
-            ) <=
-            2 &&
-            terminal_serialization_upstream_edge(prepared, component.task, task)
-            is Some(_)
+          @publication_host.client_serialization_plan_upstream_input(
+            component, prepared, task,
           )
+          is Some(_)
         ) else {
         return Err(ForeignOriginal)
       }

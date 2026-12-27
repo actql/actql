@@ -181,8 +181,15 @@ fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
     whole=true,
   ).unwrap()
   let prefix = if split {
+    let bindings = @publication_host.prepared_client_serialization_upstream_inputs(
+      prepared, task, 1, 100000,
+    ).unwrap()
     let upstream = prepare_terminal_serialization_upstream(
-      prepared, task, 0, contracts,
+      prepared,
+      task,
+      0,
+      bindings[0],
+      contracts,
     ).unwrap()
     let inputs = prepare_whole_serialization_prefix_inputs(
       prepared,

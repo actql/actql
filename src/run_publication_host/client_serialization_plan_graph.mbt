@@ -16,13 +16,19 @@ pub struct ClientSerializationPlanGraph {
   // Keep the issuer's immutable component parts for the same Request compiler.
   // They are not reconstructed from saved wire or a copied Graph holder.
   priv original_graph : ClientTaskPlanGraph
-  priv direct_occurrences : ClientDirectAcquisitionOccurrences?
+  priv whole_sources : ClientSerializationWholeSources?
   priv graph_nodes : Array[@canonical.CanonicalValue]
   priv graph_edges : Array[@canonical.CanonicalValue]
   priv graph_roots : Array[@canonical.CanonicalValue]
   priv graph_wire_bytes : Int32
   priv graph_wire_nodes : Int32
   priv graph_wire_depth : Int32
+}
+
+///|
+priv struct ClientSerializationWholeSources {
+  occurrences : ClientDirectAcquisitionOccurrences
+  upstream : Array[(Int32, @pipeline.Target)]
 }
 
 ///|
@@ -127,7 +133,22 @@ pub fn client_serialization_plan_direct_occurrences(
     physical_equal(component.graph, component.original_graph) else {
     return None
   }
-  component.direct_occurrences
+  component.whole_sources.map(selection => selection.occurrences)
+}
+
+///|
+/// Read the retained receiving port for one original captured producer.
+pub fn client_serialization_plan_upstream_input(
+  component : ClientSerializationPlanGraph,
+  prepared : PreparedClientProgram,
+  producer : Int32,
+) -> (Int32, @pipeline.Target)? {
+  guard physical_equal(component.owner, prepared) &&
+    physical_equal(component.graph, component.original_graph) &&
+    component.whole_sources is Some(original) else {
+    return None
+  }
+  original.upstream.get(producer)
 }
 
 ///|
@@ -347,7 +368,7 @@ fn issue_acquired_client_serialization_plan_graph(
   guard selected is Some(selected) else {
     return Err(PolicyClosure(@checked.MissingDependency))
   }
-  let direct_occurrences = if effects || model_input is Some(_) {
+  let whole_sources = if effects || model_input is Some(_) {
     None
   } else {
     client_serialization_direct_source_coverage(
@@ -363,7 +384,7 @@ fn issue_acquired_client_serialization_plan_graph(
       checked.step == model.source_ordinal else {
       return Err(UnsupportedGraph)
     }
-  } else if !single && direct_occurrences is None {
+  } else if !single && whole_sources is None {
     return Err(UnsupportedGraph)
   }
   let bodies = match
@@ -408,7 +429,7 @@ fn issue_acquired_client_serialization_plan_graph(
     max_nodes,
     max_depth,
     include_results~,
-    direct_occurrences~,
+    whole_sources~,
     model_input=model_input.map(model => model.output),
   )
 }
@@ -507,7 +528,7 @@ fn client_serialization_direct_source_coverage(
   unit : Int32,
   policy : @checked.PublicationSourcePolicy,
   max_work : Int32,
-) -> ClientDirectAcquisitionOccurrences? {
+) -> ClientSerializationWholeSources? {
   let checks = @checked.source_execution_count(
     @strategy.graph_program(owner.graph),
   )
@@ -572,63 +593,98 @@ fn client_serialization_direct_source_coverage(
       same_stage += 1
     }
   }
-  if same_stage == count {
+  let upstream = if same_stage == count {
     guard @checked.publication_policy_import_count(policy) == 0 else {
       return None
     }
-  } else if same_stage != 0 ||
-    !client_serialization_direct_source_imports(
-      owner, task, policy, occurrences, route_work,
-    ) {
-    return None
+    []
+  } else {
+    guard same_stage == 0 &&
+      client_serialization_direct_source_imports(
+        owner, task, policy, occurrences, route_work,
+      )
+      is Some(bindings) else {
+      return None
+    }
+    bindings
   }
-  Some(occurrences)
+  Some({ occurrences, upstream, })
 }
 
 ///|
-/// The existing bounded Direct-prefix graph may feed one Content computation
-/// through one or two independently checked Stage Result ports.
+/// Visit the original checked DAG once. Each independent captured producer
+/// must feed exactly one distinct input of the final Content computation.
+pub fn prepared_client_serialization_upstream_inputs(
+  owner : PreparedClientProgram,
+  task : Int32,
+  count : Int32,
+  max_work : Int32,
+) -> Array[(Int32, @pipeline.Target)]? {
+  let graph = owner.graph
+  guard count > 0 &&
+    count <= max_work / 4 &&
+    @strategy.graph_task_count(graph) - 1 == task &&
+    task == count &&
+    @strategy.graph_captured_prefix(graph) == count &&
+    @strategy.graph_task_input_count(graph, task) == Some(count) &&
+    @strategy.graph_data_count(graph) == count else {
+    return None
+  }
+  let bindings : Array[(Int32, @pipeline.Target)?] = Array::make(count, None)
+  let seen = Array::make(count, false)
+  for index in 0..<count {
+    guard @strategy.graph_data_at(graph, index) is Some(edge) &&
+      @strategy.data_edge_consumer(edge) == task &&
+      @strategy.data_edge_operation_input(edge) is None else {
+      return None
+    }
+    let producer = @strategy.data_edge_producer(edge)
+    let input = @strategy.data_edge_input(edge)
+    let target = @strategy.data_edge_target(edge)
+    guard bindings.get(producer) is Some(None) &&
+      seen.get(input) == Some(false) &&
+      target is @pipeline.Step(_) &&
+      client_task_edge_input(graph, edge) is Some(_) &&
+      client_task_output_target(graph, producer) == Some(target) &&
+      @strategy.graph_task_owner(graph, producer) is Some(producer_owner) &&
+      @lower.preparation_output_target(@lower.bound_preparation(producer_owner)) ==
+      Some(target) else {
+      return None
+    }
+    seen[input] = true
+    bindings[producer] = Some((input, target))
+  }
+  // The count and uniqueness proofs above fill every position.
+  Some(bindings.map(value => value.unwrap()))
+}
+
+///|
+/// Retain the original authorization and producer policies for the very same
+/// checked input table used by Source selection and prefix execution.
 fn client_serialization_direct_source_imports(
   owner : PreparedClientProgram,
   task : Int32,
   policy : @checked.PublicationSourcePolicy,
   occurrences : ClientDirectAcquisitionOccurrences,
   max_work : Int32,
-) -> Bool {
+) -> Array[(Int32, @pipeline.Target)]? {
   let graph = owner.graph
   let count = client_direct_acquisition_occurrence_count(occurrences)
-  let edges = @strategy.graph_data_count(graph)
-  guard count > 0 &&
-    count <= 2 &&
-    task == count &&
-    @strategy.graph_captured_prefix(graph) == count &&
-    @strategy.graph_task_input_count(graph, task) == Some(count) &&
-    @checked.publication_policy_import_count(policy) == count &&
-    count <= max_work &&
-    edges <= (max_work - count) / (1 + count) else {
-    return false
+  guard @checked.publication_policy_import_count(policy) == count &&
+    count > 0 &&
+    count <= max_work / 5 &&
+    count <= (max_work - 4 * count) / (1 + count) &&
+    prepared_client_serialization_upstream_inputs(owner, task, count, max_work)
+    is Some(bindings) else {
+    return None
   }
-  let used = Array::make(count, false)
-  for index in 0..<edges {
-    guard @strategy.graph_data_at(graph, index) is Some(edge) else {
-      return false
-    }
-    if @strategy.data_edge_consumer(edge) != task {
-      continue
-    }
-    let input = @strategy.data_edge_input(edge)
-    let producer = @strategy.data_edge_producer(edge)
-    guard input >= 0 &&
-      input < count &&
-      producer >= 0 &&
-      producer < count &&
-      !used[producer] &&
-      @strategy.data_edge_operation_input(edge) is None &&
-      client_task_edge_input(graph, edge) is Some(_) &&
-      client_direct_acquisition_occurrence_at(occurrences, producer)
+  for producer, binding in bindings {
+    let (input, target) = binding
+    guard client_direct_acquisition_occurrence_at(occurrences, producer)
       is Some((stage, _, original_task)) &&
-      producer == original_task else {
-      return false
+      producer == original_task &&
+      @strategy.graph_task_unit_index(graph, producer) == Some(stage) else {
+      return None
     }
     let mut has_exact_import = false
     for import_index in 0..<count {
@@ -639,12 +695,9 @@ fn client_serialization_direct_source_imports(
       let resolution = @context.publication_row_limit_result(
         @checked.publication_selection(imported.publication),
       )
-      let target = @results.target(@results.port_result(resolution.port))
       guard !has_exact_import &&
         resolution.stage == stage &&
-        @strategy.data_edge_target(edge) == target &&
-        @strategy.graph_task_unit_index(graph, producer) == Some(stage) &&
-        client_task_output_target(graph, producer) == Some(target) &&
+        @results.target(@results.port_result(resolution.port)) == target &&
         @checked.publication_source_policy(imported.publication) is Some(parent) &&
         @checked.publication_policy_source_count(parent) == 1 &&
         @checked.publication_policy_model_step_count(parent) == 0 &&
@@ -652,16 +705,15 @@ fn client_serialization_direct_source_imports(
         @checked.publication_policy_local_check_count(parent) == 0 &&
         @checked.publication_policy_source_at(parent, 0) is Some(source) &&
         physical_equal(source, occurrences.checks[producer]) else {
-        return false
+        return None
       }
       has_exact_import = true
     }
     if !has_exact_import {
-      return false
+      return None
     }
-    used[producer] = true
   }
-  used.iter().all(present => present)
+  Some(bindings)
 }
 
 ///|
@@ -941,7 +993,7 @@ fn issue_client_serialization_plan_graph_with_policy(
   max_nodes : Int32,
   max_depth : Int32,
   include_results~ : Bool = true,
-  direct_occurrences~ : ClientDirectAcquisitionOccurrences? = None,
+  whole_sources~ : ClientSerializationWholeSources? = None,
   model_input~ : ClientTaskFragmentNode? = None,
 ) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue] {
   let barrier = match
@@ -1175,7 +1227,7 @@ fn issue_client_serialization_plan_graph_with_policy(
       max_rows: rows,
       max_bytes: bytes,
       original_graph,
-      direct_occurrences,
+      whole_sources,
       graph_nodes: nodes,
       graph_edges: edges,
       graph_roots: roots,

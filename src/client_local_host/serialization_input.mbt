@@ -523,67 +523,14 @@ priv struct ClientPricedSerializationUpstream {
 }
 
 ///|
-// The initial cross-stage route accepts one or two independent original
-// captured Producers. Stage identity, target and receiving dependency all
-// come from the checked graph, not from Source response shape.
-fn terminal_serialization_upstream_edge(
-  prepared : @publication_host.PreparedClientProgram,
-  task : Int32,
-  upstream : Int32,
-) -> (Int32, @pipeline.Target)? {
-  let graph = @publication_host.prepared_client_graph(prepared)
-  let count = @strategy.graph_task_count(graph) - 1
-  guard count >= 1 &&
-    count <= 2 &&
-    upstream >= 0 &&
-    upstream < count &&
-    task == count &&
-    @strategy.graph_captured_prefix(graph) == count &&
-    @strategy.graph_task_input_count(graph, task) == Some(count) &&
-    @strategy.graph_data_count(graph) == count &&
-    @strategy.graph_task_owner(graph, upstream) is Some(owner) &&
-    @lower.preparation_output_target(@lower.bound_preparation(owner))
-    is Some(target) else {
-    return None
-  }
-  let mut match_input = None
-  let inputs : Array[Int32] = []
-  let producers : Array[Int32] = []
-  for index in 0..<count {
-    guard @strategy.graph_data_at(graph, index) is Some(edge) &&
-      @strategy.data_edge_consumer(edge) == task &&
-      @strategy.data_edge_operation_input(edge) is None else {
-      return None
-    }
-    let input = @strategy.data_edge_input(edge)
-    let producer = @strategy.data_edge_producer(edge)
-    guard input >= 0 &&
-      input < count &&
-      !inputs.contains(input) &&
-      producer >= 0 &&
-      producer < count &&
-      !producers.contains(producer) else {
-      return None
-    }
-    inputs.push(input)
-    producers.push(producer)
-    if producer == upstream {
-      guard target == @strategy.data_edge_target(edge) else { return None }
-      match_input = Some(input)
-    }
-  }
-  match_input.map(input => (input, target))
-}
-
-///|
 fn prepare_terminal_serialization_upstream(
   prepared : @publication_host.PreparedClientProgram,
   task : Int32,
   upstream : Int32,
+  binding : (Int32, @pipeline.Target),
   contracts : ClientInstalledSequenceContracts,
 ) -> ClientSerializationUpstream? {
-  guard terminal_serialization_upstream_edge(prepared, task, upstream)
-    is Some((input, @pipeline.Step(step))) else {
+  guard binding is (input, @pipeline.Step(step)) && upstream < task else {
     return None
   }
   let installed = contracts.original
@@ -958,9 +905,7 @@ fn start_retained_serialization_upstream(
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[Unit, ClientSerializationPrefixIssue] {
   let count = upstream.length()
-  guard count >= 1 && count <= 2 && inputs.length() == count else {
-    return Err(Unavailable)
-  }
+  guard count >= 1 && inputs.length() == count else { return Err(Unavailable) }
   let children = ClientSerializationUpstreamExecution::{
     upstream: Array::make(count, None),
     outputs: Array::make(count, None),

@@ -2483,6 +2483,8 @@ pub fn client_serialization_plan_graph_coordinates(ClientSerializationPlanGraph)
 
 pub fn client_serialization_plan_graph_wire(ClientSerializationPlanGraph) -> String
 
+pub fn client_serialization_plan_upstream_input(ClientSerializationPlanGraph, PreparedClientProgram, Int32) -> (Int32, @pipeline_typing.Target)?
+
 pub fn client_serialization_recovery_matches_infer(ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientInferOccurrence, @run_publication.BoundContentGeneration) -> Bool
 
 pub fn client_source_acquisition_matches_effect_program(PreparedClientEffectComputation, Int32, Int32, @sourceview_resolution.SourceAcquisition) -> Bool
@@ -4110,6 +4112,8 @@ pub fn prepared_client_serialization_occurrences(PreparedClientProgram) -> Array
 pub fn[T] prepared_client_serialization_occurrences_into(PreparedClientProgram, () -> T, (T, (Int32, Int32)) -> Unit) -> T
 
 pub fn prepared_client_serialization_policy_construction(PreparedClientProgram, Int32) -> Result[@program_check.SerializationPolicyConstruction, ClientSerializationPlanGraphIssue]
+
+pub fn prepared_client_serialization_upstream_inputs(PreparedClientProgram, Int32, Int32, Int32) -> Array[(Int32, @pipeline_typing.Target)]?
 
 pub fn prepared_client_source_evidence_facts(PreparedClientProgram, Int32, Int32) -> @query_planning.QuerySourceEvidenceFacts?
 

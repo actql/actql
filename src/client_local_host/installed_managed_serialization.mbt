@@ -198,10 +198,15 @@ fn prepare_installed_managed_serialization(
           source_owner,
           @execution.generated_sequence_owner(sequence),
         ) {
-        guard prepare_terminal_serialization_upstream(
+        guard @publication_host.client_serialization_plan_upstream_input(
+            component, prepared, source_task,
+          )
+          is Some(binding) &&
+          prepare_terminal_serialization_upstream(
             prepared,
             component.task,
             source_task,
+            binding,
             contracts,
           )
           is Some(source) else {

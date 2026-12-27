@@ -43,13 +43,14 @@ fn whole_serialization_settled_input(
   sequence : @execution.GeneratedSequence,
   port : Int32,
   count : Int32,
+  first~ : Int32 = 1,
 ) -> @local.ManagedProviderInput {
   let owner = @execution.generated_sequence_owner(sequence)
   let captured = @execution.capture_input(
     owner,
     port,
     Array::makei(count, row => {
-      funded_value_cursor("{\"id\":" + (row + 1).to_string() + "}")
+      funded_value_cursor("{\"id\":" + (row + first).to_string() + "}")
     }),
     max_rows=count,
     {
@@ -431,9 +432,24 @@ test "Whole Serialization uses each checked JOIN producer and receiving port" {
   let (parent, prepared, contracts, task, sequence) = whole_serialization_bound_fixture(
     text,
   )
+  let bindings = @publication_host.prepared_client_serialization_upstream_inputs(
+    prepared, task, 2, 100000,
+  ).unwrap()
   let upstream = [
-    prepare_terminal_serialization_upstream(prepared, task, 1, contracts).unwrap(),
-    prepare_terminal_serialization_upstream(prepared, task, 0, contracts).unwrap(),
+    prepare_terminal_serialization_upstream(
+      prepared,
+      task,
+      1,
+      bindings[1],
+      contracts,
+    ).unwrap(),
+    prepare_terminal_serialization_upstream(
+      prepared,
+      task,
+      0,
+      bindings[0],
+      contracts,
+    ).unwrap(),
   ]
   assert_not_eq(upstream[0].input, upstream[1].input)
   for (left, right) in [(100, 1), (1, 100)] {
@@ -446,5 +462,201 @@ test "Whole Serialization uses each checked JOIN producer and receiving port" {
       Some(100),
     )
   }
+  abort_request_preparation_after_cleanup(parent).unwrap()
+}
+
+///|
+async test "Whole Serialization keeps three checked upstream results on their original receiving ports" {
+  let text =
+    #|{"version":"actql/0.1","id":"whole-append-ports","stages":[{"id":"first","inputs":{"external":{"connector":"pure-provider","resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"second","inputs":{"external":{"connector":"pure-provider","resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"third","inputs":{"external":{"connector":"pure-provider","resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},{"id":"joined","inputs":{"third":{"result":{"stage":"third","result":"rows"}},"second":{"result":{"stage":"second","result":"rows"}},"first":{"result":{"stage":"first","result":"rows"}}},"steps":[{"from":"first","append":{"with":"second"},"as":"pair"},{"from":"pair","append":{"with":"third"}},{"assert_rows":{"unique_by":["id"]}},{"serialize":{"format":"jsonl","fields":["id"],"name":"rows.jsonl","order_by":[{"id":"asc"}],"bounds":{"max_rows":100,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"joined","result":"file"}}}}
+  let (parent, prepared, contracts, task, sequence) = whole_serialization_bound_fixture(
+    text,
+  )
+  guard @publication_host.prepared_client_serialization_occurrences(prepared)
+    is [(_, step)] else {
+    fail("the checked Content occurrence")
+  }
+  let component = @publication_host.issue_prepared_client_acquired_serialization_plan_graph(
+    prepared,
+    task,
+    step,
+    100,
+    8192,
+    100000,
+    @publication_host.client_standard_values_sequence_limits(),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  let direct = @publication_host.client_serialization_plan_direct_occurrences(
+    component, prepared,
+  ).unwrap()
+  assert_eq(
+    @publication_host.client_direct_acquisition_occurrence_count(direct),
+    3,
+  )
+  assert_true(
+    @publication_host.client_serialization_plan_upstream_input(
+      component, prepared, 3,
+    )
+    is None,
+  )
+  let declaration = pure_provider_declaration()
+  let sources = []
+  for index in 0..<3 {
+    let (stage, slot, _) = @publication_host.client_direct_acquisition_occurrence_at(
+      direct, index,
+    ).unwrap()
+    guard select_checked_installed_source_input(prepared, stage, slot, 100000)
+      is Ok(@sourceviews.WholeInputRoute(original)) else {
+      fail("the checked Source must select the Whole route")
+    }
+    sources.push(
+      prepare_installed_whole_source_capacity(
+        prepared,
+        original,
+        declaration,
+        contracts,
+        installed_row_input_policy(100, 4096, 4096, 2, 5000),
+        None,
+        serialization=Some(component),
+      ).unwrap(),
+    )
+  }
+  let request = @publication_host.prepare_source_free_client_request_identity(
+    prepared,
+    "sha256:" + "a".repeat(64),
+    "whole-append-outputs",
+  ).unwrap()
+  let allowance = [4096L, 4096L, 4096L]
+  let selected = prepare_installed_managed_whole_serialization_sources_plan(
+    prepared, request, component, sources, allowance, allowance, contracts,
+  ).unwrap()
+  assert_eq(selected.whole_sources.length(), 3)
+  assert_true(
+    prepare_installed_managed_whole_serialization_sources_plan(
+      prepared,
+      request,
+      component,
+      [sources[0], sources[0], sources[2]],
+      allowance,
+      allowance,
+      contracts,
+    )
+    is Err(ForeignOriginal),
+  )
+  let upstream = Array::makei(3, producer => {
+    let binding = @publication_host.client_serialization_plan_upstream_input(
+      component, prepared, producer,
+    ).unwrap()
+    prepare_terminal_serialization_upstream(
+      prepared, task, producer, binding, contracts,
+    ).unwrap()
+  })
+  let inputs = Array::makei(3, producer => {
+    whole_serialization_settled_input(
+      upstream[producer].sequence,
+      0,
+      1,
+      first=3 - producer,
+    )
+  })
+  assert_eq(
+    settled_whole_serialization_row_bound(sequence, upstream, inputs),
+    Some(3),
+  )
+  let plan = client_local_capacity_plan(
+    [sequence],
+    3,
+    metered_rows=Some(3),
+    serialization_prefix=Some(component.barrier),
+  )
+  let provider = @local.local_bounded_relation_provider(
+    plan.execution,
+    plan.measurement,
+    sequence,
+  ).unwrap()
+  let capacity = @local.managed_provider_capacity(provider, sequence).unwrap()
+  let (priced, capacity) = price_terminal_serialization_upstreams(
+    upstream,
+    inputs,
+    capacity,
+    plan.execution,
+    plan.measurement,
+  ).unwrap()
+  let ledger = @resources.create_ledger({
+    planning_work: 10000,
+    attempts: 1,
+    holdings: 0,
+    transfer_bytes: 0L,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }).unwrap()
+  let reservation = @resources.reserve_attempt(
+    ledger,
+    0L,
+    capacity.retained_bytes,
+    capacity.execution_bytes,
+    quantities=@resources.quantity_neutral_amounts(ledger),
+  ).unwrap()
+  let prefix = serialization_prefix_reservation(ledger, reservation)
+  assert_true(
+    start_retained_serialization_upstream(
+      prefix,
+      priced,
+      sequence,
+      provider,
+      [inputs[0], inputs[1]],
+      plan.execution,
+      plan.measurement,
+    )
+    is Err(Unavailable),
+  )
+  start_retained_serialization_upstream(
+    prefix,
+    priced,
+    sequence,
+    provider,
+    inputs,
+    plan.execution,
+    plan.measurement,
+  ).unwrap()
+  let completed = finish_whole_unpivot_prefix(prefix)
+  let encoder = @publication_host.start_client_serialization_encoder(
+    component.barrier,
+    max_rows=100,
+    max_bytes=8192,
+    max_value_nodes=1024,
+    max_value_depth=16,
+    max_frames=100,
+  ).unwrap()
+  let input = @publication_host.bind_client_serialization_completed_input(
+    component.barrier,
+    completed,
+    encoder,
+  ).unwrap()
+  let bytes : Array[Byte] = []
+  let (written, _) : (
+    Result[
+      @publication.ContentByteCompletion,
+      @publication_host.ClientSerializationWriteIssue[Unit],
+    ],
+    Int32,
+  ) = @publication_host.write_client_serialization_input(
+    input,
+    100000,
+    () => false,
+    chunk => {
+      for byte in chunk {
+        bytes.push(byte)
+      }
+      Ok(())
+    },
+  )
+  let expected = b"{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n"
+  assert_eq(Bytes::from_array(bytes), expected)
+  assert_eq(written.unwrap().content_cid, "sha256:" + @sha.hex(expected))
+  assert_true(cleanup_client_serialization_prefix(prefix).unwrap())
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
