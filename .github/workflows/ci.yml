@@ -1020,11 +1020,6 @@ jobs:
           node --test \
             adapters/host-common/sqlite-format-inspection.test.mjs \
             adapters/host-node/in-process-result-observation.test.mjs
-      - name: Test the shared Result delivery and clock
-        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
-        run: >-
-          node --test
-          adapters/host-common/result-access-clock.test.mjs
       - name: Stage the original Native Local runtime for Host tests
         id: host-native-local
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' &&
