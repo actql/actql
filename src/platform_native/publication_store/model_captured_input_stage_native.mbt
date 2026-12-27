@@ -350,7 +350,10 @@ fn Store::recover_model_evidence_file(
   pending : @filesystem.Root,
   name : String,
   fund : (Int64) -> Bool,
-  verify_readback~ : (@sqlite.NativeJournalValue, Bytes) -> Result[Unit, NativePublicationStoreIssue] = (_, _) => Ok(()),
+  verify_readback~ : (@sqlite.NativeJournalValue, Bytes) -> Result[
+    Unit,
+    NativePublicationStoreIssue,
+  ] = (_, _) => Ok(()),
 ) -> Result[Unit, NativePublicationStoreIssue] {
   guard @run_host.client_model_evidence_file_key(name) is Some(address) else {
     return Err(StateCollision)
@@ -395,12 +398,11 @@ fn Store::recover_model_evidence_file(
         self.read_model_evidence_pending_generation(
           files, pending, name, generation, reference,
         ) {
-        Ok(envelope) => {
+        Ok(envelope) =>
           match verify_readback(row, envelope) {
             Ok(_) => ()
             Err(issue) => return Err(issue)
           }
-        }
         Err(issue) => return Err(issue)
       }
     }

@@ -226,7 +226,9 @@ fn LocalJournalSqlite::change_reservation(
           }
       }
       if !@arithmetic.journal_reservation_fits(
-          peer, (successor.1, successor.2), limit,
+          peer,
+          (successor.1, successor.2),
+          limit,
         ) {
         return Err(CapacityExceeded)
       }
@@ -394,7 +396,8 @@ pub fn LocalJournalSqlite::grow_capacity(
       namespace_limit,
       store_limit,
       store_peer=if scope is @host.SharedNamespace &&
-        key.namespace_name == "model_evidence_custody" && key.key == "store" {
+        key.namespace_name == "model_evidence_custody" &&
+        key.key == "store" {
         Some("publication_payload")
       } else {
         None

@@ -725,7 +725,11 @@ fn PrivateEffectEvidenceCustody::persist_model_evidence_file(
         Ok(Some(_)) =>
           // The original custody already funded this envelope.
           store.recover_model_evidence_file(
-            rows, files, pending, name, bytes => bytes <= self.reservation_bytes,
+            rows,
+            files,
+            pending,
+            name,
+            bytes => bytes <= self.reservation_bytes,
             verify_readback~,
           )
         Err(issue) => Err(Filesystem(issue))
@@ -765,9 +769,9 @@ fn PrivateEffectEvidenceCustody::persist_model_evidence_file(
           if committed_reference.val != Some(row.body) {
             return Ok(())
           }
-          self.authenticate_private_evidence_envelope(envelope).map(_ => {
-            authenticated.val = true
-          })
+          self
+          .authenticate_private_evidence_envelope(envelope)
+          .map(_ => authenticated.val = true)
         })
       })
       .bind(_ => {
