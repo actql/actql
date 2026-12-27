@@ -184,6 +184,7 @@ struct ModelEnteredRawReadExtent {
   content : String
   count : Int32
   header : @sqlite.NativeJournalHeader
+  reference : @run_host.ClientModelEvidenceFileReference?
 }
 
 ///|
@@ -236,16 +237,39 @@ fn Store::observe_entered_model_raw_extent(
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
+  let expected = raw_cipher_envelope_bytes(plaintext)
+  let reference = match
+    read_model_evidence_file_reference(
+      store_read,
+      holding,
+      header,
+      self.max_record_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let size = reference
+    .map(value => value.bytes.to_int64())
+    .unwrap_or(header.body_bytes)
   guard header.revision == 0L &&
-    header.body_bytes == raw_cipher_envelope_bytes(plaintext) &&
-    header.body_bytes <= self.max_record_bytes.to_int64() &&
+    size == expected &&
+    size <= self.max_record_bytes.to_int64() &&
     private_evidence_custody_construction(plaintext.to_int()) is Some(layout) else {
     return Err(RecoveryRequired)
   }
   let workspace = layout.workspace
   Ok(
     (
-      { store: self, cid, holding, descriptor, content, count, header, },
+      {
+        store: self,
+        cid,
+        holding,
+        descriptor,
+        content,
+        count,
+        header,
+        reference,
+      },
       {
         ..layout,
         workspace: {
@@ -275,36 +299,36 @@ pub fn NativePublicationRead::verify_original(
   guard read.live && physical_equal(read.store, self.store) else {
     return Err(InvalidConfiguration)
   }
-  let store_read = read.rows
-  self.store.inspect_private_evidence_wire_at_extent(
-    "model_evidence_custody",
+  self.store
+  .read_original_model_evidence_wire(
+    read.rows,
     self.holding,
     self.header,
+    self.reference,
     "model_raw_response",
     self.cid,
     crypto,
     key,
-    wire => {
-      let at = self.descriptor.length()
-      guard wire.length().to_int64() ==
-        at.to_int64() + 1L + raw_base64_bytes(self.count.to_int64()) &&
-        wire.has_prefix(self.descriptor) &&
-        wire[at] == '\n' else {
-        return Err(StateCollision)
-      }
-      let payload = wire[at + 1:]
-      let bytes = @base64.decode(payload) catch {
-        _ => return Err(StateCollision)
-      }
-      guard bytes.length() == self.count &&
-        @base64.encode(bytes)[:] == payload &&
-        "sha256:" + @sha.hex(bytes) == self.content else {
-        return Err(DigestMismatch)
-      }
-      Ok(())
-    },
-    store_read,
   )
+  .bind(wire => {
+    let at = self.descriptor.length()
+    guard wire.length().to_int64() ==
+      at.to_int64() + 1L + raw_base64_bytes(self.count.to_int64()) &&
+      wire.has_prefix(self.descriptor) &&
+      wire[at] == '\n' else {
+      return Err(StateCollision)
+    }
+    let payload = wire[at + 1:]
+    let bytes = @base64.decode(payload) catch {
+      _ => return Err(StateCollision)
+    }
+    guard bytes.length() == self.count &&
+      @base64.encode(bytes)[:] == payload &&
+      "sha256:" + @sha.hex(bytes) == self.content else {
+      return Err(DigestMismatch)
+    }
+    Ok(())
+  })
 }
 
 ///|
@@ -423,6 +447,34 @@ fn Store::prepare_model_evidence_custody_in_scope(
 }
 
 ///|
+/// The existing file reference has a smaller fixed size than inline ciphertext.
+fn read_model_evidence_file_reference(
+  read : @sqlite.NativeStoreRead,
+  holding : String,
+  header : @sqlite.NativeJournalHeader,
+  maximum : Int32,
+) -> Result[
+  @run_host.ClientModelEvidenceFileReference?,
+  NativePublicationStoreIssue,
+] {
+  if header.body_bytes !=
+    @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES.to_int64() {
+    return Ok(None)
+  }
+  let row = match
+    read.read_exact_body_extent("model_evidence_custody", holding, header) {
+    Ok(value) => value
+    Err(issue) => return Err(Database(issue))
+  }
+  guard row.revision == 0L &&
+    @run_host.ClientModelEvidenceFileReference::decode(row.body, maximum)
+    is Some(reference) else {
+    return Err(StateCollision)
+  }
+  Ok(Some(reference))
+}
+
+///|
 /// One selected settlement leaf retains its original observed extent.
 /// The caller owns the exact Journal locator and must fund the returned layout.
 struct ModelSettlementReadExtent {
@@ -432,6 +484,7 @@ struct ModelSettlementReadExtent {
   aad_role : String
   max_wire : Int32
   header : @sqlite.NativeJournalHeader
+  reference : @run_host.ClientModelEvidenceFileReference?
 }
 
 ///|
@@ -492,19 +545,42 @@ pub fn NativePublicationRead::model_settlement_restore_construction(
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
+  let maximum = raw_cipher_envelope_bytes(max_wire.to_int64()).min(
+    self.max_record_bytes.to_int64(),
+  )
+  let reference = match
+    read_model_evidence_file_reference(
+      store_read,
+      holding,
+      header,
+      maximum.to_int(),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let size = reference
+    .map(value => value.bytes.to_int64())
+    .unwrap_or(header.body_bytes)
   guard header.revision == 0L &&
-    header.body_bytes <= raw_cipher_envelope_bytes(max_wire.to_int64()) &&
-    header.body_bytes <= self.max_record_bytes.to_int64() &&
-    private_evidence_envelope_construction(header.body_bytes) is Some(layout) else {
+    size <= maximum &&
+    private_evidence_envelope_construction(size) is Some(layout) else {
     return Err(RecoveryRequired)
   }
   let retained = {
     ..layout.retained,
-    owned_utf16_units: layout.retained.owned_utf16_units + header.body_bytes,
+    owned_utf16_units: layout.retained.owned_utf16_units + size,
   }
   Ok(
     (
-      { store: self, holding, evidence_cid, aad_role, max_wire, header, },
+      {
+        store: self,
+        holding,
+        evidence_cid,
+        aad_role,
+        max_wire,
+        header,
+        reference,
+      },
       { ..layout, retained, },
     ),
   )
@@ -522,17 +598,16 @@ pub fn NativePublicationRead::read_original_wire(
   guard read.live && physical_equal(read.store, self.store) else {
     return Err(InvalidConfiguration)
   }
-  let store_read = read.rows
   self.store
-  .read_private_evidence_wire_at_extent(
-    "model_evidence_custody",
+  .read_original_model_evidence_wire(
+    read.rows,
     self.holding,
     self.header,
+    self.reference,
     self.aad_role,
     self.evidence_cid,
     crypto,
     key,
-    store_read,
   )
   .bind(wire => {
     if @scalar.admit_utf8_length(wire, self.max_wire) is Ok(_) {
@@ -540,6 +615,43 @@ pub fn NativePublicationRead::read_original_wire(
     } else {
       Err(StateCollision)
     }
+  })
+}
+
+///|
+fn Store::read_original_model_evidence_wire(
+  self : Store,
+  rows : @sqlite.NativeStoreRead,
+  holding : String,
+  header : @sqlite.NativeJournalHeader,
+  reference : @run_host.ClientModelEvidenceFileReference?,
+  role : String,
+  cid : String,
+  crypto : @signature.Library,
+  key : Bytes,
+) -> Result[String, NativePublicationStoreIssue] {
+  guard reference is Some(reference) else {
+    return self.read_private_evidence_wire_at_extent(
+      "model_evidence_custody", holding, header, role, cid, crypto, key, rows,
+    )
+  }
+  match
+    read_model_evidence_file_reference(rows, holding, header, reference.bytes) {
+    Ok(Some(observed)) if observed.bytes == reference.bytes &&
+      observed.digest == reference.digest => ()
+    Ok(_) => return Err(StateCollision)
+    Err(issue) => return Err(issue)
+  }
+  self
+  .open_private_model_file(holding, reference)
+  .bind(envelope => {
+    crypto
+    .open_private_evidence(key, role, cid, envelope)
+    .map_err(issue => PrivateEvidence(issue))
+  })
+  .bind(body => {
+    let wire = @utf8.decode(body) catch { _ => return Err(StateCollision) }
+    Ok(wire)
   })
 }
 
@@ -564,7 +676,7 @@ pub fn Store::restore_model_evidence_custody(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    custody.private_custody.read(store_read).map(_ => custody)
+    custody.private_custody.read(store_read, model_files=true).map(_ => custody)
   })
 }
 
@@ -572,8 +684,81 @@ pub fn Store::restore_model_evidence_custody(
 pub fn ModelEvidenceCustody::persist(
   self : ModelEvidenceCustody,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.private_custody.store.with_write(fn(store_write) {
-    self.private_custody.persist(store_write)
+  let child = self.private_custody
+  let store = child.store
+  store.with_write(fn(store_write) {
+    if store.uses_combined_publication() &&
+      store.database.journal_durability() is @run_host.Durable &&
+      store.database.uses_pinned_local_journal() &&
+      !store.preserve_abandoned_results {
+      child.persist_model_evidence_file(store_write)
+    } else {
+      child.persist(store_write)
+    }
+  })
+}
+
+///|
+/// Keep the original Store transaction and authenticated readback. An
+/// uncertain COMMIT leaves the same pending file for the writer's recovery.
+fn PrivateEffectEvidenceCustody::persist_model_evidence_file(
+  self : PrivateEffectEvidenceCustody,
+  write : @sqlite.NativeStoreWrite,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let store = self.store
+  guard @run_host.client_model_evidence_file_name(self.holding) is Some(name) else {
+    return Err(InvalidConfiguration)
+  }
+  let rows = write.read_access()
+  let recover_pending = () => {
+    store
+    .with_model_evidence_pending(create=false, (files, pending) => {
+      match pending.inspect_file_generation(name) {
+        Ok(None) => Ok(())
+        Ok(Some(_)) =>
+          // The original custody already funded this envelope.
+          store.recover_model_evidence_file(rows, files, pending, name, bytes => {
+            bytes <= self.reservation_bytes
+          })
+        Err(issue) => Err(Filesystem(issue))
+      }
+    })
+    .map(_ => ())
+  }
+  store
+  .with_payload_admission_transaction(() => {
+    match self.read(rows, model_files=true) {
+      Ok((_, false)) => Ok(())
+      Ok((_, true)) => Err(RecoveryRequired)
+      Err(Database(@sqlite.NotFound)) =>
+        recover_pending().bind(_ => {
+          allocation_prepare(store, self.step_prefix + "-before-persist", () => {
+            store
+            .stage_model_evidence_envelope_in_scope(
+              write,
+              self.holding,
+              self.envelope.length(),
+              () => Ok(self.envelope),
+            )
+            .map(_ => ())
+          })
+        })
+      Err(issue) => Err(issue)
+    }
+  })
+  .bind(_ => {
+    observe(store, self.step_prefix + "-persisted")
+    allocation_prepare(store, self.step_prefix + "-after-persist-readback", () => {
+      store
+      .with_payload_admission_transaction(recover_pending)
+      .bind(_ => {
+        match self.read(rows, model_files=true) {
+          Ok((_, false)) => Ok(())
+          Ok((_, true)) => Err(RecoveryRequired)
+          Err(issue) => Err(issue)
+        }
+      })
+    })
   })
 }
 
@@ -584,7 +769,7 @@ pub fn ModelEvidenceCustody::confirm(
   self : ModelEvidenceCustody,
 ) -> Result[@publication.RunEvidenceValue, NativePublicationStoreIssue] {
   self.private_custody.store.with_read(fn(store_read) {
-    match self.private_custody.read(store_read) {
+    match self.private_custody.read(store_read, model_files=true) {
       Ok((_, false)) => Ok(self.original)
       Ok((_, true)) => Err(RecoveryRequired)
       Err(issue) => Err(issue)

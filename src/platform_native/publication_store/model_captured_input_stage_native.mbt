@@ -94,9 +94,7 @@ fn Store::stage_model_file_in_journal_write(
   if self.pending_payload_verification is Some(_) {
     return Err(CleanupPending)
   }
-  let namespace_name = "model_evidence_custody"
-  guard @run_host.client_model_evidence_file_name(address) is Some(name) &&
-    @publication.private_evidence_record_bytes(body.length(), extent=kind)
+  guard @publication.private_evidence_record_bytes(body.length(), extent=kind)
     is Some(extent) &&
     extent <= self.max_record_bytes else {
     return Err(InvalidConfiguration)
@@ -109,6 +107,30 @@ fn Store::stage_model_file_in_journal_write(
   if kind is @publication.ModelInput && "sha256:" + @sha.hex(body) != cid {
     return Err(DigestMismatch)
   }
+  self.stage_model_evidence_envelope_in_scope(write, address, extent, () => {
+    seal_original_private_evidence(crypto, key, aad, body, kind)
+  })
+}
+
+///|
+/// Stage one bounded encrypted leaf through the existing aggregate and
+/// pending-file protocol. The caller already owns the original Write.
+fn Store::stage_model_evidence_envelope_in_scope(
+  self : Store,
+  write : @sqlite.NativeStoreWrite,
+  address : String,
+  extent : Int32,
+  envelope : () -> Result[Bytes, NativePublicationStoreIssue],
+) -> Result[
+  @run_host.ClientJournalPhysicalMutation,
+  NativePublicationStoreIssue,
+] {
+  let namespace_name = "model_evidence_custody"
+  guard @run_host.client_model_evidence_file_name(address) is Some(name) &&
+    extent > 0 &&
+    extent <= self.max_record_bytes else {
+    return Err(InvalidConfiguration)
+  }
   let rows = write.read_access()
   match rows.observe_body_extent(namespace_name, address) {
     Err(@sqlite.NotFound) => ()
@@ -120,9 +142,9 @@ fn Store::stage_model_file_in_journal_write(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let envelope = match
-    seal_original_private_evidence(crypto, key, aad, body, kind) {
-    Ok(value) => value
+  let envelope = match envelope() {
+    Ok(value) if value.length() == extent => value
+    Ok(_) => return Err(StateCollision)
     Err(issue) => return Err(issue)
   }
   let reference : @run_host.ClientModelEvidenceFileReference = {

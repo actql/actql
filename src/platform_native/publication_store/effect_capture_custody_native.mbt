@@ -1059,6 +1059,7 @@ pub fn EffectPreviewCustody::same_binding(
 fn PrivateEffectEvidenceCustody::read(
   self : PrivateEffectEvidenceCustody,
   store_read : @sqlite.NativeStoreRead,
+  model_files~ : Bool = false,
 ) -> Result[(@sqlite.NativeJournalValue, Bool), NativePublicationStoreIssue] {
   if self.store.closed {
     return Err(Closed)
@@ -1085,14 +1086,30 @@ fn PrivateEffectEvidenceCustody::read(
     }
     return Ok((row, true))
   }
-  if row.revision != 0L ||
-    (
+  guard row.revision == 0L else { return Err(StateCollision) }
+  let envelope = if model_files &&
+    row.body.length() == @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES {
+    guard @run_host.ClientModelEvidenceFileReference::decode(
+        row.body,
+        self.reservation_bytes.to_int(),
+      )
+      is Some(reference) else {
+      return Err(StateCollision)
+    }
+    match self.store.open_private_model_file(self.holding, reference) {
+      Ok(body) => body
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    row.body
+  }
+  if (
       self.preparation is None &&
-      row.body.length().to_int64() != self.reservation_bytes
+      envelope.length().to_int64() != self.reservation_bytes
     ) ||
     (
       self.preparation is Some(_) &&
-      row.body.length().to_int64() > self.reservation_bytes
+      envelope.length().to_int64() > self.reservation_bytes
     ) {
     return Err(StateCollision)
   }
@@ -1101,7 +1118,7 @@ fn PrivateEffectEvidenceCustody::read(
       self.key,
       self.kind,
       self.semantic_cid,
-      row.body,
+      envelope,
     ) {
     Ok(value) => value
     Err(issue) => return Err(PrivateEvidence(issue))

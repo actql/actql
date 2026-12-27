@@ -159,6 +159,50 @@ test "registered Journal scopes reservations and ordinals to the original transa
 
 ///|
 #cfg(target="js")
+test "registered Journal does not charge another reservation for an existing Model evidence total" {
+  exercise_registered_connections(db => {
+    let limit = @batch.LOCAL_SQLITE_ORDINARY_RESERVATION_LIMIT
+    let unit : @host.ClientJournalPhysicalCapacity = {
+      reserved_bytes: 1L,
+      reserved_objects: 1L,
+    }
+    let maximum : @host.ClientJournalPhysicalCapacity = {
+      reserved_bytes: limit.to_int64() + 1L,
+      reserved_objects: limit.to_int64() + 1L,
+    }
+    let evidence : @host.ClientJournalPhysicalKey = {
+      namespace_name: "model_evidence_custody",
+      key: "store",
+    }
+    (db.transaction_step)(BeginImmediate).result.unwrap()
+    for index in 0..<(limit - 1) {
+      let key : @host.ClientJournalPhysicalKey = {
+        namespace_name: "publication_payload",
+        key: "holding/" + index.to_string(),
+      }
+      assert_true((db.reserve_capacity)(key, unit, maximum).unwrap())
+    }
+    assert_true((db.reserve_capacity)(evidence, unit, maximum).unwrap())
+    (db.transaction_step)(Commit).result.unwrap()
+
+    (db.transaction_step)(BeginImmediate).result.unwrap()
+    let next_leaf : @host.ClientJournalPhysicalKey = {
+      namespace_name: "publication_payload",
+      key: "another-leaf",
+    }
+    assert_true(
+      (db.reserve_capacity)(next_leaf, unit, maximum) is Err(CapacityExceeded),
+    )
+    (db.grow_capacity)(SharedNamespace, evidence, unit, unit, maximum).unwrap()
+    (db.transaction_step)(Commit).result.unwrap()
+    assert_true((db.read_capacity)(next_leaf) is Ok(None))
+    let total = (db.capacity_usage)(evidence.namespace_name).unwrap()
+    assert_eq((total.reserved_bytes, total.reserved_objects), (2L, 2L))
+  })
+}
+
+///|
+#cfg(target="js")
 test "registered Journal verifies exact guards and returns only the funded ordered prefix" {
   exercise_registered_connections(db => {
     let target : @host.ClientJournalPhysicalKey = {

@@ -59,6 +59,21 @@ pub fn NativePublicationRead::read_model_captured_input(
 }
 
 ///|
+fn Store::open_private_model_file(
+  self : Store,
+  holding : String,
+  reference : @run_host.ClientModelEvidenceFileReference,
+) -> Result[Bytes, NativePublicationStoreIssue] {
+  if self.pending_payload_verification is Some(_) {
+    return Err(CleanupPending)
+  }
+  guard @run_host.client_model_evidence_file_name(holding) is Some(name) else {
+    return Err(StateCollision)
+  }
+  self.read_model_evidence_file(name, reference)
+}
+
+///|
 fn Store::read_model_evidence_file(
   self : Self,
   name : String,
