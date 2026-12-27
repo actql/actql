@@ -87,9 +87,9 @@ export function readConfirmedModelResourceCut() {
 
 type RunReference = Readonly<{namespaceId: string; authorityScopeCid: string; runDefinitionCid: string}>;
 
-// Read the one timeout Run after close. The last published control can precede
-// the current Checkpoint. Never infer a physical stop from close or settlement.
-export function failedProviderObservation(ref: RunReference, entered: () => {
+// Read the one timeout Run. The last published control can precede the current
+// Checkpoint. Verify the retained evidence only when the caller supplies it.
+export function failedProviderObservation(ref: RunReference, entered?: () => {
   scopeCid?: string; attemptCid?: string; evidence?: unknown;
 }) {
   try {
@@ -130,7 +130,7 @@ export function failedProviderObservation(ref: RunReference, entered: () => {
         original.run_definition_cid === ref.runDefinitionCid && JSON.parse(original.attempt).self_cid === attempt;
       const settlementPresent = !!attempt && matched && !!point.get('client_model_call_settlements', attempt);
       let enteredEvidenceMatches: boolean | null = null;
-      if (matched && !settlementPresent) {
+      if (matched && !settlementPresent && entered !== undefined) {
         try {
           const proof = entered();
           enteredEvidenceMatches = proof.scopeCid === scopeCid && proof.attemptCid === attempt && !!proof.evidence;

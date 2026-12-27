@@ -1175,6 +1175,9 @@ try {
   }
 } catch (cause) {failed = true;primary = cause;}
 finally {
+  const observationBeforeClose = failed && fresh && timeoutMode !== undefined && originalRef &&
+    (primary as ModelIssue | undefined)?.code === 'RunStateObservationUnavailable'
+    ? failedProviderObservation(originalRef) : undefined;
   if (client !== undefined) {
     firstClose.attempted = true;firstClose.calls++;
     recordEnteredCancellation('first_close_started');
@@ -1203,7 +1206,7 @@ finally {
   catch (cause) {cleanup.push({name: (cause as ModelIssue | undefined)?.name, code: (cause as ModelIssue | undefined)?.code});if (!failed) {failed = true;primary = cause;}}
   const observation = failed && fresh && timeoutMode !== undefined && originalRef
     ? failedProviderObservation(originalRef, () => readSelectedModelJournal(originalRef!, 'unknown')) : undefined;
-  const recorded = await diagnostic.finish(firstClose, close, cleanup, observation);
+  const recorded = await diagnostic.finish(firstClose, close, cleanup, observation, observationBeforeClose);
   if (!recorded.complete && !failed) {failed = true;primary = Error('NormalProviderDiagnosticIncomplete');}
   const observedWork = recorded.value.work;
   if (missingKey && !failed && observedWork !== undefined) {
