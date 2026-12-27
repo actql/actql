@@ -338,6 +338,9 @@ const {root, phase, transport = 'local', count = 1, acquired = false,
 const queuedCancel = phase === 'approve-cancel-saved' ? {
   received: Promise.withResolvers<void>(), release: Promise.withResolvers<void>(),
 } : undefined;
+const firstSaved = phase === 'immediate-cancel-saved'
+  ? Promise.withResolvers<{runId: string; runDefinitionCid: string}>() : undefined;
+const firstEntered = firstSaved && Promise.withResolvers<void>();
 const stopPeer = queuedCancel !== undefined || phase === 'ordinary-model-stop' || phase === 'approve-host-close' ? {
   entered: Promise.withResolvers<number>(), release: Promise.withResolvers<void>(),
   returned: Promise.withResolvers<{finished: boolean; at: number}>(),
@@ -488,6 +491,11 @@ if (phase === 'refuse-stopped-settlement') {
     };
     return statement;
   };
+}
+if (firstSaved) {
+  stopAfterCommittedModelSettlement({execute: originalSqliteExec, slot: 0, stop(_boundary, detail, runId) {
+    firstSaved.resolve({runId, runDefinitionCid: detail.runDefinitionCid});
+  }});
 }
 if (phase === 'immediate-crash-saved' || phase === 'approve-crash-saved') {
   // Use the real pre-captured SQLite call. The ordinary Host configuration
@@ -717,6 +725,7 @@ function modelProviderReply(text: string) {
   }
   sourceRestoreReads?.finish();
   log('provider-calls.jsonl', {text, providerRevision, phase, capacityBatch});
+  firstEntered?.resolve();
   if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
   if (injectedProviderFailure !== undefined) throw injectedProviderFailure;
   if (['approve-crash-unknown', 'immediate-crash-unknown'].includes(phase) && text === 'bravo') {
@@ -1381,6 +1390,37 @@ const execute = async () => { try {
   }
   const submissionRef = read<SubmissionReference>('submission-ref.json');
   contenderStage('submitting');
+  if (firstSaved && firstEntered) {
+    const starting = client!.start(program, {submissionRef});
+    try {
+      await Promise.race([firstEntered.promise, starting.then(() =>
+        assert.fail('The original Model call must have started'))]);
+      const signal = AbortSignal.timeout(20_000);
+      const expired = new Promise<never>((_, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason), {once: true}));
+      const admission = await client!.lookupSubmission(submissionRef, {signal});
+      assert.equal(admission.kind, 'ready');
+      run = await client!.attach(admission.admission.ref, {signal});
+      const before = await run.status({signal});
+      assert.equal(before.status, 'running');
+      assert.equal(before.control?.physical_stop, 'unknown');
+      save('run.json', run.ref);
+      const saved = await Promise.race([firstSaved.promise, expired, starting.then(() =>
+        assert.fail('The original submission finished before the first saved response'))]);
+      assert.equal(saved.runId, before.run_id);
+      assert.equal(saved.runDefinitionCid, run.ref.runDefinitionCid);
+      const cancellation = await run.cancel({signal});
+      assert.equal(cancellation.kind, 'accepted');
+      assert.deepEqual((await starting).ref, run.ref);
+      const state = await run.wait({until: 'terminal', signal});
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      assert.equal(state.result_available, false);
+      output({runId: state.run_id, status: state.status, control: state.control, cancellation});
+    } finally {
+      await Promise.allSettled([starting]);
+    }
+    return;
+  }
   if (phase === 'approve-replacement-probe') {
     const original = read<RunReference>('run.json');
     await assert.rejects(client!.start(program, {submissionRef}), error => {

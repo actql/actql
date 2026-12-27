@@ -1794,7 +1794,7 @@ test('public Model local: an unreadable stop recovery keeps cancellation fenced'
 });
 
 test('public Model: immediate running cancellation waits for stop and retains the saved response across restart', async t => {
-  const f = await fixture(t, {immediate: true, count: 3});
+  const f = await fixture(t, {immediate: true, count: 3, permitCancellation: true});
   const cancelled = f.phase('immediate-cancel-saved');
   assert.equal(cancelled.cancellation?.kind, 'accepted');
   assert.equal(cancelled.status, 'cancelled', JSON.stringify(cancelled));
