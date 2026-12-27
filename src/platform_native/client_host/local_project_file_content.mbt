@@ -1,19 +1,34 @@
 ///|
+fn project_file_reference_scope(
+  binding : NativeLocalProjectListingCatalog,
+  authority_scope_cid : String,
+) -> @values.ResourceReferenceScope {
+  let boundary = binding.catalog.scope_cid
+  {
+    provider_namespace: "local",
+    resource_kind: "file",
+    provider_identity_cid: boundary,
+    authority_scope_cid,
+    boundary_cid: boundary,
+  }
+}
+
+///|
 fn project_file_resource(
   binding : NativeLocalProjectListingCatalog,
   scope : String,
   path : String,
 ) -> Json {
-  let boundary = binding.catalog.scope_cid
-  let identity : Json = { "path": path, "root_scope": boundary }
+  let original = project_file_reference_scope(binding, scope)
+  let identity : Json = { "path": path, "root_scope": original.boundary_cid }
   {
     "$actql_ref": "resource",
-    "authority_scope_cid": scope,
-    "boundary_cid": boundary,
+    "authority_scope_cid": original.authority_scope_cid,
+    "boundary_cid": original.boundary_cid,
     "identity_cid": "sha256:" + @sha.hex(@utf8.encode(identity.stringify())),
-    "provider_identity_cid": boundary,
-    "provider_namespace": "local",
-    "resource_kind": "file",
+    "provider_identity_cid": original.provider_identity_cid,
+    "provider_namespace": original.provider_namespace,
+    "resource_kind": original.resource_kind,
     "version": "actql-resource-ref/0.1",
   }
 }

@@ -5379,6 +5379,7 @@ pub(all) enum NativeRecoveredWholeModelFileIssue {
 pub struct NativeRecoveredWholeModelFiles {
   owner : NativeModelCompletionOwner
   snapshots : Array[@client_local_host.ClientWholeSourceSnapshot]
+  // private fields
 }
 
 pub struct NativeRegisteredCreateHttp {

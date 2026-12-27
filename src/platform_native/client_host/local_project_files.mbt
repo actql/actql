@@ -917,6 +917,10 @@ pub fn NativeLocalFileRun::prepare_project_directory(
         None,
       )
       self.project_file_selection = Some(selection.selection_cid)
+      self.recovered_project_listings = expected_selection.map(selection => {
+        selection,
+        catalogs: project.catalogs,
+      })
       if self.declared_sources() is Some(_) {
         self.declared_model_environment = Some(environment)
       }

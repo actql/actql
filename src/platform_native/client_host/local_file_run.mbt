@@ -50,6 +50,7 @@ priv enum NativeLocalPendingTransferCleanup {
 pub struct NativeLocalFileRun {
   mut project_site : NativeLocalSiteSources?
   priv mut project_file_selection : String?
+  priv mut recovered_project_listings : NativeRecoveredProjectListings?
   priv mut declared_model_environment : @checked.CheckEnvironment?
   priv mut project_source_selection : NativeLocalProjectHttpSources?
   mut declarations : NativeLocalDeclaredFileSources?
@@ -71,6 +72,7 @@ pub fn NativeLocalFileRun::new() -> Self {
   {
     project_site: None,
     project_file_selection: None,
+    recovered_project_listings: None,
     declared_model_environment: None,
     project_source_selection: None,
     declarations: None,
@@ -984,6 +986,7 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
 pub fn NativeLocalFileRun::retire_declarations(self : Self) -> Unit {
   self.project_site = None
   self.project_file_selection = None
+  self.recovered_project_listings = None
   self.declared_model_environment = None
   self.project_source_selection = None
   if self.declarations is Some(declarations) {
