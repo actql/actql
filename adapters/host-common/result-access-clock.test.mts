@@ -13,12 +13,10 @@ type DeliveryFacts = Parameters<Authority['authorizeResultRead']>[0];
 type Clock = {wall: string; bound?: string; observations: number;
   admissions: Parameters<Authority['admitResultRead']>[0][]; authorizations: DeliveryFacts[];
   grantChecks: string[]; attempts: Record<string, unknown>[]; records: Record<string, unknown>[];
-  chunks: string[]; finishes: number; contractReads: string[]; indexObservations: number; selectedObservations: number;
-  operations: Request[]; selections: unknown[]; retentionSelections: unknown[]};
+  chunks: string[]; finishes: number; operations: Request[]};
 type Fixture = {grantEnd?: string;
   beforeSample?: (state: Clock) => unknown; afterSample?: (state: Clock) => unknown;
-  afterAdmission?: (state: Clock) => void; authorize?: (state: Clock, facts: DeliveryFacts) => boolean | void | Promise<boolean | void>;
-  selectedPublication?: boolean};
+  afterAdmission?: (state: Clock) => void; authorize?: (state: Clock, facts: DeliveryFacts) => boolean | void | Promise<boolean | void>};
 type RowUse = (details: {durableResultBindingCid: string; logicalResultCid: string; resultSchemaCid: string;
   resultSchemaWire: string; resultFields: string[]; rowCount: number; payloadBytes: number},
   read: (accept: (line: string) => Promise<unknown>) => Promise<void>) => unknown;
@@ -35,9 +33,7 @@ const contract = (name: string, value: string, body: unknown = {}) => Object.fre
 function fixture(options: Fixture = {}) {
   const state: Clock = {wall: instant(0), bound: undefined, observations: 0,
     admissions: [], authorizations: [], grantChecks: [],
-    attempts: [], records: [], chunks: [], finishes: 0,
-    contractReads: [], indexObservations: 0, selectedObservations: 0,
-    operations: [], selections: [], retentionSelections: []};
+    attempts: [], records: [], chunks: [], finishes: 0, operations: []};
   const retentionEnd = instant(100);
   const grantEnd = options.grantEnd ?? instant(100);
   const index = contract('public_index_entry', '1');
@@ -62,20 +58,16 @@ function fixture(options: Fixture = {}) {
     state.bound = at;
     return at;
   };
-  const baseStore = {
+  const store = {
     async confirmCommittedIndex() {
-      state.indexObservations++;
       return {public_index_entry_cid: index.identity,
         result_manifest_cid: manifest.identity};
     },
     async readPublicationContract(_cid: string, name: 'public_index_entry' | 'result_manifest' | 'result_retention_policy') {
-      state.contractReads.push(name);
       return {public_index_entry: index, result_manifest: manifest,
         result_retention_policy: retention}[name];
     },
-    async readCommittedResultRetentionExtension(_key: unknown, _definition: string, original: unknown) {
-      state.retentionSelections.push(original);
-    },
+    async readCommittedResultRetentionExtension() {},
     async observeTrustedClock(_cid: string, at: string) {
       await readClock();
       acceptClock(at);
@@ -106,18 +98,6 @@ function fixture(options: Fixture = {}) {
       async accept => { await accept('{"id":1}'); });
     },
   };
-  const store = baseStore as Omit<typeof baseStore, 'sampleTrustedClock'> & {readCommittedPublication?: () => Promise<unknown>;
-    sampleTrustedClock?: (identity: string, sample: () => string) => Promise<unknown>};
-  if (options.selectedPublication) {
-    store.readCommittedPublication = async function (this: typeof store) {
-      assert.strictEqual(this, store);
-      state.selectedObservations++;
-      const selected = Object.freeze({entry: Object.freeze({public_index_entry_cid: index.identity,
-        result_manifest_cid: manifest.identity}), index});
-      state.selections.push(selected);
-      return selected;
-    };
-  }
   const control = {...semantic,
     trustedClockNotBefore() {assert.fail('Result access must use its common clock directly');},
     captureIssuedDeliveryAttempt: (attempt: ReturnType<typeof contract>) => attempt,
@@ -179,7 +159,7 @@ function fixture(options: Fixture = {}) {
     frameLimits: {maxRowBytes: 1000, maxDepth: 20, maxFrameBytes: 1000},
     createDigest: () => ({update() {}, async finish() { return '0'.repeat(64); }})};
   const service = source.installResultAccessService(configuration as unknown as Service);
-  return {state, configuration,
+  return {state,
     deliver: (signal?: AbortSignal) => source.deliverAuthorizedResult(service, request, {
       async write(bytes) {
         state.chunks.push(new TextDecoder().decode(bytes));
@@ -188,24 +168,6 @@ function fixture(options: Fixture = {}) {
       async finish() { state.finishes++; return {confirmed: true}; },
     }, signal)};
 }
-
-test('Result resolution consumes the same selected publication original', async () => {
-  const input = fixture({selectedPublication: true});
-  input.configuration.store.readCommittedPublication = () => assert.fail('Use the captured original');
-  await input.deliver();
-  assert.equal(input.state.selectedObservations, 1);
-  assert.equal(input.state.indexObservations, 1, 'Final delivery head confirmation remains');
-  assert.deepEqual(input.state.contractReads, ['result_manifest', 'result_retention_policy']);
-  assert.equal(input.state.attempts.length, 1);
-  assert.deepEqual(input.state.chunks, ['{"id":1}\n']);
-  assert.strictEqual(input.state.retentionSelections[0], input.state.selections[0],
-    'Initial retention consumes the identical Store original');
-  await input.deliver();
-  assert.equal(input.state.selectedObservations, 2, 'A new public operation reacquires its original');
-  assert.equal(input.state.indexObservations, 2);
-  assert.notStrictEqual(input.state.selections[0], input.state.selections[1]);
-  assert.strictEqual(input.state.retentionSelections[1], input.state.selections[1]);
-});
 
 test('one public Result operation has one durable clock observation', async () => {
   const input = fixture();

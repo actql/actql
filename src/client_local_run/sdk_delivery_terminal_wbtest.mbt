@@ -497,19 +497,29 @@ async fn verify_shared_saved_result_terminal(
     @utf8.encode(previous.replace(old=cid, new="sha256:" + "f".repeat(64)))
   })
   let current_head = Ref(original.head)
+  let opening_publication_rows : Array[(String, String)] = []
   let writes : Array[@host.ClientJournalPhysicalWritePlan] = []
   let events : Array[String] = []
   let terminal_refusals = [
     "first terminal write refused", "terminal storage busy", "terminal storage unavailable",
     "latest terminal write refused",
   ]
-  let journal : @host.ClientSavedResultJournal[Unit, Unit, Unit, String] = {
+  let journal : @host.ClientSavedResultJournal[
+    Unit,
+    @publication.CommittedResultRead,
+    Unit,
+    String,
+  ] = {
     read_original: read => {
       authorization_checks.val += 1
       guard allowed.val else { return Err(SavedResultAccessDenied) }
       guard read is ReadSavedResult(observed) else {
         abort("Expected an original Result read")
       }
+      let selected = select_saved_result((namespace_name, key) => {
+        opening_publication_rows.push((namespace_name, key))
+        Ok(rows.get((namespace_name, key)))
+      })
       match selected.read_available_at(observed) {
         Ok(true) => ()
         Ok(false) => return Err(SavedResultUnavailable)
@@ -518,8 +528,8 @@ async fn verify_shared_saved_result_terminal(
       let admission = @host.prepare_client_saved_result_read(
         request,
         observed,
-        original,
-        (),
+        { ..original, selected, },
+        selected.material(),
         _ => Ok(None),
       )
       if scenario == ExpireDuringAuthorization {
@@ -612,7 +622,8 @@ async fn verify_shared_saved_result_terminal(
     request,
     journal,
     {
-      open: (material, format, _) => {
+      open: (material, format, original) => {
+        assert_true(physical_equal(material, original))
         assert_eq(
           material.row_count,
           fixture.canonical_rows.length().to_int64(),
@@ -732,11 +743,16 @@ async fn verify_shared_saved_result_terminal(
             reopened_publication_rows.val += 1
             Ok(rows.get((namespace_name, key)))
           })
+          assert_false(physical_equal(selected, retained.selected))
+          assert_eq(
+            selected.publication_identities(),
+            retained.selected.publication_identities(),
+          )
           @host.prepare_client_saved_result_read(
             requested,
             observed,
             { ..retained, selected, },
-            (),
+            selected.material(),
             _ => abort("A retained delivery must not open the grant-use point"),
           ).map(original => {
             original: SavedResultReadOriginal(original),
@@ -783,6 +799,19 @@ async fn verify_shared_saved_result_terminal(
     ).unwrap()
   }
   assert_eq(authorization_checks.val, 1)
+  let contracts = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+  for
+    point in [
+      (contracts, index_cid),
+      (contracts, manifest_cid),
+      (contracts, selected.material().effective_retention_policy_cid),
+      (@publication.COMMITTED_RESULT_RECORD_NAMESPACE, result_key),
+    ] {
+    assert_eq(
+      opening_publication_rows.iter().filter(row => row == point).count(),
+      1,
+    )
+  }
   match scenario {
     RetentionExpiredAtOpening => {
       assert_eq(
@@ -1089,6 +1118,17 @@ async fn verify_shared_saved_result_terminal(
     return
   }
   let result = outcome.unwrap()
+  assert_eq(writes[0].guards.length(), 1)
+  let publication_guard = writes[0].guards[0]
+  assert_eq(publication_guard.namespace_name, original.head.namespace_name)
+  assert_eq(
+    (
+      publication_guard.row.key,
+      publication_guard.row.revision,
+      publication_guard.row.body,
+    ),
+    (original.head.row.key, original.head.row.revision, original.head.row.body),
+  )
   assert_eq(events, [
     "START Write", "open material", "write bytes", "return material", "finish sink",
     "terminal Write",
