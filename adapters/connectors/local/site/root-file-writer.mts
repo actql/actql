@@ -3,7 +3,6 @@
 // child; this module creates none of those capabilities or a success receipt.
 import {closeRootFile, publishRootFile, writeRootFileBytes, type RootFileWriterRuntime} from './root-filesystem-write.mjs';
 import {isAbsolute} from 'node:path';
-import {isNodeStoreOwnerArtifact} from '../../../host-common/sqlite-transaction.mjs';
 
 type NativeMethods = Readonly<{
   openFileRoot(path: string): unknown;
@@ -47,7 +46,7 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
   maxBytes, overwrite = false, assertCurrent, rootMatches, signal, writeQuantumBytes = 65536, observeWriteBytes}: WriterInput) {
   if (!text(rootPath,4096) || !isAbsolute(rootPath) || !text(path,4096) || isAbsolute(path) ||
       !text(temporaryName,1024) || temporaryName.includes('/') ||
-      ['.','..'].includes(temporaryName) || isNodeStoreOwnerArtifact(temporaryName) || typeof overwrite !== 'boolean' ||
+      ['.','..'].includes(temporaryName) || moon.clientIsNodeStoreOwnerArtifact(temporaryName) || typeof overwrite !== 'boolean' ||
       !Number.isSafeInteger(maxBytes) || maxBytes < 0 || maxBytes > 2147483647 ||
       typeof assertCurrent !== 'function' || rootMatches !== undefined && typeof rootMatches !== 'function' ||
       !Number.isSafeInteger(writeQuantumBytes) ||
@@ -55,7 +54,7 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
       observeWriteBytes !== undefined && typeof observeWriteBytes !== 'function') fail('InvalidLocalFileWrite');
   const components = path.split('/');
   if (components.length > localFileWriteMaxComponents || components.some(name =>
-    !text(name,1024) || name === '.' || name === '..' || isNodeStoreOwnerArtifact(name)) ||
+    !text(name,1024) || name === '.' || name === '..' || moon.clientIsNodeStoreOwnerArtifact(name)) ||
     moon.clientIsProjectFileStoreStagingPath(path) || components.at(-1) === temporaryName) fail('InvalidLocalFileWrite');
   const methods = Object.freeze({
     ...Object.fromEntries(operations.map(name => {

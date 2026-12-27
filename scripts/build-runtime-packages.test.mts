@@ -66,7 +66,6 @@ const packages: Record<string, FixturePackage> = {
   'local-node': {builder: 'build-local-node-assets', args: [],
     sources: ['client_values_host_abi', 'platform_node/local_filesystem',
       'connectors/duckdb/host_node',
-      'platform_node/sqlite_scope',
       'connectors/calendar/host_node', 'connectors/gcs/host_node',
       'connectors/github/host_node',
       'connectors/hubspot/host_node', 'connectors/notion/host_node',

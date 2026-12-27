@@ -1,4 +1,10 @@
 ///|
+#export_name("clientIsNodeStoreOwnerArtifact")
+pub fn client_is_node_store_owner_artifact(name : String) -> Bool {
+  @physical.is_publication_store_owner_artifact(name)
+}
+
+///|
 #export_name("clientIsProjectFileStoreStagingPath")
 pub fn client_is_project_file_store_staging_path(path : String) -> Bool {
   @filesystem.is_project_file_store_staging_path(path)

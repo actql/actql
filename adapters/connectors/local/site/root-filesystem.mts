@@ -1,11 +1,11 @@
-import type {clientMeasureNodeRootFile, clientNodeRootFileMetadataVersion, clientReadNodeResultPayload,
+import type {clientIsNodeStoreOwnerArtifact, clientMeasureNodeRootFile, clientNodeRootFileMetadataVersion, clientReadNodeResultPayload,
   clientReopenNodeRootFile, clientWalkNodeProjectDirectory}
   from '../../../../_build/js/release/build/platform_node/local_filesystem/local_filesystem.js';
 import {isAbsolute} from 'node:path';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
-import {isNodeStoreOwnerArtifact} from '../../../host-common/sqlite-transaction.mjs';
 
 export type RootFileReaderRuntime = Readonly<{
+  clientIsNodeStoreOwnerArtifact: typeof clientIsNodeStoreOwnerArtifact;
   clientMeasureNodeRootFile: typeof clientMeasureNodeRootFile;
   clientNodeRootFileMetadataVersion: typeof clientNodeRootFileMetadataVersion;
   clientReadNodeResultPayload: typeof clientReadNodeResultPayload;
@@ -218,7 +218,7 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
         if (typeof path !== 'string' || !path.isWellFormed() || !path ||
             Buffer.byteLength(path) > bounds.maxPathBytes) fail('InvalidLocalFilePath');
         const components = path.split('/');
-        if (components.some(name => !name || name === '.' || name === '..' || name.includes('\0') || isNodeStoreOwnerArtifact(name)) ||
+        if (components.some(name => !name || name === '.' || name === '..' || name.includes('\0') || moon.clientIsNodeStoreOwnerArtifact(name)) ||
             components.length - 1 > bounds.maxDepth) fail('InvalidLocalFilePath');
         return components;
       }

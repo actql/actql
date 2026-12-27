@@ -141,6 +141,32 @@ test('Local Writer reserves only the exact STORE destination basename', () => {
   }
 });
 
+test('Local readers and writers refuse both reserved Store owner names before opening the file', () => {
+  const rootPath = directory('store-owner-artifacts');
+  for (const name of ['.actql-publication-owner.sqlite3', '.ACTQL-Publication-Owner.SQLite3-Journal']) {
+    writeFileSync(join(rootPath, name), 'store-owned');
+    assert.throws(() => prepareLocalFileWrite({moon: fileRuntime, native,
+      rootPath, path: name, temporaryName: '.stage', maxBytes: 8, assertCurrent() {},
+    }), {code: 'InvalidLocalFileWrite'});
+    assert.throws(() => prepareLocalFileWrite({moon: fileRuntime, native,
+      rootPath, path: 'user-file', temporaryName: name, maxBytes: 8, assertCurrent() {},
+    }), {code: 'InvalidLocalFileWrite'});
+
+    const observed = {...native, openRootFile() {
+      assert.fail('The reserved name must not open a file descriptor');
+    }};
+    const root = openLocalFileRoot({moon: fileRuntime, native: observed, path: rootPath, assertCurrent() {}});
+    const reader = root.openReader({limits, assertCurrent() {}});
+    try {
+      assert.throws(() => reader.read(name), {code: 'InvalidLocalFilePath'});
+    } finally {
+      assert.equal(reader.close().pending, false);
+      assert.equal(root.close().pending, false);
+    }
+    assert.equal(readFileSync(join(rootPath, name), 'utf8'), 'store-owned');
+  }
+});
+
 test('actual Local write child keeps acquired cleanup before current refusal and never retries publish',()=>{
   const path=directory('writer-child-current');let checks=0;
   const stopped=Object.assign(new Error('current retired'),{code:'TestCurrentRetired'});

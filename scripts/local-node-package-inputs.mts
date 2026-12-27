@@ -21,7 +21,6 @@ type RuntimeInput = {package: string; moduleRoot: string; namespace: string;
 const hostRuntimes = [
   'client_values_host_abi', 'platform_node/local_filesystem',
   'connectors/duckdb/host_node',
-  'platform_node/sqlite_scope',
 ];
 const physicalEnginesPath = 'adapters/connectors-builtin/physical-engines.generated.mjs';
 const hostAdapters = [

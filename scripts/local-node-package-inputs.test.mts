@@ -172,6 +172,8 @@ test('published adapter closure retains the shared Host physical adapters', asyn
   const inputs = localNodePackageInputs(repository);
   const graph = adapterModuleGraph(repository, inputs.adapterEntries);
   const copyInputs = await localNodeAdapterSourceInputs({root: repository, inputs});
+  assert.ok(!inputs.runtimePackages.includes('platform_node/sqlite_scope'));
+  assert.ok(!graph.includes('adapters/host-common/sqlite-transaction.mjs'));
   assert.ok(!copyInputs.some(entry => entry.path.startsWith('adapters/host-node/model-http/')));
   assert.ok(copyInputs.some(entry => entry.path === 'adapters/host-node/original-model-http-transport.mjs'));
   for (const path of ['adapters/host-node/compile-cache.mjs', 'adapters/host-node/configured-https-host.mjs',

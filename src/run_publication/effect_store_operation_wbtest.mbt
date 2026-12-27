@@ -72,6 +72,26 @@ test "Local File STORE receipts keep the approved operation private and reject f
     )
     is None,
   )
+  for
+    reserved in [
+      ".actql-publication-owner.sqlite3", ".ACTQL-Publication-Owner.SQLite3-Journal",
+    ] {
+    assert_true(
+      prepare_effect_store_command_request(
+        a,
+        a,
+        target,
+        proposed_wire.replace(
+          old="original/note.txt",
+          new="original/" + reserved,
+        ),
+        8192,
+        512,
+        16,
+      )
+      is None,
+    )
+  }
   let binding : EffectStoreOperationBinding = {
     installation_cid: a,
     root_cid: preview_identity_test_cid("c"),

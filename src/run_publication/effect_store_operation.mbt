@@ -26,8 +26,7 @@ fn effect_store_path_components(path : String) -> Array[String]? {
       !name.is_empty() &&
       name != "." &&
       name != ".." &&
-      name.to_lower() != ".actql-publication-owner.sqlite3" &&
-      name.to_lower() != ".actql-publication-owner.sqlite3-journal" &&
+      !@physical.is_publication_store_owner_artifact(name) &&
       @scalar.utf8_length_within(name, 1024) is Some(_) else {
       return None
     }

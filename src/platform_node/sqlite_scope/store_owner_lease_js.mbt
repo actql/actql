@@ -10,18 +10,6 @@ priv type StoreOwnerReceipt
 const STORE_OWNER_FILE : String = ".actql-publication-owner.sqlite3"
 
 ///|
-#export_name("clientIsNodeStoreOwnerArtifact")
-pub fn client_is_node_store_owner_artifact(name : String) -> Bool {
-  let journal = STORE_OWNER_FILE + "-journal"
-  guard name.length() == STORE_OWNER_FILE.length() ||
-    name.length() == journal.length() else {
-    return false
-  }
-  let folded = name.to_lower()
-  folded == STORE_OWNER_FILE || folded == journal
-}
-
-///|
 #external
 priv type StoreOwnerRoot
 

@@ -134,6 +134,7 @@ declare module '*_build/js/release/build/platform_node/local_filesystem/local_fi
   type PayloadFileOperation = (loan: unknown) => string;
 
   export function clientIsProjectFileStoreStagingPath(path: string): boolean;
+  export function clientIsNodeStoreOwnerArtifact(name: string): boolean;
   export function clientWriteNodeRootFile(
     bytes: Uint8Array,
     quantum: number,

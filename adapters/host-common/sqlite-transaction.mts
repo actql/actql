@@ -101,7 +101,6 @@ type SqlitePhysicalStatements = Readonly<{
 }>;
 type NodeSqliteRuntime = Readonly<{
   clientOpenNodeStoreOwnerLease(root: string, lockDirectory: LockStoreDirectory): NodeStoreOwnerLease;
-  clientIsNodeStoreOwnerArtifact(name: string): boolean;
   clientAssertNodeStoreOwnerFormat(root: string): void;
   clientThrowSqliteInitializationFailure(database: Readonly<{close: unknown}>, primaryFailure: unknown, owner: string): never;
   clientBindSqliteTransaction(database: TransactionDatabase, prefix: string): Readonly<{
@@ -155,11 +154,6 @@ export function openNodeStoreOwnerLease(root: string, lockDirectory: LockStoreDi
 export function assertNodeStoreOwnerFormat(root: string) {
   ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
   ownerRuntime.clientAssertNodeStoreOwnerFormat(root);
-}
-
-export function isNodeStoreOwnerArtifact(name: string) {
-  ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
-  return ownerRuntime.clientIsNodeStoreOwnerArtifact(name);
 }
 
 export function bindNodeSqliteScope(database: StampedDatabase, current: () => undefined,

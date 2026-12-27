@@ -11,6 +11,7 @@ import {
   "actql/actql/decode_core" @decode,
   "actql/actql/decode_shape" @shape,
   "actql/actql/encode_core" @encode,
+  "actql/actql/physical_operations" @physical,
   "actql/actql/sha256" @sha,
   "actql/actql/source_value" @source,
   "actql/actql/relation_schema" @schema,

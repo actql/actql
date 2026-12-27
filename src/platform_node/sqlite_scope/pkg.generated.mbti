@@ -26,8 +26,6 @@ pub fn client_initialize_node_sqlite_catalog(SqliteDatabase, String) -> Bool
 
 pub fn client_inspect_sqlite_journal_directory(SqliteJournalDirectoryValue, () -> SqliteJournalDirectoryValue) -> SqliteJournalDirectoryNames
 
-pub fn client_is_node_store_owner_artifact(String) -> Bool
-
 pub fn client_match_node_sqlite_catalog(SqliteDatabase, String) -> Bool
 
 pub fn client_match_node_sqlite_exact_rows(SqliteDatabase, SqliteExactGuards) -> Bool
