@@ -575,7 +575,7 @@ for (const invalid of ['overcount', 'missing Entry', 'orphan settlement']) {
     } finally { db.close(); }
     if (invalid === 'overcount') {
       const resumed = f.phase('resume');
-      assertSameRun(lost, resumed);
+      assert.deepEqual(resumed.ref, lost.ref);
       assert.equal(resumed.status, 'needs_reconciliation');
     } else {
       const originals = () => {
