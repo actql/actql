@@ -1405,12 +1405,34 @@ const execute = async () => { try {
     assert.ok(state, 'The ordinary owner must receive a confirmed physical stop and its control revision');
     assert.equal(state.status, 'succeeded');
     const expectedRevision = state.control!.revision;
-    const result = await run.cancel({cancelId: 'ordinary-no-grant', expectedRevision});
+    const beforeCancel = observations.length;
+    const accountFile = path('host/state/account.json');
+    const adopted = readFileSync(accountFile);
+    const account = JSON.parse(adopted.toString('utf8')) as {entries: {entry_id: string}[]};
+    const entries = account.entries.filter(entry => entry.entry_id !== 'cancel');
+    assert.equal(entries.length, account.entries.length - 1);
+    const intent = {cancelId: 'ordinary-terminal', expectedRevision};
+    // The same owner and completed Run still require current cancellation authority.
+    try {
+      writeFileSync(accountFile, JSON.stringify({...account, entries}));
+      const denied = await run.cancel(intent);
+      assert.equal(denied.kind, 'refused');
+      assert.equal(denied.reason, 'authorization');
+      assert.equal(denied.guarantee, 'attempt_uncommitted_unconsumed');
+    } finally {
+      writeFileSync(accountFile, adopted);
+    }
+    const result = await run.cancel(intent);
     assert.equal(result.kind, 'already_satisfied');
     assert.equal(result.cancellation.kind, 'already_terminal');
     assert.equal(result.cancellation.revision, expectedRevision);
     assert.deepEqual(await run.lookupCancellation(result.cancellation.cancelRef),
       {kind: 'found', cancellation: result.cancellation});
+    const after = await run.status();
+    assert.equal(after.run_id, state.run_id);
+    assert.equal(after.status, state.status);
+    assert.deepEqual(after.control, state.control);
+    assert.equal(observations.slice(beforeCancel).some(({name}) => name === 'physical_start_reserved'), false);
     output({status: state.status, cancellation: result.cancellation.kind});
     return;
   }

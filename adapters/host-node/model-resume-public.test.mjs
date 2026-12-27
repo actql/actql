@@ -1226,8 +1226,8 @@ test('public Model https: closing a saved Result survives withdrawal of its Acco
   assertSends(f, ['alpha']);
 });
 
-test('public Model local: ordinary Local lets the owner cancel without run/cancel', async t => {
-  const f = await fixture(t, {immediate: true, adopted: true});
+test('public Model local: terminal cancellation checks current run/cancel before returning the original receipt', async t => {
+  const f = await fixture(t, {immediate: true, adopted: true, permitCancellation: true});
   const report = f.phase('ordinary-owner-cancel');
   assert.equal(report.status, 'succeeded');
   assert.equal(report.cancellation, 'already_terminal');
