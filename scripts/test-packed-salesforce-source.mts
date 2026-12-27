@@ -1068,7 +1068,9 @@ try {
       results: {rows: {from: 'selected', fields: ['id']}},
       effects,
     }], results: {answer: {from: {stage: 'source', result: 'rows'}}}};
-    const submissionRef = client.newSubmission({nonce: 'packed-effect-1'});
+    const submissionRef = client.newSubmission({nonce:
+      targetReadApproval && process.argv[3] === 'after-target-rejection'
+        ? 'packed-effect-after-target-rejection' : 'packed-effect-1'});
     writeFileSync('effect-submission.json', JSON.stringify(submissionRef));
     const execution = await client.startSource(JSON.stringify(program), {
       format: 'json', submissionRef});
@@ -1141,6 +1143,56 @@ try {
     }
     assert.deepEqual((await client.checkpoints()).items, []);
     console.log(expiredTargetRecovery ? 'expired-approval-refused' : 'changed-continuation-refused');
+  } else if (step === 'target-reject' || step === 'target-rejected-replay') {
+    assert.ok(targetReadApproval && targetReadCombined);
+    const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
+    const execution = await client.attach(ref);
+    const {items} = await client.checkpoints();
+    assert.equal(items.length, 1);
+    const [checkpoint] = items;
+    assert.equal(checkpoint.kind, 'read_access');
+    assert.equal(checkpoint.subject.kind, 'run_unit');
+    assert.equal(checkpoint.subject.runDefinitionCid, ref.runDefinitionCid);
+    if (step === 'target-reject') {
+      const signer = adoptedEffectOriginal.packedCompositionSigner(installation.directory,
+        userInfo().username, ref.authorityScopeCid);
+      const signed = [await signCheckpointAnswer(checkpoint, 'rejected', signer)];
+      const answer = await client.resolveCheckpoints(signed);
+      assert.deepEqual(answer.results.map(item => item.status), ['committed']);
+      const stopped = await waitFor(async () => {
+        const status = await execution.status();
+        return status.status === 'cancelled' && status.control?.physical_stop === 'confirmed'
+          ? status : undefined;
+      });
+      assert.equal(stopped.result_available, false);
+      assert.deepEqual((await client.checkpoints()).items, []);
+      writeFileSync('target-rejection-original.json', JSON.stringify({ref, signed,
+        runId: stopped.run_id, revision: stopped.revision, pid: process.pid}));
+      console.log('target-rejection-committed');
+    } else {
+      const original = JSON.parse(readFileSync('target-rejection-original.json', 'utf8'));
+      assert.notEqual(process.pid, original.pid);
+      assert.notDeepEqual(ref, original.ref);
+      assert.notEqual(checkpoint.checkpointCid, original.signed[0].checkpointCid);
+      const current = await execution.status();
+      assert.equal(current.status, 'waiting_checkpoint');
+      assert.notEqual(current.run_id, original.runId);
+      const replay = await client.resolveCheckpoints(original.signed);
+      assert.deepEqual(replay.results.map(item => [item.checkpointCid, item.status]),
+        [[original.signed[0].checkpointCid, 'duplicate']]);
+      const rejected = await (await client.attach(original.ref)).status();
+      assert.equal(rejected.run_id, original.runId);
+      assert.equal(rejected.revision, original.revision);
+      assert.equal(rejected.status, 'cancelled');
+      assert.equal(rejected.control?.physical_stop, 'confirmed');
+      assert.equal(rejected.result_available, false);
+      const waiting = await execution.status();
+      assert.equal(waiting.run_id, current.run_id);
+      assert.equal(waiting.revision, current.revision);
+      assert.equal(waiting.status, 'waiting_checkpoint');
+      assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
+      console.log('target-rejection-not-carried');
+    }
   } else if (step === 'target-answer' || step === 'target-resume') {
     assert.ok(targetReadApproval);
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
@@ -2364,6 +2416,17 @@ try {
         assert.equal(server.seen.length, start, 'a refused cold resume performs no provider I/O');
       }
       console.log('packed cold Target read refuses expiry, a changed continuation, a different signed scope and a foreign signing key');
+    }
+    if (mode === 'combined') {
+      const start = server.seen.length;
+      const rejected = await adoptTargetRead({...environment,
+        ACTQL_LOCAL_STATE_DIR: environment.ACTQL_LOCAL_STATE_DIR + '-rejected'});
+      assert.equal((await runChild('effect-run.mjs', rejected, ['submit'])).trim(), 'held');
+      assert.equal((await runChild('effect-run.mjs', rejected, ['target-reject'])).trim(), 'target-rejection-committed');
+      assert.equal((await runChild('effect-run.mjs', rejected, ['submit', 'after-target-rejection'])).trim(), 'held');
+      assert.equal((await runChild('effect-run.mjs', rejected, ['target-rejected-replay'])).trim(),
+        'target-rejection-not-carried');
+      assert.equal(server.seen.length, start, 'a rejected target scope does not authorize any provider I/O');
     }
   }
 
