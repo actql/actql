@@ -709,6 +709,7 @@ fn NativePreparedCapturedRunPublication::finish_observed_run_state(
       self.preparation.request,
       "return_committed",
       Some(index),
+      observing_committed=true,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(Publication(issue))

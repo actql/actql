@@ -250,7 +250,15 @@ test "committed observation uses the current original without reopening publicat
     (_, _) => false,
     observe_committed=Some((actual, fact) => {
       observed.val += 1
-      actual == context && fact.stage == "request" && current.val
+      actual == context &&
+      current.val &&
+      (match fact.stage {
+        "request" => fact.public_index_entry_cid is None
+        "return_committed" =>
+          fact.public_index_entry_cid ==
+          Some(@publication.publication_contract_identity(index))
+        _ => false
+      })
     }),
   )
   for stage in ["commit", "return_committed"] {
@@ -265,19 +273,36 @@ test "committed observation uses the current original without reopening publicat
       )
       is Err(AccessDenied),
     )
-    assert_true(
-      authorize_native_publication_request(
-        authority,
-        intent,
-        run,
-        request,
-        stage,
-        Some(index),
-        observing_committed=true,
-      )
-      is Err(InvalidConfiguration),
-    )
   }
+  assert_true(
+    authorize_native_publication_request(
+      authority,
+      intent,
+      run,
+      request,
+      "commit",
+      Some(index),
+      observing_committed=true,
+    )
+    is Err(InvalidConfiguration),
+  )
+  assert_true(
+    authorize_native_publication_request(
+      authority,
+      intent,
+      run,
+      request,
+      "return_committed",
+      Some(
+        context_authority_index(
+          context,
+          request_cid=publication_test_cid("foreign-request"),
+        ),
+      ),
+      observing_committed=true,
+    )
+    is Err(AccessDenied),
+  )
   assert_true(
     authorize_native_publication_request(
       authority,
@@ -311,6 +336,15 @@ test "committed observation uses the current original without reopening publicat
     None,
     observing_committed=true,
   ).unwrap()
+  authorize_native_publication_request(
+    authority,
+    intent,
+    run,
+    request,
+    "return_committed",
+    Some(index),
+    observing_committed=true,
+  ).unwrap()
   current.val = false
   assert_true(
     authorize_native_publication_request(
@@ -318,11 +352,11 @@ test "committed observation uses the current original without reopening publicat
       intent,
       run,
       request,
-      "request",
-      None,
+      "return_committed",
+      Some(index),
       observing_committed=true,
     )
     is Err(AccessDenied),
   )
-  assert_eq(observed.val, 2)
+  assert_eq(observed.val, 3)
 }

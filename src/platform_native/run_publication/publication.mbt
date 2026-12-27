@@ -1139,7 +1139,7 @@ fn authorize_native_publication_request(
   }
   let index_cid = match (stage, index, observing_committed) {
     ("request", None, _) => None
-    ("commit" | "return_committed", Some(value), false) => {
+    ("commit", Some(value), false) | ("return_committed", Some(value), _) => {
       let projected = match
         @publication.project_publication_index_audit(value) {
         Ok(value) => value
