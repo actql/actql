@@ -103,3 +103,24 @@ test('a registration without the installed Host context refuses without invoking
   await assert.rejects(Reflect.apply(createRegisteredSdkProvider(original()), undefined, [{}, legacy]),
     {code: 'OpenAIProviderConfigurationContextUnavailable'});
 });
+
+test('default and route generation accept the exact token budget and refuse one token more', async () => {
+  const options = original();
+  const generation = {...options.generation, maxOutputTokens: 8};
+  const route = {...generation, selector: 'budgeted', taskMaxOutputTokens: 8};
+  const admitted: Parameters<Context['installSharedRegisteredSdk']>[0][] = [];
+  const context: Context = {...validators, installSharedRegisteredSdk(entries) { admitted.push(entries); }};
+
+  await createRegisteredSdkProvider({...options, generation})({}, context);
+  await assert.rejects(createRegisteredSdkProvider({...options,
+    generation: {...generation, maxOutputTokens: 9},
+  })({}, context), {code: 'InvalidOpenAIProviderConfiguration'});
+  await createRegisteredSdkProvider({...options, modelGeneration: Object.freeze([route])})({}, context);
+  await assert.rejects(createRegisteredSdkProvider({...options,
+    modelGeneration: Object.freeze([{...route, maxOutputTokens: 9, taskMaxOutputTokens: 9}]),
+  })({}, context), {code: 'InvalidInstalledModelGenerationProfile'});
+
+  assert.equal(admitted.length, 2);
+  assert.equal(admitted[0]?.[0]?.generation.maxOutputTokens, 8);
+  assert.equal(admitted[1]?.[0]?.modelGeneration?.[0]?.maxOutputTokens, 8);
+});

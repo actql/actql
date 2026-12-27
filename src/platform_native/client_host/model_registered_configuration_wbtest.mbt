@@ -110,3 +110,44 @@ test "registered SDK generation overrides bind distinct selectors under the same
     }),
   )
 }
+
+///|
+test "registered SDK default and route generation respect the exact token budget" {
+  let generation : RegisteredSdkGenerationOptions = {
+    temperature: 0.0,
+    top_p: 1.0,
+    max_output_tokens: 8.0,
+    seed: None,
+  }
+  let budget : RegisteredSdkBudgetOptions = {
+    calls: 1L,
+    rows: 1.0,
+    tokens: 8L,
+    cost_units: 1L,
+    duration_ms: 400L,
+  }
+  let timeouts = (100, 200, 300, 400)
+  assert_true(
+    validate_registered_sdk_configuration(generation, budget, timeouts) is Ok(_),
+  )
+  let over = { ..generation, max_output_tokens: 9.0, }
+  assert_true(
+    validate_registered_sdk_configuration(over, budget, timeouts)
+    is Err(InvalidConfiguration),
+  )
+  let route : RegisteredSdkGenerationOverride = {
+    selector: "budgeted",
+    generation,
+    task_max_output_tokens: 8.0,
+  }
+  assert_true(
+    validate_registered_sdk_generation_overrides(1, budget.tokens, _ => route),
+  )
+  assert_false(
+    validate_registered_sdk_generation_overrides(1, budget.tokens, _ => {
+      ..route,
+      generation: over,
+      task_max_output_tokens: 9.0,
+    }),
+  )
+}

@@ -64,6 +64,7 @@ pub fn validate_registered_sdk_configuration(
     budget.rows.trunc() == budget.rows &&
     registered_sdk_budget_amount(budget.calls) &&
     registered_sdk_budget_amount(budget.tokens) &&
+    generation.max_output_tokens.to_int64() <= budget.tokens &&
     registered_sdk_budget_amount(budget.cost_units) &&
     registered_sdk_budget_amount(budget.duration_ms) else {
     return Err(InvalidConfiguration)
