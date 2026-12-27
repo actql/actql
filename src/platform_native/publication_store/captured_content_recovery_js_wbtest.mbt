@@ -1524,3 +1524,212 @@ test "Model evidence capacity keeps original files through reopen and owning cle
     )
   }
 }
+
+///|
+#cfg(target="js")
+fn shared_capacity_result_request(
+  authority : String,
+  material : String,
+  bytes : Int64,
+) -> @payload.PublicationPayloadRequest {
+  let original = captured_recovery_cid("shared-capacity-result")
+  @payload.prepare_publication_payload_request(
+    authority, original, material, original, original, original, original, original,
+    bytes, 1L,
+  ).unwrap()
+}
+
+///|
+#cfg(target="js")
+fn shared_capacity_model(
+  store : Store,
+  crypto : @signature.Library,
+) -> ModelEvidenceCustody {
+  let slot = captured_recovery_cid("shared capacity slot")
+  let attempt = captured_recovery_cid("shared capacity attempt")
+  let wire =
+    $|{"attempt_cid":"\{attempt}","category":"result_unknown","failure":"result_unknown","slot_cid":"\{slot}","version":"actql-model-attempt-outcome/0.1"}
+  let leaf = @publication.seal_run_evidence_value(
+    "model_attempt_outcome", wire, 16384, 256, 8,
+  ).unwrap()
+  store
+  .prepare_model_evidence_custody(
+    model_evidence_capacity_definition("shared-capacity-model"),
+    captured_recovery_cid("shared capacity scope"),
+    slot,
+    attempt,
+    leaf,
+    crypto,
+    Bytes::make(32, b'K'),
+  )
+  .unwrap()
+}
+
+///|
+#cfg(target="js")
+fn assert_shared_store_capacity(
+  store : Store,
+  bytes : Int64,
+  objects : Int64,
+) -> Unit raise {
+  let original = store.capacity_usage().unwrap()
+  assert_eq(
+    (original.reserved_bytes, original.reserved_objects),
+    (bytes, objects),
+  )
+}
+
+///|
+#cfg(target="js")
+test "Combined Store charges results and file Model evidence against the same bytes and objects" {
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  let authority = captured_recovery_cid("shared-capacity-store")
+  let material = captured_recovery_cid("shared-capacity-material")
+  let bytes = Bytes::make(512, b'R')
+  let request = shared_capacity_result_request(authority, material, 512L)
+  for (payload_bytes, max_objects) in [(2048L, 1L), (1024L, 4L)] {
+    for model_first in [false, true] {
+      let path = writer_loan_test_directory()
+      captured_recovery_store(
+        path,
+        authority,
+        initialize=true,
+        payload_bytes~,
+        max_objects~,
+        store => {
+          let evidence = shared_capacity_model(store, crypto)
+          let evidence_bytes = evidence.reserved_bytes()
+          assert_true(evidence_bytes > 512L && evidence_bytes <= 1024L)
+          if model_first {
+            evidence.persist().unwrap()
+            assert_shared_store_capacity(store, evidence_bytes, 1L)
+            assert_true(
+              store.begin_payload(request)
+              is Err(Database(@sqlite.CapacityExceeded)),
+            )
+            assert_true(
+              store.open_payload_reader(material)
+              is Err(Database(@sqlite.NotFound)),
+            )
+            assert_shared_store_capacity(store, evidence_bytes, 1L)
+            assert_true(evidence.retry_cleanup().unwrap())
+          } else {
+            let writer = store.begin_payload(request).unwrap()
+            writer.append(bytes).unwrap()
+            writer.seal().unwrap() |> ignore
+            assert_shared_store_capacity(store, 512L, 1L)
+            assert_true(
+              evidence.persist() is Err(Database(@sqlite.CapacityExceeded)),
+            )
+            assert_true(evidence.confirm() is Err(Database(@sqlite.NotFound)))
+            assert_shared_store_capacity(store, 512L, 1L)
+            let reader = store.open_payload_reader(material).unwrap()
+            assert_eq(reader.next(512).unwrap().bytes, bytes)
+            reader.finish().unwrap()
+            store.reclaim_payload(material).unwrap()
+          }
+          assert_shared_store_capacity(store, 0L, 0L)
+          assert_true(store.close().unwrap())
+        },
+      )
+    }
+  }
+
+  let path = writer_loan_test_directory()
+  captured_recovery_store(
+    path,
+    authority,
+    initialize=true,
+    payload_bytes=2048L,
+    max_objects=2L,
+    store => {
+      let writer = store.begin_payload(request).unwrap()
+      writer.append(bytes).unwrap()
+      let result = writer.seal().unwrap()
+      let evidence = shared_capacity_model(store, crypto)
+      let original = evidence.private_custody
+      let evidence_bytes = evidence.reserved_bytes()
+      let other_material = captured_recovery_cid(
+        "other shared capacity material",
+      )
+      let other = shared_capacity_result_request(authority, other_material, 16L)
+      captured_recovery_store(
+        path,
+        authority,
+        initialize=false,
+        payload_bytes=2048L,
+        max_objects=2L,
+        contender => {
+          store
+          .with_write(write => {
+            store.database.begin_immediate().unwrap()
+            store
+            .stage_model_evidence_envelope_in_scope(
+              write,
+              original.holding,
+              original.envelope.length(),
+              () => Ok(original.envelope),
+            )
+            .unwrap()
+            |> ignore
+            guard contender.begin_payload(other) is Err(Database(@sqlite.Busy)) else {
+              store.database.rollback().unwrap()
+              return Err(StateCollision)
+            }
+            store.database.commit().unwrap()
+            Ok(())
+          })
+          .unwrap()
+          evidence.persist().unwrap()
+          assert_shared_store_capacity(contender, 512L + evidence_bytes, 2L)
+          assert_true(
+            contender.begin_payload(other)
+            is Err(Database(@sqlite.CapacityExceeded)),
+          )
+          let inline = prepare_private_effect_custody(
+            contender,
+            captured_recovery_cid("legacy shared inline"),
+            "model_attempt_outcome",
+            captured_recovery_cid("legacy outcome"),
+            "legacy inline original",
+            "model_evidence_custody",
+            "model-evidence",
+            "terminal",
+            crypto,
+            Bytes::make(32, b'K'),
+          ).unwrap()
+          assert_true(
+            contender.with_write(write => inline.persist(write))
+            is Err(Database(@sqlite.CapacityExceeded)),
+          )
+          store.reclaim_payload(material).unwrap()
+          assert_shared_store_capacity(contender, evidence_bytes, 1L)
+          contender.with_write(write => inline.persist(write)).unwrap()
+          assert_shared_store_capacity(
+            contender,
+            evidence_bytes + inline.reservation_bytes,
+            2L,
+          )
+          assert_true(evidence.retry_cleanup().unwrap())
+          assert_shared_store_capacity(contender, inline.reservation_bytes, 1L)
+          let (_, retired) = contender
+            .with_read(read => inline.read(read))
+            .unwrap()
+          assert_false(retired)
+          assert_true(
+            contender.with_write(write => inline.retry_cleanup(write)).unwrap(),
+          )
+          assert_shared_store_capacity(contender, 0L, 0L)
+          assert_true(
+            store.root.inspect_generation(result.object_name).unwrap() is None,
+          )
+          assert_true(contender.close().unwrap())
+        },
+      )
+      assert_true(store.close().unwrap())
+    },
+  )
+}

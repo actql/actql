@@ -6962,7 +6962,36 @@ fn Store::capacity_usage_in_scope(
   if self.retiring {
     return Err(CleanupPending)
   }
-  database(store_read.capacity_usage("publication_payload"))
+  let payload_usage = () => {
+    database(store_read.capacity_usage("publication_payload"))
+  }
+  if !self.uses_combined_publication() ||
+    !self.database.uses_pinned_local_journal() ||
+    !(self.database.journal_durability() is @run_host.Durable) {
+    return payload_usage()
+  }
+  let read = () => {
+    payload_usage().bind(payload => {
+      database(store_read.capacity_usage("model_evidence_custody")).bind(model => {
+        let maximum = 9223372036854775807L
+        if payload.reserved_bytes > maximum - model.reserved_bytes ||
+          payload.reserved_objects > maximum - model.reserved_objects {
+          return Err(Database(@sqlite.CapacityExceeded))
+        }
+        let total : @sqlite.NativeCapacityUsage = {
+          reserved_bytes: payload.reserved_bytes + model.reserved_bytes,
+          reserved_objects: payload.reserved_objects + model.reserved_objects,
+        }
+        Ok(total)
+      })
+    })
+  }
+  match self.database.transaction_state() {
+    Ok(@sqlite.NoActiveSqliteTransaction) =>
+      self.with_canonical_publication_snapshot(read)
+    Ok(@sqlite.ActiveSqliteTransaction) => read()
+    Err(issue) => Err(Database(issue))
+  }
 }
 
 ///|

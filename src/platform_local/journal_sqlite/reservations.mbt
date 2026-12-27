@@ -205,6 +205,7 @@ fn LocalJournalSqlite::change_reservation(
   next : (Int64, Int64)?,
   namespace_limit : (Int64, Int64)?,
   store_limit : Int64,
+  store_peer~ : String? = None,
 ) -> Result[Unit, LocalJournalSqliteIssue] {
   self
   .read_namespace_usage(key.namespace_name)
@@ -215,13 +216,20 @@ fn LocalJournalSqlite::change_reservation(
       Err(@arithmetic.DifferentTotals) => return Err(OriginalChanged)
       Err(@arithmetic.TotalsOverflow) => return Err(CapacityExceeded)
     }
-    if namespace_limit is Some(limit) &&
-      !@arithmetic.journal_reservation_fits(
-        (0L, 0L),
-        (successor.1, successor.2),
-        limit,
-      ) {
-      return Err(CapacityExceeded)
+    if namespace_limit is Some(limit) {
+      let peer = match store_peer {
+        None => (0L, 0L)
+        Some(namespace_name) =>
+          match self.read_namespace_usage(namespace_name) {
+            Ok((_, bytes, objects)) => (bytes, objects)
+            Err(issue) => return Err(issue)
+          }
+      }
+      if !@arithmetic.journal_reservation_fits(
+          peer, (successor.1, successor.2), limit,
+        ) {
+        return Err(CapacityExceeded)
+      }
     }
     let delta = successor.0 - original.0
     let shared_replacement = namespace_limit is Some(_) && previous is Some(_)
@@ -290,6 +298,11 @@ pub fn LocalJournalSqlite::reserve_capacity(
           Some(requested),
           Some(limit),
           store_limit,
+          store_peer=if key.namespace_name == "publication_payload" {
+            Some("model_evidence_custody")
+          } else {
+            None
+          },
         )
         .map(_ => true)
       @arithmetic.DifferentOriginal => Err(OriginalChanged)
@@ -380,6 +393,12 @@ pub fn LocalJournalSqlite::grow_capacity(
       Some(next),
       namespace_limit,
       store_limit,
+      store_peer=if scope is @host.SharedNamespace &&
+        key.namespace_name == "model_evidence_custody" && key.key == "store" {
+        Some("publication_payload")
+      } else {
+        None
+      },
     )
   })
 }
