@@ -139,20 +139,58 @@ test "adopted HTTPS Site aliases lower SQL against the same checking Catalog" {
         },
       },
     }
-    guard admit_native_local_source_original(
+    let publish = fn(text : String) raise {
+      let original = admit_native_local_source_original(
         "source.json",
-        @utf8.encode(selected.stringify()),
+        @utf8.encode(text),
       )
-      is HttpsSite(site) else {
-      fail("adopted HTTPS Site")
+      guard original is HttpsSite(_) else { fail("adopted HTTPS Site") }
+      let publication = native_local_request_source_publication(
+        environment,
+        None,
+        installed=Some({ originals: [original], row_read_bindings: None, }),
+      )
+      (original, publication)
     }
-    let publication = native_local_request_source_publication(
-      environment,
-      None,
-      installed=Some({ originals: [HttpsSite(site)], row_read_bindings: None, }),
-    )
+    let text = selected.stringify()
+    let (original, publication) = publish(text)
     if source_ref == view.source_ref {
-      let (prepared, _) = publication.unwrap()
+      let (prepared, body) = publication.unwrap()
+      let (changed, changed_publication) = publish(
+        text.replace(old="fixture.records", new="fixture.entries"),
+      )
+      let (_, changed_body) = changed_publication.unwrap()
+      assert_true(
+        @source_publication.prepared_published_query_environment_publication_matches(
+          prepared, environment, body,
+        ),
+      )
+      assert_false(
+        @source_publication.prepared_published_query_environment_publication_matches(
+          prepared, environment, changed_body,
+        ),
+      )
+      // Keep the file generation and length fixed to isolate the alias bytes.
+      let crypto = epoch_test_crypto()
+      let manifest_cid = fn(source : NativeLocalSourceInstallation) {
+        let (name, bytes) = source.original_configuration()
+        let file = select_native_local_configuration_file(
+          name,
+          bytes,
+          {
+            device: 1UL,
+            inode: 2UL,
+            size: @utf8.encode(text).length().to_int64(),
+          },
+          crypto,
+        ).unwrap()
+        let settings = @host.prepare_client_local_journal_settings_original(
+          [file.original],
+          None,
+        ).unwrap()
+        local_adoption_digest(crypto, settings.manifest()).unwrap()
+      }
+      assert_true(manifest_cid(original) != manifest_cid(changed))
       let (lowered, _) = @source_publication.lower_prepared_published_query(
         prepared,
         environment,

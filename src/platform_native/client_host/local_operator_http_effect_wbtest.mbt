@@ -896,6 +896,7 @@ test "published Source and Effect compare typed Site fields without lending a po
       (
         grid, "{\"endColumn\":2,\"endRow\":4,\"sheetId\":0,\"startColumn\":0,\"other\":0}",
       ),
+      ("\"siteGeneration\":1", "\"siteGeneration\":2"),
       (grid, "null"),
       (columns, reversed),
       (columns, "[]"),
