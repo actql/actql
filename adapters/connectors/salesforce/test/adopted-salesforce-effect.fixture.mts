@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import test, {type TestContext} from 'node:test';
+import test, {mock, type TestContext} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
@@ -339,7 +339,7 @@ async function installSourceGrantFixture(t: TestContext, options: UpdateOptions)
 type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: string;
   transport: Transport; physicalStop?: 'confirmed' | 'unknown';
   executionAttempts?: readonly WireRunExecutionAttempt[]} & (
-  {status: 'succeeded'; rows: readonly Record<string, unknown>[]; result?: 'answer' | 'updates'} |
+  {status: 'succeeded'; rows: readonly Record<string, unknown>[]; result?: 'answer' | 'updates'; resumedAt?: number} |
   {status: 'waiting_checkpoint'; held: RunState; review: string} |
   {status: 'cancelled'; result: 'answer' | 'updates'} |
   {status: 'needs_reconciliation'; result?: 'answer' | 'updates';
@@ -470,6 +470,11 @@ async function runLocalUpdateRestartChild(input: LocalUpdateStep) {
 
 if (process.argv[2] === 'read-committed-source-update') {
   const [input] = await once(process, 'message') as [ColdUpdate];
+  // A lease-expiry simulation advances the Store clock across the restart.
+  // The fresh process must see at least the instant of the resumed write.
+  if (input.status === 'succeeded' && input.resumedAt !== undefined && input.resumedAt > Date.now()) {
+    mock.timers.enable({apis: ['Date'], now: input.resumedAt});
+  }
   const {host, ref, expectedRunId, transport} = input;
   setDefaultCACertificates([...getCACertificates('default'), host.ca]);
   const {client, close} = await openUpdateClient(host, transport);
@@ -1778,7 +1783,134 @@ export function registerSalesforceApprovalTests() {
   }
 }
 
+async function holdComposedSalesforceApproval(t: TestContext, transport: Transport) {
+  const rows = [{left: 'left-original', right: 'right-original'}];
+  const installed = await installAdoptedSalesforceUpdate(t, {create: 'two-sites', effectReviewReaders: [principal]});
+  const {members, directory, open} = installed;
+  assert.equal(members.length, 2);
+  const [first, second] = members;
+  assert.notEqual(first.provider.orgId, second.provider.orgId);
+  assert.notEqual(first.mapping.mappingRef, second.mapping.mappingRef);
+  const targets = members.map(({connectorId}) => `connector://${connectorId}/${resource}`);
+  const effects = Object.fromEntries(members.map(({mapping}, index) => [`save_${index}`,
+    {create: {target: targets[index], mapping: mapping.mappingRef, from: {result: 'rows'}}}]));
+  const program = effectProgram(effects, rows, {
+    left: {type: 'string', nullable: false}, right: {type: 'string', nullable: false},
+  });
+  const traffic = () => members.map(({provider}) => provider.seen.length);
+  const published = traffic();
+  const checking = await open(transport);
+  try {
+    const checked = await checking.client.check(program, {kind: 'program', scope: 'bound_input'});
+    assert.equal(checked.outcome, 'completed');
+    assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
+  } finally {await checking.close();}
+  assert.deepEqual(traffic(), published);
+  assert.equal(installed.credentialRequests(), 0);
+  const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-composed-effect', {
+    initialTransport: transport, observeRetirement: true,
+    valuesProgram: () => JSON.stringify(program),
+  }, installed);
+  const {held, writes} = fixture;
+  assert.ok(held.checkpoint);
+  const review = await open(transport);
+  const wire = await originalUpdateReview(review.client, held);
+  await review.close();
+  const projection = JSON.parse(Buffer.from(wire, 'base64').toString('utf8'));
+  assert.deepEqual(projection.displayed_scope.effects.map((member: {target: string}) => member.target), targets);
+  assert.deepEqual(projection.displayed_rows.map((row: {after: {value: unknown}}) => row.after.value), [
+    {External_Key__c: 'left-original', Name: 'left-original'},
+    {External_Key__c: 'right-original', Name: 'right-original'},
+  ]);
+  const journal = () => readSourceJournal(directory, db => {
+    const bodies = (namespace: string) => db.prepare('SELECT body FROM actql_records WHERE namespace = ? ORDER BY record_key')
+      .all(namespace).map(row => Buffer.from(row.body as Uint8Array).toString('utf8'));
+    const runs = bodies('client_runs');
+    assert.equal(runs.length, 1);
+    const current = JSON.parse(JSON.parse(runs[0]!).checkpoint);
+    assert.equal(JSON.parse(current.state).run_id, held.run_id);
+    const preview = bodies('effect_preview_custody');
+    return {checkpoint: current.checkpoint, preview, verified: current.verified_wire,
+      receipts: bodies('client_effect_row_receipt').map(body => JSON.parse(body))};
+  });
+  const original = journal();
+  assert.equal(original.preview.length, 1);
+  assert.equal(JSON.parse(original.checkpoint).checkpoint_cid, held.checkpoint.checkpoint_cid);
+  assert.equal(JSON.parse(original.checkpoint).review_projection_cid, projection.review_projection_cid);
+  assert.deepEqual(original.receipts, []);
+  assert.deepEqual(writes(), []);
+  const signed = await stopAfterApproval(fixture);
+  assert.equal(signed.length, 1);
+  const approved = journal();
+  assert.ok(approved.verified);
+  assert.deepEqual(approved, {...original, verified: approved.verified});
+  return {fixture, rows, traffic, journal, approved, signed, projection};
+}
+
 export function registerSalesforceRecoveryTests() {
+  test("a cold Salesforce approval rejects another member's adopted Site before either CREATE", {timeout: 35_000}, async t => {
+    const {fixture, traffic, journal, approved} = await holdComposedSalesforceApproval(t, 'local');
+    const {members: [first, second], configurationDirectory, open, writes, credentialRequests} = fixture;
+    const before = traffic();
+    const uses = credentialRequests();
+    const left = join(configurationDirectory, first.installation.site_file);
+    const right = join(configurationDirectory, second.installation.site_file);
+    assert.notDeepEqual(await readFile(left), await readFile(right));
+    await writeFile(right, await readFile(left));
+    await assert.rejects(open('https'), {code: 'LocalHostOpeningUnavailable'});
+    assert.equal(credentialRequests(), uses);
+    assert.deepEqual(traffic(), before);
+    assert.deepEqual(writes(), []);
+    assert.deepEqual(journal(), approved);
+  });
+
+  for (const transport of ['local', 'https'] as const) {
+    const name = `a cold Salesforce approval sends only the unsent CREATE to its original organization after ${transport} receipt`;
+    test(name, {timeout: 35_000}, async t => {
+      const {fixture, rows, traffic, journal, approved, signed, projection} = await holdComposedSalesforceApproval(t, transport);
+      const {directory, members, hostInput, run, held, open} = fixture;
+      const mark = join(dirname(directory), 'composed-create.lease-expiry');
+      await stopAtUpdateReceipt(transport, {host: hostInput, ref: run.ref, at: 'typed-receipt', mark,
+        response: {status: 201, body: '{"id":"a00123456789011","success":true,"errors":[]}'}});
+      const posts = () => members.map(({provider}) => provider.seen.filter(({method}) => method === 'POST').map(({body}) => body));
+      const left = '{"External_Key__c":"left-original","Name":"left-original"}';
+      const right = '{"External_Key__c":"right-original","Name":"right-original"}';
+      assert.deepEqual(posts(), [[left], []]);
+      const partial = journal();
+      assert.equal(partial.receipts.length, 1);
+      assert.deepEqual(partial, {...approved, receipts: partial.receipts});
+      assert.equal(partial.receipts[0].effect_preview_cid, projection.effect_preview_cid);
+      const expiry = Number(await readFile(mark, 'utf8'));
+      assert.ok(Number.isSafeInteger(expiry));
+      t.mock.timers.enable({apis: ['Date'], now: expiry + 1});
+      const resumed = await open(transport === 'local' ? 'https' : 'local');
+      const saved = await resumed.client.attach(run.ref);
+      assert.deepEqual(saved.ref, run.ref);
+      await saved.reconcile({signal: AbortSignal.timeout(12_000)});
+      const state = await saved.wait({signal: AbortSignal.timeout(12_000)});
+      assert.equal(state.status, 'succeeded', JSON.stringify(state));
+      assert.equal(state.run_id, held.run_id);
+      assert.deepEqual(await saved.result('answer').all(), rows);
+      assert.deepEqual((await resumed.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
+      await resumed.close();
+      const complete = journal();
+      assert.equal(complete.receipts.length, 2);
+      assert.deepEqual(complete, {...approved, receipts: complete.receipts});
+      assert.ok(complete.receipts.some(item => item.receipt_cid === partial.receipts[0].receipt_cid));
+      assert.deepEqual(complete.receipts.map(item => item.effect_preview_cid),
+        [projection.effect_preview_cid, projection.effect_preview_cid]);
+      assert.notEqual(complete.receipts[0].effect_member_preview_cid, complete.receipts[1].effect_member_preview_cid);
+      assert.deepEqual(posts(), [[left], [right]]);
+      const after = traffic();
+      assert.notEqual(await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+        transport, status: 'succeeded', result: 'answer', rows, physicalStop: 'confirmed', resumedAt: expiry + 1}), process.pid);
+      assert.deepEqual(journal(), {...complete, preview: []});
+      fixture.assertRetired!('succeeded');
+      assert.deepEqual(traffic(), after);
+      assert.deepEqual(posts(), [[left], [right]]);
+    });
+  }
+
   for (const [transport, cancellation] of [
     ['local', 'run'], ['local', 'request'], ['https', 'run'], ['https', 'request'],
   ] as const) {

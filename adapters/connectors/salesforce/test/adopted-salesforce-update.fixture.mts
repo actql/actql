@@ -95,7 +95,7 @@ type UpdateOptions = Readonly<{
   valuesProgram?: (mappingRef: string) => string;
   effectFields?: readonly string[];
   effectReviewReaders?: readonly string[];
-  create?: boolean; upsert?: boolean;
+  create?: boolean | 'two-sites'; upsert?: boolean;
   sourceProvider?: SourceProviderOptions;
   sourceReadOutcome?: 'deny' | 'delegate';
   targetReadOutcome?: 'allow' | 'delegate';
@@ -175,21 +175,31 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
     {...permission('query-model-attest', 'key/' + model.authorization.hostKey, 'sign'),
       principal: {any_of: [model.authorization.attester]}},
   ] : [];
-  const site = JSON.parse(await readFile(org.profilePath, 'utf8'));
-  // The mismatching Site is refused during opening, before any grant is issued.
-  const issuerFile = conflictingSite ? undefined : 'effect-issuer.json';
-  if (issuerFile !== undefined) {
-    await writeFile(join(source, issuerFile), canonicalJson({
-      version: 'actql-config/0.1', native: {credential_issuer: {enabled: true,
-        issuer_authority: site.credentialAuthorityId, principal, connection,
-        max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z'}},
-    }), {mode: 0o600});
+  const organizations = [org];
+  if (create === 'two-sites') {
+    organizations.push(await openSalesforceEffectSiteFixture(t, {
+      statefulRecords: true, orgId: '00D000000000002EAA', writeOperation: 'create',
+    }));
   }
+  const sites = await Promise.all(organizations.map(async (provider, index) => {
+    const suffix = index === 0 ? '' : '-second';
+    const site = JSON.parse(await readFile(provider.profilePath, 'utf8'));
+    const siteOriginal = {...site, journalRoot: join(root, 'credential-journal' + suffix),
+      ...(index === 0 ? {} : {siteKey: 'site-b', namespaceId: 'namespace-b',
+        credentialAuthorityId: 'credential-authority-b', credentialKeyId: 'credential-key-b'})};
+    return {provider, siteOriginal, suffix, connectorId: index === 0 ? 'crm-main' : 'crm-second',
+      field: create === 'two-sites' ? (index === 0 ? 'left' : 'right') : 'id',
+      siteFile: `salesforce-site${suffix}.json`, profileFile: `salesforce-effect${suffix}.json`,
+      publicationFile: `salesforce-publication${suffix}.json`};
+  }));
   account.entries = [...account.entries,
-    {...permission('salesforce-update', resource, 'effect'), outcome: commitOutcome,
-      connection: {any_of: [`salesforce:${org.orgId}`]}},
-    {...permission('salesforce-target-read', resource, 'read'),
-      connection: {any_of: [`salesforce:${org.orgId}`]}},
+    ...sites.flatMap(({provider, siteOriginal, suffix}) => [
+      {...permission('salesforce-update' + suffix, resource, 'effect'), outcome: commitOutcome,
+        connection: {any_of: [`salesforce:${provider.orgId}`]}},
+      {...permission('salesforce-target-read' + suffix, resource, 'read'),
+        connection: {any_of: [`salesforce:${provider.orgId}`]}},
+      permission('effect-issuer' + suffix, 'credential/' + siteOriginal.credentialAuthorityId, 'issue'),
+    ]),
     ...(secondUpdateMapping ? [
       {...permission('salesforce-other-update', 'Other_Record__c', 'effect'), outcome: commitOutcome,
         connection: {any_of: [`salesforce:${org.orgId}`]}},
@@ -201,7 +211,6 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
       connection: {any_of: [`salesforce:${org.orgId}`]}}] : []),
     permission('reviewer-run', 'run', 'resolve'),
     {...permission('host-attestation', attestation, 'sign'), outcome: hostSignOutcome},
-    permission('effect-issuer', 'credential/' + site.credentialAuthorityId, 'issue'),
   ].map(entry => ({...entry, principal: {any_of: [principal]}}))
     .concat(modelAccess)
     .sort((left, right) => left.entry_id.localeCompare(right.entry_id));
@@ -213,35 +222,49 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
       entry.entry_id === 'salesforce-target-read' ? {...entry, outcome: targetReadOutcome} : entry)});
   await writeFile(accountPath, runtimeAccount, {mode: 0o600});
 
-  const profileFile = 'salesforce-effect.json', siteFile = 'salesforce-site.json';
-  const publicationFile = 'salesforce-publication.json';
-  const siteOriginal = {...site, journalRoot: join(root, 'credential-journal')};
-  await writeFile(join(source, siteFile), canonicalJson(siteOriginal));
-  const effectSiteFile = conflictingSite ? 'salesforce-effect-site.json' : siteFile;
-  if (conflictingSite) {
-    await writeFile(join(source, effectSiteFile), canonicalJson({...siteOriginal, cliAlias: 'another-explicit-alias'}));
+  const members = [];
+  for (const {provider, siteOriginal, suffix, siteFile, profileFile, publicationFile, field, connectorId} of sites) {
+    // A mismatching Site must fail at opening before an issuer is selected.
+    const issuerFile = conflictingSite ? undefined : `effect-issuer${suffix}.json`;
+    if (issuerFile !== undefined) {
+      await writeFile(join(source, issuerFile), canonicalJson({
+        version: 'actql-config/0.1', native: {credential_issuer: {enabled: true,
+          issuer_authority: siteOriginal.credentialAuthorityId, principal, connection,
+          max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z'}},
+      }), {mode: 0o600});
+    }
+    await writeFile(join(source, siteFile), canonicalJson(siteOriginal));
+    const effectSiteFile = conflictingSite ? 'salesforce-effect-site.json' : siteFile;
+    if (conflictingSite) {
+      await writeFile(join(source, effectSiteFile), canonicalJson({...siteOriginal, cliAlias: 'another-explicit-alias'}));
+    }
+    const profile = join(source, profileFile);
+    const effectProfile = {
+      version: 'actql-installed-salesforce-effect/0.1', connectorId,
+      siteProfilePath: join(source, effectSiteFile), publicationPath: join(source, publicationFile),
+      accountConfigurationWire: configuration, writes: [create
+        ? {resource, kind: 'createFromResult', sources: ['External_Key__c', 'Name'].map(target =>
+            ({target, field, nullBehavior: 'reject'}))}
+        : upsert ? {resource, kind: 'upsert', key: 'External_Key__c', fields: effectFields}
+          : {resource, kind: 'update', fields: effectFields}, ...(secondUpdateMapping
+        ? [{resource: 'Other_Record__c', kind: 'update', fields: effectFields}] : [])],
+    };
+    await writeFile(profile, canonicalJson(effectProfile));
+    const published = await publishEffect({effectProfilePath: profile, directory, resolveEffectSecret: secret}) as {
+      mappings: readonly PublishedMapping[];
+    };
+    if (targetReadOutcome === 'delegate') {
+      await writeFile(profile, canonicalJson({...effectProfile, accountConfigurationWire: runtimeAccount}));
+    }
+    assert.equal(published.mappings.length, secondUpdateMapping ? 2 : 1);
+    const mapping = published.mappings.find(candidate => candidate.resource === selectedUpdateResource);
+    assert.ok(mapping);
+    const installation = {profile_file: profileFile, site_file: effectSiteFile, publication_file: publicationFile,
+      ...(issuerFile === undefined ? {} : {issuer_file: issuerFile})};
+    members.push({provider, connectorId, mapping, installation});
   }
-  const profile = join(source, profileFile);
-  const effectProfile = {
-    version: 'actql-installed-salesforce-effect/0.1', connectorId: 'crm-main',
-    siteProfilePath: join(source, effectSiteFile), publicationPath: join(source, publicationFile),
-    accountConfigurationWire: configuration, writes: [create
-      ? {resource, kind: 'createFromResult', sources: ['External_Key__c', 'Name'].map(target =>
-          ({target, field: 'id', nullBehavior: 'reject'}))}
-      : upsert ? {resource, kind: 'upsert', key: 'External_Key__c', fields: effectFields}
-        : {resource, kind: 'update', fields: effectFields}, ...(secondUpdateMapping
-      ? [{resource: 'Other_Record__c', kind: 'update', fields: effectFields}] : [])],
-  };
-  await writeFile(profile, canonicalJson(effectProfile));
-  const published = await publishEffect({effectProfilePath: profile, directory, resolveEffectSecret: secret}) as {
-    mappings: readonly PublishedMapping[];
-  };
-  if (targetReadOutcome === 'delegate') {
-    await writeFile(profile, canonicalJson({...effectProfile, accountConfigurationWire: runtimeAccount}));
-  }
-  assert.equal(published.mappings.length, secondUpdateMapping ? 2 : 1);
-  const mapping = published.mappings.find(candidate => candidate.resource === selectedUpdateResource);
-  assert.ok(mapping);
+  const {siteOriginal, siteFile, publicationFile} = sites[0]!;
+  const {mapping} = members[0]!;
   const configPath = join(source, 'config.json');
   const config = JSON.parse(await readFile(configPath, 'utf8'));
   const retainedPath = join(source, 'read-installation.json');
@@ -318,14 +341,12 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
     config.native.local.model_authorization_file = model.authorization.file;
     config.native.local.installation_files.push(...model.configured.files, ...model.authorization.files);
   }
-  config.native.local.effect_http_installation = {profile_file: profileFile,
-    site_file: effectSiteFile, publication_file: publicationFile,
-    ...(issuerFile === undefined ? {} : {issuer_file: issuerFile})};
+  const installations = members.map(member => member.installation);
+  config.native.local.effect_http_installation = installations.length === 1 ? installations[0] : installations;
   config.native.local.initial_host_signing = {principal, connection, resource: attestation};
   config.native.local.installation_files = [
-    ...config.native.local.installation_files, profileFile, siteFile, publicationFile, 'host.json',
-    ...(issuerFile === undefined ? [] : [issuerFile]),
-    ...(conflictingSite ? [effectSiteFile] : []),
+    ...config.native.local.installation_files, ...installations.flatMap(item => Object.values(item)), 'host.json',
+    ...(conflictingSite ? [siteFile] : []),
   ].sort();
   await writeFile(configPath, canonicalJson(config));
   await adoptNativeLocalForTest({runtime, directory, configurationDirectory: source, initializeSigning: true});
@@ -343,7 +364,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
     closeHosts.push(original.close);
     return original;
   };
-  return {directory, configurationDirectory: source, hostInput, mapping, open, org, model,
+  return {directory, configurationDirectory: source, hostInput, mapping, members, open, org, model,
     credentialRequests: () => credentialRequests};
 }
 
@@ -351,9 +372,9 @@ async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, option
     fixture?: Awaited<ReturnType<typeof installAdoptedSalesforceUpdate>>) {
   fixture ??= await installAdoptedSalesforceUpdate(t, options);
   const {withSource} = options;
-  const {directory, mapping, open, org} = fixture;
+  const {directory, mapping, members, open} = fixture;
   t.after(observeLegacyModelDatabaseOpens(join(directory, 'state', 'client.sqlite3')));
-  const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
+  const writes = () => members.flatMap(({provider}) => provider.seen.filter(item => item.method === 'PATCH' || item.method === 'POST'));
   const ids = options.valuesIds ?? ['a00000000000001', 'a00000000000002'];
   const first = await open(options.initialTransport, undefined, options.decide);
   const submissionRef = first.client.newSubmission({nonce});
