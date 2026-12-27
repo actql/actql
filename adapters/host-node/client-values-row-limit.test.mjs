@@ -84,6 +84,14 @@ test('HTTPS fixes options once and checks body bounds before initial authorizati
   await assert.rejects(openPublicHttpHost({...options, [Symbol()]: true}), invalid);
   await assert.rejects(openPublicHttpHost({...options,
     authorization: Object.defineProperty({...authorization}, 'directory', {value: '/unused'})}), invalid);
+  for (const fields of [{directory: ''}, {workspaceId: null}, {authenticate: undefined},
+    {loopbackHttp: 1}, {authorization: null}]) {
+    await assert.rejects(openPublicHttpHost({...options, ...fields}), invalid);
+  }
+  for (const fields of [{principal: undefined}, {connection: 1}, {realization: null},
+    {currentAccount: {}}, {decide: null}]) {
+    await assert.rejects(openPublicHttpHost({...options, authorization: {...authorization, ...fields}}), invalid);
+  }
   assert.equal(calls, 0);
   for (const maximum of [undefined, 1, 2147483518]) {
     const reads = new Map();

@@ -8,7 +8,9 @@ import {
 // Values
 pub fn accepted_credential_http_status(Bool, () -> Double, Bool) -> Bool
 
-pub fn accepts_installed_http_request(String, Double) -> Bool
+pub fn accepts_installed_http_authorization_opening(@client_wire_policy.InstalledHttpAuthorizationOpening) -> Bool
+
+pub fn accepts_installed_http_host_opening(@client_wire_policy.InstalledHttpHostOpening) -> Bool
 
 pub fn admit_attach_reference(WireValue, (WireValue) -> Bool) -> WireValue
 

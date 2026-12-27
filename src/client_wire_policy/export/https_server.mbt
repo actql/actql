@@ -149,10 +149,17 @@ pub fn default_http_request_bytes() -> Int32 {
 }
 
 ///|
-#export_name("acceptsInstalledHttpRequest")
-pub fn accepts_installed_http_request(
-  directory : String,
-  maximum : Double,
+#export_name("acceptsInstalledHttpHostOpening")
+pub fn accepts_installed_http_host_opening(
+  opening : @policy.InstalledHttpHostOpening,
 ) -> Bool {
-  @policy.accepts_installed_http_request(directory, maximum)
+  opening.accepts()
+}
+
+///|
+#export_name("acceptsInstalledHttpAuthorizationOpening")
+pub fn accepts_installed_http_authorization_opening(
+  opening : @policy.InstalledHttpAuthorizationOpening,
+) -> Bool {
+  opening.accepts()
 }

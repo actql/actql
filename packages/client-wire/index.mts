@@ -50,7 +50,8 @@ export {clientHostOperations} from './client-host.generated.js';
 export {ownCredentialResponseHeaderNames} from './client-host.generated.js';
 export {waitAfterHttpReadFollowUp, waitAfterHttpReadResponse} from './client-host.generated.js';
 export {clientErrorHttpStatus, clientPublicHttpError, httpsRequestBodyBudget, httpsDeclaredBodyFits, httpsExactRoute, httpsRoutePrefix, httpsExactRequestBody, httpsListenerPort,
-  installedHttpHostFields, installedHttpAuthorizationFields, defaultHttpRequestBytes, acceptsInstalledHttpRequest,
+  installedHttpHostFields, installedHttpAuthorizationFields, defaultHttpRequestBytes,
+  acceptsInstalledHttpHostOpening, acceptsInstalledHttpAuthorizationOpening,
   httpsListenerProgress, httpsResponseProgress} from './client-host.generated.js';
 // Legacy JSON/YAML spellings remain accepted by the transport Client. The
 // named spellings select the corresponding installed source frontend.
