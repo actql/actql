@@ -787,7 +787,8 @@ test('required Node Model consumers share one producer and retain the original a
   ]);
   assert.deepEqual(registeredAuthorityAcceptanceCases, [
     'registered-capabilities', 'registered-openai-responses-over-limit', 'registered-checkpoint',
-    'registered-checkpoint-raw-denied', 'registered-checkpoint-changed-route-https',
+    'registered-checkpoint-raw-denied', 'registered-checkpoint-changed-route-revoked-https',
+    'registered-checkpoint-changed-route-https',
     'registered-checkpoint-changed-route', 'registered-checkpoint-missing-binding',
     'registered-checkpoint-provider-unavailable', 'registered-checkpoint-stale-lease',
     'registered-checkpoint-link-ack-lost', 'registered-checkpoint-invalidation-ack-lost',
@@ -1034,6 +1035,12 @@ test('approval commits with an intact original before an unavailable registered 
     caseId: https.caseId, phase: 'approve', pid: 22, originalPid: 21, observation: value,
   });
   checkHttps(https);
+  const revoked = {...https, caseId: 'registered-checkpoint-changed-route-revoked-https', readRevokedInfer: true};
+  const checkRevoked = (value: Observation) => checkPackedProviderObservation({
+    caseId: revoked.caseId, phase: 'approve', pid: 22, originalPid: 21, observation: value,
+  });
+  checkRevoked(revoked);
+  assert.throws(() => checkRevoked({...revoked, readRevokedInfer: false}), {code: 'ERR_ASSERTION'});
   const cold = {...https, phase: 'cold', reviewRetired: true, pid: 23, approval: undefined, invalidSignatureReason: undefined, intentConflict: undefined};
   const checkCold = (value: Observation) => checkPackedProviderObservation({
     caseId: https.caseId, phase: 'cold', pid: 23, originalPid: 21, observation: value,

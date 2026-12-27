@@ -31,7 +31,10 @@ assert(park || approve || expire || phase === 'cold');
 assert.ok(adopted && sourceSha, 'Select the Native-adopted registered Checkpoint case');
 assert.equal(process.env.OPENAI_API_KEY, undefined);
 const rawDenied = caseId === 'registered-checkpoint-raw-denied';
-const httpsRoute = caseId === 'registered-checkpoint-changed-route-https';
+const dualRefusal = caseId === 'registered-checkpoint-changed-route-revoked-https';
+let revokedInfer: Buffer | undefined;
+let readRevokedInfer = false;
+const httpsRoute = dualRefusal || caseId === 'registered-checkpoint-changed-route-https';
 const changedRoute = httpsRoute || caseId === 'registered-checkpoint-changed-route';
 const providerUnavailable = caseId === 'registered-checkpoint-provider-unavailable';
 const providerRefusal = changedRoute || providerUnavailable;
@@ -378,7 +381,12 @@ try {
     remote = await openInstalledRemoteHttpHost({directory: resolve('.state'), ...installation,
       authenticate: header => header === 'Bearer fixture-owner' ? principal : undefined,
       authorization: {principal, connection: 'cli', realization: 'source-free-values',
-        currentAccount: id => id === principal ? readFileSync('.state/source/account.json') : undefined}});
+        currentAccount: id => {
+          if (id !== principal) return;
+          if (revokedInfer === undefined) return readFileSync('.state/source/account.json');
+          readRevokedInfer = true;
+          return revokedInfer;
+        }}});
     const server = listener = createServer({cert, key: await readFile('project.key')}, remote.handler);
     await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
     hostPort = (server.address() as AddressInfo).port;
@@ -519,6 +527,14 @@ try {
           invalidSignatureReason = 'ResolutionAuthenticationFailed';
           assert.deepEqual([tlsAttempts, peerConnections, posts, credentialReads], [0, 0, 0, 0]);
           assert.equal((await run.status()).status, 'waiting_checkpoint');
+        }
+        if (dualRefusal) {
+          const account = await read<{entries: {entry_id: string; outcome: string}[]}>('.state/source/account.json');
+          const task = account.entries.filter(entry => entry.entry_id === 'registered-task-0');
+          assert.equal(task.length, 1);
+          assert.equal(task[0].outcome, 'delegate');
+          task[0].outcome = 'deny';
+          revokedInfer = Buffer.from(JSON.stringify(account));
         }
         approvalReference = reference;
         leaseDefinitionCid = reference!.runDefinitionCid;
@@ -744,6 +760,7 @@ try {
     ...(adopted ? {enteredBeforeSend: resourceCutBeforeSend, checkpointIdentity, reviewRetired} : {resourceCutBeforeSend}),
     legacyDatabaseOpens: 0, boundary, missingOriginalExit, expiryControl, invalidSignatureTarget, invalidSignatureReason, originalInputFingerprint,
     ...(httpsRoute ? {intentConflict} : {}),
+    ...(dualRefusal ? {readRevokedInfer} : {}),
     ...(changedRoute || providerUnavailable ? {activeSelector, resolvedModel, unavailableProviderTerminal} : {}),
     ...(refusalJournal === undefined ? {} : {journal: refusalJournal}),
     ...(reportedJournal === undefined ? {} : {journal: reportedJournal}),
