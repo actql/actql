@@ -167,6 +167,24 @@ test('new export fails even when its helper was already registered', t => {
     /Unregistered interface export/u);
 });
 
+test('script bytes read through a module-relative URL retain the original artifact reference', () => {
+  const source = `import {readFileSync as read} from 'node:fs';
+    const entry = new URL('./host.js', import.meta.url);
+    read(entry);
+    read(new URL('./settings.json', import.meta.url));
+    function inspect(read) {return read(new URL('./other.js', import.meta.url));}`;
+  const references: unknown[] = [];
+  const resolved = javascriptInterface(source, {resolveRuntimeImport(reference) {
+    references.push(reference);
+    return ['./host.js'];
+  }});
+  assert.deepEqual(references, [{kind: 'module-url', specifier: './host.js'}]);
+  assert.deepEqual(resolved.imports, ['./host.js', 'node:fs']);
+  assert.deepEqual(resolved.unresolvedSyntax, []);
+  assert.deepEqual(javascriptInterface(source, {resolveRuntimeImport() {}}).unresolvedSyntax,
+    ['runtime-dependent script dependency requires original owner/artifact mapping']);
+});
+
 test('handwritten implementation snapshots accept comments and internal refactors without claiming behavior', t => {
   const {root, put, declaration} = fixture(t);
   put('entry.mjs', 'export function outcome(value) {return value;}');

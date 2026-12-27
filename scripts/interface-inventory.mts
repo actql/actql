@@ -327,7 +327,15 @@ function runtimeImportReferences(tree: Program, privateFunctions?: WeakSet<AnyNo
         kind: 'owner-projection', source: imported.source, name: imported.name, arguments: node.arguments.map(value => origin(value))};
     }
   }
-  return reference;
+  function scriptReadReference(node: CallExpression) {
+    if (node.callee.type !== 'Identifier') return;
+    const binding = lookup(scopes.get(node), node.callee.name);
+    if (binding?.invalid || binding?.imported?.source !== 'node:fs' ||
+        binding.imported.name !== 'readFileSync') return;
+    const target = reference(node.arguments[0]);
+    if (target?.kind === 'module-url' && /^\.\.?\/.*\.[cm]?js$/u.test(target.specifier)) return target;
+  }
+  return {reference, scriptReadReference};
 }
 
 // A CommonJS TypeScript export can reassign its exact already published
@@ -357,7 +365,7 @@ export function javascriptInterface(source: string, {resolveRuntimeImport}: {res
     allowHashBang: true, locations: true});
   const operations: {name: string; parameters: string[]; async: boolean}[] = [], exports: string[] = [], imports: string[] = [], compilerFields: string[] = [], unresolvedSyntax: string[] = [], occurrences = new Map<string, number>();
   const privateFunctions = new WeakSet<AnyNode>(), privateOperations: string[] = [];
-  const runtimeReference = runtimeImportReferences(tree, privateFunctions);
+  const {reference: runtimeReference, scriptReadReference} = runtimeImportReferences(tree, privateFunctions);
   const publishedAlias = replayedCommonJsExport(tree);
   function commonJsMembers(value: AnyNode | null | undefined) {
     if (value?.type === 'CallExpression' && value.callee.type === 'MemberExpression' &&
@@ -394,6 +402,15 @@ export function javascriptInterface(source: string, {resolveRuntimeImport}: {res
     }
     if (node.type === 'ImportDeclaration' || node.type === 'ExportAllDeclaration' ||
         node.type === 'ExportNamedDeclaration' && node.source) imports.push(node.source!.value as string);
+    // A staged script can be read as bytes for compilation instead of imported.
+    if (node.type === 'CallExpression' && resolveRuntimeImport) {
+      const reference = scriptReadReference(node);
+      if (reference) {
+        const resolved = resolveRuntimeImport(reference);
+        if (Array.isArray(resolved) && resolved.length && resolved.every(value => typeof value === 'string')) imports.push(...resolved);
+        else unresolvedSyntax.push('runtime-dependent script dependency requires original owner/artifact mapping');
+      }
+    }
     if (node.type === 'ImportExpression' || node.type === 'CallExpression' &&
         node.callee.type === 'Identifier' && node.callee.name === 'require') {
       const argument = node.type === 'ImportExpression' ? node.source : node.arguments[0];
