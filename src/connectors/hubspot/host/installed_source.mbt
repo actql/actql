@@ -26,6 +26,7 @@ pub fn admit_hubspot_source_definition(
       routes.views,
       adoption.fund,
       adopted=adoption.profile.adopted_relation_catalog(),
+      retain_preparation=true,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

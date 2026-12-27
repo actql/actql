@@ -198,6 +198,9 @@ pub using @row_source_host {type RowDeclaration, type RowRelationViewSpec}
 
 ///|
 /// Build the original declared views under the adopted configuration Read.
+/// Installations that retain the preparation reservations keep those charges
+/// after construction. Other installations charge the measured declaration
+/// after reserving temporary construction space.
 pub fn prepare_installed_http_relation_declaration(
   connector_id : String,
   registration : String,
@@ -206,6 +209,7 @@ pub fn prepare_installed_http_relation_declaration(
   fund : (Int64, Int64) -> Bool,
   classifications~ : Array[@environment.DataClassification]? = None,
   adopted~ : @row_source_host.AdoptedRelationCatalogRead? = None,
+  retain_preparation~ : Bool = false,
 ) -> Result[RowDeclaration, InstalledHttpSourceInstallationIssue] {
   @row_source_host.generate_funded_relation_row_declaration(
     connector_id,
@@ -213,10 +217,10 @@ pub fn prepare_installed_http_relation_declaration(
     revision,
     views,
     units => {
-      guard @execution.preparation_representation_cost(units) is Some(bytes) &&
-        fund(0L, bytes) else {
-        return Err(InstalledHttpSourceInstallationIssue::Limits)
-      }
+      guard @execution.preparation_representation_cost(units) is Some(bytes)
+        else { return Err(Limits) }
+      let retained = if retain_preparation { bytes } else { 0L }
+      guard fund(retained, bytes) else { return Err(Limits) }
       Ok(())
     },
     issue => {
@@ -228,6 +232,9 @@ pub fn prepare_installed_http_relation_declaration(
     classifications~,
     adopted~,
     retain_unadopted=declaration => {
+      if retain_preparation {
+        return Ok(())
+      }
       guard @row_source_host.relation_declaration_retained_bytes(declaration)
         is Some(bytes) &&
         fund(bytes, bytes) else {
