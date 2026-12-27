@@ -101,8 +101,10 @@ test('original serialized materials retain their Run owner on Node and workerd',
   await onBoth([
     {restoreMaterials: true, rows: [{id: 7}, {id: null}, {id: 7}], nullable: true},
     {restoreMaterials: true, rows: []},
-  ], value => {
+  ], (value, input) => {
     assert.equal(value.status, 'completed', JSON.stringify(value));
+    assert.deepEqual(value.rows, input.rows);
+    assert.deepEqual(value.schema, {id: {type: 'number', nullable: input.nullable ?? false}});
     assert.equal(value.materialsChecks!.originalIdentity, value.materialsChecks!.restoredIdentity);
     assert.equal(value.materialsChecks!.malformed, 'MoonBitHostFailure');
     assert.equal(value.materialsChecks!.wrongIdentity, 'MoonBitHostFailure');
