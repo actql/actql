@@ -12,9 +12,8 @@ import {defaultHttpRequestBytes, httpsRequestBodyBudget, httpsRoutePrefix, clien
   admitAttachedRun, prepareClientHostRequest, validResourceInspection, validResourceListing,
   validResourcePeek, validSubmissionAttempt} from
   '../../packages/client-wire/index.mjs';
-import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunInspectView,
-  validWireRunPlanViewShape, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape, validWireRunSampleShape, validWireStaticExplanationViewShape,
-  resumeControlOperationRef, validControlOperationLookup, withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
+import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, prepareHttpReadView}
+  from '../../packages/client-wire/index.mjs';
 
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {InstalledOperationObservation} from './installed-host-observation.mjs';
@@ -450,8 +449,7 @@ export function createClientHttpHandler({
         const observer = observationAttempt(response);
         try {
           const view = await invoke(runPlan, observer.signal);
-          if (!validWireRunPlanViewShape(view) ||
-              (Object.keys(ref!) as (keyof WireRunRef)[]).some(key => view.run_ref[key] !== ref![key])) invalid('InvalidClientHostRunPlanView');
+          prepareHttpReadView(operation, body, ref, view, Buffer.byteLength, invalid);
           sendJson(view);
         } finally { observer.release(); }
       } else if (operation === 'run-explanation' || operation === 'run-explanation-context' ||
@@ -465,29 +463,10 @@ export function createClientHttpHandler({
         const inspectRead = operation === 'inspect-run';
         const reader = resuming ? resumeRun : controlLookup ? lookupControlOperation : sampleRead ? runSample
           : inspectRead ? inspectRun : staticRead ? staticEffectExplanation : contextRead ? runExplanationContext : runExplanation;
-        const validateRun = contextRead ? validWireRunExplanationContextViewShape : validWireRunExplanationViewShape;
         const observer = observationAttempt(response);
         try {
           await invoke(reader, observer.signal, undefined, async view => {
-            if (controlLookup) {
-              if (!withinResultDescriptionLimits(view, body) || !validControlOperationLookup(view, resuming ? resumeControlOperationRef(body.command) : body.operationRef)) {
-                invalid('InvalidClientHostControlOperationLookup');
-              }
-            } else if (sampleRead) {
-              if (!validWireRunSampleShape(view) || view.state === 'available' &&
-                  (ref === undefined || (Object.keys(ref) as (keyof WireRunRef)[])
-                    .some(key => view.source.run_ref[key] !== ref[key]))) invalid('InvalidClientHostRunSample');
-            } else if (inspectRead) {
-              if (!validRunInspectView(view, ref)) invalid('InvalidClientHostRunView');
-            } else if (staticRead) {
-              if (!validWireStaticExplanationViewShape(view)) invalid('InvalidClientHostStaticExplanationView');
-            } else if (!validateRun(view) ||
-                (Object.keys(ref!) as (keyof WireRunRef)[]).some(key => view.run_ref[key] !== ref![key])) invalid('InvalidClientHostRunExplanationView');
-            const wire = JSON.stringify(view);
-            if (wire.length > body.maxWireBytes || Buffer.byteLength(wire) > body.maxWireBytes) {
-              invalid(controlLookup ? 'RunControlReadLimit' : sampleRead ? 'RunSampleReadLimit'
-                : inspectRead ? 'InvalidClientHostRunView' : staticRead ? 'StaticExplanationReadLimit' : 'RunExplanationReadLimit');
-            }
+            const wire = prepareHttpReadView(operation, body, ref, view, Buffer.byteLength, invalid)();
             const bytes = Buffer.from(wire);
             requestLifetime!.beforeReply();
             // The SAME read owns wire/buffer/view until the native end callback

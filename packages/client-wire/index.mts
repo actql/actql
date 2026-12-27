@@ -1,9 +1,10 @@
-import {validWireRunViewShape, validWireSampleSelectorShape, validWireControlCommandShape, validWireControlOperationRefShape,
+import {validWireRunPlanViewShape, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape,
+  validWireRunSampleShape, validWireStaticExplanationViewShape, validWireRunViewShape, validWireSampleSelectorShape, validWireControlCommandShape, validWireControlOperationRefShape,
   validWireControlOperationLookupShape} from './interactive-control.generated.js';
 import type {WireControlCommand, WireControlOperationLookup, WireControlOperationRef} from './interactive-control.generated.js';
 import type * as Public from './index.js';
 import {admitAttachReference as admitWireAttachReference, admitAttachedRun as admitWireAttachedRun,
-  ownerWireLimits, validRunInspectView as validInspectReply, validOwnerWireReply, admitClientRequest,
+  ownerWireLimits, sameControlOperationRef, clientHttpViewIssue, validRunInspectView as validInspectReply, validOwnerWireReply, admitClientRequest,
   clientRequestLimits, clientWorkspaceAssertion, validClientSubmissionLabel} from './client-host.generated.js';
 export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, inspectHasPark, ownerSnapshotChecks, ownerSnapshotMatches}
   from './client-host.generated.js';
@@ -552,9 +553,6 @@ export const validCancellationRef: typeof Public.validCancellationRef = (value: 
   value.namespaceId.isWellFormed() && value.cancelId.isWellFormed();
 const sameRunRef = (left: Public.WireRunRef, right: Public.WireRunRef) => (['namespaceId', 'authorityScopeCid', 'runDefinitionCid'] as const)
   .every(key => left[key] === right[key]);
-const sameControlOperationRef = (left: WireControlOperationRef, right: WireControlOperationRef) => sameRunRef(left.run_ref, right.run_ref) &&
-  left.operation_id === right.operation_id && left.command_cid === right.command_cid &&
-  left.accepted_from_revision === right.accepted_from_revision;
 
 export const resumeControlOperationRef = (command: WireControlCommand): WireControlOperationRef => ({
   run_ref: command.run_ref, operation_id: command.operation_id, command_cid: command.self_cid,
@@ -571,6 +569,25 @@ export function validControlOperationLookup(value: unknown, operationRef: WireCo
     observation.original_receipt_cid === receipt.self_cid &&
     (receipt.outcome !== 'accepted' || origin?.kind !== 'manual' || origin.command_cid === operationRef.command_cid);
 }
+
+const httpReadShapes: Parameters<typeof clientHttpViewIssue>[4] = {
+  plan: validWireRunPlanViewShape, inspect: validWireRunViewShape,
+  explanation: validWireRunExplanationViewShape, context: validWireRunExplanationContextViewShape,
+  staticExplanation: validWireStaticExplanationViewShape, sample: validWireRunSampleShape,
+  withinLimits: withinResultDescriptionLimits, control: validControlOperationLookup,
+  resumeRef: resumeControlOperationRef,
+};
+
+// The HTTP writer owns the Read through completion. Lend it the exact JSON
+// measured by policy, keeping ordinary Plan serialization lazy.
+export const prepareHttpReadView: typeof Public.prepareHttpReadView =
+  (operation, body, expected, view, measure, invalid) => {
+    let wire: string | undefined;
+    const encode = () => wire ??= JSON.stringify(view);
+    const issue = clientHttpViewIssue(operation, body, expected, view, httpReadShapes, () => measure(encode()));
+    if (issue !== undefined) invalid(issue);
+    return encode;
+  };
 
 const sameCancellationRef = (left: Public.WireCancellationRef, right: Public.WireCancellationRef) => sameRunRef(left, right) &&
   left.cancelId === right.cancelId && left.expectedRevision === right.expectedRevision;

@@ -263,6 +263,12 @@ export type WireAttachedRun = Readonly<{kind: 'invalid' | 'foreign'}> |
 export declare function admitAttachReference(value: unknown): WireRunRef | undefined;
 export declare function admitAttachedRun(value: unknown, selected: WireConnection,
   requested: WireRunRef): WireAttachedRun;
+export declare function prepareHttpReadView(operation: 'run-plan' | 'run-explanation' | 'run-explanation-context' |
+  'static-explanation' | 'run-sample' | 'inspect-run' | 'lookup-control-operation' | 'resume-run',
+  body: Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number;
+    command?: WireControlCommand; operationRef?: WireControlOperationRef}>,
+  expected: WireRunRef | undefined, view: unknown, measure: (wire: string) => number,
+  invalid: (code: string) => never): () => string;
 export declare function validRunInspectView(view: unknown, expected: WireRunRef | undefined): view is WireRunView;
 export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, inspectHasPark}
   from './client-host.generated.js';

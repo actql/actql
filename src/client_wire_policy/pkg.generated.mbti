@@ -87,6 +87,16 @@ pub(all) struct HostObservationProfile {
   select : (ObservationInput?) -> Result[ObservationSettings, String]
 }
 
+pub(all) enum HttpReadView {
+  Plan
+  Inspect
+  Explanation
+  StaticExplanation
+  Sample
+  Control
+}
+pub fn HttpReadView::issue(Self, Bool, Double, () -> Double) -> String?
+
 pub(all) enum InstalledHttpFields {
   Host
   Authorization

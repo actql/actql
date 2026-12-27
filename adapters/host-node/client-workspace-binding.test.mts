@@ -122,3 +122,54 @@ test('a matching Workspace still requires current authorization for connection a
     operation, connection, principalId: 'authenticated-principal', ...(operation === 'connect' ? {} : {ref}),
   })));
 });
+
+test('HTTP Explanation returns the original Read on a foreign Run and a UTF-8 overflow', async t => {
+  const {createServer} = await import('node:http');
+  const {createFixtureClientHttpHandler} = await import('./fixtures/client-http-preparation.fixture.mjs');
+  const {runExplanation} = await import('../../scripts/fixtures/explanation-facts-vectors.mjs');
+  const original = {...ref, namespaceId: '元の名前空間'};
+  const view = {...runExplanation, run_ref: original};
+  const wire = JSON.stringify(view);
+  const bytes = Buffer.byteLength(wire);
+  assert.ok(bytes > wire.length);
+  const events: string[] = [];
+  const server = createServer(createFixtureClientHttpHandler({
+    loopbackHttp: true,
+    authenticate: () => 'principal',
+    workspaceForPrincipal: () => connection.workspaceId,
+    authorizeConnection: () => true,
+    prepareRequest(_operation, body) {
+      return {body, bindRequest() {}, beforeReply() {events.push('sending');},
+        finish(outcome) {events.push(outcome);}};
+    },
+    async runExplanation(_input, consume) {
+      events.push('reading');
+      try { await consume(view); }
+      finally { events.push('released'); }
+    },
+  }));
+  t.after(() => {server.closeAllConnections(); server.close();});
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {server.off('error', reject); resolve();});
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const read = (target: typeof original, maxWireBytes: number) =>
+    fetch(`http://127.0.0.1:${address.port}/actql/client/0.1/run-explanation`, {
+      method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer fixture'},
+      body: JSON.stringify({connection, ...bodies['run-explanation'], ref: target, maxWireBytes}),
+    });
+  const exact = await read(original, bytes);
+  assert.equal(exact.status, 200);
+  assert.equal(await exact.text(), wire);
+  assert.deepEqual(events.splice(0), ['reading', 'sending', 'released', 'returned']);
+  const short = await read(original, bytes - 1);
+  assert.equal(short.status, 413);
+  assert.deepEqual(await short.json(), {code: 'RunExplanationReadLimit'});
+  assert.deepEqual(events.splice(0), ['reading', 'released', 'failed']);
+  const foreign = await read(ref, bytes);
+  assert.equal(foreign.status, 500);
+  assert.deepEqual(await foreign.json(), {code: 'ClientHostFailure'});
+  assert.deepEqual(events, ['reading', 'released', 'failed']);
+});

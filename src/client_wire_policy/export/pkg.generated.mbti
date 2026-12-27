@@ -18,6 +18,8 @@ pub fn admit_client_request(@client_wire_policy.RequestLimits, RequestShapes, St
 
 pub fn client_error_http_status(String) -> Int32
 
+pub fn client_http_view_issue(String, WireValue, WireValue, WireValue, HttpReadShapes, () -> Double) -> String?
+
 pub fn client_public_http_error(String) -> WireValue
 
 pub fn client_request_limits() -> @client_wire_policy.RequestLimits
@@ -96,6 +98,8 @@ pub fn project_owner_snapshot(WireValue, Int32, (FixedArray[String], () -> Doubl
 
 pub fn read_bounded_inspect_wire(WireValue, Double, (String) -> Double, (String) -> WireValue) -> WireValue
 
+pub fn same_control_operation_ref(WireValue, WireValue) -> Bool
+
 pub fn set_unmatched_owner_cursors(WireValue, FixedArray[Int32]) -> Unit
 
 pub fn valid_client_submission_label(String, Int32) -> Bool
@@ -116,7 +120,7 @@ pub fn valid_owner_wire_reply(WireValue, WireValue, WireValue, (WireValue) -> Bo
 
 pub fn valid_owner_wire_request(WireValue, (WireValue) -> Bool) -> Bool
 
-pub fn valid_run_inspect_view(WireValue, WireValue, (WireValue) -> Bool) -> Bool
+pub fn valid_run_reference_view(WireValue, WireValue, (WireValue) -> Bool) -> Bool
 
 pub fn valid_wait_wire_fields(WireValue, WireValue) -> Bool
 
@@ -127,6 +131,18 @@ pub fn wait_after_http_read_response(Double, Int32, (Int32) -> WireValue) -> Wir
 // Errors
 
 // Types and methods
+pub(all) struct HttpReadShapes {
+  plan : (WireValue) -> Bool
+  inspect : (WireValue) -> Bool
+  explanation : (WireValue) -> Bool
+  context : (WireValue) -> Bool
+  staticExplanation : (WireValue) -> Bool
+  sample : (WireValue) -> Bool
+  withinLimits : (WireValue, WireValue) -> Bool
+  control : (WireValue, WireValue) -> Bool
+  resumeRef : (WireValue) -> WireValue
+}
+
 #derive(Eq)
 type OwnerIdentity
 

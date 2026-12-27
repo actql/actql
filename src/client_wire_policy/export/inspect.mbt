@@ -49,12 +49,16 @@ pub fn read_bounded_inspect_wire(
 
 ///|
 #export_name("validRunInspectView")
-pub fn valid_run_inspect_view(
+pub fn valid_run_reference_view(
   view : WireValue,
   expected : WireValue,
   shape : (WireValue) -> Bool,
 ) -> Bool {
-  shape(view) &&
+  shape(view) && matches_run_reference(view, expected)
+}
+
+///|
+fn matches_run_reference(view : WireValue, expected : WireValue) -> Bool {
   !wire_undefined(expected) &&
   run_reference_facts(wire_field(view, "run_ref")) ==
   run_reference_facts(expected)

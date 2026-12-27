@@ -86,3 +86,64 @@ test('SDK reads only the attached Run and keeps cancellation and invalid replies
   await assert.rejects(explain(projectedFacts, {signal}), error => error === stopped);
   assert.deepEqual(await explain(projectedFacts), projectedFacts);
 });
+
+test('HTTP read views keep the selected Run and the original control receipt', async () => {
+  const {prepareHttpReadView, validWireControlCommandShape} = await import('../../packages/client-wire/index.mjs');
+  const {computationPlan, effectfulStaticExplanationFixture} =
+    await import('../../scripts/fixtures/effectful-static-plan-vectors.mjs');
+  const {running, command, resumeOperationRef, acceptedResumeLookup} =
+    await import('../../scripts/fixtures/interactive-run-control-vectors.mjs');
+  const limits = {maxNodes: 10000, maxDepth: 64, maxWireBytes: 65536};
+  const reject = (code: string): never => {throw Object.assign(new Error(code), {code});};
+  const plan = {version: 'actql-run-plan-view/0.1', run_ref: ref, plan_view: computationPlan};
+  const inspect = {version: 'actql-run-view/0.1', run_ref: ref, run_state: running,
+    compiled_plan_cid: null, logical_map_cid: null, consistency: 'non_atomic', observation_scope: 'owner_local',
+    components: [], quantities: [], sample: {state: 'forbidden'}, available_operations: [],
+    capabilities: computationPlan.capabilities};
+  for (const [operation, view, code, overflow] of [
+    ['run-plan', plan, 'InvalidClientHostRunPlanView', undefined],
+    ['inspect-run', inspect, 'InvalidClientHostRunView', 'InvalidClientHostRunView'],
+    ['run-explanation', projectedFacts, 'InvalidClientHostRunExplanationView', 'RunExplanationReadLimit'],
+    ['run-explanation-context', projectedContext, 'InvalidClientHostRunExplanationView', 'RunExplanationReadLimit'],
+    ['run-sample', sample, 'InvalidClientHostRunSample', 'RunSampleReadLimit'],
+  ] as const) {
+    const wire = JSON.stringify(view);
+    const maxWireBytes = Buffer.byteLength(wire);
+    assert.equal(prepareHttpReadView(operation, {...limits, maxWireBytes}, ref, view, Buffer.byteLength, reject)(), wire);
+    if (overflow) assert.throws(() => prepareHttpReadView(operation,
+      {...limits, maxWireBytes: maxWireBytes - 1}, ref, view, Buffer.byteLength, reject), {code: overflow});
+    for (const expected of [undefined, {...ref, namespaceId: 'foreign'},
+      {...ref, authorityScopeCid: ref.runDefinitionCid}, {...ref, runDefinitionCid: ref.authorityScopeCid}]) {
+      assert.throws(() => prepareHttpReadView(operation, limits, expected, view,
+        () => assert.fail('foreign Run was encoded'), reject), {code});
+    }
+    assert.throws(() => prepareHttpReadView(operation, limits, ref, {}, Buffer.byteLength, reject), {code});
+  }
+  const unavailable = {state: 'unavailable', reason: 'not_retained'};
+  assert.equal(prepareHttpReadView('run-sample', limits, ref, unavailable, Buffer.byteLength, reject)(),
+    JSON.stringify(unavailable));
+  const explanation = effectfulStaticExplanationFixture();
+  assert.throws(() => prepareHttpReadView('static-explanation',
+    {...limits, maxWireBytes: Buffer.byteLength(JSON.stringify(explanation)) - 1},
+    undefined, explanation, Buffer.byteLength, reject), {code: 'StaticExplanationReadLimit'});
+  const original = {...command, self_cid: resumeOperationRef.command_cid};
+  assert(validWireControlCommandShape(original));
+  const lookup = acceptedResumeLookup();
+  for (const operation of ['resume-run', 'lookup-control-operation'] as const) {
+    const body: Parameters<typeof prepareHttpReadView>[1] = operation === 'resume-run'
+      ? {...limits, command: original} : {...limits, operationRef: resumeOperationRef};
+    const check = (view: unknown): string => prepareHttpReadView(operation, body, original.run_ref, view, Buffer.byteLength, reject)();
+    const wire = JSON.stringify(lookup);
+    assert.equal(check(lookup), wire);
+    const invalid = {code: 'InvalidClientHostControlOperationLookup'};
+    assert.throws(() => prepareHttpReadView(operation, body, ref, lookup, Buffer.byteLength, reject), invalid);
+    assert.throws(() => prepareHttpReadView(operation, {...body, maxWireBytes: Buffer.byteLength(wire) - 1},
+      original.run_ref, lookup, Buffer.byteLength, reject), invalid);
+    assert.throws(() => check(acceptedResumeLookup(ref.authorityScopeCid)), invalid);
+    for (const field of ['receipt', 'observation'] as const) {
+      const changed = structuredClone(lookup);
+      changed[field].operation_ref.run_ref.namespaceId = 'foreign';
+      assert.throws(() => check(changed), {code: 'InvalidClientHostControlOperationLookup'});
+    }
+  }
+});

@@ -1,4 +1,4 @@
-import type {WireRunView} from './interactive-control.generated.js';
+import type {WireRunView, WireControlCommand, WireControlOperationRef} from './interactive-control.generated.js';
 import type {WireAttachedRun, WireConnection, WireOwnerCursor, WireOwnerObservations, WireOwnerRef, WireRunRef} from './index.js';
 export declare function clientErrorHttpStatus(code: string): number;
 export declare function clientPublicHttpError(code: string): Readonly<{status: number; code: string}>;
@@ -16,6 +16,19 @@ export declare function admitAttachedRun(value: unknown, selected: WireConnectio
 export declare function validInspectHostInput(validRef: boolean, validLimits: () => boolean): boolean;
 export declare function readBoundedInspectWire(wire: unknown, maxBytes: number,
   measure: (text: string) => number, parse: (text: string) => unknown): unknown;
+export declare function sameControlOperationRef(left: WireControlOperationRef, right: WireControlOperationRef): boolean;
+export declare function clientHttpViewIssue(operation: string, body: unknown, expected: WireRunRef | undefined,
+  view: unknown, shapes: Readonly<{
+    plan(value: unknown): boolean;
+    inspect(value: unknown): boolean;
+    explanation(value: unknown): boolean;
+    context(value: unknown): boolean;
+    staticExplanation(value: unknown): boolean;
+    sample(value: unknown): boolean;
+    control(value: unknown, original: WireControlOperationRef): boolean;
+    withinLimits(value: unknown, limits: Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>): boolean;
+    resumeRef(command: WireControlCommand): WireControlOperationRef;
+  }>, encodedBytes: () => number): string | undefined;
 export declare function validRunInspectView(view: unknown, expected: WireRunRef | undefined,
   shape: (view: unknown) => boolean): view is WireRunView;
 export declare function validInspectLegacyState(view: WireRunView): boolean;
