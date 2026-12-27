@@ -230,3 +230,91 @@ test "ordered key keeps malformed Unicode and output failure priority" {
     assert_true(w.is_closed())
   }
 }
+
+///|
+test "prepared hash keys preserve byte refusal before order and value state" {
+  for buffered in [false, true] {
+    for limit in [10, 11, 32] {
+      let w = if buffered {
+        buffered_hashing_writer(limit, 3, 1, 32)
+      } else {
+        hashing_writer(limit, 3, 1)
+      }
+      begin_ordered_object(w)
+      ordered_prepared_ascii_key(w, prepare_ordered_ascii_key("z").unwrap())
+      null_value(w)
+      // Nine bytes already written. The reversed key needs at least two.
+      assert_true(
+        try {
+          ordered_prepared_ascii_key(
+            w,
+            prepare_ordered_ascii_key("aa").unwrap(),
+          )
+          false
+        } catch {
+          OutputLimit => limit == 10
+          InvalidStructure => limit != 10
+          _ => false
+        },
+      )
+      assert_true(w.is_closed())
+    }
+    let w = if buffered {
+      buffered_hashing_writer(20, 3, 1, 20)
+    } else {
+      hashing_writer(20, 3, 1)
+    }
+    begin_ordered_object(w)
+    for name in ["a", "bb"] {
+      ordered_prepared_ascii_key(w, prepare_ordered_ascii_key(name).unwrap())
+      assert_true(!w.string_active)
+      null_value(w)
+    }
+    end_object(w)
+    let expected = "{\"a\":null,\"bb\":null}"
+    if buffered {
+      assert_eq(drain_hash_output(w), expected)
+    }
+    assert_eq(
+      finish_hash_metrics(w),
+      (@sha256.text_hex(expected).unwrap(), 20, 3, 1),
+    )
+  }
+}
+
+///|
+test "prepared keys retain work callbacks and geometry" {
+  for kind in 0..<3 {
+    let traces = []
+    for prepared in [false, true] {
+      let calls = []
+      let work = fn(units) {
+        calls.push(units)
+        true
+      }
+      let w = match kind {
+        0 => work_hashing_writer(32, 2, 1, work)
+        1 => work_construction_measuring_writer(32, 2, 1, work)
+        _ => work_construction_census_writer(32, 2, 1, work)
+      }
+      begin_ordered_object(w)
+      if prepared {
+        ordered_prepared_ascii_key(w, prepare_ordered_ascii_key("abc").unwrap())
+      } else {
+        ordered_key(w, "abc")
+      }
+      null_value(w)
+      end_object(w)
+      if kind == 0 {
+        finish_hash_metrics(w) |> ignore
+      } else {
+        let geometry = finish_construction_measurement(w)
+        assert_eq(geometry.fields, 1)
+        assert_eq(geometry.text_units, 3)
+      }
+      assert_true(!calls.is_empty())
+      traces.push(calls)
+    }
+    assert_eq(traces[0], traces[1])
+  }
+}

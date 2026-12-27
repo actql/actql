@@ -1049,7 +1049,7 @@ fn ordered_object_key_frame(
 }
 
 ///|
-fn enter_ordered_key(
+fn check_ordered_key_entry(
   w : Writer,
   name : String,
 ) -> OrderedObjectFrame raise EncodeFailure {
@@ -1060,6 +1060,15 @@ fn enter_ordered_key(
   if name.length() > w.remaining_bytes {
     fail_output_bytes(w, name.length())
   }
+  frame
+}
+
+///|
+fn enter_ordered_key(
+  w : Writer,
+  name : String,
+) -> OrderedObjectFrame raise EncodeFailure {
+  let frame = check_ordered_key_entry(w, name)
   // One bounded ordering pass and one quoting pass over the borrowed name.
   // Charge before either scan, including a later duplicate/order refusal.
   construction_work_step(w, name.length())
@@ -1101,12 +1110,17 @@ fn finish_ordered_key(w : Writer, name : String) -> Unit raise EncodeFailure {
 
 ///|
 fn complete_ordered_key(w : Writer, name : String) -> Unit raise EncodeFailure {
+  update_ordered_key(w, name)
+  observe_construction_text(w, name.length(), value=false)
+}
+
+///|
+fn update_ordered_key(w : Writer, name : String) -> Unit raise EncodeFailure {
   let frame = ordered_object_key_frame(w)
   frame.previous = name
   frame.fields += 1
   frame.expects_value = true
   w.string_active = false
-  observe_construction_text(w, name.length(), value=false)
 }
 
 ///|
@@ -1210,17 +1224,36 @@ pub fn ordered_prepared_ascii_key(
   w : Writer,
   key : PreparedOrderedAsciiKey,
 ) -> Unit raise EncodeFailure {
-  if construction_work_active(w) || w.output is MeasureRowOutput(_, _) {
-    ordered_key(w, key.name)
-    return
+  // Ordinary hash sinks have neither work callbacks nor geometry observers.
+  let plain_hash = match w.output {
+    HashOutput(_) | BufferedHashOutput(_) => true
+    WorkGeometryOutput(_, _, _)
+    | WorkTextOutput(_, _)
+    | WorkHashOutput(_, _)
+    | WorkCompareOutput(_, _)
+    | MeasureRowOutput(_, _) => {
+      ordered_key(w, key.name)
+      return
+    }
+    _ => false
   }
-  let frame = enter_ordered_key(w, key.name)
+  let frame = if plain_hash {
+    let frame = check_ordered_key_entry(w, key.name)
+    w.string_active = true
+    frame
+  } else {
+    enter_ordered_key(w, key.name)
+  }
   if frame.fields > 0 && key.name.lexical_compare(frame.previous) <= 0 {
     fail(w, InvalidStructure)
   }
   let start = if frame.fields == 0 { 1 } else { 0 }
   ascii_span(w, key.fragment, start, key.fragment.length())
-  complete_ordered_key(w, key.name)
+  if plain_hash {
+    update_ordered_key(w, key.name)
+  } else {
+    complete_ordered_key(w, key.name)
+  }
 }
 
 ///|
