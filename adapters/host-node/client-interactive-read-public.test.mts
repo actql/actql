@@ -18,6 +18,7 @@ import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {observeCombinedRunJournal, registerSqliteOpenRecorder} from './fixtures/sqlite-open-record.fixture.mjs';
 import {inputOnlyProgram, runSql, expectedRows} from './fixtures/interactive-read-program.mjs';
 import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
+import {assertCommittedExecutionReopens} from './fixtures/committed-execution-reopen.fixture.mjs';
 import {withPackedAdoptedHost} from '../../scripts/fixtures/packed-adopted-source-free.mjs';
 import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
@@ -208,15 +209,26 @@ test('Local confirms a lost execution attempt reply and completes the same Run',
     if (completed) await rm(root, {recursive: true, force: true});
     else t.diagnostic(`Failure custody retained at ${root}`);
   });
-  const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
-  try {
-    const run = await client.startSource(runSql, {format: 'sql',
-      submissionRef: client.newSubmission({nonce: 'lost-execution-attempt-reply'})});
-    assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
-    assert.deepEqual({writes, lostReplies, exactReads}, {writes: 1, lostReplies: 1, exactReads: 1});
-    assert.deepEqual(await run.result('main').all(), expectedRows);
-    assert.equal((await run.explain()).execution_attempts?.length, 1);
-  } finally {await client.close();}
+  const physicalStarts: RunReference[] = [];
+  const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory,
+    authorization: {observe(operation, {ref}) {if (operation === 'physical_start_reserved') physicalStarts.push(ref);}},
+  }});
+  const original = await (async () => {
+    try {
+      const submissionRef = client.newSubmission({nonce: 'lost-execution-attempt-reply'});
+      const run = await client.startSource(runSql, {format: 'sql', submissionRef});
+      const status = await run.wait({signal: AbortSignal.timeout(15000)});
+      assert.equal(status.status, 'succeeded');
+      assert.deepEqual(physicalStarts, [run.ref]);
+      assert.deepEqual({writes, lostReplies, exactReads}, {writes: 1, lostReplies: 1, exactReads: 1});
+      const result = run.result('main');
+      assert.deepEqual(await result.all(), expectedRows);
+      const attempts = (await run.explain()).execution_attempts;
+      assert.equal(attempts?.length, 1);
+      return {submissionRef, ref: run.ref, status, attempts, result: await result.describe(), rows: expectedRows};
+    } finally {await client.close();}
+  })();
+  assertCommittedExecutionReopens(directory, runSql, original);
   completed = true;
 });
 
