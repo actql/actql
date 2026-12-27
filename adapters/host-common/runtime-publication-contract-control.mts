@@ -54,11 +54,6 @@ type RecordUpdate = Readonly<{
 
 // Only Core owns the admitted contracts and evidence representations.
 type CommonPublicationBindings = Readonly<{
-  strategyPublicationRecordTransition(previous: unknown, next: unknown, uncommittedConfirmed: boolean): boolean;
-  strategyPublicationRecordAllowsCommit(record: unknown): boolean;
-  strategyRunPublicationChainValid(runDefinition: unknown, invocation: unknown,
-    definitions: readonly unknown[], artifacts: readonly unknown[], manifest: unknown,
-    maxWireBytes: number, maxNodes: number, maxDepth: number): boolean;
   strategyIssueResultManifest(runDefinition: unknown, invocation: unknown, definitions: readonly unknown[],
     artifacts: readonly unknown[], maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
   strategyIssueDurableResultBinding(runDefinition: unknown, definition: unknown, invocation: unknown,
@@ -108,32 +103,7 @@ export function createPublicationContractControls(moon: CommonPublicationBinding
   token, admissionToken, evidenceToken, inspect, captureContractLimits,
 }: PublicationPorts) {
   return {
-    transitionControls: {
-      recordTransition(previous: unknown, next: unknown, uncommittedConfirmed: boolean) {
-        return moon.strategyPublicationRecordTransition(
-          previous === undefined ? undefined : token(previous),
-          token(next),
-          uncommittedConfirmed,
-        );
-      },
-      recordAllowsCommit(record: unknown) {
-        return moon.strategyPublicationRecordAllowsCommit(token(record));
-      },
-    },
     contractControls: {
-      runChainValid(runDefinition: unknown, invocation: unknown, definitions: readonly unknown[], artifacts: readonly unknown[],
-        manifest: unknown, limits: Limits) {
-        return moon.strategyRunPublicationChainValid(
-          token(runDefinition),
-          token(invocation),
-          definitions.map(token),
-          artifacts.map(token),
-          token(manifest),
-          limits.maxWireBytes,
-          limits.maxNodes,
-          limits.maxDepth,
-        );
-      },
       issueResultManifest(runDefinition: unknown, invocation: unknown, definitions: readonly unknown[], artifacts: readonly unknown[],
         limits: Limits) {
         limits = captureContractLimits(limits, 'Result Manifest');

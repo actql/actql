@@ -739,7 +739,7 @@ function publicationControl(moon: RuntimeBindings) {
   const {effectRunStateControls, runIdentityControls, publicationStateControls} =
     createRunStateControls(moon, {token, issuanceLimits,
       computationPreviewTokens, modelOriginalDocumentTokens});
-  const {transitionControls, contractControls} = createPublicationContractControls(moon, {
+  const {contractControls} = createPublicationContractControls(moon, {
     token, admissionToken, evidenceToken, inspect, captureContractLimits,
   });
   const contentPublicationControls = createContentPublicationControls(moon, {
@@ -2078,7 +2078,6 @@ function publicationControl(moon: RuntimeBindings) {
     ...effectfulCaptureControls,
     ...effectPublicationControls,
     ...effectRunStateControls,
-    ...transitionControls,
     ...publicationProgressControl(moon, token),
     ...contractControls,
     ...publicationValidationControls,
