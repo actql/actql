@@ -72,9 +72,11 @@ const checked = result => {assert.equal(result.$tag, 1); return result._0;};
 const [root, transport, scenarioName = 'unicode', observationMode = 'disabled', phase = 'complete'] = process.argv.slice(2);
 assert(root && ['local', 'https'].includes(transport) && scenarios[scenarioName]);
 const scenario = scenarios[scenarioName];
-// Only the completed cold inventory representative uses the adopted transport.
+const waitingAdoptedApproval = phase === 'stop-second-adopted';
+const restoringAdoptedApproval = phase === 'approve-second-adopted';
+const approvesSecond = restoringAdoptedApproval || ['approve-second', 'approve-second-stop-provider-saved'].includes(phase);
 const adopted = runtime !== undefined && scenarioName === 'unicode' &&
-  observationMode === 'disabled' && phase === 'complete';
+  observationMode === 'disabled' && (phase === 'complete' || waitingAdoptedApproval || restoringAdoptedApproval);
 const modelPeers = [];
 function serialInferProgram() {
   const serial = structuredClone(program);
@@ -94,17 +96,19 @@ try {
   const source = sourceEnvironment(JSON.parse(await readFile(sourceInput, 'utf8')), base.host_policy_profile);
   const database = join(root, 'source.duckdb');
   const duckdb = createRequire(runtime?.duckdbRequire ?? new URL('../connectors/duckdb/node/package.json', import.meta.url))('@duckdb/node-api');
-  const initialize = !existsSync(database);
-  const instance = await duckdb.DuckDBInstance.create(database);
-  const connection = await instance.connect();
-  try {
-    if (initialize) await connection.run('CREATE TABLE records(id DOUBLE, amount VARCHAR)');
-    for (const row of initialize ? scenario.rows : []) {
-      const insert = await connection.prepare('INSERT INTO records VALUES (?, ?)');
-      try {insert.bindDouble(1, row.id); insert.bindVarchar(2, row.amount); await insert.run();}
-      finally {insert.destroySync();}
-    }
-  } finally {connection.closeSync(); instance.closeSync();}
+  if (!restoringAdoptedApproval) {
+    const initialize = !existsSync(database);
+    const instance = await duckdb.DuckDBInstance.create(database);
+    const connection = await instance.connect();
+    try {
+      if (initialize) await connection.run('CREATE TABLE records(id DOUBLE, amount VARCHAR)');
+      for (const row of initialize ? scenario.rows : []) {
+        const insert = await connection.prepare('INSERT INTO records VALUES (?, ?)');
+        try {insert.bindDouble(1, row.id); insert.bindVarchar(2, row.amount); await insert.run();}
+        finally {insert.destroySync();}
+      }
+    } finally {connection.closeSync(); instance.closeSync();}
+  }
   let installed = modelConfiguration(base, scenario);
   const accountConfiguration = canonical({version: 'actql-execution-account-config/0.1', account_id: 'source-evidence-fixture',
     entries: approval ? [
@@ -134,7 +138,9 @@ try {
   const callPath = join(root, 'provider-calls.jsonl');
   const sourcePath = join(root, 'source-calls.jsonl');
   const readLines = path => existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
-  const sourceReads = () => adopted ? sourceProbe.snapshot().sourceReads : readLines(sourcePath).length;
+  const priorSourceReads = restoringAdoptedApproval
+    ? JSON.parse(await readFile(join(root, 'stop.json'), 'utf8')).sourceCalls : 0;
+  const sourceReads = () => adopted ? priorSourceReads + sourceProbe.snapshot().sourceReads : readLines(sourcePath).length;
   const observed = [], calls = readLines(callPath);
   const expectedFailure = phase === 'resume-denied' ? ['model_resume_failed', 'ExecutionAuthorizationDenied']
     : phase === 'resume-corrupt' ? ['model_recovery_failed', 'PublicationObjectCorrupt'] : undefined;
@@ -177,9 +183,14 @@ try {
   let adoptedInstallation;
   if (adopted) {
     const certificate = join(root, 'host.crt');
-    execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', join(root, 'host.key'),
-      '-out', certificate, '-days', '1', '-subj', '/CN=localhost',
-      '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {stdio: 'ignore'});
+    const endpointFile = join(root, 'adopted-model-endpoints.json');
+    const originalEndpoints = restoringAdoptedApproval
+      ? JSON.parse(await readFile(endpointFile, 'utf8')) : undefined;
+    if (!restoringAdoptedApproval) {
+      execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', join(root, 'host.key'),
+        '-out', certificate, '-days', '1', '-subj', '/CN=localhost',
+        '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {stdio: 'ignore'});
+    }
     const tls = {key: await readFile(join(root, 'host.key')), cert: await readFile(certificate)};
     const endpoints = [];
     for (const [index, instructions] of [scenario.firstInstructions, scenario.secondInstructions].entries()) {
@@ -194,16 +205,21 @@ try {
         return {id: providerRequestId, risk: 'low', reason: text};
       }, {instructions});
       modelPeers.push(peer);
-      peer.server.listen(0, '127.0.0.1');
+      const port = originalEndpoints === undefined ? 0 : Number(new URL(originalEndpoints[index]).port);
+      peer.server.listen(port, '127.0.0.1');
       await once(peer.server, 'listening');
       endpoints.push(`https://localhost:${peer.server.address().port}/v1/chat/completions`);
     }
-    const adopter = process.env.ACTQL_TEST_MULTI_INFER_SOURCE_ADOPTER ??
-      fileURLToPath(new URL('../../scripts/fixtures/native-source-multi-infer-adoption.mjs', import.meta.url));
-    execFileSync(process.execPath, [adopter, root, transport, database, certificate,
-      typeof environment === 'string' ? environment : fileURLToPath(environment),
-      typeof sourceInput === 'string' ? sourceInput : fileURLToPath(sourceInput), ...endpoints],
-    {timeout: 30000, stdio: 'inherit'});
+    if (restoringAdoptedApproval) assert.deepEqual(endpoints, originalEndpoints);
+    else {
+      const adopter = process.env.ACTQL_TEST_MULTI_INFER_SOURCE_ADOPTER ??
+        fileURLToPath(new URL('../../scripts/fixtures/native-source-multi-infer-adoption.mjs', import.meta.url));
+      execFileSync(process.execPath, [adopter, root, transport, database, certificate,
+        typeof environment === 'string' ? environment : fileURLToPath(environment),
+        typeof sourceInput === 'string' ? sourceInput : fileURLToPath(sourceInput), ...endpoints,
+        ...(waitingAdoptedApproval ? ['--delegate-second-model'] : [])], {timeout: 30000, stdio: 'inherit'});
+      if (waitingAdoptedApproval) await writeFile(endpointFile, JSON.stringify(endpoints));
+    }
     const directory = join(root, 'host');
     const model = JSON.parse(await readFile(join(directory, 'source/environment.json'), 'utf8'));
     installed = {tasks: installed.tasks.map(task => {
@@ -361,7 +377,7 @@ try {
   } else client = await connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: adopted ? {...installation, authorization: {observe}} : installation});
   let run;
-  if (deferredResponse || ['resume', 'approve-second', 'resume-provider-saved', 'resume-unknown', 'resume-denied',
+  if (deferredResponse || approvesSecond || ['resume', 'resume-provider-saved', 'resume-unknown', 'resume-denied',
     'resume-cleanup-pending', 'resume-cleanup-retry', 'resume-corrupt',
     'resume-foreign-attempt', 'resume-foreign-call'].includes(phase)) {
     const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
@@ -369,7 +385,7 @@ try {
     assert.equal(found.kind, 'ready', inspect(found));
     run = await client.attach(found.admission.ref);
     assert.deepEqual(run.ref, JSON.parse(await readFile(join(root, 'run-ref.json'), 'utf8')));
-    if (phase === 'approve-second' || phase === 'approve-second-stop-provider-saved') {
+    if (approvesSecond) {
       const saved = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
       const page = await client.checkpoints();
       const summary = page.items.find(item => item.checkpointCid === saved.summary.checkpointCid);
@@ -378,9 +394,15 @@ try {
       assert.deepEqual(review, saved.review);
       assert.equal(calls.length, 2, 'the second INFER must remain unsent before approval');
       assert.equal((await run.status()).status, 'waiting_checkpoint');
-      const resolution = await client.resolveCheckpoints([{checkpoint: summary, decision: 'approved'}],
-        {signer: {keyId: 'fixture-reviewer', reviewerId: 'fixture-reviewer',
-          sign: bytes => sign(null, bytes, keys.privateKey)}});
+      let signer = {keyId: 'fixture-reviewer', reviewerId: 'fixture-reviewer',
+        sign: bytes => sign(null, bytes, keys.privateKey)};
+      if (restoringAdoptedApproval) {
+        const configuration = join(installation.directory, 'source');
+        const {native: {model_reviewer: reviewer}} = JSON.parse(await readFile(join(configuration, 'model-reviewer.json'), 'utf8'));
+        const privateKey = await readFile(join(configuration, reviewer.key_id + '.pem'), 'utf8');
+        signer = {keyId: reviewer.key_id, reviewerId: reviewer.reviewer_id, sign: bytes => sign(null, bytes, privateKey)};
+      }
+      const resolution = await client.resolveCheckpoints([{checkpoint: summary, decision: 'approved'}], {signer});
       assert.equal(resolution.results[0].status, 'committed');
     }
   } else {
@@ -408,10 +430,24 @@ try {
   } else terminal = await run.wait();
   // Resolving a Checkpoint publishes Resuming before its background owner
   // returns. Observe that transition through the SDK; it is not completion.
-  while (['approve-second', 'approve-second-stop-provider-saved'].includes(phase) &&
+  while (approvesSecond &&
       ['resuming', 'running'].includes(terminal.status)) {
     await new Promise(resolve => setTimeout(resolve, 20));
     terminal = await run.wait();
+  }
+  if (waitingAdoptedApproval) {
+    assert.equal(terminal.status, 'waiting_checkpoint');
+    const page = await client.checkpoints();
+    const summary = page.items.find(item => item.checkpointCid === terminal.checkpoint.checkpoint_cid);
+    assert(summary);
+    assert.equal(summary.kind, 'model_invocation');
+    const review = JSON.parse(new TextDecoder().decode((await client.reviewCheckpoint(summary)).bytes));
+    assert.equal(sourceReads(), 1);
+    assert.equal(calls.length, 2);
+    assert(calls.every(call => call.taskCid === installed.tasks[0].contract_cid));
+    writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid,
+      boundary: 'infer_waiting_checkpoint', calls, sourceCalls: sourceReads(), summary, review}));
+    process.exit(77);
   }
   if (['resume-foreign-attempt', 'resume-foreign-call'].includes(phase)) {
     assert.equal(terminal.status, 'needs_reconciliation');
@@ -505,10 +541,11 @@ try {
   assert.equal(sourceReads(), 1);
   if (adopted) {
     const physical = sourceProbe.snapshot();
-    assert.equal(physical.sourceReadSessions, 1);
     const adoptedDatabase = join(installation.directory, 'source.duckdb');
-    assert.deepEqual(physical.sourceReadCommands.map(command => command.database), [adoptedDatabase]);
-    assert.deepEqual(physical.sourceProviderOpens, [adoptedDatabase]);
+    const requiredReads = restoringAdoptedApproval ? [] : [adoptedDatabase];
+    assert.equal(physical.sourceReadSessions, requiredReads.length);
+    assert.deepEqual(physical.sourceReadCommands.map(command => command.database), requiredReads);
+    assert.deepEqual(physical.sourceProviderOpens, requiredReads);
   }
   if (!adopted && scenarioName === 'unicode' && phase === 'complete') {
     // The original bound Check discloses this Host's downstream Model-input
@@ -552,7 +589,7 @@ try {
     ...(adopted ? {transport, captureScopes: captureScopes.filter(scope => scope.subject.runDefinitionCid === subject.runDefinitionCid)
       .map(({target, maxCalls, calls}) => ({target, maxCalls, slots: calls.map(call => call.modelCallSlotCid)}))} : {}),
     calls, sourceCalls: sourceReads(), terminal, description, ref: run.ref, revision: runtime?.revision}));
-  if (adopted) {
+  if (adopted && phase === 'complete') {
     // Persist the positive original inventory independently from the negative
     // submission so the new process can grade the two contracts separately.
     const serial = serialInferProgram();

@@ -58,6 +58,7 @@ function readApprovedEntry(root, slotCid) {
 
 async function evaluateOriginalInventory(sink, saved) {
   const associations = [], attempts = new Set(), evaluatorPids = new Set();
+  const slotsBySend = new Map();
   for (const target of ['second_assessment', 'first_assessment']) {
     const receipt = await sink.lookup(saved.subject, target);
     assert.equal(receipt.manifest.status, 'complete');
@@ -74,6 +75,7 @@ async function evaluateOriginalInventory(sink, saved) {
           : call.slotCid === item.modelCallSlotCid);
         assert.equal(sent.length, 1);
         assert.deepEqual(sent[0].key, facts.typedInput.key);
+        slotsBySend.set(sent[0], item.modelCallSlotCid);
         assert.equal(sent[0].taskCid, facts.typedInput.model_task_contract_cid);
         if (sent[0].providerRequestId === undefined) {
           assert.equal(sent[0].semanticRequestCid, facts.typedInput.semantic_request_cid);
@@ -97,7 +99,10 @@ async function evaluateOriginalInventory(sink, saved) {
   assert.equal(sink.pendingBytes(), 0);
   assert.equal(sink.cleanupPending(), false);
   assert.equal(evaluatorPids.size, 4);
-  return {associations, evaluatorPids: [...evaluatorPids]};
+  const originalSlots = saved.calls.slice(0, 2).map(call => slotsBySend.get(call));
+  assert.equal(new Set(originalSlots).size, 2);
+  assert(originalSlots.every(Boolean));
+  return {associations, evaluatorPids: [...evaluatorPids], originalSlots};
 }
 
 async function recordInterruptedAcceptance({transport, boundary, root, firstPid, restoredPid, saved, evaluated}) {
@@ -106,7 +111,7 @@ async function recordInterruptedAcceptance({transport, boundary, root, firstPid,
   await writeFile(join(runtime.evidenceDirectory, `source-recovery-${transport}-${boundary}.json`),
     JSON.stringify({revision: runtime.revision, transport, boundary, root, firstPid, restoredPid,
       ref: saved.ref, status: saved.terminal.status, sourceCalls: saved.sourceCalls,
-      providerCalls: saved.calls.length, originalSlots: saved.calls.slice(0, 2).map(call => call.slotCid),
+      providerCalls: saved.calls.length, originalSlots: evaluated.originalSlots,
       columns: saved.description.columns,
       restoredItems: evaluated.associations, evaluatorPids: evaluated.evaluatorPids,
       observationMode: saved.observationMode, otlpRequests: saved.otlpRequests, complete: true}, null, 2) + '\n');
@@ -477,7 +482,8 @@ for (const transport of ['local', 'https']) {
       if (complete && !runtime?.preserveArtifacts && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') await rm(root, {recursive: true, force: true});
       else t.diagnostic(`Retained Model approval Run: ${root}`);
     });
-    const firstPid = await executeHost(root, transport, 'unicode', 'disabled', 'stop-second-waiting', 77);
+    const firstPid = await executeHost(root, transport, 'unicode', 'disabled',
+      runtime === undefined ? 'stop-second-waiting' : 'stop-second-adopted', 77);
     const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
     assert.equal(stopped.pid, firstPid);
     assert.equal(stopped.boundary, 'infer_waiting_checkpoint');
@@ -485,7 +491,8 @@ for (const transport of ['local', 'https']) {
     assert.equal(stopped.sourceCalls, 1);
     assert.deepEqual(stopped.calls.map(call => call.instructions), ['Return the original text.', 'Return the original text.']);
     const originalRef = JSON.parse(await readFile(join(root, 'run-ref.json'), 'utf8'));
-    const restoredPid = await executeHost(root, transport, 'unicode', 'disabled', 'approve-second');
+    const restoredPid = await executeHost(root, transport, 'unicode', 'disabled',
+      runtime === undefined ? 'approve-second' : 'approve-second-adopted');
     assert.notEqual(firstPid, restoredPid);
     const saved = JSON.parse(await readFile(join(root, 'recovery.json'), 'utf8'));
     assert.deepEqual(saved.ref, originalRef);

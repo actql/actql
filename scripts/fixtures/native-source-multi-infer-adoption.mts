@@ -11,9 +11,11 @@ import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './native-duckdb-query-adoption.mjs';
 import {modelConfiguration, scenarios, type FixtureEnvironment} from './source-multi-infer-evidence.mjs';
 
-const [root, transport, database, certificate, baseEnvironment, sourceEnvironment, firstEndpoint, secondEndpoint] =
+const [root, transport, database, certificate, baseEnvironment, sourceEnvironment, firstEndpoint, secondEndpoint,
+  approval] =
   process.argv.slice(2);
 assert(transport === 'local' || transport === 'https');
+assert(approval === undefined || approval === '--delegate-second-model');
 const directory = join(root, 'host');
 const packageDirectory = resolve('node_modules/@actql/local-node');
 const runtime = await realpath(join(packageDirectory, '_build/local-runtime'));
@@ -69,7 +71,8 @@ account.entries.push(permit('model-issuer', 'credential/' + authorization.issuer
   {...permit('model-attest', 'key/' + authorization.hostKey, 'sign'), principal: {any_of: [authorization.attester]}});
 for (const [index, {task}] of configured.entries()) for (const operation of ['infer', 'model_raw_capture']) {
   account.entries.push({...permit(`model-${index}-${operation}`, task.contract_cid!, operation),
-    connection: {any_of: [task.connector_id]}});
+    connection: {any_of: [task.connector_id]},
+    ...(approval !== undefined && index === 1 && operation === 'infer' ? {outcome: 'delegate'} : {})});
 }
 account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) => left.entry_id.localeCompare(right.entry_id));
 for (const [name, value] of Object.entries({'config.json': config, 'account.json': account,
