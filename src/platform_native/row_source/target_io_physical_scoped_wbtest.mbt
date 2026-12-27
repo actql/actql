@@ -368,8 +368,12 @@ fn target_io_fixture_sync_work(directory : String) -> Unit raise {
     }
   }
   assert_true(prepared)
-  target_io_fail_root_sync(child.root.unwrap(), 1)
-  assert_true(child.advance() is Err(Filesystem(@files.Write(_))))
+  // Fail the replacement sync and the first return of that same Writer.
+  target_io_fail_root_sync(child.root.unwrap(), 2)
+  guard child.advance() is Err(Filesystem(@files.Write(primary))) else {
+    fail("expected the original replacement sync failure")
+  }
+  let original_writer = child.writer.unwrap()
   assert_true(child.replacement_attempted)
   assert_true(child.replacement_acknowledgment() is None)
   assert_eq(child.snapshot(), None)
@@ -382,9 +386,25 @@ fn target_io_fixture_sync_work(directory : String) -> Unit raise {
     ),
   )
   // A failed durable replacement has no normal result or retry entrance.
-  assert_true(child.advance() is Err(Filesystem(@files.Write(_))))
+  assert_true(
+    child.advance() is Err(Filesystem(@files.Write(same))) && same == primary,
+  )
+  assert_true(child.close() is Err(Filesystem(@files.Cleanup(_))))
+  assert_true(
+    child.writer is Some(retained) && physical_equal(retained, original_writer),
+  )
+  assert_true(
+    child.issue is Some(Filesystem(@files.Write(same))) && same == primary,
+  )
+  assert_true(child.advance() is Err(Unavailable))
   assert_eq(child.byte_counts(), observed)
   assert_true(child.close().unwrap())
+  assert_true(child.writer is None)
+  assert_true(
+    child.issue is Some(Filesystem(@files.Write(same))) && same == primary,
+  )
+  assert_true(child.close().unwrap())
+  assert_eq(child.byte_counts(), observed)
   // Physical cleanup preserves the already replaced business file. This
   // independent read is not a business success or a claim/Journal ACK.
   let fresh = prepare_native_relation_file_target_io(
