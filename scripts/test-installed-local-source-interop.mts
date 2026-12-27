@@ -18,6 +18,7 @@ import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
 import {runInstalledSaveCancellationReplay} from './native-save-cancellation-scenario.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
+import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
 import {committedEffectApprovalExit} from './fixtures/committed-effect-approval.fixture.mjs';
 import {adoptedDirectModelProfile, adoptedDirectModelProgram, checkAdoptedDirectModelRequest}
   from './fixtures/direct-model-physical.fixture.mjs';
@@ -2391,41 +2392,6 @@ async function checkLocalOpening(root: string) {
   assert.equal(current.ino, metadata.ino);
 }
 
-async function checkRefusedInitialAdoption() {
-  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
-  assert(runtime);
-  for (const fault of ['missing-account', 'invalid-signing'] as const) {
-    const directory = join(scratch.path, `refused-adoption-${fault}`);
-    const source = await writeFiniteValuesOperatorFixture({artifactDirectory: platformPackage, artifact, directory});
-    const config = join(source, 'config.json');
-    const account = join(source, 'account.json');
-    const originalConfig = await readFile(config);
-    const env = {...process.env, HOME: join(directory, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
-    const args = [cli, '--mode', 'local', '--config-root', source, '--config-file', 'config.json', 'adopt', '--json'];
-    if (fault === 'missing-account') {
-      await rename(account, account + '.withheld');
-    } else {
-      const invalid = JSON.parse(originalConfig.toString('utf8'));
-      invalid.native.local.initial_host_signing = {principal: 'operator', connection: 'cli', resource: 1};
-      await writeFile(config, canonicalText(invalid));
-    }
-    const refused = child(fault === 'invalid-signing' ? [...args, '--initialize-signing'] : args,
-      directory, env, `adopt-refuse-${fault}`, 1);
-    assert.equal(refused.stdout, '');
-    assert.match(refused.stderr, fault === 'missing-account'
-      ? /adoption-open:adoption-capture:AdoptionOriginal:CustodyLost/u
-      : /InvalidLocalHostConfiguration/u);
-    const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
-    const journal = join(directory, stateDirectory, journalDatabaseFile);
-    await assert.rejects(stat(journal), {code: 'ENOENT'});
-    if (fault === 'missing-account') await rename(account + '.withheld', account);
-    else await writeFile(config, originalConfig);
-    const adopted = child(args, directory, env, `adopt-valid-${fault}`);
-    assert.equal(JSON.parse(adopted.stdout).kind, 'local_host_adopted');
-    assert((await stat(journal)).isFile());
-  }
-}
-
 const joinedModelClient = String.raw`
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
@@ -2939,7 +2905,7 @@ async function checkInstalledSourceInterop() {
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(),
     checkLocalProjectFileDiagnostic(), checkLocalProjectCsvExtent(),
-    checkFirstLocalOpening(), checkRefusedInitialAdoption(), checkHttpsFailedAcquisition(),
+    checkFirstLocalOpening(), checkRefusedInitialAdoption({platformPackage, artifact, cli, scratch: scratch.path}, child), checkHttpsFailedAcquisition(),
     checkHttpsFailedSecondSourceTable(), checkTerminalContent(), checkExpiredSubmissionEpoch(),
     checkDirectFileEffect('local'), checkDirectFileEffect('remote'),
     checkDirectFileEffect('local', 'sdk', 'permit'), checkDirectFileEffect('remote', 'sdk', 'permit'),
