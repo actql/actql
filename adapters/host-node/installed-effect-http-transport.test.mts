@@ -229,6 +229,38 @@ test('installed DELETE uses the exact conditional target with an empty body and 
     [{method: 'DELETE', path, body: '', authorized: true, contentType: undefined}]);
 });
 
+test('the original Effect deadline fences the secret loan and the HTTPS invocation', async t => {
+  const f = await setup(t, () => 'fixture-token');
+  let now = f.expiresAt;
+  let expireDuringLoan = true;
+  let loans = 0;
+  const {prepare} = f.bind({...f.credential, now: () => now, resolveSecret() {
+    loans++;
+    if (expireDuringLoan) now = f.expiresAt;
+    return 'fixture-token';
+  }});
+  const args = [f.url, secretPath, f.expiresAt, 'POST', names, values, body] as const;
+  const expired = {code: 'InstalledEffectCredentialExpired'};
+  await assert.rejects(prepare(...args), expired);
+  assert.equal(loans, 0);
+
+  now = f.expiresAt - 10_000;
+  await assert.rejects(prepare(f.url, secretPath, f.expiresAt + 0.5, 'POST', names, values, body), expired);
+  assert.equal(loans, 0);
+  await assert.rejects(prepare(...args), expired);
+  assert.equal(loans, 1);
+
+  now = f.expiresAt - 10_000;
+  expireDuringLoan = false;
+  const transport = await prepare(...args);
+  t.after(() => transport.cleanup());
+  now = f.expiresAt;
+  assert.throws(() => transport.invoke(), expired);
+  assert.equal(await transport.cleanup(), true);
+  assert.equal(loans, 2);
+  assert.deepEqual(f.server.seen(), []);
+});
+
 test('TLS failures and aborts leave the selected original transport joinable', async t => {
   let interrupted: AbortSignal | undefined;
   let finishSecret: (token: string) => void = () => assert.fail('resolver did not enter');

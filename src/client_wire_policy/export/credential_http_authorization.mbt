@@ -32,6 +32,23 @@ pub fn valid_credential_grant_cid(cid : String) -> Bool {
 }
 
 ///|
+extern "js" fn effect_millisecond_is_safe_integer(value : Double) -> Bool = "Number.isSafeInteger"
+
+///|
+fn effect_authorization_remaining(
+  expires_at : Double,
+  observed : Double,
+) -> Double {
+  if effect_millisecond_is_safe_integer(expires_at) &&
+    effect_millisecond_is_safe_integer(observed) &&
+    observed < expires_at {
+    expires_at - observed
+  } else {
+    0.0
+  }
+}
+
+///|
 pub struct EffectHttpOriginalBinding {
   credentialReference : String
   matchRequest : (
@@ -43,6 +60,7 @@ pub struct EffectHttpOriginalBinding {
     String,
   ) -> String?
   authorizationHeader : (String, Double) -> FixedArray[String]?
+  remainingAuthorizationMilliseconds : (Double, Double) -> Double
 }
 
 ///|
@@ -91,5 +109,6 @@ pub fn effect_http_original(
     authorizationHeader: (token, maximum) => {
       authorize(token, maximum).map(header => [header.0, header.1])
     },
+    remainingAuthorizationMilliseconds: effect_authorization_remaining,
   })
 }

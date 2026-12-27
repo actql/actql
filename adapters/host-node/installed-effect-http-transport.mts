@@ -83,20 +83,18 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
     if (admittedMethod === undefined) {
       refuse('ForeignInstalledEffectTransport');
     }
-    const now = credential.now();
-    if (!Number.isSafeInteger(now) || !Number.isSafeInteger(expiresAt) || expiresAt <= now) {
-      refuse('InstalledEffectCredentialExpired');
-    }
-    const remaining = Math.min(expiresAt - now, 2_147_483_647);
-    const live = AbortSignal.any([signal, AbortSignal.timeout(remaining)]);
+    const remaining = binding.remainingAuthorizationMilliseconds(expiresAt, credential.now());
+    if (remaining === 0) refuse('InstalledEffectCredentialExpired');
+    const live = AbortSignal.any([signal, AbortSignal.timeout(Math.min(remaining, 2_147_483_647))]);
     const controller = new AbortController();
     const abort = () => controller.abort(live.reason);
     live.addEventListener('abort', abort, {once: true});
     const assertCurrent = () => {
       current();
       live.throwIfAborted();
-      const observed = credential.now();
-      if (!Number.isSafeInteger(observed) || observed >= expiresAt) refuse('InstalledEffectCredentialExpired');
+      if (binding.remainingAuthorizationMilliseconds(expiresAt, credential.now()) === 0) {
+        refuse('InstalledEffectCredentialExpired');
+      }
     };
     try {
       const prepareOriginal = bindOriginalUndiciCredentialPort({endpoint, origin, path, method: admittedMethod, responseLimits,

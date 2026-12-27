@@ -135,6 +135,7 @@ pub struct EffectHttpOriginalBinding {
   credentialReference : String
   matchRequest : (String, String, String, FixedArray[String], FixedArray[String], String) -> String?
   authorizationHeader : (String, Double) -> FixedArray[String]?
+  remainingAuthorizationMilliseconds : (Double, Double) -> Double
 }
 
 pub(all) struct HttpReadShapes {

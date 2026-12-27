@@ -40,6 +40,34 @@ test('the Workerd Effect port lends only the original request and returns its re
             await refuses(() => site.prepareAdoptedCreateHttp({...request, ca: Uint8Array.of(1)})),
             await refuses(() => site.prepareAdoptedCreateHttp({...request, expires_at_milliseconds: 0})),
           ];
+          const readClock = Date.now;
+          let now = expires;
+          let expiryLoans = 0;
+          const expirySite = bindWorkerdEffectHttp(host, () => {
+            expiryLoans++;
+            now = expires;
+            return 'fixture-effect-token';
+          });
+          async function refusal(operation) {
+            try {await operation();} catch (error) {return error.code ?? error.message;}
+          }
+          let deadline;
+          try {
+            Date.now = () => now;
+            const beforeLoan = await refusal(() => expirySite.prepareAdoptedCreateHttp(request));
+            now = expires - 10_000;
+            const invalidType = await refusal(() => expirySite.prepareAdoptedCreateHttp(
+              {...request, expires_at_milliseconds: expires + 0.5}));
+            const earlyLoans = expiryLoans;
+            const afterLoan = await refusal(() => expirySite.prepareAdoptedCreateHttp(request));
+            now = expires - 10_000;
+            const invocationSite = bindWorkerdEffectHttp(host, () => 'fixture-effect-token');
+            const ready = await invocationSite.prepareAdoptedCreateHttp(request);
+            now = expires;
+            const atInvoke = await refusal(() => ready.invoke());
+            const closed = await ready.cleanup();
+            deadline = {beforeLoan, invalidType, earlyLoans, afterLoan, atInvoke, closed, expiryLoans, fetches};
+          } finally {Date.now = readClock;}
           const beforePrepare = {loans: scoped.length, fetches};
           const transport = await site.prepareAdoptedCreateHttp(request);
           const afterPrepare = {loans: scoped.length, fetches};
@@ -56,7 +84,7 @@ test('the Workerd Effect port lends only the original request and returns its re
           reader.releaseLock();
           const closed = await transport.cleanup();
           const duplicate = await refuses(() => transport.invoke());
-          return Response.json({invalid, beforePrepare, afterPrepare, scoped, expires,
+          return Response.json({invalid, deadline, beforePrepare, afterPrepare, scoped, expires,
             status: response.status, requestId: response.headers.get('x-github-request-id'),
             receipt, closed, duplicate, fetches});
         } finally {globalThis.fetch = fetch;}
@@ -83,6 +111,10 @@ test('the Workerd Effect port lends only the original request and returns its re
     assert.ok(Number.isSafeInteger(expires));
     assert.deepEqual(result, {
       invalid: [true, true, true], beforePrepare: {loans: 0, fetches: 0}, afterPrepare: {loans: 1, fetches: 0},
+      deadline: {
+        beforeLoan: 'InstalledEffectCredentialExpired', invalidType: 'InstalledEffectCredentialExpired', earlyLoans: 0,
+        afterLoan: 'InstalledEffectCredentialExpired', atInvoke: 'OriginalHttpExpired', closed: true, expiryLoans: 1, fetches: 0,
+      },
       scoped: [{
         principal: 'reviewed-operator', connectorRegistration: 'github', resourceOrigin: 'https://owned-effect-fixture.invalid',
         namespaceId: 'fixture-store', environment: 'local', siteKey: 'fixture-site', siteGeneration: 1,

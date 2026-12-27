@@ -3,7 +3,7 @@ import './workspace-binding.test.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
-import {admitAttachedRun, snapshotClientRequest, snapshotCheckRequest, prepareClientHostRequest,
+import {admitAttachedRun, effectHttpOriginal, snapshotClientRequest, snapshotCheckRequest, prepareClientHostRequest,
   checkpointLimits, clientHostOperations, clientSourceFormats, isClientSubmitRejection,
   validCheckpointPage, validCheckOutcome,
   validCheckpointReview, validClientAdmission, validClientBody,
@@ -25,6 +25,20 @@ const connection = Object.freeze({mode: 'remote', owner: 'remote',
 const ref = Object.freeze({namespaceId: 'namespace-a',
   authorityScopeCid: `sha256:${'a'.repeat(64)}`,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`});
+
+test('the original Effect authorization returns only the live milliseconds', () => {
+  const origin = 'https://owned-effect-fixture.invalid';
+  const binding = effectHttpOriginal(origin, origin, '/effect', 'POST', 'EFFECT_TOKEN', 'fixture-site', '{}', 16, []);
+  assert.ok(binding);
+  const remaining = binding.remainingAuthorizationMilliseconds;
+  assert.equal(remaining(100, 99), 1);
+  assert.equal(remaining(100, 100), 0);
+  assert.equal(remaining(100, 101), 0);
+  for (const invalid of [NaN, Infinity, 99.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(remaining(100, invalid), 0);
+    assert.equal(remaining(invalid, 99), 0);
+  }
+});
 
 test('a SQL API read only starts abortable timers at its admitted wait boundaries', async () => {
   const controller = new AbortController();

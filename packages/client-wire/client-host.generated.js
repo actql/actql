@@ -23775,10 +23775,12 @@ function _M0DTP35actql5actql13connector__io20HttpReadWaitBoundary15ChargedRespon
 _M0DTP35actql5actql13connector__io20HttpReadWaitBoundary15ChargedResponse.prototype.$tag = 1;
 var _M0FP45actql5actql20client__wire__policy6export26response__header__name__at = (names, index) => names[index];
 var _M0FP45actql5actql20client__wire__policy6export34response__header__names__validated = (validate, names) => !!validate(names);
-function _M0TP45actql5actql20client__wire__policy6export25EffectHttpOriginalBinding(param0, param1, param2) {
+var _M0FP45actql5actql20client__wire__policy6export38effect__millisecond__is__safe__integer = Number.isSafeInteger;
+function _M0TP45actql5actql20client__wire__policy6export25EffectHttpOriginalBinding(param0, param1, param2, param3) {
   this.credentialReference = param0;
   this.matchRequest = param1;
   this.authorizationHeader = param2;
+  this.remainingAuthorizationMilliseconds = param3;
 }
 var _M0FP45actql5actql20client__wire__policy6export20rejected__attachment = kind => ({kind});
 var _M0FP45actql5actql20client__wire__policy6export20accepted__attachment = admission => ({kind: 'admitted', admission});
@@ -29216,6 +29218,9 @@ function _M0FP45actql5actql20client__wire__policy6export23credential__token__fit
 function _M0FP45actql5actql20client__wire__policy6export29valid__credential__grant__cid(cid) {
   return _M0FP35actql5actql20client__wire__policy9wire__cid(cid);
 }
+function _M0FP45actql5actql20client__wire__policy6export32effect__authorization__remaining(expires_at, observed) {
+  return _M0FP45actql5actql20client__wire__policy6export38effect__millisecond__is__safe__integer(expires_at) && (_M0FP45actql5actql20client__wire__policy6export38effect__millisecond__is__safe__integer(observed) && observed < expires_at) ? expires_at - observed : 0;
+}
 function _M0FP45actql5actql20client__wire__policy6export22effect__http__original(origin, resource_origin, path, verb_name, credential_environment, site_key, body, limit, headers, authentication_name, authentication_prefix) {
   const credentialReference = _M0MPC16option6Option10unwrap__orGAsE(credential_environment, site_key);
   let authentication;
@@ -29274,7 +29279,7 @@ function _M0FP45actql5actql20client__wire__policy6export22effect__http__original
         } else {
           const _Some$3 = _bind$3;
           const _authorize = _Some$3;
-          return new _M0TP45actql5actql20client__wire__policy6export25EffectHttpOriginalBinding(credentialReference, (url, secret, verb, names, values, wire) => _M0MP35actql5actql13connector__io18EffectHttpOriginal7matches(_original, url, secret, verb, names, values, wire) ? verb : undefined, (token, maximum) => _M0MPC16option6Option3mapGUssEAsE(_authorize(token, maximum), (header) => [header._0, header._1]));
+          return new _M0TP45actql5actql20client__wire__policy6export25EffectHttpOriginalBinding(credentialReference, (url, secret, verb, names, values, wire) => _M0MP35actql5actql13connector__io18EffectHttpOriginal7matches(_original, url, secret, verb, names, values, wire) ? verb : undefined, (token, maximum) => _M0MPC16option6Option3mapGUssEAsE(_authorize(token, maximum), (header) => [header._0, header._1]), _M0FP45actql5actql20client__wire__policy6export32effect__authorization__remaining);
         }
       }
     }

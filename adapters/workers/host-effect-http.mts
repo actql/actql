@@ -58,8 +58,8 @@ export function bindWorkerdEffectHttp(host: Parameters<typeof workerdHttp>[0],
       const physicalHeaders = new Headers();
       names.forEach((name, i) => physicalHeaders.append(name, values[i]));
       checkHeaderExtent(physicalHeaders);
-      const remaining = expires_at_milliseconds - Date.now();
-      if (!Number.isSafeInteger(remaining) || remaining <= 0) refuse('InstalledEffectCredentialExpired');
+      const remaining = binding.remainingAuthorizationMilliseconds(expires_at_milliseconds, Date.now());
+      if (remaining === 0) refuse('InstalledEffectCredentialExpired');
       signal.throwIfAborted();
       const live = AbortSignal.any([signal, AbortSignal.timeout(Math.min(remaining, 2_147_483_647))]);
       const token = await resolveSecret(Object.freeze({
@@ -69,7 +69,9 @@ export function bindWorkerdEffectHttp(host: Parameters<typeof workerdHttp>[0],
         expiresAtMilliseconds: expires_at_milliseconds,
       }), live);
       live.throwIfAborted();
-      if (Date.now() >= expires_at_milliseconds) refuse('InstalledEffectCredentialExpired');
+      if (binding.remainingAuthorizationMilliseconds(expires_at_milliseconds, Date.now()) === 0) {
+        refuse('InstalledEffectCredentialExpired');
+      }
       const selected = typeof token === 'string' ? binding.authorizationHeader(token, max_secret_bytes) : undefined;
       if (selected === undefined) refuse('RemoteCredentialSecretUnavailable');
       const [authName, authorization] = selected;
