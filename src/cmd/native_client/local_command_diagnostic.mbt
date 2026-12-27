@@ -38,7 +38,7 @@ priv enum LocalCommandDiagnosticKind {
   RuntimeRequirementsPorts
   RuntimeRequirementsCapacity
   RuntimeFragmentWork
-  RuntimeValuesLimit
+  RecordedPreparationUnsupported
   RuntimeRowExecutionLimit
   RuntimeExecutionByteLimit
   RuntimeModelTerminalFailure(@publication.BoundModelHttpFailure)
@@ -225,7 +225,6 @@ fn[T] local_stop_runtime_requirements(
 
 ///|
 fn[T] local_stop_recorded_preparation_refusal(
-  record : @local_host.NativeClientSubmittedIntentRecord,
   code : String,
   classification : String,
 ) -> T raise ClientStop {
@@ -234,10 +233,10 @@ fn[T] local_stop_recorded_preparation_refusal(
     @local_values.ClientLocalInitialRequirementsRefusal::RuntimeFragmentWork.problem() {
     command_preparation_diagnostic.val = RuntimeFragmentWork
   } else if problem ==
-    @local_values.ClientLocalInitialRequirementsRefusal::ValuesLimit.problem() &&
-    @local_host.native_client_submitted_preparation_refusal_phase(record) ==
-    "not_accepted" {
-    command_preparation_diagnostic.val = RuntimeValuesLimit
+    @local_values.ClientLocalInitialRequirementsRefusal::ValuesLimit.problem() {
+    // This public code is shared by several implementation limits. A saved
+    // refusal phase alone cannot identify which limit the input exceeded.
+    command_preparation_diagnostic.val = RecordedPreparationUnsupported
   }
   stop(problem.0)
 }
@@ -251,10 +250,10 @@ fn local_command_primary_diagnostic(message : String) -> (String, String) {
         @local_values.ClientLocalInitialRequirementsRefusal::RuntimeFragmentWork.problem().0,
         "The runtime fragment exceeds the installed work limit.",
       )
-    RuntimeValuesLimit =>
+    RecordedPreparationUnsupported =>
       (
         @local_values.ClientLocalInitialRequirementsRefusal::ValuesLimit.problem().0,
-        "The Values input exceeds the installed row limit.",
+        "The original input could not be prepared with the installed implementation limits.",
       )
     ParameterInvalid =>
       (

@@ -84,6 +84,34 @@ test "Preparation stage tags retain the same original failure across Read return
 }
 
 ///|
+test "Recorded implementation refusal preserves the public code without guessing a Values cause" {
+  local_command_diagnostic_reset()
+  defer local_command_diagnostic_reset()
+  let (code, classification) = @local_values.ClientLocalInitialRequirementsRefusal::ValuesLimit.problem()
+  let stopped = try {
+    local_stop_recorded_preparation_refusal(code, classification)
+    "unexpected success"
+  } catch {
+    ClientStop(message) => message
+  }
+  assert_eq(stopped, "ClientProgramUnsupported")
+  assert_eq(
+    @json.parse(local_command_failure_text(stopped, true)),
+    Json::object(
+      Map([
+        ("code", Json::string("ClientProgramUnsupported")),
+        (
+          "message",
+          Json::string(
+            "The original input could not be prepared with the installed implementation limits.",
+          ),
+        ),
+      ]),
+    ),
+  )
+}
+
+///|
 // This independently bounds every selected nullary presentation variant. It
 // does not fabricate read-only Request, normalization or authoring errors.
 test "Closed preparation stages fit the unchanged diagnostic writer envelope" {

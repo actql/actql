@@ -225,7 +225,7 @@ async fn local_submission_start(
           original == code {
           business.original.retain_primary(CommandBusinessModelHttp(issue))
         }
-        local_stop_recorded_preparation_refusal(record, code, classification)
+        local_stop_recorded_preparation_refusal(code, classification)
       }
       Ok(ExistingName(NamedSubmission(_, record))) =>
         match @local_host.native_local_submission_record_phase(record) {
@@ -236,9 +236,7 @@ async fn local_submission_start(
               @local_host.native_client_submitted_intent_reference(record),
             )
           PreparationRefused(code, classification) =>
-            local_stop_recorded_preparation_refusal(
-              record, code, classification,
-            )
+            local_stop_recorded_preparation_refusal(code, classification)
           AwaitingAdmission => stop("LocalSubmissionAcceptanceUnknown")
         }
       Ok(ExistingName(_)) => stop("LocalSubmissionAcceptanceUnknown")

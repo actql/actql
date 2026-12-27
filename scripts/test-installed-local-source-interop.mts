@@ -1701,6 +1701,9 @@ async function checkInitialInputRefusal(kind: string,
   assert.equal(refused.stdout, '');
   const diagnostic = JSON.parse(refused.stderr);
   assert.equal(diagnostic.code, problem.code);
+  if (problem.code === 'ClientProgramUnsupported') {
+    assert.equal(diagnostic.message, 'The original input could not be prepared with the installed implementation limits.');
+  }
   const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
   const databasePath = join(directory, stateDirectory, journalDatabaseFile);
   const database = new DatabaseSync(databasePath, {readOnly: true});

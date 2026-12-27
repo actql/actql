@@ -857,6 +857,88 @@ test "Native preparation refusal settles only the exact original preparing revis
 }
 
 ///|
+test "Native named submission replays its original Values refusal without starting a Run" {
+  with_canonical_saved_policy_resources(fixture => {
+    canonical_saved_policy_read(
+      fixture,
+      "named-initial-values-refusal",
+      false,
+      capture => {
+        let policy = capture
+          .bind_adopted_sdk_run_policy_in_original_read()
+          .unwrap()
+        let (principal, connection) = policy.subjects()
+        let scope = capture
+          .authority_scope_cid_in_original_read(principal, connection)
+          .unwrap()
+        let epoch = capture
+          .issue_epoch_in_original_read(principal, connection, scope, 1000.0)
+          .unwrap()
+        let name = "named-values-limit"
+        let reference = prepare_native_client_submission_reference(epoch, name).unwrap()
+        let (intent, preparation, _, _, _) = submitted_run_test_input(
+          reference,
+          name,
+          scope~,
+        ) catch {
+          _ => abort("Refusal test preparation unavailable")
+        }
+        let input : NativeLocalPreparedSubmission = {
+          authority: AdoptedPolicy(policy, { name: Some(name), restart: None, }),
+          scope,
+          reference,
+          preparation,
+          intent,
+          preparing_attempt: ("local", "named-values-attempt"),
+        }
+        let recovery : NativeLocalCancelledSaveRecovery[Unit] = {
+          clock: () => abort("Unexpected Save recovery clock"),
+          bind_publisher: (_, _) => abort("Unexpected Save recovery Store"),
+          read_error: _ => (),
+          save_error: _ => (),
+        }
+        let problem = @local.ClientLocalInitialRequirementsRefusal::ValuesLimit.problem()
+        guard capture.begin_prepared_local_submission(
+            input,
+            () => 1001.0,
+            recovery,
+            preparation_refusal=Some(InitialInput(policy, problem)),
+          )
+          is Ok(RefusedPreparation(original, true)) else {
+          abort("The initial named refusal was not stored")
+        }
+        assert_eq(original.revision, 1L)
+        assert_eq(original.preparation_problem, Some(problem))
+        guard capture.begin_prepared_local_submission(
+            input,
+            () => 1002.0,
+            recovery,
+          )
+          is Ok(ExistingName(NamedSubmission(false, repeated))) else {
+          abort("The named refusal was not returned on re-submission")
+        }
+        assert_eq(repeated.reference.wire, reference.wire)
+        assert_eq(repeated.revision, original.revision)
+        assert_eq(repeated.preparation_problem, Some(problem))
+        assert_true(repeated.run_admission is None)
+        guard capture.opening is JournalAcquired(host) else {
+          abort("Original Journal was not retained")
+        }
+        for
+          namespace_name in [
+            "client_runs", "client_run_execution_decisions", "public_index",
+          ] {
+          assert_true(
+            host.database.scan_after(namespace_name, "")
+            is Err(@sqlite.NotFound),
+          )
+        }
+      },
+    )
+  })
+}
+
+///|
 test "Native selected subjects retain definite Model preparation refusal on the exact Submission" {
   with_canonical_saved_policy_resources(fixture => {
     canonical_saved_policy_read(fixture, "model-preparation-refused", false, capture => {
