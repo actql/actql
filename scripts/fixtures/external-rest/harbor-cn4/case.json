@@ -1,0 +1,208 @@
+{
+  "id": "harbor_inspection_update",
+  "connector": {
+    "kind": "definition",
+    "path": "connector.json",
+    "sha256": "2f4d28cc4055c75d48747229a8b9dfd4b0f21a455c3245011ffa7ad7052ef69d"
+  },
+  "connection": "harbor",
+  "seed": {
+    "pages": {
+      "berths": {
+        "berths": [
+          {
+            "berth_id": "B-2",
+            "status": "open"
+          },
+          {
+            "berth_id": "A-1",
+            "status": "open"
+          }
+        ]
+      },
+      "inspections": {
+        "inspections": [
+          {
+            "berth_id": "C-3",
+            "required_status": "closed"
+          },
+          {
+            "berth_id": "A-1",
+            "required_status": "restricted"
+          }
+        ]
+      }
+    }
+  },
+  "mutation": {
+    "operation": "update_berth_status",
+    "implementation": {"language": "MoonBit", "scope": "connector"},
+    "mappingRequest": {
+      "resource": "berths",
+      "kind": "update",
+      "key": null,
+      "target_schema": {
+        "type": "object",
+        "nullable": false,
+        "additional_properties": false,
+        "fields": {
+          "berth_id": {
+            "type": "string",
+            "nullable": false
+          },
+          "status": {
+            "type": "string",
+            "nullable": false
+          }
+        }
+      },
+      "write_fields": [
+        "status"
+      ],
+      "row_mapping": {
+        "status": {
+          "field": "required_status",
+          "null_behavior": "reject"
+        }
+      }
+    },
+    "mappingRef": "mapping:harbor/berths/update-40c4aa6c0b5d54c0.v1",
+    "exchange": {
+      "method": "PATCH",
+      "path": "/v2/berths/A-1",
+      "requestBody": {
+        "status": "restricted"
+      },
+      "responseStatus": 200,
+      "responseBody": {
+        "berth_id": "A-1",
+        "status": "restricted"
+      }
+    }
+  },
+  "program": {
+    "version": "actql/0.1",
+    "id": "harbor_inspection_update",
+    "stages": [
+      {
+        "id": "review",
+        "inputs": {
+          "berths": {
+            "connector": "harbor",
+            "resource": "berths"
+          },
+          "inspections": {
+            "connector": "harbor",
+            "resource": "inspections"
+          }
+        },
+        "steps": [
+          {
+            "from": "berths",
+            "as": "updates",
+            "join": {
+              "with": "inspections",
+              "kind": "inner",
+              "cardinality": "one_to_one",
+              "on": [
+                {
+                  "left": "berth_id",
+                  "right": "berth_id"
+                }
+              ],
+              "select": {
+                "berth_id": "left.berth_id",
+                "required_status": "right.required_status"
+              }
+            }
+          }
+        ],
+        "results": {
+          "rows": {
+            "from": "updates",
+            "fields": [
+              "berth_id",
+              "required_status"
+            ]
+          }
+        },
+        "effects": {
+          "save": {
+            "update": {
+              "target": "connector://harbor/berths",
+              "from": {
+                "result": "rows"
+              },
+              "mapping": "mapping:harbor/berths/update-40c4aa6c0b5d54c0.v1",
+              "id": "berth_id",
+              "set": {
+                "status": {
+                  "field": "required_status"
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "results": {
+      "rows": {
+        "from": {
+          "stage": "review",
+          "result": "rows"
+        }
+      }
+    }
+  },
+  "expected": {
+    "rows": [
+      {
+        "berth_id": "A-1",
+        "required_status": "restricted"
+      }
+    ],
+    "targets": {
+      "beforeApproval": {
+        "A-1": "open",
+        "B-2": "open"
+      },
+      "afterRecovery": {
+        "A-1": "restricted",
+        "B-2": "open"
+      }
+    },
+    "sourceReads": {
+      "GET /v2/berths": 1,
+      "GET /v2/inspections": 1
+    },
+    "beforeApproval": {
+      "checkpointKind": "effect_set",
+      "writes": 0,
+      "receipts": 0
+    },
+    "afterReceiptCommitBeforeReply": {
+      "writes": 1,
+      "receipts": 1,
+      "receiptState": "applied"
+    },
+    "afterReopen": {
+      "differentPid": true,
+      "sameOriginals": [
+        "run_id",
+        "run_definition_cid",
+        "checkpoint_cid",
+        "dispatch_entry_cid",
+        "receipt_record_key",
+        "receipt_revision",
+        "receipt_body"
+      ],
+      "status": "succeeded",
+      "physicalStop": "confirmed",
+      "writes": 1,
+      "receipts": 1,
+      "additionalWrites": 0,
+      "additionalSourceReads": 0
+    },
+    "handwrittenCoreChanges": 0
+  }
+}

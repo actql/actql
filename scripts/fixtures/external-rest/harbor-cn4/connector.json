@@ -1,0 +1,78 @@
+{
+  "version": "actql-rest-connector/0.1",
+  "id": "harbor",
+  "origin": "https://api.harbor.example.invalid",
+  "auth": {
+    "kind": "bearer"
+  },
+  "sources": {
+    "berths": {
+      "read": {
+        "method": "GET",
+        "path": "/v2/berths"
+      },
+      "pagination": {
+        "kind": "none",
+        "items": [
+          "berths"
+        ]
+      },
+      "uniqueKey": "berth_id",
+      "fields": [
+        {
+          "name": "berth_id",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "nullable": false
+        }
+      ],
+      "limits": {
+        "maxPageRows": 2,
+        "maxPageBytes": 256,
+        "maxPages": 1,
+        "maxRows": 2,
+        "maxNodes": 64,
+        "maxDepth": 6,
+        "maxCursorBytes": 32
+      }
+    },
+    "inspections": {
+      "read": {
+        "method": "GET",
+        "path": "/v2/inspections"
+      },
+      "pagination": {
+        "kind": "none",
+        "items": [
+          "inspections"
+        ]
+      },
+      "uniqueKey": "berth_id",
+      "fields": [
+        {
+          "name": "berth_id",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "required_status",
+          "type": "string",
+          "nullable": false
+        }
+      ],
+      "limits": {
+        "maxPageRows": 2,
+        "maxPageBytes": 256,
+        "maxPages": 1,
+        "maxRows": 2,
+        "maxNodes": 64,
+        "maxDepth": 6,
+        "maxCursorBytes": 32
+      }
+    }
+  }
+}
