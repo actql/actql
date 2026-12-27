@@ -47,6 +47,9 @@ priv struct InstalledLocalCheckWork {
   mut effect_plan_input : @resources.PreparationBodyBorrow[
     @host.PreparedClientEffectComputation,
   ]?
+  mut program_plan_input : @resources.PreparationBodyBorrow[
+    @host.PreparedClientProgram,
+  ]?
   mut entered : Bool
 }
 
@@ -132,6 +135,12 @@ fn InstalledLocalCheckWork::close(self : Self) -> Result[Unit, String] {
         return Err("ClientDispatchCleanupPending")
       }
       self.effect_plan_input = None
+    }
+    if self.program_plan_input is Some(input) {
+      guard @resources.return_preparation_body_borrow(input) is Ok(_) else {
+        return Err("ClientDispatchCleanupPending")
+      }
+      self.program_plan_input = None
     }
     guard @client.retire_backed_request_preparation_payload(parent) is Ok(_) else {
       return Err("ClientDispatchCleanupPending")
@@ -320,29 +329,64 @@ fn installed_static_read_request_issue(explanation : Bool) -> String {
 }
 
 ///|
-// Use the original project's Model metadata and checked Effect input on the
+// Use the original project's Model metadata and checked input on the
 // same Request. Only the graph is used by the static compiler.
-fn InstalledLocalCheckWork::prepare_static_mock_effect_graphs(
+fn InstalledLocalCheckWork::prepare_static_mock_graphs(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
   parent : @client.ClientRequestPreparation[InstalledLocalCheckInput],
   input : InstalledLocalCheckInput,
+  kind : @client.ClientRequestComputationKind,
 ) -> Result[Array[@host.ClientInferPlanGraph], String] {
   let refused = "InvalidClientHostPlanView"
-  guard @client.borrow_request_effect_plan_input(
-      parent,
-      input,
-      static_models=true,
-    )
-    is Ok(borrow) else {
-    return Err(refused)
-  }
-  self.effect_plan_input = Some(borrow)
-  guard @resources.preparation_body_borrow_value(borrow) is Some(prepared) &&
-    @host.prepared_client_effect_infer_occurrences(prepared)
-    is Some(occurrences) else {
-    return Err(refused)
+  let occurrences = match kind {
+    Effect => {
+      guard @client.borrow_request_effect_plan_input(
+          parent,
+          input,
+          static_models=true,
+        )
+        is Ok(borrow) else {
+        return Err(refused)
+      }
+      self.effect_plan_input = Some(borrow)
+      guard @resources.preparation_body_borrow_value(borrow) is Some(prepared) &&
+        @host.prepared_client_effect_infer_occurrences(prepared)
+        is Some(occurrences) else {
+        return Err(refused)
+      }
+      occurrences
+    }
+    Pure => {
+      guard @client.borrow_request_program_plan_input(parent, input)
+        is Ok(borrow) else {
+        return Err(refused)
+      }
+      self.program_plan_input = Some(borrow)
+      guard @resources.preparation_body_borrow_value(borrow) is Some(prepared) &&
+        @host.prepared_client_composed_infer_occurrences(prepared)
+        is Some(occurrences) else {
+        return Err(refused)
+      }
+      if !occurrences.is_empty() {
+        // Select the existing Model Plan loan on the same Request as CLI.
+        guard @resources.return_preparation_body_borrow(borrow) is Ok(_) else {
+          return Err("ClientDispatchCleanupPending")
+        }
+        self.program_plan_input = None
+        guard @client.borrow_request_model_plan_input(parent, input)
+          is Ok(model) else {
+          return Err(refused)
+        }
+        self.program_plan_input = Some(model)
+        guard @resources.preparation_body_borrow_value(model) is Some(selected) &&
+          physical_equal(prepared, selected) else {
+          return Err(refused)
+        }
+      }
+      occurrences
+    }
   }
   let graphs = []
   if occurrences.is_empty() {
@@ -369,12 +413,19 @@ fn InstalledLocalCheckWork::prepare_static_mock_effect_graphs(
       return Err("ClientDispatchCleanupPending")
     }
     self.entered = true
-    guard selected is Ok((execution, provider)) &&
-      @installed_host.native_local_effect_keyed_model_profile(
-        occurrence, listings,
-      )
-      is Ok(keyed_native_profile) &&
-      @installed_host.prepare_file_effect_model_graph(
+    guard selected is Ok((execution, provider)) else { return Err(refused) }
+    let keyed_native_profile = if kind == @client.Effect {
+      match
+        @installed_host.native_local_effect_keyed_model_profile(
+          occurrence, listings,
+        ) {
+        Ok(profile) => profile
+        Err(_) => return Err(refused)
+      }
+    } else {
+      None
+    }
+    guard @installed_host.prepare_file_effect_model_graph(
         parent,
         input,
         occurrence,
@@ -489,10 +540,10 @@ fn InstalledLocalCheckWork::run(
       issue =>
         return Err(installed_plan_refusal(issue, "InvalidClientHostPlanView"))
     }
-    let infers = if kind == @client.Effect &&
+    let infers = if (kind == @client.Effect || read.explanation) &&
       journal.sdk_mock_project_selected() {
       match
-        self.prepare_static_mock_effect_graphs(journal, runtime, parent, input) {
+        self.prepare_static_mock_graphs(journal, runtime, parent, input, kind) {
         Ok(graphs) => graphs
         Err("InvalidClientHostPlanView") if read.explanation =>
           return Err("InvalidClientHostStaticExplanationView")
@@ -518,6 +569,7 @@ fn InstalledLocalCheckWork::run(
             work.planning_work,
             None,
             debug_entry_installed~,
+            infers~,
           )
         Effect =>
           @client.request_prepared_static_effect_explanation_wire(
@@ -856,6 +908,7 @@ fn InstalledLocalRuntime::check_installed_request(
       scope: scope_owner,
       parent: None,
       effect_plan_input: None,
+      program_plan_input: None,
       entered: false,
     }
     original.static_check = Some(check)

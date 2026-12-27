@@ -68,12 +68,27 @@ function ports({decisionFailure, closeFailure, closeObservationFailure, closeObs
       const result = checkReply ? checkReply(value, text) : value;
       checkInputs.set(result, {kind: 'text', text}); return result;
     },
-    async plan() {calls.push('plan'); return effectfulStaticExplanationFixture().plan;},
+    async plan(text: string) {
+      if (text !== source) {
+        assert.equal(text, source.slice(0, source.indexOf('\n|> EFFECT UPDATE ')) + ';\n');
+        calls.push('result-plan');
+        throw Object.assign(new Error('Pure Model plan is unavailable'), {code: 'InvalidClientHostPlanView'});
+      }
+      calls.push('plan'); return effectfulStaticExplanationFixture().plan;
+    },
     async explain(text: string, options: unknown) {
-      assert.equal(text, source);
       assert.deepEqual(options, {format: 'aql'});
+      const effect = effectfulStaticExplanationFixture();
+      const model = effect.context.items.find(item => item.kind === 'model_task')!;
+      model.task_id = 'model-task:deal-review.v1';
+      if (text !== source) {
+        assert.equal(text, source.slice(0, source.indexOf('\n|> EFFECT UPDATE ')) + ';\n');
+        calls.push('result-explain');
+        return {...effect, plan: effect.plan.computation.plan_view,
+          context: {...effect.context, items: effect.context.items.filter(item => item.kind !== 'effect_set')}};
+      }
       calls.push('explain');
-      return effectfulStaticExplanationFixture();
+      return effect;
     },
     async close() {calls.push('close'); if (closeFailure) throw closeFailure;},
   };
@@ -252,6 +267,9 @@ for (const template of ['churn-risk-mock', 'deal-review-mock']) test(`RC static 
   for (const call of f.checks) assert.deepEqual(call.options, {kind: 'text', format: 'aql', scope: 'bound_input'});
   assert.deepEqual(result.staticChecks!.map(value => (value.check as Completed).report.verdict), ['invalid', 'undetermined']);
   assert.equal(f.calls.filter(value => value === 'explain').length, template === 'deal-review-mock' ? 1 : 0);
+  assert.equal(f.calls.filter(value => value === 'result-plan').length, template === 'deal-review-mock' ? 1 : 0);
+  assert.equal(f.calls.filter(value => value === 'result-explain').length, template === 'deal-review-mock' ? 1 : 0);
+  assert.equal(result.resultExplanation?.plan.version, template === 'deal-review-mock' ? 'actql-plan-view/0.1' : undefined);
   assert.equal(f.calls.filter(value => value === 'close').length, 1);
   assert(!f.calls.includes('start') && !f.calls.includes('approved'));
   assert.deepEqual(result.firstClose, {attempted: true, returned: true});
