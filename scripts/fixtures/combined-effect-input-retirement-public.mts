@@ -32,183 +32,135 @@ const openedDatabases = recorder.observeCombinedRunJournal(installation);
 const {connect} = await import(pathToFileURL(join(resolve(consumerPath), 'node_modules/@actql/node/index.mjs')).href) as
   {connect(options: unknown): Promise<PublicClient>};
 const open = () => connect({mode: 'local', installation: {directory: installation}, profile: 'mock'});
-const before = observeEffectInputRetirement(installation, material);
-assert.deepEqual(before.reservation, {bytes: 742, objects: 1});
+const original = JSON.parse(readFileSync(join(handoff, 'handoff.json'), 'utf8'));
+const observe = () => observeEffectInputRetirement(installation, original, material);
+const before = observe();
+assert.equal(before.runStatus, 'cancelled');
+assert.equal(before.state, 'reclaiming');
 
-type ScanCounts = {pages: number; keys: number; points: number; published: number; savedRuns: number};
-type RetirementReads = Record<'cold' | 'close', ScanCounts>;
-async function withReads(action: (phase: (value: 'close') => void) => Promise<void>) {
-  let phase: 'cold' | 'close' = 'cold';
-  const counts: RetirementReads = {
-    cold: {pages: 0, keys: 0, points: 0, published: 0, savedRuns: 0},
-    close: {pages: 0, keys: 0, points: 0, published: 0, savedRuns: 0},
-  };
-  const originalIterate = StatementSync.prototype.iterate;
-  const originalGet = StatementSync.prototype.get;
+const databaseFile = join(installation, 'state', 'client.sqlite3');
+function database<T>(work: (db: DatabaseSync) => T): T {
+  const db = new DatabaseSync(databaseFile);
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    const value = work(db);
+    db.exec('COMMIT');
+    return value;
+  } finally {db.close();}
+}
+
+// The installed Host selects checkpoint locators. It must not scan the
+// history of retired generations or unrelated published result owners.
+async function withReads() {
+  const counts = {locators: [] as string[], owners: 0, published: 0, runs: 0};
+  const iterate = StatementSync.prototype.iterate;
   StatementSync.prototype.iterate = function(this: StatementSync, ...args: unknown[]) {
-    const cursor = Reflect.apply(originalIterate, this, args) as ReturnType<StatementSync['iterate']>;
-    if (this.sourceSQL.includes('INDEXED BY actql_effect_source_holding_pending')) {
-      const read = counts[phase];
-      read.pages++;
+    const cursor = Reflect.apply(iterate, this, args) as ReturnType<typeof iterate>;
+    const operands = args[0] !== null && typeof args[0] === 'object' ? Object.values(args[0]) : args;
+    if (operands.includes('client_checkpoint_id_index') && /record_key\s*>\s*\?/u.test(this.sourceSQL)) {
       const next = cursor.next.bind(cursor);
       cursor.next = () => {
         const row = next();
-        if (!row.done) read.keys++;
+        if (!row.done) {
+          const key = Array.isArray(row.value) ? row.value[0] : row.value.record_key;
+          assert.equal(typeof key, 'string');
+          counts.locators.push(key);
+        }
         return row;
       };
     }
+    if (operands.includes('effect_result_payload_owner')) counts.owners++;
+    if (operands.includes('public_index')) counts.published++;
+    if (operands.includes('client_runs')) counts.runs++;
     return cursor;
   };
-  StatementSync.prototype.get = function(this: StatementSync, ...args: unknown[]) {
-    const operands = args[0] !== null && typeof args[0] === 'object' ? Object.values(args[0]) : args;
-    if (/FROM main\.actql_records\b/u.test(this.sourceSQL) && /record_key\s*=\s*\?/u.test(this.sourceSQL)) {
-      if (operands.includes('effect_source_custody')) counts[phase].points++;
-      if (operands.includes('client_runs')) counts[phase].savedRuns++;
-      if (operands.includes('public_index')) counts[phase].published++;
-    }
-    return Reflect.apply(originalGet, this, args);
-  };
-  try {await action(value => { phase = value; });}
-  finally {
-    StatementSync.prototype.iterate = originalIterate;
-    StatementSync.prototype.get = originalGet;
-  }
+  try {
+    const client = await open();
+    await client.close();
+  } finally {StatementSync.prototype.iterate = iterate;}
   return counts;
 }
 
 const initialDirectory = process.cwd();
 try {
   process.chdir(handoff);
-  assert.equal(before.state, 'reclaiming');
-  const databaseFile = join(installation, 'state', 'client.sqlite3');
-  const fakeKey = (id: number) => 'sha256:' + id.toString(16).padStart(64, '0');
-  function seedHistory(start: number, end: number) {
-    if (start === end) return;
-    const db = new DatabaseSync(databaseFile);
-    try {
-      const template = db.prepare("SELECT body FROM actql_records WHERE namespace = 'effect_source_custody' AND record_key = ?")
-        .get(material!)?.body;
-      assert.ok(template instanceof Uint8Array);
-      const custody = JSON.parse(Buffer.from(template).toString('utf8'));
-      const insert = db.prepare("INSERT INTO actql_records VALUES ('effect_source_custody', ?, 1, ?)");
-      db.exec('BEGIN IMMEDIATE');
-      for (let id = start; id < end; id++) {
-        const holding = fakeKey(1000 + id);
-        insert.run(holding, Buffer.from(JSON.stringify({...custody, holding_cid: holding, cleanup_complete: true})));
-      }
-      db.exec('COMMIT');
-    } finally {db.close();}
-  }
-  const reads: {completed: number; counts: RetirementReads}[] = [];
-  let inserted = 0;
-  for (const completed of [0, 100, 1000]) {
-    seedHistory(inserted, completed);
-    inserted = completed;
-    const counts = await withReads(async closing => {
-      const client = await open();
-      closing('close');
-      await client.close();
-    });
-    assert.equal(counts.cold.pages, 1);
-    assert.equal(counts.close.pages, 1);
-    assert.equal(counts.cold.keys, 1);
-    assert.equal(counts.close.keys, 1);
-    assert.ok(counts.cold.points > 0 && counts.close.points > 0);
-    if (reads.length !== 0) assert.deepEqual(counts, reads[0]!.counts);
-    reads.push({completed, counts});
-    assert.deepEqual(observeEffectInputRetirement(installation, material), before);
-  }
-
-  // Publication selection needs the indexed pointer only. Give each fixture
-  // holding a distinct, canonical Run Definition and a matching public pointer.
-  // Omit saved Run bodies so any attempt to restore them is observable.
-  const {ref} = JSON.parse(readFileSync('handoff.json', 'utf8')) as
-    {ref: {namespaceId: string; authorityScopeCid: string}};
-  const pending = (id: number) => 'sha256:' + 'f'.repeat(60) + id.toString(16).padStart(4, '0');
+  const {ref} = original;
   const sha = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-  const publicKey = (definition: string) => sha({
-    authority_scope_cid: ref.authorityScopeCid, namespace_id: ref.namespaceId,
-    run_definition_cid: definition, version: 'actql-public-index-key/0.1',
+  const fakeKey = (id: number) => 'sha256:' + id.toString(16).padStart(64, '0');
+  const history = database(db => {
+    const run = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?")
+      .get(before.identity.request);
+    assert(run?.body instanceof Uint8Array);
+    const definition = JSON.parse(JSON.parse(Buffer.from(run.body).toString('utf8')).run_definition);
+    assert.equal(definition.run_definition_cid, ref.runDefinitionCid);
+    delete definition.run_definition_cid;
+    const locator = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'client_checkpoint_id_index'").all();
+    assert.equal(locator.length, 1);
+    return {definition, key: String(locator[0]!.record_key)};
   });
+  const reads: {retired: number; published: number; observed: Awaited<ReturnType<typeof withReads>>}[] = [];
   const publishedKeys: string[] = [];
-  const publishedReads: {published: number; counts: RetirementReads}[] = [];
+  let inserted = 0;
   for (const count of [0, 100, 1000]) {
-    if (publishedKeys.length < count) {
-      const history = new DatabaseSync(databaseFile);
-      try {
-        const template = history.prepare("SELECT body FROM actql_records WHERE namespace = 'effect_source_custody' AND record_key = ?").get(material)?.body;
-        assert.ok(template instanceof Uint8Array);
-        const custody = JSON.parse(Buffer.from(template).toString('utf8'));
-        const originalDefinition = JSON.parse(custody.run_definition);
-        const {run_definition_cid: originalCid, ...definition} = originalDefinition;
-        assert.equal(originalCid, 'sha256:' + sha(definition));
-        const insert = history.prepare("INSERT INTO actql_records VALUES (?, ?, ?, ?)");
-        history.exec('BEGIN IMMEDIATE');
-        for (let index = publishedKeys.length; index < count; index++) {
-          const holding = pending(index);
-          assert.ok(material < holding);
-          const named = {...definition, run_id: 'published-fixture-' + index};
-          const cid = 'sha256:' + sha(named);
-          const runDefinition = Object.fromEntries(Object.entries({...named, run_definition_cid: cid}).sort(([a], [b]) => a < b ? -1 : 1));
-          insert.run('effect_source_custody', holding, 2, Buffer.from(JSON.stringify({...custody, holding_cid: holding,
-            run_definition: JSON.stringify(runDefinition)})));
-          const key = publicKey(cid);
-          insert.run('public_index', key, 0, Buffer.from('sha256:' + '3'.repeat(64)));
-          publishedKeys.push(key);
-        }
-        history.exec('COMMIT');
-      } finally {history.close();}
-    }
-    const counts = await withReads(async closing => {
-      const client = await open();
-      closing('close');
-      await client.close();
+    database(db => {
+      const insert = db.prepare('INSERT INTO actql_records VALUES (?, ?, ?, ?)');
+      for (let id = inserted; id < count; id++) {
+        insert.run('effect_result_payload_owner', fakeKey(1000 + id), 1, Buffer.from('retired'));
+        const definition = 'sha256:' + sha({...history.definition, run_id: fakeKey(3000 + id)});
+        const key = sha({authority_scope_cid: ref.authorityScopeCid, namespace_id: ref.namespaceId,
+          run_definition_cid: definition, version: 'actql-public-index-key/0.1'});
+        // No saved Run body for these unrelated publication pointers.
+        insert.run('effect_result_payload_owner', fakeKey(5000 + id), 0, Buffer.from(JSON.stringify([
+          'actql-native-effect-result-payload-owner/0.1', definition, fakeKey(7000 + id),
+          fakeKey(9000 + id), fakeKey(11000 + id)])));
+        insert.run('public_index', key, 0, Buffer.from('sha256:' + '3'.repeat(64)));
+        publishedKeys.push(key);
+      }
     });
-    assert.deepEqual(counts, reads[0]!.counts);
-    publishedReads.push({published: count, counts});
-    assert.deepEqual(observeEffectInputRetirement(installation, material), before);
+    inserted = count;
+    const observed = await withReads();
+    assert.deepEqual(observed.locators, [history.key]);
+    assert(observed.runs > 0 && observed.owners > 0 && observed.published > 0);
+    if (reads.length) assert.deepEqual(observed, reads[0]!.observed);
+    reads.push({retired: count, published: count, observed});
+    assert.deepEqual(observe(), before);
   }
-  const cleanup = new DatabaseSync(databaseFile);
-  try {
-    const remove = cleanup.prepare('DELETE FROM actql_records WHERE namespace = ? AND record_key = ?');
-    cleanup.exec('BEGIN IMMEDIATE');
-    for (const [id, key] of publishedKeys.entries()) {
-      remove.run('public_index', key);
-      remove.run('effect_source_custody', pending(id));
-    }
-    cleanup.exec('COMMIT');
-  } finally {cleanup.close();}
 
-  // A blocked page must not keep the valid original at position 17 from
-  // being processed during an immediate shutdown.
-  const db = new DatabaseSync(databaseFile);
-  try {
-    const preceding = Array.from({length: 16}, (_, index) => fakeKey(index));
-    assert.ok(preceding.every(key => key < material!));
-    const insert = db.prepare("INSERT INTO actql_records VALUES ('effect_source_custody', ?, 0, ?)");
+  // Stop a real page on its last damaged locator. The next cold open
+  // must resume after it and process the original as the seventeenth.
+  const preceding = Array.from({length: 16}, (_, index) => index.toString(16).padStart(64, '0'));
+  assert(preceding.every(key => key < history.key));
+  database(db => {
+    const remove = db.prepare('DELETE FROM actql_records WHERE namespace = ? AND record_key = ? AND revision = 0');
+    for (const [id, key] of publishedKeys.entries()) {
+      assert.equal(remove.run('public_index', key).changes, 1);
+      assert.equal(remove.run('effect_result_payload_owner', fakeKey(5000 + id)).changes, 1);
+    }
+    const insert = db.prepare("INSERT INTO actql_records VALUES ('client_checkpoint_id_index', ?, 0, ?)");
     for (const key of preceding) insert.run(key, Buffer.from('unavailable fixture original'));
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM actql_records WHERE namespace = 'effect_source_custody' AND revision = 0 AND record_key < ?")
-      .get(material!)?.n, 16);
-  } finally {db.close();}
-  unlinkSync(join(installation, 'results', before.allocation, 'test-owned-obstruction'));
-  const sweep = await withReads(async closing => {
-    const client = await open();
-    closing('close');
-    await client.close();
   });
-  assert.equal(sweep.cold.keys, 16);
-  assert.equal(sweep.close.pages, 2);
-  assert.equal(sweep.close.keys, 17);
-  const after = observeEffectInputRetirement(installation, material, 'retired');
+  const blocked = await withReads();
+  assert.deepEqual(blocked.locators, preceding);
+  assert.deepEqual(observe(), before);
+  database(db => {
+    const cursor = db.prepare("SELECT body FROM actql_records WHERE namespace = 'native_expired_review_cursor'").get();
+    assert(cursor?.body instanceof Uint8Array);
+    assert.equal(Buffer.from(cursor.body).toString('utf8'), preceding.at(-1));
+  });
+  unlinkSync(join(installation, 'results', before.identity.allocation, 'test-owned-obstruction'));
+  const sweep = await withReads();
+  assert.deepEqual(sweep.locators, [history.key]);
+  const after = observe();
   assertEffectInputRetired(before, after);
-  const done = new DatabaseSync(databaseFile, {readOnly: true});
-  try {
-    assert.equal(done.prepare("SELECT COUNT(*) AS n FROM actql_records WHERE namespace = 'effect_source_custody' AND revision = 1")
-      .get()?.n, 1000);
-  } finally {done.close();}
+  database(db => {
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM actql_records WHERE namespace = 'effect_result_payload_owner' AND revision = 1 AND body = ?")
+      .get(Buffer.from('retired'))?.n, 1001);
+    const remove = db.prepare("DELETE FROM actql_records WHERE namespace = 'client_checkpoint_id_index' AND record_key = ?");
+    for (const key of preceding) assert.equal(remove.run(key).changes, 1);
+  });
   const dbOpens = openedDatabases();
   assert.equal(dbOpens.legacy, 0);
-  console.log(JSON.stringify({reads, publishedReads, sweep, position: 17, before, after, dbOpens}));
+  console.log(JSON.stringify({reads, blocked, sweep, position: 17, dbOpens}));
 } finally {
   process.chdir(initialDirectory);
   registration.deregister();

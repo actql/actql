@@ -7,10 +7,10 @@ import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {connect, type Client, type RunReference} from '@actql/node';
 import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fixture.mjs';
-import {assertEffectInputRetired, observeEffectInputRetirement} from './observe-effect-input-retirement.mjs';
+import {assertEffectInputRetired, assertHeldEffectInput, observeEffectInputRetirement} from './observe-effect-input-retirement.mjs';
 
 type FileSnapshot = {bytes: string; file: {dev: string; ino: string; size: string; mtimeNs: string}};
-type CheckpointSummary = Parameters<Client['reviewCheckpoint']>[0];
+type CheckpointSummary = Exclude<Parameters<Client['reviewCheckpoint']>[0], string>;
 type Handoff = {template: string; variant: string; before: FileSnapshot; ref: RunReference;
   runId: string; checkpointId: string; summary: CheckpointSummary; reviewBase64: string};
 type ErrorCode = {code?: string};
@@ -81,6 +81,13 @@ try {
   assert.equal(before.checkpoint!.id, original.checkpointId);
   actual.originalRun = true;
   if (mode === 'paused-cancel') {
+    const waiting = observeEffectInputRetirement('.actql', original);
+    assert.equal(waiting.runStatus, 'waiting_checkpoint');
+    assertHeldEffectInput(waiting);
+    await save('.waiting-input.json', waiting);
+    const obstruction = join('.actql', 'results', waiting.identity.allocation, 'test-owned-obstruction');
+    await writeFile(obstruction, '', {flag: 'wx', mode: 0o600});
+    retirementObstruction = obstruction;
     const cancellation = await execution.cancel();
     // Keep the exact returned operation before any outcome assertion/wait.
     await save('.cancellation.json', cancellation);
@@ -88,10 +95,13 @@ try {
     const terminal = await execution.wait();
     assert.equal(terminal.run_id, original.runId); assert.equal(terminal.status, 'cancelled');
     assert.equal(terminal.control!.physical_stop, 'confirmed'); assert.equal(terminal.result_available, false);
-    effectBeforeClose = observeEffectInputRetirement('.actql');
-    const obstruction = join('.actql', 'results', effectBeforeClose.allocation, 'test-owned-obstruction');
-    await writeFile(obstruction, '', {flag: 'wx', mode: 0o600});
-    retirementObstruction = obstruction;
+    effectBeforeClose = observeEffectInputRetirement('.actql', original, waiting.identity.material);
+    await save('.cancelled-input.json', effectBeforeClose);
+    const accepted = cancellation.cancellation;
+    assert.deepEqual(accepted.ref, original.ref);
+    assert.equal(accepted.cancelRef.expectedRevision, waiting.runRevision);
+    assert.deepEqual(effectBeforeClose, {...waiting, runStatus: 'cancelled', runRevision: accepted.revision,
+      cancelId: accepted.cancelRef.cancelId, state: 'reclaiming', payloadRevision: waiting.payloadRevision + 1});
     Object.assign(actual, {runStatus: terminal.status, physicalStop: terminal.control!.physical_stop,
       resultAvailable: terminal.result_available});
   } else {
@@ -121,7 +131,8 @@ try {
       const terminal = await execution.wait();
       Object.assign(actual, {runStatus: terminal.status, terminalCode: terminal.terminal_error?.code});
       assert.equal(terminal.run_id, original.runId); assert.equal(terminal.status, 'failed');
-      effectBeforeClose = observeEffectInputRetirement('.actql');
+      effectBeforeClose = observeEffectInputRetirement('.actql', original);
+      assertHeldEffectInput(effectBeforeClose);
       // The actual failed preflight's typed cause is observed separately.
       // A generic failed Run or opaque MoonBitHostFailure cannot supply it.
     }
@@ -141,30 +152,31 @@ if (client !== undefined) {
 let descriptorsAfter;
 try {
   if (effectBeforeClose !== undefined && closeReturned) {
-    const after = observeEffectInputRetirement('.actql', effectBeforeClose.material,
-      retirementObstruction === undefined ? 'retired' : 'present');
+    const {material} = effectBeforeClose.identity;
+    const after = observeEffectInputRetirement('.actql', original, material);
+    await save('.closed-input.json', after);
     if (retirementObstruction === undefined) {
       assertEffectInputRetired(effectBeforeClose, after);
-      actual.effectInputRetirement = {bytes: 742, objects: 1, firstClose: true};
+      assert.equal(effectBeforeClose.identity.bytes, 742);
+      actual.effectInputRetirement = {bytes: effectBeforeClose.identity.bytes, objects: 1, firstClose: true};
       await save('.effect-input-retirement.json', {before: effectBeforeClose, after});
     } else {
       await stat(retirementObstruction);
-      assert.deepEqual(after, {...effectBeforeClose, state: 'reclaiming',
-        payloadRevision: effectBeforeClose.payloadRevision + 1,
-        attemptPayloads: effectBeforeClose.attemptPayloads.map(row => row.key === effectBeforeClose!.material
-          ? {...row, state: 'reclaiming'} : row)});
+      assert.deepEqual(after, effectBeforeClose);
       const script = fileURLToPath(new URL('./combined-effect-input-retirement-public.mjs', import.meta.url));
       const scanAndDrain = JSON.parse(execFileSync(process.execPath, [
-        script, process.cwd(), dirname(resolve(handoffPath)), effectBeforeClose.material,
+        script, process.cwd(), dirname(resolve(handoffPath)), material,
       ], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']}));
       retirementObstruction = undefined;
       const reopened = await connect({mode: 'local', installation: {directory: '.actql'}, profile: 'mock'});
       try {
-        const afterReopen = observeEffectInputRetirement('.actql', effectBeforeClose.material, 'retired');
+        const afterReopen = observeEffectInputRetirement('.actql', original, material);
         assertEffectInputRetired(effectBeforeClose, afterReopen);
         const retained = await (await reopened.attach(original.ref)).status();
         assert.equal(retained.run_id, original.runId);
         assert.equal(retained.status, 'cancelled');
+        assert.equal(retained.control!.physical_stop, 'confirmed');
+        assert.equal(retained.result_available, false);
         actual.effectInputReopened = {close: after.state, open: afterReopen.state};
         await save('.effect-input-retirement.json', {before: effectBeforeClose, after, afterReopen, scanAndDrain});
       } finally {await reopened.close();}
