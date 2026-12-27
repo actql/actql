@@ -1355,10 +1355,10 @@ const execute = async () => { try {
       changed = true;
       return result;
     };
+    let refusal: ErrorDetail | undefined;
     try {
       await assert.rejects(client!.start(program, {submissionRef}), error => {
-        assert.equal((error as ErrorDetail).code, 'SubmissionUnknown');
-        assert.equal((error as ErrorDetail).cause?.code, 'ClientRequestLookupDenied');
+        refusal = error as ErrorDetail;
         return true;
       });
     } finally {
@@ -1376,6 +1376,16 @@ const execute = async () => { try {
     } finally {db.close();}
     assert.ok(!observations.some(({name}) => name === 'physical_start_reserved'));
     assert.equal(calls().length, 0);
+    assert.equal(refusal?.code, 'SubmissionUnknown');
+    const tags: number[] = [];
+    let issue: unknown = (refusal?.cause as Error | undefined)?.cause;
+    while (issue && typeof issue === 'object' && tags.length < 8) {
+      if (!('$tag' in issue) || typeof issue.$tag !== 'number') break;
+      tags.push(issue.$tag);
+      issue = '_0' in issue ? issue._0 : undefined;
+    }
+    process.stderr.write('intent committed, no Run/Entry/settlement/send, cause tags ' + JSON.stringify(tags) + '\n');
+    assert.equal(refusal?.cause?.code, 'ClientRequestLookupDenied');
     output({preparationRefused: true});
     return;
   }
