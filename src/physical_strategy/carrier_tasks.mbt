@@ -410,6 +410,69 @@ fn infer_result_prefix_end(
 }
 
 ///|
+/// Keep the original Model task through its Relation result. Downstream
+/// Graph operations consume the checked task edges with their own providers.
+fn infer_graph_prefix_end(
+  graph : CheckedDAG,
+  stage : Int32,
+  infer : Int32,
+  work : Ref[Int32],
+) -> Int32? raise CarrierWorkStop {
+  let prepared = @lower.bound_preparation(graph.owners[stage])
+  let count = @pipeline.step_count(@lower.pipeline(prepared))
+  let mut builds_graph = false
+  for step in (infer + 1)..<count {
+    carrier_work(work)
+    guard @lower.node_at(prepared, step) is Some(node) &&
+      @lower.node_input_count(node) > 0 &&
+      carrier_node_supports_selected_execution(node, work) else {
+      return None
+    }
+    builds_graph = builds_graph ||
+      @lower.payload(node) is @lower.GraphConstructionValue(_)
+    for port in 0..<@lower.node_input_count(node) {
+      carrier_work(work)
+      guard @lower.node_input_target(node, port) is Some(@pipeline.Step(parent)) &&
+        parent >= infer &&
+        parent < step &&
+        @lower.preparation_carrier_at(prepared, @pipeline.Step(parent))
+        is Some(carrier) else {
+        return None
+      }
+      match @carrier.kind(carrier) {
+        @carrier.RelationKind =>
+          if @lower.preparation_schema_at(prepared, @pipeline.Step(parent))
+            is None ||
+            !@lower.node_accepts_managed_relation_view(node, port) {
+            return None
+          }
+        @carrier.GraphKind =>
+          if !@lower.node_accepts_managed_carrier_view(node, port) {
+            return None
+          }
+        _ => return None
+      }
+    }
+  }
+  if !builds_graph {
+    return None
+  }
+  for result in graph.results {
+    carrier_work(work)
+    if result.task == stage {
+      guard @ports.port_target(
+          @execution.managed_result_occurrence_port(result.occurrence),
+        )
+        is @pipeline.Step(step) &&
+        step >= infer else {
+        return None
+      }
+    }
+  }
+  Some(infer)
+}
+
+///|
 /// Split a mixed sequence at checked managed read boundaries. A prefix without
 /// standalone providers remains one fused task through its Relation bridge;
 /// later row operations use their own selected tasks.
@@ -539,6 +602,10 @@ fn carrier_segment_prefix_end(
         work,
         analytic=selected_relation_dag == Some(true),
       ) {
+      if @lower.payload(node) is @lower.Infer(_) &&
+        infer_graph_prefix_end(graph, stage, step, work) is Some(prefix) {
+        return Some(prefix)
+      }
       all_selected = false
       break
     }
@@ -950,8 +1017,11 @@ fn captured_segment_prefix_end(
   // The two acquisition operations keep their original fused capture owner.
   for step in 2..<count {
     carrier_work(work)
-    guard @lower.node_at(prepared, step) is Some(node) &&
-      carrier_node_supports_selected_execution(node, work) else {
+    guard @lower.node_at(prepared, step) is Some(node) else { return None }
+    if !carrier_node_supports_selected_execution(node, work) {
+      if @lower.payload(node) is @lower.Infer(_) {
+        return infer_graph_prefix_end(graph, stage, step, work)
+      }
       return None
     }
     if direct_relation_suffix {
