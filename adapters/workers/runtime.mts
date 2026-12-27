@@ -1,6 +1,6 @@
 // Test harness only: the Worker itself does not import this Node-side module.
 // The pinned Miniflare exposes its V4 options converter as an official API.
-import {Miniflare, convertV4MiniflareOptions} from 'miniflare';
+import {Miniflare, convertV4MiniflareOptions, type V4ModuleDefinition} from 'miniflare';
 
 export const runtimeProfile = Object.freeze({
   // Disable Miniflare's optional Host-side Request.cf metadata fetch. The
@@ -11,16 +11,16 @@ export const runtimeProfile = Object.freeze({
 });
 
 type RuntimeOptions = {onOutbound?(request: Request): void; expectedOutbound?: number};
+type RuntimeSource = string | {modulesRoot: string; modules: V4ModuleDefinition[]};
 
-export function createTestRuntime(script: string, {onOutbound = () => {}, expectedOutbound = 0}: RuntimeOptions = {}) {
+export function createTestRuntime(source: RuntimeSource, {onOutbound = () => {}, expectedOutbound = 0}: RuntimeOptions = {}) {
   if (!Number.isSafeInteger(expectedOutbound) || expectedOutbound < 0) {
     throw new TypeError('Expected outbound count must be a nonnegative integer');
   }
   let attempts = 0, disposal: Promise<void> | undefined;
   const runtime = new Miniflare(convertV4MiniflareOptions({
-    modules: true,
+    ...(typeof source === 'string' ? {modules: true, script: source} : source),
     ...runtimeProfile,
-    script,
     outboundService(request) {
       attempts++;
       onOutbound(request);

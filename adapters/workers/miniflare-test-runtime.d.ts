@@ -1,12 +1,12 @@
 // The pinned Workers-only dependency is absent from ordinary root installs.
+export type V4ModuleDefinition = {type: 'ESModule'; path: string};
+
 type WorkerOptions = {
-  modules: true;
   cf: false;
   compatibilityDate: string;
   compatibilityFlags: string[];
-  script: string;
   outboundService(request: Request): Response;
-};
+} & ({modules: true; script: string} | {modulesRoot: string; modules: V4ModuleDefinition[]});
 
 export declare function convertV4MiniflareOptions(options: WorkerOptions): object;
 export declare class Miniflare {

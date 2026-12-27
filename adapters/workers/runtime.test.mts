@@ -1,6 +1,9 @@
 import {createHash, timingSafeEqual} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {build} from 'esbuild';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -477,6 +480,74 @@ test('installed Workerd preserves Native relation Results and isolates refused r
       assert.deepEqual(restored.snapshot, original, name);
       assert.deepEqual(starts, [original.ref], name);
     });
+  } finally {await runtime.dispose();}
+});
+
+test('a separately staged installed Workerd Host reads its original Run', async t => {
+  const stage = await mkdtemp(join(tmpdir(), 'actql-installed-worker-'));
+  t.after(() => rm(stage, {recursive: true, force: true}));
+  const hostPath = join(stage, 'installed-host.mjs');
+  const entryPath = join(stage, 'consumer.mjs');
+  const toolchain = {bundle: true, platform: 'browser', format: 'esm',
+    target: 'es2022', minify: true, write: false, metafile: true} as const;
+  const host = await build({
+    ...toolchain,
+    entryPoints: [fileURLToPath(new URL('./installed-host.mjs', import.meta.url))],
+    outfile: hostPath,
+  });
+  assert.deepEqual(Object.values(host.metafile.outputs).flatMap(output => output.imports), []);
+  for (const input of Object.keys(host.metafile.inputs)) {
+    assert.doesNotMatch(input, /(?:^|\/)(?:fixtures|node_modules)(?:\/|$)|\bworkers_conformance\b|\.fixture\.mjs$/);
+  }
+  const consumer = await build({
+    ...toolchain,
+    stdin: {resolveDir: import.meta.dirname, contents: `
+      import {reopenRelation} from './installed-result-parity.fixture.mjs';
+      export default {async fetch(request) {
+        return Response.json(await reopenRelation(await request.json()));
+      }};
+    `},
+    outfile: entryPath,
+    plugins: [{
+      name: 'staged-installed-host',
+      setup(build) {
+        build.onResolve({filter: /^\.\/installed-host\.mjs$/}, ({path}) => ({path, external: true}));
+      },
+    }],
+  });
+  const consumerImports = Object.values(consumer.metafile.outputs).flatMap(output => output.imports);
+  assert.deepEqual(new Set(consumerImports.map(entry => entry.path)), new Set(['./installed-host.mjs']));
+  const component = host.outputFiles[0].contents;
+  const {workerdRuntimeOriginals} = await import('../../scripts/native-cli-default-assets.mjs');
+  const {valuesDocument} = await import('./fixtures/relation-documents.mjs');
+  const originals = workerdRuntimeOriginals('a'.repeat(40));
+  const rows = [{id: 3}, {id: null}, {id: 3}, {id: 1}];
+  const inputPath = join(stage, 'original.json');
+  await Promise.all([
+    writeFile(hostPath, component),
+    writeFile(entryPath, consumer.outputFiles[0].contents),
+    writeFile(inputPath, JSON.stringify({originals, document: valuesDocument(rows, true)})),
+  ]);
+  const staged = await readFile(hostPath);
+  assert.equal(staged.length, component.length);
+  assert.equal(createHash('sha256').update(staged).digest('hex'),
+    createHash('sha256').update(component).digest('hex'));
+  const runtime = createTestRuntime({modulesRoot: stage, modules: [
+    {type: 'ESModule', path: entryPath},
+    {type: 'ESModule', path: hostPath},
+  ]});
+  try {
+    const response = await runtime.dispatchFetch('http://worker.test/reopen', {
+      method: 'POST', body: await readFile(inputPath, 'utf8'),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const {original, restored, starts} = await response.json() as
+      Awaited<ReturnType<typeof import('./installed-result-parity.fixture.mjs').reopenRelation>>;
+    assert.deepEqual(original.result.rows, rows);
+    assert.deepEqual(original.result.columns, [{name: 'id', type: 'number', nullable: true}]);
+    assert.equal(restored.denied, 'RunStateAccessDenied');
+    assert.deepEqual(restored.snapshot, original);
+    assert.deepEqual(starts, [original.ref]);
   } finally {await runtime.dispose();}
 });
 
