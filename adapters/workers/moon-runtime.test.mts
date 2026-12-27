@@ -18,11 +18,11 @@ test('only the exact pinned physical entropy builtin can be adapted', async () =
   assert.throws(() => adaptWorkersRuntime('export const x = 1;'), /UnknownMoonExport/);
 });
 
-for (const name of ['client_values_host_abi', 'workers_finite_conformance',
+for (const name of ['client_values_host_abi',
   'connectors_workers_async_bridge', 'workers_conformance']) {
   test(`${name} gets its physical hash seed from the Host`, async () => {
     const source = raw(name) + '\nexport {_M0FPB12random__seed as observeHashSeed};\n';
-    const sharedFactory = name === 'client_values_host_abi' || name === 'workers_finite_conformance';
+    const sharedFactory = name === 'client_values_host_abi';
     const adapted = sharedFactory
       ? adaptSharedHostRuntime(source)
       : adaptWorkersRuntime(source, {adaptNextTurnScheduler: true});
@@ -35,9 +35,6 @@ for (const name of ['client_values_host_abi', 'workers_finite_conformance',
     if (name === 'client_values_host_abi') {
       assert.equal(typeof operations.clientOpenInstalledWorkerdSdk, 'function');
       assert(!Object.keys(operations).some(name => name.startsWith('workersFinite')));
-    } else if (name === 'workers_finite_conformance') {
-      assert.equal(typeof operations.workersFiniteOpen, 'function');
-      assert.equal(typeof operations.workersFiniteStartOwnedRun, 'function');
     }
     for (const seed of [-2147483648, 0, 2147483647]) {
       assert.equal(instantiate({hashSeed: seed}).observeHashSeed(), seed);

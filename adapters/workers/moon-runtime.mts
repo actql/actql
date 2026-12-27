@@ -150,8 +150,7 @@ export function prepareProductionRuntimeModule() {
 
 export function prepareRuntimeModules() {
   prepareProductionRuntimeModule();
-  prepareSelectedRuntimeModules([['finite_bridge', 'workers_finite_conformance', {sharedHost: true}],
-    ['fixture', 'workers_conformance', {adaptNextTurnScheduler: true}],
+  prepareSelectedRuntimeModules([['fixture', 'workers_conformance', {adaptNextTurnScheduler: true}],
     ['async_bridge', 'connectors_workers_async_bridge', {adaptNextTurnScheduler: true}]]);
 }
 
