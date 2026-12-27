@@ -1238,6 +1238,49 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
 }
 
 ///|
+fn native_client_preparation_capture_matches(
+  inputs : @strategy.CapturedEffectInputs,
+  run : @strategy.CapturedEffectRunDAG,
+  definition : @publication.PublicationContract,
+) -> Bool {
+  @strategy.captured_effect_inputs_match_run(inputs, run) &&
+  @strategy.captured_effect_inputs_run_definition_cid(inputs) ==
+  Some(@publication.publication_contract_identity(definition))
+}
+
+///|
+// The File Work keeps the proposal and completed artifact live while its
+// original Store work is outside the Read. The first-start and Checkpoint
+// observations stay with the caller's original Read, on both sides of I/O.
+fn NativeLocalFileEffectWork::preparation_capture_current(
+  self : NativeLocalFileEffectWork,
+  captured : @strategy.CapturedEffectRunDAG,
+  proposals : NativeLocalEffectProposals,
+  member_index : Int32,
+  proposal : NativeLocalEffectProposalMember,
+  artifact : @host.ClientEffectLocalResultArtifact,
+  invocation : @publication.PublicationContract,
+) -> Bool {
+  self.read_lifetime.is_live() &&
+  self.effect_capture is Some(original_run) &&
+  physical_equal(original_run, captured) &&
+  self.proposals is Some(original_proposals) &&
+  physical_equal(original_proposals, proposals) &&
+  proposals.members.get(member_index) is Some(original_member) &&
+  physical_equal(original_member, proposal) &&
+  proposal._retained_artifact is Some(original_artifact) &&
+  physical_equal(original_artifact, artifact) &&
+  proposals.publication_context is Some((_, original_invocation, _)) &&
+  physical_equal(original_invocation, invocation) &&
+  @strategy.captured_effect_inputs_retained(proposals.inputs) &&
+  native_client_preparation_capture_matches(
+    proposals.inputs,
+    captured,
+    self.first.definition,
+  )
+}
+
+///|
 async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,

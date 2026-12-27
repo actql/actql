@@ -13,7 +13,6 @@ struct NativeClientEffectSourceWork {
   current_authorization : () -> Bool
   capture_started_at : String
   capture_completed_at : String
-  first_start : NativeClientWorkFirstStart
 }
 
 ///|
@@ -177,7 +176,7 @@ fn open_native_client_effect_source_work_in_original(
     ) {
     return Err(OriginalRunNotCurrent)
   }
-  let (bound, first_start) = match
+  let (bound, _) = match
     claim_native_client_effect_work_start(
       journal,
       request,
@@ -221,7 +220,6 @@ fn open_native_client_effect_source_work_in_original(
         current_authorization,
         capture_started_at,
         capture_completed_at: current_time(),
-        first_start,
       })
     Err((issue, cleanup)) => Err(Open(issue, cleanup))
   }
@@ -257,24 +255,6 @@ fn NativeClientEffectSourceWork::require_current(
     self.request,
     self.current_authorization,
   )
-}
-
-///|
-// The observation grant assembly requires this original operational witness,
-// not a reconstructed CID. Post-Checkpoint evidence/cleanup keep their existing
-// paths; this preparation check does not redefine their authorization.
-fn NativeClientEffectSourceWork::require_preparation_start(
-  self : NativeClientEffectSourceWork,
-) -> Result[Unit, NativeClientSourceWorkIssue] {
-  match self.require_current() {
-    Ok(_) =>
-      self.first_start.require_current(
-        self.journal,
-        self.request,
-        self.current_authorization,
-      )
-    Err(issue) => Err(issue)
-  }
 }
 
 ///|

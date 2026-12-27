@@ -4,7 +4,6 @@ pub(all) enum NativeLocalSalesforcePreparationIssue {
   ForeignInstallation
   AuthorizationDenied
   Adoption(NativeLocalAdoptionIssue)
-  Original(NativeClientPreparationFenceIssue)
   Credential(@credential.RemoteCredentialIssue)
   Issuer(NativeLocalCredentialIssuerIssue)
   Journal(NativeClientRunJournalIssue)

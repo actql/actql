@@ -1020,9 +1020,6 @@ pub(all) enum NativeClientEffectHttpObservation[Cause] {
   EffectHttpUncertain(@connector_io.HttpBodyReadIssue[Cause])
 }
 
-type NativeClientEffectPreparationFence
-pub fn NativeClientEffectPreparationFence::identity(Self) -> Result[@remote_credential.LocalPreparationFenceIdentity, NativeClientPreparationFenceIssue]
-
 pub enum NativeClientEffectResumeAction {
   Claimed(NativeClientEffectResumeClaim)
   SettlementOnly(NativeClientEffectResumeClaim)
@@ -1061,7 +1058,6 @@ pub fn NativeClientEffectSourceWork::close(Self) -> Bool
 pub fn NativeClientEffectSourceWork::execute_task(Self, Int32) -> Result[Unit, NativeClientSourceWorkIssue]
 pub fn NativeClientEffectSourceWork::owner_for_capture(Self) -> Result[@remote_resident_host.ResidentSourceCompute, NativeClientSourceWorkIssue]
 pub fn NativeClientEffectSourceWork::prepare_capture_context(Self, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.RunEvidenceValue, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32, max_pins? : Int32, max_work? : Int32) -> Result[@remote_resident_host.ResidentLocalEffectCaptureContext, NativeClientEffectCaptureIssue]
-pub fn NativeClientEffectSourceWork::prepare_observation_fence(Self, @remote_resident_host.ResidentLocalEffectCaptureContext, Int32, String, Int32, Int32, Int32, Int32) -> Result[NativeClientEffectPreparationFence, NativeClientPreparationFenceIssue]
 pub fn NativeClientEffectSourceWork::prepare_original_capture_context(Self, @actql/actql/run_publication.PublicationContract, @run_publication_host.PublicationOutputExportLimits, Int32, Int32, Int32, max_pins? : Int32, max_work? : Int32) -> Result[@remote_resident_host.ResidentLocalEffectCaptureContext, NativeClientEffectCaptureIssue]
 pub fn NativeClientEffectSourceWork::prepare_result_export(Self, @run_publication_host.PublicationOutputExportLimits) -> Result[@run_publication_host.PublicationOutputExport, NativeClientSourceWorkIssue]
 pub fn NativeClientEffectSourceWork::review_checkpoint(Self, @remote_resident_host.ResidentEffectReviewRetention, () -> Bool, Int32) -> Result[(@checkpoint_runtime.SealedCheckpoint, String), NativeClientEffectReviewProjectionIssue]
@@ -1285,15 +1281,6 @@ pub fn NativeClientOriginalRunSelection::selected_rows(Self) -> Int32?
 pub enum NativeClientPreparation {
   Computation(@run_publication_host.PreparedClientProgram)
   EffectComputation(@run_publication_host.PreparedClientEffectComputation)
-}
-
-pub(all) enum NativeClientPreparationFenceIssue {
-  Original(NativeClientSourceWorkIssue)
-  Unavailable
-  ForeignCapture
-  Member(@run_publication_host.ClientEffectMemberDescriptorIssue)
-  Occurrence(@run_publication_host.ClientEffectLocalIdentityIssue)
-  Identity(@remote_credential.RemoteCredentialIssue)
 }
 
 pub(all) enum NativeClientPreparationIssue {
@@ -4339,7 +4326,6 @@ pub(all) enum NativeLocalSalesforcePreparationIssue {
   ForeignInstallation
   AuthorizationDenied
   Adoption(NativeLocalAdoptionIssue)
-  Original(NativeClientPreparationFenceIssue)
   Credential(@remote_credential.RemoteCredentialIssue)
   Issuer(NativeLocalCredentialIssuerIssue)
   Journal(NativeClientRunJournalIssue)
