@@ -88,6 +88,25 @@ fn check_failed_result_append(lost_reply : Bool) -> Unit raise {
     writer.link_staging_retaining_name(root, "answer") is Err(WriterClosed),
   )
   assert_eq(writes.val, 2)
+  // Even a replacement containing exactly the acknowledged prefix cannot
+  // stand in for the original writer when cleanup is retried.
+  let stage = path + "/result-stage"
+  let held = path + "/original"
+  (port.rename)(stage, held).unwrap()
+  let replacement = (port.create_exclusive)(stage, 0o600U).unwrap()
+  assert_eq((port.write_at)(replacement, 0L, b"a", 0, 1).unwrap(), 1)
+  (port.close)(replacement).unwrap()
+  let other = root.inspect_generation("result-stage").unwrap().unwrap()
+  assert_true(other.inode != original.inode)
+  assert_eq(other.size, writer.written())
+  assert_true(writer.cancel() is Err(GenerationMismatch))
+  assert_true(writer.cleanup_pending())
+  assert_eq(removals.val, 0)
+  assert_eq(root.inspect_generation("result-stage").unwrap(), Some(other))
+  assert_eq(root.inspect_generation("original").unwrap(), Some(original))
+  (port.rename)(stage, path + "/other").unwrap()
+  (port.rename)(held, stage).unwrap()
+  defer assert_eq(root.inspect_generation("other").unwrap(), Some(other))
   if !lost_reply {
     assert_eq(original.size, 1L)
     writer.cancel().unwrap()
