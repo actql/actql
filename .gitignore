@@ -74,7 +74,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/acquired-effect-computation.test.mjs
 !/adapters/host-node/acquired-effect-keyed-publication.test.mjs
 !/adapters/host-node/acquired-effect-unknown-primary.test.mjs
-!/adapters/host-node/authorization-gate-model.test.mjs
 !/adapters/host-node/authorization-gate.test.mjs
 !/adapters/host-node/client-cancel-response-loss.fixture.mjs
 !/adapters/host-node/client-cancel-response-loss.test.mjs
@@ -95,7 +94,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/client-original-plan-journal.test.mjs
 !/adapters/host-node/client-preparation-disclosure.test.mjs
 !/adapters/host-node/client-publication-capacity.test.mjs
-!/adapters/host-node/client-publication-preparation-phase.test.mjs
 !/adapters/host-node/client-read-opening-cases.fixture.mjs
 !/adapters/host-node/client-read-opening-local.test.mjs
 !/adapters/host-node/client-read-opening-https.test.mjs
