@@ -138,3 +138,135 @@ test "published Content cleanup returns only the selected holding of equal outpu
     },
   )
 }
+
+///|
+#cfg(target="js")
+test "published Content returns its pinned Store before reading the same SQLite Journal" {
+  let (parent, _, _) = product_staging_test_roots()
+  let path = parent + "/sdk-installation"
+  let filesystem = @node_filesystem.node_local_filesystem()
+  let authority = "sha256:" + "1".repeat(64)
+  let holding = "sha256:" + "a".repeat(64)
+  let (candidate, output) = content_component_test_output(authority)
+  let request_limits : @resources.LedgerLimits = {
+    planning_work: 32,
+    attempts: 8,
+    holdings: 8,
+    transfer_bytes: 1048576L,
+    retained_bytes: 1048576L,
+    execution_bytes: 3L * 1048576L,
+  }
+  exercise_initial_recovery_open(
+    path,
+    parent,
+    filesystem,
+    @local_journal.open_host_journal,
+    (opened, journal, _, _) => {
+      assert_true(opened is Ok(None))
+      let capture = journal.unwrap()
+      let original = capture.original_resources.unwrap()
+      let request = original.host.prepare_local_request_scope(())
+      defer request.close().unwrap()
+      let execution = request
+        .acquire_nonmodel(
+          request_limits.retained_bytes + request_limits.execution_bytes,
+          request_limits,
+          grow_in_process_window=false,
+        )
+        .unwrap()
+      let runtime = local_runtime_empty(None)
+      runtime.ready = true
+      defer runtime.close().unwrap()
+      let host = capture.original_host().unwrap()
+      host.packaged_runtime = Some({
+        current: runtime,
+        installed_assets: (
+          @host.client_local_product_assets(),
+          native_values_work_test_installed_contracts(),
+        ),
+        files: [],
+        pair: None,
+        principal: "operator",
+        connection: "cli",
+        scope: "",
+      })
+      defer {
+        host.packaged_runtime = None
+      }
+      let directory = @host.client_local_publication_results_directory()
+      let owner = match
+        host.session.parent.inspect_directory(directory).unwrap() {
+        Some(owner) => owner
+        None => host.session.parent.create_directory(directory).unwrap()
+      }
+      let route = prepare_native_local_original_store_operation(
+        capture,
+        runtime,
+        PinnedJournal,
+        execution~,
+      ).unwrap()
+      defer route.close_checked().unwrap()
+      let (store, bridge, content) = capture
+        .with_original_read(_ => {
+          route.activate().unwrap()
+          let bridge = route.sqlite_original().unwrap()
+          let store = @publication_store.open_original_local_store_with_custody(
+            CombinedJournal(route.combined_journal_original().unwrap()),
+            Some(bridge),
+            host.session.parent_path + "/" + directory,
+            authority,
+            4096L,
+            8L,
+            65536L,
+            root_ownership=Some(owner),
+            root_primitives=filesystem,
+          ).unwrap()
+          let content = store
+            .prepare_generated_content_custody(candidate, holding)
+            .unwrap()
+          content.persist_generated_output(output).unwrap()
+          content.confirm(4).unwrap()
+          (store, bridge, content)
+        })
+        .unwrap()
+      assert_true(
+        route.return_content_stop_journal_route()
+        is Err(OriginalResourceScopePending),
+      )
+      return_terminal_content_generation(content, true).unwrap()
+      assert_true(store.close().unwrap())
+      assert_true(host.database.matches_original_store_operation(bridge))
+      assert_false(route.receiver.ready)
+      route.return_content_stop_journal_route().unwrap()
+      route.return_content_stop_journal_route().unwrap()
+      assert_false(host.database.matches_original_store_operation(bridge))
+      assert_false(route.receiver.ready)
+      capture
+      .with_original_read(reopened => {
+        guard physical_equal(reopened, host) else {
+          return Err(NativeClientRunJournalIssue::CustodyLost)
+        }
+        Ok(
+          capture.with_current_adoption_material_in_original_read((_, _, _) => {
+            Ok(())
+          }),
+        )
+      })
+      .unwrap()
+      .unwrap()
+      .unwrap()
+      let restored = open_node_publisher_test_store(host, authority)
+      let selected = restored
+        .prepare_generated_content_custody(candidate, holding)
+        .unwrap()
+      selected.restore().unwrap()
+      selected.confirm(4).unwrap()
+      assert_true(selected.matches_generated_confirmed(candidate))
+      assert_true(selected.retry_cleanup().unwrap())
+      let usage = restored.capacity_usage().unwrap()
+      assert_eq((usage.reserved_bytes, usage.reserved_objects), (18L, 1L))
+      assert_true(restored.close().unwrap())
+    },
+    request_preparation=request_limits,
+  )
+}

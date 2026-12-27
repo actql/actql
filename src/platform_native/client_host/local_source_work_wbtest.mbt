@@ -62,7 +62,9 @@ fn open_local_source_authority_test_journal(
 
 ///|
 #cfg(target="js")
-fn open_fixed_test_read_resources() -> @arena.InstalledArenaPinnedLocalRead {
+fn open_fixed_test_read_resources(
+  request_preparation? : @resources.LedgerLimits,
+) -> @arena.InstalledArenaPinnedLocalRead {
   let mib = 1048576L
   let limits = @local.client_local_preparation_initial_limits(
     @local.client_local_resource_policy(),
@@ -73,9 +75,14 @@ fn open_fixed_test_read_resources() -> @arena.InstalledArenaPinnedLocalRead {
   )
   let read_bytes = read_limits.retained_bytes + read_limits.execution_bytes
   let journal_bytes = @arena.installed_local_journal_capacity()
-  let host_bytes = read_bytes + journal_bytes
+  let request_bytes = request_preparation
+    .map(limits => limits.retained_bytes + limits.execution_bytes)
+    .unwrap_or(0L)
+  let host_bytes = read_bytes + journal_bytes + request_bytes
   let (host_limits, journal_limits) = @arena.installed_local_host_journal_limits(
-    host_bytes, journal_bytes,
+    host_bytes,
+    journal_bytes,
+    request_preparation~,
   )
   @arena.open_installed_arena_pinned_local_read(
     "a".repeat(40),

@@ -40,8 +40,9 @@ fn exercise_initial_recovery_open(
   return_read_children~ : () -> Result[Unit, NativeLocalHostCloseIssue] = () => {
     Ok(())
   },
+  request_preparation? : @resources.LedgerLimits,
 ) -> Unit raise {
-  let resources = open_fixed_test_read_resources()
+  let resources = open_fixed_test_read_resources(request_preparation?)
   let (host, read, pair) = resources.originals().unwrap()
   let opening = prepare_native_local_retained_product_opening(
     path,
