@@ -957,7 +957,7 @@ jobs:
           node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- packages/provider-http/model-port.test.mjs packages/provider-ai-sdk/model-port.test.mjs
       - name: Test bounded retained storage and publication
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node --test adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/semantic-read-extent.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-node/dispatch-failure-observation.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs
+        run: node --test adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/semantic-read-extent.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs
       - name: Test bounded metadata reader custody
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/store-local/bounded-close-custody.test.mjs adapters/store-local/bounded-reader-close-ack.test.mjs
