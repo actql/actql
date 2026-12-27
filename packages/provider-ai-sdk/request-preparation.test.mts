@@ -100,8 +100,12 @@ async function confirmResponse(handle: unknown, wire: string, status = 200) {
   return {raw, receipt, bytes};
 }
 
-test('the shared registered port sends once and decodes only the confirmed original response',
-  {timeout: 15000}, async t => {
+for (const [outcome, name] of [
+  ['saved', 'the shared registered port sends once and decodes only the confirmed original response'],
+  ['timeout', 'the shared registered port observes physical return after an entered timeout'],
+  ['cancelled', 'the shared registered port observes physical return after cancelling an entered call'],
+] as const) {
+  test(name, {timeout: 15000}, async t => {
     const root = mkdtempSync(join(tmpdir(), 'actql-sdk-shared-port-'));
     t.after(() => rmSync(root, {recursive: true, force: true}));
     const host = 'api.openai.com', key = join(root, 'key.pem'), certificate = join(root, 'ca.pem');
@@ -118,10 +122,14 @@ test('the shared registered port sends once and decodes only the confirmed origi
       else process.env[credentialReference] = prior;
     });
     const calls: unknown[] = [];
+    let observeEntry!: () => void;
+    const entered = new Promise<void>(resolve => {observeEntry = resolve;});
     const peer = createServer({key: readFileSync(key), cert: ca}, async (request, response) => {
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(chunk);
       calls.push([request.method, request.url, request.headers.authorization, JSON.parse(Buffer.concat(chunks).toString())]);
+      observeEntry();
+      if (outcome !== 'saved') return;
       response.writeHead(200, {'content-type': 'application/json'});
       response.end(responseWire);
     });
@@ -195,8 +203,26 @@ test('the shared registered port sends once and decodes only the confirmed origi
 
     const call = prepare();
     await eventually(() => call.poll(), 'prepared');
-    const reply = await call.invoke(ca, timeout, () => true);
+    let returned = false;
+    const invocation = call.invoke(ca, timeout, () => true).then(reply => {
+      returned = true;
+      return reply;
+    });
+    if (outcome === 'cancelled') {
+      await entered;
+      assert.equal(returned, false);
+      call.cancel();
+    }
+    const reply = await invocation;
     assert.equal(reply.start, 'entered');
+    if (outcome !== 'saved') {
+      assert.equal(reply.raw, undefined);
+      assert.equal(reply.stopPending, undefined);
+      await untilReleased(call.cleanup);
+      assert.equal(calls.length, 1);
+      assert.equal(connections, 1);
+      return;
+    }
     assert(reply.raw?.transportComplete);
     const saved = Object.freeze({}), bytes = new Uint8Array(reply.raw.body);
     assert.equal(call.readDecoded(saved, bytes), undefined);
@@ -211,6 +237,7 @@ test('the shared registered port sends once and decodes only the confirmed origi
       {...expectedBody, response_format: {type: 'json_schema', json_schema: {
         schema, strict: true, name: 'actql_output'}}}]]);
   });
+}
 
 async function untilReleased(cleanup: () => boolean) {
   for (let i = 0; i < 500; i++) {

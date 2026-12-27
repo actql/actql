@@ -1,6 +1,7 @@
 import {originalLocalModelHttpTransport} from './local-model-http-transport.mjs';
 import type {RegisteredSdkProviderOptions} from '../index.d.ts';
 import {
+  awaitSdkOriginalIoCleanup,
   bindSdkTransportCredential, cancelSdkPreparation, cleanupSdkPreparation,
   confirmSavedSdkTransportResponse, pollSdkDecode, pollSdkPreparation, pollSdkTransport,
   prepareRegisteredSdkLanguageModel, prepareSdkTransport, progressSdkOriginalIoCleanup,
@@ -123,7 +124,9 @@ export function prepareSharedRegisteredSdkCall(input: Readonly<{
       }
       if (start === 'entered') {
         const retired = () => progressSdkOriginalIoCleanup(handle) === true;
-        return {start, raw, stopPending: retired() ? undefined : retired};
+        const stopped = raw?.transportComplete === true
+          ? retired() : await awaitSdkOriginalIoCleanup(handle);
+        return {start, raw, stopPending: stopped ? undefined : retired};
       }
       cancelSdkPreparation(handle, true);
       const retired = await retireUnentered(timeout.callMs);

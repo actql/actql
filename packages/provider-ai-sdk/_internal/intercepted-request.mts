@@ -40,7 +40,7 @@ interface PreparedRequest {
 interface TransportState {
   invoke: (() => unknown) | undefined;
   physicalCleanup: (() => Promise<boolean>) | undefined;
-  physicalRetired: boolean; physicalRetiring: boolean;
+  physicalRetired: boolean; physicalRetirement: Promise<void> | undefined;
   limits: FixedResponseLimits; observeAt: (() => unknown) | undefined;
   observedAt: unknown; rawObservation: (RawResponse & {observedAt: unknown}) | undefined;
   responseMode: 'sdk' | 'saved-sdk';
@@ -322,7 +322,7 @@ export function prepareSdkTransport(handle: unknown, {fetch, responseLimits, obs
     .prepareOriginalUndiciFetch(fetch, original.url, init, limits, state.controller);
   state.transport = {invoke: physical?.invoke ?? (() => fetch(original.url, init as RequestInit)),
     physicalCleanup: physical?.cleanup, physicalRetired: physical === undefined,
-    physicalRetiring: false, limits, observeAt,
+    physicalRetirement: undefined, limits, observeAt,
     observedAt: undefined, rawObservation: undefined, responseMode,
     started: false, settled: false, raw: undefined, failure: undefined,
     readerRetired: false, retiring: false, unreadResponse: undefined};
@@ -560,12 +560,11 @@ export function cancelSdkPreparation(handle: unknown, allowRetired = false) {
 // reader, SDK, request or Store aliases, and does not issue a Common receipt.
 function advanceOriginalPhysicalCleanup(state: PreparationState, transport: TransportState) {
   if (transport.physicalRetired) return true;
-  if (!transport.physicalRetiring) {
-    transport.physicalRetiring = true;
-    transport.physicalCleanup!().then(retired => {
+  if (transport.physicalRetirement === undefined) {
+    transport.physicalRetirement = transport.physicalCleanup!().then(retired => {
       transport.physicalRetired = retired === true;
     }, () => { /* Preserve the same original physical cleanup duty. */ }).finally(() => {
-      transport.physicalRetiring = false;
+      transport.physicalRetirement = undefined;
       try { state.notify?.(); } catch { /* Physical wake is not Run release. */ }
     });
   }
@@ -591,6 +590,15 @@ export function progressSdkOriginalIoCleanup(handle: unknown) {
   if (!transport.started) return false;
   if (!transport.settled && !state.stopped) return false;
   return advanceOriginalPhysicalCleanup(state, transport);
+}
+
+// Join the original return before the Model resumes its Journal Read.
+export async function awaitSdkOriginalIoCleanup(handle: unknown) {
+  if (progressSdkOriginalIoCleanup(handle) === true) return true;
+  const transport = preparations.get(handle as object)?.transport;
+  if (transport?.physicalRetirement === undefined) return false;
+  await transport.physicalRetirement;
+  return transport.physicalRetired;
 }
 
 export function cleanupSdkPreparation(handle: unknown) {

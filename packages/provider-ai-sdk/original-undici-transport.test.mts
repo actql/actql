@@ -17,7 +17,7 @@ import {createSdkStructuredModelPreflight as createModelPort} from './_internal/
 import {interceptSdkRequest, pollSdkPreparation, prepareSdkTransport as prepareTransport,
   startSdkTransport, pollSdkTransport, sdkTransportRawObservation,
   pollSdkDecode, confirmSavedSdkTransportResponse, takeSavedSdkDecodedResult, cleanupSdkPreparation, cancelSdkPreparation,
-  progressSdkOriginalIoCleanup} from './_internal/intercepted-request.mjs';
+  awaitSdkOriginalIoCleanup, progressSdkOriginalIoCleanup} from './_internal/intercepted-request.mjs';
 
 type TransportInput = Parameters<typeof createOriginalUndiciFetch>[0];
 type Save = NonNullable<Parameters<typeof createModelPort>[0]['persistRaw']>;
@@ -205,6 +205,7 @@ test('original IO observation never stops an unfinished normal read', {timeout: 
   const handle = f.prepare();
   startSdkTransport(handle);
   await until(() => f.calls.length, value => value === 1);
+  assert.equal(await awaitSdkOriginalIoCleanup(handle), false);
   for (let index = 0; index < 4; index++) {
     assert.equal(progressSdkOriginalIoCleanup(handle), false);
     assert.equal(pollSdkTransport(handle).kind, 'pending');
