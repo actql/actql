@@ -40,11 +40,10 @@ test('captured DAG consumes obligations without operation-template dependencies'
     /^(?:relation_join_shape|capacity_graph_preflight)$/u);
 });
 
-test('common serial adapter closure permits helper extraction but no Connector or test authority', () => {
+test('installed SDK and remote Site adapters exclude Connector and test authority', () => {
   assertCommonAdapterGraph(localModuleGraphInputs(process.cwd(), [
-    'adapters/host-common/strategy.mjs',
-    'adapters/host-common/execution-sites.mjs',
-    'adapters/host-common/managed-site-transfer.mjs',
+    'adapters/host-common/installed-sdk-port.mjs',
+    'adapters/host-common/remote-site-control.mjs',
   ]));
 });
 
