@@ -837,6 +837,23 @@ pub struct ClientModelResumeTransition {
 }
 
 ///|
+/// A stop-only lease cannot enter a new slot. Only a new dispatch needs
+/// all the other occurrences in the executable plan to have a provider.
+fn ClientModelResumeLease::select_claim(
+  self : Self,
+  cancelled : Bool,
+  providers : FixedArray[ClientModelProviderSelection],
+) -> Result[ClientModelResumeClaim, ClientEffectResolutionOriginalIssue] {
+  if cancelled {
+    return Ok(ModelClaimedForStop(self))
+  }
+  if providers.iter().any(item => item.provider_cid is None) {
+    return Err(InvalidOriginal)
+  }
+  Ok(ModelClaimed(self))
+}
+
+///|
 /// Stage a claim on the approved Run. A refused binding may terminate work
 /// only before the first durable Model Entry. Claiming is not a send permit.
 pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
@@ -891,12 +908,6 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
     client_model_provider_selection(scope),
     providers,
   )
-  // Absence at another occurrence cannot invalidate this approval or yield a
-  // lease for an incomplete executable plan.
-  if provider is ProviderUnchanged &&
-    providers.iter().any(item => item.provider_cid is None) {
-    return Err(InvalidOriginal)
-  }
   let authority_current = match current_account {
     None => true
     Some(account) => {
@@ -933,31 +944,26 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
         return Err(InvalidOriginal)
       }
       let claim : @checkpoint.ResumeClaim = { claimant, generation, }
+      let lease : ClientModelResumeLease = {
+        claim,
+        intent_id,
+        lease_expires_ms,
+        run_revision: row.revision + 1L,
+        checkpoint_cid: checkpoint.artifact.checkpoint_cid,
+        scope_cid: checkpoint.artifact.checkpoint.required_artifact_cid,
+        resolution_cid: approval.resolution_cid,
+        verified_resolution_cid: approval.verified_resolution_cid,
+        grant_expires_ms,
+      }
+      let selected = match lease.select_claim(cancelled, providers) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
       stage(
         effect_resume_claimed_checkpoint(
           checkpoint, claim, lease_expires_ms, false,
         ),
-      ).map(write => {
-        let lease = {
-          claim,
-          intent_id,
-          lease_expires_ms,
-          run_revision: row.revision + 1L,
-          checkpoint_cid: checkpoint.artifact.checkpoint_cid,
-          scope_cid: checkpoint.artifact.checkpoint.required_artifact_cid,
-          resolution_cid: approval.resolution_cid,
-          verified_resolution_cid: approval.verified_resolution_cid,
-          grant_expires_ms,
-        }
-        {
-          claim: if cancelled {
-            ModelClaimedForStop(lease)
-          } else {
-            ModelClaimed(lease)
-          },
-          write: Some(write),
-        }
-      })
+      ).map(write => { claim: selected, write: Some(write), })
     }
     Ok(@checkpoint.ClaimInvalidated(generation)) => {
       if cancelled || has_entered() {

@@ -307,6 +307,23 @@ test "a renewed Model claim crosses its original sixty-second lease without exte
   )
 
   let during_original_io = @values.epoch_milliseconds_timestamp(start + 61000L).unwrap()
+  let selected : ClientModelProviderSelection = {
+    task_index: 0L,
+    provider_cid: Some("sha256:" + "1".repeat(64)),
+  }
+  let unavailable = { task_index: 1L, provider_cid: None, }
+  guard lease.select_claim(true, [selected, unavailable])
+    is Ok(ModelClaimedForStop(stop_only)) else {
+    fail("a missing sibling must not suppress the stop-only claim")
+  }
+  assert_true(physical_equal(stop_only, lease))
+  assert_true(
+    lease.select_claim(false, [selected, unavailable]) is Err(InvalidOriginal),
+  )
+  assert_true(
+    lease.select_claim(false, [selected]) is Ok(ModelClaimed(active)) &&
+    physical_equal(active, lease),
+  )
   let recovered = { ..original, checkpoint: updated, }
   let read : (String, String) -> Result[ClientJournalPhysicalRow?, Unit] = (
     _,
@@ -336,6 +353,65 @@ test "a renewed Model claim crosses its original sixty-second lease without exte
     )
     .unwrap()
     .unwrap()
+  let plan = prepare_client_cancellation_journal_append(
+    request,
+    @publication.run_definition_namespace(definition).unwrap(),
+    "cancel-model",
+    6,
+    1024,
+    None,
+    () => cancellation_journal_inspect(empty_cancellation_journal_rows()),
+    () => Ok(Some(next)),
+    value => cancellation_operation_facts(value, 6L),
+    _ => Ok(None),
+    _ => Ok(false),
+    () => true,
+  ).unwrap()
+  guard plan is AppendCancellation(append) else { fail("missing cancellation") }
+  let cancelled_run = {
+    ..next,
+    cancellation_head: client_cancellation_append_accepted_head(append),
+  }
+  let row = {
+    ..before,
+    revision: 7L,
+    body: client_run_journal_row_body(cancelled_run).unwrap(),
+  }
+  let cancelled = {
+    ..recovered,
+    current: Some((row, (cancelled_run, None, None))),
+  }
+  let (key, body, witness, _, _) = client_cancellation_append_rows(append).unwrap()
+  let rows = [
+    ("client_cancellations", { key, body, revision: 0L, }),
+    ("client_cancel_originals", { key, body: witness, revision: 0L, }),
+  ]
+  let (closed, observed) = cancelled
+    .prepare_resume_stop_observation(
+      stop_only,
+      during_original_io,
+      true,
+      (table, key) => inventory_read(rows, table, key),
+      "custody",
+      fund,
+      evidence=RecoveredWithoutStopAcknowledgement,
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(observed, wire)
+  assert_eq(closed.guards.length(), 3)
+  assert_true(
+    cancelled.prepare_resume_stop_observation(
+      stop_only,
+      during_original_io,
+      true,
+      read,
+      (),
+      fund,
+      evidence=RecoveredWithoutStopAcknowledgement,
+    )
+    is Err(InvalidOriginal),
+  )
   let stop_guard = stopped.guards[0].row
   assert_eq(
     (stop_guard.key, stop_guard.revision, stop_guard.body),
