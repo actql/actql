@@ -39,7 +39,7 @@ assert.ok(['success', 'cancel', 'failure', 'metadata-poll', 'capture', 'replay',
   'settled-cancel', 'settled-cancel-replay', 'concurrent-admission', 'concurrent-carrier-return',
   'concurrent-admission-replay', 'concurrent-carrier-replay',
   'concurrent-capacity', 'concurrent-capacity-cli', 'model-during-body-receive',
-  'capture-multi', 'replay-multi', 'capture-partial', 'replay-partial', 'capture-unknown', 'replay-unknown',
+  'capture-multi', 'replay-multi', 'capture-partial', 'replay-partial', 'capture-unknown', 'replay-unknown', 'replay-unknown-cold',
   'produce-first-unknown', 'observe-first-unknown', 'replay-first-unknown', 'complete-first-owner',
   'produce-before-model-entry', 'replay-before-model-entry',
   'capture-unstarted', 'replay-unstarted', 'decision-allow', 'decision-permit',
@@ -110,7 +110,8 @@ const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCanc
   concurrentAdmission || concurrentCarrierReturn || concurrentCapacity || receiveCut !== undefined;
 const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait' || mode === 'decision-defer';
 const partial = mode === 'capture-partial' || mode === 'replay-partial';
-const unknown = mode === 'capture-unknown' || mode === 'replay-unknown';
+const coldUnknown = mode === 'replay-unknown-cold';
+const unknown = mode === 'capture-unknown' || mode === 'replay-unknown' || coldUnknown;
 const firstUnknown = mode === 'produce-first-unknown' || mode === 'observe-first-unknown' ||
   mode === 'replay-first-unknown' || firstOwnerCompletes;
 const interrupted = partial || unknown || (firstUnknown && !firstOwnerCompletes);
@@ -120,7 +121,7 @@ const captureMode = liveFirstOwner ? 'complete-first-owner' : firstUnknown ? 'ca
 const captureCalls = unknown ? 2 : multiSlot && !partial && !firstUnknown ? 3 : 1;
 const capturing = (mode === captureMode && !firstOwnerCompletes) || mode === 'produce-first-unknown';
 const captureReplay = mode === 'replay' || mode === 'replay-multi' || mode === 'replay-partial' ||
-  mode === 'replay-unknown' || (firstUnknown && !capturing && !firstOwnerCompletes);
+  mode === 'replay-unknown' || coldUnknown || (firstUnknown && !capturing && !firstOwnerCompletes);
 const approvalReplay = mode === 'approval-replay' || mode === 'approval-stop-replay';
 const cold = captureReplay || approvalReplay || settledCancelReplay || concurrentReplay || replayBeforeModelEntry;
 const reopening = cold || replayUnstarted || mode === 'approval-approve' || mode === 'approval-stop-cancel';
@@ -192,13 +193,14 @@ const releasePeer = Promise.withResolvers<void>();
 let liveObserver: {observe(): void; result: Promise<void>; stop(): void} | undefined;
 let calls = 0;
 // A cold observation never dispatches. Only the explicit same-ref start
-// below can continue the two untouched slots of this Allow fixture.
+// below can continue the untouched slots of this Allow fixture.
 let continuing: {original: ReturnType<typeof readOriginalModelCalls>; runDefinitionCid: string;
-  attempts: string[]} | undefined;
+  startSlot: number; attempts: string[]} | undefined;
 let decisions = 0;
 let decisionArtifact: string | null | undefined;
 const peer = packedInferHttpPeer(tls, async input => {
-  const slot = slots[metadataPoll || concurrentCapacity ? 0 : continuing ? calls + 1 : calls];
+  const ordinal = metadataPoll || concurrentCapacity ? 0 : (continuing?.startSlot ?? 0) + calls;
+  const slot = slots[ordinal];
   calls++;
   assert.ok(!waiting && (!cold || continuing !== undefined) && !captureUnstarted, 'Provider dispatch requires a live Model attempt');
   assert.ok(slot, 'a call must match an authored slot');
@@ -207,9 +209,9 @@ const peer = packedInferHttpPeer(tls, async input => {
     const current = readOriginalModelCalls(join(directory, 'state/client.sqlite3'),
       continuing.runDefinitionCid, slots.length);
     assert.equal(current.runId, continuing.original.runId);
-    assert.deepEqual(current.calls[0], continuing.original.calls[0]);
-    assert.equal(continuing.original.calls[calls]?.kind, 'unsent');
-    const entry = current.calls[calls]!;
+    assert.deepEqual(current.calls.slice(0, continuing.startSlot), continuing.original.calls.slice(0, continuing.startSlot));
+    assert.equal(continuing.original.calls[ordinal]?.kind, 'unsent');
+    const entry = current.calls[ordinal]!;
     assert.equal(entry.kind, 'unknown');
     continuing.attempts.push(entry.attemptCid);
   }
@@ -579,12 +581,18 @@ async function exercise(client: Client) {
       beforeReplay = readOriginalModelCalls(journal, captured.runDefinitionCid, slots.length, firstUnknown);
       assert.equal(beforeReplay.runId, captured.runId);
       assert.deepEqual(beforeReplay.calls.map(call => call.kind), firstUnknown
-        ? ['unknown', 'unsent', 'unsent'] : ['saved', unknown ? 'unknown' : 'unsent', 'unsent']);
+        ? ['unknown', 'unsent', 'unsent'] : ['saved', unknown ? 'unknown' : 'unsent', coldUnknown ? 'saved' : 'unsent']);
       assert('attemptCid' in beforeReplay.calls[0]! && beforeReplay.calls[0].attemptCid === captured.attemptCid);
       const attached = await client.attach(retained.admission.ref, {signal});
       const observing = await attached.status({signal});
       assert.equal(observing.run_id, captured.runId);
-      assert.equal(observing.status, 'running');
+      if (coldUnknown) {
+        const prior = read<{pid: number; ref: RunReference; original: typeof beforeReplay}>('unknown-suffix.json');
+        assert.notEqual(process.pid, prior.pid);
+        assert.deepEqual(attached.ref, prior.ref);
+        assert.deepEqual(beforeReplay, prior.original);
+      }
+      assert.equal(observing.status, coldUnknown ? 'needs_reconciliation' : 'running');
       assert.equal(observing.result_available, false);
       assert.deepEqual(readOriginalModelCalls(journal, captured.runDefinitionCid, slots.length, firstUnknown), beforeReplay);
       assert.deepEqual(physicalStarts, []);
@@ -806,7 +814,7 @@ async function exercise(client: Client) {
     }
     return;
   }
-  if (mode === 'replay-partial') {
+  if (mode === 'replay-partial' || mode === 'replay-unknown') {
     assert(beforeReplay && captured);
     assert.equal(calls, 0);
     const account = read<{entries: {entry_id: string; outcome: string}[]}>('source/account.json');
@@ -818,7 +826,7 @@ async function exercise(client: Client) {
       connection: {any_of: ['models/packed']}, resource: {any_of: [task]},
       operation: {any_of: ['infer']}, exclusions: [],
     });
-    continuing = {original: beforeReplay, runDefinitionCid: captured.runDefinitionCid, attempts: []};
+    continuing = {original: beforeReplay, runDefinitionCid: captured.runDefinitionCid, startSlot: unknown ? 2 : 1, attempts: []};
   }
   let run;
   try {
@@ -919,20 +927,31 @@ async function exercise(client: Client) {
   }
   const terminal = observed === undefined || (captureReplay && observed.status === 'running')
     ? await run.wait({until: 'terminal', signal}) : observed;
-  if (interrupted && !continuing) {
+  if (interrupted && (!continuing || unknown)) {
     assert(beforeReplay && captured);
     assert.equal(terminal.status, 'needs_reconciliation');
     assert.equal(terminal.control?.physical_stop, 'unknown');
     assert.equal(terminal.result_available, false);
-    assert.equal(terminal.run_id, captured?.runId);
+    assert.equal(terminal.run_id, captured.runId);
+    let retainedCalls = beforeReplay;
+    if (continuing) {
+      assert.equal(calls, 1);
+      retainedCalls = readOriginalModelCalls(journal, captured.runDefinitionCid, slots.length);
+      assert.equal(retainedCalls.runId, captured.runId);
+      assert.deepEqual(retainedCalls.calls.slice(0, 2), beforeReplay.calls.slice(0, 2));
+      const suffix = retainedCalls.calls[2]!;
+      assert.equal(suffix.kind, 'saved');
+      assert.deepEqual(continuing.attempts, [suffix.attemptCid]);
+      save('unknown-suffix.json', {pid: process.pid, ref: run.ref, original: retainedCalls});
+    }
     await assert.rejects(run.result('answer').all({signal}), {code: 'ResultUnavailable'});
     const duplicate = await client.start(submittedProgram, {submissionRef, signal});
     assert.deepEqual(duplicate.ref, run.ref);
     assert.deepEqual(await duplicate.status({signal}), terminal);
-    assert.equal(calls, 0);
-    assert.deepEqual(readOriginalModelCalls(journal, run.ref.runDefinitionCid, slots.length, firstUnknown), beforeReplay);
+    assert.equal(calls, continuing ? 1 : 0);
+    assert.deepEqual(readOriginalModelCalls(journal, run.ref.runDefinitionCid, slots.length, firstUnknown), retainedCalls);
     console.log(JSON.stringify({mode, transport, producerPid: captured.pid,
-      pid: process.pid, status: terminal.status, calls, originals: beforeReplay.calls.map(call => call.kind)}));
+      pid: process.pid, status: terminal.status, calls, originals: retainedCalls.calls.map(call => call.kind)}));
     return;
   }
   assert.equal(terminal.status, approvalStop ? 'needs_reconciliation' : overrun ? 'failed' : 'succeeded',
