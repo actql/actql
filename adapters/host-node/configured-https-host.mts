@@ -159,8 +159,12 @@ function requestWire({principalId: _principal, connection, signal: _signal, prep
 
 function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
   return async (operation: string, wireLimit: number, signal: AbortSignal) => {
-    const {_0: body, _1: submitting} = reply(
-      await abi.clientBeginConfiguredHttpsRequestBody(host, signal, operation), 'ClientHostFailure');
+    const prepared = await abi.clientBeginConfiguredHttpsRequestBody(host, signal, operation);
+    if (operation === 'resolve') {
+      const issue = prepared.$tag === 0 ? prepared._0 as {$tag?: number; _0?: {$tag?: number}} : undefined;
+      process.stderr.write('batch admission tags ' + JSON.stringify([prepared.$tag, issue?.$tag, issue?._0?.$tag]) + '\n');
+    }
+    const {_0: body, _1: submitting} = reply(prepared, 'ClientHostFailure');
     function finish(terminal: 'returned' | 'failed') {
       const closed = abi.clientCloseConfiguredHttpsRequestBody(body);
       if (terminal === 'returned') reply(closed, 'ClientCleanupPending');
@@ -297,6 +301,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         signal?.throwIfAborted();
         const result = abi.clientInstalledConfiguredHttpsResolve(
           original, principalId, currentAccount, items, now, () => sleep(0, true), requestPorts(), realization);
+        process.stderr.write('batch operation tag ' + result.$tag + '\n');
         return JSON.parse(operationReply(result));
       },
       async lookupRequest({principalId, requestId, signal}) {
