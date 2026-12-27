@@ -346,6 +346,45 @@ test "SDK delivery lookup separates confirmed miss query failure partial usage a
 }
 
 ///|
+test "SDK delivery lookup hides a missing attempt when current authority is lost" {
+  let fixture = sdk_read_fixture()
+  defer (fixture.cleanup)()
+  let reads : Array[(String, String)] = []
+  let allowed = Ref(false)
+  let read = (table, key) => {
+    reads.push((table, key))
+    allowed.val = false
+    Ok(None)
+  }
+  let current = () => {
+    guard allowed.val else { return Err("publisher revoked") }
+    Ok(())
+  }
+  assert_true(
+    sdk_delivery_observe(fixture, read, current)
+    is Err(Observation("publisher revoked")),
+  )
+  assert_true(reads.is_empty())
+
+  allowed.val = true
+  assert_true(
+    sdk_delivery_observe(fixture, read, current)
+    is Err(Observation("publisher revoked")),
+  )
+  let expected = (
+    @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
+    @publication.delivery_attempt_storage_key("sdk-read-original"),
+  )
+  assert_eq(reads, [expected])
+
+  assert_true(
+    sdk_delivery_observe(fixture, read, current)
+    is Err(Observation("publisher revoked")),
+  )
+  assert_eq(reads, [expected])
+}
+
+///|
 test "SDK delivery lookup rechecks current publisher and original chain after head observation" {
   let fixture = sdk_read_fixture()
   defer (fixture.cleanup)()
