@@ -498,6 +498,7 @@ fn NativeLocalAdoptionSession::stage_configuration_after_original(
 ///|
 fn NativeLocalAdoptionSession::stage_configuration_after_read_custody(
   self : NativeLocalAdoptionSession,
+  require_existing~ : Bool = false,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let existing = match self.root.inspect_generation("account.json") {
@@ -506,7 +507,7 @@ fn NativeLocalAdoptionSession::stage_configuration_after_read_custody(
   }
   let keys = ["device", "inode", "intent_cid", "size", "version"]
   let generation = match existing {
-    None if self.existing_only => return Err(CustodyLost)
+    None if require_existing || self.existing_only => return Err(CustodyLost)
     None => {
       // An initialized or possibly initialized Host must never regenerate an
       // account file, even if both its content and creation witness disappeared.

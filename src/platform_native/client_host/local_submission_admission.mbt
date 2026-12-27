@@ -297,6 +297,30 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
           .map(refused => RefusedPreparation(refused, true))
           .map_err(issue => Refusal(issue))
       }
+      // The intent COMMIT can return to the Host before the first Run write.
+      // Recheck its Local Account here even within one retained Read.
+      if authority is AdoptedPolicy(binding, _) && https_write is None {
+        guard self.opening is JournalAcquired(host) &&
+          physical_equal(host, binding.host) &&
+          self.original_resources is Some(resources) else {
+          return Err(Recording(Authority))
+        }
+        let construction = Some(value => {
+          resources.prepare_account_construction(value)
+        })
+        let checked = self
+          .check_original_read_lifetime()
+          .bind(_ => host.session.check_account_source_original(construction))
+          .bind(_ => {
+            host.session.stage_configuration_after_read_custody(
+              require_existing=true,
+              construction~,
+            )
+          })
+        if checked is Err(issue) {
+          return Err(Recording(Journal(issue)))
+        }
+      }
       Ok(PrepareRun(original))
     }
   }
