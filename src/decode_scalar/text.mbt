@@ -103,3 +103,30 @@ fn[Length] scan_utf8_length(
   }
   Ok(length(limit - remaining + used.to_int64()))
 }
+
+///|
+/// Check a bounded ASCII identifier used in a field or resource diagnostic.
+pub fn ascii_identifier_within(name : String, limit : Int32) -> Bool {
+  if name.is_empty() || name.length() > limit {
+    return false
+  }
+  let mut first = true
+  for character in name.iter() {
+    if first {
+      if !((character >= 'a' && character <= 'z') ||
+        (character >= 'A' && character <= 'Z') ||
+        character == '_') {
+        return false
+      }
+      first = false
+      continue
+    }
+    if !((character >= 'a' && character <= 'z') ||
+      (character >= 'A' && character <= 'Z') ||
+      (character >= '0' && character <= '9') ||
+      character == '_') {
+      return false
+    }
+  }
+  true
+}

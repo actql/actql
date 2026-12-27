@@ -1,4 +1,36 @@
 ///|
+// Project the exact named sync and receipt inside the existing Describe
+// construction frame. The Local observation stays within this stage.
+fn project_installed_effect_catalog(
+  sync : @catalog.CatalogSync,
+  binding : @catalog.LocalCatalogObservationBinding,
+  resource : String,
+  kind : String,
+  use_cid : String,
+  digest : String,
+  max_bytes : Int32,
+) -> @catalog.CatalogObservation? {
+  guard @catalog.catalog_sync_is_named(sync) &&
+    @catalog.catalog_sync_resource(sync, resource) is Ok(metadata) &&
+    (match kind {
+      "create" => metadata.createable
+      "update" => metadata.updateable
+      "upsert" => metadata.createable && metadata.updateable
+      _ => false
+    }) else {
+    return None
+  }
+  @catalog.prepare_local_catalog_observation(
+    sync,
+    binding,
+    "",
+    [Some(use_cid)],
+    [Some(digest)],
+    max_bytes,
+  ).to_option()
+}
+
+///|
 test "Registered Local Describe binds the original named metadata and use to its Account" {
   let cid = (digit : String) => "sha256:" + digit.repeat(64)
   let binding : @catalog.LocalCatalogObservationBinding = {
@@ -50,12 +82,17 @@ test "Registered Local Describe binds the original named metadata and use to its
   assert_true(
     @catalog.catalog_observation_matches_local_binding(catalog, binding),
   )
-  assert_false(
-    @catalog.catalog_observation_matches_local_binding(catalog, {
-      ..binding,
-      account_configuration_cid: cid("8"),
-    }),
-  )
+  for
+    foreign in [
+      { ..binding, account_configuration_cid: cid("8"), },
+      { ..binding, client_request_intent_cid: cid("8"), },
+      { ..binding, client_request_scope_cid: cid("8"), },
+      { ..binding, run_invocation_cid: cid("8"), },
+    ] {
+    assert_false(
+      @catalog.catalog_observation_matches_local_binding(catalog, foreign),
+    )
+  }
   let evidence = @catalog.catalog_observation_json(catalog)
   assert_true(evidence.contains(use_cid) && evidence.contains(digest))
   assert_true(

@@ -14,6 +14,8 @@ test "Native preparation Provider selection preserves values without granting I/
   ).unwrap()
   assert_eq(selected.namespace_id, "e\u0301\r\n")
   assert_eq(selected.org_id, "00D000000000001EAA")
+  assert_eq(selected.connection_revision, "connection-original")
+  assert_eq(selected.environment, "local")
   assert_eq(selected.connector_registration, "salesforce")
   assert_eq(selected.connector_revision, "salesforce/0.1")
   assert_eq(selected.resource_origin, "https://example.invalid")

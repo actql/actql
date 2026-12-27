@@ -11,6 +11,7 @@ import {checkComputeAssembly} from './connector-compute-bundles.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {installedSourceProfiles} from './connector-host-bundle-contract.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
+import {renderHttpEffectRegistry} from './connector-http-effect-operations.mjs';
 
 const put = (root: string, path: string, bytes: string | Uint8Array) => {
   mkdirSync(dirname(join(root, path)), {recursive: true});
@@ -119,6 +120,31 @@ test('named HTTP Effect operations preserve the installed profile and reject amb
   }
   put(root, path, wire.replace('"record.update":', '"record.update":{},"record.update":'));
   assert.throws(() => readHostBundles(root, {names: ['writer']}), /Invalid shared HTTP Effect operations/);
+});
+
+test('two published Effect connectors generate their own target admission without a shared Catalog import', t => {
+  const root = fixture(t);
+  const names = ['first', 'second'];
+  for (const name of names) {
+    const manifest = hostBundleInput(host(root, name, ['effect']));
+    for (const module of ['write', 'target']) {
+      put(root, `src/connectors/${name}/${module}/moon.pkg`, 'supported_targets = "+js+wasm+native"\n');
+    }
+    const operation = {
+      mappingKind: 'update', mode: 'PublishedMutation', package: 'write',
+      bindings: {admits_writes: 'admit_writes', declaration: 'declare_write',
+        delivery: 'deliver_write', admit_target: 'target.admit_target'},
+    };
+    put(root, `src/connectors/${name}/connector-bundle.json`,
+      JSON.stringify({...manifest, effect: {...manifest.effect, operations: {'record.update': operation}}}));
+  }
+  const selection = connectorManifestSelection(root, {names});
+  const {registry, manifest} = renderHttpEffectRegistry(selection);
+  const references = [...registry.matchAll(/admit_target: Some\((@\w+\.admit_target)\)/g)].map(entry => entry[1]);
+  assert.deepEqual(references, ['@first_target.admit_target', '@second_target.admit_target']);
+  assert.match(manifest, /"actql\/actql\/connectors\/first\/target" @first_target,/u);
+  assert.match(manifest, /"actql\/actql\/connectors\/second\/target" @second_target,/u);
+  assert.doesNotMatch(manifest, /\/catalog"/u);
 });
 
 test('a portable Source projects the same installation identity as the Node role', t => {

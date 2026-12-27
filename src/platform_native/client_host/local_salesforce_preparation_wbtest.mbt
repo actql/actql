@@ -1,101 +1,12 @@
 ///|
-// A finite explicitly selected installation original, not metadata evidence,
-// a secret, an issuer decision or a permission inferred from a CLI flag.
-priv struct NativeLocalSalesforcePreparationSelection {
-  connection_revision : String
-  connector_registration : String
-  connector_revision : String
-  environment : String
-  namespace_id : String
-  org_id : String
-  resource_origin : String
-}
-
-///|
-// Reuse the bounded value-preserving Local setting decoder. The public
-// identity of this file never authorizes its installation or protected I/O.
-fn admit_local_salesforce_preparation_selection(
-  text : String,
-) -> Result[
-  NativeLocalSalesforcePreparationSelection,
-  NativeLocalSalesforcePreparationIssue,
-] {
-  try {
-    let node = match
-      @source.parse_json_bytes_preserving(@utf8.encode(text), {
-        max_input_bytes: 8192,
-        max_nodes: 32,
-        max_depth: 4,
-      }) {
-      Ok(value) => value
-      Err(_) => return Err(InvalidSelection)
-    }
-    let cursor = local_issuer_decoded(
-      @decode.admit(node, {
-        max_nodes: 32,
-        max_depth: 4,
-        max_string_bytes: 2048,
-        max_total_string_bytes: 4096,
-      }),
-    )
-    let root = local_issuer_decoded(
-      @decode.closed_object(cursor, ["version", "native"]),
-    )
-    if local_issuer_text(root, "version", 32) != "actql-config/0.1" {
-      return Err(InvalidSelection)
-    }
-    let native = local_issuer_decoded(
-      @decode.closed_object(local_issuer_field(root, "native"), ["salesforce"]),
-    )
-    let fields = local_issuer_decoded(
-      @decode.closed_object(local_issuer_field(native, "salesforce"), [
-        "connection_revision", "connector_registration", "connector_revision", "environment",
-        "namespace_id", "org_id", "resource_origin",
-      ]),
-    )
-    let selection : NativeLocalSalesforcePreparationSelection = {
-      connection_revision: local_issuer_text(fields, "connection_revision", 512),
-      connector_registration: local_issuer_text(
-        fields, "connector_registration", 512,
-      ),
-      connector_revision: local_issuer_text(fields, "connector_revision", 512),
-      environment: local_issuer_text(fields, "environment", 512),
-      namespace_id: local_issuer_text(fields, "namespace_id", 512),
-      org_id: local_issuer_text(fields, "org_id", 18),
-      resource_origin: local_issuer_text(fields, "resource_origin", 2048),
-    }
-    if selection.connector_registration != "salesforce" ||
-      @catalog.salesforce_implementation(selection.connector_revision) is None ||
-      !selection.resource_origin.has_prefix("https://") ||
-      selection.resource_origin.length() <= 8 ||
-      selection.resource_origin[8:].contains("/") ||
-      selection.resource_origin.contains("@") ||
-      selection.resource_origin.contains(" ") ||
-      selection.resource_origin.contains("\r") ||
-      selection.resource_origin.contains("\n") ||
-      selection.resource_origin.contains("\t") ||
-      selection.resource_origin.contains("?") ||
-      selection.resource_origin.contains("#") {
-      return Err(InvalidSelection)
-    }
-    Ok(selection)
-  } catch {
-    LocalCredentialIssuerStop(_) => Err(InvalidSelection)
-  }
-}
-
-///|
 // Resolve only an initial explicitly selected file, with its current physical
 // generation, content and journal custody. Re-reading an identical replacement
 // or discovering another file cannot create a new installation selection.
 #cfg(target="native")
-fn NativeLocalHostConnection::selected_salesforce_preparation(
+fn NativeLocalHostConnection::selected_preparation_provider_original(
   self : NativeLocalHostConnection,
   file_name : String,
-) -> Result[
-  (NativeLocalSelectedFile, NativeLocalSalesforcePreparationSelection),
-  NativeLocalSalesforcePreparationIssue,
-] {
+) -> Result[NativeLocalSelectedFile, NativeLocalSalesforcePreparationIssue] {
   guard self.session.settings.files
     .iter()
     .find_first(file => file.name == file_name)
@@ -109,10 +20,7 @@ fn NativeLocalHostConnection::selected_salesforce_preparation(
   if selected != file.body {
     return Err(ForeignInstallation)
   }
-  let text = @utf8.decode(selected) catch { _ => return Err(InvalidSelection) }
-  admit_local_salesforce_preparation_selection(text).map(selection => {
-    (file, selection)
-  })
+  Ok(file)
 }
 
 ///|
@@ -139,59 +47,9 @@ fn native_local_preparation_read_authorized(
 }
 
 ///|
+#cfg(target="native")
 let local_preparation_provider_wire : String =
   #|{"version":"actql-config/0.1","native":{"salesforce":{"connection_revision":"connection-original","connector_registration":"salesforce","connector_revision":"salesforce/0.1","environment":"local","namespace_id":"namespace-original","org_id":"00D000000000001EAA","resource_origin":"https://example.invalid"}}}
-
-///|
-// These matching Native definitions are compile-only until a separately
-// selected physical fixture executes them. Selection is not a Work token.
-test "Native preparation Provider selection preserves values without granting I/O" {
-  let selected = admit_local_salesforce_preparation_selection(
-    local_preparation_provider_wire.replace_all(
-      old="\"namespace_id\":\"namespace-original\"",
-      new="\"namespace_id\":\"e\\u0301\\r\\n\"",
-    ),
-  ).unwrap()
-  assert_eq(selected.namespace_id, "e\u0301\r\n")
-  assert_eq(selected.org_id, "00D000000000001EAA")
-  assert_eq(selected.connection_revision, "connection-original")
-  assert_eq(selected.environment, "local")
-  assert_eq(selected.connector_registration, "salesforce")
-  assert_eq(selected.connector_revision, "salesforce/0.1")
-  assert_eq(selected.resource_origin, "https://example.invalid")
-  for
-    (old, replacement) in [
-      ("\"environment\":\"local\",", ""),
-      ("\"namespace_id\":\"namespace-original\"", "\"namespace_id\":null"),
-      ("connection-original", ""),
-      ("salesforce/0.1", "salesforce/unsupported"),
-      (
-        "\"connector_registration\":\"salesforce\"", "\"connector_registration\":\"other\"",
-      ),
-      ("https://example.invalid", "http://example.invalid"),
-      ("https://example.invalid", "https://user@example.invalid"),
-      ("https://example.invalid", "https://example.invalid/path"),
-      ("https://example.invalid", "https://example.invalid?query"),
-      ("https://example.invalid", "https://example.invalid#fragment"),
-      ("https://example.invalid", "https://example.invalid\\r\\n"),
-      ("https://example.invalid", "https://example.invalid\\t"),
-      ("https://example.invalid", "https://"),
-      (
-        "\"environment\":\"local\"", "\"environment\":\"local\",\"secret_path\":\"token\"",
-      ),
-      (
-        "\"environment\":\"local\"", "\"environment\":\"local\",\"site_key\":\"invented\"",
-      ),
-      ("namespace-original", "n".repeat(513)),
-    ] {
-    assert_true(
-      admit_local_salesforce_preparation_selection(
-        local_preparation_provider_wire.replace_all(old~, new=replacement),
-      )
-      is Err(InvalidSelection),
-    )
-  }
-}
 
 ///|
 #cfg(target="native")
@@ -325,10 +183,10 @@ test "Native preparation selection refuses discovery identical replacement and m
     writer.append(@utf8.encode(local_preparation_provider_wire)).unwrap()
     writer.seal(file).unwrap() |> ignore
     let host = policy_host_fixture(name, files=[file])
-    let (original, _) = host.selected_salesforce_preparation(file).unwrap()
+    let original = host.selected_preparation_provider_original(file).unwrap()
     assert_eq(original.body, @utf8.encode(local_preparation_provider_wire))
     assert_true(
-      host.selected_salesforce_preparation("discovered.json")
+      host.selected_preparation_provider_original("discovered.json")
       is Err(ForeignInstallation),
     )
     if replace {
@@ -352,10 +210,12 @@ test "Native preparation selection refuses discovery identical replacement and m
         ),
       )
     }
-    assert_true(host.selected_salesforce_preparation(file) is Err(Adoption(_)))
+    assert_true(
+      host.selected_preparation_provider_original(file) is Err(Adoption(_)),
+    )
     host.close().unwrap()
     assert_true(
-      host.selected_salesforce_preparation(file) is Err(Adoption(Closed)),
+      host.selected_preparation_provider_original(file) is Err(Adoption(Closed)),
     )
   }
 }

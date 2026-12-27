@@ -56,11 +56,7 @@ let salesforce_effect_0 : InstalledHttpEffectRegistration = PublishedMutation({
   write_fields: ["writes"],
   supports_kind: None,
   credential_command: Some(@salesforce_host.installed_salesforce_effect_command),
-  catalog: Some({
-    admit_target: @salesforce_host.admit_installed_salesforce_effect_target,
-    catalog_connection: @salesforce_host.installed_effect_catalog_connection,
-    project_catalog: @salesforce_host.project_installed_effect_catalog,
-  }),
+  admit_target: Some(@salesforce_host.admit_installed_salesforce_effect_target),
 })
 
 ///|
@@ -72,7 +68,7 @@ let sheets_effect_1 : InstalledHttpEffectRegistration = PublishedMutation({
   write_fields: ["sources", "rangeCommand"],
   supports_kind: Some(@sheets_host.installed_sheets_effect_supports_kind),
   credential_command: None,
-  catalog: None,
+  admit_target: None,
 })
 
 ///|

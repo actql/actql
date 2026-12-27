@@ -26,7 +26,7 @@ pub fn native_local_effect_write_value_refusal(
   kind : String,
   expected_type : String,
 ) -> NativeLocalFileEffectTargetIssue {
-  if @catalog.valid_api_name(field) &&
+  if @scalar.ascii_identifier_within(field, 255) &&
     kind is ("format" | "range" | "precision" | "scale" | "null") &&
     expected_type
     is ("array"

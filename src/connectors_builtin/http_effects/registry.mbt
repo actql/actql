@@ -46,25 +46,10 @@ pub struct InstalledPublishedMutationRegistration {
     @installed_effect.InstalledHttpEffectDeclarationIssue,
   ]
   credential_command : ((@installed_effect.InstalledHttpEffectPublishedSite) -> @local.InstalledHttpSourceCommandCredential?)?
-  catalog : InstalledPublishedMutationCatalog?
-}
-
-///|
-pub struct InstalledPublishedMutationCatalog {
-  admit_target : (@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[
+  admit_target : ((@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[
     @installed_effect.InstalledHttpEffectMissingTarget?,
     @installed_effect.InstalledHttpEffectDeclarationIssue,
-  ]
-  catalog_connection : (@catalog.CatalogObservationBinding) -> String?
-  project_catalog : (
-    @catalog.CatalogSync,
-    @catalog.LocalCatalogObservationBinding,
-    String,
-    String,
-    String,
-    String,
-    Int32,
-  ) -> @catalog.CatalogObservation?
+  ])?
 }
 
 ///|

@@ -7,7 +7,6 @@ import {
   "actql/actql/client_row_source_host",
   "actql/actql/connector_io",
   "actql/actql/connector_sdk/installed_effect",
-  "actql/actql/connectors/salesforce/catalog",
   "actql/actql/decode_core",
   "moonbitlang/core/json",
 }
@@ -82,12 +81,6 @@ pub struct InstalledLinkedSourceMutation {
   delivery : (@decode_core.Cursor, String, @client_local_host.InstalledHttpSourceAdoption, String, String, @installed_effect.InstalledEffectMappingSelection) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
 }
 
-pub struct InstalledPublishedMutationCatalog {
-  admit_target : (@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[@installed_effect.InstalledHttpEffectMissingTarget?, @installed_effect.InstalledHttpEffectDeclarationIssue]
-  catalog_connection : (@catalog.CatalogObservationBinding) -> String?
-  project_catalog : (@catalog.CatalogSync, @catalog.LocalCatalogObservationBinding, String, String, String, String, Int32) -> @catalog.CatalogObservation?
-}
-
 pub struct InstalledPublishedMutationRegistration {
   source_profile : String
   write_fields : Array[String]
@@ -96,7 +89,7 @@ pub struct InstalledPublishedMutationRegistration {
   declaration : (@installed_effect.InstalledHttpEffectPublishedOriginalInput, (String) -> Bool) -> Result[@installed_effect.InstalledHttpEffectPublishedDeclaration, @installed_effect.InstalledHttpEffectDeclarationIssue]
   delivery : (@installed_effect.InstalledHttpEffectPublishedOriginalInput, @check_environment.WireEnvironment, String, @installed_effect.InstalledEffectMappingSelection, @installed_effect.InstalledEffectMutationDeliveryLimits) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
   credential_command : ((@installed_effect.InstalledHttpEffectPublishedSite) -> @client_local_host.InstalledHttpSourceCommandCredential?)?
-  catalog : InstalledPublishedMutationCatalog?
+  admit_target : ((@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[@installed_effect.InstalledHttpEffectMissingTarget?, @installed_effect.InstalledHttpEffectDeclarationIssue])?
 }
 
 pub struct InstalledSavedMutationRegistration {

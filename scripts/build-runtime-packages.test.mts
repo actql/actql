@@ -129,7 +129,6 @@ function run(t: TestContext, requested: readonly string[], {fail, version, addit
       for (const binding of Object.values(handler.bindings)) {
         operationPackages.add(httpEffectBindingReference(binding, handler.package)!.packageName);
       }
-      if (handler.catalogPackage !== undefined) operationPackages.add(handler.catalogPackage);
     }
     for (const path of [`${connector}/connector-bundle.json`,
       ...[...operationPackages].map(pkg => `${connector}/${pkg}/moon.pkg`),

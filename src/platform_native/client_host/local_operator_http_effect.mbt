@@ -480,7 +480,7 @@ fn validate_registered_effect_profile(
             site.origin == row.operation.resource_origin else {
             return Err(CustodyLost)
           }
-          guard mutation.catalog is Some(catalog) else {
+          guard mutation.admit_target is Some(admit_target) else {
             guard row.profile_selection.bind(profile => {
                 profile.saved_mutation_row
               })
@@ -505,7 +505,7 @@ fn validate_registered_effect_profile(
             return Err(CustodyLost)
           }
           local_operator_http_effect_cursor(publication.body, fund).bind(published => {
-            (catalog.admit_target)({
+            admit_target({
               connector_id: profile.connector_id,
               writes: profile.writes,
               site: {

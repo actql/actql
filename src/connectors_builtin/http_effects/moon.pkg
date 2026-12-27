@@ -16,5 +16,4 @@ import {
   "actql/actql/connectors/kintone/host" @kintone_host,
   "actql/actql/connectors/salesforce/host" @salesforce_host,
   "actql/actql/connectors/sheets/host" @sheets_host,
-  "actql/actql/connectors/salesforce/catalog",
 }

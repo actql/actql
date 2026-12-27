@@ -15,14 +15,11 @@ const linkedOriginalFields = {
   source: ['authentication', 'declaration', 'delivery'],
 } as const;
 
-const observedCatalogFields = ['admit_target', 'catalog_connection', 'project_catalog'] as const;
-
 type EffectHandler = {
   mode: keyof typeof handlerFields;
   package: string;
   bindings: Record<string, string>;
   siteFields?: string[];
-  catalogPackage?: string;
   writeFields?: string[];
   original?: keyof typeof linkedOriginalFields;
 };
@@ -75,16 +72,14 @@ export function readHttpEffectOperations(value: unknown, wire: string, path: str
       operations.push({name, mappingKind, resource, implementation: handler.implementation});
       continue;
     }
-    if (!only(handler, ['mode', 'package', 'bindings', 'siteFields', 'catalogPackage', 'original', 'writeFields']) ||
+    if (!only(handler, ['mode', 'package', 'bindings', 'siteFields', 'original', 'writeFields']) ||
         typeof handler.mode !== 'string' || !Object.hasOwn(handlerFields, handler.mode) ||
         !identifier(handler.package) || !record(handler.bindings)) throw invalid();
     const mode = handler.mode as keyof typeof handlerFields;
     if (handler.original !== undefined && (mode !== 'LinkedMutation' ||
         (handler.original !== 'source' && handler.original !== 'publication'))) throw invalid();
     const original = mode === 'LinkedMutation' ? handler.original === 'source' ? 'source' : 'publication' : undefined;
-    const {bindings, catalogPackage, siteFields, writeFields} = handler;
-    if (catalogPackage !== undefined && (mode !== 'PublishedMutation' ||
-        !identifier(catalogPackage) || !hasPackage(path, catalogPackage))) throw invalid();
+    const {bindings, siteFields, writeFields} = handler;
     if (writeFields !== undefined && (mode !== 'PublishedMutation' || !Array.isArray(writeFields) ||
         writeFields.length === 0 || !writeFields.every(field => typeof field === 'string' &&
           /^[a-z][A-Za-z0-9]*$/.test(field) &&
@@ -92,8 +87,9 @@ export function readHttpEffectOperations(value: unknown, wire: string, path: str
         new Set(writeFields).size !== writeFields.length)) throw invalid();
     const command = mode === 'PublishedMutation' && Object.hasOwn(bindings, 'credential_command');
     const kindSelector = mode === 'PublishedMutation' && Object.hasOwn(bindings, 'supports_kind');
+    const admitsTarget = mode === 'PublishedMutation' && Object.hasOwn(bindings, 'admit_target');
     const fields = [...handlerFields[mode], ...(original === undefined ? [] : linkedOriginalFields[original]),
-      ...(catalogPackage === undefined ? [] : observedCatalogFields), ...(command ? ['credential_command'] : []),
+      ...(admitsTarget ? ['admit_target'] : []), ...(command ? ['credential_command'] : []),
       ...(kindSelector ? ['supports_kind'] : [])];
     const defaultPackage = handler.package;
     if (!only(bindings, fields) || !fields.every(field => {
@@ -106,7 +102,7 @@ export function readHttpEffectOperations(value: unknown, wire: string, path: str
         new Set(siteFields).size !== siteFields.length : siteFields !== undefined) throw invalid();
     operations.push({name, mappingKind, resource, implementation: name,
       handler: {mode, package: handler.package, bindings: bindings as Record<string, string>,
-        siteFields: siteFields as string[] | undefined, catalogPackage: catalogPackage as string | undefined,
+        siteFields: siteFields as string[] | undefined,
         writeFields: writeFields as string[] | undefined, original}});
   }
   for (const operation of operations) {
@@ -128,7 +124,6 @@ export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEn
     '  "actql/actql/connector_sdk/installed_effect",',
     '  "actql/actql/connector_io" @http,',
   ]);
-  const catalogPackages = new Set<string>();
   const declarations: string[] = [];
   const entries: string[] = [];
   const literal = JSON.stringify;
@@ -138,9 +133,6 @@ export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEn
       operations.findIndex(candidate => candidate.name === operation);
     for (const {name: operation, handler} of operations) {
       if (handler === undefined) continue;
-      if (handler.catalogPackage !== undefined) {
-        catalogPackages.add(`  "actql/actql/connectors/${name}/${handler.catalogPackage}" @catalog,`);
-      }
       declarations.push('///|',
         `let ${symbol(operation)} : InstalledHttpEffectRegistration = ${handler.mode}({`);
       if (handler.siteFields !== undefined) {
@@ -164,12 +156,8 @@ export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEn
         else renderBinding('supports_kind', '  ', true);
         if (handler.bindings.credential_command === undefined) declarations.push('  credential_command: None,');
         else renderBinding('credential_command', '  ', true);
-        if (handler.catalogPackage === undefined) declarations.push('  catalog: None,');
-        else {
-          declarations.push('  catalog: Some({');
-          for (const field of observedCatalogFields) renderBinding(field, '    ');
-          declarations.push('  }),');
-        }
+        if (handler.bindings.admit_target === undefined) declarations.push('  admit_target: None,');
+        else renderBinding('admit_target', '  ', true);
       }
       if (handler.original !== undefined) {
         const original = handler.original === 'source' ? 'Source' : 'Publication';
@@ -189,12 +177,11 @@ export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEn
     }
     entries.push('  ]),');
   }
-  if (catalogPackages.size > 1) throw new Error('Incompatible published Effect catalog types');
   const header = '// Generated from HTTP Effect declarations.';
   return {
     registry: [header, '', ...declarations, '///|',
       'let installed_http_effect_operations : Map[String, Array[InstalledHttpEffectOperation]] = Map([',
       ...entries, '])', ''].join('\n'),
-    manifest: [header, 'supported_targets = "+js+wasm+native"', '', 'import {', ...imports, ...catalogPackages, '}', ''].join('\n'),
+    manifest: [header, 'supported_targets = "+js+wasm+native"', '', 'import {', ...imports, '}', ''].join('\n'),
   };
 }

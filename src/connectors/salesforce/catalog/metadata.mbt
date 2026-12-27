@@ -110,28 +110,7 @@ fn reported_capability(
 
 ///|
 pub fn valid_api_name(name : String) -> Bool {
-  if name.is_empty() || name.length() > 255 {
-    return false
-  }
-  let mut first = true
-  for character in name.iter() {
-    if first {
-      if !((character >= 'a' && character <= 'z') ||
-        (character >= 'A' && character <= 'Z') ||
-        character == '_') {
-        return false
-      }
-      first = false
-      continue
-    }
-    if !((character >= 'a' && character <= 'z') ||
-      (character >= 'A' && character <= 'Z') ||
-      (character >= '0' && character <= '9') ||
-      character == '_') {
-      return false
-    }
-  }
-  true
+  @scalar.ascii_identifier_within(name, 255)
 }
 
 ///|

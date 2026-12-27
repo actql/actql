@@ -18,7 +18,6 @@ import {
   "actql/actql/connectors/duckdb/host",
   "actql/actql/connectors/local",
   "actql/actql/connectors/local/driver",
-  "actql/actql/connectors/salesforce/catalog",
   "actql/actql/connectors_builtin",
   "actql/actql/connectors_builtin/http_sources",
   "actql/actql/connectors_builtin/native_engine",
@@ -1023,7 +1022,6 @@ pub(all) enum NativeClientEffectHttpObservation[Cause] {
 
 type NativeClientEffectPreparationFence
 pub fn NativeClientEffectPreparationFence::identity(Self) -> Result[@remote_credential.LocalPreparationFenceIdentity, NativeClientPreparationFenceIssue]
-pub fn NativeClientEffectPreparationFence::visit_local_targets(Self, @catalog.LocalCatalogObservationBinding, @catalog.CatalogObservation, @catalog.ExecutionMapping, @catalog.WriteProjection, String, String, @run_publication_host.PublicationOutputExportLimits, @catalog.WriteBodyLimits, @catalog.WriteRequestLimits, Int32, Int32, Int32, Int32, Int32, (NativeClientLocalPreparationTarget) -> Result[Unit, NativeClientLocalPreparationTargetIssue]) -> Result[Int32, NativeClientLocalPreparationTargetIssue]
 
 pub enum NativeClientEffectResumeAction {
   Claimed(NativeClientEffectResumeClaim)
@@ -1124,16 +1122,6 @@ pub(all) enum NativeClientJournalStepFailure {
   ScopeStep(@sqlite.NativeSqliteTransactionStep, NativeLocalAdoptionIssue, @sqlite.NativeSqliteTransactionObservation?)
 }
 pub fn NativeClientJournalStepFailure::requires_reconciliation(Self) -> Bool
-
-type NativeClientLocalPreparationTarget
-pub fn NativeClientLocalPreparationTarget::credential_scope(Self, String) -> Result[@remote_credential.LocalPreparationCredentialScope, NativeClientLocalPreparationTargetIssue]
-
-pub(all) enum NativeClientLocalPreparationTargetIssue {
-  Original(NativeClientPreparationFenceIssue)
-  ForeignCatalog
-  Target(@salesforce_effect_preview.NativeResidentEffectTargetIssue)
-  Request(@catalog.WriteRequestIssue)
-}
 
 pub(all) enum NativeClientMockEffectReviewIssue {
   Binding(@actql/actql/run_publication.RunEvidenceChainIssue)
@@ -4351,7 +4339,6 @@ pub(all) enum NativeLocalSalesforcePreparationIssue {
   AuthorizationDenied
   Adoption(NativeLocalAdoptionIssue)
   Original(NativeClientPreparationFenceIssue)
-  Target(NativeClientLocalPreparationTargetIssue)
   Credential(@remote_credential.RemoteCredentialIssue)
   Issuer(NativeLocalCredentialIssuerIssue)
   Journal(NativeClientRunJournalIssue)
