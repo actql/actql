@@ -957,11 +957,38 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
   assert_true(store.close(recover_private_results=false).unwrap())
   database.close_checked().unwrap()
 
-  let database = @local_journal.open_host_journal(
+  let registration = @local_journal.registration()
+  let (connection, initialize) = (registration.connect)(
     path + "/" + journal_name,
-    false,
-    65536L,
+    Existing,
+    None,
   ).unwrap()
+  assert_false(initialize)
+  let mut lose_commit_reply = false
+  let database = @sqlite.use_pinned_local_journal(
+    {
+      ..connection,
+      transaction_step: step => {
+        let observed = (connection.transaction_step)(step)
+        if lose_commit_reply &&
+          step is @host.Commit &&
+          observed.result is Ok(_) &&
+          observed.state is Some(Ok(@host.NoActiveTransaction)) {
+          lose_commit_reply = false
+          {
+            ..observed,
+            result: Err({
+              reply: @host.StepReplyLost,
+              cause: @sqlite.Physical("test lost the original COMMIT reply"),
+            }),
+          }
+        } else {
+          observed
+        }
+      },
+    },
+    65536L,
+  )
   let store = open_store(database, true)
   let read = (definition, occurrence, fund) => {
     store.with_publication_read(original => {
@@ -1045,7 +1072,7 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
     mutations: FixedArray::from_array(holdings),
     exact_replacement: None,
   }
-  client_test_fail_commit_reply(database, 1)
+  lose_commit_reply = true
   assert_true(
     database.commit_journal_write()
     is Err(
@@ -1056,6 +1083,7 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
       },
     ),
   )
+  assert_false(lose_commit_reply)
   assert_true(database.transaction_fenced())
   assert_true(store.observe_journal_plan_commit(database, plan).unwrap())
   assert_true(store.close(recover_private_results=false).unwrap())
