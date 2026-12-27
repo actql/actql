@@ -17,6 +17,7 @@ import {
   "actql/actql/remote_credential",
   "actql/actql/run_publication",
   "actql/actql/run_publication_host",
+  "actql/actql/value_admission",
 }
 
 // Values
@@ -60,6 +61,7 @@ pub fn CapturedContentCustody::persist_generated_output(Self, NativeGeneratedCon
 pub fn CapturedContentCustody::restore(Self) -> Result[Unit, NativePublicationStoreIssue]
 pub fn CapturedContentCustody::retained_inventory(Self) -> @execution_relation.PreparationRepresentationUnits?
 pub fn CapturedContentCustody::retry_cleanup(Self) -> Result[Bool, NativePublicationStoreIssue]
+pub fn CapturedContentCustody::stage_effect_content(Self, NativeEffectContentOriginal, @value_admission.ReferenceValue, Int32, () -> Bool, (Bytes) -> Result[Unit, @filesystem.NativeFilesystemIssue]) -> Result[Unit, NativePublicationStoreIssue]
 
 type ConfirmedPayloadDelivery
 pub fn ConfirmedPayloadDelivery::close(Self) -> Result[Unit, NativePublicationStoreIssue]
@@ -151,6 +153,12 @@ pub struct NativeEffectCatalogResponse {
   use_cid : String
   status : Int32
   body : Bytes
+}
+
+pub(all) enum NativeEffectContentOriginal {
+  Captured(@run_publication.CapturedContentReference)
+  Generated(@run_publication.GeneratedContentReference)
+  SavedGenerated(@run_publication.StoredGeneratedContentReference)
 }
 
 type NativeGeneratedContentOutput

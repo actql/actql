@@ -13,6 +13,7 @@ import {
   "actql/actql/publication_payload" @payload,
   "actql/actql/run_publication" @publication,
   "actql/actql/run_publication_host" @run_host,
+  "actql/actql/value_admission" @admitted,
   "actql/actql/sha256" @sha,
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/encode_core" @encode,
@@ -30,7 +31,6 @@ import {
 import {
   "actql/actql/canonical_json" @json,
   "actql/actql/relation_schema" @schema,
-  "actql/actql/value_admission" @admitted,
   "actql/actql/value_contract" @contract,
   "moonbitlang/core/env",
 } for "wbtest"

@@ -179,6 +179,18 @@ pub fn CapturedContentCustody::confirm(
 }
 
 ///|
+pub fn CapturedContentCustody::stage_effect_content(
+  _self : Self,
+  _original : NativeEffectContentOriginal,
+  _reference : @admitted.ReferenceValue,
+  _chunk_bytes : Int32,
+  _current : () -> Bool,
+  _stage : (Bytes) -> Result[Unit, @filesystem.NativeFilesystemIssue],
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn CapturedContentCustody::matches_confirmed(
   _self : Self,
   _original : @publication.CapturedContentReference,

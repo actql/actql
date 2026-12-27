@@ -92,24 +92,31 @@ fn captured_recovery_case(step : String, committed~ : Bool) -> Unit raise {
   let path = writer_loan_test_directory()
   let authority = captured_recovery_cid("capture-store")
   let bytes = b"seven!\n"
+  let binding : @publication.GeneratedContentBinding = {
+    content_store_id: "capture-recovery-fixture",
+    content_store_cid: authority,
+    workspace_scope_cid: captured_recovery_cid("workspace"),
+    storage_scope: "workspace",
+    retention_class: "component",
+    expires_at: None,
+    availability_evidence_cid: captured_recovery_cid("availability"),
+    effective_data_policy_cid: captured_recovery_cid("data-policy"),
+    data_classification: "internal",
+    issuer_contract_cid: captured_recovery_cid("issuer"),
+    capture_authority_cid: captured_recovery_cid("capture-authority"),
+  }
+  let limits : @admitted.ReferenceLimits = {
+    max_bytes: 4096,
+    max_nodes: 100,
+    max_depth: 8,
+    max_text_units: 4096,
+  }
   let original = @publication.prepare_captured_content_reference(
-    {
-      content_store_id: "capture-recovery-fixture",
-      content_store_cid: authority,
-      workspace_scope_cid: captured_recovery_cid("workspace"),
-      storage_scope: "workspace",
-      retention_class: "component",
-      expires_at: None,
-      availability_evidence_cid: captured_recovery_cid("availability"),
-      effective_data_policy_cid: captured_recovery_cid("data-policy"),
-      data_classification: "internal",
-      issuer_contract_cid: captured_recovery_cid("issuer"),
-      capture_authority_cid: captured_recovery_cid("capture-authority"),
-    },
+    binding,
     "text/plain",
     "sha256:" + @sha.hex(bytes),
     bytes.length(),
-    { max_bytes: 4096, max_nodes: 100, max_depth: 8, max_text_units: 4096, },
+    limits,
   ).unwrap()
   let completed = captured_recovery_cid("completed-holding")
   let interrupted = captured_recovery_cid("interrupted-holding")
@@ -175,6 +182,79 @@ fn captured_recovery_case(step : String, committed~ : Bool) -> Unit raise {
     sibling.restore().unwrap()
     sibling.confirm(2).unwrap()
     assert_true(sibling.matches_confirmed(original))
+    if committed {
+      let wire = @publication.captured_content_reference_wire(original)
+      let authorized = Ref(true)
+      let issuer = @admitted.bind_reference_issuer(
+        (_, issued) => issued == wire,
+        _ => authorized.val && sibling.matches_confirmed(original),
+      )
+      let checked = @publication.issue_captured_content_reference(
+        original, issuer, limits,
+      ).unwrap()
+      guard checked.value is @admitted.Reference(reference) else {
+        fail("expected the original capture Reference")
+      }
+      let received : Array[Byte] = []
+      let selected = NativeEffectContentOriginal::Captured(original)
+      let append = (chunk : Bytes) => {
+        for byte in chunk {
+          received.push(byte)
+        }
+        Ok(())
+      }
+      let foreign = @publication.prepare_stored_captured_content_reference(
+        wire, binding, limits,
+      ).unwrap()
+      assert_true(
+        sibling.stage_effect_content(
+          Captured(foreign),
+          reference,
+          2,
+          () => true,
+          append,
+        )
+        is Err(RecoveryRequired),
+      )
+      assert_true(received.is_empty())
+      sibling
+      .stage_effect_content(selected, reference, 2, () => true, append)
+      .unwrap()
+      assert_eq(Bytes::from_array(received), bytes)
+      assert_true(sibling.matches_confirmed(original))
+      authorized.val = false
+      assert_true(
+        sibling.stage_effect_content(selected, reference, 2, () => true, append)
+        is Err(RecoveryRequired),
+      )
+      assert_eq(Bytes::from_array(received), bytes)
+      authorized.val = true
+      let mut staged = 0
+      assert_true(
+        sibling.stage_effect_content(
+          selected,
+          reference,
+          2,
+          () => staged == 0,
+          chunk => {
+            staged += chunk.length()
+            Ok(())
+          },
+        )
+        is Err(RecoveryRequired),
+      )
+      assert_eq(staged, 2)
+      assert_true(sibling.reader is Some(_))
+      assert_false(sibling.matches_confirmed(original))
+      assert_true(
+        sibling.stage_effect_content(selected, reference, 2, () => true, chunk => {
+          staged += chunk.length()
+          Ok(())
+        })
+        is Err(RecoveryRequired),
+      )
+      assert_eq(staged, 2)
+    }
     assert_true(sibling.retry_cleanup().unwrap())
 
     let pending = store

@@ -572,15 +572,66 @@ pub fn CapturedContentCustody::confirm(
   self : Self,
   chunk_bytes : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  guard !self.verified else { return Err(RecoveryRequired) }
+  self.verify_original_bytes(chunk_bytes, () => true, None)
+}
+
+///|
+/// Lend the admitted Content to an approved attempt's staging writer only.
+/// The caller must wait for this validation and Reader return before publish.
+pub fn CapturedContentCustody::stage_effect_content(
+  self : Self,
+  original : NativeEffectContentOriginal,
+  reference : @admitted.ReferenceValue,
+  chunk_bytes : Int32,
+  current : () -> Bool,
+  stage : (Bytes) -> Result[Unit, @filesystem.NativeFilesystemIssue],
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let retained = match original {
+    Captured(candidate) => self.matches_confirmed(candidate)
+    Generated(candidate) => self.matches_generated_confirmed(candidate)
+    SavedGenerated(candidate) =>
+      self.matches_saved_generated_confirmed(candidate)
+  }
+  guard retained &&
+    @admitted.reference_wire(reference) == self.wire &&
+    @admitted.reference_available(reference) &&
+    current() else {
+    return Err(RecoveryRequired)
+  }
+  self
+  .verify_original_bytes(chunk_bytes, current, Some(stage))
+  .bind(_ => {
+    if current() && @admitted.reference_available(reference) {
+      Ok(())
+    } else {
+      Err(RecoveryRequired)
+    }
+  })
+}
+
+///|
+fn CapturedContentCustody::verify_original_bytes(
+  self : Self,
+  chunk_bytes : Int32,
+  current : () -> Bool,
+  stage : ((Bytes) -> Result[Unit, @filesystem.NativeFilesystemIssue])?,
+) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed ||
     !self.committed ||
-    self.verified ||
     chunk_bytes <= 0 ||
     self.reader is Some(_) ||
     self.failed_reader is Some(_) {
     return Err(RecoveryRequired)
   }
-  self.store.with_read(fn(_) {
+  self.store.with_read(fn(store_read) {
+    if stage is Some(_) {
+      match self.confirm_record_in_scope(store_read) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+    guard current() else { return Err(RecoveryRequired) }
     let generation = self.generation.unwrap()
     match self.store.root.open_reader_with_custody(self.name, generation) {
       Ok(reader) => self.reader = Some(reader)
@@ -600,6 +651,7 @@ pub fn CapturedContentCustody::confirm(
       _ => {
         let mut received = 0L
         while true {
+          guard current() else { return Err(RecoveryRequired) }
           let chunk = match filesystem(reader.next(chunk_bytes)) {
             Ok(value) => value
             Err(issue) => return Err(issue)
@@ -610,6 +662,12 @@ pub fn CapturedContentCustody::confirm(
           }
           @sha.update(hash, chunk.bytes) catch {
             _ => return Err(DigestMismatch)
+          }
+          if stage is Some(append) && !chunk.bytes.is_empty() {
+            guard current() else { return Err(RecoveryRequired) }
+            if filesystem(append(chunk.bytes)) is Err(issue) {
+              return Err(issue)
+            }
           }
           if chunk.eof {
             break
