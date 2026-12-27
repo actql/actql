@@ -1910,8 +1910,6 @@ pub fn[I] request_program_normalization_work(ClientRequestPreparation[I], I) -> 
 
 pub fn request_program_plan_issue_is_sequence_limit(ClientRequestProgramPlanIssue) -> Bool
 
-pub fn request_program_plan_work_refusal_code(ClientRequestProgramPlanIssue) -> String?
-
 pub fn[I] request_query_syntax_work(ClientRequestPreparation[I], I) -> (Int64, Bool) raise ClientRequestQuerySyntaxIssue
 
 pub fn[I] request_source_input_parts(ClientRequestPreparation[I], I) -> Result[(String, @source_frontend.Format, String?, @decode_core.Cursor?), ClientRequestPreparationIssue]
@@ -2596,7 +2594,6 @@ pub(all) enum ClientInstalledManagedRunIssue {
   MetadataCapacityUnavailable
   RuntimeFragmentWorkLimit(Int32, Int32)
 }
-pub fn ClientInstalledManagedRunIssue::work_refusal_code(Self) -> String?
 
 type ClientInstalledManagedSerializationPreparation
 
@@ -2672,6 +2669,12 @@ pub(all) struct ClientLocalContentPhysicalPort {
 }
 
 type ClientLocalContentStep
+
+pub(all) enum ClientLocalInitialRequirementsRefusal {
+  ValuesLimit
+  RuntimeFragmentWork
+}
+pub fn ClientLocalInitialRequirementsRefusal::problem(Self) -> (String, String)
 
 pub(all) enum ClientLocalQueryIssue {
   Sequences
@@ -2752,6 +2755,7 @@ pub(all) enum ClientLocalRequirementsIssue {
   InputPortCountLimit
   CapacityQuoteUnavailable
 }
+pub fn ClientLocalRequirementsIssue::initial_input_refusal(Self) -> ClientLocalInitialRequirementsRefusal?
 
 type ClientLocalResourcePolicy
 

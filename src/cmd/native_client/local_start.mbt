@@ -176,22 +176,24 @@ async fn local_submission_start(
   }
   try {
     let run = business.run_installation
-    let preparation_refusal = match business.model_compilation {
-      Err((_, code)) => {
-        let policy = local_run_policy_binding(
-          host,
-          settings,
-          crypto,
-          business=Some(business),
-        ).unwrap_or_else(() => stop("LocalRunPolicyOriginalUnavailable"))
+    let refusal_policy = () => {
+      local_run_policy_binding(host, settings, crypto, business=Some(business)).unwrap_or_else(() => {
+          stop("LocalRunPolicyOriginalUnavailable")
+        },
+      )
+    }
+    let preparation_refusal : @local_host.NativeLocalSubmissionPreparationRefusal? = match
+      (business.input_refusal, business.model_compilation) {
+      (Some(refusal), _) =>
+        Some(InitialInput(refusal_policy(), refusal.problem()))
+      (_, Err((_, code))) =>
         Some(
-          @local_host.PreparedInput(
-            policy,
+          PreparedInput(
+            refusal_policy(),
             (code, @run_host.client_submit_problem_classification(code)),
           ),
         )
-      }
-      Ok(_) => None
+      _ => None
     }
     let original = match
       capture.begin_prepared_local_submission(
@@ -222,7 +224,7 @@ async fn local_submission_start(
           original == code {
           business.original.retain_primary(CommandBusinessModelHttp(issue))
         }
-        stop(@run_host.client_submission_problem_view(code, classification).0)
+        local_stop_recorded_preparation_refusal(code, classification)
       }
       Ok(ExistingName(NamedSubmission(_, record))) =>
         match @local_host.native_local_submission_record_phase(record) {
@@ -233,9 +235,7 @@ async fn local_submission_start(
               @local_host.native_client_submitted_intent_reference(record),
             )
           PreparationRefused(code, classification) =>
-            stop(
-              @run_host.client_submission_problem_view(code, classification).0,
-            )
+            local_stop_recorded_preparation_refusal(code, classification)
           AwaitingAdmission => stop("LocalSubmissionAcceptanceUnknown")
         }
       Ok(ExistingName(_)) => stop("LocalSubmissionAcceptanceUnknown")

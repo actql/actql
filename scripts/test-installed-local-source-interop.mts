@@ -20,6 +20,7 @@ import {canonicalText} from './check-canonical-json.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
 import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
+import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
 import {countSourceCredentialJournalEntries} from './fixtures/local-file-credential-journal.fixture.mjs';
 import {committedEffectApprovalExit} from './fixtures/committed-effect-approval.fixture.mjs';
 import {adoptedDirectModelProfile, adoptedDirectModelProgram, checkAdoptedDirectModelRequest}
@@ -56,7 +57,7 @@ assert(duckdbLibrary && extra.length === 0 &&
   (selection === undefined || selection === '--ordered-file-model-effect' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
-    selection === '--terminal-serialization-capacity'),
+    selection === '--terminal-serialization-capacity' || selection === '--initial-fragment-work-refusal'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -279,6 +280,18 @@ try {
       await writeFile(reference, JSON.stringify(execution.ref));
       console.log(JSON.stringify({ref: execution.ref, pid: process.pid}));
     }
+  } else if (action === 'submit-initial-refusal') {
+    const submissionRef = client.newSubmission();
+    await writeFile(submission, JSON.stringify(submissionRef));
+    const source = await readFile(input, 'utf8');
+    await assert.rejects(client.startSource(source, {format: 'json', submissionRef}), error => {
+      assert.equal(error.code, 'SubmissionNotAccepted');
+      assert.equal(error.outcome.kind, 'not_accepted');
+      assert.deepEqual(error.outcome.submissionRef, submissionRef);
+      assert.deepEqual(error.outcome.problem, expectedRefusal);
+      console.log(JSON.stringify(error.outcome));
+      return true;
+    });
   } else if (action === 'lookup-refusal') {
     console.log(JSON.stringify(await client.lookupSubmission(JSON.parse(await readFile(submission, 'utf8')))));
   } else if (action === 'lookup-failed' || action === 'lookup-ready') {
@@ -1648,6 +1661,60 @@ async function checkLocalProjectFileDiagnostic() {
     if (format === 'csv') assert.equal(JSON.parse(checked.stdout).report.verdict, 'verified');
     else assert.match(checked.stderr, /LocalIcebergUnsupported/u);
   }
+}
+
+async function checkInitialFragmentWorkRefusal() {
+  const directory = join(scratch.path, 'initial-fragment-work-refusal');
+  const source = await writeFiniteValuesOperatorFixture({artifactDirectory: platformPackage, artifact,
+    directory, sourceFreeMaxWork: 1, resultName: 'answer'});
+  const env = {...process.env, HOME: join(directory, 'home'),
+    ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(platformPackage)};
+  const cliCall = (label: string, args: string[], status = 0) =>
+    child([cli, '--mode', 'local', '--config-root', source, '--config-file', 'config.json',
+      '--input-root', directory, ...args], directory, env, 'fragment-work-cli-' + label, status);
+  const problem = {code: 'ClientProgramRuntimeFragmentWorkLimit', classification: 'operation_failed'};
+  const sdkCall = (action: string, ref: string) =>
+    child(['--input-type=module', '-e', sdkOperation, directory, action, program, '', ref, '', '',
+      JSON.stringify(problem)], consumer, env, 'fragment-work-sdk-' + action);
+  const program = join(directory, 'program.json');
+  const cliRef = join(directory, 'cli-ref.json');
+  const sdkRef = join(directory, 'sdk-ref.json');
+  await writeFile(program, valuesDeriveDocument, {flag: 'wx'});
+  cliCall('adopt', ['adopt', '--json']);
+  const nonce = 'original-fragment-work-limit';
+  const issued = cliCall('reference', ['new-submission', '--request-id', nonce]);
+  await writeFile(cliRef, issued.stdout, {flag: 'wx'});
+  const refused = cliCall('submit', ['run', '--format', 'aql-json', '--json', '--program-file',
+    basename(program), '--submission-ref-file', basename(cliRef), '--request-id', nonce,
+    '--operation-attempt-id', nonce], 1);
+  assert.equal(refused.stdout, '');
+  assert.equal(JSON.parse(refused.stderr).code, problem.code);
+  const submitted = sdkCall('submit-initial-refusal', sdkRef);
+  const original = JSON.parse(submitted.stdout);
+
+  await rename(program, program + '.withheld');
+  for (const [path, first] of [[cliRef, refused], [sdkRef, submitted]] as const) {
+    const native = cliCall('lookup', ['lookup-submission', '--submission-ref-file', basename(path)]);
+    const sdk = sdkCall('lookup-refusal', path);
+    assert.equal(new Set([first.pid, sdk.pid, native.pid]).size, 3);
+    const nativeSaved = JSON.parse(native.stdout);
+    const sdkSaved = JSON.parse(sdk.stdout);
+    assert.equal(nativeSaved.phase, 'not_accepted');
+    assert.equal(sdkSaved.kind, 'not_accepted');
+    assert.deepEqual(sdkSaved.submissionRef, JSON.parse(await readFile(path, 'utf8')));
+    assert.deepEqual(nativeSaved.submissionRef, sdkSaved.submissionRef);
+    assert.equal(nativeSaved.intentCid, sdkSaved.intentCid);
+    assert.deepEqual(nativeSaved.problem, problem);
+    assert.deepEqual(sdkSaved.problem, problem);
+    assert.equal(sdkSaved.admission, undefined);
+    if (path === sdkRef) assert.deepEqual(sdkSaved, original);
+  }
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    assert.equal(database.prepare(`SELECT COUNT(*) AS count FROM actql_records
+      WHERE namespace IN ('client_runs', 'client_run_execution_decisions', 'public_index')`).get()?.count, 0);
+  } finally { database.close(); }
 }
 
 const localProjectCsvExtent = String.raw`
@@ -3222,7 +3289,7 @@ async function checkInstalledSourceInterop() {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
-    checkLocalProjectFileDiagnostic(), checkLocalProjectCsvExtent(),
+    checkLocalProjectFileDiagnostic(), checkLocalProjectCsvExtent(), checkInitialFragmentWorkRefusal(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption({platformPackage, artifact, cli, scratch: scratch.path}, child),
     checkHttpsFailedAcquisition(), checkHttpsInitialRefusalDisclosure(),
     checkHttpsFailedSecondSourceTable(), checkTerminalContent(), checkExpiredSubmissionEpoch(),
@@ -3281,6 +3348,8 @@ try {
     await checkDirectFileEffect('local', 'sdk', undefined, fileCreateMockProject({fromModel: true}));
   } else if (selection === '--terminal-serialization-capacity') {
     await checkTerminalSerializationCapacity();
+  } else if (selection === '--initial-fragment-work-refusal') {
+    await checkInitialFragmentWorkRefusal();
   } else {
     await checkInstalledSourceInterop();
   }

@@ -71,12 +71,12 @@ test "source-free work bounds Fragment preparation after independent Program che
   assert_eq(client_local_source_free_max_work(Some(1)), Some(1))
   let cause = prepare(1).unwrap_err()
   assert_true(cause is RuntimeFragmentWorkLimit(1, 1))
-  let code = Some("ClientProgramRuntimeFragmentWorkLimit")
-  assert_eq(cause.work_refusal_code(), code)
-  let public_code = code.unwrap()
-  let classification = @publication_host.client_submit_problem_classification(
-    public_code,
-  )
+  let refusal = ClientLocalRequirementsIssue::SequencePreparation(cause)
+    .initial_input_refusal()
+    .unwrap()
+  assert_true(refusal is RuntimeFragmentWork)
+  let (public_code, classification) = refusal.problem()
+  assert_eq(public_code, "ClientProgramRuntimeFragmentWorkLimit")
   assert_eq(classification, "operation_failed")
   assert_eq(
     @publication_host.client_submission_problem_view(
@@ -84,10 +84,16 @@ test "source-free work bounds Fragment preparation after independent Program che
     ),
     (public_code, classification),
   )
-  assert_eq(request_program_plan_work_refusal_code(Installed(cause)), code)
+  assert_true(
+    ClientLocalRequirementsIssue::SequencePreparation(Unsupported).initial_input_refusal()
+    is None,
+  )
+  let values = ClientLocalRequirementsIssue::SequencePreparation(
+    Sequence(ValuesFailure(0, ValuesLimit)),
+  )
   assert_eq(
-    ClientInstalledManagedRunIssue::Unsupported.work_refusal_code(),
-    None,
+    values.initial_input_refusal().unwrap().problem(),
+    ("ClientProgramUnsupported", "implementation_limit"),
   )
   assert_eq(prepare(100000).unwrap().length(), 1)
 }

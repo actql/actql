@@ -28,6 +28,38 @@ pub(all) enum ClientLocalRequirementsIssue {
 }
 
 ///|
+/// Requirements refusals that can be recorded against the original input
+/// before any Run is admitted.
+pub(all) enum ClientLocalInitialRequirementsRefusal {
+  ValuesLimit
+  RuntimeFragmentWork
+}
+
+///|
+pub fn ClientLocalRequirementsIssue::initial_input_refusal(
+  self : Self,
+) -> ClientLocalInitialRequirementsRefusal? {
+  match self {
+    SequencePreparation(Sequence(ValuesFailure(_, ValuesLimit))) =>
+      Some(ValuesLimit)
+    SequencePreparation(RuntimeFragmentWorkLimit(step, selected)) if step >= 0 &&
+      selected > 0 => Some(RuntimeFragmentWork)
+    _ => None
+  }
+}
+
+///|
+pub fn ClientLocalInitialRequirementsRefusal::problem(
+  self : Self,
+) -> (String, String) {
+  match self {
+    ValuesLimit => ("ClientProgramUnsupported", "implementation_limit")
+    RuntimeFragmentWork =>
+      ("ClientProgramRuntimeFragmentWorkLimit", "operation_failed")
+  }
+}
+
+///|
 /// Quote the checked graph's simultaneous reservations separately from the
 /// existing maximum admission limits. A conservative requirement above those
 /// maxima is not a claim that a smaller finite facility will satisfy it.

@@ -480,19 +480,6 @@ pub fn request_program_plan_issue_is_sequence_limit(
 }
 
 ///|
-/// Fixed original cause DATA within the existing open Problem.code contract.
-/// The reached owner selects it; no caller infers work from RootLimit or Host
-/// errors. Step and selected work remain on the internal typed issue only.
-pub fn request_program_plan_work_refusal_code(
-  issue : ClientRequestProgramPlanIssue,
-) -> String? {
-  match issue {
-    Installed(cause) => cause.work_refusal_code()
-    _ => None
-  }
-}
-
-///|
 /// Emit and retain the original execution compilation before its module when
 /// the invocation must bind QueryTime to an admitted Run first. The same input,
 /// contracts, factory identity and existing measured writer receipt are retained.

@@ -20,6 +20,7 @@ priv struct LocalCommandBusinessPreparation {
   preparation : @local_host.NativeClientSubmittedPreparation
   profile : @local_host.NativeLocalSubmissionProfile?
   requirements : @local_values.ClientLocalRequirements?
+  input_refusal : @local_values.ClientLocalInitialRequirementsRefusal?
   model_compilation : Result[
     LocalCommandModelCompilation?,
     (@local_host.NativeClientModelHttpIssue, String),
@@ -286,8 +287,8 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       self.prepare_model_compilation(capture, prepared, installation, runtime)
     _ => Ok(None)
   }
-  let inputs = match (model_compilation, submitted) {
-    (Err(_), _) => None
+  let (inputs, input_refusal) = match (model_compilation, submitted) {
+    (Err(_), _) => (None, None)
     (Ok(model), Computation(prepared)) => {
       guard normalization is Some(_) else {
         stop("LocalOriginalNormalizationNotInstalled")
@@ -304,7 +305,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       if model is Some(original) && !physical_equal(original.program, prepared) {
         stop("LocalBusinessOriginalUnavailable")
       }
-      let selected = self.with_business_request(capture, () => {
+      let (selected, refusal) = self.with_business_request(capture, () => {
         match
           capture.select_original_submission_inputs(
             prepared,
@@ -322,7 +323,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             site=http_ports,
             project_sources=self.file.has_project_source_inputs(),
           ) {
-          Ok(value) => value
+          Ok(value) => (Some(value), None)
           Err(ModelSourceUnavailable) =>
             stop("LocalModelHttpSourcePlanUnavailable")
           Err(ModelUnavailable | ValuesProfile) =>
@@ -333,10 +334,15 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
               Err(CommandBusinessCapacity),
               stage=Some("business-program"),
             )
-          Err(Capacity(issue)) => local_stop_runtime_requirements(issue)
+          Err(Capacity(issue)) =>
+            match issue.initial_input_refusal() {
+              Some(RuntimeFragmentWork as refusal) if resumed_input is None =>
+                (None, Some(refusal))
+              _ => local_stop_runtime_requirements(issue)
+            }
         }
       })
-      if selected is Values(requirements) {
+      if selected is Some(Values(requirements)) {
         command_preparation_result(
           self.require_business_program(
             prepared,
@@ -348,9 +354,9 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         )
         |> ignore
       }
-      Some(selected)
+      (selected, refusal)
     }
-    (_, EffectComputation(_)) => None
+    (_, EffectComputation(_)) => (None, None)
   }
   let (requirements, file_source, resident_source) = match inputs {
     Some(Values(requirements)) => (Some(requirements), None, None)
@@ -378,6 +384,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     preparation,
     profile: inputs.map(value => value.profile()),
     requirements,
+    input_refusal,
     model_compilation,
     normalization,
     authoring,

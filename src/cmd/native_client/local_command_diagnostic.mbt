@@ -37,6 +37,7 @@ priv enum LocalCommandDiagnosticKind {
   RuntimeRequirementsInventory
   RuntimeRequirementsPorts
   RuntimeRequirementsCapacity
+  RuntimeFragmentWork
   RuntimeRowExecutionLimit
   RuntimeExecutionByteLimit
   RuntimeModelTerminalFailure(@publication.BoundModelHttpFailure)
@@ -222,9 +223,27 @@ fn[T] local_stop_runtime_requirements(
 }
 
 ///|
+fn[T] local_stop_recorded_preparation_refusal(
+  code : String,
+  classification : String,
+) -> T raise ClientStop {
+  let problem = @run_host.client_submission_problem_view(code, classification)
+  if problem ==
+    @local_values.ClientLocalInitialRequirementsRefusal::RuntimeFragmentWork.problem() {
+    command_preparation_diagnostic.val = RuntimeFragmentWork
+  }
+  stop(problem.0)
+}
+
+///|
 fn local_command_primary_diagnostic(message : String) -> (String, String) {
   match command_preparation_diagnostic.val {
     Unspecified | RunObservationFailed => ("ACTQL_E_COMMAND_FAILED", message)
+    RuntimeFragmentWork =>
+      (
+        @local_values.ClientLocalInitialRequirementsRefusal::RuntimeFragmentWork.problem().0,
+        "The runtime fragment exceeds the installed work limit.",
+      )
     ParameterInvalid =>
       (
         "ACTQL_E_PARAMETER_INVALID", "A supplied parameter does not match its declared type or constraints.",

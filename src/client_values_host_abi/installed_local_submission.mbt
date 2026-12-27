@@ -621,16 +621,12 @@ async fn InstalledLocalSubmission::prepare(
         | ValuesProfile,
       ) => return Err(UnsupportedProfile)
       Err(Unavailable) => return Err(PublicationUnavailable)
-      Err(
-        Capacity(SequencePreparation(Sequence(ValuesFailure(_, ValuesLimit)))),
-      ) => (None, Some(("ClientProgramUnsupported", "implementation_limit")))
-      Err(Capacity(SequencePreparation(original) as issue)) => {
-        guard original.work_refusal_code() is Some(code) else {
+      Err(Capacity(issue)) => {
+        guard issue.initial_input_refusal() is Some(refusal) else {
           return Err(Capacity(issue))
         }
-        (None, Some((code, @host.client_submit_problem_classification(code))))
+        (None, Some(refusal.problem()))
       }
-      Err(Capacity(issue)) => return Err(Capacity(issue))
     }
     require_installed_local_submission(
       self.scope.leave().map_err(issue => RequestScope(issue)),
