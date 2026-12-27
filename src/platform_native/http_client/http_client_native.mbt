@@ -263,10 +263,10 @@ extern "C" fn client_request_with_bearer_ffi(
   max_response_bytes : Int32,
   ca : Bytes,
   ca_length : Int32,
-  direct_origin : Bool,
+  direct_origin : Int32,
   expires_at_milliseconds : Int64,
-  keyed_deadline : Bool,
-  capture_headers : Bool,
+  keyed_deadline : Int32,
+  capture_headers : Int32,
   capture : @io.CredentialResponseHeaderCapture,
   feed : FuncRef[(@io.CredentialResponseHeaderCapture, Bytes) -> Unit],
   credential_line : Bytes,
@@ -1124,10 +1124,22 @@ pub fn Client::request_with_bearer(
       max_response_bytes.unwrap_or(0),
       ca,
       ca.length(),
-      direct_origin,
+      if direct_origin {
+        1
+      } else {
+        0
+      },
       expires_at_milliseconds,
-      keyed_deadline,
-      !declaration.names().is_empty(),
+      if keyed_deadline {
+        1
+      } else {
+        0
+      },
+      if declaration.names().is_empty() {
+        0
+      } else {
+        1
+      },
       capture,
       fn(state, line) { state.accept(line) },
       credential_line,

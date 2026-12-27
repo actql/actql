@@ -2290,6 +2290,8 @@ static bool actql_http_visible_credential(const unsigned char *secret, size_t le
   return true;
 }
 
+// Keep the flags at the MoonBit FFI's argument width. Darwin arm64 packs
+// adjacent stack arguments according to their declared C sizes.
 int32_t actql_native_http_client_request_with_bearer(
   actql_native_http_client *client,
   moonbit_bytes_t method, int32_t method_length,
@@ -2299,9 +2301,9 @@ int32_t actql_native_http_client_request_with_bearer(
   moonbit_bytes_t body, int32_t body_length,
   moonbit_bytes_t operand, int32_t operand_length, int32_t material,
   int32_t max_secret_bytes, int32_t max_response_bytes,
-  moonbit_bytes_t ca, int32_t ca_length, bool direct_origin,
-  int64_t expires_at_milliseconds, bool keyed_deadline,
-  bool capture_headers, void *header_state, actql_http_header_feed feed_header,
+  moonbit_bytes_t ca, int32_t ca_length, int32_t direct_origin,
+  int64_t expires_at_milliseconds, int32_t keyed_deadline,
+  int32_t capture_headers, void *header_state, actql_http_header_feed feed_header,
   moonbit_bytes_t credential_line, int32_t credential_name_length,
   int32_t credential_line_length,
   void *before_send, actql_http_authorize_send authorize_send
@@ -2312,8 +2314,8 @@ int32_t actql_native_http_client_request_with_bearer(
   actql_http_header_capture capture = {header_state, feed_header};
   actql_http_send_guard guard = {
     .state = before_send, .authorize = authorize_send, .max_secret_bytes = max_secret_bytes,
-    .ca = {(void *)ca, ca_length > 0 ? (size_t)ca_length : 0, 0}, .direct_origin = direct_origin,
-    .keyed_deadline = keyed_deadline,
+    .ca = {(void *)ca, ca_length > 0 ? (size_t)ca_length : 0, 0}, .direct_origin = direct_origin != 0,
+    .keyed_deadline = keyed_deadline != 0,
   };
   if (!before_send || !authorize_send || max_secret_bytes <= 0 ||
       max_response_bytes < 0 || max_response_bytes > client->max_response_bytes ||
