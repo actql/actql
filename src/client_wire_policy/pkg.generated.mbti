@@ -97,29 +97,11 @@ pub(all) enum HttpReadView {
 }
 pub fn HttpReadView::issue(Self, Bool, Double, () -> Double) -> String?
 
-pub(all) struct InstalledHttpAuthorizationOpening {
-  principalType : String
-  connectionType : String
-  realizationType : String
-  currentAccountType : String
-  decideType : String
-}
-pub fn InstalledHttpAuthorizationOpening::accepts(Self) -> Bool
-
 pub(all) enum InstalledHttpFields {
   Host
   Authorization
 }
 pub fn InstalledHttpFields::accepts(Self, FixedArray[String]) -> Bool
-
-pub(all) struct InstalledHttpHostOpening {
-  directory : String
-  maximum : Double
-  workspaceType : String
-  authenticateType : String
-  loopbackType : String
-}
-pub fn InstalledHttpHostOpening::accepts(Self) -> Bool
 
 pub(all) enum ObservationAttribute {
   Text(String, String)

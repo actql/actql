@@ -1,5 +1,5 @@
 import {installedHttpHostFields, installedHttpAuthorizationFields, defaultHttpRequestBytes,
-  acceptsInstalledHttpHostOpening, acceptsInstalledHttpAuthorizationOpening} from '@actql/client-wire';
+  acceptsInstalledHttpRequest} from '@actql/client-wire';
 import {homedir} from 'node:os';
 import {resolve} from 'node:path';
 import {requireInstalledHostOperation} from './adapters/host-common/runtime-result.mjs';
@@ -25,24 +25,17 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
   }
   const {directory, workspaceId = '', authenticate, authorization, resolveSourceSecret, resolveEffectSecret, observation,
     loopbackHttp = false, maxRequestBytes = defaultHttpRequestBytes()} = options;
-  if (!acceptsInstalledHttpHostOpening({
-    directory: typeof directory === 'string' ? directory : '',
-    maximum: typeof maxRequestBytes === 'number' ? maxRequestBytes : Number.NaN,
-    workspaceType: typeof workspaceId,
-    authenticateType: typeof authenticate,
-    loopbackType: typeof loopbackHttp,
-  }) || typeof authorization !== 'object' || authorization === null ||
+  if (typeof directory !== 'string' || typeof maxRequestBytes !== 'number' ||
+      !acceptsInstalledHttpRequest(directory, maxRequestBytes) ||
+      typeof workspaceId !== 'string' || typeof authenticate !== 'function' ||
+      typeof loopbackHttp !== 'boolean' || typeof authorization !== 'object' || authorization === null ||
       !acceptedKeys(authorization, installedHttpAuthorizationFields)) {
     throw new TypeError('InvalidInstalledRemoteHost');
   }
   const {principal, connection, realization, currentAccount, decide, observe} = authorization;
-  if (!acceptsInstalledHttpAuthorizationOpening({
-    principalType: typeof principal,
-    connectionType: typeof connection,
-    realizationType: typeof realization,
-    currentAccountType: typeof currentAccount,
-    decideType: typeof decide,
-  })) {
+  if (typeof principal !== 'string' || typeof connection !== 'string' ||
+      typeof realization !== 'string' || typeof currentAccount !== 'function' ||
+      (decide !== undefined && typeof decide !== 'function')) {
     throw new TypeError('InvalidInstalledRemoteHost');
   }
   const account = currentAccount(principal);

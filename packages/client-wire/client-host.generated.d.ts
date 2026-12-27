@@ -2439,12 +2439,7 @@ export declare function httpsExactRequestBody(announced: string, expected: strin
 export declare function installedHttpHostFields(names: readonly string[]): boolean;
 export declare function installedHttpAuthorizationFields(names: readonly string[]): boolean;
 export declare function defaultHttpRequestBytes(): number;
-export declare function acceptsInstalledHttpHostOpening(input: Readonly<{
-  directory: string; maximum: number; workspaceType: string; authenticateType: string; loopbackType: string;
-}>): boolean;
-export declare function acceptsInstalledHttpAuthorizationOpening(input: Readonly<{
-  principalType: string; connectionType: string; realizationType: string; currentAccountType: string; decideType: string;
-}>): boolean;
+export declare function acceptsInstalledHttpRequest(directory: string, maximum: number): boolean;
 export declare function httpsListenerPort(port: number): boolean;
 export declare function httpsListenerProgress(): Readonly<{
   accepting(): boolean;
