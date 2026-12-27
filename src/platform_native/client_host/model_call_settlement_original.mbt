@@ -134,6 +134,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
         if entry.body != expected_entry {
           return Err(Journal(CustodyLost))
         }
+        let mut refused_start = None
         let mut input_staged = false
         let committed = host.journal.with_model_clocked_write(
           Some(self.current_time),
@@ -268,7 +269,27 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
               operations,
             )
             .map(_ => ())
-            .map_err(issue => Physical(issue))
+            .map_err(issue => {
+              if issue is @sqlite.Physical(_) &&
+                input_staged &&
+                self.resumption is None &&
+                saved.slot == 0 &&
+                record.initial_compute_started() &&
+                !@host.prepared_client_has_checked_sources(self.compiled.owner) {
+                refused_start = Some(NativeClientWorkFirstStart::{
+                  journal: host.journal,
+                  request: self.request,
+                  definition_cid: @publication.publication_contract_identity(
+                    self.definition,
+                  ),
+                  _retained_physical_start_revision: None,
+                  target_claim: None,
+                  target_reads: None,
+                  observed_revision: record.revision,
+                })
+              }
+              Physical(issue)
+            })
           },
         )
         match committed {
@@ -321,6 +342,12 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                 .map_err(issue => Journal(PublicationObservation(issue)))
             }
             Ok(())
+          }
+          // Only the original mutation error survives a confirmed rollback.
+          // An uncertain COMMIT or failed ROLLBACK returns JournalStepFailed.
+          Err(Physical(_) as issue) => {
+            saved.refused_start = refused_start
+            Err(Journal(issue))
           }
           Err(issue) => Err(Journal(issue))
         }

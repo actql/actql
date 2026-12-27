@@ -462,3 +462,37 @@ pub fn acknowledge_model_call_settlement(value : ModelCallSettlement) -> Bool {
   value.progress.settlement = None
   true
 }
+
+///|
+fn ModelCallSettlement::owns_refused_overrun(
+  self : Self,
+  state : ModelState,
+  call : ModelPhysicalCall,
+) -> Bool {
+  physical_equal(self.owner.state, state) &&
+  physical_equal(self.progress, state.progress) &&
+  self.progress.phase is FailAfterSettlement &&
+  self.progress.call is Some(original) &&
+  physical_equal(call, original) &&
+  call.io_observation is Some(_) &&
+  !call.settlement_acknowledged &&
+  model_outcome_at(state, self.slot)
+  is Some(NoResponseFailure(TokenBudgetExceeded)) &&
+  model_call_settlement_failure_raw(self) is Some(_)
+}
+
+///|
+/// Consume a definitively refused overrun only for retirement. The original
+/// transport receives cleanup(false), never a settlement acknowledgement.
+/// FailAfterSettlement remains the only next step and cannot issue a call.
+pub fn retire_refused_model_overrun(value : ModelCallSettlement) -> Bool {
+  let state = value.owner.state
+  guard check_model_original_resources_mutable(state) is Ok(_) &&
+    value.progress.call is Some(call) &&
+    value.owns_refused_overrun(state, call) &&
+    cleanup_model_physical_call(state, refused_overrun=Some(value)) else {
+    return false
+  }
+  value.progress.settlement = None
+  true
+}

@@ -286,15 +286,36 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
   works : Array[NativeClientMockModelWork],
   observed_at : () -> String,
 ) -> Result[NativeModelInputRefusal, NativeLocalStoreOperationIssue] noraise {
-  guard failure.failed_start is Some(start) else {
-    return Ok(NoModelInputRefusal)
+  let refused = match works {
+    [work] if failure.issue is Execution(Fenced) &&
+      work.capture.read_operation_issue is None &&
+      work.settlement is Some(saved) &&
+      saved.refused_start is Some(start) &&
+      work.scope is Some(scope) &&
+      saved.store is Some(store) &&
+      physical_equal(store, publisher.store) &&
+      physical_equal(work.capture, operation.receiver.capture) &&
+      work.provider_role is PortableHttp(http) &&
+      http.cooperative_calls.get(saved.slot) is Some(Some(call)) &&
+      call.io is Stopped &&
+      !call.interrupted_response &&
+      call.entry is Some(entry) &&
+      work.entry is Some(original) &&
+      physical_equal(entry, original) =>
+      Some((start, (scope, saved.slot, saved.attempt_cid)))
+    _ => None
+  }
+  let start = match (refused, failure.failed_start) {
+    (Some((start, _)), _) | (_, Some(start)) => start
+    _ => return Ok(NoModelInputRefusal)
   }
   let dispatch_refusal = match failure.issue {
     Execution(ModelDispatchRefused(refusal)) =>
       Some(ModelDispatchFailure(refusal))
     _ => None
   }
-  guard dispatch_refusal is Some(_) ||
+  guard refused is Some(_) ||
+    dispatch_refusal is Some(_) ||
     works.iter().all(work => !work.entry_recorded) else {
     return Ok(NoModelInputRefusal)
   }
@@ -308,6 +329,9 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     close_original_model_works(works) is Ok(true) && failure.close()
   }
   let stopped = stop()
+  if !stopped && refused is Some(_) {
+    return Ok(NoModelInputRefusal)
+  }
   if !stopped && dispatch_refusal is Some(_) {
     // The transport was never invoked. If its local children still need to
     // return, use the existing deferred terminal write after cleanup.
@@ -347,6 +371,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
         @host.client_compiled_run_result_names(self.compiled),
         observed_at(),
         execution_unknown=!stopped,
+        refused_model_entry=refused.map(pair => pair.1),
         failure_message~,
         values_failure=dispatch_refusal,
         returned_source_credentials=[],

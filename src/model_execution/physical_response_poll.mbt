@@ -434,7 +434,10 @@ fn cancel_model_physical_call(call : ModelPhysicalCall) -> Unit {
 ///|
 // This path also runs after the bounded kernel has stopped. A terminal poll
 // does not prove local cleanup, response persistence or remote cancellation.
-fn cleanup_model_physical_call(state : ModelState) -> Bool {
+fn cleanup_model_physical_call(
+  state : ModelState,
+  refused_overrun~ : ModelCallSettlement? = None,
+) -> Bool {
   guard state.progress.call is Some(call) else { return true }
   if call.polling || (call.raw_capture is Some(raw) && raw.usage_advancing) {
     return false
@@ -470,7 +473,7 @@ fn cleanup_model_physical_call(state : ModelState) -> Bool {
     // is fenced. Retry the same remaining duty, never re-clean the SDK child.
     call.cleanup_acknowledged = true
   }
-  if !retire_model_slot_io_holding(state, call) {
+  if !retire_model_slot_io_holding(state, call, refused_overrun) {
     return false
   }
   if !call.retired {
