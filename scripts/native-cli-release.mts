@@ -42,7 +42,7 @@ type Admission = Readonly<{verify(): Promise<NativeReleaseManifest>; assertCurre
 type RetainedAdmission = {
   source: ReturnType<typeof checkoutState>; manifest: string;
   assertInputs: ReturnType<typeof retainNativeMockCampaignInputs>;
-  checked?: string; assertActive(): void;
+  verified: boolean; assertActive(): void;
 };
 
 // Same callback handle only. This binds the existing scoped admission, not a
@@ -212,8 +212,8 @@ export async function verifyNativeCliRelease(directory: string, {sourceRepositor
 }
 
 // One lexical admission belongs to this original sequential campaign only.
-// The ordinary exported verifier never consumes it, and all Source checks still
-// run for every consumer. No serialized report or matching SHA can create it.
+// Each consumer rechecks the original inputs. The ordinary exported verifier
+// never consumes this admission, and no serialized report or SHA can create it.
 export async function withNativeMockReleaseAdmission<Value>(directory: string, action: (admission: Admission) => Value,
   {sourceRepository = repository, controller = repository, checkSource = checkInterfaceOwners}:
   {sourceRepository?: string; controller?: string; checkSource?: typeof checkInterfaceOwners} = {}): Promise<Awaited<Value>> {
@@ -226,7 +226,7 @@ export async function withNativeMockReleaseAdmission<Value>(directory: string, a
       assert.equal(item.file, `${item.name.replace('@', '').replace('/', '-')}-${item.version}.tgz`);
       return join(directory, item.file);
     })]});
-  const retained = {source, manifest: JSON.stringify(manifest), assertInputs, checked: undefined} as RetainedAdmission;
+  const retained = {source, manifest: JSON.stringify(manifest), assertInputs, verified: false} as RetainedAdmission;
   let active = true, pending = false;
   retained.assertActive = () => assert(active, 'Closed Native Mock release admission');
   const assertCurrent = () => {
@@ -270,32 +270,31 @@ async function verifyNativeCliReleaseOriginal(directory: string,
   {repository?: string; retained?: RetainedAdmission; checkSource?: typeof checkInterfaceOwners} = {}) {
   const repository = sourceRepository;
   // Diagnostic DATA only. Ordinary calls retain full verification. Scoped
-  // calls distinguish retained artifact admission from fresh Source checking;
+  // calls distinguish retained inputs from first Source and artifact checking;
   // unavailable timing or a failed stderr write cannot mask the primary result.
-  let observedStart: bigint | undefined, sourceWallNs: number | undefined, sourceCompleted = false, completed = false, reused = false;
+  const reused = retained?.verified === true;
+  let observedStart: bigint | undefined, sourceWallNs: number | undefined, sourceCompleted = false, completed = false;
   try {if (process.env.ACTQL_CI_NATIVE_RELEASE_PHASES === '1') observedStart = process.hrtime.bigint();} catch {}
   try {
     const manifest = admitNativeReleaseManifest(JSON.parse(await readFile(join(directory, 'release.json'), 'utf8')));
     const names = Object.keys(manifest.platforms);
     const source = checkoutState(repository);
     assert(source.clean, 'CLI interface verification requires clean checked source');
-    const checkedSource = await checkSource(repository, {manifests: ['packages/native-cli/package.json']});
     if (retained) {
       retained.assertActive();
       assert.deepEqual(source, retained.source, 'Native Mock campaign source changed');
       assert.equal(JSON.stringify(manifest), retained.manifest, 'Native Mock release manifest changed');
-      // Consume a fresh real checker instance, never its public report as proof.
+    }
+    const checkedSource = reused ? undefined : await checkSource(repository, {manifests: ['packages/native-cli/package.json']});
+    if (retained && !reused) {
+      retained.assertActive();
+      assert(checkedSource);
       checkedOriginalInterface(repository, 'packages/native-cli/bin/actql.mjs', checkedSource);
-      const current = JSON.stringify({modules: checkedSource.modules, runtimeBindings: checkedSource.runtimeBindings,
-        roots: checkedSource.roots, generated: checkedSource.generated, artifacts: checkedSource.artifacts});
-      if (retained.checked !== undefined) {
-        assert.equal(current, retained.checked, 'Native Mock original interface/binding subjects changed');
-        reused = true;
-      }
     }
     sourceCompleted = true;
     try {if (observedStart !== undefined) sourceWallNs = Number(process.hrtime.bigint() - observedStart);} catch {}
     if (!reused) {
+      assert(checkedSource);
       const scratch = await mkdtemp(join(directory, '.verify-'));
       try {
         for (const item of manifest.packages) {
@@ -349,10 +348,9 @@ async function verifyNativeCliReleaseOriginal(directory: string,
     if (retained) {
       retained.assertActive();
       retained.assertInputs();
-      retained.checked ??= JSON.stringify({modules: checkedSource.modules, runtimeBindings: checkedSource.runtimeBindings,
-        roots: checkedSource.roots, generated: checkedSource.generated, artifacts: checkedSource.artifacts});
     }
     assert.deepEqual(checkoutState(repository), source, 'CLI checked source changed during verification');
+    if (retained) retained.verified = true;
     completed = true;
     return manifest;
   } finally {
@@ -362,7 +360,8 @@ async function verifyNativeCliReleaseOriginal(directory: string,
         if (Number.isSafeInteger(total) && total >= 0 && (!sourceCompleted ||
           Number.isSafeInteger(sourceWallNs) && sourceWallNs! >= 0 && sourceWallNs! <= total)) {
           console.error('ACTQL_NATIVE_RELEASE_PHASES ' + JSON.stringify({
-            sourcePreparation: {state: sourceCompleted ? 'completed' : 'failed', wallNs: sourceCompleted ? sourceWallNs : total},
+            sourcePreparation: {state: sourceCompleted ? (reused ? 'retained' : 'completed') : 'failed',
+              wallNs: sourceCompleted ? sourceWallNs : total},
             artifactVerification: sourceCompleted
               ? {state: completed ? (reused ? 'retained' : 'completed') : 'failed', wallNs: total - sourceWallNs!} : {state: 'unexecuted'},
           }));

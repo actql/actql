@@ -39,6 +39,7 @@ async function fixture(t: TestContext, {historical = false} = {}) {
   put('packages/native-cli/lib/product-members.mjs', 'export const original = 7;');
   put('packages/native-cli/lib/project-template.mjs', 'export const template = "input-only";');
   put('packages/native-cli/lib/project-scaffold.mjs', 'import {template} from "./project-template.mjs"; export const scaffold = template;');
+  put('scripts/generation-input.mts', 'export const input = 1;');
   put('owner.md', 'Existing synthetic Source, Unknown and cleanup control');
   const members = nativeCliPackageInputs(root)!.copies.map(copy => copy.member);
   const declarations = members.filter(name => name.endsWith('.mjs')).map(name => {
@@ -271,7 +272,7 @@ async function campaignFixture(t: TestContext) {
     platforms, artifacts: [record], packages};
   writeFileSync(join(output, 'release.json'), JSON.stringify(manifest));
   mkdirSync(join(f.root, 'node_modules'));
-  writeFileSync(join(f.root, '.git/info/exclude'), 'node_modules/\n');
+  writeFileSync(join(f.root, '.git/info/exclude'), 'node_modules/\nscripts/generation-input.mjs\n');
   let sourceChecks = 0;
   return {...f, output, record, manifest, options: {sourceRepository: f.root, controller: f.root,
     checkSource: async (...args: Parameters<typeof checkInterfaceOwners>) => {sourceChecks++; return checkInterfaceOwners(...args);}}, sourceChecks: () => sourceChecks};
@@ -291,15 +292,18 @@ test('same-call installed artifact reader retains its actual runtime material an
   await assert.rejects(admitInstalledNativeArtifactMaterial(f.directory, f.source), error => (error as {exitCode?: number}).exitCode === 65);
 });
 
-test('Native Mock original admission repeats full Source checks but extracts its unchanged archive only once', async t => {
+test('Native Mock original admission checks Source and extracts its unchanged archive only once', async t => {
   const f = await campaignFixture(t);
   let retained!: MockAdmission;
+  const releasePhases = t.mock.method(console, 'error', () => {});
   const commands = join(f.output, 'commands'), calls = join(f.output, 'tar-calls');
   mkdirSync(commands);
   writeFileSync(join(commands, 'tar'), '#!/bin/sh\nprintf x >> ' + JSON.stringify(calls) + '\nexec /usr/bin/tar "$@"\n');
   chmodSync(join(commands, 'tar'), 0o755);
   const originalPath = process.env.PATH;
+  const originalTiming = process.env.ACTQL_CI_NATIVE_RELEASE_PHASES;
   process.env.PATH = commands + ':' + originalPath;
+  process.env.ACTQL_CI_NATIVE_RELEASE_PHASES = '1';
   try {
   await withNativeMockReleaseAdmission(f.output, async admission => {
     retained = admission;
@@ -309,24 +313,40 @@ test('Native Mock original admission repeats full Source checks but extracts its
     assert(extractions.length > 0);
     assert.deepEqual(await admission.verify(), f.manifest);
     assert.equal(readFileSync(calls, 'utf8'), extractions, 'Retained original admission must not extract again');
-    assert.equal(f.sourceChecks(), 2);
+    assert.equal(f.sourceChecks(), 1, 'Retained original admission must not rerun the Source checker');
     admission.assertCurrent();
   }, f.options);
   await assert.rejects(retained.verify(), /Closed or overlapping/u);
   assert.throws(retained.assertCurrent, /Closed/u);
-  } finally {process.env.PATH = originalPath;}
+  const prefix = 'ACTQL_NATIVE_RELEASE_PHASES ';
+  const timings = releasePhases.mock.calls.map(call => {
+    const line = String(call.arguments[0]);
+    assert(line.startsWith(prefix));
+    return JSON.parse(line.slice(prefix.length));
+  });
+  assert.deepEqual(timings.map(value => [value.sourcePreparation.state, value.artifactVerification.state]),
+    [['completed', 'completed'], ['retained', 'retained']]);
+  t.diagnostic(JSON.stringify(timings));
+  } finally {
+    process.env.PATH = originalPath;
+    if (originalTiming === undefined) delete process.env.ACTQL_CI_NATIVE_RELEASE_PHASES;
+    else process.env.ACTQL_CI_NATIVE_RELEASE_PHASES = originalTiming;
+  }
 });
 
-test('Native Mock fixed candidate archive, Source discovery and dependency changes stop without replacement', async t => {
-  for (const selected of ['archive', 'source', 'dependency']) {
+test('Native Mock fixed candidate inputs stop without replacement when any original changes', async t => {
+  for (const selected of ['archive', 'manifest', 'source', 'dependency', 'emitted-change', 'emitted-addition']) {
     const f = await campaignFixture(t);
-    const dependency = join(f.root, 'node_modules/fixture.mjs');
+    const dependency = join(f.root, 'node_modules/fixture.mjs'), emitted = join(f.root, 'scripts/generation-input.mjs');
     writeFileSync(dependency, 'export const original = 1;');
+    if (selected === 'emitted-change') writeFileSync(emitted, 'export const input = 1;');
     await withNativeMockReleaseAdmission(f.output, async admission => {
       await admission.verify();
       if (selected === 'archive') writeFileSync(join(f.output, f.manifest.packages[0].file), 'different software');
+      else if (selected === 'manifest') writeFileSync(join(f.output, 'release.json'), JSON.stringify(f.manifest) + '\n');
       else if (selected === 'source') writeFileSync(join(f.root, 'new-source.mjs'), 'export const added = true;');
-      else writeFileSync(dependency, 'export const original = 2;');
+      else if (selected === 'dependency') writeFileSync(dependency, 'export const original = 2;');
+      else writeFileSync(emitted, 'export const input = 2;');
       await assert.rejects(admission.verify(), /fixed candidate|source changed/u);
       await assert.rejects(admission.verify(), /Closed/u);
       assert.equal(f.sourceChecks(), 1, 'A changed candidate cannot enter a replacement verification');
@@ -339,15 +359,14 @@ test('Native Mock fresh Source proof rejects copied checker DATA and post-await 
   for (const selected of ['copy', 'post-await']) {
     const f = await campaignFixture(t);
     const originalCheck = f.options.checkSource;
-    let checks = 0;
     f.options.checkSource = async (...args) => {
-      const checked = await originalCheck(...args); checks++;
+      const checked = await originalCheck(...args);
       if (selected === 'copy') return structuredClone(checked);
-      if (checks === 2) writeFileSync(join(f.output, f.manifest.packages[0].file), 'changed after actual Source check');
+      const manifest = join(f.output, 'release.json');
+      writeFileSync(manifest, readFileSync(manifest, 'utf8') + '\n');
       return checked;
     };
     await withNativeMockReleaseAdmission(f.output, async admission => {
-      if (selected === 'post-await') await admission.verify();
       await assert.rejects(admission.verify(), selected === 'copy' ? /Untrusted checked interface source/u : /fixed candidate/u);
       await assert.rejects(admission.verify(), /Closed/u);
     }, f.options);
