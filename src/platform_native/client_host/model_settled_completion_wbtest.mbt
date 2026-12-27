@@ -213,6 +213,26 @@ test "saved Model Allow requires the original Account entry and a live scope" {
   assert_false(
     native_original_model_allow_current(boundary, until, account, until),
   )
+  // Even the same live entry cannot substitute for a signed predecessor.
+  let delegate = admit("delegate")
+  assert_true(
+    @authorization.evaluate_account(delegate, {
+      principal: boundary.principal,
+      connection: boundary.connection,
+      resource: boundary.resource,
+      operation: "infer",
+    })
+    is Delegate(original) &&
+    original.entry_id == boundary.entry_id,
+  )
+  assert_false(
+    native_original_model_allow_current(
+      { ..boundary, configuration_cid: delegate.configuration_cid(), },
+      until,
+      delegate,
+      before,
+    ),
+  )
   let revoked = admit("deny")
   assert_false(
     native_original_model_allow_current(boundary, until, revoked, before),

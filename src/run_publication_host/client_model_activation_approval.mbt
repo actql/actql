@@ -225,17 +225,36 @@ pub fn ClientClosedModelCheckpointOriginal::model_recovery_authority_cid(
   compiled : ClientCompiledRun,
 ) -> Result[String, ClientEffectResolutionOriginalIssue] {
   let scope = @checkpoint.model_invocation_grant_scope(grant)
-  let scope_cid = @publication.model_invocation_scope_cid(scope)
-  let (_, run_cid, _) = @publication.model_invocation_scope_run(scope)
-  let boundary = @publication.model_invocation_scope_boundary(scope)
   guard self.current is Some((_, (run, _, _))) &&
     self.approval is Some(approval) &&
     self.checkpoint.effect_authorization is Some(stored) &&
-    model_grant_matches_observed_checkpoint(grant, self.checkpoint, approval) &&
-    approval.claims == ["invocation_scope_approved"] &&
+    model_grant_matches_observed_checkpoint(grant, self.checkpoint, approval) else {
+    return Err(InvalidOriginal)
+  }
+  recorded_model_authority_cid(
+    compiled,
+    run.definition,
+    scope,
+    stored,
+    approval,
+  )
+}
+
+///|
+fn recorded_model_authority_cid(
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  scope : @publication.BoundModelInvocationScope,
+  stored : ClientEffectCheckpointAuthorization,
+  approval : @checkpoint.ResumedApproval,
+) -> Result[String, ClientEffectResolutionOriginalIssue] {
+  let scope_cid = @publication.model_invocation_scope_cid(scope)
+  let (_, run_cid, _) = @publication.model_invocation_scope_run(scope)
+  let boundary = @publication.model_invocation_scope_boundary(scope)
+  guard approval.claims == ["invocation_scope_approved"] &&
     stored.configuration_cid == Some(boundary.configuration_cid) &&
-    @publication.publication_contract_identity(run.definition) == run_cid &&
-    check_client_compiled_run_definition(compiled, run.definition) is Ok(_) &&
+    @publication.publication_contract_identity(definition) == run_cid &&
+    check_client_compiled_run_definition(compiled, definition) is Ok(_) &&
     @publication.model_invocation_scope_prepared_cid(scope) ==
     @publication.run_evidence_value_identity(
       @publication.run_publication_prepared(compiled.admission),
@@ -251,7 +270,7 @@ pub fn ClientClosedModelCheckpointOriginal::model_recovery_authority_cid(
   }
   seal_client_infer_dispatch_authority(
     compiled,
-    run.definition,
+    definition,
     plan,
     boundary.configuration_cid,
     tuple,
@@ -266,4 +285,99 @@ pub fn ClientClosedModelCheckpointOriginal::model_recovery_authority_cid(
   )
   .map(@publication.run_evidence_value_identity)
   .map_err(_ => InvalidOriginal)
+}
+
+///|
+/// Historical approval for reading settled calls only. Neither a live
+/// Checkpoint nor a dispatch grant is retained by this proof.
+pub struct ClientModelPredecessorApproval {
+  authority_cid : String
+  priv scope_cid : String
+  priv authorization : ClientEffectCheckpointAuthorization
+  priv approval : @checkpoint.ResumedApproval
+}
+
+///|
+pub fn[E] ClientClosedModelCheckpointOriginal::read_predecessor_approval(
+  self : Self,
+  compiled : ClientCompiledRun,
+  scope : @publication.BoundModelInvocationScope,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  custody_lost : E,
+) -> Result[ClientModelPredecessorApproval?, E] {
+  guard self.current is Some((row, (run, policy, observation))) else {
+    return Err(custody_lost)
+  }
+  let scope_cid = @publication.model_invocation_scope_cid(scope)
+  let id = model_checkpoint_id(scope_cid)
+  let key = client_checkpoint_locator_key(
+    client_request_authority_scope_cid(run.request),
+    id,
+  )
+  let locator = match read("client_checkpoint_id_index", key) {
+    Ok(None) => return Ok(None)
+    Ok(Some(value)) => value
+    Err(issue) => return Err(issue)
+  }
+  guard decode_client_checkpoint_locator(locator) is Ok(location) &&
+    location.is_archived() &&
+    location.checkpoint_id == id &&
+    location.waiting_revision < row.revision &&
+    client_request_identity_relation(location.request, run.request) ==
+    SameRequest else {
+    return Err(custody_lost)
+  }
+  read_closed_client_checkpoint(
+    locator,
+    location,
+    row,
+    (run, policy, observation, false),
+    read,
+    custody_lost,
+    fund,
+    ExactResumeBinding(self.checkpoint.binding),
+    @checkpoint.ModelInvocation,
+  ).bind(closed => {
+    guard closed is (previous, Some(approval), None, _) &&
+      previous.state.status == @publication.Resuming &&
+      previous.artifact.checkpoint.required_artifact_cid == scope_cid &&
+      previous.resume_intent is Some(_) &&
+      previous.effect_authorization is Some(authorization) &&
+      recorded_model_authority_cid(
+        compiled,
+        run.definition,
+        scope,
+        authorization,
+        approval,
+      )
+      is Ok(authority_cid) else {
+      return Err(custody_lost)
+    }
+    Ok(Some({ authority_cid, scope_cid, authorization, approval, }))
+  })
+}
+
+///|
+pub fn ClientModelPredecessorApproval::matches_account(
+  self : Self,
+  scope : @publication.BoundModelInvocationScope,
+  account : @authorization.AdmittedAccountConfiguration,
+  at : String,
+) -> Bool {
+  self.scope_cid == @publication.model_invocation_scope_cid(scope) &&
+  @checkpoint.resumed_approval_current(self.approval, at) &&
+  @values.timestamp_epoch_milliseconds(at) is Some(now) &&
+  @values.timestamp_epoch_milliseconds(
+    @publication.model_invocation_scope_valid_until(scope),
+  )
+  is Some(until) &&
+  now < until &&
+  prepare_model_activation_decision(
+    scope,
+    account,
+    self.authorization.authorities,
+  )
+  is Ok((_, expected)) &&
+  expected == self.authorization
 }

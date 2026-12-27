@@ -41,17 +41,12 @@ fn NativeClientMockModelWork::restore_recorded_model_response(
     .settled_predecessor()
     .map(previous => {
       (host, material, at) => {
-        if !previous.inventory.is_complete() {
-          return Err(NativeLocalAdoptionIssue::Journal(CustodyLost))
-        }
         self
         .current_model_execution_account(host, material)
         .bind(account => {
-          if previous.allows_initial_account(account, at) {
-            Ok(())
-          } else {
-            Err(Journal(AuthorizationDenied))
-          }
+          previous
+          .check_predecessor(account, at)
+          .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
         })
       }
     })
@@ -66,6 +61,7 @@ fn NativeClientMockModelWork::restore_recorded_model_response(
       self.capture
       .read_resumed_model_response_locked(
         claim,
+        resumed.settled_predecessor().bind(saved => saved.previous_approval),
         record,
         store,
         self.namespace_id,
@@ -293,6 +289,7 @@ fn NativeRecordedModelResponse::release(self : Self) -> Unit {
 fn NativeLocalJournalCapture::read_resumed_model_response_locked(
   self : Self,
   claim : NativeClaimedModelResume?,
+  previous_approval : @host.ClientModelPredecessorApproval?,
   run : NativeClientRunRecord,
   store : @publication_store.Store,
   namespace_id : String,
@@ -341,6 +338,11 @@ fn NativeLocalJournalCapture::read_resumed_model_response_locked(
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  if previous_approval is Some(previous) &&
+    previous.authority_cid !=
+    @publication.run_evidence_value_identity(original.authority) {
+    return Err(CustodyLost)
   }
   self.read_selected_model_response_locked(
     host, run, store, store_authority, scope, slot, original, queries, current,
