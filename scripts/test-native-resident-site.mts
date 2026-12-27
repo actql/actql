@@ -11,7 +11,7 @@ import {crashResidentReconciliationObserver, stopConcurrentResidentControls, tim
 import {isResidentDiagnosticPhase, runResidentPhaseWatchdog} from './fixtures/native-resident-watchdog.mjs';
 import test from 'node:test';
 import {execFileSync, spawn, type ChildProcess} from 'node:child_process';
-import {createHash, generateKeyPairSync, X509Certificate, type BinaryLike} from 'node:crypto';
+import {createHash, generateKeyPairSync, sign, X509Certificate, type BinaryLike} from 'node:crypto';
 import {once} from 'node:events';
 import {request as httpsRequest} from 'node:https';
 import {chmod, cp, mkdir, mkdtemp, open, readdir, readFile, rename, rm, rmdir, stat, writeFile} from
@@ -30,7 +30,7 @@ import {prepareResidentEffectComputation, runResidentEffectComputation,
   residentEffectSourceEnvironment,
   residentEffectSourceContractCid} from
   './fixtures/resident-effect-computation.mjs';
-import {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
+import {checked} from '../adapters/host-common/runtime-result.mjs';
 import {remoteSiteControl} from '../adapters/host-common/remote-site-control.mjs';
 import {remoteTransferControl} from '../adapters/host-common/remote-transfer-control.mjs';
 import {startAdoptedHttpsOutboundSiteGateway, type ReadRetainedConsumerCurrent} from
@@ -41,8 +41,6 @@ import {residentRetainedIssuer, type ResidentRetainedBindings} from './fixtures/
 import {residentCoordinator} from './fixtures/resident-coordinator.mjs';
 import {cancellationAckMatches, observationAckLossProxy} from './fixtures/observation-ack-loss-proxy.mjs';
 import {prepareMaintenanceTestExecutable} from './fixtures/native-maintenance-executable.mjs';
-import {signRemoteRuntimeBundle} from
-  '../adapters/site-node/remote-bundle-signature.mjs';
 import {pinnedEngineContracts} from
   '../adapters/connectors/duckdb/node/test/pinned-engine-contracts.mjs';
 import {startHttpsDirectTransferReceiver} from
@@ -428,20 +426,19 @@ try {
   const component = await readFile(executable);
   const componentCid = physicalCid(component);
   const runtimeKeys = generateKeyPairSync('ed25519');
-  const bundleControl = remoteBundleControl(moonModule);
-  const manifest = bundleControl.prepare({
-    issuerAuthority: 'bundle-authority-a',
-    bundleName: 'native-resident-site',
-    revision: 'native-resident/1',
-    targetTriple: targetTriple!,
-    components: [{role: 'runtime_executable', cid: componentCid,
-      bytes: BigInt(component.byteLength)}],
-    connectorRegistration: 'local',
-    connectorRevision: 'local/1',
-    strategyRevision: 'strategy/1',
-  });
-  const envelope = signRemoteRuntimeBundle(manifest, bundleControl,
-    {keyId: 'key-a', privateKey: runtimeKeys.privateKey});
+  const {coordinatorBundleFixturePrepare} = await import(new URL(
+    '../_build/js/release/build/remote_coordinator_abi/remote_coordinator_abi.js', import.meta.url,
+  ).href);
+  const bundle = checked(coordinatorBundleFixturePrepare(
+    'bundle-authority-a', 'native-resident-site', 'native-resident/1', targetTriple!,
+    [{role: 'runtime_executable', cid: componentCid, bytes: BigInt(component.byteLength)}],
+    'local', 'local/1', 'strategy/1',
+  )) as {cid: string; body: string; preimage: Uint8Array};
+  const envelope = {
+    runtimeBundleCid: bundle.cid,
+    body: bundle.body,
+    signature: sign(null, bundle.preimage, runtimeKeys.privateKey).toString('base64url'),
+  };
   const bundleInput = join(root, 'bundle-input');
   const runtimeRoot = join(root, 'runtime');
   const placedRuntimeRoot = retainedPlacedMode ? join(root, 'placed-runtime') : undefined;
