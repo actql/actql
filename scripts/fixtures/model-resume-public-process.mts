@@ -38,7 +38,7 @@ type FixtureArguments = {
   checkpointTtlMs?: number; checkpointNowMs?: number; leaseMs?: number; reviewRequestBytes?: number; resumeAfterAnswer?: boolean;
   previousGeneration?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; readComposedOther?: boolean;
-  permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; removeInferGrant?: boolean;
+  denyInfer?: boolean; immediate?: boolean; removeInferGrant?: boolean;
   changeSource?: boolean; sourceDeny?: boolean; usageOverflow?: boolean;
   observeSourceModelBoundary?: boolean;
   observeRetainedModelReads?: boolean;
@@ -54,7 +54,7 @@ type FixtureArguments = {
   attachOriginal?: boolean;
   withdrawAccountAfterSave?: boolean;
   recoveryCommitMode?: 'lost-after' | 'unreadable';
-  expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
+  expectedModelUnknown?: boolean; assertModelInputReleased?: boolean;
   providerReplyLoss?: string; commitLoss?: 'before' | 'after';
   holdApprovalReply?: boolean;
   observeHost?: boolean;
@@ -1462,7 +1462,7 @@ const execute = async () => { try {
     const review = JSON.parse(reviewWire);
     save(`${expectedKind}-summary.json`, summary);
     if (options.modelMetadataPeer) await assertModelCheckpointAudience(summary);
-    assert.equal(calls().length, options.expectedPriorCalls ?? 0);
+    assert.equal(calls().length, 0);
     assert.equal(typeof (summary.subject as RunSubject).runId, 'string');
     assert.ok((summary.subject as RunSubject).runId.length > 0);
     assert.equal((summary.subject as RunSubject).runDefinitionCid, run!.ref.runDefinitionCid);
@@ -1518,7 +1518,7 @@ const execute = async () => { try {
             assert.deepEqual({...reservation.get(reservationKey)}, {bytes: original.bytes, objects: 1});
             assert.equal(uses.get()?.uses, originalUses);
             assert.equal(marker.get(summary.checkpointCid), undefined);
-            assert.equal(calls().length, options.expectedPriorCalls ?? 0);
+            assert.equal(calls().length, 0);
           };
           const refused = await client!.resolveCheckpoints([foreign]);
           assert.deepEqual(refused.results, [{
@@ -1616,6 +1616,13 @@ const execute = async () => { try {
       stopAfterCommittedEffectApproval(path('host'), run.ref.runDefinitionCid);
       await client!.resolveCheckpoints(signed);
       assert.fail('The approval must be committed before this Host hands off Model Work');
+    } else if (phase === 'approve-crash-saved' && transport === 'local') {
+      const summary = read<CheckpointSummary>('model_invocation-summary.json');
+      const signed = [await signCheckpointAnswer(summary, 'approved', signer)];
+      // The first settlement can commit before resolveCheckpoints returns.
+      save('model_invocation-signed.json', signed);
+      resolution = await client!.resolveCheckpoints(signed);
+      assert.equal(resolution.results[0].status, 'committed');
     } else if (phase.startsWith('approve') || phase === 'reject') {
       const kind = 'model_invocation';
       const summary = read<CheckpointSummary>(`${kind}-summary.json`);

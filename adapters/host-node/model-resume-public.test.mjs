@@ -1834,34 +1834,48 @@ test('public Model https: removing the current infer grant fences an approved un
   assertSends(f, []);
 });
 
-test('public Model: a real Checkpoint attaches to an immediate partially saved inventory unchanged', async t => {
+test('public Model local: signed partial recovery preserves the original Checkpoint and settlement', async t => {
   const f = await fixture(t, {count: 3});
-  const stopped = f.phase('immediate-crash-saved', {permitModel: true}, 77);
-  assert.equal(stopped.boundary, 'infer_model_settlement_committed');
-  assertSends(f, ['alpha']);
-  assert.equal(readCombinedModelRun(f).checkpoint, null);
-  const original = directModelCancellationCustody(f);
-  const database = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
-  let scope;
-  try {
-    const row = database.prepare(`SELECT body FROM actql_records
-      WHERE namespace = 'client_model_call_scopes' AND record_key = ?`).get(stopped.ref.runDefinitionCid);
-    assert.ok(row, 'the immediate Run already retained its original Model scope');
-    scope = Buffer.from(row.body).toString('utf8');
-  } finally {database.close();}
-  const waiting = f.phase('wait', {expectedPriorCalls: 1});
-  assertSameRun(stopped, waiting);
+  const waiting = f.phase('wait');
   assert.equal(waiting.status, 'waiting_checkpoint');
-  assert.equal(savedCombinedModelContinuation(f, waiting.ref).scope, scope);
-  assert.deepEqual(directModelCancellationCustody(f), original, 'the Checkpoint reuses the original entries and responses');
-  assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
-  const finished = f.phase('approve');
+  const original = savedCombinedModelContinuation(f, waiting.ref);
+  const checkpoint = () => JSON.parse(readCombinedModelRun(f).checkpoint);
+  const artifact = checkpoint().checkpoint;
+  assert.equal(JSON.parse(artifact).checkpoint_cid, waiting.summary.checkpointCid);
+  assertSends(f, []);
+
+  const stopped = f.phase('approve-crash-saved', {attachOriginal: true}, 77);
+  assertSameRun(waiting, stopped);
+  assert.equal(stopped.boundary, 'infer_model_settlement_committed');
+  const approved = checkpoint();
+  assert.equal(approved.checkpoint, artifact);
+  const [answer] = f.read('model_invocation-signed.json');
+  assert.deepEqual(JSON.parse(approved.verified_wire).resolution, JSON.parse(answer.resolutionWire));
+  assert.deepEqual(savedCombinedModelContinuation(f, waiting.ref), original);
+  const inventory = () => readOriginalModelCalls(join(f.root, 'host/state/client.sqlite3'),
+    waiting.ref.runDefinitionCid, 3);
+  const saved = inventory();
+  assert.equal(saved.runId, waiting.runId);
+  assert.deepEqual(saved.calls.map(call => call.kind), ['saved', 'unsent', 'unsent']);
+  assert.equal(saved.calls[0].attemptCid, stopped.detail.attemptCid);
+  assertSends(f, ['alpha']);
+
+  const finished = await resumeClaimedModel(f, waiting, ['alpha']);
   assertSameRun(waiting, finished);
-  assert.equal(finished.status, 'succeeded', JSON.stringify(finished));
+  assert.equal(finished.status, 'succeeded');
   assert.deepEqual(finished.rows, expectedRows(3));
+  const settled = inventory();
+  assert.deepEqual(settled.calls[0], saved.calls[0]);
+  assert.deepEqual(settled.calls.map(call => call.kind), ['saved', 'saved', 'saved']);
+  assertSends(f, ['alpha', 'bravo', 'charlie']);
+  const cold = f.phase('host-close-cold', {attachOriginal: true});
+  assertSameRun(waiting, cold);
+  assert.equal(cold.status, 'succeeded');
+  assert.equal(cold.control.physical_stop, 'confirmed');
+  assert.deepEqual(cold.rows, finished.rows);
+  assert.deepEqual(inventory(), settled);
   assertSends(f, ['alpha', 'bravo', 'charlie']);
 });
-
 
 test('public Model: a durable terminal contract violation fails the Run without a fabricated slot or resend', async t => {
   const f = await fixture(t, {immediate: true, combined: true, count: 3, usageOverflow: true});
