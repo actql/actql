@@ -43,10 +43,11 @@ test('initialization captures original control close before a preceding child aw
   let enter, release, pending = true, originals = 0, replacements = 0;
   const entered = new Promise(resolve => {enter = resolve;});
   const child = new Promise(resolve => {release = resolve;});
-  const primary = Object.freeze(new Error('OriginalPreparationFailed'));
+  const primary = Object.freeze(Object.assign(new Error('OriginalPreparationFailed'), {
+    cleanupHandle: {status: () => ({pending: false}), async retry() {enter(); await child;}},
+  }));
   const control = {close() {assert.equal(this, control); originals++; return {pending};}};
-  const retaining = retainInstalledHostInitializationFailure(primary,
-    {store: {async close() {enter(); await child;}}, initialControl: control});
+  const retaining = retainInstalledHostInitializationFailure(primary, {initialControl: control});
   await entered;
   assert.equal(originals, 0);
   control.close = () => {replacements++; return {pending: false};};
@@ -122,26 +123,26 @@ test('completed initialization retains its original diagnostics through control 
 });
 
 test('initialization preserves child-first control custody through the same retry', async () => {
-  let pending = true, childRetries = 0, controlCloses = 0, storeCloses = 0;
+  let pending = true, childRetries = 0, controlCloses = 0;
   const child = {status: () => ({pending}), retry() {childRetries++;}};
   const primary = Object.freeze(Object.assign(new Error('OriginalPreparationFailed'),
     {cleanupHandle: child, cleanupPending: true}));
   const control = {close() {controlCloses++; return {pending: false};}};
-  const failure = await retainInstalledHostInitializationFailure(primary,
-    {store: {close() {storeCloses++;}}, initialControl: control});
+  const failure = await retainInstalledHostInitializationFailure(primary, {initialControl: control});
   assert.equal(failure.primaryFailure, primary); assert.equal(controlCloses, 0);
-  assert.equal(storeCloses, 0); assert.equal(failure.cleanupHandle.status().pending, true);
+  assert.equal(failure.cleanupHandle.status().pending, true);
   pending = false; await failure.cleanupHandle.retry();
-  assert.equal(controlCloses, 1); assert.equal(storeCloses, 1); assert.equal(childRetries, 2);
+  assert.equal(controlCloses, 1); assert.equal(childRetries, 2);
   assert.equal(failure.cleanupHandle.status().pending, false);
   await failure.cleanupHandle.retry(); assert.equal(controlCloses, 1);
 });
 
-test('initialization does not retire control while an independent Store close remains Unknown', async () => {
+test('initialization keeps control while the retained Journal has not returned', async () => {
   let pending = true, closes = 0, observation;
   const control = {close() {closes++; return observation;}};
-  const failure = await retainInstalledHostInitializationFailure(new Error('OriginalFailure'),
-    {store: {close() {if (pending) throw new Error('StoreUnknown');}}, initialControl: control});
+  const journal = await retainInstalledHostInitializationFailure(new Error('OriginalFailure'),
+    {journal: {close() {if (pending) throw new Error('JournalReturnPending');}}});
+  const failure = await retainInstalledHostInitializationFailure(journal, {initialControl: control});
   assert.equal(closes, 0);
   pending = false; observation = {pending: true};
   await failure.cleanupHandle.retry();

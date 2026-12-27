@@ -1,6 +1,4 @@
 type Action<T = unknown> = () => T | PromiseLike<T>;
-// These callbacks finish in their call. The synchronous result is discarded.
-export type SynchronousAction = () => void | boolean | number;
 type CloseOwner = {close: Action};
 type CleanupIssue = Readonly<{owner: string; error: unknown}>;
 type ObservedStatus = {pending?: unknown; errors?: readonly unknown[]};
@@ -21,13 +19,10 @@ type InitializationFailure = Error & {
   cleanupHandle: Readonly<{status: () => HostCleanupStatus; retry: () => Promise<HostCleanupStatus>}>;
 };
 type InitialControl = {close?: unknown};
-type InitializationHoldings = {
-  journal?: CloseOwner;
-  store?: CloseOwner;
-  sourceProfile?: CloseOwner;
-  initialControl?: InitialControl;
-  publicationOwnership?: CloseOwner;
-};
+type InitializationHolding =
+  | {journal: CloseOwner; sourceProfile?: never; initialControl?: never}
+  | {journal?: never; sourceProfile: CloseOwner; initialControl?: never}
+  | {journal?: never; sourceProfile?: never; initialControl: InitialControl};
 type RuntimeReply<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> |
   Readonly<{$tag: 0; _0: Issue}>;
 type RuntimeOpenRefusal = Readonly<{code: string; cause: unknown}>;
@@ -88,9 +83,12 @@ export function originalInitialControlClose(original: InitialControl) {
 }
 
 export async function retainInstalledHostInitializationFailure(cause: unknown,
-  {journal, store, sourceProfile, initialControl, publicationOwnership}: InitializationHoldings) {
-  const closeInitialControl = initialControl === undefined ? undefined :
-    originalInitialControlClose(initialControl);
+  {initialControl, journal, sourceProfile}: InitializationHolding) {
+  const [owner, close]: [string, Action] = initialControl !== undefined
+    ? ['initial-control', originalInitialControlClose(initialControl)]
+    : journal !== undefined
+      ? ['journal', () => journal.close()]
+      : ['source-profile', () => sourceProfile.close()];
   // Retain the original receiver and methods before the first cleanup await.
   // A changed error property cannot acknowledge a different physical owner.
   let originalCleanup: ObservedCleanup | undefined, originalPending: boolean | undefined;
@@ -116,12 +114,7 @@ export async function retainInstalledHostInitializationFailure(cause: unknown,
   }
   // Establish custody before reading failure getters. A failed observation
   // cannot discard another already acquired holding during Owner setup.
-  const pending = new Set(['initialization']);
-  if (sourceProfile !== undefined) pending.add('source-profile');
-  if (journal !== undefined) pending.add('journal');
-  if (store !== undefined) pending.add('store');
-  if (initialControl !== undefined) pending.add('initial-control');
-  if (publicationOwnership !== undefined) pending.add('publication-ownership');
+  const pending = new Set(['initialization', owner]);
   const errors: CleanupIssue[] = [];
   let primaryFailure = cause;
   try { primaryFailure = (cause as ObservedFailure | null | undefined)?.primaryFailure ?? cause; }
@@ -158,10 +151,10 @@ export async function retainInstalledHostInitializationFailure(cause: unknown,
         ...originalErrors, ...(observationFailure === undefined ? [] :
           [observationFailure]), ...errors])});
   };
-  async function attempt(name: string, close: Action | undefined) {
+  async function attempt(name: string, close: Action) {
     if (!pending.has(name)) return;
     try {
-      await close!();
+      await close();
       pending.delete(name);
     } catch (error) {
       // A pending cleanup may be observed/retried for an unbounded duration.
@@ -196,14 +189,7 @@ export async function retainInstalledHostInitializationFailure(cause: unknown,
       }
     });
     if (!pending.has('initialization')) {
-      await attempt('source-profile', () => sourceProfile!.close());
-      await attempt('journal', () => journal!.close());
-      await attempt('store', () => store!.close());
-      await attempt('publication-ownership', () => publicationOwnership!.close());
-      // Keep the initial control until all earlier holdings have returned.
-      if (pending.size === 1) {
-        await attempt('initial-control', closeInitialControl);
-      }
+      await attempt(owner, close);
     }
     const observed = status();
     failure.cleanupPending = observed.pending;

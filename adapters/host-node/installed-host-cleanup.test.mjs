@@ -17,56 +17,39 @@ test('initialization does not discard an unresolved primary cleanup owner',
     assert.equal(failure.cleanupPending, true);
   });
 
-test('initialization keeps its primary error and retries independent closes',
+test('publication returns the Source profile before retrying the owning Journal',
   async () => {
     const primary = new Error('InitializationFailure');
+    const sourceFailure = new Error('SourceCloseFailure');
     const journalFailure = new Error('JournalCloseFailure');
-    const storeFailure = new Error('StoreCloseFailure');
-    let retry = false;
+    let sourceReady = false, journalReady = false;
     const calls = [];
-    const failure = await retainInstalledHostInitializationFailure(primary, {
-      journal: {close() {
-        calls.push('journal');
-        if (!retry) throw journalFailure;
-      }},
-      store: {async close() {
-        calls.push('store');
-        if (!retry) throw storeFailure;
+    const source = await retainInstalledHostInitializationFailure(primary, {
+      sourceProfile: {close() {
+        calls.push('source');
+        if (!sourceReady) throw sourceFailure;
       }},
     });
+    const heldJournal = {
+      journal: {close() {
+        calls.push('journal');
+        if (!journalReady) throw journalFailure;
+      }},
+    };
+    const failure = await retainInstalledHostInitializationFailure(source, heldJournal);
+    heldJournal.journal = {close() {assert.fail('Replaced original Journal');}};
     assert.equal(failure.cause, primary);
     assert.equal(failure.primaryFailure, primary);
-    assert.deepEqual(calls, ['journal', 'store']);
-    assert.deepEqual(failure.cleanupErrors.map(item => item.error),
-      [journalFailure, storeFailure]);
+    assert.deepEqual(calls, ['source', 'source']);
+    assert.ok(failure.cleanupErrors.some(item => item.error === sourceFailure));
     assert.equal(failure.cleanupPending, true);
-    retry = true;
+    sourceReady = true;
+    const pending = await failure.cleanupHandle.retry();
+    assert.deepEqual(pending.owners, ['journal']);
+    assert.equal(pending.errors.at(-1).error, journalFailure);
+    journalReady = true;
     assert.equal((await failure.cleanupHandle.retry()).pending, false);
     assert.equal(failure.cleanupPending, false);
     await failure.cleanupHandle.retry();
-    assert.deepEqual(calls, ['journal', 'store', 'journal', 'store']);
-  });
-
-test('Source profile and Journal initialization cleanup retain independent owners',
-  async () => {
-    const primary = new Error('SourceInstallationFailed');
-    let retry = false;
-    const calls = [];
-    const failure = await retainInstalledHostInitializationFailure(primary, {
-      sourceProfile: {close() {
-        calls.push('source');
-        if (!retry) throw new Error('SourceCloseFailed');
-      }},
-      journal: {close() {
-        calls.push('journal');
-        if (!retry) throw new Error('JournalCloseFailed');
-      }},
-    });
-    assert.equal(failure.primaryFailure, primary);
-    assert.deepEqual(calls, ['source', 'journal']);
-    assert.deepEqual(failure.cleanupHandle.status().owners,
-      ['source-profile', 'journal']);
-    retry = true;
-    assert.equal((await failure.cleanupHandle.retry()).pending, false);
-    assert.deepEqual(calls, ['source', 'journal', 'source', 'journal']);
+    assert.deepEqual(calls, ['source', 'source', 'source', 'journal', 'journal']);
   });
