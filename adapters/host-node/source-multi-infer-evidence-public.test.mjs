@@ -123,30 +123,6 @@ async function recordInterruptedAcceptance({transport, boundary, root, firstPid,
 }
 
 for (const transport of ['local', 'https']) {
-  test(`public ${transport} refuses restored unsent calls after current infer permission is rejected`, {timeout: 180000}, async t => {
-    const root = await mkdtemp(join(tmpdir(), 'actql-source-multi-infer-denied-'));
-    t.after(() => t.diagnostic(`Retained denied original Run: ${root}`));
-    const firstPid = await executeHost(root, transport, 'unicode', 'disabled', 'stop-first-delegated', 77);
-    const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
-    assert.equal(stopped.pid, firstPid);
-    assert.equal(stopped.boundary, 'infer_model_settlement_committed');
-    assert.equal(stopped.calls.length, 2);
-    const restoredPid = await executeHost(root, transport, 'unicode', 'disabled', 'resume-denied');
-    assert.notEqual(restoredPid, firstPid);
-    const saved = JSON.parse(await readFile(join(root, 'denied-recovery.json'), 'utf8'));
-    assert.deepEqual(saved.ref, JSON.parse(await readFile(join(root, 'run-ref.json'), 'utf8')));
-    assert.equal(saved.terminal.status, 'needs_reconciliation');
-    assert.equal(saved.refusalCode, 'ExecutionAuthorizationDenied');
-    assert.equal(saved.terminal.result_available, false);
-    assert.deepEqual(saved.calls, stopped.calls);
-    assert.equal(saved.sourceCalls, 1);
-    assert.equal((await readFile(join(root, 'provider-calls.jsonl'), 'utf8')).trim().split('\n').length, 2);
-    if (runtime !== undefined) await writeFile(join(runtime.evidenceDirectory, `source-recovery-${transport}-denied.json`),
-      JSON.stringify({revision: runtime.revision, transport, boundary: 'infer-rejected', root,
-        firstPid, restoredPid, ref: saved.ref, status: saved.terminal.status,
-        sourceCalls: 1, providerCalls: 2, refusalCode: saved.refusalCode, complete: true}, null, 2) + '\n');
-  });
-
   test(`public ${transport} keeps an original unknown call and all required Evidence after process exit`, {timeout: 180000}, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-source-multi-infer-unknown-'));
     t.after(() => t.diagnostic(`Retained original unknown call: ${root}`));

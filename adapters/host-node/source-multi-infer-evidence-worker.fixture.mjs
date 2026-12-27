@@ -96,7 +96,7 @@ function serialInferProgram() {
   return serial;
 }
 const approval =
-  ['stop-second-waiting', 'approve-second', 'stop-first-delegated', 'resume-denied'].includes(phase);
+  ['stop-second-waiting', 'approve-second'].includes(phase);
 let client, host, server, collector, telemetry, sourceProbe, otlpRequests = 0;
 try {
   const environment = runtime?.environment ?? new URL('../../spec/local-check-environment.json', import.meta.url);
@@ -138,16 +138,12 @@ try {
     ? JSON.parse(await readFile(join(root, 'stop.json'), 'utf8')).sourceCalls : 0;
   const sourceReads = () => adopted ? priorSourceReads + sourceProbe.snapshot().sourceReads : readLines(sourcePath).length;
   const observed = [], calls = readLines(callPath);
-  const expectedFailure = phase === 'resume-denied' ? ['model_resume_failed', 'ExecutionAuthorizationDenied'] : undefined;
-  // The stable Run state can be returned before the diagnostic is delivered.
-  const failureNotification = expectedFailure && Promise.withResolvers();
   const persistProviderResponse = response => {
     const path = join(root, 'provider-responses.jsonl');
     const descriptor = openSync(path, 'a', 0o600);
     try {writeFileSync(descriptor, JSON.stringify(response) + '\n'); fsyncSync(descriptor);}
     finally {closeSync(descriptor);}
   };
-  let settlements = 0;
   const destination = 'local:source-multi-infer-evaluator';
   const sink = captureSinkWithCompletion(await createCaptureSink({directory: join(root, 'evidence'), destination,
     maxBytes: 131072, maxPendingBytes: 1048576, retentionMs: 300000,
@@ -169,9 +165,6 @@ try {
     }};
   function observe(name, detail) {
     observed.push({name, detail});
-    if (expectedFailure && name === expectedFailure[0] && detail.code === expectedFailure[1]) {
-      failureNotification.resolve();
-    }
     if (name === 'acquisition_started') appendFileSync(sourcePath, JSON.stringify({pid: process.pid, detail}) + '\n');
   }
   let adoptedInstallation;
@@ -244,21 +237,12 @@ try {
     hostCapacityPolicy: base.host_policy_profile.capacity,
     inferEvidence,
     authorization: {accountConfiguration,
-      ...(phase === 'resume-denied' ? {decide: view => {
-        observed.push({name: 'current_infer_rejected', detail: view.subject});
-        return {decision: 'reject', subject: view.subject, authority: 'fixture-reviewer'};
-      }} : {}),
       hostKey: {keyId: 'fixture-host', privateKey: keys.privateKey},
       reviewers: [{keyId: 'fixture-reviewer', reviewerId: 'fixture-reviewer', principalId: userInfo().username,
         publicKey: keys.publicKey}],
       reviewReaders: [userInfo().username],
       observe,
       async faultInjection(name, detail) {
-        if (phase === 'stop-first-delegated' && name === 'infer_model_settlement_committed' && ++settlements === 2) {
-          writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid, boundary: name, detail,
-            calls, sourceCalls: readLines(sourcePath).length}));
-          process.exit(77);
-        }
         if (phase === 'stop-second-waiting' && name === 'infer_waiting_checkpoint') {
           const page = await client.checkpoints();
           const summary = page.items.find(item => item.checkpointCid === detail.checkpointCid);
@@ -363,7 +347,7 @@ try {
       ? await client.start(program, {submissionRef})
       : await client.attach(found.admission.ref);
     assert.deepEqual(run.ref, found.admission.ref);
-  } else if (approvesSecond || ['resume', 'resume-unknown', 'resume-denied'].includes(phase)) {
+  } else if (approvesSecond || ['resume', 'resume-unknown'].includes(phase)) {
     const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
     const found = await client.lookupSubmission(submissionRef);
     assert.equal(found.kind, 'ready', inspect(found));
@@ -441,26 +425,6 @@ try {
     await writeFile(join(root, 'first-saved-cold.json'), JSON.stringify({
       pid: process.pid, ref: run.ref, terminal, description, rows, calls, sourceCalls: sourceReads(),
     }));
-  } else if (phase === 'resume-denied') {
-    await writeFile(join(root, 'denied-run-diagnostic.json'), JSON.stringify({pid: process.pid,
-      ref: run.ref, terminal, calls, observed, sourceCalls: readLines(sourcePath).length}));
-    // The existing restoration Owner refuses this new authorization without
-    // inventing a terminal outcome for the previously interrupted execution.
-    assert.equal(terminal.status, 'needs_reconciliation');
-    assert.equal(terminal.result_available, false);
-    await failureNotification.promise;
-    assert(observed.some(event => event.name === 'model_resume_failed' &&
-      event.detail.code === 'ExecutionAuthorizationDenied'));
-    const rejected = observed.filter(event => event.name === 'current_infer_rejected');
-    assert.equal(rejected.length, 1);
-    assert.equal(rejected[0].detail.operation, 'infer');
-    assert.equal(rejected[0].detail.resource, installed.tasks[1].contract_cid);
-    assert.equal(calls.length, 2, 'restoration cannot send after current infer permission is rejected');
-    assert.equal(readLines(sourcePath).length, 1);
-    const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
-    assert.deepEqual(calls, stopped.calls);
-    await writeFile(join(root, 'denied-recovery.json'), JSON.stringify({pid: process.pid, ref: run.ref,
-      terminal, calls, observed, refusalCode: 'ExecutionAuthorizationDenied', sourceCalls: readLines(sourcePath).length}));
   } else if (phase === 'resume-unknown') {
     assert.equal(terminal.status, 'needs_reconciliation');
     assert.equal(terminal.result_available, false);

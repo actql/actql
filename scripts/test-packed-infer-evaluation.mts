@@ -109,7 +109,7 @@ async ({root, directory, run, recordTarball}) => {
     receipts.push(receipt);
   }
   const {expectedColumns} = await import(pathToFileURL(join(root, 'scripts/fixtures/source-multi-infer-evidence.mjs')).href);
-  const sourceReceipts = [], recoveryReceipts = [], unknownReceipts = [], deniedReceipts = [];
+  const sourceReceipts = [], recoveryReceipts = [], unknownReceipts = [];
   for (const transport of ['local', 'https']) {
     const restored = JSON.parse(await readFile(join(directory, `source-evidence-${transport}-disabled.json`), 'utf8'));
     assert.equal(restored.revision, before.revision); assert.equal(restored.complete, true);
@@ -151,17 +151,9 @@ async ({root, directory, run, recordTarball}) => {
     assert.equal(unknown.observationMode, transport === 'https' ? 'sampling-zero' : 'disabled');
     assert.equal(unknown.otlpRequests, 0);
     unknownReceipts.push(unknown);
-    const denied = JSON.parse(await readFile(join(directory, `source-recovery-${transport}-denied.json`), 'utf8'));
-    assert.equal(denied.revision, before.revision); assert.equal(denied.complete, true);
-    assert.equal(denied.transport, transport); assert.equal(denied.boundary, 'infer-rejected');
-    assert.equal(denied.status, 'needs_reconciliation');
-    assert.equal(denied.refusalCode, 'ExecutionAuthorizationDenied');
-    assert.notEqual(denied.firstPid, denied.restoredPid);
-    assert.equal(denied.sourceCalls, 1); assert.equal(denied.providerCalls, 2);
-    deniedReceipts.push(denied);
   }
   assert.deepEqual(checkoutState(repository), before);
   await writeFile(join(directory, 'evaluation-summary.json'), JSON.stringify({revision: before.revision,
     complete: true, receipts: receipts.map(({transport, observationMode, physicalCalls, observationRecords}) =>
-      ({transport, observationMode, physicalCalls, observationRecords})), sourceReceipts, recoveryReceipts, unknownReceipts, deniedReceipts}, null, 2) + '\n');
+      ({transport, observationMode, physicalCalls, observationRecords})), sourceReceipts, recoveryReceipts, unknownReceipts}, null, 2) + '\n');
 });

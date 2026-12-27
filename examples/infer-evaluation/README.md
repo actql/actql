@@ -157,12 +157,12 @@ with OTel disabled on Local and trace sampling zero on HTTPS.
 These cases do not establish every possible authorization refusal or physical
 cleanup fault. They cover the following declared connection boundaries.
 
-The current-authorization refusal case stops after the first INFER's saved
-responses while the second INFER requires delegated permission. On restoration
-the installed authority explicitly rejects that original second-INFER scope.
-The existing Owner reports `ExecutionAuthorizationDenied`; Source acquisition
-stays at one and Model sends stay at two. The interrupted Run remains
-`needs_reconciliation`, without a fabricated terminal failure or Result.
+The shared Model regression revokes current `infer` permission after both
+first-INFER calls settle. The second original scope refuses authorization
+before recording an Entry, sending a call or returning a Result. Both settled
+first-INFER Evidence originals stay attached to their owner. The public restart
+regressions check that a current authorization refusal cannot start unsent
+work or reacquire the Source.
 
 The Native Store regression checks that a failed retirement preserves the
 original Model Evidence ciphertext and quota. On reopening the same Store,
