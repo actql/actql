@@ -1573,6 +1573,10 @@ fn NativeLocalRetainedProductOpening::capture_sdk_journal(
           None,
         )
     }
+    let signing_installations = operator
+      .bind(value => value.model_authorization)
+      .map(value => value.signing_installations())
+      .unwrap_or([])
     if initial_operator is Some(_) && operator is Some(selection) {
       guard adoption.original_session() is Some(session) else {
         return Err(CustodyLost)
@@ -1612,6 +1616,7 @@ fn NativeLocalRetainedProductOpening::capture_sdk_journal(
           records,
           bytes,
           metadata_retained=resources.metadata_retained(),
+          signing_installations~,
         ),
       )
     }
@@ -1625,19 +1630,44 @@ fn NativeLocalRetainedProductOpening::capture_sdk_journal(
         bytes,
         max_retained_intent_bytes?=intent_bytes,
         metadata_retained=resources.metadata_retained(),
-        signing_installations=operator
-          .bind(value => value.model_authorization)
-          .map(value => value.signing_installations())
-          .unwrap_or([]),
+        signing_installations~,
       ),
     )
   })
   match prepared {
-    Ok(Ok(journal)) =>
-      match journal.open().issue() {
-        Some(issue) => Err(AdoptionJournal(issue))
-        None => Ok(journal)
+    Ok(Ok(journal)) => {
+      if journal.open().issue() is Some(issue) {
+        return Err(AdoptionJournal(issue))
       }
+      if initial_operator is Some(_) &&
+        journal.retained_operator_settings() is Some((settings, _, _)) &&
+        settings.model_http_installations is Some(selected) {
+        let adopted = journal
+          .with_original_read(_ => {
+            journal
+            .read_original_model_http_configurations(
+              selected[:],
+              @host.client_local_model_task_limits(),
+            )
+            .map_err(issue => {
+              match issue {
+                Original(cause) => cause
+                _ => CustodyLost
+              }
+            })
+            .bind(configurations => {
+              journal.adopt_model_http_configurations_in_original_read(
+                configurations,
+              )
+            })
+          })
+          .bind(result => result)
+        if adopted is Err(issue) {
+          return Err(AdoptionJournal(JournalAdoption(issue)))
+        }
+      }
+      Ok(journal)
+    }
     Ok(Err(issue)) => Err(issue)
     Err(issue) => Err(AdoptionOriginal(issue))
   }

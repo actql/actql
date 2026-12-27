@@ -252,13 +252,21 @@ async fn installed_registered_sdk_observation(
   attempt : InstalledRegisteredSdkAttempt,
   use_cid : String,
   policy : @installed_host.NativeModelCooperativeHttpPolicy,
-  ca : Bytes,
+  ca : Bytes?,
   authorize : () -> Bool,
 ) -> @installed_host.NativeModelCooperativeHttpObservation noraise {
+  guard ca is Some(ca) && policy.connect_timeout_ms is Some(connect) else {
+    return {
+      start: HttpRefused(PreparationUnavailable),
+      receipt: None,
+      transport_eof: false,
+      stop_pending: Some(() => attempt.cleanup()),
+    }
+  }
   let mut authorized = false
   let operation = policy.operation_timeout_ms
   let observed = attempt
-    .invoke(ca, policy.connect_timeout_ms, operation, operation, operation, () => {
+    .invoke(ca, connect, operation, operation, operation, () => {
       let allowed = authorize()
       if allowed {
         authorized = true

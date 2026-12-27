@@ -3,7 +3,7 @@
 // compatibility issuer. Runtime capture owns each physical observation.
 struct NativeLocalPackagedRuntime {
   mut manifest : @host.ClientNativeLocalRuntime?
-  mut linked_wire : String?
+  mut linked_manifest : (String, String)?
   mut assets : @host.ClientLocalProductAssets?
   mut installed_contracts : @local.ClientInstalledSequenceContracts?
   mut query_contracts : (String, String)?
@@ -204,7 +204,7 @@ fn local_runtime_empty(
 ) -> NativeLocalPackagedRuntime {
   {
     manifest: None,
-    linked_wire: None,
+    linked_manifest: None,
     assets: None,
     installed_contracts: None,
     query_contracts: None,
@@ -472,7 +472,7 @@ pub fn open_native_local_packaged_runtime_in_original_read(
       @host.admit_client_workerd_runtime(wire, source_sha, manifest_sha256) {
       Err(_) => Err(InvalidManifest)
       Ok(linked) => {
-        runtime.linked_wire = Some(linked.wire)
+        runtime.linked_manifest = Some((linked.wire, manifest_sha256))
         local_runtime_install_assets(
           runtime,
           linked.assets,
@@ -846,7 +846,7 @@ fn NativeLocalPackagedRuntime::local_runtime_require_live(
 fn NativeLocalPackagedRuntime::original_manifest_wire(
   self : Self,
 ) -> Result[String, NativeLocalPackagedRuntimeIssue] {
-  guard self.linked_wire is Some(wire) else {
+  guard self.linked_manifest is Some((wire, _)) else {
     return self.manifest().map(@host.client_native_local_runtime_original)
   }
   if local_runtime_read_begin(self) is Err(issue) {
@@ -1049,7 +1049,7 @@ fn NativeLocalPackagedRuntime::local_runtime_close_originals(
   self.witnesses.clear()
   self.directories.clear()
   self.manifest = None
-  self.linked_wire = None
+  self.linked_manifest = None
   self.assets = None
   self.installed_contracts = None
   self.query_contracts = None

@@ -20,7 +20,7 @@ pub type NativeModelCooperativeHttp = async (
   @model.ModelOriginalHttpUse,
   @filesystem.PrivateFileProjection,
   NativeModelCooperativeHttpPolicy,
-  Bytes,
+  Bytes?,
   () -> Bool,
   (() -> Unit) -> Unit,
 ) -> NativeModelCooperativeHttpObservation noraise
@@ -47,7 +47,7 @@ priv enum NativeModelCooperativeCallTransport {
 ///|
 type NativeModelCooperativeInvoke = async (
   NativeModelCooperativeHttpPolicy,
-  Bytes,
+  Bytes?,
   () -> Bool,
   (() -> Unit) -> Unit,
 ) -> NativeModelCooperativeHttpObservation noraise
@@ -243,10 +243,15 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
         })
         .map_err(model_issue)
         .map(exchange => {
-          let ca = self.capture.read_model_http_ca_in_original_read(
-            call.plan.installation.run_policy.ca_path,
-            stop => call.io = StopPending(() => stop()),
-          )
+          let ca = match call.plan.installation.run_policy.authority {
+            ConfiguredCa(path, _) =>
+              self.capture
+              .read_model_http_ca_in_original_read(path, stop => {
+                call.io = StopPending(() => stop())
+              })
+              .map(bytes => Some(bytes))
+            SystemCa => Ok(None)
+          }
           if ca is Err(_) {
             if call.io is NotStarted {
               call.io = Stopped

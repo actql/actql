@@ -54,7 +54,10 @@ test "linked sequence contracts share original Read lifetime without issuing a n
   runtime.read_scope_entered = true
   // Isolate the identity projection from manifest admission. The terminal
   // newline distinguishes the borrowed wire from reserialized JSON.
-  runtime.linked_wire = Some("{\"platform\":\"workerd\"}\n")
+  let linked_wire = "{\"platform\":\"workerd\"}\n"
+  runtime.linked_manifest = Some(
+    (linked_wire, @sha.hex(@utf8.encode(linked_wire))),
+  )
   local_runtime_finish_open(
     runtime,
     local_runtime_install_assets(runtime, assets, None),

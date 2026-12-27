@@ -560,6 +560,7 @@ pub fn NativeLocalAdoptionCapture::capture_initial_journal_with_original_resourc
   max_snapshot_bytes : Int64,
   max_retained_intent_bytes~ : Int64 = 67108864L,
   metadata_retained~ : Int64 = 0L,
+  signing_installations~ : Array[NativeLocalSigningInstallationSelection] = [],
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
   self.capture_original_journal_resources(
     host,
@@ -572,6 +573,7 @@ pub fn NativeLocalAdoptionCapture::capture_initial_journal_with_original_resourc
     Some((material, policy)),
     max_retained_intent_bytes~,
     metadata_retained~,
+    signing_installations~,
   )
 }
 

@@ -637,10 +637,13 @@ fn NativeClientMockModelWork::prepare_http_entry_in_original_read(
             })
         }
         let policy = work.installation.run_policy
+        guard policy.authority is ConfiguredCa(ca_path, connect_timeout_ms) else {
+          return Err(Transport(Library(Unavailable)))
+        }
         self.capture
         .prepare_model_http_call_in_original_read(
-          policy.ca_path,
-          policy.connect_timeout_ms,
+          ca_path,
+          connect_timeout_ms,
           policy.operation_timeout_ms,
           plan,
           registration,

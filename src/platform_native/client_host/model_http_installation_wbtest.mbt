@@ -105,7 +105,9 @@ test "Native Model HTTP policy requires bounded transport and explicit evidence 
     @utf8.encode(wire),
     limits,
   ).unwrap()
-  assert_eq(selected.transport.connect_timeout_ms, 500)
+  assert_true(
+    selected.transport.authority is ConfiguredCa("/etc/ssl/fixture.pem", 500),
+  )
   assert_eq(selected.transport.operation_timeout_ms, 1250)
   assert_eq(selected.transport.credential_expires_at, 1798761600000L)
   assert_eq(
@@ -116,6 +118,38 @@ test "Native Model HTTP policy requires bounded transport and explicit evidence 
   assert_eq(selected.retention, "retention.json")
   assert_eq(selected.data, "data.json")
   assert_true(selected.output_policy is None)
+  let old_transport = "\"ca_path\":\"/etc/ssl/fixture.pem\",\"connect_timeout_ms\":500,"
+  let system_transport = "\"tls_authority\":\"system_ca\","
+  let system_wire = wire.replace(old=old_transport, new=system_transport)
+  let system = native_model_http_run_policy_selection(
+    @utf8.encode(system_wire),
+    limits,
+  ).unwrap()
+  assert_true(system.transport.authority is SystemCa)
+  assert_eq(system.transport.operation_timeout_ms, 1250)
+  for
+    invalid in [
+      wire.replace(old=old_transport, new=""),
+      wire.replace(old=old_transport, new=system_transport + old_transport),
+      wire.replace(
+        old=old_transport,
+        new=system_transport + "\"ca_path\":null,",
+      ),
+      wire.replace(
+        old=old_transport,
+        new=system_transport + "\"connect_timeout_ms\":1,",
+      ),
+      system_wire.replace(old="\"system_ca\"", new="\"default\""),
+      system_wire.replace(
+        old="\"operation_timeout_ms\":1250",
+        new="\"operation_timeout_ms\":0",
+      ),
+    ] {
+    assert_true(
+      native_model_http_run_policy_selection(@utf8.encode(invalid), limits)
+      is None,
+    )
+  }
   let cid = "sha256:" + "a".repeat(64)
   let declared = "{\"upstream_model_outputs\":{\"version\":\"actql-local-model-output-policy/0.1\",\"inputs\":[{\"classification\":\"internal\",\"input_index\":0,\"producer_stage\":1,\"producer_step\":2,\"producer_task_cid\":\"" +
     cid +

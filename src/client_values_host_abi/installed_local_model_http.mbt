@@ -2,8 +2,8 @@
 /// Physical connector inputs. Authority, original credential custody and
 /// admission of the response belong to the Model Work.
 pub type InstalledLocalModelHttpPrepare = (
-  Bytes,
-  Int32,
+  Bytes?,
+  Int32?,
   Int32,
   Int32,
   Int32,

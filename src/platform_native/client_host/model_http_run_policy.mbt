@@ -5,8 +5,7 @@ priv struct NativeModelHttpRunPolicy {
   egress : NativeModelHttpEgressSelection
   quantities : @model.ModelQuantityCapacity
   raw : NativeClientModelHttpRawOriginals
-  ca_path : String
-  connect_timeout_ms : Int32
+  authority : NativeModelHttpTransportAuthority
   operation_timeout_ms : Int32
   credential_expires_at : Int64
   max_projection_frames : Int32
@@ -17,11 +16,16 @@ priv struct NativeModelHttpTransportPolicy {
   observation : @host.ClientInferEgressObservation
   attempt_tokens : Int64
   attempt_cost_units : Int64
-  ca_path : String
-  connect_timeout_ms : Int32
+  authority : NativeModelHttpTransportAuthority
   operation_timeout_ms : Int32
   credential_expires_at : Int64
   max_projection_frames : Int32
+}
+
+///|
+priv enum NativeModelHttpTransportAuthority {
+  ConfiguredCa(String, Int32)
+  SystemCa
 }
 
 ///|
@@ -74,14 +78,30 @@ fn native_model_http_policy_integer(
 fn native_model_http_transport_policy(
   fields : @decode.ObjectView,
 ) -> NativeModelHttpTransportPolicy? {
-  guard native_model_http_policy_text(fields, "ca_path", 4096) is Some(ca_path) &&
-    local_runtime_path_valid(ca_path) &&
-    native_model_http_policy_integer(
-      fields, "connect_timeout_ms", 1L, 2147483647L,
-    )
-    is Some(connect_timeout) &&
-    native_model_http_policy_integer(
-      fields, "operation_timeout_ms", connect_timeout, 2147483647L,
+  let (authority, minimum_timeout) = match
+    @decode.lookup(fields, "tls_authority") {
+    None => {
+      guard native_model_http_policy_text(fields, "ca_path", 4096) is Some(path) &&
+        local_runtime_path_valid(path) &&
+        native_model_http_policy_integer(
+          fields, "connect_timeout_ms", 1L, 2147483647L,
+        )
+        is Some(timeout) else {
+        return None
+      }
+      (ConfiguredCa(path, timeout.to_int()), timeout)
+    }
+    Some(choice) => {
+      guard @decode.text(choice) is Ok("system_ca") &&
+        @decode.lookup(fields, "ca_path") is None &&
+        @decode.lookup(fields, "connect_timeout_ms") is None else {
+        return None
+      }
+      (SystemCa, 1L)
+    }
+  }
+  guard native_model_http_policy_integer(
+      fields, "operation_timeout_ms", minimum_timeout, 2147483647L,
     )
     is Some(operation_timeout) &&
     native_model_http_policy_integer(
@@ -120,8 +140,7 @@ fn native_model_http_transport_policy(
     observation: { classification, region, provider_retention, training_use, },
     attempt_tokens,
     attempt_cost_units,
-    ca_path,
-    connect_timeout_ms: connect_timeout.to_int(),
+    authority,
     operation_timeout_ms: operation_timeout.to_int(),
     credential_expires_at,
     max_projection_frames: max_projection_frames.to_int(),
@@ -149,7 +168,7 @@ fn native_model_http_run_policy_selection(
     return None
   }
   guard @decode.closed_object(cursor, [
-      "ca_path", "connect_timeout_ms", "operation_timeout_ms", "credential_expires_at_ms",
+      "ca_path", "connect_timeout_ms", "tls_authority", "operation_timeout_ms", "credential_expires_at_ms",
       "max_projection_frames", "attempt_tokens", "attempt_cost_units", "input_classification",
       "provider_region", "provider_retention", "provider_training_use", "retention_contract_file",
       "metadata_retention_file", "clock_contract_file", "data_policy_file", "available_until",
@@ -420,8 +439,7 @@ fn read_native_model_http_run_policy(
         extension_ceiling_at: selected.extension_ceiling_at,
         metadata_delete_by: selected.metadata_delete_by,
       },
-      ca_path: transport.ca_path,
-      connect_timeout_ms: transport.connect_timeout_ms,
+      authority: transport.authority,
       operation_timeout_ms: transport.operation_timeout_ms,
       credential_expires_at: transport.credential_expires_at,
       max_projection_frames: transport.max_projection_frames,

@@ -58,8 +58,8 @@ async test "registered SDK physical call uses the adopted Run deadlines" {
   let observed = installed_registered_sdk_observation(
     installed_registered_sdk_policy_fixture(),
     "original-use",
-    { connect_timeout_ms: 1500, operation_timeout_ms: 4000, },
-    b"",
+    { connect_timeout_ms: Some(1500), operation_timeout_ms: 4000, },
+    Some(b""),
     () => true,
   )
   assert_true(

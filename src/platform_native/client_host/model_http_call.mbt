@@ -930,9 +930,11 @@ fn NativeLocalJournalCapture::admit_model_http_original_in_original_read(
     is Err(issue) {
     return Err(issue)
   }
-  guard runtime.selection is Some((_, _, _, manifest_sha256)) else {
-    return Err(ForeignOriginal)
+  let manifest = match runtime.selection {
+    Some((_, _, _, digest)) => Some(digest)
+    None => runtime.linked_manifest.map(linked => linked.1)
   }
+  guard manifest is Some(manifest_sha256) else { return Err(ForeignOriginal) }
   self
   .with_current_adoption_material_in_original_read((host, _, operations) => {
     if !physical_equal(host.session.settings, configuration.settings) {

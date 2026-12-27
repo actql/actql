@@ -562,7 +562,7 @@ pub fn[Issue] NativeClientMockModelWork::drive_native_model_http_step(
 /// The original Model policy projects transport configuration for this use.
 /// It does not give the receiver permission to open the credential.
 pub(all) struct NativeModelCooperativeHttpPolicy {
-  connect_timeout_ms : Int32
+  connect_timeout_ms : Int32?
   operation_timeout_ms : Int32
 }
 
@@ -581,7 +581,10 @@ fn NativeClientMockModelWork::waiting_cooperative_model_dispatch_policy(
   }
   let policy = http.installation.run_policy
   Some({
-    connect_timeout_ms: policy.connect_timeout_ms,
+    connect_timeout_ms: match policy.authority {
+      ConfiguredCa(_, timeout) => Some(timeout)
+      SystemCa => None
+    },
     operation_timeout_ms: policy.operation_timeout_ms,
   })
 }

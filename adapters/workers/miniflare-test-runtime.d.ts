@@ -5,7 +5,7 @@ type WorkerOptions = {
   cf: false;
   compatibilityDate: string;
   compatibilityFlags: string[];
-  outboundService(request: Request): Response | Promise<Response>;
+  outboundService?(request: Request): Response | Promise<Response>;
 } & ({modules: true; script: string} | {modulesRoot: string; modules: V4ModuleDefinition[]});
 
 export declare function convertV4MiniflareOptions(options: WorkerOptions): object;

@@ -635,13 +635,15 @@ function prepareOriginalUndiciTransport(original: OriginalTransportSelection, in
 // The common Host has already selected and funded the TLS authority and
 // assembled the request. Preparing this one Call does not start its transport.
 export async function prepareInstalledModelHttp(
-  ca: Uint8Array, connectMs: number, operationMs: number, _maxRequestBytes: number,
+  ca: Uint8Array | undefined, connectMs: number | undefined, operationMs: number, _maxRequestBytes: number,
   maxResponseBytes: number, maxChunkBytes: number, maxChunks: number, maxHeaderBytes: number,
   observedHeaders: string[], method: string, endpoint: string, names: string[], values: string[], body: string,
 ) {
   if (method !== 'POST' || names.length !== values.length) throw issue('UndiciOriginalRequestMismatch');
   const url = checkedOriginalHttpEndpoint(endpoint, 'UndiciOriginalEndpointUnavailable', true);
-  if (url.protocol !== 'https:' || ca.byteLength === 0) throw issue('UndiciOriginalTlsAuthorityUnavailable');
+  if (url.protocol !== 'https:' || !ca?.byteLength || connectMs === undefined) {
+    throw issue('UndiciOriginalTlsAuthorityUnavailable');
+  }
   const limits = fixedInferResponseLimits({
     maxBytes: maxResponseBytes, maxChunkBytes, maxChunks, maxHeaderBytes, observedHeaders,
   });

@@ -5,6 +5,9 @@ type HttpHost = {
     responseBound: number): unknown;
 };
 type Authentication = Readonly<{name: string; prefix: string}>;
+type ModelHttpOriginal = [maxChunkBytes: number, maxChunks: number, maxHeaderBytes: number,
+  observed: readonly string[], method: string, endpoint: string, names: readonly string[],
+  values: readonly string[], body: string];
 
 // The owner calls invoke only after rechecking the original authority.
 // Keep an unfinished response borrowed through cleanup, including a stop
@@ -155,12 +158,48 @@ export function workerdHttp(host: HttpHost) {
       }
       return prepareWorkerdFetch(request, controller, expiresAt, quantum, observed, keyedDeadline, timeout);
     },
-    // Installed Model Calls currently always require a separate connect
-    // deadline and the exact CA. No credential or body is lent to fetch.
-    async prepareModel(ca: Uint8Array, connectMs: number, _operationMs: number,
-      _requestBound: number, responseBound: number): Promise<never> {
-      checked(host.clientWorkerdHttp(ca.byteLength > 0, false, connectMs !== undefined, responseBound));
-      throw new Error('InvalidInstalledModelHttp');
+    async prepareModel(ca: Uint8Array | undefined, connectMs: number | undefined, operationMs: number,
+      requestBound: number, responseBound: number, ...original: ModelHttpOriginal | []) {
+      checked(host.clientWorkerdHttp(ca !== undefined, false, connectMs !== undefined, responseBound));
+      if (original.length === 0) throw new Error('InvalidInstalledModelHttp');
+      const [maxChunkBytes, maxChunks, maxHeaderBytes, observed, method, endpoint, names, values, body] = original;
+      const url = new URL(endpoint);
+      if (!Number.isSafeInteger(operationMs) || operationMs < 1 || operationMs > 2_147_483_647 ||
+          !Number.isSafeInteger(requestBound) || requestBound < 1 ||
+          !Number.isSafeInteger(responseBound) || responseBound < 1 ||
+          !Number.isSafeInteger(maxChunkBytes) || maxChunkBytes < 1 ||
+          !Number.isSafeInteger(maxChunks) || maxChunks < 1 ||
+          !Number.isSafeInteger(maxHeaderBytes) || maxHeaderBytes < 1 ||
+          method !== 'POST' || url.protocol !== 'https:' || url.href !== endpoint ||
+          url.username || url.password || url.hash || names.length !== values.length ||
+          body.length > requestBound || new TextEncoder().encode(body).byteLength > requestBound) {
+        throw new Error('InvalidInstalledModelHttp');
+      }
+      const headers = new Headers();
+      names.forEach((name, index) => headers.append(name, values[index]));
+      const controller = new AbortController();
+      const request = new Request(url, {method, headers, body, redirect: 'manual', signal: controller.signal});
+      if (request.url !== endpoint) throw new Error('InvalidInstalledModelHttp');
+      const transport = prepareWorkerdFetch(request, controller, Infinity,
+        Math.min(responseBound, maxChunkBytes), observed, false, operationMs);
+      return {
+        async invoke() {
+          const response = await transport.invoke();
+          const encoder = new TextEncoder();
+          let extent = 0;
+          for (const name of observed) {
+            const value = response.headers.get(name);
+            if (value === undefined) continue;
+            if (name.length + value.length > maxHeaderBytes - extent) {
+              throw new Error('InvalidInstalledModelHttp');
+            }
+            extent += encoder.encode(name).byteLength + encoder.encode(value).byteLength;
+            if (extent > maxHeaderBytes) throw new Error('InvalidInstalledModelHttp');
+          }
+          return response;
+        },
+        cleanup: transport.cleanup,
+      };
     },
   });
 }
