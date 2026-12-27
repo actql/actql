@@ -552,6 +552,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_work(
         }
       },
       _ => (),
+      original_model_issue=() => submission.model.issue,
       retain_publication=Some(stage => {
         submission.retain_publication_stage(stage)
       }),

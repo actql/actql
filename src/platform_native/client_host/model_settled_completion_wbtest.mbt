@@ -104,3 +104,27 @@ test "restored uncertainty preserves each original attempt and admits only settl
     ),
   )
 }
+
+///|
+test "an earlier unknown cannot absorb a new Journal or physical failure" {
+  let unknown : NativeClientMockModelIssue = Model(
+    @infer.Model(@model.UnknownCalls),
+  )
+  let driver : NativeClientValuesWorkIssue = Execution(
+    Driver(Configuration(ComputeUnsupported)),
+  )
+  assert_true(restored_unknown_failure(driver, Some(unknown)))
+  assert_false(restored_unknown_failure(driver, None))
+  assert_false(restored_unknown_failure(driver, Some(CleanupPending)))
+  assert_false(
+    restored_unknown_failure(driver, Some(Original(Journal(CustodyLost)))),
+  )
+  assert_false(restored_unknown_failure(Journal(CustodyLost), Some(unknown)))
+  assert_false(
+    restored_unknown_failure(
+      Execution(Driver(Execution(Stopped))),
+      Some(unknown),
+    ),
+  )
+  assert_false(restored_unknown_failure(Execution(Fenced), Some(unknown)))
+}
