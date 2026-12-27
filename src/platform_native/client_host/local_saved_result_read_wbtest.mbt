@@ -24,6 +24,58 @@ test "saved Result START guards the single borrowed clock row" {
   assert_eq(next.guards[0].row.revision, 2L)
   assert_eq(next.mutations.length(), 1)
   assert_true(next.mutations[0].expected_revision is Some(2L))
+  let publication : @host.ClientJournalPhysicalExactRow = {
+    namespace_name: @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+    row: { key: "publication", revision: 0L, body: b"original index", },
+  }
+  let evidence : @host.ClientJournalPhysicalMutation = {
+    target: {
+      namespace_name: @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE,
+      key: "original attempt",
+    },
+    expected_revision: None,
+    body: b"original read evidence",
+  }
+  let confirm = () => ()
+  let (start, start_confirmation) = plan_native_saved_result_write_clock(
+    { guards: [publication], mutations: [evidence], exact_replacement: None, },
+    Some((next, confirm)),
+  )
+  assert_eq(start.guards.map(row => row.namespace_name), [
+    publication.namespace_name,
+    "trusted_clock",
+  ])
+  assert_eq(start.mutations.length(), 2)
+  assert_true(start.mutations[0].target == next.mutations[0].target)
+  assert_true(start.mutations[1].target == evidence.target)
+  assert_eq(start.mutations.map(mutation => mutation.body), [
+    b"2026-12-06T01:00:00.001Z",
+    evidence.body,
+  ])
+  assert_true(start_confirmation is Some(_))
+  let terminal : @host.ClientJournalPhysicalWritePlan = {
+    guards: [],
+    mutations: [
+      {
+        target: {
+          namespace_name: "delivery_record_head",
+          key: "original attempt",
+        },
+        expected_revision: Some(0L),
+        body: b"terminal record",
+      },
+    ],
+    exact_replacement: None,
+  }
+  let (settled, terminal_confirmation) = plan_native_saved_result_write_clock(
+    terminal,
+    Some((next, confirm)),
+  )
+  assert_eq(settled.guards.length(), 0)
+  assert_eq(settled.mutations.length(), 1)
+  assert_true(settled.mutations[0].target == terminal.mutations[0].target)
+  assert_true(terminal_confirmation is None)
+  assert_eq(reads.val, 1)
   let same = prepare_native_saved_result_clock(
     key, "2026-12-06T01:00:00.000Z", read,
   ).unwrap()
@@ -34,6 +86,28 @@ test "saved Result START guards the single borrowed clock row" {
     is Err(@publication_store.ClockRegression),
   )
   assert_eq(reads.val, 3)
+  let recorded = next.mutations[0]
+  let newer = prepare_native_saved_result_clock(
+    key,
+    "2026-12-06T01:00:00.002Z",
+    target => {
+      reads.val += 1
+      guard target.key == recorded.target else {
+        return Err(@publication_store.StateCollision)
+      }
+      Ok(
+        Some({
+          key,
+          revision: recorded.successor_revision(),
+          body: recorded.body,
+        }),
+      )
+    },
+  ).unwrap()
+  assert_eq(reads.val, 4)
+  assert_eq(newer.guards[0].row.revision, 3L)
+  assert_eq(newer.guards[0].row.body, recorded.body)
+  assert_eq(newer.mutations[0].expected_revision, Some(3L))
 }
 
 ///|

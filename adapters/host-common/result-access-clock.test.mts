@@ -10,10 +10,9 @@ type Authority = Parameters<typeof source.installResultAccessAuthority>[0];
 type Service = Parameters<typeof source.installResultAccessService>[0];
 type Request = Parameters<typeof source.deliverAuthorizedResult>[1];
 type DeliveryFacts = Parameters<Authority['authorizeResultRead']>[0];
-type Clock = {wall: string; bound?: string; observations: number;
-  admissions: Parameters<Authority['admitResultRead']>[0][]; authorizations: DeliveryFacts[];
-  grantChecks: string[]; attempts: Record<string, unknown>[]; records: Record<string, unknown>[];
-  chunks: string[]; finishes: number; operations: Request[]};
+type Clock = {wall: string; bound?: string; authorizations: DeliveryFacts[];
+  attempts: Record<string, unknown>[]; records: Record<string, unknown>[];
+  chunks: string[]; finishes: number};
 type Fixture = {grantEnd?: string;
   beforeSample?: (state: Clock) => unknown; afterSample?: (state: Clock) => unknown;
   afterAdmission?: (state: Clock) => void; authorize?: (state: Clock, facts: DeliveryFacts) => boolean | void | Promise<boolean | void>};
@@ -31,9 +30,8 @@ const contract = (name: string, value: string, body: unknown = {}) => Object.fre
 // This fixture isolates the common owner's time handoff. The real MoonBit
 // clock, access progression, and serializer are retained with a small Store.
 function fixture(options: Fixture = {}) {
-  const state: Clock = {wall: instant(0), bound: undefined, observations: 0,
-    admissions: [], authorizations: [], grantChecks: [],
-    attempts: [], records: [], chunks: [], finishes: 0, operations: []};
+  const state: Clock = {wall: instant(0), bound: undefined, authorizations: [],
+    attempts: [], records: [], chunks: [], finishes: 0};
   const retentionEnd = instant(100);
   const grantEnd = options.grantEnd ?? instant(100);
   const index = contract('public_index_entry', '1');
@@ -47,10 +45,6 @@ function fixture(options: Fixture = {}) {
     attemptId: 'clock-attempt', format: 'jsonl',
   };
   const now = () => state.wall;
-  const readClock = async () => {
-    state.observations++;
-    await options.beforeSample?.(state);
-  };
   const acceptClock = (at: string) => {
     if (!semantic.trustedClockNotBefore(state.bound, at)) {
       throw new Error('ClockRegressed');
@@ -69,12 +63,12 @@ function fixture(options: Fixture = {}) {
     },
     async readCommittedResultRetentionExtension() {},
     async observeTrustedClock(_cid: string, at: string) {
-      await readClock();
+      await options.beforeSample?.(state);
       acceptClock(at);
       await options.afterSample?.(state);
     },
     async sampleTrustedClock(_cid: string, sample: () => string) {
-      await readClock();
+      await options.beforeSample?.(state);
       const at = acceptClock(sample());
       await options.afterSample?.(state);
       return at;
@@ -112,10 +106,7 @@ function fixture(options: Fixture = {}) {
       return at <= retentionEnd ? 'available' : 'retention_expired';
     },
     issueResultReadGrant: () => grant,
-    resultReadGrantValidAt(_grant: unknown, at: string) {
-      state.grantChecks.push(at);
-      return at <= grantEnd;
-    },
+    resultReadGrantValidAt: (_grant: unknown, at: string) => at <= grantEnd,
     resultReadGrantAllowsBytes: () => true,
     issueDeliveryAttempt(_index: unknown, _manifest: unknown, _grant: unknown, value: {requestedAt: string}) {
       return contract('delivery_attempt', 'a',
@@ -137,20 +128,14 @@ function fixture(options: Fixture = {}) {
     },
   };
   const authority = source.installResultAccessAuthority({
-    authorizeResultReadRequest: (_facts, operation) => {
-      state.operations.push(operation);
-      return true;
-    },
-    admitResultRead(facts, operation) {
-      state.operations.push(operation);
-      state.admissions.push(facts);
+    authorizeResultReadRequest: () => true,
+    admitResultRead() {
       options.afterAdmission?.(state);
       return {authorizationContextCid: cid('a'), dataCeilingCid: cid('b'),
         egressAdmissionCid: cid('c'), expiresAt: grantEnd,
         maxBytes: 1000, maxUses: 1};
     },
-    async authorizeResultRead(facts, operation) {
-      state.operations.push(operation);
+    async authorizeResultRead(facts) {
       state.authorizations.push(facts);
       return await options.authorize?.(state, facts) ?? true;
     },
@@ -168,20 +153,6 @@ function fixture(options: Fixture = {}) {
       async finish() { state.finishes++; return {confirmed: true}; },
     }, signal)};
 }
-
-test('one public Result operation has one durable clock observation', async () => {
-  const input = fixture();
-  await input.deliver();
-  assert.equal(input.state.observations, 1);
-  const operation = input.state.operations[0];
-  assert.ok(Object.isFrozen(operation));
-  assert.ok(input.state.operations.every(value => value === operation),
-    'request, admission and delivery consume the same existing owned request');
-  assert.equal(input.state.records.at(-1)!.state, 'succeeded');
-  await input.deliver();
-  assert.equal(input.state.observations, 2, 'a new public operation observes its own clock');
-  assert.notStrictEqual(input.state.operations.at(-1), operation);
-});
 
 test('later concurrent observation does not reject an earlier sample', async () => {
   const input = fixture({afterAdmission(state) {

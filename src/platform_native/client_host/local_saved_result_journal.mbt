@@ -24,6 +24,35 @@ fn native_saved_result_commit_observation(
 }
 
 ///|
+// The opening Read's clock point belongs to the START transaction.
+fn plan_native_saved_result_write_clock(
+  plan : @host.ClientJournalPhysicalWritePlan,
+  delivery_clock : (@host.ClientJournalPhysicalWritePlan, () -> Unit)?,
+) -> (@host.ClientJournalPhysicalWritePlan, (() -> Unit)?) {
+  match delivery_clock {
+    Some((clock, confirm)) if plan.mutations
+      .iter()
+      .any(mutation => {
+        mutation.target.namespace_name ==
+        @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE
+      }) =>
+      (
+        @host.ClientJournalPhysicalWritePlan::{
+          guards: FixedArray::from_array(
+            plan.guards.iter().concat(clock.guards.iter()).collect(),
+          ),
+          mutations: FixedArray::from_array(
+            clock.mutations.iter().concat(plan.mutations.iter()).collect(),
+          ),
+          exact_replacement: plan.exact_replacement,
+        },
+        Some(confirm),
+      )
+    _ => (plan, None)
+  }
+}
+
+///|
 /// Reuse the Native Journal's exact guards, conditional writes and return
 /// classification. Only a physically issued COMMIT can lend its attempt.
 pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
@@ -50,27 +79,9 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
   let original_database : Ref[@sqlite.Database?] = Ref(None)
   let original_store : Ref[@sqlite.NativeStoreOperationOriginal?] = Ref(None)
   let commit_failure : Ref[NativeClientRunJournalIssue?] = Ref(None)
-  let (write_plan, confirm_clock) = match delivery_clock {
-    Some((clock, confirm)) if plan.mutations
-      .iter()
-      .any(mutation => {
-        mutation.target.namespace_name ==
-        @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE
-      }) =>
-      (
-        @host.ClientJournalPhysicalWritePlan::{
-          guards: FixedArray::from_array(
-            plan.guards.iter().concat(clock.guards.iter()).collect(),
-          ),
-          mutations: FixedArray::from_array(
-            clock.mutations.iter().concat(plan.mutations.iter()).collect(),
-          ),
-          exact_replacement: plan.exact_replacement,
-        },
-        Some(confirm),
-      )
-    _ => (plan, None)
-  }
+  let (write_plan, confirm_clock) = plan_native_saved_result_write_clock(
+    plan, delivery_clock,
+  )
   let outcome = compare_exchange_native_journal_plan(
     write => {
       with_read(capture => {
