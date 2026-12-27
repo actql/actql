@@ -21,7 +21,7 @@ import {parse} from 'yaml';
 import {parse as parseJavaScript, type AnyNode, type AwaitExpression, type CallExpression,
   type ExpressionStatement,
   type Identifier, type Literal, type TemplateLiteral} from 'acorn';
-import {stagePackedModelDiagnostic, stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
+import {stagePackedInferSourceObserver, stagePackedModelDiagnostic, stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
 import {runPackedSingleInferCases} from './packed-single-infer-cases.mjs';
 import {readOriginalModelCalls, stopAfterCommittedModelSettlement} from './fixtures/committed-model-settlement.fixture.mjs';
 import {localSqliteCombinedFormat} from '../adapters/store-local/local-sqlite-format.generated.mjs';
@@ -363,6 +363,16 @@ test('the packed Model diagnostic is executable from the consumer installation',
   const copied = await import(pathToFileURL(join(scratch, name)).href);
   assert.deepEqual(copied.inferPreparationFailureData({boundary: 'model_provider', code: 'Original'}),
     {boundary: 'model_provider', code: 'Original'});
+});
+
+test('packed INFER recovery loads its Source observer from the isolated fixture directory', async t => {
+  const scratch = mkdtempSync(join(tmpdir(), 'actql-packed-infer-source-'));
+  t.after(() => rmSync(scratch, {recursive: true, force: true}));
+  const destination = join(scratch, 'scripts', 'fixtures');
+  mkdirSync(destination, {recursive: true});
+  await stagePackedInferSourceObserver({repository: root, destination});
+  const observer = await import(pathToFileURL(join(destination, 'two-source-public-query.mjs')).href);
+  assert.equal(typeof observer.observeTwoSourceProvider, 'function');
 });
 
 test('packed INFER metadata retains the authored Local environment and Model identity', async t => {

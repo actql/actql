@@ -53,9 +53,18 @@ export async function stagePackedQueryJournal({repository, destination}: Fixture
   });
 }
 
+const adoptedHostFixtures = ['packed-adopted-source-free.mjs', 'release-sourcefree-io.mjs'] as const;
+
+// The recovery child resolves relative imports beside its own Source observer.
+export async function stagePackedInferSourceObserver({repository, destination}: FixturePaths) {
+  for (const name of ['two-source-public-query.mjs', 'public-query-input.mjs', ...adoptedHostFixtures]) {
+    await copyFile(join(repository, 'scripts', 'fixtures', name), join(destination, name));
+  }
+}
+
 export async function stagePackedSingleInferFixtures({repository, destination}: FixturePaths) {
   for (const name of ['installed-infer-fixture.mjs', 'installed-acquired-infer-fixture.mjs', 'model-provider-binding-fixture.mjs',
-    'model-custody-fixture.mjs', 'packed-adopted-source-free.mjs', 'release-sourcefree-io.mjs',
+    'model-custody-fixture.mjs', ...adoptedHostFixtures,
     'packed-infer-http-peer.mjs', 'committed-model-settlement.fixture.mjs',
     'packed-single-infer-adopted.mjs', 'graph-original-carrier-cleanup.mjs',
     'graph-graft-source-input.mjs', 'graph-union-source-input.mjs',
