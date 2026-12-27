@@ -878,7 +878,13 @@ fn NativeClientRunJournal::read_selected_saved_run_locked(
 ] {
   // A prior reference lookup can cache only the identity-bearing columns.
   // This snapshot must read the Run and its retained observation together.
+  // Re-read the physical row and its companions. Only immutable decoding
+  // inputs survive within this Read. The decoder matches their wires again.
+  let identity = self.operation_run_identity
   self.invalidate_operation_run()
+  if self.operation_active {
+    self.operation_run_identity = identity
+  }
   self
   .verify_submission_locked(
     epoch,
