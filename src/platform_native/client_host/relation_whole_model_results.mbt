@@ -213,14 +213,24 @@ fn NativeClientRelationFileWork::whole_model_producer_funding(
     }
     let retained = Int64::max(retained_peak.val, retained)
     let executing = Int64::max(execution_peak.val, executing)
-    if retained > retained_peak.val || executing > execution_peak.val {
+    // The quote includes every live producer loan. Source snapshot scratch
+    // can have already secured this extent on the same prepared Work.
+    let (current_retained, current_execution) = match
+      @resources.prepared_run_native_capacity(admission, self.prepared, ledger) {
+      Ok(value) => value
+      Err(issue) => {
+        failure.val = Some(InstalledRun(@local.Resource(issue)))
+        return false
+      }
+    }
+    if retained > current_retained || executing > current_execution {
       match
         @resources.grow_prepared_run_native_work_capacity(
           admission,
           self.prepared,
           ledger,
-          retained,
-          executing,
+          Int64::max(retained, current_retained),
+          Int64::max(executing, current_execution),
         ) {
         Err(issue) => {
           failure.val = Some(InstalledRun(@local.Resource(issue)))
