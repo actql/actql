@@ -100,6 +100,9 @@ test "native remote runtime owns success failure and cleanup progression" {
   )
   let executions = [0]
   let released = [0]
+  let requested_output_files : Map[String, String] = Map([])
+  let closing_output_generations : Map[String, @filesystem.NativeFileGeneration] = Map([],
+  )
   let stopped = [0]
   let observed_budget = [(0L, 0L)]
   let oversized_reads = [false]
@@ -150,6 +153,17 @@ test "native remote runtime owns success failure and cleanup progression" {
       } else {
         Bytes::from_array(Array::make(129, (120 : Byte)))
       }
+      let output_file = requested_output_files
+        .get(@remote.dispatch_request_identity(execution_request))
+        .map(name => {
+          let stage = root
+            .create_writer(name + "-stage", retained_bytes)
+            .unwrap()
+          stage.append(physical_bytes).unwrap()
+          let generation = stage.seal(name).unwrap()
+          closing_output_generations[name] = generation
+          (name, generation)
+        })
       let schema_cid = runtime_test_cid(
         "8888888888888888888888888888888888888888888888888888888888888888",
       )
@@ -236,7 +250,14 @@ test "native remote runtime owns success failure and cleanup progression" {
         () => {
           released[0] += 1
           output_release_attempts[0] += 1
-          output_release_attempts[0] > 1
+          if output_release_attempts[0] == 1 {
+            return false
+          }
+          match output_file {
+            Some((name, generation)) =>
+              root.reclaim_generation(name, generation) is Ok(_)
+            None => true
+          }
         },
         file_custody=if executions[0] == 1 {
           Some(
@@ -713,9 +734,28 @@ test "native remote runtime owns success failure and cleanup progression" {
   assert_false(runtime.cleanup_pending())
   let closing_c = request("dispatch-c")
   let closing_d = request("dispatch-d")
+  let first_output_name = "runtime-closing-c"
+  let second_output_name = "runtime-closing-d"
+  requested_output_files[@remote.dispatch_request_identity(closing_c)] = first_output_name
+  requested_output_files[@remote.dispatch_request_identity(closing_d)] = second_output_name
   runtime.start(closing_c, input_binding).unwrap() |> ignore
   runtime.start(closing_d, input_binding).unwrap() |> ignore
+  let first_generation = closing_output_generations[first_output_name]
+  let second_generation = closing_output_generations[second_output_name]
   assert_true(runtime.retains_dispatch_resources())
+  let prior_release_calls = released[0]
+  assert_true(
+    runtime.release(closing_c) is Err(@runtime.CleanupPending("output")),
+  )
+  assert_eq(released[0], prior_release_calls + 1)
+  assert_eq(
+    root.inspect_generation(first_output_name).unwrap(),
+    Some(first_generation),
+  )
+  assert_eq(
+    root.inspect_generation(second_output_name).unwrap(),
+    Some(second_generation),
+  )
   bundles.drain(bundle_cid).unwrap() |> ignore
   let executions_before_draining_process = executions[0]
   assert_true(
@@ -724,8 +764,20 @@ test "native remote runtime owns success failure and cleanup progression" {
   )
   assert_eq(executions[0], executions_before_draining_process)
   assert_true(runtime.close() is Err(@runtime.CleanupPending("output")))
-  assert_eq(released[0], 6)
+  assert_eq(released[0], prior_release_calls + 3)
   assert_true(runtime.retains_dispatch_resources())
+  assert_true(root.inspect_generation(first_output_name).unwrap() is None)
+  assert_eq(
+    root.inspect_generation(second_output_name).unwrap(),
+    Some(second_generation),
+  )
+  let first_settled = journal.require(closing_c).unwrap()
+  assert_true(@remote.remote_runtime_record_released(first_settled))
+  assert_false(
+    @remote.remote_runtime_record_released(journal.require(closing_d).unwrap()),
+  )
+  assert_false(runtime.release(closing_c).unwrap())
+  assert_eq(released[0], prior_release_calls + 3)
   let refused_cached_observations = Ref(0)
   let refused_cached_executions = executions[0]
   let refused_cached_handoffs = file_handoffs.val
@@ -743,7 +795,15 @@ test "native remote runtime owns success failure and cleanup progression" {
   assert_eq(file_handoffs.val, refused_cached_handoffs)
   assert_true(runtime.close().unwrap())
   assert_false(runtime.retains_dispatch_resources())
-  assert_eq(released[0], 8)
+  assert_true(root.inspect_generation(second_output_name).unwrap() is None)
+  assert_true(
+    @remote.remote_runtime_record_released(journal.require(closing_d).unwrap()),
+  )
+  assert_eq(
+    @remote.dispatch_record_revision(journal.require(closing_c).unwrap()),
+    @remote.dispatch_record_revision(first_settled),
+  )
+  assert_eq(released[0], prior_release_calls + 4)
   assert_false(bundles.release("runtime-process:native-runtime-test").unwrap())
   assert_true(journal.close())
   assert_true(bundles.close().unwrap())
