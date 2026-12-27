@@ -348,10 +348,8 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
     is Err(issue) {
     return Err(SavedEffectAnswerAdoption(issue))
   }
-  let store_catalogs = if evidence.connector_recovery.any(saved => {
-      saved.kind == "local_file_store"
-    }) {
-    match journal.prepare_project_file_store_catalogs() {
+  let store_catalogs = if file_store is Some(_) {
+    match (registered_store_operation.catalogs)(journal) {
       Ok(value) => value
       Err(issue) => return Err(SavedEffectAnswerAdoption(issue))
     }
@@ -362,14 +360,14 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
   let rows = Array(capacity=total)
   for member_index in 0..<size {
     let saved = evidence.connector_recovery[member_index]
-    if saved.kind == "local_file_store" {
+    if select_registered_store_operation(saved) is Some(operation) {
       guard file_store is Some((principal, cleanup)) &&
         store_catalogs is Some(catalogs) else {
         return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
       }
       let (installation, capacity, selected_rows) = match
-        journal.prepare_saved_project_file_store_member(
-          catalogs, evidence, member_index, saved, principal, cleanup, current,
+        (operation.reopen)(
+          journal, catalogs, evidence, member_index, saved, principal, cleanup, current,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)

@@ -406,20 +406,20 @@ fn NativeLocalSavedEffectAnswer::finish(
 }
 
 ///|
-fn saved_effect_has_only_project_file_store_members(
+fn saved_effect_has_only_registered_store_members(
   recovery : Array[@host.EffectConnectorRecovery],
   members : Int32,
 ) -> Bool {
   !recovery.is_empty() &&
   recovery.length() == members &&
-  recovery.all(saved => saved.kind == "local_file_store")
+  recovery.all(saved => select_registered_store_operation(saved) is Some(_))
 }
 
 ///|
-fn NativeLocalSavedEffectApprovalOriginal::is_project_file_store_set(
+fn NativeLocalSavedEffectApprovalOriginal::is_registered_store_set(
   self : Self,
 ) -> Bool {
-  saved_effect_has_only_project_file_store_members(
+  saved_effect_has_only_registered_store_members(
     self.connector_recovery,
     @publication.effect_preview_member_count(self.preview),
   )
@@ -462,7 +462,7 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
     )
     // A saved STORE set has no target reads. Its Writer still checks the
     // original signed Approval, current files.write and the adopted Root.
-    if target_answer is Some(answer) && !approval.is_project_file_store_set() {
+    if target_answer is Some(answer) && !approval.is_registered_store_set() {
       guard self.scope.retained_execution() is Some(execution) else {
         return Err(SavedEffectAnswerAdoption(OriginalResourceScopePending))
       }
@@ -484,7 +484,7 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       .map_err(issue => SavedEffectAnswerPublication(issue)),
     )
     let file_store = if approval.connector_recovery.any(saved => {
-        saved.kind == "local_file_store"
+        select_registered_store_operation(saved) is Some(_)
       }) {
       let owner = NativeLocalHttpSourceCleanup::new()
       self.registered_store_cleanup = Some(owner)

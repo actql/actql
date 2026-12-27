@@ -1257,6 +1257,60 @@ priv struct NativeLocalProjectFileStorePlan {
 }
 
 ///|
+/// Keep the original command, its recovery discriminator and the reopening
+/// reader together. The Host owns the Read, the writer and the cleanup lease.
+priv struct NativeRegisteredStoreOperation {
+  recovery_kind : String
+  catalogs : (NativeLocalJournalCapture) -> Result[
+    NativeLocalProjectFileStoreCatalogs?,
+    NativeLocalAdoptionIssue,
+  ]
+  plan : (
+    NativeLocalJournalCapture,
+    NativeLocalProjectFileStoreCatalogs,
+    @host.PreparedClientEffectComputation,
+    NativeRegisteredEffectDescriptor,
+    String,
+  ) -> Result[NativeLocalProjectFileStorePlan?, NativeLocalAdoptionIssue]
+  reopen : (
+    NativeLocalJournalCapture,
+    NativeLocalProjectFileStoreCatalogs,
+    NativeEffectApplicationEvidence,
+    Int32,
+    @host.EffectConnectorRecovery,
+    String,
+    NativeLocalHttpSourceCleanup,
+    () -> Bool,
+  ) -> Result[
+    (
+      NativeLocalProjectFileStoreInstallation,
+      @execution.ExecutionCapacity,
+      Array[NativeRegisteredEffectRow],
+    ),
+    NativeLocalSavedEffectAnswerIssue,
+  ]
+}
+
+///|
+let registered_store_operation : NativeRegisteredStoreOperation = {
+  recovery_kind: "local_file_store",
+  catalogs: NativeLocalJournalCapture::prepare_project_file_store_catalogs,
+  plan: NativeLocalJournalCapture::prepare_project_file_store_plan,
+  reopen: NativeLocalJournalCapture::prepare_saved_project_file_store_member,
+}
+
+///|
+fn select_registered_store_operation(
+  saved : @host.EffectConnectorRecovery,
+) -> NativeRegisteredStoreOperation? {
+  if saved.kind == registered_store_operation.recovery_kind {
+    Some(registered_store_operation)
+  } else {
+    None
+  }
+}
+
+///|
 priv struct NativeLocalProjectFileStoreCatalogs {
   project : NativeLocalFileStoreProjectOriginal
   catalogs : Array[NativeLocalProjectListingCatalog]
@@ -1503,7 +1557,7 @@ fn NativeLocalProjectFileStoreInstallation::seal_store_recovery(
     raise RequestUnavailable
   }
   {
-    kind: "local_file_store",
+    kind: registered_store_operation.recovery_kind,
     observation_cid: "sha256:" + @sha.hex(@utf8.encode(wire)),
     wire,
   }

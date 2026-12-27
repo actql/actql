@@ -102,7 +102,7 @@ pub fn NativeLocalJournalCapture::prepare_registered_effect_in_original_read(
   }
   let store_catalogs = if store_principal is Some(_) &&
     @host.prepared_client_effect_published_store_selected(prepared) {
-    match self.prepare_project_file_store_catalogs() {
+    match (registered_store_operation.catalogs)(self) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -135,8 +135,8 @@ pub fn NativeLocalJournalCapture::prepare_registered_effect_in_original_read(
       store_catalogs is Some(catalogs) &&
       descriptor.kind == "command" {
       match
-        self.prepare_project_file_store_plan(
-          catalogs, prepared, descriptor, principal,
+        (registered_store_operation.plan)(
+          self, catalogs, prepared, descriptor, principal,
         ) {
         Ok(Some(plan)) => {
           members.push(NativeRegisteredMemberPlan::Store(plan))

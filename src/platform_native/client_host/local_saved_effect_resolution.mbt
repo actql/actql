@@ -920,7 +920,7 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
     if project_file_store_only {
       guard self.selected.kind == @checkpoint.EffectSet &&
         self.approval_original is Some(approval) &&
-        approval.is_project_file_store_set() else {
+        approval.is_registered_store_set() else {
         return Err(Restoration(Journal(ForeignRun)))
       }
     }
