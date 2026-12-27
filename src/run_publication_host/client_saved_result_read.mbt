@@ -565,39 +565,82 @@ fn[Mark, Evidence, Attempt, Cause] bind_saved_result_terminal_write(
   let phase : Ref[SavedResultTerminalState[Attempt, Cause]] = Ref(
     WriteSavedResultTerminal,
   )
+  let in_flight : Ref[
+    (
+      @async.Cond,
+      Ref[
+        Result[
+          Result[
+            @publication.ResultDeliveryCompletionOrigin,
+            ClientSavedResultReadIssue[Cause],
+          ],
+          Error,
+        ]?,
+      ],
+    )?,
+  ] = Ref(None)
+  async fn settle() -> Result[
+    @publication.ResultDeliveryCompletionOrigin,
+    ClientSavedResultReadIssue[Cause],
+  ] {
+    let outcome = match phase.val {
+      SavedResultTerminalReturned(value) => return value
+      ObserveSavedResultTerminal(attempt, cause) =>
+        OutcomeUnknown(Some(attempt), cause)
+      WriteSavedResultTerminal => (journal.compare_exchange)(plan, evidence)
+    }
+    let confirmation = confirm_saved_result_write(
+      journal,
+      SavedResultTerminalWrite,
+      attempt_id,
+      mark,
+      plan,
+      outcome,
+    )
+    let confirmed = confirmation
+      .map(reply => reply.1)
+      .map_err(failure => failure.issue)
+    phase.val = match (outcome, confirmation) {
+      (DefinitelyNotCommitted(_) | Unavailable(_), _) =>
+        WriteSavedResultTerminal
+      (OutcomeUnknown(_, _), Err({ retry_terminal: true, .. })) =>
+        WriteSavedResultTerminal
+      (OutcomeUnknown(_, cause), Err({ attempt: Some(attempt), .. })) =>
+        ObserveSavedResultTerminal(attempt, cause)
+      (Committed(_) | Conflict(_) | OutcomeUnknown(_, _), _) =>
+        SavedResultTerminalReturned(confirmed)
+    }
+    confirmed
+  }
   async fn write() -> Result[
     @publication.ResultDeliveryCompletionOrigin,
     ClientSavedResultReadIssue[Cause],
   ] {
     @async.protect_from_cancel(() => {
-      let outcome = match phase.val {
-        SavedResultTerminalReturned(value) => return value
-        ObserveSavedResultTerminal(attempt, cause) =>
-          OutcomeUnknown(Some(attempt), cause)
-        WriteSavedResultTerminal => (journal.compare_exchange)(plan, evidence)
+      if phase.val is SavedResultTerminalReturned(value) {
+        return value
       }
-      let confirmation = confirm_saved_result_write(
-        journal,
-        SavedResultTerminalWrite,
-        attempt_id,
-        mark,
-        plan,
-        outcome,
-      )
-      let confirmed = confirmation
-        .map(reply => reply.1)
-        .map_err(failure => failure.issue)
-      phase.val = match (outcome, confirmation) {
-        (DefinitelyNotCommitted(_) | Unavailable(_), _) =>
-          WriteSavedResultTerminal
-        (OutcomeUnknown(_, _), Err({ retry_terminal: true, .. })) =>
-          WriteSavedResultTerminal
-        (OutcomeUnknown(_, cause), Err({ attempt: Some(attempt), .. })) =>
-          ObserveSavedResultTerminal(attempt, cause)
-        (Committed(_) | Conflict(_) | OutcomeUnknown(_, _), _) =>
-          SavedResultTerminalReturned(confirmed)
+      // A concurrent caller retains this reply even if a later explicit
+      // request starts a new observation or Write before that caller wakes.
+      let result = if in_flight.val is Some((ready, reply)) {
+        while reply.val is None {
+          ready.wait()
+        }
+        reply.val.unwrap()
+      } else {
+        let ready = @async.Cond()
+        let reply = Ref(None)
+        in_flight.val = Some((ready, reply))
+        let result = Ok(settle()) catch { cause => Err(cause) }
+        reply.val = Some(result)
+        in_flight.val = None
+        ready.broadcast()
+        result
       }
-      confirmed
+      match result {
+        Ok(value) => value
+        Err(cause) => raise cause
+      }
     })
   }
   (() => !(phase.val is SavedResultTerminalReturned(_)), write)

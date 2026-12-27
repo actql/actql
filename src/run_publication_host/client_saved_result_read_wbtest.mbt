@@ -370,3 +370,146 @@ async test "exact terminal readback confirms the original lost COMMIT without an
   assert_true(write() is Ok(RecoveredDeliveryCommit))
   assert_eq((writes.val, observations.val), (1, 1))
 }
+
+///|
+async fn verify_shared_terminal_write(lost_reply : Bool) -> Unit {
+  let namespace_name = @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE
+  let target : ClientJournalPhysicalKey = { namespace_name, key: "attempt", }
+  let plan : ClientJournalPhysicalWritePlan = {
+    guards: [],
+    mutations: [
+      { target, expected_revision: Some(0L), body: b"original terminal", },
+    ],
+    exact_replacement: None,
+  }
+  let other = {
+    ..plan,
+    mutations: [
+      {
+        target: { namespace_name, key: "another attempt", },
+        expected_revision: Some(0L),
+        body: b"another terminal",
+      },
+    ],
+  }
+  let entered = @async.Semaphore::Semaphore(1, initial_value=0)
+  let allow_reply = @async.Semaphore::Semaphore(1, initial_value=0)
+  let writes = Ref(0)
+  let observations = Ref(0)
+  let other_writes = Ref(0)
+  let journal : ClientSavedResultJournal[Unit, String, String, String] = {
+    read_original: _ => abort("Terminal recovery must retain its original Read"),
+    compare_exchange: (original, owner) => {
+      assert_eq(owner, "original owner")
+      if physical_equal(original, other) {
+        other_writes.val += 1
+        return Committed(Some(()))
+      }
+      assert_true(physical_equal(original, plan))
+      writes.val += 1
+      if writes.val > 1 {
+        return Committed(Some(()))
+      }
+      if lost_reply {
+        OutcomeUnknown(
+          Some("original write owner"),
+          Some("lost terminal reply"),
+        )
+      } else {
+        entered.release()
+        allow_reply.acquire()
+        DefinitelyNotCommitted(SavedResultStorageFailure("terminal refused"))
+      }
+    },
+    read_attempt: (owner, read, compare) => {
+      assert_true(lost_reply)
+      assert_eq(owner, "original write owner")
+      guard read is ObserveSavedResultWrite(_, mutations) else {
+        abort("Expected the original terminal observation")
+      }
+      assert_true(physical_equal(mutations, plan.mutations))
+      observations.val += 1
+      if observations.val == 1 {
+        entered.release()
+        allow_reply.acquire()
+        return Err(
+          SavedResultStorageFailure("terminal observation unavailable"),
+        )
+      }
+      Ok(
+        compare({
+          original: SavedResultWriteOriginal([
+            Some({ key: target.key, revision: 1L, body: b"original terminal", }),
+          ]),
+          stamp: None,
+        }),
+      )
+    },
+  }
+  let (pending, write) = bind_saved_result_terminal_write(
+    journal,
+    "attempt",
+    "original owner",
+    None,
+    plan,
+  )
+  let (_, write_other) = bind_saved_result_terminal_write(
+    journal,
+    "another attempt",
+    "original owner",
+    None,
+    other,
+  )
+  @async.with_task_group(group => {
+    let first = group.spawn(write)
+    entered.acquire()
+    let second = group.spawn(write)
+    @async.pause()
+    assert_true(pending())
+    assert_true(write_other() is Ok(FirstDelivery))
+    allow_reply.release()
+    for result in [first.wait(), second.wait()] {
+      if lost_reply {
+        assert_true(
+          result
+          is Err(
+            SavedResultCommitUnknown(
+              SavedResultTerminalWrite,
+              "attempt",
+              Some("lost terminal reply"),
+            ),
+          ),
+        )
+      } else {
+        assert_true(
+          result is Err(SavedResultStorageFailure("terminal refused")),
+        )
+      }
+    }
+  })
+  assert_true(pending())
+  assert_eq((writes.val, other_writes.val), (1, 1))
+  if lost_reply {
+    assert_eq(observations.val, 1)
+    assert_true(write() is Ok(RecoveredDeliveryCommit))
+    assert_false(pending())
+    assert_true(write() is Ok(RecoveredDeliveryCommit))
+    assert_eq((writes.val, observations.val), (1, 2))
+  } else {
+    assert_eq(observations.val, 0)
+    assert_true(write() is Ok(FirstDelivery))
+    assert_false(pending())
+    assert_true(write() is Ok(FirstDelivery))
+    assert_eq((writes.val, observations.val), (2, 0))
+  }
+}
+
+///|
+async test "concurrent terminal requests share refusal until a new request retries the original plan" {
+  verify_shared_terminal_write(false)
+}
+
+///|
+async test "concurrent terminal requests share the unknown reply and only the next request observes it" {
+  verify_shared_terminal_write(true)
+}
