@@ -18,7 +18,7 @@ export const reviewedNativeCoreSource = 'src/platform_native/row_source/capacity
 export const reviewedNativeCoreNames = Object.freeze([
   'Native transport quote rejects each invalid layout fact and overflow',
   'relation file preflight quotes the same complete constructor overlap without acquisition',
-  'Native prepared File provider quotes its exact ordered projection',
+  'Prepared File provider quotes its exact ordered projection',
   'completed Native Query keeps its full original typed projection and initial peak',
   'declared flat File read quotes received backing with original admission limits',
   'relation file preflight rejects equivalent declaration foreign requirement and wrong resource',
