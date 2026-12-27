@@ -260,8 +260,9 @@ const originalSqlitePrepare = DatabaseSync.prototype.prepare;
 let cancellationCommitFault: typeof originalSqliteExec | undefined;
 let expiredAnswerWriteFault: typeof originalSqliteExec | undefined;
 let batchApprovalCommitCut: typeof originalSqliteExec | undefined;
+let preparationCommit: typeof originalSqliteExec | undefined;
 let sourceCaptureReplyLost = false;
-if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
+if (options.phase === 'preparation-switch-to-delegate' || options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
     options.sourceCaptureStop !== undefined || options.phase === 'cold-batch-answers' ||
     options.phase === 'batch-model-claim-cut' || options.finishWaitingModel === 'answer-expired') DatabaseSync.prototype.exec = function(sql) {
   if ((captureStage === 'preparing' || captureStage === 'roster' || captureStage === 'retained' || captureStage === 'terminal') &&
@@ -294,7 +295,7 @@ if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true
       throw new Error('FixtureRetainedSourceCaptureReplyLost');
     }
   }
-  return (batchApprovalCommitCut ?? cancellationCommitFault ?? expiredAnswerWriteFault ?? originalSqliteExec).call(this, sql);
+  return (preparationCommit ?? batchApprovalCommitCut ?? cancellationCommitFault ?? expiredAnswerWriteFault ?? originalSqliteExec).call(this, sql);
 };
 const journal = options.observeSourceModelBoundary
   ? (await import(runtime.journalObserver) as typeof import('./packed-query-journal.mjs')).observePackedQueryJournal()
@@ -1334,6 +1335,50 @@ const execute = async () => { try {
     output({status: 'succeeded', batches});
     return;
   }
+  if (phase === 'preparation-switch-to-delegate') {
+    const file = path('host/state/account.json');
+    const bytes = readFileSync(file);
+    const account = JSON.parse(bytes.toString('utf8'));
+    const grants = account.entries.filter((entry: {entry_id: string}) => entry.entry_id === 'compute-write');
+    assert.equal(grants.length, 1);
+    assert.equal(grants[0].outcome, 'allow');
+    grants[0].outcome = 'delegate';
+    const journal = path('host/state/client.sqlite3');
+    const submissionRef = client!.newSubmission({nonce: 'switch-to-delegate'});
+    let changed = false;
+    preparationCommit = function(this: DatabaseSync, sql) {
+      const result = originalSqliteExec.call(this, sql);
+      if (changed || sql !== 'COMMIT' || this.location('main') !== journal) return result;
+      if (!this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_submitted_intents'").get()) return result;
+      assert.equal(this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs'").get(), undefined);
+      writeFileSync(file, JSON.stringify(account));
+      changed = true;
+      return result;
+    };
+    try {
+      await assert.rejects(client!.start(program, {submissionRef}), error => {
+        assert.equal((error as ErrorDetail).code, 'SubmissionUnknown');
+        assert.equal((error as ErrorDetail).cause?.code, 'ClientRequestLookupDenied');
+        return true;
+      });
+    } finally {
+      preparationCommit = undefined;
+      writeFileSync(file, bytes);
+    }
+    assert.ok(changed, 'The original submission must commit before the Account changes');
+    const db = new DatabaseSync(journal, {readOnly: true});
+    try {
+      const count = db.prepare('SELECT count(*) AS n FROM actql_records WHERE namespace = ?');
+      assert.equal(count.get('client_submitted_intents')?.n, 1);
+      for (const name of ['client_runs', 'client_model_call_ordinals', 'client_model_call_settlements']) {
+        assert.equal(count.get(name)?.n, 0, name);
+      }
+    } finally {db.close();}
+    assert.ok(!observations.some(({name}) => name === 'physical_start_reserved'));
+    assert.equal(calls().length, 0);
+    output({preparationRefused: true});
+    return;
+  }
   if (phase === 'preparation-delegate') {
     const submissionRef = existsSync(path('delegated-submission.json'))
       ? read<SubmissionReference>('delegated-submission.json')
@@ -1977,7 +2022,7 @@ const execute = async () => { try {
     if (peer.listening) await new Promise<void>((resolve, reject) => peer.close(issue => issue ? reject(issue) : resolve()));
   }
   if (host !== undefined && hostObservation !== undefined) assert.equal(hostObservation.status()?.closed, true);
-  if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
+  if (options.phase === 'preparation-switch-to-delegate' || options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
       options.sourceCaptureStop !== undefined || phase === 'cancel-recovery-commit-refused' ||
       options.finishWaitingModel === 'answer-expired' || withdrawSuccessfulStopAccount)
     DatabaseSync.prototype.exec = originalSqliteExec;
