@@ -1237,7 +1237,7 @@ if (process.argv[2] === modelColdMode) {
   if (modelQualification === 'exact') {
     test('Native classified Calendar Model Run is retained for a cold SDK process', t => testNativeCalendarModel(t));
   }
-  if (modelQualification === 'serialization') {
+  if (modelQualification === 'serialization' || modelQualification === 'exact') {
     test('SDK serializes classified Calendar Model output and reopens the same Content', t =>
       testCalendarModel(t, 'internal', true));
     test('Native serializes classified Calendar Model output and a cold SDK reopens it', t =>
