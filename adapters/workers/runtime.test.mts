@@ -360,6 +360,10 @@ test('installed Workerd preserves Native relation Results and isolates refused r
       assert.equal(value.pending, 'ClientCleanupPending');
       assert.equal(value.fenced, 'ClientConnectionDenied');
       assert.deepEqual(value.before, {attempts: 1, returned: false});
+      assert.deepEqual(value.whileSiblingReturned, value.before);
+      assert.notDeepEqual(value.independent.ref, value.original.ref);
+      assert.deepEqual(value.independent.result.rows, valuesDeriveRows);
+      assert.deepEqual(value.siblingStarts, [value.independent.ref]);
       assert.deepEqual(value.after, {attempts: 2, returned: true});
       assert.deepEqual(value.restored, value.original);
       assert.deepEqual(value.original.result.rows, valuesDeriveRows);

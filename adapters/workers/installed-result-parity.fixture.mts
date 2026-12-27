@@ -138,11 +138,21 @@ export async function retryJournalClose(originals: WorkerdHostInstallation['orig
   const pending = await refusal(() => owner.close());
   const before = held.observed();
   const fenced = await refusal(() => owner.connect());
-  held.release();
-  await owner.close();
+  const sibling = observeStarts(originals);
+  let independent;
+  let whileSiblingReturned;
+  try {
+    independent = await session(await sibling.open(options), async client =>
+      snapshot(await start(client, valuesDeriveDocument, 'independent-of-busy-journal')));
+    whileSiblingReturned = held.observed();
+  } finally {
+    held.release();
+    await owner.close();
+  }
   const after = held.observed();
   const restored = await session(await open(options), async client => snapshot(await client.attach(original.ref)));
-  return {original, restored, pending, fenced, before, after, starts};
+  return {original, restored, pending, fenced, before, whileSiblingReturned, after, starts,
+    independent, siblingStarts: sibling.starts};
 }
 
 export default {async fetch(request: Request) {
