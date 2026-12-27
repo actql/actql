@@ -17,7 +17,7 @@ type HarnessPhase = 'release-verification' | 'source-platform-admission' | 'scra
   'original-mock-regressions'
   | 'mixed-file-mutation-scenarios' | 'same-resource-mutation-scenarios' | 'file-create-scenarios' | 'file-named-results'
   | 'ordered-file-mutation-scenarios' | 'mixed-model-source-apply' | 'model-backed-delete-scenarios' | 'save-time-cancellation'
-  | 'effect-review-expiry';
+  | 'effect-review-expiry' | 'default-mock-project' | 'waiting-status-entry';
 export type NativeMockHarnessRecord<Phase extends HarnessPhase = HarnessPhase> = {
   phase: Phase; template?: Template; state: 'running' | 'completed' | 'failed';
   wallNs?: number; observationIssue?: string;
@@ -68,7 +68,8 @@ export async function observeNativeMockHarnessPhase<Phase extends HarnessPhase, 
   assert(['release-verification', 'source-platform-admission', 'scratch-creation',
     'registry-open', 'installation', 'installed-package-admission', 'scenario', 'shared-file-scenario', 'nullable-update-scenarios', 'mixed-file-mutation-scenarios', 'same-resource-mutation-scenarios', 'file-create-scenarios',
     'ordered-file-mutation-scenarios', 'mixed-model-source-apply', 'model-backed-delete-scenarios', 'save-time-cancellation', 'effect-review-expiry',
-    'installed-integrity', 'registry-close', 'release-project-sequences', 'original-mock-regressions', 'file-named-results'].includes(phase),
+    'installed-integrity', 'registry-close', 'release-project-sequences', 'original-mock-regressions', 'file-named-results',
+    'default-mock-project', 'waiting-status-entry'].includes(phase),
   'Unknown Mock harness phase');
   assert(phase === 'scenario' ? mockTemplates.includes(template!) : template === undefined,
     'Mock harness template belongs only to its scenario');
@@ -100,6 +101,14 @@ export function nativeMockWorkflowTiming({harnessPhases, scenarios}: WorkflowObs
         Number.isSafeInteger(wallNs) && wallNs > 0, 'Original Mock command timing unavailable');
       return {workflowPhase, wallNs, ...(launcherTiming ? {launcherTiming} : {})};
     })}))};
+}
+
+export function assertNativeMockCampaignControls(harnessPhases: WorkflowObservation['harnessPhases'], iteration: number) {
+  for (const phase of ['save-time-cancellation', 'effect-review-expiry', 'default-mock-project', 'waiting-status-entry']) {
+    const states = harnessPhases.filter(row => row.phase === phase).map(row => row.state);
+    assert.deepEqual(states, iteration === 0 ? ['completed'] : [],
+      `Native Mock campaign control ${phase} must complete once in the first iteration`);
+  }
 }
 
 // Project only the two finite verifier intervals. No other child stderr, paths,

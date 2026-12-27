@@ -236,8 +236,13 @@ export async function openNativeMockInstallRegistry(root: string,
   return openReleaseTestRegistry([...cohorts, {directory, manifest: {packages: [transport, ...duckdb]}}]);
 }
 
-export async function runNativeCliMockInstall(input: string, {measureResources = false, diagnoseSyscalls = false,
-  releaseAdmission, projectSequenceNodeRelease, originalMockRegressions = false, sharedFileMock = false}: RunOptions = {}) {
+export async function runNativeCliMockInstall(input: string, options: RunOptions = {}) {
+  return runInstalledMock(input, options);
+}
+
+async function runInstalledMock(input: string, {measureResources = false, diagnoseSyscalls = false,
+  releaseAdmission, projectSequenceNodeRelease, originalMockRegressions = false, sharedFileMock = false}: RunOptions,
+  campaignIteration?: number) {
   assert(input, 'Native mock acceptance requires its fixed release directory');
   assert(!originalMockRegressions || projectSequenceNodeRelease !== undefined,
     'Original Mock regressions require the exact Node companion');
@@ -253,6 +258,8 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
     template?: typeof mockTemplates[number]) => observeNativeMockHarnessPhase(harnessPhases, phase, action, template);
   const directory = resolve(input);
   if (releaseAdmission !== undefined) releaseAdmission = originalNativeMockReleaseAdmission(releaseAdmission, directory);
+  // Only the original ordered campaign worker can select approval-only iterations.
+  const runControls = !sharedFileMock && (campaignIteration === undefined || campaignIteration === 0);
   const nativeManifestBytes = projectSequenceNodeRelease === undefined ? undefined
     : await readFile(join(directory, 'release.json'));
   const manifest = await observe('release-verification', async () => await (releaseAdmission ? releaseAdmission.verify() : verifyNativeCliRelease(directory)));
@@ -403,7 +410,7 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       expected: {sourceSha: artifact.sourceSha, platform, localRuntimeSha256: metadata.sha256},
       metadata, environment: launchEnvironment,
       platformFacts: {glibc, macOS: process.platform === 'darwin' ? macOSProductVersion() : undefined}});
-    const saveCancellation = sharedFileMock ? undefined : await observe('save-time-cancellation', async () => {
+    const saveCancellation = runControls ? await observe('save-time-cancellation', async () => {
       const locked = await observeInstalledCancellationWhileStoreLocked(root, (args, cwd) =>
         run(process.execPath, [launcher, ...args], cwd, undefined,
           diagnoseSyscalls && args[0] === 'run' ? 'model-confirmations' : undefined));
@@ -426,17 +433,15 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       const fileCurrentness = await runNativeFileCurrentnessScenarios({root, binary: installedNative,
         environment: nativeEnvironment, run: runScenarioCommand});
       return {locked, live, afterSeal, reopened, beforeAllocation, headerRace, ordinaryHeaderRace, fileCurrentness};
-    });
-    if (!sharedFileMock) {
-      await observe('effect-review-expiry', async () => {
-        const options = {root, binary: installedNative, environment: nativeEnvironment, run: runScenarioCommand};
-        const selected = await runNativeEffectReviewExpiryScenario(options);
-        console.log('Native released CLI reclaims an expired Effect Review:', selected);
-        const recovery = await runNativeUnselectedEffectReviewExpiryScenario(options);
-        console.log('Native released CLI resumes bounded recovery of expired Effect Reviews:', recovery);
-        return {selected, recovery};
-      });
-    }
+    }) : undefined;
+    const reviewExpiry = runControls ? await observe('effect-review-expiry', async () => {
+      const options = {root, binary: installedNative, environment: nativeEnvironment, run: runScenarioCommand};
+      const selected = await runNativeEffectReviewExpiryScenario(options);
+      console.log('Native released CLI reclaims an expired Effect Review:', selected);
+      const recovery = await runNativeUnselectedEffectReviewExpiryScenario(options);
+      console.log('Native released CLI resumes bounded recovery of expired Effect Reviews:', recovery);
+      return {selected, recovery};
+    }) : undefined;
     async function observeWaiting(cwd: string, runId: string) {
       const malformed = await runScenarioCommand(['status', '--unknown-status-option', '--json'], cwd);
       assert.equal(malformed.code, 2, malformed.stderr);
@@ -501,10 +506,11 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
         root, launcherTimings: 'required', run: runScenarioCommand,
       }));
     } else {
-      await observeDefaultNativeMockProject(root, runScenarioCommand);
+      if (runControls) await observe('default-mock-project', () => observeDefaultNativeMockProject(root, runScenarioCommand));
       for (const template of mockTemplates) scenarios.push(await observe('scenario', () => runNativeCliMockScenario({
         root, template, launcherTimings: 'required', run: runScenarioCommand,
-        observeWaiting: template === 'deal-review-mock' ? observeWaiting : undefined}), template));
+        observeWaiting: runControls && template === 'deal-review-mock'
+          ? async (cwd, runId) => await observe('waiting-status-entry', () => observeWaiting(cwd, runId)) : undefined}), template));
       assert.equal(scenarios.length, 2, 'Both README and Quickstart must finish without skips');
     }
     for (const scenario of scenarios) {
@@ -583,7 +589,7 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       scenarioSha256: createHash('sha256').update(await readFile(new URL('./native-cli-mock-scenario.mjs', import.meta.url))).digest('hex'),
       cliPackages: manifest.packages.map(({name, version, sha256}) => ({name, version, sha256})),
       registry: 'private-loopback-fixed-RC', registryRequests: registry.requested,
-      publicRegistryPublication: 'not-tested', harnessPhases, scenarios, records, saveCancellation,
+      publicRegistryPublication: 'not-tested', harnessPhases, scenarios, records, saveCancellation, reviewExpiry,
       ...(nullableUpdate === undefined ? {} : {nullableUpdate}),
       ...(mixedFileMutations === undefined ? {} : {mixedFileMutations}),
       ...(fileCreate === undefined ? {} : {fileCreate}),
@@ -627,7 +633,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     assert([3, 30].includes(count), 'Unknown Native Mock campaign population');
     await serveNativeMockCampaign(count, consume => withNativeMockReleaseAdmission(input, async admission => {
       for (let iteration = 0; iteration < count; iteration++) await consume(iteration,
-        () => runNativeCliMockInstall(input, {measureResources: true, releaseAdmission: admission}));
+        () => runInstalledMock(input, {measureResources: true, releaseAdmission: admission}, iteration));
     }));
   } else {
     const options = nativeMockInstallOptions(extra, process.platform);
