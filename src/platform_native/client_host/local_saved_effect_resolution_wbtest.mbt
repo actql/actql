@@ -204,6 +204,40 @@ test "saved Effect signer borrows the original decision clock field" {
 }
 
 ///|
+test "only a fresh explicit Host denial can precede the original Reviewer" {
+  let fresh = initial_checkpoint_replay_time(true, None, None, None).unwrap()
+  let mut observed = 0
+  let denied = () => {
+    observed += 1
+    Err(HostSignDenied)
+  }
+  assert_true(initial_checkpoint_host_sign_denied(fresh, denied))
+  for
+    issue in [
+      SigningUnavailable,
+      SigningSelection(InvalidSigningKeySelection),
+      SigningSelection(SigningKeySelectionLimitExceeded),
+    ] {
+    assert_false(initial_checkpoint_host_sign_denied(fresh, () => Err(issue)))
+  }
+  let at = "2026-10-10T04:00:00.123Z"
+  let evidence = Some(IssuedApproval(at))
+  let reviewer = Some(IssuedResolution("approved", at))
+  for
+    (resolution, attestation) in [
+      (None, None),
+      (reviewer, None),
+      (reviewer, Some(IssuedAttestation)),
+    ] {
+    let replay = initial_checkpoint_replay_time(
+      true, evidence, resolution, attestation,
+    ).unwrap()
+    assert_false(initial_checkpoint_host_sign_denied(replay, denied))
+  }
+  assert_eq(observed, 1)
+}
+
+///|
 test "original checkpoint signing only borrows a consistent acknowledged prefix" {
   let at = "2026-10-10T04:00:00.123Z"
   let evidence = Some(IssuedApproval(at))

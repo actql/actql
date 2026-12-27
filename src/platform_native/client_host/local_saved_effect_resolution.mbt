@@ -169,6 +169,20 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
 }
 
 ///|
+// Only an explicit denial on a fresh answer may precede the Reviewer.
+// Unavailable material keeps its original failure point at Host signing.
+// A replay uses its stored proofs without a second preliminary observation.
+fn initial_checkpoint_host_sign_denied(
+  replay : String?,
+  observe : () -> Result[
+    NativeLocalInitialHostSigningAccount,
+    NativeLocalSigningAccountIssue,
+  ],
+) -> Bool {
+  replay is None && observe() is Err(HostSignDenied)
+}
+
+///|
 /// One selected key, proof preimage and durable operation per original
 /// checkpoint. The preparation branch has no Run or Run state to borrow.
 fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
@@ -245,15 +259,10 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  // Only the original three empty signing slots establish a fresh answer.
-  // Refuse an explicit Host denial before even the first Reviewer grant.
-  // A replay keeps its original proofs and uncertainty. The actual Host
-  // signing operation always restores and checks its own Account again.
-  if replay is None {
-    match binding.checkpoint_attestation_account(key) {
-      Ok(_) => ()
-      Err(issue) => return Err(SavedResolutionAccount(issue))
-    }
+  if initial_checkpoint_host_sign_denied(replay, () => {
+      binding.checkpoint_attestation_account(key)
+    }) {
+    return Err(SavedResolutionAccount(HostSignDenied))
   }
   let actor = if issuer is Some(_) {
     binding.installed.reviewer.reviewer_id
