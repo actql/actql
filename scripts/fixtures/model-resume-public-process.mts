@@ -449,7 +449,7 @@ let projectSourceReport: {ref: ResultReference; inventory: unknown} | undefined;
 const output = (value: object) => {
   const databases = journal?.databaseFiles(path('host'));
   save(`${phase}-result.json`, {...value, calls: calls().length,
-    ...(options.projectModelPath === undefined ? {} : {pid: process.pid}),
+    ...(options.projectModelPath !== undefined || phase === 'approve-crash-unknown' ? {pid: process.pid} : {}),
     observations, retainedModelReads, source: projectSource ?? sourceObservation?.snapshot(), projectFiles: projectSourceReport,
     sourceRestoreReads: sourceRestoreReads?.counts, databases,
     ...(journal === undefined ? {} : {journal: journal.counts(path('host'))}),
@@ -1938,12 +1938,20 @@ const execute = async () => { try {
       assert.equal(refusal.detail.ref!.runDefinitionCid, run!.ref.runDefinitionCid);
       output({runId: state.run_id, status: state.status, replayConflict: true, resolution});
     } else if (phase === 'resume-refusal') {
-      const status = await until(async () => {
-        const state = await run!.status();
-        return state.status === 'needs_reconciliation' || observations.some(value => value.name === 'model_resume_failed')
-          ? state.status : undefined;
-      });
-      output({status, refused: true});
+      const before = await run!.status();
+      assert.equal(before.status, 'resuming');
+      assert.equal(before.control?.physical_stop, 'unknown');
+      const refusal = {code: 'RunStateObservationUnavailable', status: 503};
+      await assert.rejects(run!.reconcile(), refusal);
+      const after = await run!.status();
+      assert.equal(after.run_id, before.run_id);
+      assert.equal(after.revision, before.revision);
+      assert.equal(after.status, before.status);
+      assert.deepEqual(after.control, before.control);
+      assert.equal(after.result_available, false);
+      assert.ok(!observations.some(({name}) => name === 'physical_start_reserved'));
+      output({pid: process.pid, runId: after.run_id, status: after.status,
+        control: after.control, refusal: refusal.code});
     } else if (phase === 'probe' || phase.endsWith('-probe')) {
       await new Promise(resolve => setTimeout(resolve, 250));
       const state = await run!.status();

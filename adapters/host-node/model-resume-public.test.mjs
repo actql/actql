@@ -1151,15 +1151,40 @@ test('public Model https: approving an old provider scope never authorizes a rep
 
 for (const corruption of ['additional capacity row', 'missing Entry', 'settlement without Entry']) {
   test(`public Model local: rejects a resumed predecessor with ${corruption}`, async t => {
-    const f = await fixture(t, {count: 3, onNonSuccess: 'outcomes', leaseMs: crashedResumeLeaseMs});
+    const f = await fixture(t, {count: 3, onNonSuccess: 'outcomes'});
     const waiting = f.phase('wait');
-    f.phase('approve-crash-unknown', {}, 77);
+    const crashed = f.phase('approve-crash-unknown', {}, 77);
+    assertSameRun(waiting, crashed);
+    assert.equal(crashed.boundary, 'provider_response_lost');
     assertSends(f, ['alpha', 'bravo']);
-    const db = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'));
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
+    const claim = JSON.parse(combinedWaitingClosure(f, waiting.ref).resumeIntent);
+    assert.equal(claim.state, 'claimed');
+    const expires = Number(claim.lease_expires_ms);
+    assert.ok(Number.isSafeInteger(expires) && Date.now() < expires);
+    const journal = join(f.root, 'host', 'state', 'client.sqlite3');
+    const snapshot = () => {
+      const read = new DatabaseSync(journal, {readOnly: true});
+      try {
+        const records = read.prepare(`SELECT namespace, record_key, revision, hex(body) AS body
+          FROM actql_records WHERE namespace IN ('client_runs', 'client_submitted_intents',
+            'client_run_reference_index', 'client_checkpoint_id_index', 'client_model_call_ordinals',
+            'client_model_call_originals', 'client_model_call_settlements', 'model_evidence_custody',
+            'effect_review_custody', 'committed_result') ORDER BY namespace, record_key`).all();
+        const reservations = read.prepare(`SELECT * FROM actql_capacity ORDER BY namespace, reservation_key`).all();
+        const usage = read.prepare(`SELECT * FROM actql_capacity_usage ORDER BY namespace`).all();
+        return createHash('sha256').update(JSON.stringify({records, reservations, usage})).digest('hex');
+      } finally {read.close();}
+    };
+    const db = new DatabaseSync(journal);
     try {
       if (corruption === 'additional capacity row') {
-        db.exec(`UPDATE actql_capacity SET reserved_objects = reserved_objects + 1 WHERE namespace = 'client_model_call_originals';
-          UPDATE actql_capacity_usage SET reserved_objects = reserved_objects + 1 WHERE namespace = 'client_model_call_originals';`);
+        const reservation = db.prepare(`UPDATE actql_capacity SET reserved_objects = reserved_objects + 1
+          WHERE namespace = 'client_model_call_originals'`).run();
+        const usage = db.prepare(`UPDATE actql_capacity_usage SET reserved_objects = reserved_objects + 1
+          WHERE namespace = 'client_model_call_originals'`).run();
+        assert.ok(reservation.changes > 0);
+        assert.equal(usage.changes, 1);
       } else {
         const tail = corruption === 'missing Entry' ? '%:1' : '%:0';
         const pointer = db.prepare("SELECT CAST(body AS TEXT) AS attempt FROM actql_records WHERE namespace = 'client_model_call_ordinals' AND record_key LIKE ?").get(tail);
@@ -1168,11 +1193,18 @@ for (const corruption of ['additional capacity row', 'missing Entry', 'settlemen
         assert.equal(result.changes, 1);
       }
     } finally {db.close();}
-    await pause(1100);
-    const refused = f.phase('resume-refusal');
+    assert.deepEqual(JSON.parse(combinedWaitingClosure(f, waiting.ref).resumeIntent), claim);
+    const corrupted = snapshot();
+    const refused = f.phase('resume-refusal', {attachOriginal: true, checkpointNowMs: expires + 1});
     assertSameRun(waiting, refused);
-    assert.ok(refused.refused);
+    assert.equal(refused.refusal, 'RunStateObservationUnavailable');
+    assert.ok(Number.isSafeInteger(crashed.pid) && Number.isSafeInteger(refused.pid));
+    assert.notEqual(refused.pid, crashed.pid);
+    assert.deepEqual(JSON.parse(combinedWaitingClosure(f, waiting.ref).resumeIntent), claim);
+    assert.equal(snapshot(), corrupted, 'Recovery must leave the Run and corrupt saved originals untouched');
     assertSends(f, ['alpha', 'bravo']);
+    t.diagnostic(JSON.stringify({refusal: refused.refusal, physicalStop: refused.control.physical_stop,
+      revision: refused.control.revision, additionalSends: 0, savedOriginalsUnchanged: true}));
   });
 }
 
