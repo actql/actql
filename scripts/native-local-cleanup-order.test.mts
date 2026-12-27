@@ -655,6 +655,7 @@ import {
   "actql/actql/execution" @execution,
   "actql/actql/source_value" @source,
   "actql/actql/decode_core" @decode,
+  "actql/actql/decode_scalar" @scalar,
   "actql/actql/decode_shape" @shape,
   "actql/actql/execution_authorization" @authorization,
 }
