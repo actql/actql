@@ -24,6 +24,8 @@ pub fn codec_capacity(CodecLayout, receive? : Array[CodecRead], transform? : Arr
 
 pub fn codec_export_limits(Int32, Int32, fixed? : Array[(Int64, Int64)], serialized_units? : Int64, escaped_units? : Int64) -> @source_value.ParseLimits?
 
+pub fn codec_layout_storage(CodecLayout, receive? : Array[CodecRead], transform? : Array[CodecLayout], write? : Array[CodecWrite], base? : @execution_relation.PreparationStorage) -> @execution_relation.PreparationStorage?
+
 pub fn compose_preparation_representation(Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn[Field, Issue] decode_literal_scalar_record(Bytes, @source_value.ParseLimits, Array[Field], (Field) -> String, Issue, (String) -> Issue) -> Result[Array[@json.Json], Issue]

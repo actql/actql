@@ -208,44 +208,40 @@ fn record_write_admission_construction_inventory(
   // The third writer emits saved Common values. Its WireFrames and one current
   // StringEmitCursor fit the same non-reference traversal envelope: <=2N+2
   // live frames, each <=3 references/4 words, plus its existing array backing.
-  let value_writer = @execution.preparation_json_writer_units(
-    write.max_output_bytes,
-    write.max_nodes,
-    write.max_depth,
-  )
-  let request_writer = @execution.preparation_json_writer_units(
-    request.max_output_bytes,
-    request.max_output_nodes,
-    request.max_output_depth,
-  )
-  let saved_writer = @execution.preparation_json_writer_units(
-    max_input_bytes,
-    write.max_nodes,
-    write.max_depth,
-  )
-  guard value_writer is Some(value_writer) &&
-    request_writer is Some(request_writer) &&
-    saved_writer is Some(saved_writer) else {
-    return None
-  }
-  @execution.sum_preparation_units([
-    @execution.preparation_collection_units(native),
-    @execution.preparation_collection_units(controls),
-    @execution.preparation_collection_units(values),
-    @execution.preparation_collection_units(traversal),
-    @execution.preparation_collection_units(traversal),
-    @execution.preparation_collection_units(field_reads),
-    @execution.preparation_collection_units(
-      @decode.indexed_child_construction_extent(),
-    ),
-    @execution.preparation_collection_units(issue),
-    value_writer,
-    request_writer,
-    saved_writer,
-    // The two Timestamp substring/concat spellings add 19 + 20 units at
-    // the current field. All original scalar text stays with the source.
-    { ..@execution.empty_preparation_units(), owned_utf16_units: 39L, },
-  ])
+  // This whole inventory is shared by the proposal and the saved-value
+  // check. Its caller decides whether it escapes or is temporary.
+  @installed_effect.codec_layout_storage(
+    Layout([], []),
+    transform=[
+      Layout(
+        [
+          Instances(1L, native, copies=1L),
+          Instances(1L, controls, copies=1L),
+          Instances(1L, values, copies=1L),
+          Instances(1L, traversal, copies=2L),
+          Instances(1L, field_reads, copies=1L),
+          Instances(1L, issue, copies=1L),
+        ],
+        timestamp_spelling_backing(),
+      ),
+      IndexedChildren(copies=1),
+    ],
+    write=[
+      Text(write.max_output_bytes, write.max_nodes, write.max_depth),
+      Text(
+        request.max_output_bytes,
+        request.max_output_nodes,
+        request.max_output_depth,
+      ),
+      Text(max_input_bytes, write.max_nodes, write.max_depth),
+    ],
+  ).map(storage => storage.workspace)
+}
+
+///|
+/// Only the current Timestamp substring and UTC spelling are owned.
+fn timestamp_spelling_backing() -> Array[@execution.PreparationBacking] {
+  [OwnedText(19L, copies=1L), OwnedText(20L, copies=1L)]
 }
 
 ///|

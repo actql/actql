@@ -243,25 +243,14 @@ fn record_key_upsert_update_request_capacity(
   let count = mapping.fields.length()
   guard record_update_request_construction_inventory(count, limits)
     is Some(update) &&
-    record_key_upsert_request_checks(count) is Some(checks) &&
-    @execution.compose_preparation_representation([
-      update.retained,
-      {
-        ..@execution.empty_preparation_units(),
-        record_headers: 3L,
-        reference_slots: 6L,
-        scalar_words: 2L,
-      },
-    ])
-    is Some(retained) &&
-    @execution.compose_preparation_representation([
-      update.workspace,
-      @execution.preparation_collection_units(checks),
-    ])
-    is Some(workspace) else {
+    record_key_upsert_request_checks(count) is Some(checks) else {
     return None
   }
-  @execution.preparation_storage_capacity({ retained, workspace, })
+  @installed_effect.codec_layout_storage(
+    Layout([Records(1L, headers=3L, references=6L, words=2L)], []),
+    transform=[Layout([Instances(1L, checks, copies=1L)], [])],
+    base=update,
+  ).bind(@execution.preparation_storage_capacity)
 }
 
 ///|
@@ -319,35 +308,11 @@ fn record_key_upsert_create_request_capacity(
     ])
     is Some(controls) &&
     record_write_value_construction_extents(mapping.original, write)
-    is Some((_, traversal)) &&
-    @execution.preparation_json_writer_units(
-      write.max_output_bytes,
-      write.max_nodes,
-      write.max_depth,
-    )
-    is Some(value_writer) &&
-    @execution.preparation_json_writer_units(
-      limits.max_output_bytes,
-      limits.max_output_nodes,
-      limits.max_output_depth,
-    )
-    is Some(request_writer) &&
-    @execution.compose_preparation_representation([
-      @execution.preparation_collection_units(checks),
-      @execution.preparation_collection_units(controls),
-      @execution.preparation_collection_units(traversal),
-      value_writer,
-      request_writer,
-      {
-        ..@execution.empty_preparation_units(),
-        // Native Timestamp emission temporarily holds its substring and UTC spelling.
-        owned_utf16_units: 39L,
-      },
-    ])
-    is Some(workspace) else {
+    is Some((_, traversal)) else {
     return None
   }
-  guard @execution.preparation_layout_units(
+  @installed_effect.codec_capacity(
+    Layout(
       [
         Instances(1L, arrays, copies=1L),
         Records(fields, headers=1L, references=2L, words=0L),
@@ -357,11 +322,27 @@ fn record_key_upsert_create_request_capacity(
         OwnedText(write.max_output_bytes.to_int64(), copies=1L),
         OwnedText(limits.max_output_bytes.to_int64(), copies=1L),
       ],
-    )
-    is Some(retained) else {
-    return None
-  }
-  @execution.preparation_storage_capacity({ retained, workspace, })
+    ),
+    transform=[
+      Layout(
+        [
+          Instances(1L, checks, copies=1L),
+          Instances(1L, controls, copies=1L),
+          Instances(1L, traversal, copies=1L),
+        ],
+        // Temporary Timestamp substring and UTC spelling.
+        timestamp_spelling_backing(),
+      ),
+    ],
+    write=[
+      Text(write.max_output_bytes, write.max_nodes, write.max_depth),
+      Text(
+        limits.max_output_bytes,
+        limits.max_output_nodes,
+        limits.max_output_depth,
+      ),
+    ],
+  )
 }
 
 ///|

@@ -120,10 +120,12 @@ fn codec_workspace(
 fn codec_storage(
   retained : @execution.PreparationRepresentationUnits,
   receive~ : Array[CodecRead] = [],
-  transform~ : Array[@execution.PreparationRepresentationUnits] = [],
+  transform? : Array[@execution.PreparationRepresentationUnits],
+  layouts? : Array[CodecLayout],
   write~ : Array[CodecWrite] = [],
 ) -> @execution.PreparationStorage? {
-  guard codec_workspace(receive~, transform~, write~) is Some(workspace) else {
+  guard codec_workspace(receive~, transform?, layouts?, write~)
+    is Some(workspace) else {
     return None
   }
   Some({ retained, workspace, })

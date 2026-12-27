@@ -12,36 +12,30 @@ pub fn record_delete_target_read_construction_capacity(
     mapping.before_fields.length() > Int32::min(max_fields, 998) {
     return None
   }
-  guard @execution.preparation_json_writer_units(
-      limits.max_output_bytes,
-      limits.max_output_nodes,
-      limits.max_output_depth,
-    )
-    is Some(writer) else {
-    return None
-  }
   guard @execution.preparation_writer_bound(limits.max_output_bytes, [
       (limits.max_identity_bytes.to_int64(), 1L),
       ("$id in () order by $id asc limit 1".length().to_int64(), 1L),
     ])
-    is Some(query_units) &&
-    @execution.preparation_layout_units(
-      [Records(1L, headers=6L, references=8L, words=4L)],
-      [OwnedText(query_units.to_int64(), copies=2L)],
-      base=writer,
-    )
-    is Some(workspace) else {
+    is Some(query_units) else {
     return None
   }
-  @execution.preparation_storage_capacity({
-    retained: {
-      ..@execution.empty_preparation_units(),
-      record_headers: 2L,
-      reference_slots: 2L,
-      owned_utf16_units: limits.max_output_bytes.to_int64(),
-    },
-    workspace,
-  })
+  @installed_effect.codec_capacity(
+    Layout([Records(1L, headers=2L, references=2L, words=0L)], [
+      OwnedText(limits.max_output_bytes.to_int64(), copies=1L),
+    ]),
+    transform=[
+      Layout([Records(1L, headers=6L, references=8L, words=4L)], [
+        OwnedText(query_units.to_int64(), copies=2L),
+      ]),
+    ],
+    write=[
+      Text(
+        limits.max_output_bytes,
+        limits.max_output_nodes,
+        limits.max_output_depth,
+      ),
+    ],
+  )
 }
 
 ///|
@@ -101,37 +95,12 @@ pub fn record_delete_target_construction_capacity(
     is Some(request_bytes) else {
     return None
   }
-  guard @execution.preparation_json_writer_units(
-      request_bytes,
-      limits.max_output_nodes,
-      limits.max_output_depth,
-    )
-    is Some(writer) &&
-    @execution.compose_preparation_representation([
-      before.retained,
-      {
-        record_headers: 9L,
-        reference_slots: 18L,
-        scalar_words: 10L,
-        owned_utf16_units: request_bytes.to_int64(),
-        owned_wire_bytes: 0L,
-      },
-    ])
-    is Some(retained) &&
-    @execution.compose_preparation_representation([
-      before.workspace,
-      writer,
-      {
-        ..@execution.empty_preparation_units(),
-        record_headers: 8L,
-        reference_slots: 12L,
-        scalar_words: 4L,
-      },
-    ])
-    is Some(workspace) else {
-    return None
-  }
-  @execution.preparation_storage_capacity({ retained, workspace, })
+  record_conditional_request_storage(
+    limits,
+    request_bytes,
+    Layout([Records(1L, headers=8L, references=12L, words=4L)], []),
+    base=before,
+  ).bind(@execution.preparation_storage_capacity)
 }
 
 ///|

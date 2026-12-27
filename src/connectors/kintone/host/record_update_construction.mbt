@@ -270,36 +270,38 @@ fn record_update_request_construction_inventory(
   limits : @catalog.RecordMutationLimits,
 ) -> @execution.PreparationStorage? {
   let f = field_count.to_int64()
-  guard @execution.preparation_json_writer_units(
-      limits.max_output_bytes,
-      limits.max_output_nodes,
-      limits.max_output_depth,
-    )
-    is Some(writer) &&
-    @shape.collection_layout_extent([
-      Records(1L, headers=32L, references=64L, words=32L),
-      Records(f, headers=6L, references=12L, words=4L),
-      ReferenceArrays(1L, arrays=12L, items=12L),
-      ReferenceArrays(f, arrays=0L, items=4L),
-    ])
-    is Some(checks) &&
-    @execution.compose_preparation_representation([
-      writer,
-      @execution.preparation_collection_units(checks),
-    ])
-    is Some(workspace) else {
-    return None
-  }
-  Some({
-    retained: {
-      record_headers: 9L,
-      reference_slots: 18L,
-      scalar_words: 10L,
-      owned_utf16_units: limits.max_output_bytes.to_int64(),
-      owned_wire_bytes: 0L,
-    },
-    workspace,
-  })
+  record_conditional_request_storage(
+    limits,
+    limits.max_output_bytes,
+    Layout(
+      [
+        Records(1L, headers=32L, references=64L, words=32L),
+        Records(f, headers=6L, references=12L, words=4L),
+        ReferenceArrays(1L, arrays=12L, items=12L),
+        ReferenceArrays(f, arrays=0L, items=4L),
+      ],
+      [],
+    ),
+  )
+}
+
+///|
+/// UPDATE and DELETE retain the same conditional request shape. DELETE
+/// emits it while the target observation is still under construction.
+fn record_conditional_request_storage(
+  limits : @catalog.RecordMutationLimits,
+  bytes : Int32,
+  checks : @installed_effect.CodecLayout,
+  base? : @execution.PreparationStorage,
+) -> @execution.PreparationStorage? {
+  @installed_effect.codec_layout_storage(
+    Layout([Records(1L, headers=9L, references=18L, words=10L)], [
+      OwnedText(bytes.to_int64(), copies=1L),
+    ]),
+    transform=[checks],
+    write=[Text(bytes, limits.max_output_nodes, limits.max_output_depth)],
+    base?,
+  )
 }
 
 ///|

@@ -264,3 +264,30 @@ test "codec export includes both escaping and serialized text before narrowing" 
     codec_export_limits(3, 1, serialized_units=5L, escaped_units=-1L) is None,
   )
 }
+
+///|
+test "a live observation and its conditional request share each backing once" {
+  let observation = codec_layout_storage(
+    Layout([], [OwnedText(7L, copies=1L)]),
+    transform=[Layout([], [OwnedWire(11L, copies=1L)])],
+  ).unwrap()
+  let combined = codec_layout_storage(
+    Layout([], [OwnedWire(13L, copies=1L)]),
+    transform=[Layout([], [OwnedText(17L, copies=2L)])],
+    base=observation,
+  ).unwrap()
+  assert_eq(combined.retained.owned_utf16_units, 7L)
+  assert_eq(combined.retained.owned_wire_bytes, 13L)
+  assert_eq(combined.workspace.owned_utf16_units, 34L)
+  assert_eq(combined.workspace.owned_wire_bytes, 11L)
+  let large = Layout([], [OwnedText(9223372036854775807L, copies=1L)])
+  assert_true(codec_layout_storage(large, base=observation) is None)
+  assert_true(
+    codec_layout_storage(
+      Layout([], []),
+      transform=[Layout([], [OwnedWire(9223372036854775807L, copies=1L)])],
+      base=observation,
+    )
+    is None,
+  )
+}

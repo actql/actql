@@ -50,6 +50,38 @@ fn CodecLayout::units(
 }
 
 ///|
+/// Preserve the split between output and scratch when this constructor
+/// extends an observation or request that is still live. Both owners
+/// overlap until the enclosing constructor returns.
+pub fn codec_layout_storage(
+  retained : CodecLayout,
+  receive~ : Array[CodecRead] = [],
+  transform~ : Array[CodecLayout] = [],
+  write~ : Array[CodecWrite] = [],
+  base? : @execution.PreparationStorage,
+) -> @execution.PreparationStorage? {
+  guard retained.units() is Some(retained) &&
+    codec_storage(retained, receive~, layouts=transform, write~)
+    is Some(current) else {
+    return None
+  }
+  guard base is Some(base) else { return Some(current) }
+  guard @execution.compose_preparation_representation([
+      base.retained,
+      current.retained,
+    ])
+    is Some(held) &&
+    @execution.compose_preparation_representation([
+      base.workspace,
+      current.workspace,
+    ])
+    is Some(scratch) else {
+    return None
+  }
+  Some({ retained: held, workspace: scratch, })
+}
+
+///|
 /// The original input, temporary projections and sinks coexist with the
 /// returned value. A failed prefix cannot release a partially written result.
 /// When reusing the workspace bound of a previous stage, its returned data
@@ -61,9 +93,9 @@ pub fn codec_capacity(
   write~ : Array[CodecWrite] = [],
   workspace_of? : @execution.ExecutionCapacity,
 ) -> @execution.ExecutionCapacity? {
-  guard retained.units() is Some(retained) &&
-    codec_workspace(receive~, layouts=transform, write~) is Some(workspace) &&
-    @execution.preparation_storage_capacity({ retained, workspace, })
+  guard codec_layout_storage(retained, receive~, transform~, write~).bind(
+      @execution.preparation_storage_capacity,
+    )
     is Some(result) else {
     return None
   }
