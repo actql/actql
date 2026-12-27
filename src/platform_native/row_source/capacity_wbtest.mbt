@@ -128,8 +128,7 @@ test "relation file preflight quotes the same complete constructor overlap witho
 }
 
 ///|
-#cfg(target="native")
-test "Native prepared File provider quotes its exact ordered projection" {
+test "Prepared File provider quotes its exact ordered projection" {
   let declaration = @rows.restore_relation_row_declaration(
     "ordered",
     "fixture",

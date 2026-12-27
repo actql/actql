@@ -186,6 +186,7 @@ fn file_capture_metadata_capacity(
 // Every signed sizeof fact and every product/sum is checked independently.
 // This helper is a quote only: a synthetic layout cannot issue a physical
 // original, admit a Reader or reserve any capacity.
+#cfg(target="native")
 fn file_capture_transport_capacity(
   selection : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,

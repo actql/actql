@@ -1266,11 +1266,9 @@ pub fn native_ordered_target_capture_initial_capacity(
       owned_wire_bytes: 0L,
     })
     is Some(selector_bytes) &&
-    @files.native_filesystem_read_layout() is Some(layout) &&
-    file_capture_transport_capacity(
+    local_file_read_transport_capacity(
       provider.selection,
       limits,
-      layout,
       measured_transport_bytes=Some(0),
     )
     is Some(transport) &&
