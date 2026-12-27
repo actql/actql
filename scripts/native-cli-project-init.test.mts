@@ -89,7 +89,7 @@ async function installedFixture(t: TestContext, {runtime = false} = {}) {
   const binary = Buffer.from(`#!${process.execPath}\n` +
     'if (process.argv[2] === "project-init-support") {\n' +
     '  if (process.env.ACTQL_NATIVE_TIMINGS !== "0") process.stderr.write("query timing diagnostics must be suppressed");\n' +
-    '  process.stdout.write(process.env.ACTQL_INIT_FIXTURE_SUPPORT ?? JSON.stringify({version:"actql-project-init-support/0.1",sourceFree:true,mock:true}));\n' +
+    `  process.stdout.write(process.env.ACTQL_INIT_FIXTURE_SUPPORT ?? ${JSON.stringify(supportReply({}, true).stdout)});\n` +
     '  process.exit(0);\n' +
     '}\n' +
     'if (process.env.ACTQL_INIT_FIXTURE_OBSERVE_TIMINGS === "1") process.stderr.write("original adoption diagnostics\\n");\n' +
@@ -151,6 +151,28 @@ test('installed init dispatcher forwards the original Host selector without read
     projectTemplateFiles('source-free')['actql.config.json']);
   // This synthetic process observes dispatch only. Native still owns creation,
   // current/custody, Account admission, signer selection and all physical ACKs.
+});
+
+test('the installed launcher uses the Native default and each named capability before writing', installedTest, async t => {
+  const f = await installedFixture(t, {runtime: true});
+  const host = './operator/host.json';
+  const reply = supportReply({explicitHostDefault: 'deal-review-mock',
+    templates: {...supportedTemplates(), 'deal-review-mock': true}});
+  const env = {ACTQL_INIT_FIXTURE_SUPPORT: reply.stdout};
+  const refused = f.invoke(['init', '--host-config', host, '--template', 'churn-risk-mock', 'refused'], env);
+  assert.equal(refused.status, 69);
+  assert.deepEqual(await readdir(f.cwd), []);
+  const adopted = f.invoke(['init', '--host-config', host, 'project'], env);
+  assert.ifError(adopted.error);
+  assert.equal(adopted.status, 0);
+  const project = await realpath(join(f.cwd, 'project'));
+  assert.deepEqual(JSON.parse(adopted.stdout).args,
+    ['--host-config', host, '--mode', 'local', '--config', join(project, 'actql.config.json'),
+      '--state-dir', join(project, '.actql'), 'adopt']);
+  for (const [file, body] of Object.entries(projectTemplateFiles('deal-review-mock'))) {
+    assert.equal(await readFile(join(project, file), 'utf8'), body);
+  }
+  assert.deepEqual(await readdir(f.cwd), ['project']);
 });
 
 test('only init is intercepted while all protocol operations retain their original argv', () => {
@@ -365,8 +387,11 @@ test('root README deal-review init selects its exact documented template and dir
   assert.deepEqual(projectInitArguments(args), {directory: 'deal-review', template: 'deal-review-mock'});
 });
 
-const supportReply = (value?: Record<string, unknown>): ProbeResult => ({status: 0, signal: null, stderr: '',
-  stdout: JSON.stringify({version: 'actql-project-init-support/0.1', sourceFree: true, mock: false, ...value})});
+const supportedTemplates = (mock = false) => ({default: mock, 'source-free': true,
+  'churn-risk-mock': mock, 'deal-review-mock': mock});
+const supportReply = (overrides?: Record<string, unknown>, mock = false): ProbeResult => ({status: 0, signal: null, stderr: '',
+  stdout: JSON.stringify({version: 'actql-project-init-support/0.1', explicitHostDefault: 'source-free',
+    templates: supportedTemplates(mock), ...overrides})});
 
 test('init implementation query uses only the admitted executable and fixed bounded arguments', () => {
   const environment = Object.freeze({ACTQL_NATIVE_LOCAL_RUNTIME: 'admitted', ACTQL_NATIVE_TIMINGS: '1'});
@@ -384,7 +409,7 @@ test('init implementation query uses only the admitted executable and fixed boun
   });
   // A parser fixture is not runtime acceptance: future Native support is not
   // prohibited by a JavaScript template ban.
-  requireProjectInitSupport('/admitted/native', environment, 'churn-risk-mock', () => supportReply({mock: true}));
+  requireProjectInitSupport('/admitted/native', environment, 'churn-risk-mock', () => supportReply({templates: {...supportedTemplates(), 'churn-risk-mock': true}}));
 });
 
 test('private support wire accepts the Native final LF but refuses duplicate keys and alternative encodings', async t => {
@@ -392,12 +417,12 @@ test('private support wire accepts the Native final LF but refuses duplicate key
   const wire = supportReply().stdout;
   requireProjectInitSupport('/admitted/native', {}, 'source-free', () => ({...supportReply(), stdout: wire + '\n'}));
   const invalid = [
-    wire.replace('"mock":false', '"mock":false,"mock":true'),
-    wire.replace('"sourceFree":true', '"sourceFree":false,"sourceFree":true'),
+    wire.replace('"churn-risk-mock":false', '"churn-risk-mock":false,"churn-risk-mock":true'),
+    wire.replace('"explicitHostDefault":"source-free"', '"explicitHostDefault":"deal-review-mock","explicitHostDefault":"source-free"'),
     wire.replace('"version":', '"version":"unknown","version":'),
     wire + wire, wire + '\n{}', wire + ' trailing',
-    wire.replace('"mock"', '"mo\\u0063k"'),
-    JSON.stringify({mock: false, sourceFree: true, version: 'actql-project-init-support/0.1'}),
+    wire.replace('"churn-risk-mock"', '"churn-risk-mo\\u0063k"'),
+    JSON.stringify({templates: supportedTemplates(), explicitHostDefault: 'source-free', version: 'actql-project-init-support/0.1'}),
     JSON.stringify(JSON.parse(wire), null, 2), wire + '\n\n',
   ];
   for (const stdout of invalid) {
@@ -437,8 +462,9 @@ test('old, malformed, failed, timed out and oversized Native queries refuse befo
     {...supportReply(), stdout: '{} trailing'}, {...supportReply(), stdout: 'null'},
     {...supportReply(), stdout: '[]'}, {...supportReply(), stdout: '{}'},
     {...supportReply(), stderr: 'unexpected warning'},
-    supportReply({version: 'unknown'}), supportReply({mock: 'true'}),
-    supportReply({extra: true}), supportReply({sourceFree: false}),
+    supportReply({version: 'unknown'}), supportReply({templates: {...supportedTemplates(), default: 'true'}}),
+    supportReply({extra: true}), supportReply({templates: {...supportedTemplates(), 'source-free': false}}),
+    supportReply({explicitHostDefault: 'unknown'}),
   ];
   for (const reply of invalid) {
     assert.throws(() => {
@@ -523,7 +549,7 @@ test('opt-in init observations forward only complete original child metadata wit
       assert.equal(executable,'/original/native');assert.deepEqual(args,['project-init-support']);
       assert.equal(options.timeout,5000);assert.equal(options.maxBuffer,32768);
       assert.equal(options.env.ACTQL_NATIVE_TIMINGS,'1');assert.equal(env.ACTQL_NATIVE_TIMINGS,'original');
-      return {status:0,signal:null,stdout:JSON.stringify({version:'actql-project-init-support/0.1',sourceFree:true,mock:false}),stderr:process.argv[1]};
+      return {status:0,signal:null,stdout:${JSON.stringify(supportReply().stdout)},stderr:process.argv[1]};
     }); console.log('supported');`;
   const result = spawnSync(process.execPath,['--input-type=module','-e',program,diagnostics],{encoding:'utf8',timeout:5000,maxBuffer:65536});
   assert.ifError(result.error);assert.equal(result.signal,null);assert.equal(result.status,0,result.stderr);

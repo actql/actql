@@ -2,10 +2,22 @@
 // authority, signers, credential grants or runtime implementation.
 const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 
-export function projectTemplateFiles(template?: string): Readonly<Record<string, string>> {
-  if (template !== undefined && !['source-free', 'churn-risk-mock', 'deal-review-mock'].includes(template)) {
-    throw Object.assign(new Error('Unknown project template.'), {code: 'ACTQL_E_TEMPLATE', exitCode: 2});
+export type ProjectTemplateName = 'source-free' | 'churn-risk-mock' | 'deal-review-mock';
+
+export function checkProjectTemplateName(template?: string): ProjectTemplateName | undefined {
+  switch (template) {
+    case undefined:
+    case 'source-free':
+    case 'churn-risk-mock':
+    case 'deal-review-mock':
+      return template;
+    default:
+      throw Object.assign(new Error('Unknown project template.'), {code: 'ACTQL_E_TEMPLATE', exitCode: 2});
   }
+}
+
+export function projectTemplateFiles(name?: string): Readonly<Record<string, string>> {
+  const template = checkProjectTemplateName(name);
   const configuration = {version: 'actql-config/0.1', connectors: './connectors.json',
     model_tasks: './model-tasks.json', state_dir: './.actql'};
   const emptyDeclarations = {

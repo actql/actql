@@ -808,7 +808,7 @@ async test "project init support is implementation data and acquires no command 
   assert_eq(
     reply.val,
     Some(
-      "{\"version\":\"actql-project-init-support/0.1\",\"sourceFree\":true,\"mock\":true}",
+      "{\"version\":\"actql-project-init-support/0.1\",\"explicitHostDefault\":\"source-free\",\"templates\":{\"default\":true,\"source-free\":true,\"churn-risk-mock\":true,\"deal-review-mock\":true}}",
     ),
   )
   assert_true(command_preparation_invocation.val is None)

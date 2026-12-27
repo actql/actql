@@ -15,6 +15,7 @@ import {promisify} from 'node:util';
 import {createInterface} from 'node:readline';
 import {DatabaseSync} from 'node:sqlite';
 import {platformKey} from '../packages/native-cli/bin/actql.mjs';
+import {parseProjectInitSupport} from '../packages/native-cli/lib/project-scaffold.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {verifyNativeCliRelease} from './native-cli-release.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
@@ -1560,13 +1561,15 @@ export async function observeNativeInitializationSupport({root, cli}: RootCli) {
   await requireAbsent(configuration); await requireAbsent(state);
   const queryAfter = await unchangedDirectory(queryParent);
   assert.deepEqual(queryAfter, queryBefore);
-  const support = JSON.parse(query.stdout) as {mock: boolean};
-  assert.equal(typeof support.mock, 'boolean');
-  assert.deepEqual(support, {version: 'actql-project-init-support/0.1', sourceFree: true, mock: support.mock});
-  if (support.mock) return {scope: 'mock-implementation-available-execution-unmeasured', support,
+  const support = parseProjectInitSupport(query.stdout);
+  assert.ok(support);
+  assert.equal(support.templates['source-free'], true);
+  assert.equal(support.explicitHostDefault, 'source-free');
+  const unsupported = (['deal-review-mock', 'churn-risk-mock'] as const).filter(template => !support.templates[template]);
+  if (unsupported.length === 0) return {scope: 'mock-implementation-available-execution-unmeasured', support,
     query: {configuration, state, before: queryBefore, after: queryAfter}, cases: []};
   const cases = [];
-  for (const template of ['deal-review-mock', 'churn-risk-mock']) {
+  for (const template of unsupported) {
     const parent = join(root, `refused-${template}`), empty = join(parent, 'empty');
     await mkdir(parent, {mode: 0o700}); await mkdir(empty, {mode: 0o700});
     const originalParent = await unchangedDirectory(parent), originalEmpty = await unchangedDirectory(empty);

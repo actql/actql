@@ -409,8 +409,10 @@ import {chmod, mkdir, utimes, writeFile} from 'node:fs/promises';
 import {observeNativeInitializationSupport, observeCatalogOnlyMockRefusal, observeTimingEnabledPlainInitialization,
   observeNativeNamedResults} from './test-native-cli-source-free-install.mjs';
 
-const supportReply = {code: 0, signal: null, stderr: '',
-  stdout: '{"version":"actql-project-init-support/0.1","sourceFree":true,"mock":false}\n'};
+const supportWire = (mock: boolean | number) => JSON.stringify({version: 'actql-project-init-support/0.1',
+  explicitHostDefault: 'source-free', templates: {default: mock, 'source-free': true,
+    'churn-risk-mock': mock, 'deal-review-mock': mock}}) + '\n';
+const supportReply = {code: 0, signal: null, stderr: '', stdout: supportWire(false)};
 const refusalReply = {code: 69, signal: null, stdout: '',
   stderr: 'actql: The installed Native runtime does not implement the selected project bindings; no project files were created.\n'};
 const timingReply = {code: 0, signal: null,
@@ -531,7 +533,7 @@ for (const change of ['created-new', 'changed-mode', 'changed-mtime', 'created-e
 
 test('malformed or unavailable Native capability cannot silently skip refusal coverage', async t => {
   for (const reply of [{...supportReply, code: 69}, {...supportReply, stderr: 'query diagnostics'},
-    {...supportReply, stdout: '{"version":"actql-project-init-support/0.1","sourceFree":true,"mock":1}\n'}]) {
+    {...supportReply, stdout: supportWire(1)}]) {
     const root = await initRoot(t);
     await assert.rejects(observeNativeInitializationSupport({root, cli: async () => reply}));
     assert.deepEqual(await readdir(root), ['query-no-write']);
@@ -543,12 +545,13 @@ test('available Native Mock implementation stays unmeasured in the source-free c
   const root = await initRoot(t), calls: CommandCall[] = [];
   const report = await observeNativeInitializationSupport({root, cli: async (args, cwd) => {
     calls.push({args, cwd});
-    return {...supportReply, stdout: '{"version":"actql-project-init-support/0.1","sourceFree":true,"mock":true}\n'};
+    return {...supportReply, stdout: supportWire(true)};
   }});
   assert.equal(calls.length, 1);
   assert.equal(calls[0].args.at(-1)!, 'project-init-support');
   assert.equal(report.scope, 'mock-implementation-available-execution-unmeasured');
-  assert.equal(report.support.mock, true);
+  assert.equal(report.support.templates['churn-risk-mock'], true);
+  assert.equal(report.support.templates['deal-review-mock'], true);
   assert.deepEqual(report.cases, []);
   assert.deepEqual(report.query.before, report.query.after);
   assert.deepEqual(await readdir(root), ['query-no-write']);

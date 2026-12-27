@@ -5,7 +5,7 @@ import {constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync,
   opendirSync, realpathSync, writeSync, fsyncSync} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {projectTemplateFiles} from './project-template.mjs';
+import {checkProjectTemplateName, projectTemplateFiles, type ProjectTemplateName} from './project-template.mjs';
 
 import type {Stats} from 'node:fs';
 import type {SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns} from 'node:child_process';
@@ -18,7 +18,8 @@ type Event = {pid: number; seq: number; tag: number; ordinal: number; identity: 
 type Group = {pid: number; count: number; events: Event[]; ended: boolean};
 // Unchecked row view; exact fields, canonical wire and bounded quantities are checked below.
 type Observation = Event & {count: number; name: string; [key: string]: unknown};
-type Support = {version?: unknown; sourceFree?: unknown; mock?: unknown};
+type Support = Readonly<{version: 'actql-project-init-support/0.1'; explicitHostDefault: ProjectTemplateName;
+  templates: Readonly<Record<ProjectTemplateName | 'default', boolean>>}>;
 
 const fail: (code: string, message: string) => never = (code, message) => { throw Object.assign(new Error(message), {code}); };
 const same = (a: Pick<Stats, 'dev' | 'ino'>, b: Pick<Stats, 'dev' | 'ino'>) => a.dev === b.dev && a.ino === b.ino;
@@ -166,7 +167,7 @@ export function projectInitArguments(args: readonly string[]): Readonly<InitArgu
     }
   }
   // Validate before package admission or any filesystem write.
-  projectTemplateFiles(template);
+  checkProjectTemplateName(template);
   return Object.freeze({directory: directory ?? '.', template,
     ...(hostConfiguration === undefined ? {} : {hostConfiguration})});
 }
@@ -254,9 +255,31 @@ export function nativeMockAcceptanceObservations(stderr: string) {
 }
 
 
+// Exact private Native reply. The bounded canonical comparison also rejects
+// duplicate fields and alternative encodings that JSON.parse discards.
+export function parseProjectInitSupport(text: string): Support | undefined {
+  if (Buffer.byteLength(text) > 4096) return undefined;
+  let decoded: Partial<Support>;
+  try { decoded = JSON.parse(text); } catch { return undefined; }
+  if (!decoded || decoded.version !== 'actql-project-init-support/0.1' || !decoded.templates) return undefined;
+  const {templates} = decoded;
+  if (typeof templates.default !== 'boolean' || typeof templates['source-free'] !== 'boolean' ||
+      typeof templates['churn-risk-mock'] !== 'boolean' || typeof templates['deal-review-mock'] !== 'boolean') return undefined;
+  const explicitHostDefault = decoded.explicitHostDefault;
+  if (explicitHostDefault !== 'source-free' && explicitHostDefault !== 'churn-risk-mock' &&
+      explicitHostDefault !== 'deal-review-mock') return undefined;
+  const support = {version: decoded.version, explicitHostDefault, templates: {default: templates.default,
+    'source-free': templates['source-free'], 'churn-risk-mock': templates['churn-risk-mock'],
+    'deal-review-mock': templates['deal-review-mock']}} as const;
+  const wire = JSON.stringify(support);
+  return text === wire || text === wire + '\n' ? support : undefined;
+}
+
 // Implementation availability only, observed from the same admitted executable.
 // A positive answer cannot adopt a Store or supply runtime/Account authority.
-function supportedProjectTemplate(executable: string, environment: NodeJS.ProcessEnv, template?: string, query: Query = spawnSync) {
+function supportedProjectTemplate(executable: string, environment: NodeJS.ProcessEnv, template?: string,
+  explicitHost = false, query: Query = spawnSync) {
+  const name = checkProjectTemplateName(template);
   const observing = environment.ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS === '1';
   const child = query(executable, ['project-init-support'], {
     // Default suppression remains; explicit acceptance observes this SAME
@@ -274,35 +297,25 @@ function supportedProjectTemplate(executable: string, environment: NodeJS.Proces
       if (observed.length !== 1 || observed[0].events.length !== 0) unavailable();
     } catch { unavailable(); }
   }
-  let support: Support | undefined;
-  try { support = JSON.parse(child.stdout); } catch { unavailable(); }
-  if (!support || Array.isArray(support) || typeof support !== 'object' ||
-      Object.keys(support).sort().join(',') !== 'mock,sourceFree,version' ||
-      support.version !== 'actql-project-init-support/0.1' ||
-      typeof support.sourceFree !== 'boolean' || typeof support.mock !== 'boolean') unavailable();
-  // The private Native reply has one fixed spelling and optional final LF.
-  // Parsing alone would silently discard duplicate keys or accept other wires.
-  const wire = JSON.stringify({version: support.version, sourceFree: support.sourceFree, mock: support.mock});
-  if (child.stdout !== wire && child.stdout !== wire + '\n') unavailable();
+  const support = parseProjectInitSupport(child.stdout);
+  if (support === undefined) return unavailable();
   // Forward the exact admitted metadata stream in order. Failed diagnostic
   // output remains missing to acceptance; it supplies no successful authority.
   if (observing) { try { writeSync(2, child.stderr); } catch {} }
-  const files = projectTemplateFiles(template);
-  const {profile}: {profile?: unknown} = JSON.parse(files['actql.config.json']);
-  if (!(profile === undefined ? support.sourceFree : profile === 'mock' && support.mock)) {
+  const selected = name ?? (explicitHost ? support.explicitHostDefault : undefined);
+  if (!support.templates[selected ?? 'default']) {
     throw Object.assign(new Error(
       'The installed Native runtime does not implement the selected project bindings; no project files were created.'), {exitCode: 69});
   }
-  return files;
+  return selected;
 }
 
 export function requireProjectInitSupport(executable: string, environment: NodeJS.ProcessEnv, template?: string, query?: Query) {
-  supportedProjectTemplate(executable, environment, template, query);
+  supportedProjectTemplate(executable, environment, template, false, query);
 }
 
 export function prepareProjectInitialization(executable: string, environment: NodeJS.ProcessEnv,
   {directory, template, hostConfiguration}: Exclude<InitArguments, {help: true}>) {
-  const selected = template ?? (hostConfiguration === undefined ? undefined : 'source-free');
-  const files = supportedProjectTemplate(executable, environment, selected);
-  return projectInitialAdoptionArguments(writeProjectScaffold(directory, files), hostConfiguration);
+  const selected = supportedProjectTemplate(executable, environment, template, hostConfiguration !== undefined);
+  return projectInitialAdoptionArguments(scaffoldProject(directory, selected), hostConfiguration);
 }
