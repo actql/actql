@@ -17,7 +17,8 @@ import {connect, type RunReference} from '@actql/node';
 import {explainEffectUncertainty, formatEffectUncertainty, getSubmissionOutcome,
   signCheckpointAnswer, type RunState, type SignedCheckpointAnswer,
   type SubmissionReference} from '@actql/sdk';
-import {committedEffectApprovalExit, damageRetainedEffectResult, stopAfterCommittedEffectApproval}
+import {committedEffectApprovalExit, damageRetainedEffectResult, readCommittedEffectReceipts,
+  stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
 import {readCommittedRunSourceEvidence} from '../../../../scripts/fixtures/two-source-public-query.mjs';
@@ -2758,6 +2759,16 @@ export function registerSalesforceAuthorizationTests() {
       const signed = await stopAfterApproval(fixture);
       const mark = join(dirname(directory), 'partial-apply-account.lease-expiry');
       await stopAtUpdateReceipt('https', {host: hostInput, ref: run.ref, at: 'typed-receipt', mark});
+      const retained = async () => ({
+        receipts: readCommittedEffectReceipts(directory, run.ref.runDefinitionCid),
+        files: await capturedPayloadFiles(directory),
+      });
+      const partial = await retained();
+      assert.equal(partial.receipts.length, 1);
+      assert.equal(JSON.parse(Buffer.from(partial.receipts[0]!.body as Uint8Array).toString('utf8')).typed_outcome.state,
+        'applied');
+      assert.ok(partial.files.some(file => file.startsWith('payload-')));
+      assert.ok(partial.files.some(file => file.startsWith('alloc-')));
       const patches = () => writes().map(({method, path, body}) => [method, path, body]);
       const expected = [['PATCH', `/services/data/v62.0/sobjects/${resource}/${firstId}`,
         JSON.stringify({Name: firstId})]];
@@ -2792,6 +2803,7 @@ export function registerSalesforceAuthorizationTests() {
       assert.equal(state.result_available, false);
       await assert.rejects(original.result('answer').all());
       await resumed.close();
+      assert.deepEqual(await retained(), partial);
 
       const afterRefusal = org.seen.length;
       const cold = await open('https', current);
@@ -2804,6 +2816,7 @@ export function registerSalesforceAuthorizationTests() {
       await assert.rejects(restored.result('answer').all());
       assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(result => result.status), ['duplicate']);
       await cold.close();
+      assert.deepEqual(await retained(), partial);
       assert.equal(org.seen.length, afterRefusal);
     });
   }
