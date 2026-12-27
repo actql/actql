@@ -497,25 +497,35 @@ fn prepare_native_model_captured_input_scope_index(
     namespace_name: "client_model_call_scopes",
     key: receipt.run_definition_cid,
   }
-  let before = match
+  read_native_model_captured_input_scope_index(rows, receipt.run_definition_cid).bind(before => {
+      match
+        @model.prepare_model_scope_index_append(
+          before,
+          { scope_cid, input_cid: receipt.cid, },
+          fund,
+        ) {
+        Ok(Some(body)) =>
+          Ok({ target, expected_revision: before.map(row => row.0), body, })
+        Err(@model.Limit) => Err(CapacityExceeded)
+        _ => Err(CustodyLost)
+      }
+    },
+  )
+}
+
+///|
+fn read_native_model_captured_input_scope_index(
+  rows : NativeClientJournalReadAccess,
+  definition_cid : String,
+) -> Result[(Int64, Bytes)?, NativeClientRunJournalIssue] {
+  match
     (rows.read_bounded)(
-      target.namespace_name,
-      target.key,
+      "client_model_call_scopes",
+      definition_cid,
       @model.MODEL_SCOPE_INDEX_MAX_BYTES.to_int64(),
     ) {
-    Ok(value) => Some(value)
-    Err(@sqlite.NotFound) => None
-    Err(issue) => return Err(Physical(issue))
-  }
-  match
-    @model.prepare_model_scope_index_append(
-      before.map(row => (row.revision, row.body)),
-      { scope_cid, input_cid: receipt.cid, },
-      fund,
-    ) {
-    Ok(Some(body)) =>
-      Ok({ target, expected_revision: before.map(row => row.revision), body, })
-    Err(@model.Limit) => Err(CapacityExceeded)
-    _ => Err(CustodyLost)
+    Ok(value) => Ok(Some((value.revision, value.body)))
+    Err(@sqlite.NotFound) => Ok(None)
+    Err(issue) => Err(Physical(issue))
   }
 }

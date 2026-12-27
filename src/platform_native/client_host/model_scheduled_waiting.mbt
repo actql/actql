@@ -202,28 +202,13 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
     )
     return Ok(bind(work, () => Some(publisher), direct_file))
   }
-  // The Whole Sources are shared by the Run. Retain them once, at the first
-  // Model task, so a later checkpoint can append to its settled input index.
-  let first_task = self
-    .graphs()
-    .fold(init=2147483647, (first, graph) => {
-      first.min(@host.client_infer_plan_graph_coordinates(graph).0)
-    })
   let drivers = works.map(work => {
-    // Each direct Values occurrence owns its input at its first settlement.
-    let direct = !@host.prepared_client_has_checked_sources(work.compiled.owner)
-    let preceding_file = !direct &&
-      @host.client_infer_plan_graph_coordinates(work.graph).0 == first_task
+    // Every occurrence owns its input at its first settlement. The checked
+    // File Work owns the single Source capture shared by those settlements.
     bind(
       work,
-      () => {
-        if direct || (preceding_file && self.file_work() is Some(_)) {
-          Some(publisher)
-        } else {
-          None
-        }
-      },
-      preceding_file,
+      () => Some(publisher),
+      @host.prepared_client_has_checked_sources(work.compiled.owner),
     )
   })
   Ok(self.scheduled_driver(index => drivers.get(index)))

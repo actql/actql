@@ -6,7 +6,7 @@
 pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
   self : NativeClientMockModelWork,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  self.commit_original_model_settlement(None, [])
+  self.commit_original_model_settlement(None, NoSourceReceipt).map(_ => ())
 }
 
 ///|
@@ -16,10 +16,8 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
     NativeClientSubmittedIntentRecord,
     NativeLocalPublisherBinding,
   )?,
-  source_captures : ArrayView[
-    @publication_store.NativeModelWaitingSourceCapture,
-  ],
-) -> Result[Unit, NativeClientMockModelIssue] {
+  sources : NativeModelSettlementSources,
+) -> Result[Bool, NativeClientMockModelIssue] {
   try {
     guard !self.closing &&
       !self.closed &&
@@ -36,7 +34,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
       self.advancing = false
     }
     saved.journal_attempted = true
-    mock_model_require(
+    let input_retained = mock_model_require(
       self.capture
       .with_original_model_settlement_journal((host, operations, borrowed) => {
         let (authority, device, inode) = match store.custody_location() {
@@ -194,6 +192,36 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
               Some(usage.reserved_objects) {
               return Err(CustodyLost)
             }
+            // Approval must already own this input before dispatch. Bind
+            // that same receipt in its first settlement without replacing it.
+            if saved.slot == 0 &&
+              @host.prepared_client_has_checked_sources(self.compiled.owner) &&
+              self.resumption
+              is Some({ mode: ClaimedModel, owner: CheckpointOwner(claim), .. }) {
+              let input = claim.original.input
+              guard @publication.model_invocation_scope_cid(input.scope) ==
+                saved.scope_cid &&
+                input.receipt.run_definition_cid ==
+                @publication.publication_contract_identity(record.definition) else {
+                return Err(CustodyLost)
+              }
+              match
+                read_native_model_captured_input_scope_index(
+                  operations.reads,
+                  input.receipt.run_definition_cid,
+                ) {
+                Ok(Some((revision, body))) if @model.read_model_scope_index(
+                    revision, body,
+                  )
+                  is Some(locations) &&
+                  locations.any(location => {
+                    location.scope_cid == saved.scope_cid &&
+                    location.input_cid == input.receipt.cid
+                  }) => ()
+                Ok(_) => return Err(CustodyLost)
+                Err(issue) => return Err(issue)
+              }
+            }
             // Retain the invocation inventory with its first settlement.
             // A later Read can authenticate the saved prefix even if no
             // subsequent slot ever enters. Whole inputs follow that same cut.
@@ -205,7 +233,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
               saved.slot == 0 &&
               (
                 !@host.prepared_client_has_checked_sources(self.compiled.owner) ||
-                !source_captures.is_empty()
+                !(sources is NoSourceReceipt)
               ) &&
               !record.cancellation_requested() &&
               publisher.current_in_mode(true, reads=Some(operations.reads)) {
@@ -219,7 +247,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                   record,
                   submitted,
                   saved.scope_cid,
-                  source_captures,
+                  sources,
                 ) {
                 Ok(_) => input_staged = true
                 Err(issue) => return Err(issue)
@@ -339,9 +367,10 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                 .recover_model_evidence_before_journal_write(write.rows, bytes => {
                   self.capture.fund_model_captured_input_store(bytes)
                 })
+                .map(_ => true)
                 .map_err(issue => Journal(PublicationObservation(issue)))
             }
-            Ok(())
+            Ok(false)
           }
           // Only the original mutation error survives a confirmed rollback.
           // An uncertain COMMIT or failed ROLLBACK returns JournalStepFailed.
@@ -354,7 +383,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
       })
       .map_err(issue => NativeClientMockModelIssue::Original(issue)),
     )
-    Ok(())
+    Ok(input_retained)
   } catch {
     NativeMockModelStop(issue) => Err(issue)
   }
@@ -395,9 +424,7 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
   record : NativeClientRunRecord,
   submitted : NativeClientSubmittedIntentRecord,
   scope_cid : String,
-  source_captures : ArrayView[
-    @publication_store.NativeModelWaitingSourceCapture,
-  ],
+  sources : NativeModelSettlementSources,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard submitted.owns_model_run(record) &&
     self.active is Some(active) &&
@@ -453,19 +480,19 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
     )
     .map_err(issue => PublicationObservation(issue))
     .bind(_ => {
-      if source_captures.is_empty() {
-        Ok(())
-      } else {
-        store
-        .stage_captured_model_sources_in_journal_write(
-          write.rows,
-          record.definition,
-          source_captures,
-          self.capture.crypto,
-          key,
-          fund_physical,
-        )
-        .map_err(issue => PublicationObservation(issue))
+      match sources {
+        FirstSourceReceipt(captures) =>
+          store
+          .stage_captured_model_sources_in_journal_write(
+            write.rows,
+            record.definition,
+            captures[:],
+            self.capture.crypto,
+            key,
+            fund_physical,
+          )
+          .map_err(issue => PublicationObservation(issue))
+        NoSourceReceipt | SettledSourceReceipt => Ok(())
       }
     })
     .bind(_ => {

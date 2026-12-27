@@ -1,4 +1,49 @@
 ///|
+priv enum NativeModelSettlementSources {
+  NoSourceReceipt
+  FirstSourceReceipt(Array[@publication_store.NativeModelWaitingSourceCapture])
+  SettledSourceReceipt
+}
+
+///|
+fn NativeLocalModelReadOwnership::settlement_sources(
+  self : Self,
+  work : NativeClientMockModelWork,
+  store : @publication_store.Store,
+) -> Result[NativeModelSettlementSources, NativeClientMockModelIssue] {
+  let task = @host.client_infer_plan_graph_coordinates(work.graph).0
+  guard !self.returned &&
+    self.whole_inputs is Some(inputs) &&
+    physical_equal(self.compiled, work.compiled) &&
+    physical_equal(self.definition, work.definition) &&
+    physical_equal(inputs.file_work.compiled, work.compiled) &&
+    physical_equal(inputs.file_work.definition, work.definition) &&
+    self.model_index_for_task(task) is Ok(Some(index)) &&
+    @host.client_infer_plan_graph_barrier_cid(self.graphs[index]) ==
+    @host.client_infer_plan_graph_barrier_cid(work.graph) else {
+    return Err(ForeignOriginal)
+  }
+  let first = !self.graphs
+    .iter()
+    .any(graph => @host.client_infer_plan_graph_coordinates(graph).0 < task)
+  match (first, inputs.settled_source_store) {
+    (true, None) =>
+      inputs.file_work
+      .capture_model_waiting_sources(work, None)
+      .bind(sources => {
+        if sources.is_empty() {
+          Err(ForeignOriginal)
+        } else {
+          Ok(FirstSourceReceipt(sources))
+        }
+      })
+    (false, Some(original)) if physical_equal(original, store) =>
+      Ok(SettledSourceReceipt)
+    _ => Err(ForeignOriginal)
+  }
+}
+
+///|
 fn NativeClientRelationFileWork::capture_model_waiting_sources(
   self : Self,
   model : NativeClientMockModelWork,

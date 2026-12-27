@@ -777,6 +777,7 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
   )?,
   file_reads : NativeLocalModelReadOwnership?,
 ) -> Result[Unit, Issue] {
+  let mut first_source = None
   self
   .fund_settlement_export_in_original_read()
   .map_err(issue)
@@ -797,21 +798,25 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
     self.persist_settlement_evidence_in_original_read(store).map_err(issue)
   })
   .bind(_ => {
-    let mut sources = []
-    if initial_publication is Some(_) &&
+    let mut sources = NoSourceReceipt
+    if initial_publication is Some((_, publisher)) &&
       file_reads is Some(reads) &&
       self.resumption is None &&
       self.settlement is Some(saved) &&
       saved.slot == 0 {
+      guard physical_equal(store, publisher.store) &&
+        reads.whole_inputs is Some(inputs) else {
+        return Err(issue(ForeignOriginal))
+      }
       if in_request(() => {
-          guard reads.file_work() is Some(file) else {
-            return Err(issue(ForeignOriginal))
-          }
-          file
-          .capture_model_waiting_sources(self, None)
+          reads
+          .settlement_sources(self, store)
           .map_err(issue)
           .map(captured => {
             sources = captured
+            if captured is FirstSourceReceipt(_) {
+              first_source = Some(inputs)
+            }
             true
           })
         })
@@ -820,12 +825,16 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
       }
     }
     self
-    .commit_original_model_settlement(initial_publication, sources[:])
+    .commit_original_model_settlement(initial_publication, sources)
     .map_err(issue)
   })
-  .bind(_ => {
+  .bind(input_retained => {
     in_request(() => {
       self.acknowledge_saved_settlement().map(_ => true).map_err(issue)
-    }).map(_ => ())
+    }).map(_ => {
+      if input_retained && first_source is Some(inputs) {
+        inputs.settled_source_store = Some(store)
+      }
+    })
   })
 }

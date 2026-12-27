@@ -289,7 +289,7 @@ test "only definite registered model capability and selected token refusals clos
 }
 
 ///|
-test "a later Model checkpoint preserves the first settlement input location" {
+test "a Model checkpoint preserves both preceding settlement input locations" {
   let first : @model.ModelScopeIndexLocation = {
     scope_cid: "sha256:" + "a".repeat(64),
     input_cid: "sha256:" + "b".repeat(64),
@@ -298,24 +298,44 @@ test "a later Model checkpoint preserves the first settlement input location" {
     scope_cid: "sha256:" + "c".repeat(64),
     input_cid: "sha256:" + "d".repeat(64),
   }
+  let delegated : @model.ModelScopeIndexLocation = {
+    scope_cid: "sha256:" + "e".repeat(64),
+    input_cid: "sha256:" + "f".repeat(64),
+  }
   let fund = _ => true
   let settled = @model.prepare_model_scope_index_append(None, first, fund)
     .unwrap()
     .unwrap()
-  let waiting = @model.prepare_model_scope_index_append(
+  let second = @model.prepare_model_scope_index_append(
       Some((0L, settled)),
       following,
       fund,
     )
     .unwrap()
     .unwrap()
-  guard @model.read_model_scope_index(1L, waiting) is Some([before, after]) else {
-    fail("the later checkpoint did not append to the settled scope index")
+  let waiting = @model.prepare_model_scope_index_append(
+      Some((1L, second)),
+      delegated,
+      fund,
+    )
+    .unwrap()
+    .unwrap()
+  guard @model.read_model_scope_index(2L, waiting)
+    is Some([before, after, third]) else {
+    fail("the checkpoint did not append to both settled Model scopes")
   }
   assert_eq(before.scope_cid, first.scope_cid)
   assert_eq(before.input_cid, first.input_cid)
   assert_eq(after.scope_cid, following.scope_cid)
   assert_eq(after.input_cid, following.input_cid)
+  assert_eq(third.scope_cid, delegated.scope_cid)
+  assert_eq(third.input_cid, delegated.input_cid)
+  assert_true(
+    @model.prepare_model_scope_index_append(Some((2L, waiting)), delegated, _ => {
+      false
+    })
+    is Ok(None),
+  )
   assert_true(
     @model.prepare_model_scope_index_append(
       Some((0L, settled)),
