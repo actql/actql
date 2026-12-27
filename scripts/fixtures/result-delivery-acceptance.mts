@@ -44,7 +44,6 @@ type FixtureOptions = Readonly<{
   authorize?: (facts: AuthorizationFacts, operation: Omit<ReadRequest, 'format'>) => boolean | PromiseLike<boolean>;
   lookup?: (selection: {attempt: unknown; record: unknown; hostReleaseReceipt: unknown},
     request: LookupRequest) => unknown;
-  selection?: (proposed: Contract, originals: {index: Contract; manifest: Contract; grant: Contract}) => Selection;
   beforeAppend?: (record: Contract) => unknown;
   resultSchemaWire?: string;
   readRows?: FixtureReadRows;
@@ -170,9 +169,7 @@ function fixture(api: Api, control: Control, options: FixtureOptions = {}) {
       if (claiming) throw Object.assign(new Error('ResultDeliveryAttemptUnresolved'),
         {code: 'ResultDeliveryAttemptUnresolved'});
       if (state.selected) return {created: false, attempt: JSON.parse(state.selected.wire)};
-      const {attempt: proposed, grant} = control.readIssuedDeliveryAttempt(original);
-      const injected = options.selection?.(proposed, {index, manifest, grant});
-      if (injected !== undefined) return injected;
+      const {attempt: proposed} = control.readIssuedDeliveryAttempt(original);
       claiming = true;
       try {
         await append(streaming, proposed);
@@ -364,33 +361,6 @@ export const deliveryAcceptanceCases: {
     assert.equal(f.state.finishes, 1);
     assert.equal(f.state.records.length, 2);
     assert.equal(f.state.grantUses, 1);
-  },
-  async 'malformed or differently bound Store selections never expose bytes'(api, control) {
-    for (const variant of ['cid', 'format', 'attemptId', 'grant', 'created-time']) {
-      const f = fixture(api, control, {selection(proposed, {index, manifest, grant}) {
-        const body = JSON.parse(proposed.wire);
-        if (variant === 'cid') return {created: false,
-          attempt: {...body, delivery_attempt_cid: cid('e')}};
-        const otherGrant = variant === 'format' || variant === 'grant'
-          ? control.issueResultReadGrant(index, manifest, {
-            resultNames: ['answer'], formats: ['json', 'jsonl'],
-            principalId: 'principal', purpose: variant === 'grant' ? 'other' : 'download',
-            dataCeilingCid: cid('a'), maxBytes: 1024, maxUses: 1,
-            expiresAt: '2026-10-02T00:00:00.000Z',
-            authorizationContextCid: cid('2'), egressAdmissionCid: cid('3'),
-          }, limits) : grant;
-        const other = control.issueDeliveryAttempt(index, manifest, otherGrant, {
-          resultName: 'answer', format: variant === 'format' ? 'jsonl' : 'json',
-          attemptId: variant === 'attemptId' ? 'foreign-attempt' : body.attempt_id,
-          requestedAt: variant === 'created-time' ? instant(0) : body.requested_at,
-        }, limits);
-        return {created: variant === 'created-time', attempt: JSON.parse(other.wire)};
-      }});
-      await assert.rejects(f.deliver(), {code: 'InvalidResultDeliveryAttemptState'});
-      assert.equal(f.state.readers, 0);
-      assert.equal(f.state.records.length, 0);
-      assert.equal(f.state.chunks.length, 0);
-    }
   },
 };
 

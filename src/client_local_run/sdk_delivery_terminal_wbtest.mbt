@@ -335,6 +335,7 @@ priv enum SavedResultTerminalScenario {
   ExpireAfterAcknowledgement
   CancelAfterAcknowledgement
   MaterialFailureAfterAcknowledgement
+  RefuseRetainedSubstitutions
 }
 
 ///|
@@ -423,21 +424,18 @@ async fn verify_shared_saved_result_terminal(
   let authorization_checks = Ref(0)
   let material_reads = Ref(0)
   let observations : Array[String] = []
+  let grant_terms : @publication.PublicationReadGrantTerms = {
+    principal_id: request.principal_id,
+    purpose: request.purpose,
+    data_ceiling_cid: "sha256:" + "1".repeat(64),
+    max_bytes: request.chunk_bytes.to_int64(),
+    max_uses: 1,
+    expires_at: at,
+    authorization_context_cid: "sha256:" + "2".repeat(64),
+  }
+  let egress = "sha256:" + "3".repeat(64)
   let grant = selected
-    .issue_result_grant(
-      [request.format],
-      {
-        principal_id: request.principal_id,
-        purpose: request.purpose,
-        data_ceiling_cid: "sha256:" + "1".repeat(64),
-        max_bytes: request.chunk_bytes.to_int64(),
-        max_uses: 1,
-        expires_at: at,
-        authorization_context_cid: "sha256:" + "2".repeat(64),
-      },
-      "sha256:" + "3".repeat(64),
-      limits,
-    )
+    .issue_result_grant([request.format], grant_terms, egress, limits)
     .unwrap()
   let original : @host.ClientSavedResultReadMaterials = {
     publication,
@@ -595,9 +593,12 @@ async fn verify_shared_saved_result_terminal(
     },
     () => cancelled.val,
   )
-  async fn reopen(retained : @host.ClientSavedResultReadMaterials) {
+  async fn reopen(
+    retained : @host.ClientSavedResultReadMaterials,
+    requested : @host.ClientSavedResultReadRequest,
+  ) {
     @host.client_read_saved_result(
-      request,
+      requested,
       {
         ..journal,
         read_original: read => {
@@ -605,7 +606,7 @@ async fn verify_shared_saved_result_terminal(
             abort("Expected the original retained delivery")
           }
           @host.prepare_client_saved_result_read(
-            request,
+            requested,
             observed,
             retained,
             (),
@@ -728,10 +729,12 @@ async fn verify_shared_saved_result_terminal(
         ..original,
         attempt: RetainedSavedResult(attempt, grant, Some(record), None),
       }
-      assert_true(reopen(retained) is Err(SavedResultAttemptClosed))
+      assert_true(reopen(retained, request) is Err(SavedResultAttemptClosed))
       return
     }
-    ExpireAfterAcknowledgement | CancelAfterAcknowledgement => ()
+    ExpireAfterAcknowledgement
+    | CancelAfterAcknowledgement
+    | RefuseRetainedSubstitutions => ()
   }
   assert_eq(observations, [at, at, at, expired])
   if scenario == CancelAfterAcknowledgement {
@@ -775,6 +778,7 @@ async fn verify_shared_saved_result_terminal(
   assert_true(result.origin is FirstDelivery)
   assert_eq(result.confirmed, delivered_length)
   assert_eq(result.sha256, expected_digest)
+  assert_eq(@publication.delivery_attempt_requested_at(result.attempt), Ok(at))
   let delivery_key = @publication.publication_contract_identity(result.attempt)
   let start = writes[0].mutations
     .iter()
@@ -859,7 +863,7 @@ async fn verify_shared_saved_result_terminal(
       Some(result.receipt),
     ),
   }
-  let recovered = reopen(retained).unwrap()
+  let recovered = reopen(retained, request).unwrap()
   assert_true(recovered.origin is ConfirmedDelivery)
   assert_eq(
     @publication.publication_contract_identity(recovered.record),
@@ -869,6 +873,76 @@ async fn verify_shared_saved_result_terminal(
     @publication.publication_contract_identity(recovered.receipt),
     receipt_key,
   )
+  if scenario == RefuseRetainedSubstitutions {
+    let invalid_identity = @publication.publication_contract_json(
+      result.attempt,
+    ).replace(old=delivery_key, new="sha256:" + "e".repeat(64))
+    assert_true(
+      @publication.admit_publication_contract(
+        "delivery_attempt",
+        invalid_identity,
+        limits.wire_bytes,
+        limits.nodes,
+        limits.depth,
+      )
+      is Err(_),
+    )
+    assert_true(
+      reopen(retained, { ..request, attempt_id: "another delivery", })
+      is Err(SavedResultAttemptMismatch),
+    )
+    assert_true(
+      reopen(retained, { ..request, format: "csv", })
+      is Err(SavedResultAttemptMismatch),
+    )
+    let foreign_grant = selected
+      .issue_result_grant(
+        [request.format],
+        { ..grant_terms, principal_id: "another reader", },
+        egress,
+        limits,
+      )
+      .unwrap()
+    assert_true(
+      reopen(
+        {
+          ..retained,
+          attempt: RetainedSavedResult(
+            result.attempt,
+            foreign_grant,
+            Some(result.record),
+            Some(result.receipt),
+          ),
+        },
+        request,
+      )
+      is Err(SavedResultAttemptMismatch),
+    )
+    let foreign_attempt = selected
+      .issue_attempt(
+        grant,
+        request.format,
+        request.attempt_id,
+        "2026-10-13T00:00:05.999Z",
+        limits,
+      )
+      .unwrap()
+    assert_true(
+      reopen(
+        {
+          ..retained,
+          attempt: RetainedSavedResult(
+            foreign_attempt,
+            grant,
+            Some(result.record),
+            Some(result.receipt),
+          ),
+        },
+        request,
+      )
+      is Err(SavedResultIssuanceFailure(_)),
+    )
+  }
 }
 
 ///|
@@ -909,6 +983,11 @@ async test "shared saved Result expiry on returning empty material refuses sink 
 ///|
 async test "shared saved Result records the acknowledged prefix when the next material read fails" {
   verify_shared_saved_result_terminal(MaterialFailureAfterAcknowledgement)
+}
+
+///|
+async test "shared saved Result refuses substituted saved attempts before reopening material" {
+  verify_shared_saved_result_terminal(RefuseRetainedSubstitutions)
 }
 
 ///|
