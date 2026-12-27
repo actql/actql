@@ -830,7 +830,7 @@ pub(all) struct LocalHostSettings {
 pub fn LocalHostSettings::admit_source_originals(Self, String, (String) -> Bytes raise, funding? : (Int64, Int64) -> Bool, retained_read? : NativeLocalRetainedProductOpening?) -> NativeLocalInstalledSources raise
 pub fn LocalHostSettings::retained_adoption_input(Self, String, String, Array[String]) -> Result[NativeLocalExistingAdoptionInput, NativeLocalAdoptionIssue]
 pub fn LocalHostSettings::selected_configuration_names(Self, String, String) -> Array[String] raise NativeLocalOperatorSettingsIssue
-pub fn LocalHostSettings::selected_model_configurations(Self, @check_environment.Limits) -> Array[NativeLocalModelConfigurationSelection]?
+pub fn LocalHostSettings::selected_model_configurations(Self, @check_environment.Limits, system_ca_supported? : Bool) -> Array[NativeLocalModelConfigurationSelection]?
 pub fn LocalHostSettings::selected_model_installation_count(Self) -> Int32
 
 pub(all) struct LocalModelHttpInstallationSettings {
@@ -3663,6 +3663,7 @@ pub(all) struct NativeLocalModelConfigurationSelection {
   execution : String?
   policy : String?
   limits : @check_environment.Limits
+  system_ca_supported : Bool
 }
 
 pub(all) enum NativeLocalModelHttpIssue {

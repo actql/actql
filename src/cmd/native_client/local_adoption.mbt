@@ -225,7 +225,7 @@ async fn execute_native_local_adoption(
       local_host_metadata_units(
         10L + 2L * bindings,
         32L + 2L * count.to_int64() + 7L * bindings,
-        18L,
+        18L + bindings,
         0L,
       ),
     )

@@ -51,6 +51,7 @@ fn registered_project_selection(
         execution: Some("execution.json"),
         policy: Some("policy.json"),
         limits: @host.client_local_model_task_limits().bodies,
+        system_ca_supported: false,
       },
     ]),
     construction=Some(_ => true),

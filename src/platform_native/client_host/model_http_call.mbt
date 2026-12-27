@@ -1891,6 +1891,7 @@ fn NativeClientModelHttpCall::adopt_saved_chat(
 pub fn LocalHostSettings::selected_model_configurations(
   self : Self,
   limits : @environment.Limits,
+  system_ca_supported~ : Bool = false,
 ) -> Array[NativeLocalModelConfigurationSelection]? {
   let portable = self.model_http_installations
   let registered = self.model_registered_sdk_installations
@@ -1909,6 +1910,7 @@ pub fn LocalHostSettings::selected_model_configurations(
         execution: selected.execution_file,
         policy: selected.policy_file,
         limits,
+        system_ca_supported,
       })
     }
   }
@@ -1920,6 +1922,7 @@ pub fn LocalHostSettings::selected_model_configurations(
         execution: Some(selected.execution_file),
         policy: Some(selected.policy_file),
         limits,
+        system_ca_supported: false,
       })
     }
   }

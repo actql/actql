@@ -47,6 +47,7 @@ pub(all) struct NativeLocalModelConfigurationSelection {
   execution : String?
   policy : String?
   limits : @environment.Limits
+  system_ca_supported : Bool
 }
 
 ///|

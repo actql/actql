@@ -92,9 +92,15 @@ test "Native Model HTTP requires the Project provider to match the installed mod
 }
 
 ///|
-test "Native Model HTTP policy requires bounded transport and explicit evidence locators" {
-  let wire =
+fn model_http_configuration_fixture_policy() -> String {
+  (
     #|{"ca_path":"/etc/ssl/fixture.pem","connect_timeout_ms":500,"operation_timeout_ms":1250,"credential_expires_at_ms":1798761600000,"max_projection_frames":100,"attempt_tokens":500,"attempt_cost_units":0,"input_classification":"internal","provider_region":"fixture","provider_retention":false,"provider_training_use":false,"retention_contract_file":"retention.json","metadata_retention_file":"metadata.json","clock_contract_file":"clock.json","data_policy_file":"data.json","available_until":"2027-01-01T00:00:00.000Z","delete_by":"2027-01-02T00:00:00.000Z","extension_ceiling_at":"2027-01-02T00:00:00.000Z","metadata_delete_by":"2027-01-03T00:00:00.000Z"}
+  )
+}
+
+///|
+test "Native Model HTTP policy requires bounded transport and explicit evidence locators" {
+  let wire = model_http_configuration_fixture_policy()
   let limits : @environment.Limits = {
     max_bytes: 8192,
     max_nodes: 128,
@@ -209,6 +215,81 @@ test "Native Model HTTP policy requires bounded transport and explicit evidence 
       is None,
     )
   }
+}
+
+///|
+test "Model configuration selection refuses system CA without the physical port" {
+  let (path, _, _) = product_staging_test_roots(
+    name="model-system-ca-selection",
+  )
+  let source = open_private_host_test_root(path~)
+  defer source.close().unwrap()
+  let configured_wire = model_http_configuration_fixture_policy()
+  let system_wire = configured_wire.replace(
+    old="\"ca_path\":\"/etc/ssl/fixture.pem\",\"connect_timeout_ms\":500,",
+    new="\"tls_authority\":\"system_ca\",",
+  )
+  let credential_locator =
+    #|{"version":"actql-config/0.1","native":{"preparation_credential":{"credential_file":"model.key","provider_file":"provider.json"}}}
+  let files = [
+    ("configuration.json", "{}"),
+    ("revision.json", "{}"),
+    ("profile.json", "{}"),
+    ("provider.json", "{}"),
+    ("retention.json", "{}"),
+    ("metadata.json", "{}"),
+    ("clock.json", "{}"),
+    ("data.json", "{}"),
+    ("credential.json", credential_locator),
+    ("configured.json", configured_wire),
+    ("system.json", system_wire),
+  ]
+  for (name, wire) in files {
+    local_adoption_write(source, name, @utf8.encode(wire)).unwrap() |> ignore
+  }
+  fn select(policy : String, system_ca_supported : Bool) {
+    select_native_local_configuration(
+      source,
+      "account.json",
+      files.map(file => file.0),
+      None,
+      epoch_test_crypto(),
+      model_configurations=Some([
+        {
+          provider_id: "models/http",
+          files: PortableModelFiles({
+            setting: "credential.json",
+            installation_revision: "revision.json",
+            configuration_contract: "configuration.json",
+            response_profile: "profile.json",
+          }),
+          execution: None,
+          policy: Some(policy),
+          limits: @host.client_local_model_task_limits().bodies,
+          system_ca_supported,
+        },
+      ]),
+      construction=Some(_ => true),
+    )
+  }
+  assert_true(
+    select("system.json", false) is Err(Journal(UnsupportedPreparation)),
+  )
+  for
+    (name, wire, supported) in [
+      ("configured.json", configured_wire, false),
+      ("system.json", system_wire, true),
+    ] {
+    let original = select(name, supported).unwrap()
+    original.check_source(source).unwrap()
+    let policy = original.files
+      .iter()
+      .find_first(file => file.name == name)
+      .unwrap()
+    assert_eq(policy.body, @utf8.encode(wire))
+  }
+  assert_true(source.inspect_directory("state").unwrap() is None)
+  assert_true(source.inspect_generation("model.key").unwrap() is None)
 }
 
 ///|

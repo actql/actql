@@ -921,6 +921,7 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
           ..local_account_construction_zero,
           record_headers: 2L + 2L * count,
           reference_slots: 2L + 7L * count,
+          scalar_words: count,
         }
         guard resources.prepare_account_construction({
           retained: inventory,
@@ -932,7 +933,11 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
           local_adoption_read(root, file, 65536L, prepare~),
         )
         (
-          settings.selected_model_configurations(limits),
+          settings.selected_model_configurations(
+            limits,
+            system_ca_supported=self.runtime is Some(runtime) &&
+              runtime.linked_manifest is Some(_),
+          ),
           Some(
             prepare_native_local_model_authorization_original(
               settings,
