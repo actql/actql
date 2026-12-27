@@ -13,7 +13,6 @@ type Fixture = {authorize?: Authority['authorizeResultDescription']; admit?: Aut
   grantValid?: (grant: unknown, at: string) => boolean;
   sampleClock?: Clock | null; observeClock?: Observation; now?: () => string;
   selectedPublication?: true | null | (() => unknown)};
-type Facts = Parameters<NonNullable<Authority['authorizeResultDescription']>>[0];
 type Request = Parameters<typeof describeAuthorizedResult>[1];
 type MockStore = {
   confirmCommittedIndex(ref: Request['indexKey']): Promise<unknown>;
@@ -131,26 +130,6 @@ test('description hides an uncommitted publication', async () => {
   const {service} = fixture({committed: () => false});
   await assert.rejects(describeAuthorizedResult(service, request()),
     {code: 'ResultAccessDenied'});
-});
-
-test('description owns the authorized Run and request snapshot across await', async () => {
-  let enter!: () => void, resume!: () => void, facts!: Facts;
-  const entered = new Promise<void>(resolve => { enter = resolve; });
-  const gate = new Promise<void>(resolve => { resume = resolve; });
-  const {service, calls} = fixture({authorize: async value => {
-    if (value.stage === 'request') { facts = value; enter(); await gate; }
-    return true;
-  }});
-  const input = request();
-  const pending = describeAuthorizedResult(service, input);
-  await entered;
-  input.indexKey.namespaceId = 'foreign'; input.resultName = 'other';
-  input.maxWireBytes = 1;
-  resume();
-  assert.deepEqual(await pending, {ref: key, ...projected});
-  assert.equal(Object.isFrozen(facts.indexKey), true);
-  assert.ok(calls.filter(([kind]) => kind === 'index')
-    .every(([, ref]) => (ref as Request['indexKey']).namespaceId === key.namespaceId));
 });
 
 test('current authorization is rechecked after admission and before response', async () => {

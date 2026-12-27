@@ -356,6 +356,7 @@ for (const mode of ['local', 'remote'] as const) {
       account = Buffer.from(JSON.stringify(original));
     };
     let decision = 'permit';
+    let whileAnswering: (() => void) | undefined;
     const calls: string[] = [];
     let ref: RunReference | undefined;
     const fixture = await openCombinedControl(t, mode, {
@@ -371,6 +372,7 @@ for (const mode of ['local', 'remote'] as const) {
         assert.equal(view.tuple.operation, 'read');
         calls.push(view.tuple.resource);
         await Promise.resolve();
+        whileAnswering?.();
         if (decision === 'unavailable') throw new Error('private answering failure');
         if (decision === 'change') setRead('deny');
         return {decision: decision === 'change' ? 'permit' : decision, authority: 'reader',
@@ -402,15 +404,29 @@ for (const mode of ['local', 'remote'] as const) {
       decision = 'defer';
       await assert.rejects(result.all(), {code: 'ResultAccessDenied', rowsYielded: 0});
       decision = 'permit';
-      assert.deepEqual((await result.describe()).ref, ref);
+      const callerRef = {...ref};
+      const attached = await fixture.client.attach(callerRef);
+      const options = {maxWireBytes: 65536};
+      whileAnswering = () => {
+        callerRef.namespaceId = 'foreign';
+        callerRef.runDefinitionCid = `sha256:${'f'.repeat(64)}`;
+        options.maxWireBytes = 1;
+      };
+      const description = await attached.result('answer').describe(options);
+      whileAnswering = undefined;
+      assert.equal(options.maxWireBytes, 1);
+      assert.equal(callerRef.namespaceId, 'foreign');
+      assert.deepEqual(description.ref, ref);
+      assert.equal(description.resultName, 'answer');
       assert.ok(publicationReads > 0, 'the authorized description reads the original publication');
+      await assert.rejects(attached.result('answer').describe(options), {code: 'ResultDescriptionTooLarge'});
     } finally {
       journal.close();
       observe.mock.restore();
     }
     assert.deepEqual(await result.all(), [{id: 1}, {id: 2}]);
     assert.deepEqual(await result.deliveryAttempt('unopened-delivery-attempt'), {kind: 'not_found'});
-    assert.deepEqual(calls.splice(0), Array(6).fill('result/answer'));
+    assert.deepEqual(calls.splice(0), Array(7).fill('result/answer'));
     if (mode === 'remote') {
       setRead('delegate');
       const attached = await fixture.client.attach(ref);
