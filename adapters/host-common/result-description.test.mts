@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {describeAuthorizedResult, installResultAccessAuthority, installResultDescription,
+import {describeAuthorizedResult, installResultAccessAuthority,
   installResultAccessService} from './result-access.mjs';
 import {loadResultDeliveryRuntime} from './result-delivery-store.mjs';
 
 type Authority = Parameters<typeof installResultAccessAuthority>[0];
 type Service = Parameters<typeof installResultAccessService>[0];
-type Description = Parameters<typeof installResultDescription>[0];
 type Clock = (identity: string, sample: () => string) => unknown;
 type Observation = (identity: string, at: string) => unknown;
 type Fixture = {authorize?: Authority['authorizeResultDescription']; admit?: Authority['admitResultDescription'];
@@ -102,69 +101,11 @@ function fixture({authorize = async () => true, admit,
     authorizeResultDescription: authorize,
     admitResultDescription: admit ?? (async () => admission),
   } as unknown as Authority);
-  return {calls, store, control: control as typeof control & Description['control'], authority, now, service: installResultAccessService({store, control, authority,
+  return {calls, service: installResultAccessService({store, control, authority,
     now, createDigest() {},
     limits: {maxWireBytes: 1048576, maxNodes: 10000, maxDepth: 64},
     frameLimits: {maxRowBytes: 1024, maxDepth: 64, maxFrameBytes: 4096}} as unknown as Service)};
 }
-
-test('description uses the same selected evidence for grant consumption and response confirmation', async () => {
-  const order: string[] = [];
-  const {control, authority, now} = fixture({authorize(facts) {
-    order.push(facts.stage);
-    return true;
-  }});
-  const original = Object.freeze({index: {}, manifest: {}, retention: {},
-    evidence: {bindings: [], definition: {}, schemaWire: '{}'}}) as unknown as
-      NonNullable<Awaited<ReturnType<Description['store']['read']>>>;
-  let readRequest: Parameters<Description['store']['read']>[0], current = true, consumeFailure: unknown;
-  const describe = installResultDescription({authority, control, now,
-    limits: {maxWireBytes: 1048576, maxNodes: 10000, maxDepth: 64},
-    sampleClock(clock) {assert.equal(clock, cid('5')); order.push('clock'); return now();},
-    store: {
-      read(request) {readRequest = request; order.push('select'); return original;},
-      consume(selected, grant, request) {
-        assert.strictEqual(selected, original);
-        assert.strictEqual(request, readRequest);
-        assert.equal((grant as {wire: string}).wire, 'manifest grant');
-        order.push('consume');
-        if (consumeFailure !== undefined) throw consumeFailure;
-      },
-      current(selected, request) {
-        assert.strictEqual(selected, original);
-        assert.strictEqual(request, readRequest);
-        order.push('confirm');
-        return current;
-      },
-    },
-  });
-  assert.deepEqual(await describe(request()), {ref: key, ...projected});
-  assert.deepEqual(order.splice(0), ['request', 'select', 'clock', 'read', 'consume', 'response', 'confirm']);
-  current = false;
-  await assert.rejects(describe(request()), {code: 'ResultDescriptionUnavailable'});
-  assert.deepEqual(order.splice(0), ['request', 'select', 'clock', 'read', 'consume', 'response', 'confirm']);
-  consumeFailure = new Error('UnconfirmedConsumption');
-  await assert.rejects(describe(request()), failure => failure === consumeFailure);
-  assert.deepEqual(order, ['request', 'select', 'clock', 'read', 'consume']);
-});
-
-test('description resolution consumes its selected publication without an Index reread', async () => {
-  const {service, calls, store} = fixture({selectedPublication: true});
-  store.readCommittedPublication = () => assert.fail('Use the captured original');
-  assert.deepEqual(await describeAuthorizedResult(service, request()), {ref: key, ...projected});
-  assert.equal(calls.filter(([kind]) => kind === 'selected').length, 1);
-  assert.equal(calls.filter(([kind]) => kind === 'contract').length, 2);
-  assert.equal(calls.filter(([kind]) => kind === 'index').length, 1,
-    'Final response head confirmation remains');
-  assert.strictEqual(calls.find(([kind]) => kind === 'metadata')![1],
-    calls.find(([kind]) => kind === 'selected')![2], 'Metadata consumes the identical Store original');
-  assert.deepEqual(await describeAuthorizedResult(service, request()), {ref: key, ...projected});
-  assert.equal(calls.filter(([kind]) => kind === 'selected').length, 2);
-  const selections = calls.filter(([kind]) => kind === 'selected').map(item => item[2]);
-  const metadata = calls.filter(([kind]) => kind === 'metadata').map(item => item[1]);
-  assert.notStrictEqual(selections[0], selections[1]);
-  assert.strictEqual(metadata[1], selections[1]);
-});
 
 test('selected description preserves denial, invalid input, physical failure and final confirmation', async () => {
   const denied = fixture({selectedPublication: true, authorize: () => false});

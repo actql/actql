@@ -1,4 +1,78 @@
 ///|
+test "saved Result description refuses a changed head or named record before using its Manifest grant" {
+  let head : @host.ClientJournalPhysicalExactRow = {
+    namespace_name: @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+    row: { key: "original-head", revision: 0L, body: b"publication-a", },
+  }
+  let record : @host.ClientJournalPhysicalExactRow = {
+    namespace_name: @publication.COMMITTED_RESULT_RECORD_NAMESPACE,
+    row: { key: "original-result", revision: 0L, body: b"selected-a", },
+  }
+  let clock = prepare_native_saved_result_clock(
+    "sha256:" + "6".repeat(64),
+    "2026-12-06T01:00:00.001Z",
+    _ => Ok(None),
+  ).unwrap()
+  let grant = @host.prepare_client_manifest_read_use(
+    "manifest_read_grant",
+    "sha256:" + "7".repeat(64),
+    "{}",
+    "same-description",
+    1L,
+    _ => true,
+  ).unwrap()
+  let plan = prepare_saved_result_description_write_plan(
+    clock,
+    [head, record],
+    grant,
+    _ => Ok(None),
+    _ => false,
+  ).unwrap()
+  let rows = [head, record]
+  let writes : Array[String] = []
+  fn stage() -> Result[Unit, NativeClientRunJournalIssue] {
+    plan.stage(
+      guards => {
+        if guards.length() == rows.length() &&
+          guards.all(expected => {
+            rows.any(row => {
+              row.namespace_name == expected.namespace_name &&
+              row.row.key == expected.row.key &&
+              row.row.revision == expected.row.revision &&
+              row.row.body == expected.row.body
+            })
+          }) {
+          Ok(())
+        } else {
+          Err(CustodyLost)
+        }
+      },
+      _ => Err(CustodyLost),
+      mutation => {
+        writes.push(mutation.target.namespace_name)
+        Ok(true)
+      },
+      _ => Ok(false),
+      CustodyLost,
+    )
+  }
+  for index, original in [head, record] {
+    rows[index] = { ..original, row: { ..original.row, revision: 1L, }, }
+    assert_true(stage() is Err(CustodyLost))
+    assert_true(writes.is_empty())
+    let body = if index == 0 { b"publication-b" } else { b"selected-b" }
+    rows[index] = { ..original, row: { ..original.row, body, }, }
+    assert_true(stage() is Err(CustodyLost))
+    assert_true(writes.is_empty())
+    rows[index] = original
+  }
+  stage().unwrap()
+  assert_eq(writes, [
+    "trusted_clock", "publication_contract", "manifest_read_grant_use",
+  ])
+}
+
+///|
 test "saved Result START guards the single borrowed clock row" {
   let key = "sha256:" + "1".repeat(64)
   let prior : @host.ClientJournalPhysicalRow = {
