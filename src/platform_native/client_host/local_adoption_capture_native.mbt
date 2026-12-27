@@ -148,6 +148,14 @@ fn prepare_local_existing_adoption_capture(
     }
     for original in sources.originals {
       if original is HttpsSite(site) {
+        if original.uses_funded_site_inventory_file() {
+          guard input.configuration_files.contains(site.name) else {
+            return Err(InvalidInput)
+          }
+          if !source_documents.contains(site.name) {
+            source_documents.push(site.name)
+          }
+        }
         match
           site.additional_configuration_names(
             input.source_path,

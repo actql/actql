@@ -899,7 +899,7 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
           body
         } else {
           retained_product_value(
-            local_adoption_read(root, file, 65536L, prepare~),
+            local_adoption_read_observed(root, file, None, prepare~),
           ).0
         }
       },

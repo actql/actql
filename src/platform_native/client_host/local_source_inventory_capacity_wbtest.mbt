@@ -25,7 +25,7 @@ test "Adopted HTTPS inventory retains each Site's own bounds past 128 selections
     }
     Json::object({
       "site_file": Json::string(files[index]),
-      "profile_wire": Json::string(profile.stringify()),
+      "profile_wire": Json::string(profile.stringify() + " ".repeat(900)),
     })
   })
   let configuration : Json = {
@@ -34,13 +34,29 @@ test "Adopted HTTPS inventory retains each Site's own bounds past 128 selections
       "source": { "kind": "https_site", "sites": Json::array(selections) },
     },
   }
-  let original = admit_native_local_source_original(
-    "source.json",
-    @utf8.encode(configuration.stringify()),
-  )
+  let bytes = @utf8.encode(configuration.stringify())
+  assert_true(bytes.length() > NATIVE_LOCAL_SOURCE_CONFIGURATION_BYTES)
+  let refused = try {
+    admit_native_local_source_original("source.json", bytes, funding=(_, _) => {
+      false
+    })
+    |> ignore
+    false
+  } catch {
+    NativeLocalOperatorSettingsIssue("LocalCommandPreparationLayoutUnavailable") =>
+      true
+    NativeLocalOperatorSettingsIssue(_) => false
+  }
+  assert_true(refused)
+  let original = admit_native_local_source_original("source.json", bytes, funding=(
+    _,
+    _,
+  ) => true)
   guard original is HttpsSite(inventory) else {
     fail("Expected the adopted Site inventory")
   }
+  assert_true(original.uses_funded_site_inventory_file())
+  assert_eq(original.original_configuration(), ("source.json", bytes))
   assert_eq(inventory.sites.map(site => site.site_file), files)
   assert_true(original.site_file_is_selected(files))
   let missing = files.copy()

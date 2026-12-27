@@ -70,6 +70,13 @@ fn NativeLocalRetainedProductOpening::restore_unavailable_source(
         bytes,
         generation,
         self.crypto,
+        max_bytes=Some(
+          if role.uses_funded_site_inventory_file() {
+            original.size
+          } else {
+            NATIVE_LOCAL_SOURCE_CONFIGURATION_BYTES.to_int64()
+          },
+        ),
       ),
     )
     self.unavailable_source = Some((file, role))

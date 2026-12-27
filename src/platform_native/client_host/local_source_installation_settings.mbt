@@ -59,17 +59,21 @@ fn source_cid(
 }
 
 ///|
+const NATIVE_LOCAL_SOURCE_CONFIGURATION_BYTES : Int32 = 65536
+
+///|
 fn local_source_installation_cursor(
   body : String,
   funding : ((Int64, Int64) -> Bool)?,
   operator_configuration : Bool,
+  max_input_bytes : Int32,
 ) -> @decode.Cursor raise NativeLocalOperatorSettingsIssue {
   let root = native_local_operator_settings_object(
     funding,
     native_local_operator_settings_cursor(
       funding,
       body,
-      max_input_bytes=65536,
+      max_input_bytes~,
       max_nodes=8192,
     ),
     if operator_configuration {
@@ -544,6 +548,14 @@ pub fn NativeLocalSourceInstallation::site_file_is_selected(
 }
 
 ///|
+fn NativeLocalSourceInstallation::uses_funded_site_inventory_file(
+  self : Self,
+) -> Bool {
+  self is HttpsSite(site) &&
+  site.body.length() > NATIVE_LOCAL_SOURCE_CONFIGURATION_BYTES
+}
+
+///|
 /// Decode the selected operator file for initial adoption.
 pub fn admit_native_local_source_installation(
   name : String,
@@ -568,7 +580,8 @@ pub fn admit_native_local_source_original(
   operator_configuration~ : Bool = false,
   funding? : (Int64, Int64) -> Bool,
 ) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue {
-  if body.length() > 65536 {
+  if body.length() > NATIVE_LOCAL_SOURCE_CONFIGURATION_BYTES &&
+    (funding is None || operator_configuration) {
     operator_settings_stop("LocalInputNotAdmitted")
   }
   let text_bytes = operator_metadata_price(
@@ -595,10 +608,22 @@ fn prepare_native_local_source_installation(
   funding : ((Int64, Int64) -> Bool)?,
   operator_configuration : Bool,
 ) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue {
+  // A selected external inventory can use the bytes already measured and
+  // funded by the original Read. Inline operator settings keep their bound.
+  let max_input_bytes = match (retained_body, funding) {
+    (Some(body), Some(_)) if !operator_configuration =>
+      Int32::max(NATIVE_LOCAL_SOURCE_CONFIGURATION_BYTES, body.length())
+    _ => NATIVE_LOCAL_SOURCE_CONFIGURATION_BYTES
+  }
   let source = local_source_installation_cursor(
-    text, funding, operator_configuration,
+    text, funding, operator_configuration, max_input_bytes,
   )
   let kind = local_source_installation_kind(source, funding)
+  if max_input_bytes > NATIVE_LOCAL_SOURCE_CONFIGURATION_BYTES &&
+    !(kind is Some("https_site") &&
+    @decode.lookup_original_field(source, "sites") is Some(_)) {
+    operator_settings_stop("LocalInputNotAdmitted")
+  }
   if operator_configuration &&
     kind != Some("declared_file") &&
     kind != Some("https_site") {

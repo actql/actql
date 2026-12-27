@@ -44,6 +44,18 @@ test "adopted HTTPS Source settings enforce their exact byte and JSON bounds" {
   assert_eq(bytes.length(), 65536)
   let source = admit_native_local_source_original("source.json", bytes)
   assert_eq(source.original_configuration(), ("source.json", bytes))
+  let funded_single = try {
+    admit_native_local_source_original(
+      "source.json",
+      @utf8.encode(original + " "),
+      funding=(_, _) => true,
+    )
+    |> ignore
+    "accepted"
+  } catch {
+    NativeLocalOperatorSettingsIssue(issue) => issue
+  }
+  assert_eq(funded_single, "LocalInputNotAdmitted")
   for
     (wire, expected) in [
       (original + " ", "LocalInputNotAdmitted"),
