@@ -1358,23 +1358,26 @@ test('public Source and Model local: an unclassified LIST_FILES input sends no M
   assertSends(f, []);
 });
 
-test('public Source and Model local: renewal during Source capture restore keeps the same Run', async t => {
+test('public Source and Model local: signed resume uses the captured Source on the same Run', async t => {
   const f = await fixture(t, {transport: 'local', acquired: true, leaseMs: 60_000});
   const waiting = f.phase('wait');
   assert.equal(waiting.status, 'waiting_checkpoint');
   assert.equal(waiting.source.sourceReadSessions, 1);
   assertSends(f, []);
 
-  const approved = f.phase('approve', {changeSource: true, countSourceRestoreReads: true,
-    renewDuringSourceRestore: true});
-  assert.deepEqual(f.lines('source-restore-renewal.jsonl'), [{rosterRead: 1}]);
+  const approved = f.phase('approve', {changeSource: true});
   assertSameRun(waiting, approved);
   assert.equal(approved.status, 'succeeded');
   assert.deepEqual(approved.rows, expectedRows(1, true));
   assert.equal(approved.source.sourceReadSessions, 0);
   assert.equal(approved.calls, 1);
   assertSends(f, ['alpha']);
-  assert.deepEqual(approved.sourceRestoreReads, {sources: 1, roster: 1, holdings: 1, decryptions: 1});
+  const cold = f.phase('resume');
+  assertSameRun(waiting, cold);
+  assert.equal(cold.status, 'succeeded');
+  assert.deepEqual(cold.rows, approved.rows);
+  assert.equal(cold.source.sourceReadSessions, 0);
+  assertSends(f, ['alpha']);
 });
 
 for (const transport of ['local', 'https']) {
