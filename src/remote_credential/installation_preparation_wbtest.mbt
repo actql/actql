@@ -362,18 +362,59 @@ test "installation cold use DATA preserves original grant and rejects substitute
       is Err(_),
     )
   }
-  let other = installation_grant({
+  let schema_scope = {
     ..scope,
     metadata_occurrence_id: "schema-1",
-  })
+    operation: "notion:data-sources:retrieve",
+    request_path: "/v1/data_sources/selected",
+  }
+  let schema_grant = installation_grant(schema_scope)
+  let schema_use = prepare_installation_preparation_credential_use(
+    schema_grant, "schema-use-1", 1L, 0, false, schema_scope,
+  ).unwrap()
+  let restored_schema = admit_installation_preparation_credential_use_json(
+    schema_grant,
+    schema_use.original_wire().unwrap(),
+    schema_use.cid(),
+  ).unwrap()
+  assert_false(grant.cid() == schema_grant.cid())
+  assert_false(value.cid() == schema_use.cid())
+  assert_eq(admitted.projection(), (value.cid(), grant.cid(), "use-1", 1))
+  assert_eq(
+    restored_schema.projection(),
+    (schema_use.cid(), schema_grant.cid(), "schema-use-1", 1),
+  )
+  assert_true(physical_equal(restored_schema.grant, schema_grant))
   assert_true(
     admit_installation_preparation_credential_use_json(
-      other,
+      schema_grant,
       value.original_wire().unwrap(),
       value.cid(),
     )
     is Err(_),
   )
+  assert_true(
+    admit_installation_preparation_credential_use_json(
+      grant,
+      schema_use.original_wire().unwrap(),
+      schema_use.cid(),
+    )
+    is Err(_),
+  )
+  for (restored, actual) in [(admitted, scope), (restored_schema, schema_scope)] {
+    assert_true(
+      authorize_installation_preparation_credential_use(
+        restored, 1L, false, actual,
+      )
+      is Ok(_),
+    )
+    assert_true(
+      authorize_installation_preparation_credential_use(
+        restored, 1L, true, actual,
+      )
+      is Err(CredentialGrantInactive),
+    )
+  }
 }
 
 ///|
