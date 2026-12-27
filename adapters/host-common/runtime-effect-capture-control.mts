@@ -38,10 +38,6 @@ type CommonEffectCaptureBindings = Readonly<{
     definitions: unknown, artifacts: unknown, manifest: unknown, receipt: unknown, captured: unknown,
     prepared: unknown, preview: unknown, maxBytes: number, maxNodes: number, maxDepth: number): boolean;
   clientProgramRecoveredEffectCapturedRunPayloads(value: unknown): readonly string[];
-  clientProgramRecoveredEffectCapturedRunSources(runDefinition: unknown, invocation: unknown,
-    definitions: unknown, resultArtifacts: unknown, manifest: unknown, receipt: unknown, captured: unknown,
-    prepared: unknown, preview: unknown, memberIndices: unknown, artifacts: unknown,
-    storeAuthorityCid: string, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramReserveRequestEffectCaptureDecoded(parent: unknown, input: unknown, request: unknown,
     definition: unknown, wire: string): unknown;
   clientProgramReserveRequestEffectCaptureEncrypted(parent: unknown, input: unknown, request: unknown,
@@ -323,33 +319,6 @@ export function createEffectCaptureControls(moon: CommonEffectCaptureBindings, {
           ownedPreview, sources.map(value => value.memberIndex),
           sources.map(value => token(value.artifact)),
         );
-      },
-      hasPreparedCapturedEffectRun(capturedRun: unknown) {
-        token(capturedRun);
-        return recoveredEffectCaptures.has(capturedRun as object);
-      },
-      prepareCapturedEffectSourceInventory(chain: CaptureChain, preview: unknown,
-        sources: readonly CaptureSource[], storeAuthorityCid: string, limits: Limits) {
-        token(chain.capturedRun);
-        const prepared = recoveredEffectCaptures.get(chain.capturedRun as object);
-        if (prepared === undefined) return undefined;
-        issuanceLimits(limits, 'prepared recovered Effect source inventory');
-        const ownedPreview = computationPreviewTokens.get(preview as object);
-        if (ownedPreview === undefined || !Array.isArray(sources) ||
-            sources.some(value => !Number.isSafeInteger(value?.memberIndex)) ||
-            typeof storeAuthorityCid !== 'string') {
-          throw new TypeError('Invalid prepared Effect source inventory');
-        }
-        // Existing decoded Read backing precedes these transient index vectors
-        // and returned original Source handles. No second persistent cache or
-        // replacement owner is created; the complete checked context is reused.
-        const originals = checked(moon.clientProgramRecoveredEffectCapturedRunSources(
-          token(chain.runDefinition), token(chain.invocation), chain.definitions.map(token),
-          chain.artifacts.map(token), token(chain.manifest), token(chain.computationReceipt),
-          token(chain.capturedRun), prepared, ownedPreview,
-          sources.map(value => value.memberIndex), sources.map(value => token(value.artifact)),
-          storeAuthorityCid, limits.maxWireBytes, limits.maxNodes, limits.maxDepth)) as readonly unknown[];
-        return Object.freeze(originals.map(inspectEffectSource));
       },
       capturedEffectSourceInventoryFromCaptureValid(preview: unknown, sources: readonly CaptureSource[],
         invocation: unknown, capturedRun: unknown, storeAuthorityCid: string, limits: Limits) {

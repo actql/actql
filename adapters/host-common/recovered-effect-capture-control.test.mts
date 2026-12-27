@@ -6,17 +6,6 @@ import {runtimeCore} from './runtime-core.mjs';
 const ok=<Value,>(value: Value)=>({$tag:1,_0:value});
 const cid=(i: number)=>'sha256:'+i.toString(16).padStart(64,'0');
 type RawContract = Readonly<{name: string; identity: string; wire: string}>;
-type OriginalSource = Readonly<{index: number}>;
-type RecoveredSources = (run: unknown, issued: RawContract, definitions: unknown, results: unknown,
-  manifest: unknown, receipt: unknown, actual: unknown, prepared: unknown,
-  preview: {originalPreview: boolean}, indices: readonly number[], artifacts: readonly unknown[],
-  store: string, ...bounds: number[]) => ReturnType<typeof ok<readonly OriginalSource[]>>;
-type SourcePorts = {
-  clientProgramRecoveredEffectCapturedRunSources?: RecoveredSources;
-  strategyCapturedEffectSourceHoldingCid?: (source: OriginalSource) => string;
-  strategyAdmitCapturedEffectSourceFromCapture?: () => never;
-  strategyCapturedEffectSourceInventoryFromCaptureValid?: () => never;
-};
 function fixture({admissionFailure}: {admissionFailure?: unknown}={}){
   const parent={},input={},request={},prepared={},calls: string[]=[];
   const limits={maxWireBytes:1048576,maxNodes:65536,maxDepth:64};
@@ -42,10 +31,9 @@ function fixture({admissionFailure}: {admissionFailure?: unknown}={}){
     clientProgramRecoveredEffectCapturedRunLimits(p: unknown){assert.equal(p,prepared);return {_0:2000000,_1:100000,_2:64};},
     clientProgramRecoveredEffectCapturedRunPayloads(p: unknown){assert.equal(p,prepared);calls.push('payloads');return payloads;},
   };
-  const moon: typeof capturePorts & SourcePorts = capturePorts;
-  const control=runtimeCore(moon).publicationControl;
+  const control=runtimeCore(capturePorts).publicationControl;
   const definition=control.admit('run_definition','{}',limits);
-  return {control,moon,parent,input,request,definition,original,prepared,payloads,calls,limits,
+  return {control,payloads,calls,limits,
     admit(){return control.admitRecoveredEffectCapturedRun(parent,input,request,definition,original.wire,limits);}};
 }
 
@@ -58,42 +46,6 @@ test('4097 recovered payload projections use exact prepared DATA without reparsi
   assert.throws(()=>f.control.capturedEffectDependencyPayloadBindings(captured,[bindings[0],...bindings]),/InvalidEffectDependencyPayloadBindings/);
   f.control.retireRecoveredEffectCapturedRun(captured);
   assert.throws(()=>f.control.retireRecoveredEffectCapturedRun(captured),/Foreign recovered Effect captured Run/);
-});
-
-test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions',()=>{
-  for(const n of [1,17]){
-    const f=fixture(),captured=f.admit();
-    const authoring=f.control.admitRunEvidence('authoring_context','{}',f.limits);
-    const preview=f.control.admitEffectComputationPreview('{}',f.definition,authoring,f.limits);
-    const invocation=f.control.admit('run_invocation','original invocation',f.limits);
-    const sources=Array.from({length:n},(_,memberIndex)=>({memberIndex,
-      artifact:f.control.admit('effect_source_artifact','original '+memberIndex,f.limits)}));
-    const originals=Array.from({length:n},(_,index)=>({index}));let calls=0;
-    f.moon.clientProgramRecoveredEffectCapturedRunSources=(run,issued,definitions,results,manifest,receipt,actual,prepared,ownedPreview,indices,artifacts,store,...bounds)=>{
-      assert.strictEqual(actual,f.original);assert.strictEqual(prepared,f.prepared);
-      assert.equal(ownedPreview.originalPreview,true);assert.equal(issued.wire,'original invocation');
-      assert.deepEqual(indices,Array.from({length:n},(_,i)=>i));assert.equal(artifacts.length,n);
-      assert.equal(store,cid(4));assert.deepEqual(bounds,[f.limits.maxWireBytes,f.limits.maxNodes,f.limits.maxDepth]);
-      calls++;return ok(originals);
-    };
-    const chain={runDefinition:f.definition,invocation,definitions:[],artifacts:[],manifest:f.definition,computationReceipt:f.definition,capturedRun:captured};
-    f.moon.strategyCapturedEffectSourceHoldingCid=original=>cid(original.index+100);
-    f.moon.strategyAdmitCapturedEffectSourceFromCapture=assert.fail;
-    f.moon.strategyCapturedEffectSourceInventoryFromCaptureValid=assert.fail;
-    assert.equal(f.control.hasPreparedCapturedEffectRun(captured),true);
-    const projected=f.control.prepareCapturedEffectSourceInventory(chain,preview,sources,cid(4),f.limits);
-    assert(projected);
-    assert.equal(projected.length,n);assert.equal(calls,1);
-    projected.forEach((source,index)=>assert.equal(f.control.capturedEffectSourceHoldingCid(source),cid(index+100)));
-    assert.throws(()=>f.control.prepareCapturedEffectSourceInventory({...chain,capturedRun:{...captured}},preview,sources,cid(4),f.limits),/Foreign publication contract/);
-    assert.throws(()=>f.control.prepareCapturedEffectSourceInventory(chain,{...preview},sources,cid(4),f.limits),/Invalid prepared Effect source/);
-    const primary=new Error('same original prepared Source refused');
-    f.moon.clientProgramRecoveredEffectCapturedRunSources=()=>{throw primary;};
-    assert.throws(()=>f.control.prepareCapturedEffectSourceInventory(chain,preview,sources,cid(4),f.limits),e=>e===primary);
-    assert.equal(calls,1);
-    const legacy=f.control.admit('captured_run','legacy captured',f.limits);
-    assert.equal(f.control.prepareCapturedEffectSourceInventory({...chain,capturedRun:legacy},preview,sources,cid(4),f.limits),undefined);
-  }
 });
 
 test('original cold admission refusal has no legacy parse fallback or prepared projection',()=>{
