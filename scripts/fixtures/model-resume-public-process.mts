@@ -1565,7 +1565,16 @@ const execute = async () => { try {
     } else if (phase === 'cancel-unknown-during-lease') {
       const state = await run!.status();
       output({runId: state.run_id, status: state.status, control: state.control});
-    } else if (phase === 'cancel-unknown' || phase === 'resume-cancelled-contended') {
+    } else if (phase === 'resume-cancelled-contended') {
+      const prior = await run!.status();
+      assert.equal(prior.status, 'resuming');
+      assert.equal(prior.control?.cancellation_requested, true);
+      const signal = AbortSignal.timeout(Math.max(0, deadline - wallClockNow()));
+      const state = await run!.reconcile({signal});
+      assert.equal(state.run_id, prior.run_id);
+      assert.equal(state.status, 'needs_reconciliation');
+      output({runId: state.run_id, status: state.status});
+    } else if (phase === 'cancel-unknown') {
       const state = await until(async () => {
         const current = await run!.status();
         return current.status === 'needs_reconciliation' ? current : undefined;
