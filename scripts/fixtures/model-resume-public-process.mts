@@ -439,6 +439,8 @@ let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
 let server: Server | undefined;
 let provider: ReturnType<typeof packedInferHttpPeer> | undefined;
 let metadataAccount: Buffer | undefined;
+let deniedModelAccount: Buffer | undefined;
+let deniedModelAccountReads = 0;
 const observations: Observation[] = [];
 let projectSourceReport: {ref: ResultReference; inventory: unknown} | undefined;
 const output = (value: object) => {
@@ -783,6 +785,10 @@ const execute = async () => { try {
             stopAccount = 'denied';
             return;
           }
+          if (deniedModelAccount !== undefined) {
+            deniedModelAccountReads++;
+            return deniedModelAccount;
+          }
           return readFileSync(path('host/source/account.json'));
         },
         observe}});
@@ -996,6 +1002,37 @@ const execute = async () => { try {
     assert.deepEqual((await client!.checkpoints({checkpointId: original.checkpointId})).items, [original]);
     output({runId: restored.run_id, status: restored.status, checkpointCid: original.checkpointCid,
       reviewBytes: review.bytes.byteLength});
+    return;
+  }
+  if (phase === 'deny-infer-after-model-review') {
+    assert.equal(transport, 'https');
+    const original = read<CheckpointSummary>('model_invocation-summary.json');
+    run = await client!.attach(read<RunReference>('run.json'));
+    const before = await run.status();
+    assert.equal(before.status, 'waiting_checkpoint');
+    assert.equal(before.checkpoint?.checkpoint_cid, original.checkpointCid);
+    await client!.reviewCheckpoint(original);
+    const approval = await signCheckpointAnswer(original, 'approved', signer);
+    const account = read<{entries: {entry_id: string; outcome: string}[]}>('host/source/account.json');
+    const originalGrant = account.entries.filter(entry => entry.entry_id === 'model-infer');
+    assert.equal(originalGrant.length, 1);
+    assert.equal(originalGrant[0].outcome, 'delegate');
+    deniedModelAccount = Buffer.from(JSON.stringify({...account, entries: account.entries.map(
+      entry => entry === originalGrant[0] ? {...entry, outcome: 'deny'} : entry)}));
+    try {
+      const resolution = await client!.resolveCheckpoints([approval]);
+      const state = await until(async () => {
+        const observed = await run!.status();
+        return observed.status === 'failed' ? observed : undefined;
+      }, {allowFailed: true});
+      assert.deepEqual(resolution.results.map(result => result.status), ['committed']);
+      assert.equal(state.run_id, before.run_id);
+      assert.ok(deniedModelAccountReads > 0);
+      output({runId: state.run_id, status: state.status, control: state.control,
+        checkpointCid: original.checkpointCid, deniedModelAccountReads});
+    } finally {
+      deniedModelAccount = undefined;
+    }
     return;
   }
   if (phase === 'refuse-accountless-answer') {

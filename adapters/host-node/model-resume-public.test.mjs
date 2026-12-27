@@ -1407,7 +1407,28 @@ for (const finishWaitingModel of ['cancel', 'expire']) {
   });
 }
 
-for (const refusal of ['denyInfer', 'denyEgress']) {
+test('public Model https: current infer denial fences an approved unsent scope on restart', async t => {
+  const f = await fixture(t, {transport: 'https'});
+  const waiting = f.phase('wait');
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assertSends(f, []);
+  const before = savedCombinedModelContinuation(f, waiting.ref);
+  const refused = f.phase('deny-infer-after-model-review');
+  assertSameRun(waiting, refused);
+  assert.equal(refused.checkpointCid, waiting.summary.checkpointCid);
+  assert.ok(refused.deniedModelAccountReads > 0);
+  assert.equal(refused.status, 'failed');
+  assertSends(f, []);
+  const cold = f.phase('host-close-cold', {attachOriginal: true});
+  assertSameRun(refused, cold);
+  assert.equal(cold.status, refused.status);
+  assert.deepEqual(cold.control, refused.control);
+  assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
+  assert.deepEqual(savedCombinedModelContinuation(f, waiting.ref), before);
+  assertSends(f, []);
+});
+
+for (const refusal of ['denyEgress']) {
   const transport = 'https';
   test(`public Model ${transport}: current ${refusal} fences an approved unsent scope on restart`, async t => {
     const f = await fixture(t, {transport});
