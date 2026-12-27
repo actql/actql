@@ -113,9 +113,18 @@ type GatewayReply =
   | {action: 'not_seen'; index: number}
   | {action: 'observe'; index: number; operation: unknown; response: unknown; statusReply: boolean};
 type GatewayCandidate = Readonly<{operation: string; dispatch: unknown; acceptanceObserved: boolean}>;
+type GatewayPollCandidate = Readonly<{
+  operation: string; dispatch?: unknown; acceptanceObserved?: boolean;
+  binding: unknown; receiveOriginalObservation?: unknown; receiveOriginalOutput?: unknown;
+  observationOnly?: boolean; offered: boolean;
+}>;
 
 type CommonSiteBindings = {
   strategyRemoteGatewayRetainedReceipts(): (binding: string, reportCid: string) => (() => void) | undefined;
+  strategyRemoteGatewayPoll(count: number, operation: (i: number) => string, request: (i: number) => unknown,
+    accepted: (i: number) => boolean, ownedDispatch: (i: number) => boolean, ownedOutput: (i: number) => boolean,
+    peerMatches: (i: number) => boolean, observationOnly: (i: number) => boolean, offered: (i: number) => boolean,
+    offer: (index: number, spend: boolean) => void): void;
   strategyRemoteGatewayReply(body: string, count: number, operation: (i: number) => string,
     request: (i: number) => unknown, accepted: (i: number) => boolean,
     observe: (index: number, operation: unknown, response: unknown, statusReply: boolean) => void,
@@ -605,6 +614,16 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
       ),
     ),
     responseProjection: moon.strategyRemoteDispatchResponseProjection,
+    gatewayPoll(candidates: readonly GatewayPollCandidate[], peer: unknown): {index: number; spend: boolean} | undefined {
+      let next: {index: number; spend: boolean} | undefined;
+      moon.strategyRemoteGatewayPoll(candidates.length, i => candidates[i].operation,
+        i => candidates[i].dispatch, i => candidates[i].acceptanceObserved === true,
+        i => candidates[i].receiveOriginalObservation !== undefined,
+        i => candidates[i].receiveOriginalOutput !== undefined,
+        i => candidates[i].binding === peer, i => candidates[i].observationOnly === true,
+        i => candidates[i].offered, (index, spend) => { next = {index, spend}; });
+      return next;
+    },
     gatewayReply(body: string, candidates: readonly GatewayCandidate[]): GatewayReply {
       let next: GatewayReply = {action: 'unmatched'};
       moon.strategyRemoteGatewayReply(body, candidates.length,

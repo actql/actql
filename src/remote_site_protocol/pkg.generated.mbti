@@ -368,6 +368,8 @@ pub fn force_loss_transition(ForceLossTransition) -> DispatchTransition
 
 pub fn gateway_delivery(GatewayOperation, RemoteDispatchResponse, ((GatewayOperation) -> Bool)?) -> GatewayDelivery
 
+pub fn gateway_poll_action(Array[GatewayPollCandidate]) -> GatewayPollAction
+
 pub fn gateway_replay_ack(String, Bool) -> GatewayReplayAck
 
 pub fn gateway_retained_receipts() -> (String, String) -> (() -> Unit)?
@@ -1048,6 +1050,26 @@ pub(all) enum GatewayOperation {
   QueryDispatch
   CancelDispatch
   ReleaseDispatch
+}
+
+pub(all) enum GatewayPollAction {
+  IdlePoll
+  RepeatOffer(Int32)
+  SpendOffer(Int32)
+}
+
+pub(all) struct GatewayPollCandidate {
+  request : GatewayPollRequest
+  peer_matches : Bool
+  observation_only : Bool
+  offered : Bool
+}
+
+pub(all) enum GatewayPollRequest {
+  PollDispatch(GatewayOperation, DispatchRequest, owned_work~ : Bool)
+  PollOutput(owned_work~ : Bool)
+  PollAdmission
+  PollRepeated
 }
 
 pub(all) enum GatewayReplayAck {

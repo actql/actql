@@ -7,6 +7,11 @@ pub(all) enum GatewayOperation {
 }
 
 ///|
+fn gateway_controls_dispatch(operation : GatewayOperation) -> Bool {
+  operation is (QueryDispatch | CancelDispatch)
+}
+
+///|
 pub(all) enum GatewayReply {
   Unmatched
   NotSeen(Int32)
@@ -47,7 +52,7 @@ fn correlate_gateway_envelope(
     .any(candidate => {
       let (_, operation, request) = candidate
       request.dispatch_request_cid == target &&
-      (operation is QueryDispatch || operation is CancelDispatch)
+      gateway_controls_dispatch(operation)
     })
   for (index, operation, request) in candidates {
     if request.dispatch_request_cid != target {

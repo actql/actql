@@ -332,6 +332,7 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       typeof control.outputResultProjection !== 'function' ||
       typeof control.outputExpectedIdentity !== 'function' ||
       typeof control.gatewayRetainedReceipts !== 'function' ||
+      typeof control.gatewayPoll !== 'function' ||
       typeof control.gatewayReply !== 'function' ||
       typeof control.gatewayDelivery !== 'function' ||
       typeof control.gatewayReplayAck !== 'function' ||
@@ -360,7 +361,6 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
   const retainedCurrentLoans = new Map();
   const pollWaiters = new Map();
   const currentReads = new AbortController();
-  let sequence = 0;
   let admissionClosed = false;
   let listenerClosed = false;
   let closeInFlight;
@@ -510,8 +510,6 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       directDelivery,
       readWorkCurrent,
       observationOnly: delivery?.observeOutputOnly === true,
-      oneOffer: (operation === 'dispatch' && receiveOriginalObservation !== undefined) ||
-        (operation === 'output' && receiveOriginalOutput !== undefined),
       offered: false,
       output,
       outputExpected,
@@ -540,7 +538,6 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
             ? retainedEnvelope
           : originalEnvelope ??
             control.pollJson(dispatch, inputBinding),
-      sequence: sequence++,
       waiters: new Set(),
     };
     if (readWorkCurrent !== undefined && !retainedCurrentLoans.has(identity)) {
@@ -611,16 +608,14 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
   const endpoint = (binding, suffix) =>
     `/v1/sites/${encodeURIComponent(binding.siteKey)}/generations/` +
     `${binding.siteGeneration}/outbound/${suffix}`;
-  const queryPreemptsDispatch = entry => entry.operation === 'dispatch' &&
-    (pending.has(`query:${entry.identity}`) || pending.has(`cancel:${entry.identity}`));
-  // These are transport waiters, not execution or redelivery permission.
-  // An explicit query or cancellation of the same exact dispatch must not
-  // sit behind its unresolved send (for example, after a lost acceptance).
-  // Keep FIFO ordering for unrelated work and for release/output custody.
-  const nextEntry = binding => [...pending.values()]
-    .filter(entry => entry.binding === binding && !queryPreemptsDispatch(entry) &&
-      !entry.observationOnly && !(entry.oneOffer && entry.offered))
-    .sort((left, right) => left.sequence - right.sequence)[0];
+  const pollEnvelope = binding => {
+    const candidates = [...pending.values()];
+    const offer = control.gatewayPoll(candidates, binding);
+    if (offer === undefined) return undefined;
+    const entry = candidates[offer.index];
+    if (offer.spend) entry.offered = true;
+    return entry.envelope;
+  };
 
   const lendRetainedCurrent = async (request, response, binding) => {
     const consumerCid = request.headers['actql-dispatch-cid'];
@@ -695,20 +690,17 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
           replyJson(response, 400, {error: 'invalid_request'});
           return;
         }
-        let entry = nextEntry(binding);
-        if (entry === undefined && !admissionClosed) {
+        let envelope = pollEnvelope(binding);
+        if (envelope === undefined && !admissionClosed) {
           await waitForPoll(binding);
-          entry = nextEntry(binding);
+          envelope = pollEnvelope(binding);
         }
-        if (entry === undefined) {
+        if (envelope === undefined) {
           response.writeHead(204, {'cache-control': 'no-store'});
           response.end();
           return;
         }
-        // A Work-owned dispatch already spent its durable initial offer.
-        // A failed socket write leaves observation and reconciliation to it.
-        if (entry.oneOffer) entry.offered = true;
-        replyCanonical(response, entry.envelope);
+        replyCanonical(response, envelope);
         return;
       }
       const admissionCid = request.headers['actql-site-admission-request'];
@@ -926,7 +918,7 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       return new Promise(resolve => {
         const entry = {
           binding, key, envelope, admit, signal: waiting, operation: 'site-admission',
-          sequence: sequence++, oneOffer: true, offered: false, waiters: new Set(),
+          offered: false, waiters: new Set(),
         };
         const abort = () => settle(entry, 'resolve', false);
         entry.waiters.add({signal: waiting, abort, resolve, reject: () => resolve(false)});
