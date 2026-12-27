@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
 import {subscribe, unsubscribe} from 'node:diagnostics_channel';
+import {readFileSync, writeFileSync} from 'node:fs';
 import {readdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {syncBuiltinESMExports} from 'node:module';
 import https, {createServer, type RequestOptions, type Server} from 'node:https';
 import type {IncomingMessage, RequestListener} from 'node:http';
+import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 import {inspect} from 'node:util';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
@@ -22,6 +25,7 @@ import {gcsFixtureReadLimits} from './gcs-source-declaration.fixture.mjs';
 import {providerHostname, redirectProviderSocket} from './adopted-gcs-delete-process.fixture.mjs';
 import {gcsAcceptancePrograms} from '../../../../scripts/gcs-files-content-environment.mjs';
 import {combineSourceFixtureEnvironments, sourceFixtureLookupPolicy} from '../../../../scripts/fixtures/declared-source-environment.mjs';
+import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 
 type Client = import('@actql/sdk').Client;
 type Host = Awaited<ReturnType<typeof import('@actql/local-node/http-host').openInstalledRemoteHttpHost>>;
@@ -638,6 +642,112 @@ for (const storedGzip of [false, true]) {
 }
 
 }
+
+test('public Local GCS keyed Content returns metadata without fetching the body after the selected Site changes',
+  {timeout: 45_000}, async t => {
+    const token = 'local-gcs-keyed-site-fixture';
+    const value = await fixture(t, {token});
+    const expected = {name: value.profile.prefix + 'fixture.pdf', mediaType: 'application/pdf',
+      contentCid: 'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225', sizeBytes: 9};
+    const item = {bucket: value.profile.bucket, name: expected.name, generation: '2', metageneration: '3',
+      size: '9', contentType: expected.mediaType, crc32c: '4waSgw=='};
+    const metadataReturned = Promise.withResolvers<void>();
+    const visits: string[] = [];
+    const site = value.profile.siteProfilePath;
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const journalPath = join(value.directory, stateDirectory, journalDatabaseFile);
+    const credentialUses = () => {
+      const journal = new DatabaseSync(journalPath, {readOnly: true});
+      try {
+        return journal.prepare(`SELECT namespace, claim_key, ordinal FROM actql_claims
+          WHERE namespace GLOB 'native-credential-use:*' ORDER BY namespace, ordinal`).all();
+      } finally { journal.close(); }
+    };
+    let original: Buffer | undefined;
+    let metadataUses: ReturnType<typeof credentialUses> | undefined;
+    await mockGcsProvider(t, value, (request, reply) => {
+      assert.equal(request.method, 'GET');
+      assert.equal(request.headers.authorization, `Bearer ${token}`);
+      const url = new URL(request.url!, 'https://storage.googleapis.com');
+      const listing = '/storage/v1/b/actql-fixture/o';
+      if (url.pathname === listing) {
+        visits.push('listing');
+        reply.writeHead(200, {'content-type': 'application/json'});
+        reply.end(JSON.stringify({kind: 'storage#objects', items: [item]}));
+        return;
+      }
+      assert.equal(decodeURIComponent(url.pathname), `${listing}/${item.name}`);
+      assert.equal(url.searchParams.get('generation'), item.generation);
+      if (url.searchParams.get('alt') === 'media') {
+        visits.push('media');
+        reply.writeHead(200, {'content-type': item.contentType});
+        reply.end('123456789');
+        return;
+      }
+      visits.push('metadata');
+      assert.equal(original, undefined);
+      metadataUses = credentialUses();
+      original = readFileSync(site);
+      writeFileSync(site, canonicalJson({...JSON.parse(original.toString('utf8')), siteGeneration: 2}));
+      reply.once('close', () => {
+        assert.equal(reply.writableFinished, true);
+        metadataReturned.resolve();
+      });
+      reply.writeHead(200, {'content-type': 'application/json'});
+      reply.end(JSON.stringify(item));
+    });
+    let cold: ConfiguredHostFixture | undefined;
+    const client = await connectFixture(t, 'Local', value, {onConfigured: input => {cold = input;}});
+    const program = acceptancePrograms(value, [expected]).capture;
+    const signal = AbortSignal.timeout(25_000);
+    let ref: import('@actql/sdk').RunReference;
+    let terminal: import('@actql/sdk').RunState;
+    try {
+      const run = await client.startSource(JSON.stringify(program), {format: 'json', signal});
+      ref = run.ref;
+      // The changed installation can refuse a public observation. Read the
+      // actual saved terminal and publication while the Site is still changed.
+      const journal = new DatabaseSync(journalPath, {readOnly: true});
+      try {
+        const record = journal.prepare(`SELECT
+          json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.state') AS wire
+          FROM actql_records WHERE namespace = 'client_submitted_intents'
+          AND json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.run_definition_cid') = ?`);
+        let wire = record.get(ref.runDefinitionCid)?.wire;
+        while (typeof wire !== 'string') {
+          await delay(10, undefined, {signal});
+          wire = record.get(ref.runDefinitionCid)?.wire;
+        }
+        terminal = JSON.parse(wire);
+        assert.deepEqual(visits, ['listing', 'metadata']);
+        assert.equal(terminal.status, 'failed');
+        assert.equal(terminal.control?.physical_stop, 'confirmed');
+        assert.equal(terminal.result_available, false);
+        assert.equal(journal.prepare(`SELECT COUNT(*) AS count FROM actql_records
+          WHERE namespace IN ('public_index', 'publication_payload')`).get()?.count, 0);
+      } finally { journal.close(); }
+      await metadataReturned.promise;
+      assert.equal(metadataUses?.length, 2);
+      assert.deepEqual(credentialUses(), metadataUses);
+      assert.equal(value.secretCalls(), 2);
+    } finally {
+      if (original !== undefined) await writeFile(site, original);
+      for (const close of value.closers.splice(0).reverse()) await close();
+    }
+
+    assert.ok(cold);
+    const saved = readColdGcsResult(cold, ref, 'files', true);
+    assert.notEqual(saved.pid, process.pid);
+    assert.deepEqual(saved.ref, ref);
+    assert.equal(saved.runId, terminal.run_id);
+    assert.equal(saved.revision, terminal.revision);
+    assert.equal(saved.state, terminal.status);
+    assert.deepEqual(saved.control, terminal.control);
+    assert.deepEqual(saved.problem, terminal.terminal_error);
+    assert.equal(saved.credentialReads, 0);
+    assert.equal(saved.requests, 0);
+    assert.deepEqual(credentialUses(), metadataUses);
+  });
 
 test('public Local GCS keyed Content stops an unfinished TLS body at the adopted deadline',
   {timeout: 45_000}, async t => {

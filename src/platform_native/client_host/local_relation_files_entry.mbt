@@ -275,15 +275,6 @@ fn[T] NativeLocalHttpSourceAccess::with_original_read_authorization(
 }
 
 ///|
-fn NativeLocalHttpSourceAccess::metadata_current(
-  self : Self,
-  journal : NativeLocalJournalCapture,
-  metadata : NativeLocalSiteReadMetadata,
-) -> Bool {
-  self.site_current(journal, Some(metadata), () => true)
-}
-
-///|
 /// Native physical sends may already be borrowing this exact Source Read.
 /// Check the selected Site and metadata within that same flight.
 fn NativeLocalHttpSourceAccess::site_current(
@@ -292,6 +283,19 @@ fn NativeLocalHttpSourceAccess::site_current(
   metadata : NativeLocalSiteReadMetadata?,
   selected_current : () -> Bool,
 ) -> Bool {
+  if self.owner is Discovery(discovery) {
+    guard physical_equal(discovery.journal, journal) && metadata is None else {
+      return false
+    }
+    return if discovery.entered.val {
+      (discovery.authorize)() && selected_current()
+    } else {
+      self.with_original_read(journal, authorize => {
+        authorize() && selected_current()
+      })
+      is Ok(true)
+    }
+  }
   guard self.owner is SourceRun(scope) &&
     physical_equal(scope.access.base.operation.receiver.capture, journal) else {
     return false

@@ -63,6 +63,9 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
     issuer.authority.key_id == self.site.credential.signing_key else {
     return Err(CustodyLost)
   }
+  let selected_site_current = self.selected_site_file.map(file => {
+    () => site_current() && journal.http_source_site_file_current(file)
+  })
   let operations = match
     self.bind_operations(self.definition.operations, credential_material) {
     Ok(value) => value
@@ -182,9 +185,6 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
       })
       let physical = transport()
       let credential : Ref[NativeLocalHttpSourceToken?] = Ref(None)
-      let selected_site_current = self.selected_site_file.map(file => {
-        () => site_current() && journal.http_source_site_file_current(file)
-      })
       let exchanges = []
       let grants : Map[String, Ref[@credential_resource.NativeSourceReadGrant?]] = Map([],
       )
@@ -312,7 +312,14 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
   if retain_discovery is Some(retain) && self.discovery is Some(discovery) {
     retain(
       self.discovery_site(
-        journal, issuer, operations, transport, discovery, runtime_bundle_cid, retain_cleanup,
+        journal,
+        issuer,
+        operations,
+        transport,
+        discovery,
+        runtime_bundle_cid,
+        retain_cleanup,
+        selected_site_current~,
       ),
     )
   }
@@ -321,8 +328,15 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
       Ok({
         ..source,
         read_keyed: self.keyed_content_reader(
-          definition, reference, journal, issuer, credential_material, runtime_bundle_cid,
-          transport, yield_turn,
+          definition,
+          reference,
+          journal,
+          issuer,
+          credential_material,
+          runtime_bundle_cid,
+          transport,
+          yield_turn,
+          selected_site_current~,
         ),
       })
     _ => Ok(source)

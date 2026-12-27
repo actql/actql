@@ -137,7 +137,7 @@ fn[PhysicalIssue, Observation] prepare_native_local_http_source_exchange(
   route : @connector_io.CredentialReadRoute,
   max_requests : Int32,
   request : NativeLocalHttpSourceAccess,
-  selected_site_current~ : (() -> Bool)? = None,
+  selected_site_current~ : (() -> Bool)?,
   metadata~ : NativeLocalSiteReadMetadata? = None,
   grant_original~ : Ref[@credential_resource.NativeSourceReadGrant?]? = None,
   physical : NativeBoundedSourceHttpExchange[PhysicalIssue],

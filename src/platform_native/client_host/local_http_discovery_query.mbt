@@ -188,7 +188,9 @@ fn[Issue] NativeLocalHttpSourceOriginal::discovery_site(
   definition : @local.InstalledDiscoveryQueryDefinition,
   runtime_bundle_cid : String,
   retain_cleanup : (() -> Bool) -> Unit,
+  selected_site_current~ : (() -> Bool)?,
 ) -> NativeLocalHttpDiscoverySite {
+  let selected_current = selected_site_current.unwrap_or(() => true)
   {
     connection: self.describe.connection,
     principal: self.principal,
@@ -198,7 +200,9 @@ fn[Issue] NativeLocalHttpSourceOriginal::discovery_site(
         journal
         .with_original_read(_ => {
           current_account().map(allowed => {
-            allowed && self.discovery_visible(journal, resource)
+            allowed &&
+            self.discovery_visible(journal, resource) &&
+            selected_current()
           })
         })
         .map_err(_ => "ResourceDiscoveryDenied")
@@ -212,22 +216,23 @@ fn[Issue] NativeLocalHttpSourceOriginal::discovery_site(
         self.discovery_visible(journal, input.resource)
       }
       let entered = Ref(false)
-      let current = () => {
+      let account_current = () => {
         if entered.val {
           authorize()
         } else {
           journal.with_original_read(_ => authorize()) is Ok(true)
         }
       }
+      let access : NativeLocalHttpSourceAccess = {
+        live,
+        current: account_current,
+        owner: Discovery({ journal, authorize, entered, on_stop, }),
+      }
+      let current = () => access.site_current(journal, None, selected_current)
       guard current() else { return Err(DiscoveryDenied) }
       let codec = match (definition.prepare)(input, subject) {
         Ok(codec) => codec
         Err(issue) => return Err(DiscoveryCodec(issue))
-      }
-      let access : NativeLocalHttpSourceAccess = {
-        live,
-        current,
-        owner: Discovery({ journal, authorize, entered, on_stop, }),
       }
       let remaining = Ref(
         2L * definition.describe_bytes.to_int64() + input.max_bytes.to_int64(),
@@ -285,6 +290,7 @@ fn[Issue] NativeLocalHttpSourceOriginal::discovery_site(
           route,
           1,
           access,
+          selected_site_current~,
           native_local_http_source_send(physical, scope, access, credential),
         )
         let observed = (exchange.exchange)(

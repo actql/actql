@@ -68,6 +68,7 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
   runtime_cid : String,
   transport : () -> NativeLocalHttpSourceTransport[Issue],
   yield_turn : async () -> Bool noraise,
+  selected_site_current~ : (() -> Bool)?,
 ) -> async (NativeLocalSiteKeyedRequest) -> NativeLocalSiteKeyedOutcome noraise {
   async fn(input) noraise {
     let refused : NativeLocalSiteKeyedOutcome = {
@@ -120,6 +121,10 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
     let metadata = NativeLocalSiteReadMetadata::{
       resource,
       authority: self.describe.source_authority(),
+    }
+    let selected_current = selected_site_current.unwrap_or(() => true)
+    let current_site = () => {
+      access.site_current(journal, Some(metadata), selected_current)
     }
     let reference_issuer = @values.bind_reference_domains(
       reference,
@@ -252,6 +257,7 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
           route,
           1,
           access,
+          selected_site_current~,
           metadata=Some(metadata),
           native_local_http_source_send(
             physical,
@@ -324,9 +330,11 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
       }
       let (media, original_media, media_charge) = match
         read_installed_keyed_http_media(prepared, exchange, charge => {
-          @rows.consume_row_run_observation_charge(run, charge).map_err(
-            native_local_http_source_charge_failure,
-          )
+          match @rows.consume_row_run_observation_charge(run, charge) {
+            Ok(_) if current_site() => Ok(())
+            Ok(_) => Err(SourceUnavailable)
+            Err(issue) => Err(native_local_http_source_charge_failure(issue))
+          }
         }) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -343,7 +351,7 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
       }
       guard within_read() &&
         stop() &&
-        access.metadata_current(journal, metadata) &&
+        current_site() &&
         (input.capture_content)(
           original_media.response.body,
           verified.media_type,
