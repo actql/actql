@@ -1,5 +1,4 @@
-// Private same-process Native Mock admission inputs. This is never a portable
-// receipt, a Source-check replacement or permission to change the candidate.
+// Private same-process inputs for retaining a completed Native Mock admission.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -59,19 +58,40 @@ function describe(repository: string, controller: string, files: readonly string
       } finally {closeSync(fd);}
     }
   };
+  const visitIfPresent = (path: string) => {
+    try {lstatSync(path);}
+    catch (error) {if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error;}
+    visit(path);
+  };
   // Include discovery inputs, not only the previously discovered module list.
   // Git's nonignored untracked list makes additions/removals explicit too.
   for (const root of new Set([realpathSync(repository), realpathSync(controller)])) {
     const paths = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
       {cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 ** 2}).split('\0').filter(Boolean);
-    for (const path of excludeGitlinks(root, paths)) visit(join(root, path));
+    for (const path of excludeGitlinks(root, paths)) {
+      visit(join(root, path));
+      // The generation checker and its children read TypeScript's adjacent
+      // runtime files and declarations, including Git-ignored emissions.
+      if (/\.[cm]?ts$/u.test(path) && !/\.d\.[cm]?ts$/u.test(path)) {
+        visitIfPresent(join(root, path.replace(/ts$/u, 'js')));
+        visitIfPresent(join(root, path.replace(/\.([cm]?ts)$/u, '.d.$1')));
+      }
+    }
   }
   // Inspect the actual loaded controller's dependency installation, including
   // package metadata, resolution links and complete target inventories. Do not
   // silently omit workspace links or mutable dependency code.
   visit(join(controller, 'node_modules'));
   visit(process.execPath);
-  for (const command of ['git', 'tar', 'npm']) {
+  const commands = ['git', 'tar', 'npm'];
+  const generator = resolve(repository, 'scripts/generate-js-compiler-bindings.mjs');
+  visitIfPresent(generator);
+  if (selected.has(generator)) {
+    commands.push('python3');
+    if (process.env.MOON_HOME) visit(join(process.env.MOON_HOME, 'bin', 'moonfmt'));
+    else commands.push('moonfmt');
+  }
+  for (const command of commands) {
     const path = execFileSync('/usr/bin/which', [command], {encoding: 'utf8'}).trim();
     assert(path && !path.includes('\n'), 'Unresolved Native Mock campaign tool');
     visit(path);
@@ -91,15 +111,15 @@ export function retainNativeMockCampaignInputs({repository, controller, files}: 
     'Native Mock admission reuse requires the ordinary Node loader');
   assert(process.execArgv.every(arg => !/loader|import|require|eval|inspect/u.test(arg)),
     'Native Mock admission reuse cannot authenticate a custom Node loader');
-  const node = {execPath: process.execPath, version: process.version,
-    searchPath: process.env.PATH, options: process.env.NODE_OPTIONS, path: process.env.NODE_PATH, execArgv: [...process.execArgv]};
-  const original = describe(repository, controller, files);
+  const environment = () => ({execPath: process.execPath, version: process.version,
+    searchPath: process.env.PATH, options: process.env.NODE_OPTIONS, path: process.env.NODE_PATH,
+    moonHome: process.env.MOON_HOME, pythonHome: process.env.PYTHONHOME, pythonPath: process.env.PYTHONPATH,
+    execArgv: [...process.execArgv]});
+  const originalEnvironment = environment(), original = describe(repository, controller, files);
   // Only this original lexical operation consumes the retained observations.
   // JSON/DATA descriptors cannot supply another admission or select new files.
   return () => {
-    assert.deepEqual({execPath: process.execPath, version: process.version,
-      searchPath: process.env.PATH, options: process.env.NODE_OPTIONS, path: process.env.NODE_PATH, execArgv: [...process.execArgv]}, node,
-    'Native Mock controller admission changed');
+    assert.deepEqual(environment(), originalEnvironment, 'Native Mock controller admission changed');
     assert.deepEqual(describe(repository, controller, files), original,
       'Native Mock fixed candidate Source, archive, controller or dependency changed');
   };

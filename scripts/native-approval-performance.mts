@@ -125,11 +125,11 @@ export function nativeReleaseVerificationTiming(stderr: string) {
     for (const phase of ['sourcePreparation', 'artifactVerification'] as const) {
       const row = value[phase];
       assert.deepEqual(Object.keys(row).sort(), ['state', 'wallNs']);
-      assert(phase === 'sourcePreparation' ? row.state === 'completed'
-        : ['completed', 'retained'].includes(row.state));
+      assert(['completed', 'retained'].includes(row.state));
       assert(Number.isSafeInteger(row.wallNs) && row.wallNs >= 0);
       phases[phase] = {state: row.state, wallNs: row.wallNs};
     }
+    assert(phases.sourcePreparation.state !== 'retained' || phases.artifactVerification.state === 'retained');
     return {releaseVerificationPhases: phases};
   } catch {
     return {releaseVerificationObservationIssue: 'Release phase observation unavailable or invalid'};

@@ -584,14 +584,17 @@ test('Native CI preserves selected acceptance failure and runs only one fresh di
   }}), expected);
 });
 
-test('retained artifact timing remains distinct from original full artifact verification', () => {
+test('release timing distinguishes original, historical and fully retained verification', () => {
   const phases = {sourcePreparation: {state: 'completed', wallNs: 17},
     artifactVerification: {state: 'retained', wallNs: 9}};
   assert.deepEqual(performance.nativeReleaseVerificationTiming('ACTQL_NATIVE_RELEASE_PHASES ' + JSON.stringify(phases)),
     {releaseVerificationPhases: phases});
   phases.sourcePreparation.state = 'retained';
+  assert.deepEqual(performance.nativeReleaseVerificationTiming('ACTQL_NATIVE_RELEASE_PHASES ' + JSON.stringify(phases)),
+    {releaseVerificationPhases: phases});
+  phases.artifactVerification.state = 'completed';
   assert.equal(performance.nativeReleaseVerificationTiming('ACTQL_NATIVE_RELEASE_PHASES ' + JSON.stringify(phases))
-    .releaseVerificationPhases, undefined, 'Full Source checks cannot be relabeled as retained');
+    .releaseVerificationPhases, undefined, 'Retained Source belongs to a fully verified original release');
 });
 
 test('Native receipt never emits completion before its original scratch close or hides a cleanup refusal', async () => {
