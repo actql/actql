@@ -142,13 +142,14 @@ async function prepareInstalledStore({root, entry, artifact, platformPackage, wr
     {...permission('write-destination-files', 'files', 'files.write'), connection: {any_of: ['destination']}},
   );
   const key = join(operator, 'reviewer.key.pem');
+  const host = join(operator, 'host.json');
   if (entry === 'sdk') {
     const {privateKey, publicKey} = generateKeyPairSync('ed25519');
     const publicKeyPem = publicKey.export({type: 'spki', format: 'pem'});
     await Promise.all([
       writeFile(key, privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600, flag: 'wx'}),
       writeFile(join(operator, 'reviewer.pub.pem'), publicKeyPem, {mode: 0o600, flag: 'wx'}),
-      writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1', signers: {
+      writeFile(host, canonicalText({version: 'actql-host/0.1', signers: {
         'file-store-reviewer': {principal: 'operator', key_id: 'file-store-key',
           private_key: './reviewer.key.pem', public_key: './reviewer.pub.pem', checkpoint_kinds: ['effect_set']},
       }}), {mode: 0o600, flag: 'wx'}),
@@ -161,6 +162,8 @@ async function prepareInstalledStore({root, entry, artifact, platformPackage, wr
     ]);
     nativeLocal.reviewer_file = 'reviewer.json';
     nativeLocal.installation_files.push('host.json', 'reviewer.json');
+  } else {
+    await writeFile(host, canonicalText({version: 'actql-host/0.1'}), {mode: 0o600, flag: 'wx'});
   }
   nativeLocal.installation_files.sort();
   account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) =>
@@ -224,7 +227,7 @@ export async function checkInstalledProjectFileStore(
       };
       const cliArguments = (...args: string[]) => [
         options.cli, '--mode', 'local', '--config-root', configuration, '--config-file', 'config.json',
-        '--state-dir', directory, '--input-root', root, ...args,
+        '--input-root', root, ...args,
       ];
       const cli = (label: string, ...args: string[]) => run(label, cliArguments(...args), root);
       const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse') =>
