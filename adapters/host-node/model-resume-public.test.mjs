@@ -614,7 +614,10 @@ test('public Model: another process cannot recover the same combined direct Run'
 for (const count of [1, 2]) {
   const title = 'public Model: combined direct composed Run restores both Model scopes';
   test(count === 1 ? title : title + ' with an untouched suffix', async t => {
-    const f = await fixture(t, {immediate: true, combined: true, composed: true, count});
+    // The four responses alone occupy all 32 default payload objects.
+    // Fund both scopes using the same per-scope evidence bound as the capacity test.
+    const f = await fixture(t, {immediate: true, combined: true, composed: true, count,
+      ...(count === 1 ? {} : {batches: 1, retainedEvidenceObjects: 2 * (count * 7 + 3)})});
     const lost = f.phase('immediate-crash-saved', {}, 77);
     assert.equal(lost.boundary, 'infer_model_settlement_committed');
     const resumed = f.phase('resume');
