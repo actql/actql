@@ -154,11 +154,13 @@ test "the registered SDK refuses a stopped or denied Entry and does not reopen a
   )
   let original = prepare_stopped_unknown_model_original(lost.active, entry).unwrap()
   let proof = attempt_evidence(lost.active, entry.slot).unwrap()
+  let definition = lost.active.run_binding.unwrap().definition
+  let authority = "sha256:" + "a".repeat(64)
   let select = (slot, attempt) => {
     prepare_stopped_unknown_model_holdings(
       original,
-      lost.active.run_binding.unwrap().definition,
-      "sha256:" + "a".repeat(64),
+      definition,
+      authority,
       lost.scope,
       slot,
       attempt,
@@ -168,6 +170,38 @@ test "the registered SDK refuses a stopped or denied Entry and does not reopen a
   let attempt = @model.model_attempt_identity(proof)
   let first = select(entry.slot, attempt).unwrap()
   assert_eq(first.length(), 4)
+  let scope_cid = @publication.model_invocation_scope_cid(lost.scope)
+  let (slot_cid, _, _) = @publication.model_invocation_scope_slot(
+    lost.scope,
+    entry.slot,
+  ).unwrap()
+  let attempt_cid = @publication.run_evidence_value_identity(attempt)
+  let outcomes = first.filter(holding => {
+    @publication.run_evidence_value_name(holding.1) == "model_attempt_outcome"
+  })
+  guard outcomes is [(address, outcome)] else {
+    abort("the original entered Call must retain one outcome")
+  }
+  assert_eq(
+    Some(address),
+    @publication.model_scoped_private_holding_cid(
+      definition, authority, scope_cid, slot_cid, attempt_cid, 1, "entered", "model_attempt_outcome",
+    ),
+  )
+  guard @json.parse(@publication.run_evidence_value_json(outcome))
+    is {
+      "category": String(category),
+      "failure": String(failure),
+      "slot_cid": String(saved_slot),
+      "attempt_cid": String(saved_attempt),
+      ..
+    } else {
+    abort("the retained outcome must reference the entered Call")
+  }
+  assert_eq((category, failure), ("result_unknown", "result_unknown"))
+  assert_eq((saved_slot, saved_attempt), (slot_cid, attempt_cid))
+  assert_true(call_settlement(lost.active) is None)
+  assert_true(acquire_output(lost.active) is None)
   assert_true(select(entry.slot + 1, attempt) is None)
   assert_true(select(entry.slot, denied.slot_original) is None)
   let second = select(entry.slot, attempt).unwrap()
