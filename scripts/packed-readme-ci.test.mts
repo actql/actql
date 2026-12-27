@@ -1174,7 +1174,9 @@ test('independent normal consumers continue after collection and variant failure
     nodeBenchmarkFailure, async mockWorkflowMetrics({template, variant, onMetric, adoptProject}) {
       calls.push({template, variant});
       const failed = template === 'churn-risk-mock' && variant === 'readme';
-      assert.equal(typeof adoptProject, variant === 'readme' || variant === 'two-models' ? 'function' : 'undefined');
+      const signed = ['readme', 'two-models', 'two-models-whole', 'two-models-mixed',
+        'two-models-joined-inputs', 'two-models-joined-whole'].includes(variant);
+      assert.equal(typeof adoptProject, signed ? 'function' : 'undefined');
       await onMetric({samples: [{completed: !failed, verified: !failed}]});
       if (failed) throw variantFailure;
     }});
@@ -1216,6 +1218,7 @@ test('each required Model composition is distinct from README three and cannot p
   assert.equal(packedReadmeCases.length, 3);
   assert.deepEqual(packedCompositionCases, [
     {template: 'deal-review-mock', variant: 'two-models-whole'},
+    {template: 'deal-review-mock', variant: 'two-models-mixed'},
     {template: 'deal-review-mock', variant: 'two-models-joined-inputs'},
     {template: 'deal-review-mock', variant: 'two-models-joined-whole'},
     {template: 'churn-risk-mock', variant: 'terminal-infer'},

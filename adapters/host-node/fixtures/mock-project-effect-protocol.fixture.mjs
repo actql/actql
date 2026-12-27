@@ -7,7 +7,7 @@ export async function mockProjectWorkflowChecks({template = 'churn-risk-mock', v
   assert.ok(['churn-risk-mock', 'deal-review-mock'].includes(template));
   const dealReview = template === 'deal-review-mock', multipleTargets = variant === 'multiple-targets';
   assert.ok(variant === 'readme' || multipleTargets && !dealReview ||
-    ['two-models', 'two-models-whole', 'two-models-joined-whole', 'two-models-joined-inputs'].includes(variant) && dealReview);
+    ['two-models', 'two-models-whole', 'two-models-mixed', 'two-models-joined-whole', 'two-models-joined-inputs'].includes(variant) && dealReview);
   const twoModels = variant !== 'readme' && !multipleTargets;
   const {checkMultipleTargetMockRows, checkMultipleTargetMockReview, multipleTargetMockExpectedBytes} = multipleTargets
     ? await import('./mock-multiple-targets.fixture.mjs') : {};
@@ -130,6 +130,15 @@ export async function mockProjectWorkflowChecks({template = 'churn-risk-mock', v
   return {expected, checkRows, checkReview, expectedBytes};
 }
 
+export function checkMixedApplyOutcome(value) {
+  assert.equal(value.outcome, 'completed');
+  assert.equal(value.report.verdict, 'verified');
+  assert.equal(value.report.scope.kind, 'bound_input');
+  assert.deepEqual(value.report.runnable, {verdict: 'yes', reasons: []});
+  assert.deepEqual(value.report.coverage, {limits: [], unresolved: []});
+  assert.deepEqual(value.report.reasons, []);
+}
+
 // Keep the original returned reference before any wait, review or close.
 // Explicit filesystem/SDK ports qualify this fixture boundary without running
 // a business workflow in its source-only controls.
@@ -139,6 +148,11 @@ export async function startMockProjectSource({client, template, variant, handoff
   const twoModels = variant !== 'readme' && !multipleTargets;
   const source = await step('read original README program', () =>
     readProgram(multipleTargets ? 'multiple-targets.program.json' : twoModels ? 'deal-review.program.json' : dealReview ? 'deal-review.aql' : 'churn-risk.aql', 'utf8'));
+  if (variant === 'two-models-mixed') {
+    await step('check original mixed Apply inputs', async () => {
+      checkMixedApplyOutcome(await client.check(JSON.parse(source), {kind: 'program', scope: 'bound_input'}));
+    });
+  }
   const execution = await step('README startSource', () =>
     client.startSource(source, {format: twoModels || multipleTargets ? 'json' : 'aql', stopBefore: 'commit'}));
   const retain = save ?? ((path, value) => writeHandoff(path, JSON.stringify(value) + '\n',

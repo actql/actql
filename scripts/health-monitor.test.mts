@@ -15,7 +15,7 @@ import {packDistributionPackages} from './measure-distribution-artifacts.mjs';
 import {formalCollectorVerdict} from './health-monitor-release.mjs';
 import {quickNodeMetrics,execute,distributionMetrics,mockWorkflowMetrics,observeInstalledHealthNodeModules,prepareHealthPackages} from './health-monitor-adapters.mjs';
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
-import {twoModelDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
+import {signedMixedDealReviewFiles, twoModelDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {createHash} from 'node:crypto';
 import {inventory} from './package-release.mjs';
@@ -1501,6 +1501,36 @@ test('two-Model deal-review uses the same existing public workflow and retains i
   assert.equal(JSON.parse(await readFile(join(project, 'capture.observation.json'), 'utf8')).completed, false);
   assert.equal((await readdir(project)).includes('node_modules'), false);
   scratch.passed();
+});
+
+test('mixed Apply checks the exact Program before submitting and stops on any unresolved input', async () => {
+  const document = signedMixedDealReviewFiles()['deal-review.program.json'];
+  for (const verified of [true, false]) {
+    const events: string[] = [], ref = {original: true};
+    const result = startMockProjectSource({template: 'deal-review-mock', variant: 'two-models-mixed',
+      handoffPath: 'unused', step: async (_name, operation) => operation(),
+      async readProgram(path) {assert.equal(path, 'deal-review.program.json'); events.push('read'); return document;},
+      async writeHandoff(_path, body) {assert.deepEqual(JSON.parse(body).ref, ref); events.push('handoff');},
+      client: {
+        async check(program, options) {
+          events.push('check');
+          assert.deepEqual(program, JSON.parse(document));
+          assert.deepEqual(options, {kind: 'program', scope: 'bound_input'});
+          return {outcome: 'completed', report: {scope: {kind: 'bound_input'}, verdict: 'verified',
+            runnable: {verdict: 'yes', reasons: []}, reasons: [],
+            coverage: {limits: [], unresolved: verified ? [] : ['source_opportunities']}}};
+        },
+        async startSource(actual, options) {
+          events.push('start');
+          assert.equal(actual, document);
+          assert.deepEqual(options, {format: 'json', stopBefore: 'commit'});
+          return {ref};
+        },
+      }});
+    if (verified) assert.strictEqual((await result).ref, ref);
+    else await assert.rejects(result, {code: 'ERR_ASSERTION'});
+    assert.deepEqual(events, verified ? ['read', 'check', 'start', 'handoff'] : ['read', 'check']);
+  }
 });
 
 test('two-Model deal-review submits one unchanged structured Program through the existing public caller', async () => {

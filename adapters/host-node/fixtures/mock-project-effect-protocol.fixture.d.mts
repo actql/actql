@@ -1,5 +1,5 @@
 type Template = 'churn-risk-mock' | 'deal-review-mock';
-type Variant = 'readme' | 'multiple-targets' | 'two-models' | 'two-models-whole' | 'two-models-joined-whole' | 'two-models-joined-inputs';
+type Variant = 'readme' | 'multiple-targets' | 'two-models' | 'two-models-whole' | 'two-models-mixed' | 'two-models-joined-whole' | 'two-models-joined-inputs';
 type ExpectedAnswer = {changed: boolean; stage: string; next_step: string} | {level: string; reason: string};
 
 export function mockProjectWorkflowChecks(options?: {template?: Template; variant?: Variant}): Promise<{
@@ -9,8 +9,11 @@ export function mockProjectWorkflowChecks(options?: {template?: Template; varian
   expectedBytes(before: string): string;
 }>;
 
+export function checkMixedApplyOutcome(value: unknown): void;
+
 export function startMockProjectSource<Execution extends {ref: unknown}>(options: {
-  client: {startSource(document: string, options: {format: 'json' | 'aql'; stopBefore: 'commit'}): Promise<Execution>};
+  client: {check?(program: object, options: {kind: 'program'; scope: 'bound_input'}): Promise<unknown>;
+    startSource(document: string, options: {format: 'json' | 'aql'; stopBefore: 'commit'}): Promise<Execution>};
   template: Template;
   variant: Variant;
   handoffPath: string;

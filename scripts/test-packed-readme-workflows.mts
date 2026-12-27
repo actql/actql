@@ -86,6 +86,7 @@ export const packedReadmeCases = Object.freeze([
 // required functional consumers, not extra README or performance labels.
 export const packedCompositionCases = Object.freeze([
   Object.freeze({template: 'deal-review-mock', variant: 'two-models-whole'}),
+  Object.freeze({template: 'deal-review-mock', variant: 'two-models-mixed'}),
   Object.freeze({template: 'deal-review-mock', variant: 'two-models-joined-inputs'}),
   Object.freeze({template: 'deal-review-mock', variant: 'two-models-joined-whole'}),
   Object.freeze({template: 'churn-risk-mock', variant: 'terminal-infer'}),

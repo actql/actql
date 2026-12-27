@@ -14,7 +14,7 @@ import {inspectInstalledConnectorBins} from './installed-connector-bin.mjs';
 import {CLIENT_PACKAGES, packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
 import {verifyNodeBenchmarkPackages, nodeWarmSmallQueryFixtures, nodeBenchmarkFailure} from './node-benchmark-evidence.mjs';
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
-import {signedTwoModelDealReviewFiles, twoModelDealReviewFiles, twoModelWholeDealReviewFiles,
+import {signedMixedDealReviewFiles, signedTwoModelDealReviewFiles, twoModelDealReviewFiles, twoModelWholeDealReviewFiles,
   twoModelJoinedWholeDealReviewFiles, twoModelJoinedInputsDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
 import {multipleTargetMockProjectFiles} from '../adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs';
 import {terminalMockScenario, assertTerminalMockObservation}
@@ -498,14 +498,16 @@ export async function mockWorkflowMetrics({prepared, root, repository, command, 
     return terminalMockWorkflowMetrics({prepared, root, repository, command, counts, onMetric, template, variant: variant as TerminalVariant, accountScenario});
   }
   const multipleTargets = variant === 'multiple-targets';
+  if (variant === 'two-models-mixed') assert(adoptProject, 'Mixed Apply requires the signed project');
   assert.ok(variant === 'readme' || multipleTargets && template === 'churn-risk-mock' ||
-    ['two-models', 'two-models-whole', 'two-models-joined-inputs', 'two-models-joined-whole'].includes(variant) && template === 'deal-review-mock');
+    ['two-models', 'two-models-whole', 'two-models-mixed', 'two-models-joined-inputs', 'two-models-joined-whole'].includes(variant) && template === 'deal-review-mock');
   const fixture = await readFile(join(repository, healthFixtures.workflow));
   const workFixture = await readFile(join(repository, healthFixtures.workObservation));
   const protocolFixture = await readFile(join(repository, healthFixtures.workflowProtocol));
   const multipleTargetFixture = multipleTargets ? await readFile(join(repository,
     'adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs')) : undefined;
   const files: Readonly<Record<string, string>> = multipleTargets ? multipleTargetMockProjectFiles()
+    : variant === 'two-models-mixed' && adoptProject ? signedMixedDealReviewFiles()
     : variant !== 'readme' && adoptProject ? signedTwoModelDealReviewFiles(variant)
     : variant === 'two-models-joined-inputs' ? twoModelJoinedInputsDealReviewFiles()
     : variant === 'two-models-joined-whole' ? twoModelJoinedWholeDealReviewFiles()
@@ -549,7 +551,7 @@ export async function mockWorkflowMetrics({prepared, root, repository, command, 
         environment = {...process.env, HOME: home};
         await adoptProject(project, environment);
       }
-      for (const [phase, expected] of [['capture', 10], ['approve', 11], ['recover', 7]] as const) {
+      for (const [phase, expected] of [['capture', variant === 'two-models-mixed' ? 11 : 10], ['approve', 11], ['recover', 7]] as const) {
         const args = [join(project, 'workflow.mjs'), phase, join(project, 'handoff.json'),
           ...(template === 'churn-risk-mock' && variant === 'readme' ? [] : [template]),
           ...(variant === 'readme' ? [] : [variant])];

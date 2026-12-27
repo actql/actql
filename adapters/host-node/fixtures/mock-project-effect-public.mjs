@@ -18,10 +18,10 @@ const dealReview = template === 'deal-review-mock';
 const multipleTargets = variant === 'multiple-targets';
 const {multipleTargetMockWriteCount} = multipleTargets
   ? await import('./mock-multiple-targets.fixture.mjs') : {};
-assert.ok(variant === 'readme' || multipleTargets && !dealReview || ['two-models', 'two-models-whole', 'two-models-joined-whole', 'two-models-joined-inputs'].includes(variant) && dealReview);
+assert.ok(variant === 'readme' || multipleTargets && !dealReview || ['two-models', 'two-models-whole', 'two-models-mixed', 'two-models-joined-whole', 'two-models-joined-inputs'].includes(variant) && dealReview);
 assert.ok(workPurpose === 'workflow' || workPurpose === 'original-run-control' && phase === 'capture');
 const twoModels = variant !== 'readme' && !multipleTargets, joinedWholeProducer = variant === 'two-models-joined-whole' || variant === 'two-models-joined-inputs';
-const wholeProducer = variant === 'two-models-whole' || joinedWholeProducer;
+const wholeProducer = variant === 'two-models-whole' || variant === 'two-models-mixed' || joinedWholeProducer;
 const C = /^sha256:[0-9a-f]{64}$/u;
 const {expected, checkRows, checkReview, expectedBytes} = await mockProjectWorkflowChecks({template, variant});
 const verifyPublishedInput = process.env.ACTQL_TEST_PUBLISHED_EFFECT_INPUT === '1';
