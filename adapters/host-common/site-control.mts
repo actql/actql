@@ -1,5 +1,120 @@
 import {tuplePair} from './runtime-tuple.mjs';
-import type {SiteControl, SiteHoldingRestoration} from './execution-sites.mjs';
+import type {SynchronousRuntimeData} from './runtime-result.mjs';
+
+declare const coreBrand: unique symbol;
+type CoreHandle<Kind extends string> = Extract<SynchronousRuntimeData, object> &
+  Readonly<{[coreBrand]: Kind}>;
+type SiteHandle = CoreHandle<'Site'>;
+type OperationHandle = CoreHandle<'SiteOperation'>;
+type TransferHandle = CoreHandle<'SiteTransfer'>;
+type HoldingHandle = CoreHandle<'SiteHolding'>;
+export type SiteHoldingRestoration = CoreHandle<'SiteHoldingRestoration'>;
+type CleanupHandle = CoreHandle<'SiteCleanup'>;
+type FailureProgress = CoreHandle<'SiteFailureProgress'>;
+type RetainedCloseProgress = CoreHandle<'RetainedCloseProgress'>;
+type RetainedHoldingProgress = CoreHandle<'RetainedHoldingProgress'>;
+type HostSuccessProgress = CoreHandle<'HostSuccessProgress'>;
+type Optional<Value> = Value | null | undefined;
+
+type Capacity = Readonly<{retainedBytes: bigint; executionBytes: bigint}>;
+type SiteConfiguration = Readonly<{
+  key: string;
+  generation: number;
+  runtimeRevision: string;
+  maxConcurrentOperations: number;
+  maxConcurrentTransfers: number;
+  maxRetainedBytes: bigint;
+  maxExecutionBytes: bigint;
+}>;
+type SiteTiming = Readonly<{
+  startupMilliseconds: bigint | null;
+  transferMilliseconds: bigint | null;
+}>;
+type SitePlanningFacts = SiteTiming & Readonly<{
+  durationMilliseconds: bigint | null;
+  site: SiteHandle;
+  capacity: Capacity;
+  acceptsSiteTransfer: boolean;
+  transferProviderAvailable: boolean;
+  transferRequired: readonly boolean[];
+  sharedTransfer: readonly boolean[];
+  sourceRevoked: readonly boolean[];
+  estimateAvailable: readonly boolean[];
+  transferBytes: readonly bigint[];
+  retainedBytes: readonly bigint[];
+  executionBytes: readonly bigint[];
+}>;
+
+export type ExecutionSiteHostCleanup = Readonly<{
+  rememberRecovery(handle: object): void;
+  rememberUnconfirmed(owner: object): void;
+  rememberClose(close: Promise<unknown>): void;
+  forgetClose(close: Promise<unknown>): void;
+  closes(): readonly Promise<unknown>[];
+  pending(): boolean;
+  beginClose(): boolean;
+  closed(): boolean;
+  reclaim(): Promise<boolean>;
+  failed(): boolean;
+  failure(): unknown;
+  drive<Contribution>(begin: () => Promise<readonly [number, number]>,
+    advance: (first: boolean) => Promise<boolean>, checkpoint: () => boolean,
+    confirmCompletion: () => void, stop: () => void,
+    contributions: readonly Contribution[], finish: (entry: Contribution) => Promise<void>,
+    runFault: (reason: unknown) => void, stopFault: (reason: unknown) => void,
+    finishFault: (entry: Contribution, reason: unknown) => void): Promise<void>;
+}>;
+
+export type SiteControl = Readonly<{
+  create(configuration: SiteConfiguration): Optional<SiteHandle>;
+  available(site: SiteHandle): boolean;
+  revoked(site: SiteHandle): boolean;
+  capacitySupports(site: SiteHandle, retained: bigint, execution: bigint): boolean;
+  bindingCurrent(site: SiteHandle, generation: number, revision: string): boolean;
+  startOperation(site: SiteHandle, retained: bigint, execution: bigint): Optional<OperationHandle>;
+  operationAvailable(operation: OperationHandle): boolean;
+  settleOperation(operation: OperationHandle): boolean;
+  retainOperationHolding(operation: OperationHandle, bytes: bigint): Optional<HoldingHandle>;
+  startTransfer(source: SiteHandle, destination: SiteHandle, retained: bigint, execution: bigint): Optional<TransferHandle>;
+  transferAvailable(transfer: TransferHandle): boolean;
+  settleTransferSource(transfer: TransferHandle): boolean;
+  settleTransferDestination(transfer: TransferHandle): boolean;
+  retainTransferHolding(transfer: TransferHandle, bytes: bigint): Optional<HoldingHandle>;
+  retainHolding(site: SiteHandle, bytes: bigint): Optional<HoldingHandle>;
+  releaseHolding(holding: HoldingHandle): boolean;
+  retainCleanup(site: SiteHandle): Optional<CleanupHandle>;
+  releaseCleanup(cleanup: CleanupHandle): boolean;
+  beginTeardown(site: SiteHandle): undefined;
+  revoke(site: SiteHandle): undefined;
+  status(site: SiteHandle): readonly bigint[];
+  selectCandidate(durations: readonly bigint[], keys: readonly string[]): number;
+  planCandidate(facts: SitePlanningFacts): readonly [number, bigint] | undefined;
+  managedCandidateFallback(retainedInputCount: number, exclusionCodes: readonly number[]): number;
+  beginFailedOperation(cleanupRequired: boolean, alreadySettled: boolean): FailureProgress;
+  recordFailedOperationStop(progress: FailureProgress): boolean;
+  recordFailedOperationSettlement(progress: FailureProgress): boolean;
+  failedOperationAction(progress: FailureProgress): number;
+  beginRetainedClose(): RetainedCloseProgress;
+  beginRetainedHolding(progress: RetainedCloseProgress): Optional<RetainedHoldingProgress>;
+  recordRetainedCloseStarted(progress: RetainedCloseProgress): boolean;
+  recordRetainedCloseSucceeded(progress: RetainedCloseProgress): boolean;
+  recordRetainedCloseFailed(progress: RetainedCloseProgress): boolean;
+  recordRetainedCleanupAuthority(progress: RetainedCloseProgress): boolean;
+  recordRetainedCleanupStopped(progress: RetainedCloseProgress): boolean;
+  recordRetainedHoldingReleased(progress: RetainedHoldingProgress): boolean;
+  retainedCloseAction(progress: RetainedCloseProgress): number;
+  retainedHoldingAction(progress: RetainedHoldingProgress): number;
+  openHostCleanup?(): ExecutionSiteHostCleanup;
+  hostTaskRunOutcome(failed: boolean, runFinished: boolean): number;
+  beginHostTaskSuccess(connectorOwnedOutput: boolean, managedBindingClaimed: boolean): HostSuccessProgress;
+  recordHostTaskSiteCompletion(progress: HostSuccessProgress, ready: boolean): boolean;
+  recordHostTaskCommonCompletion(progress: HostSuccessProgress, completed: boolean): boolean;
+  recordHostTaskOutputRetained(progress: HostSuccessProgress): boolean;
+  recordHostTaskSiteOperationSettled(progress: HostSuccessProgress): boolean;
+  recordHostTaskManagedBinding(progress: HostSuccessProgress, valid: boolean): boolean;
+  hostTaskSiteOperationSettled(progress: HostSuccessProgress): boolean;
+  hostTaskSuccessAction(progress: HostSuccessProgress): number;
+}>;
 
 type Facts = Parameters<SiteControl['planCandidate']>[0];
 
