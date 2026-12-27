@@ -1,7 +1,7 @@
 import {declaredSourceFixtureEnvironment, combineSourceFixtureEnvironments} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 // One adopted Calendar Site for both public launchers and their cold readers.
 import assert from 'node:assert/strict';
-import {execFile} from 'node:child_process';
+import {execFile, spawnSync, type SpawnSyncReturns} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import fs, {readFile, realpath, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
@@ -9,7 +9,7 @@ import type {AddressInfo} from 'node:net';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -27,7 +27,7 @@ import {testAdoptedHttpSourceContract, unorderedSourceTarget, type AdoptedHttpSo
 import {writeDeclaredQuerySource} from '../../../../scripts/fixtures/native-file-query-adoption.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
-import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
 import {nativeFiniteGraphConstructionCapacity, nativeFixtureContractCid}
   from '../../../../scripts/fixtures/native-finite-run-policy.mjs';
 import {inspectNativeLocalSourceFixture, residentSourceFixturePermission, selectFixtureCompute, writeFiniteValuesOperatorFixture} from
@@ -148,7 +148,7 @@ async function assertCalendarContent(execution: Execution, result: string, filen
 }
 
 type CalendarColdResult = {kind: 'serialized'; row: unknown} | {kind: 'graph'; rows: unknown[]}
-  | {kind: 'cancelled'; revision: number};
+  | {kind: 'cancelled'; revision: number; controlRevision: number};
 
 async function readCold(inputPath: string) {
   const {directory, ref, runId, result}: {directory: string; ref: RunReference; runId: string;
@@ -169,6 +169,7 @@ async function readCold(inputPath: string) {
       assert.equal(state.status, 'cancelled');
       assert.equal(state.revision, result.revision);
       assert.equal(state.control?.physical_stop, 'confirmed');
+      assert.equal(state.control?.revision, result.controlRevision);
       assert.equal(state.result_available, false);
       await assert.rejects(execution.result(resultName).all(), {code: 'ResultUnavailable', rowsYielded: 0});
     } else {
@@ -235,13 +236,20 @@ async function runNativeCalendarText({configuration, requests, expectedRequests}
 }
 
 async function assertColdNativeCalendar(path: string, directory: string,
-  {ref, runId, producerPid}: Awaited<ReturnType<typeof runNativeCalendarText>>, result: CalendarColdResult) {
+  {ref, runId, producerPid}: Pick<Awaited<ReturnType<typeof runNativeCalendarText>>, 'ref' | 'runId' | 'producerPid'>,
+  result: CalendarColdResult) {
   await writeFile(path, JSON.stringify({directory, ref, runId, result}), {flag: 'wx'});
   const cold = execute(process.execPath, [fileURLToPath(import.meta.url), coldMode, path], {timeout: 30_000});
   assert(cold.child.pid !== undefined);
   assert.notEqual(cold.child.pid, producerPid);
   assert.notEqual(cold.child.pid, process.pid);
   assert.deepEqual(JSON.parse((await cold).stdout), {pid: cold.child.pid, runId, credentialReads: 0});
+}
+
+function calendarSourceReceipts(journal: DatabaseSync) {
+  return journal.prepare(`SELECT namespace, record_key, revision, CAST(body AS TEXT) AS evidence
+    FROM actql_records WHERE namespace LIKE 'native-credential-use:%'
+      OR namespace LIKE 'native-credential-outcome:%' ORDER BY namespace, record_key`);
 }
 
 async function adoptCalendar(t: TestContext, {
@@ -1503,6 +1511,110 @@ if (process.argv[2] === modelColdMode) {
   });
 
   for (const transport of ['local', 'https'] as const) test(
+    `Calendar ${transport} stops after the first successful receipt through Native CLI cancellation`, async t => {
+      const waiting = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const fixture = await adoptCalendar(t, {cancellation: true, async holdFirstReply() {
+        waiting.resolve();
+        await release.promise;
+      }});
+      const {directory, scratch, configuration, requests, expectedRequests} = fixture;
+      const executable = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+      assert.ok(executable);
+      const runtime = await nativeLocalAdoptionRuntimeForTest(dirname(dirname(executable)));
+      const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+      t.after(() => journal.close());
+      const receipts = calendarSourceReceipts(journal);
+      const publications = journal.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'");
+      assert.deepEqual(receipts.all(), []);
+      const host = await openCalendarClients(transport, fixture);
+      const client = await host.connect();
+      let returned = false;
+      const close = async () => {
+        if (returned) return;
+        await client.close();
+        await host.close();
+        returned = true;
+      };
+      t.after(close);
+
+      let runId: string | undefined;
+      let cancellation: {process: SpawnSyncReturns<string>; receiptCount: number;
+        rowsBefore: ReturnType<typeof receipts.all>; rowsAfter: ReturnType<typeof receipts.all>} | undefined;
+      const runStatement = StatementSync.prototype.run;
+      const receiptWrite = t.mock.method(StatementSync.prototype, 'run', function(this: StatementSync,
+        ...args: unknown[]) {
+        const result = Reflect.apply(runStatement, this, args);
+        if (runId === undefined || cancellation !== undefined ||
+          !args.some(arg => typeof arg === 'string' && arg.startsWith('native-credential-outcome:'))) return result;
+
+        // A separate SQLite reader can see the response only after it commits.
+        // Keep the producer on this turn until the public CLI returns its cancellation.
+        const rowsBefore = receipts.all();
+        if (rowsBefore[0]?.evidence !== 'succeeded\n200') return result;
+        const receiptCount = requests().length;
+        const child = spawnSync(executable, ['--mode', 'local', '--config-root', configuration,
+          '--config-file', 'config.json', 'cancel', runId, '--json'], {
+          env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime},
+          cwd: scratch.path, timeout: 6_000, encoding: 'utf8',
+        });
+        cancellation = {process: child, receiptCount, rowsBefore, rowsAfter: receipts.all()};
+        return result;
+      });
+
+      const signal = AbortSignal.timeout(20_000);
+      const submissionRef = client.newSubmission({nonce: `calendar-stop-after-ok-${transport}`});
+      const submitted = client.startSource(listProgram('cancel-after-successful-receipt'), {format: 'json', submissionRef, signal});
+      try {
+        await Promise.race([waiting.promise, submitted.then(() => assert.fail('Source finished before its held reply'))]);
+        assert.deepEqual(requests(), expectedRequests.slice(0, 1));
+        const accepted = await client.lookupSubmission(submissionRef, {signal});
+        assert.equal(accepted.kind, 'ready');
+        const run = await client.attach(accepted.admission.ref, {signal});
+        const original = await run.status({signal});
+        assert.equal(original.status, 'running');
+        runId = original.run_id;
+        release.resolve();
+        assert.deepEqual((await submitted).ref, run.ref);
+        assert.ok(cancellation, 'The first successful receipt was never observed by the separate Journal reader');
+        assert.equal(cancellation.receiptCount, 1);
+        const {process: cancelled, rowsBefore, rowsAfter} = cancellation;
+        assert.equal(cancelled.error, undefined);
+        assert.equal(cancelled.status, 0, cancelled.stderr);
+        assert.ok(cancelled.pid > 0 && cancelled.pid !== process.pid);
+        const reply = JSON.parse(cancelled.stdout);
+        assert.equal(reply.action, 'accepted');
+        assert.deepEqual(reply.ref, run.ref);
+        assert.deepEqual(rowsBefore.map(row => row.record_key), ['source-read-0', 'source-read-0']);
+        const [outcome, use] = rowsBefore.map(row => row.namespace);
+        assert.ok(typeof outcome === 'string' && typeof use === 'string');
+        assert.equal(outcome.replace('native-credential-outcome:', 'native-credential-use:'), use);
+        assert.deepEqual(rowsAfter, rowsBefore);
+
+        const stopped = await run.wait({until: 'terminal', signal});
+        assert.equal(stopped.status, 'cancelled');
+        assert.ok(stopped.control);
+        assert.equal(stopped.control.physical_stop, 'confirmed');
+        assert.equal(stopped.result_available, false);
+        await assert.rejects(run.result(resultName).all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
+        assert.deepEqual(receipts.all(), []);
+        assert.equal(publications.get()?.count, 0);
+        await close();
+
+        await assertColdNativeCalendar(join(scratch.path, 'cancelled-successful-receipt.json'), directory,
+          {ref: run.ref, runId, producerPid: cancelled.pid}, {kind: 'cancelled', revision: stopped.revision, controlRevision: stopped.control.revision});
+        assert.deepEqual(requests(), expectedRequests.slice(0, 1));
+        assert.deepEqual(receipts.all(), []);
+        assert.equal(publications.get()?.count, 0);
+        scratch.passed();
+      } finally {
+        release.resolve();
+        receiptWrite.mock.restore();
+        await submitted.catch(() => {});
+      }
+    });
+
+  for (const transport of ['local', 'https'] as const) test(
     `Calendar ${transport} cancels the original Source after a durably received retry response`, async t => {
       const retryAfterSeconds = 4;
       const fixture = await adoptCalendar(t, {retryAfterSeconds, cancellation: true});
@@ -1519,9 +1631,7 @@ if (process.argv[2] === modelColdMode) {
       t.after(close);
       const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
       t.after(() => journal.close());
-      const uses = journal.prepare(`SELECT namespace, record_key, revision, CAST(body AS TEXT) AS evidence
-        FROM actql_records WHERE namespace LIKE 'native-credential-use:%'
-          OR namespace LIKE 'native-credential-outcome:%' ORDER BY namespace, record_key`);
+      const uses = calendarSourceReceipts(journal);
       const publications = journal.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'");
       assert.deepEqual(uses.all(), []);
       const waiting = Promise.withResolvers<void>();
@@ -1562,7 +1672,8 @@ if (process.argv[2] === modelColdMode) {
         assert.deepEqual((await submitted).ref, run.ref);
         const stopped = await run.wait({until: 'terminal', signal});
         assert.equal(stopped.status, 'cancelled');
-        assert.equal(stopped.control?.physical_stop, 'confirmed');
+        assert.ok(stopped.control);
+        assert.equal(stopped.control.physical_stop, 'confirmed');
         assert.equal(stopped.result_available, false);
         await assert.rejects(run.result(resultName).all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
         assert.deepEqual(requests(), expectedRequests.slice(0, 1));
@@ -1571,7 +1682,8 @@ if (process.argv[2] === modelColdMode) {
         await close();
 
         const coldFile = join(scratch.path, 'cancelled-run.json');
-        const result: CalendarColdResult = {kind: 'cancelled', revision: stopped.revision};
+        const result: CalendarColdResult = {kind: 'cancelled', revision: stopped.revision,
+          controlRevision: stopped.control.revision};
         const runId = stopped.run_id;
         await writeFile(coldFile, JSON.stringify({directory, ref: run.ref, runId, result}), {flag: 'wx'});
         const cold = execute(process.execPath, [fileURLToPath(import.meta.url), coldMode, coldFile], {timeout: 20_000});
