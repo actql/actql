@@ -437,7 +437,7 @@ test('installed Workerd preserves Native relation Results and isolates refused r
         method: 'POST', body: JSON.stringify({originals: workerdRuntimeOriginals('a'.repeat(40)), aql, names}),
       });
       if (!reply.ok) assert.fail(await reply.text());
-      const {initial, cold, starts, startsAfterPlan, providerIo} = await reply.json() as
+      const {initial, discardedOriginalObservation, cold, denied, starts, startsAfterPlan, providerIo} = await reply.json() as
         Awaited<ReturnType<typeof import('./installed-named-results.fixture.mjs').reopenNamedResults>>;
       assert.equal(initial.status.status, 'succeeded');
       assert.equal(initial.status.control?.physical_stop, 'confirmed');
@@ -446,9 +446,12 @@ test('installed Workerd preserves Native relation Results and isolates refused r
       for (const {artifactCid, publication} of initial.results) {
         assert.ok(publication?.artifact);
         assert.equal(publication.artifact.result_artifact_cid, artifactCid);
+        assert.match(publication.artifact.logical_result_cid, /^sha256:[0-9a-f]{64}$/);
       }
       assert.equal(new Set(initial.results.map(result => result.artifactCid)).size, names.length);
       assert.equal(new Set(initial.results.map(result => result.publication!.artifact!.logical_result_cid)).size, names.length);
+      assert.equal(discardedOriginalObservation, true);
+      assert.equal(denied, 'RunStateAccessDenied');
       assert.deepEqual(cold.ref, initial.ref);
       assert.deepEqual(cold.results, initial.results);
       assert.equal(cold.status.run_id, initial.status.run_id);
