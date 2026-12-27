@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type {Client, getCheckInput} from '@actql/sdk';
+import type {CheckOutcome, Client} from '@actql/sdk';
 
 type Location = {document_id: 'source'; kind: 'text'; precision: 'exact'; start_byte: number; end_byte: number}
   | {document_id: 'program' | 'parameters'; kind: 'structured'; pointer: string};
@@ -38,7 +38,8 @@ const cases: readonly Case[] = [
     diagnostic: {code: 'program_structure_invalid', facts: {issue: 'unexpected_null'}, location: pointer('program', '/stages')}},
 ];
 
-export async function exercisePublicCheckDiagnostics(client: Pick<Client, 'check'>, inputFor: typeof getCheckInput) {
+export async function exercisePublicCheckDiagnostics(client: Pick<Client, 'check'>,
+  inputFor: (outcome: CheckOutcome, documentId: string) => {revision: string} | undefined) {
   for (const fixture of cases) {
     const outcome = 'source' in fixture
       ? await client.check(fixture.source, {kind: 'text', scope: 'bound_input', format: 'sql',

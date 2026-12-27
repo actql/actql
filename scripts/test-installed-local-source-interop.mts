@@ -19,6 +19,7 @@ import {runInstalledSaveCancellationReplay} from './native-save-cancellation-sce
 import {canonicalText} from './check-canonical-json.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
+import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
 import {countSourceCredentialJournalEntries} from './fixtures/local-file-credential-journal.fixture.mjs';
 import {committedEffectApprovalExit} from './fixtures/committed-effect-approval.fixture.mjs';
 import {adoptedDirectModelProfile, adoptedDirectModelProgram, checkAdoptedDirectModelRequest}
@@ -1902,7 +1903,8 @@ async function checkAdoptedSourceNamespace() {
 async function checkLocalSourceRegistrationVisibility() {
   for (const canRead of [true, false]) {
     const action = canRead ? 'check-visible-source-registration' : 'check-hidden-source-registration';
-    const {root, sourceDirectory, sourceFiles, program, runtime} = await fixture('local-' + action, {residentQueryAlias: true});
+    const {root, sourceDirectory, sourceFiles, program, runtime, journal} =
+      await fixture('local-' + action, {residentQueryAlias: true});
     const path = join(sourceDirectory, 'account.json');
     const account = JSON.parse(await readFile(path, 'utf8'));
     const entries = account.entries.filter((entry: {entry_id: string}) => canRead || entry.entry_id !== 'read-source-0');
@@ -1918,6 +1920,7 @@ async function checkLocalSourceRegistrationVisibility() {
     const env = {...process.env, HOME: join(root, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
     child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
       'adopt', '--json'], root, env, 'adopt-local-' + action);
+    if (canRead) await checkPublicCliDiagnostics({cli, root, sourceDirectory, journal, env}, child);
     for (const file of sourceFiles) await rename(file, file + '.withheld');
     child(['--input-type=module', '-e', sdkOperation, root, action, program], consumer, env, 'sdk-local-' + action);
   }
