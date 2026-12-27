@@ -257,9 +257,27 @@ async fn check_row_source_decisions(
   assert_eq(no_port, Some(@authorization.DELEGATION_UNAVAILABLE_CODE))
   for
     scenario in [
-      "allow", "deny", "site-deny", "reject", "changed", "revoked", "permit",
+      "allow", "deny", "site-deny", "reject", "changed", "revoked", "foreign-acquisition",
+      "permit",
     ] {
     let selection = match scenario {
+      "foreign-acquisition" => {
+        guard http else { continue }
+        // Keep the same approved read, Site and view. Only the manifest
+        // binding of this acquisition changes under the original answer.
+        let replaced = {
+          ..installation,
+          manifest_cid: "sha256:" + "c".repeat(64),
+        }
+        let changed = rows
+          .row_acquisition_original(0, (0, 0, 0), tuple, replaced)
+          .unwrap()
+        assert_not_eq(
+          changed.physical_binding_cid,
+          original.physical_binding_cid,
+        )
+        RowReads(rows, Some(replaced))
+      }
       "allow" => NativeLocalSourceDecisionPlan::RowReads(rows, None)
       "site-deny" => {
         guard site is Some(authority) else { continue }
@@ -296,7 +314,15 @@ async fn check_row_source_decisions(
       let subject = offered.subject()
       guard subject.tuple == tuple &&
         subject.boundary is Acquisition &&
-        subject.subject_cid == subject_cid &&
+        subject.subject_cid ==
+        (if scenario == "foreign-acquisition" {
+          @host.client_source_acquisition_subject_cid({
+            ..original,
+            physical_binding_cid: "sha256:" + "c".repeat(64),
+          }).unwrap()
+        } else {
+          subject_cid
+        }) &&
         subject.context_cid == @host.client_request_scope_cid(request) &&
         offered.answering_authorities() == ["host-policy"] else {
         abort("Source offer lost its physical read, selection or Request")
@@ -310,7 +336,7 @@ async fn check_row_source_decisions(
         )
       }
       let binding : @authorization.AnswerBinding = {
-        subject,
+        subject: { ..subject, subject_cid, },
         authority: "host-policy",
       }
       if scenario == "reject" {
