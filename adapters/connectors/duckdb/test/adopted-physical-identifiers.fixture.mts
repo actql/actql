@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {constants} from 'node:fs';
 import {copyFile, mkdir, rename, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
@@ -240,7 +241,8 @@ export async function checkAdoptedDuckDbPhysicalIdentifiers({root, consumer, cli
   root: string; consumer: string; cli: string;
 }) {
   await mkdir(root, {mode: 0o700});
-  const database = join(root, 'records.duckdb');
+  const databaseName = 'récords.duckdb';
+  const database = join(root, databaseName);
   const schema = 'schéma', table = 'tâble';
   const schemas = [schema, schema.normalize('NFD')];
   const tables = [table, table.normalize('NFD')];
@@ -292,8 +294,15 @@ export async function checkAdoptedDuckDbPhysicalIdentifiers({root, consumer, cli
         sources: [{database, schema: schemas[0], table: tables[0]},
           {database, schema: schemas[1], table: tables[1], sourceRef: secondBinding.source_ref}]}, packageDirectory);
       if (sourcePath === 'query' && mode === 'local') {
-        const alternate = 'alternate.duckdb';
-        await copyFile(database, join(directory, alternate));
+        let alternate = databaseName.normalize('NFD');
+        try {
+          await copyFile(database, join(directory, alternate), constants.COPYFILE_EXCL);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+          // Some filesystems treat both Unicode names as the same entry.
+          alternate = 'alternate.duckdb';
+          await copyFile(database, join(directory, alternate), constants.COPYFILE_EXCL);
+        }
         for (const changed of [{database_file: alternate}, {schema: schemas[1]}, {table: tables[1]}]) {
           const observed = JSON.parse(execFileSync(process.execPath, [
             '--input-type=module', '-e', queryConsumer, directory, input, handoff, 'changed-target',
@@ -307,7 +316,7 @@ export async function checkAdoptedDuckDbPhysicalIdentifiers({root, consumer, cli
         {cwd: consumer, env, encoding: 'utf8', timeout: 30000}));
       const fresh = run('submit');
       assert.deepEqual(fresh.rows, [{id: 3, left_amount: 11, right_amount: 22}]);
-      await rename(join(directory, 'records.duckdb'), join(directory, 'records.duckdb.withheld'));
+      await rename(join(directory, databaseName), join(directory, databaseName + '.withheld'));
       const cold = run('cold');
       assert.notEqual(cold.pid, fresh.pid);
       assert.equal(cold.runId, fresh.runId);
@@ -330,7 +339,7 @@ export async function checkAdoptedDuckDbPhysicalIdentifiers({root, consumer, cli
       ['--input-type=module', '-e', cleanupConsumer, directory, join(root, 'query.json'), handoff, phase, mode, cert, key],
       {cwd: consumer, env, encoding: 'utf8', timeout: 30000}));
     const fresh = run('submit');
-    for (const name of ['records.duckdb', 'other-records.duckdb']) {
+    for (const name of [databaseName, 'other-records.duckdb']) {
       await rename(join(directory, name), join(directory, name + '.withheld'));
     }
     const cold = run('cold');
