@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash, timingSafeEqual} from 'node:crypto';
 import {build} from 'esbuild';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
@@ -139,6 +139,62 @@ test('Workerd returns the original fetch reader on refusal, cancellation and EOF
   } finally { await runtime.dispose(); }
 });
 
+type InstalledCases = typeof import('./installed-host.fixture.mjs');
+
+function checkInstalledRuns(activation: Awaited<ReturnType<InstalledCases['exerciseProtected']>>,
+  admission: Awaited<ReturnType<InstalledCases['exercise']>>) {
+  assert.deepEqual(activation.beforeAllow, {starts: 0, cleanups: 0});
+  assert.equal(activation.missing, 'LocalHostOpeningUnavailable');
+  assert.equal(activation.lost, 'LocalHostOpeningUnavailable');
+  assert.equal(activation.changed, 'LocalHostOpeningUnavailable');
+  assert.equal(activation.first.code, 'ACTQL_E_ACCOUNT_DENIED');
+  assert.deepEqual(activation.cold.saved, activation.first);
+  assert.equal(activation.cold.next.code, 'ACTQL_E_ACCOUNT_DENIED');
+  assert.notEqual(activation.cold.next.submissionRef.nonce, activation.first.submissionRef.nonce);
+  assert.equal(activation.cold.next.submissionRef.epoch.authorityScopeCid,
+    activation.first.submissionRef.epoch.authorityScopeCid);
+  assert.deepEqual(activation.result.rows, [{n: 7}]);
+  assert.deepEqual(activation.reopened, activation.result);
+  assert.deepEqual(activation.starts, [{ref: activation.result.ref}]);
+  assert.deepEqual(activation.failures, []);
+  assert.equal(activation.cleanups.length, 1);
+  assert.equal((activation.cleanups[0] as {resourceUsage: {attempts: string}}).resourceUsage.attempts, '1');
+  const {original, reopened, starts, closed, foreign} = admission;
+  assert.equal(original.aborted, 'SubmissionNotSent');
+  assert.equal(original.stopped, 'SubmissionNotSent');
+  assert.equal(original.startsBeforeSubmission, 0);
+  assert.equal(original.closeWhileLeased, 'ClientCleanupPending');
+  assert.equal(original.durability, 'volatile');
+  assert.equal(original.result.status, 'succeeded');
+  assert.deepEqual(original.result.rows, [{n: 7}]);
+  assert.deepEqual(original.result.sample, {state: 'forbidden'});
+  assert.deepEqual(reopened.result, original.result);
+  assert.deepEqual(reopened.submission, original.admission);
+  for (const reply of [original.admission, reopened.lookup]) {
+    assert.equal(reply.durability, 'volatile');
+    assert.deepEqual(reply.ref, original.result.ref);
+  }
+  assert.equal(starts, 1);
+  assert.equal(closed, 'ClientConnectionDenied');
+  assert.equal(foreign, 'RunStateAccessDenied');
+}
+
+test('the installed SDK on Node enforces the same Worker Account, cancellation and reopening', async () => {
+  const {workerdRuntimeOriginals} = await import('../../scripts/native-cli-default-assets.mjs');
+  const originals = workerdRuntimeOriginals('a'.repeat(40));
+  const {exerciseProtected, exercise} = await import('./installed-host.fixture.mjs');
+  // Workerd exposes this primitive on SubtleCrypto. Node exports it separately.
+  const subtle = crypto.subtle;
+  const previous = Object.getOwnPropertyDescriptor(subtle, 'timingSafeEqual');
+  Object.defineProperty(subtle, 'timingSafeEqual', {value: timingSafeEqual, configurable: true});
+  try {
+    checkInstalledRuns(await exerciseProtected(originals), await exercise(originals));
+  } finally {
+    if (previous) Object.defineProperty(subtle, 'timingSafeEqual', previous);
+    else Reflect.deleteProperty(subtle, 'timingSafeEqual');
+  }
+});
+
 test('the installed SDK on workerd reopens one volatile Run under a nested home and refuses another registration', async () => {
   const {workerdRuntimeOriginals} = await import('../../scripts/native-cli-default-assets.mjs');
   const originals = workerdRuntimeOriginals('a'.repeat(40));
@@ -197,43 +253,10 @@ test('the installed SDK on workerd reopens one volatile Run under a nested home 
       const sha256 = createHash('sha256').update(wire).digest('hex');
       assert.deepEqual(await attempt({...originals, wire, sha256}, '/home/worker/state'), refusal, role);
     }
-    const activation = await attempt(originals, '/protected') as
-      Awaited<ReturnType<typeof import('./installed-host.fixture.mjs').exerciseProtected>>;
-    assert.deepEqual(activation.beforeAllow, {starts: 0, cleanups: 0});
-    assert.equal(activation.missing, refusal.code);
-    assert.equal(activation.lost, refusal.code);
-    assert.equal(activation.changed, refusal.code);
-    assert.equal(activation.first.code, 'ACTQL_E_ACCOUNT_DENIED');
-    assert.deepEqual(activation.cold.saved, activation.first);
-    assert.equal(activation.cold.next.code, 'ACTQL_E_ACCOUNT_DENIED');
-    assert.notEqual(activation.cold.next.submissionRef.nonce, activation.first.submissionRef.nonce);
-    assert.equal(activation.cold.next.submissionRef.epoch.authorityScopeCid,
-      activation.first.submissionRef.epoch.authorityScopeCid);
-    assert.deepEqual(activation.result.rows, [{n: 7}]);
-    assert.deepEqual(activation.reopened, activation.result);
-    assert.deepEqual(activation.starts, [{ref: activation.result.ref}]);
-    assert.deepEqual(activation.failures, []);
-    assert.equal(activation.cleanups.length, 1);
-    assert.equal((activation.cleanups[0] as {resourceUsage: {attempts: string}}).resourceUsage.attempts, '1');
-    const {original, reopened, starts, closed, foreign} = await attempt(originals, '/exercise') as
-      Awaited<ReturnType<typeof import('./installed-host.fixture.mjs').exercise>>;
-    assert.equal(original.aborted, 'SubmissionNotSent');
-    assert.equal(original.stopped, 'SubmissionNotSent');
-    assert.equal(original.startsBeforeSubmission, 0);
-    assert.equal(original.closeWhileLeased, 'ClientCleanupPending');
-    assert.equal(original.durability, 'volatile');
-    assert.equal(original.result.status, 'succeeded');
-    assert.deepEqual(original.result.rows, [{n: 7}]);
-    assert.deepEqual(original.result.sample, {state: 'forbidden'});
-    assert.deepEqual(reopened.result, original.result);
-    assert.deepEqual(reopened.submission, original.admission);
-    for (const reply of [original.admission, reopened.lookup]) {
-      assert.equal(reply.durability, 'volatile');
-      assert.deepEqual(reply.ref, original.result.ref);
-    }
-    assert.equal(starts, 1);
-    assert.equal(closed, 'ClientConnectionDenied');
-    assert.equal(foreign, 'RunStateAccessDenied');
+    checkInstalledRuns(
+      await attempt(originals, '/protected') as Awaited<ReturnType<InstalledCases['exerciseProtected']>>,
+      await attempt(originals, '/exercise') as Awaited<ReturnType<InstalledCases['exercise']>>,
+    );
     const unsupported = await runtime.dispatchFetch('http://worker.test/model');
     assert.deepEqual(await unsupported.json(), {code: 'MoonBitHostFailure'});
   } finally { await runtime.dispose(); }

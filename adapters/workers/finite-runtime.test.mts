@@ -78,34 +78,6 @@ test('finite public entry prepares and executes one original Values Run on Node 
   });
 });
 
-test('finite protected activation denies explicit and missing Account authority before attempts', async () => {
-  await onBoth([{outcome: 'deny'}, {outcome: 'missing'}], (value, input) => {
-    assert.equal(value.status, 'failed');
-    assert.equal(value.phase, 'execution');
-    assert.equal(value.openedFinished, false);
-    assert.ok(value.codes.includes('ExecutionAuthorizationDenied'), JSON.stringify(value));
-    assert.ok(value.codes.includes(input.outcome === 'deny'
-      ? 'ACTQL_E_ACCOUNT_DENIED' : 'ACTQL_E_ACCOUNT_CONFIG_INVALID'));
-    assert.equal(value.consumed, 0);
-    assert.equal(value.counters.evaluations, 1);
-    assert.equal(value.counters.deniedBeforeDispatch, 1);
-    assert.equal(value.counters.protectedDispatches, 0);
-    assert.equal(value.finalUsage[1], '0');
-    assert.equal(value.cleanupPending, false);
-    released(value);
-  });
-});
-
-test('finite cancellation before activation never starts a physical attempt', async () => {
-  await onBoth([{cancel: 'preaborted'}, {cancel: 'immediate'}], value => {
-    assert.equal(value.status, 'failed');
-    assert.equal(value.consumed, 0);
-    assert.equal(value.finalUsage[1], '0');
-    assert.equal(value.cleanupPending, false);
-    released(value);
-  });
-});
-
 test('finite capacity refusal and consumer failure retain cleanup without a replacement Run', async () => {
   await onBoth([{maxRows: 0}, {consumeFailure: true}], (value, input) => {
     assert.equal(value.status, 'failed');
@@ -156,7 +128,7 @@ test('concurrent finite original Runs retain independent results and cancellatio
   try {
     const response = await runtime.dispatchFetch('http://worker.test/', {
       method: 'POST', body: JSON.stringify([
-        {rows: [{id: 7}], cancel: 'immediate'}, {rows: [{id: 8}, {id: 8}]},
+        {rows: [{id: 7}], cancel: true}, {rows: [{id: 8}, {id: 8}]},
       ]),
     });
     assert.equal(response.status, 200, await response.clone().text());

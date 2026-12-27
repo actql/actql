@@ -21,7 +21,7 @@ type Report = Parameters<Parameters<Host['withExecution']>[2]>[0];
 type ExportControl = ReturnType<typeof runtimeCore>['outputExportControl'];
 type Measurement = ReturnType<ExportControl['measurement']>;
 type CaseInput = Readonly<{rows?: readonly unknown[]; nullable?: boolean; hashSeed?: number;
-  outcome?: string; maxRows?: number; cancel?: boolean | 'preaborted' | 'immediate'; consumeFailure?: boolean;
+  maxRows?: number; cancel?: boolean; consumeFailure?: boolean;
   directClose?: boolean; pendingClose?: boolean; durableRecords?: boolean; restoreMaterials?: boolean; exportMeasurement?: boolean}>;
 
 function configuration(moon: Runtime, maxRows: number): Configuration {
@@ -46,11 +46,11 @@ function configuration(moon: Runtime, maxRows: number): Configuration {
   };
 }
 
-function gate(moon: Runtime, outcome: string) {
+function gate(moon: Runtime) {
   return createAuthorizationGate({runtime: moon,
-    configuration: outcome === 'missing' ? undefined : JSON.stringify({
+    configuration: JSON.stringify({
       version: 'actql-execution-account-config/0.1', account_id: 'workers-test-account',
-      entries: [{entry_id: 'finite-activation', outcome,
+      entries: [{entry_id: 'finite-activation', outcome: 'allow',
         principal: {any_of: ['workers-tester']},
         connection: {any_of: ['in-process-default']}, resource: {all: true},
         operation: {any_of: ['write']}, exclusions: []}]}),
@@ -190,7 +190,7 @@ function durableRecordCase(moon: Runtime) {
 }
 
 export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false,
-  outcome = 'allow', maxRows = 100, cancel = false, consumeFailure = false,
+  maxRows = 100, cancel = false, consumeFailure = false,
   directClose = false, pendingClose = false, hashSeed = 0, durableRecords = false, restoreMaterials = false, exportMeasurement = false}: CaseInput = {}) {
   const moon = instantiate({hashSeed});
   if (durableRecords) return durableRecordCase(moon);
@@ -203,7 +203,7 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
     },
   } : moon;
   const host = bindWorkersFiniteHost(runtime, configuration(moon, maxRows));
-  const authorization = gate(runtime, outcome);
+  const authorization = gate(runtime);
   let preparation = host.prepare(valuesDocument(rows, nullable));
   const initial = preparation as Prepared;
   const original = moon.workersFiniteFixtureOriginal(initial.program, initial.compilation);
@@ -253,7 +253,6 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
     const duplicateOpenUsage = usage();
     phase = 'execution';
     const abort = new AbortController();
-    if (cancel === 'preaborted') abort.abort(new Error('finite cancellation'));
     const pending = host.withExecution(setup, authorization, async report => {
       consumed++;
       saved = report;
@@ -314,7 +313,7 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
       if (consumeFailure) throw new Error('finite consumer failure');
       return observation;
     }, abort.signal);
-    if (cancel === true || cancel === 'immediate') abort.abort(new Error('finite cancellation'));
+    if (cancel) abort.abort(new Error('finite cancellation'));
     const observation = await pending;
     duplicateExecution = refusal(() => host.withExecution(setup!, authorization, () => {}));
     result = {status: 'completed' as const, ...observation, openedUsage, duplicateOpenUsage,

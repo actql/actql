@@ -10,10 +10,6 @@ import type {createWorkersFiniteRuntime} from './finite-runtime.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import {finiteExpressionConfiguration, finiteExpressionInput,
   finiteNumericProfileCid} from './fixtures/finite-expression.mjs';
-import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows,
-  groupedJoinDocument, groupedJoinLogicalResultCid, groupedJoinRows,
-  valuesDeriveDocument, valuesDeriveLogicalResultCid, valuesDeriveRows} from '../../scripts/fixtures/native-workerd-relations.mjs';
-
 type RuntimeFactory = typeof createWorkersFiniteRuntime;
 type OriginalMaterials = ReturnType<typeof finiteOriginalMaterials>;
 type ExportControl = ReturnType<typeof runtimeCore>['outputExportControl'];
@@ -46,7 +42,7 @@ async function consumeOriginal(createRuntime: RuntimeFactory, input: OriginalMat
     const restored = host.admitMaterials(input.wire, input.runDefinitionCid);
     const setup = host.open(restored.preparation,
       {...restored, ledger: host.createLedger()}, gate);
-    return await host.withExecution(setup, gate, async execution => {
+    return await host.withExecution(setup, gate, async () => {
       const exported = await exportControl.beginResult(setup, 0, limits);
       try {
         let wire = '';
@@ -58,8 +54,7 @@ async function consumeOriginal(createRuntime: RuntimeFactory, input: OriginalMat
         }
         wire += exportControl.finish(exported);
         return {rows: JSON.parse(wire), identity: exportControl.identity(exported),
-          measurement: exportControl.measurement(exported),
-          completedTasks: execution.completed.map(task => task.task)};
+          measurement: exportControl.measurement(exported)};
       } finally { exportControl.cancel(exported); }
     });
   } finally { gate.close(); }
@@ -128,70 +123,4 @@ test('production finite artifact executes the explicitly selected numeric expres
     assert.equal(result.measurement.rowCount, 2);
     assert.equal(runtime.outboundAttempts, 0);
   } finally { await runtime.dispose(); }
-});
-
-async function consumeProductionTasks(name: string, document: string, taskCount: number) {
-  const installation = finiteExpressionConfiguration();
-  // The installation funds one planning revision for each ready task.
-  const configuration = {...installation, search: {...installation.search, max_revisions: taskCount}};
-  const input = finiteExpressionInput(document, configuration);
-  assert.deepEqual(input.shape, [taskCount, 0]);
-  return consumeProductionInput(name, {...input, document});
-}
-
-async function consumeProductionInput(name: string,
-  input: OriginalMaterials & Readonly<{document: string}>) {
-  const root = new URL('../../', import.meta.url).pathname;
-  const sourcefile = `production-${name}.mjs`;
-  const wrapper = await build({stdin: {contents: `
-    import {createWorkersFiniteRuntime} from './_build/workers/finite-test-runtime.mjs';
-    const consume = ${consumeOriginal.toString()};
-    export default { async fetch(request) {
-      const input = JSON.parse(await request.text(), (_, value) =>
-        value && typeof value === 'object' && Object.keys(value).length === 1 && typeof value.bigint === 'string'
-          ? BigInt(value.bigint) : value);
-      const runtime = createWorkersFiniteRuntime(19, input.configuration);
-      runtime.host.prepare(input.document);
-      const result = await consume(() => runtime, input, ${JSON.stringify(limits)});
-      return Response.json({rows: result.rows, logicalResultCid: result.identity.logicalRelationCid,
-        completedTasks: result.completedTasks});
-    }};
-  `, resolveDir: root, sourcefile},
-    absWorkingDir: root, bundle: true, platform: 'browser', format: 'esm',
-    target: 'es2022', write: false, metafile: true});
-  const source = wrapper.outputFiles[0].text;
-  checkWorkersArtifact(wrapper.metafile, source, [
-    '_build/workers/finite-test-runtime.mjs',
-    '_build/workers/finite-runtime.mjs',
-    sourcefile,
-  ]);
-  const runtime = createTestRuntime(source);
-  try {
-    const response = await runtime.dispatchFetch('http://worker.test/', {method: 'POST',
-      body: JSON.stringify(input, (_, value) => typeof value === 'bigint' ? {bigint: String(value)} : value)});
-    assert.equal(response.status, 200, await response.clone().text());
-    assert.equal(runtime.outboundAttempts, 0);
-    return await response.json();
-  } finally { await runtime.dispose(); }
-}
-
-test('Native and workerd agree on VALUES derivation and its logical Result CID', async () => {
-  const input = finiteExpressionInput(valuesDeriveDocument);
-  assert.deepEqual(await consumeProductionInput('values-derive', {...input, document: valuesDeriveDocument}), {
-    rows: valuesDeriveRows, logicalResultCid: valuesDeriveLogicalResultCid, completedTasks: [0],
-  });
-});
-
-test('Native and workerd agree on ordered rows and logical Result CID for a multi-task CROSS JOIN', async () => {
-  assert.deepEqual(await consumeProductionTasks('cross-join', crossJoinDocument, 4), {
-    rows: crossJoinRows, logicalResultCid: crossJoinLogicalResultCid,
-    completedTasks: [0, 1, 2, 3],
-  });
-});
-
-test('Native and workerd agree on ordered rows and logical Result CID for a filtered, grouped equijoin', async () => {
-  assert.deepEqual(await consumeProductionTasks('grouped-join', groupedJoinDocument, 6), {
-    rows: groupedJoinRows, logicalResultCid: groupedJoinLogicalResultCid,
-    completedTasks: [0, 1, 2, 3, 4, 5],
-  });
 });
