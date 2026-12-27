@@ -175,6 +175,21 @@ if (requiresFixture('src/platform_native/remote_journal')) {
     throw new Error(`Native WAL fixture compilation failed: ${compiled.error?.message ?? compiled.signal ?? compiled.status}`);
   }
 }
+// The selected test library delegates to real SQLite and loses the first
+// schema COMMIT reply and two close attempts on that same connection.
+let schemaReplyLossFixture;
+if (requiresFixture('src/platform_native/remote_journal', 'src/platform_native/runtime_bundle')) {
+  const darwin = process.platform === 'darwin';
+  schemaReplyLossFixture = join(namespace, 'schema-reply-loss.' + (darwin ? 'dylib' : 'so'));
+  const linkedSQLite = darwin ? ['-dynamiclib', '-Wl,-reexport-lsqlite3'] :
+    ['-shared', '-fPIC', '-Wl,--no-as-needed', '-l:libsqlite3.so.0', '-ldl'];
+  const compiled = spawnSync('cc', ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+    join(root, 'scripts/fixtures/native-schema-reply-loss.c'), ...linkedSQLite,
+    '-o', schemaReplyLossFixture], {stdio: 'inherit'});
+  if (compiled.error || compiled.signal || compiled.status !== 0) {
+    throw new Error(`Native schema reply fixture compilation failed: ${compiled.error?.message ?? compiled.signal ?? compiled.status}`);
+  }
+}
 const clientFiles = requiresFixture('src/cmd/native_client')
   ? nativeClientFileFixture(namespace) : {};
 const httpLifetime = requiresFixture('src/cmd/native_remote_resident_site')
@@ -192,6 +207,7 @@ const fixtureEnvironment = {
   ...readerCustody,
   ...projectConfiguration,
   ...(walFixture ? {ACTQL_TEST_NATIVE_UNCLOSED_SQLITE_FIXTURE: walFixture} : {}),
+  ...(schemaReplyLossFixture ? {ACTQL_TEST_NATIVE_SCHEMA_REPLY_LOSS_LIBRARY: schemaReplyLossFixture} : {}),
   ACTQL_TEST_NATIVE_REMOTE_STANDARD_ROOT: join(namespace, 'standard'),
   ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_ROOT: join(namespace, 'bundles'),
   ACTQL_TEST_NATIVE_EXECUTOR_SLOT_ROOT: join(namespace, 'executor-slot'),

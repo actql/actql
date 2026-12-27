@@ -221,3 +221,46 @@ test "Site admission opens only the registered current generation" {
     _ => fail("admission borrowed the wrong generation")
   }
 }
+
+///|
+test "Site Journal retains pending close after the original schema commit" {
+  let library = @sqlite.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_SCHEMA_REPLY_LOSS_LIBRARY").unwrap(),
+  ).unwrap()
+  let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let path = root + "/schema-reply-site.sqlite3"
+  let control = test_control(test_site())
+  guard open_journal_with_custody(library, path, 262144L, control)
+    is Err(CleanupRequired(failure)) else {
+    fail("a lost schema reply did not preserve acquisition custody")
+    return
+  }
+  assert_true(failure.issue() is Physical(@sqlite.DatabaseOpen(_)))
+  let original = failure.failed_open.unwrap()
+  assert_true(failure.retry_cleanup() is Err(Physical(_)))
+  assert_true(
+    failure.failed_open is Some(same) && physical_equal(same, original),
+  )
+  failure.retry_cleanup().unwrap()
+  failure.retry_cleanup().unwrap()
+  assert_true(failure.failed_open is None)
+  assert_true(failure.issue() is Physical(@sqlite.DatabaseOpen(_)))
+  let committed = library.open_existing_database(path, 262144L).unwrap()
+  assert_true(
+    committed.read("site_metadata", "binding") is Err(@sqlite.NotFound),
+  )
+  committed.close_checked().unwrap()
+  guard open_journal_with_custody(
+      library,
+      path,
+      262144L,
+      control,
+      existing_binding_only=true,
+    )
+    is Err(CleanupRequired(unbound)) else {
+    fail("schema alone must not admit a Site binding")
+    return
+  }
+  assert_true(unbound.issue() is StaleSiteBinding)
+  unbound.retry_cleanup().unwrap()
+}

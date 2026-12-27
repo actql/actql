@@ -674,3 +674,58 @@ test "Bundle hash cleanup retires same context after denial before an Unknown Re
   assert_eq(bundle_close_database_attempts(store.database), 0)
   assert_false(store.closed)
 }
+
+///|
+test "Bundle Store retains pending close after the original schema commit" {
+  let (_, crypto, path) = bundle_open_custody_fixture("schema-reply-bundle")
+  let library = @sqlite.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_SCHEMA_REPLY_LOSS_LIBRARY").unwrap(),
+  ).unwrap()
+  let open = existing => {
+    open_runtime_bundle_store_with_custody(
+      library,
+      crypto,
+      path,
+      native_bundle_authorities(),
+      "aarch64-apple-darwin",
+      22L,
+      8,
+      8,
+      1048576L,
+      existing_catalog_only=existing,
+    )
+  }
+  guard open(false) is Err(CleanupRequired(failure)) else {
+    fail("a lost schema reply did not preserve acquisition custody")
+    return
+  }
+  assert_true(failure.issue() is Database(@sqlite.DatabaseOpen(_)))
+  let original = failure.failed_database.unwrap()
+  let root = failure.root.unwrap()
+  let lock = failure.lock.unwrap()
+  assert_true(failure.retry_cleanup() is Err(Database(_)))
+  assert_true(
+    failure.failed_database is Some(same) && physical_equal(same, original),
+  )
+  assert_true(failure.root is Some(same) && physical_equal(same, root))
+  assert_true(failure.lock is Some(same) && physical_equal(same, lock))
+  failure.retry_cleanup().unwrap()
+  failure.retry_cleanup().unwrap()
+  assert_true(failure.failed_database is None)
+  assert_true(failure.root is None)
+  assert_true(failure.lock is None)
+  assert_true(failure.issue() is Database(@sqlite.DatabaseOpen(_)))
+  let committed = library
+    .open_existing_database(path + "/.actql-runtime-bundle.sqlite3", 1048576L)
+    .unwrap()
+  assert_true(
+    committed.read("runtime_bundle", "catalog") is Err(@sqlite.NotFound),
+  )
+  committed.close_checked().unwrap()
+  guard open(true) is Err(CleanupRequired(unbound)) else {
+    fail("schema alone must not admit a Bundle catalog")
+    return
+  }
+  assert_true(unbound.issue() is Database(@sqlite.NotFound))
+  unbound.retry_cleanup().unwrap()
+}
