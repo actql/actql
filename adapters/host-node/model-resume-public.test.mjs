@@ -616,17 +616,22 @@ for (const count of [1, 2]) {
   test(count === 1 ? title : title + ' with an untouched suffix', async t => {
     // The four responses alone occupy all 32 default payload objects.
     // Fund both scopes using the same per-scope evidence bound as the capacity test.
-    const f = await fixture(t, {immediate: true, combined: true, composed: true, count,
+    const f = await fixture(t, {immediate: true, combined: true, composed: true, readComposedOther: true, count,
       ...(count === 1 ? {} : {batches: 1, retainedEvidenceObjects: 2 * (count * 7 + 3)})});
     const lost = f.phase('immediate-crash-saved', {}, 77);
     assert.equal(lost.boundary, 'infer_model_settlement_committed');
     const resumed = f.phase('resume');
     assert.deepEqual(resumed.ref, lost.ref);
     assert.equal(resumed.status, 'succeeded');
-    assert.deepEqual(resumed.rows, expectedRows(count));
+    const expected = expectedRows(count);
+    assert.deepEqual(resumed.rows, expected);
+    assert.deepEqual(resumed.otherRows, expected);
     const inputs = ['alpha', 'bravo'].slice(0, count);
     assertSends(f, [...inputs, ...inputs.map(input => 'second-' + input)]);
-    assertSameRun(resumed, f.phase('resume-again'));
+    const cold = f.phase('resume-again');
+    assertSameRun(resumed, cold);
+    assert.deepEqual(cold.rows, expected);
+    assert.deepEqual(cold.otherRows, expected);
     assert.equal(f.lines('provider-calls.jsonl').length, 2 * count);
   });
 }

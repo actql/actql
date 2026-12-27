@@ -37,7 +37,8 @@ type FixtureArguments = {
   modelAuthorizationLimits?: import('./adopted-model-authorization.mjs').AdoptedModelAuthorizationLimits;
   checkpointTtlMs?: number; checkpointNowMs?: number; leaseMs?: number; reviewRequestBytes?: number; resumeAfterAnswer?: boolean;
   previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
-  combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
+  combined?: boolean; composed?: boolean; readComposedOther?: boolean;
+  permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDeny?: boolean; usageOverflow?: boolean;
   observeSourceModelBoundary?: boolean; sourceCaptureCommitLoss?: boolean;
   observeRetainedModelReads?: boolean;
@@ -800,6 +801,7 @@ async function openAdoptedModelProvider() {
       ...(phase === 'preparation-delegate' ? ['--delegate-preparation'] : []),
       ...(options.modelMetadataPeer ? ['--model-metadata-peer'] : []),
       ...(options.secondModelScope ? ['--second-model-scope'] : []),
+      ...(options.readComposedOther ? ['--result-other'] : []),
       ...(options.permitCancellation ? ['--allow-run-cancellation'] : []),
       ...(stopPeer === undefined && options.holdApprovalReply === undefined ? [] : ['--hold-provider']),
       ...(acquired ? [`--acquired-duckdb=${sourceDatabase}`, `--source-environment=${runtime.sourceEnvironment}`] : []),
@@ -1967,7 +1969,7 @@ const execute = async () => { try {
       let rows;
       if (terminal.status === 'succeeded') rows = await run!.result('answer').all();
       else await assert.rejects(run!.result('answer').all());
-      const otherRows = options.secondModelScope && terminal.status === 'succeeded'
+      const otherRows = (options.secondModelScope || options.readComposedOther) && terminal.status === 'succeeded'
         ? await run!.result('other').all() : undefined;
       output({runId: terminal.run_id, status: terminal.status, rows, otherRows, resolution,
         ...(options.adopted ? {checkpoint: terminal.checkpoint ?? null, resultAvailable: terminal.result_available} : {}),
