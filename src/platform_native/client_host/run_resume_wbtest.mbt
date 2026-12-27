@@ -1048,8 +1048,8 @@ test "Resume original operations preserve claim fence and construction on the sa
     .unwrap()
   assert_eq(current.revision, saved.revision)
   assert_eq(current.request, saved.request)
-  let current_key = "read:client_runs:" +
-    @host.client_request_scope_cid(request)
+  let request_key = @host.client_request_scope_cid(request)
+  let current_key = "read:client_runs:" + request_key
   assert_eq(calls.iter().filter(call => call == current_key).count(), 1)
   assert_true(
     journal.transaction_with_reads(
@@ -1083,6 +1083,37 @@ test "Resume original operations preserve claim fence and construction on the sa
     )
     is Ok(Current),
   )
+  // A failure reading the original Run cannot request a new approval or claim.
+  let before_failure = database.read("client_runs", request_key).unwrap()
+  calls.clear()
+  let refused = {
+    ..access.reads,
+    read: (table, key) => {
+      if table == "client_runs" && key == request_key {
+        calls.push(current_key)
+        Err(@sqlite.Busy)
+      } else {
+        (access.reads.read)(table, key)
+      }
+    },
+  }
+  assert_true(
+    journal.effect_resume_fence_with_operations(
+      claim,
+      () => true,
+      () => 1099L,
+      { ..access, reads: refused, },
+    )
+    is Err(Physical(@sqlite.Busy)),
+  )
+  assert_eq(calls.iter().filter(call => call == current_key).count(), 1)
+  assert_eq(calls[calls.length() - 1], "rollback")
+  let after_failure_row = database.read("client_runs", request_key).unwrap()
+  assert_eq(after_failure_row.body, before_failure.body)
+  guard journal.lookup(request, true) is Ok(Retained(after_failure)) else {
+    fail("original Run missing after read failure")
+  }
+  assert_eq(after_failure.revision, saved.revision)
   database.close_checked().unwrap()
 }
 
