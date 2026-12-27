@@ -309,6 +309,14 @@ test "shared dispatch binds both completed join inputs and enforces native reser
         @duckdb_driver.captured_duckdb_execution(attempt),
         17L,
       ).unwrap()
+      let ledger = @strategy.captured_dag_ledger(run)
+      let pending = @resources.ledger_usage(ledger)
+      assert_true(pending.reserved_execution_bytes > 0L)
+      assert_true(pending.held_bytes > 0L)
+      assert_eq(
+        pending.transferred_bytes,
+        17L + (if self_join { 12L } else { 24L }),
+      )
       @strategy.close_task_execution(
         run,
         @duckdb_driver.captured_duckdb_execution(attempt),
@@ -324,17 +332,31 @@ test "shared dispatch binds both completed join inputs and enforces native reser
         )
         is Err(InvalidCharge),
       )
-      let ledger = @strategy.captured_dag_ledger(run)
-      let reserved = @resources.ledger_usage(ledger).reserved_execution_bytes
-      @strategy.settle_task_execution(
-        run,
-        @duckdb_driver.captured_duckdb_execution(attempt),
-        false,
-      ).unwrap()
-      assert_eq(
-        @resources.ledger_usage(ledger).reserved_execution_bytes,
-        reserved,
-      )
+      // Neither cancellation nor a repeated unconfirmed stop can return
+      // either resident input or charge a second import for the self join.
+      let execution = @duckdb_driver.captured_duckdb_execution(attempt)
+      for _ in 0..<2 {
+        @strategy.settle_task_execution(run, execution, false).unwrap()
+        let current = @resources.ledger_usage(ledger)
+        assert_eq(
+          current.reserved_execution_bytes,
+          pending.reserved_execution_bytes,
+        )
+        assert_eq(
+          current.reserved_retention_bytes,
+          pending.reserved_retention_bytes,
+        )
+        assert_eq(current.holdings, pending.holdings)
+        assert_eq(current.held_bytes, pending.held_bytes)
+        assert_eq(current.transferred_bytes, pending.transferred_bytes)
+        assert_true(
+          @strategy.settle_resident_environment(
+            run,
+            @duckdb_driver.resident_store_environment(env),
+          )
+          is Err(InvalidCharge),
+        )
+      }
       assert_true(
         @duckdb_driver.complete_captured_duckdb_task(run, attempt)
         is Err(Stopped),
