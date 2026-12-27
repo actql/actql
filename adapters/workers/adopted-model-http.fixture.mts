@@ -1,7 +1,7 @@
-import type {Execution, RunReference, SignedCheckpointAnswer} from '@actql/sdk';
+import {ClientError, type Execution, type RunReference, type SignedCheckpointAnswer} from '@actql/sdk';
 import {installWorkersHost, type WorkerdHostInstallation} from './installed-host.mjs';
 import {options, session, testInstallation} from './installed-host.fixture.mjs';
-import {observeJournalWrites} from './installed-journal-observer.fixture.mjs';
+import {observeJournalConnections, observeJournalWrites} from './installed-journal-observer.fixture.mjs';
 
 type InstallInput = {
   originals: WorkerdHostInstallation['originals'];
@@ -58,10 +58,58 @@ function describe(value: unknown) {
   });
 }
 
+async function observeMissingCredential(input: InstallInput) {
+  const {open, starts, dispatchFailures} = install(input);
+  const connections = {opened: 0, closed: 0};
+  const stopConnections = observeJournalConnections(event => {connections[event]++;});
+  const writes = {adoption: 0, credential: 0, attempts: 0};
+  let adoption: {original: Uint8Array; read: () => Uint8Array | undefined} | undefined;
+  const stopWrites = observeJournalWrites((namespace, {key, body, read}) => {
+    if (namespace === 'client_local_adoption' && key === 'adoption') {
+      writes.adoption++;
+      adoption ??= {original: body, read};
+    }
+    if (namespace === 'client_local_installation_originals' && key === 'model-credential.json') writes.credential++;
+    if (namespace === 'client_model_call_originals' || namespace === 'client_model_call_settlements') writes.attempts++;
+  });
+  function clientError(error: unknown) {
+    if (!(error instanceof ClientError)) throw error;
+    return error;
+  }
+  try {
+    let openingFailure;
+    try {
+      await session(await open(options), async () => {});
+    } catch (error) {
+      const failure = clientError(error);
+      openingFailure = {code: failure.code, cleanupPending: failure.cleanupPending === true};
+    }
+    const initial = {openingFailure, connections: {...connections}, writes: {...writes}};
+    const submission = await session(await open(options), async client => {
+      try {
+        const run = await client.start(input.program, {requestId: 'missing-model-credential'});
+        return {ref: run.ref};
+      } catch (error) {
+        const failure = clientError(error);
+        return {code: failure.code, cause: failure.cause};
+      }
+    });
+    const adoptionRow = adoption && {initialSha256: await digest(adoption.original),
+      reopenedSha256: await digest(adoption.read())};
+    return {initial, submission, adoptionRow, connections, writes, starts};
+  } finally {
+    stopWrites();
+    stopConnections();
+  }
+}
+
 export default {
   async fetch(request: Request) {
     try {
       const path = new URL(request.url).pathname;
+      if (path === '/missing-credential') {
+        return Response.json(await observeMissingCredential(await request.json() as InstallInput));
+      }
       if (path === '/submit') {
         const input = await request.json() as InstallInput;
         installation = install(input);

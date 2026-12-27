@@ -273,6 +273,35 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
         assert.deepEqual(reread.snapshot, refused.snapshot);
         assert.deepEqual(reread.starts, []);
         assert.equal(requests.length, sent + 1);
+
+        await installedTest.test('a failed initial credential projection closes the Journal and stays unavailable on reopen', async evidence => {
+          const files = {...adoption.files};
+          assert.ok(files['/home/worker/state/source/model.key']);
+          delete files['/home/worker/state/source/model.key'];
+          const response = await active.dispatchFetch('http://worker.test/missing-credential', {method: 'POST',
+            body: JSON.stringify({...adoption, files}), signal: AbortSignal.timeout(25_000)});
+          assert.equal(response.status, 200, await response.clone().text());
+          const {initial, submission, adoptionRow, connections, writes, starts} = await response.json() as {
+            initial: {openingFailure: unknown; connections: {opened: number; closed: number}; writes: unknown};
+            submission: unknown; adoptionRow: {initialSha256: string; reopenedSha256: string};
+            connections: {opened: number; closed: number};
+            writes: unknown; starts: RunReference[];
+          };
+          assert.deepEqual(initial.openingFailure, {code: 'LocalHostOpeningUnavailable', cleanupPending: false});
+          assert.ok(initial.connections.opened > 0);
+          assert.equal(initial.connections.closed, initial.connections.opened);
+          assert.deepEqual(initial.writes, {adoption: 1, credential: 0, attempts: 0});
+          assert.deepEqual(submission, {code: 'SubmissionUnknown', cause: {code: 'ClientHostFailure', status: 500}});
+          assert.match(adoptionRow.initialSha256, /^[a-f0-9]{64}$/u);
+          assert.equal(adoptionRow.reopenedSha256, adoptionRow.initialSha256);
+          assert.ok(connections.opened > initial.connections.opened);
+          assert.equal(connections.closed, connections.opened);
+          assert.deepEqual(writes, initial.writes);
+          assert.deepEqual(starts, []);
+          assert.equal(requests.length, sent + 1);
+          evidence.diagnostic(JSON.stringify({adoptionRow, opening: initial.openingFailure, submission,
+            initialConnections: initial.connections, connections, writes, modelRequests: 0, starts: starts.length}));
+        });
       } finally {
         await active.dispose();
       }

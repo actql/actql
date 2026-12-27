@@ -40,6 +40,7 @@ type ObserveJournalWrite = (namespace: string, original: {
   key: string; body: Uint8Array; read: () => Uint8Array | undefined;
 }) => void;
 let observeWrite: ObserveJournalWrite | undefined;
+let observeConnection: ((event: 'opened' | 'closed') => void) | undefined;
 type HeldJournalClose = {connection?: JournalConnection; attempts: number; returns: number};
 let closePause: HeldJournalClose | undefined;
 
@@ -50,6 +51,11 @@ export function pauseNextDeliveryFinish() {
 export function observeJournalWrites(observe: ObserveJournalWrite) {
   observeWrite = observe;
   return () => {observeWrite = undefined;};
+}
+
+export function observeJournalConnections(observe: NonNullable<typeof observeConnection>) {
+  observeConnection = observe;
+  return () => {observeConnection = undefined;};
 }
 
 export function observeNextStaticPlan(observe: () => void) {
@@ -105,7 +111,7 @@ export function forgetObservedPublication(ref: Execution['ref']) {
 }
 
 // The installed Workerd bridge supplies the actual Journal and owns every
-// operation. Observe successful reads and writes of the original wire only.
+// operation. Observe the original reads, writes and connection returns.
 export function instantiate(
   options: Parameters<typeof instantiateOriginal>[0],
 ): ReturnType<typeof instantiateOriginal> {
@@ -181,6 +187,20 @@ export function instantiate(
           }
           return reply;
         };
+        const observe = observeConnection;
+        if (observe) {
+          observe('opened');
+          const returnConnection = connection.close;
+          let acknowledged = false;
+          connection.close = function () {
+            const reply = returnConnection.call(this);
+            if (reply.$tag === 1 && !acknowledged) {
+              acknowledged = true;
+              observe('closed');
+            }
+            return reply;
+          };
+        }
         connection.read_row = function (...parameters) {
           const reply = read_row.apply(this, parameters);
           if (reply.$tag === 1 && reply._0) remember(reply._0.body, true);
