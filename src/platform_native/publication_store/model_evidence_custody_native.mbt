@@ -1082,15 +1082,22 @@ fn PrivateEffectEvidenceCustody::fence_unstored_model_evidence(
     }
     require_model_evidence_not_retiring(rows, self.holding)
     .bind(_ => {
-      store.with_model_evidence_pending(
-        create=false, check_files=absent, (_, pending) => absent(pending),
-      )
+      store.with_model_evidence_pending(create=false, check_files=absent, (
+        _,
+        pending,
+      ) => absent(pending))
     })
     .bind(_ => {
       allocation_prepare(store, self.step_prefix + "-before-cleanup", () => {
         insert_owned_cleanup_record(
-          write, store, self.table, self.holding, self.terminal,
-        ).map(_ => ()).map_err(issue => Database(issue))
+          write,
+          store,
+          self.table,
+          self.holding,
+          self.terminal,
+        )
+        .map(_ => ())
+        .map_err(issue => Database(issue))
       })
     })
   })
