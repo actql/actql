@@ -1253,6 +1253,20 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
           ledger,
           physical.return_transport,
         )
+        // The current Account may revoke the write while a target check
+        // is in flight. Accept only the exact refusal from the grant Write
+        // after rollback and transport return, never an uncertain commit.
+        if saved is RegisteredUnsent &&
+          terminal
+          is Err(HostAttestationJournal(Checkpoint(CurrentEffectWriteDenied))) &&
+          returned is Ok(_) {
+          return self.finish_registered_preflight_refusal(
+            continuation,
+            operation,
+            rows,
+            untouched && self.receipts.is_empty() && ordinal == 0,
+          )
+        }
         match terminal.bind(value => returned.map(_ => value)) {
           Ok(receipt) => {
             let state : @effect.EffectItemProgress = match receipt {

@@ -297,6 +297,22 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     .prepare_delivery(append.binding, row, (_, _) => true)
     .unwrap()
   assert_eq(append.describe[0].request.max_response_bytes, 2000000)
+  let metadata = (status, body) => {
+    (append.describe[0].project)({
+      use_cid: "use",
+      response: { accepted: true, status, headers: [], body, },
+    })
+  }
+  let sheets = (id : Int32, width : Int32) => {
+    let wire =
+      $|{"spreadsheetId":"book","sheets":[{"properties":{"sheetId":0,"gridProperties":{"rowCount":4,"columnCount":2}}},{"properties":{"sheetId":\{id},"gridProperties":{"rowCount":4,"columnCount":\{width}}}}]}
+    @utf8.encode(wire)
+  }
+  assert_true(metadata(200, sheets(7, 2)) is Some(Verified))
+  assert_true(metadata(200, sheets(8, 2)) is Some(WriteDenied))
+  assert_true(metadata(200, sheets(7, 1)) is Some(WriteDenied))
+  assert_true(metadata(200, b"{") is None)
+  assert_true(metadata(503, sheets(8, 2)) is None)
   assert_true(append.commit_policy is SignedReview)
   assert_eq(append.recipe.writes[0].max_response_bytes, 31005)
   assert_eq(delivery.request.max_response_bytes, 31005)

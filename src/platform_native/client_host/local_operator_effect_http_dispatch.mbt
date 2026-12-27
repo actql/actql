@@ -286,8 +286,16 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     CheckTarget(_) | ConfirmResponse(_, _) =>
       self.target_read_current(account, tuple)
   }
-  if !authorized || !(self.configured_effect_target_current(tuple) is Ok(true)) {
+  if !authorized {
     return Err(AuthorizationDenied)
+  }
+  match self.configured_effect_target_current(tuple) {
+    Ok(true) => ()
+    // Only a decision on the same subject can definitively refuse this
+    // unissued write. A lost original or a read failure remains unavailable.
+    Ok(false) if purpose is Mutation(_) =>
+      return Err(Checkpoint(CurrentEffectWriteDenied))
+    _ => return Err(AuthorizationDenied)
   }
   let request = match (target.project)() {
     Ok(value) => value

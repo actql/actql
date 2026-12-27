@@ -459,16 +459,25 @@ async function preparedAppend(setup: Setup, rows: readonly RawRow[],
   const state = await settled(execution);
   return {first, execution, state};
 }
-async function approvedAppend(setup: Setup, rows: readonly RawRow[]) {
+async function approvedAppend(setup: Setup, rows: readonly RawRow[], afterCommit?: () => Promise<void>) {
   const initial = await preparedAppend(setup, rows);
   assert.equal(initial.state.status, 'waiting_checkpoint', JSON.stringify(initial.state));
   assert.equal(setup.state.appended.length, 0);
   await initial.first.close();
   const reviewer = await setup.openEffect();
-  await approve(reviewer, initial.execution, initial.state);
-  assert.equal(setup.state.appended.length, 0);
-  await reviewer.close();
-  return initial.execution;
+  // The approving Host owns delivery as soon as the answer commits. Its
+  // close waits for that work, so hold the target response across the change.
+  const metadata = Promise.withResolvers<void>();
+  setup.state.beforeMetadataReply = metadata.promise;
+  try {
+    await approve(reviewer, initial.execution, initial.state);
+    assert.equal(setup.state.appended.length, 0);
+    await afterCommit?.();
+  } finally {
+    metadata.resolve();
+    delete setup.state.beforeMetadataReply;
+  }
+  return {execution: initial.execution, reviewer, runId: initial.state.run_id};
 }
 const row = {text: '=literal e\u0301\r\n', number: 0, flag: false};
 
@@ -767,12 +776,13 @@ test('Sheets failed publication removes only its own unpublished temporary file'
 
 test('Sheets partial success retains the successful prefix and stops after an unknown row', async t => {
   const setup = await installation(t);
-  const execution = await approvedAppend(setup, [row, row, row]);
   // Fault the second physical send, independently of the common Effect's
   // canonical row-key ordering. Equal rows still have distinct logical slots.
   setup.state.onAppend = () => {
     if (setup.state.appended.length === 2) throw new Error('FixtureSecondReplyLost');
   };
+  const {execution, reviewer} = await approvedAppend(setup, [row, row, row]);
+  await reviewer.close();
   const resumed = await setup.openEffect();
   const attached = await (await resumed.as('owner-token')).attach(execution.ref);
   const unknown = await until(async () => {
@@ -849,25 +859,26 @@ for (const [name, faults, cancel, applied] of [
   test(`Sheets ${name} preserves unknown custody and never resends`, async t => {
     const setup = await installation(t, {faults: faults.map(fault => ({...fault,
       method: 'POST', pathname: '/v4/spreadsheets/book:batchUpdate'}))});
-    const execution = await approvedAppend(setup, [row, row]);
-    let releaseReply!: () => void;
-    const pendingReply = new Promise<void>(resolve => { releaseReply = resolve; });
+    const pendingReply = Promise.withResolvers<void>();
     if (cancel) {
       // The responder has applied the row but cannot complete the exchange
       // until cancellation has been submitted through the public SDK.
       setup.state.onAppend = () => {
         setup.state.physicalAppendObserved = true;
-        return pendingReply;
+        return pendingReply.promise;
       };
-      t.after(releaseReply);
     }
+    const {execution, reviewer} = await approvedAppend(setup, [row, row]);
+    if (cancel) {
+      try {
+        const owner = await (await reviewer.as('owner-token')).attach(execution.ref);
+        await until(async () => setup.state.physicalAppendObserved);
+        await owner.cancel();
+      } finally { pendingReply.resolve(); }
+    }
+    await reviewer.close();
     const resumed = await setup.openEffect();
     const attached = await (await resumed.as('owner-token')).attach(execution.ref);
-    if (cancel) {
-      await until(async () => setup.state.physicalAppendObserved);
-      try { await attached.cancel(); }
-      finally { releaseReply(); }
-    }
     const unknown = await until(async () => {
       const current = await attached.status();
       return current.next_action?.kind === 'reconcile' ? current : undefined;
@@ -897,12 +908,15 @@ for (const [name, faults, cancel, applied] of [
 for (const name of ['changed numeric tab', 'revoked account']) {
   test(`Sheets ${name} refuses an approved append before sending`, async t => {
     const setup = await installation(t);
-    const execution = await approvedAppend(setup, [row]);
-    if (name === 'changed numeric tab') setup.state.appendSheetId = 8;
-    else await setup.revoke();
+    const {execution, reviewer, runId} = await approvedAppend(setup, [row], async () => {
+      if (name === 'changed numeric tab') setup.state.appendSheetId = 8;
+      else await setup.revoke();
+    });
+    await reviewer.close();
     const resumed = await setup.openEffect();
     const attached = await (await resumed.as('owner-token')).attach(execution.ref);
     const failed = await settled(attached);
+    assert.equal(failed.run_id, runId);
     assert.equal(failed.status, 'failed', JSON.stringify(failed));
     assert.equal(failed.result_available, false);
     assert.equal(setup.state.appended.length, 0);
@@ -924,7 +938,8 @@ test('Sheets unrepresentable cells and missing approval refuse before physical a
 
 test('Sheets cleanup retry keeps the same Journal owner and never repeats append', async t => {
   const setup = await installation(t);
-  const execution = await approvedAppend(setup, [row]);
+  const {execution, reviewer} = await approvedAppend(setup, [row]);
+  await reviewer.close();
   const fault = failFirstCombinedJournalClose(join(setup.root, 'adopted'), t.mock);
   const resumed = await setup.openEffect();
   const attached = await (await resumed.as('owner-token')).attach(execution.ref);
@@ -932,15 +947,9 @@ test('Sheets cleanup retry keeps the same Journal owner and never repeats append
   await until(async () => (await attached.status()).control?.physical_stop === 'confirmed');
   assert.equal(setup.state.appended.length, 1);
   fault.arm();
-  let cleanup: {retry(): Promise<unknown>} | undefined;
-  await assert.rejects(resumed.close(), error => {
-    const shutdown = error as {code?: string; cleanupHandle: {retry(): Promise<unknown>}};
-    assert.equal(shutdown.code, 'InstalledHostCleanupPending');
-    cleanup = shutdown.cleanupHandle;
-    return true;
-  });
+  await assert.rejects(resumed.close(), {code: 'ClientCleanupPending'});
   fault.assertPending();
-  await cleanup!.retry();
+  await resumed.close();
   fault.assertClosed();
   await resumed.close();
   const count = setup.api.seen().filter(item => item.pathname.endsWith(':batchUpdate')).length;

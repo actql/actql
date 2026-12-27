@@ -92,9 +92,10 @@ pub fn installed_sheets_append_codec(
     capacity: metadata,
     project: receipt => {
       let response = receipt.response
-      guard response.accepted &&
-        response.status >= 200 &&
-        response.status < 300 &&
+      guard response.accepted && response.status >= 200 && response.status < 300 else {
+        return None
+      }
+      match
         @catalog.check_target(
           response.body,
           spreadsheet_id,
@@ -102,11 +103,13 @@ pub fn installed_sheets_append_codec(
           sheet_id,
           columns,
           read_limits,
-        )
-        is Ok(_) else {
-        return None
+        ) {
+        Ok(_) => Some(Verified)
+        // A missing tab or a smaller grid is a definitive refusal for this
+        // target. An unreadable response cannot establish that fact.
+        Err(ForeignSheet | ForeignRange) => Some(WriteDenied)
+        Err(_) => None
       }
-      Some(Verified)
     },
   }
   let path = "/v4/spreadsheets/" + spreadsheet_id + ":batchUpdate"

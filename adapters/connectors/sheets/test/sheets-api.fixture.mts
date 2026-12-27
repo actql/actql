@@ -31,6 +31,7 @@ type WriteRequest = Readonly<{
 }>;
 type ReadRequest = Readonly<{dataFilters: readonly Readonly<{gridRange?: Range}>[]; includeGridData?: boolean}>;
 type FixtureState = {
+  beforeMetadataReply?: Promise<void>;
   appendSheetId?: number; gridRows?: readonly Row[]; rangeCommand?: boolean | 'clear';
   cleared: WriteRequest[]; updated: (CellScalar | undefined)[][][];
   appended: (CellScalar | undefined)[][]; onAppend?: () => unknown;
@@ -40,7 +41,8 @@ type Request = Readonly<{body: string}>;
 
 export function sheetsRoutes(state: ReadState) {
   return [
-    {method: 'GET', pathname: '/v4/spreadsheets/book', handle() {
+    {method: 'GET', pathname: '/v4/spreadsheets/book', async handle() {
+      await state.beforeMetadataReply;
       return {body: {spreadsheetId: 'book', sheets: [
         {properties: {sheetId: 0, sheetType: 'GRID',
           gridProperties: {rowCount: 100, columnCount: 3}}},

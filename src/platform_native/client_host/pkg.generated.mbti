@@ -973,6 +973,7 @@ pub(all) enum NativeClientCheckpointIssue {
   ConflictingResolution
   Expired
   NeedsOriginalContinuation
+  CurrentEffectWriteDenied
   State(@checkpoint_runtime.RunStateWireIssue)
   Signature(@salesforce_effect_preview.NativeResidentEffectResolutionIssue)
   Resume(@checkpoint_runtime.ResumeIssue)

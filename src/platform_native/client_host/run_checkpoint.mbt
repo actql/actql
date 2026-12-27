@@ -11,6 +11,7 @@ pub(all) enum NativeClientCheckpointIssue {
   ConflictingResolution
   Expired
   NeedsOriginalContinuation
+  CurrentEffectWriteDenied
   State(@checkpoint.RunStateWireIssue)
   Signature(@effect_resolution.NativeResidentEffectResolutionIssue)
   Resume(@checkpoint.ResumeIssue)
