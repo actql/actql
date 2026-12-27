@@ -82,25 +82,17 @@ retirement is not a GC or process/module/native-memory release acknowledgment.
 
 ## Extension
 
-Action names come from `scripts/js-action-boundaries.mjs`, which references the
-existing Owner enum and `*_action_code` function. It contains no action numbers.
-The generator reads the closed Owner mapping and emits the publication and
-strategy facades. These facades only name decisions already made by MoonBit;
-they store no lifecycle state. Existing unknown-code refusals and the explicit
-unsupported managed-fallback result remain unchanged. Toolchain/Owner changes
-must update reviewed bindings and their actual-target correspondence together.
+Toolchain and Owner changes must update reviewed bindings and their
+actual-target correspondence together.
 
 ## Verification
 
 With the pinned toolchain, run `npm run build:typescript` before
 `npm run check:js-compiler-bindings`.
-This check verifies generated-output freshness and builds the two JavaScript
-binding probes from the pinned compiler. The primitive probe covers success,
+This check verifies generated-output freshness and builds the JavaScript
+binding probe from the pinned compiler. The probe covers success,
 contract refusal, malformed Result, reference and Unit Options, Unicode, exact
 Int64 values, original identity, and same-typed tuple-role reversal.
-The action probe checks every declared projection and rejects valid-number
-swaps at actual close/holding and unknown-commit boundaries. Its fixtures are
-not distributed runtime entrances or new operation Owners.
 
 These receipts do not establish Native/Wasm runtime behavior, physical Provider
 success, normal funding, public Model execution or whole-product completion.

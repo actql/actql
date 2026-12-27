@@ -5,47 +5,18 @@ import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {checkCredentialScopeBinding, credentialInvocationFields,
-  credentialScopeBindingPath, renderCredentialScopeBinding, renderCredentialScopeBindingDeclarations} from './generate-credential-scope-binding.mjs';
+import {checkInstallationPreparationBinding, installationPreparationBindingPath}
+  from './generate-credential-scope-binding.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const owner = readFileSync(join(root, 'src/remote_credential/credential.mbt'), 'utf8');
-// Independent subject vector: the operation/expiry/quota belong to the
-// credential-use Owner, not this original invocation binding comparison.
-const subject = {issuerAuthority: 'issuer', principal: 'principal', namespaceId: 'workspace',
-  environment: 'environment', siteKey: 'site', siteGeneration: 4,
-  runtimeBundleCid: 'runtime', connectorRegistration: 'connector', connectorRevision: 'revision',
-  resourceOrigin: 'https://original.example', runInvocationCid: 'run', taskAttempt: 2,
-  dispatchRequestCid: 'request'};
-
-test('generated subject fields match the actual credential Owner and independent scope vector', () => {
-  checkCredentialScopeBinding(root);
-  assert.deepEqual(credentialInvocationFields(owner), Object.keys(subject));
-});
-
-test('a new Owner field and an omitted generated comparison fail freshness independently', () => {
-  const scratch = mkdtempSync(join(tmpdir(), 'credential-scope-binding-'));
-  try {
-    const path = join(scratch, credentialScopeBindingPath);
-    mkdirSync(dirname(path), {recursive: true});
-    writeFileSync(path, renderCredentialScopeBinding(owner));
-    const added = owner.replace('  principal : String', '  additional_scope : String\n  principal : String');
-    assert(credentialInvocationFields(added).includes('additionalScope'));
-    assert.throws(() => checkCredentialScopeBinding(scratch, added), /CredentialScopeBindingStale/u);
-    writeFileSync(path, renderCredentialScopeBinding(owner).replace("  'namespaceId',\n", ''));
-    assert.throws(() => checkCredentialScopeBinding(scratch, owner), /CredentialScopeBindingStale/u);
-  } finally { rmSync(scratch, {recursive: true, force: true}); }
-});
-
+const subjectPath = 'src/remote_credential/installation_preparation_subject.mbt';
+const grantPath = 'src/remote_credential/installation_preparation_grant.mbt';
+const declarationsPath = installationPreparationBindingPath.replace(/\.mjs$/u, '.d.mts');
 
 const cli = 'scripts/generate-credential-scope-binding.mjs';
-const cliInputs = [cli, 'src/remote_credential/credential.mbt',
-  'src/connector_io/credential_admission.mbt', 'adapters/host-common/credential-http-reserved.generated.mts',
-  credentialScopeBindingPath.replace(/\.mjs$/u, '.d.mts'),
-  'src/remote_credential/installation_preparation_subject.mbt',
-  'src/remote_credential/installation_preparation_grant.mbt', credentialScopeBindingPath,
-  'adapters/host-common/installation-preparation-fields.generated.mjs',
-  'adapters/host-common/installation-preparation-fields.generated.d.mts'];
+const cliInputs = [cli, 'src/connector_io/credential_admission.mbt',
+  'adapters/host-common/credential-http-reserved.generated.mts',
+  subjectPath, grantPath, installationPreparationBindingPath, declarationsPath];
 
 test('actual prepack freshness CLI preserves machine stdout and reports its diagnostic on stderr', () => {
   const before = cliInputs.map(path => readFileSync(join(root, path), 'utf8'));
@@ -55,7 +26,7 @@ test('actual prepack freshness CLI preserves machine stdout and reports its diag
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.signal, null);
   assert.equal(result.stdout, '', 'npm pack --json owns stdout');
-  assert.match(result.stderr, /^Credential invocation fields match the existing Owner$/mu);
+  assert.match(result.stderr, /^Credential headers and installation preparation fields match their Owners$/mu);
   assert.deepEqual(cliInputs.map(path => readFileSync(join(root, path), 'utf8')), before,
     'The actual --check command must remain read-only');
 });
@@ -68,9 +39,9 @@ test('actual stale freshness CLI remains nonzero and cannot emit success or rewr
       mkdirSync(dirname(target), {recursive: true});
       writeFileSync(target, readFileSync(join(root, path)));
     }
-    const target = join(scratch, credentialScopeBindingPath);
+    const target = join(scratch, installationPreparationBindingPath);
     const original = readFileSync(target, 'utf8');
-    const stale = original.replace("  'namespaceId',\n", '');
+    const stale = original.replace("  'principal',\n", '');
     assert.notEqual(stale, original, 'The independent mutation must remove its subject field');
     writeFileSync(target, stale);
     const result = spawnSync(process.execPath, [join(scratch, cli), '--check'], {
@@ -79,27 +50,28 @@ test('actual stale freshness CLI remains nonzero and cannot emit success or rewr
     assert.notEqual(result.status, 0);
     assert.equal(result.signal, null);
     assert.equal(result.stdout, '');
-    assert.match(result.stderr, /CredentialScopeBindingStale/u);
-    assert.doesNotMatch(result.stderr, /Credential invocation fields match/u);
+    assert.match(result.stderr, /InstallationPreparationBindingStale/u);
+    assert.doesNotMatch(result.stderr, /Credential headers and installation preparation fields match/u);
     assert.equal(readFileSync(target, 'utf8'), stale);
   } finally { rmSync(scratch, {recursive: true, force: true}); }
 });
 
 
-test('credential field declarations stay with actual Owner rows and refuse independent stale types', () => {
-  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'credential-types-')));
+test('installation preparation fields refuse independently stale declarations', () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'installation-preparation-types-')));
   try {
-    const path = join(scratch, credentialScopeBindingPath);
-    mkdirSync(dirname(path), {recursive: true});
-    writeFileSync(path, renderCredentialScopeBinding(owner));
-    const typesPath = path.replace(/\.mjs$/u, '.d.mts');
-    const types = renderCredentialScopeBindingDeclarations(owner);
-    writeFileSync(typesPath, types);
-    checkCredentialScopeBinding(scratch, owner);
-    const stale = types.replace('"namespaceId"', '"foreignNamespace"');
-    assert.notEqual(stale, types);
-    writeFileSync(typesPath, stale);
-    assert.throws(() => checkCredentialScopeBinding(scratch, owner), /CredentialScopeBindingDeclarationsStale/u);
-    assert.equal(readFileSync(typesPath, 'utf8'), stale);
+    for (const path of [subjectPath, grantPath, installationPreparationBindingPath, declarationsPath]) {
+      const target = join(scratch, path);
+      mkdirSync(dirname(target), {recursive: true});
+      writeFileSync(target, readFileSync(join(root, path)));
+    }
+    checkInstallationPreparationBinding(scratch);
+    const types = join(scratch, declarationsPath);
+    const original = readFileSync(types, 'utf8');
+    const stale = original.replace('"principal"', '"foreignPrincipal"');
+    assert.notEqual(stale, original);
+    writeFileSync(types, stale);
+    assert.throws(() => checkInstallationPreparationBinding(scratch), /InstallationPreparationDeclarationsStale/u);
+    assert.equal(readFileSync(types, 'utf8'), stale);
   } finally { rmSync(scratch, {recursive: true, force: true}); }
 });

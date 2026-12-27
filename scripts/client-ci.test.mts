@@ -200,7 +200,7 @@ test('packed INFER dispatch evidence retains only original code and tags without
 
 test('packed INFER dispatch evidence retains only existing bounded relative code sites', () => {
   const message = 'adapters/host-common/runtime-result.mjs:8:25\n' +
-    'adapters/host-common/runtime-core.mjs:2448:29';
+    'adapters/host-node/installed-host-component.mjs:89:1';
   const primary = {phase: 'dispatch', kind: 'code_site', message};
   let reads = 0;
   Object.defineProperty(primary, 'error', {get() {reads++; throw Error('opaque');}});

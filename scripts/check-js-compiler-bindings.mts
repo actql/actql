@@ -12,8 +12,6 @@ console.log('Binding verification source: '+execFileSync('git',['rev-parse','HEA
 process.exitCode=await runLocalCheck({root,heavy:false,timeoutSeconds:180,graceSeconds:5,steps:[
   {name:'private compiler binding freshness',command:process.execPath,
     args:['scripts/generate-js-compiler-bindings.mjs','--check']},
-  {name:'Owner action binding freshness',command:process.execPath,
-    args:['scripts/generate-js-action-bindings.mjs','--check']},
   child('actual JS compiler probe',[
     'build','--target','js','--release','-j','1',
     'src/interface_binding_probe',

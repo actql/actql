@@ -39,7 +39,6 @@ const hostAdapters = [
   'adapters/host-node/installed-host-cleanup.mjs',
   'adapters/host-common/installed-sdk-port.mjs',
   'adapters/host-common/runtime-result.mjs',
-  'adapters/host-common/credential-scope-fields.generated.mjs',
 ];
 const hostContracts = [
   'adapters/host-node/original-model-http-transport.d.mts',

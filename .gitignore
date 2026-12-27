@@ -47,10 +47,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 # Tracked JavaScript allowed by scripts/javascript-source-inventory.mts.
 !/adapters/connectors-builtin/installations.generated.mjs
 !/adapters/host-common/compiler-binding.generated.mjs
-!/adapters/host-common/credential-scope-fields.generated.mjs
 !/adapters/host-common/installation-preparation-fields.generated.mjs
 !/adapters/host-common/ledger-contract.generated.mjs
-!/adapters/host-common/publication-action.mjs
 !/adapters/host-node/update-target-data.generated.mjs
 !/packages/provider-ai-sdk/_internal/bounded-response.mjs
 !/packages/provider-ai-sdk/_internal/compiler-binding.generated.mjs
