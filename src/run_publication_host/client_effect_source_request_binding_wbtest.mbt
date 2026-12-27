@@ -89,6 +89,7 @@ fn bound_effect_source_dispatch(
   allowed : ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
   request : ClientRequestIdentity,
+  site_generation~ : Int32 = 1,
 ) -> @remote.DispatchRequest {
   prepare_client_effect_source_dispatch(
     allowed,
@@ -98,7 +99,7 @@ fn bound_effect_source_dispatch(
     "original-producer",
     {
       site_key: "site",
-      site_generation: 1,
+      site_generation,
       runtime_bundle_cid: "sha256:" + "d".repeat(64),
       connector_registration: "local",
       connector_revision: "local/1",
@@ -139,6 +140,24 @@ test "finite Source binding carries the original request separately from materia
     @remote.dispatch_request_identity(
       bound_effect_source_dispatch(allowed, definition, second),
     ),
+  )
+  let moved = bound_effect_source_dispatch(
+    allowed,
+    definition,
+    first,
+    site_generation=2,
+  )
+  assert_not_eq(
+    @remote.dispatch_request_identity(moved),
+    @remote.dispatch_request_identity(request),
+  )
+  assert_eq(
+    @remote.dispatch_request_attempt_identity(moved).unwrap(),
+    @remote.dispatch_request_attempt_identity(request).unwrap(),
+  )
+  assert_eq(
+    client_effect_source_binding_request(binding, moved).unwrap(),
+    Some(first),
   )
   assert_true(
     prepare_client_effect_source_input_binding(compilation)
