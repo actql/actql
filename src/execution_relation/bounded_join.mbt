@@ -802,6 +802,7 @@ pub fn start_bounded_join(
       open: true,
       reading: false,
       reclaiming: false,
+      columns: None,
       deferred_reclamation: true,
     },
   }

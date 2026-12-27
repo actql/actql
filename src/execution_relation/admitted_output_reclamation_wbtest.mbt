@@ -170,6 +170,7 @@ test "sliced reclamation never mutates sealed output or presence source cells" {
     open: true,
     reading: false,
     reclaiming: false,
+    columns: None,
     deferred_reclamation: true,
   }
   for _ in 0..<24 {

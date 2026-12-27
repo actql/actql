@@ -1,4 +1,19 @@
 ///|
+// FixedArray, Some, and one (borrowed contract, UTF-8 size) per column.
+// The buffer and Some each hold a reference. No growable backing or text copy.
+fn row_input_column_units(
+  width : Int64,
+) -> @execution.PreparationRepresentationUnits {
+  {
+    record_headers: width + 2L,
+    reference_slots: width * 2L + 2L,
+    scalar_words: width + 1L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }
+}
+
+///|
 // Initial controls and the ACTUAL original selector only. Future Catalog/
 // retention/page ceilings are not initial demand or a grant to read.
 fn row_input_initial_capacity(
@@ -66,11 +81,28 @@ fn row_input_phase_capacity(
     is Some(collections) else {
     return None
   }
+  let columns = if preparation.projected_document {
+    row_input_column_units(width)
+  } else {
+    {
+      record_headers: 0L,
+      reference_slots: 0L,
+      scalar_words: 0L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    }
+  }
   let preflight = @source.json_source_preflight_control_extent()
   guard @execution.preparation_representation_cost({
-      record_headers: collections.record_headers + preflight.record_headers,
-      reference_slots: collections.reference_slots + preflight.reference_slots,
-      scalar_words: collections.scalar_words + preflight.scalar_words,
+      record_headers: collections.record_headers +
+      preflight.record_headers +
+      columns.record_headers,
+      reference_slots: collections.reference_slots +
+      preflight.reference_slots +
+      columns.reference_slots,
+      scalar_words: collections.scalar_words +
+      preflight.scalar_words +
+      columns.scalar_words,
       // Path strings are borrowed. Glob components, continuation strings and
       // this actual UTF8 page's decoded input have separate original backing.
       owned_utf16_units: pattern + token_units + body_bytes.to_int64(),

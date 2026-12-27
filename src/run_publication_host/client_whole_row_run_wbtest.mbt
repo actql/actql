@@ -1,5 +1,20 @@
 ///|
-fn whole_row_declaration() -> @row_host.RowDeclaration {
+fn whole_row_declaration(width~ : Int32 = 1) -> @row_host.RowDeclaration {
+  let fields = Array::makei(width, i => {
+    let name = if i == 0 { "id" } else { "k" + i.to_string() }
+    "\"" + name + "\":{\"nullable\":false,\"type\":\"number\"}"
+  })
+  let schema_wire = try {
+    let schema = @canonical.from_json(
+      @json.parse("{" + fields.join(",") + "}"),
+      20000,
+      32,
+      200000,
+    )
+    @canonical.stringify_value(schema, 200000, 20000, 32)
+  } catch {
+    _ => abort("fixture schema")
+  }
   @row_host.generate_relation_row_declaration(
     "fixture",
     "rest",
@@ -8,8 +23,12 @@ fn whole_row_declaration() -> @row_host.RowDeclaration {
       {
         resource: "records",
         resource_kind: "table",
-        schema_wire: "{\"id\":{\"nullable\":false,\"type\":\"number\"}}",
-        schema_cid: "sha256:1397f3486d94d87d6affa84e5258a36a23def0f068df837fa8aa746839d2c513",
+        schema_wire,
+        schema_cid: if width == 1 {
+          "sha256:1397f3486d94d87d6affa84e5258a36a23def0f068df837fa8aa746839d2c513"
+        } else {
+          "sha256:" + @sha.hex(@utf8.encode(schema_wire))
+        },
         request_schema_wire: Some(
           "{\"additional_properties\":false,\"fields\":{\"selector\":{\"nullable\":false,\"type\":\"string\"}},\"nullable\":false,\"type\":\"object\"}",
         ),
@@ -22,7 +41,7 @@ fn whole_row_declaration() -> @row_host.RowDeclaration {
       max_nodes: 20000,
       max_depth: 32,
       max_views: 1,
-      max_fields: 1,
+      max_fields: width,
     },
   ).unwrap()
 }
@@ -65,13 +84,15 @@ fn whole_row_environment(
 
 ///|
 fn whole_row_selection(
+  width~ : Int32 = 1,
+  projected_document~ : Bool = false,
   input_limits~ : @row_host.RowInputLimits? = None,
 ) -> (
   PreparedClientProgram,
   @acquisition.SourceAcquisition,
   @row_host.RowInputAcquisition,
 ) raise {
-  let declaration = whole_row_declaration()
+  let declaration = whole_row_declaration(width~)
   let (_, _, limits) = client_composed_effect_base_fixture()
   let prepared = prepare_effect_free_client_program(
     (
@@ -111,7 +132,7 @@ fn whole_row_selection(
             max_work: 1000000,
           },
           wire: {
-            max_columns: 1,
+            max_columns: width,
             max_order_work: 10000,
             max_bytes: 20000,
             max_nodes: 10000,
@@ -119,6 +140,7 @@ fn whole_row_selection(
           },
         }
     },
+    projected_document~,
   ).unwrap()
   assert_eq(
     @row_host.row_input_acquisition_request_wire(selected).unwrap(),
@@ -360,4 +382,56 @@ test "whole Source evidence and Compute root keep original input distinct from t
     )
     is Err(_),
   )
+}
+
+///|
+test "projected input reserves the installed maximum width once before opening" {
+  let (_, _, plain) = whole_row_selection(width=100)
+  let (_, _, selected) = whole_row_selection(width=100, projected_document=true)
+  let base = @row_host.row_input_acquisition_capacity(plain, None).unwrap()
+  let capacity = @row_host.row_input_acquisition_capacity(selected, None).unwrap()
+  let r = @execution.execution_capacity_retained_bytes(base) + 4056L
+  let e = @execution.execution_capacity_execution_bytes(base) + 4056L
+  assert_eq(@execution.execution_capacity_retained_bytes(capacity), r)
+  assert_eq(@execution.execution_capacity_execution_bytes(capacity), e)
+  for short in 0..<3 {
+    let ledger = @resources.create_ledger({
+      planning_work: 100,
+      attempts: 1,
+      holdings: 1,
+      transfer_bytes: 20000L,
+      retained_bytes: r - (if short == 1 { 1L } else { 0L }),
+      execution_bytes: e - (if short == 2 { 1L } else { 0L }),
+    }).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    let result = @row_host.start_accounted_row_input_acquisition(
+      selected,
+      None,
+      "projected",
+      _ => true,
+      ledger,
+      20000L,
+      0L,
+    )
+    if short == 0 {
+      let run = result.unwrap()
+      @row_host.begin_row_run_with_page_limits(
+        run,
+        { max_bytes: 20000, max_nodes: 10000, max_depth: 20, max_rows: 128, },
+        128,
+      ).unwrap()
+      assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, r)
+      assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, e)
+      @row_host.abort_row_run(run)
+      @row_host.close_accounted_row_run(run).unwrap()
+      assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+    } else {
+      if short == 1 {
+        assert_true(result is Err(Physical(@resources.RetentionLimit)))
+      } else {
+        assert_true(result is Err(Physical(@resources.ExecutionLimit)))
+      }
+      assert_eq(@resources.ledger_usage(ledger), before)
+    }
+  }
 }

@@ -86,6 +86,7 @@ fn prepare_admitted_output_with_schema(
       open: true,
       reading: false,
       reclaiming: false,
+      columns: None,
       deferred_reclamation: false,
     },
   })

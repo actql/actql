@@ -555,6 +555,7 @@ fn begin_input_row_run(
       reference_issuer,
       listing,
       None,
+      funded_columns=preparation.projected_document && run.physical is Some(_),
     ) {
     Ok(read) => {
       run.attempt.state = Reading(read)

@@ -263,10 +263,15 @@ fn new_row_source_read(
   reference_issuer : @admitted.ReferenceIssuer?,
   listing : RowListingProgress?,
   keyed : RowKeyedProgress?,
+  funded_columns~ : Bool = false,
 ) -> Result[RowSourceRead, RowSourceIssue] {
   match
     @execution.prepare_admitted_input(
-      owner, input_index, max_capture_rows, retention,
+      owner,
+      input_index,
+      max_capture_rows,
+      retention,
+      funded_columns~,
     ) {
     Ok(input) =>
       Ok({

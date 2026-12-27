@@ -26,6 +26,35 @@ priv struct AdmittedRowBuffer {
   mut reading : Bool
   mut reclaiming : Bool
   mut deferred_reclamation : Bool
+  mut columns : FixedArray[(@contract.Contract, Int32)]?
+}
+
+///|
+// The immutable schema owns the validated spelling and exact contract.
+// A negative size preserves a refusal at this column, never a free name.
+fn prepare_admitted_columns(
+  schema : @schema.Schema,
+) -> FixedArray[(@contract.Contract, Int32)] {
+  FixedArray::makei(@schema.field_count(schema), index => {
+    let field = @schema.field_at(schema, index).unwrap()
+    let name = @schema.reference_name(field.name)
+    let size = @scalar.admit_utf8_length(name, 2147483647).unwrap_or(-1)
+    (field.contract, size)
+  })
+}
+
+///|
+// Same debit as charge_text(accounted=true), at the original point of use.
+fn charge_admitted_name(budget : ValueBudget, size : Int32) -> Bool {
+  if size < 0 ||
+    size > budget.limits.max_text_bytes - budget.text ||
+    size > remaining_value_work(budget) {
+    return false
+  }
+  budget.text += size
+  budget.work += size
+  budget.storage_text += size
+  true
 }
 
 ///|
@@ -34,6 +63,7 @@ pub fn prepare_admitted_input(
   input_index : Int32,
   max_rows : Int32,
   limits : ValueLimits,
+  funded_columns~ : Bool = false,
 ) -> Result[AdmittedInput, CaptureIssue] {
   if max_rows < 0 {
     return Err(InvalidCaptureLimits)
@@ -64,6 +94,11 @@ pub fn prepare_admitted_input(
       open: true,
       reading: false,
       reclaiming: false,
+      columns: if funded_columns {
+        Some(prepare_admitted_columns(schema))
+      } else {
+        None
+      },
       deferred_reclamation: false,
     },
   })
@@ -84,6 +119,7 @@ fn cancel_admitted_buffer(input : AdmittedRowBuffer) -> Bool {
   // Preserve the existing synchronous API's immediate logical cancellation.
   // Bounded kernels must use sliced reclamation, not this convenience API.
   input.open = false
+  input.columns = None
   input.rows.clear()
   input.presence_rows.clear()
   input.rows = []
@@ -160,6 +196,7 @@ fn advance_admitted_buffer_reclamation_counted(
   // after every original row and cell reference has been individually removed.
   input.rows = []
   input.presence_rows = []
+  input.columns = None
   input.reclaiming = false
   (true, removed)
 }
@@ -256,12 +293,18 @@ fn append_admitted_buffer_values(
     width > budget.limits.max_nodes - budget.nodes {
     return Err(CaptureLimit)
   }
+  let columns = input.columns
   let row = []
   for column in 0..<width {
-    let field = @schema.field_at(input.schema, column).unwrap()
     let value = values[column]
-    if !charge_text(budget, @schema.reference_name(field.name), accounted=true) ||
-      !measure(value, 2, budget) {
+    let charged = match columns {
+      Some(layout) => charge_admitted_name(budget, layout[column].1)
+      None => {
+        let field = @schema.field_at(input.schema, column).unwrap()
+        charge_text(budget, @schema.reference_name(field.name), accounted=true)
+      }
+    }
+    if !charged || !measure(value, 2, budget) {
       return Err(CaptureLimit)
     }
     row.push(value)
@@ -293,20 +336,32 @@ fn append_admitted_row(
     width > budget.limits.max_nodes - budget.nodes {
     return Err(CaptureLimit)
   }
+  let columns = input.columns
   let row = []
   for column in 0..<width {
-    let field = @schema.field_at(input.schema, column).unwrap()
     guard read(column) is Some(checked) else { return Err(InvalidCheckedRow) }
     if !input.open {
       return Err(ClosedCapture)
     }
     // No re-admission or equality/CID-based substitution. The producer must
     // use the exact schema contracts of this preparation when admitting cells.
-    if !physical_equal(field.contract, checked.contract) {
-      return Err(ForeignCheckedValue(input.rows.length(), column))
+    let charged = match columns {
+      Some(layout) => {
+        let field = layout[column]
+        if !physical_equal(field.0, checked.contract) {
+          return Err(ForeignCheckedValue(input.rows.length(), column))
+        }
+        charge_admitted_name(budget, field.1)
+      }
+      None => {
+        let field = @schema.field_at(input.schema, column).unwrap()
+        if !physical_equal(field.contract, checked.contract) {
+          return Err(ForeignCheckedValue(input.rows.length(), column))
+        }
+        charge_text(budget, @schema.reference_name(field.name), accounted=true)
+      }
     }
-    if !charge_text(budget, @schema.reference_name(field.name), accounted=true) ||
-      !measure(checked.value, 2, budget) {
+    if !charged || !measure(checked.value, 2, budget) {
       return Err(CaptureLimit)
     }
     row.push(checked.value)
@@ -359,6 +414,7 @@ pub fn finish_admitted_input(
     return Err(ClosedCapture)
   }
   buffer.open = false
+  buffer.columns = None
   let wire_facts = match input.wire_fold {
     Some(MeasuredWire(facts)) if facts.logical.rows == buffer.rows.length() =>
       Some(facts)

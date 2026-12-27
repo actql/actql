@@ -194,3 +194,35 @@ test "HTTP listing report retains decoder text within the adopted response limit
     )
   }
 }
+
+///|
+test "projected input column layout fits exactly and refuses either short account" {
+  for pair in [(1L, 96L), (21L, 896L), (100L, 4056L), (1024L, 41016L)] {
+    let (width, expected) = pair
+    let bytes = @execution.preparation_representation_cost(
+      row_input_column_units(width),
+    ).unwrap()
+    assert_eq(bytes, expected)
+    for shortage in 0..<3 {
+      let ledger = listing_capacity_ledger(
+        expected - (if shortage == 1 { 1L } else { 0L }),
+        expected - (if shortage == 2 { 1L } else { 0L }),
+      )
+      let before = @resources.ledger_usage(ledger)
+      let reserved = @resources.reserve_attempt(ledger, 0L, bytes, bytes)
+      if shortage == 0 {
+        @resources.settle_reservation(ledger, reserved.unwrap()).unwrap()
+      } else if shortage == 1 {
+        assert_true(reserved is Err(@resources.RetentionLimit))
+      } else {
+        assert_true(reserved is Err(@resources.ExecutionLimit))
+      }
+      if shortage == 0 {
+        assert_eq(@resources.ledger_usage(ledger).peak_retention_bytes, expected)
+        assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+      } else {
+        assert_eq(@resources.ledger_usage(ledger), before)
+      }
+    }
+  }
+}

@@ -1367,7 +1367,7 @@ pub fn preparation_workspace_capacity(PreparationRepresentationUnits, Array[Prep
 
 pub fn preparation_writer_bound(Int32, Array[(Int64, Int64)], escaped_utf16? : Array[(Int64, Int64)]) -> Int32?
 
-pub fn prepare_admitted_input(@lowering_relation.BoundPrepared, Int32, Int32, ValueLimits) -> Result[AdmittedInput, CaptureIssue]
+pub fn prepare_admitted_input(@lowering_relation.BoundPrepared, Int32, Int32, ValueLimits, funded_columns? : Bool) -> Result[AdmittedInput, CaptureIssue]
 
 pub fn prepare_admitted_output(@lowering_relation.BoundPrepared, @pipeline_typing.Target, Int32, ValueLimits) -> Result[AdmittedOutput, CaptureIssue]
 
