@@ -7,7 +7,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 import {packClientPackages, packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
-import {stagePackedQueryJournal, stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
+import {stagePackedInferSourceObserver, stagePackedQueryJournal, stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
 import {runPackedSingleInferCases} from './packed-single-infer-cases.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -112,8 +112,6 @@ async ({root, directory, run, recordTarball}) => {
       'scripts/test-execution-reporter.mjs',
       ...(!approvalOnly && !cancellationOnly ? [
         'scripts/fixtures/committed-effect-approval.fixture.mjs',
-        'scripts/fixtures/public-query-input.mjs',
-        'scripts/fixtures/two-source-public-query.mjs',
         'adapters/host-node/fixtures/query-amount-environment.json',
         'adapters/store-local/local-sqlite-format.generated.mjs',
       ] : []),
@@ -123,7 +121,9 @@ async ({root, directory, run, recordTarball}) => {
       await writeFile(join(root, name), await readFile(join(repository, name)));
     }
     if (!approvalOnly && !cancellationOnly) {
-      await stagePackedQueryJournal({repository, destination: join(root, 'scripts', 'fixtures')});
+      const destination = join(root, 'scripts', 'fixtures');
+      await stagePackedInferSourceObserver({repository, destination});
+      await stagePackedQueryJournal({repository, destination});
     }
     const inputs = join(root, 'packed-model-recovery-inputs.json');
     await writeFile(inputs, JSON.stringify({scratch: root, preserveArtifacts: true,
