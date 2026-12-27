@@ -10,7 +10,7 @@ type NativeMethods = Readonly<{
   openFileDirectory(root: unknown, name: string, maxEntries: number): unknown;
   openRootFileWriter(root: unknown, temporary: string, name: string, maxBytes: number): unknown;
   fileRootCurrent(original: unknown): unknown;
-  fileRootStat(original: unknown): Readonly<{dev: bigint; ino: bigint}>;
+  fileRootStat(original: unknown): Readonly<{dev: bigint; ino: bigint; size: bigint; links: bigint}>;
   withFileRootWriter(writer: unknown, bytes: Buffer, write: (loan: unknown) => void): unknown;
   withFileRootPublication(writer: unknown, publish: (loan: unknown) => void): unknown;
   fileRootClose(original: unknown): unknown;
@@ -118,7 +118,8 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
         let parent = acquire('openFileRoot',rootPath);
         if (rootMatches !== undefined) {
           const {dev, ino} = call('fileRootStat', parent);
-          if (rootMatches(dev, ino) !== true) fail('LocalFileOriginalChanged');
+          if (rootMatches(BigInt.asUintN(64, dev), BigInt.asUintN(64, ino)) !== true)
+            fail('LocalFileOriginalChanged');
           current();
         }
         for (const component of components.slice(0,-1))
@@ -148,9 +149,17 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
       return perform(()=>{
         if (writer === undefined || publishAttempted) fail('LocalFileWriteUnavailable');
         publishAttempted = true; // A thrown post-rename durability is Unknown, not resend.
+        const staged = call('fileRootStat', writer);
+        if (staged.size !== BigInt(written) || staged.links !== 1n) fail('LocalFileOriginalChanged');
         publishRootFile(moon, overwrite, publish => call('withFileRootPublication', writer, publish));
         current();
-        return Object.freeze({path,bytes:written}); // Physical facts only, not an Effect ACK.
+        const published = call('fileRootStat', writer);
+        if (published.dev !== staged.dev || published.ino !== staged.ino ||
+            published.size !== staged.size || published.links !== 1n) fail('LocalFileOriginalChanged');
+        return Object.freeze({path, bytes: written, generation: Object.freeze({
+          device: BigInt.asUintN(64, published.dev), inode: BigInt.asUintN(64, published.ino),
+          size: published.size,
+        })});
       });
     },
     close, release:close, retry:close,

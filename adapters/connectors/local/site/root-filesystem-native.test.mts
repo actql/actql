@@ -112,7 +112,11 @@ test('actual Local write child defers acquisition, streams exact bytes and close
     temporaryName:'.stage',maxBytes:bytes.length,assertCurrent(){checks++;}});
   assert.deepEqual(child.status(),{pending:true});assert.equal(checks,0,'no covered I/O at factory time');
   child.start();child.write(bytes.subarray(0,3));child.write(bytes.subarray(3));
-  assert.deepEqual(child.publish(),{path:'nested/result.txt',bytes:bytes.length});
+  const staged = lstatSync(join(path, 'nested/.stage'), {bigint: true});
+  assert.deepEqual(child.publish(), {path: 'nested/result.txt', bytes: bytes.length,
+    generation: {device: staged.dev, inode: staged.ino, size: BigInt(bytes.length)}});
+  const published = lstatSync(join(path, 'nested/result.txt'), {bigint: true});
+  assert.deepEqual([published.dev, published.ino], [staged.dev, staged.ino]);
   assert.deepEqual(readFileSync(join(path,'nested/result.txt')),bytes);
   assert.equal(child.close().pending,false);assert.equal(child.status().pending,false);
   assert.throws(()=>child.write(bytes),{code:'LocalFileWriteClosing'});
@@ -162,7 +166,7 @@ test('actual Local write child retains exact POSIX names and rejects concurrentl
   const path=directory('writer-child-exact'),name='exact\\e\u0301.txt';
   const child=prepareLocalFileWrite({moon: fileRuntime, native,rootPath:path,path:name,temporaryName:'.stage',
     maxBytes:3,assertCurrent(){}});
-  child.start();child.write(Buffer.from('one'));assert.deepEqual(child.publish(),{path:name,bytes:3});
+  child.start();child.write(Buffer.from('one'));assert.equal(child.publish().path,name);
   assert.equal(child.close().pending,false);assert.equal(readFileSync(join(path,name),'utf8'),'one');
   const shared=prepareLocalFileWrite({moon: fileRuntime, native,rootPath:path,path:'never',temporaryName:'.shared',
     maxBytes:3,assertCurrent(){}});
