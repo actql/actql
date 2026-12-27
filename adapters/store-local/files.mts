@@ -16,8 +16,9 @@ type DelegatedWriteGrant = {version: 'actql-local-file/0.1' | 'actql-local-file-
   session: string; token: string; maxBytes: number; maxFrameBytes: number; path: string};
 type FileTransferReport = {version?: unknown; session?: unknown; token?: unknown;
   bytes?: unknown; cid?: unknown; device?: unknown; inode?: unknown};
+type FileGeneration = Pick<Stats, 'dev' | 'ino'>;
 type RetainedEntry = {
-  path: string; reservation: number; fd?: FileHandle; identity?: Stats; created: boolean;
+  path: string; reservation: number; fd?: FileHandle; identity?: FileGeneration; created: boolean;
   opening: boolean; busy: boolean; readers: number; revoked: boolean; released: boolean; sealed: boolean;
   bytes: number; hash: Hash; cid?: string; delegation?: DelegatedWriteGrant;
   externalCreate: boolean; createResolved: boolean; writerStopped: boolean; cleanupInFlight?: Promise<boolean>;
@@ -30,6 +31,8 @@ export class RetainedFileError extends Error {
 
 const fail: (code: string) => never = code => { throw new RetainedFileError(code); };
 const quantity = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+const matchesFileGeneration = (state: Stats, generation: FileGeneration) =>
+  state.isFile() && state.dev === generation.dev && state.ino === generation.ino;
 const bodyOwners = new WeakMap<object, object>(), storeOwners = new WeakMap<object, {owner: object; available: () => boolean}>();
 
 // Exact installed Store ownership, not content equality or completion authority.
@@ -80,20 +83,21 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
     try { pathState = await lstat(entry.path); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      // Absence at the grant path does not return a reported generation that
+      // the Store has never verified.
+      if (entry.identity) fail('RetainedPathReplaced');
       entry.createResolved = true;
       entry.delegation = undefined;
       return;
     }
-    if (!pathState.isFile()) fail('RetainedPathReplaced');
+    const expected = entry.identity ?? pathState;
+    if (!matchesFileGeneration(pathState, expected)) fail('RetainedPathReplaced');
     const fd = await open(entry.path, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const descriptorState = await fd.stat();
       const confirmedPath = await lstat(entry.path);
-      if (!descriptorState.isFile() || !confirmedPath.isFile() ||
-          descriptorState.dev !== pathState.dev ||
-          descriptorState.ino !== pathState.ino ||
-          confirmedPath.dev !== pathState.dev ||
-          confirmedPath.ino !== pathState.ino) fail('RetainedPathReplaced');
+      if (!matchesFileGeneration(descriptorState, expected) ||
+          !matchesFileGeneration(confirmedPath, expected)) fail('RetainedPathReplaced');
       entry.fd = fd;
       entry.identity = descriptorState;
       entry.created = true;
@@ -124,8 +128,7 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
       try { current = await lstat(entry.path); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
       if (current) {
-        if (!entry.identity || current.ino !== entry.identity!.ino ||
-            current.dev !== entry.identity!.dev || !current.isFile()) fail('RetainedPathReplaced');
+        if (!entry.identity || !matchesFileGeneration(current, entry.identity)) fail('RetainedPathReplaced');
         await unlink(entry.path);
       }
       entry.created = false;
@@ -418,21 +421,26 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
     const finishCreated = async (report: FileTransferReport | null | undefined) => {
       const lease = entry.delegation;
       if (!lease || lease.version !== 'actql-local-file-create/0.1' ||
-          !entry.busy || entry.fd || entry.created || entry.sealed || !report ||
+          !entry.busy || entry.writerStopped || entry.fd || entry.created || entry.sealed || !report ||
           report.version !== lease.version || report.session !== lease.session ||
           report.token !== lease.token || !quantity(report.device) ||
           !quantity(report.inode) || !quantity(report.bytes)) {
         fail('ForeignStoreReport');
       }
+      // The terminal report fixes the expected generation even if admission
+      // fails. Cleanup must verify it before taking ownership of any file.
+      const expected = {dev: report.device, ino: report.inode};
+      const reportedBytes = report.bytes;
+      entry.identity = expected;
+      entry.writerStopped = true;
       let fd;
       try {
         fd = await open(entry.path, constants.O_RDONLY | constants.O_NOFOLLOW);
         const before = await fd.stat();
         const pathBefore = await lstat(entry.path);
-        if (!before.isFile() || !pathBefore.isFile() ||
-            before.dev !== pathBefore.dev || before.ino !== pathBefore.ino ||
-            before.dev !== report.device || before.ino !== report.inode ||
-            before.size !== report.bytes || before.size !== pathBefore.size ||
+        if (!matchesFileGeneration(before, expected) ||
+            !matchesFileGeneration(pathBefore, expected) ||
+            before.size !== reportedBytes || before.size !== pathBefore.size ||
             !quantity(before.size) ||
             before.size > lease.maxBytes) fail('StoreIdentityMismatch');
         const buffer = Buffer.alloc(Math.min(maxFrameBytes,
@@ -447,9 +455,8 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
         }
         const after = await fd.stat();
         const pathAfter = await lstat(entry.path);
-        if (!after.isFile() || !pathAfter.isFile() ||
-            after.dev !== before.dev || after.ino !== before.ino ||
-            pathAfter.dev !== before.dev || pathAfter.ino !== before.ino ||
+        if (!matchesFileGeneration(after, expected) ||
+            !matchesFileGeneration(pathAfter, expected) ||
             after.size !== before.size || pathAfter.size !== before.size ||
             after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs ||
             pathAfter.mtimeMs !== before.mtimeMs ||
@@ -474,19 +481,6 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
         uncertainWriteBytes += lease.maxBytes;
         entry.delegation = undefined;
         entry.busy = false;
-        // If the exact path now names a regular file, bind cleanup to that
-        // observed generation. A replacement after this observation is still
-        // rejected by releaseEntry rather than unlinked by pathname alone.
-        try {
-          const current = await lstat(entry.path);
-          if (current.isFile()) {
-            entry.identity = current;
-            entry.created = true;
-          }
-        } catch (statusError) {
-          if ((statusError as NodeJS.ErrnoException).code !== 'ENOENT')
-            (error as Error & {cleanupErrors?: unknown[]}).cleanupErrors = [statusError];
-        }
         throw attachCleanup(error);
       }
     };

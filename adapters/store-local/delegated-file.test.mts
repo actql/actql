@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   chmod,
   mkdtemp,
+  readFile,
   rename,
   rmdir,
   stat,
@@ -30,15 +31,20 @@ test('native-created file is adopted without relaying its bytes through the Host
   const expected = Buffer.from('native output');
   await writeFile(lease.path, expected, {flag: 'wx', mode: 0o600});
   const generated = await stat(lease.path);
-  const body = await write.finishCreated({version: lease.version,
+  const report = {version: lease.version,
     session: lease.session, token: lease.token, device: generated.dev,
-    inode: generated.ino, bytes: generated.size});
+    inode: generated.ino, bytes: generated.size};
+  const adoption = write.finishCreated(report);
+  assert.equal(write.confirmDelegatedStopped(), false);
+  await assert.rejects(write.finishCreated(report), {code: 'ForeignStoreReport'});
+  const body = await adoption;
   assert.equal(body.bytes, expected.length);
   assert.equal(body.cid,
     `sha256:${createHash('sha256').update(expected).digest('hex')}`);
   assert.equal(store.status().reservedBytes, expected.length);
   assert.equal(store.status().admittedWriteBytes, expected.length);
   assert.equal(store.status().delegatedWriteBytes, 0);
+  assert.equal(store.status().uncertainWriteBytes, 0);
   const chunks: Buffer[] = [];
   await body.consume(bytes => chunks.push(Buffer.from(bytes)));
   assert.deepEqual(Buffer.concat(chunks), expected);
@@ -114,16 +120,19 @@ test('stopped native creation keeps ownership across cleanup I/O failures',
     }
   });
 
-test('native-created generation replacement is rejected before Store adoption', async t => {
+test('native-created generation replacement is neither adopted nor unlinked by cleanup', async t => {
   const {store, write} = await fixture(t, false);
   const lease = write.delegateCreate('native-replaced');
   await writeFile(lease.path, 'first', {flag: 'wx', mode: 0o600});
   const reported = await stat(lease.path);
   const displaced = `${lease.path}.displaced`;
+  const foreign = `${lease.path}.foreign`;
+  let originalDisplaced = false;
   // Keep the reported inode alive at another path so the replacement cannot
   // accidentally reuse it on Linux and turn this into a probabilistic test.
   try {
     await rename(lease.path, displaced);
+    originalDisplaced = true;
     await writeFile(lease.path, 'other', {flag: 'wx', mode: 0o600});
     const replacement = await stat(lease.path);
     assert.notEqual(replacement.ino, reported.ino);
@@ -131,11 +140,36 @@ test('native-created generation replacement is rejected before Store adoption', 
       session: lease.session, token: lease.token, device: reported.dev,
       inode: reported.ino, bytes: reported.size}), {code: 'StoreIdentityMismatch'});
     assert.equal(store.status().reservedBytes, 20);
+    assert.equal(store.status().holdings, 0);
+    assert.equal(store.status().admittedWriteBytes, 0);
+    assert.equal(store.status().delegatedWriteBytes, 0);
     assert.equal(store.status().uncertainWriteBytes, 20);
-    assert.equal(store.status().cleanupPending, true);
-    await write.cleanupHandle.retry();
+    assert.equal(write.confirmDelegatedStopped(), false);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await assert.rejects(write.cleanupHandle.retry(), {code: 'RetainedPathReplaced'});
+      assert.equal(write.cleanupHandle.status().pending, true);
+      assert.equal(store.status().reservedBytes, 20);
+      assert.equal((await stat(lease.path)).ino, replacement.ino);
+      assert.equal(await readFile(lease.path, 'utf8'), 'other');
+    }
+
+    await rename(lease.path, foreign);
+    await assert.rejects(write.cleanupHandle.retry(), {code: 'RetainedPathReplaced'});
+    assert.equal(write.cleanupHandle.status().pending, true);
+    assert.equal(store.status().reservedBytes, 20);
+    await rename(displaced, lease.path);
+    originalDisplaced = false;
+    assert.equal((await stat(lease.path)).ino, reported.ino);
+    assert.equal(await write.cleanupHandle.retry(), true);
+    assert.equal(await write.cleanupHandle.retry(), true);
+    assert.equal(write.cleanupHandle.status().pending, false);
     assert.equal(store.status().reservedBytes, 0);
+    assert.equal(store.status().uncertainWriteBytes, 20);
+    assert.equal((await stat(foreign)).ino, replacement.ino);
+    assert.equal(await readFile(foreign, 'utf8'), 'other');
+    await assert.rejects(stat(lease.path), {code: 'ENOENT'});
   } finally {
-    await unlink(displaced).catch(() => {});
+    if (originalDisplaced) await rename(displaced, lease.path);
+    await unlink(foreign).catch(() => {});
   }
 });
