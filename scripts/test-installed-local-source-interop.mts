@@ -1665,6 +1665,68 @@ async function checkLocalProjectFileDiagnostic() {
   }
 }
 
+const localProjectStoreStaging = String.raw`
+import assert from 'node:assert/strict';
+import {mkdir, readFile, stat, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {connect} from '@actql/node';
+
+const [project, directory] = process.argv.slice(1);
+process.chdir(project);
+const data = join(project, 'data');
+const staged = join(data, '.actql-store-' + 'a1'.repeat(32));
+const contents = 'unpublished original';
+await writeFile(staged, contents, {flag: 'wx'});
+const before = await stat(staged, {bigint: true});
+const client = await connect({mode: 'local', durability: 'durable', installation: {directory}});
+try {
+  const query = 'FROM LIST_FILES(local) |> SELECT path';
+  const list = async () => {
+    const run = await client.startSource(query, {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    return (await run.result('main').all()).map(row => row.path).sort();
+  };
+  assert.deepEqual(await list(), []);
+  const similar = ['events.csv', '.actql-store-' + 'a'.repeat(63),
+    '.actql-store-' + 'a'.repeat(63) + 'g', '.actql-store-' + 'a'.repeat(64) + '.csv'];
+  for (const name of similar) await writeFile(join(data, name), 'id,name\n1,A\n', {flag: 'wx'});
+  await mkdir(join(data, 'nested'));
+  const nested = join(data, 'nested', '.actql-store-' + 'F0'.repeat(32));
+  await writeFile(nested, contents, {flag: 'wx'});
+  assert.deepEqual(await list(), similar.toSorted());
+  const after = await stat(staged, {bigint: true});
+  assert.deepEqual([after.dev, after.ino, after.size, after.mtimeNs, after.ctimeNs],
+    [before.dev, before.ino, before.size, before.mtimeNs, before.ctimeNs]);
+  assert.equal(await readFile(staged, 'utf8'), contents);
+  assert.equal(await readFile(nested, 'utf8'), contents);
+} finally {await client.close();}
+`;
+
+async function checkLocalProjectStoreStaging() {
+  const project = join(scratch.path, 'project-file-store-staging');
+  const directory = join(project, '.actql');
+  const configuration = join(project, 'actql.config.json');
+  const home = join(project, 'home');
+  await mkdir(join(project, 'data'), {recursive: true, mode: 0o700});
+  await mkdir(home, {mode: 0o700});
+  const documents = {
+    'actql.config.json': {version: 'actql-config/0.1', connectors: './connectors.json',
+      model_tasks: './model-tasks.json', state_dir: './.actql'},
+    'connectors.json': {version: 'actql-connectors/0.1', connections: {
+      local: {connector: 'local', root: './data', tables: {events: {
+        format: 'csv', path: 'events.csv', key: ['id'], columns: {id: 'int64', name: 'string'},
+      }}},
+    }},
+    'model-tasks.json': {version: 'actql-model-tasks/0.1', tasks: {}, providers: {}},
+  };
+  for (const [name, body] of Object.entries(documents)) await writeFile(join(project, name), canonicalText(body));
+  const env = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(platformPackage)};
+  child([cli, ...projectInitialAdoptionArguments({configuration, stateDirectory: directory})],
+    project, env, 'project-file-store-staging-adopt');
+  child(['--input-type=module', '-e', localProjectStoreStaging, project, directory],
+    consumer, env, 'project-file-store-staging-list');
+}
+
 async function checkInitialFragmentWorkRefusal() {
   await checkInitialInputRefusal('fragment-work', {sourceFreeMaxWork: 1},
     {code: 'ClientProgramRuntimeFragmentWorkLimit', classification: 'operation_failed'});
@@ -3332,7 +3394,8 @@ async function checkInstalledSourceInterop() {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
-    checkLocalProjectFileDiagnostic(), checkLocalProjectCsvExtent(), checkInitialFragmentWorkRefusal(),
+    checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectCsvExtent(),
+    checkInitialFragmentWorkRefusal(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption({platformPackage, artifact, cli, scratch: scratch.path}, child),
     checkHttpsFailedAcquisition(), checkHttpsInitialRefusalDisclosure(),
     checkHttpsFailedSecondSourceTable(), checkTerminalContent(), checkExpiredSubmissionEpoch(),

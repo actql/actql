@@ -1,4 +1,24 @@
 ///|
+let project_file_store_staging_prefix = ".actql-store-"
+
+///|
+fn is_project_file_store_staging_path(path : String) -> Bool {
+  let start = path.rev_find("/").map(index => index + 1).unwrap_or(0)
+  guard path[start:].strip_prefix(project_file_store_staging_prefix)
+    is Some(digest) &&
+    digest.length() == 64 else {
+    return false
+  }
+  digest
+  .iter()
+  .all(character => {
+    ('0' <= character && character <= '9') ||
+    ('a' <= character && character <= 'f') ||
+    ('A' <= character && character <= 'F')
+  })
+}
+
+///|
 /// The Local STORE selection keeps the same installed Effect identity as
 /// the checker and the approval's target original. The open Root and its
 /// physical return stay with the Work that supplied the observation.
@@ -1789,7 +1809,7 @@ async fn NativeLocalSavedEffectFileWork::drive_registered_store_attempt(
     ordinal,
     request,
     saved,
-    ".actql-store-" + dispatch_key_cid[7:].to_owned(),
+    project_file_store_staging_prefix + dispatch_key_cid[7:].to_owned(),
     original.wire_limits.max_wire_bytes,
     () => {
       continuation.restore_generated_store_input(
