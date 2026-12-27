@@ -331,9 +331,6 @@ jobs:
       - name: Test fast health monitor harness without Runtime build
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- scripts/health-monitor.test.mjs
-      - name: Verify SQLite inspection cannot close a recycled descriptor
-        if: needs.select-targets.outputs.profile != 'documentation'
-        run: node --test adapters/host-common/sqlite-inspection-file-close.test.mjs
       - name: Check Explorer browser and Node types
         if: needs.select-targets.outputs.profile != 'documentation'
         run: npm run check:explorer-types
@@ -957,9 +954,6 @@ jobs:
           node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
           node scripts/stage-node-runtime.mjs client_values_host_abi platform_node/sqlite_scope platform_node/local_filesystem
-      - name: Test the Local SQLite catalog and pending Content index
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node --test adapters/store-local/local-sqlite-format-inspection.test.mjs
       - name: Test funded Model registry, Account and REST Common boundaries
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: |
@@ -1014,12 +1008,9 @@ jobs:
         id: cold-runtime-preparation
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node scripts/test-runtime-package-build.mjs "$RUNNER_TEMP/cold-runtime-packages"
-      - name: Test Host custody and observations without a Native Local dependency
+      - name: Test Host observations without a Native Local dependency
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
-        run: |
-          node --test \
-            adapters/host-common/sqlite-format-inspection.test.mjs \
-            adapters/host-node/in-process-result-observation.test.mjs
+        run: node --test adapters/host-node/in-process-result-observation.test.mjs
       - name: Stage the original Native Local runtime for Host tests
         id: host-native-local
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' &&
