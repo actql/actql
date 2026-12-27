@@ -1465,6 +1465,14 @@ const execute = async () => { try {
     assert.deepEqual(run!.ref, original);
     contenderStage('same-run');
   } else save('run.json', run!.ref);
+  const recoverySignal = phase === 'reconcile-crashed'
+    ? AbortSignal.timeout(Math.max(0, deadline - wallClockNow())) : undefined;
+  if (recoverySignal) {
+    const pending = await run.status({signal: recoverySignal});
+    assert.equal(pending.status, 'resuming');
+    const reconciled = await run.reconcile({signal: recoverySignal});
+    assert.equal(reconciled.run_id, pending.run_id);
+  }
   if (phase === 'reconcile-approved') {
     const pending = await run.status();
     assert.equal(pending.status, 'resuming');
@@ -1727,7 +1735,7 @@ const execute = async () => { try {
       output({runId: state.run_id, status: state.status});
     } else {
       const terminal = await until(async () => {
-        const state = await run!.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)});
+        const state = await run!.wait({until: 'terminal', signal: recoverySignal ?? AbortSignal.timeout(20_000)});
         return ['running', 'resuming', 'waiting_checkpoint'].includes(state.status) ||
           (phase.includes('cancel') || options.usageOverflow) && state.status === 'needs_reconciliation' ? undefined : state;
       });

@@ -12,7 +12,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
-import test from 'node:test';
+import test, {describe} from 'node:test';
 import {readOriginalModelCalls} from '../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 const packedInputs = process.env.ACTQL_MODEL_ACCEPTANCE_INPUTS;
 const acceptance = packedInputs === undefined ? {
@@ -785,32 +785,6 @@ for (const transport of ['local', 'https']) {
     assertSends(f, ['alpha']);
   }
 
-  test(`public Model ${transport}: saved partial process crash resumes only unsent calls`, async t => {
-    const f = await fixture(t, {transport, count: 3, leaseMs: crashedResumeLeaseMs, assertModelInputReleased: true});
-    const waiting = f.phase('wait');
-    assertInputReleased(waiting);
-    const crash = f.phase('approve-crash-saved', {}, 77);
-    assertSameRun(waiting, crash);
-    assert.equal(crash.boundary, 'infer_model_settlement_committed');
-    assertSends(f, ['alpha']);
-    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
-    // Store and settlement share one COMMIT. The fixture stops inside that
-    // COMMIT, before the common driver acknowledges the response to Model.
-    const first = () => readOriginalModelCalls(join(f.root, 'host/state/client.sqlite3'),
-      waiting.ref.runDefinitionCid, 3).calls[0];
-    const saved = first();
-    assert.equal(saved.kind, 'saved');
-    assert.deepEqual(crash.detail, {slot: 0, runDefinitionCid: waiting.ref.runDefinitionCid,
-      attemptCid: saved.attemptCid});
-    await pause(1100);
-    const replay = f.phase('resume');
-    assertSameRun(waiting, replay);
-    assert.equal(replay.status, 'succeeded');
-    assert.deepEqual(replay.rows, expectedRows(3));
-    assert.deepEqual(first(), saved);
-    assertSends(f, ['alpha', 'bravo', 'charlie']);
-    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'SavedSuccess', 'SavedSuccess']);
-  });
 }
 
 test('public Model https: a synchronous provider exception closes once and exposes the same uncertain Run without resending', async t => {
@@ -832,17 +806,69 @@ test('public Model https: a synchronous provider exception closes once and expos
   assert.deepEqual(combinedModelCalls(f, 2), ['EnteredUnknown', 'Unsent']);
 });
 
-{
+async function resumeClaimedModel(f, waiting, sent) {
+  const claim = () => JSON.parse(combinedWaitingClosure(f, waiting.ref).resumeIntent);
+  const prefix = () => readOriginalModelCalls(join(f.root, 'host/state/client.sqlite3'),
+    waiting.ref.runDefinitionCid, 3).calls.slice(0, sent.length);
+  const original = claim();
+  const entered = prefix();
+  assert.equal(original.state, 'claimed');
+  const expires = Number(original.lease_expires_ms);
+  assert.ok(Number.isSafeInteger(expires) && Date.now() < expires);
+  const attached = f.phase('probe', {attachOriginal: true});
+  assertSameRun(waiting, attached);
+  assert.equal(attached.status, 'resuming');
+  assert.ok(Date.now() < expires);
+  assert.deepEqual(claim(), original);
+  assert.deepEqual(prefix(), entered);
+  assertSends(f, sent);
+
+  // Only the saved owner's real lease determines when reconciliation is eligible.
+  await pause(Math.max(0, expires - Date.now()) + 50);
+  assert.ok(Date.now() >= expires);
+  assert.deepEqual(claim(), original);
+  const replay = f.phase('reconcile-crashed');
+  assert.deepEqual(prefix(), entered);
+  return replay;
+}
+
+// Each case has its own Store and HTTPS listener. Overlap the real lease waits.
+describe('signed Model claim recovery', {concurrency: true}, () => {
   const transport = 'https';
+  test(`public Model ${transport}: saved partial process crash resumes only unsent calls`, async t => {
+    const f = await fixture(t, {transport, count: 3, assertModelInputReleased: true});
+    const waiting = f.phase('wait');
+    assertInputReleased(waiting);
+    const crash = f.phase('approve-crash-saved', {}, 77);
+    assertSameRun(waiting, crash);
+    assert.equal(crash.boundary, 'infer_model_settlement_committed');
+    assertSends(f, ['alpha']);
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
+    // Store and settlement share one COMMIT. The fixture stops inside that
+    // COMMIT, before the common driver acknowledges the response to Model.
+    const first = () => readOriginalModelCalls(join(f.root, 'host/state/client.sqlite3'),
+      waiting.ref.runDefinitionCid, 3).calls[0];
+    const saved = first();
+    assert.equal(saved.kind, 'saved');
+    assert.deepEqual(crash.detail, {slot: 0, runDefinitionCid: waiting.ref.runDefinitionCid,
+      attemptCid: saved.attemptCid});
+    const replay = await resumeClaimedModel(f, waiting, ['alpha']);
+    assertSameRun(waiting, replay);
+    assert.equal(replay.status, 'succeeded');
+    assert.deepEqual(replay.rows, expectedRows(3));
+    assert.deepEqual(first(), saved);
+    assertSends(f, ['alpha', 'bravo', 'charlie']);
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'SavedSuccess', 'SavedSuccess']);
+  });
+
   for (const onNonSuccess of ['outcomes', 'fail']) {
     test(`public Model ${transport}: saved/unknown/unsent crash preserves uncertainty under ${onNonSuccess}`, async t => {
-      const f = await fixture(t, {transport, count: 3, onNonSuccess, leaseMs: crashedResumeLeaseMs});
+      const f = await fixture(t, {transport, count: 3, onNonSuccess});
       const waiting = f.phase('wait');
       f.phase('approve-crash-unknown', {}, 77);
       assertSends(f, ['alpha', 'bravo']);
       assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
-      await pause(1100);
-      const replay = f.phase('resume');
+      const replay = await resumeClaimedModel(f, waiting, ['alpha', 'bravo']);
       assertSameRun(waiting, replay);
       assert.equal(replay.status, 'needs_reconciliation');
       assert.equal(replay.rows, undefined);
@@ -855,7 +881,10 @@ test('public Model https: a synchronous provider exception closes once and expos
       assertSends(f, onNonSuccess === 'outcomes' ? ['alpha', 'bravo', 'charlie'] : ['alpha', 'bravo']);
     });
   }
+});
 
+{
+  const transport = 'https';
   test(`public Model ${transport}: delegated preparation remains refused before a Run exists`, async t => {
     const f = await fixture(t, {transport});
     const refused = f.phase('preparation-delegate');
