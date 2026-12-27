@@ -11,12 +11,9 @@ type CaptureChain = Readonly<{
   manifest: unknown; computationReceipt: unknown; capturedRun: unknown;
 }>;
 type CaptureSource = Readonly<{memberIndex: number; artifact: unknown; result?: unknown}>;
-type PayloadBinding = Readonly<{artifact_cid: string; physical_cid: string; byte_count: number}>;
 // Actual handles and raw Result variants remain with the generated Common.
 type CommonEffectCaptureBindings = Readonly<{
   clientProgramAdmitInstalledEffectCapturedRun(owner: unknown, wire: string): unknown;
-  clientProgramAdmitRequestEffectCapturedRun(parent: unknown, input: unknown, request: unknown,
-    definition: unknown, wire: string): unknown;
   clientProgramEffectSourceArtifactPreviewBinding(artifact: unknown, invocationCid: string,
     sourceResult: string, storeAuthorityCid: string): unknown;
   clientProgramEffectTableSourceArtifactPreviewBinding(artifact: unknown, invocationCid: string,
@@ -32,7 +29,6 @@ type CommonEffectCaptureBindings = Readonly<{
   clientProgramRecoveredEffectCapturedRunChainValid(run: unknown, invocation: unknown,
     definitions: unknown, artifacts: unknown, manifest: unknown, receipt: unknown, captured: unknown,
     prepared: unknown, preview: unknown, maxBytes: number, maxNodes: number, maxDepth: number): boolean;
-  clientProgramRecoveredEffectCapturedRunPayloads(value: unknown): readonly string[];
   clientProgramReserveRequestEffectCaptureDecoded(parent: unknown, input: unknown, request: unknown,
     definition: unknown, wire: string): unknown;
   clientProgramReserveRequestEffectCaptureEncrypted(parent: unknown, input: unknown, request: unknown,
@@ -172,21 +168,9 @@ export function createEffectCaptureControls(moon: CommonEffectCaptureBindings, {
         if (typeof wire !== 'string') throw new TypeError('Invalid Effect capture decoded Resource');
         return checked(moon.clientProgramReserveRequestEffectCaptureDecoded(parent, input, request, token(runDefinition), wire));
       },
-      admitRecoveredEffectCapturedRun(parent: unknown, input: unknown, request: unknown,
-        runDefinition: unknown, wire: string, limits: Limits) {
-        issuanceLimits(limits, 'Effect captured Run recovery');
-        if (typeof wire !== 'string') throw new TypeError('Invalid Effect captured Run recovery');
-        const prepared = checked(moon.clientProgramAdmitRequestEffectCapturedRun(parent, input, request, token(runDefinition), wire));
-        return inspectPreparedEffectCapturedRun(prepared);
-      },
       admitLiveEffectCapturedRun(owner: unknown, wire: string) {
         if (typeof wire !== 'string') throw new TypeError('Invalid live Effect captured Run recovery');
         return inspectPreparedEffectCapturedRun(checked(moon.clientProgramAdmitInstalledEffectCapturedRun(owner, wire)));
-      },
-      retireRecoveredEffectCapturedRun(captured: unknown) {
-        const prepared = recoveredEffectCaptures.get(captured as object);
-        if (prepared === undefined) throw new TypeError('Foreign recovered Effect captured Run');
-        recoveredEffectCaptures.delete(captured as object); recoveredEffectCaptures.delete(prepared as object);
       },
       admitCapturedEffectSourceFromCapture(preview: unknown, memberIndex: number, invocation: unknown,
         artifact: unknown, capturedRun: unknown, storeAuthorityCid: string, limits: Limits) {
@@ -379,35 +363,6 @@ export function createEffectCaptureControls(moon: CommonEffectCaptureBindings, {
           owned, token(runDefinition)));
         return Object.freeze({artifactCid: artifact.identity,
           physicalCid: runtimeField(binding, 0) as string, byteCount: runtimeField(binding, 1) as number});
-      },
-      // Physical custody metadata is not semantic identity or permission.
-      // Callers first validate the Captured Run chain; issuance binds receipts.
-      capturedEffectDependencyPayloadBindings(capturedRun: unknown, bindings: readonly PayloadBinding[]) {
-        const captured = inspect(token(capturedRun));
-        const prepared = recoveredEffectCaptures.get(capturedRun as object);
-        if (captured.name !== 'captured_run' || prepared === undefined || !Array.isArray(bindings)) {
-          throw new TypeError('InvalidEffectDependencyPayloadBindings');
-        }
-        const required = new Set(moon.clientProgramRecoveredEffectCapturedRunPayloads(prepared));
-        const seen = new Set();
-        const owned = bindings.map(binding => {
-          if (binding === null || typeof binding !== 'object' ||
-              Object.keys(binding).sort().join(',') !==
-                'artifact_cid,byte_count,physical_cid' ||
-              !required.has(binding.artifact_cid) ||
-              seen.has(binding.artifact_cid) ||
-              typeof binding.physical_cid !== 'string' ||
-              !/^sha256:[0-9a-f]{64}$/u.test(binding.physical_cid) ||
-              !Number.isSafeInteger(binding.byte_count) || binding.byte_count < 0) {
-            throw new TypeError('InvalidEffectDependencyPayloadBindings');
-          }
-          seen.add(binding.artifact_cid);
-          return Object.freeze({...binding});
-        });
-        if (seen.size !== required.size) {
-          throw new TypeError('IncompleteEffectDependencyPayloadBindings');
-        }
-        return Object.freeze(owned);
       },
     },
   };

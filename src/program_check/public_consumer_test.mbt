@@ -558,6 +558,7 @@ fn public_effect_mapping_closure(
   split_source~ : Bool = false,
   split_intermediate~ : Bool = false,
   split_before~ : Bool = false,
+  dependency_ports? : Int32,
 ) -> Unit raise {
   let (plain, _, _, evidence, base_limits) = public_input_fixture(generated~)
   // A new-profile Graph boundary keeps the Effect binding regression without
@@ -574,7 +575,45 @@ fn public_effect_mapping_closure(
   } else {
     plain
   }
-  let limits : @program_check.CheckLimits = if split_before {
+  let plain = if dependency_ports is Some(count) {
+    let output =
+      #|{"from":"selected","fields":["id","value"]}
+    let aliases = Array::makei(count - 2, index => {
+      "\"dependency_" + index.to_string() + "\":" + output + ","
+    })
+    plain.replace(
+      old="\"out\":" + output,
+      new=aliases.join("") + "\"out\":" + output,
+    )
+  } else {
+    plain
+  }
+  let limits : @program_check.CheckLimits = if dependency_ports is Some(count) {
+    let input = base_limits.input
+    let compile = base_limits.compilation
+    {
+      input: {
+        ..input,
+        source: { ..input.source, max_input_bytes: 1000000, max_nodes: 100000, },
+        tree: {
+          ..input.tree,
+          max_nodes: 100000,
+          max_total_string_bytes: 1000000,
+        },
+      },
+      compilation: {
+        ..compile,
+        work: 100000000,
+        artifacts: { ..compile.artifacts, bytes: 32000000, nodes: 4000000, },
+        structure: { ..compile.structure, results: count + 1, tokens: 1000000, },
+        traversal: {
+          ..compile.traversal,
+          nodes: 1000000,
+          string_bytes: 1000000,
+        },
+      },
+    }
+  } else if split_before {
     {
       input: { ..base_limits.input, max_stages: 3, },
       compilation: {
@@ -779,6 +818,17 @@ fn public_effect_mapping_closure(
     ),
     Some("published"),
   )
+  if dependency_ports is Some(count) {
+    assert_eq(@program_check.unit_publication_count(computation, 0), Some(1))
+    assert_eq(
+      @program_check.unit_publication_count(computation, 1),
+      Some(count - 1),
+    )
+    verify_public_effect_dependency_port_bound(
+      static_candidate, graph_owner, count,
+    )
+    return
+  }
   assert_eq(@strategy.checked_effect_source_count(graph_owner), 2)
   let first_source = @strategy.checked_effect_source_at(graph_owner, 0).unwrap()
   assert_eq(@strategy.checked_effect_source_member(first_source), 0)
@@ -1475,6 +1525,57 @@ fn public_effect_mapping_closure(
 ///|
 test "Effect computation candidate closes the exact Mapping environment" {
   public_effect_mapping_closure(false)
+}
+
+///|
+fn verify_public_effect_dependency_port_bound(
+  candidate : @program_check.EffectProgramStaticCandidate,
+  graph : @strategy.CheckedEffectComputationDAG,
+  expected_count : Int32,
+) -> Unit raise {
+  let (admission, definition, _) = public_effect_run_fixture(candidate)
+  let owner = @effect_binding.bind_effect_program_static_run(
+    candidate, admission, definition,
+  ).unwrap()
+  let checked = @strategy.bind_checked_effect_run_dag(graph, owner).unwrap()
+  let ledger = @resources.create_ledger({
+    planning_work: 65536,
+    attempts: 2,
+    holdings: 2,
+    transfer_bytes: 300000L,
+    retained_bytes: 32000000L,
+    execution_bytes: 134217728L,
+  }).unwrap()
+  let before = @resources.ledger_usage(ledger)
+  let opened = @strategy.open_source_free_effect_run_dag(checked, ledger)
+  if expected_count == 4097 {
+    assert_true(opened is Err(@strategy.PreviewWorkLimit))
+    assert_eq(@resources.ledger_usage(ledger), before)
+  } else {
+    let run = opened.unwrap()
+    defer @strategy.stop_captured_dag(@strategy.captured_effect_run_dag(run))
+    let census = @strategy.census_captured_effect_dependency_ports(
+      run,
+      65536,
+      64,
+      _ => true,
+    ).unwrap()
+    let (_, count, _, _, _) = @strategy.captured_effect_dependency_port_census_geometry(
+      census,
+    )
+    assert_eq(count, expected_count)
+    assert_true(
+      @strategy.census_captured_effect_dependency_ports(run, 1, 64, _ => true)
+      is Err(@strategy.PreviewWorkLimit),
+    )
+    assert_eq(@resources.ledger_usage(ledger).attempts, 0)
+  }
+}
+
+///|
+test "source-free Effect dependency ports admit 4096 and refuse 4097 before acquisition" {
+  public_effect_mapping_closure(true, dependency_ports=4096)
+  public_effect_mapping_closure(true, dependency_ports=4097)
 }
 
 ///|
