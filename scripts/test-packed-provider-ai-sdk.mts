@@ -49,8 +49,9 @@ const missingCheckpointOriginal = 'registered-checkpoint-missing-binding';
 const changedCheckpointProvider = 'registered-checkpoint-changed-route';
 const unavailableCheckpointProvider = 'registered-checkpoint-provider-unavailable';
 const registeredReportedRecovery = 'registered-checkpoint-reported-response-recovery';
+const rawCaptureDenied = 'registered-checkpoint-raw-denied';
 const registeredCheckpointFailures: Readonly<Record<string, string>> = Object.freeze({
-  'registered-checkpoint-raw-denied': 'MoonBitHostFailure',
+  [rawCaptureDenied]: 'ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED',
   [changedCheckpointProvider]: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
   [missingCheckpointOriginal]: 'InvalidResolution',
   [unavailableCheckpointProvider]: 'ACTQL_E_RESUME_REVALIDATION_FAILED',
@@ -128,11 +129,12 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const missingOriginal = caseId === missingCheckpointOriginal;
     const providerUnavailable = caseId === unavailableCheckpointProvider;
     const providerChanged = caseId === changedCheckpointProvider;
-    const expectedFailure = approved ? registeredCheckpointFailures[caseId] : undefined;
+    const rawDenied = caseId === rawCaptureDenied;
+    const expectedFailure = approved || rawDenied && !first ? registeredCheckpointFailures[caseId] : undefined;
     const expectedPendingClose = approved && (expectedFailure === 'ResumeClaimStale' ||
       expectedFailure === 'ModelOriginalCurrentCutOutcomeUnknown');
     const shouldSend = approved && caseId === registeredCheckpointCase;
-    assert(first || approved || expired && missingOriginal || phase === 'cold' && caseId === registeredCheckpointCase);
+    assert(first || approved || expired && missingOriginal || phase === 'cold' && (caseId === registeredCheckpointCase || rawDenied));
     if (!first) assert.notEqual(pid, originalPid);
     assert.match(original.runDefinitionCid, cid);
     assert.match(original.authorityScopeCid, cid);
@@ -149,7 +151,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert.deepEqual([loss?.phase, loss?.revision], expectedPhase);
       assert.match(loss.operationId, /^[0-9a-f-]{36}$/u);
     } else assert.equal(value.lostCutCommit, undefined);
-    assert.equal(value.credentialReads, approved && !providerChanged &&
+    assert.equal(value.credentialReads, approved && !rawDenied && !providerChanged &&
       !missingOriginal && !providerUnavailable ? 1 : 0);
     if (providerUnavailable || providerChanged) {
       assert.match(value.originalInputFingerprint as string, cid);
@@ -162,7 +164,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert.equal(value.originalInputFingerprint, undefined);
       assert.equal(value.activeSelector, undefined);
     }
-    assert.equal(value.invalidSignatureReason, approved && (missingOriginal || providerChanged || providerUnavailable || caseId === registeredCheckpointCase)
+    assert.equal(value.invalidSignatureReason, approved && (rawDenied || missingOriginal || providerChanged || providerUnavailable || caseId === registeredCheckpointCase)
       ? 'ResolutionAuthenticationFailed' : undefined);
     if (missingOriginal && !first) {
       const evidence = value.missingBindingEvidence as {originalSha256: string; admittedSha256: string} | undefined;
@@ -189,7 +191,15 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       if (approved) assert.deepEqual(approval, identity);
       assert.equal(value.reviewRetired, phase === 'cold' ? true : undefined);
     }
-    if (shouldSend || phase === 'cold') {
+    if (rawDenied && !first) {
+      if (approved) assert.deepEqual(approval, value.checkpointIdentity);
+      const terminal = value.journal as {runId: string; revision: number};
+      assert(terminal && Number.isSafeInteger(terminal.revision) && terminal.revision > 0);
+      assert.deepEqual(terminal, {runId: (value.checkpointIdentity as {runId: string}).runId, revision: terminal.revision,
+        status: 'failed', physicalStop: 'confirmed', resultAvailable: false});
+      assert.deepEqual(value.registeredEvidence, []);
+    }
+    if (shouldSend || phase === 'cold' && !rawDenied) {
       const settlement = value.settlement as {slotCid: string; attemptCid: string};
       assert.match(settlement.slotCid, /^sha256:[0-9a-f]{64}$/u);
       assert.match(settlement.attemptCid, /^sha256:[0-9a-f]{64}$/u);
@@ -681,7 +691,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
     [registeredCapabilityCase, 'cold', 'changed-route', 'retained-unbound'],
     [registeredCheckpointCase, 'approve', 'cold'], [registeredReportedRecovery, 'approve', 'cold'],
     ...Object.keys(registeredCheckpointFailures).map(id =>
-      id === missingCheckpointOriginal ? [id, 'approve', 'expire'] : [id, 'approve']),
+      id === missingCheckpointOriginal ? [id, 'approve', 'expire'] : id === rawCaptureDenied ? [id, 'approve', 'cold'] : [id, 'approve']),
     ...directProviderCases.map(id => [id, 'cold']),
     ...Object.keys(registeredTerminalFailures).map(id => [id, 'cold']),
     ...registeredRefusalCases.map(id => [id])].filter(([id]) => cases.includes(id));

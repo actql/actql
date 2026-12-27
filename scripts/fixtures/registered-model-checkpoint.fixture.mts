@@ -41,7 +41,7 @@ const lostCut = caseId === 'registered-checkpoint-link-ack-lost' ? {phase: 'read
   : undefined;
 assert(caseId === 'registered-checkpoint' || rawDenied || changedRoute || providerUnavailable || missingBinding || leaseExpired ||
   lostCut !== undefined || reportedRecovery);
-assert(phase !== 'cold' || caseId === 'registered-checkpoint' || reportedRecovery);
+assert(phase !== 'cold' || caseId === 'registered-checkpoint' || reportedRecovery || rawDenied);
 const refused = rawDenied || changedRoute || providerUnavailable || missingBinding || leaseExpired || lostCut !== undefined;
 const positiveSend = approve && !refused;
 const put = (file: string, value: unknown) => writeFile(file, JSON.stringify(value), {mode: 0o600, flag: 'wx'});
@@ -106,7 +106,7 @@ if (park) {
     '-days', '1', '-subj', '/CN=api.openai.com', '-addext', 'subjectAltName=DNS:api.openai.com'], {stdio: 'ignore'});
   if (adopted) {
     await put('adopted-model-project.json', {resultNames: ['answer'], handling, tasks: [{
-      task, provider: providerId, selector, providerKind: 'openai', credential: 'OPENAI_API_KEY',
+      task, provider: providerId, selector, providerKind: 'openai', credential: 'OPENAI_API_KEY', denyRawCapture: rawDenied,
       endpoint, apiMode: 'chat_completions', adapterCid: adapter.cid,
       sdk: {packageName: sdk.packageName, version: sdk.version, lockCid: lock.cid},
       instructions: 'Return the exact boolean.', input: {text: 'string'}, output: {answer: 'boolean'},
@@ -267,8 +267,8 @@ try {
     await new Promise(resolve => peer!.once('listening', resolve));
   }
   tls.connect = ((options: tls.ConnectionOptions, ...args: [callback?: () => void]) => {
-    assert(positiveSend);
     assert.equal(++tlsAttempts, 1);
+    assert(positiveSend);
     assert.equal(options.host, 'api.openai.com');
     assert.equal(options.servername, 'api.openai.com');
     assert.equal(Number(options.port), 443);
@@ -319,6 +319,7 @@ try {
   const openClient = () => open({stateDir: '.state', installation: {
     modelSdkRegistrations, llm: {transport: modelTransport()},
   }});
+  let refusalJournal;
   const client = await openClient();
   try {
     assert.equal(credentialReads, 0);
@@ -442,15 +443,19 @@ try {
           terminalCause = terminal.terminal_error?.code;
           assert.equal(terminalCause, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
           if (providerUnavailable) unavailableProviderTerminal = terminal.status;
-        } else if (rawDenied) {
-          const failure = await waitForEvent('dispatch_failed');
-          terminalCause = failure.primaryCode;
-          assert.equal(terminalCause, 'MoonBitHostFailure', JSON.stringify(events));
-          assert.deepEqual([failure.issueTag, failure.nestedIssueTag], [5, 1]);
-        } else {
+        } else if (!rawDenied) {
           assert.equal((await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)})).status, 'succeeded',
             JSON.stringify(events));
         }
+      }
+      if (rawDenied) {
+        const checkpoint = await read<RunCheckpoint>(checkpointFile);
+        const terminal = approve ? await run.wait({until: 'terminal', signal: AbortSignal.timeout(10000)}) : await run.status();
+        terminalCause = terminal.terminal_error?.code;
+        assert.deepEqual([terminal.run_id, terminal.status, terminal.control?.physical_stop, terminal.result_available, terminalCause],
+          [checkpoint.subject.runId, 'failed', 'confirmed', false, 'ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED']);
+        refusalJournal = {runId: terminal.run_id, revision: terminal.control!.revision, status: terminal.status,
+          physicalStop: terminal.control!.physical_stop, resultAvailable: terminal.result_available};
       }
       if (!refused) {
         if (reportedRecovery) {
@@ -528,18 +533,21 @@ try {
     if (reportedRecovery && phase === 'cold') {
       ({journal: reportedJournal, registeredEvidence, settlement} = reportedSettlement(reference!));
       assert.equal(reportedJournal.runId, checkpoint.subject.runId);
-    } else if (approve && (changedRoute || providerUnavailable)) {
+    } else if (approve && (changedRoute || providerUnavailable) || rawDenied && !park) {
       const row = journal.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_runs'
         AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(reference!.runDefinitionCid);
       assert(row?.body instanceof Uint8Array);
       const saved = JSON.parse(JSON.parse(Buffer.from(row.body).toString('utf8')).checkpoint);
       const resolution = JSON.parse(saved.verified_wire).resolution;
-      const state = JSON.parse(saved.state);
+
       assert.deepEqual([resolution.decision, resolution.checkpoint_cid, resolution.run_id,
         resolution.run_definition_cid, resolution.resolution_cid],
       ['approved', checkpoint.checkpointCid, checkpoint.subject.runId, reference!.runDefinitionCid, saved.resolution_cid]);
-      assert.deepEqual([JSON.parse(saved.resume_intent).state, state.run_id, state.status, state.result_available,
-        state.terminal_error.code], ['completed', checkpoint.subject.runId, 'failed', false, terminalCause]);
+      if (!rawDenied) {
+        const state = JSON.parse(saved.state);
+        assert.deepEqual([JSON.parse(saved.resume_intent).state, state.run_id, state.status, state.result_available,
+          state.terminal_error.code], ['completed', checkpoint.subject.runId, 'failed', false, terminalCause]);
+      }
       for (const namespace of ['client_model_call_ordinals', 'client_model_call_originals', 'client_model_call_settlements']) {
         assert.equal(journal.prepare('SELECT 1 FROM actql_records WHERE namespace = ? LIMIT 1').get(namespace), undefined);
       }
@@ -607,7 +615,7 @@ try {
     assert.equal(observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0, true);
   }
   assert.deepEqual([tlsAttempts, peerConnections, posts], positiveSend ? [1, 1, 1] : [0, 0, 0]);
-  assert.equal(credentialReads, approve && !changedRoute && !providerUnavailable && !missingBinding ? 1 : 0);
+  assert.equal(credentialReads, approve && !rawDenied && !changedRoute && !providerUnavailable && !missingBinding ? 1 : 0);
   if (changedRoute || providerUnavailable) {
     originalInputFingerprint = fingerprintFixtureCombinedModelInput(reference!);
     if (approve) assert.equal(originalInputFingerprint, intactOnReopen);
@@ -622,6 +630,7 @@ try {
     ...(adopted ? {enteredBeforeSend: resourceCutBeforeSend, checkpointIdentity, reviewRetired} : {resourceCutBeforeSend}),
     legacyDatabaseOpens: 0, lostCutCommit, missingOriginalExit, expiryReference, invalidSignatureReason, originalInputFingerprint,
     ...(changedRoute || providerUnavailable ? {activeSelector, resolvedModel, unavailableProviderTerminal} : {}),
+    ...(refusalJournal === undefined ? {} : {journal: refusalJournal}),
     ...(reportedJournal === undefined ? {} : {journal: reportedJournal}),
     ...(missingBindingEvidence === undefined ? {} : {missingBindingEvidence})}));
 } finally {

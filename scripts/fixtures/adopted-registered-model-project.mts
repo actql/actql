@@ -12,6 +12,7 @@ import {prepareNativeNumericOperator} from '../test-native-cli-source-free-insta
 type ModelField = 'string' | 'number' | 'boolean';
 type Task = Readonly<{
   task: string;
+  denyRawCapture?: boolean;
   provider: string;
   selector: string;
   providerKind: string;
@@ -187,7 +188,8 @@ async function prepare(project: string, cert: string, expectedSha: string, plan:
   account.entries.push(allow('registered-issuer', 'credential/' + issuer, 'issue'),
     allow('registered-resolve', 'run', 'resolve'), allow('registered-sign', 'key/' + hostKey, 'sign', connection, attester));
   for (const [index, task] of tasks.entries()) {
-    account.entries.push(allow('registered-raw-' + index, task.contract_cid, 'model_raw_capture', task.connector_id),
+    const raw = allow('registered-raw-' + index, task.contract_cid, 'model_raw_capture', task.connector_id);
+    account.entries.push(plan.tasks[index].denyRawCapture ? {...raw, outcome: 'deny'} : raw,
       {...allow('registered-task-' + index, task.contract_cid, 'infer', task.connector_id), outcome: 'delegate'});
   }
   account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) => left.entry_id.localeCompare(right.entry_id));

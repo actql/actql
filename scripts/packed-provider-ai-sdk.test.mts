@@ -1080,3 +1080,26 @@ test('adopted registered providers require the saved original accounting and a s
     assert.throws(() => observeCold({...cold, registeredEvidence: evidence.map(held => ({...held, tokens: [2, 0]}))}));
   }
 });
+
+test('raw capture Deny requires a stopped failed Run without Entry on approval and cold read', () => {
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
+  const caseId = 'registered-checkpoint-raw-denied';
+  const reference = {runDefinitionCid: cid('1'), authorityScopeCid: cid('2')};
+  const checkpointIdentity = {checkpointId: 'c', checkpointCid: cid('5'), runId: 'run', runDefinitionCid: reference.runDefinitionCid};
+  const journal = {runId: 'run', revision: 8, status: 'failed', physicalStop: 'confirmed', resultAvailable: false};
+  for (const phase of ['approve', 'cold'] as const) {
+    const observation = {caseId, phase, pid: 22, firstClose: 'closed', scopedStateFd0: true, reference,
+      taskCid: cid('3'), terminalCause: 'ACTQL_E_DISPATCH_AUTHORIZATION_REFUSED', checkpointIdentity, registeredEvidence: [],
+      ...(phase === 'approve' ? {invalidSignatureReason: 'ResolutionAuthenticationFailed', approval: checkpointIdentity} : {}),
+      enteredBeforeSend: false, tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0, attempts: [],
+      legacyDatabaseOpens: 0, usageCounts: {authorize: 0, capture: 0, record: 0}, journal};
+    const check = (value: Observation) => checkPackedProviderObservation({caseId, phase, pid: 22, originalPid: 21, observation: value});
+    check(observation);
+    for (const wrong of [{terminalCause: 'MoonBitHostFailure'}, {registeredEvidence: [{}]}, {settlement: {}},
+      {enteredBeforeSend: true}, {posts: 1}, {tlsAttempts: 1}, {credentialReads: 1}, {attempts: [{}]},
+      {journal: {...journal, runId: 'other'}}, {journal: {...journal, physicalStop: 'unknown'}},
+      {journal: {...journal, status: 'resuming'}}, {journal: {...journal, resultAvailable: true}}]) {
+      assert.throws(() => check({...observation, ...wrong}), {code: 'ERR_ASSERTION'});
+    }
+  }
+});
