@@ -6,6 +6,7 @@ import {lstat, readFile, stat, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {mockTemplates, expectedChanges} from './native-cli-mock-scenario.mjs';
 import {assertProjectStaticCheckControls, projectStaticCheckControls} from './release-project-node-action.mjs';
+import {projectInitialAdoptionArguments} from '../packages/native-cli/lib/project-scaffold.mjs';
 import type {runReleaseProjectNodeAction} from './release-project-node-action.mjs';
 import type {RunReference, RunState} from '../packages/sdk/index.mjs';
 
@@ -215,8 +216,9 @@ export async function runReleaseProjectSequences({root, cli, node, snapshot = pr
     const project = join(root, template + '-' + family), record: CaseRecord = {template, family, project, complete: false, runs: [], phases: []};
     cases.push(record);
     let phase = 'init';
-    const cliCommand = async (args: readonly string[], ordinal = 0, staticCheckControl?: StaticControl) => {
-      phase = args[0];
+    const cliCommand = async (args: readonly string[], ordinal = 0, staticCheckControl?: StaticControl,
+      phaseName = args[0]) => {
+      phase = phaseName;
       const label: Label = {template, family, ordinal, phase, surface: 'cli',
         ...(staticCheckControl === undefined ? {} : {staticCheckControl})};
       const expectedExit = projectCliExpectedExit(args, label);
@@ -313,6 +315,20 @@ export async function runReleaseProjectSequences({root, cli, node, snapshot = pr
         assertProjectStaticCheckControls(controls);
       } else if (family === 'node-sequential') {
         const before = await snapshot(project);
+        // Adopt the Node sequence's own signed Store before its first check.
+        // Keep it separate from the CLI's init Store.
+        phase = 'adopt';
+        const stateDirectory = join(project, '.actql-node');
+        await assert.rejects(lstat(stateDirectory), {code: 'ENOENT'});
+        const adoption = await cliCommand([...projectInitialAdoptionArguments({
+          configuration: join(project, 'actql.config.json'), stateDirectory,
+        }), '--json'], 0, undefined, 'adopt');
+        const receipt = JSON.parse(adoption.stdout) as {kind?: string; mode?: string};
+        assert.equal(receipt.kind, 'local_host_adopted');
+        assert.equal(receipt.mode, 'local');
+        assert.deepEqual(adoption.acceptance?.modelAttempts, []);
+        assert.deepEqual(adoption.acceptance?.writes, []);
+        assert.deepEqual(await snapshot(project), before, 'Node adoption must not write the target');
         const observed = await nodeCommand({kind: 'static', program});
         assertTemplateStatic(observed.check!, observed.plan as Plan);
         assertProjectStaticCheckControls(observed.staticChecks!);

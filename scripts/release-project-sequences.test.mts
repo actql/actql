@@ -163,6 +163,15 @@ function fixture({failApproval = false, replaceRun = false, mutateSavedRows = fa
         return {code: 0, signal: null, stdout: '', pid: ++pid};
       }
       const value = projects.get(project)!; let reply: unknown;
+      if (label.phase === 'adopt') {
+        assert.equal(label.family, 'node-sequential');
+        assert.equal(value.runs.length, 0);
+        assert.deepEqual(args, ['--mode', 'local', '--config', join(project, 'actql.config.json'),
+          '--state-dir', join(project, '.actql-node'), 'adopt', '--json']);
+        return {code: 0, signal: null, pid: ++pid,
+          stdout: JSON.stringify({kind: 'local_host_adopted', mode: 'local'}),
+          acceptance: {modelAttempts: [], writes: []}};
+      }
       if (args[0] === 'check' && label.staticCheckControl) {
         assert.equal(value.runs.length, 0, 'CLI controls precede the first Run');
         const invalid = label.staticCheckControl === 'known-outcome-type-error';
@@ -353,10 +362,12 @@ test('RC sequences retain independent owner-local projects for check/plan and ne
     if (family.startsWith('native-')) assert.equal(entry.runs.length, 3);
     if (family === 'node-sequential') {
       assert.equal(entry.runs.length, 3);
-      assert(calls.filter(row => row.surface === 'cli').every(row => row.args![0] === 'init'));
+      assert.deepEqual(calls.filter(row => row.surface === 'cli').map(row => row.phase), ['init', 'adopt']);
+      const adoptionAt = calls.findIndex(row => row.phase === 'adopt');
       const staticAt = calls.findIndex(row => row.kind === 'static');
-      assert(staticAt >= 0 && staticAt < calls.findIndex(row => row.kind === 'start'));
+      assert(adoptionAt < staticAt && staticAt < calls.findIndex(row => row.kind === 'start'));
     } else {
+      assert(!calls.some(row => row.phase === 'adopt'));
       assert(!calls.some(row => row.surface === 'node'));
     }
     assert(entry.phases.some(row => row.phase === 'result') || family.includes('reject') || family.includes('waiting'));
