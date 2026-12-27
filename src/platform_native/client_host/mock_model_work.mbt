@@ -1044,15 +1044,20 @@ fn NativeClientMockModelWork::bind_prepared(
     let predecessor = self.resumption.bind(resumed => {
       resumed.settled_predecessor()
     })
-    if predecessor is Some(saved) && !saved.inventory.is_complete() {
-      return Err(Original(Journal(CustodyLost)))
-    }
     let initial = self.resumption is Some({ owner: SettledOwner(_), .. })
     let entry = match (predecessor, outcome) {
-      (Some(saved), @authorization.Allow(entry)) if saved.allows_initial_account(
-          account, at,
-        ) => entry
-      (Some(_), _) => return Err(Account(outcome))
+      (Some(saved), _) => {
+        match saved.check_predecessor(account, at) {
+          Err(AuthorizationDenied) => return Err(Account(outcome))
+          Err(issue) => return Err(Original(Journal(issue)))
+          Ok(_) => ()
+        }
+        match outcome {
+          @authorization.Allow(entry) => entry
+          @authorization.Delegate(original) => original.entry_id
+          _ => return Err(Account(outcome))
+        }
+      }
       (None, @authorization.Allow(entry)) if self.resumption is None || initial =>
         entry
       (None, @authorization.Delegate(original)) if !initial &&

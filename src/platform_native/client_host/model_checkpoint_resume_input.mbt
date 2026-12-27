@@ -12,6 +12,7 @@ priv struct NativeModelCheckpointResumeInput {
 
 ///|
 priv struct NativeCompletedModelScope {
+  previous_approval : @host.ClientModelPredecessorApproval?
   provider_failure : @publication.BoundModelHttpFailure?
   input : @host.ClientModelResumeInputOriginal
   inventory : NativeModelRecoveryInventory
@@ -84,8 +85,8 @@ fn read_native_model_checkpoint_resume_input(
       fund,
     ).bind(inventory => {
       read_completed_model_scopes(
-        compiled, input, store, queries, operations, crypto, key, maximum, current,
-        fund, fund_physical,
+        original, compiled, input, store, queries, operations, crypto, key, maximum,
+        current, fund, fund_physical,
       ).bind(preceding => {
         if current() {
           Ok({
@@ -108,6 +109,7 @@ fn read_native_model_checkpoint_resume_input(
 /// Restore completed predecessors from the exact Run's captured-input index
 /// and its already settled Entry ordinals. This Read cannot grant dispatch.
 fn read_completed_model_scopes(
+  active_checkpoint : @host.ClientClosedModelCheckpointOriginal,
   compiled : @host.ClientCompiledRun,
   input : @host.ClientModelResumeInputOriginal,
   store : @publication_store.Store,
@@ -214,9 +216,38 @@ fn read_completed_model_scopes(
           maximum,
           fund,
         ) {
-        Ok(inventory) if !inventory.inventory.unresolved &&
-          inventory.inventory.entered_slots == inventory.inventory.slots =>
-          completed.push({ input: saved, inventory, provider_failure: None, })
+        Ok(inventory) if inventory.is_complete() => {
+          let previous_approval = match
+            active_checkpoint.read_predecessor_approval(
+              compiled,
+              saved.scope,
+              (table, key) => {
+                client_journal_read(
+                  queries.database,
+                  table,
+                  key,
+                  reads=Some(reads),
+                )
+              },
+              (bytes, nodes, depth) => {
+                if fund(bytes, nodes, depth) {
+                  Ok(())
+                } else {
+                  Err(NativeClientRunJournalIssue::CapacityExceeded)
+                }
+              },
+              CustodyLost,
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
+          }
+          completed.push({
+            input: saved,
+            inventory,
+            provider_failure: None,
+            previous_approval,
+          })
+        }
         Ok(_) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
       }
@@ -300,4 +331,24 @@ fn read_native_model_checkpoint_holding(
         )
     }
   })
+}
+
+///|
+/// Only a complete predecessor can borrow a recorded answer. The active
+/// scope continues to use its own grant and Entry fence.
+fn NativeCompletedModelScope::check_predecessor(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  at : String,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard self.inventory.is_complete() else { return Err(CustodyLost) }
+  let current = match self.previous_approval {
+    Some(previous) => previous.matches_account(self.input.scope, account, at)
+    None => self.allows_initial_account(account, at)
+  }
+  if current {
+    Ok(())
+  } else {
+    Err(AuthorizationDenied)
+  }
 }

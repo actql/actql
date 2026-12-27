@@ -5197,6 +5197,7 @@ pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop(Self, ClientM
 pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop_observation(Self, ClientModelResumeLease, String, Bool, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], evidence~ : ClientModelResumeStopEvidence) -> Result[(ClientJournalPhysicalWritePlan, String)?, ClientEffectResolutionOriginalIssue]
 pub fn ClientClosedModelCheckpointOriginal::publication_original(Self, ClientModelResumeLease, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, @run_publication.PublicationContract, Int64, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String)?
 pub fn[E, Input] ClientClosedModelCheckpointOriginal::read_approved_input(Self, String, String, String, (@checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.WireLimits) -> Result[(@checkpoint_runtime.ModelCheckpointBinding, Input), E], E, (@checkpoint_runtime.ResolutionIssue) -> E) -> Result[(@checkpoint_runtime.ModelInvocationGrant, Input), E]
+pub fn[E] ClientClosedModelCheckpointOriginal::read_predecessor_approval(Self, ClientCompiledRun, @run_publication.BoundModelInvocationScope, (String, String) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, E], E) -> Result[ClientModelPredecessorApproval?, E]
 pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(Self, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int64) -> Result[Unit, E]) -> Result[ClientModelResumePreparationOriginal, E]
 pub fn ClientClosedModelCheckpointOriginal::renew_resume(Self, ClientModelResumeLease, Int64, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue]
 
@@ -8329,6 +8330,12 @@ pub(all) enum ClientModelOriginalOriginIssue {
   OriginMismatch(String)
   Layout(ClientModelPreparationLayoutIssue)
 }
+
+pub struct ClientModelPredecessorApproval {
+  authority_cid : String
+  // private fields
+}
+pub fn ClientModelPredecessorApproval::matches_account(Self, @run_publication.BoundModelInvocationScope, @execution_authorization.AdmittedAccountConfiguration, String) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientModelPreparationLayoutIssue {

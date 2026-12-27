@@ -526,7 +526,12 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                 Ok(_) => ()
               }
             }
-            scopes.push({ input, inventory, provider_failure, })
+            scopes.push({
+              input,
+              inventory,
+              provider_failure,
+              previous_approval: None,
+            })
           }
           // The index is ordered by CID, not by task.
           scopes.sort_by((a, b) => {

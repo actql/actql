@@ -90,7 +90,7 @@ pub fn prepare_client_model_waiting_material(
   let limits = @checkpoint.installed_checkpoint_wire_limits()
   @checkpoint.seal_checkpoint(
     {
-      checkpoint_id: "model-" + scope_cid[7:].to_owned(),
+      checkpoint_id: model_checkpoint_id(scope_cid),
       continuation_state_cid: "sha256:" + @sha.hex(wire),
       subject: @checkpoint.RunUnit(
         run_id~,
@@ -166,4 +166,9 @@ pub fn[Projection, Attempt, Issue, ReadIssue] ClientModelWaitingReply::confirm_a
         Ok(None) | Err(_) => Err(issue)
       }
   }
+}
+
+///|
+fn model_checkpoint_id(scope_cid : String) -> String {
+  "model-" + scope_cid[7:].to_owned()
 }
