@@ -7,6 +7,7 @@ const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
   import.meta.url).href);
 
 type Control = ReturnType<typeof runtimeCore>['publicationControl'];
+type Contract = ReturnType<Control['seal']>;
 
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const limits = Object.freeze({
