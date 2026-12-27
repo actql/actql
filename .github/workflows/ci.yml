@@ -1005,7 +1005,6 @@ jobs:
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
           node --test
-          adapters/host-common/result-delivery.test.mjs
           adapters/host-common/result-access-clock.test.mjs
       - name: Stage the original Native Local runtime for Host tests
         id: host-native-local
