@@ -487,7 +487,9 @@ fn command_preparation_cleanup_cause(
         Library(Load(_)) => "ModelHttpLibraryLoad"
         Execution(_) => "ModelHttpExecutionContract"
         Dependencies(_) => "ModelHttpDependencies"
-        RegisteredModelUnsupported | RegisteredTaskOutputLimit => "Dispatch"
+        RegisteredModelUnsupported
+        | RegisteredTaskOutputLimit
+        | SavedSelectorUnavailable => "Dispatch"
         Egress(ClassificationDenied) => "ModelHttpEgressClassificationDenied"
         Egress(UnknownClassification) => "ModelHttpEgressUnknownClassification"
         Egress(_) => "ModelHttpEgress"

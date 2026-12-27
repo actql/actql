@@ -144,6 +144,35 @@ fn registered_sdk_bound_configuration(
 }
 
 ///|
+/// Only a valid current registration can prove that a saved selector left.
+/// A missing original or an inconsistent project is still a custody failure.
+fn registered_sdk_selected_route(
+  routes : Array[Json],
+  selector : String,
+  default_alias : String,
+  recovering : Bool,
+) -> Result[Map[String, Json], NativeClientModelHttpIssue] {
+  let mut default_present = false
+  for route in routes {
+    guard route is Object(fields) &&
+      fields.get("selector") is Some(String(name)) else {
+      return Err(Original(CustodyLost))
+    }
+    if name == selector {
+      return Ok(fields)
+    }
+    if name == default_alias {
+      default_present = true
+    }
+  }
+  if recovering && default_present {
+    Err(SavedSelectorUnavailable)
+  } else {
+    Err(Original(CustodyLost))
+  }
+}
+
+///|
 fn select_registered_sdk_model_in_original_read(
   journal : NativeLocalJournalCapture,
   checked : @environment.ModelTaskContract,
@@ -190,14 +219,23 @@ fn select_registered_sdk_model_in_original_read(
     }
     let selector = @environment.model_task_model_selector(checked)
     guard (explicit_model is None || explicit_model == Some(selector)) &&
-      routes
-      .iter()
-      .find_first(route => {
-        route is Object(fields) &&
-        fields.get("selector") == Some(Json::string(selector))
-      })
-      is Some(Object(chosen)) &&
-      chosen.get("modelId") is Some(String(model_id)) &&
+      registered_sdk_bound_configuration(
+        provider, default_alias, routes, registry,
+      )
+      is Some(config) else {
+      return Err(Original(CustodyLost))
+    }
+    let chosen = match
+      registered_sdk_selected_route(
+        routes,
+        selector,
+        default_alias,
+        saved is Some(_),
+      ) {
+      Ok(fields) => fields
+      Err(issue) => return Err(issue)
+    }
+    guard chosen.get("modelId") is Some(String(model_id)) &&
       chosen.get("apiMode") is Some(String(api_mode)) &&
       chosen.get("endpoint") is Some(String(endpoint)) &&
       chosen.get("credential") is Some(Object(credential)) &&
@@ -208,11 +246,7 @@ fn select_registered_sdk_model_in_original_read(
       chosen.get("sdkVersion") is Some(String(version)) &&
       chosen.get("sdkArtifactCid") is Some(String(sdk_artifact)) &&
       chosen.get("adapterArtifactCid") is Some(String(build_artifact)) &&
-      chosen.get("lockArtifactCid") is Some(String(lock_artifact_cid)) &&
-      registered_sdk_bound_configuration(
-        provider, default_alias, routes, registry,
-      )
-      is Some(config) else {
+      chosen.get("lockArtifactCid") is Some(String(lock_artifact_cid)) else {
       return Err(Original(CustodyLost))
     }
     let installation : Json = {

@@ -1234,6 +1234,7 @@ pub(all) enum NativeClientModelHttpIssue {
   Dependencies(@check_environment.ModelDependencyIssue)
   RegisteredModelUnsupported
   RegisteredTaskOutputLimit
+  SavedSelectorUnavailable
   Egress(@run_publication_host.ClientInferEgressIssue)
   Dispatch(@model_execution.ModelExecutionIssue)
   RawPolicy(@run_publication_host.ClientModelRawCaptureIssue)
@@ -5574,6 +5575,7 @@ pub(all) enum NativeSavedEffectApprovalCaptureIssue {
 pub enum NativeSavedModelProvider {
   SavedPortableModel(NativeModelHttpExecution)
   SavedRegisteredModel(NativeModelHttpInstallation)
+  MissingRegisteredModel
 }
 
 pub enum NativeSavedModelWorkIssue {

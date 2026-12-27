@@ -7,6 +7,7 @@ pub(all) enum NativeClientModelHttpIssue {
   Dependencies(@environment.ModelDependencyIssue)
   RegisteredModelUnsupported
   RegisteredTaskOutputLimit
+  SavedSelectorUnavailable
   Egress(@host.ClientInferEgressIssue)
   Dispatch(@model.ModelExecutionIssue)
   RawPolicy(@host.ClientModelRawCaptureIssue)

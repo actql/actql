@@ -3759,7 +3759,7 @@ pub fn prepare_client_model_read_state(ClientModelReadScope, @encode_core.Writer
 
 pub fn prepare_client_model_resource_cut_write(ClientJournalPhysicalRow, ClientRunJournalRowOriginal, @run_publication.BoundModelInvocationScope, ClientJournalPhysicalRow?, ClientModelResourceCutTransition, (ClientModelResumeLease, Int64)?, (Int64) -> Bool, cut_originals? : FixedArray[ClientJournalPhysicalExactRow], cut_absences? : FixedArray[ClientJournalPhysicalKey]) -> Result[ClientJournalPhysicalWritePlan, ClientModelResourceCutWriteIssue]
 
-pub fn[Provider] prepare_client_model_resume_provider_candidates(Array[ClientInferPlanGraph], (ClientInferPlanGraph) -> (Provider, @run_publication.RunEvidenceValue) raise?) -> (Array[Provider], FixedArray[ClientModelProviderSelection]) raise?
+pub fn[Provider] prepare_client_model_resume_provider_candidates(Array[ClientInferPlanGraph], (ClientInferPlanGraph) -> (Provider, @run_publication.RunEvidenceValue?) raise?) -> (Array[Provider], FixedArray[ClientModelProviderSelection]) raise?
 
 pub fn prepare_client_model_waiting_checkpoint_body(ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract, ClientJournalPhysicalRow, String, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, String, String, () -> Bool, (Int32, Int32, Int32) -> Bool, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], authorization? : ClientEffectCheckpointAuthorization?) -> Result[ClientModelWaitingCheckpointWrite, ClientModelWaitingCheckpointIssue]
 
@@ -8349,7 +8349,7 @@ pub(all) enum ClientModelProviderReplay {
 
 pub(all) struct ClientModelProviderSelection {
   task_index : Int64
-  provider_cid : String
+  provider_cid : String?
 }
 
 #derive(Eq, @debug.Debug)

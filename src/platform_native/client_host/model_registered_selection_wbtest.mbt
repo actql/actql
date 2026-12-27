@@ -15,3 +15,28 @@ test "registered Model package evidence preserves the authored timeout values" {
   }
   assert_eq(registered_sdk_timeouts(fractional), None)
 }
+
+///|
+test "only a saved selector absent from a current registration is unavailable" {
+  let routes : Array[Json] = [{ "selector": "replacement" }]
+  assert_true(
+    registered_sdk_selected_route(routes, "original", "replacement", true)
+    is Err(SavedSelectorUnavailable),
+  )
+  assert_true(
+    registered_sdk_selected_route(routes, "original", "replacement", false)
+    is Err(Original(CustodyLost)),
+  )
+  assert_true(
+    registered_sdk_selected_route(routes, "original", "absent", true)
+    is Err(Original(CustodyLost)),
+  )
+  assert_true(
+    registered_sdk_selected_route(routes, "replacement", "replacement", true)
+    is Ok(_),
+  )
+  assert_true(
+    NativeClientModelHttpIssue::SavedSelectorUnavailable.preparation_refusal_problem()
+    is None,
+  )
+}

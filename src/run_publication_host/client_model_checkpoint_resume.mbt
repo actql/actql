@@ -751,15 +751,15 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_published_run(
 ///|
 pub(all) struct ClientModelProviderSelection {
   task_index : Int64
-  provider_cid : String
+  provider_cid : String?
 }
 
 ///|
-/// Pair the restored Graph order with current installed provider bindings.
-/// Callers supply the physical installation and its already admitted binding.
+/// Preserve every restored occurrence, including a missing saved selector.
+/// A different task with the same provider cannot fill its position.
 pub fn[Provider] prepare_client_model_resume_provider_candidates(
   graphs : Array[ClientInferPlanGraph],
-  install : (ClientInferPlanGraph) -> (Provider, @publication.RunEvidenceValue) raise?,
+  install : (ClientInferPlanGraph) -> (Provider, @publication.RunEvidenceValue?) raise?,
 ) -> (Array[Provider], FixedArray[ClientModelProviderSelection]) raise? {
   let providers = Array(capacity=graphs.length())
   let selected : FixedArray[ClientModelProviderSelection] = FixedArray::makei(
@@ -770,7 +770,7 @@ pub fn[Provider] prepare_client_model_resume_provider_candidates(
       providers.push(provider)
       {
         task_index: client_infer_occurrence_coordinates(graph.occurrence).0.to_int64(),
-        provider_cid: @publication.run_evidence_value_identity(binding),
+        provider_cid: binding.map(@publication.run_evidence_value_identity),
       }
     },
   )
@@ -790,7 +790,7 @@ pub fn client_model_provider_selection(
 ) -> ClientModelProviderSelection {
   {
     task_index: @publication.model_invocation_scope_boundary(scope).task_index,
-    provider_cid: @publication.model_invocation_scope_provider_cid(scope),
+    provider_cid: Some(@publication.model_invocation_scope_provider_cid(scope)),
   }
 }
 
@@ -799,17 +799,20 @@ pub fn client_model_provider_replay(
   expected : ClientModelProviderSelection,
   selected : FixedArray[ClientModelProviderSelection],
 ) -> ClientModelProviderReplay {
+  guard expected.provider_cid is Some(original) else {
+    return ProviderUnavailable
+  }
   let mut provider = None
   for candidate in selected {
     if candidate.task_index == expected.task_index {
-      if provider is Some(_) {
+      guard provider is None && candidate.provider_cid is Some(cid) else {
         return ProviderUnavailable
       }
-      provider = Some(candidate.provider_cid)
+      provider = Some(cid)
     }
   }
   match provider {
-    Some(cid) if cid == expected.provider_cid => ProviderUnchanged
+    Some(cid) if cid == original => ProviderUnchanged
     Some(_) => ProviderChanged
     None => ProviderUnavailable
   }
@@ -888,6 +891,12 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
     client_model_provider_selection(scope),
     providers,
   )
+  // Absence at another occurrence cannot invalidate this approval or yield a
+  // lease for an incomplete executable plan.
+  if provider is ProviderUnchanged &&
+    providers.iter().any(item => item.provider_cid is None) {
+    return Err(InvalidOriginal)
+  }
   let authority_current = match current_account {
     None => true
     Some(account) => {

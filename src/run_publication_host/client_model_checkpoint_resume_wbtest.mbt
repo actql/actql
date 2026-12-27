@@ -571,3 +571,30 @@ test "cancelled Model Source retirement requires the exact stopped waiting produ
     .unwrap()
   assert_eq(source.artifact.checkpoint_cid, artifact.checkpoint_cid)
 }
+
+///|
+test "a missing route cannot borrow another occurrence's saved provider" {
+  let original : ClientModelProviderSelection = {
+    task_index: 1L,
+    provider_cid: Some("sha256:" + "1".repeat(64)),
+  }
+  let missing = { ..original, provider_cid: None, }
+  let sibling = { ..original, task_index: 2L, }
+  let changed = { ..original, provider_cid: Some("sha256:" + "2".repeat(64)), }
+  assert_true(
+    client_model_provider_replay(original, [missing, sibling])
+    is ProviderUnavailable,
+  )
+  assert_true(
+    client_model_provider_replay(original, [changed, sibling])
+    is ProviderChanged,
+  )
+  assert_true(
+    client_model_provider_replay(original, [original, sibling])
+    is ProviderUnchanged,
+  )
+  assert_true(
+    client_model_provider_replay(original, [original, original])
+    is ProviderUnavailable,
+  )
+}
