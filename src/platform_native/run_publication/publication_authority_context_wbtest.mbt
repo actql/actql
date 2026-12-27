@@ -237,3 +237,92 @@ test "Native context authority denial and revocation do not become a commit ackn
   )
   assert_eq(calls.val, 1)
 }
+
+///|
+test "committed observation uses the current original without reopening publication" {
+  let (run, request, intent) = context_authority_fixture()
+  let context = @publication.project_publication_request_context(request).unwrap()
+  let index = context_authority_index(context)
+  let observed = Ref(0)
+  let current = Ref(true)
+  let authority = install_native_run_publication_context_authority(
+    _ => false,
+    (_, _) => false,
+    observe_committed=Some((actual, fact) => {
+      observed.val += 1
+      actual == context && fact.stage == "request" && current.val
+    }),
+  )
+  for stage in ["commit", "return_committed"] {
+    assert_true(
+      authorize_native_publication_request(
+        authority,
+        intent,
+        run,
+        request,
+        stage,
+        Some(index),
+      )
+      is Err(AccessDenied),
+    )
+    assert_true(
+      authorize_native_publication_request(
+        authority,
+        intent,
+        run,
+        request,
+        stage,
+        Some(index),
+        observing_committed=true,
+      )
+      is Err(InvalidConfiguration),
+    )
+  }
+  assert_true(
+    authorize_native_publication_request(
+      authority,
+      intent,
+      run,
+      request,
+      "request",
+      None,
+    )
+    is Err(AccessDenied),
+  )
+  assert_true(
+    authorize_native_publication_request(
+      authority,
+      { ..intent, namespace_id: "foreign", },
+      run,
+      request,
+      "request",
+      None,
+      observing_committed=true,
+    )
+    is Err(AccessDenied),
+  )
+  assert_eq(observed.val, 0)
+  authorize_native_publication_request(
+    authority,
+    intent,
+    run,
+    request,
+    "request",
+    None,
+    observing_committed=true,
+  ).unwrap()
+  current.val = false
+  assert_true(
+    authorize_native_publication_request(
+      authority,
+      intent,
+      run,
+      request,
+      "request",
+      None,
+      observing_committed=true,
+    )
+    is Err(AccessDenied),
+  )
+  assert_eq(observed.val, 2)
+}

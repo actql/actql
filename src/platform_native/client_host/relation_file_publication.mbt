@@ -270,6 +270,7 @@ pub fn NativeClientRelationFileWork::install_publication_service(
         terminal~,
       )
     }),
+    terminal~,
   ).map_err(issue => {
     match issue {
       Work(issue) => NativeClientSourcePublicationIssue::Work(issue)

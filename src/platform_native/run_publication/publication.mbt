@@ -197,6 +197,10 @@ struct NativeRunPublicationAuthority {
     @publication.PublicationRequestContext,
     NativeRunPublicationAuthorization,
   ) -> Bool)?
+  observe_committed : ((
+    @publication.PublicationRequestContext,
+    NativeRunPublicationAuthorization,
+  ) -> Bool)?
 }
 
 ///|
@@ -248,7 +252,7 @@ pub fn NativeRunPublicationService::uses_sealed_result_replay(
 pub fn install_native_run_publication_authority(
   authorize : (NativeRunPublicationAuthorization) -> Bool,
 ) -> NativeRunPublicationAuthority {
-  { authorize, request_authorize: None, }
+  { authorize, request_authorize: None, observe_committed: None, }
 }
 
 ///|
@@ -260,8 +264,12 @@ pub fn install_native_run_publication_context_authority(
     @publication.PublicationRequestContext,
     NativeRunPublicationAuthorization,
   ) -> Bool,
+  observe_committed~ : ((
+    @publication.PublicationRequestContext,
+    NativeRunPublicationAuthorization,
+  ) -> Bool)? = None,
 ) -> NativeRunPublicationAuthority {
-  { authorize, request_authorize: Some(request_authorize), }
+  { authorize, request_authorize: Some(request_authorize), observe_committed, }
 }
 
 ///|
@@ -1100,6 +1108,7 @@ fn authorize(
   request : @publication.PublicationContract,
   stage : String,
   index : @publication.PublicationContract?,
+  observing_committed~ : Bool = false,
 ) -> Result[Unit, NativeRunPublicationIssue] {
   authorize_native_publication_request(
     service.authority,
@@ -1108,6 +1117,7 @@ fn authorize(
     request,
     stage,
     index,
+    observing_committed~,
   )
 }
 
@@ -1119,15 +1129,16 @@ fn authorize_native_publication_request(
   request : @publication.PublicationContract,
   stage : String,
   index : @publication.PublicationContract?,
+  observing_committed~ : Bool = false,
 ) -> Result[Unit, NativeRunPublicationIssue] {
   let context = match
     native_publication_request_context(intent, run_definition, request) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let index_cid = match (stage, index) {
-    ("request", None) => None
-    ("commit" | "return_committed", Some(value)) => {
+  let index_cid = match (stage, index, observing_committed) {
+    ("request", None, _) => None
+    ("commit" | "return_committed", Some(value), false) => {
       let projected = match
         @publication.project_publication_index_audit(value) {
         Ok(value) => value
@@ -1151,7 +1162,13 @@ fn authorize_native_publication_request(
     publication_request_cid: context.publication_request_cid,
     public_index_entry_cid: index_cid,
   }
-  if authorize_native_publication_facts(authority, context, facts) {
+  let allowed = if observing_committed &&
+    authority.observe_committed is Some(observe) {
+    observe(context, facts)
+  } else {
+    authorize_native_publication_facts(authority, context, facts)
+  }
+  if allowed {
     Ok(())
   } else {
     Err(AccessDenied)

@@ -340,6 +340,7 @@ fn NativePreparedCapturedRunPublication::run_state_observation_inputs(
       self.preparation.request,
       "request",
       None,
+      observing_committed=true,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(Publication(issue))

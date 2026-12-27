@@ -191,6 +191,7 @@ pub fn NativeClientValuesWork::install_publication_service(
     request_authorize~,
     bind_original~,
     fence_original~,
+    terminal~,
   ).map_err(issue => {
     match issue {
       Work(issue) => NativeClientValuesPublicationIssue::Work(issue)

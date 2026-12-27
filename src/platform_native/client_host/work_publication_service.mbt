@@ -55,6 +55,7 @@ fn[E] install_native_client_work_publication_service(
   ) -> Bool)? = None,
   bind_original~ : ((String) -> Result[Unit, E])? = None,
   fence_original~ : NativeClientPublicationFence? = None,
+  terminal~ : NativeAtomicValuesTerminal? = None,
 ) -> Result[
   @native_publication.NativeRunPublicationService,
   NativeClientWorkPublicationServiceIssue[E],
@@ -86,32 +87,53 @@ fn[E] install_native_client_work_publication_service(
   if bound is Err(issue) {
     return Err(issue)
   }
+  let work_current = () => require_current() is Ok(_)
   let authorize_original = (
     fact : @native_publication.NativeRunPublicationAuthorization,
+    current : () -> Bool,
   ) => {
     fact.namespace_id == namespace_id &&
     fact.authority_scope_cid ==
     @host.client_request_authority_scope_cid(request) &&
     fact.run_definition_cid ==
     @publication.publication_contract_identity(definition) &&
-    require_current() is Ok(_) &&
+    current() &&
     authorize(fact) &&
-    require_current() is Ok(_)
+    current()
   }
+  let authorize_work = fact => authorize_original(fact, work_current)
   let authority = match request_authorize {
     None =>
       @native_publication.install_native_run_publication_authority(
-        authorize_original,
+        authorize_work,
       )
-    Some(callback) =>
-      @native_publication.install_native_run_publication_context_authority(
-        authorize_original,
+    Some(callback) => {
+      let authorize_request = (context, fact, current : () -> Bool) => {
+        current() && callback(context, fact) && current()
+      }
+      let observe_committed = terminal.map(terminal => {
+        // The acknowledged atomic Write has already completed this claim.
+        // Lend only the current publisher to the subsequent Store observation.
+        let current = () => {
+          if terminal.model_claim is Some(_) &&
+            terminal.committed() is Some((saved, _)) &&
+            saved.has_published_manifest() {
+            terminal.publisher.current()
+          } else {
+            work_current()
+          }
+        }
         (context, fact) => {
-          require_current() is Ok(_) &&
-          callback(context, fact) &&
-          require_current() is Ok(_)
-        },
+          authorize_original(fact, current) &&
+          authorize_request(context, fact, current)
+        }
+      })
+      @native_publication.install_native_run_publication_context_authority(
+        authorize_work,
+        (context, fact) => authorize_request(context, fact, work_current),
+        observe_committed~,
       )
+    }
   }
   let committed_context = if store.uses_combined_publication() {
     guard original_host is Some(host) &&
