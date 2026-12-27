@@ -665,6 +665,15 @@ test('packed Source approval preserves the credential Site account identity', ()
   }));
   assert.equal(actual.accountConfiguration, accountConfiguration,
     'an unused Model rule must not make Host and Site configuration CIDs diverge');
+  const gate = script.match(/const usesModel = [^;]+;/u)?.[0];
+  assert.ok(gate);
+  for (const [flag, expected] of [['0', false], ['1', true]] as const) {
+    assert.equal(runInNewContext(gate + '\nusesModel', {
+      process: {env: {PACKED_COMPOSITION_MODEL: flag}},
+    }), expected);
+  }
+  assert.match(script, /if \(usesModel\) \{\s+const model = await modelConfiguration/u);
+  assert.match(script, /PACKED_COMPOSITION_MODEL: inferEnabled \? '1' : '0'/u);
 });
 
 test('packed Effect target reads keep distinct approval phases and independent provider counts', () => {
