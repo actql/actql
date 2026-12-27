@@ -340,6 +340,8 @@ priv enum SavedResultTerminalScenario {
 // packed tests observe the durable receipt through the public Client.
 async fn verify_shared_saved_result_terminal(
   scenario : SavedResultTerminalScenario,
+  format~ : String = "jsonl",
+  accept_bytes~ : (Bytes) -> Bytes = bytes => bytes,
 ) -> Unit {
   let fixture = sdk_read_fixture()
   defer (fixture.cleanup)()
@@ -394,7 +396,7 @@ async fn verify_shared_saved_result_terminal(
     purpose: "read",
     result_name: "answer",
     attempt_id: "sdk-read-original",
-    format: "jsonl",
+    format,
     chunk_bytes: 16,
     max_output_bytes: None,
     limits,
@@ -409,7 +411,7 @@ async fn verify_shared_saved_result_terminal(
   let observations : Array[String] = []
   let grant = selected
     .issue_result_grant(
-      ["jsonl"],
+      [request.format],
       {
         principal_id: request.principal_id,
         purpose: request.purpose,
@@ -472,14 +474,21 @@ async fn verify_shared_saved_result_terminal(
     },
     read_attempt: (_, _, _) => abort("The committed Write must not be retried"),
   }
-  let delivered = b"{\"n\":1}\n"
+  let output = if format == "json" { "[{\"n\":1}]" } else { "{\"n\":1}\n" }
+  let delivered = @utf8.encode(output)
+  let delivered_length = delivered.length().to_int64()
+  let expected_digest = if format == "json" {
+    "8cd664de3db2ebc3a68f6507c3d786addcdaffc9393fea9ce94364129ba27a98"
+  } else {
+    sdk_payload_expected_delivery_hash
+  }
   let outcome = @host.client_read_saved_result(
     request,
     journal,
     {
       open: (material, format, _) => {
         assert_eq(material.row_count, 1L)
-        assert_eq(format, "jsonl")
+        assert_eq(format, request.format)
         events.push("open material")
         if scenario == ExpireDuringOpen {
           @async.pause()
@@ -494,8 +503,8 @@ async fn verify_shared_saved_result_terminal(
               now.val = expired
             }
             match offset {
-              0L => Ok(Some({ bytes: delivered, rows: 1L, }))
-              8L => Ok(None)
+              0L => Ok(Some({ bytes: @utf8.encode(output), rows: 1L, }))
+              offset if offset == delivered_length => Ok(None)
               _ => abort("Unexpected material offset")
             }
           },
@@ -509,7 +518,7 @@ async fn verify_shared_saved_result_terminal(
     },
     {
       write: bytes => {
-        assert_eq(bytes, delivered)
+        assert_eq(accept_bytes(bytes), delivered)
         now.val = expired
         allowed.val = false
         cancelled.val = scenario == CancelAfterAcknowledgement
@@ -701,8 +710,8 @@ async fn verify_shared_saved_result_terminal(
     "terminal Write",
   ])
   assert_true(result.origin is FirstDelivery)
-  assert_eq(result.confirmed, 8L)
-  assert_eq(result.sha256, sdk_payload_expected_delivery_hash)
+  assert_eq(result.confirmed, delivered_length)
+  assert_eq(result.sha256, expected_digest)
   let delivery_key = @publication.publication_contract_identity(result.attempt)
   let start = writes[0].mutations
     .iter()
@@ -749,6 +758,7 @@ async fn verify_shared_saved_result_terminal(
   )
   let record = @publication.project_delivery_record(result.record).unwrap()
   assert_eq(record.state, "succeeded")
+  assert_eq(record.confirmed_byte_count, delivered_length)
   assert_eq(record.delivery_attempt_cid, delivery_key)
   assert_eq(record.result_delivery_receipt_cid, Some(receipt_key))
   guard @json.parse(@publication.publication_contract_json(result.record))
@@ -769,10 +779,13 @@ async fn verify_shared_saved_result_terminal(
   guard @json.parse(receipt_wire) is Object(receipt) else {
     fail("Expected the returned Host release receipt")
   }
-  assert_eq(receipt.get("delivered_byte_count"), Some(@json.parse("8")))
+  assert_eq(
+    receipt.get("delivered_byte_count"),
+    Some(@json.to_json(delivered.length())),
+  )
   assert_eq(
     receipt.get("delivered_sha256"),
-    Some(Json::string(sdk_payload_expected_delivery_hash)),
+    Some(Json::string(expected_digest)),
   )
   let retained = {
     ..original,
