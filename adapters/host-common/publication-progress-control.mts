@@ -6,28 +6,9 @@ type CommonObject = Extract<SynchronousRuntimeData, object>;
 // Common retains the publication decisions and the opaque Result progress.
 type CommonPublicationProgressBindings = {
   strategyBeginResultAccessProgress(): CommonObject;
-  strategyCommittedPublicationFinalizationAction(record: unknown): number;
-  strategyPublicationAttemptAction(record: unknown, activeChecked: boolean, indexIssued: boolean): number;
-  strategyPublicationCancellationAction(record: unknown): number;
   strategyPublicationCleanupOwnerAction(
     currentIndex: number, ownerCount: number, statusChecked: boolean,
     pending: boolean, retryAvailable: boolean, retryAttempted: boolean,
-  ): number;
-  strategyPublicationCommitFailureAction(
-    reconciliationAttempted: boolean, reconciliationFailed: boolean,
-    committedFound: boolean, unknownAppendAttempted: boolean,
-  ): number;
-  strategyPublicationPreparedReleaseAction(
-    currentIndex: number, ownerCount: number,
-    statusChecked: boolean, pending: boolean, releaseAttempted: boolean,
-  ): number;
-  strategyPublicationSetupAction(
-    existingChecked: boolean, existingFound: boolean, existingEvidenceValidated: boolean,
-    existingFinalized: boolean, initialActiveChecked: boolean, contractsPersisted: boolean, attemptCreated: boolean,
-  ): number;
-  strategyPublicationUnknownRetryAction(
-    reconciliationResolved: boolean, upstreamPending: boolean,
-    upstreamRetryAvailable: boolean, upstreamRetryAttempted: boolean,
   ): number;
   strategyRecordResultAccessGrant(progress: CommonObject, issued: boolean): boolean;
   strategyRecordResultAccessInitialAvailability(progress: CommonObject, available: boolean): boolean;
@@ -35,28 +16,11 @@ type CommonPublicationProgressBindings = {
   strategyRecordResultAccessRequestAuthorization(progress: CommonObject, authorized: boolean): boolean;
   strategyRecordResultAccessResolution(progress: CommonObject, resolved: boolean): boolean;
   strategyResultAccessProgressAction(progress: CommonObject): number;
-  strategySupersededPublicationFinalizationAction(record: unknown): number;
 };
 
 export function publicationCleanupControl(moon: Pick<CommonPublicationProgressBindings,
-  'strategyPublicationPreparedReleaseAction' | 'strategyPublicationCleanupOwnerAction'>) {
+  'strategyPublicationCleanupOwnerAction'>) {
   return {
-    publicationPreparedReleaseAction(
-      currentIndex: number,
-      ownerCount: number,
-      statusChecked: boolean,
-      pending: boolean,
-      releaseAttempted: boolean,
-    ) {
-      return publicationAction('preparedRelease',
-        moon.strategyPublicationPreparedReleaseAction(
-          currentIndex,
-          ownerCount,
-          statusChecked,
-          pending,
-          releaseAttempted,
-        ));
-    },
     publicationCleanupOwnerAction(
       currentIndex: number,
       ownerCount: number,
@@ -82,78 +46,6 @@ export function publicationProgressControl(
   moon: CommonPublicationProgressBindings, token: (contract: unknown) => unknown,
 ) {
   return {
-    publicationAttemptAction(record: unknown, activeChecked: boolean, indexIssued: boolean) {
-      return publicationAction('attempt', moon.strategyPublicationAttemptAction(
-        record === undefined ? undefined : token(record),
-        activeChecked,
-        indexIssued,
-      ));
-    },
-    publicationSetupAction(
-      existingChecked: boolean,
-      existingFound: boolean,
-      existingEvidenceValidated: boolean,
-      existingFinalized: boolean,
-      initialActiveChecked: boolean,
-      contractsPersisted: boolean,
-      attemptCreated: boolean,
-    ) {
-      return publicationAction('setup', moon.strategyPublicationSetupAction(
-        existingChecked,
-        existingFound,
-        existingEvidenceValidated,
-        existingFinalized,
-        initialActiveChecked,
-        contractsPersisted,
-        attemptCreated,
-      ));
-    },
-    publicationCancellationAction(record: unknown) {
-      return publicationAction('cancellation',
-        moon.strategyPublicationCancellationAction(
-          record === undefined ? undefined : token(record),
-        ));
-    },
-    committedPublicationFinalizationAction(record: unknown) {
-      return publicationAction('finalization',
-        moon.strategyCommittedPublicationFinalizationAction(
-          record === undefined ? undefined : token(record),
-        ));
-    },
-    supersededPublicationFinalizationAction(record: unknown) {
-      return publicationAction('finalization',
-        moon.strategySupersededPublicationFinalizationAction(
-          record === undefined ? undefined : token(record),
-        ));
-    },
-    publicationCommitFailureAction(
-      reconciliationAttempted: boolean,
-      reconciliationFailed: boolean,
-      committedFound: boolean,
-      unknownAppendAttempted: boolean,
-    ) {
-      return publicationAction('commitFailure',
-        moon.strategyPublicationCommitFailureAction(
-          reconciliationAttempted,
-          reconciliationFailed,
-          committedFound,
-          unknownAppendAttempted,
-        ));
-    },
-    publicationUnknownRetryAction(
-      reconciliationResolved: boolean,
-      upstreamPending: boolean,
-      upstreamRetryAvailable: boolean,
-      upstreamRetryAttempted: boolean,
-    ) {
-      return publicationAction('unknownRetry',
-        moon.strategyPublicationUnknownRetryAction(
-          reconciliationResolved,
-          upstreamPending,
-          upstreamRetryAvailable,
-          upstreamRetryAttempted,
-        ));
-    },
     deliveryRecordOriginal: token,
     beginResultAccessProgress() {
       return moon.strategyBeginResultAccessProgress();
