@@ -14,7 +14,6 @@ type LimitArguments<Fields extends readonly string[]> = {
   -readonly [Index in keyof Fields]: number;
 };
 type ResultLimitArguments = LimitArguments<typeof resultOutputLimitFields>;
-type ResultLimits = Readonly<Record<typeof resultOutputLimitFields[number], number>>;
 type ReferenceLimits = Readonly<{maxBytes: number; maxNodes: number; maxDepth: number; maxTextUnits: number}>;
 type ContractLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type GenerationLimits = Readonly<{
@@ -60,9 +59,6 @@ type GenerationPublicationBindings = Readonly<{
     compiled: unknown, definition: unknown, step: CommonObject, inputEvidence: unknown,
     candidate: CommonObject, content: CommonObject, available: Current, limits: CompletionLimits,
   ): CommonObject;
-  prepareRequestSerializationOutputDemand(
-    parent: unknown, input: unknown, compiled: unknown, selection: unknown, fields: readonly number[], output: ResultLimits,
-  ): unknown;
   prepareCheckedClientRequestSerializationPlan(
     parent: unknown, input: unknown, request: unknown, compiled: unknown, definition: unknown,
     limits: PrefixLimits, workspace: CommonObject | undefined, sourcePlan?: unknown,
@@ -145,19 +141,6 @@ type CommonContentGenerationBindings = {
     task: number, step: number, prefixMaxRows: number, prefixMaxWork: number, maxEntries: number,
     maxValueBytes: number, maxValueNodes: number, maxValueDepth: number, maxFrames: number,
     workspace: CommonObject | undefined,
-  ): unknown;
-  clientProgramPrepareRequestSerializationOutputDemand(
-    parent: unknown, input: unknown, compiled: unknown, component: unknown, generationRows: number,
-    generationBytes: number, generationNodes: number, generationDepth: number,
-    generationFrames: number, identitySlots: number, referenceBytes: number, referenceNodes: number,
-    referenceDepth: number, contractBytes: number, contractNodes: number, contractDepth: number,
-    maxResultFields: number, maxResultMappingWork: number, maxResultOrderWork: number,
-    maxResultWorkspaceEntries: number, maxRows: number, maxValueNodes: number,
-    maxValueTextBytes: number, maxValueDepth: number, maxValueWork: number, maxWireBytes: number,
-    maxWireNodes: number, maxWireDepth: number, maxColumns: number, maxOrderWork: number,
-    maxLogicalWireBytes: number, maxLogicalWireNodes: number, maxLogicalWireDepth: number,
-    maxSchemaFields: number, maxSchemaBytes: number, maxSchemaNodes: number, maxSchemaDepth: number,
-    maxBatchBytes: number,
   ): unknown;
   clientProgramPrepareSerialization(owner: unknown, task: number, step: number, maxWork: number): unknown;
   clientProgramPreparedInstalledKeyedPrefixRequirements(selected: unknown): unknown;
@@ -415,22 +398,6 @@ export function contentGenerationControl(
         throw new TypeError('Content capacity overflow');
       }
       return Object.freeze({retainedBytes, executionBytes});
-    },
-    prepareRequestOutputDemand(
-      parent: unknown, input: unknown, compiled: unknown, selection: unknown, generation: GenerationLimits,
-      reference: Omit<ReferenceLimits, 'maxTextUnits'>, contract: ContractLimits, output: unknown, identitySlots: number,
-    ) {
-      const method = moon.clientProgramPrepareRequestSerializationOutputDemand;
-      const fields = [generation?.maxRows, generation?.maxBytes, generation?.maxValueNodes, generation?.maxValueDepth,
-        generation?.maxFrames, identitySlots, reference?.maxBytes, reference?.maxNodes,
-        reference?.maxDepth, contract?.maxWireBytes, contract?.maxNodes, contract?.maxDepth];
-      if (typeof method !== 'function' || !fields.every(value => quantity(value)) ||
-          !validResultOutputLimits(output)) throw new TypeError('Content demand unavailable');
-      // Only the same compiled token enters the funded Request constructor.
-      // The template is fixed DATA; no Graph wire, parser or Host formula runs.
-      const selected = publications.prepareRequestSerializationOutputDemand(
-        parent, input, compiled, selection, fields, output);
-      return bindOutputDemand(selected, generation, output);
     },
     installedKeyedOutputDemand(original: unknown, generation: GenerationLimits, output: unknown) {
       if (!validResultOutputLimits(output)) throw new TypeError('Invalid Content output demand');

@@ -1,7 +1,6 @@
 import {runtimeField} from './compiler-binding.generated.mjs';
 import {checked} from './runtime-result.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
-import {resultOutputLimitFields} from './result-output-limits.mjs';
 
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type RunEvidence = Readonly<{name: string; identity: string; wire: string}>;
@@ -37,7 +36,6 @@ type CommonObject = Extract<SynchronousRuntimeData, object>;
 type RetainContentStep = (step: CommonObject) => boolean;
 type Physical = Readonly<{cancel: Current; stopped: Current; cleanup: Current}>;
 type ContentBodies = Readonly<{registry: unknown; values: string; fragment?: string; ordered?: string}>;
-type ResultLimits = Readonly<Record<typeof resultOutputLimitFields[number], number>>;
 type CompletionLimits = Readonly<{
   maxNodes: number; maxTextBytes: number; maxDepth: number; maxWork: number; maxNameBytes: number;
 }>;
@@ -91,8 +89,6 @@ type CommonContentPreparationBindings = Readonly<{
     compilation: unknown, definition: unknown, component: unknown, contracts: unknown, values: string,
     fragment: string | undefined, ordered: string | undefined, workspace: unknown, cancel: Current,
     stopped: Current, cleanup: Current, retain: RetainContentStep): unknown;
-  clientProgramPrepareRequestSerializationOutputDemand(parent: unknown, input: unknown, compiled: unknown, component: unknown,
-    ...limits: readonly number[]): unknown;
   clientProgramReadmitSerializationGeneration(run: unknown, definition: unknown, plan: unknown,
     scope: unknown, expectedGenerationCid: string, input: unknown, derivation: unknown,
     generation: unknown, candidate: unknown, content: unknown): unknown;
@@ -168,16 +164,6 @@ export function createContentPublicationControls(
         wire: moon.clientProgramSerializationPlanGraphWire(graph)});
       serializationPlanTokens.set(selected, graph);
       return selected;
-    },
-    prepareRequestSerializationOutputDemand(parent: unknown, input: unknown, compiled: unknown,
-      selection: unknown, fields: readonly number[], output: ResultLimits) {
-      const graph = serializationPlanTokens.get(selection as object);
-      if (graph === undefined) throw new TypeError('Foreign Content compilation graph');
-      // Nominal map lookup only; actual same-Graph/Task and current checks are
-      // performed after the original Request funds its Common constructor.
-      return checked(moon.clientProgramPrepareRequestSerializationOutputDemand(
-        parent, input, compiledContent(compiled), graph, ...fields,
-        ...resultOutputLimitFields.map(name => output[name])));
     },
     checkedClientSerializationInputRows(compiled: unknown, selection: unknown) {
       const value = compiledContent(compiled), graph = serializationPlanTokens.get(selection as object);
