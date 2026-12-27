@@ -538,6 +538,7 @@ fn retained_effect_review_retention_store(
           @client.ConflictingResolution => "ConflictingResolution"
           @client.Expired => "Expired"
           @client.NeedsOriginalContinuation => "NeedsOriginalContinuation"
+          @client.CurrentEffectWriteDenied => "CurrentEffectWriteDenied"
           @client.State(issue) => "State: " + @debug.to_string(issue)
           @client.Signature(_) => "Signature"
           @client.Resume(_) => "Resume"

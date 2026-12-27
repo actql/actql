@@ -347,6 +347,7 @@ fn paired_initial_reviewer_signing(
           @client.StaleRevision => "StaleRevision"
           @client.ConflictingResolution => "ConflictingResolution"
           @client.NeedsOriginalContinuation => "NeedsOriginalContinuation"
+          @client.CurrentEffectWriteDenied => "CurrentEffectWriteDenied"
           @client.Signature(_) => "Signature"
           @client.State(_) => "State"
           @client.Resume(_) => "Resume"
