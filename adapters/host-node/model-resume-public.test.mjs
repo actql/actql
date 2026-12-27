@@ -299,7 +299,8 @@ function combinedModelSettlementEvidence(database, key, settled, role) {
   const stored = database.prepare("SELECT body FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?")
     .get(location.holding_cid);
   assert.ok(stored);
-  const clear = openCombinedModelEvidence(stored.body, key, role, location.cid);
+  const aadRole = role === 'model_raw_response' ? 'model_raw_response_descriptor' : role;
+  const clear = openCombinedModelEvidence(stored.body, key, aadRole, location.cid);
   try {
     const {self_cid, ...capture} = JSON.parse(clear);
     assert.equal(self_cid, location.cid);
@@ -321,6 +322,18 @@ function combinedModelEvidence(f, ordinal, role) {
     assert.ok(row, 'the saved call has a settlement');
     return combinedModelSettlementEvidence(database, key, row.body, role);
   } finally {key.fill(0); database.close();}
+}
+
+function assertFirstModelFailure(f, failure, status) {
+  const raw = combinedModelEvidence(f, 0, 'model_raw_response');
+  const slot = combinedModelEvidence(f, 0, 'model_slot_capture');
+  assert.equal(raw.http_status, status);
+  assert.equal(raw.transport_eof, true);
+  assert.equal(raw.slot_cid, slot.slot_cid);
+  assert.equal(combinedModelEvidence(f, 0, 'model_attempt_outcome').failure, failure);
+  assert.equal(slot.outcome, 'failed:' + failure);
+  assert.equal(slot.response_artifact_cid ?? null, null);
+  assert.equal(slot.response_issuer_evidence_cid ?? null, null);
 }
 
 function combinedModelCalls(f, count, withoutCapturedInput = false) {
@@ -648,6 +661,25 @@ test('public Model https: direct composed Run retains a lost first response in t
   assert.equal(again.status, 'needs_reconciliation');
   assert.equal(again.control.physical_stop, 'unknown');
   assertSends(f, sent);
+});
+
+test('public Model https: composed Run restores a complete provider failure before unsent work', async t => {
+  for (const onNonSuccess of ['outcomes', 'fail']) {
+    const f = await fixture(t, {transport: 'https', immediate: true, combined: true, composed: true,
+      count: 1, onNonSuccess, providerError: {input: 'alpha', status: 429}});
+    const stopped = f.phase('immediate-crash-saved', {}, 77);
+    assert.equal(stopped.boundary, 'infer_model_settlement_committed');
+    assertSends(f, ['alpha']);
+    assertFirstModelFailure(f, 'rate_limit', 429);
+    const outcomes = onNonSuccess === 'outcomes';
+    for (const phase of ['resume', 'resume-again']) {
+      const recovered = f.phase(phase);
+      assertSameRun(stopped, recovered);
+      assert.equal(recovered.status, outcomes ? 'succeeded' : 'failed');
+      assert.deepEqual(recovered.rows, outcomes ? [{id: '1', outcome: 'failed:rate_limit', value: null}] : undefined);
+      assertSends(f, outcomes ? ['alpha', 'second-alpha'] : ['alpha']);
+    }
+  }
 });
 
 for (const input of ['alpha', 'bravo']) {
@@ -1881,7 +1913,7 @@ test('public Model: a durable terminal contract violation fails the Run without 
   assertSends(f, ['alpha']);
   const proof = combinedModelEvidence(f, 0, 'model_attempt_outcome');
   assert.equal(proof.category, 'contract_violation');
-  assert.equal(proof.failure, 'budget_exceeded');
+  assertFirstModelFailure(f, 'budget_exceeded', 200);
   const database = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
   try {
     const settlements = database.prepare(`SELECT body FROM actql_records
@@ -1890,7 +1922,7 @@ test('public Model: a durable terminal contract violation fails the Run without 
     const stored = JSON.parse(Buffer.from(settlements[0].body));
     assert.equal(stored.slot, 0);
     assert.ok(stored.evidence.some(leaf => leaf.role === 'model_attempt_outcome'));
-    assert.ok(stored.evidence.every(leaf => leaf.role !== 'model_slot_capture'));
+    assert.ok(stored.evidence.some(leaf => leaf.role === 'model_slot_capture'));
     const entered = database.prepare(`SELECT count(*) AS count FROM actql_records
       WHERE namespace = 'client_model_call_originals'`).get();
     assert.equal(entered.count, 1, 'the remaining slots were never entered');
@@ -1944,8 +1976,10 @@ test('public Model: a durable terminal contract violation fails the Run without 
     assert.equal(replay.status, 'failed', JSON.stringify(replay));
     assert.equal(replay.rows, undefined);
     assertSends(f, ['alpha']);
+  });
 
-    const interrupted = await fixture(t, options);
+  test(`public Model ${transport}: direct single Run retains a committed overrun on explicit resume`, async t => {
+    const interrupted = await fixture(t, {transport, immediate: true, combined: true, count: 3, usageOverflow: true});
     const stopped = interrupted.phase('immediate-crash-saved', {}, 77);
     assert.equal(stopped.boundary, 'infer_model_settlement_committed');
     assertSends(interrupted, ['alpha']);
@@ -1956,13 +1990,17 @@ test('public Model: a durable terminal contract violation fails the Run without 
       assert.equal(row.record_key, stopped.detail.attemptCid);
       const proof = JSON.parse(Buffer.from(row.body).toString('utf8'));
       assert.deepEqual(proof.evidence.map(leaf => leaf.role), ['model_call_attempt',
-        'model_attempt_accounting', 'model_attempt_outcome', 'model_dispatch_authority']);
+        'model_attempt_accounting', 'model_attempt_outcome', 'model_dispatch_authority',
+        'model_slot_capture', 'model_raw_response', 'model_capture_bundle']);
     } finally {db.close();}
-    const recovered = interrupted.phase('resume');
-    assertSameRun(stopped, recovered);
-    assert.equal(recovered.status, 'failed', JSON.stringify(recovered));
-    assert.equal(recovered.rows, undefined);
-    assertSends(interrupted, ['alpha']);
+    assertFirstModelFailure(interrupted, 'budget_exceeded', 200);
+    for (const phase of ['resume', 'resume-again']) {
+      const recovered = interrupted.phase(phase);
+      assertSameRun(stopped, recovered);
+      assert.equal(recovered.status, 'failed', JSON.stringify(recovered));
+      assert.equal(recovered.rows, undefined);
+      assertSends(interrupted, ['alpha']);
+    }
   });
 }
 

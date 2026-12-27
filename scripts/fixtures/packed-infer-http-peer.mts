@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createServer, type ServerOptions} from 'node:https';
 
-type PackedInferReply = {id: string; risk: string; reason?: string | null; completionTokens?: number};
+type PackedInferReply = {id: string; risk: string; reason?: string | null; completionTokens?: number; errorStatus?: number};
 
 export function packedInferHttpPeer(tls: ServerOptions,
   reply: (text: string) => PackedInferReply | Promise<PackedInferReply>,
@@ -23,7 +23,13 @@ export function packedInferHttpPeer(tls: ServerOptions,
       assert.equal(typeof text, 'string');
       assert.deepEqual(messages, [{role: 'system', content: instructions},
         {role: 'user', content: JSON.stringify({text})}]);
-      const {id, risk, reason = null, completionTokens = 2} = await reply(text);
+      const {id, risk, reason = null, completionTokens = 2, errorStatus} = await reply(text);
+      if (errorStatus !== undefined) {
+        response.writeHead(errorStatus, {'content-type': 'application/json'}).end(JSON.stringify({
+          error: {message: 'Fixture provider refused the request'},
+        }));
+        return;
+      }
       response.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({
         id, model, object: 'chat.completion', created: 1,
         choices: [{index: 0, message: {role: 'assistant', content: JSON.stringify({reason, risk})},

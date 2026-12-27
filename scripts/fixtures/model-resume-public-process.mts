@@ -51,6 +51,7 @@ type FixtureArguments = {
   finishWaitingModel?: 'cancel' | 'expire' | 'answer-expired';
   signBeforeExpiry?: boolean;
   usageOverflowInput?: string;
+  providerError?: {input: string; status: number};
   lostResponseInput?: string;
   permitCancellation?: boolean;
   attachOriginal?: boolean;
@@ -752,7 +753,8 @@ function modelProviderReply(text: string) {
   if (phase === 'resume-contended' && text === 'charlie') checkContendingProcess();
   const id = options.inputTexts === undefined ? `public-request-${text}` :
     `public-request-${capacityBatch === undefined ? '' : capacityBatch + '-'}${fixtureInputs.indexOf(text)}`;
-  return {id, risk, completionTokens: options.usageOverflow || options.usageOverflowInput === text ? 1000 : 2};
+  return {id, risk, errorStatus: options.providerError?.input === text ? options.providerError.status : undefined,
+    completionTokens: options.usageOverflow || options.usageOverflowInput === text ? 1000 : 2};
 }
 
 async function openAdoptedModelProvider() {
