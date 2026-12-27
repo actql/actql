@@ -682,3 +682,82 @@ test('Workerd disconnect or cancellation during BYOB never adopts a partial resp
     });
   } finally { await runtime.dispose(); }
 });
+
+test('Workerd returns the reader when a bounded response overflows and disconnects', async () => {
+  const {outputFiles} = await build({
+    stdin: {resolveDir: import.meta.dirname, contents: `
+      import {prepareWorkerdFetch} from './host-http.mjs';
+
+      async function overflow(mode) {
+        const disconnected = mode === 'disconnect' || mode === 'different-cancel-error';
+        const failure = new Error('OriginalStreamDisconnected');
+        let pulls = 0, releases = 0, cancellations = 0, cancelCalls = 0, released;
+        const body = new ReadableStream({
+          type: 'bytes',
+          pull(controller) {
+            if (++pulls > 2) throw new Error('ReadAfterBodyLimit');
+            controller.enqueue(new Uint8Array([7, 8]));
+            if (pulls === 2 && disconnected) controller.error(failure);
+          },
+          cancel() {
+            cancellations++;
+            if (mode === 'cancel-fails') throw new Error('Unconfirmed');
+          },
+        });
+        const response = new Response(body);
+        const open = response.body.getReader.bind(response.body);
+        response.body.getReader = options => {
+          const original = open(options);
+          const release = original.releaseLock.bind(original);
+          original.releaseLock = () => { releases++; release(); };
+          if (mode === 'release-error') released = original.closed.catch(error => error);
+          return original;
+        };
+        const cancel = response.body.cancel.bind(response.body);
+        response.body.cancel = async () => {
+          cancelCalls++;
+          if (mode === 'different-cancel-error') throw new Error(failure.message);
+          if (mode === 'release-error') throw await released;
+          return cancel();
+        };
+        globalThis.fetch = async () => response;
+        const controller = new AbortController();
+        const request = new Request('https://original.invalid/', {signal: controller.signal});
+        const port = prepareWorkerdFetch(request, controller, Date.now() + 10000, 3, []);
+        const reader = (await port.invoke()).body.getReader();
+        const first = (await reader.read()).value.length;
+        const last = (await reader.read()).value.length;
+        if (first + last <= 3) throw new Error('ExpectedBodyLimit');
+        reader.releaseLock();
+        const [stopped, again] = await Promise.all([port.cleanup(), port.cleanup()]);
+        return {first, last, pulls, releases, cancellations, cancelCalls,
+          stopped, again, locked: response.body.locked};
+      }
+
+      export default {async fetch() {
+        const results = {};
+        for (const mode of ['plain', 'disconnect', 'cancel-fails', 'different-cancel-error', 'release-error']) {
+          results[mode] = await overflow(mode);
+        }
+        return Response.json(results);
+      }};
+    `},
+    bundle: true, write: false, platform: 'browser', format: 'esm',
+  });
+  const runtime = createTestRuntime(outputFiles[0].text);
+  try {
+    const response = await runtime.dispatchFetch('http://worker.test/');
+    if (!response.ok) assert.fail(await response.text());
+    const expected = (stopped: boolean, cancellations: number) => ({
+      first: 2, last: 2, pulls: 2, releases: 1, cancellations, cancelCalls: 1,
+      stopped, again: stopped, locked: false,
+    });
+    assert.deepEqual(await response.json(), {
+      plain: expected(true, 1),
+      disconnect: expected(true, 0),
+      'cancel-fails': expected(false, 1),
+      'different-cancel-error': expected(false, 0),
+      'release-error': expected(false, 0),
+    });
+  } finally { await runtime.dispose(); }
+});

@@ -2,12 +2,13 @@
 extern "js" fn fragmented_source_body(
   overflow : Bool,
   disconnect : Bool,
+  disconnect_at_limit : Bool,
   on_read : () -> Unit,
   on_release : () -> Unit,
 ) -> @js_http.JsPrepareOriginalHttp =
-  #| (overflow, disconnect, onRead, onRelease) => async () => {
-  #|   const chunks = [[1, 2], [3, 4, 5, 6], [7, 8, 9]];
-  #|   if (overflow) chunks.push([10]);
+  #| (overflow, disconnect, disconnectAtLimit, onRead, onRelease) => async () => {
+  #|   const chunks = disconnectAtLimit ? [[1, 2], [3, 4]] : [[1, 2], [3, 4, 5, 6], [7, 8, 9]];
+  #|   if (overflow && !disconnectAtLimit) chunks.push([10]);
   #|   let next = 0;
   #|   let released = false;
   #|   return {
@@ -16,6 +17,7 @@ extern "js" fn fragmented_source_body(
   #|         async read() {
   #|           onRead();
   #|           if (disconnect && next === 1) throw Error('original stream disconnected');
+  #|           if (disconnectAtLimit && next === chunks.length) throw Error('stream ended at the limit');
   #|           if (next === chunks.length) return {done: true};
   #|           return {done: false, value: Uint8Array.from(chunks[next++])};
   #|         },
@@ -39,21 +41,33 @@ async test "configured Source HTTP accepts short fragments at its exact body bou
     max_request_bytes: 0,
     max_response_bytes: body_limit,
   }
-  for (overflow, disconnect) in [(false, false), (true, false), (false, true)] {
+  for
+    (overflow, disconnect, disconnect_at_limit) in [
+      (false, false, false),
+      (true, false, false),
+      (false, true, false),
+      (true, false, true),
+    ] {
     let reads = Ref(0)
     let releases = Ref(0)
+    let limit = if disconnect_at_limit { 3 } else { body_limit }
     let observed = @js_http.observe_guarded_js_original_http(
-      request,
+      { ..request, max_response_bytes: limit, },
       "original-use",
-      body_limit,
-      configured_http_source_body_reads(body_limit),
-      fragmented_source_body(overflow, disconnect, () => reads.val += 1, () => {
-        releases.val += 1
-      }),
+      limit,
+      configured_http_source_body_reads(limit),
+      fragmented_source_body(
+        overflow,
+        disconnect,
+        disconnect_at_limit,
+        () => reads.val += 1,
+        () => releases.val += 1,
+      ),
       () => true,
+      capture_interrupted=disconnect_at_limit,
     )
     assert_true(observed.entered)
-    assert_eq(reads.val, if disconnect { 2 } else { 4 })
+    assert_eq(reads.val, if disconnect || disconnect_at_limit { 2 } else { 4 })
     assert_eq(releases.val, 1)
     assert_true(observed.observation.stopped)
     if disconnect {
@@ -64,10 +78,18 @@ async test "configured Source HTTP accepts short fragments at its exact body bou
       )
       assert_true(observed.interrupted_response is None)
     } else if overflow {
-      assert_eq(observed.observation.received_body_bytes, 10L)
+      assert_eq(
+        observed.observation.received_body_bytes,
+        if disconnect_at_limit {
+          4L
+        } else {
+          10L
+        },
+      )
       assert_true(
         observed.observation.result is Err(OriginalHttpBody(BodyByteLimit)),
       )
+      assert_true(observed.interrupted_response is None)
     } else {
       assert_eq(observed.observation.received_body_bytes, 9L)
       let receipt = observed.observation.result.unwrap()

@@ -16,7 +16,7 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
   let response: Response | undefined;
   let stopping: Promise<boolean> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let streamFailure: {error: unknown} | undefined;
+  let closedFailure: {error: unknown} | undefined;
   let finished = false;
   let started = false;
   const release = () => {
@@ -51,15 +51,20 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
       }, body: {getReader() {
         requireActive();
         if (body === null) finished = true;
-        else reader = body.getReader({mode: 'byob'});
+        else {
+          const original = body.getReader({mode: 'byob'});
+          reader = original;
+          // A caller may stop on the last delivered chunk. Observe the
+          // stream's error even when no further read would report it.
+          void original.closed.catch(error => {
+            if (reader === original) closedFailure = {error};
+          });
+        }
         return {
           async read() {
             requireActive();
             if (finished) return {done: true};
-            const chunk = await reader!.read(new Uint8Array(quantum)).catch(error => {
-              streamFailure = {error};
-              throw error;
-            });
+            const chunk = await reader!.read(new Uint8Array(quantum));
             // A cancelled BYOB pull may resolve with done just like EOF.
             requireActive();
             if (chunk.done) finished = true;
@@ -81,8 +86,9 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
             if (original) await original.cancel();
             else await body?.cancel();
           } catch (error) {
-            // An errored stream rejects cancel with the same read failure.
-            if (streamFailure === undefined || !Object.is(error, streamFailure.error)) return false;
+            // A stream error confirms termination only when it is the
+            // original reader's error from before its lock was released.
+            if (closedFailure === undefined || !Object.is(error, closedFailure.error)) return false;
           } finally {
             if (original) release();
           }
