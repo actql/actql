@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {mkdir, writeFile, readFile, copyFile, symlink, readlink, unlink} from 'node:fs/promises';
 import {join, dirname} from 'node:path';
-import {twoModelDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
+import {signedTwoModelDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
 import {verifyNodeBenchmarkPackages, nodeBenchmarkFailure} from './node-benchmark-evidence.mjs';
 import type {BenchmarkPackageManifest} from './node-benchmark-evidence.mjs';
 import type {assertRecordWorkflowWork} from '../adapters/host-node/fixtures/work-observation.fixture.mjs';
@@ -44,8 +44,9 @@ type ControlRecord = {
 type ExecutionOptions = {
   prepared: {manifest: BenchmarkPackageManifest; manifestPath: string; consumer: string};
   root: string; repository: string;
-  command: (executable: string, args: string[], options: {cwd: string; name: string; timeout: number}) =>
+  command: (executable: string, args: string[], options: {cwd: string; name: string; timeout: number; env: NodeJS.ProcessEnv}) =>
     CommandResult | PromiseLike<CommandResult>;
+  adopt: (project: string, env: NodeJS.ProcessEnv) => Promise<void>;
 };
 
 export function assertMockEffectControlOutcome(actual: ChildObservation, mode: Mode, pid: number) {
@@ -97,12 +98,15 @@ export function assertMockEffectControlOutcome(actual: ChildObservation, mode: M
   }
 }
 
-async function runControl({prepared, root, repository, command, record}: ExecutionOptions & {record: ControlRecord}) {
+async function runControl({prepared, root, repository, command, adopt, record}: ExecutionOptions & {record: ControlRecord}) {
   const {mode} = record;
   assert(packedEffectControlCases.includes(mode));
   await verifyNodeBenchmarkPackages(prepared.manifest, prepared.manifestPath, prepared.consumer);
   const project = join(root, `mock-effect-control-${mode}`); await mkdir(project);
-  for (const [name, bytes] of Object.entries(twoModelDealReviewFiles())) {
+  const home = join(project, 'operator-home');
+  await mkdir(home, {mode: 0o700});
+  const env = {...process.env, HOME: home};
+  for (const [name, bytes] of Object.entries(signedTwoModelDealReviewFiles())) {
     await mkdir(dirname(join(project, name)), {recursive: true});
     await writeFile(join(project, name), bytes, {flag: 'wx'});
   }
@@ -117,7 +121,8 @@ async function runControl({prepared, root, repository, command, record}: Executi
     ['adapters/host-node/fixtures/sqlite-open-record.fixture.mjs', 'sqlite-open-record.fixture.mjs'],
     ['scripts/fixtures/record-approval/scoped-fds.fixture.mjs', 'record-approval/scoped-fds.fixture.mjs'],
     ...(mode === 'publication-io-failure'
-      ? [['scripts/fixtures/mock-project-publication-io-failure.mjs', 'publication-failure.mjs']] : []),
+      ? [['scripts/fixtures/mock-project-publication-io-failure.mjs', 'publication-failure.mjs'],
+        ['scripts/fixtures/committed-model-settlement.fixture.mjs', 'committed-model-settlement.fixture.mjs']] : []),
   ]) {
     await mkdir(dirname(join(project, target)), {recursive: true});
     await copyFile(join(repository, source), join(project, target));
@@ -126,6 +131,7 @@ async function runControl({prepared, root, repository, command, record}: Executi
   await symlink(software, alias, 'dir');
   let failed = false, primary: unknown;
   try {
+    await adopt(project, env);
     const handoff = join(project, 'handoff.json');
     for (const phase of mode === 'publication-io-failure' ? ['publication-failure'] : ['capture', 'control']) {
       const observation: PhaseRecord = {phase, completed: false, startedAt: new Date().toISOString()};
@@ -137,7 +143,7 @@ async function runControl({prepared, root, repository, command, record}: Executi
           ? [join(project, 'publication-failure.mjs'), handoff] : phase === 'capture'
           ? [join(project, 'capture.mjs'), 'capture', handoff, 'deal-review-mock', 'two-models', 'original-run-control']
           : [join(project, 'control.mjs'), handoff, mode],
-        {cwd: project, name: `effect-control-${mode}-${phase}`, timeout: 30_000});
+        {cwd: project, name: `effect-control-${mode}-${phase}`, timeout: 30_000, env});
         Object.assign(observation, {pid: result.pid, exitCode: result.code, signal: result.signal ?? null});
         assert.equal(result.code, 0); assert.equal(result.signal ?? null, null);
         const rows = result.stdout.trim().split('\n').map(line => JSON.parse(line) as ChildObservation);
@@ -192,13 +198,13 @@ async function runControl({prepared, root, repository, command, record}: Executi
   if (failed) throw primary;
 }
 
-export async function runMockEffectControls({prepared, root, repository, command, records, failures}:
+export async function runMockEffectControls({prepared, root, repository, command, adopt, records, failures}:
   ExecutionOptions & {records: ControlRecord[]; failures: unknown[]}) {
   assert.deepEqual(records.map(record => record.mode), packedEffectControlCases);
   for (const record of records) {
     record.status = 'running'; record.phases = []; delete record.unexecutedReason;
     try {
-      await runControl({prepared, root, repository, command, record});
+      await runControl({prepared, root, repository, command, adopt, record});
       record.completed = true; record.status = 'passed';
     } catch (error) {
       record.status = 'failed'; record.error = nodeBenchmarkFailure(error); failures.push(error);

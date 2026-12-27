@@ -822,7 +822,8 @@ export async function runPackedReadmeWorkflows(root: string) {
     } catch (error) {failures.push(error);}
     await runReadmeCases({prepared, root, repository, command, report, failures});
     await runReadmeCases({prepared, root, repository, command, report, failures, cases: report.compositions});
-    await runMockEffectControls({prepared, root, repository, command, records: report.controls, failures});
+    await runMockEffectControls({prepared, root, repository, command, adopt: signedMockReadmeAdopter(command),
+      records: report.controls, failures});
     report.complete = failures.length === 0 && report.account.completed && report.acquiredSerialization.complete &&
       report.model.every(row => row.completed && row.status === 'passed') && report.collection.every(row => row.completed ||
         row.unexecutedReason?.startsWith('Known limit: ') === true) &&

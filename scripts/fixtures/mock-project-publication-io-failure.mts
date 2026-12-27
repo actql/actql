@@ -4,13 +4,15 @@
 // never an installed module patch or replacement Store/Model callback.
 import assert from 'node:assert/strict';
 import {chmodSync, closeSync, lstatSync, openSync, realpathSync, unlinkSync} from 'node:fs';
-import {lstat, mkdir, readFile, writeFile} from 'node:fs/promises';
+import {lstat, readFile, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {connect, type Client} from '@actql/node';
 import type {RunState} from '@actql/sdk';
 import type {BigIntStats, Stats} from 'node:fs';
 import {createHostObservationConnection} from '@actql/local-node/observation';
 import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fixture.mjs';
+import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 
 type ErrorCode = {code?: string};
 type Execution = Awaited<ReturnType<Client['startSource']>>;
@@ -28,12 +30,13 @@ const snapshot = (info: BigIntStats) => ({dev: String(info.dev), ino: String(inf
 const target = async () => ({bytes: await readFile('mock/data.json', 'utf8'),
   file: snapshot(await lstat('mock/data.json', {bigint: true}))});
 const roots = [resolve('.actql'), resolve('mock')];
-await mkdir('.actql'); // A distinct empty directory, never a prior Run/state.
+assert((await lstat('.actql')).isDirectory()); // The fresh Project's adopted state.
 const descriptorBefore = await observeRecordApprovalDescriptors(roots);
 assert.equal(descriptorBefore.openPaths.length, 0);
 const before = await target();
 const counts = {sourceStarts: 0, modelStarts: 0, modelResponses: 0, modelSuccesses: 0, effectWrites: 0};
-const responseCoordinates = new Map<string, number>();
+const responseCoordinates = new Map<string, Set<number>>();
+let observedDefinition: string | undefined;
 let originalDirectory: Stats | undefined, armed = false, restored = false,
   faultFailure: ErrorCode | undefined, faultFailed = false, probeCode: string | undefined;
 let originalRun = false, targetUnchanged = false;
@@ -43,6 +46,7 @@ let closeFailure: ErrorCode | undefined, closeFailed = false, closeReturned = fa
 let reportFailure: ErrorCode | undefined, reportFailed = false;
 // The combined Local Store creates payload allocations in this directory.
 const staging = resolve('.actql/results');
+const journal = resolve('.actql/state/client.sqlite3');
 function restoreStaging() {
   if (!armed || restored) return;
   const current = lstatSync(staging);
@@ -72,31 +76,45 @@ function armStagingFailure() {
   probeCode = refusal?.code;
   assert.equal(probeCode, 'EACCES');
 }
+const sqliteExec = DatabaseSync.prototype.exec;
+stopAfterCommittedModelSettlement({stop(_, {attemptCid, slot, runDefinitionCid}) {
+  try {
+    observedDefinition ??= runDefinitionCid;
+    assert.equal(runDefinitionCid, observedDefinition);
+    const database = new DatabaseSync(journal, {readOnly: true});
+    try {
+      const row = database.prepare(`SELECT body FROM actql_records
+        WHERE namespace = 'client_model_call_settlements' AND record_key = ?`).get(attemptCid);
+      assert(row?.body instanceof Uint8Array);
+      const settlement = JSON.parse(Buffer.from(row.body).toString('utf8')) as {
+        attempt_cid: string; run_definition_cid: string; scope_cid: string; slot: number;
+        evidence: {role: string}[];
+      };
+      assert.equal(settlement.attempt_cid, attemptCid);
+      assert.equal(settlement.run_definition_cid, runDefinitionCid);
+      assert.equal(settlement.slot, slot);
+      assert.match(settlement.scope_cid, /^sha256:[a-f0-9]{64}$/u);
+      const slots = responseCoordinates.get(settlement.scope_cid) ?? new Set<number>();
+      assert(!slots.has(slot));
+      slots.add(slot);
+      responseCoordinates.set(settlement.scope_cid, slots);
+      counts.modelResponses++;
+      if (settlement.evidence.some(leaf => leaf.role === 'model_invocation_evidence')) counts.modelSuccesses++;
+    } finally {database.close();}
+    // The original publication may start as soon as the final settlement returns.
+    if (counts.modelResponses === 4 && counts.modelSuccesses === 4 && responseCoordinates.size === 2 &&
+        [...responseCoordinates.values()].every(slots => slots.size === 2 && slots.has(0) && slots.has(1))) {
+      armStagingFailure();
+    }
+  } catch (error) {faultFailed = true; faultFailure ??= error as ErrorCode;}
+}});
 const observation = createHostObservationConnection({
   include: ['source', 'infer', 'effect', 'run'], correlation: {include: ['task', 'attempt']},
   events: {level: 'diagnostic'},
   deliver(record) {
     if (record.operation === 'source' && record.event === 'attempt_started') counts.sourceStarts++;
     if (record.operation === 'effect' && record.event === 'write_observed') counts.effectWrites++;
-    if (record.operation !== 'infer') return;
-    if (record.event === 'attempt_started') counts.modelStarts++;
-    if (record.event !== 'attempt_observed') return;
-    counts.modelResponses++;
-    if (record.attributes?.['actql.outcome'] === 'succeeded') {
-      counts.modelSuccesses++;
-      const task = record.attributes['actql.task.ordinal'];
-      const slot = record.attributes['actql.model.slot.ordinal'];
-      const attempt = record.attributes['actql.attempt.ordinal'];
-      if ([task, slot, attempt].every(value => Number.isSafeInteger(value) && (value as number) >= 0) &&
-          responseCoordinates.size < 4) responseCoordinates.set(`${task}:${slot}:${attempt}`, task as number);
-    }
-    // Exactly two independently authored rows in each of two Model Units.
-    // This count only selects an external fault time; it grants no admission.
-    if (counts.modelResponses === 4 && responseCoordinates.size === 4 &&
-        new Set(responseCoordinates.values()).size === 2) {
-      try {armStagingFailure();}
-      catch (error) {faultFailed = true; faultFailure = error as ErrorCode;}
-    }
+    if (record.operation === 'infer' && record.event === 'attempt_started') counts.modelStarts++;
   },
 });
 const publicState = (state: RunState | undefined) => state === undefined ? undefined : ({
@@ -115,16 +133,13 @@ try {
   await save('.wait.json', {ref: execution.ref, state: terminal});
   assert.equal(faultFailed, false);
   assert.equal(armed, true, 'No delivered fault is not a failed-publication test');
-  assert.equal(counts.sourceStarts, 2);
-  assert.equal(counts.modelStarts, 4);
+  assert.equal(execution.ref.runDefinitionCid, observedDefinition);
   assert.equal(counts.modelResponses, 4);
-  assert.equal(responseCoordinates.size, 4);
-  assert.equal(new Set(responseCoordinates.values()).size, 2);
+  assert.equal(responseCoordinates.size, 2);
   assert.equal(counts.modelSuccesses, 4);
   assert.equal(terminal.status, 'failed', 'Unknown/reconciliation is not expected refusal');
   assert.equal(terminal.result_available, false);
   assert.equal(terminal.control!.physical_stop, 'confirmed');
-  assert.equal(counts.effectWrites, 0);
   assert.deepEqual(await target(), before);
   const same = await execution.status();
   assert.equal(same.run_id, terminal.run_id);
@@ -134,6 +149,7 @@ try {
   await save('.same-status.json', {ref: execution.ref, state: same});
   originalRun = true;
 } catch (error) {failed = true; primary = error as ErrorCode;}
+finally {DatabaseSync.prototype.exec = sqliteExec;}
 // Restore the original same-inode directory BEFORE the first close. Cleanup
 // receives no repeated close, alternate owner, or manually removed Store data.
 try {restoreStaging();}
@@ -151,12 +167,18 @@ if (client !== undefined) {
 const descriptorsAfter = await observeRecordApprovalDescriptors(roots);
 const status = observation.status();
 const observationComplete = workflowObservationComplete(status);
+try {
+  assert.equal(counts.sourceStarts, 2);
+  assert.equal(counts.modelStarts, 4);
+  assert.equal(counts.effectWrites, 0);
+} catch (error) {failed = true; primary ??= error as ErrorCode;}
 try {assert.deepEqual(await target(), before); targetUnchanged = true;}
 catch (error) {failed = true; primary ??= error as ErrorCode;}
 const passed = !failed && !closeFailed && !faultFailed && !reportFailed && closeReturned && restored &&
   descriptorsAfter.openPaths.length === 0 && observationComplete && originalRun && targetUnchanged;
 const outcome = {mode: 'publication-io-failure', phase: 'publication-io-failure', pid: process.pid,
-  originalRun, targetUnchanged, modelUnits: new Set(responseCoordinates.values()).size, modelOccurrences: responseCoordinates.size, status: passed ? 'passed' : 'failed',
+  originalRun, targetUnchanged, modelUnits: responseCoordinates.size, modelOccurrences: counts.modelResponses,
+  status: passed ? 'passed' : 'failed',
   primaryCode: primary?.code, cleanupCode: closeFailure?.code, state: publicState(terminal), counts,
   reportCode: reportFailure?.code,
   fault: {armed, restored, failed: faultFailed, code: faultFailure?.code, probeCode},
