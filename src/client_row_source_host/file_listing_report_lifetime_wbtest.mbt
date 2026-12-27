@@ -189,3 +189,40 @@ test "explicit empty listing reports finish with zero requests while glob miss s
   assert_eq(read.listing.unwrap().attempts, 1L)
   assert_true(reclaim_row_listing_reports(glob, 1))
 }
+
+///|
+test "listing report evidence refuses the 101-file page without exposing a partial scan" {
+  let reports = new_row_listing_reports()
+  let issued = []
+  let rows = Array::makei(101, index => {
+    let suffix = index.to_string()
+    let identity = "0".repeat(64 - suffix.length()) + suffix
+    issued.push(row_reference_wire().replace(old="d".repeat(64), new=identity))
+    selection_row("d", "input-\{index}.jsonl").replace(
+      old="d".repeat(64),
+      new=identity,
+    )
+  })
+  let read = selection_read_fixture(
+    AllFiles,
+    reports=Some(reports),
+    issued=Some(issued),
+  )
+  let result = selection_accept(
+    read,
+    "[" + rows.join(",") + "]",
+    None,
+    None,
+    64,
+  )
+  assert_true(result is Err(ListingLimit(ListingEvidence)))
+  assert_false(read.open)
+  assert_true(finish_row_source_read(read) is Err(Closed))
+  assert_true(reports.scan is None)
+  let retained = reports.rows.unwrap()
+  assert_eq(retained.length(), 81)
+  assert_false(reclaim_row_listing_reports(reports, 64))
+  assert_eq(retained.length(), 17)
+  assert_true(reclaim_row_listing_reports(reports, 64))
+  assert_true(reports.rows is None && reports.scan is None)
+}

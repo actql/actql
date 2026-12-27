@@ -25,6 +25,7 @@ fn selection_read_fixture(
   selection : RowFileSelection,
   max_work~ : Int32 = 100000,
   reports~ : RowListingReports? = None,
+  issued~ : Array[String]? = None,
   metadata_retention~ : RowListingRetention? = None,
 ) -> RowSourceRead {
   let resource = @contract.read_checked(
@@ -95,42 +96,56 @@ fn selection_read_fixture(
     max_parameters=0,
     max_name_bytes=0,
   ).unwrap()
-  let retention = { ..row_presence_retention(), max_work, }
   let columns = []
   for i in 0..<@schema.field_count(schema) {
     columns.push(
       @schema.field_reference_name(@schema.field_at(schema, i).unwrap()),
     )
   }
+  let (items, examined, bytes, nodes) = match issued {
+    None => (3, 9, 8192, 1024)
+    Some(wires) => (wires.length(), wires.length(), 1048576, 4096)
+  }
+  // Permit the whole physical page in the issuer fixture. Report admission
+  // still uses the production evidence codec and its original limits.
+  let retention = match issued {
+    None => { ..row_presence_retention(), max_work, }
+    Some(_) => { max_nodes: nodes, max_depth: 16, max_text_bytes: bytes, max_work, }
+  }
   let limits = [
-    ("max_listing_items", 3L),
-    ("max_examined_items", 9L),
+    ("max_listing_items", items.to_int64()),
+    ("max_examined_items", examined.to_int64()),
     ("max_listing_pages", 4L),
     ("max_request_attempts", 4L),
-    ("max_listing_bytes", 16384L),
+    ("max_listing_bytes", 2L * bytes.to_int64()),
     ("max_listing_duration_ms", 100L),
     ("maximum_path_length", 32L),
   ]
-  let resolved = listing_rows_fixture(Some(3L), None).unwrap()
+  let resolved = listing_rows_fixture(Some(items.to_int64()), None).unwrap()
   let resolved = match reports {
     None => resolved
     Some(reports) =>
       ReportListingRows(listing_rows_resolution(resolved), reports)
   }
   let issuer = @admitted.bind_reference_issuer(
-    (_, wire) => ["d", "e", "f"].any(id => wire == selection_reference_wire(id)),
+    (_, wire) => {
+      match issued {
+        None => ["d", "e", "f"].any(id => wire == selection_reference_wire(id))
+        Some(wires) => wires.contains(wire)
+      }
+    },
     _ => true,
   )
   {
     schema,
     columns,
     declared_fields: columns.copy(),
-    input: @execution.prepare_admitted_input(owner, 0, 3, retention).unwrap(),
+    input: @execution.prepare_admitted_input(owner, 0, items, retention).unwrap(),
     page_limits: {
-      max_bytes: 8192,
-      max_nodes: 1024,
+      max_bytes: bytes,
+      max_nodes: nodes,
       max_depth: 16,
-      max_rows: 9,
+      max_rows: examined,
     },
     values: { max_nodes: 1024, max_depth: 16, max_text_bytes: 8192, },
     retention,
