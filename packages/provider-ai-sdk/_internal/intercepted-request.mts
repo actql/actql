@@ -49,7 +49,6 @@ interface TransportState {
   failure: string | undefined; readerRetired: boolean; retiring: boolean;
   unreadResponse: unknown;
   finishResponse?: () => void;
-  remainingCallMs?: () => number;
   bindCredential?: () => void;
   credentialAttempted?: boolean;
 }
@@ -330,7 +329,6 @@ export function prepareSdkTransport(handle: unknown, {fetch, responseLimits, obs
   // Extend the SAME already admitted record only for the selected clock.
   // No temporary spread/empty record on the legacy NONE path.
   if (physical?.finishResponse !== undefined) state.transport.finishResponse = physical.finishResponse;
-  if (physical?.remainingCallMs !== undefined) state.transport.remainingCallMs = physical.remainingCallMs;
   if (physical?.bindCredential !== undefined) state.transport.bindCredential = physical.bindCredential;
 }
 
@@ -594,28 +592,13 @@ export function progressSdkOriginalIoCleanup(handle: unknown) {
   return advanceOriginalPhysicalCleanup(state, transport);
 }
 
-// Join within the original Call deadline. Past it the same preparation
-// keeps the pending retirement for the owner to observe.
+// Join the original return before the Model resumes its Journal Read.
 export async function awaitSdkOriginalIoCleanup(handle: unknown) {
   if (progressSdkOriginalIoCleanup(handle) === true) return true;
   const transport = preparations.get(handle as object)?.transport;
-  if (transport?.physicalRetirement === undefined || transport.remainingCallMs === undefined) return false;
-  const {physicalRetirement, remainingCallMs} = transport;
-  const remaining = remainingCallMs();
-  if (remaining <= 0) return false;
-
-  let timer: NodeJS.Timeout | undefined;
-  const deadline = new Promise<false>(resolve => {
-    timer = setTimeout(() => resolve(false), Math.ceil(remaining));
-  });
-  try {
-    return await Promise.race([
-      physicalRetirement.then(() => transport.physicalRetired && remainingCallMs() > 0),
-      deadline,
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+  if (transport?.physicalRetirement === undefined) return false;
+  await transport.physicalRetirement;
+  return transport.physicalRetired;
 }
 
 export function cleanupSdkPreparation(handle: unknown) {

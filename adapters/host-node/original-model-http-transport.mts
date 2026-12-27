@@ -63,7 +63,6 @@ interface PhysicalTransport {
   invoke(): Promise<OriginalResponse>;
   cleanup(): Promise<boolean>;
   finishResponse?(): void;
-  remainingCallMs?(): number;
   bindCredential?(): void;
 }
 // The pinned connector returns its original Socket although its public
@@ -693,7 +692,6 @@ function withOriginalCallDeadline(physical: Readonly<PhysicalTransport>, control
   sourceDeadline?: OriginalSourceDeadline, keyedTimeout?: Error): Readonly<PhysicalTransport> {
   const reason = Object.freeze({code: 'UndiciOriginalCallTimeout'});
   let timer: NodeJS.Timeout | undefined;
-  let deadlineAt: number | undefined;
   let finished = false;
   const finishResponse = () => {
     finished = true;
@@ -723,7 +721,6 @@ function withOriginalCallDeadline(physical: Readonly<PhysicalTransport>, control
       // The existing Entry gate still leads to the same physical invoke.
       const response = physical.invoke();
       const delay = dueAt === undefined ? ms : Math.max(0, dueAt - Date.now());
-      deadlineAt = performance.now() + delay;
       try { timer = setTimeout(expire, delay, cause); }
       catch (error) {
         finishResponse();
@@ -734,9 +731,6 @@ function withOriginalCallDeadline(physical: Readonly<PhysicalTransport>, control
     },
     cleanup() {finishResponse(); return physical.cleanup();},
     finishResponse,
-    // Response settlement disarms the abort timer. The original deadline
-    // still bounds how long the caller can join physical retirement.
-    remainingCallMs: () => deadlineAt === undefined ? 0 : Math.max(0, deadlineAt - performance.now()),
   };
   if (physical.bindCredential !== undefined) port.bindCredential = physical.bindCredential;
   return Object.freeze(port);
