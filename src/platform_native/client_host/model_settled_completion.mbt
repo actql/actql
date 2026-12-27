@@ -19,6 +19,7 @@ priv enum NativeInitialModelRecovery {
   WithCapturedInput(
     @host.ClientModelResumePreparationOriginal,
     NativeSettledModelCompletion,
+    @host.ClientAcceptedCancellationHead?,
   )
 }
 
@@ -27,10 +28,15 @@ fn NativeSettledModelCompletion::matches_run(
   self : Self,
   run : NativeClientRunRecord,
 ) -> Bool {
-  run.dispatch_reserved &&
-  run.physical_start_claimed &&
-  !run.cancellation_requested() &&
-  run.checkpoint is None &&
+  !run.cancellation_requested() && self.matches_initial_cut(run)
+}
+
+///|
+fn NativeSettledModelCompletion::matches_initial_cut(
+  self : Self,
+  run : NativeClientRunRecord,
+) -> Bool {
+  run.initial_compute_claimed() &&
   run.revision == self.revision &&
   run.publication_binding == Some(self.binding) &&
   @host.client_request_identity_relation(run.request, self.request) ==
@@ -43,6 +49,29 @@ fn NativeSettledModelCompletion::matches_run(
 fn NativeModelRecoveryInventory::is_complete(self : Self) -> Bool {
   let inventory = self.inventory
   !inventory.unresolved && inventory.entered_slots == inventory.slots
+}
+
+///|
+/// Only an authenticated overrun on the last entered slot can close this
+/// cancelled prefix. An unanswered Entry is never a physical stop proof.
+fn NativeModelRecoveryInventory::stopped_overrun_prefix(
+  self : Self,
+  overrun_slot : Int32?,
+) -> Bool {
+  let entered = self.inventory.entered_slots
+  guard !self.inventory.unresolved &&
+    entered > 0 &&
+    overrun_slot == Some(entered - 1) else {
+    return false
+  }
+  for i, slot in self.slots {
+    if i < entered {
+      guard slot is Settled({ has_ordinal: true, .. }) else { return false }
+    } else if !(slot is Untouched) {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -104,9 +133,13 @@ fn NativeLocalJournalCapture::unpublished_initial_model(
   submitted : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
   definition_cid : String,
+  observation~ : Bool = false,
 ) -> Bool {
   guard submitted.run_state_original is None &&
-    run.initial_compute_started() &&
+    (
+      run.initial_compute_started() ||
+      (observation && run.initial_compute_claimed())
+    ) &&
     submitted.owns_model_run(run) &&
     @publication.publication_contract_identity(run.definition) == definition_cid else {
     return false
@@ -163,7 +196,12 @@ pub fn NativeLocalJournalCapture::observed_model_completion_in_original_read(
       .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
       .bind(pair => {
         let (submitted, run) = pair
-        guard self.unpublished_initial_model(submitted, run, definition_cid) &&
+        guard self.unpublished_initial_model(
+            submitted,
+            run,
+            definition_cid,
+            observation=true,
+          ) &&
           submitted.run_admission is Some(admission) else {
           return Ok(None)
         }
@@ -303,7 +341,8 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
           }
           guard @host.client_saved_submission_record(snapshot).run_state_original
             is None &&
-            run.initial_compute_started() &&
+            run.initial_compute_claimed() &&
+            (settled_only || !run.cancellation_requested()) &&
             run.task_materials_cid is Some(_) &&
             run.local_run_policy_originals is Some(retention_wire) &&
             run.publication_policy_originals is Some(result_policy_wire) &&
@@ -380,6 +419,14 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
+          let cancelling = run.cancellation_requested()
+          if cancelling {
+            guard locations.length() == 1 &&
+              run.cancellation_head is Some(head) &&
+              head.observed_revision == run.revision else {
+              return Ok(None)
+            }
+          }
           let scopes : Array[NativeCompletedModelScope] = Array(
             capacity=locations.length(),
           )
@@ -440,13 +487,14 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                   .map(_ => Some(ReconciliationRequired(run)))
               }
             }
-            if settled_only && !inventory.is_complete() {
+            if settled_only && !cancelling && !inventory.is_complete() {
               return Ok(None)
             }
             guard inventory.slots.get(0) is Some(Settled(_)) && current() else {
               return Err(CustodyLost)
             }
             let mut provider_failure = None
+            let mut overrun_slot = None
             for slot, observed in inventory.slots {
               guard observed is Settled(attempt) else { continue }
               if !attempt.has_ordinal {
@@ -457,7 +505,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                 scope: input.scope,
                 slot,
                 attempt,
-                require_raw: false,
+                require_raw: cancelling,
                 at,
               })
               match
@@ -470,7 +518,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                   reads,
                 ) {
                 Err(issue) => return Err(issue)
-                Ok(original) if original.success is None =>
+                Ok(original) if original.success is None || cancelling =>
                   // Authenticate the retained HTTP response, including EOF, before
                   // considering a contract overrun a stop for the entire group.
                   match
@@ -490,6 +538,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                       match response.failure {
                         Some(UsageOverrun(proof)) => {
                           guard overrun is None else { return Err(CustodyLost) }
+                          overrun_slot = Some(slot)
                           overrun = Some(proof)
                         }
                         Some(ProviderResponse(proof)) =>
@@ -498,6 +547,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                           if provider_failure is None {
                             provider_failure = Some(proof)
                           }
+                        None if cancelling && original.success is Some(_) => ()
                         None => return Err(CustodyLost)
                       }
                     }
@@ -505,6 +555,9 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                   }
                 Ok(_) => ()
               }
+            }
+            if cancelling && !inventory.stopped_overrun_prefix(overrun_slot) {
+              return Ok(None)
             }
             scopes.push({ input, inventory, provider_failure, })
           }
@@ -527,20 +580,37 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               .recheck_model_run_cut(identity, reads)
               .map(_ => Some(ReconciliationRequired(run)))
           }
+          let completion : NativeSettledModelCompletion = {
+            request: identity,
+            definition_cid,
+            revision: run.revision,
+            binding,
+            saved,
+            preceding: scopes,
+            overrun,
+            submitted,
+          }
+          if cancelling {
+            let account = match request.account_source {
+              LocalModelAccount =>
+                @host.client_local_adopted_current_account(
+                  material,
+                  host.database,
+                ).to_option()
+              SubmittedHttpsModelAccount(write) =>
+                write.authority.configured_https_write_account()
+              _ => None
+            }
+            guard account is Some(account) &&
+              completion.allows_initial_account(account, at) else {
+              return Ok(None)
+            }
+          }
           host.journal
           .recheck_model_run_cut(identity, reads)
           .map(_ => {
             Some(
-              WithCapturedInput(preparation, {
-                request: identity,
-                definition_cid,
-                revision: run.revision,
-                binding,
-                saved,
-                preceding: scopes,
-                overrun,
-                submitted,
-              }),
+              WithCapturedInput(preparation, completion, run.cancellation_head),
             )
           })
         })
@@ -894,7 +964,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
     if original is Some(ReconciliationRequired(run)) {
       return mark_unsettled(run.definition, run.request, run.revision)
     }
-    guard original is Some(WithCapturedInput(saved, settled)) else {
+    guard original is Some(WithCapturedInput(saved, settled, cancellation)) else {
       return Ok(None)
     }
     if !settled.saved.inventory.is_complete() &&
@@ -973,10 +1043,19 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       if settled_only && captured != graphs.length() {
         return Ok(None)
       }
+      if cancellation is Some(_) {
+        guard settled_only &&
+          graphs.length() == 1 &&
+          settled.overrun is Some(_) &&
+          !@host.prepared_client_has_checked_sources(plan.materials.prepared) else {
+          return Ok(None)
+        }
+      }
       // A crash after the first settlement COMMIT can leave a staged input
       // name. Use the same exclusive Store and committed evidence recovery
       // before allowing the next Entry, outside the snapshot transaction.
-      if settled.saved.inventory.has_replayable_prefix() ||
+      if cancellation is Some(_) ||
+        settled.saved.inventory.has_replayable_prefix() ||
         captured < graphs.length() {
         let recovered = self.with_original_model_settlement_journal((
           host,
@@ -1001,7 +1080,8 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
             ) &&
             host.journal.retained(settled.request, reads=Some(reads))
             is Ok(Some(record)) &&
-            settled.matches_run(record) else {
+            settled.matches_initial_cut(record) &&
+            record.cancellation_head == cancellation else {
             return Err(Journal(ForeignRun))
           }
           request.store
@@ -1013,6 +1093,33 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         if recovered is Err(cause) {
           return Err(issue(ResumeJournal(cause)))
         }
+      }
+      if cancellation is Some(head) {
+        // The producer has released its exclusive Store. The same authenticated
+        // HTTP Raw requires a quiescent transport. Neither a cancellation nor
+        // an empty suffix alone permits publishing a confirmed stop.
+        return bind_reconciliation_publisher(saved.definition).bind(publisher => {
+          let at = (request.clock)()
+          self
+          .retain_cancelled_save_in_original_read(
+            publisher,
+            reference,
+            at,
+            @host.client_compiled_run_result_names(plan.compiled),
+            (_, run, _) => {
+              guard settled.matches_initial_cut(run) &&
+                run.cancellation_head == Some(head) &&
+                request.store.owns_exclusive_advisory_writer() else {
+                return Err(CustodyLost)
+              }
+              Ok(false)
+            },
+            model_settled=true,
+            returned_source_credentials=[],
+          )
+          .map_err(cause => issue(ResumeJournal(cause)))
+          .map(_ => None)
+        })
       }
       if terminal is Some(proof) {
         guard !settled_only && !settled.saved.inventory.inventory.unresolved else {

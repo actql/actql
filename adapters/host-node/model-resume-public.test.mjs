@@ -2021,12 +2021,13 @@ test('public Model local: cancellation finishes a Run when its stopped Model rec
   assert.equal(stopped.boundary, 'infer_model_settlement_committed');
   assertSends(f, ['alpha']);
   let cancelled;
-  try { cancelled = f.phase('cancel-recovery-commit-refused'); }
+  try { cancelled = f.phase('cancel-recovery-commit-refused', {recoveryRef: stopped.ref}); }
   finally { assertSends(f, ['alpha']); }
   assertSameRun(stopped, cancelled);
   const order = f.lines('recovery-order.jsonl').map(entry => entry.event);
   assert.equal(order[0], 'recovery_commit_refused');
   assert.ok(order.includes('cancellation_returned'));
+  assert.equal(cancelled.control.cancellation_requested, true);
   assert.equal(cancelled.status, 'cancelled', JSON.stringify(cancelled));
   assert.equal(cancelled.control.physical_stop, 'confirmed');
 });

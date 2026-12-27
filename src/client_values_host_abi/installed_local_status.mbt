@@ -280,8 +280,7 @@ async fn observe_installed_original_status(
     })
   }
   let first = read()
-  let observation = if first is Ok(@installed_host.RetainedStatus(saved)) &&
-    !saved.cancellation_requested() &&
+  let observation = if first is Ok(@installed_host.RetainedStatus(_)) &&
     selected.val is Some(run) {
     match owner.complete_observed_model(run, realization) {
       Ok(true) => read()
