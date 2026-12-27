@@ -7,16 +7,14 @@ import {timedRemoteAsyncPhase, timedRemotePhase} from './fixtures/native-remote-
 import {nativeDirectTransferSiteArguments} from './fixtures/native-direct-transfer-site.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync, spawn, type ChildProcess} from 'node:child_process';
-import {createHash, generateKeyPairSync, X509Certificate, type BinaryLike} from 'node:crypto';
+import {createHash, generateKeyPairSync, sign, X509Certificate, type BinaryLike} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer, type AddressInfo} from 'node:net';
 import {request as httpsRequest} from 'node:https';
 import {delimiter, dirname, isAbsolute, join} from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
-import {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
-import {signRemoteRuntimeBundle} from
-  '../adapters/site-node/remote-bundle-signature.mjs';
+import {fileURLToPath} from 'node:url';
+import {checked} from '../adapters/host-common/runtime-result.mjs';
 
 type SiteCertificates = Pick<Awaited<ReturnType<typeof issueTestCertificates>>, 'ca' | 'cert' | 'key'>;
 type SiteReply = {status: number | undefined; body: string};
@@ -583,30 +581,21 @@ try {
     platform: process.platform + '-' + process.arch});
   timedRemotePhase('compiler-copy', () => copyNativePreparationTools(process.env.MOON_HOME!, nativeMoonHome,
     nativeToolMarker));
-  const portableCorePath = timedRemotePhase('portable-core', () => prepareNativeResidentPortableCore(repositoryRoot, {
+  timedRemotePhase('portable-core', () => prepareNativeResidentPortableCore(repositoryRoot, {
     prepare: () => execFileSync(portableMoon, [...nativeResidentPortableCoreBuildArgs, ...focusedBuildArguments],
       {cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']})
   }));
-  const moonModule = await import(pathToFileURL(portableCorePath).href);
-  const control = remoteBundleControl(moonModule);
+  const {coordinatorBundleFixturePrepare} = await import(new URL(
+    '../_build/js/release/build/remote_coordinator_abi/remote_coordinator_abi.js', import.meta.url,
+  ).href);
   const keys = generateKeyPairSync('ed25519');
   const component = Buffer.from('native-runtime');
-  const manifest = control.prepare({
-    issuerAuthority: 'bundle-authority-a',
-    bundleName: 'native-runtime',
-    revision: 'native/1',
-    targetTriple,
-    componentCid: `sha256:${createHash('sha256')
-      .update(component).digest('hex')}`,
-    componentBytes: BigInt(component.byteLength),
-    connectorRegistration: 'local',
-    connectorRevision: 'local/1',
-    strategyRevision: 'strategy/1',
-  });
-  const envelope = signRemoteRuntimeBundle(manifest, control, {
-    keyId: 'key-a',
-    privateKey: keys.privateKey,
-  });
+  const bundle = checked(coordinatorBundleFixturePrepare(
+    'bundle-authority-a', 'native-runtime', 'native/1', targetTriple,
+    [{role: 'runtime_executable', cid: evidenceCid(component), bytes: BigInt(component.byteLength)}],
+    'local', 'local/1', 'strategy/1',
+  )) as {cid: string; body: string; preimage: Uint8Array};
+  const signature = sign(null, bundle.preimage, keys.privateKey).toString('base64url');
   if (!valuesHttpsOnly) {
     // Real processes hold and hand over the Site executor slot lock.
     const slotRoot = join(root, 'executor-slot');
@@ -632,9 +621,9 @@ try {
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_TARGET: targetTriple,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY:
         keys.publicKey.export({type: 'spki', format: 'pem'}) as string,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: envelope.body,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: envelope.runtimeBundleCid,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: envelope.signature,
+      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: bundle.body,
+      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: bundle.cid,
+      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: signature,
     }),
     stdio: 'inherit',
   }));
@@ -651,9 +640,9 @@ try {
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_TARGET: targetTriple,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY:
         keys.publicKey.export({type: 'spki', format: 'pem'}) as string,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: envelope.body,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: envelope.runtimeBundleCid,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: envelope.signature,
+      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: bundle.body,
+      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: bundle.cid,
+      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: signature,
     }),
   }));
   const valuesTls = await issueTestCertificates();
@@ -666,9 +655,9 @@ try {
     ACTQL_TEST_NATIVE_REMOTE_RUNTIME_TARGET: targetTriple,
     ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY:
       keys.publicKey.export({type: 'spki', format: 'pem'}) as string,
-    ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: envelope.body,
-    ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: envelope.runtimeBundleCid,
-    ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: envelope.signature,
+    ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: bundle.body,
+    ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: bundle.cid,
+    ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: signature,
     ACTQL_TEST_NATIVE_VALUES_HTTPS_CERT: join(root, 'server.crt'),
     ACTQL_TEST_NATIVE_VALUES_HTTPS_KEY: join(root, 'server.key'),
     ACTQL_TEST_NATIVE_VALUES_HTTPS_CA: join(root, 'ca.crt'),
@@ -688,9 +677,9 @@ try {
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_TARGET: targetTriple,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY:
         keys.publicKey.export({type: 'spki', format: 'pem'}) as string,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: envelope.body,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: envelope.runtimeBundleCid,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: envelope.signature,
+      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: bundle.body,
+      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: bundle.cid,
+      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: signature,
     }),
     stdio: 'inherit',
   }));

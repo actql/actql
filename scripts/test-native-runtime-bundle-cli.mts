@@ -2,15 +2,13 @@ import {nativeResidentPortableCoreBuildArgs, prepareNativeResidentPortableCore} 
 import {prepareNativeRuntimeBundle, prepareNativeRuntimeBundleLibraries} from './native-runtime-bundle-fixture.mjs';
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
-import {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
-import {signRemoteRuntimeBundle} from
-  '../adapters/site-node/remote-bundle-signature.mjs';
+import {checked} from '../adapters/host-common/runtime-result.mjs';
 
 type CommandFailure = {stdout?: string; stderr?: string};
 const execute = promisify(execFile);
@@ -48,7 +46,7 @@ if (targetTriple === undefined) {
 
 let passed = false;
 try {
-  const portableCorePath = prepareNativeResidentPortableCore(repositoryRoot, {
+  prepareNativeResidentPortableCore(repositoryRoot, {
     prepare: () => execFileSync(moon, nativeResidentPortableCoreBuildArgs,
       {cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']})
   });
@@ -66,8 +64,9 @@ try {
       ACTQL_TEST_NATIVE_SQLITE_COMMAND_COMPONENT: bundleLibraries.sqliteLibrary,
       ACTQL_TEST_NATIVE_CRYPTO_COMMAND_COMPONENT: bundleLibraries.cryptoLibrary},
   });
-  const moonModule = await import(pathToFileURL(portableCorePath).href);
-  const control = remoteBundleControl(moonModule);
+  const {coordinatorBundleFixturePrepare} = await import(new URL(
+    '../_build/js/release/build/remote_coordinator_abi/remote_coordinator_abi.js', import.meta.url,
+  ).href);
   const keysA = generateKeyPairSync('ed25519');
   const keysB = generateKeyPairSync('ed25519');
   await Promise.all([
@@ -105,31 +104,28 @@ try {
   );
   await writeTrust({admitA: true, admitB: false});
 
-  const prepare = async (number: number, component: Uint8Array, keyId: string,
-    privateKey: Parameters<typeof signRemoteRuntimeBundle>[2]['privateKey']) => {
-    const manifest = control.prepare({
-      issuerAuthority: 'bundle-authority-a',
-      bundleName: 'native-site-runtime',
-      revision: String(number),
-      targetTriple,
-      componentCid: `sha256:${createHash('sha256')
-        .update(component).digest('hex')}`,
-      componentBytes: BigInt(component.byteLength),
-      connectorRegistration: 'local',
-      connectorRevision: `local/${number}`,
-      strategyRevision: `strategy/${number}`,
-    });
-    const envelope = signRemoteRuntimeBundle(manifest, control, {
-      keyId,
-      privateKey,
-    });
+  type Component = {role: string; cid: string; bytes: bigint};
+  const component = (role: string, bytes: Uint8Array): Component => ({
+    role, cid: `sha256:${createHash('sha256').update(bytes).digest('hex')}`, bytes: BigInt(bytes.byteLength),
+  });
+  const signedBundle = (revision: string, components: readonly Component[], privateKey: Parameters<typeof sign>[2]) => {
+    const original = checked(coordinatorBundleFixturePrepare(
+      'bundle-authority-a', 'native-site-runtime', revision, targetTriple, components,
+      'local', `local/${revision}`, `strategy/${revision}`,
+    )) as {cid: string; body: string; preimage: Uint8Array};
+    return {cid: original.cid, body: original.body,
+      signature: sign(null, original.preimage, privateKey).toString('base64url')};
+  };
+  const prepare = async (number: number, originalBytes: Uint8Array, keyId: string,
+    privateKey: Parameters<typeof sign>[2]) => {
+    const envelope = signedBundle(String(number), [component('runtime_executable', originalBytes)], privateKey);
     const names = {
       component: `component-${number}.bin`,
       manifest: `manifest-${number}.json`,
       signature: `signature-${number}.txt`,
     };
     await Promise.all([
-      writeFile(join(inputRoot, names.component), component, {mode: 0o600}),
+      writeFile(join(inputRoot, names.component), originalBytes, {mode: 0o600}),
       writeFile(join(inputRoot, names.manifest), envelope.body, {mode: 0o600}),
       writeFile(
         join(inputRoot, names.signature),
@@ -138,7 +134,7 @@ try {
       ),
     ]);
     return Object.freeze({
-      cid: control.identity(manifest),
+      cid: envelope.cid,
       keyId,
       names: Object.freeze(names),
     });
@@ -328,33 +324,10 @@ try {
   assert.ok(recovered.every((value: {state: readonly string[]}) => value.state[1] === '3'));
   const multiExecutable = Buffer.from('native-multi-runtime');
   const multiLibrary = Buffer.from('native-multi-library');
-  const multiManifest = control.prepare({
-    issuerAuthority: 'bundle-authority-a',
-    bundleName: 'native-site-runtime',
-    revision: 'multi',
-    targetTriple,
-    components: [
-      {
-        role: 'duckdb_library',
-        cid: `sha256:${createHash('sha256')
-          .update(multiLibrary).digest('hex')}`,
-        bytes: BigInt(multiLibrary.byteLength),
-      },
-      {
-        role: 'runtime_executable',
-        cid: `sha256:${createHash('sha256')
-          .update(multiExecutable).digest('hex')}`,
-        bytes: BigInt(multiExecutable.byteLength),
-      },
-    ],
-    connectorRegistration: 'local',
-    connectorRevision: 'local/multi',
-    strategyRevision: 'strategy/multi',
-  });
-  const multiEnvelope = signRemoteRuntimeBundle(multiManifest, control, {
-    keyId: 'key-b',
-    privateKey: keysB.privateKey,
-  });
+  const multiEnvelope = signedBundle('multi', [
+    component('duckdb_library', multiLibrary),
+    component('runtime_executable', multiExecutable),
+  ], keysB.privateKey);
   await Promise.all([
     writeFile(join(inputRoot, 'multi-library.bin'), multiLibrary),
     writeFile(join(inputRoot, 'multi-executable.bin'), multiExecutable),
@@ -362,7 +335,7 @@ try {
     writeFile(join(inputRoot, 'multi-signature.txt'),
       multiEnvelope.signature),
   ]);
-  const multiCid = control.identity(multiManifest);
+  const multiCid = multiEnvelope.cid;
   const multiArguments = [
     'install',
     '--signature-key-id', 'key-b',

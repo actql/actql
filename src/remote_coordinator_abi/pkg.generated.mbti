@@ -73,6 +73,8 @@ pub fn coordinator_bundle_distribution_prepare(FixedArray[String]) -> Result[@re
 
 pub fn coordinator_bundle_distribution_projection(@remote_bundle.RemoteBundleDistribution) -> FixedArray[String]
 
+pub fn coordinator_bundle_fixture_prepare(String, String, String, String, FixedArray[@remote_bundle.RemoteBundleComponent], String, String, String) -> Result[CoordinatorBundleFixture, @remote_bundle.RemoteBundleIssue]
+
 pub fn coordinator_bundle_hold_binding_admit_json(@remote_bundle.RemoteBundleDistribution, String, String) -> Result[@remote_bundle.RemoteBundleHoldBinding, @remote_bundle.RemoteBundleIssue]
 
 pub fn coordinator_bundle_hold_binding_identity(@remote_bundle.RemoteBundleHoldBinding) -> String
@@ -302,6 +304,12 @@ pub fn coordinator_transition_is_replay(@remote_site_protocol.CoordinatorDispatc
 // Errors
 
 // Types and methods
+pub(all) struct CoordinatorBundleFixture {
+  cid : String
+  body : String
+  preimage : Bytes
+}
+
 type CoordinatorCheckedOutputPlan
 
 // Type aliases
