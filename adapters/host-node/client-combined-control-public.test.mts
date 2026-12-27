@@ -432,8 +432,8 @@ for (const mode of ['local', 'remote'] as const) {
 
   test(`${mode}: the original Result description outlives payload availability`, async t => {
     const wallClock = Date.now;
-    let offset = 0;
-    t.mock.method(Date, 'now', () => wallClock() + offset);
+    let observedAt: number | undefined;
+    t.mock.method(Date, 'now', () => observedAt ?? wallClock());
     const fixture = await openCombinedControl(t, mode);
     const run = await fixture.client.start(program);
     await stoppedRun(run);
@@ -464,14 +464,36 @@ for (const mode of ['local', 'remote'] as const) {
     assert.equal(delivery.attempt.run_definition_cid, run.ref.runDefinitionCid);
     assert.deepEqual(await result.deliveryAttempt('unopened-delivery-attempt'), {kind: 'not_found'});
 
-    const hour = 60 * 60 * 1000;
-    // Both transports use a finite adopted profile. Advance beyond either
-    // payload window, then beyond the separately retained metadata.
-    offset = 25 * hour;
-    assert.deepEqual(await result.describe(), original);
-    await assert.rejects(result.all(), {code: 'ResultUnavailable', rowsYielded: 0});
-    offset = 8 * 24 * hour;
-    await assert.rejects(result.describe(), {code: 'ResultDescriptionUnavailable'});
+    const saved = new DatabaseSync(join(fixture.directory, 'state/client.sqlite3'), {readOnly: true});
+    try {
+      const [retention, unexpected] = saved.prepare(`SELECT policy.body
+        FROM actql_records manifest JOIN actql_records policy ON policy.namespace = 'publication_contract'
+          AND policy.record_key = json_extract(CAST(manifest.body AS TEXT), '$.results.answer.effective_retention_policy_cid')
+        WHERE manifest.namespace = 'publication_contract'
+          AND json_extract(CAST(manifest.body AS TEXT), '$.version') = 'actql-result-manifest/0.1'
+          AND json_extract(CAST(manifest.body AS TEXT), '$.run_definition_cid') = ?
+          AND json_extract(CAST(manifest.body AS TEXT), '$.results.answer.result_artifact_cid') = ?`)
+        .all(run.ref.runDefinitionCid, original.resultArtifactCid);
+      assert.ok(retention?.body instanceof Uint8Array);
+      assert.equal(unexpected, undefined);
+      const policy = JSON.parse(Buffer.from(retention.body).toString('utf8'));
+      const payloadExpiry = Date.parse(policy.available_until);
+      const metadataDeleteBy = Date.parse(policy.metadata_delete_by);
+      assert.ok(Number.isFinite(payloadExpiry) && payloadExpiry + 1 < metadataDeleteBy - 1);
+
+      observedAt = payloadExpiry + 1;
+      assert.deepEqual(await result.describe(), original);
+      await assert.rejects(result.all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      observedAt = metadataDeleteBy - 1;
+      assert.deepEqual(await result.describe(), original);
+      const dataVersion = saved.prepare('PRAGMA data_version');
+      const before = dataVersion.get();
+      observedAt = metadataDeleteBy;
+      await assert.rejects(result.describe(), {code: 'ResultDescriptionUnavailable'});
+      assert.deepEqual(dataVersion.get(), before);
+    } finally {
+      saved.close();
+    }
     fixture.passed();
   });
 

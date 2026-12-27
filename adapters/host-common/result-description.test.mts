@@ -264,17 +264,6 @@ test('grant expiry during metadata consumption denies response without resamplin
   }
 });
 
-test('metadata grant equality remains valid but deletion equality does not', async () => {
-  const common = {now: () => instant(1), sampleClock: (_cid: string, now: () => string) => now(),
-    grantValid: (_grant: unknown, at: string) => at <= instant(1)};
-  const valid = fixture({...common, retained: at => at < instant(2)});
-  assert.deepEqual(await describeAuthorizedResult(valid.service, request()),
-    {ref: key, ...projected});
-  const deleted = fixture({...common, retained: at => at < instant(1)});
-  await assert.rejects(describeAuthorizedResult(deleted.service, request()),
-    {code: 'ResultDescriptionUnavailable'});
-});
-
 test('metadata refuses malformed observations and post-persistence rollback', async () => {
   for (const returned of ['malformed', instant(2)]) {
     const input = fixture({now: () => instant(1),
