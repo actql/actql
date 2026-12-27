@@ -515,6 +515,7 @@ test('funded adopted but undispatched preparations retire after journal write fa
   const publication=new DatabaseSync(storePath(stateDir),{readOnly:true});
   try {
    assert.equal(publication.prepare("SELECT COUNT(*) AS n FROM actql_records WHERE namespace = 'public_index'").get().n,0);
+   assert.equal(publication.prepare("SELECT COUNT(*) AS n FROM actql_capacity WHERE namespace = 'publication_payload'").get().n,0);
   } finally { publication.close(); }
   for(let i=0;i<outcomes.length;i++) assert.equal(getSubmissionInput(outcomes[i].reason),callerSnapshots[i]);
   db=await open({stateDir});
