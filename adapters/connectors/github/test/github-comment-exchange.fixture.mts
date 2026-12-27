@@ -14,6 +14,8 @@ type Faults = NonNullable<Parameters<typeof openHttpsExchangeFixture>[1]>['fault
 type CommentRun = Pick<RunState, 'run_id' | 'status' | 'next_action'>;
 export type GithubCommentRow = Readonly<{node_id: string; comment: string}>;
 
+export const githubCommentApprovalRow = {node_id: 'I_7', comment: 'approved by the Native CLI'} as const;
+
 export function resolveGithubClientPackage(name: string): string {
   const consumer = process.env.ACTQL_TEST_GITHUB_CONSUMER;
   if (consumer === undefined) return import.meta.resolve(name);
@@ -58,9 +60,8 @@ export function requireUnresolvedGithubComment(state: CommentRun, runId: string)
   assert.deepEqual(state.next_action, {kind: 'reconcile', effects: ['comment']});
 }
 
-export async function openGithubCommentExchange(t: Pick<TestContext, 'after'> | undefined,
-  faults: Faults = []) {
-  const state: CommentState = {
+export function githubCommentWorld(): CommentState {
+  return {
     repositories: new Map([
       ['R_hello', {databaseId: 1296269, nameWithOwner: 'octocat/hello', issues: []}],
       ['R_other', {databaseId: 424242, nameWithOwner: 'octocat/other', issues: []}]]),
@@ -71,6 +72,11 @@ export async function openGithubCommentExchange(t: Pick<TestContext, 'after'> | 
       ['I_B1', {type: 'Issue', repository: 'R_other', number: 1}]]),
     comments: [],
   };
+}
+
+export async function openGithubCommentExchange(t: Pick<TestContext, 'after'> | undefined,
+  faults: Faults = []) {
+  const state = githubCommentWorld();
   const api = await openHttpsExchangeFixture(t, {faults, routes: [graphqlRoute(() => state)]});
   return {api, state};
 }

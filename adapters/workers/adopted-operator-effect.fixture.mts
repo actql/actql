@@ -42,6 +42,8 @@ function install({originals, files, program}: InstallInput) {
 
 async function snapshot(run: Execution) {
   const state = await run.status();
+  const result = run.result('answer');
+  const {resultArtifactCid, resultSchemaCid} = await result.describe();
   const observations = await run.observeOwners({maxEntries: 16});
   const effects = observations.owners.flatMap(owner => {
     if (owner.owner !== 'effect') return [];
@@ -52,7 +54,8 @@ async function snapshot(run: Execution) {
   });
   return {
     ref: run.ref, runId: state.run_id, revision: state.revision, status: state.status,
-    effects,
+    stop: state.control?.physical_stop, resultAvailable: state.result_available,
+    result: {resultArtifactCid, resultSchemaCid, rows: await result.all()}, effects,
   };
 }
 

@@ -35,7 +35,7 @@ import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal
 import {canonicalJson, contentCid} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
-import {assertOneCommentAfterLostReply, githubCommentProgram, logicalCommentBody, loseCommentReply,
+import {assertOneCommentAfterLostReply, githubCommentApprovalRow, githubCommentProgram, logicalCommentBody, loseCommentReply,
   openGithubCommentExchange, requireGithubCommentPreview, requireUnresolvedGithubComment, resolveGithubClientPackage,
   type GithubCommentRow} from './github-comment-exchange.fixture.mjs';
 import {commentSends, graphqlRoute, issueReads} from './github-graphql.fixture.mjs';
@@ -571,7 +571,7 @@ async function resolveAdoptedComment(setup: Installation, reopened: Pick<Host, '
 
 test('Native CLI approval sends a registered GitHub comment once and a cold SDK reads the same Result', async t => {
   const setup = await installation(t, {adoptedTransport: 'local'});
-  const rows = [{node_id: 'I_7', comment: 'approved by the Native CLI'}];
+  const rows = [githubCommentApprovalRow];
   const submitting = await setup.openLocal();
   const {execution, state, submissionRef} = await submitted(setup, submitting, 'cli-approval', rows);
   const preview = requireGithubCommentPreview(state);
@@ -618,6 +618,8 @@ test('Native CLI approval sends a registered GitHub comment once and a cold SDK 
   assert.equal(setup.api.seen().length, requests);
   t.diagnostic(JSON.stringify({sdkPid: process.pid, cliPid: approval.child.pid, coldSdkPid: saved.pid,
     runId: saved.runId, resultArtifactCid: expectedResult.resultArtifactCid,
+    resultSchemaCid: expectedResult.resultSchemaCid,
+    programSha256: createHash('sha256').update(setup.program(rows)).digest('hex'),
     comments: setup.state.comments.length, additionalProviderRequests: setup.api.seen().length - requests}));
 });
 

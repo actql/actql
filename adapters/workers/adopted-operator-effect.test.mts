@@ -6,7 +6,10 @@ import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {Miniflare, convertV4MiniflareOptions} from 'miniflare';
 import type {Client, RunReference} from '@actql/sdk';
+import {githubCommentApprovalRow, githubCommentProgram, githubCommentWorld,
+  logicalCommentBody} from '../connectors/github/test/github-comment-exchange.fixture.mjs';
 import {graphqlRoute} from '../connectors/github/test/github-graphql.fixture.mjs';
+import {githubReadFixtureConnectorId, githubReadFixtureDeclaration} from '../connectors/github/test/github-publication.fixture.mjs';
 import {nativeLocalDefaultAssets, workerdRuntimeOriginals} from '../../scripts/native-cli-default-assets.mjs';
 import {canonicalJson, contentCid} from '../../scripts/fixtures/configuration-wire.mjs';
 import {nativeFiniteRunPolicyFixture} from '../../scripts/fixtures/native-finite-run-policy.mjs';
@@ -16,7 +19,10 @@ const hostHome = '/home/worker';
 const stateParent = hostHome + '/state';
 const source = stateParent + '/source';
 const origin = 'https://github.fixture.invalid';
-const connection = 'github:github.fixture.invalid/fixture/repository';
+const owner = 'octocat';
+const repo = 'hello';
+const connectorId = githubReadFixtureConnectorId;
+const connection = 'github:github.fixture.invalid/' + owner + '/' + repo;
 const principal = 'operator';
 const issuerKeyPath = hostHome + '/effect-issuer.pem';
 
@@ -25,7 +31,7 @@ function permission(entry_id: string, resource: string, operations: string[], sc
     connection: {any_of: [scope]}, resource: {any_of: [resource]}, operation: {any_of: operations}};
 }
 
-async function operatorFiles(runtimeWire: string) {
+async function operatorFiles(runtimeWire: string, world: ReturnType<typeof githubCommentWorld>) {
   const assets = nativeLocalDefaultAssets();
   const asset = (role: string) => assets.get(role)!.toString('utf8');
   const fixture = async (name: string) => JSON.parse(await readFile(new URL(
@@ -64,21 +70,24 @@ async function operatorFiles(runtimeWire: string) {
     ]});
   const row_mapping = {body: {field: 'comment', null_behavior: 'reject'},
     subject_id: {field: 'node_id', null_behavior: 'reject'}};
+  const repositoryId = world.names.get(owner + '/' + repo);
+  assert(repositoryId);
+  const repository = world.repositories.get(repositoryId);
+  assert(repository);
+  const {catalog_cid: catalogCid} = await githubReadFixtureDeclaration();
 
   const documents = {
-    'effect.json': canonicalJson({version: 'actql-installed-github-effect/0.1', connectorId: 'gh-fixture',
+    'effect.json': canonicalJson({version: 'actql-installed-github-effect/0.1', connectorId,
       accountConfigurationWire: account, siteProfilePath: source + '/site.json', publicationPath: source + '/publication.json',
       writes: [{resource: 'issue_comments', sources: Object.entries(row_mapping)
         .map(([target, field]) => ({target, ...field}))}]}),
-    'site.json': canonicalJson({version: 'actql-installed-github-site/0.1', apiOrigin: origin, owner: 'fixture',
-      repo: 'repository', namespaceId: 'fixture', environment: 'test', siteKey: 'fixture-site', siteGeneration: 1,
+    'site.json': canonicalJson({version: 'actql-installed-github-site/0.1', apiOrigin: origin, owner,
+      repo, namespaceId: 'fixture', environment: 'test', siteKey: 'fixture-site', siteGeneration: 1,
       credentialAuthorityId: authority, credentialKeyId: 'fixture-key',
       credentialPrivateKeyPath: issuerKeyPath, journalRoot: stateParent + '/unused-credential-journal',
       tokenEnvironment: 'WORKER_EFFECT_FIXTURE_TOKEN'}),
-    'publication.json': canonicalJson({version: 'actql-github-publication/0.1', apiOrigin: origin, owner: 'fixture',
-      repo: 'repository', connectorId: 'gh-fixture',
-      catalogCid: 'sha256:d3718dd7f7d689bf404349669cf664ebea6ac78deb48bc7e29b374fd05da008a',
-      repository: {id: 1729, node_id: 'R_fixture'}}),
+    'publication.json': canonicalJson({version: 'actql-github-publication/0.1', apiOrigin: origin, owner,
+      repo, connectorId, catalogCid, repository: {id: repository.databaseId, node_id: repositoryId}}),
     'issuer.json': canonicalJson({version: 'actql-config/0.1', native: {credential_issuer: {
       enabled: true, issuer_authority: authority, principal, connection: 'cli', max_uses: 1,
       expires_at: '2099-01-01T00:00:00.000Z'}}}),
@@ -108,8 +117,6 @@ async function operatorFiles(runtimeWire: string) {
   ]);
 }
 
-const row = {node_id: 'I_fixture', comment: 'one owned Workerd comment'};
-
 function commentProgram() {
   const field = {type: 'string', nullable: false};
   const mappingCid = contentCid({resource: 'issue_comments', kind: 'create', key: null,
@@ -119,14 +126,9 @@ function commentProgram() {
       body: {field: 'comment', null_behavior: 'reject'},
       subject_id: {field: 'node_id', null_behavior: 'reject'},
     }});
-  return JSON.stringify({version: 'actql/0.1', id: 'github-comment', stages: [{
-    id: 'source', inputs: {},
-    steps: [{values: {schema: {node_id: field, comment: field}, rows: [row]}, as: 'selected'}],
-    results: {rows: {from: 'selected', fields: ['node_id', 'comment']}},
-    effects: {comment: {create: {target: 'connector://gh-fixture/issue_comments',
-      mapping: 'mapping:gh-fixture/issue_comments/create-' + mappingCid.slice(7, 23) + '.v1',
-      from: {result: 'rows'}}}},
-  }], results: {answer: {from: {stage: 'source', result: 'rows'}}}});
+  return githubCommentProgram({target: 'connector://' + connectorId + '/issue_comments',
+    mappingRef: 'mapping:' + connectorId + '/issue_comments/create-' + mappingCid.slice(7, 23) + '.v1'},
+  [githubCommentApprovalRow]);
 }
 
 test('the installed Workerd Operator approves one original Effect and reopens its applied state',
@@ -142,12 +144,7 @@ test('the installed Workerd Operator approves one original Effect and reopens it
       }}],
     });
     checkWorkerNodeBuiltins(worker.text);
-    const world: ReturnType<Parameters<typeof graphqlRoute>[0]> = {
-      repositories: new Map([['R_fixture', {databaseId: 1729, nameWithOwner: 'fixture/repository', issues: []}]]),
-      names: new Map([['fixture/repository', 'R_fixture']]),
-      subjects: new Map([['I_fixture', {type: 'Issue', repository: 'R_fixture', number: 7}]]),
-      comments: [],
-    };
+    const world = githubCommentWorld();
     const route = graphqlRoute(() => world);
     const requests: {query: string; variables: Record<string, string>}[] = [];
     const runtime = new Miniflare(convertV4MiniflareOptions({
@@ -172,12 +169,15 @@ test('the installed Workerd Operator approves one original Effect and reopens it
         receiptWrites: number; receipt: {body: string; key: string};
         approval: Awaited<ReturnType<Client['approve']>>; snapshot: {
           ref: RunReference; runId: string; revision: number; status: string;
+          stop: string; resultAvailable: boolean;
+          result: {resultArtifactCid: string; resultSchemaCid: string; rows: unknown};
           effects: {snapshot: {value: {state: string}}; history: {state: string; entryCid: string}[]}[];
         }}>;
     };
     try {
       const originals = workerdRuntimeOriginals('a'.repeat(40));
-      const waiting = await send('submit', {originals, files: await operatorFiles(originals.wire), program: commentProgram()});
+      const program = commentProgram();
+      const waiting = await send('submit', {originals, files: await operatorFiles(originals.wire, world), program});
       assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
       assert.equal(waiting.checkpoint.kind, 'effect_set');
       assert.deepEqual(waiting.starts, [waiting.ref]);
@@ -188,6 +188,11 @@ test('the installed Workerd Operator approves one original Effect and reopens it
       assert.equal(approved.snapshot.runId, waiting.runId);
       assert.deepEqual(approved.snapshot.ref, waiting.ref);
       assert.equal(approved.snapshot.status, 'succeeded');
+      assert.equal(approved.snapshot.stop, 'confirmed');
+      assert.equal(approved.snapshot.resultAvailable, true);
+      assert.deepEqual(approved.snapshot.result.rows, [githubCommentApprovalRow]);
+      assert.match(approved.snapshot.result.resultArtifactCid, /^sha256:[a-f0-9]{64}$/u);
+      assert.match(approved.snapshot.result.resultSchemaCid, /^sha256:[a-f0-9]{64}$/u);
       assert.deepEqual(approved.snapshot.effects.map(effect => effect.snapshot.value.state), ['applied']);
       assert.equal(approved.snapshot.effects[0].history.at(-1)?.state, 'applied');
       assert.equal(approved.approval.signed.length, 1);
@@ -214,8 +219,8 @@ test('the installed Workerd Operator approves one original Effect and reopens it
       assert.equal(outcome.dispatch_entry_cid, dispatch.entryCid);
       const mutations = requests.filter(({query}) => query.startsWith('mutation ActqlAddComment('));
       assert.equal(mutations.length, 1);
-      assert.equal(mutations[0].variables.subjectId, row.node_id);
-      assert.match(mutations[0].variables.body, /^one owned Workerd comment\n\n<!-- actql:effect:sha256:[a-f0-9]{64} -->$/u);
+      assert.equal(mutations[0].variables.subjectId, githubCommentApprovalRow.node_id);
+      assert.equal(logicalCommentBody(mutations[0].variables.body), githubCommentApprovalRow.comment);
 
       const count = requests.length;
       const restored = await send('reopen', waiting.ref);
@@ -226,7 +231,10 @@ test('the installed Workerd Operator approves one original Effect and reopens it
       assert.equal(requests.length, count);
       t.diagnostic(JSON.stringify({bundleSha256: createHash('sha256').update(worker.contents).digest('hex'),
         runtimeOriginalsSha256: originals.sha256, runId: restored.snapshot.runId,
-        revision: restored.snapshot.revision, reviewerKeyId: signed.proof.key_id,
+        revision: restored.snapshot.revision, stop: restored.snapshot.stop,
+        resultArtifactCid: restored.snapshot.result.resultArtifactCid,
+        resultSchemaCid: restored.snapshot.result.resultSchemaCid, reviewerKeyId: signed.proof.key_id,
+        programSha256: createHash('sha256').update(program).digest('hex'),
         resolutionCid: decision.resolutionCid, receiptCid: outcome.receipt_cid,
         receiptSha256: createHash('sha256').update(restored.receipt.body).digest('hex'),
         mutationsBeforeApproval: 0, approvedMutations: mutations.length,
