@@ -25,7 +25,7 @@ const inHarnessPackage = (path: string) => packagePaths.some(root => path.starts
 const owners = ['http-client', 'remote-runtime'];
 const environmentReader = /\b(?:get_env_var|(?:secure_)?getenv|environ)\b|ACTQL_TEST_/u;
 const queryReader = /get_env_var|native_duckdb_test_library|native_resident_test_prerequisites|native_duckdb_test_variable|actql_native_sqlite_test_unclosed_coordinator/u;
-const testNames = (source: string) => [...source.matchAll(/^test "([^"]+)"/gmu)]
+const testNames = (source: string) => [...source.matchAll(/^(?:async[ \t]+)?test[ \t]+"([^"]+)"/gmu)]
   .map(match => match[1]);
 // Reuse the reviewed Moon source lexer only when target attributes occur.
 // Strings/comments cannot attach an attribute, and unknown conditions refuse
@@ -48,6 +48,8 @@ function nativeTestNames(source: string) {
       target = clause[5].value; index += 6; continue;
     }
     if (depth === 0 && item.kind === 'word') {
+      // The target applies to the entire async test declaration.
+      if (item.value === 'async' && input[index + 1]?.value === 'test') continue;
       if (item.value === 'test' && input[index + 1]?.kind === 'string' &&
           (target === undefined || target === 'native')) names.push(input[index + 1].value);
       // A cfg on a helper belongs to that declaration, never its next test.

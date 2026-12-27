@@ -411,6 +411,21 @@ test('required Native ownership cannot be hidden through package or file targets
   }
 });
 
+test('Native query async cases count once and retain their own target guard', () => {
+  const path = query + 'async_reader_wbtest.mbt';
+  const reader = 'async test "new reader" { @env.get_env_var("ACTQL_TEST_NEW") }';
+  for (const [source, count] of [
+    [reader, 1],
+    [`#cfg(target="native")\n${reader}`, 1],
+    [`#cfg(target="js")\n${reader}`, 0],
+    [`#cfg(target="js")\nasync fn helper() {}\n${reader}`, 1],
+  ] as const) {
+    const selected = select('http-client', {...sources, [path]: source});
+    assert.equal(selected.mode, 'full-fallback');
+    assert.equal(selected.expected, declaredQueryCases(sources) + count);
+  }
+});
+
 test('Native fallback counts compiler-selected test attributes without omitting unknown readers', () => {
   const path = query + 'targeted_wbtest.mbt';
   for (const backend of ['js', 'wasm', 'wasm-gc', 'native']) {
