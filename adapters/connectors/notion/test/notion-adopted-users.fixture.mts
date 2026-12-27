@@ -113,6 +113,33 @@ testAdoptedHttpSourceContract({
   adopt: (t, probe) => adoptNotion(t, true, probe),
 });
 
+test('Adopted Notion users cannot dispatch an unregistered Database, Page or Property read', async t => {
+  const {scratch, directory, provider} = await adoptNotion(t, true);
+  {
+    await using client = await connect({mode: 'local', owner: 'local', installation: {directory}});
+    for (const resource of ['database', 'page', 'property']) {
+      const program = notionUsersProgram('workspace');
+      program.stages[0]!.inputs.users.resource = resource;
+      const submissionRef = client.newSubmission({nonce: 'unregistered-' + resource});
+      const checked = await client.check(program, {kind: 'program', scope: 'bound_input'});
+      assert.ok('report' in checked);
+      assert.equal(checked.report.verdict, 'undetermined');
+      assert.deepEqual(checked.report.coverage.unresolved,
+        [{boundary: 'source_resolution', reason: 'unresolved_protected'}]);
+      assert.deepEqual(checked.report.reasons, []);
+      assert.deepEqual(provider.seen(), []);
+      // The public transport cannot attest a definitive refusal for a protected source.
+      await assert.rejects(client.startSource(JSON.stringify(program), {format: 'json', submissionRef}),
+        {code: 'SubmissionUnknown'});
+      const observed = await client.lookupSubmission(submissionRef);
+      assert.equal(observed.kind, 'unresolvable');
+      assert.equal('ref' in observed, false);
+      assert.deepEqual(provider.seen(), []);
+    }
+  }
+  scratch.passed();
+});
+
 for (const permitted of [true, false]) {
   test(`Adopted Notion users ${permitted ? 'retries the same page on CLI and SDK and reads it after cold reopen' : 'refuses the missing grant on CLI and SDK before HTTP'}`, async t => {
     const {nativeArtifact, scratch, directory, configuration, provider, scans, assertScan} =
