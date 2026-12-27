@@ -13,7 +13,7 @@ type EffectSelection = Readonly<{
   profile: Readonly<{accountConfigurationWire: string}>;
   publicationFile: string;
   issuer: string;
-  reviewer: Readonly<{principal: string; id: string; keyId: string; publicKey: string}>;
+  reviewer?: Readonly<{principal: string; id: string; keyId: string; publicKey: string}>;
 }>;
 
 export async function adoptHttpsSiteForTest({directory, profile, site, environment, realization,
@@ -85,25 +85,33 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
       ({...entry, principal: {any_of: [subject]}});
     account.entries = [...account.entries, ...authored.entries,
       scope(permission('effect-owner-resolve', 'run', 'resolve')),
-      scope(permission('effect-peer-resolve', 'run', ['read', 'resolve']), reviewer.principal),
+      ...(reviewer === undefined ? [] : [
+        scope(permission('effect-peer-resolve', 'run', ['read', 'resolve']), reviewer.principal),
+      ]),
       scope(permission('effect-host-attestation', attestation, 'sign')),
       scope(permission('effect-credential-issuer', 'credential/' + issuer, 'issue')),
     ].toSorted((left, right) => left.entry_id.localeCompare(right.entry_id));
     const files = {profile_file: 'effect-profile.json', site_file: siteFile,
       publication_file: publicationFile, issuer_file: 'effect-issuer.json'};
     const reviewerFile = 'effect-reviewer.json';
-    Object.assign(config.native.local, {effect_http_installation: files, reviewer_file: reviewerFile,
-      effect_review_readers: [reviewer.principal],
+    Object.assign(config.native.local, {effect_http_installation: files,
+      effect_review_readers: [reviewer?.principal ?? principal],
       initial_host_signing: {principal, connection, resource: attestation}});
-    config.native.local.installation_files.push(files.profile_file, files.issuer_file, reviewerFile, 'host.json');
+    config.native.local.installation_files.push(files.profile_file, files.issuer_file, 'host.json');
+    if (reviewer !== undefined) {
+      config.native.local.reviewer_file = reviewerFile;
+      config.native.local.installation_files.push(reviewerFile);
+    }
     const native = (members: object) => ({version: 'actql-config/0.1', native: members});
     await Promise.all([
       write(files.profile_file, {...effect.profile, siteProfilePath: join(source, siteFile),
         publicationPath: join(source, publicationFile), accountConfigurationWire: canonicalJson(account)}),
       write(files.issuer_file, native({credential_issuer: {enabled: true, issuer_authority: issuer,
         principal, connection, max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z'}})),
-      write(reviewerFile, native({effect_reviewer: {enabled: true, principal: reviewer.principal,
-        connection, key_id: reviewer.keyId, reviewer_id: reviewer.id, public_key_pem: reviewer.publicKey}})),
+      ...(reviewer === undefined ? [] : [
+        write(reviewerFile, native({effect_reviewer: {enabled: true, principal: reviewer.principal,
+          connection, key_id: reviewer.keyId, reviewer_id: reviewer.id, public_key_pem: reviewer.publicKey}})),
+      ]),
     ]);
   }
   const retained = await read('read-installation.json');

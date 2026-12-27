@@ -883,7 +883,8 @@ if (authorization.resumeAfterAnswer !== undefined) {
   authorization.resumeAfterAnswer = process.argv[2] === 'resume';
 }
 const installedEffect = process.env.PACKED_ADOPTED_EFFECT === '1';
-const installation = installedEffect ? {
+const adoptedSourceEffect = process.env.PACKED_ADOPTED_SOURCE_EFFECT === '1';
+const installation = installedEffect || adoptedSourceEffect ? {
   directory: process.env.ACTQL_LOCAL_STATE_DIR,
   resolveEffectSecret: async () => ${JSON.stringify(token)},
   authorization: {observe: authorization.observe},
@@ -944,10 +945,10 @@ let remoteServer;
 const immediateStep = step === 'immediate-submit' || step === 'immediate-reopen' || step === 'immediate-seed-root';
 const assertCombinedJournal = targetReadCombined || immediateAfterApproval || immediateStep
   ? observeLegacyModelDatabaseOpens(resolve(installation.directory, 'state', 'client.sqlite3')) : undefined;
-const adoptedEffectOriginal = installedEffect
+const adoptedEffectOriginal = installedEffect || adoptedSourceEffect
   ? await import(${JSON.stringify(new URL('./fixtures/packed-effect-composition-original.mjs', import.meta.url).href)})
   : undefined;
-const compositionOriginal = targetReadApproval ? undefined : adoptedEffectOriginal;
+const compositionOriginal = installedEffect && !targetReadApproval ? adoptedEffectOriginal : undefined;
 if (compositionOriginal && (step === 'submit' || step === 'resume')) {
   const ref = step === 'resume' ? JSON.parse(readFileSync('effect-ref.json', 'utf8')) : undefined;
   compositionOriginal.observePackedCompositionCommit(installation.directory, (stage, proof) => {
@@ -958,13 +959,13 @@ let connection = {mode: 'local', owner: 'local',
   durability: 'durable', installation};
 if (process.env.PACKED_RCE_TRANSPORT === 'https') {
   let remoteInstallation = installation;
-  if (installedEffect) {
+  if (installedEffect || adoptedSourceEffect) {
     const configuration = resolve(installation.directory, 'source');
     const config = JSON.parse(readFileSync(resolve(configuration, 'config.json'), 'utf8'));
     const {principal, connection} = config.native.local;
     const account = readFileSync(resolve(configuration, config.account_config));
     remoteInstallation = {...installation, authorization: {principal, connection,
-      realization: 'source-free-values',
+      realization: adoptedSourceEffect ? 'salesforce-acquired' : 'source-free-values',
       currentAccount: subject => subject === principal || (targetReadCombined && subject === 'admission-review-reader' &&
         config.native.local.effect_review_readers.includes(subject)) ? account : undefined,
       observe: authorization.observe}};
@@ -1388,7 +1389,7 @@ try {
       const {stopAfterCommittedEffectApproval} = await import(
         ${JSON.stringify(new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href)});
       stopAfterCommittedEffectApproval(installation.directory, ref.runDefinitionCid);
-    } else if (targetReadApproval) {
+    } else if (targetReadApproval || adoptedSourceEffect) {
       signer = adoptedEffectOriginal.packedCompositionSigner(installation.directory,
         userInfo().username, ref.authorityScopeCid);
       const {stopAfterCommittedEffectApproval} = await import(
@@ -1631,6 +1632,8 @@ try {
         console.error('packed composition failure ' + JSON.stringify(failure));
       }
       assert.equal(state.status, expectedStatus);
+      if (adoptedSourceEffect) writeFileSync('source-effect-hold.json',
+        JSON.stringify({pid: process.pid, runId: state.run_id}));
     }
     writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
     if (modelApproval) {
@@ -1705,6 +1708,7 @@ try {
         'resubmission after process termination must recover the same Run');
     }
     const execution = await client.attach(lookup.admission.ref);
+    if (adoptedSourceEffect && process.argv.includes('apply', 3)) await execution.reconcile();
     const state = await waitFor(async () => {
       const current = await execution.status();
       return ['succeeded', 'failed', 'needs_reconciliation', 'cancelled']
@@ -1712,6 +1716,11 @@ try {
     });
     if (modelApproval) assert.equal(state.run_id, JSON.parse(readFileSync(
       'model-approval-checkpoint.json', 'utf8')).subject.runId);
+    if (adoptedSourceEffect) {
+      const held = JSON.parse(readFileSync('source-effect-hold.json', 'utf8'));
+      assert.equal(state.run_id, held.runId);
+      assert.notEqual(process.pid, held.pid);
+    }
     if (immediateAfterApproval) {
       assert.deepEqual((await client.checkpoints()).items, [],
         'the immediately allowed Effect creates no waiting Checkpoint');
@@ -1752,7 +1761,8 @@ try {
       retainedNamedResults,
       ...(optionalKind && state.status === 'succeeded'
         ? {columns: (await execution.result('updates').describe()).columns} : {}),
-      ...(immediateAfterApproval ? {runId: state.run_id, ref: execution.ref} : {}),
+      ...(immediateAfterApproval || adoptedSourceEffect ? {runId: state.run_id, ref: execution.ref} : {}),
+      ...(adoptedSourceEffect ? {pid: process.pid, physicalStop: state.control?.physical_stop} : {}),
       rows: state.status === 'succeeded'
         ? await execution.result(resultName).all() : undefined,
       ...(sourceReadApproval && state.status === 'succeeded' ? {
@@ -2379,7 +2389,7 @@ try {
   for (const transport of admissionHttpsOnly ? ['https'] : ['local', 'https']) {
     childBoundary = {source: compositionKind, protocol: transport};
     server.target.name = 'prior-name';
-    const rceEnvironment: NodeJS.ProcessEnv = {...effectEnvironment,
+    let rceEnvironment: ProfileEnvironment = {...effectEnvironment,
       PACKED_RCE_TRANSPORT: transport,
       PACKED_COMPOSED_INFER: composed ? '1' : '0',
       PACKED_COMPOSITION_MODEL: inferEnabled ? '1' : '0',
@@ -2394,6 +2404,30 @@ try {
       NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
       ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport)};
     if (composed) delete rceEnvironment.ACTQL_LOCAL_SOURCE_PROFILE;
+    const legacySourceEnvironment = rceEnvironment;
+    if (!composed) {
+      const directory = rceEnvironment.ACTQL_LOCAL_STATE_DIR;
+      const operatorHome = directory + '-operator';
+      const operatorConfiguration = join(operatorHome, '.config', 'actql');
+      await mkdir(operatorConfiguration, {recursive: true, mode: 0o700});
+      await writeFile(join(operatorConfiguration, 'host.json'), canonicalJson({version: 'actql-host/0.1'}), {mode: 0o600});
+      const account = JSON.parse(effectAccount);
+      // Source and Run rights come from the adopted Source. Retain the
+      // authored Effect decision and use the adopted owner signing original.
+      const effectProfile = {...coinstalledProfile, accountConfigurationWire: canonicalJson({...account,
+        entries: account.entries.filter((entry: {entry_id: string}) => entry.entry_id === 'effect-commit'),
+      })};
+      const before = server.seen.length;
+      await adoptSalesforceReadSiteForTest({...sourceAdoption, directory, results: ['updates'],
+        adoptionEnvironment: {...process.env, HOME: operatorHome},
+        selectedConfiguration: {'effect-publication.json': await readFile(join(root, 'effect-publication.json'), 'utf8')},
+        effect: {profile: effectProfile, publicationFile: 'effect-publication.json',
+          issuer: sourceAdoption.site.credentialAuthorityId},
+      });
+      assert.equal(server.seen.length, before, 'adopting the Source and Effect performs no provider I/O');
+      rceEnvironment = {...rceEnvironment, HOME: operatorHome, PACKED_ADOPTED_SOURCE_EFFECT: '1',
+        ACTQL_LOCAL_EFFECT_PROFILE: undefined, ACTQL_LOCAL_SOURCE_PROFILE: undefined};
+    }
     if ((modelApproval || sourceReadApproval) && (immediateAfterApprovalOnly ||
         (!modelApprovalOnly && !twoSourceReadApproval))) {
       const prefix = 'immediate-after-' + compositionKind + '-' + transport;
@@ -2736,17 +2770,18 @@ try {
       console.log('packed Source approval acceptance ' + JSON.stringify(observation));
       continue;
     }
+    const beforeSourceEffectReads = queries();
     await rce(async () => {
       const recoveryEnvironment = graphFamily ? {...rceEnvironment,
         PACKED_GRAPH_POLICY: 'absent'} : rceEnvironment;
       effectWriteCounts.push(patches().length);
       assert.equal(patches().length, 0);
       assert.equal((await runChild('effect-run.mjs', recoveryEnvironment,
-        ['answer'], composed ? 77 : 0)).trim(), 'approved');
+        ['answer'], committedEffectApprovalExit)).trim(), composed ? 'approved' : '');
       effectWriteCounts.push(patches().length);
       assert.equal(patches().length, 0);
       const done = JSON.parse((await runChild('effect-run.mjs',
-        recoveryEnvironment, ['rce-resume', 'resubmit'])).trim());
+        recoveryEnvironment, composed ? ['rce-resume', 'resubmit'] : ['rce-resume', 'resubmit', 'apply'])).trim());
       normalResult = done;
       effectWriteCounts.push(patches().length);
       assert.equal(done.status, 'succeeded');
@@ -2755,16 +2790,28 @@ try {
         assert.deepEqual(patches().map(item => ({id: item.path.split('/').at(-1),
           body: JSON.parse(item.body!)})), expectedWrites);
       } else {
-      assert.deepEqual([...done.rows].sort((a, b) => a.Id < b.Id ? -1 : 1), [
-        {Id: 'a00000000000001', next_name: 'key-1-processed'},
-        {Id: 'a00000000000003', next_name: 'key-3-processed'}]);
-      assert.deepEqual(patches().map(item => [item.path.split('/').at(-1),
-        item.body]).sort(), [
-        ['a00000000000001', '{"Name":"key-1-processed"}'],
-        ['a00000000000003', '{"Name":"key-3-processed"}']]);
+        assert.deepEqual([...done.rows].sort((a, b) => a.Id < b.Id ? -1 : 1), [
+          {Id: 'a00000000000001', next_name: 'key-1-processed'},
+          {Id: 'a00000000000003', next_name: 'key-3-processed'}]);
+        assert.deepEqual(patches().map(item => [item.path.split('/').at(-1),
+          item.body]).sort(), [
+          ['a00000000000001', '{"Name":"key-1-processed"}'],
+          ['a00000000000003', '{"Name":"key-3-processed"}']]);
+        assert.equal(done.physicalStop, 'confirmed');
       }
-      assert.equal(JSON.parse((await runChild('effect-run.mjs',
-        recoveryEnvironment, ['rce-resume', 'resubmit'])).trim()).status, 'succeeded');
+      const beforeCold = server.seen.length;
+      const cold = JSON.parse((await runChild('effect-run.mjs', recoveryEnvironment,
+        ['rce-resume', 'resubmit'])).trim());
+      assert.equal(cold.status, 'succeeded');
+      if (!composed) {
+        assert.notEqual(cold.pid, done.pid);
+        assert.deepEqual(cold, {...done, pid: cold.pid});
+        assert.equal(server.seen.length, beforeCold, 'cold Result adds no provider request');
+        console.log('packed adopted Source→Compute→Effect ' + JSON.stringify({
+          transport, sourceReads: queries() - beforeSourceEffectReads, writes: patches().length, runId: cold.runId,
+          physicalStop: cold.physicalStop, applyPid: done.pid, coldPid: cold.pid, addedRequests: 0,
+        }));
+      }
       effectWriteCounts.push(patches().length);
       assert.equal(patches().length, composed ? 1 : 2);
     }, 'success');
@@ -2878,7 +2925,7 @@ try {
         'rce-submission.json'), 'utf8'));
       const programSha256 = createHash('sha256').update(
         submission.document).digest('hex');
-      const unsupportedEnvironment: ProfileEnvironment = {...rceEnvironment,
+      const unsupportedEnvironment: ProfileEnvironment = {...legacySourceEnvironment,
         ACTQL_LOCAL_STATE_DIR: join(root, 'unsupported-rce-' + transport)};
       delete unsupportedEnvironment.ACTQL_LOCAL_EFFECT_PROFILE;
       const providerBefore = server.seen.slice();
@@ -3021,9 +3068,9 @@ try {
     await rce(async () => {
       server.target.name = 'changed-after-preview';
       assert.equal((await runChild('effect-run.mjs', rceEnvironment,
-        ['answer'], composed ? 77 : 0)).trim(), 'approved');
+        ['answer'], committedEffectApprovalExit)).trim(), composed ? 'approved' : '');
       const done = JSON.parse((await runChild('effect-run.mjs',
-        rceEnvironment, ['rce-resume'])).trim());
+        rceEnvironment, composed ? ['rce-resume'] : ['rce-resume', 'apply'])).trim());
       assert.equal(done.status, 'failed');
       assert.equal(patches().length, composed ? 1 : 2);
     }, 'stale');
