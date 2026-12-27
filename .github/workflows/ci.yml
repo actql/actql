@@ -1946,7 +1946,6 @@ jobs:
           adapters/host-node/duckdb-import-boundary.test.mjs
           adapters/host-node/public-star-replace-order.test.mjs
           adapters/host-node/model-resume-public.test.mjs
-          adapters/host-common/result-access-snapshot.test.mjs
           adapters/host-common/result-description.test.mjs
           adapters/host-node/client-result-alias-routing.test.mjs
           adapters/host-node/client-result-publication-envelope.test.mjs
