@@ -1,3 +1,4 @@
+import {modelHttpChatAcceptsCompletion} from '@actql/client-wire';
 import {runtimeField, runtimeIsOk} from './compiler-binding.generated.mjs';
 import {createHttpChatPreflight} from './model-port.mjs';
 import type {PrepareHttpTransport} from './model-port.mjs';
@@ -198,9 +199,7 @@ function installedOpaqueRegistration(config: ReturnType<typeof retainConfigurati
   if (original.nodeInstallation.layout.response_profile !== raw.profile ||
       original.nodeInstallation.probability !== undefined || raw.probability !== undefined ||
       installation.endpoint !== endpoint || installation.http_method !== 'POST' ||
-      installation.streaming !== false || installation.completion_basis !== 'generation_finish' ||
-      installation.sdk !== undefined && installation.sdk !== null) {
-    // SDK-free is an explicit existing installation shape, not a dummy SDK.
+      !modelHttpChatAcceptsCompletion(installation)) {
     fail('HTTPChatOriginalInstallationMismatch');
   }
   const quantities = config.quantityCapacity;

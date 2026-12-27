@@ -17,5 +17,5 @@
     "_internal/original-materials.mjs", "_internal/original-materials.d.mts",
     "index.mjs", "index.d.ts", "LICENSE", "README.md"
   ],
-  "dependencies": {}
+  "dependencies": {"@actql/client-wire": "0.0.0-development"}
 }

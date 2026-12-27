@@ -245,6 +245,25 @@ test('missing originals foreign profile or an external SDK refuse before provide
   }
 });
 
+test('HTTP facade admits only SDK-free nonstreaming generation completion at registration', () => {
+  for (const [streaming, completion_basis, sdk, admitted] of [
+    [false, 'generation_finish', undefined, true],
+    [false, 'generation_finish', null, true],
+    [true, 'generation_finish', null, false],
+    [0, 'generation_finish', null, false],
+    [undefined, 'generation_finish', null, false],
+    [false, 'stream_end', null, false],
+    [false, new String('generation_finish'), null, false],
+    [false, 'generation_finish', false, false],
+  ] as const) {
+    const original = configuration();
+    const config = {...original, rawCaptureSelection: Object.freeze({...original.rawCaptureSelection,
+      installation: Object.freeze({...original.rawCaptureSelection.installation, streaming, completion_basis, sdk})})};
+    if (admitted) assert.equal(typeof createInstalledHttpChatRegistration(config), 'function');
+    else assert.throws(() => createInstalledHttpChatRegistration(config), {message: 'HTTPChatOriginalInstallationMismatch'});
+  }
+});
+
 test('HTTP facade refuses mismatched admitted transport bounds before provider or projection', () => {
   for (const outcome of [false, undefined]) {
     const config = configuration(), f = runtime(config);

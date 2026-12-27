@@ -77,6 +77,7 @@ export declare function acceptedCredentialHttpStatus(accepted: boolean,
   status: () => number | undefined, requestedRange: boolean): boolean;
 export declare function credentialTokenFits(token: string, maximum: number): boolean;
 export declare function modelHttpCredentialEnvironmentValid(name: string): boolean;
+export declare function modelHttpChatAcceptsCompletion(installation: unknown): boolean;
 export declare function registeredSdkRequestHeaderCountValid(count: number): boolean;
 export declare function validCredentialGrantCid(cid: string): boolean;
 export declare function effectHttpOriginal(origin: string, resourceOrigin: string, path: string, method: string,

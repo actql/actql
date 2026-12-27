@@ -22,7 +22,7 @@ export {acceptedCredentialHttpStatus} from './client-host.generated.js';
 export {hostObservationProfile} from './client-host.generated.js';
 export {credentialHttpAuthorizationHeaders, credentialHttpBearerPrefix, credentialHttpRequestHeaderLimit,
   credentialTokenFits, validCredentialGrantCid, effectHttpOriginal, modelHttpCredentialEnvironmentValid,
-  registeredSdkRequestHeaderCountValid} from './client-host.generated.js';
+  modelHttpChatAcceptsCompletion, registeredSdkRequestHeaderCountValid} from './client-host.generated.js';
 export {checkOutcomeProtocol, runStateProtocol} from './client-host.generated.js';
 
 export type WireExplanationNarrative = Readonly<{

@@ -66,6 +66,8 @@ pub fn installed_http_authorization_fields(FixedArray[String]) -> Bool
 
 pub fn installed_http_host_fields(FixedArray[String]) -> Bool
 
+pub fn model_http_chat_accepts_completion(WireValue) -> Bool
+
 pub fn model_http_credential_environment_valid(String) -> Bool
 
 pub fn node_startup_file_platform(String, String) -> WireValue
