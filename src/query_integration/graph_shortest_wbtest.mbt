@@ -351,6 +351,12 @@ fn shortest_current_resource_boundary(direct : Bool) -> Unit raise {
       is @local_sga.TraverseStopped(_, ..),
     )
     assert_true(@local_sga.traverse_stopped(active))
+    assert_eq(
+      @local_sga.advance_traverse(active, 1).unwrap_err(),
+      @local_sga.TraversePathIssue(
+        @local_sga.TraversePathsExecutionIssue(@bounded.Terminal),
+      ),
+    )
     assert_true(@local_sga.cleanup_traverse(active).unwrap())
     assert_eq(@local_sga.traverse_shortest_winner_count(active), 0)
     assert_eq(@local_sga.traverse_private_workspace_usage(active).0, 0)

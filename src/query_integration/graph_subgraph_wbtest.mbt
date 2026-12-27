@@ -598,6 +598,10 @@ test "Relation-selected subgraph cancels after output progress without revoking 
     @local_sga.advance_subgraph(active, 1)
     is Ok(@local_sga.SubgraphStopped(_, ..)),
   )
+  assert_eq(
+    @local_sga.advance_subgraph(active, 1).unwrap_err(),
+    @local_sga.SubgraphExecutionIssue(@bounded.Terminal),
+  )
   assert_true(@local_sga.cleanup_subgraph(active).unwrap())
   assert_true(@graphs.producer_read_available(graph_input))
   assert_true(@execution.producer_read_available(selector_input))

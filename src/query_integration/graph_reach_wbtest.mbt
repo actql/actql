@@ -476,6 +476,12 @@ fn reach_current_resource_boundary(direct : Bool) -> Unit raise {
     )
     assert_true(@local_sga.traverse_stopped(active))
     assert_true(@graphs.producer_read_available(input))
+    assert_eq(
+      @local_sga.advance_traverse(active, 1).unwrap_err(),
+      @local_sga.TraversePathIssue(
+        @local_sga.TraversePathsExecutionIssue(@bounded.Terminal),
+      ),
+    )
     assert_true(@local_sga.cleanup_traverse(active).unwrap())
     assert_false(@local_sga.cleanup_traverse(active).unwrap())
     assert_eq(@local_sga.traverse_private_entry_count(active), 0)
