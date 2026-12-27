@@ -1,40 +1,33 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {siteControl} from '../adapters/host-common/site-control.mjs';
 import {remoteSiteControl} from '../adapters/host-common/remote-site-control.mjs';
+import type {SiteBindings} from '../adapters/site-node/fixtures/remote-site-control.fixture.mjs';
 
-type SiteBindings = Parameters<typeof siteControl>[0];
-type SiteControls = ReturnType<typeof siteControl>;
 type RemoteBindings = Parameters<typeof remoteSiteControl>[0];
 type RemoteControls = ReturnType<typeof remoteSiteControl>;
 const ok = (value: object) => Object.freeze({$tag: 1, _0: value});
 
-test('historical holding controller forwards the original Site token and exact bytes', () => {
-  const site = Object.freeze({originalSite: true}) as unknown as
-    Parameters<SiteControls['prepareHoldingRestoration']>[0];
-  const restoration = Object.freeze({originalRestoration: true}) as unknown as
-    Parameters<SiteControls['acquireRestoredHolding']>[0];
-  const holding = Object.freeze({originalHolding: true}) as unknown as
-    ReturnType<SiteControls['acquireRestoredHolding']>;
-  const calls: unknown[][] = [];
-  const moon = {
-    strategySitePrepareHoldingRestoration(actualSite, bytes) {
-      calls.push(['prepare', actualSite, bytes]); return restoration;
-    },
-    strategySiteAcquireRestoredHolding(actualRestoration) {
-      calls.push(['acquire', actualRestoration]); return holding;
-    },
-    strategySiteRetainHolding() { assert.fail('Normal retention cannot restore historical debt'); },
-  } satisfies Pick<SiteBindings, 'strategySitePrepareHoldingRestoration' |
-    'strategySiteAcquireRestoredHolding' | 'strategySiteRetainHolding'>;
-  // This fixture supplies the concrete restoration ports on its own runtime.
-  const fixtureRuntime = moon as unknown as SiteBindings;
-  const control = siteControl(fixtureRuntime);
-  assert.equal(siteControl(fixtureRuntime), control);
-  assert.equal(control.prepareHoldingRestoration(site, 31n), restoration);
-  assert.equal(control.acquireRestoredHolding(restoration), holding);
-  assert.deepEqual(calls, [['prepare', site, 31n], ['acquire', restoration]]);
+test('the common Site ABI restores the original holding after revocation with exact bytes', async () => {
+  const {instantiate} = await import(new URL('../_build/workers/modules/bridge.mjs', import.meta.url).href);
+  const abi: SiteBindings = instantiate({hashSeed: 1});
+  const site = abi.strategySiteCreate('site-a', 7, 'original-runtime', 1, 1, 100n, 100n);
+  assert.ok(site);
+  const restoration = abi.strategySitePrepareHoldingRestoration(site, 31n);
+  const occupied = abi.strategySiteRetainHolding(site, 75n);
+  assert.ok(restoration);
+  assert.ok(occupied);
+  assert.ok(abi.strategySiteAcquireRestoredHolding(restoration) == null);
+
+  abi.strategySiteRevoke(site);
+  assert.ok(abi.strategySiteRetainHolding(site, 31n) == null);
+  assert.equal(abi.strategySiteReleaseHolding(occupied), true);
+  const holding = abi.strategySiteAcquireRestoredHolding(restoration);
+  assert.ok(holding);
+  assert.equal(abi.strategySiteStatus(site)[6], 31n);
+  assert.ok(abi.strategySiteAcquireRestoredHolding(restoration) == null);
+  assert.equal(abi.strategySiteReleaseHolding(holding), true);
+  assert.equal(abi.strategySiteStatus(site)[6], 0n);
 });
 
 test('failed partial controller forwards the same original physical tuple without creating another custody', () => {

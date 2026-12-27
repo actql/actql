@@ -9,11 +9,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {promisify} from 'node:util';
-import * as moon from
-  '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
-import {remoteSiteControl} from '../host-common/remote-site-control.mjs';
-import {remoteTransferControl} from '../host-common/remote-transfer-control.mjs';
-import {siteControl} from '../host-common/site-control.mjs';
+import {remoteSiteFixtureControl} from '../site-node/fixtures/remote-site-control.fixture.mjs';
 import {residentHost as coordinatorCore} from '../../scripts/fixtures/resident-host.mjs';
 import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
 import {
@@ -25,11 +21,10 @@ import {
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const physicalCid = value =>
   `sha256:${createHash('sha256').update(value).digest('hex')}`;
-const siteOperations = siteControl(moon);
 // The Site peer generates replies with the shared protocol.
 // Native journal tests exercise the physical persistence boundary.
-const control = remoteSiteControl(moon);
-const transferControl = remoteTransferControl(moon);
+const {siteControl: siteOperations, remoteSiteControl: control,
+  remoteTransferControl: transferControl} = remoteSiteFixtureControl;
 const scratch = fileURLToPath(new URL('../../../actql-test-runs/', import.meta.url));
 
 function openssl(root, ...arguments_) {
