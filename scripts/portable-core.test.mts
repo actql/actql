@@ -358,6 +358,25 @@ test('raw multiline support keeps misplaced prefixes and unknown attributes clos
   }
 });
 
+test('Core admits bare valtype only on a private struct and still checks its body', t => {
+  const f = fixture(t);
+  const point = 'priv struct Point { byte : Int32 }';
+  f.put('root', 'main.mbt', `#valtype\n${point}`);
+  assert.deepEqual(f.check().packages, ['root']);
+  for (const source of [
+    `#valtype()\n${point}`, `#valtype("js")\n${point}`, `#"valtype"\n${point}`,
+    `#valtype\n#cfg(target="js")\n${point}`, '#valtype\npub struct Point { byte : Int32 }',
+    '#valtype\npriv struct Box[T] { item : T }', '#valtype\nfn run() -> Int { 0 }',
+  ]) {
+    f.put('root', 'main.mbt', source);
+    assert.throws(f.check, /CoreForeignOrUnknownAttribute/);
+  }
+  f.put('root', 'main.mbt', '#valtype\npriv struct Point { process : Int32 }');
+  assert.throws(f.check, /CoreEnvironmentAccess/);
+  f.put('root', 'main.mbt', `#valtype\n${point}\nextern "js" fn host() -> Unit = "host"`);
+  assert.throws(f.check, /CoreEnvironmentAccess/);
+});
+
 test('Core accepts the literal derive forms in the pinned MoonBit sources', t => {
   const f = fixture(t);
   for (const traits of ['Eq', 'Debug', 'Eq, Debug', 'Debug, Eq', 'Eq, Hash']) {

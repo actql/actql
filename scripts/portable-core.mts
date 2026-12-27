@@ -251,11 +251,16 @@ export function packageImports(source: string) {
     ({path, alias: alias ?? path.split('/').at(-1), scope}));
 }
 
-function reviewedCoreDerive(ts: readonly SourceToken[], start: number) {
+function reviewedCoreAttribute(ts: readonly SourceToken[], start: number) {
   const token = (offset: number, kind: TokenKind, value: string) => {
     const selected = ts[start + offset];
     return selected?.kind === kind && selected.value === value;
   };
+  // Pinned representation only. Keep arguments and other declarations closed.
+  if (token(1, 'word', 'valtype')) {
+    return token(2, 'word', 'priv') && token(3, 'word', 'struct') &&
+      ts[start + 4]?.kind === 'word' && token(5, 'symbol', '{');
+  }
   if (!token(1, 'word', 'derive') || !token(2, 'symbol', '(')) return false;
   const eq = token(3, 'word', 'Eq'), debug = token(3, 'word', 'Debug');
   if (!eq && !debug) return false;
@@ -280,7 +285,7 @@ function inspectSource(source: string, path: string) {
       throw new Error(`CoreEnvironmentAccess: ${path}: Date.now`);
     }
     if (ts[i].kind === 'symbol' && ts[i].value === '#' &&
-        !['alias', 'warnings'].includes(ts[i + 1]?.value) && !reviewedCoreDerive(ts, i)) {
+        !['alias', 'warnings'].includes(ts[i + 1]?.value) && !reviewedCoreAttribute(ts, i)) {
       throw new Error(`CoreForeignOrUnknownAttribute: ${path}`);
     }
     if (ts[i].kind === 'symbol' && ts[i].value === '@' && ts[i + 1]?.kind === 'string') {
