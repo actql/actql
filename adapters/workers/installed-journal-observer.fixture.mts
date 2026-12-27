@@ -11,7 +11,7 @@ type JournalConnection = {
   read_row(...parameters: unknown[]): Result<JournalRow | undefined>;
   read_exact_body(...parameters: unknown[]): Result<JournalRow>;
   read_body_batch(...parameters: unknown[]): Result<JournalBodyBatch>;
-  mutate_record(mutation: unknown, key: unknown, body: Uint8Array, ...rest: unknown[]): Result<unknown>;
+  mutate_record(mutation: unknown, key: {namespace_name: string}, body: Uint8Array, ...rest: unknown[]): Result<unknown>;
 };
 type Journal = {connect(...parameters: unknown[]): Result<{_0: JournalConnection}>};
 
@@ -35,11 +35,17 @@ const indices = new Map<string, Observation<PublicIndex>>();
 const manifests = new Map<string, Observation<Manifest>>();
 let pauseFinish = false;
 let nextStaticPlan: (() => void) | undefined;
+let observeWrittenNamespace: ((namespace: string) => void) | undefined;
 type HeldJournalClose = {connection?: JournalConnection; attempts: number; returns: number};
 let closePause: HeldJournalClose | undefined;
 
 export function pauseNextDeliveryFinish() {
   pauseFinish = true;
+}
+
+export function observeJournalWrites(observe: (namespace: string) => void) {
+  observeWrittenNamespace = observe;
+  return () => {observeWrittenNamespace = undefined;};
 }
 
 export function observeNextStaticPlan(observe: () => void) {
@@ -173,7 +179,10 @@ export function instantiate(
         };
         connection.mutate_record = function (mutation, key, body, ...rest) {
           const reply = mutate_record.call(this, mutation, key, body, ...rest);
-          if (reply.$tag === 1) remember(body, false);
+          if (reply.$tag === 1) {
+            observeWrittenNamespace?.(key.namespace_name);
+            remember(body, false);
+          }
           return reply;
         };
         return opened;

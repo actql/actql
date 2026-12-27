@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {build} from 'esbuild';
+import {build, type Plugin} from 'esbuild';
 import {ledgerUsageSnapshotHasPendingResources} from '../host-common/ledger-usage.fixture.mjs';
 import {createTestRuntime, runtimeProfile} from './runtime.mjs';
 
@@ -307,6 +307,86 @@ test('the installed SDK on workerd reopens one volatile Run under a nested home 
   } finally { await runtime.dispose(); }
 });
 
+function observeWorkerdJournal(): Plugin {
+  return {
+    name: 'observe-workerd-journal',
+    setup(build) {
+      const installedHost = fileURLToPath(new URL('./installed-host.mjs', import.meta.url));
+      const observer = fileURLToPath(new URL('./installed-journal-observer.fixture.mjs', import.meta.url));
+      build.onResolve({filter: /\/_build\/workers\/modules\/bridge\.mjs$/}, args =>
+        args.importer === installedHost ? {path: observer} : undefined);
+    },
+  };
+}
+
+test('installed Workerd refuses an independently produced Run without admission or physical start', async () => {
+  const {workerdRuntimeOriginals} = await import('../../scripts/native-cli-default-assets.mjs');
+  const originals = workerdRuntimeOriginals('a'.repeat(40));
+  // The byte-exact independent producer output used by the original receiver probe.
+  const material = await readFile(new URL('./fixtures/independent-run-materials.json', import.meta.url), 'utf8');
+  assert.equal(createHash('sha256').update(material).digest('hex'),
+    '06141e482b9ee4a8c59a6ac98ff1630cae619d0d9a367e5d466a14d44da3e687');
+  const originalDefinitionCid = 'sha256:109652410d6a61af10c55151524c178fdfdcdc9550d9a784b9cd4fe516244998';
+  const original = JSON.parse(material);
+  assert.equal(original.run_id, 'original-run');
+  const at = Date.parse(original.created_at) + 1000;
+  assert.ok(Number.isFinite(at) && at < Date.parse(original.valid_until));
+
+  const {outputFiles} = await build({
+    stdin: {resolveDir: import.meta.dirname, contents: `
+      import {installWorkersHost} from './installed-host.mjs';
+      import {options, refusal, session, testInstallation} from './installed-host.fixture.mjs';
+      import {observeJournalWrites} from './installed-journal-observer.fixture.mjs';
+
+      export default {async fetch(request) {
+        const {originals, material, originalDefinitionCid, at} = await request.json();
+        const original = JSON.parse(material);
+        const writes = [];
+        const stopObserving = observeJournalWrites(namespace => writes.push(namespace));
+        const starts = [];
+        const installation = testInstallation(originals, (event, detail) => {
+          if (event === 'physical_start_reserved') starts.push(detail.ref);
+        });
+        const open = installWorkersHost({...installation, now: () => at});
+        try {
+          const attempted = await session(await open(options), async client => {
+            const submissionRef = client.newSubmission({nonce: 'raw-external-materials'});
+            const code = await refusal(() => client.startSource(material, {format: 'json', submissionRef}));
+            return {submissionRef, code, lookup: await client.lookupSubmission(submissionRef)};
+          });
+          const ref = {namespaceId: original.scope_id,
+            authorityScopeCid: attempted.submissionRef.epoch.authorityScopeCid, runDefinitionCid: originalDefinitionCid};
+          const reopened = await session(await open(options), async client => ({
+            attachCode: await refusal(() => client.attach(ref)),
+            lookup: await client.lookupSubmission(attempted.submissionRef),
+          }));
+          return Response.json({attempted, reopened, writes, starts});
+        } finally {stopObserving();}
+      }};
+    `},
+    bundle: true, platform: 'browser', format: 'esm', write: false, minify: true,
+    plugins: [observeWorkerdJournal()],
+  });
+  const runtime = createTestRuntime(outputFiles[0].text);
+  try {
+    const response = await runtime.dispatchFetch('http://worker.test/', {
+      method: 'POST', body: JSON.stringify({originals, material, originalDefinitionCid, at}),
+    });
+    if (!response.ok) assert.fail(await response.text());
+    const {attempted, reopened, writes, starts} = await response.json();
+    assert.equal(attempted.code, 'SubmissionNotAccepted');
+    assert.equal(attempted.lookup.kind, 'not_accepted');
+    assert.deepEqual(attempted.lookup.submissionRef, attempted.submissionRef);
+    assert.equal(attempted.lookup.admission, undefined);
+    assert.equal(reopened.attachCode, 'RunStateAccessDenied');
+    assert.deepEqual(reopened.lookup, attempted.lookup);
+    assert.ok(writes.includes('client_submitted_intents'), 'the refusal reached the original Journal');
+    assert.ok(!writes.includes('client_runs'), 'no Run was admitted');
+    assert.deepEqual(starts, []);
+    assert.equal(runtime.outboundAttempts, 0);
+  } finally {await runtime.dispose();}
+});
+
 test('installed Workerd preserves Native relation Results and isolates refused reads', async t => {
   const {workerdRuntimeOriginals} = await import('../../scripts/native-cli-default-assets.mjs');
   const {
@@ -316,15 +396,7 @@ test('installed Workerd preserves Native relation Results and isolates refused r
   const {outputFiles} = await build({
     entryPoints: [fileURLToPath(new URL('./installed-result-parity.fixture.mjs', import.meta.url))],
     bundle: true, platform: 'browser', format: 'esm', write: false, minify: true,
-    plugins: [{
-      name: 'observe-workerd-journal',
-      setup(build) {
-        const installedHost = fileURLToPath(new URL('./installed-host.mjs', import.meta.url));
-        const observer = fileURLToPath(new URL('./installed-journal-observer.fixture.mjs', import.meta.url));
-        build.onResolve({filter: /\/_build\/workers\/modules\/bridge\.mjs$/}, args =>
-          args.importer === installedHost ? {path: observer} : undefined);
-      },
-    }],
+    plugins: [observeWorkerdJournal()],
   });
   const runtime = createTestRuntime(outputFiles[0].text);
   try {
