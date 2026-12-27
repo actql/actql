@@ -322,16 +322,6 @@ export function createCapturedPublicationControls(moon: CommonCaptureBindings, {
       );
       return finishCapturedPreparation(preparation, signal, true);
     },
-    retireCapturedComputation(capturedRun: unknown): undefined {
-      token(capturedRun);
-      const original = capturedComputationPreparations.get(capturedRun as object) as Readonly<{program?: unknown}> | undefined;
-      if (original === undefined) return;
-      // The publication operation owns this alias through reconciliation.
-      // Cancel releases managed facts, not physical children or an ACK.
-      if (original.program !== undefined) moon.clientProgramCancelCapture(original.program);
-      else moon.strategyCapturedRunCancel(original);
-      capturedComputationPreparations.delete(capturedRun as object);
-    },
   };
   const effectfulCaptureControls = {
     async issueEffectfulCapturedRun(chain: CaptureChain, evidence: EffectCaptureEvidence, preview: unknown,

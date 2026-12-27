@@ -200,11 +200,23 @@ test "copied tokens and tighter bounds retain full computation checking" {
 ///|
 test "retiring a captured holder invalidates an outstanding computation borrow" {
   let fixture = retained_computation_fixture()
+  let independent = retained_computation_fixture()
+  assert_eq(
+    @run_publication.publication_contract_json(fixture.originals[4]),
+    @run_publication.publication_contract_json(independent.originals[4]),
+  )
   let check = retained_test_chain(fixture.owner, fixture.originals)
   fixture.owner.cancel()
   assert_true(check.advance(1) is Err(EvidenceEncoding))
   assert_true(check.finish() is Err(EvidenceEncoding))
   check.cancel()
+  assert_eq(
+    retained_test_complete_chain(
+      retained_test_chain(independent.owner, independent.originals),
+    ),
+    0,
+  )
+  independent.owner.cancel()
 }
 
 ///|
