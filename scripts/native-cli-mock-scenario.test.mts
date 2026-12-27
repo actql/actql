@@ -70,6 +70,17 @@ test('Native shared-file fixture requests three ordered rows with independent co
     .replace('"A2-new"', '"A2-old"'), before);
 });
 
+test('Native dependent Models retain each original slot within its Unit and never reuse attempts', () => {
+  const check = (slots: number[], ids = ['a', 'b', 'c', 'd']) => {
+    const events = slots.flatMap((ordinal, i) => [0, 1, 2].map(tag =>
+      ({tag, ordinal, identity: ids[i]} as MockWorkEvent)));
+    return requireNativeMockWork(['run'], [{events}], 2, {modelRows: 4, modelUnitRows: [2, 2]});
+  };
+  assert.deepEqual(check([1, 0, 0, 1]).modelAttempts, ['a', 'b', 'c', 'd']);
+  assert.throws(() => check([0, 0, 1, 1]), /Changed original Model slots/u);
+  assert.throws(() => check([0, 1, 0, 1], ['a', 'b', 'a', 'c']), /Repeated original Model attempt/u);
+});
+
 test('Native multi-member observations retain one distinct dispatch and receipt for each member-local row', () => {
   const chain = (name: string, ordinal = 0) => [5, 6, 7, 8, 9, 10, 11].map(tag => ({
     tag, ordinal, identity: name + ':' + (tag === 8 ? 5 : tag),

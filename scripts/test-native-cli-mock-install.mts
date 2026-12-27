@@ -24,7 +24,7 @@ import {approvalCallCounts, assertApprovalCallCounts, approvalResources, approva
   nativeApprovalObservedCommand, retainNativeApprovalObservation, observeNativeMockHarnessPhase} from './native-approval-performance.mjs';
 import {captureNativeMockCommand, mockTemplates, observeDefaultNativeMockProject, runNativeCliMockScenario, runNativeNullableMockScenarios,
   runNativeFileCreateMockScenarios, runNativeFileNamedResults, runNativeMixedFileMockScenarios, runNativeOrderedFileMockScenarios,
-  runNativeModelDeleteMockScenarios, runNativeSameResourceMockScenarios, runNativeSharedFileMockScenario} from './native-cli-mock-scenario.mjs';
+  runNativeMixedDealReview, runNativeModelDeleteMockScenarios, runNativeSameResourceMockScenarios, runNativeSharedFileMockScenario} from './native-cli-mock-scenario.mjs';
 import {expectedChanges, nativeLauncherEnvelope, nativeProjectAcceptanceObservations,
   requireNativeMockWork} from './native-cli-mock-scenario.mjs';
 import {inventory, verifyPackageRelease} from './package-release.mjs';
@@ -460,6 +460,7 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
     let orderedFileMock: {
       caseSha256: string; cases: Awaited<ReturnType<typeof runNativeOrderedFileMockScenarios<CommandRecord>>>;
     } | undefined;
+    let mixedApply: Awaited<ReturnType<typeof runNativeMixedDealReview<CommandRecord>>> | undefined;
     let modelBackedDelete: Awaited<ReturnType<typeof runNativeModelDeleteMockScenarios<CommandRecord>>> | undefined;
     if (sharedFileMock) {
       scenarios.push(await observe('shared-file-scenario', () => runNativeSharedFileMockScenario({root,
@@ -491,6 +492,10 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
         caseSha256: createHash('sha256').update(await readFile(new URL(
           '../adapters/host-node/fixtures/mock-ordered-file.fixture.mjs', import.meta.url))).digest('hex'),
         cases: await runNativeOrderedFileMockScenarios({root, launcherTimings: 'required', run: runScenarioCommand}),
+      }));
+      mixedApply = await observe('mixed-model-source-apply', () => runNativeMixedDealReview({
+        root, launcherTimings: 'required',
+        run: (args, cwd) => run(process.execPath, [launcher, ...args], cwd, 30_000),
       }));
       modelBackedDelete = await observe('model-backed-delete-scenarios', () => runNativeModelDeleteMockScenarios({
         root, launcherTimings: 'required', run: runScenarioCommand,
@@ -585,6 +590,7 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       ...(orderedFileMock === undefined ? {} : {orderedFileMock}),
       ...(sameResourceMock === undefined ? {} : {sameResourceMock}),
       ...(fileNamedResults === undefined ? {} : {fileNamedResults}),
+      ...(mixedApply === undefined ? {} : {mixedApply}),
       ...(modelBackedDelete === undefined ? {} : {modelBackedDelete}),
       ...(projectSequences ? {projectSequences, originalMockRegressions, nodeSourceSha: nodeManifest!.sourceSha,
         nodePackages: nodeManifest!.packages.map(({name, version, sha256, integrity}) => ({name, version, sha256, integrity}))} : {}),

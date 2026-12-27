@@ -154,7 +154,10 @@ export function workflowWorkObservation({trackOriginal = false, createObservatio
     }};
 }
 
-export async function readWholeResults(execution: ResultReader, updates: readonly ReviewRow[]) {
+export async function readWholeResults(
+  execution: {result(name: 'answer' | 'main'): {all(): Promise<DynamicRow[]>}},
+  updates: readonly ReviewRow[],
+) {
   const sourceRows = await execution.result('answer').all();
   assert.deepEqual([...sourceRows].sort((left, right) => (left.id as string).localeCompare(right.id as string)), [
     {id: '006Acme', name: 'Acme Corp - Renewal', StageName: 'Proposal', NextStep: null},

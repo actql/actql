@@ -3,6 +3,9 @@ import {mixedDeleteUpdateMockProject, sameResourceMixedMockProject,
   threeWriteMockProject} from '../adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs';
 import {fileCreateMockProject} from '../adapters/connectors/salesforce/test/mock-file-create.fixture.mjs';
 import {orderedFileMockProjects} from '../adapters/host-node/fixtures/mock-ordered-file.fixture.mjs';
+import {signedMixedDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
+import {checkMixedApplyOutcome, mockProjectWorkflowChecks} from '../adapters/host-node/fixtures/mock-project-effect-protocol.fixture.mjs';
+import {readWholeResults} from '../adapters/host-node/fixtures/work-observation.fixture.mjs';
 import {nativeModelLeadingDeleteFiles} from './native-project-configuration-fixture.mjs';
 import {checkStoredResultRetentionVariants} from './fixtures/saved-result-retention-variants.mjs';
 // Public README/Quickstart commands only. The installed runner supplies a new
@@ -22,7 +25,7 @@ type ChildOutcome = {code: number | null; signal: NodeJS.Signals | null; pid?: n
 type CommandFailure = NodeJS.ErrnoException & {groupStopError?: string};
 type LauncherTiming = {units: 'nanoseconds'; preparation: number; child: number; total: number};
 type LauncherTimings = 'optional' | 'required';
-type MockWorkOptions = {minimumWrites?: number; modelRows?: number; writeOrdinals?: readonly number[]};
+type MockWorkOptions = {minimumWrites?: number; modelRows?: number; modelUnitRows?: readonly number[]; writeOrdinals?: readonly number[]};
 type Work = ReturnType<typeof requireNativeMockWork>;
 type CommandRecord = {stdout: string; stderr: string; signal: string | null; code: string | number | null;
   launcherTiming?: LauncherTiming; acceptance?: Work};
@@ -251,7 +254,7 @@ function waitingHuman(record: CommandRecord, original: RunState, before: Awaited
 
 
 export function requireNativeMockWork(args: readonly string[], groups: readonly ObservationGroup[], rows: number, {
-  minimumWrites = rows, modelRows = rows, writeOrdinals,
+  minimumWrites = rows, modelRows = rows, modelUnitRows = [modelRows], writeOrdinals,
 }: MockWorkOptions = {}) {
   assert(Number.isSafeInteger(minimumWrites) && minimumWrites >= 0 && minimumWrites <= rows);
   assert(Number.isSafeInteger(modelRows) && modelRows >= 0);
@@ -281,8 +284,18 @@ export function requireNativeMockWork(args: readonly string[], groups: readonly 
   }
   assert.equal(model.length, args[0] === 'run' ? modelRows : 0, 'Actual Model start count differs');
   assert.equal(new Set(model).size, model.length, 'Repeated original Model attempt');
-  assert.deepEqual([...modelSlots].sort((a,b)=>a-b), args[0] === 'run'
-    ? Array.from({length:modelRows},(_,index)=>index) : [], 'Changed original Model slots');
+  assert(modelUnitRows.every(count => Number.isSafeInteger(count) && count >= 0));
+  assert.equal(modelUnitRows.reduce((total, count) => total + count, 0), modelRows);
+  if (args[0] === 'run') {
+    // Slot ordinals restart at each dependent Unit. Each Unit has to settle
+    // before its successor, with distinct physical attempts across the Run.
+    let start = 0;
+    for (const count of modelUnitRows) {
+      assert.deepEqual(modelSlots.slice(start, start + count).sort((a,b)=>a-b),
+        Array.from({length: count}, (_, index) => index), 'Changed original Model slots');
+      start += count;
+    }
+  }
   if (args[0] === 'approve') {
     assert(writes.length >= minimumWrites && writes.length <= rows, 'Actual target replacement count differs');
     assert(writes.every(row => Number.isSafeInteger(row.ordinal) && row.ordinal >= 0 && row.ordinal < rows));
@@ -792,6 +805,64 @@ export async function runNativeOrderedFileMockScenarios<Command extends CommandR
     cases.push({name: fixture.name, decisions});
   }
   return cases;
+}
+
+export async function runNativeMixedDealReview<Command extends CommandRecord>(
+  {root, run, launcherTimings = 'optional'}: SharedMockScenario<Command>) {
+  const project = join(root, 'native-mixed-apply'), files = signedMixedDealReviewFiles();
+  const checks = await mockProjectWorkflowChecks({template: 'deal-review-mock', variant: 'two-models-mixed'});
+  const {commands, invoke} = nativeMockScenarioCommands({project, run, launcherTimings, rows: 2,
+    requireFirstClose: launcherTimings === 'required', work: {modelRows: 4, modelUnitRows: [2, 2]}});
+  await mkdir(project, {mode: 0o700});
+  for (const [name, body] of Object.entries(files)) {
+    const path = join(project, name);
+    await mkdir(dirname(path), {recursive: true, mode: 0o700});
+    await writeFile(path, body, {flag: 'wx', mode: 0o600});
+  }
+  const file = join(project, 'mock/data.json'), before = await targetSnapshot(file);
+  assert.equal(before.bytes, files['mock/data.json']);
+  const program = 'deal-review.program.json';
+  await invoke('adoption', projectInitialAdoptionArguments({
+    configuration: join(project, 'actql.config.json'), stateDirectory: join(project, '.actql'),
+  }));
+  checkMixedApplyOutcome(JSON.parse((await invoke('check', ['check', '--program-file', program,
+    '--format', 'json', '--json'])).stdout));
+  assert.deepEqual(await targetSnapshot(file), before);
+  const original = runState(await invoke('prepare', ['run', program, '--format', 'aql-json',
+    '--stop-before', 'commit', '--json']), 'waiting_checkpoint');
+  const runId = original.run_id, checkpoint = checkpointId(original);
+  const answers = (JSON.parse(files['actql.config.json']) as {mock: {answers: Record<string, string>}}).mock.answers;
+  const inputs = [program, ...Object.values(answers).map(path => path.replace(/^\.\//u, ''))];
+  assert.equal(new Set(inputs).size, 3);
+  for (const name of inputs) {
+    assert(Object.hasOwn(files, name));
+    assert.equal(await readFile(join(project, name), 'utf8'), files[name]);
+    await unlink(join(project, name));
+  }
+  const waiting = runState(await invoke('waiting-status', ['status', runId, '--json']), 'waiting_checkpoint', runId);
+  assert.equal(checkpointId(waiting), checkpoint);
+  assert.equal(waiting.checkpoint.checkpoint_cid, original.checkpoint.checkpoint_cid);
+  waitingHuman(await invoke('waiting-review', ['status', runId]), original, before, expectedChanges['deal-review-mock']);
+  assert.deepEqual(await targetSnapshot(file), before);
+  await invoke('approval', ['approve', checkpoint, '--wait', '--json']);
+  const after = await targetSnapshot(file);
+  assert.equal(after.bytes, checks.expectedBytes(before.bytes));
+  const read = async (phase: string, name: string) => {
+    const {stdout} = await invoke(phase + '-' + name, ['result', runId, '--result', name, '--format', 'jsonl']);
+    return stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+  };
+  const results = async (phase: string) => {
+    runState(await invoke(phase + '-status', ['status', runId, '--json']), 'succeeded', runId);
+    const updates = await read(phase, 'updates');
+    checks.checkRows(updates);
+    const originals = await readWholeResults({result: name => ({all: () => read(phase, name)})}, updates);
+    assert.deepEqual(await targetSnapshot(file), after);
+    return {updates, originals};
+  };
+  const published = await results('published');
+  assert.deepEqual(await results('saved'), published);
+  await assert.rejects(lstat(file + '.actql-write.lock'), {code: 'ENOENT'});
+  return {runId, checkpoint, commands, targetSha256: after.sha256};
 }
 
 export function runNativeModelDeleteMockScenarios<Command extends CommandRecord>(
