@@ -499,6 +499,8 @@ fn NativeLocalFileEffectWork::close_effect_captured_consumers(
 fn NativeLocalFileEffectWork::close_direct_request(
   self : Self,
   run : @local.ClientInstalledManagedRun?,
+  arena : @arena.InstalledArenaHost,
+  execution : @arena.InstalledArenaRetainedExecution,
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
   match self.close_publication_children(run) {
     Err(issue) => return Err(issue)
@@ -508,7 +510,7 @@ fn NativeLocalFileEffectWork::close_direct_request(
   if !self.stop_direct_source_scan() {
     return Ok(false)
   }
-  match self.acquisition.close_source_reads() {
+  match self.acquisition.close_source_reads(arena, execution) {
     Err(issue) => return Err(issue)
     Ok(false) => return Ok(false)
     Ok(true) => ()
@@ -531,13 +533,11 @@ pub fn NativeLocalFileEffectWork::close_request(
   self : Self,
   run : @local.ClientInstalledManagedRun?,
   models : Array[NativeClientMockModelWork],
-  source_execution? : (
-    @arena.InstalledArenaHost,
-    @arena.InstalledArenaRetainedExecution,
-  ),
+  arena~ : @arena.InstalledArenaHost,
+  execution~ : @arena.InstalledArenaRetainedExecution,
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
   if self.first._retained_models.is_empty() {
-    return self.close_direct_request(run)
+    return self.close_direct_request(run, arena, execution)
   }
   match self.close_publication_children(run) {
     Err(issue) => return Err(issue)
@@ -591,7 +591,7 @@ pub fn NativeLocalFileEffectWork::close_request(
     Ok(false) => return Ok(false)
     Ok(true) => ()
   }
-  match self.acquisition.retry_failed_sources() {
+  match self.acquisition.prepare_source_cleanup(arena, execution) {
     Err(issue) => return Err(Source(issue))
     Ok(false) => return Ok(false)
     Ok(true) => ()
@@ -607,25 +607,6 @@ pub fn NativeLocalFileEffectWork::close_request(
   // until those original physical children have retired and cut aliases.
   if self.lookup is Some(lookup) {
     @host.stop_client_keyed_lookup_input(lookup)
-  }
-  // Returning the Model's Store children can leave the previously entered
-  // Request frame. Reborrow only that original to return its Source children.
-  if !self.acquisition.sources.is_empty() &&
-    source_execution is Some((arena, execution)) {
-    let placement = match
-      arena.observe_domain_retained_execution_scope(execution) {
-      Ok(value) => Ok(value)
-      Err(_) => arena.observe_domain_retained_execution_cleanup_scope(execution)
-    }
-    match placement {
-      Err(issue) => return Err(Source(Execution(issue)))
-      Ok(@resources.RetainedReadEntered) => ()
-      Ok(@resources.RetainedReadUnentered) =>
-        match arena.enter_domain_retained_execution_cleanup(execution) {
-          Err(issue) => return Err(Source(Execution(issue)))
-          Ok(_) => ()
-        }
-    }
   }
   match self.acquisition.close_captures() {
     Err(issue) => return Err(Source(issue))
@@ -775,8 +756,10 @@ pub fn finish_file_effect_keyed_lookup_cleanup(
 ///|
 fn NativeLocalFileEffectSources::close_source_reads(
   self : Self,
+  arena : @arena.InstalledArenaHost,
+  execution : @arena.InstalledArenaRetainedExecution,
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
-  match self.retry_failed_sources() {
+  match self.prepare_source_cleanup(arena, execution) {
     Err(issue) => return Err(Source(issue))
     Ok(false) => return Ok(false)
     Ok(true) => ()

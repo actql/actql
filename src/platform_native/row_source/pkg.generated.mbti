@@ -17,6 +17,8 @@ import {
 }
 
 // Values
+pub fn enter_original_file_source_cleanup(@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, Array[NativeRelationFileCapture], Array[NativeRelationFileFailure]) -> Result[Unit, NativeRelationFileIssue]
+
 pub fn native_file_listing_rows_inventory() -> @execution_relation.PreparationRepresentationUnits
 
 pub fn native_ordered_target_capture_initial_capacity(NativeRelationFilePreparedProvider, Int32) -> @execution_relation.ExecutionCapacity?

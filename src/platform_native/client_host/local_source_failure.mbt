@@ -920,7 +920,13 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   })
   let returned = targets_returned &&
     (ports.with_request(journal, () => {
-      self.close_request(Some(run), models) is Ok(true)
+      self.close_request(
+        Some(run),
+        models,
+        arena=ports.arena,
+        execution=ports.execution,
+      )
+      is Ok(true)
     }) catch {
       _ => false
     })

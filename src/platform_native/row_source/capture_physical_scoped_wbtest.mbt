@@ -250,7 +250,23 @@ fn capture_fixture_work(
   let capture = owner.capture().unwrap()
   assert_true(physical_equal(owner.capture().unwrap(), capture))
   let captured_usage = @resources.ledger_usage(ledger)
+  enter_original_file_source_cleanup(arena, execution, [owner], []).unwrap()
+  assert_true(
+    physical_equal(
+      ledger,
+      arena.borrow_domain_retained_execution_ledger(execution).unwrap(),
+    ),
+  )
+  let substituted = { ..owner, original: None, }
   arena.leave_domain_retained_execution(execution).unwrap()
+  assert_true(
+    enter_original_file_source_cleanup(arena, execution, [owner, substituted], [])
+    is Err(ForeignOriginal),
+  )
+  assert_true(
+    arena.observe_domain_retained_execution_scope(execution)
+    is Ok(@resources.RetainedReadUnentered),
+  )
   // A completed capture is not borrowable outside its original entered scope.
   // Do not advance here: that would intentionally record a sticky failure.
   assert_true(owner.capture() is Err(Unavailable))
@@ -352,6 +368,13 @@ fn capture_fixture_partial_work(
   assert_true(owner.reader is Some(_))
   assert_true(owner.root is Some(_))
   let failure = owner.fail(Unavailable)
+  // The initial capture may have failed before a Source could be returned.
+  arena.leave_domain_retained_execution(execution).unwrap()
+  assert_true(failure.close_transport_for_cleanup() is Err(Unavailable))
+  enter_original_file_source_cleanup(arena, execution, [], [failure]).unwrap()
+  assert_true(
+    arena.borrow_domain_retained_execution_ledger(execution) is Err(_),
+  )
   assert_true(failure.close_transport_for_cleanup().unwrap())
   assert_true(owner.reader is None && owner.root is None)
   assert_true(physical_equal(owner.run.unwrap(), original_run))
@@ -865,6 +888,18 @@ fn capture_fixture_whole_work(
   assert_true(
     @execution.supplied_relation_read_cell(original, 1, 1)
     is Some(@admitted.Number(2)),
+  )
+  // A Store return can leave this exact frame. Cleanup may reenter once
+  // and a retry must observe the same placement without reviving ordinary use.
+  arena.leave_domain_retained_execution(execution).unwrap()
+  enter_original_file_source_cleanup(arena, execution, [owner], []).unwrap()
+  enter_original_file_source_cleanup(arena, execution, [owner], []).unwrap()
+  assert_true(
+    arena.observe_domain_retained_execution_cleanup_scope(execution)
+    is Ok(@resources.RetainedReadEntered),
+  )
+  assert_true(
+    arena.borrow_domain_retained_execution_ledger(execution) is Err(_),
   )
   let mut closed = false
   for _ in 0..<10000 {

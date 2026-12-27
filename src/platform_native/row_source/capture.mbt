@@ -380,6 +380,56 @@ fn NativeRelationFileCapture::current(
 }
 
 ///|
+/// A Store return can leave the physical Read while its Source children are
+/// still live. Check every borrower before entering cleanup on their behalf.
+/// A closed child has already dropped its execution and needs no new entry.
+pub fn enter_original_file_source_cleanup(
+  arena : @arena.InstalledArenaHost,
+  execution : @arena.InstalledArenaRetainedExecution,
+  captures : Array[NativeRelationFileCapture],
+  failures : Array[NativeRelationFileFailure],
+) -> Result[Unit, NativeRelationFileIssue] {
+  let mut pending = false
+  fn check(owner : NativeRelationFileCapture) -> Bool {
+    if owner.phase is Closed {
+      return true
+    }
+    pending = true
+    owner.same() &&
+    owner.arena is Some(host) &&
+    physical_equal(host, arena) &&
+    owner.execution is Some(original) &&
+    physical_equal(original, execution)
+  }
+  for owner in captures {
+    if !check(owner) {
+      return Err(ForeignOriginal)
+    }
+  }
+  for failure in failures {
+    if failure.owner is Some(owner) && !check(owner) {
+      return Err(ForeignOriginal)
+    }
+  }
+  if !pending {
+    return Ok(())
+  }
+  let placement = match
+    arena.observe_domain_retained_execution_scope(execution) {
+    Ok(value) => Ok(value)
+    Err(_) => arena.observe_domain_retained_execution_cleanup_scope(execution)
+  }
+  match placement {
+    Err(issue) => Err(Execution(issue))
+    Ok(@resources.RetainedReadEntered) => Ok(())
+    Ok(@resources.RetainedReadUnentered) =>
+      arena
+      .enter_domain_retained_execution_cleanup(execution)
+      .map_err(issue => Execution(issue))
+  }
+}
+
+///|
 fn NativeRelationFileCapture::cleanup_entered(self : Self) -> Bool {
   guard self.same() &&
     self.arena is Some(arena) &&

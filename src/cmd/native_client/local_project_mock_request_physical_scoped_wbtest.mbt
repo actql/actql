@@ -2611,36 +2611,23 @@ fn native_shared_file_effect_observes_and_previews(
   ).native_file_route_value("compute original file Effect Result")
   fn close_run() -> Unit raise {
     assert_true(executed.close())
+    state.read_lifetime.stop()
     assert_true(
-      @local_values.retire_installed_effect_captured_consumers(run).unwrap(),
-    )
-    state.effect_host = None
-    state.effect_capture = None
-    assert_true(state.stop_direct_source_scan())
-    for capture in state.acquisition.sources {
-      assert_true(capture.close().unwrap())
-    }
-    for read in state.acquisition.source_reads {
-      assert_true(
-        read
-        .release((original, _) => {
-          @local_values.retire_installed_source_read(original).map(_ => true)
-        })
-        .unwrap(),
+      state
+      .close_request(
+        Some(run),
+        [],
+        arena=facility.arena,
+        execution=facility.physical,
       )
-    }
-    state.acquisition.sources.clear()
-    state.acquisition.sources.shrink_to_fit()
-    state.acquisition.source_reads.clear()
-    state.acquisition.source_reads.shrink_to_fit()
-    state.acquisition.captured_inputs.clear()
-    state.acquisition.captured_inputs.shrink_to_fit()
-    state.acquisition.input_originals.clear()
-    state.acquisition.input_originals.shrink_to_fit()
-    @local_values.quiesce_installed_managed_run(run).unwrap()
-    state
-    .retire_direct_source_evidence()
-    .native_file_route_value("settle original Source evidence backing")
+      .native_file_route_value(
+        "return original Effect sources through Request cleanup",
+      ),
+    )
+    assert_true(state.acquisition.sources.is_empty())
+    assert_true(state.acquisition.source_reads.is_empty())
+    assert_true(state.acquisition.captured_inputs.is_empty())
+    assert_true(state.acquisition.input_originals.is_empty())
     // Release the logical holder in the original frame first. Its final ACK
     // becomes available only after the same native execution closes.
     match @local_values.retire_installed_managed_run(run) {

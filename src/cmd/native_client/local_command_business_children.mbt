@@ -300,7 +300,13 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
       return Err(CommandBusinessPublication)
     }
     if business.effect_model is Some(state) {
-      match state.close_request(business.request_run, business.model_work) {
+      match
+        state.close_request(
+          business.request_run,
+          business.model_work,
+          arena=host,
+          execution~,
+        ) {
         Err(Review(issue) | Model(issue)) =>
           return Err(CommandBusinessModel(issue))
         Err(Target(issue)) => return Err(local_effect_target_cause(issue))

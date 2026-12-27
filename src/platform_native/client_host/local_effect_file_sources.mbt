@@ -857,9 +857,23 @@ async fn NativeLocalFileEffectWork::capture_catalog_sources(
 }
 
 ///|
-pub fn NativeLocalFileEffectSources::retry_failed_sources(
+fn NativeLocalFileEffectSources::prepare_source_cleanup(
   self : Self,
+  arena : @arena.InstalledArenaHost,
+  execution : @arena.InstalledArenaRetainedExecution,
 ) -> Result[Bool, @row_file.NativeRelationFileIssue] {
+  // Returning Store children may have left this Request's physical Read.
+  // Failed acquisitions can hold that same Read even before the first capture.
+  match
+    @row_file.enter_original_file_source_cleanup(
+      arena,
+      execution,
+      self.sources,
+      self.source_failures,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
   for failure in self.source_failures {
     match failure.retry_cleanup() {
       Err(issue) => return Err(issue)
