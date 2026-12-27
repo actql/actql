@@ -133,6 +133,7 @@ fn NativeLocalJournalCapture::prepare_project_http_source(
         .at(index)
         .bind(entry => selection.definitions.get(entry.0)),
       transform~,
+      restoring=true,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue.adoption_issue())

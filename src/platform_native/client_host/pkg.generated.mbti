@@ -593,7 +593,7 @@ pub fn prepare_native_local_original_store_operation(NativeLocalJournalCapture, 
 
 pub fn prepare_native_local_product_configuration_capture_in_current_read_context(String, String, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalProductConfigurationCapture, NativeLocalAdoptionIssue]
 
-pub fn prepare_native_local_project_http_configuration(@run_publication_host.ClientProjectConnections, Int32, String, (Int64, Int64) -> Bool, definition? : String?, transform? : ((String) -> String?)?) -> Result[NativeLocalProjectHttpConfiguration, NativeLocalProjectHttpConfigurationIssue]
+pub fn prepare_native_local_project_http_configuration(@run_publication_host.ClientProjectConnections, Int32, String, (Int64, Int64) -> Bool, definition? : String?, transform? : ((String) -> String?)?, restoring? : Bool) -> Result[NativeLocalProjectHttpConfiguration, NativeLocalProjectHttpConfigurationIssue]
 
 pub fn prepare_native_local_registered_effect_plan(Array[NativeLocalEffectSiteSource], @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, (String, String)?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, FixedArray[@client_local_host.ClientInstalledEffectOperationDemand], files? : Array[LocalProjectMockEffectSourceInput], catalog? : Array[NativeLocalEffectCatalogQuery], model? : @client_local_host.ClientInstalledEffectModelDemand?, content? : @client_local_host.ClientInstalledEffectContentPreparation?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> Result[@client_local_host.ClientInstalledEffectManagedPlan, @client_local_host.ClientInstalledManagedRunIssue]
 
@@ -4714,6 +4714,7 @@ pub enum NativeLocalSourceReadFailure {
   DelegationUnavailable
   AccountDenied
   ComputeUnsupported
+  ProjectDecodePageRequired(String)
 }
 
 pub(all) enum NativeLocalSourceSavePreparationIssue {

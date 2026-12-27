@@ -32,6 +32,7 @@ pub fn prepare_native_local_project_http_configuration(
   fund : (Int64, Int64) -> Bool,
   definition~ : String? = None,
   transform~ : @list.RestPageTransform? = None,
+  restoring~ : Bool = false,
 ) -> Result[
   NativeLocalProjectHttpConfiguration,
   NativeLocalProjectHttpConfigurationIssue,
@@ -43,8 +44,8 @@ pub fn prepare_native_local_project_http_configuration(
   }
   let path = "connections." + connection_alias
   let builtin = project_registered_http_source(connector)
-  let registration = match (builtin, definition) {
-    (Some(registration), None) if transform is None => registration
+  let (registration, missing_decode_page) = match (builtin, definition) {
+    (Some(registration), None) if transform is None => (registration, None)
     (Some(_), _) =>
       return Err(
         ProjectHttpConnection({
@@ -73,7 +74,9 @@ pub fn prepare_native_local_project_http_configuration(
           @utf8.encode(wire),
         ) {
         Ok((registration, requires_transform)) if requires_transform ==
-          (transform is Some(_)) => registration
+          (transform is Some(_)) => (registration, None)
+        Ok((registration, true)) if restoring =>
+          (registration, Some(connection_alias))
         Ok((_, true)) =>
           return Err(
             ProjectHttpConnection({ path: field, reason: TransformRequiresSdk, }),
@@ -83,7 +86,8 @@ pub fn prepare_native_local_project_http_configuration(
       }
     }
   }
-  let reader = match registration.reader.prepare(transform~) {
+  let reader = match
+    registration.reader.prepare(transform~, missing_decode_page~) {
     Ok(value) => value
     Err(issue) => return Err(RegisteredReader(issue))
   }

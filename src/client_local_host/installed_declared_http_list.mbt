@@ -114,10 +114,15 @@ pub fn admit_installed_rest_list(
   adoption : InstalledHttpSourceAdoption,
   selected : @list.RestListDefinition,
   transform~ : @list.RestPageTransform? = None,
+  missing_decode_page~ : String? = None,
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
-  guard (selected.transform is Some(_)) == (transform is Some(_)) else {
-    return Err(Profile)
+  let decoder_available_or_restored = match
+    (selected.transform, transform, missing_decode_page) {
+    (Some(_), Some(_), None) | (None, None, None) => true
+    (Some(_), None, Some(connection)) => !connection.is_empty()
+    _ => false
   }
+  guard decoder_available_or_restored else { return Err(Profile) }
   let request_headers = [("accept", "application/json")]
   if selected.version_header is Some(header) {
     request_headers.push(header)
@@ -136,7 +141,16 @@ pub fn admit_installed_rest_list(
     },
     (),
     transform~,
-  )
+  ).map(definition => {
+    match missing_decode_page {
+      Some(connection) =>
+        {
+          ..definition,
+          reader: Pages(_ => Err(ProjectDecodePageRequired(connection))),
+        }
+      None => definition
+    }
+  })
 }
 
 ///|

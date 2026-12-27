@@ -25,6 +25,7 @@ pub enum NativeLocalSourceReadFailure {
   DelegationUnavailable
   AccountDenied
   ComputeUnsupported
+  ProjectDecodePageRequired(String)
 }
 
 ///|
@@ -123,6 +124,11 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
       )
     SourceUnavailable =>
       ("ACTQL_E_SOURCE_READ_UNAVAILABLE", "The Source read could not complete")
+    ProjectDecodePageRequired(connection) =>
+      (
+        "ACTQL_E_SOURCE_READ_UNAVAILABLE",
+        "connections." + connection + ".definition requires SDK decodePage",
+      )
     HttpRetryWaitFailed =>
       (
         "ACTQL_E_SOURCE_RETRY_UNAVAILABLE", "The Source read could not wait for its next request",

@@ -45,6 +45,7 @@ pub struct PreparedHttpSourceReader {
 pub fn InstalledHttpSourceReader::prepare(
   self : Self,
   transform~ : @list.RestPageTransform? = None,
+  missing_decode_page~ : String? = None,
 ) -> Result[
   PreparedHttpSourceReader,
   @local.InstalledHttpSourceInstallationIssue,
@@ -54,9 +55,12 @@ pub fn InstalledHttpSourceReader::prepare(
     Rest(read) =>
       read().map(definition => {
         let admit = (adoption, _) => {
-          @local.admit_installed_rest_list(adoption, definition, transform~).map(
-            @local.installed_http_source_admission,
-          )
+          @local.admit_installed_rest_list(
+            adoption,
+            definition,
+            transform~,
+            missing_decode_page~,
+          ).map(@local.installed_http_source_admission)
         }
         { origin: Default(definition.origin), admit, }
       })

@@ -10,6 +10,7 @@ pub(all) enum InstalledHttpSourceCodecIssue {
   InvalidResponse
   DuplicateIdentity
   IdentityMismatch
+  ProjectDecodePageRequired(String)
 }
 
 ///|

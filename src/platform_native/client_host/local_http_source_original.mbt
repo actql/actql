@@ -988,6 +988,8 @@ fn installed_http_source_codec_failure(
     InvalidResponse => HttpInvalidResponse
     DuplicateIdentity => HttpDuplicateKey
     IdentityMismatch => HttpIdentityMismatch
+    ProjectDecodePageRequired(connection) =>
+      ProjectDecodePageRequired(connection)
   }
 }
 

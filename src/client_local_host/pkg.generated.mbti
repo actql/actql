@@ -110,7 +110,7 @@ pub fn admit_installed_projected_http_file_listing(InstalledHttpSourceAdoption, 
 
 pub fn admit_installed_projected_http_source(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
-pub fn admit_installed_rest_list(InstalledHttpSourceAdoption, @declared_list.RestListDefinition, transform? : ((String) -> String?)?) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
+pub fn admit_installed_rest_list(InstalledHttpSourceAdoption, @declared_list.RestListDefinition, transform? : ((String) -> String?)?, missing_decode_page? : String?) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
 pub fn[I] admit_request_effect_captured_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientRequestPreparationIssue]
 
@@ -3463,6 +3463,7 @@ pub(all) enum InstalledHttpSourceCodecIssue {
   InvalidResponse
   DuplicateIdentity
   IdentityMismatch
+  ProjectDecodePageRequired(String)
 }
 
 pub(all) struct InstalledHttpSourceCommandCredential {

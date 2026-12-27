@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import type {RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import type {RestConnectorOptions} from '@actql/local-node';
-import {openHttpsExchangeFixture} from '../../../adapters/site-node/https-exchange-fixture.mjs';
+import {fixtureCertificates, openHttpsExchangeFixture} from '../../../adapters/site-node/https-exchange-fixture.mjs';
 import {createOwnedScratch} from '../../owned-scratch.mjs';
 import {observeOwnScopedStateFds} from '../external-rest/conformance.mjs';
 import {externalRestProvider} from '../external-rest/provider.fixture.mjs';
@@ -78,10 +78,12 @@ async function restProject() {
     installation: {directory, restConnectors}});
   const openValue = (project: Record<string, unknown>) => connect({mode: 'local', project,
     installation: {directory, restConnectors: {projectDirectory: scratch.path}}});
-  const select = (alias: string, connection: Awaited<ReturnType<typeof sampleProvider>>['connection']) =>
+  type SampleConnection = Awaited<ReturnType<typeof sampleProvider>>['connection'];
+  const selectConnections = (connections: Record<string, SampleConnection>) =>
     writeFile(join(scratch.path, 'connectors.json'), JSON.stringify({
-      version: 'actql-connectors/0.1', connections: {[alias]: connection},
+      version: 'actql-connectors/0.1', connections,
     }), {mode: 0o600});
+  const select = (alias: string, connection: SampleConnection) => selectConnections({[alias]: connection});
   const submit = async (query: string, nonce: string, expected: typeof rows, restConnectors?: RestConnectorOptions) => {
     await using client = await openLocal(restConnectors);
     const submission = client.newSubmission({nonce});
@@ -130,7 +132,8 @@ async function restProject() {
   };
 
   const publish = () => publishSource({directory, projectDirectory: scratch.path});
-  return {scratch, directory, consumer, native, openLocal, openValue, select, submit, submitViaCli, readCold, publish};
+  return {scratch, directory, consumer, native, openLocal, openValue, select, selectConnections,
+    submit, submitViaCli, readCold, publish};
 }
 
 test('the public Project retains a two-page Run and cancels a later read at the held second page', async t => {
@@ -454,5 +457,169 @@ ${error.stderr ?? ''}`));
   assert.deepEqual(await project.readCold(transformedRun, 'external-transformed-result'), transformed);
   assert.deepEqual(provider.targetsSeen(), [...targets, ...targets, ...targets]);
   await exerciseDecoderRefusals(project.openLocal, query, provider.targetsSeen, targets[0], rows[0]);
+  project.scratch.passed();
+});
+
+const reconnectMixedRestProject = `
+import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {once} from 'node:events';
+import {readFile} from 'node:fs/promises';
+import {createServer} from 'node:https';
+import {join} from 'node:path';
+import {promisify} from 'node:util';
+import {connect} from '@actql/node';
+
+const [directory, originalsFile, mode, certificateRoot] = process.argv.slice(1);
+const originals = JSON.parse(await readFile(originalsFile, 'utf8'));
+async function checkSaved(options) {
+  const client = await connect(options);
+  try {
+    const results = [];
+    for (const {run} of originals) {
+      const saved = await client.attach(run);
+      assert.deepEqual(saved.ref, run);
+      assert.equal((await saved.status()).status, 'succeeded');
+      results.push(await saved.result('entries').all());
+    }
+    return results;
+  } finally { await client.close(); }
+}
+if (mode === 'local') {
+  const installation = {directory};
+  console.log(JSON.stringify({pid: process.pid, results: await checkSaved({
+    mode: 'local', owner: 'local', durability: 'durable', installation,
+  })}));
+} else {
+  const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
+  const account = await readFile(join(directory, 'source', 'account.json'));
+  const token = 'mixed-project-fixture-token';
+  const principal = 'local-cli';
+  const host = await openInstalledRemoteHttpHost({
+    directory, workspaceId: 'mixed-rest-project',
+    authenticate: header => header === 'Bearer ' + token ? principal : undefined,
+    authorization: {principal, connection: 'local', realization: 'https-source-query',
+      currentAccount: subject => subject === principal ? account : undefined},
+  });
+  const server = createServer({
+    key: await readFile(join(certificateRoot, 'resource.key')),
+    cert: await readFile(join(certificateRoot, 'resource.crt')),
+  }, host.handler);
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const endpoint = 'https://127.0.0.1:' + server.address().port + '/';
+    const results = await checkSaved({
+      mode: 'remote', endpoint, token, durability: 'durable',
+    });
+    const python = process.env.ACTQL_CONNECTOR_ADDITION_PYTHON;
+    let pythonResults;
+    if (python !== undefined) {
+      const script = [
+        'import json, os, ssl, sys',
+        'from actql_sdk import Client',
+        'endpoint, token, ca, originals_path = sys.argv[1:]',
+        'with open(originals_path, encoding="utf-8") as source:',
+        '    originals = json.load(source)',
+        'with Client.connect(endpoint, token, verify=ssl.create_default_context(cafile=ca)) as client:',
+        '    results = []',
+        '    for original in originals:',
+        '        saved = client.attach(original["run"])',
+        '        assert dict(saved.ref) == original["run"]',
+        '        assert saved.status()["status"] == "succeeded"',
+        '        results.append(saved.result("entries").all(max_rows=8))',
+        'print(json.dumps(dict(pid=os.getpid(), results=results)))',
+      ].join('\\n');
+      const child = promisify(execFile)(python, [
+        '-I', '-c', script, endpoint, token, join(certificateRoot, 'ca.crt'), originalsFile,
+      ], {timeout: 20_000, maxBuffer: 64 * 1024});
+      pythonResults = JSON.parse((await child).stdout);
+      assert.equal(pythonResults.pid, child.child.pid);
+    }
+    console.log(JSON.stringify({pid: process.pid, results, pythonResults}));
+  } finally {
+    server.closeAllConnections();
+    try {
+      if (server.listening) {
+        await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      }
+    } finally { await host.close(); }
+  }
+}
+`;
+
+test('a mixed adopted REST Project reopens both Results without its second decoder', async t => {
+  const project = await restProject();
+  t.after(() => project.scratch.close());
+  const root = project.scratch.path;
+  const shop = await sampleProvider(t, root, 'shop-project-token', rows);
+  const rawSecondRows = rows.map(row => ({...row, label: 'second ' + row.label}));
+  const second = await sampleProvider(t, root, 'second-project-token', rawSecondRows);
+  const transformed = rawSecondRows.map(row => ({...row, label: row.label.toUpperCase()}));
+  const definition = JSON.parse(await readFile(join(root, 'sample-http.json'), 'utf8'));
+  await writeFile(join(root, 'second-http.json'), JSON.stringify({...definition, transform: 'decode-page.mjs'}), {flag: 'wx'});
+  await project.selectConnections({
+    shop: shop.connection,
+    second: {...second.connection, definition: './second-http.json'},
+  });
+  const projectedPages: unknown[] = [];
+  const decoders: RestConnectorOptions = {projectDirectory: root, decodePage: {
+    second(wire) {
+      const original: typeof rows = JSON.parse(wire);
+      projectedPages.push(original);
+      return JSON.stringify(original.map(row => ({...row, label: row.label.toUpperCase()})));
+    },
+  }};
+  const originals = [
+    await project.submit(entriesQuery('shop'), 'mixed-original-shop', rows, decoders),
+    await project.submit(entriesQuery('second'), 'mixed-original-second', transformed, decoders),
+  ];
+  assert.deepEqual(projectedPages, rawSecondRows.map(row => [row]));
+  assert.deepEqual(shop.targetsSeen(), targets);
+  assert.deepEqual(second.targetsSeen(), targets);
+  await Promise.all(['sample-http.json', 'second-http.json'].map(name => unlink(join(root, name))));
+  const originalsFile = join(root, 'mixed-originals.json');
+  await writeFile(originalsFile, JSON.stringify(originals), {flag: 'wx'});
+  await fixtureCertificates(root);
+  for (const mode of ['local', 'https']) {
+    const cold = execute(process.execPath, [
+      '--input-type=module', '-e', reconnectMixedRestProject, project.directory, originalsFile, mode, root,
+    ], {cwd: project.consumer, timeout: 45_000, maxBuffer: 64 * 1024,
+      env: {...process.env, NODE_EXTRA_CA_CERTS: join(root, 'ca.crt')}});
+    assert(cold.child.pid);
+    const observed = JSON.parse((await cold).stdout);
+    assert.equal(observed.pid, cold.child.pid);
+    assert.notEqual(observed.pid, process.pid);
+    assert.deepEqual(observed.results, [rows, transformed]);
+    if (mode === 'https' && process.env.ACTQL_CONNECTOR_ADDITION_PYTHON !== undefined) {
+      assert.notEqual(observed.pythonResults.pid, process.pid);
+      assert.notEqual(observed.pythonResults.pid, observed.pid);
+      assert.deepEqual(observed.pythonResults.results, [rows, transformed]);
+    }
+  }
+  if (process.env.ACTQL_CONNECTOR_ADDITION_PYTHON === undefined) {
+    t.diagnostic('Python Remote replay requires ACTQL_CONNECTOR_ADDITION_PYTHON with the installed SDK.');
+  }
+  assert.deepEqual(await project.readCold(originals[0], 'mixed-cold-shop'), rows);
+  assert.deepEqual(await project.readCold(originals[1], 'mixed-cold-second'), transformed);
+  assert.deepEqual(shop.targetsSeen(), targets);
+  assert.deepEqual(second.targetsSeen(), targets);
+  assert.deepEqual(projectedPages, rawSecondRows.map(row => [row]));
+
+  await project.submit(entriesQuery('shop'), 'mixed-new-shop', rows);
+  {
+    await using client = await project.openLocal();
+    const submissionRef = client.newSubmission({nonce: 'mixed-missing-second-decoder'});
+    const refused = await client.startSource(entriesQuery('second'), {format: 'sql', submissionRef});
+    const failed = await refused.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+    assert.equal(failed.status, 'failed', JSON.stringify(failed));
+    assert.equal(failed.control?.physical_stop, 'confirmed');
+    assert.equal(failed.terminal_error?.code, 'ACTQL_E_SOURCE_READ_UNAVAILABLE');
+    assert.match(failed.terminal_error?.message ?? '', /connections\.second\.definition requires SDK decodePage/u);
+    assert.equal(failed.result_available, false);
+  }
+  assert.deepEqual(shop.targetsSeen(), [...targets, ...targets]);
+  assert.deepEqual(second.targetsSeen(), targets);
+  assert.deepEqual(projectedPages, rawSecondRows.map(row => [row]));
   project.scratch.passed();
 });

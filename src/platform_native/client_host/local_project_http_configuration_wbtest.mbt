@@ -212,6 +212,33 @@ test "an external Project selects the common REST reader and reports a required 
       ),
     ),
   )
+  let decoded = prepare_native_local_project_http_configuration(
+    connections,
+    0,
+    "/project",
+    (_, _) => true,
+    definition=Some(transform),
+    transform=Some(rows => Some(rows)),
+  ).unwrap()
+  let restored = prepare_native_local_project_http_configuration(
+    connections,
+    0,
+    "/project",
+    (_, _) => true,
+    definition=Some(transform),
+    restoring=true,
+  ).unwrap()
+  assert_eq(decoded.definition_cid, restored.definition_cid)
+  assert_eq(
+    project_http_configuration_definition(decoded, "installed-harbor").declaration.views.map(view => {
+        view.resource
+      },
+    ),
+    project_http_configuration_definition(restored, "installed-harbor").declaration.views.map(view => {
+        view.resource
+      },
+    ),
+  )
 }
 
 ///|
