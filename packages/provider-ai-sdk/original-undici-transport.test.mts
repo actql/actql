@@ -11,6 +11,7 @@ import {channel} from 'node:diagnostics_channel';
 import net from 'node:net';
 import {setImmediate as turn} from 'node:timers/promises';
 import {gzipSync} from 'node:zlib';
+import {Client} from 'undici';
 import {fixtureStructuredChatOptions, prepareSelectedChat} from './selected-chat.fixture.mjs';
 import {createOriginalUndiciFetch, fixedOriginalTransportTimeouts} from '@actql/local-node/_internal/model-http-transport';
 import {createSdkStructuredModelPreflight as createModelPort} from './_internal/model-port.mjs';
@@ -793,6 +794,62 @@ for (const [mode, title] of [
         await new Promise(resolve => peer.close(resolve));
       }
     `, mode, fifo], {env: {...process.env, UV_THREADPOOL_SIZE: '1'}, timeout: 5000, stdio: 'pipe'});
+  });
+}
+
+for (const failure of ['false', 'reject']) {
+  test(`registered SDK retries a completed ${failure} physical cleanup on explicit close`, {timeout: 5000}, async t => {
+    const connect = net.connect;
+    let socket: net.Socket | undefined;
+    t.mock.method(net, 'connect', (...args: unknown[]) => {
+      socket = Reflect.apply(connect, net, args);
+      return socket;
+    });
+    const f = await fixture(t, (_, response) => response.end('{}'), {
+      transportTimeouts: {connectMs: 1000, headersMs: 1000, bodyMs: 1000, callMs: 1000},
+    });
+    const handle = f.prepare();
+    startSdkTransport(handle);
+    await until(() => pollSdkTransport(handle), value => value.kind === 'response');
+    assert.ok(socket);
+    const originalSocket = socket;
+    const destroy = Client.prototype.destroy;
+    const refused = new Error('fixture original cleanup refusal');
+    let attempts = 0;
+    let bindingRetirementRefused = false;
+    t.mock.method(Client.prototype, 'destroy', function(this: Client, ...args: unknown[]) {
+      if (args.length !== 0) return Reflect.apply(destroy, this, args);
+      if (++attempts !== 1) return Reflect.apply(destroy, this, []);
+      // A refused Client return becomes false in the physical adapter.
+      if (failure === 'false') return Promise.reject(refused);
+      const destroyed: Promise<void> = Reflect.apply(destroy, this, []);
+      return destroyed.then(() => {
+        // A failure while retiring the original read binding rejects the
+        // same cleanup after Client destruction. Restore it for retry.
+        const descriptor = Object.getOwnPropertyDescriptor(originalSocket, 'read');
+        assert.ok(descriptor);
+        Object.defineProperty(originalSocket, 'read', {
+          configurable: true,
+          get() {
+            bindingRetirementRefused = true;
+            Object.defineProperty(originalSocket, 'read', descriptor);
+            throw refused;
+          },
+        });
+      });
+    });
+
+    const first = awaitSdkOriginalIoCleanup(handle);
+    assert.equal(progressSdkOriginalIoCleanup(handle), false);
+    assert.equal(attempts, 1);
+    assert.equal(await first, false);
+    assert.equal(bindingRetirementRefused, failure === 'reject');
+    assert.equal(attempts, 1);
+    assert.equal(cleanupSdkPreparation(handle), false);
+    assert.equal(attempts, 2);
+    await until(() => cleanupSdkPreparation(handle), value => value === true);
+    assert.equal(attempts, 2);
+    assert.equal(f.calls.length, 1);
   });
 }
 

@@ -589,6 +589,9 @@ function advanceOriginalPhysicalCleanup(state: PreparationState, transport: Tran
     transport.physicalRetirement = transport.physicalCleanup!().then(retired => {
       transport.physicalRetired = retired === true;
     }, () => { /* Preserve the same original physical cleanup duty. */ }).finally(() => {
+      // A settled failure can be retried by the existing close owner. An
+      // expired join leaves this Promise alone while it is still in flight.
+      transport.physicalRetirement = undefined;
       try { state.notify?.(); } catch { /* Physical wake is not Run release. */ }
     });
   }
