@@ -9,6 +9,7 @@ pub(all) enum NativeHttpIssue {
   Cancelled
   Closed
   DeadlineExpired
+  KeyedRequestDeadline
   /// The configured bearer credential file was unreadable, empty, oversized,
   /// malformed or not private to this user; nothing was sent.
   CredentialUnavailable

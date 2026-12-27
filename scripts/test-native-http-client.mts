@@ -398,6 +398,21 @@ verification: try {
     const nativeStoreTransferBase = '/v1/transfer-store/uploads';
     const isNativeStoreTransferRequest =
       request.url?.startsWith('/v1/transfer-store/');
+    if (request.url?.startsWith('/blocking-keyed-deadline/')) {
+      if (request.method !== 'GET' || request.headers.authorization !== 'Bearer native-secret') {
+        response.writeHead(403).end();
+        return;
+      }
+      if (request.url.endsWith('/complete')) {
+        response.writeHead(200).end('complete');
+        return;
+      }
+      response.writeHead(200, {'content-length': '9'});
+      response.write('123', () => {
+        if (request.url?.endsWith('/peer')) response.socket?.destroy();
+      });
+      return;
+    }
     if (request.url === '/disconnect') {
       request.socket.destroy();
       return;

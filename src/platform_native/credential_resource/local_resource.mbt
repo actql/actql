@@ -485,6 +485,7 @@ pub fn native_credential_http_exchange(
   resolve_secret~ : (() -> Bytes?)? = None,
   authentication~ : @io.RestAuth = @io.rest_bearer_auth(),
   acquired_secret~ : Bytes? = None,
+  keyed_deadline~ : Bool = false,
 ) -> (NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[
   @http.NativeHttpResponse,
   @effect.EffectSendFailure[@http.NativeHttpIssue],
@@ -519,6 +520,7 @@ pub fn native_credential_http_exchange(
       adopted_ca~,
       direct_origin~,
       authentication~,
+      keyed_deadline~,
       before_send=() => {
         let permitted = current()
         entered.val = permitted

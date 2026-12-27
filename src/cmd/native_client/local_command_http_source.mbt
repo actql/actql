@@ -140,7 +140,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
           }
         },
         exchange: (_, source) => {
-          fn(request, token, max_response_bytes, current) {
+          fn(request, token, max_response_bytes, current, keyed_deadline) {
             let exchange = @raw_resource.native_credential_http_exchange(
               client,
               physical.max_secret_bytes,
@@ -149,6 +149,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
               direct_origin=true,
               authentication=physical.authentication,
               acquired_secret=Some(token),
+              keyed_deadline~,
             )
             let entered = Ref(false)
             match
@@ -175,6 +176,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
         failure: issue => {
           match issue {
             CapacityExceeded => ResponseLimit
+            KeyedRequestDeadline => KeyedDeadline
             CredentialUnavailable | DeadlineExpired => CredentialDenied
             InvalidRequest => InvalidResponse
             _ => Unavailable

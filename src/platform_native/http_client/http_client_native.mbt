@@ -265,6 +265,7 @@ extern "C" fn client_request_with_bearer_ffi(
   ca_length : Int32,
   direct_origin : Bool,
   expires_at_milliseconds : Int64,
+  keyed_deadline : Bool,
   capture_headers : Bool,
   capture : @io.CredentialResponseHeaderCapture,
   feed : FuncRef[(@io.CredentialResponseHeaderCapture, Bytes) -> Unit],
@@ -1067,6 +1068,7 @@ pub fn Client::request_with_bearer(
   adopted_ca~ : Bytes? = None,
   direct_origin~ : Bool = false,
   authentication~ : @io.RestAuth = @io.rest_bearer_auth(),
+  keyed_deadline~ : Bool = false,
 ) -> Result[NativeHttpResponse, NativeHttpIssue] {
   if !url.has_prefix("https://") ||
     url.length() > 8192 ||
@@ -1124,6 +1126,7 @@ pub fn Client::request_with_bearer(
       ca.length(),
       direct_origin,
       expires_at_milliseconds,
+      keyed_deadline,
       !declaration.names().is_empty(),
       capture,
       fn(state, line) { state.accept(line) },
@@ -1214,6 +1217,7 @@ fn bearer_request_issue(client : Client, status : Int32) -> NativeHttpIssue {
     5 => CredentialUnavailable
     6 => InvalidRequest
     7 => UnsupportedTarget
+    8 => KeyedRequestDeadline
     _ => Transport(decode_diagnostic(client_error_ffi(client)))
   }
 }

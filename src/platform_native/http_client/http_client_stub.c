@@ -1706,11 +1706,46 @@ invalid:
   return NULL;
 }
 
+static bool actql_http_realtime_milliseconds(int64_t *value) {
+  struct timespec now;
+  if (clock_gettime(CLOCK_REALTIME, &now) != 0 ||
+      now.tv_sec < 0 || now.tv_sec > INT64_MAX / 1000) return false;
+  int64_t seconds = now.tv_sec * 1000;
+  int64_t fraction = now.tv_nsec / 1000000;
+  if (seconds > INT64_MAX - fraction) return false;
+  *value = seconds + fraction;
+  return true;
+}
+
 static bool actql_http_credential_deadline_current(int64_t expires_at) {
-  struct timespec observed_time;
-  return expires_at > 0 && clock_gettime(CLOCK_REALTIME, &observed_time) == 0 &&
-    observed_time.tv_sec >= 0 && observed_time.tv_sec <= INT64_MAX / 1000 &&
-    observed_time.tv_sec * 1000 + observed_time.tv_nsec / 1000000 < expires_at;
+  int64_t now;
+  return expires_at > 0 && actql_http_realtime_milliseconds(&now) && now < expires_at;
+}
+
+typedef struct {
+  actql_native_http_client *client;
+  int64_t deadline;
+  bool expired;
+} actql_http_keyed_progress;
+
+// Only this callback can attest that the Keyed deadline stopped this transfer.
+// libcurl connect/operation timeouts and peer errors keep their original code.
+static int actql_http_keyed_transfer_progress(
+  void *context,
+  curl_off_t download_total,
+  curl_off_t download_now,
+  curl_off_t upload_total,
+  curl_off_t upload_now
+) {
+  actql_http_keyed_progress *progress = context;
+  if (actql_transfer_progress(progress->client, download_total, download_now, upload_total, upload_now))
+    return 1;
+  int64_t now;
+  if (progress->deadline > 0 && actql_http_realtime_milliseconds(&now) && now >= progress->deadline) {
+    progress->expired = true;
+    return 1;
+  }
+  return 0;
 }
 
 // One step of this Client's original transfer. The optional wait belongs to
@@ -1827,6 +1862,7 @@ typedef struct {
   int32_t max_secret_bytes;
   actql_http_pem_blob ca;
   bool direct_origin;
+  bool keyed_deadline;
   const unsigned char *resolved_bearer;
   size_t resolved_bearer_length;
 } actql_http_send_guard;
@@ -1944,6 +1980,9 @@ static int32_t actql_native_http_client_request_owned(
   actql_native_http_transfer *transfer = incremental ?
     malloc(sizeof(actql_native_http_transfer)) : NULL;
   if (transfer) memset(transfer, 0, sizeof(*transfer));
+  // Only the blocking Source call can borrow this stack-owned observation.
+  bool keyed = !incremental && before_send && before_send->keyed_deadline;
+  actql_http_keyed_progress progress = {.client = client};
   char sync_error[ACTQL_CURL_ERROR_SIZE] = {0};
   char *error_buffer = transfer ? transfer->error_buffer : sync_error;
   bool configured = !incremental || transfer != NULL;
@@ -2027,8 +2066,9 @@ static int32_t actql_native_http_client_request_owned(
     ACTQL_SET(ACTQL_CURLOPT_HEADERDATA, capture);
   }
   ACTQL_SET(ACTQL_CURLOPT_NOPROGRESS, 0L);
-  ACTQL_SET(ACTQL_CURLOPT_XFERINFOFUNCTION, actql_transfer_progress);
-  ACTQL_SET(ACTQL_CURLOPT_XFERINFODATA, client);
+  ACTQL_SET(ACTQL_CURLOPT_XFERINFOFUNCTION,
+    keyed ? actql_http_keyed_transfer_progress : actql_transfer_progress);
+  ACTQL_SET(ACTQL_CURLOPT_XFERINFODATA, keyed ? (void *)&progress : (void *)client);
 #undef ACTQL_SET
   // Recheck the original installation after configuration, immediately before
   // entering transport. This never adopts a newly replaced credential file.
@@ -2100,6 +2140,14 @@ static int32_t actql_native_http_client_request_owned(
     actql_set_client_error(client, "initialize incremental HTTP request failed");
     configured = false;
   }
+  if (configured && keyed) {
+    int64_t now;
+    if (actql_http_realtime_milliseconds(&now) &&
+        (expires_at_milliseconds <= now ||
+         expires_at_milliseconds - now < client->operation_timeout_ms)) {
+      progress.deadline = expires_at_milliseconds;
+    }
+  }
   CURLcode code = configured
     ? client->library->easy_perform(curl)
     : ACTQL_CURLE_WRITE_ERROR;
@@ -2124,8 +2172,10 @@ static int32_t actql_native_http_client_request_owned(
   free(url_text);
   free(transfer);
   if (client->capacity_exceeded) return 1;
-  if (atomic_load_explicit(&client->cancelled, memory_order_relaxed) ||
-      code == ACTQL_CURLE_ABORTED_BY_CALLBACK) return 2;
+  if (atomic_load_explicit(&client->cancelled, memory_order_relaxed)) return 2;
+  if (code == ACTQL_CURLE_ABORTED_BY_CALLBACK) {
+    return progress.expired ? 8 : 2;
+  }
   return code == ACTQL_CURLE_OK ? 0 : -1;
 }
 
@@ -2250,7 +2300,7 @@ int32_t actql_native_http_client_request_with_bearer(
   moonbit_bytes_t operand, int32_t operand_length, int32_t material,
   int32_t max_secret_bytes, int32_t max_response_bytes,
   moonbit_bytes_t ca, int32_t ca_length, bool direct_origin,
-  int64_t expires_at_milliseconds,
+  int64_t expires_at_milliseconds, bool keyed_deadline,
   bool capture_headers, void *header_state, actql_http_header_feed feed_header,
   moonbit_bytes_t credential_line, int32_t credential_name_length,
   int32_t credential_line_length,
@@ -2263,6 +2313,7 @@ int32_t actql_native_http_client_request_with_bearer(
   actql_http_send_guard guard = {
     .state = before_send, .authorize = authorize_send, .max_secret_bytes = max_secret_bytes,
     .ca = {(void *)ca, ca_length > 0 ? (size_t)ca_length : 0, 0}, .direct_origin = direct_origin,
+    .keyed_deadline = keyed_deadline,
   };
   if (!before_send || !authorize_send || max_secret_bytes <= 0 ||
       max_response_bytes < 0 || max_response_bytes > client->max_response_bytes ||
