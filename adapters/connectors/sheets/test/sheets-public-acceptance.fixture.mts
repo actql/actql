@@ -634,6 +634,41 @@ test('Sheets range Command refuses foreign Command, Result, target and input sel
   hidden.state.acceptanceComplete = true;
 });
 
+test('Sheets range Command and clear distinguish a refused metadata GET from a foreign spreadsheet', async t => {
+  for (const [commandKind, local] of [[true, true], ['clear', false]] as const) {
+    const setup = await installation(t, {rangeCommand: commandKind});
+    const [command] = (await setup.publish(true)).commands!;
+    const open = await setup.openEffect(local);
+    const client = open.client ?? await open.as('owner-token');
+    const program = commandKind === 'clear' ? clearProgram(command.commandRef)
+      : rangeProgram(command.commandRef, [row, {...row, text: 'second'}]);
+    for (const [fault, code] of [
+      ['http-rejected', 'ACTQL_E_SOURCE_HTTP_REJECTED'],
+      ['foreign-spreadsheet', 'ACTQL_E_SOURCE_INVALID_RESPONSE'],
+    ] as const) {
+      setup.state.metadataFault = fault;
+      const prior = setup.api.seen().length;
+      const submissionRef = client.newSubmission({nonce: fault});
+      const run = await client.startSource(program, {format: 'json', submissionRef});
+      const refused = await settled(run);
+      assert.equal(refused.status, 'failed', JSON.stringify(refused));
+      assert.equal(refused.terminal_error?.code, code, JSON.stringify(refused));
+      assert.equal(refused.result_available, false);
+      assert.deepEqual((await client.checkpoints()).items, []);
+      assert.deepEqual(setup.api.seen().slice(prior).map(({method, pathname}) => [method, pathname]),
+        [['GET', '/v4/spreadsheets/book']]);
+      assert.deepEqual(setup.state.updated, []);
+      assert.deepEqual(setup.state.cleared, []);
+      const found = await client.lookupSubmission(submissionRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.admission.ref, run.ref);
+    }
+    await client.close();
+    if (!open.client) await open.close();
+    setup.state.acceptanceComplete = true;
+  }
+});
+
 test('Sheets range Command uses the real Local and HTTPS approval owners and original saved request', async t => {
   const rows = [row, {...row, text: 'second', number: -2.5, flag: true}];
   for (const local of [true, false]) {

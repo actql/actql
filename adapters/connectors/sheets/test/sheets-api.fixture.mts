@@ -32,6 +32,7 @@ type WriteRequest = Readonly<{
 type ReadRequest = Readonly<{dataFilters: readonly Readonly<{gridRange?: Range}>[]; includeGridData?: boolean}>;
 type FixtureState = {
   beforeMetadataReply?: () => Promise<void>;
+  metadataFault?: 'http-rejected' | 'foreign-spreadsheet';
   appendSheetId?: number; gridRows?: readonly Row[]; rangeCommand?: boolean | 'clear';
   cleared: WriteRequest[]; updated: (CellScalar | undefined)[][][];
   appended: (CellScalar | undefined)[][]; onAppend?: () => unknown;
@@ -43,7 +44,9 @@ export function sheetsRoutes(state: ReadState) {
   return [
     {method: 'GET', pathname: '/v4/spreadsheets/book', async handle() {
       await state.beforeMetadataReply?.();
-      return {body: {spreadsheetId: 'book', sheets: [
+      if (state.metadataFault === 'http-rejected') return {status: 403, body: {}};
+      const spreadsheetId = state.metadataFault === 'foreign-spreadsheet' ? 'foreign-book' : 'book';
+      return {body: {spreadsheetId, sheets: [
         {properties: {sheetId: 0, sheetType: 'GRID',
           gridProperties: {rowCount: 100, columnCount: 3}}},
         {properties: {sheetId: state.appendSheetId ?? 7, sheetType: 'GRID',
