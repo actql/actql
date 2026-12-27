@@ -89,6 +89,12 @@ test "ordinary Store Manifest requires a declared Result that no Effect consumes
         run_definition, run_invocation, observation, 65536, 4096, 32,
       ).unwrap(),
     )
+    assert_eq(
+      @publication_host.client_effect_local_artifact_invocation_cid(
+        artifacts[artifacts.length() - 1],
+      ),
+      @publication_host.client_effect_local_invocation_cid(invocation),
+    )
     receipts.push(receipt)
   }
   // Passing only the consumed member cannot represent the complete Manifest.

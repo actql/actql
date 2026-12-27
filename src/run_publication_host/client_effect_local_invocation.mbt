@@ -111,6 +111,32 @@ fn issue_source_free_effect_unit_invocation(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
+  let (unit_definition_cid, used_values_cid, local_contracts_cid, policy_cid) = match
+    checked_source_free_effect_unit(owner, unit, captured) {
+    Ok(identity) => identity
+    Err(issue) => return Err(issue)
+  }
+  issue_client_local_unit_invocation(
+    owner,
+    unit,
+    unit_definition_cid,
+    used_values_cid,
+    local_contracts_cid,
+    policy_cid,
+    [],
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+/// Check the original Unit without encoding another Invocation for each Result.
+fn checked_source_free_effect_unit(
+  owner : PreparedClientEffectComputation,
+  unit : Int32,
+  captured : @strategy.CapturedEffectInputs?,
+) -> Result[(String, String, String, String), ClientEffectLocalInvocationIssue] {
   let program = @checked.effect_program_static_checked_computation(
     owner.candidate,
   )
@@ -127,17 +153,13 @@ fn issue_source_free_effect_unit_invocation(
     @checked.unit_import_cid_count(program, unit) != Some(0) {
     return Err(NotSourceFree)
   }
-  issue_client_local_unit_invocation(
-    owner,
-    unit,
-    unit_definition_cid,
-    used_values_cid,
-    local_contracts_cid,
-    @checked.checked_local_policy_cid(program),
-    [],
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
+  Ok(
+    (
+      unit_definition_cid,
+      used_values_cid,
+      local_contracts_cid,
+      @checked.checked_local_policy_cid(program),
+    ),
   )
 }
 
