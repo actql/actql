@@ -1,11 +1,17 @@
 ///|
-pub fn client_local_journal_settings_manifest_point() -> ClientJournalPhysicalBodyTarget {
+pub fn client_local_journal_settings_manifest_point(
+  funded~ : Bool = false,
+) -> ClientJournalPhysicalBodyTarget {
   {
     key: {
       namespace_name: CLIENT_LOCAL_SETTINGS_NAMESPACE,
       key: CLIENT_LOCAL_SETTINGS_MANIFEST_KEY,
     },
-    max_body_bytes: CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES.to_int64(),
+    max_body_bytes: (if funded {
+      CLIENT_RUN_JOURNAL_BODY_BYTES
+    } else {
+      CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES
+    }).to_int64(),
   }
 }
 
@@ -50,11 +56,35 @@ pub fn client_local_retained_product_manifest_descriptions(
   Array[ClientLocalOriginalConfigurationFile],
   ClientLocalOriginalCodecIssue,
 ] {
-  let bytes = CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES
-  // The fixed physical body already bounds each parsed node. The adopted role
-  // rechecks the exact inventory against its selected originals on open.
-  let nodes = Int32::min(bytes, body.length())
+  admit_client_local_settings_manifest(body).map(original => original.files)
+}
+
+///|
+/// Admit the exact stored body after reserving its decoder and file descriptors.
+/// Unfunded consumers keep the original bounded intake.
+pub fn admit_client_local_settings_manifest(
+  body : Bytes,
+  fund~ : ((Int32, Int32, Int32) -> Bool)? = None,
+) -> Result[ClientLocalSettingsManifest, ClientLocalOriginalCodecIssue] {
+  let bytes = body.length()
   let depth = 4
+  let nodes = match fund {
+    None => {
+      guard bytes <= CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES else {
+        return Err(InvalidOriginal)
+      }
+      bytes
+    }
+    Some(prepare) => {
+      guard bytes > 0 && bytes <= CLIENT_RUN_JOURNAL_BODY_BYTES else {
+        return Err(InvalidOriginal)
+      }
+      // The closed manifest permits one object with five values per file.
+      let nodes = 7 + 6 * (bytes / client_local_manifest_minimum_file_bytes)
+      guard prepare(bytes, nodes, depth) else { return Err(ConfigurationLimit) }
+      nodes
+    }
+  }
   let syntax = match
     @source.parse_json_bytes_preserving(body, {
       max_input_bytes: bytes,
@@ -126,7 +156,7 @@ pub fn client_local_retained_product_manifest_descriptions(
     }
     originals.push({ name, device, inode, size, content_cid, })
   }
-  Ok(originals)
+  Ok({ body, files: originals, })
 }
 
 ///|
@@ -210,6 +240,7 @@ pub fn select_client_local_retained_product_settings_from_adoption(
   adoption : ClientLocalJournalAdoptionSelection,
   adoption_row : ClientJournalPhysicalRow?,
   manifest : ClientJournalPhysicalRow,
+  settings_manifest~ : ClientLocalSettingsManifest? = None,
 ) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue] {
   guard adoption is ObserveRetainedOriginal(_) &&
     confirm_client_local_journal_adoption(adoption, adoption_row) &&
@@ -218,11 +249,16 @@ pub fn select_client_local_retained_product_settings_from_adoption(
     manifest.body == installation.settings_original else {
     return Err(InvalidOriginal)
   }
-  let names = match
-    client_local_retained_product_manifest_files(manifest.body) {
-    Ok(value) => value.map(file => file.0)
-    Err(issue) => return Err(issue)
+  let settings = match settings_manifest {
+    Some(original) if original.body == manifest.body => original
+    Some(_) => return Err(InvalidOriginal)
+    None =>
+      match admit_client_local_settings_manifest(manifest.body) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
   }
+  let names = settings.files.map(file => file.name)
   let sdk = client_local_product_sdk_settings()
   let required = sdk.file_names(include_file_read=names.contains(sdk.file_read))
   if names.length() == required.length() &&
@@ -237,7 +273,7 @@ pub fn select_client_local_retained_product_settings_from_adoption(
     return Ok(SdkEffectProduct(names))
   }
   // The selected operator decoder admits the actual model bindings and
-  // re-encodes the complete manifest under its existing binding-specific cap.
+  // re-encodes the complete manifest from the same original selection.
   if names.contains("config.json") &&
     names.contains(sdk.environment) &&
     names.contains("runtime.json") &&

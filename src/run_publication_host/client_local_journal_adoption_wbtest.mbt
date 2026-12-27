@@ -373,6 +373,120 @@ test "first Journal includes exact settings file body from the selected generati
 }
 
 ///|
+test "funded adoption preserves a large manifest in both original Journal openings" {
+  let account = local_scope_test_account()
+  let account_body = initialization_fixture_account()
+  let physical = initialization_fixture_physical()
+  let files = Array::makei(136, index => {
+    let name = "selected-" + (1000 + index).to_string() + ".json"
+    select_client_local_journal_settings_file(
+      name,
+      b"original",
+      (21UL, index.to_uint64(), 8L),
+      body => Ok("sha256:" + @sha.hex(body)),
+      "invalid",
+    ).unwrap()
+  })
+  assert_true(
+    prepare_client_local_journal_settings_original(files, None)
+    is Err(ConfigurationLimit),
+  )
+  let measured = Ref(0)
+  let settings = prepare_client_local_journal_settings_original(
+    files,
+    None,
+    fund=Some((bytes, _, _, retain) => {
+      if retain {
+        measured.val = bytes
+      }
+      true
+    }),
+  ).unwrap()
+  let body = settings.manifest()
+  assert_true(body.length() > CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES)
+  assert_eq(measured.val, body.length())
+  assert_true(
+    prepare_client_local_journal_settings_original(
+      files,
+      None,
+      fund=Some((bytes, _, _, _) => bytes < measured.val),
+    )
+    is Err(ConfigurationLimit),
+  )
+  assert_true(
+    prepare_client_local_journal_installation(
+      account, account_body, body, physical,
+    )
+    is Err(ChangedOriginal),
+  )
+  let first = prepare_client_local_journal_installation(
+    account,
+    account_body,
+    body,
+    physical,
+    settings_manifest=Some(settings.manifest_original()),
+  ).unwrap()
+  assert_true(
+    admit_client_local_settings_manifest(body) is Err(InvalidOriginal),
+  )
+  assert_true(
+    admit_client_local_settings_manifest(
+      body,
+      fund=Some((bytes, _, _) => bytes < body.length()),
+    )
+    is Err(ConfigurationLimit),
+  )
+  let restored = admit_client_local_settings_manifest(
+    body,
+    fund=Some((bytes, _, _) => bytes == body.length()),
+  ).unwrap()
+  assert_eq(restored.files.length(), files.length())
+  for index = 0; index < files.length(); index = index + 1 {
+    let actual = restored.files[index]
+    let expected = files[index].description()
+    assert_eq(actual.name, expected.name)
+    assert_eq(actual.content_cid, expected.content_cid)
+    assert_eq(actual.device, expected.device)
+    assert_eq(actual.inode, expected.inode)
+    assert_eq(actual.size, expected.size)
+  }
+  let initialization = first.initialization_body()
+  assert_true(
+    select_client_local_journal_installation(
+      account, account_body, body, physical, initialization,
+    )
+    is Err(ChangedOriginal),
+  )
+  assert_true(
+    select_client_local_journal_installation(
+      account,
+      account_body,
+      body,
+      physical,
+      initialization,
+      settings_manifest=Some(restored),
+    )
+    is Ok(_),
+  )
+  let changed = prepare_client_local_journal_settings_original(
+    files,
+    Some({ device: 1UL, inode: 2UL, path: "/changed", }),
+    fund=Some((_, _, _, _) => true),
+  ).unwrap()
+  assert_true(
+    select_client_local_journal_installation(
+      account,
+      account_body,
+      changed.manifest(),
+      physical,
+      initialization,
+      settings_manifest=Some(changed.manifest_original()),
+    )
+    is Err(ChangedOriginal),
+  )
+}
+
+///|
 test "retained product settings are selected by the original manifest and adoption row" {
   let required = client_local_product_sdk_settings().file_names()
   let account_bytes = initialization_fixture_account()

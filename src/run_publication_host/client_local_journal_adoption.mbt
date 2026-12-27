@@ -74,6 +74,7 @@ pub fn select_client_local_journal_installation(
   settings_original : Bytes,
   physical : ClientLocalInitializationPhysical,
   initialization_original : Bytes,
+  settings_manifest~ : ClientLocalSettingsManifest? = None,
   selected_state_name~ : String = client_local_journal_state_directory(),
 ) -> Result[
   ClientLocalJournalInstallationOriginal,
@@ -85,6 +86,7 @@ pub fn select_client_local_journal_installation(
     settings_original,
     physical,
     retained_initialization=Some(initialization_original),
+    settings_manifest~,
     selected_state_name~,
   )
 }
@@ -99,6 +101,7 @@ pub fn prepare_client_local_journal_installation(
   settings_original : Bytes,
   physical : ClientLocalInitializationPhysical,
   retained_initialization~ : Bytes? = None,
+  settings_manifest~ : ClientLocalSettingsManifest? = None,
   selected_state_name~ : String = client_local_journal_state_directory(),
 ) -> Result[
   ClientLocalJournalInstallationOriginal,
@@ -113,6 +116,7 @@ pub fn prepare_client_local_journal_installation(
       settings_original,
       physical,
       allow_prepared_wire=true,
+      settings_manifest~,
     )
     is Ok(initialization) else {
     return Err(ChangedOriginal)
@@ -218,7 +222,7 @@ pub fn select_client_local_journal_adoption(
       (database_generation.0, database_generation.1) &&
       database_generation.2 == 0L => {
       guard first_settings is Some(settings) &&
-        settings.manifest == installation.settings_original else {
+        settings.manifest.body == installation.settings_original else {
         return Err(ChangedOriginal)
       }
       Ok(InitializeOriginal({ settings, row, }))
@@ -227,7 +231,7 @@ pub fn select_client_local_journal_adoption(
       Ok(ObserveRetainedOriginal(row))
     ExplicitRetryOfEmptyCatalog(body) if body == journal_original => {
       guard first_settings is Some(settings) &&
-        settings.manifest == installation.settings_original else {
+        settings.manifest.body == installation.settings_original else {
         return Err(ChangedOriginal)
       }
       Ok(InitializeOriginal({ settings, row, }))

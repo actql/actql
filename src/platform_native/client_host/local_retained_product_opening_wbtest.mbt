@@ -397,7 +397,7 @@ test "a saved Run Read keeps the adopted Source identity while its file is absen
       queries.with_original_journal_snapshot(queries.access(), () => {
         opening.restore_unavailable_source(
           queries,
-          selected.manifest,
+          selected.original.manifest_original(),
           "config.json",
           access,
         )

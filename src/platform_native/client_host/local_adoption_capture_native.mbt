@@ -121,6 +121,7 @@ fn prepare_local_existing_adoption_capture(
       input.configuration_files,
       model_configurations,
       effect_http~,
+      funded=construction is Some(_),
     ) {
     return Err(ConfigurationLimit)
   }

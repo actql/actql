@@ -40,8 +40,10 @@ fn local_adoption_configuration_supported(
   names : Array[String],
   models : Array[NativeLocalModelConfigurationSelection]?,
   effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
+  funded~ : Bool = false,
 ) -> Bool {
-  if @host.client_local_configuration_manifest_limits(names.length()) is None ||
+  if @host.client_local_configuration_manifest_limits(names.length(), funded~)
+    is None ||
     (
       effect_http is Some(effects) &&
       !local_http_effect_installations_selected(names, effects)
@@ -389,11 +391,13 @@ fn quote_model_configuration_inventory(
 ///|
 fn quote_local_configuration_manifest(
   count : Int32,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  retain_manifest : Bool,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
 ) -> Bool {
-  guard @host.client_local_configuration_manifest_limits(count)
-    is Some((bytes, nodes, depth)) &&
-    @encode.text_writer_construction_inventory(bytes, nodes, depth)
+  guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) else {
     return false
   }
@@ -406,7 +410,11 @@ fn quote_local_configuration_manifest(
     owned_wire_bytes: bytes.to_int64(),
   }
   prepare({
-    retained,
+    retained: if retain_manifest {
+      retained
+    } else {
+      local_account_construction_zero
+    },
     execution: {
       record_headers: writer.record_headers + 14L + 3L * count.to_int64(),
       reference_slots: writer.reference_slots + 22L,
@@ -426,11 +434,11 @@ fn quote_native_local_settings_original(
 ) -> Bool {
   let count = count.to_int64()
   // The selected bodies and CID strings are borrowed by the common
-  // descriptors. The wrappers and copied vector remain with the selection.
+  // descriptors. The manifest and both vectors remain with the selection.
   let retained : @authorization.AccountConfigurationConstructionUnits = {
     ..local_account_construction_zero,
-    record_headers: 2L + 2L * count,
-    reference_slots: 3L + 6L * count,
+    record_headers: 4L + 2L * count,
+    reference_slots: 5L + 7L * count,
     scalar_words: 3L * count,
   }
   prepare({
@@ -465,6 +473,7 @@ fn select_native_local_configuration(
       names,
       model_configurations,
       effect_http~,
+      funded=construction is Some(_),
     ) {
     return Err(ConfigurationLimit)
   }
@@ -630,10 +639,6 @@ fn select_native_local_configuration(
       Some({ path, root, ownership, })
     }
   }
-  if construction is Some(prepare) &&
-    !quote_local_configuration_manifest(files.length(), prepare) {
-    return Err(ConfigurationLimit)
-  }
   let original_managed : @host.ClientLocalOriginalManagedRoot? = managed.map(root => {
     device: root.ownership.device,
     inode: root.ownership.inode,
@@ -643,6 +648,18 @@ fn select_native_local_configuration(
     @host.prepare_client_local_journal_settings_original(
       files.map(file => file.original),
       original_managed,
+      fund=construction.map(prepare => {
+        (bytes, nodes, depth, retained) => {
+          quote_local_configuration_manifest(
+            files.length(),
+            bytes,
+            nodes,
+            depth,
+            retained,
+            prepare,
+          )
+        }
+      }),
     ) {
     Ok(value) => value
     Err(@host.ConfigurationLimit) => return Err(ConfigurationLimit)

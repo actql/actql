@@ -368,6 +368,7 @@ fn begin_native_local_host_adoption_original(
       settings.manifest,
       physical,
       retained_initialization=retained.map(value => value.0),
+      settings_manifest=Some(settings.original.manifest_original()),
       selected_state_name=if canonical_journal {
         @host.client_local_journal_state_directory()
       } else {

@@ -383,12 +383,7 @@ pub fn NativeLocalRetainedProductOpening::observe_configured_https_policy(
         guard current_account.account_id() == physical.account.account_id() else {
           return Err(ForeignAccount)
         }
-        let files = retained_product_value(
-          @host.client_local_retained_product_manifest_descriptions(manifest).map_err(_ => {
-              CustodyLost
-            },
-          ),
-        )
+        let files = manifest.descriptions()
         fn original(name : String) -> Bytes raise RetainedProductOpeningStop {
           guard files.iter().find_first(file => file.name == name)
             is Some(expected) else {
@@ -429,13 +424,51 @@ pub fn NativeLocalRetainedProductOpening::observe_configured_https_policy(
 }
 
 ///|
+fn NativeLocalJournalReadQueries::fund_settings_manifest_decode(
+  self : Self,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> Bool {
+  guard @decode.preserving_json_admission_construction_inventory(
+      bytes, nodes, depth,
+    )
+    is Some(parser) else {
+    return false
+  }
+  let files = nodes.to_int64() / 6L
+  // Descriptions, their ordered vector and the role's name vector coexist
+  // with the admitted cursor. Decimal field parsing borrows that same cursor.
+  let descriptions : @authorization.AccountConfigurationConstructionUnits = {
+    record_headers: 8L + files,
+    reference_slots: 16L + 10L * files,
+    scalar_words: 8L + 3L * files,
+    owned_utf16_units: bytes.to_int64(),
+    owned_wire_bytes: 0L,
+  }
+  guard local_account_construction_cost(descriptions) is Some(retained) &&
+    local_account_construction_cost({
+      ..descriptions,
+      record_headers: descriptions.record_headers + parser.record_headers,
+      reference_slots: descriptions.reference_slots + parser.reference_slots,
+      scalar_words: descriptions.scalar_words + parser.scalar_words,
+      owned_utf16_units: descriptions.owned_utf16_units +
+      parser.owned_utf16_units,
+    })
+    is Some(execution) else {
+    return false
+  }
+  self.fund_read_metadata(retained, execution) is Ok(_)
+}
+
+///|
 fn[T] NativeLocalRetainedProductOpening::observe_product(
   self : Self,
   select : (
     NativeLocalJournalReadQueries,
     NativeLocalRetainedProductPhysical,
     @host.ClientLocalJournalInstallationOriginal,
-    Bytes,
+    @host.ClientLocalSettingsManifest,
     @host.ClientLocalRetainedProductSettings,
   ) -> Result[T, NativeLocalAdoptionIssue],
   configured_https~ : Bool = false,
@@ -496,7 +529,9 @@ fn[T] NativeLocalRetainedProductOpening::observe_product(
               .bind(value => value)
               .map_err(issue => Physical(issue)),
             )
-            let target = @host.client_local_journal_settings_manifest_point()
+            let target = @host.client_local_journal_settings_manifest_point(
+              funded=true,
+            )
             let manifest = retained_product_value(
               queries
               .funded_row(
@@ -506,6 +541,20 @@ fn[T] NativeLocalRetainedProductOpening::observe_product(
               )
               .map_err(issue => Physical(issue)),
             )
+            guard manifest.revision == 0L else { return Err(CustodyLost) }
+            let settings_manifest = retained_product_value(
+              @host.admit_client_local_settings_manifest(
+                manifest.body,
+                fund=Some((bytes, nodes, depth) => {
+                  queries.fund_settings_manifest_decode(bytes, nodes, depth)
+                }),
+              ).map_err(issue => {
+                match issue {
+                  @host.ConfigurationLimit => ConfigurationLimit
+                  _ => CustodyLost
+                }
+              }),
+            )
             let installed = retained_product_value(
               @host.select_client_local_journal_installation(
                 physical.account,
@@ -513,6 +562,7 @@ fn[T] NativeLocalRetainedProductOpening::observe_product(
                 manifest.body,
                 physical.initialization_physical,
                 physical.initialization,
+                settings_manifest=Some(settings_manifest),
               ).map_err(_ => CustodyLost),
             )
             let markers = physical.markers
@@ -543,6 +593,7 @@ fn[T] NativeLocalRetainedProductOpening::observe_product(
                   body: adoption.body,
                 }),
                 manifest,
+                settings_manifest=Some(settings_manifest),
               ).map_err(_ => CustodyLost),
             )
             if prepare_publication is Some(_) ||
@@ -568,7 +619,7 @@ fn[T] NativeLocalRetainedProductOpening::observe_product(
                 _ => return Err(ContentEvidenceKeyUnavailable)
               }
             }
-            select(queries, physical, installed, manifest.body, role).map(value => {
+            select(queries, physical, installed, settings_manifest, role).map(value => {
               ((manifest.body, role, custody_cid), value)
             })
           } catch {
@@ -639,7 +690,7 @@ pub fn NativeLocalRetainedProductOpening::admit_connector_publication(
   .observe_product(
     (queries, _, installation, manifest, _) => {
       guard selected is Some((settings, authority)) &&
-        settings.manifest == manifest else {
+        settings.manifest == manifest.body else {
         return Err(SourceChanged)
       }
       queries

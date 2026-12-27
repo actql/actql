@@ -2,7 +2,7 @@
 fn NativeLocalRetainedProductOpening::restore_unavailable_source(
   self : Self,
   queries : NativeLocalJournalReadQueries,
-  manifest : Bytes,
+  manifest : @host.ClientLocalSettingsManifest,
   operator_file : String,
   access : NativeLocalSourceAccess,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
@@ -10,12 +10,7 @@ fn NativeLocalRetainedProductOpening::restore_unavailable_source(
     return Err(CustodyLost)
   }
   try {
-    let descriptions = retained_product_value(
-      @host.client_local_retained_product_manifest_descriptions(manifest).map_err(_ => {
-          CustodyLost
-        },
-      ),
-    )
+    let descriptions = manifest.descriptions()
     guard descriptions.iter().find_first(file => file.name == operator_file)
       is Some(operator) else {
       return Err(CustodyLost)

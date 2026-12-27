@@ -197,6 +197,8 @@ pub fn admit_client_local_run_policy_upgrade(Bytes, ClientLocalRunPolicyProfile,
 
 pub fn admit_client_local_runtime_policy_upgrade(Bytes, ClientLocalRunPolicyProfile, String, String, String, String, Array[(String, String)], ClientNativeLocalScalarRuntimePair) -> Result[ClientLocalRuntimePolicyUpgrade, ClientLocalRunPolicyProfileIssue]
 
+pub fn admit_client_local_settings_manifest(Bytes, fund? : ((Int32, Int32, Int32) -> Bool)?) -> Result[ClientLocalSettingsManifest, ClientLocalOriginalCodecIssue]
+
 pub fn admit_client_local_signing_bootstrap_policy(String, String) -> Result[ClientLocalSigningBootstrapPolicy, ClientLocalSigningBootstrapIssueError]
 
 pub fn admit_client_model_review_continuation(@checkpoint_runtime.SealedCheckpoint, Bytes, Int32, (Int32, Int32, Int32) -> Bool, String, () -> Bool) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue]
@@ -1627,7 +1629,7 @@ pub fn client_local_configuration_custody_body(Bytes, (UInt64, UInt64, Int64)) -
 
 pub fn client_local_configuration_custody_record(String, (UInt64, UInt64, Int64)) -> Result[Bytes, ClientLocalOriginalCodecIssue]
 
-pub fn client_local_configuration_manifest_limits(Int32) -> (Int32, Int32, Int32)?
+pub fn client_local_configuration_manifest_limits(Int32, funded? : Bool) -> (Int32, Int32, Int32)?
 
 pub fn client_local_configuration_selection_body(Array[ClientLocalOriginalConfigurationFile], ClientLocalOriginalManagedRoot?) -> Result[Bytes, ClientLocalOriginalCodecIssue]
 
@@ -1661,7 +1663,7 @@ pub fn client_local_journal_installation_store_id(ClientLocalJournalInstallation
 
 pub fn client_local_journal_settings_file_point(ClientLocalOriginalConfigurationFile) -> ClientJournalPhysicalBodyTarget
 
-pub fn client_local_journal_settings_manifest_point() -> ClientJournalPhysicalBodyTarget
+pub fn client_local_journal_settings_manifest_point(funded? : Bool) -> ClientJournalPhysicalBodyTarget
 
 pub fn client_local_journal_state_directory() -> String
 
@@ -3725,9 +3727,9 @@ pub fn prepare_client_local_checkpoint_proof(String, String) -> Result[ClientLoc
 
 pub fn prepare_client_local_journal_first_write(ClientLocalJournalFirstAdoption, Bytes) -> Result[(Array[ClientJournalPhysicalMutation], Array[ClientJournalPhysicalMutation]), ClientLocalOriginalCodecIssue]
 
-pub fn prepare_client_local_journal_installation(@execution_authorization.AdmittedAccountConfiguration, Bytes, Bytes, ClientLocalInitializationPhysical, retained_initialization? : Bytes?, selected_state_name? : String) -> Result[ClientLocalJournalInstallationOriginal, ClientLocalJournalAdoptionIssue]
+pub fn prepare_client_local_journal_installation(@execution_authorization.AdmittedAccountConfiguration, Bytes, Bytes, ClientLocalInitializationPhysical, retained_initialization? : Bytes?, settings_manifest? : ClientLocalSettingsManifest?, selected_state_name? : String) -> Result[ClientLocalJournalInstallationOriginal, ClientLocalJournalAdoptionIssue]
 
-pub fn prepare_client_local_journal_settings_original(Array[ClientLocalJournalSettingsFile], ClientLocalOriginalManagedRoot?) -> Result[ClientLocalJournalSettingsOriginal, ClientLocalOriginalCodecIssue]
+pub fn prepare_client_local_journal_settings_original(Array[ClientLocalJournalSettingsFile], ClientLocalOriginalManagedRoot?, fund? : ((Int32, Int32, Int32, Bool) -> Bool)?) -> Result[ClientLocalJournalSettingsOriginal, ClientLocalOriginalCodecIssue]
 
 pub fn prepare_client_local_node_captured_task_first_write_materials(ClientCapturedTaskRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeCapturedTaskFirstWriteMaterials, ClientJournalEncodingIssue]
 
@@ -4469,7 +4471,7 @@ pub fn select_client_local_combined_store_adoption(ClientLocalJournalInstallatio
 
 pub fn select_client_local_journal_adoption(ClientLocalJournalInstallationOriginal, (UInt64, UInt64), (UInt64, UInt64, Int64), (UInt64, UInt64, Int64), Bytes, Bytes, ClientLocalJournalBootstrapObservation, first_settings? : ClientLocalJournalSettingsOriginal?) -> Result[ClientLocalJournalAdoptionSelection, ClientLocalJournalAdoptionIssue]
 
-pub fn select_client_local_journal_installation(@execution_authorization.AdmittedAccountConfiguration, Bytes, Bytes, ClientLocalInitializationPhysical, Bytes, selected_state_name? : String) -> Result[ClientLocalJournalInstallationOriginal, ClientLocalJournalAdoptionIssue]
+pub fn select_client_local_journal_installation(@execution_authorization.AdmittedAccountConfiguration, Bytes, Bytes, ClientLocalInitializationPhysical, Bytes, settings_manifest? : ClientLocalSettingsManifest?, selected_state_name? : String) -> Result[ClientLocalJournalInstallationOriginal, ClientLocalJournalAdoptionIssue]
 
 pub fn[E] select_client_local_journal_settings_file(String, Bytes, (UInt64, UInt64, Int64), (Bytes) -> Result[String, E], E, max_bytes? : Int64?) -> Result[ClientLocalJournalSettingsFile, E]
 
@@ -4485,7 +4487,7 @@ pub fn select_client_local_publication_store(ClientLocalJournalInstallationOrigi
 
 pub fn select_client_local_retained_product_settings(ClientLocalJournalInstallationOriginal, ClientLocalRetainedJournalMarkers, ClientJournalPhysicalRow?, ClientJournalPhysicalRow) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue]
 
-pub fn select_client_local_retained_product_settings_from_adoption(ClientLocalJournalInstallationOriginal, ClientLocalJournalAdoptionSelection, ClientJournalPhysicalRow?, ClientJournalPhysicalRow) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue]
+pub fn select_client_local_retained_product_settings_from_adoption(ClientLocalJournalInstallationOriginal, ClientLocalJournalAdoptionSelection, ClientJournalPhysicalRow?, ClientJournalPhysicalRow, settings_manifest? : ClientLocalSettingsManifest?) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue]
 
 pub fn select_client_model_http_credential(@run_publication.RunEvidenceValue, String, String, String, String, String, String) -> ClientModelHttpCredential?
 
@@ -7808,6 +7810,7 @@ pub fn ClientLocalJournalSettingsFile::description(Self) -> ClientLocalOriginalC
 
 type ClientLocalJournalSettingsOriginal
 pub fn ClientLocalJournalSettingsOriginal::manifest(Self) -> Bytes
+pub fn ClientLocalJournalSettingsOriginal::manifest_original(Self) -> ClientLocalSettingsManifest
 pub fn ClientLocalJournalSettingsOriginal::rows(Self) -> Array[ClientJournalPhysicalMutation]
 
 #derive(Eq, @debug.Debug)
@@ -8184,6 +8187,12 @@ pub(all) enum ClientLocalSavedRunSupport {
   SavedEffectOwnerRequired
   SavedSourceOwnerRequired
 }
+
+pub struct ClientLocalSettingsManifest {
+  body : Bytes
+  // private fields
+}
+pub fn ClientLocalSettingsManifest::descriptions(Self) -> ArrayView[ClientLocalOriginalConfigurationFile]
 
 type ClientLocalSigningBootstrapIssue
 pub fn ClientLocalSigningBootstrapIssue::expires_at(Self) -> Int64

@@ -160,10 +160,15 @@ fn client_local_initialization_body_for_installation(
   settings_original : Bytes,
   physical : ClientLocalInitializationPhysical,
   allow_prepared_wire~ : Bool,
+  settings_manifest~ : ClientLocalSettingsManifest? = None,
 ) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
   let account_size = account_original.length()
   if physical.source_generation.2 != account_size.to_int64() ||
-    settings_original.length() > 8192 ||
+    (
+      settings_original.length() > CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES &&
+      !(settings_manifest is Some(original) &&
+      original.body == settings_original)
+    ) ||
     !client_local_account_original_matches(
       account, account_original, allow_prepared_wire,
     ) {
