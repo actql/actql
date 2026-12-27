@@ -371,11 +371,16 @@ test('direct HTTPS reuses the standard Client tarballs and pairs each cold proce
     assert.deepEqual(args.slice(2),
       [join(f.repository, 'scripts/fixtures/adopted-direct-model-project.mjs'), f.source.sha, caseId]);
     if (phase === 'cold' && caseId === replacedScope) observation.originalAuthorityScopeCid = 'sha256:' + '5'.repeat(64);
-    if (phase === 'cold' && caseId === replacedAttempt && 'attemptCid' in observation.directJournal) observation.directJournal.attemptCid = 'sha256:' + 'a'.repeat(64);
+    const changeAttempt = phase === 'cold' && caseId === replacedAttempt;
+    if (changeAttempt) assert('attemptCid' in observation.directJournal);
     if (phase === 'cold' && caseId === replacedDependencyClosure) observation.directDependencyClosure.sha256 = 'c'.repeat(64);
     if (phase === 'cold' && caseId === replacedRaw) observation.directRaw!.descriptorCid = 'sha256:' + 'f'.repeat(64);
     child.push({caseId, phase, pid, cwd: options!.cwd!});
-    return {pid, stdout: JSON.stringify(observation)};
+    const observed = changeAttempt ? {
+      ...observation,
+      directJournal: {...observation.directJournal, attemptCid: 'sha256:' + 'a'.repeat(64)},
+    } : observation;
+    return {pid, stdout: JSON.stringify(observed)};
   }) as ProviderCommand;
   const execute = (root: string, selected: readonly string[] = cases) => withFixtureGitHubSource(f.source.sha, () =>
     runPackedProviderAI(join(f.root, root), {...f, cases: selected, command}));
