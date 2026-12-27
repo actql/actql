@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as source from './result-access.mjs';
-import {deliverPublishedResult, loadResultDeliveryRuntime} from './result-delivery-store.mjs';
+import {loadResultDeliveryRuntime} from './result-delivery-store.mjs';
 import {runtimeCore} from './runtime-core.mjs';
 
 const semantic = runtimeCore(await loadResultDeliveryRuntime()).publicationControl;
@@ -23,12 +23,10 @@ type Fixture = {retentionEnd?: string; grantEnd?: string;
   selectedPublication?: boolean};
 type RowUse = (details: {durableResultBindingCid: string; logicalResultCid: string; resultSchemaCid: string;
   resultSchemaWire: string; resultFields: string[]; rowCount: number; payloadBytes: number},
-  read: (accept: (line: string) => Promise<unknown>,
-    beforeGrowth?: (needed: number) => Promise<number>) => Promise<void>) => unknown;
+  read: (accept: (line: string) => Promise<unknown>) => Promise<void>) => unknown;
 const cid = (value: string) => `sha256:${value.repeat(64)}`;
 const instant = (value: number) => `2026-09-30T00:00:00.${String(value).padStart(3, '0')}Z`;
 const limits = {maxWireBytes: 10000, maxNodes: 1000, maxDepth: 20};
-const schemaWire = (type: 'number' | 'string') => JSON.stringify({id: {type, nullable: false}});
 const contract = (name: string, value: string, body: unknown = {}) => Object.freeze({
   name, identityField: `${name}_cid`, identity: cid(value),
   wire: JSON.stringify(body),
@@ -106,7 +104,7 @@ function fixture(options: Fixture = {}) {
     },
     async withCommittedResultRows(_key: unknown, _definition: string, _authorize: unknown, _limits: unknown, use: RowUse) {
       return use({durableResultBindingCid: cid('5'), logicalResultCid: cid('6'),
-        resultSchemaCid: cid('7'), resultSchemaWire: schemaWire('number'),
+        resultSchemaCid: cid('7'), resultSchemaWire: JSON.stringify({id: {type: "number", nullable: false}}),
         resultFields: ['id'], rowCount: 1, payloadBytes: 9},
       async accept => { await accept('{"id":1}'); });
     },
@@ -185,8 +183,7 @@ function fixture(options: Fixture = {}) {
     frameLimits: {maxRowBytes: 1000, maxDepth: 20, maxFrameBytes: 1000},
     createDigest: () => ({update() {}, async finish() { return '0'.repeat(64); }})};
   const service = source.installResultAccessService(configuration as unknown as Service);
-  return {state, configuration, request, grant,
-    publication: {store, control, index, manifest},
+  return {state, configuration,
     deliver: (signal?: AbortSignal) => source.deliverAuthorizedResult(service, request, {
       async write(bytes) {
         state.chunks.push(new TextDecoder().decode(bytes));
@@ -262,60 +259,6 @@ test('retained Result contracts refuse a changed committed head before an attemp
     assert.equal(input.state.chunks.length, 0);
     assert.equal(input.state.finishes, 0);
   }
-});
-
-test('funded delivery flushes before growth and writes an oversized row in order', async () => {
-  const {configuration, request, publication, grant, state} = fixture();
-  const rows = ['{"id":"1"}', '{"id":"2"}', '{"id":"界界界界界"}', '{"id":"4"}'];
-  const [first, second, larger, final] = rows as [string, string, string, string];
-  const payloadBytes = Buffer.byteLength(rows.join('\n') + '\n');
-  configuration.store.withCommittedResultRows = async (_key, _definition, _authorize, _limits, use) =>
-    use({durableResultBindingCid: cid('5'), logicalResultCid: cid('6'),
-      resultSchemaCid: cid('7'), resultSchemaWire: schemaWire('string'), resultFields: ['id'], rowCount: 4, payloadBytes},
-    async (accept, grow) => {
-      await accept(first);
-      await accept(second);
-      assert.equal(await grow!(larger.length), larger.length);
-      assert.deepEqual(state.chunks, [first + '\n' + second + '\n']);
-      await accept(larger);
-      await accept(final);
-    });
-  const funded: Array<number | string> = [];
-  const delivery = {
-    store: configuration.store, control: configuration.control,
-    indexKey: request.indexKey, grant, resultName: request.resultName, format: request.format,
-    attemptId: request.attemptId, limits: configuration.limits, frameLimits: configuration.frameLimits,
-    now: configuration.now, createDigest: configuration.createDigest, authorize: () => true,
-    signal: undefined,
-    sink: {
-      write(bytes: Uint8Array) {
-        state.chunks.push(new TextDecoder().decode(bytes));
-        return {confirmedBytes: bytes.byteLength};
-      },
-      finish() { state.finishes++; return {confirmed: true}; },
-    },
-  };
-  const receipt = await deliverPublishedResult(delivery as unknown as Parameters<typeof deliverPublishedResult>[0],
-    publication as unknown as Parameters<typeof deliverPublishedResult>[1], {
-      metadata: Object.assign(() => undefined, {retain() {}, data() {}, finish() {}, release() {}}),
-      prepare: () => 22,
-      grow(units) {
-        funded.push(units);
-        return {units, window: 22};
-      },
-      fund(rows, observe) {
-        for (const row of rows) {
-          funded.push(row);
-          observe(row, {units: larger.length, window: 22});
-        }
-      },
-      serializer: value => value,
-    });
-  assert.deepEqual(funded, [first.length, first, second, larger.length, larger, final]);
-  assert.deepEqual(state.chunks, [first + '\n' + second + '\n', larger + '\n', final + '\n']);
-  assert.equal(state.finishes, 1);
-  assert.equal(receipt.byteCount, payloadBytes);
-  assert.equal(state.records.at(-1)!.state, 'succeeded');
 });
 
 test('one public Result operation has one durable clock observation', async () => {

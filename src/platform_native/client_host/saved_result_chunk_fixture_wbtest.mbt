@@ -3,6 +3,9 @@ fn saved_result_chunk_inputs(
   capture : NativeLocalJournalCapture,
   store : @publication_store.Store,
   authority : String,
+  field~ : String = "n",
+  field_type~ : String = "integer",
+  rows~ : Array[String] = ["{\"n\":1}", "{\"n\":2}", "{\"n\":3}"],
 ) -> (NativeSavedResultEvidence, @host.ClientSavedResultReadRequest) raise {
   let cid = (label : String) => "sha256:" + @sha.hex(@utf8.encode(label))
   let generation = cid("generation")
@@ -11,6 +14,8 @@ fn saved_result_chunk_inputs(
   let schema = cid("schema")
   let ordering = cid("ordering")
   let codec = cid("codec")
+  let row_count = rows.length().to_int64()
+  let input = @utf8.encode("[" + rows.join(",") + "]")
   let payload = @payload.prepare_publication_payload_request(
     authority,
     cid("attempt"),
@@ -21,17 +26,13 @@ fn saved_result_chunk_inputs(
     ordering,
     codec,
     256L,
-    3L,
+    row_count,
   ).unwrap()
   let staged = capture
     .with_original_read(_ => {
       store
       .begin_payload(payload)
-      .bind(writer => {
-        writer
-        .append(b"[{\"n\":1},{\"n\":2},{\"n\":3}]")
-        .bind(_ => writer.seal())
-      })
+      .bind(writer => writer.append(input).bind(_ => writer.seal()))
     })
     .unwrap()
   let payload_info = match staged {
@@ -55,12 +56,16 @@ fn saved_result_chunk_inputs(
       material_generation_cid: generation,
       store_authority_cid: authority,
       codec_contract_cid: codec,
-      result_fields: ["n"],
-      row_count: 3L,
+      result_fields: [field],
+      row_count,
       byte_count: payload_info.generation.size,
       physical_sha256: payload_info.physical_digest[7:].to_owned(),
     },
-    schema: "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
+    schema: "{\"" +
+    field +
+    "\":{\"nullable\":false,\"type\":\"" +
+    field_type +
+    "\"}}",
     max_bytes: 256L,
     request_scope: cid("scope"),
     maximum_scopes: 2L,

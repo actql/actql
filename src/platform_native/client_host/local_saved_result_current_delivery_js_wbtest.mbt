@@ -1,6 +1,14 @@
 ///|
 #cfg(target="js")
-async test "a named Result delivery finishes its admitted lease and the next Read uses the current Account" {
+async fn with_named_result_delivery_store(
+  verify : async (
+    NativeLocalJournalCapture,
+    @publication_store.Store,
+    NativeLocalStoreOperation,
+    String,
+    String,
+  ) -> Unit,
+) -> Unit {
   let (_, _, prepared) = source_policy_preparation()
   let connection = "actql-remote-host"
   let (capture, close, scope, wire) = open_source_policy_https_test(
@@ -58,6 +66,24 @@ async test "a named Result delivery finishes its admitted lease and the next Rea
     })
     .unwrap()
   defer assert_true(store.close().unwrap())
+  verify(capture, store, route, authority, wire)
+}
+
+///|
+#cfg(target="js")
+async test "a named Result delivery finishes its admitted lease and the next Read uses the current Account" {
+  with_named_result_delivery_store(verify_delivery_with_current_account)
+}
+
+///|
+#cfg(target="js")
+async fn verify_delivery_with_current_account(
+  capture : NativeLocalJournalCapture,
+  store : @publication_store.Store,
+  route : NativeLocalStoreOperation,
+  authority : String,
+  wire : String,
+) -> Unit {
   let (evidence, request) = saved_result_chunk_inputs(capture, store, authority)
   let (_, material) = saved_result_chunk_ports(store, evidence, request)
   let account = Ref(
@@ -131,4 +157,55 @@ async test "a named Result delivery finishes its admitted lease and the next Rea
   assert_false(route.pending_scope().unwrap())
   assert_true(admit() is Err(RunReadDenied))
   assert_false(route.pending_scope().unwrap())
+}
+
+///|
+#cfg(target="js")
+async test "saved Result frames preserve an oversized UTF-8 row on its original Store lease" {
+  with_named_result_delivery_store((capture, store, route, authority, wire) => {
+    let (evidence, base_request) = saved_result_chunk_inputs(
+      capture,
+      store,
+      authority,
+      field="id",
+      field_type="text",
+      rows=[
+        "{\"id\":\"1\"}", "{\"id\":\"2\"}", "{\"id\":\"界界界界界\"}", "{\"id\":\"4\"}",
+      ],
+    )
+    let request = { ..base_request, chunk_bytes: 22, }
+    capture
+    .with_original_read(_ => {
+      capture.admit_configured_https_result_read_in_original_read(
+        request.principal_id,
+        @utf8.encode(wire.replace(old="\"delegate\"", new="\"allow\"")),
+        request.result_name,
+      )
+    })
+    .unwrap()
+    .unwrap()
+    |> ignore
+    let (_, material) = saved_result_chunk_ports(store, evidence, request)
+    let lease = (material.open)(evidence.selected, request.format, evidence).unwrap()
+    let first = (lease.read)(0L, 22).unwrap().unwrap()
+    assert_eq(first.bytes, b"{\"id\":\"1\"}\n{\"id\":\"2\"}\n")
+    assert_eq(first.rows, 2L)
+    let prefix_workspace = route.receiver.delivery_preparation_bytes
+    assert_true(prefix_workspace > 0L)
+    let bytes = Buffer(capacity=58)
+    bytes.write_bytesview(first.bytes[:])
+    let mut rows = first.rows
+    while (lease.read)(bytes.length().to_int64(), 22).unwrap() is Some(frame) {
+      assert_true(frame.bytes.length() > 0 && frame.bytes.length() <= 22)
+      bytes.write_bytesview(frame.bytes[:])
+      rows += frame.rows
+    }
+    let expected = "{\"id\":\"1\"}\n{\"id\":\"2\"}\n{\"id\":\"界界界界界\"}\n{\"id\":\"4\"}\n"
+    assert_eq(bytes.to_bytes(), @utf8.encode(expected))
+    assert_eq(bytes.length(), 58)
+    assert_eq(rows, 4L)
+    assert_true(route.receiver.delivery_preparation_bytes > prefix_workspace)
+    (lease.release)().unwrap()
+    assert_false(route.pending_scope().unwrap())
+  })
 }
