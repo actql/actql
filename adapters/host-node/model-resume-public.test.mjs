@@ -1633,15 +1633,51 @@ for (const transport of ['local', 'https']) {
     const holding = waitingModelSourceCustody(revoked, checkpoint);
     assert.ok(holding.holding?.bytes > 0);
     assert.deepEqual({...holding.capacity}, {bytes: holding.holding.bytes, objects: 1});
-    const refused = transport === 'https'
-      ? revoked.phase('deny-infer-after-model-review')
-      : revoked.phase('approve-refused-probe', {denyInfer: true});
+    if (transport === 'local') {
+      // The adopted Account CID is part of the Local authority scope. A different
+      // Account cannot answer this Checkpoint. HTTPS checks live revocation below.
+      const file = join(revoked.root, 'host', 'state', 'account.json');
+      const bytes = readFileSync(file);
+      const account = JSON.parse(bytes);
+      const grants = account.entries.filter(entry => entry.entry_id === 'model-infer');
+      assert.equal(grants.length, 1);
+      assert.equal(grants[0].outcome, 'delegate');
+      grants[0].outcome = 'deny';
+      const saved = savedModelOriginalRows(revoked);
+      const pending = combinedWaitingClosure(revoked, waiting.ref);
+      assert.equal(pending.pending, 1);
+      assert.equal(pending.resolutionCid, null);
+      assert.equal(pending.entries, 0);
+      try {
+        writeFileSync(file, JSON.stringify(account));
+        const blocked = revoked.phase('approve', {attachOriginal: true}, 1, 'LocalHostOpeningUnavailable');
+        assert.deepEqual(blocked.ref, waiting.ref);
+        assert.equal(blocked.state, undefined);
+        assert.ok(!blocked.observations.some(event => event.name === 'physical_start_reserved'));
+        assert.deepEqual(savedModelOriginalRows(revoked), saved);
+        assertSends(revoked, []);
+      } finally {
+        writeFileSync(file, bytes);
+      }
+      const restored = revoked.phase('wait', {attachOriginal: true});
+      assertSameRun(waiting, restored);
+      assert.equal(restored.status, 'waiting_checkpoint');
+      assert.deepEqual(restored.summary, waiting.summary);
+      assert.deepEqual(restored.review, waiting.review);
+      assert.equal(restored.source.sourceReadSessions, 0);
+      assert.ok(!restored.observations.some(event => event.name === 'physical_start_reserved'));
+      assert.deepEqual(restored.databases, {combined: 1, legacy: []});
+      assert.deepEqual(combinedWaitingClosure(revoked, waiting.ref), pending);
+      assert.deepEqual(waitingModelSourceCustody(revoked, checkpoint), holding);
+      assert.deepEqual(savedModelOriginalRows(revoked), saved);
+      assertSends(revoked, []);
+      return;
+    }
+    const refused = revoked.phase('deny-infer-after-model-review');
     assertSameRun(waiting, refused);
     assert.equal(refused.status, 'failed');
-    if (transport === 'https') {
-      assert.equal(refused.checkpointCid, waiting.summary.checkpointCid);
-      assert.ok(refused.deniedModelAccountReads > 0);
-    }
+    assert.equal(refused.checkpointCid, waiting.summary.checkpointCid);
+    assert.ok(refused.deniedModelAccountReads > 0);
     assert.equal(refused.source.sourceReadSessions, 0);
     assertSends(revoked, []);
     assert.deepEqual(refused.databases, {combined: 1, legacy: []});

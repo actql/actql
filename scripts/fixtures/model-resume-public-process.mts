@@ -38,7 +38,7 @@ type FixtureArguments = {
   checkpointTtlMs?: number; checkpointNowMs?: number; leaseMs?: number; reviewRequestBytes?: number; resumeAfterAnswer?: boolean;
   previousGeneration?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; readComposedOther?: boolean;
-  denyInfer?: boolean; immediate?: boolean; removeInferGrant?: boolean;
+  immediate?: boolean; removeInferGrant?: boolean;
   changeSource?: boolean; sourceDeny?: boolean; usageOverflow?: boolean;
   observeSourceModelBoundary?: boolean;
   observeRetainedModelReads?: boolean;
