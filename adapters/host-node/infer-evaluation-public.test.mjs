@@ -12,7 +12,7 @@ import {generateKeyPairSync, sign} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {readOriginalModelCalls} from '../../scripts/fixtures/committed-model-settlement.fixture.mjs';
+import {readCommittedModelRunState, readOriginalModelCalls} from '../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 import {packedInferHttpPeer} from '../../scripts/fixtures/packed-infer-http-peer.mjs';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {createCaptureSink} from '../../examples/infer-evaluation/capture-sink.mjs';
@@ -102,7 +102,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
   const title = deferred === 'settlement' ? 'public Local reclaims an expired Model lease and recovers its settlement without another send'
     : deferred === 'retry' ? 'public Local retries a stored Model approval before the first dispatch'
     : deferred === 'resume' ? `public ${transport === 'https' ? 'HTTPS' : 'Local'} restores a Model Checkpoint after restart and publishes the same Run once`
-    : deferred === 'multi' ? `public ${transport === 'https' ? 'HTTPS' : 'Local'} resumes two fixed Model calls from one Checkpoint without re-observing egress between calls`
+    : deferred === 'multi' ? `public ${transport === 'https' ? 'HTTPS' : 'Local'} resumes two fixed Model calls from one Checkpoint and rejects a changed installation`
       : `public ${transport} named INFER hands complete Evidence to an independent evaluator with OTel ${observationMode}${configuredCheckpoints ? ' and configured Checkpoints' : ''}`;
   test(title, {timeout: 120000}, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-o3-public-'));
@@ -137,7 +137,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
     });
     const contexts = new Map(), runs = new Map(), pids = [];
     let physicalCalls = 0;
-    let observeCapture, captureStatus, captureFailure;
+    let observeCapture, captureStatus, captureFailure, inspectDispatch;
     const callCount = deferred === 'multi' ? 2 : 1;
     execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'host.key',
       '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
@@ -165,14 +165,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         const tls = {key: await readFile(join(root, 'host.key')), cert: certificate};
         const peer = packedInferHttpPeer(tls, async text => {
           physicalCalls++;
-          if (deferred === 'multi' && physicalCalls === 1) {
-            // A later source edit must not replace the adopted egress original
-            // between the two slots covered by this one signed scope.
-            const file = join(directory, 'source/model-policy.json');
-            const policy = JSON.parse(await readFile(file, 'utf8'));
-            assert.equal(policy.provider_region, 'explicit-fixture-region');
-            await writeFile(file, canonical({...policy, provider_region: 'outside-approved-region'}));
-          }
+          inspectDispatch?.(physicalCalls);
           const urgent = candidate.id === 'A' ? text === 'urgent' : text.toLowerCase() === 'urgent';
           return {id: 'independent-fixture-request', risk: urgent ? 'high' : 'low'};
         }, {instructions: candidate.instructions});
@@ -266,19 +259,11 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         } finally {journal.close();}
       }
       function assertPublishedRevision(status) {
-        const journal = new DatabaseSync(join(installation.directory, 'state', 'client.sqlite3'), {readOnly: true});
-        try {
-          const rows = journal.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_submitted_intents'
-            AND json_extract(json_extract(CAST(body AS TEXT), '$.run_admission'), '$.run_definition_cid') = ?`)
-            .all(run.ref.runDefinitionCid);
-          assert.equal(rows.length, 1);
-          const submitted = JSON.parse(Buffer.from(rows[0].body).toString('utf8'));
-          const saved = JSON.parse(JSON.parse(submitted.run_state_original).state);
-          assert.equal(saved.run_id, status.run_id);
-          assert.equal(saved.status, status.status);
-          assert.equal(saved.revision, submitted.run_state_revision);
-          assert.equal(status.revision, saved.revision);
-        } finally {journal.close();}
+        const saved = readCommittedModelRunState(join(installation.directory, 'state', 'client.sqlite3'),
+          run.ref.runDefinitionCid);
+        assert.equal(saved.run_id, status.run_id);
+        assert.equal(saved.status, status.status);
+        assert.equal(status.revision, saved.revision);
       }
       const authored = structuredClone(program);
       const resultRows = structuredClone(expected);
@@ -302,6 +287,18 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       assert.equal(scope.model_invocation_scope_cid, checkpoint.requiredArtifact.cid);
       assert.equal(scope.model_call_slot_cids.length, callCount);
       assert.equal(new Set(scope.model_call_slot_cids).size, callCount);
+      const originalCalls = () => readOriginalModelCalls(join(installation.directory, 'state', 'client.sqlite3'),
+        run.ref.runDefinitionCid, callCount);
+      if (deferred === 'multi') {
+        // Both sends must use the original signed scope. Inspect each durable
+        // entry before the peer replies, including settlement of its predecessor.
+        inspectDispatch = ordinal => {
+          const saved = originalCalls();
+          assert.equal(saved.runId, checkpoint.subject.runId);
+          assert.deepEqual(saved.calls.map(call => call.kind),
+            ordinal === 1 ? ['unknown', 'unsent'] : ['saved', 'unknown']);
+        };
+      }
       let reopened = await reopen();
       let attached = await reopened.attach(run.ref);
       assert.deepEqual(attached.ref, run.ref);
@@ -463,8 +460,6 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         assert.ok(BigInt(intent.lease_expires_ms) >= BigInt(detachedLease.lease_expires_ms) + leaseMs);
       }
 
-      const originalCalls = () => readOriginalModelCalls(join(installation.directory, 'state', 'client.sqlite3'),
-        run.ref.runDefinitionCid, callCount);
       const saved = originalCalls();
       assert.equal(saved.runId, checkpoint.subject.runId);
       assert.deepEqual(saved.calls.map(call => call.kind), scope.model_call_slot_cids.map(() => 'saved'));
@@ -479,6 +474,20 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       assert.deepEqual(restored.ref, run.ref);
       assert.deepEqual(originalCalls(), saved);
       if (liveApproval) assert.equal(reports.length, 1);
+      if (deferred === 'multi') {
+        // The installation file is a current Host original. Changing it
+        // invalidates even a status Read. Egress callback drift during a call
+        // set is exercised at the shared entry gate, without breaking custody.
+        const file = join(installation.directory, 'source/model-policy.json');
+        const policy = JSON.parse(await readFile(file, 'utf8'));
+        assert.equal(policy.provider_region, 'explicit-fixture-region');
+        await writeFile(file, canonical({...policy, provider_region: 'outside-approved-region'}));
+        await assert.rejects(restored.status(), {
+          code: transport === 'local' ? 'RunStateObservationUnavailable' : 'ClientHostFailure',
+        });
+        assert.deepEqual(originalCalls(), saved);
+        assert.equal(physicalCalls, callCount);
+      }
       assertCombinedStoreOpens(t, firstOpen);
       complete = true;
       return;

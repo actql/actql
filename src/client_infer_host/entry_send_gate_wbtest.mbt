@@ -255,6 +255,7 @@ test "a durable call set observes permission once and keeps cancellation and exp
     (count, interruption) in [
       (1, "none"),
       (2, "none"),
+      (2, "region-change"),
       (2, "cancel"),
       (2, "expiry"),
     ] {
@@ -296,7 +297,11 @@ test "a durable call set observes permission once and keeps cancellation and exp
       @model.acknowledge_model_call_entry(entry, prepared) is Some(_)
     }).unwrap()
     let mut work = prefix_work
-    let sent = if interruption == "none" { count } else { 1 }
+    let sent = if interruption == "none" || interruption == "region-change" {
+      count
+    } else {
+      1
+    }
     for slot in 0..<sent {
       work = match fixture_finish(active, initial_work=work) {
         Settling(_, work~) => work
@@ -308,8 +313,15 @@ test "a durable call set observes permission once and keeps cancellation and exp
           call_settlement(active).unwrap(),
         ),
       )
-      current.val = evidence_account(@authorization.Deny)
-      egress.val = None
+      egress.val = if interruption == "region-change" {
+        Some({
+          ..egress_fixture_observation(),
+          region: "outside-approved-region",
+        })
+      } else {
+        current.val = evidence_account(@authorization.Deny)
+        None
+      }
     }
     match interruption {
       "cancel" => {

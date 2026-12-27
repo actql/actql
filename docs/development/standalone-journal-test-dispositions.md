@@ -418,7 +418,7 @@ Parameterized names are shown with their original expressions. Their source link
 
 | Previous tests | Disposition | Evidence or retirement reason |
 | --- | --- | --- |
-| two original Common Calls save distinct raw and typed captures through one installed Store | Live coverage | `public Local resumes two fixed Model calls from one Checkpoint without re-observing egress between calls` and its HTTPS counterpart retain each independently saved call. The installed multi-provider acceptance reads both original Results without sending on reopen. |
+| two original Common Calls save distinct raw and typed captures through one installed Store | Live coverage | `public Local resumes two fixed Model calls from one Checkpoint and rejects a changed installation` and its HTTPS counterpart check each entry before the provider replies and retain both settlements. The shared entry gate test counts one egress observation even when the region changes between calls. The installed multi-provider acceptance reads both original Results without sending on reopen. |
 
 ### [infer-original-native-sdk-common.test.mjs](https://github.com/actql/actql/blob/ae5354a212a0cd8ca6313efff0a5b280d6509cc1/adapters/host-node/infer-original-native-sdk-common.test.mjs)
 
