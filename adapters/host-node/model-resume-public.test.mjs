@@ -83,7 +83,7 @@ async function fixture(t, settings = {}) {
         // The physical call can commit before start() returns its public handle.
         return {...report, ref: committedModelReference(root, read('submission-ref.json'))};
       }
-      return report;
+      return options.secondModelScope ? {...report, pid: result.pid} : report;
     },
   };
 }
@@ -2179,25 +2179,47 @@ test('public Model: immediate running cancellation waits for stop and retains th
 });
 
 for (const transport of ['local', 'https']) {
-  test(`public Model ${transport}: consecutive approvals resume distinct scopes of one combined Run`, async t => {
-    const f = await fixture(t, {transport, secondModelScope: true, adopted: transport === 'local'});
-    const first = f.phase('wait');
-    assertSends(f, []);
-    const waiting = f.phase('approve-then-wait');
-    assertSameRun(first, waiting);
-    assert.equal(waiting.status, 'waiting_checkpoint');
-    assert.notEqual(waiting.summary.checkpointId, first.summary.checkpointId);
-    assertSends(f, ['alpha']);
-    const completed = f.phase('approve');
-    assertSameRun(first, completed);
-    assert.equal(completed.status, 'succeeded');
-    assert.deepEqual(completed.rows, expectedRows());
-    assert.deepEqual(completed.otherRows, [{id: '1', outcome: 'ok', value: {reason: null, risk: 'low'}}]);
-    const retained = f.phase('resume');
-    assertSameRun(first, retained);
-    assert.deepEqual(retained.otherRows, completed.otherRows);
-    assertSends(f, ['alpha', 'delta']);
-  });
+  for (const expiredFirst of [false, true]) {
+    const suffix = expiredFirst ? ' after the first approval expires' : '';
+    test(`public Model ${transport}: consecutive approvals resume distinct scopes of one combined Run${suffix}`, async t => {
+      const f = await fixture(t, {transport, secondModelScope: true, adopted: transport === 'local',
+        ...(expiredFirst ? {modelAuthorizationLimits: {checkpoint_ttl_ms: 90_000}} : {})});
+      const first = f.phase('wait');
+      assertSends(f, []);
+      const expiry = Date.parse(first.summary.expiresAt);
+      const waiting = f.phase('approve-then-wait', expiredFirst ? {checkpointNowMs: expiry - 30_000} : {});
+      assertSameRun(first, waiting);
+      assert.equal(waiting.status, 'waiting_checkpoint');
+      assert.notEqual(waiting.summary.checkpointId, first.summary.checkpointId);
+      assertSends(f, ['alpha']);
+      const later = expiredFirst ? {checkpointNowMs: expiry + 1} : {};
+      if (expiredFirst) {
+        assert.ok(Date.parse(waiting.summary.createdAt) < expiry);
+        assert.ok(later.checkpointNowMs < Date.parse(waiting.summary.expiresAt));
+      }
+      const completed = f.phase('approve', later);
+      if (expiredFirst) {
+        const approval = phase => JSON.parse(phase.resolution.signed[0].approvalEvidenceWire).compatibility_approval;
+        const firstApproval = approval(waiting);
+        const secondApproval = approval(completed);
+        assert.ok(Date.parse(firstApproval.approved_at) < Date.parse(firstApproval.expires_at));
+        assert.ok(Date.parse(firstApproval.expires_at) < Date.parse(secondApproval.approved_at));
+        assert.ok(Date.parse(secondApproval.approved_at) < Date.parse(secondApproval.expires_at));
+      }
+      assertSameRun(first, completed);
+      assert.equal(completed.status, 'succeeded');
+      assert.deepEqual(completed.rows, expectedRows());
+      assert.deepEqual(completed.otherRows, [{id: '1', outcome: 'ok', value: {reason: null, risk: 'low'}}]);
+      assertSends(f, ['alpha', 'delta']);
+      const retained = f.phase('resume', later);
+      assert.notEqual(retained.pid, completed.pid);
+      assertSameRun(first, retained);
+      assert.equal(retained.status, 'succeeded');
+      assert.deepEqual(retained.rows, completed.rows);
+      assert.deepEqual(retained.otherRows, completed.otherRows);
+      assertSends(f, ['alpha', 'delta']);
+    });
+  }
 }
 
 test('public Model: immediate Allow still runs two distinct scopes in the combined Host', async t => {
