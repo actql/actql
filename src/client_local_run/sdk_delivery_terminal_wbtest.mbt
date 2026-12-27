@@ -334,6 +334,7 @@ priv enum SavedResultTerminalScenario {
   ExpireBeforeEmptyFinish
   ExpireAfterAcknowledgement
   CancelAfterAcknowledgement
+  MaterialFailureAfterAcknowledgement
 }
 
 ///|
@@ -553,6 +554,9 @@ async fn verify_shared_saved_result_terminal(
                 assert_true(bytes.length() <= maximum)
                 Ok(Some({ bytes, rows: material.row_count, }))
               }
+              offset if offset == delivered_length &&
+                scenario == MaterialFailureAfterAcknowledgement =>
+                Err("original material read failed")
               offset if offset == delivered_length => Ok(None)
               _ => abort("Unexpected material offset")
             }
@@ -645,15 +649,31 @@ async fn verify_shared_saved_result_terminal(
     ExpireDuringStart
     | ExpireDuringOpen
     | ExpireDuringFirstRead
-    | ExpireBeforeEmptyFinish => {
-      assert_true(
-        outcome is Err(SavedResultIssuanceFailure(DeliveryIssuanceExpiredGrant)),
-      )
-      assert_eq(observations, [at, at, expired, expired])
-      assert_eq(events, [
-        "START Write", "open material", "return material", "terminal Write",
-      ])
-      assert_eq(material_reads.val, 1)
+    | ExpireBeforeEmptyFinish
+    | MaterialFailureAfterAcknowledgement => {
+      let confirmed_bytes = if scenario == MaterialFailureAfterAcknowledgement {
+        assert_true(
+          outcome
+          is Err(SavedResultMaterialFailure("original material read failed")),
+        )
+        assert_eq(observations, [at, at, at, expired])
+        assert_eq(events, [
+          "START Write", "open material", "write bytes", "return material", "terminal Write",
+        ])
+        assert_eq(material_reads.val, 2)
+        delivered_length
+      } else {
+        assert_true(
+          outcome
+          is Err(SavedResultIssuanceFailure(DeliveryIssuanceExpiredGrant)),
+        )
+        assert_eq(observations, [at, at, expired, expired])
+        assert_eq(events, [
+          "START Write", "open material", "return material", "terminal Write",
+        ])
+        assert_eq(material_reads.val, 1)
+        0L
+      }
       assert_eq(writes.length(), 2)
       let start = writes[0].mutations
         .iter()
@@ -683,7 +703,7 @@ async fn verify_shared_saved_result_terminal(
       let facts = @publication.project_delivery_record(record).unwrap()
       assert_eq(facts.delivery_attempt_cid, start.target.key)
       assert_eq(facts.state, "failed")
-      assert_eq(facts.confirmed_byte_count, 0L)
+      assert_eq(facts.confirmed_byte_count, confirmed_bytes)
       assert_eq(facts.result_delivery_receipt_cid, None)
       guard @json.parse(@utf8.decode(closed.body)) is Object(terminal_record) else {
         fail("Expected the original failed delivery record")
@@ -884,6 +904,11 @@ async test "shared saved Result expiry during the first read returns the lease w
 ///|
 async test "shared saved Result expiry on returning empty material refuses sink finish" {
   verify_shared_saved_result_terminal(ExpireBeforeEmptyFinish)
+}
+
+///|
+async test "shared saved Result records the acknowledged prefix when the next material read fails" {
+  verify_shared_saved_result_terminal(MaterialFailureAfterAcknowledgement)
 }
 
 ///|

@@ -79,7 +79,7 @@ test "an acknowledged write remains counted after a hash failure" {
   ignore(@sha.finish_hex(progress.hash))
   assert_eq(progress.confirm_chunk(), Ok(8L))
   assert_eq(progress.confirm_finished(), Err(DeliverySinkHashFailure))
-  assert_eq(progress.observe_failure(NoOffer), Ok((8L, None)))
+  assert_eq(progress.stop_unaccepted_offer(), Ok((8L, None)))
   assert_eq(progress.confirm_finished(), Err(DeliverySinkClosed))
 }
 
