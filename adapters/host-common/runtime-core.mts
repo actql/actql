@@ -232,7 +232,6 @@ type DirectCommonBindings = Readonly<{
   clientProgramInferInvocationBindingObservation(binding: unknown): unknown;
   clientProgramInferInvocationEvidence(active: unknown, slot: number): unknown;
   clientProgramInferModelIdentityBody(scan: unknown, receipt: unknown): string | undefined;
-  clientProgramInitialJevDecisionProfile(): unknown;
   clientProgramInstalledEffectKeyedOriginal(owner: unknown, prepared: unknown, request: unknown): unknown;
   clientProgramInstalledManagedPublicationSourceKind(owner: unknown, prepared: unknown): unknown;
   clientProgramInstalledOriginalComposedKeyedHostInputLeft(owner: unknown, scope: unknown, compiled: unknown,
@@ -1900,21 +1899,6 @@ function publicationControl(moon: RuntimeBindings) {
     },
     ...modelPreparationControls,
     ...inferOriginalReadControls,
-    // Private installed Node inputs only. Canonical/body admission does not
-    // issue capture authority, funded capacity or public async support.
-    selectInstalledInitialJevDecisionProfile() {
-      // Preserve the original Common value from THIS installed runtime. This
-      // is the already registered physical precision selection, not a JS
-      // reconstruction, provider capability, numerical loan or dispatch grant.
-      if (typeof moon.clientProgramInitialJevDecisionProfile !== 'function') {
-        throw new TypeError('Installed native Decision probability profile unavailable');
-      }
-      const profile = moon.clientProgramInitialJevDecisionProfile();
-      if (profile === undefined || profile === null) {
-        throw new TypeError('Installed native Decision probability profile unavailable');
-      }
-      return profile;
-    },
     readInstalledModelResponseProfile(wire: string, expectedCid: string, limits: WireLimits & Readonly<{maxMembers: number; maxWork: number}>) {
       issuanceLimits(limits, 'Model response profile');
       if ((['maxWireBytes', 'maxNodes', 'maxDepth', 'maxMembers', 'maxWork'] as const)

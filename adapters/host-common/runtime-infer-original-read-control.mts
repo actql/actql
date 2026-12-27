@@ -34,9 +34,6 @@ type CommonInferOriginalReadBindings = Readonly<{
     definition: unknown, graph: unknown, park: unknown, document: unknown, layout: unknown,
     installation: unknown, runtimeArtifactCid: string, layoutArtifactCid: string,
     probability: unknown, storage: unknown): unknown;
-  clientProgramCheckInferOriginalPreRestoreOrigin(compiled: unknown, definition: unknown,
-    graph: unknown, document: unknown, layout: unknown, installation: unknown,
-    runtimeArtifactCid: string, layoutArtifactCid: string, probability: unknown): unknown;
   clientProgramClaimInferNodePreparationLayout(read: unknown, compiled: unknown, definition: unknown,
     graph: unknown, layout: unknown, installation: unknown, runtimeArtifactCid: string,
     layoutArtifactCid: string, probability: unknown): unknown;
@@ -202,25 +199,6 @@ export function createInferOriginalReadControls(moon: CommonInferOriginalReadBin
       return checked(moon.clientProgramCheckInferOriginalParkedStorageOrigin(scope,
         value, token(definition), graph, park, original, layout, installation,
         runtimeArtifactCid, layoutArtifactCid, probability, evidenceToken(storage)));
-    },
-    // DATA-only comparison before a Scope exists. The existing Common Owner
-    // reads expected origins from the checked Run/Plan, not this document.
-    // Storage custody, funding and atomic original admission remain separate.
-    checkCheckedClientInferOriginalPreRestoreOrigin(compiled: unknown, definition: unknown, graph: unknown,
-    document: unknown, selected: SelectedLayout) {
-      const value = compiledRunTokens.get(compiled as object);
-      const original = modelOriginalDocumentTokens.get(document as object);
-      if (value === undefined || (compiled as Readonly<{kind?: unknown}>).kind !== 'infer' || original === undefined) {
-        throw new TypeError('Foreign Client original Model document');
-      }
-      const originalDefinition = token(definition);
-      if (typeof moon.clientProgramCheckInferOriginalPreRestoreOrigin !== 'function') {
-        throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
-      }
-      const {layout, installation, runtimeArtifactCid, layoutArtifactCid, probability} = selected;
-      return checked(moon.clientProgramCheckInferOriginalPreRestoreOrigin(value,
-        originalDefinition, graph, original, layout, installation,
-        runtimeArtifactCid, layoutArtifactCid, probability));
     },
     // Explicit alternative to the normal descriptor issuer, not a fallback.
     // Bootstrap must already cover the dedicated Writer and finish-text borrow.

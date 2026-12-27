@@ -138,10 +138,6 @@ type CommonEffectPreparationBindings = Readonly<{
     availableUntil: string, deleteBy: string, extensionCeilingAt: string,
     metadataRetentionPolicyCid: string, metadataDeleteBy: string, clockContractCid: string,
     maxBytes: number, maxNodes: number, maxDepth: number): unknown;
-  clientProgramIssueInstalledEffectKeyedInvocation(owner: unknown, prepared: unknown,
-    request: unknown, plan: unknown, host: unknown, compilation: unknown, admission: unknown,
-    definition: unknown, lookup: unknown, started: string, completed: string, maxBytes: number,
-    maxNodes: number, maxDepth: number): unknown;
   clientProgramIssueInstalledEffectMultiCapturedInvocation(owner: unknown, prepared: unknown,
     request: unknown, plan: unknown, host: unknown, compilation: unknown, admission: unknown,
     definition: unknown, sources: unknown, identities: unknown, requirements: unknown,
@@ -298,16 +294,6 @@ export function createEffectPreparationControls(moon: CommonEffectPreparationBin
       plan: unknown, host: unknown, admission: unknown, definition: unknown, original: unknown): undefined {
       checked(moon.clientProgramBindInstalledEffectSourceFreeInvocation(
         parent, prepared, request, plan, host, admissionToken(admission), token(definition), original));
-    },
-    issueCheckedInstalledEffectKeyedInvocation(parent: unknown, prepared: unknown, request: unknown,
-      plan: unknown, host: unknown, compilation: unknown, admission: unknown, definition: unknown,
-      lookup: unknown, started: string | undefined, completed: string | undefined, limits: Limits) {
-      issuanceLimits(limits, 'Original installed keyed Source Invocation');
-      const issued = checked(moon.clientProgramIssueInstalledEffectKeyedInvocation(
-        parent, prepared, request, plan, host, compilation, admissionToken(admission), token(definition),
-        lookup, started as string, completed as string, limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
-      return Object.freeze({observation: inspectEvidence(runtimeField(issued, 0)),
-        invocation: inspect(runtimeField(issued, 1), limits), owner: runtimeField(issued, 1)});
     },
     prepareInstalledEffectKeyedSourceUnit(parent: unknown, prepared: unknown, request: unknown,
       plan: unknown, host: unknown, original: unknown, lookup: unknown, retention: unknown, limits: Limits,
