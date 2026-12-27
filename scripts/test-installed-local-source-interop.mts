@@ -56,6 +56,7 @@ import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
 assert(duckdbLibrary && extra.length === 0 &&
   (selection === undefined || selection === '--ordered-file-model-effect' ||
+    selection === '--ordered-file-model-effect-cli' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
     selection === '--terminal-serialization-capacity' || selection === '--initial-fragment-work-refusal' ||
@@ -3549,6 +3550,8 @@ async function checkInstalledSourceInterop() {
 try {
   if (selection === '--ordered-file-model-effect') {
     await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {ordered: true});
+  } else if (selection === '--ordered-file-model-effect-cli') {
+    await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {ordered: true, entry: 'cli'});
   } else if (selection === '--ordered-mock-model-effect') {
     await checkOrderedMockFileEffect(2);
   } else if (selection === '--ordered-mock-model-effect-three-stage') {

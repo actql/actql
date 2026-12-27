@@ -14,7 +14,7 @@ import {effectTargetSnapshot, observeInstalledModel} from '../native-cli-model-s
 import {prepareNativeNumericOperator} from '../test-native-cli-source-free-install.mjs';
 import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs';
 import {nativeFiniteRunPolicyFixture, nativeFixtureContractCid} from './native-finite-run-policy.mjs';
-import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
 
 const execFileAsync = promisify(execFile);
 export const httpsRealization = 'https-source-query';
@@ -359,6 +359,7 @@ try {
         assert.equal(waiting.result_available, false);
       }
       if (input.ordered) {
+        if (input.cliEntry) assert.equal(waiting.control?.physical_stop, 'confirmed');
         const {items} = await client.checkpoints({checkpointId: checkpoint});
         assert.deepEqual(items.map(({kind, checkpointId, checkpointCid}) => [kind, checkpointId, checkpointCid]),
           [['effect_set', checkpoint, checkpointCid]]);
@@ -614,11 +615,14 @@ async function checkColdAllowedFileReceipt(project: string, runId: string,
 }
 
 export async function checkDirectFileModelEffect(context: InstalledModelContext, mode: 'local' | 'remote',
-  authority: 'allow' | 'delegate' = 'delegate', {ordered = false} = {}) {
+  authority: 'allow' | 'delegate' = 'delegate',
+  {ordered = false, entry = 'sdk'}: {ordered?: boolean; entry?: 'cli' | 'sdk'} = {}) {
   const {consumer, platformPackage, report} = context;
   const accountAllow = authority === 'allow';
   assert(!ordered || (mode === 'local' && authority === 'delegate'));
-  const name = ordered ? 'ordered-file-model-effect' : 'direct-file-model-effect-' + mode + (accountAllow ? '-allow' : '');
+  assert(ordered || entry === 'sdk');
+  const orderedName = entry === 'cli' ? 'ordered-file-model-effect-cli' : 'ordered-file-model-effect';
+  const name = ordered ? orderedName : 'direct-file-model-effect-' + mode + (accountAllow ? '-allow' : '');
   const inputs = await installedModelInputs(context, name, ordered ? 16 : 100, []);
   const expectedModelCalls = ordered ? 2 : 1;
   const sourceResultImport = mode === 'local' && authority === 'delegate' && !ordered;
@@ -631,7 +635,7 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
       const target = join(project, 'mock/data.json');
       const handoff = join(project, 'effect-reference.json');
       assert.equal(fixture.format, ordered || sourceResultImport ? 'json' : 'aql');
-      const input = {accountAllow, ordered, countDelegateReplacements: sourceResultImport,
+      const input = {accountAllow, ordered, cliEntry: entry === 'cli', countDelegateReplacements: sourceResultImport,
         modelDocumentPath: fixture.document, format: fixture.format === 'json' ? 'json' : 'aql-text', resultName: fixture.resultName,
         expectedRows: fixture.rows, https: {connection: 'cli', realization: httpsRealization},
         tls: [join(dirname(certificate), 'key.pem'), certificate]};
@@ -645,7 +649,36 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
       };
       const before = await effectTargetSnapshot(target);
       assert.equal(before.bytes, fixture.before);
-      const submitted = await step('submit');
+      const submitThroughCli = async () => {
+        const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+        assert(runtime);
+        const native = (args: string[]) => execFileAsync(inputs.binary, [
+          '--mode', 'local', '--config-root', join(project, 'source'), '--config-file', 'config.json',
+          '--input-root', project, ...args,
+        ], {cwd: project, timeout: 30000,
+          env: {...inputs.environment, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}});
+        const issued = await native(['new-submission', '--request-id', 'ordered-file-model-effect']);
+        const submissionRef = JSON.parse(issued.stdout);
+        const reference = 'effect-submission.json';
+        await writeFile(join(project, reference), JSON.stringify(submissionRef), {flag: 'wx'});
+        const started = native(['--config', join(project, 'actql.config.json'),
+          'run', fixture.document, '--format', 'json', '--stop-before', 'commit',
+          '--submission-ref-file', reference, '--operation-attempt-id', 'ordered-file-model-effect', '--json']);
+        const state = JSON.parse((await started).stdout);
+        assert(started.child.pid);
+        assert.equal(state.status, 'waiting_checkpoint');
+        assert.equal(state.result_available, false);
+        const {checkpoint_id: checkpoint, checkpoint_cid: checkpointCid} = state.checkpoint;
+        assert.match(checkpointCid, /^sha256:[0-9a-f]{64}$/u);
+        const lookedUp = await native(['lookup-submission', '--submission-ref-file', reference]);
+        const lookup = JSON.parse(lookedUp.stdout);
+        assert.equal(lookup.phase, 'ready');
+        assert.match(lookup.ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
+        await writeFile(handoff, JSON.stringify({submissionRef, ref: lookup.ref, checkpoint, checkpointCid,
+          runId: state.run_id}), {flag: 'wx'});
+        return {ref: lookup.ref, state, pid: started.child.pid, modelCalls: providerCalls()};
+      };
+      const submitted = entry === 'cli' ? await submitThroughCli() : await step('submit');
       assert.equal(submitted.modelCalls, expectedModelCalls);
       let approved;
       if (accountAllow) {
@@ -668,7 +701,8 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
         assert.notEqual(cold.pid, submitted.pid);
         await checkColdAllowedFileReceipt(project, submitted.state.run_id, applied);
       } else if (ordered) {
-        assert.deepEqual([submitted.replacements, approved.replacements, cold.replacements], [0, 1, 0]);
+        if (entry === 'sdk') assert.equal(submitted.replacements, 0);
+        assert.deepEqual([approved.replacements, cold.replacements], [1, 0]);
         assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
       } else {
         replay = await step('replay');
@@ -691,6 +725,7 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
         targetAfterApproval: {sha256: applied.sha256, inode: applied.inode}};
     },
   }});
-  report.push({mode, authority, ordered, fileModelEffect: evidence});
-  console.log(`Installed ${mode} File Model Effect (${authority}, ${expectedModelCalls} Model calls) applied one row and reopened the original Run without new work`);
+  report.push({mode, authority, ordered, entry, fileModelEffect: evidence});
+  const entrance = entry === 'cli' ? mode + ' CLI' : mode;
+  console.log(`Installed ${entrance} File Model Effect (${authority}, ${expectedModelCalls} Model calls) applied one row and reopened the original Run without new work`);
 }
