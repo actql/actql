@@ -101,8 +101,12 @@ pub fn prepare_adopted_published_store_command(
     AdoptedStoreCommandProjection,
     PublicationIssue,
   ],
+  original_registry~ : @check_environment.ContractRegistry? = None,
 ) -> Result[AdoptedPublishedStoreCommand, PublicationIssue] {
-  let admission = publication_environment_admission(environment)
+  let admission = publication_environment_admission(
+    environment,
+    original_registry~,
+  )
   try {
     let catalogs = publication_admission_contents(admission)
     let mappings = publication_admission_mappings(admission)

@@ -22,6 +22,8 @@ pub fn[T] admit_captured_query_declarations(T, @source_value.JsonDataReader[T]) 
 
 pub fn admit_query_declarations_document(String, @source_value.ParseLimits, @decode_core.Limits) -> Result[(@decode_core.Cursor, @parameter_binding.Declarations), PublicationIssue]
 
+pub fn adopted_store_registry_extent_limits(@check_environment.WireEnvironment) -> @check_environment.Limits?
+
 pub fn bind_published_query_context(@program_check.CheckEnvironment, String, String?) -> Result[@query_program.Context, PublicationIssue]
 
 pub fn bind_published_query_parts(@program_check.CheckEnvironment, String, String?) -> Result[(@query_program.Context, Array[@query_program.TableWriteBinding], @query_program.UpdateTargetPublication?, @query_program.StoreTargetPublication?, @query_program.CommandTargetPublication?), PublicationIssue]
@@ -40,7 +42,7 @@ pub fn lower_prepared_query_with_declarations(PreparedPublishedQueryEnvironment,
 
 pub fn[Binding] new_source_declaration_publication(String) -> SourceDeclarationPublication[Binding]
 
-pub fn prepare_adopted_published_store_command(@program_check.CheckEnvironment, String, String, (@check_environment.Catalog) -> Result[AdoptedStoreCommandProjection, PublicationIssue]) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
+pub fn prepare_adopted_published_store_command(@program_check.CheckEnvironment, String, String, (@check_environment.Catalog) -> Result[AdoptedStoreCommandProjection, PublicationIssue], original_registry? : @check_environment.ContractRegistry?) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
 
 pub fn prepare_adopted_published_store_command_from_binding(@check_environment.StoreCommandBinding, (@check_environment.Catalog) -> Result[AdoptedStoreCommandProjection, PublicationIssue]) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
 

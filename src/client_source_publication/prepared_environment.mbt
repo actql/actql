@@ -60,6 +60,7 @@ priv struct PublicationEnvironmentAdmission {
     @program_check.SourceCatalogLimits,
     @check_environment.Limits?,
   ) -> @program_check.PreparedSourceCatalog raise @program_check.EnvironmentFailure
+  original_registry : @check_environment.ContractRegistry?
   mut catalog : @program_check.PreparedSourceCatalog?
   mut catalog_contents_bounded : Bool
   mut mappings : @check_environment.MappingContractShapes?
@@ -68,10 +69,12 @@ priv struct PublicationEnvironmentAdmission {
 ///|
 fn publication_environment_admission(
   environment : @program_check.CheckEnvironment,
+  original_registry~ : @check_environment.ContractRegistry? = None,
 ) -> PublicationEnvironmentAdmission {
   {
     environment,
     read_catalog: publication_read_catalog,
+    original_registry,
     catalog: None,
     catalog_contents_bounded: false,
     mappings: None,
@@ -85,26 +88,79 @@ fn publication_admission_catalog(
   if admission.catalog is Some(value) {
     return value
   }
-  let value = (admission.read_catalog)(
-    admission.environment,
-    { max_work: 10000000, max_bytes: 1048576, max_nodes: 65536, max_depth: 64, },
-    if admission.catalog_contents_bounded {
-      Some({
-        max_bytes: 1048576,
-        max_nodes: 16384,
-        max_depth: 32,
-        max_members: 32768,
-      })
-    } else {
-      None
-    },
-  ) catch {
+  let limits : @program_check.SourceCatalogLimits = {
+    max_work: 10000000,
+    max_bytes: 1048576,
+    max_nodes: 65536,
+    max_depth: 64,
+  }
+  let value = try {
+    match admission.original_registry {
+      Some(registry) =>
+        @program_check.prepare_source_catalog_with_original_registry(
+          admission.environment,
+          limits,
+          publication_catalog_contents_limits,
+          registry,
+        )
+      None =>
+        (admission.read_catalog)(
+          admission.environment,
+          limits,
+          if admission.catalog_contents_bounded {
+            Some(publication_catalog_contents_limits)
+          } else {
+            None
+          },
+        )
+    }
+  } catch {
     @program_check.EnvironmentFailure::BudgetExceeded =>
       raise PublicationStop(Limit)
     _ => raise PublicationStop(Publication)
   }
   admission.catalog = Some(value)
   value
+}
+
+///|
+let publication_catalog_contents_limits : @check_environment.Limits = {
+  max_bytes: 1048576,
+  max_nodes: 16384,
+  max_depth: 32,
+  max_members: 32768,
+}
+
+///|
+/// Capacity of the original Registry only. Keep existing depth/member caps
+/// and return no special path within the ordinary publication allowance.
+pub fn adopted_store_registry_extent_limits(
+  wire : @check_environment.WireEnvironment,
+) -> @check_environment.Limits? {
+  let ordinary = publication_catalog_contents_limits
+  let members = @check_environment.member_count(wire, ContractRegistry)
+  let mut bytes = 0
+  let mut nodes = 0
+  for index in 0..<members {
+    let entry = @check_environment.member_at(wire, ContractRegistry, index).unwrap()
+    let (member_bytes, member_nodes) = @check_environment.member_usage(entry)
+    bytes += member_bytes
+    nodes += member_nodes
+  }
+  if bytes <= ordinary.max_bytes && nodes <= ordinary.max_nodes {
+    None
+  } else {
+    Some({ ..ordinary, max_bytes: bytes, max_nodes: nodes, })
+  }
+}
+
+///|
+fn publication_catalog_usage_fits(usage : (Int32, Int32, Int32)) -> Bool {
+  let (bytes, nodes, members) = usage
+  let limits = publication_catalog_contents_limits
+  bytes <= limits.max_bytes &&
+  nodes <= limits.max_nodes &&
+  members <= limits.max_members
 }
 
 ///|
@@ -137,15 +193,16 @@ fn publication_admission_contents(
       ),
     ),
   )
-  let registry = @check_environment.catalog_registry(contents)
-  for
-    (bytes, nodes, members) in [
-      @check_environment.contract_registry_usage(registry),
-      @check_environment.catalog_usage(contents),
-    ] {
-    if bytes > 1048576 || nodes > 16384 || members > 32768 {
-      raise PublicationStop(Publication)
-    }
+  if !publication_catalog_usage_fits(@check_environment.catalog_usage(contents)) ||
+    (
+      admission.original_registry is None &&
+      !publication_catalog_usage_fits(
+        @check_environment.contract_registry_usage(
+          @check_environment.catalog_registry(contents),
+        ),
+      )
+    ) {
+    raise PublicationStop(Publication)
   }
   contents
 }

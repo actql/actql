@@ -111,15 +111,28 @@ fn prepare_environment_registry(
   environment : @environment.WireEnvironment,
   b : IdentityBudget,
   contents_limits : @environment.Limits?,
+  original_registry~ : @environment.ContractRegistry? = None,
 ) -> @environment.ContractRegistry raise EnvironmentFailure {
   environment_begin(b)
-  let registry = match
-    @environment.check_contract_registry(
-      environment,
-      environment_contents_caps(b, contents_limits),
-    ) {
-    Ok(v) => v
-    Err(e) => raise Registry(e)
+  let registry = match original_registry {
+    Some(registry) => {
+      guard physical_equal(
+        environment,
+        @environment.contract_registry_environment(registry),
+      ) else {
+        raise ForeignPreparedCatalog
+      }
+      registry
+    }
+    None =>
+      match
+        @environment.check_contract_registry(
+          environment,
+          environment_contents_caps(b, contents_limits),
+        ) {
+        Ok(v) => v
+        Err(e) => raise Registry(e)
+      }
   }
   let (bytes, nodes, entries) = @environment.contract_registry_usage(registry)
   environment_body_usage(b, bytes, nodes, entries)

@@ -226,17 +226,14 @@ test "publication constructor shares Catalog indices only under proven target bo
   let reads = Ref(0)
   let depths : Array[Int32] = []
   let contents_depths : Array[Int32] = []
-  let admission : PublicationEnvironmentAdmission = {
-    environment,
+  let admission = {
+    ..publication_environment_admission(environment),
     read_catalog: (owner, limits, contents_limits) => {
       reads.val += 1
       depths.push(limits.max_depth)
       contents_depths.push(contents_limits.unwrap().max_depth)
       publication_read_catalog(owner, limits, contents_limits)
     },
-    catalog: None,
-    catalog_contents_bounded: false,
-    mappings: None,
   }
   let first = publication_admission_contents(admission)
   let second = publication_admission_contents(admission)
@@ -249,13 +246,7 @@ test "publication constructor shares Catalog indices only under proven target bo
     physical_equal(first_mapping, publication_admission_mappings(admission)),
   )
   assert_eq(reads.val, 1)
-  let source_only : PublicationEnvironmentAdmission = {
-    environment,
-    read_catalog: publication_read_catalog,
-    catalog: None,
-    catalog_contents_bounded: false,
-    mappings: None,
-  }
+  let source_only = publication_environment_admission(environment)
   let _ = publication_admission_catalog(source_only)
   assert_true(
     try {

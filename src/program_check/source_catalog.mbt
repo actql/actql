@@ -60,6 +60,32 @@ pub fn prepare_source_catalog_with_contents_limits(
 }
 
 ///|
+/// Use a separately funded Registry of this same wire. Catalog, policy and
+/// other preparation still use and charge the original consumer budget.
+pub fn prepare_source_catalog_with_original_registry(
+  environment : CheckEnvironment,
+  limits : SourceCatalogLimits,
+  contents_limits : @environment.Limits,
+  registry : @environment.ContractRegistry,
+) -> PreparedSourceCatalog raise EnvironmentFailure {
+  prepare_source_catalog_with_reader(environment, limits, (wire, budget) => {
+    let b = IdentityBudget::{
+      work: budget.work,
+      bytes: budget.bytes,
+      nodes: budget.nodes,
+      depth: budget.depth,
+    }
+    let registry = prepare_environment_registry(
+      wire,
+      b,
+      Some(contents_limits),
+      original_registry=Some(registry),
+    )
+    finish_environment_registry(registry, b, budget, Some(contents_limits))
+  })
+}
+
+///|
 fn prepare_source_catalog_with_reader(
   environment : CheckEnvironment,
   limits : SourceCatalogLimits,

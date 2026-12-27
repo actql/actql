@@ -560,6 +560,7 @@ fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   document : NativeLocalAdoptedHttpsSiteDocuments,
   adopted_environment : @checked.CheckEnvironment,
   bindings : NativeLocalPublishedEffectSites,
+  original_registry~ : @environment.ContractRegistry? = None,
 ) -> Result[NativeLocalHttpSourceOriginal, NativeLocalAdoptionIssue] {
   guard physical_equal(self, document.capture) &&
     self.opening is JournalAcquired(host) &&
@@ -695,7 +696,11 @@ fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
         files: selected_files,
         project_store_command: Some((target, mapping, project) => {
           @source_publication.prepare_adopted_published_store_command(
-            adopted_environment, target, mapping, project,
+            adopted_environment,
+            target,
+            mapping,
+            project,
+            original_registry~,
           )
         }),
         fund,
@@ -1180,6 +1185,53 @@ pub(all) enum NativeLocalHttpSourceEffects {
 }
 
 ///|
+// Only the adopted StoreCommand installer borrows the now-current Registry.
+// Its same-Read reservation covers the retained index and per-member scratch.
+fn NativeLocalJournalCapture::prepare_adopted_store_registry_in_original_read(
+  self : Self,
+  name : String,
+  environment : @checked.CheckEnvironment,
+) -> Result[@environment.ContractRegistry?, NativeLocalAdoptionIssue] {
+  let wire = @checked.checking_environment_wire(environment)
+  guard @environment.member_count(wire, MappingContracts) > 0 &&
+    @source_publication.adopted_store_registry_extent_limits(wire)
+    is Some(limits) else {
+    return Ok(None)
+  }
+  let bytes = match self.selected_configuration_in_original_read(name) {
+    Ok(original) => original
+    Err(issue) => return Err(issue)
+  }
+  guard self.opening is JournalAcquired(host) &&
+    host.session.settings.files.iter().find_first(file => file.name == name)
+    is Some(file) &&
+    file.body == bytes &&
+    local_runtime_check_environment_is_original(wire, file) else {
+    return Err(CustodyLost)
+  }
+  let geometry = @environment.observe_registry_construction_geometry(wire)
+  guard @environment.registry_retained_construction_extent(geometry.members).bind(extent => {
+        @execution.preparation_representation_cost(
+          native_model_http_metadata_units(extent),
+        )
+      },
+    )
+    is Some(retained) &&
+    @environment.registry_construction_extent(geometry).bind(extent => {
+      @execution.preparation_representation_cost(
+        native_model_http_metadata_units(extent),
+      )
+    })
+    is Some(execution) &&
+    self.fund_saved_result_read_metadata(retained, execution) else {
+    return Err(ConfigurationLimit)
+  }
+  @environment.check_contract_registry(wire, limits)
+  .map(registry => Some(registry))
+  .map_err(_ => HttpSourceConfiguration(Profile))
+}
+
+///|
 pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
   self : Self,
   context : NativeLocalAdoptedRequestEnvironment,
@@ -1205,6 +1257,21 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
       return Err(CustodyLost)
     }
   }
+  let original_registry = if effects is Installing(_, _) &&
+    self.opening is JournalAcquired(host) &&
+    host.session.retained_product.bind(owner => owner.operator_settings)
+    is Some((_, name, _)) {
+    match
+      self.prepare_adopted_store_registry_in_original_read(
+        name,
+        context.environment,
+      ) {
+      Ok(registry) => registry
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    None
+  }
   let sources = []
   for document in documents {
     if document.uses_shared_http_source() {
@@ -1213,6 +1280,7 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
           document,
           context.environment,
           bindings,
+          original_registry~,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
