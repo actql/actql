@@ -868,6 +868,13 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
   providers : FixedArray[ClientModelProviderSelection],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
   current_account~ : @authorization.AdmittedAccountConfiguration? = None,
+  terminal_storage~ : (
+    () -> Result[
+      ClientSavedSubmissionSnapshot,
+      ClientEffectResolutionOriginalIssue,
+    ],
+    (Int64, Int64) -> Bool,
+  ),
 ) -> Result[ClientModelResumeTransition, ClientEffectResolutionOriginalIssue] {
   let checkpoint = self.checkpoint
   guard self.current is Some((row, (run, policy, observation))) else {
@@ -993,6 +1000,27 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
             claimant,
             lease_expires_ms: now_ms + lease_ms,
           }),
+        }).bind(write => {
+          // This CAS closes the original pending approval without ever issuing
+          // a resume lease. An expired/replaced claim cannot prove the same.
+          if !authority_current &&
+            provider is ProviderUnchanged &&
+            intent.state is @checkpoint.ResumePending &&
+            intent.generation == 0L &&
+            checkpoint.source_read_entered_generation is None {
+            let (read, fund_state) = terminal_storage
+            read().bind(snapshot => {
+              retain_model_resume_pre_dispatch_refusal(
+                write,
+                row,
+                snapshot,
+                state.wire,
+                fund_state,
+              )
+            })
+          } else {
+            Ok(write)
+          }
         })
       })
       .map(write => {
@@ -1007,6 +1035,62 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
     Ok(@checkpoint.ClaimSettlement(_, _)) => Err(InvalidOriginal)
     Err(issue) => Err(Resume(issue))
   }
+}
+
+///|
+fn retain_model_resume_pre_dispatch_refusal(
+  write : ClientJournalPhysicalWritePlan,
+  row : ClientJournalPhysicalRow,
+  snapshot : ClientSavedSubmissionSnapshot,
+  state_wire : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
+  guard snapshot.run is Some(selected) &&
+    selected.key == row.key &&
+    selected.revision == row.revision &&
+    selected.body == row.body &&
+    snapshot.inspection is Some(run) &&
+    row.revision < 2147483647L else {
+    return Err(InvalidOriginal)
+  }
+  guard client_saved_status_update_construction_capacity(snapshot, state_wire)
+    is Some((retained, working)) &&
+    fund(retained, working) else {
+    return Err(Encoding)
+  }
+  let revision = row.revision + 1L
+  let control : @publication.RunControlFacts = {
+    revision: revision.to_int(),
+    cancellation_requested: false,
+    physically_unstarted: false,
+    pre_dispatch_failure_confirmed: true,
+    physical_close_confirmed: false,
+  }
+  prepare_client_run_state_update_body(
+    snapshot,
+    run.request,
+    run.definition,
+    None,
+    state_wire,
+    row_construction_funded=true,
+    control=Some(control),
+  )
+  .map_err(_ => ClientEffectResolutionOriginalIssue::InvalidOriginal)
+  .bind(update => {
+    guard update.revision != update.prior_revision else {
+      return Err(InvalidOriginal)
+    }
+    let plan = client_run_state_storage_update_plan({
+      update,
+      run: row,
+      run_revision: revision,
+      owner: None,
+    })
+    guard write.mutations is [checkpoint] && plan.mutations is [_, terminal] else {
+      return Err(InvalidOriginal)
+    }
+    Ok({ ..plan, mutations: [checkpoint, terminal], })
+  })
 }
 
 ///|
