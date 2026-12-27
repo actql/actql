@@ -12,7 +12,6 @@ import {
   "actql/actql/text_rank_profile" @lexical,
   "actql/actql/source_value" @source,
   "actql/actql/decode_core" @decode,
-  "actql/actql/connector_io" @http,
   "actql/actql/decode_scalar" @scalar,
   "actql/actql/contract_reference" @contract_ref,
   "actql/actql/canonical_value" @unicode,

@@ -212,7 +212,7 @@ pub fn model_response_profile_matches_normalized_chat(
   profile.output_schema_cid == task.declaration.output.cid &&
   profile.installation.endpoint == endpoint &&
   profile.installation.http_method == "POST" &&
-  @http.model_http_chat_accepts_completion(
+  model_http_chat_accepts_completion(
     () => profile.installation.streaming,
     () => profile.installation.completion_basis,
     () => profile.installation.sdk is Some(_),

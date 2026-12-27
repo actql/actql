@@ -542,6 +542,8 @@ pub fn model_execution_task(ModelExecutionContract) -> ModelTaskContract
 
 pub fn model_execution_usage(ModelExecutionContract) -> (Int32, Int32, Int32)
 
+pub fn model_http_chat_accepts_completion(() -> Bool, () -> String, () -> Bool) -> Bool
+
 pub fn model_mock_execution_matches(ModelMockProfile, NormalizedPublicModelTask, ModelExecutionContract) -> Bool
 
 pub fn model_mock_execution_materials(ModelMockProfile, NormalizedPublicModelTask, ModelTaskLimits) -> Result[(String, String, String, String, String, String), ModelTaskIssue]

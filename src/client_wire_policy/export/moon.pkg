@@ -7,4 +7,5 @@ import {
   "actql/actql/https_server_operation" @https,
   "actql/actql/client_wire_policy" @policy,
   "actql/actql/connector_io" @http,
+  "actql/actql/check_environment" @environment,
 }

@@ -4,7 +4,7 @@ extern "js" fn wire_false(value : WireValue) -> Bool = "value => value === false
 ///|
 #export_name("modelHttpChatAcceptsCompletion")
 pub fn model_http_chat_accepts_completion(installation : WireValue) -> Bool {
-  @http.model_http_chat_accepts_completion(
+  @environment.model_http_chat_accepts_completion(
     () => !wire_false(wire_field(installation, "streaming")),
     () => wire_string(wire_field(installation, "completion_basis")),
     () => {
