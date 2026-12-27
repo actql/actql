@@ -168,7 +168,12 @@ test "expired review recovery retries the unfinished page on the retained SQLite
 
 ///|
 test "Model Source retirement extent ignores other Checkpoints and refuses orphaned reservations" {
-  let database = epoch_test_database("model-source-retirement-extent")
+  let (path, cleanup) = prepare_test_pinned_journal_path(
+    "model-source-retirement-extent",
+  )
+  defer cleanup()
+  let database = @local_journal.open_host_journal(path, true, 65536L).unwrap()
+  initialize_test_pinned_journal_catalog(database)
   let write = database.enter_store_operation(None).unwrap()
   let checkpoint = "sha256:" + "a".repeat(64)
   let sibling = "sha256:" + "b".repeat(64)
