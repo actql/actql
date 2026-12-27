@@ -33,27 +33,23 @@ Provider service operation, or numerical profile is established by this index.
 
 ## Installation metadata DATA alternative
 
-The existing field generator separately reads
 `InstallationPreparationSubjectFields` and
-`InstallationPreparationCredentialScope` from `src/remote_credential`. It emits
-`installation-preparation-fields.generated.mjs`: eleven original subject keys
-and six per-use request keys. The opaque subject is not flattened into a CID
-or primitive constructor. A new Common field, omitted output or unsupported
-field shape fails freshness; the ordinary interface check runs this check too.
-The old thirteen Run invocation fields remain byte-identical.
+`InstallationPreparationCredentialScope` define the installation metadata
+identity in `src/remote_credential`. The scope binds an opaque original subject
+to a specific metadata occurrence. The existing Run credential identity and
+its signature envelope remain separate from this installation scope.
 
 | Attribute | Existing authority and executable reference |
 | --- | --- |
 | Responsibility | `src/remote_credential/installation_preparation_subject.mbt`; `installation_preparation_grant.mbt`: closed DATA only |
-| Inputs/outputs | `InstallationPreparationSubjectFields`; `InstallationPreparationCredentialScope`; generated subject/request keys |
+| Inputs/outputs | `InstallationPreparationSubjectFields`; `InstallationPreparationCredentialScope` |
 | Identity | `InstallationPreparationSubject::cid`; `InstallationPreparationCredentialGrant::cid`; exact original declaration source bytes remain distinct from semantic Contracts |
 | Ownership | `installation_preparation_scope_matches`: same opaque original subject; the actual Host/Site/credential and physical journal remain separate |
 | Synchronization | Pure DATA construction and admission perform no asynchronous action or current permission check |
 | Failure | Existing `RemoteCredentialIssue`; closed/canonical body, original subject and exact per-use mismatch refusal |
 | Cancellation | No I/O is started here; this projection cannot acknowledge cancellation or pending physical cleanup |
 | Resources | Explicit input/field/writer/decoder bounds and retained originals; these bounds do not supply funding |
-| Extension | `generate-credential-scope-binding.mjs`: `checkInstallationPreparationBinding`; normal `interfaceGenerationFreshness` |
-| Verification | `installation_preparation_wbtest.mbt`; `installation-metadata-credential-contract.test.mjs`; `installation-preparation-binding.test.mjs` |
+| Verification | `src/remote_credential/installation_preparation_wbtest.mbt` and `src/platform_native/credential_resource/source_metadata_grant_wbtest.mbt` |
 
 The UTF-16 input lower-bound check precedes UTF-8 encoding. Subject/Grant/Use
 readers retain their independent 8192/16384/4096 UTF-8 input limits; admitted
@@ -61,33 +57,14 @@ field bounds permit complete multibyte values, not a smaller ASCII-only route.
 Their source snapshot, encode/decode/hash workspace, canonical wire and
 original subject/grant/use references can overlap. Physical supplier and
 cleanup custody must cover that actual lifetime before an operational caller
-is connected. Cold DATA admission does not supply that operational original,
-claim an ordinal or permit retry. The private
-`installation-preparation-metadata.mjs` view and its canonical Node/RelA
-bridges project these originals without supplying the actual Host request,
-current Account/issuer or metadata resource supplier.
+is connected. Cold DATA admission recovers the original subject, grant and
+use. Claiming an ordinal and authorizing a retry require the operational
+original and its current permissions.
 
-The view captures its actual runtime methods and receiver once, retains each
-original behind a view-local opaque handle, and binds each returned control to
-one same original subject. Grant projection is a named DATA record; the old
-Run control and its seventeen-field projection remain distinct. Subject/Scope
-constructors and primitive field projections are generated from Common; the
-generated kinds preserve numeric fields without hand-maintained layout rules.
-The existing compiler-binding shim alone unwraps raised results. The Node
-bridge destructures Common tuples before projecting explicit protocol arrays.
-
-The actual-runtime cases in
-`adapters/host-node/installation-preparation-metadata.integration.test.mjs`
-exercise exact independent subject/grant/use preimages, copied/foreign/mixed
-scope refusal, per-operation/current-time/revocation/quota refusal, the existing
-signature helper with explicit fixture keys, original callback receivers,
-retirement and abnormal-result refusal. A cited test is not its execution
-receipt. Fixture signing is not an authenticated operational issuer or a
-durable use. The view's records, six maps, aliases, callbacks/receiver, field
-snapshots, generated vectors, writer/decoder/preimage workspace and escaped
-closures/bytes retain their actual overlapping lifetime independently of any
-later physical call and current permission.
-
+The common tests check independent subject, grant and use identities, signature
+domains, substitution, revocation and quota. The Native Metadata Read tests
+use the existing journal and current Account. They cover refusal before claim
+or send and recovery of the original claims after a lost COMMIT response.
 
 ## Same-acquisition private credential binding
 

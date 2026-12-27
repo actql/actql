@@ -1,15 +1,12 @@
 import {sign, verify} from 'node:crypto';
 import type {remoteCredentialControl} from '../host-common/remote-credential-control.mjs';
-import type {createInstallationPreparationMetadata} from '../host-common/installation-preparation-metadata.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
-type RunControl = ReturnType<typeof remoteCredentialControl>;
-type MetadataControl = ReturnType<ReturnType<typeof createInstallationPreparationMetadata>['forSubject']>;
-type Control = RunControl | MetadataControl;
+type Control = ReturnType<typeof remoteCredentialControl>;
 type Projector = Pick<Control, 'signatureEnvelopeProjection'>;
 type Signer = Projector & Pick<Control, 'signaturePreimage' | 'prepareSignatureEnvelope'>;
 type Verifier = Projector & Pick<Control, 'admitSignatureEnvelope' | 'signatureEnvelopeGrant' | 'signaturePreimage'>;
-type Envelope = Parameters<RunControl['admitSignatureEnvelope']>[0];
+type Envelope = Parameters<Control['admitSignatureEnvelope']>[0];
 type SigningOptions = Readonly<{keyId: string; privateKey: Parameters<typeof sign>[2]}>;
 type Authorities = ReadonlyMap<string, ReadonlyMap<string, Parameters<typeof verify>[2]>>;
 type Grant = Extract<SynchronousRuntimeData, object>;
