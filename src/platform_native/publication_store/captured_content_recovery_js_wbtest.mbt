@@ -6,14 +6,23 @@ fn captured_recovery_store(
   initialize~ : Bool,
   route~ : (Int32) -> Int32 = _ => 0,
   pending~ : () -> Bool = () => false,
+  refuse_unlink~ : (String) -> Bool = _ => false,
   payload_bytes~ : Int64 = 64L,
   max_objects~ : Int64 = 4L,
   record_bytes~ : Int64 = 65536L,
   run : (Store) -> Unit raise,
 ) -> Unit raise {
+  let filesystem = @node_filesystem.node_local_filesystem()
   let primitives = {
-    ..@node_filesystem.node_local_filesystem(),
+    ..filesystem,
     open_advisory_lock: None,
+    unlink: name => {
+      if refuse_unlink(name) {
+        Err(@filesystem.Cleanup("original unlink refused"))
+      } else {
+        (filesystem.unlink)(name)
+      }
+    },
   }
   let parent = @filesystem.open_root_in_current_read_context_with_custody(
     path,
@@ -437,6 +446,19 @@ test "capture recovery preserves the original holding after lost commit acknowle
 
 ///|
 #cfg(target="js")
+extern "js" fn replace_model_evidence_generation_for_test(
+  path : String,
+) -> () -> Unit =
+  #| path => {
+  #|   const fs = process.getBuiltinModule("node:fs");
+  #|   const original = path + ".test-original";
+  #|   fs.renameSync(path, original);
+  #|   fs.copyFileSync(original, path, fs.constants.COPYFILE_EXCL);
+  #|   return () => fs.renameSync(original, path);
+  #| }
+
+///|
+#cfg(target="js")
 test "Model evidence shares a reservation and reopens its original files" {
   let path = writer_loan_test_directory()
   let authority = captured_recovery_cid("settled Model Store")
@@ -456,11 +478,30 @@ test "Model evidence shares a reservation and reopens its original files" {
   let leaf_wire = "original outcome"
   let leaf_cid = captured_recovery_cid("settled outcome")
   let references : Array[Bytes] = []
+  let reject = Ref(false)
+  let settled_name = @run_host.client_model_evidence_file_name(holdings[1]).unwrap()
+  let settled_custody = (store, key) => {
+    prepare_private_effect_custody(
+      store,
+      holdings[1],
+      "model_attempt_outcome",
+      leaf_cid,
+      leaf_wire,
+      "model_evidence_custody",
+      "model-evidence",
+      "terminal",
+      crypto,
+      key,
+    ).unwrap()
+  }
   for initialize in [true, false] {
     captured_recovery_store(
       path,
       authority,
       initialize~,
+      refuse_unlink=name => {
+        reject.val && name.has_suffix("/.model-evidence/" + settled_name)
+      },
       payload_bytes=65536L,
       max_objects=2L,
       store => {
@@ -475,10 +516,7 @@ test "Model evidence shares a reservation and reopens its original files" {
             )
             .unwrap()
           } else {
-            prepare_private_effect_custody(
-              store, holding, "model_attempt_outcome", leaf_cid, leaf_wire, "model_evidence_custody",
-              "model-evidence", "terminal", crypto, key,
-            ).unwrap()
+            settled_custody(store, key)
           }
           let interrupt_readback = initialize && index == 0
           if interrupt_readback {
@@ -497,6 +535,12 @@ test "Model evidence shares a reservation and reopens its original files" {
           if interrupt_readback {
             assert_true(
               saved is Err(Filesystem(@filesystem.Read("interrupted readback"))),
+            )
+            assert_true(
+              store.with_write(write => {
+                child.retry_model_evidence_file_cleanup(write)
+              })
+              is Err(RecoveryRequired),
             )
           } else {
             saved.unwrap()
@@ -594,10 +638,331 @@ test "Model evidence shares a reservation and reopens its original files" {
         |> ignore
         assert_eq(staged.length(), if initialize { 1 } else { 0 })
         assert_eq(staged.get(0), expected_pending)
+        if !initialize {
+          let original = settled_custody(store, key)
+          let wrong_key = settled_custody(store, Bytes::make(32, b'X'))
+          let different = prepare_private_effect_custody(
+            store,
+            holdings[1],
+            "model_attempt_outcome",
+            raw_cid,
+            leaf_wire,
+            "model_evidence_custody",
+            "model-evidence",
+            "different terminal",
+            crypto,
+            key,
+          ).unwrap()
+          for custody in [wrong_key, different] {
+            assert_true(
+              store.with_write(write => {
+                custody.retry_model_evidence_file_cleanup(write)
+              })
+              is Err(PrivateEvidence(@signature.CipherRejected)),
+            )
+          }
+          let full = (
+            2L,
+            2L,
+            aggregate.reserved_bytes,
+            2L,
+            aggregate.reserved_bytes,
+          )
+          assert_eq(model_evidence_capacity_census(store, 2L), full)
+          let files = store.root
+            .open_child_with_custody(".model-evidence")
+            .unwrap()
+          let generation = files
+            .inspect_file_generation(settled_name)
+            .unwrap()
+            .unwrap()
+          reject.val = true
+          assert_true(
+            store.with_write(write => {
+              original.retry_model_evidence_file_cleanup(write)
+            })
+            is Err(Filesystem(@filesystem.Cleanup("original unlink refused"))),
+          )
+          assert_eq(
+            files.inspect_file_generation(settled_name).unwrap(),
+            Some(generation),
+          )
+          files.close().unwrap()
+          let observed = store
+            .with_read(read => original.read(read, model_files=true))
+            .unwrap()
+          assert_eq(observed.0.body, references[1])
+          assert_false(observed.1)
+          assert_eq(model_evidence_capacity_census(store, 2L), full)
+        }
         assert_true(store.close().unwrap())
       },
     )
   }
+  captured_recovery_store(
+    path,
+    authority,
+    initialize=false,
+    payload_bytes=65536L,
+    max_objects=2L,
+    store => {
+      let original = settled_custody(store, key)
+      let resumed = store
+        .with_read(read => original.read(read, model_files=true))
+        .unwrap()
+      assert_eq(resumed.0.body, references[1])
+      {
+        let restore = replace_model_evidence_generation_for_test(
+          path + "/results/.model-evidence/" + settled_name,
+        )
+        defer restore()
+        let files = store.root
+          .open_child_with_custody(".model-evidence")
+          .unwrap()
+        defer files.close().unwrap()
+        let foreign = files
+          .inspect_file_generation(settled_name)
+          .unwrap()
+          .unwrap()
+        assert_true(
+          store.with_write(write => {
+            original.retry_model_evidence_file_cleanup(write)
+          })
+          is Err(Filesystem(@filesystem.GenerationMismatch)),
+        )
+        assert_eq(
+          files.inspect_file_generation(settled_name).unwrap(),
+          Some(foreign),
+        )
+      }
+      assert_true(
+        store.with_write(write => original.persist_model_evidence_file(write))
+        is Err(RecoveryRequired),
+      )
+      assert_true(
+        store
+        .with_write(write => original.retry_model_evidence_file_cleanup(write))
+        .unwrap()
+        is Some(true),
+      )
+      assert_true(
+        store
+        .with_write(write => original.retry_model_evidence_file_cleanup(write))
+        .unwrap()
+        is Some(false),
+      )
+      assert_true(
+        store.with_write(write => original.persist_model_evidence_file(write))
+        is Err(RecoveryRequired),
+      )
+      let raw = store
+        .prepare_model_raw_payload_in_scope(
+          (raw_cid, holdings[0], descriptor, content_cid, raw_bytes.length()),
+          raw_bytes,
+          crypto,
+          key,
+        )
+        .unwrap()
+      let sibling = store
+        .with_read(read => raw.read(read, model_files=true))
+        .unwrap()
+      assert_eq(sibling.0.body, references[0])
+      let bytes = raw.reservation_bytes
+      assert_eq(
+        model_evidence_capacity_census(store, 2L),
+        (1L, 1L, bytes, 1L, bytes),
+      )
+      assert_true(store.close().unwrap())
+    },
+  )
+}
+
+///|
+#cfg(target="js")
+test "Model evidence cleanup fences unstored handles and preserves pending files" {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("Model cleanup Store")
+  let scope = captured_recovery_cid("Model cleanup scope")
+  let slot = captured_recovery_cid("Model cleanup slot")
+  let attempt = captured_recovery_cid("Model cleanup attempt")
+  let wire =
+    $|{"attempt_cid":"\{attempt}","category":"result_unknown","failure":"result_unknown","slot_cid":"\{slot}","version":"actql-model-attempt-outcome/0.1"}
+  let leaf = @publication.seal_run_evidence_value(
+    "model_attempt_outcome", wire, 16384, 256, 8,
+  ).unwrap()
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  let key = Bytes::makei(32, i => i.to_byte())
+  let prepare = fn(store : Store, run : String) -> ModelEvidenceCustody {
+    store
+    .prepare_model_evidence_custody(
+      model_evidence_capacity_definition(run),
+      scope,
+      slot,
+      attempt,
+      leaf,
+      crypto,
+      key,
+    )
+    .unwrap()
+  }
+  for initialize in [true, false] {
+    captured_recovery_store(
+      path,
+      authority,
+      initialize~,
+      payload_bytes=65536L,
+      store => {
+        let unstored = prepare(store, "unstored-before-cleanup")
+        let child = unstored.private_custody
+        let staged = prepare(store, "pending-before-cleanup")
+        let pending = staged.private_custody
+        let damaged = prepare(store, "invalid-cleanup-marker")
+        let damaged_holding = damaged.private_custody.holding
+        let name = @run_host.client_model_evidence_file_name(pending.holding).unwrap()
+        if initialize {
+          assert_true(unstored.confirm() is Err(Database(@sqlite.NotFound)))
+          assert_false(unstored.retry_cleanup().unwrap())
+          store
+          .with_write(write => {
+            store.database.begin_immediate().unwrap()
+            store
+            .stage_model_evidence_envelope_in_scope(
+              write,
+              pending.holding,
+              pending.envelope.length(),
+              () => Ok(pending.envelope),
+            )
+            .unwrap()
+            |> ignore
+            store.database.rollback().unwrap()
+            write
+            .insert(
+              MODEL_EVIDENCE_FILE_RETIREMENT,
+              damaged_holding,
+              b"invalid marker",
+            )
+            .map_err(issue => Database(issue))
+          })
+          .unwrap()
+          |> ignore
+          let files = store.root
+            .open_child_with_custody(".model-evidence")
+            .unwrap()
+          let pending_dir = files.open_child_with_custody("pending").unwrap()
+          let staged_generation = pending_dir
+            .inspect_file_generation(name)
+            .unwrap()
+            .unwrap()
+          files.reclaim_file_generation(name, staged_generation).unwrap()
+          pending_dir.close().unwrap()
+          files.close().unwrap()
+        } else {
+          assert_false(unstored.retry_cleanup().unwrap())
+        }
+        assert_true(unstored.persist() is Err(RecoveryRequired))
+        assert_true(staged.retry_cleanup() is Err(RecoveryRequired))
+        assert_true(damaged.retry_cleanup() is Err(StateCollision))
+        let (tombstone, retirement, pending_row, damaged_row, marker) = store
+          .with_read(read => {
+            Ok(
+              (
+                read.read(child.table, child.holding).unwrap(),
+                read.read_header(MODEL_EVIDENCE_FILE_RETIREMENT, child.holding),
+                read.read_header(pending.table, pending.holding),
+                read.read_header(pending.table, damaged_holding),
+                read
+                .read(MODEL_EVIDENCE_FILE_RETIREMENT, damaged_holding)
+                .unwrap(),
+              ),
+            )
+          })
+          .unwrap()
+        assert_eq(tombstone.body, child.terminal)
+        assert_true(retirement is Err(@sqlite.NotFound))
+        assert_true(pending_row is Err(@sqlite.NotFound))
+        assert_true(damaged_row is Err(@sqlite.NotFound))
+        assert_eq((marker.revision, marker.body), (0L, b"invalid marker"))
+        assert_eq(
+          store.database.database_usage().unwrap().reservation_count,
+          0L,
+        )
+        let (committed_file, staged_file) = store
+          .with_model_evidence_pending(create=false, (files, pending_dir) => {
+            Ok(
+              (
+                files.inspect_file_generation(name).unwrap(),
+                pending_dir.inspect_file_generation(name).unwrap(),
+              ),
+            )
+          })
+          .unwrap()
+          .unwrap()
+        assert_eq(committed_file, None)
+        assert_true(staged_file is Some(_))
+        assert_true(store.close().unwrap())
+      },
+    )
+  }
+}
+
+///|
+#cfg(target="js")
+test "legacy inline Model evidence retains its tombstone and exact release" {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("legacy Model Store")
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  let key = Bytes::makei(32, i => i.to_byte())
+  let definition = model_evidence_capacity_definition("legacy-model-run")
+  let scope = captured_recovery_cid("legacy scope")
+  let slot = captured_recovery_cid("legacy slot")
+  let attempt = captured_recovery_cid("legacy attempt")
+  let wire =
+    $|{"attempt_cid":"\{attempt}","category":"result_unknown","failure":"result_unknown","slot_cid":"\{slot}","version":"actql-model-attempt-outcome/0.1"}
+  let leaf = @publication.seal_run_evidence_value(
+    "model_attempt_outcome", wire, 16384, 256, 8,
+  ).unwrap()
+  captured_recovery_store(
+    path,
+    authority,
+    initialize=true,
+    payload_bytes=65536L,
+    store => {
+      let original = store
+        .prepare_model_evidence_custody(
+          definition, scope, slot, attempt, leaf, crypto, key,
+        )
+        .unwrap()
+      let child = original.private_custody
+      store.with_write(write => child.persist(write)).unwrap()
+      original.confirm().unwrap() |> ignore
+      assert_eq(store.database.database_usage().unwrap().reservation_count, 1L)
+      store.allocation_failure.val = Some(step => {
+        if step == "model-evidence-before-capacity-release" {
+          Some(StateCollision)
+        } else {
+          None
+        }
+      })
+      assert_true(original.retry_cleanup() is Err(StateCollision))
+      assert_true(original.confirm() is Err(RecoveryRequired))
+      assert_eq(store.database.database_usage().unwrap().reservation_count, 1L)
+      store.allocation_failure.val = None
+      assert_true(original.retry_cleanup().unwrap())
+      assert_false(original.retry_cleanup().unwrap())
+      assert_true(original.persist() is Err(RecoveryRequired))
+      assert_eq(store.database.database_usage().unwrap().reservation_count, 0L)
+      let terminal = store.with_read(read => child.read(read)).unwrap()
+      assert_true(terminal.1)
+      assert_eq(terminal.0.body, child.terminal)
+      assert_true(store.close().unwrap())
+    },
+  )
 }
 
 ///|
@@ -918,6 +1283,243 @@ test "private Effect Capture keeps its original reservation until authenticated 
             )
           }
         }
+      },
+    )
+  }
+}
+
+///|
+#cfg(target="js")
+fn model_evidence_capacity_definition(
+  run_id : String,
+) -> @publication.PublicationContract {
+  let plan = captured_recovery_cid("capacity plan")
+  let template = captured_recovery_cid("capacity template")
+  let authorization = captured_recovery_cid("capacity authorization")
+  let inputs = captured_recovery_cid("capacity inputs")
+  let wire =
+    $|{"version":"actql-run-definition/0.1","scope_id":"scope","run_id":"\{run_id}","compiled_plan_cid":"\{plan}","invocation_template_cid":"\{template}","authorization_context_cid":"\{authorization}","input_artifact_set_cid":"\{inputs}","created_at":"2026-09-18T00:00:00.000Z","valid_until":"2026-09-18T04:00:00.000Z"}
+  @publication.seal_publication_contract("run_definition", wire, 4096, 256, 8).unwrap()
+}
+
+///|
+#cfg(target="js")
+fn model_evidence_capacity_census(
+  store : Store,
+  max_objects : Int64,
+) -> (Int64, Int64, Int64, Int64, Int64) {
+  let namespace_name = "model_evidence_custody"
+  let (rows, reserved_objects, reserved_bytes) = store
+    .with_read(read => {
+      let usage = read.capacity_usage(namespace_name).unwrap()
+      let inline = read.capacity_usage("publication_payload").unwrap()
+      guard inline.reserved_objects == 0L && inline.reserved_bytes == 0L else {
+        return Err(StateCollision)
+      }
+      let physical = store.database.database_usage().unwrap()
+      match read.read_capacity(namespace_name, "store") {
+        Ok(row) if physical.reservation_count == 1L &&
+          usage.reserved_objects > 0L &&
+          row.reserved_objects == usage.reserved_objects &&
+          row.reserved_bytes == usage.reserved_bytes => ()
+        Err(@sqlite.NotFound) if physical.reservation_count == 0L &&
+          usage.reserved_objects == 0L &&
+          usage.reserved_bytes == 0L => ()
+        _ => return Err(StateCollision)
+      }
+      let mut count = 0L
+      let mut after = ""
+      while count <= max_objects {
+        match read.scan_after(namespace_name, after) {
+          Ok(row) => {
+            guard row.revision == 0L &&
+              row.body.length() ==
+              @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES else {
+              return Err(StateCollision)
+            }
+            count += 1L
+            after = row.key
+          }
+          Err(@sqlite.NotFound) => break
+          Err(issue) => return Err(Database(issue))
+        }
+      }
+      Ok((count, usage.reserved_objects, usage.reserved_bytes))
+    })
+    .unwrap()
+  let mut files = 0L
+  let mut file_bytes = 0L
+  store
+  .with_model_evidence_pending(create=false, (root, pending) => {
+    let empty : Result[Result[Unit, NativePublicationStoreIssue], _] = pending.scan_file_names(
+      1L,
+      _ => Err(StateCollision),
+    )
+    empty.map_err(issue => Filesystem(issue)).bind(result => result).unwrap()
+    root
+    .scan_file_names(max_objects + 1L, name => {
+      if name != "pending" {
+        match root.inspect_file_generation(name) {
+          Ok(Some(file)) => {
+            files += 1L
+            file_bytes += file.size
+          }
+          Ok(None) => return Err(StateCollision)
+          Err(issue) => return Err(Filesystem(issue))
+        }
+      }
+      Ok(())
+    })
+    .map_err(issue => Filesystem(issue))
+    .bind(result => result)
+  })
+  .unwrap()
+  |> ignore
+  (rows, reserved_objects, reserved_bytes, files, file_bytes)
+}
+
+///|
+#cfg(target="js")
+test "Model evidence capacity keeps original files through reopen and owning cleanup" {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("Model capacity Store")
+  let scope = captured_recovery_cid("Model capacity scope")
+  let main = model_evidence_capacity_definition("capacity-model-run")
+  let sibling = model_evidence_capacity_definition("sibling-model-run")
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  let key = Bytes::makei(32, i => i.to_byte())
+  let kind = "model_attempt_outcome"
+  let max_objects = 48
+  let sibling_index = max_objects - 1
+  let cids : Map[String, Unit] = Map([])
+  let mut saved_bytes = 0L
+  let mut sibling_bytes = 0L
+  let original = index => {
+    let definition = if index == sibling_index { sibling } else { main }
+    let slot = captured_recovery_cid("capacity slot \{index}")
+    let attempt = captured_recovery_cid("capacity attempt \{index}")
+    let body =
+      $|{"attempt_cid":"\{attempt}","category":"result_unknown","failure":"result_unknown","slot_cid":"\{slot}","version":"actql-model-attempt-outcome/0.1"}
+    let leaf = @publication.seal_run_evidence_value(kind, body, 16384, 256, 8).unwrap()
+    (definition, slot, attempt, leaf)
+  }
+  for initialize in [true, false] {
+    captured_recovery_store(
+      path,
+      authority,
+      initialize~,
+      payload_bytes=16L * 1024L * 1024L,
+      max_objects=max_objects.to_int64(),
+      store => {
+        let reopened : Array[ModelEvidenceCustody] = []
+        for index in 0..<max_objects {
+          let (definition, slot, attempt, leaf) = original(index)
+          let cid = @publication.run_evidence_value_identity(leaf)
+          if initialize {
+            assert_false(cids.contains(cid))
+            cids[cid] = ()
+            let custody = store
+              .prepare_model_evidence_custody(
+                definition, scope, slot, attempt, leaf, crypto, key,
+              )
+              .unwrap()
+            custody.persist().unwrap()
+            let bytes = custody.reserved_bytes()
+            saved_bytes += bytes
+            if index == sibling_index {
+              sibling_bytes = bytes
+            }
+            assert_eq(
+              @publication.run_evidence_value_identity(
+                custody.confirm().unwrap(),
+              ),
+              cid,
+            )
+          } else {
+            let custody = store
+              .restore_model_evidence_custody(
+                definition, scope, slot, attempt, leaf, crypto, key,
+              )
+              .unwrap()
+            let wire = store
+              .with_publication_read(read => {
+                read
+                .model_settlement_restore_construction(
+                  definition,
+                  scope,
+                  slot,
+                  attempt,
+                  Outcome,
+                  cid,
+                )
+                .bind(model => read.read_original_wire(model.0, crypto, key))
+              })
+              .unwrap()
+            let observed = @publication.admit_run_evidence_value(
+              kind, wire, 16384, 256, 8,
+            ).unwrap()
+            assert_true(cids.contains(cid))
+            assert_eq(@publication.run_evidence_value_identity(observed), cid)
+            assert_eq(wire, @publication.run_evidence_value_json(leaf))
+            reopened.push(custody)
+          }
+        }
+        let count = max_objects.to_int64()
+        let full = (count, count, saved_bytes, count, saved_bytes)
+        assert_eq(model_evidence_capacity_census(store, count), full)
+        if !initialize {
+          let (definition, slot, attempt, leaf) = original(max_objects)
+          let excess = store
+            .prepare_model_evidence_custody(
+              definition, scope, slot, attempt, leaf, crypto, key,
+            )
+            .unwrap()
+          assert_true(
+            excess.persist() is Err(Database(@sqlite.CapacityExceeded)),
+          )
+          assert_true(
+            store.restore_model_evidence_custody(
+              definition, scope, slot, attempt, leaf, crypto, key,
+            )
+            is Err(Database(@sqlite.NotFound)),
+          )
+          assert_eq(model_evidence_capacity_census(store, count), full)
+          println(
+            "Model evidence after reopen and typed refusal: \{count} rows, reserved objects and files; one aggregate reservation with \{saved_bytes} reserved and physical bytes",
+          )
+          for index in 0..<sibling_index {
+            let retired = reopened[index].retry_cleanup()
+            if retired is Err(_) {
+              let state_collision = retired is Err(StateCollision)
+              let (rows, objects, bytes, files, file_bytes) = model_evidence_capacity_census(
+                store, count,
+              )
+              println(
+                "Owning cleanup at \{index}: StateCollision=\{state_collision}; rows=\{rows}, objects=\{objects}, reservation_bytes=\{bytes}, files=\{files}, file_bytes=\{file_bytes}",
+              )
+            }
+            assert_true(retired.unwrap())
+          }
+          assert_eq(
+            model_evidence_capacity_census(store, count),
+            (1L, 1L, sibling_bytes, 1L, sibling_bytes),
+          )
+          let sibling_original = original(sibling_index).3
+          let sibling_read = reopened[sibling_index].confirm().unwrap()
+          assert_eq(
+            @publication.run_evidence_value_json(sibling_read),
+            @publication.run_evidence_value_json(sibling_original),
+          )
+          assert_true(reopened[sibling_index].retry_cleanup().unwrap())
+          assert_eq(
+            model_evidence_capacity_census(store, count),
+            (0L, 0L, 0L, 0L, 0L),
+          )
+        }
+        assert_true(store.close().unwrap())
       },
     )
   }
