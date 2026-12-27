@@ -832,11 +832,9 @@ const pendingScratch = process.argv[2] === 'rce-submit-pending';
 let scratchReleased = !pendingScratch;
 let temporaryReleaseConfirmed = false;
 const resumeFailures = [];
-let targetRecoveryRefused = false;
 const inferFailureObserver = createInferFailureObserver({emit:value=>console.error(JSON.stringify(value))});
 let firstEffectFailure;
 authorization.observe = (name, detail) => {
-  if (tamperedTargetRecovery && name === 'dispatch_failed') targetRecoveryRefused = true;
   // The packed command uploader retains stderr, not arbitrary scratch files.
   // Keep the same bounded Model DATA projection as the standalone consumer;
   // no Error, Run reference, input or current/acceptance decision is exported.
@@ -1127,8 +1125,17 @@ try {
   } else if (expiredTargetRecovery || tamperedTargetRecovery) {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const execution = await client.attach(ref);
-    if (tamperedTargetRecovery) await waitFor(() => targetRecoveryRefused);
-    assert.equal((await execution.status()).status, 'resuming');
+    const before = await execution.status();
+    assert.equal(before.status, 'resuming');
+    if (tamperedTargetRecovery) {
+      await assert.rejects(execution.reconcile(), {code: 'RunStateObservationUnavailable'});
+      const after = await execution.status();
+      assert.equal(after.run_id, before.run_id);
+      assert.equal(after.revision, before.revision);
+      assert.equal(after.status, before.status);
+      assert.equal(after.result_available, false);
+      assert.deepEqual(after.control, before.control);
+    }
     assert.deepEqual((await client.checkpoints()).items, []);
     console.log(expiredTargetRecovery ? 'expired-approval-refused' : 'changed-continuation-refused');
   } else if (step === 'target-answer' || step === 'target-resume') {
