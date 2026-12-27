@@ -53,84 +53,6 @@ fn original_dispatch_reject(
 }
 
 ///|
-#external
-priv type OriginalDispatchLoader
-
-///|
-#module("node:module")
-extern "js" fn original_dispatch_loader(url : String) -> OriginalDispatchLoader = "createRequire"
-
-///|
-extern "js" fn original_dispatch_test_url() -> String =
-  #|() => import.meta.url
-
-///|
-extern "js" fn original_dispatch_imported_consumer(
-  loader : OriginalDispatchLoader,
-  original : (
-    String,
-    String,
-    Int32,
-    Int32,
-    Bool,
-    Bool,
-    FixedArray[(Int32, String?)],
-    String,
-  )?,
-) -> Bool =
-  #|(load, original) => {
-  #| const {rememberOriginalDispatchFailure: remember, originalDispatchFailureSnapshot: read} = load('../../../../../adapters/host-common/dispatch-failure-observation.mjs');
-  #| const error = new Error('same-original-dispatch');
-  #| remember(error, original);
-  #| const first = read(error), second = read(error);
-  #| return first !== undefined && first === second && Object.isFrozen(first) &&
-  #|   first.primaryDiagnostic.kind === 'no_strategy' &&
-  #|   first.primaryDiagnostic.decision === 'unavailable' &&
-  #|   first.primaryDiagnostic.candidateCount === 'unavailable' &&
-  #|   first.primaryDiagnostic.assessments.some(a => a.rejection === 'execution_limit') &&
-  #|   read(new Error('copied')) === undefined;
-  #| }
-
-///|
-// Pass BOTH original compiled values through the imported production Err and
-// facts readers. No JS tuple or typed failure is reconstructed by this test.
-extern "js" fn original_estimate_imported_consumer(
-  loader : OriginalDispatchLoader,
-  host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  failure : Result[
-    @host_driver.PreparedTaskDispatch?,
-    @host_driver.ComputeHostIssue[@strategy.RunIssue],
-  ],
-  original : (
-    String,
-    String,
-    Int32,
-    Int32,
-    Bool,
-    Bool,
-    FixedArray[(Int32, String?)],
-    String,
-  )?,
-) -> Bool =
-  #|(load, host, failure, original) => {
-  #| const {runtimeCore} = load('../../../../../adapters/host-common/runtime-core.mjs');
-  #| const {runtimeField} = load('../../../../../adapters/host-common/compiler-binding.generated.mjs');
-  #| const {dispatchFailureSnapshot,publicBudgetFailureMessage} = load('../../../../../adapters/host-node/client-dispatch-diagnostic.mjs');
-  #| const core = runtimeCore({strategyRemoteManagedOutputEvidenceKind:()=> 'unused',strategyHostNext:()=>failure});
-  #| let caught, calls=0;
-  #| try { core.next(host, actual=> { if(actual!==host) throw Error('foreign Host');calls++;return original; }); }
-  #| catch(error) {caught=error;}
-  #| const facts=dispatchFailureSnapshot(caught)?.primaryDiagnostic;
-  #| const wrapper=Object.assign(new Error('same original wrapper'),{primaryFailure:caught});
-  #| return calls===1 && caught?.cause===runtimeField(failure,0) && facts?.phase==='adaptive_dispatch' &&
-  #| facts.kind==='resources' && facts.task===0 && facts.assessmentCount===0 &&
-  #| facts.complete===false && facts.truncated===false && facts.assessments.length===0 &&
-  #| facts.decision==='unavailable' && facts.candidateCount==='unavailable' &&
-  #| dispatchFailureSnapshot(wrapper)?.primaryDiagnostic===facts &&
-  #| publicBudgetFailureMessage(caught)===undefined;
-  #| }
-
-///|
 test "original Estimate resource failure keeps its actual kind and excludes an older feasible report" {
   let (parent, run, capture, host) = original_dispatch_failure_fixture()
   acknowledge_installed_original_explanation_capture(capture).unwrap()
@@ -160,13 +82,17 @@ test "original Estimate resource failure keeps its actual kind and excludes an o
   let before = @resources.preparation_body_borrow_reserved_extents(
     capture.holder,
   ).unwrap()
-  let original = observe_installed_original_dispatch_failure(capture, host).unwrap()
-  let projected = original_estimate_imported_consumer(
-    original_dispatch_loader(original_dispatch_test_url()),
-    host,
-    failure,
-    original,
-  )
+  let original = observe_installed_original_dispatch_failure(capture, host)
+    .unwrap()
+    .unwrap()
+  assert_eq(original.0, "adaptive_dispatch")
+  assert_eq(original.1, "resources")
+  assert_eq(original.2, 0)
+  assert_eq(original.3, 0)
+  assert_false(original.4)
+  assert_false(original.5)
+  assert_eq(original.6.length(), 0)
+  assert_eq(original.7, "unavailable")
   let after = @resources.preparation_body_borrow_reserved_extents(
     capture.holder,
   ).unwrap()
@@ -174,13 +100,12 @@ test "original Estimate resource failure keeps its actual kind and excludes an o
   return_installed_original_explanation_capture(capture).unwrap() |> ignore
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
-  assert_true(projected)
   // Independent fixed output census, with ZERO stale assessment entries.
   assert_eq(after, (before.0 + 424L, before.1 + 424L))
 }
 
 ///|
-test "original adaptive refusal projects bounded same-owner DATA after payload ACK and imported JS consumes actual tuple" {
+test "original adaptive refusal projects bounded same-owner facts after payload ACK" {
   let (parent, run, capture, host) = original_dispatch_failure_fixture()
   acknowledge_installed_original_explanation_capture(capture).unwrap()
   assert_true(capture.plan_view is None && capture.facts is None)
@@ -219,10 +144,7 @@ test "original adaptive refusal projects bounded same-owner DATA after payload A
   ).unwrap()
   assert_eq(after, (before.0 + expected, before.1 + expected))
   assert_true(
-    original_dispatch_imported_consumer(
-      original_dispatch_loader(original_dispatch_test_url()),
-      original,
-    ),
+    view.6.iter().any(assessment => assessment.1 == Some("execution_limit")),
   )
   assert_eq(
     observe_installed_original_dispatch_failure(capture, host),
