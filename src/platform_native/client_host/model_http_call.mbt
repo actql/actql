@@ -6,6 +6,7 @@ pub(all) enum NativeClientModelHttpIssue {
   Execution(@host.ClientInferPlanGraphIssue)
   Dependencies(@environment.ModelDependencyIssue)
   RegisteredModelUnsupported
+  RegisteredTaskOutputLimit
   Egress(@host.ClientInferEgressIssue)
   Dispatch(@model.ModelExecutionIssue)
   RawPolicy(@host.ClientModelRawCaptureIssue)
@@ -41,14 +42,20 @@ fn native_model_egress_refusal_code(
 
 ///|
 /// A refusal is final only while preparing the original submission.
-pub fn NativeClientModelHttpIssue::preparation_refusal_code(
+pub fn NativeClientModelHttpIssue::preparation_refusal_problem(
   self : Self,
-) -> String? {
-  match self {
+) -> (String, String)? {
+  // The selected Task's explicit limit is independent of Source visibility.
+  // Keep this proof on the submitted intent even without a Check observation.
+  if self is RegisteredTaskOutputLimit {
+    return Some((@host.client_authored_query_input_problem, "invalid_input"))
+  }
+  let code = match self {
     RegisteredModelUnsupported =>
       Some("InstalledModelStructuredModelUnsupported")
     _ => self.egress_refusal_code()
   }
+  code.map(value => (value, @host.client_submit_problem_classification(value)))
 }
 
 ///|

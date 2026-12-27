@@ -1398,16 +1398,11 @@ async fn InstalledLocalSubmission::run_computation(
         ) {
         Ok(value) => Some(value)
         Err(ModelWork(Transport(cause)) as issue) => {
-          guard cause.preparation_refusal_code() is Some(code) else {
+          guard cause.preparation_refusal_problem() is Some(problem) else {
             return Err(issue)
           }
           return installed_local_record_preparation_refusal(
-            journal,
-            policy,
-            original,
-            submitted,
-            scope,
-            (code, @host.client_submit_problem_classification(code)),
+            journal, policy, original, submitted, scope, problem,
           )
         }
         Err(issue) => return Err(issue)

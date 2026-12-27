@@ -158,6 +158,95 @@ fn emit_normalized_public_task(
 }
 
 ///|
+fn public_task_prompt_cid(
+  declaration : PublicModelTaskDeclaration,
+  budget : ModelTaskBudget,
+) -> String raise {
+  let root = declaration.original
+  let writer = public_task_emission_writer(budget, root)
+  emit_public_task_prompt(declaration, None, writer)
+  let prompt_preimage = @encode.finish(writer)
+  model_task_charge(budget, budget.limits.bodies.max_bytes, root)
+  "sha256:" + @sha.hex(@utf8.encode(prompt_preimage))
+}
+
+///|
+fn public_task_contract_cid(
+  declaration : PublicModelTaskDeclaration,
+  provider : String,
+  resolved : ResolvedModelProviderDefaults,
+  handling : ModelProviderHandling,
+  prompt_cid : String,
+  budget : ModelTaskBudget,
+) -> String raise {
+  let root = declaration.original
+  let writer = public_task_emission_writer(budget, root)
+  emit_normalized_public_task(
+    declaration,
+    provider,
+    resolved,
+    handling,
+    prompt_cid,
+    None,
+    writer,
+    budget,
+  )
+  let task_preimage = @encode.finish(writer)
+  model_task_charge(budget, budget.limits.bodies.max_bytes, root)
+  "sha256:" + @sha.hex(@utf8.encode(task_preimage))
+}
+
+///|
+/// A rejected override must not produce an executable Task. Reconstruct only
+/// the identity for comparison with the admitted contract, using the same
+/// bounded writers as normalization. Never return the rejected generation.
+pub fn public_model_task_output_limit_cid(
+  declaration : PublicModelTaskDeclaration,
+  defaults : ModelProviderDefaults,
+  provider : String,
+  limits : ModelTaskLimits,
+) -> String? {
+  guard declaration.max_output_tokens is Some(tokens) && limits.max_work > 0 else {
+    return None
+  }
+  let selector = declaration.model.map(pair => pair.1)
+  // The rejected selection has already spent the same comparisons and
+  // one ceiling check. Reserve both traversals within the original work.
+  guard resolve_model_provider_defaults(
+      defaults,
+      selector,
+      None,
+      (limits.max_work - 1) / 2,
+    )
+    is Ok(base) &&
+    base.handling is Some(handling) else {
+    return None
+  }
+  let budget : ModelTaskBudget = {
+    limits,
+    work: base.work,
+    contract_nodes: 0,
+    contract_text: 0,
+  }
+  try {
+    model_task_charge(budget, base.work, declaration.original)
+    model_task_charge(budget, 1, declaration.original)
+    let identity = {
+      ..base,
+      generation: { ..base.generation, max_output_tokens: tokens, },
+    }
+    let prompt = public_task_prompt_cid(declaration, budget)
+    Some(
+      public_task_contract_cid(
+        declaration, provider, identity, handling, prompt, budget,
+      ),
+    )
+  } catch {
+    _ => None
+  }
+}
+
+///|
 /// The Host has already selected the actual installed Provider original. Common
 /// requires the same profile/selection and applicable handling before emitting
 /// its existing Task/prompt contracts. No current default lookup occurs later.
@@ -236,28 +325,13 @@ fn normalize_public_model_task_selected(
       expected.generation.seed_requested != resolved.generation.seed_requested {
       model_task_fail(ReferenceMismatch, root)
     }
-    let writer = public_task_emission_writer(budget, root)
-    emit_public_task_prompt(declaration, None, writer)
-    let prompt_preimage = @encode.finish(writer)
-    model_task_charge(budget, limits.bodies.max_bytes, root)
-    let prompt_cid = "sha256:" + @sha.hex(@utf8.encode(prompt_preimage))
+    let prompt_cid = public_task_prompt_cid(declaration, budget)
     let writer = public_task_emission_writer(budget, root)
     emit_public_task_prompt(declaration, Some(prompt_cid), writer)
     let prompt_wire = @encode.finish(writer)
-    let writer = public_task_emission_writer(budget, root)
-    emit_normalized_public_task(
-      declaration,
-      provider,
-      resolved,
-      handling,
-      prompt_cid,
-      None,
-      writer,
-      budget,
+    let task_cid = public_task_contract_cid(
+      declaration, provider, resolved, handling, prompt_cid, budget,
     )
-    let task_preimage = @encode.finish(writer)
-    model_task_charge(budget, limits.bodies.max_bytes, root)
-    let task_cid = "sha256:" + @sha.hex(@utf8.encode(task_preimage))
     let writer = public_task_emission_writer(budget, root)
     emit_normalized_public_task(
       declaration,

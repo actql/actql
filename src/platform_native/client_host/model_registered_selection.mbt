@@ -149,39 +149,44 @@ fn select_registered_sdk_model_in_original_read(
   checked : @environment.ModelTaskContract,
   limits : @environment.ModelTaskLimits,
   provider_original : (String) -> String?,
-) -> Result[NativeRegisteredSdkSelection, NativeLocalAdoptionIssue] {
+  saved : @environment.ModelExecutionContract?,
+) -> Result[NativeRegisteredSdkSelection, NativeClientModelHttpIssue] {
   let (name, _, task_cid) = @environment.model_task_identity(checked)
   let task = journal
     .read_registered_model_project_in_original_read()
     .bind(project => project.select_task_in_original_read(journal, name, limits))
-  task.bind(task => {
+  task
+  .map_err(issue => NativeClientModelHttpIssue::Original(issue))
+  .bind(task => {
     guard task.route() is Some((provider, explicit_model)) &&
       provider == @environment.model_task_connector(checked) else {
-      return Err(CustodyLost)
+      return Err(Original(CustodyLost))
     }
     guard provider_original(provider) is Some(wire) else {
-      return Err(CustodyLost)
+      return Err(Original(CustodyLost))
     }
     // The already captured package recipe stays borrowed. Charge the existing
     // bounded parser and writer on the original Host Read before opening it.
     let bodies = limits.bodies
     if wire.length() > bodies.max_bytes {
-      return Err(ConfigurationLimit)
+      return Err(Original(ConfigurationLimit))
     }
     let parse = @host.client_project_model_environment_read_inventory(wire).bind(
       @execution.preparation_representation_cost,
     )
     guard parse is Some(bytes) &&
       journal.fund_saved_result_read_metadata(bytes, bytes) else {
-      return Err(ConfigurationLimit)
+      return Err(Original(ConfigurationLimit))
     }
-    let descriptor = @json.parse(wire) catch { _ => return Err(Encoding) }
+    let descriptor = @json.parse(wire) catch {
+      _ => return Err(Original(Encoding))
+    }
     guard descriptor is Object(registry) &&
       registry.get("providerId") == Some(Json::string(provider)) &&
       registry.get("routes") is Some(Array(routes)) &&
       registry.get("transportTimeouts").bind(registered_sdk_timeouts) is Some(_) &&
       registry.get("defaultSelector") is Some(String(default_alias)) else {
-      return Err(CustodyLost)
+      return Err(Original(CustodyLost))
     }
     let selector = @environment.model_task_model_selector(checked)
     guard (explicit_model is None || explicit_model == Some(selector)) &&
@@ -208,7 +213,7 @@ fn select_registered_sdk_model_in_original_read(
         provider, default_alias, routes, registry,
       )
       is Some(config) else {
-      return Err(CustodyLost)
+      return Err(Original(CustodyLost))
     }
     let installation : Json = {
       "provider_id": provider,
@@ -240,11 +245,17 @@ fn select_registered_sdk_model_in_original_read(
         bodies,
         limits.max_work,
       )
-      is Ok(defaults) &&
-      task.normalize(defaults, limits) is Ok(normalized) &&
-      @environment.normalized_public_model_task_materials(normalized).1 ==
-      task_cid else {
-      return Err(CustodyLost)
+      is Ok(defaults) else {
+      return Err(Original(CustodyLost))
+    }
+    match task.normalize(defaults, limits) {
+      Ok(normalized) if @environment.normalized_public_model_task_materials(
+          normalized,
+        ).1 ==
+        task_cid => ()
+      Err({ kind: SelectedModelOutputLimit(cid), .. }) if saved is None &&
+        cid == task_cid => return Err(RegisteredTaskOutputLimit)
+      _ => return Err(Original(CustodyLost))
     }
     Ok({
       provider,
@@ -318,9 +329,8 @@ pub fn NativeLocalJournalCapture::prepare_registered_model_materials_in_original
       materials.task,
       limits,
       sdk.provider_original,
-    )
-    .map_err(issue => NativeClientModelHttpIssue::Original(issue))
-    .bind(original => {
+      saved,
+    ).bind(original => {
       let codec = @model.registered_sdk_response_codec_id(
         original.route.api_mode,
       )

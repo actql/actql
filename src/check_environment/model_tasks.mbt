@@ -10,6 +10,7 @@ pub(all) struct ModelTaskLimits {
 pub(all) enum ModelTaskIssueKind {
   InvalidLimits
   TaskLimit
+  SelectedModelOutputLimit(String)
   BodyLimit
   WorkLimit
   InvalidBody

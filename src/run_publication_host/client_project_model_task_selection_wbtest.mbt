@@ -193,16 +193,21 @@ test "registered model keys come from the same explicit Project provider and Tas
 }
 
 ///|
+fn selection_configuration() -> String {
+  let handling =
+    #|{"body":{"accepted_classifications":["public","internal"],"allowed_regions":["explicit-region"],"retention":"none","training_use":"forbidden"},"cid":"sha256:4ae245d55eb9bcb462b0e709d9b7495429918caab5207eb27c3e359428ca3763","id":"operator-model-policy","kind":"request_data_handling","schema":"actql.contract/0.1","version":"operator-revision-1"}
+  installed_defaults_wire().replace(
+    old="\"generation_config\"",
+    new="\"data_handling\":" + handling + ",\"generation_config\"",
+  )
+}
+
+///|
 test "Project ModelTask extension retains the installed checker profiles and selects the new task" {
   let registry = selection_registry()
   let declaration = selection_task("")
   let selected = select_client_project_model_task(registry, declaration, 10000).unwrap()
-  let handling =
-    #|{"body":{"accepted_classifications":["public","internal"],"allowed_regions":["explicit-region"],"retention":"none","training_use":"forbidden"},"cid":"sha256:4ae245d55eb9bcb462b0e709d9b7495429918caab5207eb27c3e359428ca3763","id":"operator-model-policy","kind":"request_data_handling","schema":"actql.contract/0.1","version":"operator-revision-1"}
-  let configuration = installed_defaults_wire().replace(
-    old="\"generation_config\"",
-    new="\"data_handling\":" + handling + ",\"generation_config\"",
-  )
+  let configuration = selection_configuration()
   let defaults = read_client_model_provider_defaults(
     "first",
     "{}",
@@ -270,4 +275,85 @@ test "Project ModelTask extension retains the installed checker profiles and sel
     task,
   )
   assert_eq(@environment.model_task_identity(resolved).2, task_cid)
+}
+
+///|
+test "only the selected original Task above its model ceiling has a definite output refusal" {
+  let registry = selection_registry()
+  let task = selection_task(",\"limits\":{\"max_output_tokens\":101}")
+  let selected = select_client_project_model_task(registry, task, 10000).unwrap()
+  let defaults = read_client_model_provider_defaults(
+    "first",
+    "{}",
+    "{}",
+    selection_configuration().replace(
+      old="\"model\":\"m\"",
+      new="\"max_task_output_tokens\":100,\"model\":\"m\"",
+    ),
+    installed_defaults_limits(),
+    100000,
+  ).unwrap()
+  let limits = client_local_model_task_limits()
+  let original = normalize_client_project_model_task(
+    selected,
+    registry,
+    task,
+    read_client_model_provider_defaults(
+      "first",
+      "{}",
+      "{}",
+      selection_configuration(),
+      installed_defaults_limits(),
+      100000,
+    ).unwrap(),
+    limits,
+  ).unwrap()
+  let cid = @environment.normalized_public_model_task_materials(original).1
+  assert_true(
+    normalize_client_project_model_task(
+      selected, registry, task, defaults, limits,
+    )
+    is Err({ kind: SelectedModelOutputLimit(rejected), .. }) &&
+    rejected == cid,
+  )
+  let other = selection_task(
+    ",\"limits\":{\"max_output_tokens\":101,\"max_items\":2}",
+  )
+  let other_selection = select_client_project_model_task(registry, other, 10000).unwrap()
+  assert_true(
+    normalize_client_project_model_task(
+      other_selection, registry, other, defaults, limits,
+    )
+    is Err({ kind: SelectedModelOutputLimit(foreign), .. }) &&
+    foreign != cid,
+  )
+  assert_true(
+    normalize_client_project_model_task(
+      selected,
+      selection_registry(),
+      task,
+      defaults,
+      limits,
+    )
+    is Err({ kind: ReferenceMismatch, .. }),
+  )
+  assert_true(
+    normalize_client_project_model_task(selected, registry, task, defaults, {
+      ..limits,
+      max_work: 0,
+    })
+    is Err({ kind: ReferenceMismatch, .. }),
+  )
+  let exact = selection_task(",\"limits\":{\"max_output_tokens\":100}")
+  let exact_selection = select_client_project_model_task(registry, exact, 10000).unwrap()
+  assert_true(
+    resolve_client_project_model_task_defaults(
+      exact_selection,
+      registry,
+      exact,
+      defaults,
+      limits.max_work,
+    )
+    is Ok(_),
+  )
 }

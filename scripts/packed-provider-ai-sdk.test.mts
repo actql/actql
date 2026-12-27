@@ -689,16 +689,28 @@ test('Project acceptance requires the original environment credential path and n
 
 test('a registered Responses Task over its Host ceiling must refuse before any Model work', () => {
   const phase = 'registered-openai-responses-over-limit';
-  const observation = {phase, rejected: 'MoonBitHostFailure', credentialReads: 0,
-    tlsAttempts: 0, peerConnections: 0, calls: 0, modelStarts: 0, modelScopes: 0, modelAttempts: 0,
-    aliveScopedFD0: true, usageCaptures: 0};
+  const refusedWork = {modelStarts: 0, credentialReads: 0, tlsAttempts: 0, peerConnections: 0, calls: 0,
+    modelScopes: 0, modelAttempts: 0, usageCaptures: 0};
+  const deniedSubmission = {kind: 'preparation_failed', submissionRef: {nonce: 'responses-over-limit'},
+    intentCid: 'sha256:' + 'd'.repeat(64), problem: {code: 'ClientProgramInvalidInput', classification: 'invalid_input'}};
+  const observation = {phase, refusedWork, deniedSubmission, firstCloseReturned: true, aliveScopedFD0: true,
+    registeredSdk: true, projectCredential: true, maxCalls: 1, calls: 1, tasks: 1, requests: 1,
+    projectTlsConnects: 1, usageMode: 'reported', ...savedUsageObservation('reported', 1)};
   const verify = (value: Observation) => checkPackedProviderObservation({caseId: phase, phase, pid: 70001, observation: value});
-  assert.doesNotThrow(() => verify(observation));
-  for (const [key, value] of Object.entries({rejected: 'OtherRefusal', credentialReads: 1,
-    tlsAttempts: 1, peerConnections: 1, calls: 1, modelStarts: 1, modelScopes: 1, modelAttempts: 1,
-    aliveScopedFD0: false, usageCaptures: 1})) {
-    assert.throws(() => verify({...observation, [key]: value}));
+  verify(observation);
+  for (const key of Object.keys(refusedWork)) {
+    assert.throws(() => verify({...observation, refusedWork: {...refusedWork, [key]: 1}}));
   }
+  for (const change of [{kind: 'unknown'}, {problem: {code: 'ClientProgramRejected'}}, {admission: {}}]) {
+    assert.throws(() => verify({...observation, deniedSubmission: {...deniedSubmission, ...change}}));
+  }
+  const cold = {...observation, phase: 'cold', calls: 0, projectTlsConnects: 0, originalSavedFirst: true,
+    ...savedUsageObservation('reported', 0)};
+  const reopen = (value: Observation, pid = 70002) => checkPackedProviderObservation({
+    caseId: phase, phase: 'cold', pid, originalPid: 70001, observation: value});
+  reopen(cold);
+  assert.throws(() => reopen(cold, 70001));
+  assert.throws(() => reopen({...cold, calls: 1}));
 });
 
 test('registered terminal failures require original Saved in a distinct zero-egress process', () => {

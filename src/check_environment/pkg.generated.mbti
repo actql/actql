@@ -764,6 +764,8 @@ pub fn public_model_task_environment_limits(Int32, Int32, Int32, Int32, Int32, A
 
 pub fn public_model_task_normalization_construction_extent(PublicModelTaskDeclaration, ModelTaskLimits) -> RegistryConstructionExtent?
 
+pub fn public_model_task_output_limit_cid(PublicModelTaskDeclaration, ModelProviderDefaults, String, ModelTaskLimits) -> String?
+
 pub fn published_command_binding_identifier_type(PublishedCommandBinding) -> @value_contract.Contract?
 
 pub fn published_command_binding_mode(PublishedCommandBinding) -> PublishedCommandBindingMode
@@ -1765,6 +1767,7 @@ pub(all) struct ModelTaskIssue {
 pub(all) enum ModelTaskIssueKind {
   InvalidLimits
   TaskLimit
+  SelectedModelOutputLimit(String)
   BodyLimit
   WorkLimit
   InvalidBody

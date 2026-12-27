@@ -173,7 +173,7 @@ async function prepare(project: string, cert: string, expectedSha: string, plan:
   };
   for (const [name, body] of Object.entries(authorization)) await material(name, body);
   const environment = await original(join(source, 'environment.json'));
-  environment.model_task_contracts = tasks;
+  environment.model_task_contracts = [...tasks].sort((left, right) => left.contract_cid.localeCompare(right.contract_cid));
   Object.assign(environment.host_policy_profile.capacity, {
     max_model_request_bytes_per_item: 32768, max_model_input_tokens_per_item: 256, max_model_total_duration_ms: 6000,
   });

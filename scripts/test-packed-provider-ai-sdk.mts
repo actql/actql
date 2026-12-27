@@ -276,13 +276,6 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     }
     return;
   }
-  if (caseId === registeredResponsesLimitCase) {
-    assert.equal(phase, registeredResponsesLimitCase);
-    assert.deepEqual(value, {phase, rejected: 'MoonBitHostFailure', credentialReads: 0,
-      tlsAttempts: 0, peerConnections: 0, calls: 0, modelStarts: 0, modelScopes: 0, modelAttempts: 0,
-      aliveScopedFD0: true, usageCaptures: 0});
-    return;
-  }
   if (registeredBindingRefusals.includes(caseId)) {
     assert.equal(phase, caseId);
     assert.deepEqual(value, {phase, pid, rejected: 'InvalidInstalledModelSdkInstallation', registrationCalls: 0, credentialReads: 0,
@@ -537,7 +530,18 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     }
     return;
   }
-  if (registeredProviderCases.includes(caseId) || caseId === externalCase) {
+  if (caseId === registeredResponsesLimitCase) {
+    const refusal = value.deniedSubmission as {kind: string; intentCid: string; submissionRef: object; problem: {code: string; classification: string}};
+    assert.equal(refusal.kind, 'preparation_failed');
+    assert.equal(refusal.problem.code, 'ClientProgramInvalidInput');
+    assert.equal(refusal.problem.classification, 'invalid_input');
+    assert.match(refusal.intentCid, /^sha256:[0-9a-f]{64}$/u);
+    assert(refusal.submissionRef);
+    assert(!Object.hasOwn(refusal, 'admission'));
+    assert.deepEqual(value.refusedWork, {modelStarts: 0, credentialReads: 0, tlsAttempts: 0, peerConnections: 0,
+      calls: 0, modelScopes: 0, modelAttempts: 0, usageCaptures: 0});
+  }
+  if (registeredProviderCases.includes(caseId) || caseId === externalCase || caseId === registeredResponsesLimitCase) {
     const mixed = caseId === 'registered-mixed', calls = mixed ? 2 : 1;
     assert.equal(value.registeredSdk, true);
     assert.equal(value.projectCredential, true);
@@ -663,7 +667,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
   const selections = cases === undefined ? available : [...available,
     ...[...registeredProviderCases, ...externalCases, ...registeredInterruptionCases].map(id => [id, 'cold']),
     ...Object.keys(registeredHttpFailures).filter(id => id !== 'rate-limit').map(id => [id, 'cold']),
-    [registeredResponsesLimitCase],
+    [registeredResponsesLimitCase, 'cold'],
     [registeredCapabilityCase, 'cold', 'changed-route', 'retained-unbound'],
     [registeredCheckpointCase, 'approve', 'cold'], [registeredReportedRecovery, 'approve', 'cold'],
     ...Object.keys(registeredCheckpointFailures).map(id =>
@@ -835,7 +839,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
           }
           if (phase === id) originalRunDefinitionCid = value.originalRunDefinitionCid;
           else assert.equal(value.originalRunDefinitionCid, originalRunDefinitionCid);
-          if (id === registeredCapabilityCase) {
+          if (id === registeredCapabilityCase || id === registeredResponsesLimitCase) {
             if (phase === id) deniedSubmission = value.deniedSubmission;
             if (phase === 'cold') assert.deepEqual(value.deniedSubmission, deniedSubmission);
           }

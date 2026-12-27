@@ -1233,6 +1233,7 @@ pub(all) enum NativeClientModelHttpIssue {
   Execution(@run_publication_host.ClientInferPlanGraphIssue)
   Dependencies(@check_environment.ModelDependencyIssue)
   RegisteredModelUnsupported
+  RegisteredTaskOutputLimit
   Egress(@run_publication_host.ClientInferEgressIssue)
   Dispatch(@model_execution.ModelExecutionIssue)
   RawPolicy(@run_publication_host.ClientModelRawCaptureIssue)
@@ -1241,7 +1242,7 @@ pub(all) enum NativeClientModelHttpIssue {
   Http(@http_client.NativeHttpIssue)
 }
 pub fn NativeClientModelHttpIssue::egress_refusal_code(Self) -> String?
-pub fn NativeClientModelHttpIssue::preparation_refusal_code(Self) -> String?
+pub fn NativeClientModelHttpIssue::preparation_refusal_problem(Self) -> (String, String)?
 
 type NativeClientModelHttpPlan
 

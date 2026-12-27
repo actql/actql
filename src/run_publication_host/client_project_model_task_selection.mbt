@@ -198,6 +198,21 @@ pub fn normalize_client_project_model_task(
       limits.max_work,
     ) {
     Ok(value) => value
+    // Public declarations admit only positive safe integers. With the exact
+    // registry and Task above, only the selected model ceiling can reject one.
+    Err(InvalidDefaults(InvalidTaskOutputTokens)) if defaults.profile
+      is Some(profile) &&
+      @environment.public_model_task_output_limit_cid(
+        task,
+        profile,
+        selection.provider,
+        limits,
+      )
+      is Some(cid) =>
+      return Err({
+        kind: @environment.SelectedModelOutputLimit(cid),
+        source: Some(root),
+      })
     Err(_) =>
       return Err({ kind: @environment.ReferenceMismatch, source: Some(root), })
   }

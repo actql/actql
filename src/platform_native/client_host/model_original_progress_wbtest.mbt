@@ -264,10 +264,17 @@ test "a refused additional Model request never enters the transport" {
 }
 
 ///|
-test "only the registered model capability refusal closes preparation" {
+test "only definite registered model capability and selected token refusals close preparation" {
+  let (code, classification) = NativeClientModelHttpIssue::RegisteredTaskOutputLimit
+    .preparation_refusal_problem()
+    .unwrap()
   assert_eq(
-    NativeClientModelHttpIssue::RegisteredModelUnsupported.preparation_refusal_code(),
-    Some("InstalledModelStructuredModelUnsupported"),
+    @host.client_submission_problem_view(code, classification),
+    ("ClientProgramInvalidInput", "invalid_input"),
+  )
+  assert_eq(
+    NativeClientModelHttpIssue::RegisteredModelUnsupported.preparation_refusal_problem(),
+    Some(("InstalledModelStructuredModelUnsupported", "operation_failed")),
   )
   let unresolved : Array[NativeClientModelHttpIssue] = [
     Dispatch(InvalidProvider),
@@ -277,6 +284,6 @@ test "only the registered model capability refusal closes preparation" {
     Egress(ForeignOwner),
   ]
   for issue in unresolved {
-    assert_eq(issue.preparation_refusal_code(), None)
+    assert_eq(issue.preparation_refusal_problem(), None)
   }
 }

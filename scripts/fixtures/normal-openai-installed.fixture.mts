@@ -69,7 +69,7 @@ const adoptedState = phase === 'registered-too-late' ? '.initial-state' : '.stat
 const foreignBindingRefusal = phase === 'registered-foreign-model';
 const missingRoutesRefusal = phase === 'registered-missing-routes';
 const bindingRefusal = foreignBindingRefusal || missingRoutesRefusal;
-const responsesOverLimit = phase === 'registered-openai-responses-over-limit';
+const responsesOverLimit = fresh ? phase === 'registered-openai-responses-over-limit' : savedSelection.responsesOverLimit === true;
 const modules = resolve(realpathSync(process.cwd()), 'node_modules');
 assert.equal(realpathSync(modules), modules, 'The fresh node_modules must not redirect to another installation');
 const providerPackage = directHttp ? '@actql/local-node' : '@actql/provider-ai-sdk';
@@ -128,6 +128,7 @@ const selection = fresh ? {
   httpStatus: httpResponse ?? 200,
   ...(missingKey ? {missingKey: true} : {}),
   ...(warmCampaign ? {warmCampaign: true} : {}),
+  ...(responsesOverLimit ? {responsesOverLimit: true} : {}),
   ...(phase === 'registered-response-loss' ? {interruption: 'response-loss'} : {}),
   ...(phase === 'registered-entered-cancel' ? {interruption: 'entered-cancel'} : {}),
   ...(alternative === undefined ? {} : {provider: alternative}),
@@ -181,7 +182,7 @@ assert.deepEqual(Object.keys(selection).sort(),
     ...(directCompleteRefusal ? ['directCompleteRefusal'] : []),
     ...(directHttp ? ['directHttp', 'directResponseLoss'] : []), ...(externalDuplicate ? ['externalDuplicate'] : []), 'httpStatus',
     ...(interruption === undefined ? [] : ['interruption']), ...(missingKey ? ['missingKey'] : []),
-    ...(selection.provider === undefined ? [] : ['provider']),
+    ...(selection.provider === undefined ? [] : ['provider']), ...(responsesOverLimit ? ['responsesOverLimit'] : []),
     ...(selectedSafetyFinish === undefined ? [] : ['safetyFinish']),
     ...(failedAnswer === undefined ? [] : ['terminalFailure']), 'timeout', 'usage', ...(warmCampaign ? ['warmCampaign'] : [])]);
 assert([null, 'reported', 'zero', 'absent'].includes(selection.usage));
@@ -306,7 +307,9 @@ if (fresh) {
       ...(mixed ? {model: {provider: selectedRoute.providerId, name: selectedRoute.selector}} : {}),
       input: {text: 'string'}, output: {answer: 'boolean'}, limits: {
         max_items: 2, max_output_tokens: responsesOverLimit ? 101 : 100}}],
-    ['second.json', {task: 'model-task:second', instructions: 'Return the exact label.',
+    ['second.json', responsesOverLimit ? {task: 'model-task:second', instructions: 'Return the exact boolean.',
+      input: {text: 'string'}, output: {answer: 'boolean'}, limits: {max_items: 2, max_output_tokens: 100}}
+      : {task: 'model-task:second', instructions: 'Return the exact label.',
       ...(mixed ? {model: {provider: routes[1].providerId, name: routes[1].selector}}
         : capabilities ? {model: {provider: selectedRoute.providerId, name: deniedAlias}} : {}),
       input: {quantity: 'number'}, output: {label: 'string'}, limits: {max_items: 2, max_output_tokens: 100}}],
@@ -547,7 +550,7 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
 });
 let externalTcp = 0;
 if (externalDuplicate) server.on('connection', () => {externalTcp++;});
-if (directHttp || startupRefusal) {
+if (directHttp || startupRefusal || responsesOverLimit) {
   server.on('connection', socket => {
     peerTcpAccepts++;
     socket.once('close', () => {peerSocketCloses++;});
@@ -654,7 +657,7 @@ const openOptions = {stateDir: '.state',
   installation: {llm: {transport: registerSdkProviders}, modelSdkRegistrations,
     ...(fresh && registeredUnknown ? {authorization: {observe: diagnostic.observeWait}} : {})}} satisfies OpenOptions;
 if (adoptedRegistered && fresh) {
-  const taskRoutes = warmCampaign || capabilities ? [selectedRoute, selectedRoute] : routes;
+  const taskRoutes = warmCampaign || capabilities || responsesOverLimit ? [selectedRoute, selectedRoute] : routes;
   const tasks = await Promise.all(taskRoutes.map(async (route, index) => {
     const expected = await readFile(index === 0 ? 'first.json' : 'second.json', 'utf8');
     const document = JSON.parse(expected);
@@ -806,11 +809,11 @@ async function startupModelJournalCounts() {
     return counts;
   } finally {journal.close();}
 }
-if (credentialMismatch || responsesOverLimit || bindingRefusal) {
+if (credentialMismatch || bindingRefusal) {
   const env = process.env, connect = tls.connect;
   let credentialReads = 0, tlsAttempts = 0, peerConnections = 0;
   const rejected = bindingRefusal ? 'InvalidInstalledModelSdkInstallation'
-    : credentialMismatch ? 'RegisteredSdkCredentialMismatch' : 'MoonBitHostFailure';
+    : 'RegisteredSdkCredentialMismatch';
   server.on('connection', () => {peerConnections++;});
   process.env = new Proxy(env, {get(target, name, receiver) {
     if (name === 'OPENAI_API_KEY' || name === 'ACTQL_TEST_UNAPPROVED_MODEL_KEY') credentialReads++;
@@ -875,7 +878,7 @@ let externalCredentialReads = 0, trackedCredentialReads = 0, duplicateObservatio
 let cancellation, unknownControl;
 let deniedSubmission, changedIssue, changedReason, historicalSavedAfterChange;
 let missingBinding, savedAdmissionBefore: {providerBindingCid: string} | undefined;
-const enteredBefore = registeredUnknown ? await startupModelJournalCounts() : undefined;
+const enteredBefore = registeredUnknown || responsesOverLimit ? await startupModelJournalCounts() : undefined;
 const registeredBinding = capabilities || registeredUnknown
   ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedProviderBinding : undefined;
 function readSelectedModelJournal(ref: RunRef, expected: 'saved' | 'unknown') {
@@ -892,7 +895,8 @@ function readSelectedModelJournal(ref: RunRef, expected: 'saved' | 'unknown') {
     = readCombinedModelJournal(ref, 'SavedSuccess', false, binding);
   return {providerBindingCid, savedAttempts: 1, attemptCid, entrySha256, settlementSha256};
 }
-let deniedModel = false, capabilityCredentialReads = 0, deniedCredentialReads = 0;
+let refusedWork;
+let deniedModel = responsesOverLimit, capabilityCredentialReads = 0, deniedCredentialReads = 0;
 let externalResultIssue;
 async function checkExternalRejectedRun(run: Run, status: Awaited<ReturnType<Run['status']>>) {
   assert.equal(status.status, 'failed');
@@ -915,7 +919,7 @@ let close;
 const connectTls = tls.connect;
 const expectedSends = fresh && !missingKey && !externalDuplicate ? capabilities ? 1 : taskCount : 0;
 try {
-  if (externalDuplicate || capabilities || registeredUnknown || httpFailure !== undefined) process.env = new Proxy(originalEnv, {get(target, name, receiver) {
+  if (externalDuplicate || capabilities || responsesOverLimit || registeredUnknown || httpFailure !== undefined) process.env = new Proxy(originalEnv, {get(target, name, receiver) {
     if (name === credentialReference) {
       if (externalDuplicate) externalCredentialReads++;
       if (capabilities) capabilityCredentialReads++;
@@ -950,6 +954,43 @@ try {
     savedAdmissionBefore = readSelectedModelJournal(originalRef!, 'saved');
   }
   client = await open(openOptions);
+  if (responsesOverLimit) {
+    // Keep one adopted Host open across both Tasks. Only the first declaration
+    // exceeds the selected Responses route's independent 100-token ceiling.
+    if (fresh) {
+      const submissionRef = client.newSubmission({nonce: 'responses-over-limit'});
+      await assert.rejects(client.start(program('model-task:first', 'text', 'first', 'string'), {submissionRef}), error => {
+        assert.equal((error as ModelIssue).code, 'SubmissionPreparationFailed');
+        const outcome = getSubmissionOutcome(error);
+        assert.equal(outcome?.kind, 'preparation_failed');
+        assert.deepEqual(outcome.submissionRef, submissionRef);
+        assert.equal(outcome.problem.code, 'ClientProgramInvalidInput');
+        assert(!Object.hasOwn(outcome, 'admission'));
+        deniedSubmission = outcome;
+        return true;
+      });
+      assert(deniedSubmission);
+      await writeFile('limit-refusal.json', JSON.stringify(deniedSubmission), {flag: 'wx', mode: 0o600});
+    }
+    const expected = deniedSubmission ?? JSON.parse(await readFile('limit-refusal.json', 'utf8'));
+    const found = await client.lookupSubmission(expected.submissionRef);
+    assert.equal(found.kind, 'preparation_failed');
+    assert.deepEqual(found.submissionRef, expected.submissionRef);
+    assert.equal(found.intentCid, expected.intentCid);
+    assert.deepEqual(found.problem, expected.problem);
+    assert(!Object.hasOwn(found, 'admission'));
+    deniedSubmission = found;
+    const counts = await startupModelJournalCounts();
+    // On cold lookup the other Task already owns one scope and one attempt.
+    assert.deepEqual(counts, {modelScopes: fresh ? 0 : 1, modelAttempts: fresh ? 0 : 1});
+    refusedWork = {modelStarts: work.snapshot().modelCallStarts, credentialReads: deniedCredentialReads, tlsAttempts: projectTlsConnects,
+      peerConnections: peerTcpAccepts, calls, modelScopes: counts.modelScopes - enteredBefore!.modelScopes,
+      modelAttempts: counts.modelAttempts - enteredBefore!.modelAttempts, usageCaptures};
+    assert.deepEqual(refusedWork, {modelStarts: 0, credentialReads: 0, tlsAttempts: 0, peerConnections: 0, calls: 0,
+      modelScopes: 0, modelAttempts: 0, usageCaptures: 0});
+    assert.equal(unexpectedProjectConnection, false);
+    deniedModel = false;
+  }
   if (retainedUnbound) missingBinding = omitFixtureCombinedModelInput(originalRef!);
   if (fresh && !missingKey) {
     for (const original of routes) process.env[original.credentialReference] = credentialValue(original);
@@ -1004,7 +1045,7 @@ try {
     assert.equal(calls, 0);
   } else if (fresh) {
     const cases: [number, Parameters<typeof program>, {id: string;outcome: string;value: object|null}][] = [
-      [0, ['model-task:first', 'text', 'first', 'string'], {id: 'original-text', outcome: 'ok', value: {answer: true}}],
+      [0, [responsesOverLimit ? 'model-task:second' : 'model-task:first', 'text', 'first', 'string'], {id: 'original-text', outcome: 'ok', value: {answer: true}}],
       [1, ['model-task:second', 'quantity', 7, 'number'], {id: 'original-quantity', outcome: 'ok', value: {label: 'exact-label'}}],
     ];
     cases.length = taskCount;
@@ -1192,7 +1233,7 @@ finally {
       if (!failed) {failed = true;primary = cause;}
     }
   }
-  if (directHttp || externalDuplicate || capabilities || registeredUnknown || httpFailure !== undefined) process.env = originalEnv;
+  if (directHttp || externalDuplicate || capabilities || responsesOverLimit || registeredUnknown || httpFailure !== undefined) process.env = originalEnv;
   for (const original of routes) delete process.env[original.credentialReference];
   tls.connect = connectTls;
   if (directHttp && fresh && firstClose.returned && !failed) {
@@ -1341,6 +1382,7 @@ const failureJournal = registeredHttpEvidence && 'failureJournal' in registeredH
 console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedFD0: true,
   ...(directHttp ? {} : {registeredSdk: true, projectTlsConnects, projectCredential: true}),
   ...(missingKey ? {credentialRefused: true, credentialTerminal, originalRunDefinitionCid: originalRef!.runDefinitionCid} : {}),
+  ...(responsesOverLimit ? {deniedSubmission, refusedWork} : {}),
   ...(capabilities ? {capabilityRoutes: [selectedRoute.selector, deniedAlias], capabilityCredentialReads,
     deniedCredentialReads, capabilityJournal,
     ...(deniedSubmission === undefined ? {} : {deniedSubmission}),
