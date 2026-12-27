@@ -68,10 +68,12 @@ priv enum LocalCommandRunInstallationOriginal {
 fn local_command_run_installation_original(
   name : String,
   text : String,
+  installed~ : @local_values.ClientInstalledSequenceContracts? = None,
 ) -> @local_host.NativeLocalOperatorRunOriginal raise ClientStop {
   let admitted = @local_host.NativeLocalOperatorRunOriginal::admit(
     name,
     @utf8.encode(text),
+    installed~,
   ) catch {
     @local_host.NativeLocalOperatorSettingsIssue(issue) => stop(issue)
     _ => stop("LocalInputNotAdmitted")

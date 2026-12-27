@@ -320,6 +320,7 @@ fn LocalCommandPreparationOriginal::retained_product_settings(
     self.metadata_retained,
     journal_open=@local_journal.open_host_journal,
     shared~,
+    runtime=self.runtime,
   )
   self.retained_product = Some(original)
   command_preparation_result(

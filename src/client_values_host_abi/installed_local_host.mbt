@@ -599,6 +599,7 @@ fn InstalledLocalRuntime::open(
     durability=if workerd is Some(_) { Volatile } else { Durable },
     root_primitives=self.root_primitives,
     shared=connector_publication is None,
+    runtime=self.runtime,
   )
   self.retained = Some(retained)
   if connector_publication is Some(principal) {

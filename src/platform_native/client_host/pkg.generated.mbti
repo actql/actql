@@ -597,7 +597,7 @@ pub fn prepare_native_local_project_http_configuration(@run_publication_host.Cli
 
 pub fn prepare_native_local_registered_effect_plan(Array[NativeLocalEffectSiteSource], @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, (String, String)?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, FixedArray[@client_local_host.ClientInstalledEffectOperationDemand], files? : Array[LocalProjectMockEffectSourceInput], catalog? : Array[NativeLocalEffectCatalogQuery], model? : @client_local_host.ClientInstalledEffectModelDemand?, content? : @client_local_host.ClientInstalledEffectContentPreparation?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> Result[@client_local_host.ClientInstalledEffectManagedPlan, @client_local_host.ClientInstalledManagedRunIssue]
 
-pub fn prepare_native_local_retained_product_opening(String, Int32, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, Int64, journal_open~ : (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], durability? : @run_publication_host.ClientJournalDurability, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], shared? : Bool) -> NativeLocalRetainedProductOpening
+pub fn prepare_native_local_retained_product_opening(String, Int32, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, Int64, journal_open~ : (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], durability? : @run_publication_host.ClientJournalDurability, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], shared? : Bool, runtime? : NativeLocalPackagedRuntime?) -> NativeLocalRetainedProductOpening
 
 pub fn prepare_native_local_values_submission_identity(@run_publication_host.PreparedClientProgram, String, NativeClientSubmissionReference) -> Result[@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientRequestIdentityIssue]
 
@@ -3756,7 +3756,7 @@ pub struct NativeLocalOperatorRunOriginal {
   body : Bytes
   installation : @client_local_host.ClientLocalRunInstallationData
 }
-pub fn NativeLocalOperatorRunOriginal::admit(String, Bytes, funding? : ((Int64, Int64) -> Bool)?) -> Result[Self, @client_local_host.ClientLocalRunInstallationDataIssue] raise
+pub fn NativeLocalOperatorRunOriginal::admit(String, Bytes, installed? : @client_local_host.ClientInstalledSequenceContracts?, funding? : ((Int64, Int64) -> Bool)?) -> Result[Self, @client_local_host.ClientLocalRunInstallationDataIssue] raise
 pub fn NativeLocalOperatorRunOriginal::select(Self, String, Bytes) -> @client_local_host.ClientLocalRunInstallationData?
 
 type NativeLocalPackagedProductReply

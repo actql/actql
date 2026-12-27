@@ -139,6 +139,36 @@ test "shared Run consumes the existing Native document and exact SDK Compute ori
   assert_eq(legacy.request_limits.retained_bytes, 536870912L)
   assert_eq(legacy.request_limits.execution_bytes, 536870912L)
   let token = legacy.source_free.unwrap().installed_contracts
+  let reused = admit_client_local_run_installation_data(
+    cursor,
+    installed=Some(token),
+  ).unwrap()
+  assert_true(
+    physical_equal(reused.source_free.unwrap().installed_contracts, token),
+  )
+  assert_eq(reused.store_authority_cid, legacy.store_authority_cid)
+  assert_eq(reused.retention_policy_wire, legacy.retention_policy_wire)
+  assert_eq(
+    reused.source_free.unwrap().result_policy_cid,
+    legacy.source_free.unwrap().result_policy_cid,
+  )
+  let old = token.original
+  for
+    mismatch in [
+      { ..old, registry_body: old.registry_body + " ", },
+      { ..old, values_body: old.values_body + " ", },
+      { ..old, fragment_body: None, },
+      { ..old, ordered_body: Some("{}"), },
+    ] {
+    let other : ClientInstalledSequenceContracts = { original: mismatch, }
+    let rebuilt = admit_client_local_run_installation_data(
+      cursor,
+      installed=Some(other),
+    ).unwrap()
+    assert_false(
+      physical_equal(rebuilt.source_free.unwrap().installed_contracts, other),
+    )
+  }
   let shared = admit_client_local_shared_run_installation_data(
     cursor,
     @utf8.encode(sdk.original.compute),

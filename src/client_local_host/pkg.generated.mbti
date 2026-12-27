@@ -80,7 +80,7 @@ pub fn acknowledge_installed_relation_sample_start(ClientInstalledManagedRun, @r
 
 pub fn admit_client_local_read_purpose_data(String) -> Result[ClientLocalReadPurposeData, ClientLocalReadDataIssue]
 
-pub fn admit_client_local_run_installation_data(@decode_core.Cursor) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue]
+pub fn admit_client_local_run_installation_data(@decode_core.Cursor, installed? : ClientInstalledSequenceContracts?) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue]
 
 pub fn admit_client_local_shared_compute_original(Bytes, String, String, String, String?, ClientInstalledSequenceContracts?) -> Result[ClientInstalledSequenceContracts, ClientInstalledManagedRunIssue]
 

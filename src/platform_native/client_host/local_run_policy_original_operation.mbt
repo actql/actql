@@ -222,6 +222,7 @@ pub struct NativeLocalOperatorRunOriginal {
 pub fn NativeLocalOperatorRunOriginal::admit(
   name : String,
   body : Bytes,
+  installed~ : @local.ClientInstalledSequenceContracts? = None,
   funding~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[
   NativeLocalOperatorRunOriginal,
@@ -235,7 +236,7 @@ pub fn NativeLocalOperatorRunOriginal::admit(
     max_nodes=8192,
   )
   native_timing_count(31)
-  @local.admit_client_local_run_installation_data(cursor).map(installation => {
+  @local.admit_client_local_run_installation_data(cursor, installed~).map(installation => {
     name,
     body,
     installation,

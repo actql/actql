@@ -137,7 +137,8 @@ fn local_run_request_limits(
 ///|
 fn local_run_installation_data(
   cursor : @decode.Cursor,
-  compute : (Bytes, ClientInstalledSequenceContracts?)?,
+  compute : Bytes?,
+  installed : ClientInstalledSequenceContracts?,
 ) -> ClientLocalRunInstallationData raise LocalRunInstallationDataStop {
   let root = @decode.closed_object(cursor, ["version", "native"]).unwrap_or_else(() => {
       raise LocalRunInstallationDataStop(InvalidLocalRunInstallation)
@@ -206,7 +207,8 @@ fn local_run_installation_data(
     retention_policy_wire,
     request_limits: local_run_request_limits(run),
     source_free: match @decode.lookup(run, "source_free") {
-      Some(values) => Some(local_values_installation_data(values, compute))
+      Some(values) =>
+        Some(local_values_installation_data(values, compute, installed))
       None if compute is Some(_) =>
         raise LocalRunInstallationDataStop(InvalidLocalValuesInstallation)
       None => None
@@ -234,7 +236,8 @@ pub(all) struct ClientLocalValuesInstallationData {
 ///|
 fn local_values_installation_data(
   cursor : @decode.Cursor,
-  compute : (Bytes, ClientInstalledSequenceContracts?)?,
+  compute : Bytes?,
+  installed : ClientInstalledSequenceContracts?,
 ) -> ClientLocalValuesInstallationData raise LocalRunInstallationDataStop {
   let settings = @decode.closed_object(
     cursor,
@@ -270,10 +273,10 @@ fn local_values_installation_data(
   })
   let selected = match compute {
     None =>
-      prepare_installed_sequence_contracts(
-        registry_body, values_body, fragment_body, ordered_body,
+      select_installed_sequence_contracts(
+        registry_body, values_body, fragment_body, ordered_body, installed,
       )
-    Some((body, installed)) => {
+    Some(body) => {
       guard fragment_body is Some(fragment) else {
         raise LocalRunInstallationDataStop(InvalidLocalValuesInstalledContracts)
       }
@@ -305,8 +308,9 @@ fn local_values_installation_data(
 /// Store and does not select any execution or delivery authorization.
 pub fn admit_client_local_run_installation_data(
   cursor : @decode.Cursor,
+  installed~ : ClientInstalledSequenceContracts? = None,
 ) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue] {
-  Ok(local_run_installation_data(cursor, None)) catch {
+  Ok(local_run_installation_data(cursor, None, installed)) catch {
     LocalRunInstallationDataStop(issue) => Err(issue)
   }
 }
@@ -319,7 +323,7 @@ pub fn admit_client_local_shared_run_installation_data(
   compute : Bytes,
   installed : ClientInstalledSequenceContracts?,
 ) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue] {
-  Ok(local_run_installation_data(cursor, Some((compute, installed)))) catch {
+  Ok(local_run_installation_data(cursor, Some(compute), installed)) catch {
     LocalRunInstallationDataStop(issue) => Err(issue)
   }
 }
@@ -332,7 +336,7 @@ pub fn admit_client_local_values_installation_data(
   ClientLocalValuesInstallationData,
   ClientLocalRunInstallationDataIssue,
 ] {
-  Ok(local_values_installation_data(cursor, None)) catch {
+  Ok(local_values_installation_data(cursor, None, None)) catch {
     LocalRunInstallationDataStop(issue) => Err(issue)
   }
 }

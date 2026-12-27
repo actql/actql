@@ -524,3 +524,58 @@ test "protected SDK adoption retains the exact Account without signing ports" {
     assert_true(denied is Deny(Explicit("block")))
   }
 }
+
+///|
+#cfg(target="js")
+test "a retained opening borrows live contracts only from its own Host Read" {
+  let resources = open_fixed_test_read_resources()
+  let (host, read, pair) = resources.originals().unwrap()
+  let runtime = local_runtime_empty(
+    Some((host, read)),
+    original_resources=Some(pair),
+  )
+  let assets = @host.client_local_product_assets()
+  let contracts = @local.prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  runtime.assets = Some(assets)
+  runtime.installed_contracts = Some(contracts)
+  runtime.ready = true
+  let foreign_resources = open_fixed_test_read_resources()
+  let (foreign_host, foreign_read, foreign_pair) = foreign_resources
+    .originals()
+    .unwrap()
+  let foreign = prepare_native_local_retained_product_opening(
+    "/unused",
+    4096,
+    foreign_host,
+    foreign_pair,
+    foreign_read,
+    epoch_test_crypto(),
+    0L,
+    journal_open=@local_journal.open_configured_https_host_journal,
+    runtime=Some(runtime),
+  )
+  assert_true(foreign.runtime is None)
+  foreign_resources.close().unwrap()
+  let opening = prepare_native_local_retained_product_opening(
+    "/unused",
+    4096,
+    host,
+    pair,
+    read,
+    epoch_test_crypto(),
+    0L,
+    journal_open=@local_journal.open_configured_https_host_journal,
+    runtime=Some(runtime),
+  )
+  let borrowed = opening.runtime.unwrap()
+  assert_true(physical_equal(borrowed.installed_assets().unwrap().1, contracts))
+  runtime.close().unwrap()
+  assert_true(borrowed.installed_assets() is Err(_))
+  assert_true(borrowed.installed_contracts is None)
+  resources.close().unwrap()
+}

@@ -277,6 +277,7 @@ async fn execute_native_local_adoption(
       let original = local_command_run_installation_original(
         file,
         original.read_adoption_original(root, file),
+        installed=preparation_runtime.map(runtime => runtime.installed_contracts),
       )
       (Some((file, original.body)), Some(OperatorRun(original)))
     }

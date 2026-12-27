@@ -138,33 +138,31 @@ pub fn admit_client_local_shared_compute_original(
     @utf8.encode(wire) == body else {
     return Err(Unsupported)
   }
-  if installed is Some(selected) &&
-    client_local_sequence_original_matches(
-      selected, registry, values, fragment, ordered,
-    ) {
-    return Ok(selected)
-  }
-  prepare_installed_sequence_contracts(
+  select_installed_sequence_contracts(
     registry,
     values,
     Some(fragment),
     ordered,
+    installed,
   )
 }
 
 ///|
-fn client_local_sequence_original_matches(
-  installed : ClientInstalledSequenceContracts,
+fn select_installed_sequence_contracts(
   registry : String,
   values : String,
-  fragment : String,
+  fragment : String?,
   ordered : String?,
-) -> Bool {
-  let original = installed.original
-  original.registry_body == registry &&
-  original.values_body == values &&
-  original.fragment_body == Some(fragment) &&
-  original.ordered_body == ordered
+  installed : ClientInstalledSequenceContracts?,
+) -> Result[ClientInstalledSequenceContracts, ClientInstalledManagedRunIssue] {
+  if installed is Some(selected) &&
+    selected.original.registry_body == registry &&
+    selected.original.values_body == values &&
+    selected.original.fragment_body == fragment &&
+    selected.original.ordered_body == ordered {
+    return Ok(selected)
+  }
+  prepare_installed_sequence_contracts(registry, values, fragment, ordered)
 }
 
 ///|

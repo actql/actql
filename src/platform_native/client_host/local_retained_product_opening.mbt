@@ -15,6 +15,8 @@ priv struct NativeLocalRetainedProductPhysical {
 /// Holds the existing state FD and Journal connection before settings
 /// classification. On admission these are moved into the ordinary capture.
 struct NativeLocalRetainedProductOpening {
+  // Borrow the Runtime, never a contract that could survive its close.
+  runtime : NativeLocalPackagedRuntime?
   mut parent_path : String
   diagnostic_ceiling : Int32
   resources : NativeLocalJournalOriginalResources
@@ -60,8 +62,15 @@ pub fn prepare_native_local_retained_product_opening(
   durability~ : @host.ClientJournalDurability = Durable,
   root_primitives? : @filesystem.LocalRootPrimitives,
   shared~ : Bool = false,
+  runtime~ : NativeLocalPackagedRuntime? = None,
 ) -> NativeLocalRetainedProductOpening {
   {
+    runtime: match runtime {
+      Some(owner) if owner.original_read is Some((h, r)) &&
+        physical_equal(h, host) &&
+        physical_equal(r, read) => Some(owner)
+      _ => None
+    },
     parent_path,
     diagnostic_ceiling,
     resources: native_local_journal_original_resources(
@@ -1325,9 +1334,13 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
               Ok(value) => value
               Err(issue) => return Err(issue)
             }
+            let installed = self.runtime.bind(owner => {
+              owner.installed_assets().to_option().map(pair => pair.1)
+            })
             let admitted = NativeLocalOperatorRunOriginal::admit(
               file,
               body,
+              installed~,
               funding=self.operator_settings_funding(),
             ) catch {
               @utf8.Malformed(_) => return Err(Encoding)
