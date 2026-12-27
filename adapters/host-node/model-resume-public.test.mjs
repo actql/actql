@@ -2118,13 +2118,19 @@ test('public Model local: first CLI attach returns the cancellation revision com
   const {nativeLocalAdoptionRuntimeForTest} = await import(adopter
     ? new URL('./native-local-adoption.mjs', pathToFileURL(adopter)).href
     : '../../scripts/fixtures/native-local-adoption.mjs');
-  const runtime = await nativeLocalAdoptionRuntimeForTest(await realpath(join(process.cwd(), 'node_modules/@actql/local-node/_build/local-runtime')));
+  const runtime = await nativeLocalAdoptionRuntimeForTest(
+    await realpath(join(process.cwd(), 'node_modules/@actql/local-node/_build/local-runtime')));
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert.ok(cli);
   const directory = join(f.root, 'host');
-  const attached = JSON.parse(execFileSync(cli, ['--mode', 'local', '--config-root', join(f.root, 'host', 'source'),
-    '--config-file', 'config.json', '--input-root', f.root, 'attach', '--ref-file', 'run.json'],
-  {cwd: directory, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}, encoding: 'utf8', timeout: 45_000}));
+  const attach = () => spawnSync(cli, ['--mode', 'local', '--config-root', join(directory, 'source'),
+    '--config-file', 'config.json', '--input-root', f.root, 'attach', '--ref-file', 'run.json'], {
+    cwd: directory, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}, encoding: 'utf8', timeout: 45_000,
+  });
+  const first = attach();
+  assert.ifError(first.error);
+  assert.equal(first.status, 0, first.stderr);
+  const attached = JSON.parse(first.stdout);
   const {revision, state} = readHead();
   assert.deepEqual(attached.ref, stopped.ref);
   assert.equal(revision, before + 1);
@@ -2139,6 +2145,23 @@ test('public Model local: first CLI attach returns the cancellation revision com
   assert.equal(cold.status, state.status);
   assert.deepEqual(cold.control, state.control);
   assert.equal(modelJournalSnapshot(journal), retained);
+
+  // A different Local Account cannot reuse this Run's admitted authority.
+  const file = join(directory, 'state', 'account.json');
+  const original = readFileSync(file);
+  const account = JSON.parse(original);
+  const entry = account.entries.find(value => value.entry_id === 'run-read');
+  assert.equal(entry.outcome, 'allow');
+  entry.outcome = 'deny';
+  try {
+    writeFileSync(file, JSON.stringify(account));
+    const denied = attach();
+    assert.ifError(denied.error);
+    assert.equal(denied.status, 1);
+    assert.equal(denied.stdout, '');
+    assert.match(denied.stderr, /LocalCommandPreparationUnavailable:retained-installation:adoption/);
+    assert.equal(modelJournalSnapshot(journal), retained);
+  } finally { writeFileSync(file, original); }
   assertSends(f, ['alpha']);
 });
 

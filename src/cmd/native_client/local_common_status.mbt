@@ -35,8 +35,8 @@ fn[T] LocalCommandPreparationOriginal::status_read_scope(
 }
 
 ///|
-fn LocalCommandPreparationOriginal::select_common_status(
-  self : Self,
+fn select_common_status_in_original_read(
+  capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
   input_root : String,
   operation : String,
@@ -45,121 +45,117 @@ fn LocalCommandPreparationOriginal::select_common_status(
   admitted_reference~ : Json? = None,
 ) -> Result[LocalCommonStatusSelection, LocalCommonStatusIssue] {
   let settings = configuration.settings
-  self.status_read_scope((_, capture) => {
-    guard capture.journal_durability() is Some(durability) else {
-      return Err(@run_host.StatusOriginalUnavailable)
+  guard capture.journal_durability() is Some(durability) else {
+    return Err(@run_host.StatusOriginalUnavailable)
+  }
+  try {
+    let authority = match
+      capture.admit_run_read_in_original_read(
+        settings.principal,
+        settings.connection,
+      ) {
+      Ok(value) => value
+      Err(RunReadUnavailable) => return Err(@run_host.StatusOriginalUnavailable)
+      Err(RunReadDenied) => return Err(@run_host.StatusAccessDenied)
+      Err(RunReadScope(issue)) =>
+        return Err(
+          @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue)),
+        )
     }
-    try {
-      let authority = match
-        capture.admit_run_read_in_original_read(
-          settings.principal,
-          settings.connection,
-        ) {
+    let scope = authority.run_read_scope()
+    if operation != "status" {
+      let reference = match admitted_reference {
+        Some(reference) => reference
+        None => json_file(input_root, required(child, "ref-file"), 8192L)
+      }
+      guard wire_run_ref_shape(reference) &&
+        reference is Object(fields) &&
+        json_text(fields, "namespaceId") is Some(namespace_id) &&
+        json_text(fields, "authorityScopeCid") is Some(requested_scope) &&
+        json_text(fields, "runDefinitionCid") is Some(definition_cid) else {
+        stop("LocalOriginalRunReferenceMismatch")
+      }
+      let selected = match configuration.adopted_sdk() {
+        Some(adopted) =>
+          capture.lookup_retained_sdk_run_in_original_read(
+            adopted.policy,
+            namespace_id,
+            requested_scope,
+            definition_cid,
+          )
+        None =>
+          capture.lookup_retained_local_run_in_original_read(
+            authority, namespace_id, requested_scope, definition_cid,
+          )
+      }
+      let (original, revision) = match selected {
         Ok(value) => value
-        Err(RunReadUnavailable) =>
-          return Err(@run_host.StatusOriginalUnavailable)
-        Err(RunReadDenied) => return Err(@run_host.StatusAccessDenied)
-        Err(RunReadScope(issue)) =>
+        Err(Journal(ForeignRun)) => return Err(@run_host.StatusForeignOriginal)
+        Err(Journal(AuthorizationDenied)) =>
+          return Err(@run_host.StatusAccessDenied)
+        Err(issue) =>
           return Err(
             @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue)),
           )
       }
-      let scope = authority.run_read_scope()
-      if operation != "status" {
-        let reference = match admitted_reference {
-          Some(reference) => reference
-          None => json_file(input_root, required(child, "ref-file"), 8192L)
-        }
-        guard wire_run_ref_shape(reference) &&
-          reference is Object(fields) &&
-          json_text(fields, "namespaceId") is Some(namespace_id) &&
-          json_text(fields, "authorityScopeCid") is Some(requested_scope) &&
-          json_text(fields, "runDefinitionCid") is Some(definition_cid) else {
-          stop("LocalOriginalRunReferenceMismatch")
-        }
-        let selected = match configuration.adopted_sdk() {
-          Some(adopted) =>
-            capture.lookup_retained_sdk_run_in_original_read(
-              adopted.policy,
-              namespace_id,
-              requested_scope,
-              definition_cid,
-            )
-          None =>
-            capture.lookup_retained_local_run_in_original_read(
-              authority, namespace_id, requested_scope, definition_cid,
-            )
-        }
-        let (original, revision) = match selected {
-          Ok(value) => value
-          Err(Journal(ForeignRun)) =>
-            return Err(@run_host.StatusForeignOriginal)
-          Err(Journal(AuthorizationDenied)) =>
-            return Err(@run_host.StatusAccessDenied)
-          Err(issue) =>
-            return Err(
-              @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue)),
-            )
-        }
-        return Ok({
-          original,
-          reference,
-          namespace_id,
-          authority,
-          revision: Some(revision),
-          durability,
-        })
-      }
-      let target = match optional(child, "run-id") {
-        Some(id) => {
-          if id.is_empty() ||
-            optional(child, "ref-file") is Some(_) ||
-            optional(child, "submission-ref-file") is Some(_) {
-            stop("InvalidLocalStatusSelection")
-          }
-          @local_host.ReadRunId(id)
-        }
-        None => {
-          let submitted = @local_host.admit_native_client_submission_reference(
-            text_file(input_root, required(child, "submission-ref-file"), 4096L),
-          ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
-          local_host_result(capture.check_current_in_original_read()) |> ignore
-          @local_host.ReadSubmissionReference(submitted)
-        }
-      }
-      let original = local_host_result(
-        capture.select_saved_run_original_in_original_read(authority, target),
-      )
-      let original = match original {
-        Ok(value) => value
-        Err(issue) =>
-          return Err(
-            @run_host.StatusJournalFailure(@local_host.StatusSavedState(issue)),
-          )
-      }
-      let reference = local_original_run_reference(original.definition(), scope)
-      if local_status_uses_reference_files(child) {
-        ignore(local_require_same_run_reference(input_root, child, reference))
-      }
-      guard reference is Object(fields) &&
-        json_text(fields, "namespaceId") is Some(namespace_id) else {
-        stop("LocalOriginalRunUnavailable")
-      }
-      Ok({
+      return Ok({
         original,
         reference,
         namespace_id,
         authority,
-        revision: None,
+        revision: Some(revision),
         durability,
       })
-    } catch {
-      ClientStop(message) => {
-        command_failure.val = Some(message)
-        Err(@run_host.StatusOriginalUnavailable)
+    }
+    let target = match optional(child, "run-id") {
+      Some(id) => {
+        if id.is_empty() ||
+          optional(child, "ref-file") is Some(_) ||
+          optional(child, "submission-ref-file") is Some(_) {
+          stop("InvalidLocalStatusSelection")
+        }
+        @local_host.ReadRunId(id)
+      }
+      None => {
+        let submitted = @local_host.admit_native_client_submission_reference(
+          text_file(input_root, required(child, "submission-ref-file"), 4096L),
+        ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
+        local_host_result(capture.check_current_in_original_read()) |> ignore
+        @local_host.ReadSubmissionReference(submitted)
       }
     }
-  })
+    let original = local_host_result(
+      capture.select_saved_run_original_in_original_read(authority, target),
+    )
+    let original = match original {
+      Ok(value) => value
+      Err(issue) =>
+        return Err(
+          @run_host.StatusJournalFailure(@local_host.StatusSavedState(issue)),
+        )
+    }
+    let reference = local_original_run_reference(original.definition(), scope)
+    if local_status_uses_reference_files(child) {
+      ignore(local_require_same_run_reference(input_root, child, reference))
+    }
+    guard reference is Object(fields) &&
+      json_text(fields, "namespaceId") is Some(namespace_id) else {
+      stop("LocalOriginalRunUnavailable")
+    }
+    Ok({
+      original,
+      reference,
+      namespace_id,
+      authority,
+      revision: None,
+      durability,
+    })
+  } catch {
+    ClientStop(message) => {
+      command_failure.val = Some(message)
+      Err(@run_host.StatusOriginalUnavailable)
+    }
+  }
 }
 
 ///|
@@ -210,17 +206,14 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
       Err(issue) => stop(local_common_status_failure(issue, failure.val))
     }
   }
-  let select = admitted_reference => {
+  let select = () => {
     let failure : Ref[String?] = Ref(None)
     match
-      self.select_common_status(
-        configuration,
-        input_root,
-        operation,
-        child,
-        failure,
-        admitted_reference~,
-      ) {
+      self.status_read_scope((_, capture) => {
+        select_common_status_in_original_read(
+          capture, configuration, input_root, operation, child, failure,
+        )
+      }) {
       Ok(value) => value
       Err(issue) => stop(local_common_status_failure(issue, failure.val))
     }
@@ -236,15 +229,13 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
       local_status_watch_options(child)
     }
     if operation == "attach" {
-      let original = select(None)
-      let selected = if self.complete_observed_model(
-          configuration, original, input_root, operation, child,
-        ) {
-        // Keep the admitted reference even if the caller replaced its file.
-        select(Some(original.reference))
-      } else {
-        original
-      }
+      let selected = self.complete_observed_model(
+        configuration,
+        select(),
+        input_root,
+        operation,
+        child,
+      )
       guard selected.revision is Some(revision) else {
         stop("LocalOriginalRunUnavailable")
       }
@@ -269,7 +260,7 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
           let original = match selected.val {
             Some(value) => value
             None => {
-              let value = select(None)
+              let value = select()
               selected.val = Some(value)
               value
             }
@@ -301,7 +292,7 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
         },
       )
     } else {
-      let selected = select(None)
+      let selected = select()
       ignore(
         self.complete_observed_model(
           configuration, selected, input_root, operation, child,

@@ -23,16 +23,17 @@ async fn LocalCommandPreparationOriginal::complete_observed_model(
   input_root : String,
   command : String,
   child : @argparse.Matches,
-) -> Bool raise ClientStop {
+) -> LocalCommonStatusSelection raise ClientStop {
   let settings = configuration.settings
   guard settings.model_http_installations is Some(_) &&
     selected.original.may_need_model_completion() &&
     self.business is Some(business) &&
     !business.request_retiring &&
     self.publication_entrance is None else {
-    return false
+    return selected
   }
-  let completed = self.with_command_preparation_read(
+  let failure : Ref[String?] = Ref(None)
+  let completed : Result[LocalCommonStatusSelection, LocalCommonStatusIssue] = self.with_command_preparation_read(
     (host, capture) => {
       guard local_host_result(
           capture.observed_model_completion_in_original_read(
@@ -46,7 +47,7 @@ async fn LocalCommandPreparationOriginal::complete_observed_model(
           settings.connection,
           selected.authority.run_read_scope(),
         ) else {
-        return false
+        return Ok(selected)
       }
       let managed = local_host_result(
         capture.managed_root_path_in_original_read(),
@@ -55,9 +56,9 @@ async fn LocalCommandPreparationOriginal::complete_observed_model(
         managed,
         allow_journal_status=true,
       ) else {
-        return false
+        return Ok(selected)
       }
-      self.run_original_model_resume(
+      let result = self.run_original_model_resume(
         host,
         capture,
         configuration,
@@ -67,7 +68,20 @@ async fn LocalCommandPreparationOriginal::complete_observed_model(
         child,
         settled_only=true,
       )
-      is Some(_)
+      guard command == "attach" && result is Some(_) else {
+        return Ok(selected)
+      }
+      // Reauthorize the admitted reference before returning this Read and
+      // its writer. Never reopen the caller's file to select the new revision.
+      select_common_status_in_original_read(
+        capture,
+        configuration,
+        input_root,
+        command,
+        child,
+        failure,
+        admitted_reference=Some(selected.reference),
+      )
     },
     (_, completed) => completed,
   )
@@ -79,7 +93,10 @@ async fn LocalCommandPreparationOriginal::complete_observed_model(
     command_preparation_result(self.close_business_execution())
     command_preparation_result(self.close_publication_entrance())
   }
-  completed
+  match completed {
+    Ok(value) => value
+    Err(issue) => stop(local_common_status_failure(issue, failure.val))
+  }
 }
 
 ///|
