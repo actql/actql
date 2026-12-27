@@ -152,6 +152,30 @@ export function readOpeningCases(entrance) {
     scratch.close();
   }});
 
+  cases.push({name: `${entrance}: the public Result error withholds details of the same failed Reader and return`,
+    run: async () => {
+      const scratch = await createInstalledReadScratch('actql-read-return-refusal-', `${entrance} original Reader`);
+      const original = await observeInstalledRead(scratch.path,
+        {entrance, readerAndReturnRefused: true}, 'original.json');
+      assert.deepEqual(original.counters, {lost: 0, readers: 1, physicalStarts: 1});
+      const cold = await observeInstalledRead(scratch.path,
+        {entrance, ref: original.ref, attemptId: original.attemptId, readerAndReturnRefused: true}, 'cold.json');
+      assert.deepEqual(cold.ref, original.ref);
+      assert.equal(cold.status, 'succeeded');
+      assert.equal(cold.first.kind, 'found');
+      assert.equal(cold.first.attempt.attempt_id, original.attemptId);
+      assert.equal(cold.first.record.state, 'failed');
+      assert.equal(cold.first.hostReleaseReceipt, null);
+      assert.deepEqual(cold.first, cold.second);
+      assert.deepEqual(cold.admissions, original.admissions);
+      assert.deepEqual(cold.records, original.records);
+      assert.deepEqual(cold.counters, {lost: 0, readers: 0, physicalStarts: 0});
+      console.log('PUBLIC_READER_REFUSAL', JSON.stringify({entrance, code: original.readCode,
+        sameAttempt: true, restartCounts: cold.counters}));
+      scratch.passed();
+      scratch.close();
+    }});
+
   for (const completion of ['commit', 'fail', 'lost-reply']) {
     cases.push({name: `${entrance}: published Run read waits for durable receipt record (${completion})`, run: async () => {
       const scratch = await createInstalledReadScratch('actql-read-completion-', `${entrance} ${completion}`);

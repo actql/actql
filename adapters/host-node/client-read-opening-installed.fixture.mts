@@ -21,9 +21,9 @@ import {readDeliveryRecords, savedDeliveryRecords, savedReadAdmissions} from './
 import {holdDeliveryTerminator} from './fixtures/installed-read-observation.mjs';
 import type {authorizedLocalResultFrames} from './in-process-result.mjs';
 
-const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, submissionRef, replayFormats} = JSON.parse(process.argv[2]) as {
+const {directory, entrance, phase, completion, failedReadCommitLoss, readerAndReturnRefused, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, submissionRef, replayFormats} = JSON.parse(process.argv[2]) as {
   directory: string; entrance: 'local' | 'https'; phase?: 'before-commit' | 'after-commit';
-  completion?: 'commit' | 'fail' | 'lost-reply'; failedReadCommitLoss?: true; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
+  completion?: 'commit' | 'fail' | 'lost-reply'; failedReadCommitLoss?: true; readerAndReturnRefused?: true; capacity?: 'rows' | 'all'; terminator?: 'rows' | 'all'; reorder?: boolean; lookupFailures?: true;
   deliveryObservation?: 'normal' | 'before-commit' | 'after-commit' | 'revoked';
   intentConflictPhase?: 'ready' | 'not_accepted';
   runObservation?: true; queryLanguage?: 'sql' | 'aql';
@@ -44,6 +44,8 @@ let deliveryTransactions: {before: WeakMap<DatabaseSync, ReturnType<typeof readD
   writes: ReturnType<typeof readDeliveryRecords>[]} | undefined;
 let terminalReplyLoss: {id: string; state: 'failed' | 'succeeded'} | undefined;
 let refusePayloadRead = false;
+let refusedDescriptor: number | undefined;
+let returnAttempts = 0;
 let httpsAccountAvailable = true, physicalStarts = 0, lost = 0, readers = 0;
 let completionRefusals = 0;
 let conflictingWrite: DatabaseSync | undefined;
@@ -158,7 +160,7 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
   return Reflect.apply(originalExec, this, [sql]);
 };
 
-if (phase !== undefined || completion !== undefined || failedReadCommitLoss || capacity !== undefined ||
+if (phase !== undefined || completion !== undefined || failedReadCommitLoss || readerAndReturnRefused || capacity !== undefined ||
     terminator !== undefined || lookupFailures || deliveryObservation !== undefined || missingRunRecord ||
     runObservation || queryLanguage || unsupportedWrite !== undefined) {
   const payloads = new Set<number>();
@@ -178,11 +180,17 @@ if (phase !== undefined || completion !== undefined || failedReadCommitLoss || c
   mock.method(fs, 'readSync', function (descriptor: number) {
     if (refusePayloadRead && payloads.has(descriptor)) {
       refusePayloadRead = false;
-      throw Object.assign(new Error('Injected physical payload reader refusal'), {code: 'EIO'});
+      if (readerAndReturnRefused) refusedDescriptor = descriptor;
+      throw Object.assign(new Error(readerAndReturnRefused
+        ? 'fixture-private-payload-read' : 'Injected physical payload reader refusal'), {code: 'EIO'});
     }
     return Reflect.apply(readSync, fs, arguments);
   });
   mock.method(fs, 'closeSync', (descriptor: number) => {
+    if (descriptor === refusedDescriptor && payloads.has(descriptor)) {
+      returnAttempts++;
+      throw Object.assign(new Error('fixture-private-payload-return'), {code: 'EIO'});
+    }
     closeSync(descriptor);
     payloads.delete(descriptor);
   });
@@ -309,6 +317,9 @@ async function withWithdrawnReadAccount<T>(operation: () => Promise<T>): Promise
   } finally {await writeFile(path, original);}
 }
 
+const readerFaultPrivateFields = /fixture-private-payload-|cleanupHandle|primaryFailure/u;
+const httpReadReplies: string[] = [];
+let httpReadRequests = 0;
 const observe = (stage: string) => {if (stage === 'physical_start_reserved') physicalStarts++;};
 const trust = getCACertificates('default');
 
@@ -388,6 +399,22 @@ try {
       }});
     server = createServer({key, cert}, (request, response) => {
       operations++;
+      if (readerAndReturnRefused && request.url?.endsWith('/read')) {
+        httpReadRequests++;
+        const recordChunk = (chunk: unknown) => {
+          if (typeof chunk === 'string') httpReadReplies.push(chunk);
+          if (chunk instanceof Uint8Array) httpReadReplies.push(Buffer.from(chunk).toString('utf8'));
+        };
+        const {write, end} = response;
+        response.write = (chunk: unknown, ...args: unknown[]) => {
+          recordChunk(chunk);
+          return Reflect.apply(write, response, [chunk, ...args]);
+        };
+        response.end = (chunk?: unknown, ...args: unknown[]) => {
+          recordChunk(chunk);
+          return Reflect.apply(end, response, [chunk, ...args]);
+        };
+      }
       if (dropStatus && request.url?.endsWith('/status')) {
         response.end = () => {response.destroy(); return response;};
       }
@@ -795,7 +822,7 @@ try {
       first, second, ...(replayFormats ? {replays} : {}),
       admissions: before, records: [...records.values()], counters: {lost, readers, physicalStarts}}));
   } else {
-    assert(phase !== undefined || completion !== undefined || failedReadCommitLoss ||
+    assert(phase !== undefined || completion !== undefined || failedReadCommitLoss || readerAndReturnRefused ||
       terminator !== undefined || lookupFailures || deliveryObservation);
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
     const submission = client.newSubmission({nonce: 'delivery-opening-original'});
@@ -922,6 +949,53 @@ try {
         previousReader, original, retainedAfterRead, freshAttempt, freshRows, freshState: fresh.state(), freshYielded: fresh.rowsYielded(),
         finalExplanation: explainReadFailure(failure), after: counts(), admissions: admissions(),
         admission, finalStatus: (await run.status()).status}));
+    } else if (readerAndReturnRefused) {
+      const reader = result.rows();
+      let readCode: string | undefined;
+      refusePayloadRead = true;
+      await assert.rejects(Array.fromAsync(reader), failure => {
+        assert(failure instanceof ClientError);
+        assert.equal(failure.attemptId, reader.attemptId);
+        assert.equal(failure.rowsYielded, 0);
+        readCode = failure.code;
+        const diagnostic = inspect({failure, explanation: explainReadFailure(failure)},
+          {showHidden: true, depth: 8});
+        assert.doesNotMatch(diagnostic, readerFaultPrivateFields);
+        return true;
+      });
+      assert.notEqual(refusedDescriptor, undefined);
+      assert.equal(returnAttempts, 1);
+      const saved = admissions();
+      assert.equal(saved.definitions, 1);
+      assert.equal(saved.rows.length, 1);
+      const [selected] = saved.rows;
+      assert(selected);
+      assert.equal(selected.attempt.attempt_id, reader.attemptId);
+      assert.equal(selected.usage.use_count, 1);
+
+      if (entrance === 'local') {
+        await assert.rejects(client.close(), failure => {
+          assert(failure instanceof ClientError);
+          assert.equal(failure.code, 'ClientCleanupPending');
+          assert.doesNotMatch(inspect(failure, {showHidden: true, depth: 8}), readerFaultPrivateFields);
+          return true;
+        });
+      } else {
+        assert.equal(httpReadRequests, 1);
+        assert.doesNotMatch(httpReadReplies.join(''), readerFaultPrivateFields);
+        await client.close();
+        assert(host);
+        await assert.rejects(host.close(), {code: 'ClientCleanupPending'});
+      }
+      assert.equal(returnAttempts, 1);
+      assert.equal(readers, 1);
+      assert.equal(physicalStarts, 1);
+      await writeFile(output, JSON.stringify({ref: run.ref, attemptId: reader.attemptId,
+        admissions: saved, records: [...deliveryRecords().values()], readCode,
+        counters: {lost, readers, physicalStarts}}));
+      // A failed close of a raw descriptor has no retry witness. Let the
+      // process return its OS resources, then re-read the original Run cold.
+      process.exit(0);
     } else if (failedReadCommitLoss) {
       const reader = result.rows();
       const rows: unknown[] = [];
