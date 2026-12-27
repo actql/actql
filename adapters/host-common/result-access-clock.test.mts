@@ -13,10 +13,10 @@ type Index = {public_index_entry_cid: string; result_manifest_cid: string};
 type DeliveryFacts = Parameters<Authority['authorizeResultRead']>[0];
 type Clock = {wall: string; bound?: string; observations: number;
   admissions: Parameters<Authority['admitResultRead']>[0][]; authorizations: DeliveryFacts[];
-  availability: string[]; grantChecks: string[]; attempts: Record<string, unknown>[]; records: Record<string, unknown>[];
+  grantChecks: string[]; attempts: Record<string, unknown>[]; records: Record<string, unknown>[];
   chunks: string[]; finishes: number; contractReads: string[]; indexObservations: number; selectedObservations: number;
   replacementIndex?: Index; operations: Request[]; selections: unknown[]; retentionSelections: unknown[]};
-type Fixture = {retentionEnd?: string; grantEnd?: string;
+type Fixture = {grantEnd?: string;
   beforeSample?: (state: Clock) => unknown; afterSample?: (state: Clock) => unknown;
   afterAdmission?: (state: Clock) => void; authorize?: (state: Clock, facts: DeliveryFacts) => boolean | void | Promise<boolean | void>;
   authorizeRequest?: (facts: Parameters<Authority['authorizeResultReadRequest']>[0]) => ReturnType<Authority['authorizeResultReadRequest']>;
@@ -36,11 +36,11 @@ const contract = (name: string, value: string, body: unknown = {}) => Object.fre
 // clock, access progression, and serializer are retained with a small Store.
 function fixture(options: Fixture = {}) {
   const state: Clock = {wall: instant(0), bound: undefined, observations: 0,
-    admissions: [], authorizations: [], availability: [], grantChecks: [],
+    admissions: [], authorizations: [], grantChecks: [],
     attempts: [], records: [], chunks: [], finishes: 0,
     contractReads: [], indexObservations: 0, selectedObservations: 0,
     replacementIndex: undefined, operations: [], selections: [], retentionSelections: []};
-  const retentionEnd = options.retentionEnd ?? instant(100);
+  const retentionEnd = instant(100);
   const grantEnd = options.grantEnd ?? instant(100);
   const index = contract('public_index_entry', '1');
   const manifest = contract('result_manifest', '2');
@@ -132,7 +132,6 @@ function fixture(options: Fixture = {}) {
     resultReadDefinitionCid: () => cid('8'),
     resultRetentionClockContractCid: () => cid('9'),
     resultReadAvailability(_manifest: unknown, _name: string, _retention: unknown, at: string) {
-      state.availability.push(at);
       return at <= retentionEnd ? 'available' : 'retention_expired';
     },
     issueResultReadGrant: () => grant,
@@ -276,15 +275,6 @@ test('later concurrent observation does not reject an earlier sample', async () 
   assert.equal(input.state.finishes, 1);
   assert.equal(input.state.records.at(-1)!.state, 'succeeded');
   assert.equal(input.state.bound, instant(1));
-});
-
-test('initial availability uses the returned durable sample', async () => {
-  const input = fixture({retentionEnd: instant(0),
-    beforeSample(state) { state.wall = instant(1); }});
-  await assert.rejects(input.deliver(), {code: 'ResultUnavailable'});
-  assert.deepEqual(input.state.availability, [instant(1)]);
-  assert.equal(input.state.admissions.length, 0);
-  assert.equal(input.state.chunks.length, 0);
 });
 
 test('true clock rollback is refused with no sink effect', async () => {

@@ -342,6 +342,7 @@ priv enum SavedResultTerminalScenario {
   RollbackDuringAuthorization
   RollbackDuringOpen
   RollbackBeforeEmptyFinish
+  RetentionExpiredAtOpening
 }
 
 ///|
@@ -426,7 +427,14 @@ async fn verify_shared_saved_result_terminal(
   let at = "2026-10-13T00:00:06.000Z"
   let earlier = "2026-10-13T00:00:05.999Z"
   let expired = "2026-10-13T00:00:06.001Z"
-  let now = Ref(at)
+  let after_retention = "2026-10-14T00:00:00.002Z"
+  let now = Ref(
+    if scenario == RetentionExpiredAtOpening {
+      after_retention
+    } else {
+      at
+    },
+  )
   let allowed = Ref(true)
   let retained_allowed = Ref(true)
   let retained_reads : Array[String] = []
@@ -485,6 +493,11 @@ async fn verify_shared_saved_result_terminal(
       guard allowed.val else { return Err(SavedResultAccessDenied) }
       guard read is ReadSavedResult(observed) else {
         abort("Expected an original Result read")
+      }
+      match selected.read_available_at(observed) {
+        Ok(true) => ()
+        Ok(false) => return Err(SavedResultUnavailable)
+        Err(issue) => return Err(SavedResultIssuanceFailure(issue))
       }
       let admission = @host.prepare_client_saved_result_read(
         request,
@@ -750,6 +763,18 @@ async fn verify_shared_saved_result_terminal(
   }
   assert_eq(authorization_checks.val, 1)
   match scenario {
+    RetentionExpiredAtOpening => {
+      assert_eq(
+        selected.read_available_at("2026-10-14T00:00:00.001Z"),
+        Ok(true),
+      )
+      assert_true(outcome is Err(SavedResultUnavailable))
+      assert_eq(observations, [after_retention])
+      assert_true(writes.is_empty())
+      assert_true(events.is_empty())
+      assert_eq(material_reads.val, 0)
+      return
+    }
     RollbackDuringAuthorization => {
       assert_true(
         outcome
@@ -1255,6 +1280,11 @@ async test "shared saved Result expiry during authorization refuses before START
 ///|
 async test "a saved Result clock rollback during authorization refuses before START" {
   verify_shared_saved_result_terminal(RollbackDuringAuthorization)
+}
+
+///|
+async test "the opening saved Result clock sample controls retention before START" {
+  verify_shared_saved_result_terminal(RetentionExpiredAtOpening)
 }
 
 ///|
