@@ -382,7 +382,7 @@ pub fn installed_sheets_append_delivery(
   _environment : @environment.WireEnvironment,
   kind : String,
   selection : @installed_effect.InstalledEffectMappingSelection,
-  max_saved_response_bytes : Int32,
+  delivery : @installed_effect.InstalledEffectMutationDeliveryLimits,
 ) -> Result[
   @installed_effect.InstalledEffectMutationCodec,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
@@ -400,7 +400,7 @@ pub fn installed_sheets_append_delivery(
       input.site.origin,
       input.connector_id,
       selection,
-      max_saved_response_bytes,
+      delivery.max_saved_response_bytes,
     )
   })
 }

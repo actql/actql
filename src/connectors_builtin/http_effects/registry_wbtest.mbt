@@ -101,3 +101,29 @@ test "Kintone UPDATE and conditional UPSERT retain distinct registered operation
     is Some(("record.upsert", LinkedMutation(_))),
   )
 }
+
+///|
+test "Sheets restores one profile and selects append and range by their own targets" {
+  guard installed_published_effect_mutation("sheets") is Some(profile) else {
+    fail("missing shared Sheets profile")
+  }
+  assert_eq(profile.write_fields, ["sources", "rangeCommand"])
+  let rows = "connector://book/append_rows"
+  guard select_installed_http_effect_mapping("sheets", "create", rows)
+    is Some(("row.append", PublishedMutation(append))) &&
+    select_installed_http_effect_mapping("sheets", "command", "sheet_range")
+    is Some(("range.command", PublishedMutation(command))) else {
+    fail("missing Sheets Mapping")
+  }
+  assert_eq(append.source_profile, profile.source_profile)
+  assert_eq(command.source_profile, profile.source_profile)
+  assert_true(
+    select_installed_http_effect_mapping("sheets", "command", rows) is None,
+  )
+  assert_true(
+    select_installed_http_effect_mapping(
+      "sheets", "create", "connector://book/sheet_range",
+    )
+    is None,
+  )
+}

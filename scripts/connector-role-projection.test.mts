@@ -108,7 +108,15 @@ test('named HTTP Effect operations preserve the installed profile and reject amb
   assert.equal(readHostBundles(root, {names: ['writer']})[0]?.effect?.profileVersion,
     'actql-installed-writer-effect/0.1');
 
+  const remove = {...update, mappingKind: 'delete',
+    bindings: {...update.bindings, delivery: 'deliver_delete'}};
+  const distinct = {...operations, 'record.delete': remove};
+  put(root, path, JSON.stringify({...manifest, effect: {...manifest.effect, operations: distinct}}));
+  const [writer] = connectorManifestSelection(root, {names: ['writer']});
+  assert.deepEqual(writer?.httpEffectOperations?.map(op => [op.implementation, op.handler?.bindings.delivery]),
+    [['record.delete', 'deliver_delete'], ['record.update', 'deliver_saved']]);
   const invalid = [
+    {...distinct, 'record.delete': {...remove, bindings: {...remove.bindings, admit: 'other_profile'}}},
     {...operations, 'another.update': {...update, resource: undefined}},
     {...operations, 'record.delete': {...operations['record.delete'], implementation: 'foreign.delete'}},
     {...operations, 'record.update': {...update, mode: 'Unknown'}},

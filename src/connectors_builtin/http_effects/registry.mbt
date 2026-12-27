@@ -174,7 +174,6 @@ priv struct InstalledHttpEffectOperation {
   name : String
   mapping_kind : String
   resource : String?
-  implementation : String
   handler : InstalledHttpEffectRegistration
 }
 
@@ -215,14 +214,13 @@ pub fn select_installed_http_effect_operation(
 }
 
 ///|
-/// Profile admission can borrow one shared implementation to restore its
-/// originals before the checked Mapping selects an operation.
+/// Generation verifies identical profile bindings across operations. This
+/// projection is for restoration only. Dispatch uses the checked Mapping.
 fn installed_http_effect_profile_handler(
   registration : String,
 ) -> InstalledHttpEffectRegistration? {
   guard installed_http_effect_operations.get(registration) is Some(operations) &&
-    operations is [first, ..] &&
-    operations.all(operation => operation.implementation == first.implementation) else {
+    operations is [first, ..] else {
     return None
   }
   Some(first.handler)

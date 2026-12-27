@@ -105,6 +105,20 @@ export function readHttpEffectOperations(value: unknown, wire: string, path: str
         siteFields: siteFields as string[] | undefined,
         writeFields: writeFields as string[] | undefined, original}});
   }
+  // Profile restoration happens before a Mapping exists. Only bindings used
+  // after that selection may differ between implementations of one profile.
+  let profile: string | undefined;
+  for (const {handler} of operations) {
+    if (!handler) continue;
+    const shared = Object.keys(handler.bindings).sort()
+      .filter(field => !['target', 'delivery', 'supports_kind', 'credential_command', 'admit_target', 'mapping'].includes(field) &&
+        !(handler.mode === 'Create' && field === 'admit'))
+      .map(field => [field, httpEffectBindingReference(handler.bindings[field], handler.package)]);
+    const original = JSON.stringify([handler.mode, handler.original, handler.siteFields,
+      handler.writeFields ?? ['writes'], shared]);
+    profile ??= original;
+    if (original !== profile) throw invalid();
+  }
   for (const operation of operations) {
     const implementation = operations.find(candidate => candidate.name === operation.implementation)?.handler;
     if (implementation === undefined || (implementation.mode === 'Create' && operation.mappingKind !== 'create')) {
@@ -172,7 +186,6 @@ export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEn
       entries.push('    {', `      name: ${literal(operation.name)},`,
         `      mapping_kind: ${literal(operation.mappingKind)},`,
         `      resource: ${operation.resource === undefined ? 'None' : `Some(${literal(operation.resource)})`},`,
-        `      implementation: ${literal(operation.implementation)},`,
         `      handler: ${symbol(operation.implementation)},`, '    },');
     }
     entries.push('  ]),');

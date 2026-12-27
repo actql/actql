@@ -91,9 +91,9 @@ pub fn installed_sheets_effect_declaration(
 }
 
 ///|
-pub fn installed_sheets_effect_delivery(
+pub fn installed_sheets_range_delivery(
   input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
-  environment : @environment.WireEnvironment,
+  _environment : @environment.WireEnvironment,
   kind : String,
   selection : @installed_effect.InstalledEffectMappingSelection,
   delivery : @installed_effect.InstalledEffectMutationDeliveryLimits,
@@ -101,16 +101,8 @@ pub fn installed_sheets_effect_delivery(
   @installed_effect.InstalledEffectMutationCodec,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
-  guard kind == "command" else {
-    return installed_sheets_append_delivery(
-      input,
-      environment,
-      kind,
-      selection,
-      delivery.max_saved_response_bytes,
-    )
-  }
-  guard sheets_range_profile_choice(input.writes) is Some(clear) &&
+  guard kind == "command" &&
+    sheets_range_profile_choice(input.writes) is Some(clear) &&
     input.project_scope is Some(scope) else {
     return Err(InvalidConfiguration)
   }

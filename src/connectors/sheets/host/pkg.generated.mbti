@@ -22,17 +22,17 @@ pub fn admits_installed_sheets_effect(@decode_core.Cursor) -> Bool
 
 pub fn installed_sheets_append_codec(@catalog.SheetsSourcePublication, String, String, @installed_effect.InstalledEffectMappingSelection, Int32) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
-pub fn installed_sheets_append_delivery(@installed_effect.InstalledHttpEffectPublishedOriginalInput, @check_environment.WireEnvironment, String, @installed_effect.InstalledEffectMappingSelection, Int32) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
+pub fn installed_sheets_append_delivery(@installed_effect.InstalledHttpEffectPublishedOriginalInput, @check_environment.WireEnvironment, String, @installed_effect.InstalledEffectMappingSelection, @installed_effect.InstalledEffectMutationDeliveryLimits) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn installed_sheets_append_sources(@decode_core.Cursor) -> Array[@client_row_source_host.RowMappingSource]?
 
 pub fn installed_sheets_effect_declaration(@installed_effect.InstalledHttpEffectPublishedOriginalInput, (String) -> Bool) -> Result[@installed_effect.InstalledHttpEffectPublishedDeclaration, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
-pub fn installed_sheets_effect_delivery(@installed_effect.InstalledHttpEffectPublishedOriginalInput, @check_environment.WireEnvironment, String, @installed_effect.InstalledEffectMappingSelection, @installed_effect.InstalledEffectMutationDeliveryLimits) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
-
 pub fn installed_sheets_effect_supports_kind(@decode_core.Cursor, String) -> Bool
 
 pub fn installed_sheets_range_codec(@catalog.SheetsSourcePublication, String, String, @installed_effect.InstalledEffectMappingSelection, String, Bool, Int32, (Int64, Int64) -> Bool) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
+
+pub fn installed_sheets_range_delivery(@installed_effect.InstalledHttpEffectPublishedOriginalInput, @check_environment.WireEnvironment, String, @installed_effect.InstalledEffectMappingSelection, @installed_effect.InstalledEffectMutationDeliveryLimits) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn prepare_sheets_append_body(Array[@catalog.Column], String, Int32, @catalog.Limits) -> Result[String, @catalog.Issue]
 
