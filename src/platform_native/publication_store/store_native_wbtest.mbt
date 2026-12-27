@@ -921,11 +921,18 @@ test "native publication retains failed writer cleanup for Store retry" {
 }
 
 ///|
-test "native publication retries directory sync after payload unlink" {
+test "native publication retries directory sync before close and retains the sealed sibling" {
   guard native_payload_fixture("reclaim-sync", 64L)
-    is Some((store, authority, _, _)) else {
+    is Some((store, authority, library, root)) else {
     return
   }
+  let retained_request = native_payload_request(
+    authority, "retained-sibling", 16L,
+  )
+  let retained_writer = store.begin_payload(retained_request).unwrap()
+  retained_writer.append(b"retained").unwrap()
+  let retained = retained_writer.seal().unwrap()
+  let store_identity = store.custody_location().unwrap()
   let request = native_payload_request(
     authority,
     "reclaim-sync-" + @env.now().to_string(),
@@ -934,20 +941,47 @@ test "native publication retries directory sync after payload unlink" {
   let writer = store.begin_payload(request).unwrap()
   writer.append(b"payload").unwrap()
   let info = writer.seal().unwrap()
-  test_fail_root_sync(store.root, 2)
+  test_fail_root_sync(store.root, 3)
   assert_true(
     store.reclaim_payload(info.material_generation_cid)
     is Err(Filesystem(@filesystem.Cleanup(_))),
   )
-  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 32L)
+  let cleanup = store.acquire_payload_cleanup(request).unwrap()
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 48L)
   assert_true(
     store.reclaim_payload(info.material_generation_cid)
     is Err(Filesystem(@filesystem.Cleanup(_))),
   )
-  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 32L)
-  assert_true(store.reclaim_payload(info.material_generation_cid) is Ok(_))
-  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
+  assert_true(store.close() is Err(Filesystem(@filesystem.Cleanup(_))))
+  assert_true(cleanup.pending())
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 48L)
+  assert_true(cleanup.retry().unwrap())
+  assert_false(cleanup.pending())
+  assert_false(cleanup.retry().unwrap())
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 16L)
   assert_true(store.close().unwrap())
+  assert_false(store.close().unwrap())
+
+  let reopened = open_store(library, root, authority, 64L, 8L, 65536L).unwrap()
+  assert_eq(reopened.custody_location().unwrap(), store_identity)
+  let saved = reopened
+    .inspect_payload(retained.material_generation_cid)
+    .unwrap()
+  assert_eq(saved.generation, retained.generation)
+  assert_eq(saved.physical_digest, retained.physical_digest)
+  let reader = reopened
+    .open_payload_reader(retained.material_generation_cid)
+    .unwrap()
+  assert_eq(reader.next(16).unwrap().bytes, b"retained")
+  assert_true(reader.next(16).unwrap().eof)
+  reader.finish().unwrap()
+  assert_eq(reopened.root.inspect_generation(info.object_name).unwrap(), None)
+  let usage = reopened.capacity_usage().unwrap()
+  assert_eq((usage.reserved_bytes, usage.reserved_objects), (16L, 1L))
+  reopened.reclaim_payload(retained.material_generation_cid).unwrap()
+  let returned = reopened.capacity_usage().unwrap()
+  assert_eq((returned.reserved_bytes, returned.reserved_objects), (0L, 0L))
+  assert_true(reopened.close().unwrap())
 }
 
 ///|
