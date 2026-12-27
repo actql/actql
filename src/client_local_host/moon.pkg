@@ -92,6 +92,7 @@ import {
 options(
   targets: {
     "preparation_request_whole_source_js_wbtest.mbt": [ "js" ],
+    "whole_serialization_row_bounds_js_wbtest.mbt": [ "js" ],
     "preparation_text_bound_views_js_wbtest.mbt": [ "js" ],
     "preparation_dispatch_failure_js_wbtest.mbt": [ "js" ],
     "resource_lifecycle_regressions_wbtest.mbt": [ "js" ],
