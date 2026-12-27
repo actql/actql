@@ -1,5 +1,6 @@
 // Keep ordinary TAP diagnostics, then retain Node's structured cases and counts.
 // The final process summary can count an empty selected file as one pass.
+import {appendFileSync} from 'node:fs';
 import {tap} from 'node:test/reporters';
 import type {TestEvent} from 'node:test/reporters';
 import type {EventData} from 'node:test';
@@ -12,8 +13,20 @@ export default async function* reporter(source: Parameters<typeof tap>[0]): Asyn
     failureType?: unknown; errorCode?: unknown; errorMessage?: string; operator?: unknown;
     exitCode?: unknown; signal?: unknown}[] = [];
   const diagnostics: EventData.TestDiagnostic[] = [];
+  let progressFile = process.env.ACTQL_TEST_PROGRESS_FILE;
   async function* observe(): AsyncGenerator<TestEvent, void, unknown> {
     for await (const event of source) {
+      if (progressFile && (event.type === 'test:enqueue' || event.type === 'test:dequeue' ||
+          event.type === 'test:complete')) {
+        const {name, nesting} = event.data;
+        const passed = event.type === 'test:complete' ? event.data.details.passed : undefined;
+        try {
+          appendFileSync(progressFile, `ACTQL_TEST_PROGRESS ${JSON.stringify({type: event.type, name, nesting, passed})}\n`);
+        } catch {
+          // Progress is optional. The original reporter still decides the test result.
+          progressFile = undefined;
+        }
+      }
       if (event.type === 'test:summary') summaries.push(event.data);
       if (event.type === 'test:diagnostic' && event.data.file !== undefined) {
         diagnostics.push(event.data);

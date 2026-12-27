@@ -1375,10 +1375,19 @@ jobs:
             adapters/connectors/snowflake/test/adopted-snowflake-a9-native.fixture.mjs
       - name: Exercise installed Calendar Source Runs through the CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          ACTQL_CALENDAR_PROGRESS: ${{ inputs.diagnostic_job == 'phase2-source-run' }}
         run: |
           export ACTQL_TEST_CALENDAR_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_CALENDAR_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           export ACTQL_TEST_CALENDAR_MODEL_CLASSIFICATION=exact
+          if [[ "$ACTQL_CALENDAR_PROGRESS" == true ]]; then
+            export ACTQL_TEST_PROGRESS_FILE="$RUNNER_TEMP/calendar-progress.log"
+            : > "$ACTQL_TEST_PROGRESS_FILE"
+            tail --lines=+1 --follow --sleep-interval=0.1 "$ACTQL_TEST_PROGRESS_FILE" &
+            relay=$!
+            trap 'kill "$relay" 2>/dev/null || true; wait "$relay" 2>/dev/null || true' EXIT
+          fi
           node scripts/local-checks.mjs test node --timeout-seconds 240 --kill-grace-seconds 5 \
             -- adapters/connectors/calendar/test/calendar-adopted-list.fixture.mjs
       - name: Exercise installed Gmail Source Runs through the CLI and SDK
