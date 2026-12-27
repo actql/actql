@@ -33,7 +33,7 @@ import type {TestContext} from 'node:test';
 type WorkflowStep = {name?: string; id?: string; uses?: string; run: string; if: string;
   with: Record<string, string>; env?: Record<string, string>; 'continue-on-error'?: boolean};
 type Workflow = {jobs: Record<string, {steps: WorkflowStep[]; needs: string[]; env?: Record<string, string>;
-  if: string; strategy: {'fail-fast'?: boolean; matrix: {node: string[]}}}>};
+  if: string; strategy: {'fail-fast'?: boolean; matrix: {node: string}}}>};
 type ReportMetric = Parameters<NonNullable<Parameters<typeof installedMockWorkflowMetrics>[0]['onMetric']>>[0];
 type FixturePhase = 'capture' | 'approve' | 'saved' | 'large-row-capture' | 'large-row-saved';
 type Budget = {requested: string | number; remaining: string | number; policy?: string; requestedIsLowerBound?: boolean};
@@ -464,7 +464,12 @@ test('Whole three-Source and binary JOIN evidence preserves failed commands and 
   }
 });
 test('packed README covers Node 22 and 24 and uploads only bounded Union diagnostics', () => {
-  assert.deepEqual(job.strategy.matrix.node.map(version => Number(version.split('.')[0])).sort(), [22, 24]);
+  const nodeMatrix = job.strategy.matrix.node;
+  assert.match(nodeMatrix, /^\$\{\{.*\}\}$/u);
+  const versions: string[] = runInNewContext(nodeMatrix.slice(3, -2), {
+    inputs: {}, fromJSON: JSON.parse,
+  }, {timeout: 100});
+  assert.deepEqual(versions.map(version => Number(version.split('.')[0])).sort(), [22, 24]);
   const unionUpload = job.steps.find(step =>
     step.with?.directory === '${{ steps.packed-union-budget.outputs.evidence-directory }}');
   assert(unionUpload);
