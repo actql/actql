@@ -72,7 +72,7 @@ const allowed = (path: string) => path.startsWith('src/connectors/reference_comp
 // The independent async Workers probe intentionally uses the third connector.
 // It is a separate conformance composition, not part of the two-connector
 // product baseline. Keep the Local-only Workers assembly in that baseline.
-const omitted = new Set(['connectors_builtin', 'workers_finite_conformance',
+const omitted = new Set(['connectors_builtin',
   'query_integration', 'connector_conformance',
   'workers_conformance', 'connectors_workers_async', 'connectors_workers_async_bridge']);
 cpSync(join(root, 'moon.mod'), join(isolated, 'moon.mod'));

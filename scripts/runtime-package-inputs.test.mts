@@ -12,8 +12,6 @@ import {sourceInterfaceClosure} from './source-interface-closure.mjs';
 import {typescriptInterface, typescriptInterfaceClosure} from './typescript-interface-inventory.mjs';
 import {npmInterfaceRoots} from './distribution-interface-roots.mjs';
 import {assertInterfaceCoverage, javascriptInterface} from './interface-inventory.mjs';
-import {finiteConformanceModules, finiteRuntimeModules}
-  from '../adapters/workers/artifact.mjs';
 
 import type {TestContext} from 'node:test';
 
@@ -84,17 +82,11 @@ test('Local Host source coverage excludes internal Worker stages', async () => {
   const result = await sourceInterfaceClosure(process.cwd(), {distributionRoots:
     npmInterfaceRoots(process.cwd()).filter(value => value.name === '@actql/local-node')});
   assert.equal(result.qualification, 'source-input-coverage-only');
-  assert(!result.modules.some(value => value.module === 'adapters/workers/finite-runtime.mjs'));
-  assert(!result.artifacts.some(value => value.module === '_build/workers/modules/bridge.mjs'));
-  assert(!result.artifacts.some(value => value.module === '_build/workers/modules/finite_bridge.mjs'));
-  assert(!result.moon.packages.includes('workers_finite_conformance'));
+  assert(!result.modules.some(value => value.module.startsWith('adapters/workers/')));
+  assert(!result.artifacts.some(value => value.module.startsWith('_build/workers/')));
+  assert(!result.moon.packages.includes('workers_conformance'));
   assert(result.moon.packages.includes('platform_native/client_host'));
   assert(!result.moon.packages.includes('platform_native/executor_slot'));
-  const ordinary = new Set(finiteRuntimeModules);
-  const conformanceOnly = new Set(finiteConformanceModules
-    .filter(module => !ordinary.has(module)));
-  assert(!result.modules.some(value => conformanceOnly.has(value.module)));
-  assert(!result.artifacts.some(value => conformanceOnly.has(value.module)));
   assert(result.copies.some(value => value.destination === 'packages/local-node/adapters/host-common/observation.mjs'));
   assert(!result.modules.some(value => value.module.startsWith('adapters/connectors/local/iceberg/')));
   assert(!result.assets.some(value => value.module === 'spec/contracts/actql-local-table-iceberg.json'));

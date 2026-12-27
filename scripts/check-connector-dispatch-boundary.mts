@@ -25,7 +25,6 @@ const generatedOutputs = new Set([
   'packages/client-wire/client-host.generated.js', // generate-client-host-wire
   'packages/client-wire/policy.generated.js', // CI compares with the client_wire_policy compiler artifact
   'src/workers_conformance/host.generated.mbt', // workers-fixtures
-  'src/workers_finite_conformance/host.generated.mbt', // workers-fixtures
 ]);
 const dependencyOnly = new Set(['local', 'mock', 'calendar']);
 const providerNames = ['anthropic', 'gemini', 'openai'];
