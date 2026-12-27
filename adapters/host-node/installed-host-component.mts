@@ -1,9 +1,35 @@
 import {createHash, randomBytes} from 'node:crypto';
-import {registerHooks} from 'node:module';
+import {closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync}
+  from 'node:fs';
+import {getCompileCacheDir} from 'node:module';
+import {dirname, join} from 'node:path';
+import {Script} from 'node:vm';
 import packageCustody from './initial-control-package-custody.cjs';
 
-// Observe the source on the actual loader's return, so an import from cache
-// or a separate path read cannot manufacture evidence for the running Host.
+const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+// Use the same local-user trust boundary as Node's compile cache. The two
+// hashes detect accidental corruption and mix-ups, not a hostile owner.
+function ownCacheDirectory(path: string) {
+  const info = lstatSync(path);
+  return info.isDirectory() && info.uid === process.getuid?.() && (info.mode & 0o022) === 0;
+}
+
+function readCachedData(path: string, componentCid: string) {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0 || info.nlink !== 1) {
+      return;
+    }
+    const file = readFileSync(fd);
+    const size = componentCid.length + 64;
+    const body = file.subarray(size);
+    if (body.length && file.toString('latin1', 0, size) === componentCid + digest(body)) return body;
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export async function loadInstalledHostComponent<Runtime>() {
   const original = packageCustody.ordinaryInstalledHostComponent();
   if (original !== undefined) {
@@ -11,24 +37,45 @@ export async function loadInstalledHostComponent<Runtime>() {
   }
   const entry = new URL('../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js',
     import.meta.url);
-  let componentCid: string | undefined;
-  const hooks = registerHooks({
-    load(url, context, next) {
-      const loaded = next(url, context);
-      const source = loaded.source;
-      if (url === entry.href && loaded.format === 'module' && source != null) {
-        const bytes = source instanceof ArrayBuffer ? new Uint8Array(source) : source;
-        componentCid = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-      }
-      return loaded;
-    },
-  });
+  const bytes = readFileSync(entry);
+  const id = digest(bytes), componentCid = 'sha256:' + id;
+  const source = bytes.toString('utf8');
+  const end = /;export\{([\w$]+) as instantiate\};\s*$/.exec(source);
+  if (!end) throw new Error('UnexpectedSharedHostExport');
+  const code = '"use strict";(()=>{' + source.slice(0, end.index) + ';return ' + end[1] + ';})()';
+  let path: string | undefined, cachedData: Buffer | undefined;
   try {
-    const module: Runtime = await import(entry.href);
-    return {module, componentCid};
-  } finally {
-    hooks.deregister();
+    const dir = getCompileCacheDir();
+    if (dir && ownCacheDirectory(dir)) {
+      path = join(dir, `actql-1-${process.version}-${process.arch}-${id}`);
+      cachedData = readCachedData(path, componentCid);
+    }
+  } catch { /* Optional cache miss. */ }
+  const script = new Script(code, {filename: entry.href, cachedData});
+  const instantiate = script.runInThisContext();
+  let pending = path && (!cachedData || script.cachedDataRejected) ? script : undefined;
+  function saveCache() {
+    if (!pending || !path) return;
+    const compiled = pending;
+    pending = undefined;
+    let temporary: string | undefined;
+    try {
+      if (!ownCacheDirectory(dirname(path))) return;
+      const data = compiled.createCachedData();
+      const tmp = path + '.' + randomBytes(12).toString('hex');
+      const fd = openSync(tmp, 'wx', 0o600);
+      temporary = tmp;
+      try {
+        writeFileSync(fd, Buffer.concat([Buffer.from(componentCid + digest(data)), data]));
+      } finally {
+        closeSync(fd);
+      }
+      renameSync(tmp, path);
+    } catch {
+      if (temporary) try { unlinkSync(temporary); } catch { /* Best effort. */ }
+    }
   }
+  return {module: {instantiate} as Runtime, componentCid, saveCache};
 }
 
 type InstantiableHost = Readonly<{instantiate(inputs: {hashSeed: number}): unknown}>;
@@ -36,7 +83,7 @@ let installedHostModule: ReturnType<typeof loadInstalledHostComponent<Instantiab
 
 // Every original gets the same staged component and its own physical seed.
 export async function instantiateInstalledNodeHost<Host>() {
-  const {module, componentCid, assertCurrent} = await (installedHostModule ??= loadInstalledHostComponent<InstantiableHost>());
+  const {module, componentCid, assertCurrent, saveCache} = await (installedHostModule ??= loadInstalledHostComponent<InstantiableHost>());
   assertCurrent?.();
-  return {host: module.instantiate({hashSeed: randomBytes(4).readInt32LE()}) as Host, componentCid};
+  return {host: module.instantiate({hashSeed: randomBytes(4).readInt32LE()}) as Host, componentCid, saveCache};
 }

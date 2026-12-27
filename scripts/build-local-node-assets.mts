@@ -45,6 +45,10 @@ export function buildLocalNodeAssets({root = repository, inputs = localNodePacka
       : buildSync({entryPoints: [source],
         bundle: true, minify: true, write: false, format: 'esm',
         platform: 'node', target: 'node22'}).outputFiles[0].contents;
+    if (name === 'client_values_host_abi/client_values_host_abi.js' &&
+        !/;export\{([\w$]+) as instantiate\};\s*$/.test(Buffer.from(built).toString('utf8'))) {
+      throw new Error('UnexpectedSharedHostExport');
+    }
     const destination = join(packageRoot, name);
     if (check) {
       if (!readFileSync(destination).equals(built)) {

@@ -160,7 +160,7 @@ export async function installRegisteredNodeSdk(host: RegisteredSdkPort, original
 
 async function openInstalledLocalHost(options: Options, ownedByClient: boolean, beforeInstall?: () => void) {
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
-  const {host, componentCid} = await loadInstalledNodeHostAbi<HostPort>();
+  const {host, componentCid, saveCache} = await loadInstalledNodeHostAbi<HostPort>();
   const openFailure = (code: string, cause: unknown) => new ClientError(code, {cause});
   const selected = requireInstalledHostOperation(admitInstalledNodeOptions(host, options), openFailure);
   const hasProject = Object.getOwnPropertyDescriptor(options, 'project')?.value !== undefined;
@@ -209,6 +209,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
     return {
       connectionOptions: {mode, owner: 'local', runtime, durability, consentRefs},
       ports: {
+        afterHostClose: saveCache,
         requestSite, discoverSite, observeOperation, authorizedLocalResultFrames,
         engine: loadInstalledNodeEngine,
         decision: decide === undefined ? undefined : signal => bindHostDecision(decide, signal),

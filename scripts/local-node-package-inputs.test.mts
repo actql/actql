@@ -2,10 +2,10 @@ import {hostBundleInput} from './fixtures/connector-bundle-inputs.mjs';
 import {generatePhysicalEngines} from './connector-host-bundles.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {registerHooks} from 'node:module';
-import {mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {dirname, join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import test from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {checkHostBundle, readHostBundles} from './connector-node-bundles.mjs';
@@ -215,7 +215,7 @@ test('published adapter closure retains the shared Host physical adapters', asyn
   }
 });
 
-test('Host component observation hashes the module source returned by the actual loader', async t => {
+test('Host execution and component CID use the same bytes across processes and cache failures', t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'local-host-component-')));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const loader = 'adapters/host-node/installed-host-component.mjs';
@@ -223,27 +223,61 @@ test('Host component observation hashes the module source returned by the actual
   for (const path of adapterModuleGraph(repository, [loader])) {
     put(root, path, readFileSync(join(repository, path), 'utf8'));
   }
-  const installed: typeof import('../adapters/host-node/installed-host-component.mjs') =
-    await import(pathToFileURL(join(root, loader)).href);
   const component = '_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
-  const entry = pathToFileURL(join(root, component));
-  const body = 'export const value = "actually loaded";';
-  put(root, component, 'export const value = "selected file only";');
-  const replacement = registerHooks({
-    load(url, context, next) {
-      return url === entry.href
-        ? {format: 'module', shortCircuit: true, source: Buffer.from(body)}
-        : next(url, context);
-    },
-  });
-  try {
-    const first = await installed.loadInstalledHostComponent<{value: string}>();
-    assert.equal(first.module.value, 'actually loaded');
-    assert.equal(first.componentCid, 'sha256:' + createHash('sha256').update(body).digest('hex'));
-  } finally {
-    replacement.deregister();
-  }
-  const cached = await installed.loadInstalledHostComponent<{value: string}>();
-  assert.equal(cached.module.value, 'actually loaded');
-  assert.equal(cached.componentCid, undefined);
+  const cache = join(root, 'code-cache');
+  const source = (v: string) => 'const f=()=>' + JSON.stringify(v) + ';export{f as instantiate};';
+  const run = (v: string, disabled = false, interruptWrite = false) => {
+    const body = source(v);
+    put(root, component, body);
+    const output = execFileSync(process.execPath, ['--input-type=module', '-e', `
+      import {loadInstalledHostComponent} from './${loader}';
+      import {createRequire, syncBuiltinESMExports} from 'node:module';
+      const {module, componentCid, saveCache} = await loadInstalledHostComponent();
+      const value = module.instantiate();
+      if (${JSON.stringify(interruptWrite)}) {
+        const fs = createRequire(import.meta.url)('node:fs');
+        fs.writeFileSync = fd => {
+          fs.writeSync(fd, 'partial', null, 'utf8');
+          throw new Error('interrupted cache write');
+        };
+        syncBuiltinESMExports();
+      }
+      saveCache?.();
+      console.log(JSON.stringify({value, componentCid}));
+    `], {cwd: root, encoding: 'utf8', env: {...process.env, NODE_COMPILE_CACHE: cache,
+      NODE_DISABLE_COMPILE_CACHE: disabled ? '1' : undefined}});
+    assert.deepEqual(JSON.parse(output), {value: v,
+      componentCid: 'sha256:' + createHash('sha256').update(body).digest('hex')});
+  };
+  const files = () => readdirSync(cache, {recursive: true, encoding: 'utf8'})
+    .filter(name => basename(name).startsWith('actql-1-')).map(name => join(cache, name));
+  run('first');
+  const [entry] = files();
+  assert.ok(entry);
+  const saved = readFileSync(entry);
+  const stamp = () => statSync(entry).mtimeMs;
+  utimesSync(entry, 1, 1);
+  const sentinel = stamp();
+  run('first');
+  assert.equal(stamp(), sentinel);
+  const damaged = Buffer.from(saved);
+  damaged[damaged.length - 1] ^= 1;
+  writeFileSync(entry, damaged);
+  run('first');
+  assert.notDeepEqual(readFileSync(entry), damaged);
+  run('second');
+  const other = files().find(name => name !== entry);
+  assert.ok(other);
+  writeFileSync(other, saved);
+  run('second');
+  assert.notDeepEqual(readFileSync(other), saved);
+  run('interrupted', false, true);
+  assert.equal(files().length, 2);
+  run('disabled', true);
+  assert.equal(files().length, 2);
+  // A regular file at the cache root cannot contain a version directory, even as root.
+  rmSync(cache, {recursive: true});
+  writeFileSync(cache, 'blocked');
+  run('readonly');
+  assert.equal(readFileSync(cache, 'utf8'), 'blocked');
 });

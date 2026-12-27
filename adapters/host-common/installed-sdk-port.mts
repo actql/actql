@@ -90,6 +90,7 @@ function requireHostOperationReply<T>(reply: MoonResult<T, string | OperationIss
 }
 
 export type InstalledSdkPorts = Readonly<{
+  afterHostClose?: (() => void) | undefined;
   engine: (signal?: AbortSignal) => InstalledEngineLoader;
   requestSite: SiteInitialization['request'];
   discoverSite: SiteInitialization['discover'];
@@ -291,6 +292,7 @@ function installedSdkConnector(host: InstalledSdkOperations, original: unknown,
       },
       async close() {
         requireHostOperationReply(await host.clientCloseInstalledLocalSdk(lease));
+        if (ownedByClient) ports.afterHostClose?.();
       },
     };
     try {
@@ -317,7 +319,7 @@ export async function openInstalledSdkHost(host: InstalledSdkOperations, opened:
   try {
     const {connectionOptions, ports} = await initialize(original);
     const connect = installedSdkConnector(host, original, ownedByClient, connectionOptions, ports);
-    return Object.freeze({connect, async close() {await close();}});
+    return Object.freeze({connect, async close() {await close(); ports.afterHostClose?.();}});
   } catch (error) {
     const failure = await retainInstalledHostInitializationFailure(error, {initialControl: {close}});
     throw failure.cleanupPending ? failure : error;

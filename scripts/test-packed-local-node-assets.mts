@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {readFileSync, readdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {readFileSync, readdirSync, statSync, utimesSync} from 'node:fs';
 import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
-import {join, relative, sep} from 'node:path';
+import {basename, join, relative, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {packedClientPackage, pinnedDuckDBPackage} from './packed-client-packages.mjs';
@@ -22,8 +23,8 @@ const root: string = scratch.path;
 const environment = {...process.env,
   npm_config_cache: join(build, 'npm-cache')};
 
-function run(command: string, args: string[], cwd: string) {
-  const result = spawnSync(command, args, {cwd, env: environment,
+function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = environment) {
+  const result = spawnSync(command, args, {cwd, env,
     encoding: 'utf8', timeout: command === 'npm' && args[0] === 'pack' ? 180000 : 30000});
   if (result.error || result.status !== 0) {
     throw new Error(`${command} ${args.join(' ')} failed:\n` +
@@ -96,7 +97,22 @@ try {
   assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
 } finally {await client.close();}
 `);
-run(process.execPath, ['smoke.mjs'], root);
-console.log('packed Local SDK opened the Common Host and read the Named Result');
+const cacheRoot = join(root, 'compile-cache');
+const cacheEnvironment = {...environment, NODE_COMPILE_CACHE: cacheRoot,
+  NODE_DISABLE_COMPILE_CACHE: undefined};
+run(process.execPath, ['smoke.mjs'], root, cacheEnvironment);
+const hostComponent = join(runtimeRoot, 'client_values_host_abi/client_values_host_abi.js');
+const hostSha = createHash('sha256').update(readFileSync(hostComponent)).digest('hex');
+const cacheName = `actql-1-${process.version}-${process.arch}-${hostSha}`;
+const [cacheFile, ...extra] = readdirSync(cacheRoot, {recursive: true, encoding: 'utf8'})
+  .filter(path => basename(path) === cacheName);
+assert.ok(cacheFile);
+assert.deepEqual(extra, []);
+const cachePath = join(cacheRoot, cacheFile);
+utimesSync(cachePath, 1, 1);
+const savedAt = statSync(cachePath).mtimeMs;
+run(process.execPath, ['smoke.mjs'], root, cacheEnvironment);
+assert.equal(statSync(cachePath).mtimeMs, savedAt);
+console.log('Two packed Local SDK processes read the Named Result and reused the same Host cache');
 // The smoke closed its Hosts and ran to completion through spawnSync.
 scratch.passed();
