@@ -327,7 +327,7 @@ test "SDK terminal proposal requires explicit sink completion and is not saved s
 ///|
 // Use the shared driver with typed material, sink and journal ports. The
 // packed tests observe the durable receipt through the public Client.
-async test "shared saved Result success returns its material before offering the exact terminal Write" {
+async fn verify_shared_saved_result_terminal(cancel_after_ack : Bool) -> Unit {
   let fixture = sdk_read_fixture()
   defer (fixture.cleanup)()
   let limits : @publication.CommittedPublicationLimits = {
@@ -390,6 +390,7 @@ async test "shared saved Result success returns its material before offering the
   let expired = "2026-10-13T00:00:06.001Z"
   let now = Ref(at)
   let allowed = Ref(true)
+  let cancelled = Ref(false)
   let authorization_checks = Ref(0)
   let observations : Array[String] = []
   let grant = selected
@@ -450,7 +451,7 @@ async test "shared saved Result success returns its material before offering the
     read_attempt: (_, _, _) => abort("The committed Write must not be retried"),
   }
   let delivered = b"{\"n\":1}\n"
-  let result = @host.client_read_saved_result(
+  let outcome = @host.client_read_saved_result(
     request,
     journal,
     {
@@ -460,6 +461,7 @@ async test "shared saved Result success returns its material before offering the
         events.push("open material")
         Ok({
           read: (offset, _) => {
+            assert_false(cancelled.val)
             match offset {
               0L => Ok(Some({ bytes: delivered, rows: 1L, }))
               8L => Ok(None)
@@ -479,6 +481,7 @@ async test "shared saved Result success returns its material before offering the
         assert_eq(bytes, delivered)
         now.val = expired
         allowed.val = false
+        cancelled.val = cancel_after_ack
         events.push("write bytes")
         Ok(())
       },
@@ -494,8 +497,44 @@ async test "shared saved Result success returns its material before offering the
         Ok(now.val)
       },
     },
-    () => false,
-  ).unwrap()
+    () => cancelled.val,
+  )
+  if cancel_after_ack {
+    assert_true(outcome is Err(SavedResultCancelled))
+    assert_eq(events, [
+      "START Write", "open material", "write bytes", "return material", "terminal Write",
+    ])
+    assert_eq(authorization_checks.val, 1)
+    assert_eq(observations, [at, expired])
+    assert_eq(writes.length(), 2)
+    let initial = writes[0].mutations
+      .iter()
+      .find_first(change => {
+        change.target.namespace_name == "delivery_record_head"
+      })
+      .unwrap()
+    let terminal = writes[1]
+    assert_eq(terminal.guards.length(), 1)
+    assert_eq(terminal.guards[0].row.body, initial.body)
+    assert_eq(terminal.mutations.length(), 2)
+    let head = terminal.mutations
+      .iter()
+      .find_first(change => {
+        change.target.namespace_name == "delivery_record_head"
+      })
+      .unwrap()
+    assert_eq(head.target.key, initial.target.key)
+    assert_eq(head.expected_revision, Some(0L))
+    guard @json.parse(@utf8.decode(head.body)) is Object(record) else {
+      fail("Expected the original cancelled delivery head")
+    }
+    assert_eq(record.get("state"), Some(Json::string("cancelled")))
+    assert_eq(record.get("confirmed_byte_count"), Some(@json.parse("8")))
+    assert_eq(record.get("exposure"), Some(Json::string("exact")))
+    assert_true(record.get("result_delivery_receipt_cid") is None)
+    return
+  }
+  let result = outcome.unwrap()
   assert_eq(events, [
     "START Write", "open material", "write bytes", "return material", "finish sink",
     "terminal Write",
@@ -629,6 +668,16 @@ async test "shared saved Result success returns its material before offering the
     @publication.publication_contract_identity(recovered.receipt),
     receipt_key,
   )
+}
+
+///|
+async test "shared saved Result success returns its material before offering the exact terminal Write" {
+  verify_shared_saved_result_terminal(false)
+}
+
+///|
+async test "shared saved Result cancellation after sink acknowledgement keeps the original prefix" {
+  verify_shared_saved_result_terminal(true)
 }
 
 ///|

@@ -18,7 +18,6 @@ type Clock = {wall: string; bound?: string; observations: number;
   replacementIndex?: Index; operations: Request[]; selections: unknown[]; retentionSelections: unknown[]};
 type Fixture = {retentionEnd?: string; grantEnd?: string;
   beforeSample?: (state: Clock) => unknown; afterSample?: (state: Clock) => unknown;
-  afterWrite?: (state: Clock) => void;
   afterAdmission?: (state: Clock) => void; authorize?: (state: Clock, facts: DeliveryFacts) => boolean | void | Promise<boolean | void>;
   authorizeRequest?: (facts: Parameters<Authority['authorizeResultReadRequest']>[0]) => ReturnType<Authority['authorizeResultReadRequest']>;
   selectedPublication?: true | null | (() => unknown)};
@@ -192,7 +191,6 @@ function fixture(options: Fixture = {}) {
     deliver: (signal?: AbortSignal) => source.deliverAuthorizedResult(service, request, {
       async write(bytes) {
         state.chunks.push(new TextDecoder().decode(bytes));
-        options.afterWrite?.(state);
         return {confirmedBytes: bytes.byteLength};
       },
       async finish() { state.finishes++; return {confirmed: true}; },
@@ -376,16 +374,6 @@ test('one public Result operation has one durable clock observation', async () =
   assert.notStrictEqual(input.state.operations.at(-1), operation);
 });
 
-test('a cancelled delivery stops at the next boundary and keeps its accepted prefix', async () => {
-  const abort = new AbortController();
-  const input = fixture({afterWrite() { abort.abort(); }});
-  await assert.rejects(input.deliver(abort.signal), {name: 'AbortError'});
-  assert.equal(input.state.authorizations.length, 1);
-  assert.equal(input.state.finishes, 0);
-  const record = input.state.records.at(-1)!;
-  assert.equal(record.state, 'cancelled');
-  assert.equal(record.confirmedByteCount, Buffer.byteLength('{"id":1}\n'));
-});
 test('later concurrent observation does not reject an earlier sample', async () => {
   const input = fixture({afterAdmission(state) {
     // Another operation may advance the head. Consuming the already
