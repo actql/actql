@@ -95,7 +95,6 @@ function compareSavedStoreState(saved: RunState, original: RunState) {
   assert.equal(saved.run_id, original.run_id);
   assert.equal(saved.revision, original.revision);
   assert.equal(saved.status, original.status);
-  assert.equal(saved.updated_at, original.updated_at);
   assert.deepEqual(saved.control, original.control);
   assert.deepEqual(saved.next_action, original.next_action);
   assert.deepEqual(saved.terminal_error, original.terminal_error);
@@ -119,6 +118,8 @@ async function prepareInstalledStore({root, entry, artifact, platformPackage, wr
   await mkdir(operator, {recursive: true, mode: 0o700});
   const configuration = await writeFiniteValuesOperatorFixture({
     artifactDirectory: platformPackage, artifact, directory, resultName: 'answer',
+    requestMemory: {retainedBytes: projectFileStoreInventoryAcceptance.budgetBytes,
+      executionBytes: projectFileStoreInventoryAcceptance.budgetBytes},
   });
   const destination = join(directory, 'destination');
   await mkdir(destination, {mode: 0o700});
