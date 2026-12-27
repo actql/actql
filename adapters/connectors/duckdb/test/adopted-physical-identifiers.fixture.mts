@@ -105,6 +105,8 @@ function failResultWriter() {
   const store = fs.realpathSync(join(directory, 'results'));
   const {openSync, closeSync, writeSync, unlinkSync} = fs;
   const writers = new Map();
+  const heldOriginal = join(directory, 'held-result-original');
+  const rescuedReplacement = join(directory, 'held-result-replacement');
   let staging, failed = 0, refused = 0, removed = 0, mayReturn = false;
   const ioError = message => Object.assign(new Error(message), {code: 'EIO'});
 
@@ -146,6 +148,22 @@ function failResultWriter() {
   syncBuiltinESMExports();
   return {
     allowReturn() {mayReturn = true;},
+    replaceStaging() {
+      assert.ok(staging);
+      assert.equal(fs.existsSync(heldOriginal), false);
+      assert.equal(fs.existsSync(rescuedReplacement), false);
+      fs.renameSync(staging, heldOriginal);
+      fs.copyFileSync(heldOriginal, staging, fs.constants.COPYFILE_EXCL);
+      return {inode: fs.statSync(staging, {bigint: true}).ino.toString(), bytes: fs.readFileSync(staging)};
+    },
+    restoreStaging() {
+      if (fs.existsSync(staging)) fs.renameSync(staging, rescuedReplacement);
+      fs.renameSync(heldOriginal, staging);
+    },
+    readReplacement() {
+      return {inode: fs.statSync(rescuedReplacement, {bigint: true}).ino.toString(),
+        bytes: fs.readFileSync(rescuedReplacement)};
+    },
     evidence() {
       const present = staging !== undefined && fs.existsSync(staging);
       return {failed, refused, removed, present,
@@ -199,15 +217,29 @@ try {
     assert.equal(pending.present, true);
     assert.equal(pending.inode, failed.inode);
     assert.equal(pending.removed, 0);
-    fault.allowReturn();
+    const replacement = fault.replaceStaging();
+    try {
+      assert.notEqual(replacement.inode, pending.inode);
+      fault.allowReturn();
+      await assert.rejects(close(), {code: 'ClientCleanupPending'});
+      const refusedReplacement = fault.evidence();
+      assert.equal(refusedReplacement.inode, replacement.inode);
+      assert.equal(refusedReplacement.refused, pending.refused);
+      assert.equal(refusedReplacement.removed, 0);
+    } finally {
+      fault.restoreStaging();
+    }
+    assert.equal(fault.evidence().inode, failed.inode);
     await close();
+    assert.deepEqual(fault.readReplacement(), replacement);
     const reclaimed = fault.evidence();
     assert.equal(reclaimed.failed, 1);
     assert.equal(reclaimed.removed, 1);
     assert.equal(reclaimed.present, false);
     assert.equal(starts.length, 1);
     fs.writeFileSync(handoff, JSON.stringify({submissionRef, ref: starts[0]}), {flag: 'wx'});
-    console.log(JSON.stringify({pid: process.pid, ref: starts[0], reclaimed}));
+    console.log(JSON.stringify({pid: process.pid, ref: starts[0], reclaimed,
+      originalInode: failed.inode, replacementInode: replacement.inode, replacementRetained: true}));
   } else {
     const saved = JSON.parse(fs.readFileSync(handoff, 'utf8'));
     const lookup = await client.lookupSubmission(saved.submissionRef);
