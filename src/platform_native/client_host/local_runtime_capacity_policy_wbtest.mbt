@@ -528,12 +528,13 @@ test "Runtime matches every added Source to the selected installation even when 
 }
 
 ///|
-test "Runtime admits exactly the catalog and manifest inventory of adopted HTTPS Sites" {
+test "Runtime admits exactly the catalog and manifest inventory of 129 adopted HTTPS Sites" {
   let views : Array[Json] = []
   let snapshots : Array[Json] = []
   let catalogs : Array[Json] = []
   let manifests : Array[Json] = []
-  for connector in ["gh-hello", "gh-copy"] {
+  let connectors = Array::makei(129, index => "gh-source-" + index.to_string())
+  for connector in connectors {
     let view_cid = "issues-" + connector
     let view : Json = {
       "connector_id": Json::string(connector),
@@ -559,8 +560,16 @@ test "Runtime admits exactly the catalog and manifest inventory of adopted HTTPS
       "contracts": [],
     })
   }
+  guard @json.parse(@host.client_local_product_assets().environment)
+    is Object(installed) &&
+    installed.get("host_policy_profile") is Some(profile) else {
+    fail("installed Host Policy Profile")
+  }
+  let placeholder_cid = Json::string("sha256:" + "0".repeat(64))
   let configured = (catalogs : Array[Json]) => {
     let wire : Json = {
+      "evidence_bundle_cid": placeholder_cid,
+      "host_policy_profile": profile,
       "schema_snapshots": Json::array(snapshots),
       "connector_capabilities": Json::array(snapshots),
       "source_views": Json::array(views),
@@ -573,13 +582,25 @@ test "Runtime admits exactly the catalog and manifest inventory of adopted HTTPS
         "connectors": Json::array(manifests),
       },
     }
-    configured_source_environment_fixture(wire.stringify())
+    local_runtime_capacity_environment_original(
+      runtime_operator_fixture(wire.stringify()),
+      funded_source=true,
+    ).unwrap()
   }
-  let base = configured_source_environment_fixture(
-    (
-      #|{"schema_snapshots":[],"connector_capabilities":[],"source_views":[],"connector_catalogs":[],"contract_registry":[],"command_contracts":[],"mapping_contracts":[]}
-    ),
-  )
+  let packaged : Json = {
+    "evidence_bundle_cid": placeholder_cid,
+    "host_policy_profile": profile,
+    "schema_snapshots": [],
+    "connector_capabilities": [],
+    "source_views": [],
+    "connector_catalogs": [],
+    "contract_registry": [],
+    "command_contracts": [],
+    "mapping_contracts": [],
+  }
+  let base = local_runtime_capacity_environment_original(
+    runtime_operator_fixture(packaged.stringify()),
+  ).unwrap()
   let accepts = (catalogs, site_connectors) => {
     local_runtime_source_installations_environment_compatible(
       configured(catalogs),
@@ -588,11 +609,19 @@ test "Runtime admits exactly the catalog and manifest inventory of adopted HTTPS
       site_connectors~,
     )
   }
-  assert_true(accepts(catalogs, ["gh-hello", "gh-copy"]))
-  assert_false(accepts(catalogs, ["gh-hello"]))
-  assert_false(accepts(catalogs, ["gh-hello", "gh-foreign"]))
-  assert_false(accepts([catalogs[0]], ["gh-hello", "gh-copy"]))
-  assert_false(accepts([catalogs[0], catalogs[0]], ["gh-hello", "gh-copy"]))
+  assert_true(accepts(catalogs, connectors))
+  let missing_connector = connectors.copy()
+  missing_connector.pop().unwrap() |> ignore
+  assert_false(accepts(catalogs, missing_connector))
+  let foreign_connector = connectors.copy()
+  foreign_connector[128] = "gh-foreign"
+  assert_false(accepts(catalogs, foreign_connector))
+  let missing_catalog = catalogs.copy()
+  missing_catalog.pop().unwrap() |> ignore
+  assert_false(accepts(missing_catalog, connectors))
+  let duplicate_catalog = catalogs.copy()
+  duplicate_catalog[128] = duplicate_catalog[0]
+  assert_false(accepts(duplicate_catalog, connectors))
 }
 
 ///|
