@@ -999,6 +999,7 @@ const provider = databasePaths === undefined ? undefined : observeTwoSourceProvi
   JSON.parse(databasePaths));
 const account = await readFile(join(sourceDirectory, 'account.json'));
 let currentAccount = account;
+let observeReadAccount;
 const cert = await readFile(join(sourceDirectory, 'host.crt'));
 const starts = [];
 setDefaultCACertificates([...getCACertificates('default'), cert.toString('utf8')]);
@@ -1010,7 +1011,8 @@ const options = {
     if (authorization === 'Bearer phase2-other-principal') return 'another-operator';
   },
   authorization: {principal: 'operator', connection: 'cli', realization: '${httpsRealization}',
-    currentAccount: principal => principal === 'operator' ? currentAccount : undefined,
+    currentAccount: principal => principal !== 'operator' ? undefined :
+      observeReadAccount === undefined ? currentAccount : observeReadAccount(),
     observe(event, detail) {
       if (event === 'physical_start_reserved') starts.push(detail.ref);
       throw new Error('A diagnostic observer cannot change a Run outcome');
@@ -1130,6 +1132,26 @@ try {
     await assert.rejects(client.explain(program), {code: 'RunObservationAccessDenied'});
     currentAccount = account;
     const explanation = await client.explain(program);
+    const withoutRead = JSON.parse(account);
+    withoutRead.entries = withoutRead.entries.filter(entry => entry.entry_id !== 'run-read');
+    const withdrawnAccount = Buffer.from(JSON.stringify(withoutRead));
+    let granted = false;
+    let withdrew = false;
+    observeReadAccount = () => {
+      if (granted) {
+        withdrew = true;
+        return withdrawnAccount;
+      }
+      granted = true;
+      return account;
+    };
+    try {
+      await assert.rejects(client.explain(program), {code: 'RunObservationAccessDenied'});
+    } finally {
+      observeReadAccount = undefined;
+    }
+    assert(granted && withdrew, 'The same explanation reads the Account again before disclosure');
+    assert.deepEqual(await client.explain(program), explanation);
     assert.deepEqual(starts, []);
     console.log(JSON.stringify({explanation, provider: provider.snapshot()}));
   } else if (operation === 'failed-submit' || operation === 'failed-replay') {
