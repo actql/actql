@@ -335,14 +335,41 @@ fn gcs_restore_declared_read_catalog(
   let originals = gcs_source_views(scope, limits, objects) catch {
     _ => return None
   }
-  let generate = views => {
+  let generate = (views, prepare) => {
     @local.prepare_installed_http_relation_declaration(
       scope.connector,
       "gcs",
       "gcs/0.1",
       views,
-      fund,
+      prepare,
     ).to_option()
+  }
+  // The initial declaration and facts only supply inputs to the final
+  // declaration. Their live storage overlaps each constructor for this Site.
+  let temporary = Ref(0L)
+  let fund_temporary = (retained, execution) => {
+    guard @execution.checked_preparation_add_product(
+        temporary.val,
+        Int64::max(retained, execution),
+        1L,
+      )
+      is Some(peak) &&
+      @execution.checked_preparation_add_product(temporary.val, retained, 1L)
+      is Some(live) &&
+      fund(0L, peak) else {
+      return false
+    }
+    temporary.val = live
+    true
+  }
+  let fund_declaration = (retained, execution) => {
+    @execution.checked_preparation_add_product(
+      temporary.val,
+      Int64::max(retained, execution),
+      1L,
+    )
+    is Some(peak) &&
+    fund(retained, peak)
   }
   guard object_collection_scope_cid(
       scope.project,
@@ -357,9 +384,10 @@ fn gcs_restore_declared_read_catalog(
       gcs_catalog_json_limits,
     )
     is Ok(provider_cid) &&
-    generate(originals) is Some(initial) &&
-    gcs_source_facts(originals, initial, limits, scope_cid, fund) is Some(views) &&
-    generate(views) is Some(declaration) else {
+    generate(originals, fund_temporary) is Some(initial) &&
+    gcs_source_facts(originals, initial, limits, scope_cid, fund_temporary)
+    is Some(views) &&
+    generate(views, fund_declaration) is Some(declaration) else {
     return None
   }
   Some({

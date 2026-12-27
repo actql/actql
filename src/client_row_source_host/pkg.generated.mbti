@@ -365,6 +365,8 @@ pub fn project_row_source_json_page(Bytes, Array[String], Bool, Array[String], I
 
 pub fn project_row_source_typed_json_page(Bytes, Array[String], Bool, Array[String], Int32, Int32, Int32, Int32, Int32) -> Result[RowSourceProjectedJsonPage, RowSourceJsonPageIssue]
 
+pub fn relation_declaration_retained_bytes(RowDeclaration) -> Int64?
+
 pub fn relation_document_construction_inventory(RowPageLimits, Array[RelationDocumentProjectionConstruction]) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn relation_document_key_metadata_capacity(RowDeclaration, String, RowPageLimits, Int32) -> @execution_relation.ExecutionCapacity?

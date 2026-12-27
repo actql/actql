@@ -212,12 +212,19 @@ pub fn prepare_installed_http_relation_declaration(
     views,
     units => {
       guard @execution.preparation_representation_cost(units) is Some(bytes) &&
-        fund(bytes, bytes) else {
+        fund(0L, bytes) else {
         return Err(InstalledHttpSourceInstallationIssue::Limits)
       }
       Ok(())
     },
     _ => Profile,
     classifications~,
-  )
+  ).bind(declaration => {
+    guard @row_source_host.relation_declaration_retained_bytes(declaration)
+      is Some(bytes) &&
+      fund(bytes, bytes) else {
+      return Err(Limits)
+    }
+    Ok(declaration)
+  })
 }
