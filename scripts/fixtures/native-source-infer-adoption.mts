@@ -5,7 +5,7 @@ import {join, resolve} from 'node:path';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {configureModelTask} from '../native-cli-model-scenario.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
-import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs';
+import {writeAdoptedModelAuthorization, type AdoptedModelAuthorizationLimits} from './adopted-model-authorization.mjs';
 import {modelMetadataOnlyPrincipal, modelMetadataReadPermission} from './model-custody-fixture.mjs';
 import {configuration} from './installed-infer-fixture.mjs';
 import {configuration as acquiredConfiguration, configureAcquiredInferSource,
@@ -161,7 +161,10 @@ if (restrictedSource) {
 const {evidence_bundle_cid: _, ...environment} = await read(join(source, 'environment.json'));
 assert.deepEqual(environment.host_policy_profile.capacity, capacity);
 environment.model_task_contracts = [configured.task];
-const authorization = await writeAdoptedModelAuthorization(source, 'operator', 'cli');
+const authorizationOption = options.find(option => option.startsWith('--model-authorization-limits='));
+const authorizationLimits: AdoptedModelAuthorizationLimits | undefined = authorizationOption === undefined
+  ? undefined : JSON.parse(authorizationOption.slice('--model-authorization-limits='.length));
+const authorization = await writeAdoptedModelAuthorization(source, 'operator', 'cli', [], authorizationLimits);
 const config = await read(join(source, 'config.json'));
 config.native.check_environment.evidence_bundle_cid = cid(environment);
 config.native.local.model_http_installations = [configured.installation];

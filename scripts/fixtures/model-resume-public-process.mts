@@ -31,7 +31,8 @@ type FixtureArguments = {
   projectFiles?: boolean;
   adopted?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
-  checkpointTtlMs?: number; checkpointNowMs?: number; leaseMs?: number; maxReviewBytes?: number; resumeAfterAnswer?: boolean;
+  modelAuthorizationLimits?: import('./adopted-model-authorization.mjs').AdoptedModelAuthorizationLimits;
+  checkpointTtlMs?: number; checkpointNowMs?: number; leaseMs?: number; reviewRequestBytes?: number; resumeAfterAnswer?: boolean;
   previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDeny?: boolean; usageOverflow?: boolean;
@@ -748,6 +749,8 @@ async function openAdoptedModelProvider() {
         `--retained-model-runs=${options.batches}`,
         `--retained-model-evidence-objects=${options.retainedEvidenceObjects}`,
       ]),
+      ...(options.modelAuthorizationLimits === undefined ? [] :
+        [`--model-authorization-limits=${JSON.stringify(options.modelAuthorizationLimits)}`]),
       ...(options.projectFiles ? ['--project-files'] : []),
       ...(options.immediate ? [] : ['--delegate-model']),
       ...(phase === 'preparation-delegate' ? ['--delegate-preparation'] : []),
@@ -1271,6 +1274,19 @@ const execute = async () => { try {
     const original = read<RunReference>('run.json');
     assert.deepEqual(run!.ref, original);
   } else save('run.json', run!.ref);
+  if (phase === 'reconcile-approved') {
+    const pending = await run.status();
+    assert.equal(pending.status, 'resuming');
+    assert.equal(calls().length, 0);
+    const reconciled = await run.reconcile();
+    const terminal = reconciled.status === 'succeeded' ? reconciled :
+      await run.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)});
+    assert.equal(terminal.run_id, pending.run_id);
+    assert.equal(terminal.status, 'succeeded');
+    const rows = await run.result('answer').all();
+    output({runId: terminal.run_id, status: terminal.status, rows, control: terminal.control});
+    return;
+  }
   if (phase === 'wait') {
     const expectedKind = 'model_invocation';
     const summary = await until(async () => (await client!.checkpoints()).items.find(item => item.kind === expectedKind));
@@ -1320,14 +1336,24 @@ const execute = async () => { try {
   } else {
     let resolution: Awaited<ReturnType<Client['resolveCheckpoints']>> | undefined;
     let cancellationRecovery: {cancelRef: CancelRef; first?: unknown; second?: unknown; unknownCode?: string} | undefined;
-    if (phase.startsWith('approve') || phase === 'reject') {
+    if (phase === 'approve-deferred') {
+      assert.ok(run);
+      const summary = read<CheckpointSummary>('model_invocation-summary.json');
+      const signed = [await signCheckpointAnswer(summary, 'approved', signer)];
+      save('model_invocation-signed.json', signed);
+      output({runId: (summary.subject as RunSubject).runId, checkpointCid: summary.checkpointCid});
+      const {stopAfterCommittedEffectApproval} = await import('./committed-effect-approval.fixture.mjs');
+      stopAfterCommittedEffectApproval(path('host'), run.ref.runDefinitionCid);
+      await client!.resolveCheckpoints(signed);
+      assert.fail('The approval must be committed before this Host hands off Model Work');
+    } else if (phase.startsWith('approve') || phase === 'reject') {
       const kind = 'model_invocation';
       const summary = read<CheckpointSummary>(`${kind}-summary.json`);
       resolution = await client!.resolveCheckpoints([{checkpoint: summary,
         decision: phase === 'reject' ? 'rejected' : 'approved'}], {signer});
       save(`${kind}-signed.json`, resolution.signed);
       assert.equal(resolution.results[0].status, 'committed');
-    } else if (phase === 'duplicate') {
+    } else if (phase === 'duplicate' || phase === 'resume-approved-again') {
       resolution = await client!.resolveCheckpoints(read<ResolveItem[]>('model_invocation-signed.json'));
     } else if (phase === 'cancel' || phase.startsWith('cancel-unknown')) {
       if (phase === 'cancel' && transport === 'https') {
@@ -1426,7 +1452,9 @@ const execute = async () => { try {
       output({runId: state.run_id, status: state.status, summary, resolution});
     } else if (phase === 'probe-small-review') {
       const summary = read<CheckpointSummary>('model_invocation-summary.json');
-      await assert.rejects(client!.reviewCheckpoint(summary), {code: 'CheckpointReviewTooLarge'});
+      assert.ok(options.reviewRequestBytes !== undefined);
+      await assert.rejects(client!.reviewCheckpoint(summary, {maxBytes: options.reviewRequestBytes}),
+        {code: 'CheckpointReviewTooLarge'});
       const state = await run!.status();
       output({runId: state.run_id, status: state.status});
     } else if (queuedCancel !== undefined) {
@@ -1479,9 +1507,6 @@ const execute = async () => { try {
       if (rows === undefined) await assert.rejects(run!.result('answer').all());
       output({runId: state.run_id, status: state.status, rows,
         resultAvailable: state.result_available, control: state.control});
-    } else if (phase === 'approve-deferred') {
-      const state = await run!.status();
-      output({runId: state.run_id, status: state.status, resolution});
     } else if (phase === 'approve-replacement-probe') {
       const refusal = await until(() => observations.find(value => value.name === 'model_resume_failed' &&
         value.detail?.code === 'ClientModelProviderSelectionChanged'), {allowFailed: true});

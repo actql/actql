@@ -8,8 +8,10 @@ const hostKey = 'direct-model-host-key', issuer = 'direct-model-issuer', atteste
 const native = (kind: string, data: object) => ({version: 'actql-config/0.1', native: {[kind]: data}});
 const write = (name: string, value: unknown) => writeFile(name, canonicalText(value), {mode: 0o600});
 
+export type AdoptedModelAuthorizationLimits = {checkpoint_ttl_ms?: number; max_review_bytes?: number};
+
 export async function writeAdoptedModelAuthorization(directory: string, principal: string, connection: string,
-  additionalReviewReaders: readonly string[] = []) {
+  additionalReviewReaders: readonly string[] = [], limits: AdoptedModelAuthorizationLimits = {}) {
   const signing = async (key: string, purpose: string, signer: string) => {
     const pem = generateKeyPairSync('ed25519');
     const publicKey = pem.publicKey.export({type: 'spki', format: 'pem'});
@@ -24,7 +26,9 @@ export async function writeAdoptedModelAuthorization(directory: string, principa
   const materials = {
     'model-authorization.json': native('model_authorization', {answering_authorities: [reviewerId],
       host_key_file: hostKey + '.json', issuer_file: 'model-issuer.json', review_readers: [principal, ...additionalReviewReaders],
-      reviewers: [{reviewer_file: 'model-reviewer.json', signing_key_file: reviewerKey + '.json'}]}),
+      reviewers: [{reviewer_file: 'model-reviewer.json', signing_key_file: reviewerKey + '.json'}],
+      ...(limits.checkpoint_ttl_ms === undefined ? {} : {checkpoint_ttl_ms: limits.checkpoint_ttl_ms}),
+      ...(limits.max_review_bytes === undefined ? {} : {max_review_bytes: limits.max_review_bytes})}),
     'model-reviewer.json': native('model_reviewer', {connection, enabled: true, key_id: reviewerKey,
       principal, public_key_pem: reviewPublicKey, reviewer_id: reviewerId}),
     'model-issuer.json': native('credential_issuer', {connection, enabled: true,

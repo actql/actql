@@ -111,9 +111,11 @@ async ({root, directory, run, recordTarball}) => {
       'scripts/fixtures/installed-acquired-infer-fixture.mjs',
       'scripts/test-execution-reporter.mjs',
       ...(!approvalOnly && !cancellationOnly ? [
+        'scripts/fixtures/committed-effect-approval.fixture.mjs',
         'scripts/fixtures/public-query-input.mjs',
         'scripts/fixtures/two-source-public-query.mjs',
         'adapters/host-node/fixtures/query-amount-environment.json',
+        'adapters/store-local/local-sqlite-format.generated.mjs',
       ] : []),
     ];
     for (const name of files) {
