@@ -649,7 +649,24 @@ async function exerciseAdoptedSecondSourceInterruption() {
             const original = await client.lookupSubmission(submissionRef, {signal});
             assert.equal(original.kind, 'ready');
             const active = await client.attach(original.admission.ref, {signal});
+            const before = await active.status({signal});
+            assert.ok(before.control);
+            assert.equal(before.control.cancellation_requested, false);
+            assert.equal(options.mode, 'remote');
+            const foreign = {...active.ref, authorityScopeCid: `sha256:${'0'.repeat(64)}`};
+            const rejected = await fetch(new URL('actql/client/0.1/cancel', options.endpoint), {
+              method: 'POST', signal, headers: {'content-type': 'application/json',
+                authorization: `Bearer ${options.token}`},
+              body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', runners: [], consentRefs: []},
+                ref: foreign, cancelId: 'foreign-source-cancel', expectedRevision: before.control.revision,
+                attemptRef: {operation: 'cancel', attemptId: 'foreign-source-cancel-attempt'}}),
+            });
+            assert.equal(rejected.status, 403);
+            assert.deepEqual(await rejected.json(), {code: 'ClientConnectionDenied'});
+            assert.deepEqual((await active.status({signal})).control, before.control);
+            assert.deepEqual(cleanups, []);
             assert.equal((await active.cancel({signal})).kind, 'accepted');
+            assert.deepEqual(cleanups, []);
           } finally {returnSourceEnd.resolve();}
         }
         if (initial && pendingRightCleanup) {
@@ -709,7 +726,14 @@ async function exerciseAdoptedSecondSourceInterruption() {
           assert.deepEqual(starts, [run.ref]);
           assert.equal(cleanups.length, 1);
           assert.deepEqual(cleanups[0].ref, run.ref);
-          assert.ok(cleanups[0].resourceUsage);
+          const {resourceUsage} = cleanups[0];
+          assert.ok(resourceUsage);
+          if (cancellation) {
+            for (const field of ['holdings', 'heldBytes', 'liveReservations', 'liveDelegations',
+              'reservedRetentionBytes', 'reservedExecutionBytes', 'reservedTransferBytes', 'reservedAttempts']) {
+              assert.equal(resourceUsage[field], '0', field);
+            }
+          }
         } else {
           const previous: {pid: number; ref: RunReference; journal: Journal; original: typeof original} =
             JSON.parse(await readFile(resolve(root, `${caseName}.${pendingRightCleanup ? 'cleanup-retry' : cancellation ? 'cancel-second-boundary' : 'failure-second'}.json`), 'utf8'));
