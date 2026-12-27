@@ -805,7 +805,9 @@ async function closeConnection() {
 }
 const execute = async () => { try {
   const open = async () => {
-  if (provider === undefined) await openAdoptedModelProvider();
+  // The contender opens the same installed Host while the original process
+  // still owns the Provider endpoint.
+  if (phase !== 'contending-open' && provider === undefined) await openAdoptedModelProvider();
   const observation = telemetry?.connection ?? hostObservation;
   if (transport === 'https') {
     const authenticate = (header: string | undefined) => header === 'Bearer fixture-owner' ? owner :
