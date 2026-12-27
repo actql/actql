@@ -10,7 +10,7 @@ type Authentication = Readonly<{name: string; prefix: string}>;
 // Keep an unfinished response borrowed through cleanup, including a stop
 // while fetch is still pending.
 export function prepareWorkerdFetch(request: Request, controller: AbortController, expiresAt: number,
-    quantum: number, observed: readonly string[], keyedDeadline = false) {
+    quantum: number, observed: readonly string[], keyedDeadline = false, timeout = Infinity) {
   let invocation: Promise<Response> | undefined;
   let reader: ReadableStreamBYOBReader | undefined;
   let response: Response | undefined;
@@ -45,10 +45,12 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
   return {
     async invoke() {
       if (started || stopping || controller.signal.aborted) throw new Error('OriginalHttpUnavailable');
-      const remaining = expiresAt - Date.now();
+      const remainingAbsolute = expiresAt - Date.now();
+      const remaining = Math.min(remainingAbsolute, timeout);
       if (remaining <= 0) throw new Error('OriginalHttpExpired');
+      const timeoutReason = remainingAbsolute < timeout ? keyedTimeout : undefined;
       started = true;
-      timer = setTimeout(() => controller.abort(keyedTimeout), remaining);
+      timer = setTimeout(() => controller.abort(timeoutReason), remaining);
       invocation = fetch(request);
       response = await invocation;
       requireActive();
@@ -130,9 +132,8 @@ export function workerdHttp(host: HttpHost) {
       values: readonly string[], observed: readonly string[], body: string, keyedDeadline = false) {
       const quantum = checked(host.clientWorkerdHttp(ca !== undefined, false, false, responseBound)) as number;
       const endpoint = new URL(url);
-      const ordinaryDeadline = Date.now() + timeout;
-      const deadline = Math.min(expiresAt, ordinaryDeadline);
-      if (!Number.isFinite(deadline) || deadline <= Date.now() ||
+      const remaining = Math.min(expiresAt - Date.now(), timeout);
+      if (!Number.isFinite(remaining) || remaining <= 0 ||
           (method !== 'GET' && method !== 'POST') || (method === 'GET' && body !== '') ||
           endpoint.protocol !== 'https:' || endpoint.origin !== origin || endpoint.href !== url ||
           endpoint.hash || endpoint.username || endpoint.password || names.length !== values.length) {
@@ -152,8 +153,7 @@ export function workerdHttp(host: HttpHost) {
       if (request.url !== url || request.headers.get(authentication.name) !== value) {
         throw new Error('InvalidInstalledSourceHttp');
       }
-      return prepareWorkerdFetch(request, controller, deadline, quantum, observed,
-        keyedDeadline && expiresAt < ordinaryDeadline);
+      return prepareWorkerdFetch(request, controller, expiresAt, quantum, observed, keyedDeadline, timeout);
     },
     // Installed Model Calls currently always require a separate connect
     // deadline and the exact CA. No credential or body is lent to fetch.

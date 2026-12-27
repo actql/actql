@@ -46,14 +46,15 @@ test('installed Workerd Source attributes only the timer that stopped the origin
         };
 
         const host = workerdHttp({clientWorkerdHttp: () => ({$tag: 1, _0: 2})});
-        const lifetime = mode === 'ordinary' ? 650 : mode === 'held' ? 520 : mode === 'native' ? 400 : 240;
-        const ordinary = mode === 'ordinary' ? 100 : 680;
+        const compared = mode === 'ordinary' || mode === 'keyed-after-prepare';
+        const lifetime = compared || mode === 'held' ? 520 : mode === 'native' ? 400 : 240;
+        const ordinary = compared ? 240 : 680;
         const expiresAt = Date.now() + lifetime;
         const port = await host.prepareSource(undefined, 16, 0, 'https://original.invalid',
           'https://original.invalid/body', new TextEncoder().encode('token'),
           {name: 'authorization', prefix: 'Bearer '}, expiresAt, ordinary, 'GET', [], [], [], '', mode !== 'credential');
         const waitUntil = target => new Promise(resolve => setTimeout(resolve, Math.max(1, target - Date.now())));
-        if (mode === 'held') await waitUntil(expiresAt - 120);
+        if (mode === 'held' || mode === 'keyed-after-prepare') await waitUntil(expiresAt - 120);
         if (mode === 'expired') await waitUntil(expiresAt + 20);
 
         const invokedAt = Date.now();
@@ -79,7 +80,7 @@ test('installed Workerd Source attributes only the timer that stopped the origin
 
       export default {async fetch() {
         const results = {};
-        for (const mode of ['keyed', 'held', 'ordinary', 'credential', 'peer', 'native', 'expired']) {
+        for (const mode of ['keyed', 'held', 'ordinary', 'keyed-after-prepare', 'credential', 'peer', 'native', 'expired']) {
           try {
             results[mode] = await trial(mode);
           } catch (error) {
@@ -115,6 +116,7 @@ test('installed Workerd Source attributes only the timer that stopped the origin
       keyed: {...body, reason: 'OriginalKeyedSourceDeadline'},
       held: {...body, reason: 'OriginalKeyedSourceDeadline', heldOriginalDeadline: true},
       ordinary: {...body, reason: 'AbortError'},
+      'keyed-after-prepare': {...body, reason: 'OriginalKeyedSourceDeadline'},
       credential: {...body, reason: 'AbortError'},
       peer: {...body, reason: 'AbortError', message: 'PeerDisconnected'},
       native: {first: [7, 8], fetches: 1, pulls: 0, cancelCalls: 0, releases: 0, returns: [true, true],
