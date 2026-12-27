@@ -65,15 +65,18 @@ test "live and saved Local reads consume distinct Transfer permits on the same R
         },
       } : @authorization.RawAccountEntry)
   }
-  let account = @authorization.admit_account_configuration({
-    account_id: "local-cli",
-    bootstrap: None,
-    entries: [
-      entry("submission", ["run"], ["submit", "publish"], Allow),
-      entry("originals", ["run", "result/answer"], ["read"], Delegate),
-      entry("local-result-original-read", ["result"], ["read"], Allow),
-    ],
-  }).unwrap()
+  let account_with_read = outcome => {
+    @authorization.admit_account_configuration({
+      account_id: "local-cli",
+      bootstrap: None,
+      entries: [
+        entry("submission", ["run"], ["submit", "publish"], Allow),
+        entry("originals", ["run", "result/answer"], ["read"], outcome),
+        entry("local-result-original-read", ["result"], ["read"], Allow),
+      ],
+    }).unwrap()
+  }
+  let account = account_with_read(Delegate)
   let fixture = sdk_read_fixture(bound_scope=true, read_account=Some(account))
   defer (fixture.cleanup)()
   let plan = fixture.preflight.intent.plan
@@ -126,5 +129,41 @@ test "live and saved Local reads consume distinct Transfer permits on the same R
   assert_eq(memo.evaluation_count(), 3)
   assert_true(
     sdk_saved_source(fixture) is Err(Preflight(AuthorizationMismatch)),
+  )
+  let (_, _, _, _, format, _, _) = @publication.local_sdk_result_read_selection_parameters(
+    fixture.selection,
+  )
+  let read_originals = current => {
+    prepare_local_sdk_read_originals_for_source(
+      saved,
+      current,
+      fixture.original,
+      fixture.selection,
+      "sha256:" + "a".repeat(64),
+      fixture.owner,
+      fixture.view,
+      "answer",
+      format,
+      "same-current-account-read",
+      "2026-10-13T00:00:03.000Z",
+      16,
+    )
+  }
+  let original = read_originals(account).unwrap()
+  let replacement = account_with_read(Deny)
+  assert_eq(replacement.account_id(), account.account_id())
+  assert_true(replacement.configuration_cid() != account.configuration_cid())
+  let run_read : @authorization.AccessTuple = {
+    principal: "local-cli",
+    connection: "local",
+    resource: "run",
+    operation: "read",
+  }
+  assert_true(@authorization.evaluate_account(replacement, run_read) is Deny(_))
+  assert_true(read_originals(replacement) is Err(InvalidOriginal))
+  let restored = read_originals(account).unwrap()
+  assert_eq(
+    local_sdk_read_evidence_packet(restored).unwrap(),
+    local_sdk_read_evidence_packet(original).unwrap(),
   )
 }
