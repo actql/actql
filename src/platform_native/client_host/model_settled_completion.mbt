@@ -312,6 +312,30 @@ pub fn NativeLocalJournalCapture::has_initial_model_recovery_in_original_read(
 }
 
 ///|
+/// An empty scope has no first settlement to authenticate. A read-only
+/// observer can use the original empty-completion record instead.
+fn require_model_recovery_anchor(
+  inventory : NativeModelRecoveryInventory,
+  receipt : @host.ClientModelCapturedInputReceipt,
+  scope_cid : String,
+  allow_empty : Bool,
+  read : (String, String, Int64) -> Result[
+    @sqlite.NativeJournalValue,
+    @sqlite.NativeSqliteIssue,
+  ],
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  match inventory.slots.get(0) {
+    Some(Settled(_)) => Ok(())
+    None if allow_empty &&
+      inventory.inventory.slots == 0 &&
+      inventory.is_complete() =>
+      require_empty_model_scope_completion(receipt, scope_cid, read, fund)
+    _ => Err(CustodyLost)
+  }
+}
+
+///|
 fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
   self : Self,
   admitted : NativeClientSubmittedRunAdmission,
@@ -519,8 +543,18 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             if settled_only && !cancelling && !inventory.is_complete() {
               return Ok(None)
             }
-            guard inventory.slots.get(0) is Some(Settled(_)) && current() else {
-              return Err(CustodyLost)
+            match
+              require_model_recovery_anchor(
+                inventory,
+                input.receipt,
+                location.scope_cid,
+                settled_only && !cancelling && input.rows.is_empty(),
+                reads.read_bounded,
+                fund,
+              ) {
+              Ok(_) if current() => ()
+              Ok(_) => return Err(CustodyLost)
+              Err(issue) => return Err(issue)
             }
             let mut provider_failure = None
             let mut overrun_slot = None

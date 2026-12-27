@@ -508,13 +508,15 @@ fn NativeClientMockModelWork::original_model_execution_driver(
         advance(quantum).bind(progress => {
           if progress is @local.ModelComplete &&
             self.resumption is None &&
-            file_reads is Some(reads) &&
-            reads.model_index_for_task(task) is Ok(Some(index)) &&
-            index + 1 < reads.graphs.length() {
+            file_reads is Some(reads) {
             guard self.scope is Some(scope) else {
               return Err(model_issue(ForeignOriginal))
             }
             if @publication.model_invocation_scope_slot_count(scope) != 0 {
+              return Ok(progress)
+            }
+            guard reads.model_index_for_task(task) is Ok(Some(index)) &&
+              index + 1 < reads.graphs.length() else {
               return Ok(progress)
             }
             guard reads.completions.get(index) is Some(Some(held)) &&

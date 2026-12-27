@@ -1,4 +1,71 @@
 ///|
+test "a cold settled-only observer authenticates the original empty Model scope without a slot" {
+  let name = "cold-empty-model-recovery-anchor"
+  let scope_cid = "sha256:" + "a".repeat(64)
+  let original = @host.client_model_captured_input_receipt(
+    "original-run",
+    "sha256:" + "b".repeat(64),
+    b"original empty File input",
+  )
+  let marker = empty_model_scope_completion_key(original, scope_cid)
+  let attempt_reads = Ref(0)
+  let empty : NativeModelRecoveryInventory = {
+    inventory: @model.model_call_recovery_inventory(0, None, _ => {
+      attempt_reads.val += 1
+      Err(ForeignOriginal)
+    }).unwrap(),
+    slots: [],
+  }
+  let database = epoch_test_database(name)
+  initialize_native_client_run_journal(database).unwrap()
+  let marker_body = @utf8.encode(original.cid)
+  assert_eq(
+    database.insert(marker.namespace_name, marker.key, marker_body).unwrap(),
+    0L,
+  )
+  database.close_checked().unwrap()
+
+  let reopened = epoch_test_database(name)
+  let fund = (_, _, _) => true
+  let observe = (receipt, scope, allow_empty) => {
+    require_model_recovery_anchor(
+      empty,
+      receipt,
+      scope,
+      allow_empty,
+      (bucket, key, limit) => reopened.read_with_body_limit(bucket, key, limit),
+      fund,
+    )
+  }
+  observe(original, scope_cid, true).unwrap()
+  assert_true(observe(original, scope_cid, false) is Err(CustodyLost))
+  assert_true(
+    observe(original, "sha256:" + "c".repeat(64), true) is Err(CustodyLost),
+  )
+  assert_true(
+    observe({ ..original, cid: "sha256:" + "d".repeat(64), }, scope_cid, true)
+    is Err(CustodyLost),
+  )
+  assert_true(
+    observe(
+      { ..original, run_definition_cid: "sha256:" + "e".repeat(64), },
+      scope_cid,
+      true,
+    )
+    is Err(CustodyLost),
+  )
+  let after = reopened.read(marker.namespace_name, marker.key).unwrap()
+  assert_eq(after.body, marker_body)
+  assert_eq(after.revision, 0L)
+  assert_true(
+    reopened.read_capacity("client_model_call_originals", scope_cid)
+    is Err(@sqlite.NotFound),
+  )
+  assert_eq(attempt_reads.val, 0)
+  reopened.close_checked().unwrap()
+}
+
+///|
 test "initial Model continuation needs the captured first response and an untouched suffix" {
   let attempt : NativeRecoveredModelAttempt = {
     cid: "sha256:" + "a".repeat(64),
