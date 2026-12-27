@@ -3,6 +3,7 @@ import type {Execution} from '@actql/sdk';
 
 type Result<T> = {$tag: 0} | {$tag: 1; _0: T};
 type JournalRow = {body: Uint8Array};
+type JournalKey = {namespace_name: string; key: string};
 type JournalBodyBatch = {$tag: 0; _0: readonly Result<JournalRow | undefined>[]} | {$tag: 1 | 2 | 3};
 type JournalConnection = {
   close(): Result<void>;
@@ -11,7 +12,7 @@ type JournalConnection = {
   read_row(...parameters: unknown[]): Result<JournalRow | undefined>;
   read_exact_body(...parameters: unknown[]): Result<JournalRow>;
   read_body_batch(...parameters: unknown[]): Result<JournalBodyBatch>;
-  mutate_record(mutation: unknown, key: {namespace_name: string}, body: Uint8Array, ...rest: unknown[]): Result<unknown>;
+  mutate_record(mutation: unknown, key: JournalKey, body: Uint8Array, ...rest: unknown[]): Result<unknown>;
 };
 type Journal = {connect(...parameters: unknown[]): Result<{_0: JournalConnection}>};
 
@@ -35,7 +36,10 @@ const indices = new Map<string, Observation<PublicIndex>>();
 const manifests = new Map<string, Observation<Manifest>>();
 let pauseFinish = false;
 let nextStaticPlan: (() => void) | undefined;
-let observeWrittenNamespace: ((namespace: string) => void) | undefined;
+type ObserveJournalWrite = (namespace: string, original: {
+  key: string; body: Uint8Array; read: () => Uint8Array | undefined;
+}) => void;
+let observeWrite: ObserveJournalWrite | undefined;
 type HeldJournalClose = {connection?: JournalConnection; attempts: number; returns: number};
 let closePause: HeldJournalClose | undefined;
 
@@ -43,9 +47,9 @@ export function pauseNextDeliveryFinish() {
   pauseFinish = true;
 }
 
-export function observeJournalWrites(observe: (namespace: string) => void) {
-  observeWrittenNamespace = observe;
-  return () => {observeWrittenNamespace = undefined;};
+export function observeJournalWrites(observe: ObserveJournalWrite) {
+  observeWrite = observe;
+  return () => {observeWrite = undefined;};
 }
 
 export function observeNextStaticPlan(observe: () => void) {
@@ -132,9 +136,28 @@ export function instantiate(
       const journal = original.clientWorkerdJournal() as Journal | undefined;
       if (!journal) return journal;
       const connect = journal.connect;
+      let latestOpen: unknown[] | undefined;
+      function readStored(key: JournalKey, size: bigint) {
+        if (!latestOpen) throw new Error('No read opening of this Journal was observed');
+        const reopened = connect.apply(journal, latestOpen);
+        if (reopened.$tag !== 1) throw new Error('Could not reopen the observed Journal');
+        const connection = reopened._0._0;
+        if (connection.transaction_step(0).result.$tag !== 1) throw new Error('Could not open Journal Read');
+        try {
+          // ReadKey is tag 0 in the shared physical Journal ABI.
+          const reply = connection.read_row({$tag: 0, _0: key}, size, false);
+          if (reply.$tag !== 1) throw new Error('Could not read the saved original');
+          return reply._0?.body;
+        } finally {
+          const returned = connection.transaction_step(3).result.$tag === 1;
+          if (connection.close().$tag !== 1 || !returned) throw new Error('Journal Read did not return');
+        }
+      }
       journal.connect = function (...parameters) {
         const opened = connect.apply(this, parameters);
         if (opened.$tag === 0) return opened;
+        // The latest successful product opening addresses this same memory store.
+        latestOpen = parameters;
         const connection = opened._0._0;
         const {close, read_row, read_exact_body, read_body_batch, mutate_record} = connection;
         let heldClose: HeldJournalClose | undefined;
@@ -180,7 +203,7 @@ export function instantiate(
         connection.mutate_record = function (mutation, key, body, ...rest) {
           const reply = mutate_record.call(this, mutation, key, body, ...rest);
           if (reply.$tag === 1) {
-            observeWrittenNamespace?.(key.namespace_name);
+            observeWrite?.(key.namespace_name, {key: key.key, body, read: () => readStored(key, BigInt(body.length))});
             remember(body, false);
           }
           return reply;

@@ -8,7 +8,13 @@ import {requireInstalledHostOperation} from './runtime-result.mjs';
 type InstalledEngineLoader = import('../host-node/configured-https-host.mjs').InstalledEngineLoader;
 type InstalledSite = typeof import('../host-node/installed-site-initialization.mjs');
 type SiteInitialization = Awaited<ReturnType<InstalledSite['initializeInstalledSite']>>;
-type SiteRequest = ReturnType<SiteInitialization['request']>;
+type NodeSiteRequest = NonNullable<ReturnType<SiteInitialization['request']>>;
+type SiteRequest = Readonly<{
+  effectHttpSizing: NodeSiteRequest['effectHttpSizing'];
+  prepareAdoptedCreateHttp(request: Parameters<NodeSiteRequest['prepareAdoptedCreateHttp']>[0]):
+    Promise<{invoke(): Promise<unknown>; cleanup(): Promise<boolean>}>;
+  abort(): void;
+}>;
 type CheckpointPorts = {
   site: SiteRequest | undefined;
   engine: InstalledEngineLoader;
@@ -92,7 +98,7 @@ function requireHostOperationReply<T>(reply: MoonResult<T, string | OperationIss
 export type InstalledSdkPorts = Readonly<{
   afterHostClose?: (() => void) | undefined;
   engine: (signal?: AbortSignal) => InstalledEngineLoader;
-  requestSite: SiteInitialization['request'];
+  requestSite: (signal?: AbortSignal) => SiteRequest | undefined;
   discoverSite: SiteInitialization['discover'];
   observeOperation: SiteInitialization['observeOperation'];
   decision: ((signal: AbortSignal) => ReturnType<InstalledSite['bindHostDecision']>) | undefined;

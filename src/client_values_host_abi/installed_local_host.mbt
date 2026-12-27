@@ -663,6 +663,7 @@ fn InstalledLocalRuntime::open(
     protected_account=workerd.bind(value => value.protected_account),
     mock_project=selection.mock_project,
     project=selection.project,
+    operator_adoption=workerd.bind(value => value.operator_adoption),
   )
   .map(scope => {
     self.configured_https_scope = scope
@@ -906,6 +907,7 @@ pub fn client_workerd_filesystem(
   account : (Bytes) -> Int32,
   operator_home : String,
   project_files : FixedArray[WorkerdProjectFile],
+  operator_state_parent : String?,
 ) -> Result[
   @local_filesystem.LocalRootPrimitives,
   @local_filesystem.NativeFilesystemIssue,
@@ -918,6 +920,20 @@ pub fn client_workerd_filesystem(
     ) {
     Ok(filesystem) => filesystem
     Err(issue) => return Err(issue)
+  }
+  if operator_state_parent is Some(parent) {
+    for
+      directory in [
+        parent,
+        parent + "/source",
+        operator_home + "/.config",
+        operator_home + "/.config/actql",
+      ] {
+      match (filesystem.mkdir)(directory, 0o700U) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
   }
   for file in project_files {
     let fd = match (filesystem.create_exclusive)(file.path, 0o600U) {
@@ -966,9 +982,15 @@ pub fn client_open_installed_workerd_sdk(
   now : () -> Double,
   project_directory : String,
   protected_account : Bytes?,
+  adopt_operator : Bool,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
+  let operator_adoption : @installed_host.NativeLocalJournalAdoptionOpen? = if adopt_operator {
+    Some((path, bound) => journal.reopen_for_adoption(path, bound))
+  } else {
+    None
+  }
   open_selected_sdk(
-    Workerd({ wire, source, manifest, protected_account, }),
+    Workerd({ wire, source, manifest, protected_account, operator_adoption, }),
     state_parent,
     operator_home,
     options,
@@ -986,6 +1008,7 @@ priv struct InstalledWorkerdOriginals {
   source : String
   manifest : String
   protected_account : Bytes?
+  operator_adoption : @installed_host.NativeLocalJournalAdoptionOpen?
 }
 
 ///|

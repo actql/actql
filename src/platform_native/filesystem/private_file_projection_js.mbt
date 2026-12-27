@@ -5,10 +5,6 @@ struct PrivateFileProjection {
 }
 
 ///|
-// This packet is meaningful only in the original memory filesystem table.
-let memory_private_file_projection_magic : Bytes = b"AQLMFP01"
-
-///|
 fn private_file_original(
   root : Root,
   name : String,
@@ -86,11 +82,7 @@ pub fn Root::restore_private_file_projection(
 ) -> Result[PrivateFileProjection, NativeFilesystemIssue] {
   let decoded = if self.primitives.private_file_platform ==
     local_memory_private_file_platform {
-    decode_private_file_projection_record(
-      original,
-      memory_private_file_projection_magic,
-      platform => platform == local_memory_private_file_platform,
-    )
+    decode_memory_private_file_projection_original(original)
   } else {
     decode_private_file_projection_original(original)
   }

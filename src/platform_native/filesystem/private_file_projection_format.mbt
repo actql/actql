@@ -5,6 +5,21 @@ let private_file_projection_magic : Bytes = b"AQLPFP01"
 pub let local_memory_private_file_platform : Byte = b'\x03'
 
 ///|
+// This packet is meaningful only in its original memory filesystem.
+let memory_private_file_projection_magic : Bytes = b"AQLMFP01"
+
+///|
+fn decode_memory_private_file_projection_original(
+  original : Bytes,
+) -> PrivateFileProjectionOriginal? {
+  decode_private_file_projection_record(
+    original,
+    memory_private_file_projection_magic,
+    platform => platform == local_memory_private_file_platform,
+  )
+}
+
+///|
 let private_file_projection_field_count : Int32 = 12
 
 ///|
@@ -100,10 +115,33 @@ pub fn private_file_projection_name_matches(
 }
 
 ///|
+fn comparable_private_file_projections(
+  left : Bytes,
+  right : Bytes,
+) -> (PrivateFileProjectionOriginal, PrivateFileProjectionOriginal)? {
+  match
+    (
+      decode_private_file_projection_original(left),
+      decode_private_file_projection_original(right),
+    ) {
+    (Some(a), Some(b)) => Some((a, b))
+    (None, None) =>
+      match
+        (
+          decode_memory_private_file_projection_original(left),
+          decode_memory_private_file_projection_original(right),
+        ) {
+        (Some(a), Some(b)) => Some((a, b))
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
 /// Compare file device and inode even when the two selected roots differ.
 pub fn private_file_projection_same_file(left : Bytes, right : Bytes) -> Bool? {
-  guard decode_private_file_projection_original(left) is Some(left) &&
-    decode_private_file_projection_original(right) is Some(right) else {
+  guard comparable_private_file_projections(left, right) is Some((left, right)) else {
     return None
   }
   Some(left.fields[2] == right.fields[2] && left.fields[3] == right.fields[3])
@@ -115,8 +153,7 @@ pub fn private_file_projection_same_root_and_file(
   left : Bytes,
   right : Bytes,
 ) -> Bool? {
-  guard decode_private_file_projection_original(left) is Some(left) &&
-    decode_private_file_projection_original(right) is Some(right) else {
+  guard comparable_private_file_projections(left, right) is Some((left, right)) else {
     return None
   }
   Some(

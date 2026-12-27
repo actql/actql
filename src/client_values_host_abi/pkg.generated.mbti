@@ -218,7 +218,7 @@ pub fn client_open_installed_local_runtime(@installed_arena_control.InstalledAre
 
 pub fn client_open_installed_local_sdk(String, String, String, String, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], () -> Double, String) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
-pub fn client_open_installed_workerd_sdk(String, String, String, String, String, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @local_crypto.NodeCryptoModule, @journal.Backend, () -> Double, String, Bytes?) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
+pub fn client_open_installed_workerd_sdk(String, String, String, String, String, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @local_crypto.NodeCryptoModule, @journal.Backend, () -> Double, String, Bytes?, Bool) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
 pub fn client_open_retained_connector_publication(String, String, String, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
@@ -986,7 +986,7 @@ pub fn client_values_host_validate_retained_task_input(@run_publication_host.Cli
 
 pub fn client_values_host_watch_explorer_signals((String, () -> Unit) -> Unit, () -> @js_async.Promise[Unit], () -> Unit) -> Unit
 
-pub fn client_workerd_filesystem(UInt32, (Bytes) -> Int32, String, FixedArray[WorkerdProjectFile]) -> Result[@physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @filesystem.NativeFilesystemIssue]
+pub fn client_workerd_filesystem(UInt32, (Bytes) -> Int32, String, FixedArray[WorkerdProjectFile], String?) -> Result[@physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @filesystem.NativeFilesystemIssue]
 
 pub fn client_workerd_http(Bool, Bool, Bool, Int32) -> Result[Int32, @js_http_body.JsOriginalHttpIssue]
 

@@ -1,0 +1,237 @@
+import assert from 'node:assert/strict';
+import {createHash, generateKeyPairSync} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
+import {Miniflare, convertV4MiniflareOptions} from 'miniflare';
+import type {Client, RunReference} from '@actql/sdk';
+import {graphqlRoute} from '../connectors/github/test/github-graphql.fixture.mjs';
+import {nativeLocalDefaultAssets, workerdRuntimeOriginals} from '../../scripts/native-cli-default-assets.mjs';
+import {canonicalJson, contentCid} from '../../scripts/fixtures/configuration-wire.mjs';
+import {nativeFiniteRunPolicyFixture} from '../../scripts/fixtures/native-finite-run-policy.mjs';
+import {checkWorkerNodeBuiltins, runtimeProfile} from './runtime.mjs';
+
+const hostHome = '/home/worker';
+const stateParent = hostHome + '/state';
+const source = stateParent + '/source';
+const origin = 'https://github.fixture.invalid';
+const connection = 'github:github.fixture.invalid/fixture/repository';
+const principal = 'operator';
+const issuerKeyPath = hostHome + '/effect-issuer.pem';
+
+function permission(entry_id: string, resource: string, operations: string[], scope = 'cli', outcome = 'allow') {
+  return {entry_id, outcome, exclusions: [], principal: {any_of: [principal]},
+    connection: {any_of: [scope]}, resource: {any_of: [resource]}, operation: {any_of: operations}};
+}
+
+async function operatorFiles(runtimeWire: string) {
+  const assets = nativeLocalDefaultAssets();
+  const asset = (role: string) => assets.get(role)!.toString('utf8');
+  const fixture = async (name: string) => JSON.parse(await readFile(new URL(
+    '../../scripts/fixtures/native-local-cli/' + name, import.meta.url), 'utf8'));
+  const [run, read] = await Promise.all([fixture('run-installation.json'), fixture('read-installation.json')]);
+  const environment = JSON.parse(asset('environment'));
+  const resultPolicyWire = asset('result-policy');
+  const policyCid = contentCid(JSON.parse(resultPolicyWire));
+  const {dependencies, profile, retainedPolicy} = nativeFiniteRunPolicyFixture(policyCid);
+  const store = canonicalJson({version: 'actql-local-store-owner/0.1', root: stateParent + '/results', principalId: principal});
+  Object.assign(run.native.run, {
+    store_authority_cid: 'sha256:' + createHash('sha256').update(store).digest('hex'),
+    retention_policy_wire: canonicalJson(retainedPolicy),
+    source_free: {registry: asset('registry'), values: asset('values'), fragment: asset('fragment'),
+      ordered: asset('ordered'), result_policy_cid: policyCid, result_policy_wire: resultPolicyWire},
+  });
+  delete read.native.result_read.expires_at;
+  Object.assign(read.native.result_read, {data_policy_cids: [policyCid],
+    run_policy_profile_cid: contentCid(profile),
+    run_file: 'run-installation.json', retention_file: 'retention.json', store_file: 'store.json'});
+
+  const authority = 'fixture-issuer';
+  const signingResource = 'key/initial-host-attestation';
+  const account = canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'github-fixture',
+    entries: [
+      permission('compute-write', 'source-free-values', ['write']),
+      permission('effect-issuer', 'credential/' + authority, ['issue']),
+      permission('host-attestation', signingResource, ['sign']),
+      permission('publish', 'run', ['publish', 'submit']),
+      permission('result-answer-read', 'result/answer', ['read']),
+      permission('reviewer', 'run', ['resolve']),
+      permission('run-read', 'run', ['read']),
+      permission('target-effect', 'issue_comments', ['effect'], connection, 'delegate'),
+      {...permission('target-read', 'issues', ['read'], connection),
+        resource: {any_of: ['issue_comments', 'issues']}},
+    ]});
+  const row_mapping = {body: {field: 'comment', null_behavior: 'reject'},
+    subject_id: {field: 'node_id', null_behavior: 'reject'}};
+
+  const documents = {
+    'effect.json': canonicalJson({version: 'actql-installed-github-effect/0.1', connectorId: 'gh-fixture',
+      accountConfigurationWire: account, siteProfilePath: source + '/site.json', publicationPath: source + '/publication.json',
+      writes: [{resource: 'issue_comments', sources: Object.entries(row_mapping)
+        .map(([target, field]) => ({target, ...field}))}]}),
+    'site.json': canonicalJson({version: 'actql-installed-github-site/0.1', apiOrigin: origin, owner: 'fixture',
+      repo: 'repository', namespaceId: 'fixture', environment: 'test', siteKey: 'fixture-site', siteGeneration: 1,
+      credentialAuthorityId: authority, credentialKeyId: 'fixture-key',
+      credentialPrivateKeyPath: issuerKeyPath, journalRoot: stateParent + '/unused-credential-journal',
+      tokenEnvironment: 'WORKER_EFFECT_FIXTURE_TOKEN'}),
+    'publication.json': canonicalJson({version: 'actql-github-publication/0.1', apiOrigin: origin, owner: 'fixture',
+      repo: 'repository', connectorId: 'gh-fixture',
+      catalogCid: 'sha256:d3718dd7f7d689bf404349669cf664ebea6ac78deb48bc7e29b374fd05da008a',
+      repository: {id: 1729, node_id: 'R_fixture'}}),
+    'issuer.json': canonicalJson({version: 'actql-config/0.1', native: {credential_issuer: {
+      enabled: true, issuer_authority: authority, principal, connection: 'cli', max_uses: 1,
+      expires_at: '2099-01-01T00:00:00.000Z'}}}),
+    'profile.json': canonicalJson(profile),
+    'read-installation.json': canonicalJson(read),
+    'retention.json': canonicalJson(dependencies),
+    'run-installation.json': canonicalJson(run),
+    'runtime.json': runtimeWire,
+    'store.json': store,
+  };
+  const configuration = canonicalJson({version: 'actql-config/0.1', account_config: 'account.json', native: {
+    check_environment: {file: 'environment.json', evidence_bundle_cid: environment.evidence_bundle_cid},
+    local: {account_id: 'github-fixture', principal, connection: 'cli', state_parent: stateParent, state_name: 'state',
+      managed_root: stateParent, sqlite_library: '/unused-sqlite', signature_library: '/unused-signature',
+      submission_ttl_ms: 60000, journal_record_limit: 32, journal_snapshot_bytes: 8388608,
+      installation_files: [...Object.keys(documents), 'host.json'].sort(), run_policy_profile_file: 'profile.json',
+      read_file: 'read-installation.json', run_file: 'run-installation.json',
+      initial_host_signing: {principal, connection: 'cli', resource: signingResource},
+      effect_http_installation: {profile_file: 'effect.json', site_file: 'site.json',
+        publication_file: 'publication.json', issuer_file: 'issuer.json'}},
+  }});
+  return Object.fromEntries([
+    ...Object.entries({...documents, 'account.json': account, 'config.json': configuration,
+      'environment.json': asset('environment')}).map(([name, body]) => [source + '/' + name, body]),
+    [issuerKeyPath, generateKeyPairSync('ed25519').privateKey.export({type: 'pkcs8', format: 'pem'})],
+    [hostHome + '/.config/actql/host.json', canonicalJson({version: 'actql-host/0.1'})],
+  ]);
+}
+
+const row = {node_id: 'I_fixture', comment: 'one owned Workerd comment'};
+
+function commentProgram() {
+  const field = {type: 'string', nullable: false};
+  const mappingCid = contentCid({resource: 'issue_comments', kind: 'create', key: null,
+    target_schema: {type: 'object', nullable: false, additional_properties: false,
+      fields: {id: field, subject_id: field, body: field}},
+    write_fields: ['body', 'subject_id'], row_mapping: {
+      body: {field: 'comment', null_behavior: 'reject'},
+      subject_id: {field: 'node_id', null_behavior: 'reject'},
+    }});
+  return JSON.stringify({version: 'actql/0.1', id: 'github-comment', stages: [{
+    id: 'source', inputs: {},
+    steps: [{values: {schema: {node_id: field, comment: field}, rows: [row]}, as: 'selected'}],
+    results: {rows: {from: 'selected', fields: ['node_id', 'comment']}},
+    effects: {comment: {create: {target: 'connector://gh-fixture/issue_comments',
+      mapping: 'mapping:gh-fixture/issue_comments/create-' + mappingCid.slice(7, 23) + '.v1',
+      from: {result: 'rows'}}}},
+  }], results: {answer: {from: {stage: 'source', result: 'rows'}}}});
+}
+
+test('the installed Workerd Operator approves one original Effect and reopens its applied state',
+  {timeout: 75000}, async t => {
+    const installedHost = fileURLToPath(new URL('./installed-host.mjs', import.meta.url));
+    const observer = fileURLToPath(new URL('./installed-journal-observer.fixture.mjs', import.meta.url));
+    const {outputFiles: [worker]} = await build({
+      entryPoints: [fileURLToPath(new URL('./adopted-operator-effect.fixture.mjs', import.meta.url))],
+      bundle: true, platform: 'browser', format: 'esm', write: false, minify: true,
+      plugins: [{name: 'observe-effect-journal', setup(builder) {
+        builder.onResolve({filter: /\/_build\/workers\/modules\/bridge\.mjs$/}, args =>
+          args.importer === installedHost ? {path: observer} : undefined);
+      }}],
+    });
+    checkWorkerNodeBuiltins(worker.text);
+    const world: ReturnType<Parameters<typeof graphqlRoute>[0]> = {
+      repositories: new Map([['R_fixture', {databaseId: 1729, nameWithOwner: 'fixture/repository', issues: []}]]),
+      names: new Map([['fixture/repository', 'R_fixture']]),
+      subjects: new Map([['I_fixture', {type: 'Issue', repository: 'R_fixture', number: 7}]]),
+      comments: [],
+    };
+    const route = graphqlRoute(() => world);
+    const requests: {query: string; variables: Record<string, string>}[] = [];
+    const runtime = new Miniflare(convertV4MiniflareOptions({
+      ...runtimeProfile, modules: true, script: worker.text,
+      async outboundService(request) {
+        const body = await request.text();
+        assert.equal(request.method, 'POST');
+        assert.equal(request.url, origin + '/graphql');
+        assert.equal(request.headers.get('authorization'), 'Bearer owned-effect-token');
+        requests.push(JSON.parse(body));
+        const reply = await route.handle({body});
+        return Response.json(reply.body, {status: reply.status, headers: reply.headers});
+      },
+    }));
+    const send = async (path: string, body: unknown) => {
+      const reply = await runtime.dispatchFetch('http://worker.test/' + path, {
+        method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
+      });
+      assert.equal(reply.status, 200, await reply.clone().text());
+      return reply.json() as Promise<{ref: RunReference; runId: string; status: string;
+        checkpoint: {kind: string; checkpoint_id: string}; starts: RunReference[];
+        receiptWrites: number; receipt: {body: string; key: string};
+        approval: Awaited<ReturnType<Client['approve']>>; snapshot: {
+          ref: RunReference; runId: string; revision: number; status: string;
+          effects: {snapshot: {value: {state: string}}; history: {state: string; entryCid: string}[]}[];
+        }}>;
+    };
+    try {
+      const originals = workerdRuntimeOriginals('a'.repeat(40));
+      const waiting = await send('submit', {originals, files: await operatorFiles(originals.wire), program: commentProgram()});
+      assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
+      assert.equal(waiting.checkpoint.kind, 'effect_set');
+      assert.deepEqual(waiting.starts, [waiting.ref]);
+      assert.equal(requests.filter(({query}) => query.startsWith('mutation ')).length, 0);
+      assert.equal(waiting.receiptWrites, 0);
+
+      const approved = await send('approve', waiting.ref);
+      assert.equal(approved.snapshot.runId, waiting.runId);
+      assert.deepEqual(approved.snapshot.ref, waiting.ref);
+      assert.equal(approved.snapshot.status, 'succeeded');
+      assert.deepEqual(approved.snapshot.effects.map(effect => effect.snapshot.value.state), ['applied']);
+      assert.equal(approved.snapshot.effects[0].history.at(-1)?.state, 'applied');
+      assert.equal(approved.approval.signed.length, 1);
+      assert.equal(approved.approval.results.length, 1);
+      const [decision] = approved.approval.results;
+      const signed = JSON.parse(approved.approval.signed[0].resolutionWire);
+      assert.equal(decision.status, 'committed');
+      assert.equal(decision.decision, 'approved');
+      assert.equal(decision.resolutionCid, signed.resolution_cid);
+      assert.equal(signed.checkpoint_id, waiting.checkpoint.checkpoint_id);
+      assert.equal(signed.run_id, waiting.runId);
+      assert.equal(signed.run_definition_cid, waiting.ref.runDefinitionCid);
+      assert.equal(signed.actor, principal);
+      assert.equal(signed.proof.scheme, 'ed25519-v1');
+      assert.equal(Buffer.from(signed.proof.signature, 'base64').length, 64);
+      assert.equal(approved.receiptWrites, 1);
+      const outcome = JSON.parse(approved.receipt.body);
+      assert.equal(outcome.version, 'actql-effect-row-outcome-receipt/0.1');
+      assert.equal(outcome.typed_outcome.state, 'applied');
+      assert.equal(outcome.receipt_cid, approved.receipt.key);
+      assert.match(outcome.receipt_cid, /^sha256:[a-f0-9]{64}$/u);
+      const dispatch = approved.snapshot.effects[0].history.find(entry => entry.state === 'dispatching');
+      assert.ok(dispatch);
+      assert.equal(outcome.dispatch_entry_cid, dispatch.entryCid);
+      const mutations = requests.filter(({query}) => query.startsWith('mutation ActqlAddComment('));
+      assert.equal(mutations.length, 1);
+      assert.equal(mutations[0].variables.subjectId, row.node_id);
+      assert.match(mutations[0].variables.body, /^one owned Workerd comment\n\n<!-- actql:effect:sha256:[a-f0-9]{64} -->$/u);
+
+      const count = requests.length;
+      const restored = await send('reopen', waiting.ref);
+      assert.deepEqual(restored.snapshot, approved.snapshot);
+      assert.deepEqual(restored.receipt, approved.receipt);
+      assert.equal(restored.receiptWrites, 1);
+      assert.deepEqual(restored.starts, []);
+      assert.equal(requests.length, count);
+      t.diagnostic(JSON.stringify({bundleSha256: createHash('sha256').update(worker.contents).digest('hex'),
+        runtimeOriginalsSha256: originals.sha256, runId: restored.snapshot.runId,
+        revision: restored.snapshot.revision, reviewerKeyId: signed.proof.key_id,
+        resolutionCid: decision.resolutionCid, receiptCid: outcome.receipt_cid,
+        receiptSha256: createHash('sha256').update(restored.receipt.body).digest('hex'),
+        mutationsBeforeApproval: 0, approvedMutations: mutations.length,
+        additionalRequests: requests.length - count, additionalStarts: restored.starts.length}));
+    } finally {
+      await runtime.dispose();
+    }
+  });

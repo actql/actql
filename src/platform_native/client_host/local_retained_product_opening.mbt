@@ -955,7 +955,7 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
         }
       },
       funding?,
-      retained_read=Some(self),
+      retained_read=if self.settings is Some(_) { Some(self) } else { None },
     )
     let source = if originals.originals.is_empty() {
       None
@@ -1056,7 +1056,20 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
   protected_account~ : Bytes? = None,
   project~ : @host.ClientProjectConfiguration? = None,
   mock_project~ : (String, () -> String)? = None,
+  operator_adoption~ : NativeLocalJournalAdoptionOpen? = None,
 ) -> Result[String?, NativeLocalAdoptedSdkOpenIssue] {
+  if operator_adoption is Some(_) &&
+    (
+      protected_account is Some(_) ||
+      https is Some(_) ||
+      require_mock ||
+      mock_project is Some(_) ||
+      source_profile is Some(_) ||
+      project is Some(_) ||
+      fresh_at is None
+    ) {
+    return Err(AdoptedSdkObservation(InvalidInput))
+  }
   if protected_account is Some(account) &&
     (
       account.is_empty() ||
@@ -1112,6 +1125,10 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
   }
   let configured = match observed {
     Ok(value) => {
+      if operator_adoption is Some(_) &&
+        !(self.settings is Some((_, @host.OperatorProduct("config.json"), _))) {
+        return Err(AdoptedSdkObservation(UninstalledBootstrapProfile))
+      }
       if protected_account is Some(expected) {
         guard self.physical is Some(original) &&
           original.account_original == expected else {
@@ -1119,6 +1136,51 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
         }
       }
       value
+    }
+    Err(issue) if operator_adoption is Some(reopen) => {
+      // The retained observation must stop at the missing state directory.
+      // A damaged or partly initialized installation is never reissued.
+      guard issue is Filesystem(GenerationMismatch) &&
+        self.acquisition.parent is Some(parent) &&
+        self.acquisition.root is None &&
+        self.acquisition.root_acquisition is Some(missing_state) else {
+        return Err(AdoptedSdkObservation(issue))
+      }
+      let eligible = self.resources.stage(@arena.HostRead, () => {
+        guard parent.inspect_directory(
+            @host.client_local_journal_state_directory(),
+          )
+          is Ok(None) else {
+          return Ok(false)
+        }
+        missing_state
+        .retry_cleanup()
+        .map_err(issue => Filesystem(issue))
+        .map(_ => {
+          self.acquisition.root_acquisition = None
+          true
+        })
+      })
+      guard eligible is Ok(true) else {
+        return Err(AdoptedSdkObservation(issue))
+      }
+      return self
+        .capture_sdk_journal(
+          @host.OperatorProduct("config.json"),
+          "",
+          read_effective_account,
+          retain_adoption,
+          operator_home,
+          false,
+          Some(@host.client_local_model_task_limits().bodies),
+          None,
+          Some(reopen),
+        )
+        .map(journal => {
+          retain_journal(journal)
+          None
+        })
+        .map_err(issue => AdoptedSdkJournal(issue))
     }
     Err(issue) if fresh_at is Some(at) &&
       https is None &&
@@ -1254,8 +1316,36 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
   model_http_limits~ : @environment.Limits? = None,
   configured_https~ : NativeLocalConfiguredHttpsJournalSelection? = None,
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
-  guard !self.sdk_adoption_started &&
-    self.settings is Some((_, role, custody_cid)) else {
+  guard self.settings is Some((_, role, custody_cid)) else {
+    return Err(AdoptionOriginal(UninstalledBootstrapProfile))
+  }
+  self.capture_sdk_journal(
+    role,
+    custody_cid,
+    read_effective_account,
+    retain,
+    operator_home,
+    require_mock,
+    model_http_limits,
+    configured_https,
+    None,
+  )
+}
+
+///|
+fn NativeLocalRetainedProductOpening::capture_sdk_journal(
+  self : Self,
+  role : @host.ClientLocalRetainedProductSettings,
+  custody_cid : String,
+  read_effective_account : (Bytes) -> Int32,
+  retain : (NativeLocalAdoptionCapture) -> Unit,
+  operator_home : String,
+  require_mock : Bool,
+  model_http_limits : @environment.Limits?,
+  configured_https : NativeLocalConfiguredHttpsJournalSelection?,
+  initial_operator : NativeLocalJournalAdoptionOpen?,
+) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
+  guard !self.sdk_adoption_started else {
     return Err(AdoptionOriginal(UninstalledBootstrapProfile))
   }
   let configured_account = match configured_https {
@@ -1289,6 +1379,22 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
     let construction = Some(value => {
       resources.prepare_account_construction(value)
     })
+    if initial_operator is Some(_) {
+      let opening = CurrentOriginalReadRoots(
+        self.diagnostic_ceiling,
+        self.root_primitives,
+      )
+      let source_root = match
+        local_adoption_open_private_root(
+          parent + "/source",
+          Some(self.acquisition),
+          root_opening=opening,
+        ) {
+        Ok(root) => root
+        Err(issue) => return Err(issue)
+      }
+      self.acquisition.source_root = Some(source_root)
+    }
     let operator = match role {
       @host.OperatorProduct(name) =>
         match
@@ -1313,22 +1419,42 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         (input, None, SharedGenesis)
       }
     }
-    let adoption = match
+    let effect_http = operator.bind(value => {
+      value.settings.effect_http_installation
+    })
+    let source_originals = operator.bind(value => value.source)
+    let environment_file = operator.map(value => value.environment)
+    let model_configurations = operator.bind(value => value.model_configurations)
+    let model_authorization = operator.bind(value => value.model_authorization)
+    let selected = if initial_operator is Some(_) {
+      prepare_native_local_initial_adoption_capture_in_current_read_context(
+        input,
+        self.crypto,
+        self.diagnostic_ceiling,
+        root_primitives?=self.root_primitives,
+        effect_http~,
+        construction~,
+        source_originals~,
+        environment_file~,
+        model_configurations~,
+        model_authorization~,
+      )
+    } else {
       prepare_native_local_existing_adoption_capture_in_current_read_context(
         input,
         self.crypto,
         self.diagnostic_ceiling,
         root_primitives?=self.root_primitives,
-        effect_http=operator.bind(value => {
-          value.settings.effect_http_installation
-        }),
+        effect_http~,
         construction~,
-        source_originals=operator.bind(value => value.source),
-        environment_file=operator.map(value => value.environment),
-        model_configurations=operator.bind(value => value.model_configurations),
-        model_authorization=operator.bind(value => value.model_authorization),
-      ) {
-      Ok(adoption) => adoption
+        source_originals~,
+        environment_file~,
+        model_configurations~,
+        model_authorization~,
+      )
+    }
+    let adoption = match selected {
+      Ok(value) => value
       Err(issue) => return Err(issue)
     }
     retain(adoption)
@@ -1338,9 +1464,14 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         operator_host~,
         canonical_journal=true,
         journal_open=Some(self.journal_open),
+        journal_adoption_open=initial_operator,
         retained_sdk_read=operator is None && configured_account is None,
         read_effective_account~,
-        retained_product=Some(self),
+        retained_product=if initial_operator is None {
+          Some(self)
+        } else {
+          None
+        },
         selected_calendar=operator is Some(value) &&
           value.settings.calendar_table is Some(_),
         initialization~,
@@ -1441,6 +1572,48 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
           roles.journal_snapshot_bytes,
           None,
         )
+    }
+    if initial_operator is Some(_) && operator is Some(selection) {
+      guard adoption.original_session() is Some(session) else {
+        return Err(CustodyLost)
+      }
+      if selection.settings.reviewer_file is Some(file) {
+        guard session.selected_configuration(file) is Ok(body) &&
+          body.length() <= 8192 else {
+          return Err(CustodyLost)
+        }
+        let text = @utf8.decode(body) catch { _ => return Err(Encoding) }
+        guard admit_native_local_effect_reviewer_selection(text) is Ok(_) else {
+          return Err(CustodyLost)
+        }
+      }
+      guard self.runtime is Some(runtime) &&
+        runtime.original_manifest_wire() is Ok(expected) &&
+        session.selected_configuration("runtime.json") is Ok(original) &&
+        original == @utf8.encode(expected) else {
+        return Err(SourceChanged)
+      }
+      let material = match
+        session.create_initial_signing_material(
+          self.crypto,
+          host_signing_subject=selection.settings.initial_host_signing,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue.issue())
+      }
+      return Ok(
+        adoption.capture_initial_journal_with_original_resources(
+          resources.host,
+          resources.pair,
+          resources.read,
+          material,
+          @host.client_local_default_signing_bootstrap_policy(),
+          ttl,
+          records,
+          bytes,
+          metadata_retained=resources.metadata_retained(),
+        ),
+      )
     }
     Ok(
       adoption.capture_journal_with_original_resources(

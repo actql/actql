@@ -8,6 +8,7 @@ import {prepareLocalRunObserver} from '../host-common/diagnostic-observer.mjs';
 import {authorizedLocalResultFrames} from '../host-node/in-process-result.mjs';
 import type {InstalledRuntimeOpening} from '../host-node/installed-host-cleanup.mjs';
 import type {InstalledSiteInitialization} from '../host-node/installed-site-initialization.mjs';
+import {bindWorkerdEffectHttp, type WorkerdEffectSecret} from './host-effect-http.mjs';
 import {workerdHttp} from './host-http.mjs';
 
 type Http = ReturnType<typeof workerdHttp>;
@@ -27,7 +28,7 @@ type WorkerdStorage = Readonly<{
 export type WorkerdInstalledRuntime = InstalledSdkOperations &
   Parameters<typeof workerdHttp>[0] & {
   clientWorkerdFilesystem(user: number, readAccount: WorkerdStorage['readEffectiveAccount'], home: string,
-    projectFiles: readonly ProjectFile[]):
+    projectFiles: readonly ProjectFile[], operatorStateParent: string | undefined):
     Readonly<{$tag: 1; _0: object}> | Readonly<{$tag: 0; _0: unknown}>;
   clientWorkerdJournal(): object | undefined;
   clientAdmitInstalledLocalOptions(options: unknown, isProxy: (value: unknown) => boolean):
@@ -35,7 +36,7 @@ export type WorkerdInstalledRuntime = InstalledSdkOperations &
   clientOpenInstalledWorkerdSdk(wire: string, source: string, digest: string, state: string,
     operatorHome: string, options: unknown, filesystem: object, crypto: typeof import('node:crypto'),
     journal: object, now: () => number, projectDirectory: string,
-    protectedAccount: Uint8Array | undefined): InstalledRuntimeOpening<unknown>;
+    protectedAccount: Uint8Array | undefined, adoptOperator: boolean): InstalledRuntimeOpening<unknown>;
   clientConfigureInstalledProjectRest(original: unknown, directory: string,
     selectDecoder: (connection: string, accept: (decode: RestPageDecoder) => void) => void):
     Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
@@ -47,11 +48,14 @@ export type WorkerdHostInstallation = Readonly<{
   // Selecting a protected installation makes its Account mandatory even
   // when the original is unavailable. Only the installer selects this role.
   protectedValues?: Readonly<{account: Uint8Array | undefined}>;
+  // The trusted installation explicitly selects the operator originals in stateParent/source.
+  adoptOperator?: true;
   storage: WorkerdStorage;
   hashSeed: number;
   isProxy: (value: unknown) => boolean;
   now: () => number;
   resolveSourceSecret: Physical[7];
+  resolveEffectSecret?: WorkerdEffectSecret;
   decodeSourceBody: Physical[9];
   initializeFileSite?: (host: WorkerdInstalledRuntime, original: unknown) => Promise<boolean>;
   requestSite?: InstalledSdkPorts['requestSite'];
@@ -74,12 +78,12 @@ function delay(milliseconds: number, signal?: AbortSignal): Promise<boolean> {
 // Trusted deployment material and physical capabilities are supplied by the
 // Worker installation. The SDK client cannot supply its own runtime or store.
 export function installWorkersHost(installation: WorkerdHostInstallation) {
-  const {hashSeed, originals, storage, now, isProxy, protectedValues} = installation;
+  const {hashSeed, originals, storage, now, isProxy, protectedValues, adoptOperator} = installation;
   const cryptoModule = typeof process === 'object' ? process.getBuiltinModule?.('node:crypto') : undefined;
   if (cryptoModule === undefined) throw new ClientError('LocalHostOpeningUnavailable');
   const host = instantiate({hashSeed});
   const filesystem = host.clientWorkerdFilesystem(storage.effectiveUser, storage.readEffectiveAccount,
-    storage.operatorHome, storage.projectFiles ?? []);
+    storage.operatorHome, storage.projectFiles ?? [], adoptOperator ? storage.stateParent : undefined);
   if (filesystem.$tag === 0) throw new ClientError('LocalHostOpeningUnavailable', {cause: filesystem._0});
   const journal = host.clientWorkerdJournal();
   if (!journal) throw new ClientError('LocalHostOpeningUnavailable');
@@ -91,7 +95,8 @@ export function installWorkersHost(installation: WorkerdHostInstallation) {
     const opened = host.clientOpenInstalledWorkerdSdk(originals.wire, originals.sourceSha, originals.sha256,
       storage.stateParent, storage.operatorHome, selected, filesystem._0, cryptoModule,
       journal, now, storage.projectDirectory,
-      protectedValues === undefined ? undefined : new Uint8Array(protectedValues.account ?? []));
+      protectedValues === undefined ? undefined : new Uint8Array(protectedValues.account ?? []),
+      adoptOperator === true);
     return openInstalledSdkHost(host, opened, false, async original => {
       if (project !== undefined) {
         const configured = await host.clientConfigureInstalledProjectRest(original, storage.projectDirectory, () => {});
@@ -104,7 +109,10 @@ export function installWorkersHost(installation: WorkerdHostInstallation) {
         async () => installation.initializeFileSite?.(host, original) ?? true,
         http.prepareSource, installation.resolveSourceSecret, undefined, installation.decodeSourceBody);
       if (initialized.$tag === 0) throw new ClientError(initialized._0.code, {cause: initialized._0.cause});
-      const requestSite = initialized._0 ? installation.requestSite : undefined;
+      const resolveEffectSecret = installation.resolveEffectSecret;
+      const requestSite = initialized._0 ? installation.requestSite ??
+        (resolveEffectSecret === undefined ? undefined :
+          (signal?: AbortSignal) => bindWorkerdEffectHttp(host, resolveEffectSecret, signal)) : undefined;
       if (initialized._0 && !requestSite) throw new ClientError('ClientExecutionProfileUnsupported');
       return {
         connectionOptions,

@@ -139,6 +139,40 @@ test "memory private projection reopens only the original private Root and File"
     .export_original()
     .unwrap()
   assert_false(@filesystem.private_file_projection_name_matches(wire, "key"))
+  seed_file(ports, "/retained/other", b"key")
+  let other = root
+    .adopt_private_file_projection("other")
+    .unwrap()
+    .export_original()
+    .unwrap()
+  assert_eq(
+    @filesystem.private_file_projection_same_file(wire, wire),
+    Some(true),
+  )
+  assert_eq(
+    @filesystem.private_file_projection_same_file(wire, other),
+    Some(false),
+  )
+  assert_eq(
+    @filesystem.private_file_projection_same_root_and_file(wire, other),
+    Some(false),
+  )
+  let native = Bytes::makei(wire.length(), i => {
+    if i < 9 {
+      b"AQLPFP01\x01"[i]
+    } else {
+      wire[i]
+    }
+  })
+  assert_eq(
+    @filesystem.private_file_projection_same_file(native, native),
+    Some(true),
+  )
+  assert_eq(@filesystem.private_file_projection_same_file(wire, native), None)
+  assert_eq(
+    @filesystem.private_file_projection_same_root_and_file(wire, native),
+    None,
+  )
   root.close().unwrap()
 
   let sibling = open_root(foreign, "/retained")

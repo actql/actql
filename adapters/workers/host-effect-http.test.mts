@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {build} from 'esbuild';
+import {Miniflare, convertV4MiniflareOptions} from 'miniflare';
+import {checkWorkerNodeBuiltins, runtimeProfile} from './runtime.mjs';
+
+test('the Workerd Effect port lends only the original request and returns its response', async () => {
+  const {outputFiles} = await build({
+    stdin: {resolveDir: import.meta.dirname, contents: `
+      import {bindWorkerdEffectHttp} from './host-effect-http.mjs';
+      export default {async fetch() {
+        const origin = 'https://owned-effect-fixture.invalid';
+        const path = '/graphql';
+        const body = '{"subjectId":"I_7","body":"fixture comment"}';
+        const scoped = [];
+        let fetches = 0;
+        const fetch = globalThis.fetch;
+        globalThis.fetch = input => {fetches++; return fetch(input);};
+        try {
+          const host = {clientWorkerdHttp: ca => ca ? {$tag: 0, _0: 'custom CA'} : {$tag: 1, _0: 4096}};
+          const resolve = scope => {scoped.push(scope); return 'fixture-effect-token';};
+          const site = bindWorkerdEffectHttp(host, resolve);
+          const expires = Date.now() + 10000;
+          const request = {
+            origin, path, url: origin + path, body, verb: 'POST',
+            grant_cid: 'sha256:' + 'e'.repeat(64), expires_at_milliseconds: expires,
+            max_request_bytes: 4096, max_response_bytes: 4096, max_secret_bytes: 32,
+            credential_environment: 'EFFECT_TOKEN', principal: 'reviewed-operator',
+            namespace_id: 'fixture-store', environment: 'local', site_key: 'fixture-site', site_generation: 1,
+            connector_registration: 'github', operation: 'github:issues:comment:create',
+            headers: [], names: ['accept', 'content-type'], values: ['application/json', 'application/json'],
+            response_headers: ['x-github-request-id'],
+          };
+          async function refuses(operation) {
+            try {await operation();} catch {return true;}
+            return false;
+          }
+          const invalid = [
+            await refuses(() => site.prepareAdoptedCreateHttp({...request, url: origin + '/foreign'})),
+            await refuses(() => site.prepareAdoptedCreateHttp({...request, ca: Uint8Array.of(1)})),
+            await refuses(() => site.prepareAdoptedCreateHttp({...request, expires_at_milliseconds: 0})),
+          ];
+          const beforePrepare = {loans: scoped.length, fetches};
+          const transport = await site.prepareAdoptedCreateHttp(request);
+          const afterPrepare = {loans: scoped.length, fetches};
+          const response = await transport.invoke();
+          const reader = response.body.getReader();
+          const text = new TextDecoder();
+          let receipt = '';
+          for (;;) {
+            const next = await reader.read();
+            if (next.done) break;
+            receipt += text.decode(next.value, {stream: true});
+          }
+          receipt += text.decode();
+          reader.releaseLock();
+          const closed = await transport.cleanup();
+          const duplicate = await refuses(() => transport.invoke());
+          return Response.json({invalid, beforePrepare, afterPrepare, scoped, expires,
+            status: response.status, requestId: response.headers.get('x-github-request-id'),
+            receipt, closed, duplicate, fetches});
+        } finally {globalThis.fetch = fetch;}
+      }};
+    `},
+    bundle: true, platform: 'browser', format: 'esm', write: false,
+  });
+  const script = outputFiles[0].text;
+  checkWorkerNodeBuiltins(script);
+  const visits: unknown[] = [];
+  const bodies: Promise<string>[] = [];
+  const runtime = new Miniflare(convertV4MiniflareOptions({
+    ...runtimeProfile, modules: true, script,
+    outboundService(request) {
+      visits.push({url: request.url, method: request.method, authorization: request.headers.get('authorization')});
+      bodies.push(request.text());
+      return new Response('original fixture response', {status: 201, headers: {'x-github-request-id': 'fixture-receipt'}});
+    },
+  }));
+  try {
+    const response = await runtime.dispatchFetch('http://worker.test/', {signal: AbortSignal.timeout(15000)});
+    assert.equal(response.status, 200, await response.clone().text());
+    const {expires, ...result} = await response.json();
+    assert.ok(Number.isSafeInteger(expires));
+    assert.deepEqual(result, {
+      invalid: [true, true, true], beforePrepare: {loans: 0, fetches: 0}, afterPrepare: {loans: 1, fetches: 0},
+      scoped: [{
+        principal: 'reviewed-operator', connectorRegistration: 'github', resourceOrigin: 'https://owned-effect-fixture.invalid',
+        namespaceId: 'fixture-store', environment: 'local', siteKey: 'fixture-site', siteGeneration: 1,
+        operation: 'github:issues:comment:create', grantCid: 'sha256:' + 'e'.repeat(64),
+        secretPath: 'EFFECT_TOKEN', expiresAtMilliseconds: expires,
+      }],
+      status: 201, requestId: 'fixture-receipt', receipt: 'original fixture response',
+      closed: true, duplicate: true, fetches: 1,
+    });
+    assert.deepEqual(visits, [{
+      url: 'https://owned-effect-fixture.invalid/graphql', method: 'POST', authorization: 'Bearer fixture-effect-token',
+    }]);
+    assert.deepEqual(await Promise.all(bodies), ['{"subjectId":"I_7","body":"fixture comment"}']);
+  } finally {await runtime.dispose();}
+});
