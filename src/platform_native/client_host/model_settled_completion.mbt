@@ -623,13 +623,23 @@ fn NativeClientMockModelWork::restored_model_unknown(
     resumed.pending_scope() is Some(original) &&
     resumed.inventory() is Some(prefix) &&
     prefix.inventory.unresolved &&
-    self.restored_model_entries == prefix.inventory.entered_slots &&
     self.scope is Some(scope) &&
     @publication.model_invocation_scope_cid(scope) ==
     @publication.model_invocation_scope_cid(original) &&
     self.active is Some(active) &&
-    @infer.execution_stopped(active) &&
-    @infer.unknown_calls(active) else {
+    @infer.execution_stopped(active) else {
+    return None
+  }
+  if resumed.mode is DirectSuccessor(_, _) {
+    guard prefix.is_uncaptured_successor() &&
+      self.restored_model_entries == 0 &&
+      self.entry is None &&
+      @infer.stopped_attempt_count(active) == Some(0) &&
+      !@infer.unknown_calls(active) else {
+      return None
+    }
+  } else if self.restored_model_entries != prefix.inventory.entered_slots ||
+    !@infer.unknown_calls(active) {
     return None
   }
   Some(resumed)

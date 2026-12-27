@@ -530,8 +530,14 @@ fn restored_unknown_failure(
   failure : NativeClientValuesWorkIssue,
   original : NativeClientMockModelIssue?,
 ) -> Bool {
-  failure is Execution(Driver(Configuration(ComputeUnsupported))) &&
-  original is Some(Model(@infer.Model(@model.UnknownCalls)))
+  match (failure, original) {
+    (
+      Execution(Driver(Configuration(ComputeUnsupported))),
+      Some(Model(@infer.Model(@model.UnknownCalls))),
+    ) => true
+    (Execution(Fenced), Some(Capture(@model.UnknownCalls))) => true
+    _ => false
+  }
 }
 
 ///|

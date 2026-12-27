@@ -148,6 +148,20 @@ fn NativeModelWorkResumption::restore_pending_model_attempt(
   .map_err(issue => NativeClientMockModelIssue::Original(issue))
   .bind(pair => {
     let (attempt, authority) = pair
+    if self.mode is DirectSuccessor(_, _) {
+      // The first Entry predates the captured input. Its reconstructed scope
+      // was only available after Core reserved a fresh send. Never convert
+      // that reservation into a historical call or give it to the transport.
+      guard slot == 0 &&
+        inventory.is_uncaptured_successor() &&
+        @publication.check_model_invocation_attempt(
+          scope, slot, attempt, authority, 1L,
+        )
+        is Ok(_) else {
+        return Err(ForeignOriginal)
+      }
+      return Err(Capture(@model.UnknownCalls))
+    }
     @model.restore_prepared_model_unknown(prepared, slot, attempt, authority).map_err(issue => {
         NativeClientMockModelIssue::Capture(issue)
       },
@@ -556,6 +570,17 @@ fn NativeClientMockModelWork::restore_resumed_model_history(
           self.current_time,
         )
       Pending(_) | Untouched => Err(ForeignOriginal)
+    }
+    if restored is Err(Capture(@model.UnknownCalls)) &&
+      resumed.mode is DirectSuccessor(_, _) &&
+      self.entry is None {
+      // Only the new, unsent Core can stop here. The earlier PID's
+      // unanswered Entry remains unknown.
+      guard self.stop_unsent_model_execution(() => ()) is Ok(_) &&
+        self.active is Some(active) &&
+        @infer.execution_stopped(active) else {
+        return Err(CleanupPending)
+      }
     }
     if restored is Err(issue) {
       return Err(issue)

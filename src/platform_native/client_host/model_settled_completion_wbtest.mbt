@@ -137,4 +137,14 @@ test "an earlier unknown cannot absorb a new Journal or physical failure" {
     ),
   )
   assert_false(restored_unknown_failure(Execution(Fenced), Some(unknown)))
+  let pending = Some(NativeClientMockModelIssue::Capture(@model.UnknownCalls))
+  assert_true(restored_unknown_failure(Execution(Fenced), pending))
+  assert_false(restored_unknown_failure(driver, pending))
+  assert_false(restored_unknown_failure(Journal(CustodyLost), pending))
+  assert_false(
+    restored_unknown_failure(
+      Execution(Fenced),
+      Some(Capture(@model.RequestIdentity)),
+    ),
+  )
 }
