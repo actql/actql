@@ -34,11 +34,16 @@ type Observation<T> = {record: T; fromRead: boolean};
 const indices = new Map<string, Observation<PublicIndex>>();
 const manifests = new Map<string, Observation<Manifest>>();
 let pauseFinish = false;
+let nextStaticPlan: (() => void) | undefined;
 type HeldJournalClose = {connection?: JournalConnection; attempts: number; returns: number};
 let closePause: HeldJournalClose | undefined;
 
 export function pauseNextDeliveryFinish() {
   pauseFinish = true;
+}
+
+export function observeNextStaticPlan(observe: () => void) {
+  nextStaticPlan = observe;
 }
 
 // The shared physical transaction enum represents BeginDeferred and Rollback
@@ -97,6 +102,12 @@ export function instantiate(
   const original = instantiateOriginal(options);
   return {
     ...original,
+    clientInstalledLocalStaticPlan(...parameters) {
+      const observe = nextStaticPlan;
+      nextStaticPlan = undefined;
+      observe?.();
+      return original.clientInstalledLocalStaticPlan(...parameters);
+    },
     clientInstalledLocalRead(...parameters) {
       if (pauseFinish) {
         pauseFinish = false;

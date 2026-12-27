@@ -6,7 +6,7 @@ import {type WorkerdHostInstallation, installWorkersHost} from './installed-host
 import {options, refusal, session, testInstallation} from './installed-host.fixture.mjs';
 import {reopenNamedResults} from './installed-named-results.fixture.mjs';
 import {durableSiteCase} from './durable-site.fixture.mjs';
-import {forgetObservedPublication, holdNextJournalClose, observedPublication,
+import {forgetObservedPublication, holdNextJournalClose, observedPublication, observeNextStaticPlan,
   pauseNextDeliveryFinish} from './installed-journal-observer.fixture.mjs';
 
 function start(client: Client, document: string, requestId: string) {
@@ -163,10 +163,39 @@ export async function retryJournalClose(originals: WorkerdHostInstallation['orig
     independent, siblingStarts: sibling.starts};
 }
 
+const capturedFetch = globalThis.fetch.bind(globalThis);
+
+async function auditStaticPlan({originals, outbound}: {
+  originals: WorkerdHostInstallation['originals'];
+  outbound?: 'unchecked' | 'caught';
+}) {
+  const {starts, open} = observeStarts(originals);
+  return session(await open(options), async client => {
+    let plans = 0;
+    let attempted: Promise<void> | undefined;
+    observeNextStaticPlan(() => {
+      plans++;
+      if (outbound) {
+        const request = async () => {
+          const response = await capturedFetch('https://must-not-resolve.invalid/');
+          await response.body?.cancel();
+          if (outbound === 'caught' && !response.ok) throw new Error('PlanningOutboundDenied');
+        };
+        attempted = outbound === 'caught' ? request().catch(() => {}) : request();
+      }
+    });
+    const plan = await client.plan('SELECT 7 AS n', {format: 'sql'});
+    await attempted;
+    if (!('logical_map' in plan)) throw new Error('ExpectedRelationPlan');
+    return {steps: plan.logical_map.steps, providerIo: plan.provider_io, plans, starts};
+  });
+}
+
 export default {async fetch(request: Request) {
   const path = new URL(request.url).pathname;
   if (path === '/reopen') return Response.json(await reopenRelation(await request.json()));
   if (path === '/named-results') return Response.json(await reopenNamedResults(await request.json()));
+  if (path === '/plan-audit') return Response.json(await auditStaticPlan(await request.json()));
   if (path === '/retry-close') return Response.json(await retryJournalClose(await request.json()));
   if (path === '/durable-site') {
     return new Response(JSON.stringify(durableSiteCase(), (_, item) => typeof item === 'bigint' ? String(item) : item));

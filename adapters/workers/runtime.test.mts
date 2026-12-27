@@ -426,6 +426,31 @@ test('installed Workerd preserves Native relation Results and isolates refused r
       }
     });
 
+    await t.test('the Workerd audit detects ambient traffic during the installed Plan even when caught', async () => {
+      const prepare = async (candidate: typeof runtime, outbound?: 'unchecked' | 'caught') => {
+        const reply = await candidate.dispatchFetch('http://worker.test/plan-audit', {
+          method: 'POST', body: JSON.stringify({originals: workerdRuntimeOriginals('a'.repeat(40)), outbound}),
+        });
+        assert.equal(reply.status, 200, await reply.clone().text());
+        return await reply.json() as {steps: readonly unknown[]; providerIo: number; plans: number; starts: unknown[]};
+      };
+      const expected = await prepare(runtime);
+      assert.ok(expected.steps.length > 0);
+      assert.equal(expected.providerIo, 0);
+      assert.equal(expected.plans, 1);
+      assert.deepEqual(expected.starts, []);
+      assert.equal(runtime.outboundAttempts, 0);
+      for (const outbound of ['unchecked', 'caught'] as const) {
+        const injected = createTestRuntime(outputFiles[0].text);
+        try {
+          assert.deepEqual(await prepare(injected, outbound), expected, outbound);
+          assert.equal(injected.outboundAttempts, 1, outbound);
+        } finally {
+          await assert.rejects(injected.dispose(), {code: 'UnexpectedOutbound'});
+        }
+      }
+    });
+
     await t.test('both original Native named Results reopen through the same Workerd Run', async () => {
       const fixture = new URL('../../scripts/fixtures/named-result-publication.json', import.meta.url);
       const {aql, results} = JSON.parse(await readFile(fixture, 'utf8')) as {
