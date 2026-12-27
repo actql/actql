@@ -397,6 +397,8 @@ fn relation_restore_inputs_inventory(
     String?,
   ),
   local_file_root~ : String? = None,
+  adopted_fields~ : Array[Int32]? = None,
+  verification_peak~ : Ref[Int64]? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   if count < 1 ||
     count > declaration_limits.max_views ||
@@ -451,14 +453,18 @@ fn relation_restore_inputs_inventory(
     // The descriptor name output cannot exceed its original schema String.
     // Field admission happens before the final max_fields rejection. The
     // failed prefix can construct every input field, not only 1024 outputs.
-    let fields = schema.nodes.to_int64()
+    let fields = match adopted_fields {
+      Some(counts) => counts[index].to_int64()
+      None => schema.nodes.to_int64()
+    }
     field_count += fields
     largest_depth = Int32::max(
       largest_depth,
       Int32::max(schema.depth, Int32::max(request.depth, facts.depth)),
     )
-    // validate_result_schema_wire: distinct Source parser, canonical tree,
-    // SHA/text writers. The actual schema reader then parses/indexes again.
+    // Result-schema identity validation returns before this view's indexed
+    // parse. Earlier views may still own their accumulated construction.
+    let verification_start = parts.length()
     if !relation_restore_add(parts, relation_restore_source(schema, false)) ||
       !relation_restore_add(parts, relation_restore_canonical(schema)) ||
       !relation_restore_add(
@@ -469,8 +475,22 @@ fn relation_restore_inputs_inventory(
           schema.depth,
           true,
         ),
-      ) ||
-      !relation_restore_add(parts, relation_restore_source(schema, true)) ||
+      ) {
+      return None
+    }
+    if verification_peak is Some(peak) {
+      guard @execution.compose_preparation_representation(parts).bind(
+          @execution.preparation_representation_cost,
+        )
+        is Some(bytes) else {
+        return None
+      }
+      peak.val = Int64::max(peak.val, bytes)
+      while parts.length() > verification_start {
+        ignore(parts.pop())
+      }
+    }
+    if !relation_restore_add(parts, relation_restore_source(schema, true)) ||
       !relation_restore_add(parts, relation_restore_raw_json(schema)) ||
       !relation_restore_add(parts, relation_restore_canonical(schema)) ||
       !relation_restore_add(
@@ -749,21 +769,24 @@ fn relation_restore_inputs_inventory(
       maps: 2L * view_count,
       map_entries: field_count,
     })
-    is Some(controls) &&
-    // Pinned Json.stringify uses an explicit WriteFrame stack and one
-    // StringBuilder, not recursive per-subtree rendered Strings. Add its raw
-    // iterator/Some frames to the existing conservative text-writer backing.
-    @execution.preparation_json_writer_units(
-      export_bytes.to_int(),
-      export_nodes.to_int(),
-      4,
-    )
-    is Some(export_writer) else {
+    is Some(controls) else {
     return None
   }
   parts.push(@execution.preparation_collection_units(assembled))
   parts.push(@execution.preparation_collection_units(controls))
-  parts.push(export_writer)
+  // An adopted live declaration does not serialize the DeclarationJson export.
+  // Restore callers still fund that separate writer before using it.
+  if adopted_fields is None &&
+    !relation_restore_add(
+      parts,
+      @execution.preparation_json_writer_units(
+        export_bytes.to_int(),
+        export_nodes.to_int(),
+        4,
+      ),
+    ) {
+    return None
+  }
   parts.push({
     record_headers: 24L,
     reference_slots: 48L,

@@ -19,7 +19,12 @@ pub fn admit_hubspot_source_definition(
     Err(issue) => return Err(issue)
   }
   let declaration = match
-    hubspot_row_declaration(profile, routes.views, adoption.fund) {
+    hubspot_row_declaration(
+      profile,
+      routes.views,
+      adoption.fund,
+      adopted=adoption.profile.adopted_relation_catalog(),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -54,7 +59,20 @@ fn hubspot_row_declaration(
   profile : HubSpotInstalledProfile,
   views : Array[@rows.RowRelationViewSpec],
   fund : (Int64, Int64) -> Bool,
+  adopted~ : @rows.AdoptedRelationCatalogRead? = None,
 ) -> Result[@rows.RowDeclaration, @local.InstalledHttpSourceInstallationIssue] {
+  if adopted.bind(original => {
+      original.generate(profile.connector_id, "hubspot", "hubspot/0.1", views)
+    })
+    is Some(declaration) {
+    return declaration.map_err(issue => {
+      match issue {
+        Physical(ExecutionLimit) =>
+          @local.InstalledHttpSourceInstallationIssue::Limits
+        _ => @local.InstalledHttpSourceInstallationIssue::Profile
+      }
+    })
+  }
   @rows.generate_funded_relation_row_declaration(
     profile.connector_id,
     "hubspot",

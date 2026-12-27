@@ -65,6 +65,8 @@ pub fn admit_row_source_get_definition(String, Array[(String, String)], String?,
 
 pub fn admit_row_source_get_read(Bytes, String?, RowSourceGetReadLimits) -> Result[RowSourceGetRead, RowSourceGetReadIssue]
 
+pub fn adopted_relation_catalog_read(@check_environment.WireEnvironment, Bytes, (Int64, Int64, Bool) -> Bool) -> AdoptedRelationCatalogRead
+
 pub fn advance_completed_row_input_cleanup(RowInputCompanion) -> Result[Bool, RowHostIssue]
 
 pub fn advance_keyed_row_page(RowSourceRead, Int32) -> Result[RowKeyedPagePoll, RowSourceIssue]
@@ -700,6 +702,11 @@ pub fn start_row_input_acquisition(RowInputAcquisition, String, (RowAttempt) -> 
 // Errors
 
 // Types and methods
+pub struct AdoptedRelationCatalogRead {
+  // private fields
+}
+pub fn AdoptedRelationCatalogRead::generate(Self, String, String, String, Array[RowRelationViewSpec]) -> Result[RowDeclaration, RowHostIssue]?
+
 pub(all) struct DeclaredFileReadFields {
   identity : String
   name : String

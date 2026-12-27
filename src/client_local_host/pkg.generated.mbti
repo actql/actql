@@ -3591,12 +3591,14 @@ pub struct InstalledHttpSourceProfile {
   dimensions : InstalledHttpSourceDimensions?
   // private fields
 }
+pub fn InstalledHttpSourceProfile::adopted_relation_catalog(Self) -> @client_row_source_host.AdoptedRelationCatalogRead?
 pub fn InstalledHttpSourceProfile::fields(Self, Array[String]) -> Result[@decode_core.ObjectView, @decode_core.Issue]
 pub fn InstalledHttpSourceProfile::file_listing_duration_ms(Self) -> Result[Int64?, InstalledHttpSourceInstallationIssue]
 pub fn InstalledHttpSourceProfile::limits(Self, Array[String]) -> Result[@decode_core.ObjectView, InstalledHttpSourceInstallationIssue]
 pub fn InstalledHttpSourceProfile::list_limits(Self, Array[String]) -> Result[@decode_core.ObjectView, InstalledHttpSourceInstallationIssue]
 pub fn InstalledHttpSourceProfile::reader_defaults(Self) -> InstalledJsonSourceReaderPolicy?
 pub fn InstalledHttpSourceProfile::secret_bytes(Self) -> Int32?
+pub fn[T] InstalledHttpSourceProfile::with_adopted_relation_catalog(Self, @client_row_source_host.AdoptedRelationCatalogRead?, (Self) -> T) -> T
 
 pub(all) enum InstalledHttpSourceProjection {
   Observation

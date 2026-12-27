@@ -223,6 +223,9 @@ pub(all) struct InstalledHttpSourceAdoption {
 /// only its own settings through the checked field views.
 pub struct InstalledHttpSourceProfile {
   priv original : @decode.Cursor
+  priv adopted_relation_catalog : Ref[
+    @row_source_host.AdoptedRelationCatalogRead?,
+  ]?
   dimensions : InstalledHttpSourceDimensions?
   priv default_policy : InstalledJsonSourceReaderPolicy?
   priv site_classifications : Map[String, @environment.DataClassification]
@@ -348,7 +351,36 @@ pub fn installed_http_source_profile(
       })
     }
   }
-  { original, dimensions, default_policy, site_classifications: Map([]), }
+  {
+    original,
+    dimensions,
+    default_policy,
+    site_classifications: Map([]),
+    adopted_relation_catalog: None,
+  }
+}
+
+///|
+/// The installed declaration can borrow the current Catalog only during
+/// connector admission. Copies of the profile lose the same loan on return.
+pub fn[T] InstalledHttpSourceProfile::with_adopted_relation_catalog(
+  self : Self,
+  catalog : @row_source_host.AdoptedRelationCatalogRead?,
+  admit : (Self) -> T,
+) -> T {
+  guard catalog is Some(_) else { return admit(self) }
+  let loan = Ref(catalog)
+  defer {
+    loan.val = None
+  }
+  admit({ ..self, adopted_relation_catalog: Some(loan), })
+}
+
+///|
+pub fn InstalledHttpSourceProfile::adopted_relation_catalog(
+  self : Self,
+) -> @row_source_host.AdoptedRelationCatalogRead? {
+  self.adopted_relation_catalog.bind(loan => loan.val)
 }
 
 ///|

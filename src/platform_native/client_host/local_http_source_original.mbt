@@ -560,6 +560,7 @@ fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   document : NativeLocalAdoptedHttpsSiteDocuments,
   adopted_environment : @checked.CheckEnvironment,
   bindings : NativeLocalPublishedEffectSites,
+  adopted_relation_catalog : @rows.AdoptedRelationCatalogRead?,
   original_registry~ : @environment.ContractRegistry? = None,
   store_commands~ : @source_publication.PreparedAdoptedStoreCommands? = None,
 ) -> Result[NativeLocalHttpSourceOriginal, NativeLocalAdoptionIssue] {
@@ -689,33 +690,35 @@ fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     }
   }
   let admitted = match
-    (reader.admit)(
-      {
-        profile,
-        origin: site.origin,
-        site_fields,
-        files: selected_files,
-        project_store_command: Some((target, mapping, project) => {
-          match store_commands {
-            Some(commands) => commands.project(target, mapping, project)
-            None =>
-              @source_publication.prepare_adopted_published_store_command(
-                adopted_environment,
-                target,
-                mapping,
-                project,
-                original_registry~,
-              )
-          }
-        }),
-        fund,
-      },
-      {
-        principal: document.principal,
-        site,
-        managed_root: host.session.managed_root_path(),
-      },
-    ) {
+    profile.with_adopted_relation_catalog(adopted_relation_catalog, profile => {
+      (reader.admit)(
+        {
+          profile,
+          origin: site.origin,
+          site_fields,
+          files: selected_files,
+          project_store_command: Some((target, mapping, project) => {
+            match store_commands {
+              Some(commands) => commands.project(target, mapping, project)
+              None =>
+                @source_publication.prepare_adopted_published_store_command(
+                  adopted_environment,
+                  target,
+                  mapping,
+                  project,
+                  original_registry~,
+                )
+            }
+          }),
+          fund,
+        },
+        {
+          principal: document.principal,
+          site,
+          managed_root: host.session.managed_root_path(),
+        },
+      )
+    }) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
@@ -1179,6 +1182,54 @@ pub fn combine_native_local_site_sources(
 }
 
 ///|
+/// This capability is confined to Site construction on the current adopted
+/// settings Read. A checked projection or a similarly named file cannot
+/// substitute for the original bytes and generation.
+fn NativeLocalJournalCapture::adopted_relation_catalog_in_original_read(
+  self : Self,
+  environment : @checked.CheckEnvironment,
+) -> Result[@rows.AdoptedRelationCatalogRead?, NativeLocalAdoptionIssue] {
+  guard self.opening is JournalAcquired(host) &&
+    host.session.retained_product.bind(owner => owner.operator_settings)
+    is Some((_, name, evidence)) else {
+    return Ok(None)
+  }
+  self
+  .authorize_source_access(RequireSourceOriginal)
+  .bind(_ => {
+    self
+    .selected_configuration_in_original_read(name)
+    .bind(original => {
+      let wire = @checked.checking_environment_wire(environment)
+      guard host.session.settings.files
+        .iter()
+        .find_first(file => file.name == name)
+        is Some(file) &&
+        file.body == original &&
+        @environment.cid(wire) == evidence &&
+        local_runtime_check_environment_is_original(wire, file) else {
+        return Err(CustodyLost)
+      }
+      Ok(
+        Some(
+          @rows.adopted_relation_catalog_read(wire, original, (
+            retained,
+            execution,
+            survives,
+          ) => {
+            self.fund_saved_result_read_metadata(
+              retained,
+              execution,
+              retain_output=survives,
+            )
+          }),
+        ),
+      )
+    })
+  })
+}
+
+///|
 /// Check supplies its exact publication selection. An installation has
 /// no prior Check and supplies the original co-installed documents instead.
 pub(all) enum NativeLocalHttpSourceEffects {
@@ -1343,6 +1394,11 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
   } else {
     (None, None)
   }
+  let adopted_relation_catalog = match
+    self.adopted_relation_catalog_in_original_read(context.environment) {
+    Ok(original) => original
+    Err(issue) => return Err(issue)
+  }
   let sources = []
   for document in documents {
     if document.uses_shared_http_source() {
@@ -1351,6 +1407,7 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
           document,
           context.environment,
           bindings,
+          adopted_relation_catalog,
           original_registry~,
           store_commands~,
         ) {
