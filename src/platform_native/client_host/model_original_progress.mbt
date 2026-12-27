@@ -403,11 +403,31 @@ fn NativeClientMockModelWork::original_model_execution_driver(
   )
   self.original_scheduled_model_driver(
     step => {
-      self.with_scheduled_model_original_read(
+      // Carry the refusal as a value until Business has regained its Read.
+      // A failed return must not be mistaken for a stopped, unsent call.
+      self
+      .with_scheduled_model_original_read(
         operation,
-        () => step().map_err(model_issue),
+        () => {
+          match step() {
+            Ok(_) => Ok(None)
+            Err(Transport(RawPolicy(Authorization(@authorization.Denied)))) if self.entry_refusal
+              is Some(RawDenied(_)) => Ok(Some(@local.AuthorizationRefused))
+            Err(issue) => Err(model_issue(issue))
+          }
+        },
         operation_issue,
       )
+      .bind(refusal => {
+        match refusal {
+          None => Ok(())
+          Some(reason) =>
+            self
+            .stop_unsent_model_execution(observe_terminal)
+            .map_err(model_issue)
+            .bind(_ => Err(@local.ModelDispatchRefused(reason)))
+        }
+      })
     },
     () => {
       self.with_scheduled_model_original_read(

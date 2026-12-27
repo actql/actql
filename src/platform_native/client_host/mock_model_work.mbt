@@ -2,6 +2,12 @@
 const NATIVE_MODEL_TURN_STEPS : Int32 = 31
 
 ///|
+priv enum ModelEntryRefusal {
+  NotPersisted
+  RawDenied(String)
+}
+
+///|
 // Caller retention inside the existing Native Host, not another Model,
 // Resource, Journal or cleanup owner. The installing caller funds this fixed
 // control and retains it before attempting open; the original Model read
@@ -45,7 +51,7 @@ struct NativeClientMockModelWork {
   mut entry_recorded : Bool
   mut entry_attempt : (Int32, String)?
   mut file_stop_notice : NativeFileModelStopNotice?
-  mut entry_not_recorded : Bool
+  mut entry_refusal : ModelEntryRefusal?
   mut entry_issue : NativeLocalAdoptionIssue?
   mut settlement_raw_funding : @publication.BoundModelRawResponse?
   mut settlement : NativeMockModelSettlement?
@@ -194,7 +200,7 @@ fn prepare_native_client_model_work(
     entry_recorded: false,
     entry_attempt: None,
     file_stop_notice: None,
-    entry_not_recorded: false,
+    entry_refusal: None,
     entry_issue: None,
     settlement_raw_funding: None,
     settlement: None,
@@ -1168,7 +1174,7 @@ fn NativeClientMockModelWork::bind_prepared_dispatch(
         self.entry_recording = false
         self.entry_recorded = false
         self.entry_attempt = None
-        self.entry_not_recorded = false
+        self.entry_refusal = None
         self.entry_issue = None
         @model.model_call_entry_persistence(entry, prepared, () => {
           self.entry_observation(entry, prepared)
@@ -1230,7 +1236,7 @@ fn NativeClientMockModelWork::entry_observation(
       Some(acknowledgement) => @model.Saved(acknowledgement)
       None => @model.Unknown
     }
-  } else if self.entry_not_recorded {
+  } else if self.entry_refusal is Some(_) {
     @model.NotRecorded
   } else if self.entry_issue is Some(_) {
     @model.Unknown
@@ -1268,7 +1274,20 @@ pub fn NativeClientMockModelWork::persist_entry_in_original_read(
       is Err(issue) {
       // No persistence call has run. Keep the transport cleanup with its
       // original Runtime and make the same Entry's refusal observable.
-      self.entry_not_recorded = true
+      // Borrow the attempt identity while the entering slot is still live.
+      // Cleanup retires this view, and cannot manufacture a persistence ACK.
+      self.entry_refusal = if issue
+        is Transport(RawPolicy(Authorization(@authorization.Denied))) &&
+        work.installation.cooperative is Some(RegisteredCooperative(_)) &&
+        self.claimed_model_resume() is Some(_) &&
+        @model.model_call_entry_persistence_originals(
+          entry, prepared, admission,
+        )
+        is Some((_, 0, _, attempt, _, _)) {
+        Some(RawDenied(@publication.run_evidence_value_identity(attempt)))
+      } else {
+        Some(NotPersisted)
+      }
       return Err(issue)
     }
   }

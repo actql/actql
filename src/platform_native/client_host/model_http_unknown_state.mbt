@@ -499,6 +499,30 @@ fn NativeLocalFileRun::defer_unknown_http_stop(
 }
 
 ///|
+/// The live pre-entry refusal proves no journal write was attempted. An
+/// ordinal, Entry or settlement in this same cut contradicts that proof.
+fn require_absent_model_attempt(
+  reads : NativeClientJournalReadAccess,
+  scope : String,
+  attempt : String,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let ordinal = @model.model_call_entry_journal_scope_ordinal_key(scope, 0)
+  for
+    (table, key) in [
+      (ordinal.namespace_name, ordinal.key),
+      ("client_model_call_originals", attempt),
+      ("client_model_call_settlements", attempt),
+    ] {
+    match (reads.read_bounded)(table, key, 1L) {
+      Err(@sqlite.NotFound) => ()
+      Ok(_) | Err(@sqlite.BodyTooLarge) => return Err(CustodyLost)
+      Err(issue) => return Err(Physical(issue))
+    }
+  }
+  Ok(())
+}
+
+///|
 fn require_unsettled_model_ordinal(
   reads : NativeClientJournalReadAccess,
   scope_cid : String,
@@ -673,11 +697,34 @@ fn NativeClientMockModelWork::closed_http_dispatch_refusal(
   guard !self.closing &&
     !self.closed &&
     !self.advancing &&
-    self.entry_recorded &&
     self.entry is Some(entry) &&
     self.active is Some(active) &&
     @infer.execution_stopped(active) &&
-    self.provider_role is PortableHttp(http) &&
+    self.provider_role is PortableHttp(http) else {
+    return None
+  }
+  if self.entry_refusal is Some(RawDenied(_)) {
+    guard entry.slot == 0 &&
+      self.entry_recording &&
+      !self.entry_recorded &&
+      self.entry_issue is None &&
+      self.entry_attempt is None &&
+      self.acknowledged_http_call is None &&
+      http.registration is None &&
+      http.cooperative_calls.get(0) is Some(None) &&
+      self.restored_model_entries == 0 &&
+      self.resumption is Some(resumed) &&
+      resumed.inventory() is Some(prefix) &&
+      prefix.inventory.entered_slots == 0 &&
+      !prefix.inventory.unresolved &&
+      prefix.slots.get(0) is Some(Untouched) &&
+      @infer.stopped_attempt_count(active) == Some(0) &&
+      !@infer.unknown_calls(active) else {
+      return None
+    }
+    return Some(AuthorizationRefused)
+  }
+  guard self.entry_recorded &&
     @infer.stopped_calls_resolved_except_unsent(active, entry) else {
     return None
   }
@@ -898,6 +945,36 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
           match journal.recheck_model_run_cut(self.request, operations.reads) {
             Ok(_) => ()
             Err(issue) => return Err(issue)
+          }
+          if self.entry_refusal is Some(RawDenied(attempt)) {
+            guard supersede_producer_stop &&
+              self.resumption is Some(resumed) &&
+              resumed.input() is Some(input) &&
+              dispatch_refusal is Some(AuthorizationRefused) else {
+              return Err(CustodyLost)
+            }
+            let scope = @publication.model_invocation_scope_cid(input.scope)
+            let index = match
+              (operations.reads.read_bounded)(
+                "client_model_call_scopes",
+                input.receipt.run_definition_cid,
+                @model.MODEL_SCOPE_INDEX_MAX_BYTES.to_int64(),
+              ) {
+              Ok(row) => row
+              Err(issue) => return Err(Physical(issue))
+            }
+            guard @model.read_model_scope_index(index.revision, index.body)
+              is Some(locations) &&
+              locations.any(item => {
+                item.scope_cid == scope && item.input_cid == input.receipt.cid
+              }) else {
+              return Err(CustodyLost)
+            }
+            match
+              require_absent_model_attempt(operations.reads, scope, attempt) {
+              Ok(_) => ()
+              Err(issue) => return Err(issue)
+            }
           }
           let proof = if strict_failure {
             match

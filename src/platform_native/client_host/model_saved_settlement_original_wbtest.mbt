@@ -748,3 +748,36 @@ test "dependent Model success Journal points select the exact originating slot a
   assert_true(select(store, requested, first_cap) is Err(CustodyLost))
   database.close_checked().unwrap()
 }
+
+///|
+test "pre-entry refusal rejects an ordinal, original Entry or settlement independently" {
+  let (database, journal, _) = journal_start_operation_fixture(
+    "pre-entry-refusal",
+  )
+  let reads = journal_test_read_access(database, [])
+  let check = (scope, attempt) => {
+    journal.transaction_with_reads(
+      () => require_absent_model_attempt(reads, scope, attempt),
+      reads=Some(reads),
+    )
+  }
+  let scope = "sha256:" + "a".repeat(64)
+  let other = "sha256:" + "b".repeat(64)
+  let first = "sha256:" + "c".repeat(64)
+  let second = "sha256:" + "d".repeat(64)
+  let ordinal = @model.model_call_entry_journal_scope_ordinal_key(scope, 0)
+  check(scope, first).unwrap()
+  database
+  .insert(ordinal.namespace_name, ordinal.key, @utf8.encode(first))
+  .unwrap()
+  |> ignore
+  assert_true(check(scope, first) is Err(CustodyLost))
+  check(other, first).unwrap()
+  database.insert("client_model_call_originals", first, b"x").unwrap() |> ignore
+  assert_true(check(other, first) is Err(CustodyLost))
+  check(other, second).unwrap()
+  database.insert("client_model_call_settlements", second, b"xx").unwrap()
+  |> ignore
+  assert_true(check(other, second) is Err(CustodyLost))
+  database.close_checked().unwrap()
+}
