@@ -419,7 +419,7 @@ async function reviewerMetadata(site: Site, connectClient: typeof connect) {
     await assert.rejects(reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer}),
       {code: 'CheckpointAnswerDenied', status: 403});
     await assert.rejects(reader.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer}),
-      {code: 'ClientConnectionDenied', status: 403});
+      {code: 'CheckpointAnswerDenied', status: 403});
     const connection = {mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []};
     assert.ok(waiting.control);
     for (const [operation, fields] of [
