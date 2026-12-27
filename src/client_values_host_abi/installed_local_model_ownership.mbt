@@ -119,10 +119,18 @@ async fn InstalledLocalModelOwnership::publish_evaluation(
   self : Self,
   issuer~ : @installed_host.NativeClientMockModelWork? = None,
 ) -> Unit noraise {
-  if self.evaluation_published && self.evaluation is Some(evaluation) {
-    self.evaluation_published = false
-    for work in self.work {
-      evaluation.publish(work, issuer.unwrap_or(work))
-    }
+  guard self.evaluation_published && self.evaluation is Some(evaluation) else {
+    return
+  }
+  self.evaluation_published = false
+  // Ordinary initial and resumed publications issue the observation on the
+  // leading Work. File Effect supplies the issuer of its own receipt.
+  let selected = match issuer {
+    Some(_) => issuer
+    None => self.work.get(0)
+  }
+  guard selected is Some(original) else { return }
+  for work in self.work {
+    evaluation.publish(work, original)
   }
 }
