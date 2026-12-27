@@ -27,7 +27,7 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
       openSelectedRows: () => SelectedRunRowsPort,
     ) {
       const storage: ObservationStorage = {
-        initialize({ref, requestId, scope, revision, context, maxRuns = 1024}) {
+        initialize({ref, requestId, scope, revision, context, maxRuns}) {
           const trace = snapshotObservationContext(context);
           if (!initialize(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid,
             requestId, scope, revision, trace === undefined ? undefined : JSON.stringify(trace), maxRuns)) {

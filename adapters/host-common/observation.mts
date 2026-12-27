@@ -54,7 +54,7 @@ type EmitOptions = Readonly<{
 
 type StorageBinding = Readonly<{ref: RunReference; scope: string; revision: string}>;
 export type ObservationStorage = Readonly<{
-  initialize(input: StorageBinding & Readonly<{requestId: string; context?: unknown; maxRuns?: number}>): SynchronousRuntimeData;
+  initialize(input: StorageBinding & Readonly<{requestId: string; context?: unknown; maxRuns: number}>): SynchronousRuntimeData;
   consume(input: StorageBinding & Readonly<{bytes: number; maxRecords: number; maxBytes: number;
     ownerFactKey?: string}>): Readonly<{accepted: boolean; repeated?: boolean; context?: ObservationContext}> | undefined;
   close?(): SynchronousRuntimeData;
