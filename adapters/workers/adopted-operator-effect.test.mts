@@ -14,6 +14,7 @@ import {nativeLocalDefaultAssets, workerdRuntimeOriginals} from '../../scripts/n
 import {canonicalJson, contentCid} from '../../scripts/fixtures/configuration-wire.mjs';
 import {nativeFiniteRunPolicyFixture} from '../../scripts/fixtures/native-finite-run-policy.mjs';
 import {checkWorkerNodeBuiltins, runtimeProfile} from './runtime.mjs';
+import {collectionProgram} from '../../scripts/fixtures/packed-collection-program.fixture.mjs';
 
 const hostHome = '/home/worker';
 const stateParent = hostHome + '/state';
@@ -31,7 +32,7 @@ function permission(entry_id: string, resource: string, operations: string[], sc
     connection: {any_of: [scope]}, resource: {any_of: [resource]}, operation: {any_of: operations}};
 }
 
-async function operatorFiles(runtimeWire: string, world: ReturnType<typeof githubCommentWorld>) {
+async function operatorFiles(runtimeWire: string, world: ReturnType<typeof githubCommentWorld>, sourceFreeMaxWork?: number) {
   const assets = nativeLocalDefaultAssets();
   const asset = (role: string) => assets.get(role)!.toString('utf8');
   const fixture = async (name: string) => JSON.parse(await readFile(new URL(
@@ -46,7 +47,8 @@ async function operatorFiles(runtimeWire: string, world: ReturnType<typeof githu
     store_authority_cid: 'sha256:' + createHash('sha256').update(store).digest('hex'),
     retention_policy_wire: canonicalJson(retainedPolicy),
     source_free: {registry: asset('registry'), values: asset('values'), fragment: asset('fragment'),
-      ordered: asset('ordered'), result_policy_cid: policyCid, result_policy_wire: resultPolicyWire},
+      ordered: asset('ordered'), result_policy_cid: policyCid, result_policy_wire: resultPolicyWire,
+      ...(sourceFreeMaxWork === undefined ? {} : {max_work: sourceFreeMaxWork})},
   });
   delete read.native.result_read.expires_at;
   Object.assign(read.native.result_read, {data_policy_cids: [policyCid],
@@ -242,4 +244,43 @@ test('the installed Workerd Operator approves one original Effect and reopens it
     } finally {
       await runtime.dispose();
     }
+
+    await t.test('the adopted Source-free work limit survives the original failed Run reopening', async evidence => {
+      const workLimit = 100000;
+      let outbound = 0;
+      const bounded = new Miniflare(convertV4MiniflareOptions({...runtimeProfile,
+        modules: true, script: worker.text,
+        outboundService() { outbound++; throw new Error('Unexpected external request'); },
+      }));
+      const exchange = async (path: string, body: unknown) => {
+        const reply = await bounded.dispatchFetch('http://worker.test/' + path, {
+          method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
+        });
+        assert.equal(reply.status, 200, await reply.clone().text());
+        return reply.json() as Promise<{snapshot: {ref: RunReference; runId: string; revision: number;
+          status: string; stop: string; resultAvailable: boolean; terminalError: {code: string; message: string};
+          resultRefusal: string}; starts: RunReference[]; diagnostics?: unknown[]}>;
+      };
+      try {
+        const originals = workerdRuntimeOriginals('a'.repeat(40));
+        const first = await exchange('bounded-collection', {
+          originals, files: await operatorFiles(originals.wire, world, workLimit), program: collectionProgram(100000),
+        });
+        evidence.diagnostic(JSON.stringify(first));
+        assert.equal(first.snapshot.status, 'failed');
+        assert.equal(first.snapshot.stop, 'confirmed');
+        assert.equal(first.snapshot.resultAvailable, false);
+        assert.equal(first.snapshot.resultRefusal, 'ResultDescriptionUnavailable');
+        assert.equal(first.snapshot.terminalError.code, 'ACTQL_E_UNPUBLISHED_RUN');
+        assert.match(first.snapshot.terminalError.message, /setting=native\.run\.source_free\.max_work/u);
+        assert.match(first.snapshot.terminalError.message, /policy=100000;/u);
+        assert.deepEqual(first.starts, [first.snapshot.ref]);
+        const cold = await exchange('bounded-reopen', first.snapshot.ref);
+        assert.deepEqual(cold.snapshot, first.snapshot);
+        assert.deepEqual(cold.starts, []);
+        assert.equal(outbound, 0);
+      } finally {
+        await bounded.dispose();
+      }
+    });
   });
