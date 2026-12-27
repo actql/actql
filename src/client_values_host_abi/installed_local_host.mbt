@@ -1441,18 +1441,23 @@ pub fn client_admit_installed_configured_https_peer(
   operation : String,
 ) -> Result[String?, String] {
   if original.configured_https_scope is Some(_) &&
-    original.journal is Some(journal) &&
-    (
-      journal.accepts_configured_https_peer(mode, principal) ||
+    original.journal is Some(journal) {
+    if journal.accepts_configured_https_peer(mode, principal) ||
       journal.accepts_configured_https_checkpoint_peer(
         mode, principal, operation,
       ) ||
       (
         operation == "resolve" &&
         journal.accepts_configured_https_effect_resolver(mode, principal)
-      )
-    ) {
-    return Ok(None)
+      ) {
+      return Ok(None)
+    }
+    if operation == "resolve" &&
+      journal.accepts_configured_https_checkpoint_peer(
+        mode, principal, "checkpoint-review",
+      ) {
+      return Err("CheckpointAnswerDenied")
+    }
   }
   if operation == "check" {
     return installed_check_unavailable(original).map(wire => Some(wire))

@@ -811,7 +811,7 @@ const authorization = JSON.parse(readFileSync(process.env.PACKED_EFFECT_AUTHORIZ
     ? 'target-read-authorization.json' : modelApproval
     ? 'model-approval-authorization.json' : 'authorization.json'), 'utf8'));
 const foreignAdmissionActor = process.argv[2] === 'admission-foreign-actor';
-if (foreignAdmissionActor || targetReadCombined) {
+if (foreignAdmissionActor) {
   // A recognized review reader can negotiate the real Host connection but
   // has no access to the owner's Run. This is not an invalid transport token.
   authorization.reviewReaders = [...authorization.reviewReaders, 'admission-review-reader'];
@@ -964,7 +964,8 @@ if (process.env.PACKED_RCE_TRANSPORT === 'https') {
     const account = readFileSync(resolve(configuration, config.account_config));
     remoteInstallation = {...installation, authorization: {principal, connection,
       realization: 'source-free-values',
-      currentAccount: subject => subject === principal ? account : undefined,
+      currentAccount: subject => subject === principal || (targetReadCombined && subject === 'admission-review-reader' &&
+        config.native.local.effect_review_readers.includes(subject)) ? account : undefined,
       observe: authorization.observe}};
   }
   remoteHost = await openInstalledRemoteHttpHost({...remoteInstallation,
@@ -1170,6 +1171,7 @@ try {
     }
     if (step === 'target-answer') {
       assert.ok(index < 2);
+      const verifyReviewReader = targetReadCombined && index === 0 && connection.mode === 'remote';
       const signer = adoptedEffectOriginal.packedCompositionSigner(installation.directory,
         userInfo().username, ref.authorityScopeCid);
       if (targetReadCombined && index === 0) {
@@ -1190,6 +1192,13 @@ try {
       }
       const {signCheckpointAnswer} = await import('@actql/node');
       const signed = [await signCheckpointAnswer(checkpoint, 'approved', signer)];
+      if (verifyReviewReader) {
+        const reader = await connect({...connection, token: 'admission-review-token'});
+        try {
+          const review = await reader.reviewCheckpoint(checkpoint);
+          assert.equal('sha256:' + createHash('sha256').update(review.bytes).digest('hex'), checkpoint.reviewProjectionCid);
+        } finally {await reader.close();}
+      }
       if (targetReadCombined) {
         writeFileSync('target-answer-' + index + '.json', JSON.stringify(signed));
         if (index === 0) writeFileSync('target-approval-expiry', String(Date.parse(checkpoint.expiresAt)));
@@ -1218,10 +1227,31 @@ try {
         } finally { journal.close(); }
         const repeated = await client.resolveCheckpoints(answered.signed);
         assert.deepEqual(repeated.results.map(item => item.status), ['duplicate']);
-        if (index === 0 && connection.mode === 'remote') {
+        if (verifyReviewReader) {
           const foreign = await connect({...connection, token: 'admission-review-token'});
           try {
-            await assert.rejects(foreign.resolveCheckpoints(answered.signed), {code: 'CheckpointAnswerDenied'});
+            const before = await waitFor(async () => {
+              const state = await execution.status();
+              return state.status === 'waiting_checkpoint' ? state : undefined;
+            });
+            const journal = new DatabaseSync(resolve(installation.directory, 'state', 'client.sqlite3'), {readOnly: true});
+            try {
+              const rows = journal.prepare("SELECT namespace, record_key, revision, body FROM actql_records " +
+                "WHERE namespace IN ('client_runs', 'client_run_checkpoint_archives', 'effect_continuation_custody', " +
+                "'client_effect_ledger_entries', 'client_effect_row_receipt') ORDER BY namespace, record_key");
+              const snapshot = () => rows.all().map(({body, ...record}) => ({...record,
+                digest: createHash('sha256').update(body).digest('hex')}));
+              const version = journal.prepare('PRAGMA data_version');
+              const beforeVersion = version.get();
+              const saved = snapshot();
+              await assert.rejects(foreign.resolveCheckpoints(answered.signed),
+                {code: 'CheckpointAnswerDenied', status: 403});
+              assert.deepEqual(version.get(), beforeVersion);
+              assert.deepEqual(snapshot(), saved);
+            } finally {journal.close();}
+            const after = await execution.status();
+            assert.equal(after.run_id, before.run_id);
+            assert.equal(after.revision, before.revision);
           } finally {await foreign.close();}
         }
       }
@@ -1899,18 +1929,27 @@ try {
     const connection = config.native.local.connection;
     const attestation = 'key/initial-host-attestation';
     const permission = residentSourceFixturePermission;
-    const adoptingAccount = canonicalJson({...finite, entries: [
+    const ownerEntries = [
       ...finite.entries,
       ...entries,
       permission('reviewer-run', 'run', 'resolve'), permission('host-attestation', attestation, 'sign'),
       permission('effect-issuer', 'credential/' + issuer, 'issue'),
-    ].map((entry: ReturnType<typeof permission>) => ({...entry, principal: {any_of: [principal]}}))
-      .toSorted((left, right) => left.entry_id.localeCompare(right.entry_id))});
+    ].map((entry: ReturnType<typeof permission>) => ({...entry, principal: {any_of: [principal]}}));
+    const targetReadHttps = environment.PACKED_TARGET_READ_COMBINED === '1' && environment.PACKED_RCE_TRANSPORT === 'https';
+    const reviewReaders = [principal];
+    if (targetReadHttps) {
+      const reader = 'admission-review-reader';
+      reviewReaders.push(reader);
+      ownerEntries.push({...permission('target-review-reader', 'run', 'read'),
+        principal: {any_of: [reader]}, connection: {any_of: [connection]}});
+    }
+    const adoptingAccount = canonicalJson({...finite, entries:
+      ownerEntries.toSorted((left, right) => left.entry_id.localeCompare(right.entry_id))});
     const effectFiles = {profile_file: 'effect.json', site_file: 'site.json',
       publication_file: 'effect-publication.json', issuer_file: 'effect-issuer.json'};
-    const {reviewReaders} = JSON.parse(await readFile(environment.PACKED_EFFECT_AUTHORIZATION ??
+    const {reviewReaders: authoredReviewReaders} = JSON.parse(await readFile(environment.PACKED_EFFECT_AUTHORIZATION ??
       join(root, 'authorization.json'), 'utf8'));
-    assert.deepEqual(reviewReaders, [principal]);
+    assert.deepEqual(authoredReviewReaders, [principal]);
     config.native.local.principal = principal;
     config.native.local.effect_http_installation = effectFiles;
     config.native.local.effect_review_readers = reviewReaders;
