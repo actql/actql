@@ -1,5 +1,5 @@
 ///|
-test "initial Model continuation requires a settled prefix and a proven untouched suffix" {
+test "initial Model continuation needs the captured first response and an untouched suffix" {
   let attempt : NativeRecoveredModelAttempt = {
     cid: "sha256:" + "a".repeat(64),
     has_ordinal: true,
@@ -15,7 +15,7 @@ test "initial Model continuation requires a settled prefix and a proven untouche
       )
     }).map(inventory => {
       let original : NativeModelRecoveryInventory = { inventory, slots, }
-      (original.has_settled_prefix(), original.is_complete())
+      (original.has_replayable_prefix(), original.is_complete())
     })
   }
   assert_eq(
@@ -29,6 +29,21 @@ test "initial Model continuation requires a settled prefix and a proven untouche
   assert_eq(inspect([Untouched], None).unwrap(), (false, false))
   assert_eq(
     inspect([Settled(attempt), Pending(attempt), Untouched], Some((19L, 3L))).unwrap(),
+    (true, false),
+  )
+  assert_eq(
+    inspect([Pending(attempt), Untouched], Some((7L, 1L))).unwrap(),
+    (false, false),
+  )
+  assert_eq(
+    inspect([Settled(attempt), Pending(attempt)], Some((19L, 3L))).unwrap(),
+    (false, false),
+  )
+  assert_eq(
+    inspect(
+      [Settled({ ..attempt, has_ordinal: false, }), Untouched],
+      Some((12L, 2L)),
+    ).unwrap(),
     (false, false),
   )
   assert_true(

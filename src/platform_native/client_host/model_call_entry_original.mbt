@@ -184,7 +184,7 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
           return (match resumed.owner {
               CheckpointOwner(claim) => claim.matches_run(record)
               SettledOwner(initial) =>
-                initial.saved.inventory.has_settled_prefix() &&
+                initial.saved.inventory.has_replayable_prefix() &&
                 initial.matches_run(record)
             }) &&
             resumed.input() is Some(input) &&

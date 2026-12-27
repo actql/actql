@@ -1,7 +1,7 @@
 ///|
 /// The same Store's current owner can inspect a saved Model Work. Observers
 /// require full settlement. Explicit retry can use the same initial claim
-/// only for a verified settled prefix followed by untouched slots.
+/// only with a saved first response and a verified untouched suffix.
 struct NativeSettledModelCompletion {
   request : @host.ClientRequestIdentity
   definition_cid : String
@@ -44,12 +44,14 @@ fn NativeModelRecoveryInventory::is_complete(self : Self) -> Bool {
 
 ///|
 /// The authenticated census includes every Entry and its reservation.
-/// No unanswered Entry, missing first response or completed scope can send.
-fn NativeModelRecoveryInventory::has_settled_prefix(self : Self) -> Bool {
+/// The first settlement owns the captured input. Later unanswered entries
+/// are restored as unknown, never sent again. Core decides whether an
+/// untouched slot may run under the original on_non_success mode.
+fn NativeModelRecoveryInventory::has_replayable_prefix(self : Self) -> Bool {
   let census = self.inventory
-  !census.unresolved &&
   census.entered_slots > 0 &&
-  census.entered_slots < census.slots
+  census.entered_slots < census.slots &&
+  self.slots[0] is Settled({ has_ordinal: true, .. })
 }
 
 ///|
@@ -62,7 +64,7 @@ fn NativeSettledModelCompletion::allows_suffix(
 ) -> Bool {
   let scope = self.saved.input.scope
   let boundary = @publication.model_invocation_scope_boundary(scope)
-  self.saved.inventory.has_settled_prefix() &&
+  self.saved.inventory.has_replayable_prefix() &&
   account.configuration_cid() == boundary.configuration_cid &&
   account.account_id() == boundary.account_id &&
   @values.timestamp_epoch_milliseconds(at) is Some(now) &&
@@ -653,7 +655,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       return Ok(None)
     }
     if !settled.saved.inventory.is_complete() &&
-      !settled.saved.inventory.has_settled_prefix() {
+      !settled.saved.inventory.has_replayable_prefix() {
       // Compare the existing failure Write against the observed first-start
       // revision. A cold Read cannot supply the producer's physical stop.
       return mark_unsettled(saved.definition, settled.request, settled.revision)
@@ -661,7 +663,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
     // A crash after the first settlement COMMIT can leave a staged input
     // name. Use the same exclusive Store and committed evidence recovery
     // before allowing the next Entry, outside the snapshot transaction.
-    if settled.saved.inventory.has_settled_prefix() {
+    if settled.saved.inventory.has_replayable_prefix() {
       let recovered = self.with_original_model_settlement_journal((
         host,
         operations,
