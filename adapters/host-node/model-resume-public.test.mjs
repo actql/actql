@@ -1655,7 +1655,7 @@ for (const [finishWaitingModel, title] of [
   test(`public Source and Model local: ${title}`, async t => {
     const f = await fixture(t, {transport: 'local', acquired: true, permitCancellation: true,
       observeSourceModelBoundary: true, finishWaitingModel,
-      ...(finishWaitingModel === 'cancel' ? {} : {modelAuthorizationLimits: {checkpoint_ttl_ms: 6000}})});
+      modelAuthorizationLimits: {checkpoint_ttl_ms: 6000}});
     const closed = f.phase('wait');
     if (finishWaitingModel === 'cancel') assert.equal(closed.cancellation?.kind, 'accepted');
     assert.equal(closed.status, 'cancelled');

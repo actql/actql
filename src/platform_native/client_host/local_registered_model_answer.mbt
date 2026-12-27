@@ -46,6 +46,7 @@ fn NativeLocalJournalCapture::read_registered_model_review(
   at : String,
   fund : (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
   fund_task_read : (Int64) -> Result[Unit, NativeClientRunJournalIssue],
+  signed_answer : Bool,
 ) -> Result[NativeLocalRegisteredModelAnswerRead, NativeLocalAdoptionIssue] {
   self.with_model_checkpoint_original_in_original_read(
     selected,
@@ -66,31 +67,47 @@ fn NativeLocalJournalCapture::read_registered_model_review(
       let operations = queries.operation_access()
       read_key().bind(key => {
         with_saved_model_read(store, operations.publication_read, read => {
-          read_native_model_checkpoint_holding(
-            read,
-            waiting.checkpoint.artifact,
-            limits,
-            self.crypto,
-            key,
-            at,
-            current,
-            (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
-            bytes => fund_task_read(bytes) is Ok(_),
-          ).bind(result => {
+          let binding = if signed_answer &&
+            @checkpoint.checkpoint_expired_at(waiting.checkpoint.artifact, at)
+            is Ok(true) {
+            guard waiting.submission.state_original is Some(state) &&
+              state.checkpoint_producer_stopped_revision(waiting.checkpoint) ==
+              Some(waiting.waiting_revision) else {
+              return Err(CustodyLost)
+            }
+            read_native_expired_model_answer(
+              read,
+              waiting.checkpoint,
+              limits,
+              self.crypto,
+              key,
+              at,
+              current,
+              (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+              bytes => fund_task_read(bytes) is Ok(_),
+            )
+          } else {
+            read_native_model_checkpoint_holding(
+              read,
+              waiting.checkpoint.artifact,
+              limits,
+              self.crypto,
+              key,
+              at,
+              current,
+              (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+              bytes => fund_task_read(bytes) is Ok(_),
+            ).map(value => value.map(pair => pair.0))
+          }
+          binding.bind(result => {
             guard current() else { return Err(AuthorizationDenied) }
-            guard result is Some(result) else {
+            guard result is Some(binding) else {
               return Ok(MissingModelAnswerInput)
             }
-            // Only the bound Checkpoint and original Run/Submission are needed
-            // for signing. The execution path independently restores its input.
             Ok(
               WaitingForModelAnswer({
                 waiting,
-                original: {
-                  capture: self,
-                  selection: selected,
-                  binding: result.0,
-                },
+                original: { capture: self, selection: selected, binding, },
               }),
             )
           })
@@ -99,6 +116,58 @@ fn NativeLocalJournalCapture::read_registered_model_review(
     },
     missing_review=Some(MissingModelAnswerTarget),
   )
+}
+
+///|
+fn read_native_expired_model_answer(
+  read : @publication_store.NativePublicationRead,
+  checkpoint : NativeClientCheckpointRecord,
+  limits : @checkpoint.WireLimits,
+  crypto : @crypto.Library,
+  key : Bytes,
+  at : String,
+  current : () -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+  fund_physical : (Int64) -> Bool,
+) -> Result[@checkpoint.ModelCheckpointBinding?, NativeClientRunJournalIssue] {
+  read
+  .read_invocation_waiting_holdings(
+    checkpoint.artifact,
+    crypto,
+    key,
+    fund_physical,
+  )
+  .map_err(issue => PublicationObservation(issue))
+  .bind(pair => {
+    let failure = Ref(None)
+    match
+      @host.read_expired_client_model_answer_binding(
+        checkpoint,
+        pair.0,
+        pair.1,
+        limits,
+        at,
+        current,
+        fund,
+        (receipt, _) => {
+          read
+          .read_model_captured_input(receipt, crypto, key, fund_physical)
+          .map_err(issue => {
+            failure.val = Some(issue)
+            @host.InvalidMaterial
+          })
+        },
+      ) {
+      Ok(binding) => Ok(Some(binding))
+      Err(_) if failure.val is Some(Database(@sqlite.NotFound)) => Ok(None)
+      Err(_) =>
+        Err(
+          failure.val
+          .map(issue => PublicationObservation(issue))
+          .unwrap_or(CustodyLost),
+        )
+    }
+  })
 }
 
 ///|
@@ -872,15 +941,42 @@ fn NativeLocalAdoptedModelHostAnswer::commit_registered_model_answer(
   @host.ClientConfiguredCheckpointReply,
   NativeLocalRegisteredModelAnswerIssue,
 ] {
-  let capture = self.capture
-  let materials = self.reviewer.materials
-  let reviewer = materials.reviewer
-  let limits = native_checkpoint_limits()
+  let proof = self.reviewer.materials.original
   guard self.original.grant is SigningGrant(grant) else {
     return Err(RegisteredModelAnswerUnavailable)
   }
   let scope = @credential.local_signing_credential_grant_scope(grant)
-  self.reviewer.verified.finish_configured_answer(attestation => {
+  guard scope.checkpoint_cid == proof.artifact.checkpoint_cid &&
+    scope.run_definition_cid == proof.artifact.checkpoint.run_definition_cid() else {
+    return Err(RegisteredModelAnswerUnavailable)
+  }
+  self.reviewer.commit_model_answer(
+    store,
+    fund,
+    fund_task_read,
+    host_signing=Some((self.key, scope.key_id, signature)),
+  )
+}
+
+///|
+fn NativeLocalRegisteredModelReviewerAnswer::commit_model_answer(
+  self : Self,
+  store : @publication_store.Store,
+  fund : (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
+  fund_task_read : (Int64) -> Result[Unit, NativeClientRunJournalIssue],
+  host_signing~ : (NativeLocalSigningKeyOriginal, String, String)? = None,
+) -> Result[
+  @host.ClientConfiguredCheckpointReply,
+  NativeLocalRegisteredModelAnswerIssue,
+] {
+  let materials = self.materials
+  let reviewer = materials.reviewer
+  let limits = native_checkpoint_limits()
+  guard reviewer.approval_scope is ModelApproval(model) else {
+    return Err(RegisteredModelAnswerUnavailable)
+  }
+  let capture = model.capture
+  self.verified.finish_configured_answer(attestation => {
     let acknowledged = Ref(false)
     capture
     .with_original_journal_entries(
@@ -888,7 +984,9 @@ fn NativeLocalAdoptedModelHostAnswer::commit_registered_model_answer(
       (host, queries, borrowed) => {
         guard physical_equal(host, reviewer.host) &&
           materials.require_current() is Ok(_) &&
-          self.key.require_current_key() is Ok(_) else {
+          host_signing
+          .map(pair => pair.0.require_current_key() is Ok(_))
+          .unwrap_or(true) else {
           return Err(Journal(AuthorizationDenied))
         }
         let operations = queries.operation_access()
@@ -897,22 +995,23 @@ fn NativeLocalAdoptedModelHostAnswer::commit_registered_model_answer(
         .transaction_with_reads(
           () => {
             guard reviewer.installed.current() &&
-              self.key.account.require_current_account() is Ok(_) &&
+              host_signing
+              .map(pair => pair.0.account.require_current_account() is Ok(_))
+              .unwrap_or(true) &&
               @values.epoch_milliseconds_timestamp(
                 @env.now().reinterpret_as_int64(),
               )
               is Some(at) else {
               return Err(AuthorizationDenied)
             }
-            guard scope.run_definition_cid is Some(original_run_cid) else {
-              return Err(CustodyLost)
-            }
+            let original_run_cid = model.selection.run_definition_cid()
+            let checkpoint_cid = model.selection.checkpoint_cid()
             let actual = match
               local_reviewer_proof_snapshot_locked(
                 host.journal,
                 reviewer.request,
                 original_run_cid,
-                scope.checkpoint_cid,
+                checkpoint_cid,
                 reads~,
                 checkpoint_kind=@checkpoint.ModelInvocation,
               ) {
@@ -930,26 +1029,30 @@ fn NativeLocalAdoptedModelHostAnswer::commit_registered_model_answer(
               is Some(before_decode) else {
               return Err(CapacityExceeded)
             }
-            let (answer, plan) = match
-              attestation.prepare_configured_journal_decision(
-                scope.key_id,
-                signature,
-                at,
-                limits,
-                before_decode,
-                (bytes, nodes, depth) => {
-                  fund(bytes, nodes, depth).map_err(_ => {
-                    @host.ClientJournalEncodingIssue::CapacityExceeded
-                  })
-                },
-              ) {
+            let before_encode = (bytes, nodes, depth) => {
+              fund(bytes, nodes, depth).map_err(_ => {
+                @host.ClientJournalEncodingIssue::CapacityExceeded
+              })
+            }
+            let decision = match host_signing {
+              Some((_, host_key, signature)) =>
+                attestation.prepare_configured_journal_decision(
+                  host_key, signature, at, limits, before_decode, before_encode,
+                )
+              None =>
+                attestation
+                .prepare_configured_model_expiry(
+                  at, limits, before_decode, before_encode,
+                )
+                .map(plan => (@host.CloseExpiredCheckpoint, plan))
+            }
+            let (answer, plan) = match decision {
               Ok(value) => value
               Err(_) => return Err(Checkpoint(NeedsOriginalContinuation))
             }
             if answer is @host.CloseExpiredCheckpoint {
-              guard reviewer.approval_scope is ModelApproval(model) &&
-                attestation.waiting_checkpoint() is Some(artifact) &&
-                artifact.checkpoint_cid == model.selection.checkpoint_cid() else {
+              guard attestation.waiting_checkpoint() is Some(artifact) &&
+                artifact.checkpoint_cid == checkpoint_cid else {
                 return Err(CustodyLost)
               }
               let checkpoint = match
@@ -984,10 +1087,15 @@ fn NativeLocalAdoptedModelHostAnswer::commit_registered_model_answer(
               Ok(_) => ()
               Err(issue) => return Err(issue)
             }
-            if !reviewer.installed.current() ||
-              self.key.account.require_current_account() is Err(_) ||
-              !(self.key.projection.export_original() is Ok(projected) &&
-              projected == self.key.exported) {
+            guard reviewer.installed.current() else {
+              return Err(AuthorizationDenied)
+            }
+            if host_signing is Some((key, _, _)) &&
+              (
+                key.account.require_current_account() is Err(_) ||
+                !(key.projection.export_original() is Ok(projected) &&
+                projected == key.exported)
+              ) {
               return Err(AuthorizationDenied)
             }
             Ok(answer)
@@ -1129,7 +1237,16 @@ fn NativeLocalJournalCapture::apply_registered_model_answer(
   let (fund, fund_task_read) = self.model_review_funding()
   let original = match
     self.read_registered_model_review(
-      selected, principal, connection, namespace_id, store, limits, at, fund, fund_task_read,
+      selected,
+      principal,
+      connection,
+      namespace_id,
+      store,
+      limits,
+      at,
+      fund,
+      fund_task_read,
+      input is ResolveSignedModelAnswer(_, _),
     ) {
     Ok(value) => value
     Err(issue) => return Err(RegisteredModelAnswerOriginal(issue))
@@ -1160,6 +1277,14 @@ fn NativeLocalJournalCapture::apply_registered_model_answer(
       )
   }
   answer.bind(answer => {
+    if input is ResolveSignedModelAnswer(_, _) &&
+      @checkpoint.checkpoint_expired_at(
+        review.original.binding.checkpoint(),
+        at,
+      )
+      is Ok(true) {
+      return answer.commit_model_answer(store, fund, fund_task_read)
+    }
     answer
     .adopt_registered_host_answer(authorization)
     .bind(host_answer => {
