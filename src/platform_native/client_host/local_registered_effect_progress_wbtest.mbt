@@ -531,9 +531,9 @@ test "registered progress funds member positions separately from row storage" {
   assert_eq(split.scalar_words - base.scalar_words, 24L)
   assert_eq(split.owned_wire_bytes, base.owned_wire_bytes)
   assert_eq(split.owned_utf16_units, 0L)
-  // One more request and its progress code, without a new member.
-  assert_eq(extra.record_headers - split.record_headers, 1L)
-  assert_eq(extra.reference_slots - split.reference_slots, 13L)
+  // One more request, its discriminated row, and its progress code.
+  assert_eq(extra.record_headers - split.record_headers, 2L)
+  assert_eq(extra.reference_slots - split.reference_slots, 14L)
   assert_eq(extra.scalar_words - split.scalar_words, 4L)
   assert_true(registered_effect_application_controls(-1L, 1L) is None)
   assert_true(registered_effect_application_controls(1L, -1L) is None)
