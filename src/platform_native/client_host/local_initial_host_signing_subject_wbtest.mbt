@@ -84,12 +84,11 @@ test "explicit Host Sign denial is distinct from missing Sign before any claim" 
   assert_true(
     host.restore_initial_host_signing_account(installed) is Err(HostSignDenied),
   )
-  for table in [
-    "client_local_grant_originals",
-    "client_local_signing_candidate_originals",
-    "client_local_signing_result_originals",
-    "client_local_host_attestation_prepared_originals",
-  ] {
+  for
+    table in [
+      "client_local_grant_originals", "client_local_signing_candidate_originals",
+      "client_local_signing_result_originals", "client_local_host_attestation_prepared_originals",
+    ] {
     assert_true(host.database.scan_after(table, "") is Err(@sqlite.NotFound))
   }
   host.close().unwrap()

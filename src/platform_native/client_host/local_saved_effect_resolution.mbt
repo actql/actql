@@ -740,7 +740,9 @@ fn NativeLocalEffectReviewerBinding::checkpoint_attestation_account(
   if key is (ExternalEffectReviewerKey(_) | ConfiguredReviewerKey(_)) &&
     self.approval_scope.capture() is Some(capture) {
     self.host.restore_initial_host_account_for_configured_answer(
-      capture, "host.json", self.installed,
+      capture,
+      "host.json",
+      self.installed,
     )
   } else {
     self.host.restore_initial_host_signing_account(self.installed)
@@ -756,9 +758,8 @@ fn prepare_saved_checkpoint_attestation(
   NativeLocalInitialHostAttestationSigning,
   NativeLocalSavedEffectResolutionIssue,
 ] {
-  let account = match authenticated.binding.checkpoint_attestation_account(
-    materials.key,
-  ) {
+  let account = match
+    authenticated.binding.checkpoint_attestation_account(materials.key) {
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionAccount(issue))
   }
