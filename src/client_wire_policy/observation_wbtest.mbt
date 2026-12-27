@@ -191,4 +191,86 @@ test "observation projects only the original typed facts and the admitted HTTP m
     { ..facts, statusCode: Some(600.0), },
   )
   assert_eq(suppressed.length(), 3)
+  let diagnostic_settings = {
+    ..settings,
+    eventLevel: "diagnostic",
+    operations: ["run", "infer"],
+    correlations: ["task"],
+  }
+  for
+    (phase, kind) in [
+      (
+        "original_model_acquired_effect_evidence", "invocation.foreign_captured_input",
+      ),
+      (
+        "original_effect_source_unit_result_export", "export.completed.unavailable",
+      ),
+      ("original_effect_source_unit_artifact", "run.foreign_original"),
+      ("original_infer_component", "call_scope.foreign_input"),
+    ] {
+    let routes = (profile.diagnostic)(
+      diagnostic_settings,
+      "dispatch_failed",
+      Some(phase),
+    )
+    assert_true(
+      routes
+      is [
+        { operation: "infer", primaryOnly: true, .. },
+        { operation: "run", primaryOnly: false, .. },
+      ],
+    )
+    let primary : ObservationFailure = {
+      code: "MoonBitHostFailure",
+      phase,
+      kind,
+      task: Some(4.0),
+      unit: Some(2.0),
+      step: Some(5.0),
+    }
+    let dispatch = {
+      ..facts,
+      event: "dispatch_failed",
+      diagnostic: Some(routes[1]),
+      primaryDiagnostic: Some(primary),
+      ingress: false,
+    }
+    assert_true(
+      (profile.project)(diagnostic_settings, dispatch)
+      is [
+        Text("actql.operation", "run"),
+        Text("actql.event", "dispatch_failed"),
+        Text("actql.observation.version", "actql-observation/0.1"),
+        Text("error.type", "MoonBitHostFailure"),
+        Text("actql.failure.phase", actual_phase),
+        Text("actql.failure.kind", actual_kind),
+        Numeric("actql.task.ordinal", 4.0),
+        Numeric("actql.unit.ordinal", 2.0),
+        Numeric("actql.step.ordinal", 5.0),
+      ] &&
+      actual_phase == phase &&
+      actual_kind == kind,
+    )
+    let no_occurrence = {
+      ..primary,
+      task: Some(-1.0),
+      unit: Some(2.5),
+      step: None,
+    }
+    assert_eq(
+      (profile.project)(diagnostic_settings, {
+        ..dispatch,
+        primaryDiagnostic: Some(no_occurrence),
+      }).length(),
+      6,
+    )
+  }
+  assert_true(
+    (profile.diagnostic)(
+      diagnostic_settings,
+      "dispatch_failed",
+      Some("unselected"),
+    )
+    is [{ operation: "run", primaryOnly: false, .. }],
+  )
 }

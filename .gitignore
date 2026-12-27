@@ -71,9 +71,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/account-construction.test.mjs
 !/adapters/host-node/account-only-run-acceptance.test.mjs
 !/adapters/host-node/acquired-direct-publication.test.mjs
-!/adapters/host-node/acquired-effect-computation.test.mjs
 !/adapters/host-node/acquired-effect-keyed-publication.test.mjs
-!/adapters/host-node/acquired-effect-unknown-primary.test.mjs
 !/adapters/host-node/authorization-gate.test.mjs
 !/adapters/host-node/client-cancel-response-loss.fixture.mjs
 !/adapters/host-node/client-cancel-response-loss.test.mjs

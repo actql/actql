@@ -72,11 +72,8 @@ reconstructed from a later Ledger observation.
 The original Result, namespace receiver, checked exception and Task ordinal
 stay unchanged. The existing dispatch owner binds the fixed DATA to its SAME
 original Run reference. No request, tag, CID or authority is issued here.
-An existing cleanup wrapper can retain the original exception in its own
-`primaryFailure` DATA slot. When the wrapper has no own `primaryDiagnostic`,
-the existing dispatch snapshot reads that one original slot's own diagnostic
-and applies the same closed-field validation. It does not walk `cause`, deeper
-wrappers or getters, and never unwraps execution or cleanup ownership.
+The common observation projects the typed failure fields of that Run.
+An observation carries no execution or cleanup ownership.
 
 ## Ownership
 
@@ -90,8 +87,7 @@ It is attached to the original error without replacing its cleanup carrier.
 The existing failure wrappers preserve this own diagnostic DATA slot. A pending
 cleanup may separately expose its fixed owner category, phase and continuation
 state; those observations do not acknowledge stop or resource release.
-The passive helpers in `client-dispatch-diagnostic.mjs` preserve only inert
-DATA. The original failed Run observation can retain its bounded cause message
+The original failed Run observation can retain its bounded cause message
 only under the existing same-Run/control frame and confirmed-stop gates; cold
 reads preserve that exact message without replaying the task or its failure.
 
