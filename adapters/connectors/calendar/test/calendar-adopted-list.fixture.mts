@@ -1034,6 +1034,7 @@ async function readCalendarModelReview(client: Client, run: Execution, state: Ru
 
 type SavedCalendarModel = {directory: string; submission: SubmissionReference; ref: RunReference; runId: string;
   content?: boolean;
+  remote?: {endpoint: string; token: string};
   approval?: Awaited<ReturnType<typeof readCalendarModelReview>>};
 
 async function readCalendarModelCold(path: string) {
@@ -1041,10 +1042,12 @@ async function readCalendarModelCold(path: string) {
     JSON.parse(await readFile(path, 'utf8'));
   const {connect} = await connectInstalled();
   let credentialReads = 0;
-  const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
-    directory: original.directory,
-    resolveSourceSecret() { credentialReads++; throw new Error('UnexpectedCalendarSourceReplay'); },
-  }});
+  const client = original.remote === undefined
+    ? await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
+      directory: original.directory,
+      resolveSourceSecret() { credentialReads++; throw new Error('UnexpectedCalendarSourceReplay'); },
+    }})
+    : await connect({mode: 'remote', durability: 'durable', ...original.remote});
   try {
     const outcome = await client.lookupSubmission(original.submission);
     assert.equal(outcome.kind, 'ready');
@@ -1056,6 +1059,7 @@ async function readCalendarModelCold(path: string) {
       assert.deepEqual(await readCalendarModelReview(client, run, state), original.approval);
     } else {
       assertCalendarModelResult(state);
+      if (original.content) assert.equal(state.control?.physical_stop, 'confirmed');
       await assertCalendarModelOutput(run, original.content === true);
     }
   } finally { await client.close(); }
@@ -1064,12 +1068,12 @@ async function readCalendarModelCold(path: string) {
 }
 
 async function testCalendarModel(t: TestContext, positive: 'internal' | 'delegated' = 'internal',
-  content = false) {
+  content = false, transport: 'local' | 'https' = 'local') {
   const cases = content ? [positive] as const : [positive, 'unclassified', 'weak-original'] as const;
   const program = content ? calendarModelContentProgram : calendarModelProgram;
   for (const model of cases) await t.test(model, async subtest => {
-    const {scratch, directory, configuration, requests, expectedRequests, modelPeer, snapshot} =
-      await adoptCalendar(subtest, {model});
+    const fixture = await adoptCalendar(subtest, {model});
+    const {scratch, directory, configuration, requests, expectedRequests, modelPeer, snapshot} = fixture;
     assert(modelPeer);
     const {ClientError, connect} = await connectInstalled();
     const open = () => connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
@@ -1090,9 +1094,10 @@ async function testCalendarModel(t: TestContext, positive: 'internal' | 'delegat
       scratch.passed();
       return;
     }
-    const client = await open();
+    const remote = transport === 'https' ? await openCalendarClients('https', fixture) : undefined;
     let saved: SavedCalendarModel | undefined;
     try {
+      await using client = await (remote?.connect() ?? open());
       const checked = await client.check(program, {kind: 'program', scope: 'bound_input'});
       if (content) {
         assert.equal(checked.outcome, 'completed');
@@ -1129,6 +1134,7 @@ async function testCalendarModel(t: TestContext, positive: 'internal' | 'delegat
           assert.deepEqual(modelPeer.counts(), {posts: 0, connections: 0, tls: 0});
         } else {
           assertCalendarModelResult(state);
+          if (content) assert.equal(state.control?.physical_stop, 'confirmed');
           await assertCalendarModelOutput(run, content);
           assert.deepEqual(modelPeer.texts, rows.map(row => row.summary));
           assert.equal(modelPeer.counts().posts, rows.length);
@@ -1142,12 +1148,23 @@ async function testCalendarModel(t: TestContext, positive: 'internal' | 'delegat
         assert.equal(original.problem.code, 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN');
         assert.deepEqual(modelPeer.counts(), {posts: 0, connections: 0, tls: 0});
       }
-    } finally { await client.close(); }
+    } finally { await remote?.close(); }
     modelPeer.healthy();
     const before = modelPeer.counts();
     if (saved) {
       const settled = content ? assertCalendarModelContentSettled(directory, saved.ref) : undefined;
-      await assertColdCalendarModel(scratch.path, saved);
+      const coldHost = transport === 'https' ? await openCalendarClients('https', fixture) : undefined;
+      try {
+        if (coldHost !== undefined) {
+          assert('endpoint' in coldHost && typeof coldHost.endpoint === 'string');
+          assert('token' in coldHost && typeof coldHost.token === 'string');
+          assert('ca' in coldHost && typeof coldHost.ca === 'string');
+          await assertColdCalendarModel(scratch.path, saved, process.pid,
+            {endpoint: coldHost.endpoint, token: coldHost.token, ca: coldHost.ca});
+        } else {
+          await assertColdCalendarModel(scratch.path, saved);
+        }
+      } finally { await coldHost?.close(); }
       if (settled) assert.deepEqual(assertCalendarModelContentSettled(directory, saved.ref), settled);
       assert.deepEqual(requests(), expectedRequests);
     }
@@ -1160,11 +1177,20 @@ async function testCalendarModel(t: TestContext, positive: 'internal' | 'delegat
   });
 }
 
-async function assertColdCalendarModel(scratch: string, saved: SavedCalendarModel, producer = process.pid) {
+async function assertColdCalendarModel(scratch: string, saved: SavedCalendarModel, producer = process.pid,
+  remote?: {endpoint: string; token: string; ca: string}) {
   const retained = join(scratch, 'calendar-model-original.json');
+  const env = {...process.env};
+  if (remote !== undefined) {
+    const {endpoint, token, ca} = remote;
+    const caPath = join(scratch, 'calendar-model-cold-ca.pem');
+    await writeFile(caPath, ca, {mode: 0o600, flag: 'wx'});
+    env.NODE_EXTRA_CA_CERTS = caPath;
+    saved = {...saved, remote: {endpoint, token}};
+  }
   await writeFile(retained, JSON.stringify(saved), {mode: 0o600, flag: 'wx'});
   const cold = execute(process.execPath, [fileURLToPath(import.meta.url), modelColdMode, retained],
-    {timeout: 30_000, maxBuffer: 64 * 1024});
+    {env, timeout: 30_000, maxBuffer: 64 * 1024});
   assert(cold.child.pid !== undefined);
   assert.notEqual(cold.child.pid, producer);
   assert.deepEqual(JSON.parse((await cold).stdout), {pid: cold.child.pid, closed: true});
@@ -1212,6 +1238,7 @@ async function testNativeCalendarModel(t: TestContext, content = false) {
   assert.deepEqual(observed.ref, ref);
   const saved: RunState = observed.state;
   assertCalendarModelSucceeded(saved);
+  if (content) assert.equal(saved.control?.physical_stop, 'confirmed');
   const availability = saved.result_availability?.answer;
   assert(availability);
   // The Native status reads the saved observation. The cold SDK read below
@@ -1266,6 +1293,8 @@ if (process.argv[2] === modelColdMode) {
       testCalendarModel(t, 'internal', true));
     test('Native serializes classified Calendar Model output and a cold SDK reopens it', t =>
       testNativeCalendarModel(t, true));
+    test('HTTPS SDK serializes classified Calendar Model output and reopens the same Content', t =>
+      testCalendarModel(t, 'internal', true, 'https'));
   }
   test('adopted Calendar SERIALIZE publishes the same Content after a cold read', async t => {
     const fixture = await adoptCalendar(t);
