@@ -23,6 +23,17 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
     reader?.releaseLock();
     reader = undefined;
   };
+  const borrowReader = (body: Response['body'] | undefined) => {
+    const original = body?.getReader({mode: 'byob'});
+    if (original) {
+      reader = original;
+      // A late response or the last delivered chunk may never be read again.
+      void original.closed.catch(error => {
+        if (reader === original) closedFailure = {error};
+      });
+    }
+    return original;
+  };
   const requireActive = () => {
     if (stopping || controller.signal.aborted) throw new Error('OriginalHttpStopped');
   };
@@ -50,17 +61,8 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
         combined: true,
       }, body: {getReader() {
         requireActive();
-        const original = body?.getReader({mode: 'byob'});
-        if (original) {
-          reader = original;
-          // A caller may stop on the last delivered chunk. Observe the
-          // stream's error even when no further read would report it.
-          void original.closed.catch(error => {
-            if (reader === original) closedFailure = {error};
-          });
-        } else {
-          finished = true;
-        }
+        const original = borrowReader(body);
+        if (!original) finished = true;
         let returned = false;
         const requireBorrowed = () => {
           requireActive();
@@ -93,17 +95,16 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
             return true;
           }
           if (!response) controller.abort();
-          const original = reader;
-          const body = original ? undefined : (response ?? await invocation.catch(() => undefined))?.body;
+          const original = reader ?? borrowReader((response ?? await invocation.catch(() => undefined))?.body);
+          if (!original) return true;
           try {
-            if (original) await original.cancel();
-            else await body?.cancel();
+            await original.cancel();
           } catch (error) {
             // A stream error confirms termination only when it is the
             // original reader's error from before its lock was released.
             if (closedFailure === undefined || !Object.is(error, closedFailure.error)) return false;
           } finally {
-            if (original) release();
+            release();
           }
           return true;
         } catch {
