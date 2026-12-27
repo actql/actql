@@ -6,7 +6,6 @@
 // caps. No secret passes here: the credential resource attaches it.
 //
 import {credentialHttpRequestHeaderLimit, ownCredentialResponseHeaderNames} from '@actql/client-wire';
-import {reservedCredentialHeaders} from './credential-http-reserved.generated.mjs';
 
 type UncheckedRequest = {method: unknown; path: unknown; query?: unknown; headers?: unknown; body?: unknown};
 type QueryConstruction = {maxQueryBytes?: number; maxTargetBytes?: number};
@@ -44,11 +43,6 @@ export function checkHttpRequestMethodBody(method: unknown, body: unknown,
   if (issue !== '') fail(issue);
   if (body !== undefined && typeof body !== 'string') fail('InvalidHttpRequestBody');
 }
-
-// Headers the credential resource owns, that carry credentials, or that
-// reshape the connection. A provider never sets them, and an installation
-// never declares them as observed response headers.
-const reservedRequestHeaders = new Set(reservedCredentialHeaders);
 
 // Allowed non-secret request headers, as ordered `[name, value]` pairs with
 // lowercase names. `accept` may be replaced here; everything the resource
@@ -207,11 +201,6 @@ export function inspectHttpBodyBytes(bodyBytes: unknown) {
     catch { fail('InvalidHttpRequestBody'); }
     return owned;
   }};
-}
-
-// Whether a lowercase header name may be declared or set by a provider.
-export function reservedHttpHeader(name: unknown) {
-  return reservedRequestHeaders.has(name as string);
 }
 
 // The response header names an installation declared it reads. A reserved

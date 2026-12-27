@@ -89,7 +89,7 @@ test('connector host manifests select the Salesforce profile publisher and refus
   type InstallationFixture = {
     registration: string; revision: string; providerBundle: string; responseHeaders: string[];
     source: {
-      profileVersion: string; module: string;
+      profileVersion: string; module: string; effectCapture?: unknown;
       exports: {check: string; identityParts: string; load?: string; extra?: string};
     };
     effect?: InstallationFixture['source'] & {identityProfile?: unknown};
@@ -145,6 +145,23 @@ test('connector host manifests select the Salesforce profile publisher and refus
     mutate(installation => { installation.revision = 'example-0.1'; }, 'revision');
     mutate(installation => { installation.providerBundle = 'connectors/other/host_node'; }, 'providerBundle');
     mutate(installation => { installation.providerBundle = 'connectors/example/missing'; }, 'providerBundle package');
+    for (const name of ['authorization', 'cookie', 'host', 'content-type',
+      'content-length', 'transfer-encoding', 'x-forwarded-for',
+      'x-cybozu-api-token', 'x-cybozu-authorization']) {
+      mutate(installation => { installation.responseHeaders = [name]; }, 'responseHeaders');
+    }
+    for (const capture of ['native_query', 'row_query', 'row']) {
+      const manifest = valid();
+      manifest.installation.source.effectCapture = capture;
+      const headers = ['accept', ...Array.from({length: 15}, (_, i) => `x-${i}`)];
+      manifest.installation.responseHeaders = headers;
+      const admitted = checkHostBundle(scratch, 'example', write(manifest));
+      assert.deepEqual(admitted.responseHeaders, headers);
+      assert.equal(admitted.source!.effectCapture, capture);
+    }
+    for (const value of [null, 'ROW', 'query', ['row']]) {
+      mutate(installation => { installation.source.effectCapture = value; }, 'source effectCapture');
+    }
     mutate(installation => { installation.responseHeaders = ['Link']; }, 'responseHeaders');
     mutate(installation => { installation.responseHeaders = ['link', 'link']; }, 'responseHeaders');
     mutate(installation => { installation.responseHeaders = ['set-cookie']; }, 'responseHeaders');

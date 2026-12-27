@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {exchangeLimits, inspectHttpBodyBytes, ownHttpByteRequest, ownHttpRequest, ownRequestHeaders,
-  ownResponseHeaderNames, requestTarget, reservedHttpHeader} from './http-exchange.mjs';
+  ownResponseHeaderNames, requestTarget} from './http-exchange.mjs';
 
 test('request target encodes ordered query pairs onto an exact path', () => {
   assert.equal(requestTarget('/repos/o/r/issues'), '/repos/o/r/issues');
@@ -29,12 +29,6 @@ test('request headers refuse absent or incomplete validation before disclosing a
     {code: 'InvalidHttpRequestHeaders'});
   assert.throws(() => ownHttpRequest({method: 'GET', path: '/items', headers}),
     {code: 'CredentialHttpAdmissionUnavailable'});
-  for (const name of ['authorization', 'cookie', 'host', 'content-type',
-    'content-length', 'transfer-encoding', 'x-forwarded-for',
-    'x-cybozu-api-token', 'x-cybozu-authorization']) {
-    assert.equal(reservedHttpHeader(name), true);
-  }
-  assert.equal(reservedHttpHeader('accept'), false);
 });
 
 test('binary inspection snapshots only the selected bytes and rejects a disguised extent', () => {

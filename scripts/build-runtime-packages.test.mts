@@ -115,8 +115,6 @@ function run(t: TestContext, requested: readonly string[], {fail, version, addit
   // scheduling controls keep their explicit port and missing-checker oracle.
   if (missingInterfaceOwner) symlinkSync(join(root, 'scripts/check-interface-owners.mjs'),
     join(directory, 'scripts/check-interface-owners.mjs'));
-  copyInput('adapters/host-common/installed-connector-declaration.mjs');
-  copyInput('adapters/host-common/http-exchange.mjs');
   copyInput('adapters/host-common/credential-http-reserved.generated.mjs');
   const selection = connectorManifestSelection(root);
   const installations = readHostBundles(root, {selection});

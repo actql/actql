@@ -1,9 +1,7 @@
 // Shared build-time Host declarations; no runtime discovery or provider imports.
 import {readFileSync, existsSync, lstatSync, realpathSync} from 'node:fs';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
-import {validInstalledEffectIdentityProfile, validInstalledResponseHeaders,
-  validInstalledSourceEffectCapture}
-  from '../adapters/host-common/installed-connector-declaration.mjs';
+import {reservedCredentialHeaders} from '../adapters/host-common/credential-http-reserved.generated.mjs';
 import {readConnectorBundle} from './connector-manifest-selection.mjs';
 
 // Unchecked manifest and resolved-input views; the original semantic/file
@@ -43,6 +41,27 @@ export const httpCreatePublicationModule = 'adapters/host-node/installed-source-
 
 const sameKeys = (value: unknown, keys: readonly string[]) => value !== null && typeof value === 'object' &&
   !Array.isArray(value) && Object.keys(value).sort().join() === keys.join();
+
+const identityProfileKeys = ['continuation', 'continuationBinding', 'dispatch',
+  'recovery', 'source', 'targetCheck', 'unit'] as const;
+const identityVersion = /^actql-[a-z0-9-]+\/0\.1$/u;
+
+function validInstalledEffectIdentityProfile(value: unknown): value is IdentityProfile {
+  if (!sameKeys(value, identityProfileKeys)) return false;
+  const profile = value as Record<string, unknown>;
+  return identityProfileKeys.every(key => {
+    const field = profile[key];
+    return key === 'continuationBinding'
+      ? field === 'binding_cid' || field === 'publication_generation_cid'
+      : typeof field === 'string' && identityVersion.test(field);
+  });
+}
+
+function validInstalledResponseHeaders(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= 16 && new Set(value).size === value.length &&
+    value.every(header => typeof header === 'string' && /^[a-z0-9][a-z0-9-]*$/u.test(header) &&
+      !reservedCredentialHeaders.includes(header));
+}
 
 const safeRelativePath = (value: unknown): value is string => typeof value === 'string' &&
   /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(value) &&
@@ -122,7 +141,7 @@ export function checkHostBundle(root: string, name: string, path: string, option
       section = rest;
     }
     if (label === 'source' && effectCapture !== undefined) {
-      if (!validInstalledSourceEffectCapture(effectCapture)) {
+      if (effectCapture !== 'native_query' && effectCapture !== 'row_query' && effectCapture !== 'row') {
         throw invalid('source effectCapture');
       }
       section = rest;
@@ -220,7 +239,7 @@ export function checkHostBundle(root: string, name: string, path: string, option
       [checkedSource?.profileVersion, commonSourceProfile].includes(checkedEffect.profileVersion)) {
     throw invalid('effect profileVersion');
   }
-  return {name, registration, revision, providerBundle, responseHeaders: [...responseHeaders as string[]], assets: [...assets as string[]],
+  return {name, registration, revision, providerBundle, responseHeaders: [...responseHeaders], assets: [...assets as string[]],
     ...(options.resolveFile === undefined ? {} : {assetSources}),
     ...(checkedSource === undefined ? {} : {source: checkedSource}),
     ...(engine === undefined ? {} : {engine}),
