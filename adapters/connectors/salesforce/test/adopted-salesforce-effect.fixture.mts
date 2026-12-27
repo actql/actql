@@ -1393,7 +1393,7 @@ export function registerSalesforceApprovalTests() {
     }
     const sourceQueries = () => installed.org.seen.filter(({path}) => path?.startsWith('/services/data/v62.0/query?')).length;
     const sourceQueriesBeforeEffect = sourceQueries();
-    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-set-restored', {}, installed);
+    const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-set-restored', {observeRetirement: true}, installed);
     const {directory, document, held, ids, open, org, run, submissionRef, writes} = fixture;
     const targetPath = (id: string) => `/services/data/v62.0/sobjects/${resource}/${id}`;
     const targets = ids.map(targetPath);
@@ -1436,6 +1436,7 @@ export function registerSalesforceApprovalTests() {
     assert.deepEqual(await saved.result('answer').all(), ids.map(id => ({id})));
     assert.equal(writes().length, 2);
     await cold.close();
+    fixture.assertRetired!('succeeded');
     assert.equal(org.seen.length, providerRequests);
     assert.equal(sourceQueries(), sourceQueriesBeforeEffect);
     await assertNoLegacyModelDatabases(directory);
@@ -1514,7 +1515,7 @@ export function registerSalesforceApprovalTests() {
         let hold = false;
         const fixture = await holdAdoptedSalesforceUpdate(t,
           `salesforce-cancel-on-approval-host-${transport}-${cancellation}`, {
-            cancellation: true, initialTransport: transport,
+            cancellation: true, initialTransport: transport, observeRetirement: true,
             sourceProvider: {onTargetRead() {
               if (hold) {
                 entered.resolve();
@@ -1581,6 +1582,7 @@ export function registerSalesforceApprovalTests() {
         await cold.close();
         await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
           transport: 'local', status: 'cancelled', result: 'answer', physicalStop: 'confirmed'});
+        fixture.assertRetired!('cancelled');
         assert.equal(org.seen.length, traffic + 2);
         await assertNoLegacyModelDatabases(directory);
       });
@@ -2472,7 +2474,7 @@ export function registerSalesforceAuthorizationTests() {
       const installed = await installAdoptedSalesforceUpdate(t, {});
       const before = await capturedPayloadFiles(installed.directory);
       const fixture = await holdAdoptedSalesforceUpdate(
-        t, `salesforce-revoked-${permission}-before-dispatch`, {}, installed);
+        t, `salesforce-revoked-${permission}-before-dispatch`, {observeRetirement: true}, installed);
       const {directory, held, hostInput, open, org, run, submissionRef, writes} = fixture;
       assert.notDeepEqual(await capturedPayloadFiles(directory), before);
       const signed = await stopAfterApproval(fixture);
@@ -2513,6 +2515,7 @@ export function registerSalesforceAuthorizationTests() {
       await assert.rejects(restored.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
       assert.deepEqual((await cold.client.resolveCheckpoints(signed)).results.map(item => item.status), ['duplicate']);
       await cold.close();
+      fixture.assertRetired!('failed');
       assert.deepEqual(await capturedPayloadFiles(directory), before);
       assert.equal(org.seen.length, traffic);
       assert.deepEqual(writes(), []);

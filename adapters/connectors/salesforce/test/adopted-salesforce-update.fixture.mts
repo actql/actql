@@ -13,7 +13,7 @@ import {fileURLToPath} from 'node:url';
 import {connect} from '@actql/node';
 import {type HostDecider, publishEffect, publishSource} from '@actql/local-node';
 import {ClientError, type SignedCheckpointAnswer} from '@actql/sdk';
-import {committedEffectApprovalExit, stopAfterCommittedEffectApproval}
+import {committedEffectApprovalExit, observeEffectRetirement, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
 import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
@@ -104,6 +104,7 @@ type UpdateOptions = Readonly<{
   independentEffect?: boolean;
   sourceResultName?: string;
   cancellation?: boolean;
+  observeRetirement?: boolean;
   storeObjects?: number;
   secondUpdateMapping?: boolean;
   selectedUpdateResource?: string;
@@ -358,6 +359,7 @@ async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, option
   const document = withSource
     ? readComputeEffectProgram(mapping.mappingRef, options.sourceProgram)
     : options.valuesProgram?.(mapping.mappingRef) ?? salesforceValuesUpdateDocument(mapping.mappingRef, ids);
+  const observe = options.observeRetirement ? observeEffectRetirement(directory) : undefined;
   const run = await first.client.startSource(document, {format: 'json', submissionRef});
   const deadline = AbortSignal.timeout(12_000);
   let held = await run.status();
@@ -368,10 +370,11 @@ async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, option
   assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));
   assert.ok(held.checkpoint);
   assert.equal(writes().length, 0);
+  const assertRetired = observe?.(run.ref.runDefinitionCid, held.run_id, held.checkpoint.checkpoint_cid);
   await first.close();
   const signer = await salesforceUpdateSigner(directory, run.ref.authorityScopeCid);
 
-  return {...fixture, document, ids, run, held, writes, signer, submissionRef};
+  return {...fixture, document, ids, run, held, writes, signer, submissionRef, assertRetired};
 }
 
 type Column = {type: string; nullable?: boolean; precision?: number; scale?: number; items?: Column};

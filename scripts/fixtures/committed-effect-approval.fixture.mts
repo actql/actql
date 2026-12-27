@@ -64,6 +64,72 @@ export function readCommittedEffectReceipts(directory: string, runDefinitionCid:
   return observeJournal(directory, db => readEffectReceipts(db, runDefinitionCid));
 }
 
+const custodyKinds = ['capture', 'preview', 'checkpoint', 'continuation'] as const;
+
+function effectHoldings(db: DatabaseSync) {
+  const select = db.prepare('SELECT record_key FROM actql_records WHERE namespace = ?');
+  return new Map(custodyKinds.map(kind => [kind, new Set(select.all('effect_' + kind + '_custody')
+    .map(row => String(row.record_key)))]));
+}
+
+// Only one submission runs between these observations in the isolated
+// installation. Identify its new Preview without asking for permission to
+// disclose the Review, then follow the exact four keys through cold reopen.
+export function observeEffectRetirement(directory: string) {
+  const prior = observeJournal(directory, effectHoldings);
+  return (runDefinitionCid: string, runId: string, checkpointCid: string) => {
+    const original = observeJournal(directory, db => {
+      const saved = readEffectCheckpoint(db, runDefinitionCid);
+      const checkpoint = JSON.parse(saved.checkpoint);
+      assert.equal(checkpoint.run_id, runId);
+      assert.equal(checkpoint.checkpoint_cid, checkpointCid);
+      assert.equal(saved.resolution_cid, null);
+      const current = effectHoldings(db);
+      const keys = custodyKinds.map(kind => {
+        const added = [...current.get(kind)!].filter(key => !prior.get(kind)!.has(key));
+        assert.equal(added.length, 1, kind);
+        const [key] = added;
+        if (kind === 'checkpoint' || kind === 'continuation') assert.equal(key, checkpointCid);
+        const namespace = 'effect_' + kind + '_custody', reservation = 'effect-' + kind + ':' + key;
+        const record = db.prepare('SELECT body FROM actql_records WHERE namespace = ? AND record_key = ?')
+          .get(namespace, key);
+        assert(record?.body instanceof Uint8Array, kind);
+        const sealed = JSON.parse(Buffer.from(record.body).toString('utf8'));
+        assert.equal(sealed.version, 'actql-private-publication-evidence/0.1');
+        for (const field of ['nonce', 'tag', 'ciphertext']) {
+          assert(Buffer.from(sealed[field], 'base64').length > 0, kind);
+        }
+        const capacity = db.prepare(`SELECT reserved_bytes, reserved_objects FROM actql_capacity
+          WHERE namespace = 'publication_payload' AND reservation_key = ?`).get(reservation);
+        assert.equal(capacity?.reserved_bytes, record.body.byteLength, kind);
+        assert.equal(capacity?.reserved_objects, 1, kind);
+        return {namespace, key, reservation};
+      });
+      return {keys, previewCid: checkpoint.required_artifact.artifact_cid, reviewCid: checkpoint.review_projection_cid};
+    });
+    return (expected: 'succeeded' | 'failed' | 'cancelled') => observeJournal(directory, db => {
+      const saved = readEffectCheckpoint(db, runDefinitionCid);
+      assert.equal(JSON.parse(saved.state).status, expected);
+      const {resolution} = JSON.parse(saved.verified_wire);
+      assert.equal(resolution.decision, 'approved');
+      assert.equal(resolution.run_definition_cid, runDefinitionCid);
+      assert.equal(resolution.run_id, runId);
+      assert.equal(resolution.checkpoint_cid, checkpointCid);
+      assert.equal(resolution.review_projection_cid, original.reviewCid);
+      assert.equal(resolution.required_artifact_cid, original.previewCid);
+      assert.equal(resolution.resolution_cid, saved.resolution_cid);
+      assert(resolution.proof);
+      if (expected !== 'succeeded') assert.equal(readEffectReceipts(db, runDefinitionCid).length, 0);
+      for (const {namespace, key, reservation} of original.keys) {
+        assert.equal(db.prepare('SELECT 1 FROM actql_records WHERE namespace = ? AND record_key = ?')
+          .get(namespace, key), undefined, namespace);
+        assert.equal(db.prepare(`SELECT 1 FROM actql_capacity
+          WHERE namespace = 'publication_payload' AND reservation_key = ?`).get(reservation), undefined, reservation);
+      }
+    });
+  };
+}
+
 // Only report closed labels and counts for the failed child’s own Run.
 // A receipt proves an outcome, not physical stop or Result publication.
 export function targetResumeEvidence(directory: string, ref: {
