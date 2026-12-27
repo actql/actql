@@ -1,6 +1,7 @@
 ///|
-/// Immutable approval material, never a new permission or a writer. Both
-/// projections use the measurement held by the original input owner.
+/// Drive the signed Journal through an injected Table lookup without
+/// registering a production provider or granting authority.
+#cfg(target="native")
 struct NativeClientTableApplication {
   preview : @publication.EffectPreviewIdentity
   member_index : Int32
@@ -12,50 +13,9 @@ struct NativeClientTableApplication {
 }
 
 ///|
-pub fn NativeClientTableApplication::captured(
-  original : @host.ClientTablePreview,
-) -> Self {
-  {
-    preview: @host.client_table_preview_ledger_identity(original),
-    member_index: @host.client_table_preview_member_index(original),
-    operation: @host.client_table_preview_operation(original),
-    outcome: (wire, code, limits) => {
-      @host.client_table_preview_commit_outcome(
-        original,
-        wire,
-        code,
-        limits.max_wire_bytes,
-        limits.max_nodes,
-        limits.max_depth,
-      )
-    },
-  }
-}
-
-///|
-pub fn NativeClientTableApplication::recovered(
-  original : @host.RecoveredClientTablePreview,
-) -> Self {
-  {
-    preview: @host.recovered_client_table_preview_ledger_identity(original),
-    member_index: @host.recovered_client_table_preview_member_index(original),
-    operation: @host.recovered_client_table_preview_operation(original),
-    outcome: (wire, code, limits) => {
-      @host.recovered_client_table_preview_commit_outcome(
-        original,
-        wire,
-        code,
-        limits.max_wire_bytes,
-        limits.max_nodes,
-        limits.max_depth,
-      )
-    },
-  }
-}
-
-///|
 /// A missing or Prepared member still belongs to normal apply. Never refresh
 /// a target, open a writer, or turn that remainder into reconciliation work.
+#cfg(target="native")
 fn NativeClientTableApplication::dispatched_set(
   self : Self,
   progress : @host.ClientEffectLedgerProgress,
@@ -105,6 +65,7 @@ fn NativeClientTableApplication::dispatched_set(
 /// Read the authenticated prefix and the selected original together. This
 /// transaction ends before any Catalog I/O. A missing or altered saved pair
 /// fails the existing custody witness before an absent reply can be reported.
+#cfg(target="native")
 fn NativeClientRunJournal::table_attempt(
   self : Self,
   request : @host.ClientRequestIdentity,
@@ -199,7 +160,8 @@ fn NativeClientRunJournal::table_attempt(
 /// immutable request is lent to the reader. A missing original stays unknown.
 /// The connector decodes the physical response before common receipt admission.
 /// Only a newly observed, authorized, validated response can enter the Journal.
-pub async fn NativeClientRunJournal::reconcile_table_operation(
+#cfg(target="native")
+async fn NativeClientRunJournal::reconcile_table_operation(
   self : Self,
   request : @host.ClientRequestIdentity,
   table : NativeClientTableApplication,
