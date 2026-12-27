@@ -483,7 +483,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         assert.equal(policy.provider_region, 'explicit-fixture-region');
         await writeFile(file, canonical({...policy, provider_region: 'outside-approved-region'}));
         await assert.rejects(restored.status(), {
-          code: transport === 'local' ? 'RunStateObservationUnavailable' : 'ClientHostFailure',
+          code: 'RunStateObservationUnavailable', status: 503,
         });
         assert.deepEqual(originalCalls(), saved);
         assert.equal(physicalCalls, callCount);
