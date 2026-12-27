@@ -302,6 +302,7 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
             scope,
             selection.reference,
             @env.now().to_double(),
+            namespace_id=configuration.submission_namespace(capture),
           ),
         ) {
         UnresolvedSubmissionHistory => None
@@ -338,7 +339,7 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
         HeldPreparation =>
           RetainedPreparation(self.local_held_request_reply(host, record))
         PreparationRefused(code, classification) =>
-          stop(@run_host.client_submission_problem_view(code, classification).0)
+          local_stop_recorded_preparation_refusal(record, code, classification)
         AwaitingAdmission if name is Some(_) =>
           stop("LocalSubmissionAcceptanceUnknown")
         AwaitingAdmission => ExplicitSubmissionInput(selection, original_intent)

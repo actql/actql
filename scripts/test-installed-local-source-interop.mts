@@ -1692,11 +1692,34 @@ async function checkInitialInputRefusal(kind: string,
   const nonce = `original-${kind}-limit`;
   const issued = cliCall('reference', ['new-submission', '--request-id', nonce]);
   await writeFile(cliRef, issued.stdout, {flag: 'wx'});
-  const refused = cliCall('submit', ['run', '--format', 'aql-json', '--json', '--program-file',
+  const submissionArgs = ['run', '--format', 'aql-json', '--json', '--program-file',
     basename(program), '--submission-ref-file', basename(cliRef), '--request-id', nonce,
-    '--operation-attempt-id', nonce], 1);
+    '--operation-attempt-id', nonce];
+  const refused = cliCall('submit', submissionArgs, 1);
   assert.equal(refused.stdout, '');
-  assert.equal(JSON.parse(refused.stderr).code, problem.code);
+  const diagnostic = JSON.parse(refused.stderr);
+  assert.equal(diagnostic.code, problem.code);
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const databasePath = join(directory, stateDirectory, journalDatabaseFile);
+  const database = new DatabaseSync(databasePath, {readOnly: true});
+  let originalCliRequestId: string;
+  try {
+    const originals = database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+      WHERE namespace IN ('client_submitted_intents', 'client_submission_preparing_attempt')
+      ORDER BY namespace, record_key`);
+    const retained = originals.all();
+    const submitted = retained.find(row => row.namespace === 'client_submitted_intents');
+    assert.equal(retained.length, 2);
+    assert.ok(typeof submitted?.record_key === 'string');
+    assert.equal(submitted.revision, 0);
+    originalCliRequestId = submitted.record_key;
+
+    const replayed = cliCall('replay', submissionArgs, 1);
+    assert.notEqual(replayed.pid, refused.pid);
+    assert.equal(replayed.stdout, '');
+    assert.deepEqual(JSON.parse(replayed.stderr), diagnostic);
+    assert.deepEqual(originals.all(), retained);
+  } finally { database.close(); }
   const submitted = sdkCall('submit-initial-refusal', sdkRef);
   const original = JSON.parse(submitted.stdout);
 
@@ -1720,13 +1743,16 @@ async function checkInitialInputRefusal(kind: string,
     assert.deepEqual(sdkSaved.problem, problem);
     assert.equal(sdkSaved.admission, undefined);
     if (path === sdkRef) assert.deepEqual(sdkSaved, original);
+    else {
+      assert.equal(nativeSaved.requestId, originalCliRequestId);
+      assert.equal(nativeSaved.revision, '0');
+    }
   }
-  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
-  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  const reopened = new DatabaseSync(databasePath, {readOnly: true});
   try {
-    assert.equal(database.prepare(`SELECT COUNT(*) AS count FROM actql_records
+    assert.equal(reopened.prepare(`SELECT COUNT(*) AS count FROM actql_records
       WHERE namespace IN ('client_runs', 'client_run_execution_decisions', 'public_index')`).get()?.count, 0);
-  } finally { database.close(); }
+  } finally { reopened.close(); }
 }
 
 const localProjectCsvExtent = String.raw`
