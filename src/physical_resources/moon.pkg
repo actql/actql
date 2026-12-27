@@ -40,7 +40,6 @@ options(
     "node_preparation_cleanup_wbtest.mbt": [ "js" ],
     "node_managed_run_admission_js_wbtest.mbt": [ "js" ],
     "node_original_source_child_js_wbtest.mbt": [ "js" ],
-    "ledger_usage_js_boundary_wbtest.mbt": [ "js" ],
     "imported_child_ledger_wasm.mbt": [ "wasm" ],
     "platform_vm_capacity_wasm.mbt": [ "wasm" ],
     "platform_vm_capacity_unsupported.mbt": [ "not", "wasm" ],

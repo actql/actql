@@ -1,6 +1,5 @@
 import {runtimeIsError} from './compiler-binding.generated.mjs';
 import {rememberOriginalDispatchFailure} from './dispatch-failure-observation.mjs';
-import {ledgerUsageSnapshot} from './ledger-usage.mjs';
 import {checked} from './runtime-result.mjs';
 import {tuplePair} from './runtime-tuple.mjs';
 
@@ -83,7 +82,6 @@ type Runtime = Readonly<{
   strategyHostTransferCleanupAction(progress: Progress): unknown;
   strategyHostTransferReceipt(receipt: Receipt): readonly bigint[];
   strategyHostExplain(setup: unknown, maxBytes: number, maxNodes: number): unknown;
-  strategyHostUsage(setup: unknown): readonly bigint[];
 }>;
 
 export function createRuntimeExecutionControls(moon: Runtime, publications: Publication) {
@@ -219,6 +217,5 @@ export function createRuntimeExecutionControls(moon: Runtime, publications: Publ
     transferReceipt: moon.strategyHostTransferReceipt as Runtime['strategyHostTransferReceipt'],
     explain: (value: unknown, bytes: number, nodes: number) =>
       JSON.parse(checked(moon.strategyHostExplain(value, bytes, nodes)) as string) as SynchronousRuntimeData,
-    usage: (value: unknown) => ledgerUsageSnapshot(moon.strategyHostUsage(value)),
   };
 }

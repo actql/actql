@@ -47,7 +47,11 @@ test "generated usage array preserves complete declaration order and exact Int64
 
 ///|
 test "pending resource observation sees real zero-byte tokens but preserves cumulative spent facts" {
-  let ledger = create_ledger(backed_test_limits()).unwrap()
+  let maximum = 9007199254740993L
+  let ledger = create_ledger({
+    ..backed_test_limits(),
+    transfer_bytes: maximum,
+  }).unwrap()
   assert_false(ledger_usage_has_pending_resources(ledger_usage(ledger)))
   let unused = reserve_attempt(ledger, 0L, 0L, 0L).unwrap()
   assert_true(ledger_usage_has_pending_resources(ledger_usage(ledger)))
@@ -58,17 +62,23 @@ test "pending resource observation sees real zero-byte tokens but preserves cumu
   settle_capacity(ledger, capacity).unwrap()
   assert_false(ledger_usage_has_pending_resources(ledger_usage(ledger)))
   charge_planning(ledger, 2).unwrap()
-  let spent = reserve_attempt(ledger, 2L, 3L, 4L).unwrap()
+  let spent = reserve_attempt(ledger, maximum, 3L, 4L).unwrap()
+  consume_reserved_attempt(ledger, spent).unwrap()
   let holding = retain_allocation(ledger, spent, 3L).unwrap()
-  charge_transfer(ledger, spent, 2L).unwrap()
+  charge_transfer(ledger, spent, maximum).unwrap()
   settle_reservation(ledger, spent).unwrap()
   assert_true(ledger_usage_has_pending_resources(ledger_usage(ledger)))
   release_allocation(ledger, holding).unwrap()
   let usage = ledger_usage(ledger)
   assert_eq(usage.planning_work, 2)
   assert_eq(usage.attempts, 1)
-  assert_eq(usage.transferred_bytes, 2L)
+  assert_eq(usage.transferred_bytes, maximum)
   assert_eq(usage.peak_retention_bytes, 3L)
+  assert_true(
+    ledger_usage_diagnostic_json(usage).contains(
+      "\"transferred_bytes\":9007199254740993",
+    ),
+  )
   assert_false(ledger_usage_has_pending_resources(usage))
   // Observing no pending counter does not reset the already consumed serials.
   assert_eq(ledger.next_attempt_serial, Some(2))
