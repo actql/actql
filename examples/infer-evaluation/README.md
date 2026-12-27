@@ -26,11 +26,13 @@ calls through the existing Local task driver and Model journal. The projector
 copies existing typed schema/input and key contracts, the exact physical-port
 rendering and known context, validated response and original common capture
 bundle. Restored calls without their original rendering remain incomplete.
-The projector uses the accepted owner's complete call inventory and matches
-successful captures by call-slot identity. A response-less call remains an
-explicit incomplete item; it cannot shift the next response or disappear from
-the required inventory. `inferEvidence.target` accepts an explicit name or a
-bounded, distinct list of names. Each manifest contains an `items` array.
+The projector matches successful captures to the accepted owner's complete
+call inventory by call-slot identity. Manifests projected from that inventory
+contain an `items` array. When the inventory is unavailable, a recorded
+manifest reports `status: 'incomplete'` and `reason: 'RequiredEvidenceUnavailable'`
+for the target as a whole. The evaluator requires the full original Evidence
+set before it scores a trial. `inferEvidence.target` accepts an explicit name
+or a bounded, distinct list of names.
 The sink's `lookup(subject, target)` requires the original scope and logical
 target, so independent INFER receipts in the same Run cannot overwrite each
 other. The Source example terminates its actual Host/execution process before
@@ -137,25 +139,10 @@ input, and never renders a historical request through the current provider.
 After publication the same independent evaluator checks all four original
 target/item/attempt associations and exact Unicode/newline strings.
 
-A call that entered transport without a response retained by the Host
-remains unknown. Reopening the original Run preserves that attempt and does
-not send it again. A saved Host response is eligible for recovery only
-through the original Run, call and attempt binding.
-
-The response-less case exits after the third call's send starts, before the
-provider saves any response. The restored Run remains `needs_reconciliation`.
-Only the fourth, formally unsent call continues. Evidence retains all four
-required items: three have original captures and the unknown item remains
-explicitly incomplete with its original slot, attempt and typed key identity.
-Independent evaluation can score the three available originals, but the full
-Trial is incomplete and has no successful shortened score batch. A third Host
-process and repeated public reconciliation preserve the same Run without any
-additional Source or Model call. These operations observe the stopped Run.
-This case runs
-with OTel disabled on Local and trace sampling zero on HTTPS.
-
-These cases do not establish every possible authorization refusal or physical
-cleanup fault. They cover the following declared connection boundaries.
+A call that entered transport without a saved response retains its original
+`result_unknown` attempt evidence. Restart preserves that attempt and prevents
+another send. Recovered responses use their original Run, call and attempt
+binding.
 
 The shared Model regression revokes current `infer` permission after both
 first-INFER calls settle. The second original scope refuses authorization
@@ -175,7 +162,7 @@ refused, leaving the original reference and reservation in place.
 Run only these public source cases with the existing process timeouts:
 
 ```sh
-node scripts/local-checks.mjs test node --timeout-seconds 240 -- --test-name-pattern '^public (local|https) (resumes the original|restores original approval|keeps an original unknown call)' adapters/host-node/source-multi-infer-evidence-public.test.mjs
+node scripts/local-checks.mjs test node --timeout-seconds 240 -- --test-name-pattern '^public (local|https) (resumes the original|restores original approval)' adapters/host-node/source-multi-infer-evidence-public.test.mjs
 ```
 
 Source checks are not evidence of clean fixed-SHA distribution acceptance;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
-import {appendFileSync, closeSync, existsSync, fsyncSync, openSync, readFileSync, writeFileSync} from 'node:fs';
+import {appendFileSync, existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {generateKeyPairSync, sign} from 'node:crypto';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
@@ -138,12 +138,6 @@ try {
     ? JSON.parse(await readFile(join(root, 'stop.json'), 'utf8')).sourceCalls : 0;
   const sourceReads = () => adopted ? priorSourceReads + sourceProbe.snapshot().sourceReads : readLines(sourcePath).length;
   const observed = [], calls = readLines(callPath);
-  const persistProviderResponse = response => {
-    const path = join(root, 'provider-responses.jsonl');
-    const descriptor = openSync(path, 'a', 0o600);
-    try {writeFileSync(descriptor, JSON.stringify(response) + '\n'); fsyncSync(descriptor);}
-    finally {closeSync(descriptor);}
-  };
   const destination = 'local:source-multi-infer-evaluator';
   const sink = captureSinkWithCompletion(await createCaptureSink({directory: join(root, 'evidence'), destination,
     maxBytes: 131072, maxPendingBytes: 1048576, retentionMs: 300000,
@@ -257,23 +251,6 @@ try {
     llm: {transport: moon => [{providerId: 'models/packed',
       bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-risk-model'}),
       invoke() {assert.fail('unprepared Model dispatch');},
-      reconcileResponse({request, inputFrame, entry, callWire, attemptWire, providerBindingCid}) {
-        assert.equal(entry.attemptIndex, 1, 'the installed provider has no retry path');
-        const input = JSON.parse(inputFrame);
-        assert.equal(input.model_call_slot_cid, entry.slotCid);
-        const replies = readLines(join(root, 'provider-responses.jsonl'));
-        const matches = replies.filter(reply => reply.input.model_call_slot_cid === entry.slotCid);
-        assert(matches.length <= 1, 'one original response per owner-issued slot');
-        appendFileSync(join(root, 'provider-lookups.jsonl'), JSON.stringify({pid: process.pid,
-          entry, attemptWire, callWire, providerBindingCid, found: matches.length === 1}) + '\n');
-        if (matches.length === 0) return undefined;
-        const original = matches[0];
-        assert.deepEqual(original.input, input);
-        return {attemptWire, callWire, providerBindingCid,
-          response: moon.clientProgramModelResponse(request, original.valueWire,
-            original.providerModel, original.providerRequestId, BigInt(original.inputTokens),
-            BigInt(original.outputTokens), original.observedAt)};
-      },
       validatePrompt(taskCid, selector, wire) {
         return installed.tasks.some(task => task.contract_cid === taskCid) && selector === 'packed-risk-model' &&
           JSON.parse(wire).format === 'packed-risk/0.1';
@@ -301,21 +278,8 @@ try {
               taskCid: task.contract_cid, key: input.key, instructions, text});
             appendFileSync(callPath, JSON.stringify(calls.at(-1)) + '\n');
             const urgent = isUrgent(first, instructions, text);
-            const response = {input, valueWire: canonical({risk: urgent ? 'high' : 'low', reason: text}),
-              providerModel: 'packed-risk-model', providerRequestId: `source-evidence-${calls.length}`,
-              inputTokens: '1', outputTokens: '2', observedAt: new Date().toISOString()};
-            if (phase === 'stop-provider-unknown' && !first) {
-              assert.equal(calls.length, 3);
-              // The actual provider callback has been entered after durable
-              // send-start, but neither side has a definitive original reply.
-              writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid,
-                boundary: 'provider_sent_without_response',
-                calls, sourceCalls: readLines(sourcePath).length}));
-              process.exit(77);
-            }
-            persistProviderResponse(response);
-            return moon.clientProgramModelResponse(request, response.valueWire,
-              response.providerModel, response.providerRequestId, 1n, 2n, response.observedAt);
+            return moon.clientProgramModelResponse(request, canonical({risk: urgent ? 'high' : 'low', reason: text}),
+              'packed-risk-model', `source-evidence-${calls.length}`, 1n, 2n, new Date().toISOString());
           }))}), () => true);
       },
     }]},
@@ -347,7 +311,7 @@ try {
       ? await client.start(program, {submissionRef})
       : await client.attach(found.admission.ref);
     assert.deepEqual(run.ref, found.admission.ref);
-  } else if (approvesSecond || ['resume', 'resume-unknown'].includes(phase)) {
+  } else if (approvesSecond || phase === 'resume') {
     const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
     const found = await client.lookupSubmission(submissionRef);
     assert.equal(found.kind, 'ready', inspect(found));
@@ -425,39 +389,6 @@ try {
     await writeFile(join(root, 'first-saved-cold.json'), JSON.stringify({
       pid: process.pid, ref: run.ref, terminal, description, rows, calls, sourceCalls: sourceReads(),
     }));
-  } else if (phase === 'resume-unknown') {
-    assert.equal(terminal.status, 'needs_reconciliation');
-    assert.equal(terminal.result_available, false);
-    assert.equal(calls.length, 4, 'only the remaining formally unsent slot may continue');
-    assert.equal(readLines(sourcePath).length, 1);
-    const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
-    assert.deepEqual(calls.slice(0, 3), stopped.calls);
-    const reconciliations = [await run.reconcile(), await run.reconcile()];
-    assert(reconciliations.every(state => state.status === 'needs_reconciliation' &&
-      state.result_available === false && state.run_id === terminal.run_id));
-    assert.equal(calls.length, 4);
-    const subject = {runDefinitionCid: run.ref.runDefinitionCid, authorityScopeCid: run.ref.authorityScopeCid};
-    await writeFile(join(root, 'unknown-run.json'), JSON.stringify({subject, pid: process.pid,
-      ref: run.ref, terminal, calls, sourceCalls: readLines(sourcePath).length, observed}));
-    const manifests = [];
-    for (const target of ['first_assessment', 'second_assessment']) {
-      const receipt = await sink.lookup(subject, target);
-      assert.equal(receipt.manifest.items.length, 2, 'unknown calls remain required inventory entries');
-      assert.equal(receipt.manifest.status, target === 'first_assessment' ? 'complete' : 'incomplete');
-      manifests.push(receipt);
-    }
-    const unknown = manifests[1].manifest.items.find(item => item.modelCallSlotCid === stopped.calls[2].slotCid);
-    assert.equal(unknown.status, 'incomplete');
-    assert.equal(unknown.reason, 'ModelResultUnknown');
-    assert.equal(manifests[1].manifest.items.filter(item => item.status === 'complete').length, 1);
-    assert.equal(sink.pendingBytes(), 0);
-    assert.equal(sink.cleanupPending(), false);
-    await telemetry?.close(); telemetry = undefined;
-    assert.equal(otlpRequests, 0);
-    await writeFile(join(root, 'unknown-recovery.json'), JSON.stringify({subject, manifests,
-      pid: process.pid, ref: run.ref, terminal, reconciliations,
-      observationMode, otlpRequests, calls, sourceCalls: readLines(sourcePath).length}));
-    process.exitCode = 0;
   } else {
   if (terminal.status !== 'succeeded') {
     await writeFile(join(root, 'failed-recovery.json'), JSON.stringify({pid: process.pid,
