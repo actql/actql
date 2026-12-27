@@ -185,6 +185,7 @@ pub fn[Run, T] Store::read_saved_result_original(
       NativePublicationStoreIssue,
     ],
   ) -> Result[T, NativePublicationStoreIssue],
+  confirm_unpublished~ : (() -> Result[Bool, NativePublicationStoreIssue])? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
   guard self.operation_original is Some(original) &&
     store_read.matches_original_store_operation(original) else {
@@ -204,7 +205,11 @@ pub fn[Run, T] Store::read_saved_result_original(
     }
     self
     .require_publication_delivery_available(
-      store_read, namespace_id, authority_scope_cid, run_definition_cid,
+      store_read,
+      namespace_id,
+      authority_scope_cid,
+      run_definition_cid,
+      retired=confirm_unpublished.map(_ => SelectedResultMissing),
     )
     .bind(_ => {
       let read = target => self.read_publication_point(store_read, target)
@@ -222,7 +227,13 @@ pub fn[Run, T] Store::read_saved_result_original(
             _ => StateCollision
           }
         },
-        Database(@sqlite.NotFound),
+        () => {
+          match confirm_unpublished.map(confirm => confirm()) {
+            Some(Ok(true)) => SelectedResultMissing
+            Some(Err(issue)) => issue
+            None | Some(Ok(false)) => Database(@sqlite.NotFound)
+          }
+        },
         SelectedResultMissing,
         ReadResultWithSchema(observed_at),
         select_policy=cid => select_policy(run, cid),

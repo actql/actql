@@ -53,6 +53,22 @@ test "delivery refuses both deletion generations and malformed marker originals"
       ),
       Err(expected),
     )
+    assert_eq(
+      fence.require_available(
+        (_, _) => Ok(Some({ key, revision, body, })),
+        () => Ok(()),
+        "unavailable",
+        "changed",
+        retired=Some("reclaimed"),
+      ),
+      Err(
+        if revision == 1L && body == retired {
+          "reclaimed"
+        } else {
+          expected
+        },
+      ),
+    )
   }
   assert_eq(
     fence.require_available(

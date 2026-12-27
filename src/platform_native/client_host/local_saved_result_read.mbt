@@ -150,6 +150,36 @@ fn[T, Cause] NativeLocalReadPolicyBinding::with_saved_result_original_in_origina
         if !physical_equal(host, self.host) {
           return keep(Err(SelectionMismatch))
         }
+        // Only a confirmed absent head needs the retained terminal proof.
+        // Check it inside the same authorized Store snapshot, without
+        // treating missing or unresolved evidence as a terminal refusal.
+        let confirm_unpublished = if describe {
+          Some(() => {
+            host.journal
+            .saved_run_state_locked(
+              run.reference,
+              run.request,
+              reads=Some(operations.reads),
+            )
+            .bind(pair => restore_native_saved_run_state(pair.0, pair.1))
+            .map(pair => {
+              pair.0 is Some(state) &&
+              state.is_unpublished_terminal() &&
+              state.owner_observation()
+              is Some({ physical_stop_confirmed: true, .. })
+            })
+            .map_err(issue => {
+              refusal.val = Some(
+                SavedResultStorageFailure(
+                  cause(SavedResultNativeJournal(issue)),
+                ),
+              )
+              @publication_store.StateCollision
+            })
+          })
+        } else {
+          None
+        }
         keep(
           Ok(
             store.read_saved_result_original(
@@ -228,6 +258,7 @@ fn[T, Cause] NativeLocalReadPolicyBinding::with_saved_result_original_in_origina
                   },
                 )
               },
+              confirm_unpublished~,
             ),
           ),
         )

@@ -4642,6 +4642,7 @@ fn Store::require_publication_delivery_available(
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
+  retired~ : NativePublicationStoreIssue? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   guard @run_host.local_sdk_delivery_deletion_fence_coordinates(
       namespace_id, authority_scope_cid, run_definition_cid,
@@ -4659,6 +4660,7 @@ fn Store::require_publication_delivery_available(
     () => require_store_open(self),
     DeliveryAttemptUnresolved,
     StateCollision,
+    retired~,
   )
 }
 

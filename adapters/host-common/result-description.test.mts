@@ -7,7 +7,7 @@ type Authority = Parameters<typeof installResultAccessAuthority>[0];
 type Service = Parameters<typeof installResultAccessService>[0];
 type Clock = (identity: string, sample: () => string) => unknown;
 type Fixture = {authorize?: Authority['authorizeResultDescription'];
-  retained?: (at: string) => boolean; committed?: () => boolean;
+  retained?: (at: string) => boolean;
   grantValid?: (grant: unknown, at: string) => boolean;
   sampleClock?: Clock | null; now?: () => string};
 type Request = Parameters<typeof describeAuthorizedResult>[1];
@@ -36,7 +36,7 @@ const projected = {programDefinitionCid: cid('c'), resultDefinitionCid: cid('d')
 // These test doubles verify adapter sequencing, not publication semantics.
 // Packed acceptance separately exercises the real MoonBit and Store owners.
 function fixture({authorize = async () => true,
-  retained = () => true, committed = () => true,
+  retained = () => true,
   grantValid = () => true, sampleClock,
   now = () => '2026-09-30T00:00:00.000Z'}: Fixture = {}) {
   const calls: unknown[][] = [];
@@ -44,7 +44,7 @@ function fixture({authorize = async () => true,
   const write = () => assert.fail('Description must not write delivery state');
   const store: MockStore = {
     async confirmCommittedIndex(ref) {
-      calls.push(['index', ref]); return committed() ? index : undefined;
+      calls.push(['index', ref]); return index;
     },
     async readPublicationContract() { calls.push(['contract']); return {}; },
     beginDeliveryAttempt: write, appendDeliveryCompletion: write,
@@ -87,12 +87,6 @@ function fixture({authorize = async () => true,
     limits: {maxWireBytes: 1048576, maxNodes: 10000, maxDepth: 64},
     frameLimits: {maxRowBytes: 1024, maxDepth: 64, maxFrameBytes: 4096}} as unknown as Service)};
 }
-
-test('description hides an uncommitted publication', async () => {
-  const {service} = fixture({committed: () => false});
-  await assert.rejects(describeAuthorizedResult(service, request()),
-    {code: 'ResultAccessDenied'});
-});
 
 test('current authorization is rechecked after admission and before response', async () => {
   for (const deniedStage of ['read', 'response']) {

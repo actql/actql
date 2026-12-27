@@ -186,10 +186,12 @@ pub fn[E] LocalSDKDeliveryDeletionFence::require_available(
   current : () -> Result[Unit, E],
   unavailable : E,
   changed : E,
+  retired~ : E? = None,
 ) -> Result[Unit, E] {
   match self.observe(read, current) {
     Ok(Absent) => Ok(())
-    Ok(Started | Retired) => Err(unavailable)
+    Ok(Started) => Err(unavailable)
+    Ok(Retired) => Err(retired.unwrap_or(unavailable))
     Err(ChangedOriginal) => Err(changed)
     Err(Store(issue)) => Err(issue)
   }

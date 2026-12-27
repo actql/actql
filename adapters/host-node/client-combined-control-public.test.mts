@@ -800,8 +800,26 @@ for (const mode of ['local', 'remote'] as const) {
 
   test(`${mode}: Result description recovers the same publication after a Store read failure`, async t => {
     const scratch = await controlScratch(t);
-    const accountFile = await adoptValuesHost(join(scratch.path, 'host'), {resultNames: ['answer', 'unpublished']});
-    const fixture = await openCombinedControl(t, mode, {scratch, accountFile, realization: 'source-free-values'});
+    const accountFile = await adoptValuesHost(join(scratch.path, 'host'), {
+      configuredHttps: mode === 'remote', resultNames: ['answer', 'unpublished'],
+      readAnsweringAuthorities: ['reader'], delegateResult: true,
+    });
+    let rejectReadOf: RunReference | undefined;
+    let refused = 0;
+    const fixture = await openCombinedControl(t, mode, {
+      scratch, accountFile, realization: 'source-free-values',
+      decide(view) {
+        if (rejectReadOf !== undefined) {
+          assert.equal(view.subjectArtifactCid, rejectReadOf.runDefinitionCid);
+          assert.equal(view.subject.context_cid, rejectReadOf.authorityScopeCid);
+          assert.equal(view.tuple.resource, 'result/answer');
+          assert.equal(view.tuple.operation, 'read');
+          refused++;
+        }
+        return {decision: rejectReadOf === undefined ? 'permit' : 'reject', authority: 'reader',
+          subject: view.subject, claims: []};
+      },
+    });
     const run = await fixture.client.start(program);
     const state = await stoppedRun(run);
     const result = run.result('answer');
@@ -855,6 +873,9 @@ for (const mode of ['local', 'remote'] as const) {
       const remove = edit.prepare("DELETE FROM actql_records WHERE namespace = 'public_index' AND record_key = ?");
       const restore = edit.prepare(`INSERT INTO actql_records(namespace, record_key, revision, body)
         VALUES ('public_index', ?, ?, ?)`);
+      const mark = edit.prepare(`INSERT INTO actql_records(namespace, record_key, revision, body)
+        VALUES ('metadata_deletion_fences', ?, ?, ?)`);
+      const clear = edit.prepare("DELETE FROM actql_records WHERE namespace = 'metadata_deletion_fences' AND record_key = ?");
       assert.equal(remove.run(publicationKey).changes, 1);
       try {
         assert.deepEqual(publication.all(), []);
@@ -862,6 +883,25 @@ for (const mode of ['local', 'remote'] as const) {
         await assert.rejects(result.describe(), {code: 'ResultDescriptionUnavailable'});
         assert.deepEqual(version.get(), withoutIndex);
         assert.deepEqual(publication.all(), []);
+
+        // Exercise the reader against both persisted reclamation generations.
+        for (const {revision, retired, runCid, code} of [
+          {revision: 0, retired: 0, runCid: run.ref.runDefinitionCid, code: 'ResultDescriptionUnavailable'},
+          {revision: 1, retired: 1, runCid: `sha256:${'f'.repeat(64)}`, code: 'ResultDescriptionUnavailable'},
+          {revision: 1, retired: 1, runCid: run.ref.runDefinitionCid, code: 'ResultAccessDenied'},
+        ]) {
+          const marker = Buffer.from(JSON.stringify({metadata_key: publicationKey, retired, run_cid: runCid}));
+          assert.equal(mark.run(publicationKey, revision, marker).changes, 1);
+          try {
+            const withMarker = version.get();
+            await assert.rejects(result.describe(), {code});
+            assert.deepEqual(version.get(), withMarker);
+            assert.deepEqual(publication.all(), []);
+            assert.deepEqual(usage.all(), before);
+          } finally {
+            assert.equal(clear.run(publicationKey).changes, 1);
+          }
+        }
       } finally {
         assert.equal(restore.run(publicationKey, original.revision, originalBody).changes, 1);
       }
@@ -886,6 +926,51 @@ for (const mode of ['local', 'remote'] as const) {
     assert.deepEqual(publication.all(), [original]);
     assert.equal(attempts.get()?.count, 0);
     assert.equal((await run.status()).revision, state.revision);
+
+    const failedProgram = structuredClone(program);
+    failedProgram.stages[0].steps.push({filter: '1 / (id - id) > 0', as: 'empty'});
+    failedProgram.stages[0].results.rows.from = 'empty';
+    const failed = await fixture.client.start(failedProgram);
+    const stopped = await failed.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
+    assert.equal(stopped.status, 'failed');
+    assert.equal(stopped.control?.physical_stop, 'confirmed');
+    assert.notDeepEqual(failed.ref, run.ref);
+    const version = journal.prepare('PRAGMA data_version');
+    const beforeDenial = version.get();
+    const priorUses = usage.all();
+    const failedResult = failed.result('answer');
+    await assert.rejects(failedResult.describe(), {code: 'ResultAccessDenied'});
+    assert.deepEqual(version.get(), beforeDenial);
+    assert.deepEqual(publication.all(), [original]);
+    assert.deepEqual(usage.all(), priorUses);
+    assert.equal(attempts.get()?.count, 0);
+    const after = await failed.status();
+    assert.equal(after.run_id, stopped.run_id);
+    assert.deepEqual(after.control, stopped.control);
+    assert.equal(after.result_available, false);
+    await assert.rejects(failedResult.all(), {code: 'ResultUnavailable', rowsYielded: 0});
+
+    rejectReadOf = failed.ref;
+    const deniedVersion = version.get();
+    let protectedReads = 0;
+    const deniedObservation = t.mock.method(StatementSync.prototype, 'iterate', function(this: StatementSync,
+      ...args: Parameters<StatementSync['iterate']>) {
+      if (args.includes('public_index') || args.includes('metadata_deletion_fences')) protectedReads++;
+      return Reflect.apply(iterate, this, args);
+    });
+    try {
+      await assert.rejects(failedResult.describe(), {code: 'ResultAccessDenied'});
+      await assert.rejects(failedResult.all(), {code: 'ResultAccessDenied', rowsYielded: 0});
+      assert.ok(refused > 0);
+      assert.equal(protectedReads, 0);
+      assert.deepEqual(version.get(), deniedVersion);
+      assert.deepEqual(usage.all(), priorUses);
+      assert.equal(attempts.get()?.count, 0);
+    } finally {
+      deniedObservation.mock.restore();
+      rejectReadOf = undefined;
+    }
+    assert.deepEqual(await result.all(), [{id: 1}, {id: 2}]);
     fixture.passed();
   });
 

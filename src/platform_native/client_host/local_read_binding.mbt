@@ -399,6 +399,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
           Some(selection.sink),
           https_authority~,
           retained_result_reference=describe || https_authority is Some(_),
+          describe~,
         ) {
         Ok(value) => value
         Err(issue) => return Err(Adoption(issue))

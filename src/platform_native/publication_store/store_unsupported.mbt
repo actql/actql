@@ -83,7 +83,9 @@ pub fn[Run, T] Store::read_saved_result_original(
       NativePublicationStoreIssue,
     ],
   ) -> Result[T, NativePublicationStoreIssue],
+  confirm_unpublished~ : (() -> Result[Bool, NativePublicationStoreIssue])? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
+  ignore(confirm_unpublished)
   Err(UnsupportedTarget)
 }
 

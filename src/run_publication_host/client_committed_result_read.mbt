@@ -35,7 +35,7 @@ pub fn[E] read_client_committed_result_in_original(
     E,
   ],
   invalid : (@publication.CommittedPublicationIssue) -> E,
-  missing_head : E,
+  missing_head : () -> E,
   missing_result : E,
   shape : ClientCommittedResultReadShape,
   captured_retention_key~ : ClientJournalPhysicalKey? = None,
@@ -65,7 +65,7 @@ pub fn[E] read_client_committed_result_in_original(
   let head_namespace = @publication.PUBLICATION_STORE_INDEX_NAMESPACE
   let head_row = match point(head_namespace, deletion.target().key) {
     Ok(Some(row)) => row
-    Ok(None) => return Err(missing_head)
+    Ok(None) => return Err(missing_head())
     Err(issue) => return Err(issue)
   }
   @publication.decode_committed_publication_head(

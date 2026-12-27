@@ -4169,7 +4169,7 @@ pub fn read_client_combined_control_history(String, @run_publication.Publication
 
 pub fn read_client_combined_debug_park(ClientLocalSavedRunOriginal, String, () -> Bool, refuse_expired? : Bool) -> Result[(Int32, ClientDebugPark)?, ClientCombinedDebugResumeIssue]
 
-pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOriginal, LocalSDKDeliveryDeletionFence, String, @run_publication.CommittedPublicationLimits, ClientLocalRunPolicyOriginal, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (@run_publication.PublicationContract) -> Result[CommittedReadContext, E], (@run_publication.CommittedPublicationIssue) -> E, E, E, ClientCommittedResultReadShape, captured_retention_key? : ClientJournalPhysicalKey?, select_policy? : (String) -> Result[@run_publication.CapturedEffectDependencyBody, E]) -> Result[ClientCommittedResultRead, E]
+pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOriginal, LocalSDKDeliveryDeletionFence, String, @run_publication.CommittedPublicationLimits, ClientLocalRunPolicyOriginal, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (@run_publication.PublicationContract) -> Result[CommittedReadContext, E], (@run_publication.CommittedPublicationIssue) -> E, () -> E, E, ClientCommittedResultReadShape, captured_retention_key? : ClientJournalPhysicalKey?, select_policy? : (String) -> Result[@run_publication.CapturedEffectDependencyBody, E]) -> Result[ClientCommittedResultRead, E]
 
 pub fn read_client_confirmed_effect_capture_locator(ClientJournalPhysicalKey, ClientJournalPhysicalRow) -> ClientEffectCaptureLocator?
 
@@ -11207,7 +11207,7 @@ pub(all) struct EffectConnectorRecovery {
 type LocalSDKDeliveryDeletionFence
 pub fn LocalSDKDeliveryDeletionFence::body(Self, Bool) -> Bytes
 pub fn[E] LocalSDKDeliveryDeletionFence::observe(Self, (ClientJournalPhysicalKey, Int32) -> Result[ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKDeliveryDeletionObservation, LocalSDKDeliveryDeletionIssue[E]]
-pub fn[E] LocalSDKDeliveryDeletionFence::require_available(Self, (ClientJournalPhysicalKey, Int32) -> Result[ClientJournalPhysicalRow?, E], () -> Result[Unit, E], E, E) -> Result[Unit, E]
+pub fn[E] LocalSDKDeliveryDeletionFence::require_available(Self, (ClientJournalPhysicalKey, Int32) -> Result[ClientJournalPhysicalRow?, E], () -> Result[Unit, E], E, E, retired? : E?) -> Result[Unit, E]
 pub fn[E] LocalSDKDeliveryDeletionFence::require_available_with_original_read(Self, (ClientJournalPhysicalKey, Int32) -> Result[ClientJournalPhysicalRow?, E], () -> Result[Unit, E], E, E, active? : (Int64, ClientJournalOriginalDataStamp, Int64)?, predecessor? : (Int64, ClientJournalOriginalDataStamp, Int64)?, prior? : ClientJournalReadPoint?) -> Result[ClientJournalReadPoint?, E]
 pub fn LocalSDKDeliveryDeletionFence::target(Self) -> ClientJournalPhysicalKey
 
