@@ -11,7 +11,7 @@ pub(all) enum NativeClientMockEffectReviewIssue {
 // next call/Read return. It issues no new Run, execution or approval authority.
 struct NativeLocalEffectReview {
   _retained_store : @publication_store.Store
-  computation : (NativeEffectCaptureHoldings, String)?
+  computation : (NativeEffectCaptureHoldings, String, @checkpoint.WireLimits)?
   mut checkpoint : @publication_store.EffectCheckpointCustody?
   mut checkpoint_confirmed : Bool
   mut waiting_attempted : Bool
@@ -182,7 +182,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       _retained_store: store,
       computation: match material {
         Computed(value) =>
-          Some((NativeEffectCaptureHoldings::new(), value.preview_wire_cid))
+          Some((NativeEffectCaptureHoldings::new(), value.preview_wire_cid, value.limits))
         BeforeRead(_) => None
       },
       checkpoint: None,
@@ -355,7 +355,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
           NativeClientMockModelIssue,
         ] raise NativeMockModelStop {
           if selected is Computed(value) {
-            guard saved.computation is Some((holdings, _)) else {
+            guard saved.computation is Some((holdings, _, _)) else {
               return Err(ForeignOriginal)
             }
             mock_model_require(
@@ -512,7 +512,7 @@ pub fn NativeLocalEffectReview::close(
   if saved.waiting is Some(_) {
     if !saved.checkpoint_confirmed ||
       (
-        saved.computation is Some((holdings, _)) &&
+        saved.computation is Some((holdings, _, _)) &&
         (!holdings.capture_confirmed || !holdings.preview_confirmed)
       ) {
       return Err(ForeignOriginal)
@@ -532,7 +532,7 @@ pub fn NativeLocalEffectReview::close(
     }
   }
   match saved.computation {
-    Some((holdings, _)) => holdings.retire_uncommitted().map(_ => true)
+    Some((holdings, _, _)) => holdings.retire_uncommitted().map(_ => true)
     None => Ok(true)
   }
 }

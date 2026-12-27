@@ -52,3 +52,27 @@ test "Native saved constructor placement uses pinned text and reference extents"
   assert_eq(native_saved_effect_constructor_placement(0L, -1L), None)
   assert_eq(native_saved_effect_constructor_placement(2147483648L, 0L), None)
 }
+
+///|
+test "Effect preview display accounts for the admitted canonical text extent" {
+  let text = "x".repeat(68079)
+  let limits : @checkpoint.WireLimits = {
+    max_wire_bytes: text.length(),
+    max_nodes: 8,
+    max_depth: 2,
+  }
+  let root = @canonical.from_json(
+    Json::string(text),
+    limits.max_nodes,
+    limits.max_depth,
+    limits.max_wire_bytes,
+  )
+  assert_true(effect_display_root_retained(root, limits) is Some(_))
+  assert_eq(
+    effect_display_root_retained(root, {
+      ..limits,
+      max_wire_bytes: limits.max_wire_bytes - 1,
+    }),
+    None,
+  )
+}

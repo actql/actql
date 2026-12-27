@@ -114,7 +114,7 @@ fn NativeLocalSavedEffectReview::saved_effect_display_preview(
     persisted.artifact.checkpoint.required_artifact_cid {
     return Err(Journal(CustodyLost))
   }
-  let retained = match effect_display_root_retained(root) {
+  let retained = match effect_display_root_retained(root, limits) {
     Some(value) => value
     None => return Err(ConfigurationLimit)
   }
@@ -242,7 +242,7 @@ pub fn NativeLocalEffectReview::display_preview_in_original_read(
     original.artifact.checkpoint.checkpoint_id == checkpoint_id &&
     original.artifact.checkpoint_cid == checkpoint_cid &&
     saved.checkpoint is Some(checkpoint) &&
-    saved.computation is Some((holdings, preview_wire_cid)) &&
+    saved.computation is Some((holdings, preview_wire_cid, limits)) &&
     holdings.preview is Some(preview) &&
     saved.checkpoint_confirmed &&
     holdings.preview_confirmed else {
@@ -309,11 +309,6 @@ pub fn NativeLocalEffectReview::display_preview_in_original_read(
       persisted.artifact.checkpoint.required_artifact_cid ||
       !current() {
       return Err(Journal(CustodyLost))
-    }
-    let limits : @checkpoint.WireLimits = {
-      max_wire_bytes: 65536,
-      max_nodes: 8192,
-      max_depth: 64,
     }
     let preflight = match
       @source.start_json_source_preflight(
@@ -408,7 +403,7 @@ pub fn NativeLocalEffectReview::display_preview_in_original_read(
       !current() {
       return Err(Journal(CustodyLost))
     }
-    let retained = match effect_display_root_retained(root) {
+    let retained = match effect_display_root_retained(root, limits) {
       Some(value) => value
       None => return Err(ConfigurationLimit)
     }
@@ -513,8 +508,16 @@ fn NativeLocalJournalCapture::prepare_effect_display_identity_construction(
 // identity/writer workspace. Source strings are borrowed from the same retained
 // preserving cursor. Canonical owner facts include actual backing capacities;
 // one enum per node, FrozenArray+array per container and object-entry tuples.
-fn effect_display_root_retained(root : @canonical.CanonicalValue) -> Int64? {
-  let extent = @canonical.representation_extent(root, 8192, 64, 65536) catch {
+fn effect_display_root_retained(
+  root : @canonical.CanonicalValue,
+  limits : @checkpoint.WireLimits,
+) -> Int64? {
+  let extent = @canonical.representation_extent(
+    root,
+    limits.max_nodes,
+    limits.max_depth,
+    limits.max_wire_bytes,
+  ) catch {
     _ => return None
   }
   let containers = extent.arrays + extent.objects
