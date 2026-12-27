@@ -83,6 +83,21 @@ for (const transport of ['local', 'https']) {
   }
 }
 console.log(run(process.execPath, ['--test', 'packed-account-host-boundary.mjs']).trimEnd());
+
+const fundedFixture = 'packed-funded-account.mjs';
+await writeFile(join(root, fundedFixture), await readFile(join(repository, 'scripts/fixtures', fundedFixture)));
+const fundedDirectory = join(root, 'account-boundary-funded');
+const fundedConfiguration = await writeFiniteValuesOperatorFixture({
+  artifactDirectory: runtime, artifact, directory: fundedDirectory, resultName: 'answer',
+});
+const accountPath = join(fundedConfiguration, 'account.json');
+const account = Buffer.concat([Buffer.alloc(1_048_576, 0x20), await readFile(accountPath)]);
+await writeFile(accountPath, account);
+await adoptNativeLocalForTest({
+  runtime, directory: fundedDirectory, configurationDirectory: fundedConfiguration, environment,
+});
+assert.deepEqual(await readFile(accountPath), account);
+console.log(run(process.execPath, ['--test', fundedFixture]).trimEnd());
 if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
   console.error(`packed Account boundary scratch kept: ${root}`);
 } else {
