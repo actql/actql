@@ -324,13 +324,13 @@ function combinedModelEvidence(f, ordinal, role) {
   } finally {key.fill(0); database.close();}
 }
 
-function assertFirstModelFailure(f, failure, status) {
-  const raw = combinedModelEvidence(f, 0, 'model_raw_response');
-  const slot = combinedModelEvidence(f, 0, 'model_slot_capture');
+function assertModelFailure(f, failure, status, ordinal = 0) {
+  const raw = combinedModelEvidence(f, ordinal, 'model_raw_response');
+  const slot = combinedModelEvidence(f, ordinal, 'model_slot_capture');
   assert.equal(raw.http_status, status);
   assert.equal(raw.transport_eof, true);
   assert.equal(raw.slot_cid, slot.slot_cid);
-  assert.equal(combinedModelEvidence(f, 0, 'model_attempt_outcome').failure, failure);
+  assert.equal(combinedModelEvidence(f, ordinal, 'model_attempt_outcome').failure, failure);
   assert.equal(slot.outcome, 'failed:' + failure);
   assert.equal(slot.response_artifact_cid ?? null, null);
   assert.equal(slot.response_issuer_evidence_cid ?? null, null);
@@ -704,7 +704,7 @@ test('public Model https: composed Run restores a complete provider failure befo
     const stopped = f.phase('immediate-crash-saved', {}, 77);
     assert.equal(stopped.boundary, 'infer_model_settlement_committed');
     assertSends(f, ['alpha']);
-    assertFirstModelFailure(f, 'rate_limit', 429);
+    assertModelFailure(f, 'rate_limit', 429);
     const outcomes = onNonSuccess === 'outcomes';
     for (const phase of ['resume', 'resume-again']) {
       const recovered = f.phase(phase);
@@ -731,6 +731,47 @@ for (const input of ['alpha', 'bravo']) {
       assert.equal(recovered.rows, undefined);
       assertSends(f, sent);
     }
+  });
+}
+
+for (const count of [3, 4]) {
+  test(`public Model https: a saved overrun preserves the unanswered Entry across restart with ${count} rows`, async t => {
+    const inputTexts = ['alpha', 'bravo', 'charlie', 'delta'].slice(0, count);
+    const f = await fixture(t, {transport: 'https', immediate: true, combined: true, count, inputTexts,
+      onNonSuccess: 'outcomes', usageOverflowInput: 'charlie'});
+    const readCalls = () => readOriginalModelCalls(join(f.root, 'host/state/client.sqlite3'),
+      JSON.parse(readCombinedModelRun(f).run_definition).run_definition_cid, count).calls;
+    const lost = f.phase('immediate-crash-unknown', {}, 77);
+    assert.equal(lost.boundary, 'provider_response_lost');
+    assertSends(f, ['alpha', 'bravo']);
+    const unknown = readCalls()[1];
+    assert.equal(unknown.kind, 'unknown');
+
+    const stopped = f.phase('resume-crash-saved', {}, 77);
+    assert.equal(stopped.boundary, 'infer_model_settlement_committed');
+    assert.equal(stopped.detail.slot, 2);
+    const sent = ['alpha', 'bravo', 'charlie'];
+    assertSends(f, sent);
+    const before = readCalls();
+    assert.deepEqual(before[1], unknown);
+    assert.deepEqual(combinedModelCalls(f, count),
+      ['SavedSuccess', 'EnteredUnknown', 'SavedFailure', 'Unsent'].slice(0, count));
+    assertModelFailure(f, 'budget_exceeded', 200, 2);
+
+    const resumed = f.phase('resume');
+    assert.equal(resumed.runId, stopped.runId);
+    assert.equal(resumed.ref.runDefinitionCid, stopped.detail.runDefinitionCid);
+    assert.equal(resumed.status, 'needs_reconciliation');
+    assert.equal(resumed.rows, undefined);
+    assertSends(f, sent);
+    const again = f.phase('resume-again', {attachOriginal: true});
+    assertSameRun(resumed, again);
+    assert.equal(again.status, 'needs_reconciliation');
+    assert.equal(again.control.physical_stop, 'unknown');
+    assert.equal(again.rows, undefined);
+    assert.deepEqual(readCalls(), before);
+    assertModelFailure(f, 'budget_exceeded', 200, 2);
+    assertSends(f, sent);
   });
 }
 
@@ -1926,7 +1967,7 @@ test('public Model: a durable terminal contract violation fails the Run without 
   assertSends(f, ['alpha']);
   const proof = combinedModelEvidence(f, 0, 'model_attempt_outcome');
   assert.equal(proof.category, 'contract_violation');
-  assertFirstModelFailure(f, 'budget_exceeded', 200);
+  assertModelFailure(f, 'budget_exceeded', 200);
   const database = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
   try {
     const settlements = database.prepare(`SELECT body FROM actql_records
@@ -2006,7 +2047,7 @@ test('public Model: a durable terminal contract violation fails the Run without 
         'model_attempt_accounting', 'model_attempt_outcome', 'model_dispatch_authority',
         'model_slot_capture', 'model_raw_response', 'model_capture_bundle']);
     } finally {db.close();}
-    assertFirstModelFailure(interrupted, 'budget_exceeded', 200);
+    assertModelFailure(interrupted, 'budget_exceeded', 200);
     for (const phase of ['resume', 'resume-again']) {
       const recovered = interrupted.phase(phase);
       assertSameRun(stopped, recovered);

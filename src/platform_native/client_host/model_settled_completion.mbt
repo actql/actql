@@ -1152,8 +1152,16 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         })
       }
       if terminal is Some(proof) {
-        guard !settled_only && !settled.saved.inventory.inventory.unresolved else {
-          return Ok(None)
+        guard !settled_only else { return Ok(None) }
+        if settled.saved.inventory.inventory.unresolved {
+          // The overrun stops the untouched suffix, but cannot settle an
+          // earlier unanswered Entry or establish its physical stop.
+          guard settled.overrun is Some(_) else { return Ok(None) }
+          return mark_unsettled(
+            saved.definition,
+            settled.request,
+            settled.revision,
+          )
         }
         return bind_reconciliation_publisher(saved.definition).bind(publisher => {
           self

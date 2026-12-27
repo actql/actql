@@ -102,6 +102,14 @@ test "restored uncertainty preserves each original attempt and admits only settl
   )
   let prefix = census([Settled(alpha), Pending(bravo), Untouched], 3L)
   assert_false(prefix.is_uncaptured_successor())
+  let mixed = census(
+    [Settled(alpha), Pending(bravo), Settled(charlie), Untouched],
+    5L,
+  )
+  assert_true(mixed.has_replayable_prefix())
+  assert_true(mixed.inventory.unresolved)
+  assert_false(mixed.stopped_overrun_prefix(Some(2)))
+  assert_false(mixed.can_resume_direct_group())
   assert_true(prefix.preserves_pending_entries(prefix))
   assert_true(
     prefix.preserves_pending_entries(

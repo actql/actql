@@ -364,7 +364,7 @@ if (firstSaved) {
     firstSaved.resolve({runId, runDefinitionCid: detail.runDefinitionCid});
   }});
 }
-if (phase === 'immediate-crash-saved' || phase === 'approve-crash-saved') {
+if (phase === 'immediate-crash-saved' || phase === 'approve-crash-saved' || phase === 'resume-crash-saved') {
   // Use the real pre-captured SQLite call. The ordinary Host configuration
   // has no Checkpoint hooks. A composed Run only stops after its overrun
   // settlement, allowing the other scope to establish its durable originals.
