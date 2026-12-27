@@ -70,3 +70,34 @@ test "Notion property conversion cannot select a physical page write" {
   )
   assert_true(installed_create_registration("notion") is None)
 }
+
+///|
+test "GCS upload and compose cannot borrow the registered object DELETE" {
+  for kind in ["create", "update", "upsert", "command"] {
+    assert_true(
+      select_installed_http_effect_mapping(
+        "gcs", kind, "connector://bucket/objects",
+      )
+      is None,
+    )
+  }
+  for command in ["upload", "compose"] {
+    assert_true(
+      select_installed_http_effect_mapping("gcs", "command", command) is None,
+    )
+  }
+  assert_true(installed_create_registration("gcs") is None)
+}
+
+///|
+test "Kintone UPDATE and conditional UPSERT retain distinct registered operations" {
+  let target = "connector://kintone/records"
+  assert_true(
+    select_installed_http_effect_mapping("kintone", "update", target)
+    is Some(("record.update", LinkedMutation(_))),
+  )
+  assert_true(
+    select_installed_http_effect_mapping("kintone", "upsert", target)
+    is Some(("record.upsert", LinkedMutation(_))),
+  )
+}
