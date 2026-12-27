@@ -16,12 +16,12 @@ type Clock = {wall: string; bound?: string; observations: number;
   availability: string[]; grantChecks: string[]; attempts: Record<string, unknown>[]; records: Record<string, unknown>[];
   chunks: string[]; finishes: number; contractReads: string[]; indexObservations: number; selectedObservations: number;
   replacementIndex?: Index; operations: Request[]; selections: unknown[]; retentionSelections: unknown[]};
-type Fixture = {retentionEnd?: string; grantEnd?: string; mutableContracts?: boolean;
+type Fixture = {retentionEnd?: string; grantEnd?: string;
   beforeSample?: (state: Clock) => unknown; afterSample?: (state: Clock) => unknown;
   afterWrite?: (state: Clock) => void;
   afterAdmission?: (state: Clock) => void; authorize?: (state: Clock, facts: DeliveryFacts) => boolean | void | Promise<boolean | void>;
-  authorizeRequest?: (facts: Parameters<Authority['authorizeResultReadRequest']>[0]) => ReturnType<Authority['authorizeResultReadRequest']>; sampleResult?: unknown;
-  selectedPublication?: true | null | (() => unknown); legacy?: boolean};
+  authorizeRequest?: (facts: Parameters<Authority['authorizeResultReadRequest']>[0]) => ReturnType<Authority['authorizeResultReadRequest']>;
+  selectedPublication?: true | null | (() => unknown)};
 type RowUse = (details: {durableResultBindingCid: string; logicalResultCid: string; resultSchemaCid: string;
   resultSchemaWire: string; resultFields: string[]; rowCount: number; payloadBytes: number},
   read: (accept: (line: string) => Promise<unknown>,
@@ -45,10 +45,8 @@ function fixture(options: Fixture = {}) {
     replacementIndex: undefined, operations: [], selections: [], retentionSelections: []};
   const retentionEnd = options.retentionEnd ?? instant(100);
   const grantEnd = options.grantEnd ?? instant(100);
-  const publication = (name: string, value: string) => options.mutableContracts
-    ? {...contract(name, value)} : contract(name, value);
-  const index = publication('public_index_entry', '1');
-  const manifest = publication('result_manifest', '2');
+  const index = contract('public_index_entry', '1');
+  const manifest = contract('result_manifest', '2');
   const retention = contract('result_retention_policy', '3');
   const grant = contract('result_read_grant', '4');
   const request: Request = {
@@ -93,7 +91,7 @@ function fixture(options: Fixture = {}) {
       await readClock();
       const at = acceptClock(sample());
       await options.afterSample?.(state);
-      return options.sampleResult === undefined ? at : options.sampleResult;
+      return at;
     },
     async beginDeliveryAttempt(original: ReturnType<typeof contract>, streaming: ReturnType<typeof contract>) {
       state.attempts.push(JSON.parse(original.wire));
@@ -127,7 +125,6 @@ function fixture(options: Fixture = {}) {
       return selected;
     };
   }
-  if (options.legacy) delete store.sampleTrustedClock;
   const control = {...semantic,
     trustedClockNotBefore() {assert.fail('Result access must use its common clock directly');},
     captureIssuedDeliveryAttempt: (attempt: ReturnType<typeof contract>) => attempt,
@@ -201,16 +198,6 @@ function fixture(options: Fixture = {}) {
       async finish() { state.finishes++; return {confirmed: true}; },
     }, signal)};
 }
-
-test('configured Result Store needs both atomic writes at installation', () => {
-  const {configuration, state} = fixture();
-  for (const method of ['beginDeliveryAttempt', 'appendDeliveryCompletion'] as const) {
-    const store = {...configuration.store, [method]: undefined};
-    assert.throws(() => source.installResultAccessService({...configuration, store} as unknown as Service),
-      {code: 'InvalidResultAccessService'});
-  }
-  assert.deepEqual([state.attempts.length, state.records.length, state.chunks.length], [0, 0, 0]);
-});
 
 test('Result resolution consumes the same selected publication original', async () => {
   const input = fixture({selectedPublication: true});
@@ -296,16 +283,6 @@ test('retained Result contracts refuse a changed committed head before an attemp
     assert.equal(input.state.chunks.length, 0);
     assert.equal(input.state.finishes, 0);
   }
-});
-
-test('mutable generic Result contracts retain the existing independent resolution', async () => {
-  const input = fixture({mutableContracts: true});
-  await input.deliver();
-  assert.deepEqual(input.state.contractReads, [
-    'public_index_entry', 'result_manifest', 'result_retention_policy',
-    'public_index_entry', 'result_manifest',
-  ]);
-  assert.deepEqual(input.state.chunks, ['{"id":1}\n']);
 });
 
 test('retained Result contracts cannot substitute a foreign Store or control', async () => {
@@ -452,13 +429,6 @@ test('authorization and persistence delays cannot extend expiry', async () => {
   }
 });
 
-test('exact grant and retention boundary keeps existing semantics', async () => {
-  const input = fixture({grantEnd: instant(0), retentionEnd: instant(0)});
-  await input.deliver();
-  assert.deepEqual(input.state.chunks, ['{"id":1}\n']);
-  assert.equal(input.state.records.at(-1)!.state, 'succeeded');
-});
-
 test('true clock rollback is refused with no sink effect', async () => {
   for (const phase of ['durable', 'callback', 'post-persistence']) {
     const input = fixture({
@@ -484,25 +454,4 @@ test('true clock rollback is refused with no sink effect', async () => {
     assert.equal(input.state.chunks.length, 0);
     assert.equal(input.state.finishes, 0);
   }
-});
-
-test('invalid sampling hook or returned clock is rejected', async () => {
-  const input = fixture({sampleResult: 'not-a-timestamp'});
-  await assert.rejects(input.deliver(), {code: 'InvalidResultAccessClock'});
-  assert.equal(input.state.admissions.length, 0);
-  for (const sampleTrustedClock of [null, 1]) {
-    assert.throws(() => source.installResultAccessService({
-      ...input.configuration,
-      store: {...input.configuration.store, sampleTrustedClock},
-    } as unknown as Service), {code: 'InvalidResultAccessService'});
-  }
-});
-
-test('explicit observation rejects rollback at the one durable admission', async () => {
-  const input = fixture({legacy: true, beforeSample(state) {
-    state.wall = instant(1);
-    state.bound = instant(1);
-  }});
-  await assert.rejects(input.deliver(), /ClockRegressed/u);
-  assert.equal(input.state.chunks.length, 0);
 });

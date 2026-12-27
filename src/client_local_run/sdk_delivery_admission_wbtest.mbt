@@ -11,6 +11,7 @@ async test "saved Result delivery spends no grant use without an admitted openin
     limits: { wire_bytes: 65536, nodes: 8192, depth: 64, },
   }
   let at = "2026-10-13T00:00:06.000Z"
+  let clock : Ref[Result[String, String]] = Ref(Err("clock sample refused"))
   let read_count = Ref(0)
   let read_reply : Ref[
     Result[
@@ -47,10 +48,13 @@ async test "saved Result delivery spends no grant use without an admitted openin
       journal,
       material,
       sink,
-      { read: () => Ok(at), },
+      { read: () => clock.val, },
       () => false,
     )
   }
+  assert_true(deliver() is Err(SavedResultClockFailure("clock sample refused")))
+  assert_eq(read_count.val, 0)
+  clock.val = Ok(at)
   assert_true(
     deliver()
     is Err(SavedResultStorageFailure("Original Read return unconfirmed")),
