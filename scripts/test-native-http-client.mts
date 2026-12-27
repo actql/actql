@@ -2798,7 +2798,7 @@ verification: try {
           'the previous destination holds a durable use of the same sealed request');
         const next = await startProductTransferService({
           ...storeConfiguration,
-          port: await allocateNativeTransferPort(),
+          port: await allocatePort(storeConfiguration.host),
           destinationAuthority: {...storeConfiguration.destinationAuthority, siteGeneration: 2},
           destinationSiteGeneration: 2,
         });
