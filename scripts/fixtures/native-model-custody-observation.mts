@@ -23,8 +23,8 @@ type Receiver = {
 };
 type ObservedAttempt = {
   attempt: string; task: string; provider?: string; slot: string; scope: string;
-  entryBodyCid: string; settlementBodyCid: string; rawHolding: string; encryptedRawCid: string | null;
-  evidence: {role: string; evidenceCid: string; holding: string; encryptedBodyCid: string}[];
+  entryBodyCid: string; settlementBodyCid: string; rawHolding: string; rawRecordCid: string | null;
+  evidence: {role: string; evidenceCid: string; holding: string; holdingBodyCid: string}[];
 };
 type Submission = {
   version: unknown; run_state_original?: unknown; run_state_revision?: unknown;
@@ -63,7 +63,7 @@ const cid = (bytes: string | Uint8Array) => 'sha256:' + createHash('sha256').upd
 const requireCid: (value: unknown) => asserts value is string =
   value => assert.match(value as string, /^sha256:[0-9a-f]{64}$/u);
 const journalRecordBytes = 8_388_608;
-const evidenceEnvelopeBytes = 1_398_272;
+const evidenceRecordBytes = 1_398_272;
 const successRoles = [
   'model_attempt_accounting', 'model_attempt_outcome', 'model_call_attempt', 'model_capture_bundle',
   'model_dispatch_authority', 'model_invocation_evidence', 'model_slot_capture',
@@ -110,18 +110,6 @@ function inspectRetainedResultContracts(database: DatabaseSync, contracts: reado
     assert(Buffer.from(record.body).equals(Buffer.from(wire, 'utf8')), 'Changed original Result publication bytes');
     return {identity, bodyCid: cid(record.body)};
   });
-}
-
-function assertEncryptedEnvelope(row: RetainedRow) {
-  assert.equal(row.revision, 0);
-  const envelope = rowJson<{version: string; nonce: string; tag: string; ciphertext: string}>(row);
-  assert.deepEqual(Object.keys(envelope).sort(), ['ciphertext', 'nonce', 'tag', 'version']);
-  assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
-  for (const [name, exact] of [['nonce', 12], ['tag', 16], ['ciphertext', null]] as const) {
-    const bytes = Buffer.from(envelope[name], 'base64');
-    assert(bytes.length > 0 && (exact === null || bytes.length === exact), `Invalid encrypted ${name} extent`);
-    assert(bytes.toString('base64') === envelope[name], `Invalid encrypted ${name} encoding`);
-  }
 }
 
 function fileGeneration(path: string) {
@@ -285,14 +273,14 @@ export async function inspectNativeModelCustody({
       const originalResultContracts = inspectRetainedResultContracts(store, publicationContracts);
       const cells = readRecords(store, 'model_evidence_custody',
         settledCount * (settledRoles.length + 1) + (dependent ? 1 : 0) - Number(enteredRawAbsent),
-        evidenceEnvelopeBytes);
+        evidenceRecordBytes);
       const claimedTasks = new Set();
       const scopes = new Set();
       const slots = new Set();
       const takeCell = (key: string) => {
         const row = cells.get(key);
         assert(row, 'Missing or repeated original Model Store holding');
-        assertEncryptedEnvelope(row);
+        assert.equal(row.revision, 0);
         cells.delete(key);
         return cid(row.body);
       };
@@ -367,13 +355,13 @@ export async function inspectNativeModelCustody({
           if (leaf.role === 'model_dispatch_authority') assert.equal(leaf.cid, authorized.self_cid);
           const holding = holdingCid(scope, 'settled', leaf.role);
           assert.equal(leaf.holding_cid, holding);
-          return {role: leaf.role, evidenceCid: leaf.cid, holding, encryptedBodyCid: takeCell(holding)};
+          return {role: leaf.role, evidenceCid: leaf.cid, holding, holdingBodyCid: takeCell(holding)};
         });
         const rawHolding = holdingCid(scope, 'entered', 'model_raw_response');
-        const encryptedRawCid = producer && enteredRawAbsent ? null : takeCell(rawHolding);
+        const rawRecordCid = producer && enteredRawAbsent ? null : takeCell(rawHolding);
         observed.push({attempt, task, ...(dependent ? {provider: originalProvider} : {}),
           slot: scope.slot, scope: scope.scope, entryBodyCid: cid(original.body),
-          settlementBodyCid: cid(settled.body), rawHolding, encryptedRawCid, evidence});
+          settlementBodyCid: cid(settled.body), rawHolding, rawRecordCid, evidence});
       }
       assert.deepEqual([...claimedTasks].sort(), [...tasks].sort());
       assert.equal(scopes.size, count);
@@ -433,11 +421,11 @@ export async function withMissingNativeModelFixtureCell<Value>(
   try {
     original = omit.prepare(`SELECT revision, body FROM actql_records
       WHERE namespace = ? AND record_key = ? AND typeof(body) = 'blob' AND length(body) BETWEEN 1 AND ?`)
-      .get(namespace, holding, evidenceEnvelopeBytes);
+      .get(namespace, holding, evidenceRecordBytes);
     assert(original, 'Missing originally selected fixture cell');
-    assertEncryptedEnvelope(original as RetainedRow);
-    assert.equal(omit.prepare('DELETE FROM actql_records WHERE namespace = ? AND record_key = ? AND revision = 0')
-      .run(namespace, holding).changes, 1);
+    assert.equal(original.revision, 0);
+    assert.equal(omit.prepare('DELETE FROM actql_records WHERE namespace = ? AND record_key = ? AND revision = 0 AND body = ?')
+      .run(namespace, holding, original.body).changes, 1);
   } finally { omit.close(); }
   try {
     return await inspect();

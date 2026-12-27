@@ -104,11 +104,7 @@ async function writeControlledRecords(t: TestContext,
         const holding = knownCid(JSON.stringify({attempt: 1, attempt_cid: attempt, phase, role,
           run_definition_cid, scope_cid: scope, slot_cid: slot, store_authority_cid: authority,
           version: 'actql-model-scoped-private-holding/0.1'}));
-        // Envelope-format samples only. Actual Native encryption/readback is
-        // exercised by the installed scenario that uses this observer.
-        putCell.run(holding, Buffer.from(JSON.stringify({version: 'actql-private-publication-evidence/0.1',
-          nonce: Buffer.alloc(12).toString('base64'), tag: Buffer.alloc(16).toString('base64'),
-          ciphertext: Buffer.from('fixture envelope for ' + role).toString('base64')})));
+        putCell.run(holding, Buffer.concat([Buffer.from([0xff, 0x00]), Buffer.from(role)]));
         if (phase === 'entered') {
           rawKey ??= holding;
           continue;
@@ -212,20 +208,17 @@ test('Model custody observes one selected attempt and rejects a second physical 
   });
 });
 
-test('Model custody detects changed Raw bytes and refuses foreign holdings', async t => {
+test('Model custody fingerprints changed Raw records and refuses foreign holdings', async t => {
   const {query, rawKey} = await writeControlledRecords(t);
   const before = await inspectNativeModelCustody(query);
   const store = new DatabaseSync(query.storePath);
   try {
-    const statement = store.prepare("SELECT body FROM actql_records WHERE namespace='model_evidence_custody' AND record_key=?");
-    const envelope = JSON.parse(Buffer.from(statement.get(rawKey!)!.body as Uint8Array).toString('utf8'));
-    envelope.ciphertext = Buffer.from('other encrypted fixture bytes').toString('base64');
     assert.equal(store.prepare("UPDATE actql_records SET body=? WHERE namespace='model_evidence_custody' AND record_key=?")
-      .run(Buffer.from(JSON.stringify(envelope)), rawKey!).changes, 1);
+      .run(Buffer.from([0xff, 0x00, 0x01]), rawKey!).changes, 1);
   } finally { store.close(); }
   const changed = await inspectNativeModelCustody(query);
   const rawCid = (snapshot: CustodyReadback) =>
-    snapshot.observed.find(item => item.rawHolding === rawKey)!.encryptedRawCid;
+    snapshot.observed.find(item => item.rawHolding === rawKey)!.rawRecordCid;
   assert.notEqual(rawCid(changed), rawCid(before));
 
   const moved = new DatabaseSync(query.storePath);
@@ -328,7 +321,7 @@ test('dependent loss retains only the original producer settlement and a receivi
   await withMissingNativeModelFixtureCell(query.storePath, rawKey!, async () => {
     await assert.rejects(inspectNativeModelCustody(query), /Unexpected record count/u);
     const omitted = await inspectNativeModelCustody({...query, enteredRawAbsent: true});
-    assert.deepEqual(omitted, {...before, observed: before.observed.map(row => ({...row, encryptedRawCid: null}))});
+    assert.deepEqual(omitted, {...before, observed: before.observed.map(row => ({...row, rawRecordCid: null}))});
   });
   for (const role of ['model_invocation_evidence', 'model_capture_bundle', 'model_raw_response']) {
     const original = before.observed[0].evidence.find(leaf => leaf.role === role);

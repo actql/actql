@@ -1368,7 +1368,7 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       const absentEnteredRaw = await withMissingNativeModelFixtureCell(custodyOptions.storePath, producer.rawHolding,
         async () => {
           const omitted = await observeCustody(true);
-          assert.deepEqual(omitted, {...custody, observed: [{...producer, encryptedRawCid: null}]});
+          assert.deepEqual(omitted, {...custody, observed: [{...producer, rawRecordCid: null}]});
           const read = await readStatus('status-no-entered-raw');
           assert.deepEqual(read.events, []);
           assert.deepEqual(JSON.parse(read.stdout), terminalRun.state);
