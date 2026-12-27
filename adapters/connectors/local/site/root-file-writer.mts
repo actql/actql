@@ -56,7 +56,7 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
   const components = path.split('/');
   if (components.length > localFileWriteMaxComponents || components.some(name =>
     !text(name,1024) || name === '.' || name === '..' || isNodeStoreOwnerArtifact(name)) ||
-    components.at(-1) === temporaryName) fail('InvalidLocalFileWrite');
+    moon.clientIsProjectFileStoreStagingPath(path) || components.at(-1) === temporaryName) fail('InvalidLocalFileWrite');
   const methods = Object.freeze({
     ...Object.fromEntries(operations.map(name => {
       const original = Object.getOwnPropertyDescriptor(native ?? {},name)?.value;

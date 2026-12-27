@@ -742,7 +742,7 @@ async fn receive_project_directory(
       files: limits.max_files,
       select_file: path => {
         guard allowed() else { return Err(()) }
-        if is_project_file_store_staging_path(path) {
+        if @filesystem.is_project_file_store_staging_path(path) {
           return Ok(false)
         }
         @rows.select_row_run_listing_path(run, path).map_err(_ => ())

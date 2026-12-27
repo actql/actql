@@ -14,6 +14,8 @@ import {
 // Values
 pub fn client_close_node_root_file(((NodeRootCleanupLoan) -> Int32) -> Int32, () -> NodeRootCloseOutcome) -> NodeRootCloseOutcome
 
+pub fn client_is_project_file_store_staging_path(String) -> Bool
+
 pub fn client_measure_node_root_file(NodeResultPayloadReader, Int64, Bool) -> @js_async.Promise[String]
 
 pub fn client_node_root_file_metadata_version(Int64, Int64, Int64) -> String

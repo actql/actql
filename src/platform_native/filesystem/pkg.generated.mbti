@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn is_project_file_store_staging_path(String) -> Bool
+
 pub fn native_filesystem_read_layout() -> NativeFilesystemReadLayout?
 
 pub fn native_filesystem_write_layout() -> NativeFilesystemWriteLayout?
@@ -28,6 +30,8 @@ pub fn private_file_projection_name_matches(Bytes, String) -> Bool
 pub fn private_file_projection_same_file(Bytes, Bytes) -> Bool?
 
 pub fn private_file_projection_same_root_and_file(Bytes, Bytes) -> Bool?
+
+pub fn project_file_store_staging_name(String) -> String
 
 pub fn read_effective_account_name(Int32, (Bytes) -> Int32) -> String?
 

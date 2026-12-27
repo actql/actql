@@ -1,4 +1,10 @@
 ///|
+#export_name("clientIsProjectFileStoreStagingPath")
+pub fn client_is_project_file_store_staging_path(path : String) -> Bool {
+  @filesystem.is_project_file_store_staging_path(path)
+}
+
+///|
 #external
 pub type NodeRootWriterLoan
 

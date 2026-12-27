@@ -53,3 +53,28 @@ fn valid_file_component(name : String) -> Bool {
   }
   true
 }
+
+///|
+let project_file_store_staging_prefix = ".actql-store-"
+
+///|
+pub fn is_project_file_store_staging_path(path : String) -> Bool {
+  let start = path.rev_find("/").map(index => index + 1).unwrap_or(0)
+  guard path[start:].strip_prefix(project_file_store_staging_prefix)
+    is Some(digest) &&
+    digest.length() == 64 else {
+    return false
+  }
+  digest
+  .iter()
+  .all(character => {
+    ('0' <= character && character <= '9') ||
+    ('a' <= character && character <= 'f') ||
+    ('A' <= character && character <= 'F')
+  })
+}
+
+///|
+pub fn project_file_store_staging_name(dispatch_key_cid : String) -> String {
+  project_file_store_staging_prefix + dispatch_key_cid[7:].to_owned()
+}

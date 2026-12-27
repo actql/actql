@@ -144,6 +144,7 @@ declare module '*_build/js/release/build/connectors/duckdb/conformance/conforman
 declare module '*_build/js/release/build/platform_node/local_filesystem/local_filesystem.js' {
   type PayloadFileOperation = (loan: unknown) => string;
 
+  export function clientIsProjectFileStoreStagingPath(path: string): boolean;
   export function clientWriteNodeRootFile(
     bytes: Uint8Array,
     quantum: number,

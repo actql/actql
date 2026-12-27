@@ -123,6 +123,28 @@ test('actual Local write child defers acquisition, streams exact bytes and close
   assert.throws(()=>child.start(),{code:'LocalFileWriteAlreadyAttempted'});
 });
 
+test('Local Writer reserves only the exact STORE destination basename', () => {
+  const rootPath = directory('store-reserved');
+  const reserved = '.actql-store-' + 'Af09'.repeat(16);
+  const temporaryName = '.actql-store-' + 'b'.repeat(64);
+  const prepare = (path: string) => prepareLocalFileWrite({
+    moon: fileRuntime, native, rootPath, path, temporaryName, maxBytes: 1, assertCurrent() {},
+  });
+  for (const path of [reserved, 'nested/' + reserved]) {
+    assert.throws(() => prepare(path), {code: 'InvalidLocalFileWrite'});
+  }
+  mkdirSync(join(rootPath, reserved));
+  for (const path of [reserved.slice(0, -1), reserved.slice(0, -1) + 'g', reserved + '.csv', reserved + '/file']) {
+    const child = prepare(path);
+    child.start();
+    child.write(Buffer.from('x'));
+    assert.equal(child.publish().path, path);
+    assert.equal(child.close().pending, false);
+    assert.equal(readFileSync(join(rootPath, path), 'utf8'), 'x');
+    assert.equal(existsSync(join(rootPath, dirname(path), temporaryName)), false);
+  }
+});
+
 test('actual Local write child keeps acquired cleanup before current refusal and never retries publish',()=>{
   const path=directory('writer-child-current');let checks=0;
   const stopped=Object.assign(new Error('current retired'),{code:'TestCurrentRetired'});
