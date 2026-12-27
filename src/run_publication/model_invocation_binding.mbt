@@ -176,10 +176,10 @@ pub fn model_invocation_matches(
   policy_cid : String,
   source_evidence~ : Array[RunEvidenceValue] = [],
   capture_interval~ : (String, String)? = None,
+  content~ : Array[BoundContentGeneration] = [],
 ) -> Bool {
   guard template.name == "bound_invocation_template" &&
     model_template_requires_slots(template) &&
-    !content_template_requires_generation(template) &&
     model_observation_slot_count(observation) is Some(_) &&
     invocation.name == "run_invocation" &&
     contract_string_from_value(observation.value, "invocation_template_cid") ==
@@ -198,13 +198,23 @@ pub fn model_invocation_matches(
         "independent_snapshots"
       },
     ) &&
-    @json.object_field(observation.value, "content_generation_cids") is None &&
     @json.object_field(observation.value, "source_evidence_cids")
     is Some(@json.Array(sources)) &&
     @json.array_count(sources) == source_evidence.length() &&
     @json.object_field(observation.value, "captured_input_artifact_cids")
     is Some(@json.Array(originals)) &&
     @json.array_count(originals) == inputs.length() else {
+    return false
+  }
+  if content.is_empty() {
+    guard !content_template_requires_generation(template) &&
+      @json.object_field(observation.value, "content_generation_cids") is None else {
+      return false
+    }
+  } else if verify_content_invocation_observation(
+      template, observation, content,
+    )
+    is Err(_) {
     return false
   }
   match capture_interval {

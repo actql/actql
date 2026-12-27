@@ -307,6 +307,38 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     retain_reads : (@local_host.NativeLocalModelReadOwnership) -> Unit,
     retain_managed : (@local_values.ClientInstalledManagedRun) -> Unit,
   ) {
+    let site = if configuration.sources.https_site() is Some(_) &&
+      @run_host.client_compiled_run_serialization(recovery.plan.compiled)
+      is Some(_) {
+      let environment = local_resume_environment(capture, configuration) catch {
+        ClientStop(message) => return Err(CommandApplication(message))
+      }
+      let context = match
+        capture.adopted_operator_https_source_in_original_read(
+          configuration.sources,
+          principal,
+          environment,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(CommandAdoption(issue))
+      }
+      match context {
+        None => None
+        Some(original) => {
+          let sources = match
+            capture.prepare_shared_http_sources_in_original_read(original) {
+            Ok(value) => value
+            Err(issue) => return Err(CommandAdoption(issue))
+          }
+          match self.prepare_http_source_ports(capture, runtime, sources) {
+            Ok(value) => value
+            Err(issue) => return Err(CommandAdoption(issue))
+          }
+        }
+      }
+    } else {
+      None
+    }
     business.file
     .admit_installed_whole_model_resume(
       capture,
@@ -325,6 +357,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       retain_reads,
       retain_managed,
       declared_source=configuration.sources.declared_file(),
+      site~,
     )
     .map_err(local_whole_model_resume_issue)
   }
@@ -492,6 +525,9 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       },
       issue => self.retain_primary(CommandBusinessModel(issue)),
       active => business.active = active,
+      retain_publication=Some(stage => {
+        business.retain_original_values_publication_stage(stage, () => ())
+      }),
     ) {
     Ok(value) => value
     Err(ModelBusiness(issue)) => {

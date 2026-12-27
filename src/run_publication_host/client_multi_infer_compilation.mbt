@@ -84,12 +84,16 @@ fn issue_prepared_client_multi_infer_compilation_owned(
       serialization = if content_count == 1 { Some(original) } else { None }
     }
   }
-  let graph = match
-    issue_prepared_client_multi_infer_task_plan_graph(
+  let (graph, terminal) = match
+    issue_client_multi_infer_task_plan_graph(
       value, components, sequence_limits, max_wire_bytes, max_nodes, max_depth,
     ) {
     Ok(graph) => graph
     Err(issue) => return Err(Graph(issue))
+  }
+  if terminal is Some(content) {
+    serialization = Some(content)
+    content_count = 1
   }
   let profiles = client_multi_infer_required_profiles(
     @environment.compiler_inference_barrier_contract_cid(),

@@ -601,8 +601,12 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
     adopt: run => {
       let adopt = special.map(original => original.adopt).unwrap_or(ports.adopt)
       adopt(run).bind(managed => {
+        // The scheduled Model Work can lend its completed output only to the
+        // terminal Content task bound to that same compilation.
         if special.bind(model => model.infer_materials) is Some(_) &&
-          @host.client_compiled_run_serialization(run.compiled) is Some(_) {
+          @host.client_compiled_run_serialization(run.compiled) is Some(_) &&
+          !(run.compiled.compilation is @host.Tasks(tasks) &&
+          native_file_model_content_task(tasks) is Some(_)) {
           return Err(
             CallbackFailed(
               (ports.refuse)(CompiledRun(SourceSerializationUnavailable)),
@@ -1058,10 +1062,13 @@ fn select_native_local_source_inputs(
       !@host.prepared_client_uses_graph_carrier(prepared) &&
       (
         @host.prepared_client_serialization_occurrences(prepared).is_empty() ||
-        (
-          !model &&
+        (if model {
+          @host.prepared_client_composed_infer_occurrences(prepared)
+          is Some([occurrence]) &&
+          @host.client_terminal_model_content_coordinates(occurrence) is Some(_)
+        } else {
           native_local_terminal_serialization_occurrence(prepared) is Some(_)
-        )
+        })
       ) {
       if !model {
         return Some(Sources(normalization))

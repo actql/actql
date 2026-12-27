@@ -17,7 +17,23 @@ struct ClientSerializationInputEvidence {
   run : ClientCompiledRun
   input : ClientSerializationInput
   artifact : @publication.RunEvidenceValue
-  captured : ClientSerializationCapturedInput?
+  original : ClientSerializationInputOriginal
+}
+
+///|
+priv enum ClientSerializationInputOriginal {
+  SourceFree
+  Captured(ClientSerializationCapturedInput)
+  ModelOutput(@execution.CompletedOutput)
+}
+
+///|
+fn ClientSerializationInputOriginal::current(self : Self) -> Bool {
+  match self {
+    SourceFree => true
+    Captured(captured) => client_serialization_whole_captures_live(captured)
+    ModelOutput(output) => @execution.completed_output_available(output)
+  }
 }
 
 ///|
@@ -71,7 +87,7 @@ pub fn bind_client_serialization_input_identity(
     max_wire_bytes,
     max_nodes,
     max_depth,
-    None,
+    SourceFree,
   )
 }
 
@@ -102,8 +118,48 @@ pub fn bind_client_acquired_serialization_input_identity(
     max_wire_bytes,
     max_nodes,
     max_depth,
-    Some(captured),
+    Captured(captured),
   )
+}
+
+///|
+/// The checked terminal Content edge borrows the real Model output. The
+/// Model's scope already holds its acquired Source proofs. The export here
+/// identifies the Relation actually encoded after any checked sort.
+pub fn bind_client_model_serialization_input_identity(
+  run : ClientCompiledRun,
+  plan : ClientInferPlanGraph,
+  output : @execution.CompletedOutput,
+  input : ClientSerializationInput,
+  receipt : @execution.CompletedRelationExportReceipt,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  ClientSerializationInputEvidence,
+  @publication.RunEvidenceValueIssue,
+] {
+  let original : ClientSerializationInputOriginal = ModelOutput(output)
+  guard client_serialization_matches_model_output(
+      input.producer,
+      run,
+      plan,
+      output,
+    ) &&
+    original.current() else {
+    return Err(
+      @publication.RunEvidenceReferenceMismatch("content_model_output"),
+    )
+  }
+  bind_client_serialization_input_identity_owned(
+    run, input, receipt, max_wire_bytes, max_nodes, max_depth, original,
+  ).bind(evidence => {
+    if original.current() {
+      Ok(evidence)
+    } else {
+      Err(@publication.RunEvidenceReferenceMismatch("content_model_output"))
+    }
+  })
 }
 
 ///|
@@ -114,7 +170,7 @@ fn bind_client_serialization_input_identity_owned(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  captured : ClientSerializationCapturedInput?,
+  original : ClientSerializationInputOriginal,
 ) -> Result[
   ClientSerializationInputEvidence,
   @publication.RunEvidenceValueIssue,
@@ -215,7 +271,7 @@ fn bind_client_serialization_input_identity_owned(
   }
   @publication.seal_run_evidence_value(
     "content_input_artifact", body, max_wire_bytes, max_nodes, max_depth,
-  ).map(artifact => { run, input, artifact, captured, })
+  ).map(artifact => { run, input, artifact, original, })
 }
 
 ///|

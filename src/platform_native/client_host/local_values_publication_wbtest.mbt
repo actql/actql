@@ -257,3 +257,68 @@ test "Native Values export refuses authority lost while building the original br
   assert_true(work.close())
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }
+
+///|
+test "Content Result cites its checked task input and policy rather than the original Source relation" {
+  let (request, compiled, definition, result, intent) = local_values_publication_context_fixture()
+  let task = @strategy.graph_result_task(
+    @host.prepared_client_graph(compiled.owner),
+    0,
+  ).unwrap()
+  let source_policy = result.effective_data_policy_cid
+  let source_input = "sha256:" + "a".repeat(64)
+  let content_input = "sha256:" + "b".repeat(64)
+  let content_policy = "sha256:" + "f".repeat(64)
+  let original : NativeFileModelContentResult = {
+    task,
+    input: content_input,
+    policy: content_policy,
+  }
+  let generated = {
+    ..result,
+    input_relation_cids: [content_input],
+    effective_data_policy_cid: content_policy,
+  }
+  assert_true(
+    local_values_publication_context_matches(
+      compiled,
+      definition,
+      request,
+      source_policy,
+      Some([source_input]),
+      [generated],
+      intent,
+      content=Some(original),
+    ),
+  )
+  for
+    foreign in [
+      { ..generated, input_relation_cids: [source_input], },
+      { ..generated, effective_data_policy_cid: source_policy, },
+    ] {
+    assert_false(
+      local_values_publication_context_matches(
+        compiled,
+        definition,
+        request,
+        source_policy,
+        Some([source_input]),
+        [foreign],
+        intent,
+        content=Some(original),
+      ),
+    )
+  }
+  assert_false(
+    local_values_publication_context_matches(
+      compiled,
+      definition,
+      request,
+      source_policy,
+      Some([source_input]),
+      [generated],
+      intent,
+      content=Some({ ..original, task: task + 1, }),
+    ),
+  )
+}

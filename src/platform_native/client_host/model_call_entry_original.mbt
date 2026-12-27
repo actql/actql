@@ -204,7 +204,11 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
         @host.Effects(allowed) if effect => allowed.compilation.compiled
         _ => return false
       }
-      guard compilation.serialization is None else { return false }
+      guard compilation.serialization is None ||
+        @host.client_task_compilation_terminal_model_content(compilation)
+        is Some(_) else {
+        return false
+      }
       for plan in compilation.infers {
         if physical_equal(plan, self.graph) {
           return if @host.client_infer_occurrence_has_captured_sources(

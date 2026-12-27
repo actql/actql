@@ -769,6 +769,58 @@ pub fn advance_content_bytes_into(
 }
 
 ///|
+/// Fixed backing for an encoder whose byte extent has already been funded.
+struct GeneratedContentBacking {
+  encoder : ContentByteEncoder
+  bytes : FixedArray[Byte]
+  mut written : Int32
+}
+
+///|
+pub fn start_generated_content_backing(
+  encoder : ContentByteEncoder,
+) -> GeneratedContentBacking {
+  let (_, capacity) = content_byte_generation_limits(encoder)
+  { encoder, bytes: FixedArray::make(capacity, 0), written: 0, }
+}
+
+///|
+pub fn GeneratedContentBacking::advance(
+  self : Self,
+  quantum : Int32,
+) -> (Result[Bool, ContentSerializationIssue], Int32) {
+  let (progress, work) = advance_content_bytes_into(
+    self.encoder,
+    self.bytes,
+    self.written,
+    quantum,
+  )
+  (
+    progress.map(step => {
+      let (ready, written) = step
+      self.written = written
+      ready
+    }),
+    work,
+  )
+}
+
+///|
+/// Only the exact finalized encoder candidate may borrow its fixed extent.
+pub fn[T] GeneratedContentBacking::with_generated_bytes(
+  self : Self,
+  candidate : GeneratedContentReference,
+  consume : (Bytes, Int32) -> T,
+) -> T? {
+  guard generated_content_reference_completion_for(candidate, self.encoder)
+    is Some(completion) &&
+    completion.size_bytes == self.written else {
+    return None
+  }
+  Some(consume(self.bytes.unsafe_reinterpret_as_bytes(), self.written))
+}
+
+///|
 pub fn finish_content_bytes(
   owner : ContentByteEncoder,
 ) -> Result[ContentByteCompletion, ContentSerializationIssue] {

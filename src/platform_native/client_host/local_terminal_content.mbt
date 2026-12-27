@@ -336,8 +336,11 @@ let terminal_content_read_bytes : Int32 = 4096
 ///|
 /// Select the reference and the exact Store construction inventory before its
 /// caller enters the existing resource-owner funding transition.
-fn NativeTerminalContent::reference_selection(
-  self : Self,
+fn NativeLocalPublisherBinding::generated_content_reference_selection(
+  publisher : Self,
+  compiled : @host.ClientCompiledRun,
+  encoder : @publication.ContentByteEncoder,
+  limits : @values.ReferenceLimits,
 ) -> Result[
   (
     @publication.GeneratedContentReference,
@@ -346,14 +349,9 @@ fn NativeTerminalContent::reference_selection(
   ),
   NativeTerminalContentIssue,
 ] {
-  let publisher = self.work.publisher
-  if !self.work.current() {
-    return Err(TerminalContentCurrent)
-  }
-  guard self.output is Some(_) &&
-    @publication.run_definition_lifetime(publisher.definition)
+  guard @publication.run_definition_lifetime(publisher.definition)
     is Some((_, expires)) &&
-    @host.client_compiled_run_serialization_policy_body(self.work.compiled)
+    @host.client_compiled_run_serialization_policy_body(compiled)
     is Some(policy) &&
     @publication.captured_effective_data_policy_classification(policy)
     is Some(classification) else {
@@ -370,7 +368,7 @@ fn NativeTerminalContent::reference_selection(
     _ => return Err(TerminalContentOriginal)
   }
   guard @host.client_serialization_byte_holding_cid(
-      self.work.compiled,
+      compiled,
       publisher.definition,
       authority,
     )
@@ -379,7 +377,7 @@ fn NativeTerminalContent::reference_selection(
   }
   let candidate = match
     @publication.prepare_generated_content_reference(
-      self.encoder,
+      encoder,
       {
         content_store_id: publisher.namespace_id,
         content_store_cid: authority,
@@ -395,7 +393,7 @@ fn NativeTerminalContent::reference_selection(
         issuer_contract_cid: issuer,
         capture_authority_cid: scope,
       },
-      self.reference_limits(),
+      limits,
     ) {
     Ok(value) => value
     Err(issue) => return Err(TerminalContentReference(issue))
@@ -410,16 +408,45 @@ fn NativeTerminalContent::reference_selection(
 }
 
 ///|
-fn NativeTerminalContent::reference_limits(
-  self : Self,
+fn native_generated_content_reference_limits(
+  demand : @local.ClientSerializationOutputDemand,
 ) -> @values.ReferenceLimits {
-  let limits = self.demand.limits
+  let limits = demand.limits
   {
     max_bytes: limits.reference_bytes,
     max_nodes: limits.reference_nodes,
     max_depth: limits.reference_depth,
     max_text_units: limits.reference_bytes,
   }
+}
+
+///|
+/// Confirm this exact original holding before issuing a reference. The same
+/// current check protects the reference proof after this call returns.
+fn confirm_native_generated_content_reference(
+  candidate : @publication.GeneratedContentReference,
+  custody : @publication_store.CapturedContentCustody,
+  limits : @values.ReferenceLimits,
+  current : () -> Bool,
+) -> Result[(@values.CheckedValue, () -> Bool), NativeTerminalContentIssue] {
+  if !current() {
+    return Err(TerminalContentCurrent)
+  }
+  match custody.confirm(terminal_content_read_bytes) {
+    Ok(_) => ()
+    Err(issue) => return Err(TerminalContentStore(issue))
+  }
+  let available = () => {
+    current() && custody.matches_generated_confirmed(candidate)
+  }
+  let wire = @publication.generated_content_reference_wire(candidate)
+  let issuer = @values.bind_reference_issuer(
+    (_, original) => original == wire && available(),
+    _ => available(),
+  )
+  @publication.issue_generated_content_reference(candidate, issuer, limits)
+  .map(content => (content, available))
+  .map_err(issue => TerminalContentReference(issue))
 }
 
 ///|
@@ -459,30 +486,15 @@ fn NativeTerminalContent::persist_generation(
     Ok(_) => self.output = None
     Err(issue) => return Err(TerminalContentStore(issue))
   }
-  if !self.work.current() {
-    return Err(TerminalContentCurrent)
-  }
-  match custody.confirm(terminal_content_read_bytes) {
-    Ok(_) => ()
-    Err(issue) => return Err(TerminalContentStore(issue))
-  }
-  let work = self.work
-  let current = () => {
-    work.current() && custody.matches_generated_confirmed(candidate)
-  }
-  let wire = @publication.generated_content_reference_wire(candidate)
-  let issuer = @values.bind_reference_issuer(
-    (_, original) => original == wire && current(),
-    _ => current(),
-  )
-  let content = match
-    @publication.issue_generated_content_reference(
+  let (content, current) = match
+    confirm_native_generated_content_reference(
       candidate,
-      issuer,
-      self.reference_limits(),
+      custody,
+      native_generated_content_reference_limits(self.demand),
+      () => self.work.current(),
     ) {
     Ok(value) => value
-    Err(issue) => return Err(TerminalContentReference(issue))
+    Err(issue) => return Err(issue)
   }
   match
     @host.complete_client_serialization_generation(
@@ -519,12 +531,21 @@ fn NativeTerminalContent::prepare_custody(
   ),
   NativeTerminalContentIssue,
 ] {
-  let (candidate, holding, units) = match self.reference_selection() {
+  let work = self.work
+  let publisher = work.publisher
+  if !work.current() {
+    return Err(TerminalContentCurrent)
+  }
+  guard self.output is Some(_) else { return Err(TerminalContentOriginal) }
+  let (candidate, holding, units) = match
+    publisher.generated_content_reference_selection(
+      work.compiled,
+      self.encoder,
+      native_generated_content_reference_limits(self.demand),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let work = self.work
-  let publisher = work.publisher
   match
     @local.fund_terminal_serialization_store(
       work.owner,

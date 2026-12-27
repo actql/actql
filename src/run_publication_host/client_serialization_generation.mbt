@@ -10,6 +10,7 @@ struct ClientSerializationGeneration {
   output : @execution.CompletedOutput?
   captured : ClientSerializationCapturedInput?
   saved_scope : ClientInferSavedCallScope?
+  producer : @execution.CompletedOutputOccurrence?
 }
 
 ///|
@@ -85,9 +86,7 @@ pub fn complete_client_serialization_generation(
     !physical_equal(input_evidence.input, input) {
     return Err(ForeignInput)
   }
-  if !input_evidence.captured
-    .map(client_serialization_whole_captures_live)
-    .unwrap_or(true) {
+  if !input_evidence.original.current() {
     return Err(ForeignInput)
   }
   let (proof_bytes, proof_nodes, proof_depth) = client_serialization_evidence_codec_bounds()
@@ -114,11 +113,9 @@ pub fn complete_client_serialization_generation(
     Ok(value) => value
     Err(issue) => return Err(Output(issue))
   }
-  // Completion may invoke the original byte availability callback. Recheck
-  // all retained Whole parents afterwards, before exporting this proof.
-  if !input_evidence.captured
-    .map(client_serialization_whole_captures_live)
-    .unwrap_or(true) {
+  // An availability callback may retire the original parent before the
+  // generation is handed back. The generation then owns only byte custody.
+  if !input_evidence.original.current() {
     return Err(ForeignInput)
   }
   Ok({
@@ -126,9 +123,50 @@ pub fn complete_client_serialization_generation(
     definition,
     evidence,
     output: Some(output),
-    captured: input_evidence.captured,
+    captured: match input_evidence.original {
+      Captured(captured) => Some(captured)
+      SourceFree | ModelOutput(_) => None
+    },
     saved_scope: None,
+    producer: input.producer,
   })
+}
+
+///|
+/// Recognize a generation made from this Run's actual terminal Model output.
+/// The captured occurrence retains no row buffer, read, or current callback.
+pub fn client_serialization_generation_matches_model_output(
+  generation : ClientSerializationGeneration,
+  run : ClientCompiledRun,
+  plan : ClientInferPlanGraph,
+  output : @execution.CompletedOutput,
+) -> Bool {
+  physical_equal(generation.run, run) &&
+  client_serialization_matches_model_output(
+    generation.producer,
+    run,
+    plan,
+    output,
+  )
+}
+
+///|
+fn client_serialization_matches_model_output(
+  producer : @execution.CompletedOutputOccurrence?,
+  run : ClientCompiledRun,
+  plan : ClientInferPlanGraph,
+  output : @execution.CompletedOutput,
+) -> Bool {
+  guard producer is Some(original) &&
+    run.compilation is Tasks({ infers: [selected], .. }) &&
+    physical_equal(selected, plan) &&
+    client_compiled_run_serialization(run) is Some(component) &&
+    client_terminal_model_content_coordinates(plan.occurrence) ==
+    Some((component.task, component.step)) &&
+    physical_equal(component.input, plan.output) else {
+    return false
+  }
+  @execution.completed_output_occurrence_matches_original(original, output)
 }
 
 ///|

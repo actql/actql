@@ -1011,7 +1011,7 @@ fn assemble_native_effect_free_publication_owned(
   let mut original_capture : @local.ClientProgramCapture? = None
   let captured_result = match publication {
     Some(original) => {
-      if !context.source_advances.is_empty() || !content.is_empty() {
+      if !context.source_advances.is_empty() {
         return Err(InvalidAssembly)
       }
       let capture = match
@@ -1026,6 +1026,7 @@ fn assemble_native_effect_free_publication_owned(
           snapshots,
           context.authoring,
           context.model_evidence,
+          content~,
         ) {
         Ok(value) => value
         Err(issue) => return Err(Preparation(issue))

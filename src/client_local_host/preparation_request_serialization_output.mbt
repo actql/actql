@@ -76,7 +76,11 @@ pub fn[I] prepare_request_serialization_output_limits(
   terminal~ : Bool = false,
 ) -> Result[ClientSerializationOutputDemand, ClientRequestPreparationIssue] {
   let previous = owner.phase
-  guard (previous == ContentPlanReserved || previous == ModelPlanReserved) &&
+  guard (
+      previous == ContentPlanReserved ||
+      previous == ModelPlanReserved ||
+      previous is PortableModelMetadataIssued(_)
+    ) &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
     owner.compiled_program is Some(prepared) &&
@@ -145,7 +149,9 @@ pub fn[I] prepare_request_serialization_output_limits(
         None => return Err(Policy)
       }
       let selected = match
-        client_serialization_output_limits(component, generation_rows, limits) {
+        client_serialization_output_limits(
+          compilation, component, generation_rows, limits,
+        ) {
         Some(value) => value
         None => return Err(Policy)
       }

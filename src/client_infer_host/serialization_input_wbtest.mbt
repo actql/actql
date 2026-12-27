@@ -671,6 +671,17 @@ test "generated Content and Infer share checked Plan components without syntheti
   assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 65920L)
   issuance_finish(issued)
   let (observation, _) = observation_issuance_value(issued).unwrap()
+  let (publication_observation, _, originals) = observation_issuance_value_with_content(
+    issued,
+  ).unwrap()
+  assert_true(physical_equal(publication_observation, observation))
+  assert_eq(originals.length(), 1)
+  assert_true(
+    physical_equal(
+      originals[0],
+      @publication_host.client_serialization_generation_capture(generation).unwrap(),
+    ),
+  )
   assert_eq(@publication.model_observation_slot_count(observation), Some(1))
   assert_true(
     @publication.run_evidence_value_json(observation).contains(
@@ -724,6 +735,7 @@ test "generated Content and Infer share checked Plan components without syntheti
   )
   assert_true(observation_issuance_value(pending) is None)
   assert_true(observation_issuance_value(issued) is None)
+  assert_true(observation_issuance_value_with_content(issued) is None)
   assert_true(invocation_binding_output(binding) is None)
   assert_true(invocation_binding_observation(binding) is None)
   assert_true(invocation_binding_invocation(binding) is None)

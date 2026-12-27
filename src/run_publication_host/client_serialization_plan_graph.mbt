@@ -32,6 +32,41 @@ pub fn installed_serialization_output_ceilings() -> (Int32, Int32) {
 }
 
 ///|
+/// Read terminal generation bounds from the original checked Host policy.
+/// The byte limit also bounds rows when each record carries a newline.
+pub fn prepared_client_terminal_serialization_ceilings(
+  owner : PreparedClientProgram,
+) -> (Int32, Int32)? {
+  let policy = @checked.checked_host_capacity_policy(
+    @strategy.graph_program(owner.graph),
+  )
+  guard terminal_serialization_ceiling(policy, "max_artifact_bytes", None)
+    is Some(bytes) &&
+    terminal_serialization_ceiling(policy, "max_artifact_rows", Some(bytes))
+    is Some(rows) else {
+    return None
+  }
+  Some((rows, bytes))
+}
+
+///|
+fn terminal_serialization_ceiling(
+  policy : @capacity_policy.Policy,
+  field : String,
+  fallback : Int32?,
+) -> Int32? {
+  guard @capacity_policy.ceiling(policy, field) is Some(original) else {
+    return fallback
+  }
+  let value = @capacity_policy.ceiling_value(original)
+  if value >= 0L && value <= 2147483647L {
+    Some(value.to_int())
+  } else {
+    None
+  }
+}
+
+///|
 // The same immutable original read used by the Model component. This is DATA
 // for compiler construction, not current authority or physical backing. The
 // constructor caller retains the complete component before using these parts.
@@ -274,6 +309,7 @@ fn issue_acquired_client_serialization_plan_graph(
   max_depth : Int32,
   include_results : Bool,
   effect_component~ : Bool = false,
+  model_input~ : ClientInferPlanGraph? = None,
 ) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue] {
   if max_rows < 0 ||
     max_bytes < 0 ||
@@ -317,14 +353,23 @@ fn issue_acquired_client_serialization_plan_graph(
   guard selected is Some(selected) else {
     return Err(PolicyClosure(@checked.MissingDependency))
   }
-  let direct_occurrences = if effects {
+  let direct_occurrences = if effects || model_input is Some(_) {
     None
   } else {
     client_serialization_direct_source_coverage(
       owner, task, unit, selected, max_preparation_work,
     )
   }
-  if !single && direct_occurrences is None {
+  if model_input is Some(model) {
+    guard physical_equal(model.owner, owner) &&
+      client_terminal_model_content_coordinates(model.occurrence) ==
+      Some((task, step)) &&
+      @checked.publication_policy_model_step_count(selected) == 1 &&
+      @checked.publication_policy_model_step_at(selected, 0) is Some(checked) &&
+      checked.step == model.source_ordinal else {
+      return Err(UnsupportedGraph)
+    }
+  } else if !single && direct_occurrences is None {
     return Err(UnsupportedGraph)
   }
   let bodies = match
@@ -370,7 +415,89 @@ fn issue_acquired_client_serialization_plan_graph(
     max_depth,
     include_results~,
     direct_occurrences~,
+    model_input=model_input.map(model => model.output),
   )
+}
+
+///|
+/// The Model relation is the sole original input of this acquired terminal
+/// Content task. The coordinates convey no execution or publication authority.
+pub fn client_terminal_model_content_coordinates(
+  occurrence : ClientInferOccurrence,
+) -> (Int32, Int32)? {
+  let graph = occurrence.owner.graph
+  let step = occurrence.step + 1
+  guard !@strategy.graph_source_free_inputs_complete(graph) &&
+    !@strategy.graph_program_has_effects(graph) &&
+    client_infer_occurrence_terminal(occurrence) &&
+    @strategy.graph_stage_target_task(
+      graph,
+      occurrence.stage,
+      @pipeline.Step(step),
+    )
+    is Some(task) &&
+    prepared_client_serialization_occurrences(occurrence.owner) ==
+    [(task, step)] &&
+    @strategy.graph_task_selected_step(graph, task) == Some(step) &&
+    @strategy.graph_task_input_count(graph, task) == Some(1) &&
+    @strategy.graph_task_owner(graph, task) is Some(owner) &&
+    physical_equal(owner, occurrence.preparation) &&
+    @lower.node_at(@lower.bound_preparation(owner), step) is Some(content) &&
+    @lower.payload(content) is @lower.Serialize(_) &&
+    @lower.node_input_target(content, 0) ==
+    Some(@pipeline.Step(occurrence.step)) else {
+    return None
+  }
+  Some((task, step))
+}
+
+///|
+fn client_terminal_model_content(
+  components : Array[ClientInferPlanGraph],
+) -> (ClientInferPlanGraph, Int32, Int32)? {
+  guard components is [model] &&
+    model.serialization is None &&
+    client_terminal_model_content_coordinates(model.occurrence)
+    is Some((task, step)) else {
+    return None
+  }
+  Some((model, task, step))
+}
+
+///|
+/// Read the terminal Content component from the same checked Model output.
+/// An upstream serialization prefix belongs to the Model component itself.
+pub fn client_task_compilation_terminal_model_content(
+  compilation : ClientTaskCompilation,
+) -> ClientSerializationPlanGraph? {
+  guard client_terminal_model_content(compilation.infers)
+    is Some((model, task, step)) &&
+    compilation.serialization is Some(content) &&
+    physical_equal(model.owner, compilation.owner) &&
+    physical_equal(content.owner, compilation.owner) &&
+    (content.task, content.step) == (task, step) &&
+    physical_equal(content.input, model.output) else {
+    return None
+  }
+  Some(content)
+}
+
+///|
+fn client_serialization_borrows_input(
+  barrier : @lower.PreparedSerialization,
+  selected : Bool,
+  from_model : Bool,
+) -> Bool {
+  from_model ||
+  (
+    selected &&
+    @pipeline.serialization_sort(@lower.serialization_checked(barrier)) is None
+  )
+}
+
+///|
+fn client_serialization_node_id(task : Int32, step : Int32) -> String {
+  "task_" + task.to_string() + "_serialize_" + step.to_string()
 }
 
 ///|
@@ -821,6 +948,7 @@ fn issue_client_serialization_plan_graph_with_policy(
   max_depth : Int32,
   include_results~ : Bool = true,
   direct_occurrences~ : ClientDirectAcquisitionOccurrences? = None,
+  model_input~ : ClientTaskFragmentNode? = None,
 ) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue] {
   let barrier = match
     prepare_client_serialization(
@@ -844,8 +972,11 @@ fn issue_client_serialization_plan_graph_with_policy(
   }
   let selected = @strategy.graph_task_selected_step(owner.graph, task) ==
     Some(step)
-  let input = if selected &&
-    @pipeline.serialization_sort(@lower.serialization_checked(barrier)) is None {
+  let input = if client_serialization_borrows_input(
+      barrier,
+      selected,
+      model_input is Some(_),
+    ) {
     None
   } else {
     Some(
@@ -883,6 +1014,10 @@ fn issue_client_serialization_plan_graph_with_policy(
       cid
     }
   }
+  if model_input is Some(model) &&
+    input_contract_cid != model.output_contract_cid {
+    return Err(UnsupportedGraph)
+  }
   let (row_guard, byte_guard) = @lower.serialization_author_guards(barrier)
   let rows = match row_guard {
     Some(value) if value < max_rows.to_int64() => value.to_int()
@@ -892,7 +1027,7 @@ fn issue_client_serialization_plan_graph_with_policy(
     Some(value) if value < max_bytes.to_int64() => value.to_int()
     _ => max_bytes
   }
-  let barrier_id = "task_" + task.to_string() + "_serialize_" + step.to_string()
+  let barrier_id = client_serialization_node_id(task, step)
   let output_port = @lower.node_id(node)
   let policy_cid = @publication.captured_effect_dependency_body_cid(policy)
   try {
@@ -1039,7 +1174,7 @@ fn issue_client_serialization_plan_graph_with_policy(
       task,
       step,
       barrier,
-      input: input.unwrap_or(output),
+      input: model_input.unwrap_or(input.unwrap_or(output)),
       output,
       graph: original_graph,
       policy,

@@ -347,6 +347,14 @@ fn installed_managed_owner_shape_supported(
     None =>
       (
         (serialized.is_empty() && content is None) ||
+        (
+          content is None &&
+          model_occurrence is Some(occurrence) &&
+          @publication_host.client_terminal_model_content_coordinates(
+            occurrence,
+          )
+          is Some(_)
+        ) ||
         (match (owner, content) {
           (Effect(prepared), Some(original)) =>
             installed_effect_content_preparation_matches(original, prepared)
@@ -370,7 +378,15 @@ fn installed_managed_owner_shape_supported(
             selected,
           ) &&
           (match selected.serialization {
-            None => serialized.is_empty()
+            None =>
+              serialized.is_empty() ||
+              (
+                @publication_host.client_terminal_model_content_coordinates(
+                  selected.occurrence,
+                )
+                is Some(point) &&
+                serialized == [point]
+              )
             Some(component) =>
               physical_equal(component.owner, prepared) &&
               serialized == [(component.task, component.step)]

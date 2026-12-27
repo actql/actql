@@ -137,6 +137,12 @@ test "serialization sort runs inside the existing generated sequence" {
     100,
     10000,
   ).unwrap()
+  let different_binding = prepare_producer_read(
+    owner,
+    bind_completed_operation_input(owner, 1, 0, owner, original).unwrap(),
+    100,
+    10000,
+  ).unwrap()
   let mut expected_work : Int64? = None
   for quantum in [1, 7, 32] {
     let execution = start_bounded_binding_rows(
@@ -164,6 +170,14 @@ test "serialization sort runs inside the existing generated sequence" {
           work = used
           assert_true(
             completed_output_matches_serialization_sort(sorted, barrier),
+          )
+          assert_true(
+            completed_output_matches_operation_inputs(sorted, 1, [input]),
+          )
+          assert_false(
+            completed_output_matches_operation_inputs(sorted, 1, [
+              different_binding,
+            ]),
           )
           assert_false(completed_output_matches_port(sorted, owner, Step(1)))
           for index in 0..<3 {

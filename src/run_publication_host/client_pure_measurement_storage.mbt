@@ -207,7 +207,14 @@ fn client_pure_measurement_storage_owned(
   }
   let task_compiler = component_count != 0L ||
     prepared_client_requires_task_compilation(value)
-  let profile = if component_count == 0L { 0L } else { 1L }
+  let terminal = client_terminal_model_content(components)
+  let profile = if terminal is Some(_) {
+    2L
+  } else if component_count != 0L {
+    1L
+  } else {
+    0L
+  }
   // Fragment holds its initial/projected geometry, Fragment geometry and
   // output-contract geometry. Values aliases the initial/projected tuple.
   // Task's two tuples are a bound even when an unselected task aliases them.
@@ -335,11 +342,32 @@ fn client_pure_measurement_storage_owned(
     // is not represented by inventing a zero-priced storage dimension.
     result_label
   }
-  Some({
+  let base : @execution.PreparationRepresentationUnits = {
     record_headers: collections.record_headers,
     reference_slots: collections.reference_slots,
     scalar_words: collections.scalar_words,
     owned_utf16_units: text,
     owned_wire_bytes: 0L,
-  })
+  }
+  guard terminal is Some((_, task, step)) else { return Some(base) }
+  // This component is measured before issuance. Its Content geometry contains
+  // five tuples and five collection slots (only the node array has an item).
+  // The policy report holds collection counts and three body geometries.
+  guard @execution.preparation_array_representation(5L, 1L, true)
+    is Some(arrays) else {
+    return None
+  }
+  @execution.compose_preparation_representation([
+    base,
+    arrays,
+    {
+      record_headers: 17L,
+      reference_slots: 23L,
+      scalar_words: 41L,
+      owned_utf16_units: client_serialization_node_id(task, step)
+      .length()
+      .to_int64(),
+      owned_wire_bytes: 0L,
+    },
+  ])
 }

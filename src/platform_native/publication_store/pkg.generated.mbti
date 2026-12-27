@@ -55,6 +55,7 @@ pub fn CapturedContentCustody::matches_generated_selection(Self, Store, @run_pub
 pub fn CapturedContentCustody::matches_lookup_raw_confirmed(Self, @run_publication.PublicationContract) -> Bool
 pub fn CapturedContentCustody::matches_saved_generated_confirmed(Self, @run_publication.StoredGeneratedContentReference) -> Bool
 pub fn CapturedContentCustody::persist(Self, Bytes) -> Result[Unit, NativePublicationStoreIssue]
+pub fn CapturedContentCustody::persist_generated_backing(Self, @run_publication.GeneratedContentBacking) -> Result[Unit, NativePublicationStoreIssue]
 pub fn CapturedContentCustody::persist_generated_output(Self, NativeGeneratedContentOutput) -> Result[Unit, NativePublicationStoreIssue]
 pub fn CapturedContentCustody::restore(Self) -> Result[Unit, NativePublicationStoreIssue]
 pub fn CapturedContentCustody::retained_inventory(Self) -> @execution_relation.PreparationRepresentationUnits?

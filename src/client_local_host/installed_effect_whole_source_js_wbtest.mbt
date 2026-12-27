@@ -334,6 +334,31 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
   assert_false(
     @strategy.source_input_dag_retains_completed_read_at(dag, source_read, 1),
   )
+  // A downstream consumer can release the completed producer view while the
+  // original Source owner still holds its admitted input for publication.
+  output_live.val = false
+  assert_false(
+    @strategy.source_input_dag_retains_completed_read_at(dag, source_read, 0),
+  )
+  assert_true(
+    @strategy.captured_source_input_original_matches(
+      dag,
+      0,
+      0,
+      sources[0],
+      after_completion=true,
+    ),
+  )
+  assert_false(
+    @strategy.captured_source_input_original_matches(
+      dag,
+      0,
+      0,
+      sources[1],
+      after_completion=true,
+    ),
+  )
+  output_live.val = true
   // Availability may synchronously stop this exact Run. The original slot
   // cannot remain custody-current after that callback, even if it returns true.
   stop_on_output_check.val = true

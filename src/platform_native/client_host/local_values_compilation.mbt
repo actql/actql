@@ -253,23 +253,6 @@ pub fn[I] compile_original_computation_request(
 }
 
 ///|
-fn terminal_serialization_ceiling(
-  policy : @capacity_policy.Policy,
-  field : String,
-  fallback : Int32?,
-) -> Int32? {
-  guard @capacity_policy.ceiling(policy, field) is Some(original) else {
-    return fallback
-  }
-  let value = @capacity_policy.ceiling_value(original)
-  if value >= 0L && value <= 2147483647L {
-    Some(value.to_int())
-  } else {
-    None
-  }
-}
-
-///|
 /// Compile the terminal Content graph on the checked Request. Replacing
 /// its body borrow does not permit reopening or reparsing the input.
 fn[I] compile_original_terminal_content_request(
@@ -305,15 +288,8 @@ fn[I] compile_original_terminal_content_request(
     physical_equal(selected, prepared) else {
     return Err(TerminalRequestOriginal)
   }
-  let policy = @checked.checked_host_capacity_policy(
-    @strategy.graph_program(@host.prepared_client_graph(prepared)),
-  )
-  // Each JSONL or CSV record includes a line ending. The byte ceiling
-  // bounds the row count when the Host has no independent row ceiling.
-  guard terminal_serialization_ceiling(policy, "max_artifact_bytes", None)
-    is Some(bytes) &&
-    terminal_serialization_ceiling(policy, "max_artifact_rows", Some(bytes))
-    is Some(rows) else {
+  guard @host.prepared_client_terminal_serialization_ceilings(prepared)
+    is Some((rows, bytes)) else {
     return Err(TerminalRequestCeiling)
   }
   let graph = try {

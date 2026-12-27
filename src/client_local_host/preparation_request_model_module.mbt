@@ -650,6 +650,50 @@ pub fn[I] prepare_request_model_source_free_module(
 }
 
 ///|
+/// Retain the actual Content child only when the checked DAG starts it.
+pub(all) struct ClientTerminalModelContentPorts {
+  physical : ClientLocalContentPhysicalPort
+  retain : (ClientLocalContentStep, ClientSerializationOutputDemand) -> Bool
+}
+
+///|
+/// Build the same checked Content child for initial and recovered Model Work.
+fn installed_model_terminal_content_provider(
+  prepared : @publication_host.PreparedClientProgram,
+  contracts : ClientInstalledSequenceContracts,
+  component : @publication_host.ClientSerializationPlanGraph,
+  ports : ClientTerminalModelContentPorts,
+  demand : ClientSerializationOutputDemand,
+) -> ClientInstalledModelContentProvider? {
+  let (_, execution, measurement) = client_local_execution_limits()
+  let workspace = {
+    ..demand.limits,
+    export_limits: {
+      ..demand.limits.export_limits,
+      max_rows: demand.generation_rows,
+    },
+  }
+  client_content_local_provider(
+    prepared,
+    component.task,
+    component.step,
+    contracts,
+    contracts.original.values_body,
+    contracts.original.fragment_body,
+    contracts.original.ordered_body,
+    execution,
+    measurement,
+    workspace,
+    ports.physical,
+    step => (ports.retain)(step, demand),
+    buffer_output=true,
+  ).map(provider => ClientInstalledModelContentProvider::{
+    component,
+    provider,
+  })
+}
+
+///|
 /// The actual Query originals, acquisitions and configured module are
 /// constructed once inside the already held Request. No JS requirement or
 /// provider is reconstructed later. Contract parses coexist with all captures
@@ -688,6 +732,7 @@ pub fn[I] prepare_request_model_capture_module(
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider)? = None,
+  terminal_content~ : ClientTerminalModelContentPorts? = None,
 ) -> ClientInstalledManagedCapturePlan raise ClientRequestProgramPlanIssue {
   let registered = registered_source is Some(_)
   let whole = !whole_sources.is_empty()
@@ -732,6 +777,38 @@ pub fn[I] prepare_request_model_capture_module(
     total
   } else {
     installed_providers
+  }
+  let content = match
+    (terminal_model_content_component(compilation), terminal_content) {
+    (None, None) => None
+    (Some(component), Some(ports)) => {
+      let demand = match
+        prepare_request_serialization_output_limits(
+          owner,
+          input,
+          compiled,
+          component,
+          component.max_rows,
+          () => Some(client_terminal_serialization_workspace_limits()),
+        ) {
+        Ok(value) => value
+        Err(Policy) => raise Installed(InsufficientCapacity)
+        Err(issue) => raise Preparation(issue)
+      }
+      Some((component, ports, demand))
+    }
+    _ => raise Preparation(ForeignOriginal)
+  }
+  guard request_model_provider_count(
+      installed_providers,
+      if content is Some(_) {
+        1
+      } else {
+        0
+      },
+    )
+    is Some(installed_providers) else {
+    raise Installed(InsufficientCapacity)
   }
   let portable = match owner.phase {
     PortableModelMetadataIssued(original) => Some(original)
@@ -838,13 +915,15 @@ pub fn[I] prepare_request_model_capture_module(
       } else {
         0L
       }
-      let bytes = if input_calls == 0L {
+      let sequence_count = input_calls +
+        (if content is Some(_) { 1L } else { 0L })
+      let bytes = if sequence_count == 0L {
         bytes
       } else {
         guard owner.program_data is Some(data) &&
           program_check_data_extent_cost(data) is Some(variable) &&
           @execution.checked_preparation_add_product(
-            bytes, variable, input_calls,
+            bytes, variable, sequence_count,
           )
           is Some(complete) else {
           return Err(Preparation(Policy))
@@ -917,6 +996,18 @@ pub fn[I] prepare_request_model_capture_module(
       }
       if component_factory is Some(_) && input_prefix is None {
         return Err(Installed(Unsupported))
+      }
+      let terminal_content = match content {
+        None => None
+        Some((component, ports, demand)) => {
+          guard installed_model_terminal_content_provider(
+              prepared, contracts, component, ports, demand,
+            )
+            is Some(provider) else {
+            return Err(Installed(Unsupported))
+          }
+          Some(provider)
+        }
       }
       // The actual Query/material constructors and their protocol overlap
       // are backed before the first parse/Query call on this SAME Request.
@@ -1085,6 +1176,7 @@ pub fn[I] prepare_request_model_capture_module(
           direct_occurrences=Some(direct),
           runtime_admission=true,
           whole_sources~,
+          terminal_content~,
         ) {
         Err(issue) => return Err(Installed(issue))
         Ok(value) => value

@@ -21,9 +21,12 @@ fn native_terminal_content_omits_static_plan(
   @host.client_compiled_run_matches(compiled, prepared) &&
   compiled.compilation is @host.Tasks(original) &&
   physical_equal(original.owner, prepared) &&
-  original.infers.is_empty() &&
   original.serialization is Some(content) &&
-  physical_equal(content.owner, prepared)
+  physical_equal(content.owner, prepared) &&
+  (
+    original.infers.is_empty() ||
+    native_file_model_content_task(original) is Some(_)
+  )
 }
 
 ///|

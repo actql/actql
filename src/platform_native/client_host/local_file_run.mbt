@@ -60,6 +60,7 @@ pub struct NativeLocalFileRun {
   mut failure : NativeClientRelationFileWorkFailure?
   mut acquisition_failure : NativeLocalSourceAcquisitionFailure?
   mut model_recovery : NativeRecoveredWholeModelFiles?
+  priv mut model_content : NativeFileModelContentRun?
   mut model_terminal : Result[NativeFileModelTerminal, NativeLocalAdoptionIssue]?
   priv mut pending_placed_transfer_cleanup : NativeLocalPendingTransferCleanup?
 }
@@ -79,6 +80,7 @@ pub fn NativeLocalFileRun::new() -> Self {
     failure: None,
     acquisition_failure: None,
     model_recovery: None,
+    model_content: None,
     model_terminal: None,
     pending_placed_transfer_cleanup: None,
   }
@@ -807,6 +809,7 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
   self.compute = None
   self.dispatch = None
   self.model_recovery = None
+  self.model_content = None
   true
 }
 

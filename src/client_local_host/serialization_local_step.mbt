@@ -12,6 +12,7 @@ pub(all) struct ClientLocalContentPhysicalPort {
 struct ClientLocalContentStep {
   barrier : @lower.PreparedSerialization
   sort : @local.ManagedProviderExecution?
+  mut producer : @execution.ProducerRead?
   mut borrowed : @execution.CompletedOutput?
   encoder : @publication.ContentByteEncoder
   workspace : ClientSerializationWorkspaceLimits
@@ -23,6 +24,7 @@ struct ClientLocalContentStep {
   mut row : Int32
   mut ready : Bool
   mut piece : String?
+  mut backing : @publication.GeneratedContentBacking?
   mut revision : Int32
   mut bytes : @publication.ContentByteCompletion?
   mut generation : @publication_host.ClientSerializationGeneration?
@@ -68,6 +70,7 @@ pub fn client_effect_content_local_provider(
   physical : ClientLocalContentPhysicalPort,
   retain : (ClientLocalContentStep) -> Bool,
   recovery~ : ClientRetainedContentOutput? = None,
+  buffer_output~ : Bool = false,
 ) -> @local.ManagedProvider? {
   guard @publication_host.prepare_client_effect_serialization(
       prepared,
@@ -84,6 +87,7 @@ pub fn client_effect_content_local_provider(
   }
   client_content_local_provider_owned(
     barrier, prefix, task, execution, measurement, workspace, physical, retain, recovery,
+    buffer_output,
   )
 }
 
@@ -105,6 +109,7 @@ pub fn client_content_local_provider(
   physical : ClientLocalContentPhysicalPort,
   retain : (ClientLocalContentStep) -> Bool,
   recovery~ : ClientRetainedContentOutput? = None,
+  buffer_output~ : Bool = false,
 ) -> @local.ManagedProvider? {
   guard @publication_host.prepare_client_serialization(
       prepared,
@@ -127,6 +132,7 @@ pub fn client_content_local_provider(
   }
   client_content_local_provider_owned(
     barrier, prefix, task, execution, measurement, workspace, physical, retain, recovery,
+    buffer_output,
   )
 }
 
@@ -141,6 +147,7 @@ fn client_content_local_provider_owned(
   physical : ClientLocalContentPhysicalPort,
   retain : (ClientLocalContentStep) -> Bool,
   recovery : ClientRetainedContentOutput?,
+  buffer_output : Bool,
 ) -> @local.ManagedProvider? {
   let step = @lower.serialization_step(barrier)
   if recovery is Some(metadata) {
@@ -301,6 +308,7 @@ fn client_content_local_provider_owned(
         let active : ClientLocalContentStep = {
           barrier,
           sort: child,
+          producer: Some(read),
           borrowed,
           encoder,
           workspace,
@@ -312,6 +320,11 @@ fn client_content_local_provider_owned(
           row: 0,
           ready: false,
           piece: None,
+          backing: if buffer_output {
+            Some(@publication.start_generated_content_backing(encoder))
+          } else {
+            None
+          },
           revision: 0,
           bytes: None,
           generation: None,
@@ -427,6 +440,7 @@ fn advance_client_content_step(
                 active.barrier,
                 output,
                 active.encoder,
+                producer=active.producer,
               ) {
               Ok(value) => value
               Err(_) =>
@@ -456,6 +470,7 @@ fn advance_client_content_step(
                 )
             }
             active.input = Some(input)
+            active.producer = None
             active.borrowed = None
             active.identity = Some(scan)
             active.phase = 1
@@ -539,20 +554,31 @@ fn advance_client_content_step(
           active.row += 1
           active.ready = false
         }
-        let (piece, work, ready) = match
-          @publication.advance_content_bytes(
-            active.encoder,
-            Int32::min(quantum, 64),
-          ) {
-          @publication.ContentBytesContinue(piece, work~) =>
-            (piece, work, false)
-          @publication.ContentBytesReady(piece, work~) => (piece, work, true)
-          @publication.ContentBytesFailed(_, work~) =>
-            return fail_client_content_step(
-              active,
-              @connector.Execution(@execution.InputSet),
-              work.to_int64(),
-            )
+        let granted = Int32::min(quantum, 64)
+        let (piece, work, ready) = match active.backing {
+          Some(backing) =>
+            match backing.advance(granted) {
+              (Ok(ready), work) => ("", work, ready)
+              (Err(_), work) =>
+                return fail_client_content_step(
+                  active,
+                  @connector.Execution(@execution.InputSet),
+                  work.to_int64(),
+                )
+            }
+          None =>
+            match @publication.advance_content_bytes(active.encoder, granted) {
+              @publication.ContentBytesContinue(piece, work~) =>
+                (piece, work, false)
+              @publication.ContentBytesReady(piece, work~) =>
+                (piece, work, true)
+              @publication.ContentBytesFailed(_, work~) =>
+                return fail_client_content_step(
+                  active,
+                  @connector.Execution(@execution.InputSet),
+                  work.to_int64(),
+                )
+            }
         }
         active.ready = ready
         if !piece.is_empty() {
@@ -649,6 +675,19 @@ pub fn client_local_content_byte_completion(
 }
 
 ///|
+/// The existing Store custody can borrow this extent during the generation
+/// barrier. The Content step still waits for the verified generation receipt.
+pub fn client_local_content_generated_backing(
+  active : ClientLocalContentStep,
+) -> @publication.GeneratedContentBacking? {
+  if client_local_content_byte_completion(active) is None {
+    None
+  } else {
+    active.backing
+  }
+}
+
+///|
 pub fn client_local_content_step_generation(
   active : ClientLocalContentStep,
 ) -> @publication_host.ClientSerializationGeneration? {
@@ -735,8 +774,10 @@ fn cleanup_client_content_step(
   active.identity = None
   active.input = None
   active.borrowed = None
+  active.producer = None
   active.receipt = None
   active.piece = None
+  active.backing = None
   // The family must not retain completed output/proof/byte roots after its
   // actual physical and sort cleanup. Independently escaped generation views
   // still borrow their separate live byte holding; do not revoke that custody.

@@ -160,7 +160,7 @@ pub fn[I] prepare_request_model_graph(
       // The same original occurrence selects this construction profile before
       // its Graph exists. It grants no acquisition, Model read or adoption.
       match prepared {
-        Pure(original) =>
+        Pure(_) =>
           if !installed_managed_owner_shape_supported(
               prepared,
               true,
@@ -174,10 +174,7 @@ pub fn[I] prepare_request_model_graph(
                   }
                 None => None
               },
-            ) ||
-            !@publication_host.prepared_client_serialization_occurrences(
-              original,
-            ).is_empty() {
+            ) {
             raise Installed(Unsupported)
           }
         Effect(original) =>

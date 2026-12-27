@@ -98,6 +98,7 @@ struct ClientSerializationInput {
   input : @execution.CompletedOutput
   encoder : @publication.ContentByteEncoder
   rows : Int32
+  producer : @execution.CompletedOutputOccurrence?
 }
 
 ///|
@@ -105,11 +106,30 @@ pub fn bind_client_serialization_completed_input(
   barrier : @lower.PreparedSerialization,
   input : @execution.CompletedOutput,
   encoder : @publication.ContentByteEncoder,
+  producer~ : @execution.ProducerRead? = None,
 ) -> Result[ClientSerializationInput, ClientSerializationInputIssue] {
   let rows = match
     validate_client_serialization_completed_input(barrier, input, encoder) {
     Ok(rows) => rows
     Err(issue) => return Err(issue)
+  }
+  if producer is Some(read) {
+    let matches = if @lower.serialization_requires_sort(barrier) {
+      @execution.completed_output_matches_operation_inputs(
+        input,
+        @lower.serialization_step(barrier),
+        [read],
+      )
+    } else {
+      @execution.serialization_completed_producer_input(barrier, read)
+      .map(original => {
+        @execution.completed_output_same_occurrence(original, input)
+      })
+      .unwrap_or(false)
+    }
+    if !matches {
+      return Err(ForeignInput)
+    }
   }
   match
     @publication.bind_content_byte_input(encoder, rows, () => {
@@ -118,7 +138,19 @@ pub fn bind_client_serialization_completed_input(
     Ok(_) => ()
     Err(issue) => return Err(Encoding(issue))
   }
-  Ok({ barrier, input, encoder, rows, })
+  // The encoder observes availability while binding. Fence a producer revoked
+  // during that callback before the first byte can be generated.
+  let producer = match producer {
+    None => None
+    Some(read) => {
+      guard @execution.producer_read_original_output(read) is Some(original) else {
+        @publication.cancel_content_byte_encoder(encoder)
+        return Err(InputUnavailable)
+      }
+      Some(@execution.completed_output_original_occurrence(original))
+    }
+  }
+  Ok({ barrier, input, encoder, rows, producer, })
 }
 
 ///|

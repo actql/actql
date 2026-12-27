@@ -478,6 +478,42 @@ test "Serialize whole input rejects foreign completion ceilings and unrealized s
     )
     is Err(InputOrderUnfulfilled),
   )
+  let (other_active, other_output) = serialization_completed_test_input(barrier)
+  let receiver = @lower.serialization_owner(barrier)
+  let producer = @execution.prepare_producer_read(
+    receiver,
+    @execution.bind_completed_operation_input(receiver, 1, 0, receiver, output).unwrap(),
+    100,
+    10000,
+  ).unwrap()
+  let encoder = start_client_serialization_encoder(
+    barrier,
+    max_rows=2,
+    max_bytes=128,
+    max_value_nodes=100,
+    max_value_depth=10,
+    max_frames=20,
+  ).unwrap()
+  assert_true(
+    bind_client_serialization_completed_input(
+      barrier,
+      other_output,
+      encoder,
+      producer=Some(producer),
+    )
+    is Err(ForeignInput),
+  )
+  assert_true(
+    bind_client_serialization_completed_input(
+      barrier,
+      output,
+      encoder,
+      producer=Some(producer),
+    )
+    is Ok(_),
+  )
+  @publication.cancel_content_byte_encoder(encoder)
+  assert_true(@execution.cleanup_bounded_values(other_active).unwrap())
   assert_true(@execution.cleanup_bounded_values(ordered_active).unwrap())
   assert_true(@execution.cleanup_bounded_values(active).unwrap())
 }

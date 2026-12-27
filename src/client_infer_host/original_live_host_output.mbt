@@ -44,6 +44,38 @@ pub fn borrow_original_live_host_output(
 }
 
 ///|
+/// A downstream Serialize may identify its actual Model input only while
+/// this Run still owns the completed physical Work and its output use.
+pub fn bind_original_model_serialization_input(
+  held : OutputUse,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  plan : @publication_host.ClientInferPlanGraph,
+  input : @publication_host.ClientSerializationInput,
+  receipt : @relation.CompletedRelationExportReceipt,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  @publication_host.ClientSerializationInputEvidence,
+  @publication.RunEvidenceValueIssue,
+] {
+  let borrowed = if held.owner.saved_call_scope is Some(_) {
+    borrow_original_restored_host_output(held, compiled, definition, plan)
+  } else {
+    borrow_original_live_host_output(held, compiled, definition, plan)
+  }
+  guard borrowed is Some((output, _)) else {
+    return Err(
+      @publication.RunEvidenceReferenceMismatch("content_model_output"),
+    )
+  }
+  @publication_host.bind_client_model_serialization_input_identity(
+    compiled, plan, output, input, receipt, max_wire_bytes, max_nodes, max_depth,
+  )
+}
+
+///|
 /// Project the actual physical execution's own retained admission. A
 /// separately issued admission for the same checked Plan cannot supply the
 /// producer classification.

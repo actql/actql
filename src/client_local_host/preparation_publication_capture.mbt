@@ -51,6 +51,7 @@ pub fn prepare_program_capture(
   snapshots : Array[@publication.CapturedResultSnapshot],
   authoring : @publication.RunEvidenceValue,
   models : Array[@publication.RunEvidenceValue],
+  content~ : Array[@publication.BoundContentGeneration] = [],
 ) -> Result[ClientProgramCapture, ClientClosedValuesPreparationIssue] {
   prepare_program_capture_observing(
     value,
@@ -67,7 +68,31 @@ pub fn prepare_program_capture(
     Array::length,
     Array::at,
     Array::length,
-    prepare_program_capture_array_plan,
+    () => content.length(),
+    (
+      definition,
+      invocation,
+      definitions,
+      artifacts,
+      manifest,
+      receipt,
+      snapshots,
+      authoring,
+      models,
+    ) => {
+      @publication.prepare_original_effect_free_capture_plan(
+        definition,
+        invocation,
+        definitions,
+        artifacts,
+        manifest,
+        receipt,
+        snapshots,
+        authoring,
+        models,
+        content_generations=content,
+      )
+    },
   )
 }
 
@@ -101,25 +126,8 @@ pub fn prepare_program_capture_from_fixed_arrays(
     FixedArray::length,
     FixedArray::at,
     FixedArray::length,
+    () => 0,
     @publication.prepare_original_effect_free_capture_plan_from_fixed_arrays,
-  )
-}
-
-///|
-fn prepare_program_capture_array_plan(
-  definition : @publication.PublicationContract,
-  invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  manifest : @publication.PublicationContract,
-  receipt : @publication.PublicationContract,
-  snapshots : Array[@publication.CapturedResultSnapshot],
-  authoring : @publication.RunEvidenceValue,
-  models : Array[@publication.RunEvidenceValue],
-) -> @publication.CapturedRunConstructionPlan? {
-  @publication.prepare_original_effect_free_capture_plan(
-    definition, invocation, definitions, artifacts, manifest, receipt, snapshots,
-    authoring, models,
   )
 }
 
@@ -139,6 +147,7 @@ fn[D, S, M] prepare_program_capture_observing(
   snapshot_count : (S) -> Int32,
   snapshot_at : (S, Int32) -> @publication.CapturedResultSnapshot,
   model_count : (M) -> Int32,
+  content_count : () -> Int32,
   prepare_plan : (
     @publication.PublicationContract,
     @publication.PublicationContract,
@@ -181,10 +190,13 @@ fn[D, S, M] prepare_program_capture_observing(
   let slots = contract_count(definitions).to_int64() +
     contract_count(artifacts).to_int64() +
     snapshot_count(snapshots).to_int64() +
-    model_count(models).to_int64()
-  // Four copied Array wrapper/backing pairs; conservative8+2L backing per
-  // inventory, no row/value copying. Fixed Plan/inputs616 are already reserved.
-  let arrays = 480L + 16L * slots
+    model_count(models).to_int64() +
+    content_count().to_int64()
+  // Copied reference inventories share immutable proofs and rows. Count the
+  // Content reference wrapper only for an original with generated Content.
+  let arrays = 480L +
+    16L * slots +
+    (if content_count() == 0 { 0L } else { 120L })
   if arrays > 9223372036854775807L - value.retained_quote {
     return Err(Policy)
   }
@@ -205,7 +217,8 @@ fn[D, S, M] prepare_program_capture_observing(
   let current_slots = contract_count(definitions).to_int64() +
     contract_count(artifacts).to_int64() +
     snapshot_count(snapshots).to_int64() +
-    model_count(models).to_int64()
+    model_count(models).to_int64() +
+    content_count().to_int64()
   if current_slots > slots || snapshot_count(snapshots) != expected {
     return Err(WrongPhase)
   }
@@ -244,6 +257,7 @@ fn[D, S, M] prepare_program_capture_observing(
       fields,
       max_fields,
       model_count,
+      contents=content_count(),
       row_key_nodes=if value.sealed_replay {
         // Canonical emitters hold only the current replayed object. Every
         // member key consumes at least one byte in that same admitted row.

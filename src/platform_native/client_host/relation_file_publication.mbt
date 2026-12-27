@@ -42,6 +42,7 @@ fn NativeClientRelationFileWork::grow_publication_identity(
   metadata : Int64,
   capacity : @execution.ExecutionCapacity,
   basis~ : (Int64, Int64)? = None,
+  coheld~ : Bool = false,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   if self.publication_growing ||
     self.stopping ||
@@ -66,26 +67,19 @@ fn NativeClientRelationFileWork::grow_publication_identity(
     TerminalFileExecution(ledger) => ledger
     _ => @strategy.captured_dag_ledger(self.run.unwrap())
   }
-  let basis = match basis {
-    Some(_) => basis
-    None => self.publication_basis
+  let current = match
+    @resources.prepared_run_native_capacity(admission, self.prepared, ledger) {
+    Err(issue) => return Err(InstalledRun(@local.Resource(issue)))
+    Ok(value) => value
   }
-  let (r, e) = match basis {
-    Some(value) => value
-    None => {
-      let extents = match
-        @resources.prepared_run_native_capacity(
-          admission,
-          self.prepared,
-          ledger,
-        ) {
-        Err(issue) => return Err(InstalledRun(@local.Resource(issue)))
-        Ok(value) => value
-      }
-      self.publication_basis = Some(extents)
-      extents
-    }
+  let original = self.publication_basis.unwrap_or(current)
+  let replace_basis = self.publication_basis is None &&
+    (basis is None || coheld)
+  let basis = if coheld { current } else { basis.unwrap_or(original) }
+  if replace_basis {
+    self.publication_basis = Some(original)
   }
+  let (r, e) = basis
   guard @execution.checked_preparation_add_product(r, metadata, 1L) is Some(r) &&
     @execution.checked_preparation_add_product(e, metadata, 1L) is Some(e) &&
     @execution.checked_preparation_add_product(
@@ -102,10 +96,22 @@ fn NativeClientRelationFileWork::grow_publication_identity(
     is Some(e) else {
     return Err(Configuration)
   }
-  let current = match
-    @resources.prepared_run_native_capacity(admission, self.prepared, ledger) {
-    Err(issue) => return Err(InstalledRun(@local.Resource(issue)))
-    Ok(value) => value
+  // Preserve the live increase in subsequent, absolute publication quotes.
+  // Earlier temporary Source/Model quotes can still be reused as before.
+  let next_basis = if coheld {
+    guard @execution.checked_preparation_add_product(
+        original.0,
+        r - current.0,
+        1L,
+      )
+      is Some(retained) &&
+      @execution.checked_preparation_add_product(original.1, e - current.1, 1L)
+      is Some(execution) else {
+      return Err(Configuration)
+    }
+    Some((retained, execution))
+  } else {
+    self.publication_basis
   }
   self.publication_growing = true
   let result = @resources.grow_prepared_run_native_work_capacity(
@@ -118,7 +124,10 @@ fn NativeClientRelationFileWork::grow_publication_identity(
   self.publication_growing = false
   match result {
     Err(issue) => Err(InstalledRun(@local.Resource(issue)))
-    Ok(_) => self.require_current()
+    Ok(_) => {
+      self.publication_basis = next_basis
+      self.require_current()
+    }
   }
 }
 
@@ -303,24 +312,30 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
     Err(issue) => return Err(Work(issue))
     Ok(value) => value
   }
-  let model = match
+  let (model, content) = match
     (@host.client_compiled_run_has_infers(self.compiled), model_leader) {
-    (false, None) => []
+    (false, None) => ([], [])
     (true, Some(leader)) => {
       guard physical_equal(leader.request, self.start.request()) &&
         physical_equal(leader.compiled, self.compiled) &&
         physical_equal(leader.definition, self.definition) &&
-        leader.observation_original()
-        is Some((issued_observation, issued_invocation)) &&
+        leader
+        .retained_observation_issuer()
+        .bind(@infer.observation_issuance_value_with_content)
+        is Some((issued_observation, issued_invocation, generations)) &&
         physical_equal(issued_observation, observation) &&
         physical_equal(issued_invocation, invocation) &&
         leader.publication_inputs is Some((original_inputs, evidence)) &&
         physical_equal(original_inputs, input_cid) else {
         return Err(SourceBindingMismatch)
       }
-      evidence
+      (evidence, generations)
     }
     _ => return Err(SourceBindingMismatch)
+  }
+  let generated_result = match self.model_content_result_binding() {
+    Ok(value) => value
+    Err(issue) => return Err(Work(issue))
   }
   guard (match self.access.source {
       ManagedRelationFiles(owner, _) | ManagedWholeRelationFiles(owner, _) =>
@@ -336,6 +351,7 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
       Some(input_cid),
       results,
       intent,
+      content=generated_result,
     ) else {
     return Err(SourceBindingMismatch)
   }
@@ -388,6 +404,7 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
     intent,
     occurrence,
     publication=self.publication,
+    content~,
   ).map_err(issue => CapturedPublication(issue))
   self.close_export()
   prepared

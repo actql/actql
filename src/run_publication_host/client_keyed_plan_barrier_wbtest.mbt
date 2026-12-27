@@ -530,6 +530,7 @@ test "keyed Model whole graph preserves one imported Result from two original So
     Err(InvalidLimits) => fail("joined graph:invalid_limits")
     Err(UnsupportedGraph) => fail("joined graph:unsupported_graph")
     Err(Fragment(_)) => fail("joined graph:fragment")
+    Err(Serialization(_)) => fail("joined graph:serialization")
     Err(Root(_)) => fail("joined graph:root")
     Err(InvalidEdge) => fail("joined graph:invalid_edge")
     Err(ContractMismatch) => fail("joined graph:contract_mismatch")

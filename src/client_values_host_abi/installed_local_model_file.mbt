@@ -173,6 +173,9 @@ async fn InstalledLocalSubmission::run_original_file_model(
     retention,
     issue => if self.model.issue is None { self.model.issue = Some(issue) },
     terminal=Some(terminal),
+    content_publication=Some(
+      (terminal.0, stage => self.retain_publication_stage(stage)),
+    ),
     yield_turn~,
   )
   match (failure(), self.model.issue, opened) {

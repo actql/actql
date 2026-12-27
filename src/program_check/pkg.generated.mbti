@@ -1904,6 +1904,7 @@ pub(all) enum SearchInputSide {
 
 type SequenceLimit
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SerializationPolicyConstruction {
   collections : @decode_shape.CollectionConstructionInventory
   key_utf16_units : Int64

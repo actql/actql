@@ -2,7 +2,7 @@
 fn LocalCommandPreparationOriginal::prepare_http_source_ports(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
-  runtime : LocalPackagedRuntime,
+  runtime : @local_host.NativeLocalPackagedRuntime,
   originals : Array[@local_host.NativeLocalHttpSourceOriginal],
 ) -> Result[
   @local_host.NativeLocalSiteSources?,
@@ -12,7 +12,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
     return Ok(None)
   }
   let bound = self.profile.diagnostic_ceiling
-  let library = match runtime.physical.borrow_model_http_library(bound) {
+  let library = match runtime.borrow_model_http_library(bound) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
@@ -25,7 +25,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
   cleanup
   .assemble_sources(
     capture,
-    runtime.physical,
+    runtime,
     originals,
     crypto,
     bound,

@@ -70,12 +70,14 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(
   works : Array[NativeClientMockModelWork],
   plans : Array[@host.ClientInferPlanGraph],
   effect_group~ : Bool = false,
+  generations~ : Array[@host.ClientSerializationGeneration] = [],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   self.prepare_owned_model_run_observation(
     works,
     plans,
     effect_group~,
     effect_store=None,
+    generations~,
   )
 }
 
@@ -86,6 +88,7 @@ fn NativeClientMockModelWork::prepare_owned_model_run_observation(
   plans : Array[@host.ClientInferPlanGraph],
   effect_group~ : Bool,
   effect_store~ : @publication_store.Store?,
+  generations~ : Array[@host.ClientSerializationGeneration] = [],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   let original_store = (work : NativeClientMockModelWork) => {
     match work.provider_role {
@@ -131,7 +134,11 @@ fn NativeClientMockModelWork::prepare_owned_model_run_observation(
     }
     owners.push(original)
   }
-  guard @infer.original_model_observation_requirements(owners, plans)
+  guard @infer.original_model_observation_requirements(
+      owners,
+      plans,
+      generations~,
+    )
     is Some((limits, bytes)) &&
     @execution.execution_capacity(bytes, bytes) is Some(issuer) &&
     @execution.add_execution_capacity(
@@ -168,7 +175,12 @@ fn NativeClientMockModelWork::prepare_owned_model_run_observation(
       self.publication_execution,
     )
   }
-  @infer.start_complete_original_observation_issuance(owners, capacity, limits)
+  @infer.start_complete_original_observation_issuance(
+    owners,
+    capacity,
+    limits,
+    generations~,
+  )
   .map_err(issue => NativeClientMockModelIssue::Model(issue))
   .map(issued => self.observation = Some(issued))
 }
@@ -179,9 +191,12 @@ pub fn NativeClientMockModelWork::finish_model_run_observation(
   self : Self,
   works : Array[NativeClientMockModelWork],
   plans : Array[@host.ClientInferPlanGraph],
+  generations~ : Array[@host.ClientSerializationGeneration] = [],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
-    mock_model_require(self.prepare_model_run_observation(works, plans))
+    mock_model_require(
+      self.prepare_model_run_observation(works, plans, generations~),
+    )
     while !mock_model_require(self.advance_observation()) {
 
     }
@@ -218,14 +233,20 @@ pub fn NativeClientMockModelWork::advance_observation(
 pub fn NativeClientMockModelWork::observation_original(
   self : Self,
 ) -> (@publication.RunEvidenceValue, @publication.PublicationContract)? {
+  self.retained_observation_issuer().bind(@infer.observation_issuance_value)
+}
+
+///|
+fn NativeClientMockModelWork::retained_observation_issuer(
+  self : Self,
+) -> @infer.ObservationIssuance? {
   guard !self.closing &&
     !self.closed &&
     !self.advancing &&
-    self.publication_capacity is Some(_) &&
-    self.observation is Some(issued) else {
+    self.publication_capacity is Some(_) else {
     return None
   }
-  @infer.observation_issuance_value(issued)
+  self.observation
 }
 
 ///|

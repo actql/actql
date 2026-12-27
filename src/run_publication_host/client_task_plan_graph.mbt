@@ -48,6 +48,7 @@ pub(all) enum ClientTaskPlanGraphIssue {
   InvalidLimits
   UnsupportedGraph
   Fragment(ClientTaskFragmentIssue)
+  Serialization(ClientSerializationPlanGraphIssue)
   Root(ClientResultPlanPartsIssue)
   InvalidEdge
   ContractMismatch
@@ -118,6 +119,23 @@ pub fn issue_prepared_client_multi_infer_task_plan_graph(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue] {
+  issue_client_multi_infer_task_plan_graph(
+    value, components, sequence_limits, max_wire_bytes, max_nodes, max_depth,
+  ).map(issued => issued.0)
+}
+
+///|
+fn issue_client_multi_infer_task_plan_graph(
+  value : PreparedClientProgram,
+  components : Array[ClientInferPlanGraph],
+  sequence_limits : @lower.SequenceLimits,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  (ClientTaskPlanGraph, ClientSerializationPlanGraph?),
+  ClientTaskPlanGraphIssue,
+] {
   guard prepared_client_composed_infer_occurrences(value) is Some(occurrences) &&
     !occurrences.is_empty() &&
     occurrences.length() == components.length() else {
@@ -131,6 +149,40 @@ pub fn issue_prepared_client_multi_infer_task_plan_graph(
       return Err(UnsupportedGraph)
     }
   }
+  let terminal = if client_terminal_model_content(components)
+    is Some((model, task, step)) {
+    guard prepared_client_terminal_serialization_ceilings(value)
+      is Some((rows, bytes)) else {
+      return Err(Serialization(InvalidLimits))
+    }
+    match
+      issue_acquired_client_serialization_plan_graph(
+        value,
+        task,
+        step,
+        rows,
+        bytes,
+        max_nodes,
+        sequence_limits,
+        max_wire_bytes,
+        max_nodes,
+        max_depth,
+        false,
+        model_input=Some(model),
+      ) {
+      Ok(content) => Some(content)
+      Err(issue) => return Err(Serialization(issue))
+    }
+  } else {
+    None
+  }
+  let serialization = terminal.map(content => {
+    serialization: content,
+    input: content.output,
+    output: content.output,
+    graph: content.graph,
+    external_ports: [],
+  })
   issue_client_task_plan_graph(
     value,
     sequence_limits,
@@ -140,7 +192,8 @@ pub fn issue_prepared_client_multi_infer_task_plan_graph(
     false,
     [],
     infers=components,
-  )
+    serialization~,
+  ).map(graph => (graph, terminal))
 }
 
 ///|
@@ -225,15 +278,20 @@ fn issue_client_task_plan_graph(
   let transformations : Array[ClientResultTransformation] = []
   let result_plans : Array[ClientResultPlanIdentity] = []
   let nodes : Array[@canonical.CanonicalValue] = []
-  if serialization is Some(component) &&
-    (
-      !components.is_empty() ||
-      !physical_equal(component.serialization.owner, value) ||
-      !effects ||
-      component.serialization.task < 0 ||
-      component.serialization.task >= count
-    ) {
-    return Err(UnsupportedGraph)
+  if serialization is Some(component) {
+    let original = component.serialization
+    guard physical_equal(original.owner, value) &&
+      original.task >= 0 &&
+      original.task < count &&
+      (if effects {
+        components.is_empty()
+      } else {
+        components is [model] &&
+        client_terminal_model_content_coordinates(model.occurrence) ==
+        Some((original.task, original.step))
+      }) else {
+      return Err(UnsupportedGraph)
+    }
   }
   let by_task : Map[Int32, ClientInferPlanGraph] = Map([])
   for component in components {

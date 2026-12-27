@@ -91,20 +91,25 @@ pub fn prepare_source_inputs_dag(
       ) &&
       original.selected_steps[task] is None &&
       !supplied_slots.any(slot => slot.consumer == task && slot.input == input) &&
-      !original.data.any(edge => edge.consumer == task && edge.input == input) &&
-      @lower.preparation_output_target(
-        @lower.bound_preparation(original.owners[task]),
-      )
-      is Some(target) else {
+      !original.data.any(edge => edge.consumer == task && edge.input == input) else {
       return Err(UnsupportedIncoming(stage))
     }
     if task < original.captured_prefix {
+      guard source_input_reactivated_task_target(original, task) is Some(target) else {
+        return Err(UnsupportedIncoming(stage))
+      }
       seen[task] = true
       targets[task] = Some(target)
-    } else if original.targets[task] != Some(target) {
+    } else {
       // A later Source occurrence supplies its actual receiving port. It may
       // not widen a selected task target or manufacture an earlier completion.
-      return Err(UnsupportedIncoming(stage))
+      guard @lower.preparation_output_target(
+          @lower.bound_preparation(original.owners[task]),
+        )
+        is Some(target) &&
+        original.targets[task] == Some(target) else {
+        return Err(UnsupportedIncoming(stage))
+      }
     }
     supplied_slots.push({
       consumer: task,
@@ -117,6 +122,22 @@ pub fn prepare_source_inputs_dag(
     return Err(UnsupportedIncoming(0))
   }
   Ok({ ..original, captured_prefix: 0, targets, supplied_slots, })
+}
+
+///|
+// A segmented captured prefix already targets its last physical operation.
+// Whole Source acquisition only supplies its input and keeps that target.
+fn source_input_reactivated_task_target(
+  original : CheckedDAG,
+  task : Int32,
+) -> @pipeline.Target? {
+  match original.targets[task] {
+    Some(_) as target => target
+    None =>
+      @lower.preparation_output_target(
+        @lower.bound_preparation(original.owners[task]),
+      )
+  }
 }
 
 ///|
@@ -146,9 +167,7 @@ pub fn source_inputs_dag_matches_original(
   }
   for task in 0..<original.targets.length() {
     let expected = if task < original.captured_prefix {
-      @lower.preparation_output_target(
-        @lower.bound_preparation(original.owners[task]),
-      )
+      source_input_reactivated_task_target(original, task)
     } else {
       original.targets[task]
     }

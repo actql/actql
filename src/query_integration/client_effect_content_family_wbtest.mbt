@@ -53,7 +53,7 @@ fn effect_content_workspace() -> @client_local_host.ClientSerializationWorkspace
 test "Content family advances actual generation inside the original Relation chain and retains pending physical cleanup" {
   for preserve in [false, true] {
     let totals : Array[Int64] = []
-    for quantum in [1, 7] {
+    for (quantum, buffer_output) in [(1, false), (7, false), (7, true)] {
       let prepared = effect_serialization_prefix_fixture(preserve~)
       let serialization_step = if preserve { 4 } else { 3 }
       let (registry, values, fragment, ordered) = acquired_serialization_contracts()
@@ -98,6 +98,7 @@ test "Content family advances actual generation inside the original Relation cha
           selected.push(active)
           true
         },
+        buffer_output~,
       ).unwrap()
       assert_true(
         @local_connector.local_bounded_relation_provider(
@@ -253,6 +254,7 @@ test "Content family advances actual generation inside the original Relation cha
           @local_connector.advance_managed_provider(active, quantum).unwrap() {
           Continue(..) => ()
           Settling(0, ..) => {
+            assert_false(buffer_output)
             assert_eq(selected.length(), 1)
             let step = selected[0]
             let (revision, piece) = @client_local_host.client_local_content_pending_piece(
@@ -295,7 +297,6 @@ test "Content family advances actual generation inside the original Relation cha
       } else {
         "{\"value\":1}\n{\"value\":2}\n"
       }
-      assert_eq(bytes.to_string(), expected)
       let step = selected[0]
       let completed = @client_local_host.client_local_content_byte_completion(
         step,
@@ -308,9 +309,50 @@ test "Content family advances actual generation inside the original Relation cha
         completed.content_cid,
         "sha256:" + @sha.hex(@utf8.encode(expected)),
       )
-      let (_, receipt, _) = @client_local_host.client_local_content_generation_input(
+      let (_, receipt, encoder) = @client_local_host.client_local_content_generation_input(
         step,
       ).unwrap()
+      let backing = @client_local_host.client_local_content_generated_backing(
+        step,
+      )
+      if buffer_output {
+        let candidate = @publication.prepare_generated_content_reference(
+          encoder,
+          {
+            content_store_id: "fixture",
+            content_store_cid: "sha256:" + "1".repeat(64),
+            workspace_scope_cid: "sha256:" + "2".repeat(64),
+            storage_scope: "workspace",
+            retention_class: "fixture",
+            expires_at: None,
+            availability_evidence_cid: "sha256:" + "3".repeat(64),
+            effective_data_policy_cid: "sha256:" + "4".repeat(64),
+            data_classification: "unknown",
+            issuer_contract_cid: "sha256:" + "5".repeat(64),
+            capture_authority_cid: "sha256:" + "2".repeat(64),
+          },
+          {
+            max_bytes: 16384,
+            max_nodes: 256,
+            max_depth: 32,
+            max_text_units: 16384,
+          },
+        ).unwrap()
+        assert_true(
+          @client_local_host.client_local_content_pending_piece(step) is None,
+        )
+        assert_eq(
+          backing
+          .unwrap()
+          .with_generated_bytes(candidate, (bytes, count) => {
+            bytes[:count] == @utf8.encode(expected)[:]
+          }),
+          Some(true),
+        )
+      } else {
+        assert_true(backing is None)
+        assert_eq(bytes.to_string(), expected)
+      }
       assert_eq(
         @execution.completed_relation_export_measurement(receipt).row_count,
         2,
@@ -340,6 +382,9 @@ test "Content family advances actual generation inside the original Relation cha
       assert_eq(closes.val, 0)
       assert_true(
         @client_local_host.client_local_content_generation_input(step) is None,
+      )
+      assert_true(
+        @client_local_host.client_local_content_generated_backing(step) is None,
       )
       physically_stopped.val = true
       let mut stopped = false
@@ -397,5 +442,6 @@ test "Content family advances actual generation inside the original Relation cha
       assert_true(@local_connector.cleanup_managed_provider(source).unwrap())
     }
     assert_eq(totals[0], totals[1])
+    assert_eq(totals[0], totals[2])
   }
 }

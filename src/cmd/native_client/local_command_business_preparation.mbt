@@ -182,7 +182,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         ),
       )
       local_host_result(
-        self.prepare_http_source_ports(capture, runtime, originals),
+        self.prepare_http_source_ports(capture, runtime.physical, originals),
       )
     }
     None => None
@@ -198,7 +198,11 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     Some(original) => {
       self.file.retain_project_source_selection(original)
       let ports = local_host_result(
-        self.prepare_http_source_ports(capture, runtime, original.originals),
+        self.prepare_http_source_ports(
+          capture,
+          runtime.physical,
+          original.originals,
+        ),
       )
       (
         original.check.environment,

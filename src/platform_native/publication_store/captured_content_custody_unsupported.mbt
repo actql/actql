@@ -156,6 +156,14 @@ pub fn CapturedContentCustody::persist_generated_output(
 }
 
 ///|
+pub fn CapturedContentCustody::persist_generated_backing(
+  _self : Self,
+  _backing : @publication.GeneratedContentBacking,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn CapturedContentCustody::restore(
   _self : Self,
 ) -> Result[Unit, NativePublicationStoreIssue] {

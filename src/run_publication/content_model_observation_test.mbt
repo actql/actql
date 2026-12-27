@@ -162,6 +162,16 @@ test "joint Content Model invocation requires both exact ordered inventories" {
       @run_publication.run_evidence_value_identity(observation),
     ),
   )
+  assert_true(
+    @run_publication.model_invocation_matches(
+      template,
+      observation,
+      invocation,
+      [],
+      ordering_test_cid("e"),
+      content=[generation],
+    ),
+  )
   for slots in [[], [models[0]], [models[1], models[0]], [models[0], models[0]]] {
     assert_true(
       @run_publication.issue_content_model_run_invocation(
@@ -177,6 +187,16 @@ test "joint Content Model invocation requires both exact ordered inventories" {
     )
   }
   for generations in [[], [generation, generation]] {
+    assert_false(
+      @run_publication.model_invocation_matches(
+        template,
+        observation,
+        invocation,
+        [],
+        ordering_test_cid("e"),
+        content=generations,
+      ),
+    )
     assert_true(
       @run_publication.issue_content_model_run_invocation(
         template, observation, models, generations, 65536, 4096, 32,

@@ -829,6 +829,153 @@ test "one acquired serialized Model retains its original Query module and prefix
 }
 
 ///|
+test "acquired Model and terminal Content adopt the same Request and configured module" {
+  let document =
+    #|{"version":"actql/0.1","id":"request-model-terminal-content","stages":[{"id":"main","inputs":{"rows":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"classified"},{"serialize":{"format":"jsonl","fields":["id","outcome"],"order_by":[{"id":"asc"}],"name":"model.jsonl","bounds":{"max_rows":2,"max_bytes":128}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
+  let f = request_serialized_model_fixture(
+    single_capture=true,
+    serialized=false,
+    authored=Some(document),
+  )
+  assert_eq(@publication_host.prepared_client_acquisition_count(f.prepared), 1)
+  assert_true(f.graph.serialization is None)
+  assert_true(physical_equal(f.compilation.infers[0], f.graph))
+  let content = f.compilation.serialization.unwrap()
+  assert_true(physical_equal(content.input, f.graph.output))
+  let profile = client_terminal_serialization_workspace_limits()
+  let workspace = client_serialization_output_limits(
+    f.compilation,
+    content,
+    content.max_rows,
+    profile,
+  ).unwrap()
+  assert_eq(workspace.export_limits.max_rows, 2)
+  assert_eq(workspace.export_limits.payload_wire.max_columns, 3)
+  assert_true(workspace.identity_slots < profile.identity_slots)
+  assert_eq(
+    workspace.export_limits.payload_wire.max_bytes,
+    profile.export_limits.payload_wire.max_bytes,
+  )
+  assert_eq(@publication_host.client_compiled_run_result_names(f.compiled), [
+    "file",
+  ])
+  assert_true(
+    @publication_host.client_compiled_run_has_original_definition(
+      f.compiled,
+      f.definition,
+    ),
+  )
+  let (_, sources) = reserve_request_model_file_source_inputs(
+    f.parent,
+    f.input,
+    f.request,
+    whole_model=true,
+  )
+  assert_eq(sources.length(), 1)
+  let source = prepare_installed_whole_source_capacity(
+    f.prepared,
+    sources[0],
+    f.declaration.unwrap(),
+    f.contracts,
+    installed_row_input_policy(4, 4096, 1000, 20, 4),
+    None,
+    input_only=true,
+  ).unwrap()
+  let retained_content = Ref(0)
+  let physical : ClientLocalContentPhysicalPort = {
+    cancel: () => true,
+    stopped: () => true,
+    cleanup: () => Ok(true),
+  }
+  let prepare = terminal_content => {
+    Ok(
+      prepare_request_model_capture_module(
+        f.parent,
+        f.input,
+        f.request,
+        f.compiled,
+        f.definition,
+        f.compilation,
+        [],
+        "",
+        "",
+        [4096L],
+        [2048L],
+        f.contracts,
+        true,
+        0,
+        _ => [],
+        whole_sources=[source],
+        terminal_content~,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
+  }
+  assert_true(prepare(None) is Err(Preparation(ForeignOriginal)))
+  let original = prepare(
+    Some({
+      physical,
+      retain: (_, _) => {
+        retained_content.val += 1
+        true
+      },
+    }),
+  )
+  let original = match original {
+    Ok(value) => value
+    Err(Preparation(ForeignOriginal)) => fail("foreign Request before capture")
+    Err(Preparation(Capacity(_))) => fail("Request reservation refused")
+    Err(Preparation(_)) => fail("other Request preparation refusal")
+    Err(Installed(InsufficientCapacity)) =>
+      fail("Content demand exceeds the supported profile")
+    Err(Installed(Unsupported)) => fail("Content provider is unavailable")
+    Err(Installed(ForeignOriginal)) => fail("foreign original in capture")
+    Err(_) => fail("other Model capture refusal")
+  }
+  assert_true(
+    original.compilation is Some(@publication_host.Tasks(selected)) &&
+    physical_equal(selected, f.compilation) &&
+    original.configuration is Some(_),
+  )
+  let plan = prepare_request_model_capture_plan(
+    f.parent,
+    f.input,
+    original,
+    f.request,
+    f.compiled,
+    f.definition,
+    f.occurrence,
+    f.graph,
+    effect_model_plan_limits,
+    500L,
+    700L,
+    20,
+    20,
+    20,
+  ).unwrap()
+  assert_true(plan.content_prefix is None)
+  let scope = prepare_request_model_read_scope(f.parent, f.input, plan).unwrap()
+  complete_request_model_preparation(f.parent, f.input, plan).unwrap()
+  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+  let run = begin_request_model_managed_run(f.parent, f.request, scope).unwrap()
+  assert_eq(retained_content.val, 0)
+  assert_true(
+    @publication_host.finish_client_model_read_scope(
+      scope,
+      f.compiled,
+      f.definition,
+      f.graph,
+      true,
+    ).unwrap(),
+  )
+  retire_installed_managed_run(run).unwrap()
+  let usage = @resources.ledger_usage(f.parent.ledger)
+  assert_eq(usage.held_bytes, 0L)
+  assert_eq(usage.live_reservations, 0)
+}
+
+///|
 test "single generic acquired Model binds original Request module and Scope without a Node layout" {
   let f = request_serialized_model_fixture(
     single_capture=true,

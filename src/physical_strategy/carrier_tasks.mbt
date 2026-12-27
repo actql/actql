@@ -354,11 +354,12 @@ fn infer_result_prefix_end(
   graph : CheckedDAG,
   stage : Int32,
   work : Ref[Int32],
+  serialize_at~ : Int32? = None,
 ) -> Int32? raise CarrierWorkStop {
   let prepared = @lower.bound_preparation(graph.owners[stage])
   let count = @pipeline.step_count(@lower.pipeline(prepared))
   let mut boundary = None
-  for step in 0..<count {
+  for step in 0..<serialize_at.unwrap_or(count) {
     carrier_work(work)
     guard @lower.node_at(prepared, step) is Some(node) else { return None }
     match @lower.payload(node) {
@@ -373,7 +374,7 @@ fn infer_result_prefix_end(
     }
   }
   guard boundary is Some(infer) else { return None }
-  let mut terminal = count - 1
+  let mut terminal = serialize_at.unwrap_or(count) - 1
   for result in graph.results {
     carrier_work(work)
     if result.task != stage {
@@ -424,6 +425,22 @@ fn carrier_segment_prefix_end(
   if graph.selected_steps[stage] is Some(_) ||
     graph.prefix_ends[stage] is Some(_) {
     return None
+  }
+  // A terminal Content operation receives the same checked Model relation
+  // through an ordinary task edge. Its output is the only new task.
+  let owner = @lower.bound_preparation(graph.owners[stage])
+  let last = @pipeline.step_count(@lower.pipeline(owner)) - 1
+  if last > 1 &&
+    !graph_program_has_effects(graph) &&
+    @lower.node_at(owner, last) is Some(content) &&
+    @lower.payload(content) is @lower.Serialize(_) &&
+    @lower.node_at(owner, last - 1) is Some(producer) &&
+    @lower.payload(producer) is @lower.Infer(_) {
+    carrier_work(work)
+    if infer_result_prefix_end(graph, stage, work, serialize_at=Some(last))
+      is Some(prefix) {
+      return Some(prefix)
+    }
   }
   if stage < graph.captured_prefix {
     return captured_segment_prefix_end(graph, stage, work)

@@ -171,6 +171,7 @@ pub fn prepare_exported_effect_free_run_publication_native(
   intent : NativeRunPublicationIntent,
   occurrence : NativeRunPublicationOccurrence,
   publication~ : @local.ClientProgramPublication? = None,
+  content~ : Array[@publication.BoundContentGeneration] = [],
   after_all_results_sealed~ : (() -> Unit)? = None,
 ) -> Result[
   NativePreparedCapturedRunPublication,
@@ -185,6 +186,7 @@ pub fn prepare_exported_effect_free_run_publication_native(
     intent,
     occurrence,
     publication~,
+    content~,
     after_all_results_sealed~,
   )
 }

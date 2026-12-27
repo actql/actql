@@ -11,6 +11,10 @@ pub(all) struct ClientPureCompilationConstruction {
   tasks : Bool
   fragments : Array[ClientTaskFragmentConstruction]
   borrowed_inputs : Array[(Int32, Int32, Int32)]
+  terminal_content : (
+    ClientSerializationGraphConstruction,
+    @checked.SerializationPolicyConstruction,
+  )?
   results : Array[(Int32, Int32, Int32)]
   // Possible public-root and checked dependency Result projection scratch.
   projections : Array[ClientResultGraphConstruction]
@@ -263,7 +267,48 @@ fn measure_prepared_client_compilation_construction_owned(
   let inputs : Array[String] = []
   let graph_nodes : Array[ClientMeasuredCompilationGeometry] = []
   let graph_edges : Array[ClientMeasuredCompilationGeometry] = []
+  let terminal = client_terminal_model_content(components)
+  let mut terminal_content = None
   for task in 0..<count {
+    if terminal is Some((model, content_task, step)) && task == content_task {
+      guard prepared_client_terminal_serialization_ceilings(value)
+        is Some((rows, bytes)) else {
+        return Err(TaskGraph(Serialization(InvalidLimits)))
+      }
+      let geometry = match
+        measure_client_serialization_graph_construction_owned(
+          value,
+          task,
+          step,
+          rows,
+          bytes,
+          max_nodes,
+          sequence_limits,
+          max_wire_bytes,
+          max_nodes,
+          max_depth,
+          false,
+          model_input=Some(model),
+        ) {
+        Ok(geometry) => geometry
+        Err(issue) => return Err(TaskGraph(Serialization(issue)))
+      }
+      let policy = match
+        prepared_client_serialization_policy_construction(value, task) {
+        Ok(policy) => policy
+        Err(issue) => return Err(TaskGraph(Serialization(issue)))
+      }
+      guard @strategy.graph_task_owner(graph, task) is Some(owner) &&
+        @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) else {
+        return Err(TaskGraph(UnsupportedGraph))
+      }
+      let node_id = client_serialization_node_id(task, step)
+      graph_nodes.push(unknown_client_compilation_geometry(geometry.node))
+      outputs.push((node_id, @lower.node_id(node), "relation"))
+      inputs.push(node_id)
+      terminal_content = Some((geometry, policy))
+      continue
+    }
     if by_task.get(task) is Some(component) {
       guard client_infer_graph_original_parts(
           component, value, max_wire_bytes, max_nodes, max_depth,
@@ -459,9 +504,8 @@ fn measure_prepared_client_compilation_construction_owned(
   } else {
     client_multi_infer_required_profiles(
       (),
-      content_contract=if components.any(component => {
-          component.serialization is Some(_)
-        }) {
+      content_contract=if terminal_content is Some(_) ||
+        components.any(component => component.serialization is Some(_)) {
         Some(())
       } else {
         None
@@ -543,6 +587,7 @@ fn measure_prepared_client_compilation_construction_owned(
       graph_roots,
       profiles,
       borrowed_input_geometry~,
+      terminal_content~,
       effect_plans~,
       effect_targets~,
     )
@@ -575,6 +620,10 @@ fn measure_client_compilation_final_construction(
   graph_roots : Array[ClientMeasuredCompilationGeometry],
   required_profiles : Array[(String, Unit)],
   borrowed_input_geometry~ : Array[@encode.EncodingConstructionGeometry?] = [],
+  terminal_content~ : (
+    ClientSerializationGraphConstruction,
+    @checked.SerializationPolicyConstruction,
+  )? = None,
   effect_plans~ : Array[(String, String)] = [],
   effect_targets~ : @encode.EncodingConstructionGeometry? = None,
 ) -> Result[ClientPureCompilationConstruction, ClientValuesExecutablePlanIssue] {
@@ -713,6 +762,7 @@ fn measure_client_compilation_final_construction(
       tasks,
       fragments,
       borrowed_inputs,
+      terminal_content,
       results,
       projections,
       nodes: nodes.usage,

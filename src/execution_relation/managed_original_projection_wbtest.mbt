@@ -171,6 +171,9 @@ test "managed full completed projection preserves original output through public
   let read = finish_managed_producer_bridge(typed, 1000, 10000).unwrap()
   assert_eq(producer_read_row_count(read), 2)
   assert_true(producer_read_cell(read, 0, 0) is Some(Number(1.0)))
+  let converted = producer_read_original_output(read).unwrap()
+  assert_true(completed_output_same_occurrence(original, converted))
+  assert_false(completed_output_same_occurrence(foreign, converted))
   close_managed_producer_bridge(typed)
   assert_false(producer_read_available(read))
   let revoked = prepare_managed_producer_bridge(

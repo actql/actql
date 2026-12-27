@@ -232,13 +232,15 @@ test "Native generated Content issues and reopens only under its verified Store 
   )
   let holding = native_payload_cid("generated-content-original-holding")
   let bytes = b"{\"id\":1}\n{\"id\":2}\n"
-  assert_eq(output.backing.length(), 64)
-  assert_eq(output.written, bytes.length())
-  assert_true(
-    output.backing
-    .unsafe_reinterpret_as_bytes()
-    .exact_view(end=18)
-    .equal_to_bytes(bytes),
+  assert_eq(
+    output.backing.with_generated_bytes(candidate, (backing, count) => {
+      (
+        backing.length(),
+        count,
+        backing.exact_view(end=count).equal_to_bytes(bytes),
+      )
+    }),
+    Some((64, bytes.length(), true)),
   )
   assert_eq(
     @publication.generated_content_reference_storage(candidate).2,
@@ -285,13 +287,13 @@ test "Native generated Content issues and reopens only under its verified Store 
   assert_true(
     custody.persist_generated_output(equal_output) is Err(StateCollision),
   )
-  output.written -= 1
-  assert_true(custody.persist_generated_output(output) is Err(DigestMismatch))
-  output.written += 1
-  let first = output.backing[0]
-  output.backing[0] = b'x'
-  assert_true(custody.persist_generated_output(output) is Err(DigestMismatch))
-  output.backing[0] = first
+  assert_true(
+    custody.persist_extent(bytes, bytes.length() - 1) is Err(DigestMismatch),
+  )
+  assert_true(
+    custody.persist_extent(b"x{\"id\":1}\n{\"id\":2}", bytes.length())
+    is Err(DigestMismatch),
+  )
   assert_eq(store.capacity_usage().unwrap().reserved_objects, 0L)
   custody
   .persist_generated_output(output)

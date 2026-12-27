@@ -807,6 +807,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     output_bridges: None,
     capture_times: pre_captured.map(value => (started, value.1)),
     whole_evidence: None,
+    model_content: None,
     keyed_lookup: None,
     publication_original: None,
     publication: None,

@@ -112,10 +112,19 @@ fn[I] prepare_request_model_compilation_owned(
     }
     guard retained is Some(original) &&
       physical_equal(original, graph) &&
-      installed_managed_owner_shape_supported(
-        Pure(prepared),
-        true,
-        model=Some(graph),
+      (
+        installed_managed_owner_shape_supported(
+          Pure(prepared),
+          true,
+          model=Some(graph),
+        ) ||
+        (
+          graph.serialization is None &&
+          @publication_host.client_terminal_model_content_coordinates(
+            graph.occurrence,
+          )
+          is Some(_)
+        )
       ) else {
       raise Installed(Unsupported)
     }

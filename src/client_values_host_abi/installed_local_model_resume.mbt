@@ -414,7 +414,12 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               )
               .map(selected => selected.map(value => value.1))
             }),
-            file_admission=Some(submission.whole_model_admission(journal)),
+            file_admission=Some(
+              submission.whole_model_admission(
+                journal,
+                self.original.site_source_ports(),
+              ),
+            ),
           )
           .map_err(issue => Submission(issue))
           .bind(resumed => {
@@ -544,6 +549,9 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_work(
         }
       },
       _ => (),
+      retain_publication=Some(stage => {
+        submission.retain_publication_stage(stage)
+      }),
       yield_turn~,
     )
     .map_err(issue => {
@@ -629,6 +637,7 @@ fn installed_model_resume_issue(
 fn InstalledLocalSubmission::whole_model_admission(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
+  site : @installed_host.NativeLocalSiteSources?,
 ) -> (
   @installed_host.NativeOriginalModelResumeRequest[
     InstalledLocalSubmissionInput,
@@ -654,6 +663,7 @@ fn InstalledLocalSubmission::whole_model_admission(
       },
       retain_reads,
       retain_managed,
+      site~,
     )
     .map_err(installed_whole_model_resume_issue)
   }
@@ -866,7 +876,9 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
         )
         .map(selected => selected.map(value => value.1))
       }),
-      file_admission=Some(submission.whole_model_admission(journal)),
+      file_admission=Some(
+        submission.whole_model_admission(journal, owner.site_source_ports()),
+      ),
     )
     .bind(value => {
       guard value is Some(execution) else { return Ok(()) }

@@ -1198,6 +1198,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
   })
   material.bind(material => {
     let (sources, capacities, transport, executing) = material
+    let content = native_file_model_content(compilation)
     try {
       let captured_module = @local.prepare_request_model_capture_module(
         parent,
@@ -1218,8 +1219,10 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
         whole_sources=capacities,
         component_factory~,
         components_factory~,
+        terminal_content=content.map(run => run.ports()),
       )
       self.sources = Some(WholeSet(sources))
+      self.model_content = content
       Ok(captured_module)
     } catch {
       issue => Err(ModelFileModule(issue))

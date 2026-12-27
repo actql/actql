@@ -3,6 +3,7 @@
 /// is sizing DATA only: no Graph, policy, Result selection or identity is
 /// issued. Prefix/Result arrays describe the whole co-held construction,
 /// including a later writer or Result refusal.
+#derive(Eq, Debug)
 pub(all) struct ClientSerializationGraphConstruction {
   prefix : ClientTaskFragmentConstruction?
   input_contract : (Int32, Int32, Int32)?
@@ -39,6 +40,30 @@ pub fn measure_prepared_client_serialization_graph_construction(
   ClientSerializationGraphConstruction,
   ClientSerializationPlanGraphIssue,
 ] {
+  measure_client_serialization_graph_construction_owned(
+    owner, task, step, max_rows, max_bytes, max_preparation_work, sequence_limits,
+    max_wire_bytes, max_nodes, max_depth, include_results,
+  )
+}
+
+///|
+fn measure_client_serialization_graph_construction_owned(
+  owner : PreparedClientProgram,
+  task : Int32,
+  step : Int32,
+  max_rows : Int32,
+  max_bytes : Int32,
+  max_preparation_work : Int32,
+  sequence_limits : @lower.SequenceLimits,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  include_results : Bool,
+  model_input~ : ClientInferPlanGraph? = None,
+) -> Result[
+  ClientSerializationGraphConstruction,
+  ClientSerializationPlanGraphIssue,
+] {
   if max_rows < 0 ||
     max_bytes < 0 ||
     max_preparation_work <= 0 ||
@@ -46,6 +71,14 @@ pub fn measure_prepared_client_serialization_graph_construction(
     max_nodes <= 0 ||
     max_depth <= 0 {
     return Err(InvalidLimits)
+  }
+  if model_input is Some(model) &&
+    (
+      !physical_equal(model.owner, owner) ||
+      client_terminal_model_content_coordinates(model.occurrence) !=
+      Some((task, step))
+    ) {
+    return Err(UnsupportedGraph)
   }
   let barrier = match
     prepare_client_serialization(
@@ -70,8 +103,11 @@ pub fn measure_prepared_client_serialization_graph_construction(
   }
   let selected = @strategy.graph_task_selected_step(owner.graph, task) ==
     Some(step)
-  let prefix = if selected &&
-    @pipeline.serialization_sort(@lower.serialization_checked(barrier)) is None {
+  let prefix = if client_serialization_borrows_input(
+      barrier,
+      selected,
+      model_input is Some(_),
+    ) {
     None
   } else {
     Some(
@@ -117,7 +153,7 @@ pub fn measure_prepared_client_serialization_graph_construction(
     Some(value) if value < max_bytes.to_int64() => value.to_int()
     _ => max_bytes
   }
-  let barrier_id = "task_" + task.to_string() + "_serialize_" + step.to_string()
+  let barrier_id = client_serialization_node_id(task, step)
   let output_port = @lower.node_id(output)
   try {
     let writer = @encode.measuring_writer(max_wire_bytes, max_nodes, max_depth)

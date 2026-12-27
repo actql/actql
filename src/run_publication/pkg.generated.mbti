@@ -1064,7 +1064,7 @@ pub fn model_invocation_evidence_usage(RunEvidenceValue) -> Result[ModelCaptureU
 
 pub fn model_invocation_evidence_version(RunEvidenceValue) -> String?
 
-pub fn model_invocation_matches(RunEvidenceValue, RunEvidenceValue, PublicationContract, Array[String], String, source_evidence? : Array[RunEvidenceValue], capture_interval? : (String, String)?) -> Bool
+pub fn model_invocation_matches(RunEvidenceValue, RunEvidenceValue, PublicationContract, Array[String], String, source_evidence? : Array[RunEvidenceValue], capture_interval? : (String, String)?, content? : Array[BoundContentGeneration]) -> Bool
 
 pub fn model_invocation_provider_originals(RunEvidenceValue) -> (String, String, String, String)?
 
@@ -1230,7 +1230,7 @@ pub fn prepare_growing_durable_result_row_frames(Int64, Int64, Int32, Int32, Int
 
 pub fn prepare_installation_publication_storage_binding(String, String, String, Int32, Int32, Int32) -> Result[InstallationPublicationStorageBinding, PublicationContractIssue]
 
-pub fn prepare_original_effect_free_capture_plan(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], RunEvidenceValue, Array[RunEvidenceValue], limits? : (Int32, Int32, Int32, Int32)?) -> CapturedRunConstructionPlan?
+pub fn prepare_original_effect_free_capture_plan(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], RunEvidenceValue, Array[RunEvidenceValue], limits? : (Int32, Int32, Int32, Int32)?, content_generations? : Array[BoundContentGeneration]) -> CapturedRunConstructionPlan?
 
 pub fn prepare_original_effect_free_capture_plan_from_fixed_arrays(PublicationContract, PublicationContract, FixedArray[PublicationContract], FixedArray[PublicationContract], PublicationContract, PublicationContract, FixedArray[CapturedResultSnapshot], RunEvidenceValue, FixedArray[RunEvidenceValue]) -> CapturedRunConstructionPlan?
 
@@ -1719,6 +1719,8 @@ pub fn start_effect_free_run_evidence_check(PublicationContract, PublicationCont
 pub fn start_effect_free_run_evidence_check_retained(CapturedRunIssuancePreparation, PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, Int32, Int32, Int32, Int32) -> ComputationEvidenceCheck
 
 pub fn start_effectful_captured_run(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], Array[CapturedEffectSourceArtifact], Array[CapturedLocalEffectSourceEvidence], Array[PendingSourceStateAdvance], RunEvidenceValue, Array[RunEvidenceValue], EffectPreviewIdentity, Array[(String, String)], Int32, Int32, Int32, Int32, dependency_inventory? : CapturedEffectDependencyInventory?, content_generations? : Array[BoundContentGeneration]) -> CapturedRunIssuancePreparation
+
+pub fn start_generated_content_backing(ContentByteEncoder) -> GeneratedContentBacking
 
 pub fn start_original_effect_free_captured_run(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], Array[PendingSourceStateAdvance], RunEvidenceValue, Array[RunEvidenceValue], Int32, Int32, Int32, Int32, content_generations? : Array[BoundContentGeneration]) -> CapturedRunIssuancePreparation
 
@@ -2815,6 +2817,10 @@ pub(all) enum FirstDeliveryGrantUseIssue {
   PreviouslyClaimedGrantUse
   GrantUseRefused(DeliveryGrantUsageIssue)
 }
+
+type GeneratedContentBacking
+pub fn GeneratedContentBacking::advance(Self, Int32) -> (Result[Bool, ContentSerializationIssue], Int32)
+pub fn[T] GeneratedContentBacking::with_generated_bytes(Self, GeneratedContentReference, (Bytes, Int32) -> T) -> T?
 
 pub(all) struct GeneratedContentBinding {
   content_store_id : String

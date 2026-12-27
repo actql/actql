@@ -1660,6 +1660,7 @@ fn local_file_open_failure_message(
       "LocalOriginalSourceWorkUnavailable:producer-export"
     WholeModelOutcomeExport(_) =>
       "LocalOriginalSourceWorkUnavailable:model-outcome-export"
+    ModelContent(_) => "LocalOriginalSourceWorkUnavailable:model-content"
     FileWorkControlQuote => "LocalOriginalSourceWorkUnavailable:control-quote"
     FileWorkEntry(_) => "LocalOriginalSourceWorkUnavailable:entry"
     FileWorkPreparedCapacity(_) =>

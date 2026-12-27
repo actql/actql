@@ -45,6 +45,7 @@ pub(all) enum NativeClientSourceWorkIssue {
   LocalExport(@local.LocalValuesResultExportIssue)
   WholeModelProducerExport(@local.LocalWholeUnitResultExportIssue)
   WholeModelOutcomeExport(@execution.CompletedExportIssue)
+  ModelContent(NativeTerminalContentIssue)
   CaptureIdentity(@execution_query.CapturedSourceIssue)
   AuthorizationDenied
   Normalization(@host.ClientLocalNormalizationIssue)

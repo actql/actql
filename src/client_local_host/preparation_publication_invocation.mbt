@@ -81,6 +81,7 @@ pub fn bind_program_model_publication_invocation(
   inputs : Array[String],
   policy_cid : String,
   whole_sources~ : ClientWholeModelPublicationSources? = None,
+  terminal_content~ : @publication_host.ClientSerializationGeneration? = None,
 ) -> Result[Unit, ClientClosedValuesPreparationIssue] {
   guard owner.source_free_captured is Some(original) &&
     physical_equal(original, captured) &&
@@ -89,12 +90,28 @@ pub fn bind_program_model_publication_invocation(
     @publication_host.client_compiled_run_matches_tasks(
       compiled, prepared, compilation,
     ) &&
-    compilation.serialization is None &&
     !compilation.infers.is_empty() &&
     inputs.length() == compilation.infers.length() &&
     @publication_host.client_compiled_run_infer_observation_policy(compiled) ==
     Some(policy_cid) else {
     return Err(ForeignOriginal)
+  }
+  let content = match (compilation.serialization, terminal_content) {
+    (None, None) => []
+    (Some(_), Some(generation)) if whole_sources is Some(_) &&
+      @publication_host.client_task_compilation_terminal_model_content(
+        compilation,
+      )
+      is Some(_) => {
+      guard @publication_host.client_serialization_generation_capture_for(
+          generation, compiled, definition,
+        )
+        is Some(original) else {
+        return Err(ForeignOriginal)
+      }
+      [original]
+    }
+    _ => return Err(ForeignOriginal)
   }
   let template = @publication_host.client_compiled_run_template(compiled)
   let matches = match (owner.captured_preparation, whole_sources) {
@@ -121,17 +138,33 @@ pub fn bind_program_model_publication_invocation(
             source,
             plan.whole_sources[index].original,
           ) &&
-          @query.captured_source_original_input_read(source) is Some(read) &&
           @publication_host.client_direct_acquisition_occurrence_at(
             direct, index,
           )
-          is Some((_, _, task)) &&
+          is Some((_, input, task)) else {
+          return Err(ForeignOriginal)
+        }
+        // The downstream Content can release the Model's receiving output.
+        // Publication still needs the held Source and its exact completed
+        // input binding, which grants no right to reopen that receiving task.
+        let matches = if !content.is_empty() {
+          @strategy.captured_source_input_original_matches(
+            captured,
+            task,
+            input,
+            source,
+            after_completion=true,
+          )
+        } else {
+          @query.captured_source_original_input_read(source) is Some(read) &&
           (
             @strategy.source_input_dag_matches_read_at(captured, read, task) ||
             @strategy.source_input_dag_retains_completed_read_at(
               captured, read, task,
             )
-          ) else {
+          )
+        }
+        if !matches {
           return Err(ForeignOriginal)
         }
       }
@@ -143,6 +176,7 @@ pub fn bind_program_model_publication_invocation(
         policy_cid,
         source_evidence=sources.evidence,
         capture_interval=Some((sources.started_at, sources.completed_at)),
+        content~,
       )
     }
     _ => false

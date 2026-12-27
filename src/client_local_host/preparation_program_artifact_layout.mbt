@@ -409,5 +409,28 @@ fn program_artifact_construction_extents(
     @execution.checked_preparation_add_product(r, e, 1L) is Some(_) else {
     return None
   }
-  Some((r, e))
+  if value.terminal_content is Some((content, policy)) {
+    // The Content component stays live beside the compiled Plan. Its policy
+    // walk and emitter scratch finish before the whole-plan writers enter.
+    guard serialization_graph_construction_extents(content)
+      is Some((content_retained, content_scratch)) &&
+      serialization_acquired_policy_body_extents(policy)
+      is Some((policy_retained, policy_scratch)) &&
+      serialization_policy_collection_cost(policy) is Some(collections) &&
+      @execution.checked_preparation_add_product(r, content_retained, 1L)
+      is Some(r) &&
+      @execution.checked_preparation_add_product(r, policy_retained, 1L)
+      is Some(r) &&
+      @execution.checked_preparation_add_product(
+        content_scratch, policy_scratch, 1L,
+      )
+      is Some(content_peak) &&
+      @execution.checked_preparation_add_product(content_peak, collections, 1L)
+      is Some(content_peak) else {
+      return None
+    }
+    Some((r, Int64::max(e, content_peak)))
+  } else {
+    Some((r, e))
+  }
 }

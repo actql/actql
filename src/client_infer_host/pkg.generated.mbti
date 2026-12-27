@@ -80,6 +80,8 @@ pub fn bind_model_scope(Execution, @model_execution.ModelPreparedCallSet, @run_p
 
 pub fn bind_original_model_preparation(Execution, @run_publication_host.ClientModelReadPreparation, Int64, Int64) -> Result[Unit, Issue]
 
+pub fn bind_original_model_serialization_input(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> Result[@run_publication_host.ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
+
 pub fn bind_physical_preflight(Execution, (@model_execution.ModelRequest) -> Result[@model_execution.ModelRequestPreflight, @model_execution.ModelExecutionIssue]) -> Result[Unit, Issue]
 
 pub fn bind_preconsumer_model_unit_observation(InvocationBinding, PreconsumerModelUnitEvidence) -> LocalModelObservation?
@@ -220,6 +222,8 @@ pub fn observation_issuance_source_originals(ObservationIssuance) -> Array[@run_
 
 pub fn observation_issuance_value(ObservationIssuance) -> (@run_publication.RunEvidenceValue, @run_publication.PublicationContract)?
 
+pub fn observation_issuance_value_with_content(ObservationIssuance) -> (@run_publication.RunEvidenceValue, @run_publication.PublicationContract, Array[@run_publication.BoundContentGeneration])?
+
 pub fn observe_original_infer_usage_action(OriginalInferUsagePublication, @model_execution.ModelUsageAction, @model_execution.ModelUsageObservation) -> Result[Unit, Issue]
 
 pub fn original_composed_model_journal_matches(Execution, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Bool
@@ -252,7 +256,7 @@ pub fn original_local_model_observation_input_dependency_bodies(LocalModelObserv
 
 pub fn original_model_current_state_match_current(Execution, @run_publication_host.ClientModelReadScope, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin], @physical_resources.OriginalCurrentStateMatch[@run_publication_host.ClientModelReadOrigin]) -> @physical_resources.OriginalCurrentStateMatch[@run_publication_host.ClientModelReadOrigin]?
 
-pub fn original_model_observation_requirements(Array[Execution], Array[@run_publication_host.ClientInferPlanGraph]) -> (ObservationIssuanceLimits, Int64)?
+pub fn original_model_observation_requirements(Array[Execution], Array[@run_publication_host.ClientInferPlanGraph], generations? : Array[@run_publication_host.ClientSerializationGeneration]) -> (ObservationIssuanceLimits, Int64)?
 
 pub fn original_model_parked_read_capacity_available(Execution, @run_publication_host.ClientModelReadScope, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin], Int64, Int64) -> Bool
 

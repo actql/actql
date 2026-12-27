@@ -52,11 +52,47 @@ let capture_outer_identity_extent : String =
   #|,"captured_run_cid":"sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
 ///|
+fn capture_content_generation_extent(
+  generations : Array[BoundContentGeneration],
+  work : (Int32) -> Bool,
+) -> (Int64, Int64, Int32)? {
+  if generations.is_empty() {
+    return Some((0L, 0L, 0))
+  }
+  // Generated field name and array, then five fixed keys per observation.
+  let mut bytes = 24L
+  let mut nodes = 1L
+  let mut depth = 0
+  for generation in generations {
+    if !work(1) {
+      return None
+    }
+    bytes += 3L + 5L * 30L
+    nodes += 1L
+    for field in 0..<5 {
+      guard content_generation_capture_field_data(generation, field)
+        is Some(value) &&
+        capture_value_construction_extent(value, work) is Some(extent) else {
+        return None
+      }
+      bytes += extent.bytes.to_int64()
+      nodes += extent.nodes.to_int64()
+      depth = Int32::max(depth, extent.depth + 4)
+    }
+    if bytes > 2147483647L || nodes > 2147483647L {
+      return None
+    }
+  }
+  Some((bytes, nodes, depth))
+}
+
+///|
 fn captured_plain_run_construction_extent(
   receipt : PublicationContract,
   snapshots : Array[CapturedResultSnapshot],
   authoring : RunEvidenceValue,
   models : Array[RunEvidenceValue],
+  content_generations~ : Array[BoundContentGeneration] = [],
 ) -> CapturedRunConstructionExtent? {
   let (receipt_bytes, receipt_nodes, receipt_depth) = capture_contract_extent(
     receipt,
@@ -117,6 +153,14 @@ fn captured_plain_run_construction_extent(
       return None
     }
   }
+  guard capture_content_generation_extent(content_generations, _ => true)
+    is Some((content_bytes, content_nodes, content_depth)) else {
+    return None
+  }
+  bytes += content_bytes
+  nodes += content_nodes
+  metadata_nodes += content_nodes
+  depth = Int64::max(depth, content_depth.to_int64())
   if bytes > 2147483647L || nodes > 2147483647L || depth > 2147483647L {
     return None
   }

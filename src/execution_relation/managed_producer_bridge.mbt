@@ -262,6 +262,11 @@ pub fn[T] finish_managed_producer_bridge(
   let typed = bridge.typed_rows is Some(_) &&
     bridge.references is ReferenceFree &&
     flat_projection_storage_schema(bridge.admitted.buffer.schema)
+  // This lane bound the receipt's original completion and read every row
+  // from it in order. The bridge supplies independently admitted storage.
+  let original_identity = bridge.typed_rows.map(plan => {
+    plan.original.completion.result_identity
+  })
   bridge.typed_rows = None
   bridge.finished = true
   let rows = match finish_admitted_output(bridge.admitted) {
@@ -291,7 +296,15 @@ pub fn[T] finish_managed_producer_bridge(
   }
   bridge.rows.val = Some(rows)
   let output = match complete_trusted_output(bridge.port, ()) {
-    Ok(value) => value
+    Ok(value) =>
+      match original_identity {
+        Some(identity) =>
+          {
+            ..value,
+            completion: { ..value.completion, result_identity: identity, },
+          }
+        None => value
+      }
     Err(issue) => {
       bridge.live.val = false
       return Err(Completion(issue))

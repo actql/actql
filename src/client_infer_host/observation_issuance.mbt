@@ -95,11 +95,15 @@ pub fn original_observation_issuance_slot_count(active : Execution) -> Int32? {
 pub fn original_model_observation_requirements(
   owners : Array[Execution],
   plans : Array[@publication_host.ClientInferPlanGraph],
+  generations~ : Array[@publication_host.ClientSerializationGeneration] = [],
 ) -> (ObservationIssuanceLimits, Int64)? {
   guard owners.get(0) is Some(first) &&
     first.run_binding is Some(original) &&
-    @publication_host.client_compiled_run_serialization(original.compiled)
-    is None &&
+    original_model_terminal_generations_match(
+      owners,
+      original.compiled,
+      generations,
+    ) &&
     @publication_host.client_compiled_run_infer_originals_match(
       original.compiled,
       plans,
@@ -135,7 +139,27 @@ pub fn original_model_observation_requirements(
     count,
     owners.length(),
     source_references,
+    generations.length(),
   ).map(bytes => (limits, bytes))
+}
+
+///|
+fn original_model_terminal_generations_match(
+  owners : Array[Execution],
+  compiled : @publication_host.ClientCompiledRun,
+  generations : Array[@publication_host.ClientSerializationGeneration],
+) -> Bool {
+  match generations {
+    [] => @publication_host.client_compiled_run_serialization(compiled) is None
+    [generation] =>
+      owners is [active] &&
+      active.plan is Some(plan) &&
+      active.completed is Some(output) &&
+      @publication_host.client_serialization_generation_matches_model_output(
+        generation, compiled, plan, output,
+      )
+    _ => false
+  }
 }
 
 ///|
@@ -144,6 +168,7 @@ fn model_observation_projection_bytes(
   count : Int32,
   owners : Int32,
   source_references : Int64,
+  generations : Int32,
 ) -> Int64? {
   guard @relation.preparation_array_representation(
       2L,
@@ -163,7 +188,9 @@ fn model_observation_projection_bytes(
     })
     is Some(projection) &&
     observation_issuance_source_storage(
-      observation_issuance_metadata_bytes(max_wire_bytes, count, owners, 0),
+      observation_issuance_metadata_bytes(
+        max_wire_bytes, count, owners, generations,
+      ),
       source_references,
     )
     is Some(issuer) else {
@@ -518,19 +545,26 @@ fn start_observation_issuance_owned(
         bound.definition,
       )
       is None ||
-      !owners.any(active => {
-        if active.serialized_generation is Some(original) &&
-          physical_equal(original, generation) {
-          return true
-        }
-        @publication_host.client_serialization_generation_output_for(
-          generation,
+      (
+        !original_model_terminal_generations_match(
+          owners,
           bound.compiled,
-        )
-        is Some(output) &&
-        active.serialized_output is Some(original) &&
-        @relation.completed_output_same_occurrence(output, original)
-      }) {
+          generations,
+        ) &&
+        !owners.any(active => {
+          if active.serialized_generation is Some(original) &&
+            physical_equal(original, generation) {
+            return true
+          }
+          @publication_host.client_serialization_generation_output_for(
+            generation,
+            bound.compiled,
+          )
+          is Some(output) &&
+          active.serialized_output is Some(original) &&
+          @relation.completed_output_same_occurrence(output, original)
+        })
+      ) {
       return Err(Model(@model.OutputIdentity))
     }
   }
@@ -730,14 +764,10 @@ fn start_observation_issuance_owned(
 }
 
 ///|
-fn emit_observation_issuance_step(
+fn observation_content_captures(
   state : ObservationIssuanceState,
-) -> Result[Unit, Issue] raise @encode.EncodeFailure {
-  let writer = state.writer
-  // Physical byte custody remains with the existing Content/Store owner.
-  // Recheck its live fence at every bounded step and at publication adoption;
-  // a previously observed CID is not a permanent availability grant.
-  let generations : Array[@publication.BoundContentGeneration] = []
+) -> Array[@publication.BoundContentGeneration]? {
+  let captures = Array(capacity=state.generations.length())
   for generation in state.generations {
     guard @publication_host.client_serialization_generation_capture_for(
         generation,
@@ -745,9 +775,23 @@ fn emit_observation_issuance_step(
         state.definition,
       )
       is Some(capture) else {
-      return Err(Model(@model.OutputIdentity))
+      return None
     }
-    generations.push(capture)
+    captures.push(capture)
+  }
+  Some(captures)
+}
+
+///|
+fn emit_observation_issuance_step(
+  state : ObservationIssuanceState,
+) -> Result[Unit, Issue] raise @encode.EncodeFailure {
+  let writer = state.writer
+  // Physical byte custody remains with the existing Content/Store owner.
+  // Recheck its live fence at every bounded step and at publication adoption;
+  // a previously observed CID is not a permanent availability grant.
+  guard observation_content_captures(state) is Some(generations) else {
+    return Err(Model(@model.OutputIdentity))
   }
   match state.phase {
     Begin => {
@@ -992,6 +1036,29 @@ pub fn observation_issuance_value(
 }
 
 ///|
+/// Borrow the sealed observation and all its live Content proofs together for
+/// the existing publication receipt.
+pub fn observation_issuance_value_with_content(
+  active : ObservationIssuance,
+) -> (
+  @publication.RunEvidenceValue,
+  @publication.PublicationContract,
+  Array[@publication.BoundContentGeneration],
+)? {
+  let state = active.state
+  guard active.accepted &&
+    !active.reclaimed &&
+    observation_issuance_funding_current(state) &&
+    observation_content_captures(state) is Some(captures) &&
+    // Content availability can call the Store. Fence retirement at return.
+    !active.reclaimed &&
+    observation_issuance_funding_current(state) else {
+    return None
+  }
+  Some((state.observation.unwrap(), state.invocation.unwrap(), captures))
+}
+
+///|
 /// Immutable classification of the original already verified slot binding.
 /// Callers first borrow the completed observation at its current boundary;
 /// inspecting each slot adds no callback, capture issuance or output use.
@@ -1058,7 +1125,11 @@ pub fn original_model_publication_inputs(
   guard state.funding is Some(Original(capacity)) &&
     physical_equal(state.compiled, compiled) &&
     physical_equal(state.definition, definition) &&
-    state.generations.is_empty() &&
+    original_model_terminal_generations_match(
+      state.owners,
+      compiled,
+      state.generations,
+    ) &&
     observation_issuance_value(active) is Some(_) &&
     state.bindings.length() == state.count &&
     model_observation_projection_bytes(
@@ -1066,6 +1137,7 @@ pub fn original_model_publication_inputs(
       state.count,
       state.owners.length(),
       state.sources.length().to_int64(),
+      state.generations.length(),
     )
     is Some(bytes) &&
     @model.original_model_publication_payload_extent(bytes) is Some(extent) &&

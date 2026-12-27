@@ -145,17 +145,29 @@ fn original_source_result_contexts(
   intent : @native_publication.NativeRunPublicationIntent,
   generations : ArrayView[String],
   max_payload_bytes : Int64,
+  content~ : NativeFileModelContentResult? = None,
 ) -> Result[
   Array[@native_publication.NativeCapturedResultPublicationContext],
   NativeClientSourcePublicationIssue,
 ] {
-  let retention = match
+  let retention_for = selected => {
     @publication.issue_result_retention_for_data_policy(
-      original_retention, policy, 8192, 64, 8,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Retention(issue))
+      original_retention, selected, 8192, 64, 8,
+    ).map_err(issue => NativeClientSourcePublicationIssue::Retention(issue))
   }
+  let retention = match retention_for(policy) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let generated = match content {
+    None => None
+    Some(binding) =>
+      match retention_for(binding.policy) {
+        Ok(value) => Some((binding, value))
+        Err(issue) => return Err(issue)
+      }
+  }
+  let graph = @host.prepared_client_graph(compiled.owner)
   let computation = @publication.publication_contract_identity(
     @host.client_compiled_run_plan(compiled),
   )
@@ -163,7 +175,12 @@ fn original_source_result_contexts(
   let results : Array[
     @native_publication.NativeCapturedResultPublicationContext,
   ] = []
-  for generation in generations {
+  for index, generation in generations {
+    let (retention, input_relation_cids, policy) = match generated {
+      Some((binding, retention)) if @strategy.graph_result_task(graph, index) ==
+        Some(binding.task) => (retention, [binding.input], binding.policy)
+      _ => (retention, input_relation_cids, policy)
+    }
     results.push({
       retention,
       computation_contract_cid: computation,

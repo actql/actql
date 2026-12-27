@@ -40,9 +40,24 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
   let read_physical_result = self.compute.map(compute => {
     (task, limits) => compute.read_result(task, limits)
   })
-  let borrow_original = !@host.client_compiled_run_has_infers(self.compiled)
+  let borrow_values = !@host.client_compiled_run_has_infers(self.compiled)
+  let content_task = if self.model_content is Some(_) {
+    @host.client_compiled_run_serialization(self.compiled).map(component => {
+      component.task
+    })
+  } else {
+    None
+  }
+  let graph = @strategy.captured_dag_graph(run)
   self.output_bridges = Some(bridges)
   for index in 0..<count {
+    // The checked ContentRef is bound to this live Store holding. Borrow its
+    // existing output on the same bridge so it can retain that reference.
+    let borrow_original = borrow_values ||
+      (
+        content_task is Some(task) &&
+        @strategy.graph_result_task(graph, index) == Some(task)
+      )
     let bridge = match
       execution.prepare_result_export(
         index,

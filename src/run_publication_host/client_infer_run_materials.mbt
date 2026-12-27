@@ -291,6 +291,8 @@ fn infer_run_materials_installed_graph(
   }
   match prepared_client_serialization_occurrences(prepared) {
     [] => ()
+    [(task, step)] if client_terminal_model_content_coordinates(occurrence) ==
+      Some((task, step)) => ()
     [(task, step)] if prepared_client_acquisition_count(prepared) == 1 => {
       let (max_rows, max_bytes) = installed_serialization_output_ceilings()
       let component = match
@@ -333,21 +335,29 @@ fn infer_run_materials_installed_graph(
 }
 
 ///|
-fn original_acquired_serialized_infer_material_supported(
+fn original_serialized_infer_material_supported(
   compilation : ClientTaskCompilation,
   component : ClientSerializationPlanGraph,
 ) -> Bool {
   guard compilation.infer is None &&
     compilation.infers is [graph] &&
-    graph.serialization is Some(original) &&
-    physical_equal(original, component) &&
-    prepared_client_acquisition_count(compilation.owner) == 1 &&
+    physical_equal(component.owner, compilation.owner) &&
     prepared_client_serialization_occurrences(compilation.owner) ==
     [(component.task, component.step)] else {
     return false
   }
+  let limits = match graph.serialization {
+    Some(original) if physical_equal(original, component) &&
+      prepared_client_acquisition_count(compilation.owner) == 1 =>
+      Some(installed_serialization_output_ceilings())
+    None if client_task_compilation_terminal_model_content(compilation)
+      is Some(original) &&
+      physical_equal(original, component) =>
+      prepared_client_terminal_serialization_ceilings(compilation.owner)
+    _ => None
+  }
+  guard limits is Some((max_rows, max_bytes)) else { return false }
   let (rows, bytes) = @lower.serialization_author_guards(component.barrier)
-  let (max_rows, max_bytes) = installed_serialization_output_ceilings()
   let rows_limit = max_rows.to_int64()
   let bytes_limit = max_bytes.to_int64()
   component.max_rows.to_int64() ==
@@ -680,9 +690,7 @@ pub fn issue_original_client_infer_run_materials(
     (match compilation.serialization {
       None => true
       Some(component) =>
-        original_acquired_serialized_infer_material_supported(
-          compilation, component,
-        )
+        original_serialized_infer_material_supported(compilation, component)
     }) else {
     return Err(Binding(UnsupportedProgram))
   }

@@ -237,16 +237,37 @@ pub fn client_serialization_input_row_bound(
 /// the complete input schema, including fields not selected for byte output.
 /// This neither reserves capacity nor authorizes generation or publication.
 fn client_serialization_output_limits(
+  compilation : @publication_host.ClientTaskCompilation,
   component : @publication_host.ClientSerializationPlanGraph,
   generation_rows : Int32,
   limits : ClientSerializationWorkspaceLimits,
 ) -> ClientSerializationWorkspaceLimits? {
+  // The terminal Model task furnishes its full checked output schema,
+  // including reply fields that are not part of the serialized projection.
+  let (fields, nested_nodes) = if @publication_host.client_task_compilation_terminal_model_content(
+      compilation,
+    )
+    is Some(content) &&
+    physical_equal(content, component) {
+    let schema = @pipeline.serialization_input_schema(
+      @lower.serialization_checked(component.barrier),
+    )
+    let fields = @schema.field_count(schema)
+    let remaining = client_local_schema_proof_work() - fields
+    match
+      client_local_json_schema_nodes(
+        schema,
+        remaining,
+        limits.export_limits.values.max_depth,
+      ) {
+      Some((nodes, _, _)) => (fields, nodes - 1L - fields.to_int64())
+      None => (-1, 0L)
+    }
+  } else {
+    (client_serialization_json_leaf_field_count(component), 0L)
+  }
   client_serialization_output_limits_for_fields(
-    component,
-    generation_rows,
-    limits,
-    client_serialization_json_leaf_field_count(component),
-    0L,
+    component, generation_rows, limits, fields, nested_nodes,
   )
 }
 

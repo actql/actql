@@ -7,6 +7,15 @@
 fn serialization_graph_construction_cost(
   value : @publication_host.ClientSerializationGraphConstruction,
 ) -> Int64? {
+  serialization_graph_construction_extents(value).bind(fn(extents) {
+    @execution.checked_preparation_add_product(extents.0, extents.1, 1L)
+  })
+}
+
+///|
+fn serialization_graph_construction_extents(
+  value : @publication_host.ClientSerializationGraphConstruction,
+) -> (Int64, Int64)? {
   let held_values = [value.barrier, value.node]
   let active_values = [value.barrier, value.node, value.output_contract]
   let wires = [value.node, value.graph]
@@ -149,7 +158,6 @@ fn serialization_graph_construction_cost(
     is Some(text) &&
     @execution.compose_preparation_representation([
       held,
-      scratch,
       {
         record_headers: 3L * wires.length().to_int64(),
         reference_slots: 0L,
@@ -158,10 +166,12 @@ fn serialization_graph_construction_cost(
         owned_wire_bytes: 0L,
       },
     ])
-    is Some(peak) else {
+    is Some(retained) &&
+    @execution.preparation_representation_cost(retained) is Some(retained) &&
+    @execution.preparation_representation_cost(scratch) is Some(scratch) else {
     return None
   }
-  @execution.preparation_representation_cost(peak)
+  Some((retained, scratch))
 }
 
 ///|
@@ -190,6 +200,15 @@ fn serialization_policy_collection_cost(
 fn serialization_acquired_policy_body_cost(
   value : @checked.SerializationPolicyConstruction,
 ) -> Int64? {
+  serialization_acquired_policy_body_extents(value).bind(fn(extents) {
+    @execution.checked_preparation_add_product(extents.0, extents.1, 1L)
+  })
+}
+
+///|
+fn serialization_acquired_policy_body_extents(
+  value : @checked.SerializationPolicyConstruction,
+) -> (Int64, Int64)? {
   let effective = value.effective
   guard program_artifact_parse_layout(effective) is Some(parse) &&
     @encode.hash_writer_construction_inventory(effective.1, effective.2)
@@ -243,12 +262,22 @@ fn serialization_acquired_policy_body_cost(
   }
   guard @execution.compose_preparation_representation([
       parse.value,
-      temporary,
       {
-        record_headers: value.bodies.to_int64(),
+        record_headers: 1L,
         reference_slots: 0L,
         scalar_words: 0L,
-        owned_utf16_units: strings + 71L,
+        owned_utf16_units: effective.0.to_int64() + 71L,
+        owned_wire_bytes: 0L,
+      },
+    ])
+    is Some(retained) &&
+    @execution.compose_preparation_representation([
+      temporary,
+      {
+        record_headers: value.bodies.to_int64() - 1L,
+        reference_slots: 0L,
+        scalar_words: 0L,
+        owned_utf16_units: strings - effective.0.to_int64(),
         // One emitted body's original UTF-8 hash input can coexist with all texts.
         owned_wire_bytes: Int32::max(
           effective.0,
@@ -259,8 +288,10 @@ fn serialization_acquired_policy_body_cost(
         ).to_int64(),
       },
     ])
-    is Some(units) else {
+    is Some(scratch) &&
+    @execution.preparation_representation_cost(retained) is Some(retained) &&
+    @execution.preparation_representation_cost(scratch) is Some(scratch) else {
     return None
   }
-  @execution.preparation_representation_cost(units)
+  Some((retained, scratch))
 }

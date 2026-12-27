@@ -1307,6 +1307,10 @@ pub fn NativeClientRelationFileWork::prepare_original_local_file_publication(
     Ok(value) => value
     Err(issue) => return Err(SourceWork(issue))
   }
+  let content = match self.model_content_result_binding() {
+    Ok(value) => value
+    Err(issue) => return Err(SourceWork(issue))
+  }
   let results = match
     original_source_result_contexts(
       run.compiled,
@@ -1317,6 +1321,7 @@ pub fn NativeClientRelationFileWork::prepare_original_local_file_publication(
       intent,
       generations[:],
       maximum_payload,
+      content~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(SourceSave(ResultContexts(issue)))

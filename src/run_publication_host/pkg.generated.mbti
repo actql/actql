@@ -417,6 +417,8 @@ pub fn bind_client_model_read_scope(ClientCompiledRun, @run_publication.Publicat
 
 pub fn bind_client_model_read_scopes(ClientCompiledRun, @run_publication.PublicationContract, Array[ClientInferPlanGraph], @physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity, Array[Int64], Array[Int64], model_limits? : Array[@physical_resources.LedgerLimits]?) -> Result[Array[ClientModelReadScope], ClientModelReadPreparationIssue]
 
+pub fn bind_client_model_serialization_input_identity(ClientCompiledRun, ClientInferPlanGraph, @execution_relation.CompletedOutput, ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> Result[ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
+
 pub fn bind_client_node_submission_preparing_attempt(ClientNodeSubmissionPreparing, String, String, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientNodeSubmissionPreparing, ClientJournalEncodingIssue]
 
 pub fn bind_client_query_evaluation_time(ClientQueryTimePreparation, PreparedClientProgram, ClientCompiledRun, @run_publication.PublicationContract, ClientRequestIdentity) -> Result[@run_publication.QueryEvaluationTime, ClientQueryTimeIssue]
@@ -429,7 +431,7 @@ pub fn bind_client_saved_effect_target_authorization(@execution_authorization.Ad
 
 pub fn bind_client_saved_submission_task_materials(ClientSavedSubmissionSnapshot, ClientTaskRunMaterials) -> Result[ClientSavedTaskMaterials, ClientSavedTaskMaterialsIssue]
 
-pub fn bind_client_serialization_completed_input(@lowering_relation.PreparedSerialization, @execution_relation.CompletedOutput, @run_publication.ContentByteEncoder) -> Result[ClientSerializationInput, ClientSerializationInputIssue]
+pub fn bind_client_serialization_completed_input(@lowering_relation.PreparedSerialization, @execution_relation.CompletedOutput, @run_publication.ContentByteEncoder, producer? : @execution_relation.ProducerRead?) -> Result[ClientSerializationInput, ClientSerializationInputIssue]
 
 pub fn bind_client_serialization_input_identity(ClientCompiledRun, ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> Result[ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
 
@@ -2455,6 +2457,8 @@ pub fn client_serialization_generation_evidence_for(ClientSerializationGeneratio
 
 pub fn client_serialization_generation_infer_occurrence(ClientSerializationGeneration, ClientCompiledRun, ClientInferPlanGraph) -> ClientInferOccurrence?
 
+pub fn client_serialization_generation_matches_model_output(ClientSerializationGeneration, ClientCompiledRun, ClientInferPlanGraph, @execution_relation.CompletedOutput) -> Bool
+
 pub fn client_serialization_generation_output_for(ClientSerializationGeneration, ClientCompiledRun) -> @execution_relation.CompletedOutput?
 
 pub fn client_serialization_generation_recovery_bindings(ClientSerializationGeneration, ClientCompiledRun, String) -> Array[(String, String, String, String)]?
@@ -2651,6 +2655,8 @@ pub fn client_task_compilation_serialization(ClientTaskCompilation) -> ClientSer
 
 pub fn client_task_compilation_template(ClientTaskCompilation) -> @run_publication.RunEvidenceValue
 
+pub fn client_task_compilation_terminal_model_content(ClientTaskCompilation) -> ClientSerializationPlanGraph?
+
 pub fn client_task_executable_plan_cid(ClientTaskExecutablePlan) -> String
 
 pub fn client_task_executable_plan_fact_manifest_wire(ClientTaskExecutablePlan) -> String
@@ -2704,6 +2710,8 @@ pub fn client_task_run_materials_retained_parameters(ClientTaskRunMaterialsRetai
 pub fn client_task_run_materials_retained_program(ClientTaskRunMaterialsRetainedInput) -> PreparedClientProgram
 
 pub fn client_task_static_plan_view(PreparedClientProgram, ClientTaskCompilation, Int32, Int32, Int32, debug_entry? : Bool, inspect_installed? : Bool) -> Result[String, ClientInteractivePlanIssue]
+
+pub fn client_terminal_model_content_coordinates(ClientInferOccurrence) -> (Int32, Int32)?
 
 pub fn client_transfer_binding(ClientTransferInput) -> @remote_site_protocol.RemoteInputBinding
 
@@ -4110,6 +4118,8 @@ pub fn prepared_client_source_evidence_facts(PreparedClientProgram, Int32, Int32
 pub fn prepared_client_task_index_for_node(PreparedClientProgram, String) -> Int32?
 
 pub fn prepared_client_terminal_infer_step(PreparedClientProgram) -> Int32?
+
+pub fn prepared_client_terminal_serialization_ceilings(PreparedClientProgram) -> (Int32, Int32)?
 
 pub fn prepared_client_uses_graph_carrier(PreparedClientProgram) -> Bool
 
@@ -9123,6 +9133,7 @@ pub(all) struct ClientPureCompilationConstruction {
   tasks : Bool
   fragments : Array[ClientTaskFragmentConstruction]
   borrowed_inputs : Array[(Int32, Int32, Int32)]
+  terminal_content : (ClientSerializationGraphConstruction, @program_check.SerializationPolicyConstruction)?
   results : Array[(Int32, Int32, Int32)]
   projections : Array[ClientResultGraphConstruction]
   nodes : (Int32, Int32, Int32)
@@ -10196,6 +10207,7 @@ pub(all) enum ClientSerializationGenerationIssue {
   Evidence(@run_publication.RunEvidenceValueIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ClientSerializationGraphConstruction {
   prefix : ClientTaskFragmentConstruction?
   input_contract : (Int32, Int32, Int32)?
@@ -10834,6 +10846,7 @@ pub(all) enum ClientTaskPlanGraphIssue {
   InvalidLimits
   UnsupportedGraph
   Fragment(ClientTaskFragmentIssue)
+  Serialization(ClientSerializationPlanGraphIssue)
   Root(ClientResultPlanPartsIssue)
   InvalidEdge
   ContractMismatch

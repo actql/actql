@@ -21,6 +21,7 @@ fn publication_capture_constructor_layout(
   models : Int32,
   row_key_nodes~ : Int32 = 0,
   effect_members~ : Int32 = 0,
+  contents~ : Int32 = 0,
   sequential_construction~ : Bool = false,
 ) -> PublicationCaptureConstructorLayout? {
   if wire_bytes < 1 ||
@@ -31,6 +32,7 @@ fn publication_capture_constructor_layout(
     max_fields < 0 ||
     models < 0 ||
     effect_members < 0 ||
+    contents < 0 ||
     row_key_nodes < 0 ||
     (
       results == 0 &&
@@ -64,6 +66,7 @@ fn publication_capture_constructor_layout(
   let f = total_fields.to_int64()
   let m = models.to_int64()
   let inventory_items = c + m + effect_members.to_int64()
+  let g = contents.to_int64()
   // Fixed root family majorant128H/256R/128W: context/envelope pre/post identity
   // root field tuples44H/88R; four root variants/frozen/array/backings16H/12R/8W;
   // nine empty metadata containers36H/27R/18W; material/inputs/phases6H/30R/8W;
@@ -71,10 +74,12 @@ fn publication_capture_constructor_layout(
   // conservative slack, not a source-token census or physical stack charge.
   // Each Result adds three map tuples and its fields canonical array; field
   // String variants borrow names. Snapshot.rows and metadata values are shared.
+  // A Content entry retains its five existing evidence children through the
+  // enclosing canonical object and array. Original proof trees are shared.
   let retained : @execution.PreparationRepresentationUnits = {
-    record_headers: 129L + 7L * c + f + 2L * m,
-    reference_slots: 256L + 17L * c + 3L * f + 4L * m + 3L * rc,
-    scalar_words: 128L + 2L * c + 2L * m,
+    record_headers: 129L + 7L * c + f + 2L * m + 12L * g,
+    reference_slots: 256L + 17L * c + 3L * f + 4L * m + 3L * rc + 26L * g,
+    scalar_words: 128L + 2L * c + 2L * m + 12L * g,
     owned_utf16_units: wire_bytes.to_int64() + 142L,
     owned_wire_bytes: 0L,
   }

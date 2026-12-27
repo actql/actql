@@ -296,17 +296,14 @@ fn CapturedContentCustody::register(
 /// Synchronous, fixed Native backing for one encoder already funded by its
 /// original Run. It consumes only the bytes returned by that encoder.
 struct NativeGeneratedContentOutput {
-  encoder : @publication.ContentByteEncoder
-  backing : FixedArray[Byte]
-  mut written : Int32
+  backing : @publication.GeneratedContentBacking
 }
 
 ///|
 pub fn start_native_generated_content_output(
   encoder : @publication.ContentByteEncoder,
 ) -> Result[NativeGeneratedContentOutput, NativePublicationStoreIssue] {
-  let (_, capacity) = @publication.content_byte_generation_limits(encoder)
-  Ok({ encoder, backing: FixedArray::make(capacity, 0), written: 0, })
+  Ok({ backing: @publication.start_generated_content_backing(encoder), })
 }
 
 ///|
@@ -316,20 +313,7 @@ pub fn NativeGeneratedContentOutput::advance(
   self : Self,
   quantum : Int32,
 ) -> (Result[Bool, @publication.ContentSerializationIssue], Int32) {
-  let (progress, work) = @publication.advance_content_bytes_into(
-    self.encoder,
-    self.backing,
-    self.written,
-    quantum,
-  )
-  (
-    progress.map(step => {
-      let (ready, written) = step
-      self.written = written
-      ready
-    }),
-    work,
-  )
+  self.backing.advance(quantum)
 }
 
 ///|
@@ -365,18 +349,22 @@ pub fn CapturedContentCustody::persist_generated_output(
   self : Self,
   output : NativeGeneratedContentOutput,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  guard self.original is Generated(candidate) &&
-    @publication.generated_content_reference_completion_for(
-      candidate,
-      output.encoder,
-    )
-    is Some(_) else {
+  self.persist_generated_backing(output.backing)
+}
+
+///|
+pub fn CapturedContentCustody::persist_generated_backing(
+  self : Self,
+  backing : @publication.GeneratedContentBacking,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard self.original is Generated(candidate) else {
     return Err(StateCollision)
   }
-  self.persist_extent(
-    output.backing.unsafe_reinterpret_as_bytes(),
-    output.written,
-  )
+  backing
+  .with_generated_bytes(candidate, (bytes, count) => {
+    self.persist_extent(bytes, count)
+  })
+  .unwrap_or(Err(StateCollision))
 }
 
 ///|

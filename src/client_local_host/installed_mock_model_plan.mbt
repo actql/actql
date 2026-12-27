@@ -1,4 +1,17 @@
 ///|
+fn terminal_model_content_component(
+  compilation : @publication_host.ClientTaskCompilation,
+) -> @publication_host.ClientSerializationPlanGraph? {
+  @publication_host.client_task_compilation_terminal_model_content(compilation)
+}
+
+///|
+struct ClientInstalledModelContentProvider {
+  component : @publication_host.ClientSerializationPlanGraph
+  provider : @local.ManagedProvider
+}
+
+///|
 // The checked single Model component is selected by its original compiler and
 // its one retained occurrence, never by a caller mode or an equal CID.
 fn installed_mock_model_compilation_matches(
@@ -25,8 +38,8 @@ fn installed_mock_model_compilation_matches(
   ) &&
   (match compilation.infers[0].serialization {
     None =>
-      @publication_host.client_task_compilation_serialization(compilation)
-      is None
+      compilation.serialization is None ||
+      terminal_model_content_component(compilation) is Some(_)
     Some(component) =>
       @publication_host.client_task_compilation_serialization(compilation)
       is Some(original) &&
@@ -60,7 +73,8 @@ pub fn prepare_installed_mock_model_source_free_with_contracts(
   ClientInstalledManagedSourceFreePreparation,
   ClientInstalledManagedRunIssue,
 ] {
-  if !installed_mock_model_compilation_matches(prepared, compilation) {
+  if !installed_mock_model_compilation_matches(prepared, compilation) ||
+    terminal_model_content_component(compilation) is Some(_) {
     return Err(ForeignOriginal)
   }
   let original = match
@@ -122,9 +136,18 @@ pub fn prepare_installed_mock_model_capture_plan(
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   runtime_admission~ : Bool = false,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
+  terminal_content~ : ClientInstalledModelContentProvider? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   if !installed_mock_model_compilation_matches(prepared, compilation) {
     return Err(ForeignOriginal)
+  }
+  match (terminal_model_content_component(compilation), terminal_content) {
+    (None, None) => ()
+    (Some(selected), Some(original)) if physical_equal(
+        selected,
+        original.component,
+      ) => ()
+    _ => return Err(ForeignOriginal)
   }
   let selected = match
     prepare_installed_managed_capture_plan_owned(
@@ -139,7 +162,13 @@ pub fn prepare_installed_mock_model_capture_plan(
       ordered_body,
       true,
       retained_output~,
-      provider_factory~,
+      provider_factory=capacity => {
+        let providers = provider_factory(capacity)
+        if terminal_content is Some(original) {
+          providers.push(original.provider)
+        }
+        providers
+      },
       query_time~,
       model=if compilation.infers.length() == 1 {
         Some(compilation.infers[0])

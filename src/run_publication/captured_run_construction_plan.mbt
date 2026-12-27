@@ -22,8 +22,8 @@ struct CapturedRunConstructionPlan {
 }
 
 ///|
-/// One plain capture plan. Source advances and Content generation require
-/// their own original extent projection; they cannot be represented as empty.
+/// One funded capture plan for the original Results, Models and generated
+/// Content. Source advances still belong to their existing issuer.
 pub fn prepare_original_effect_free_capture_plan(
   run_definition : PublicationContract,
   invocation : PublicationContract,
@@ -35,6 +35,7 @@ pub fn prepare_original_effect_free_capture_plan(
   authoring : RunEvidenceValue,
   models : Array[RunEvidenceValue],
   limits~ : (Int32, Int32, Int32, Int32)? = None,
+  content_generations~ : Array[BoundContentGeneration] = [],
 ) -> CapturedRunConstructionPlan? {
   // These private reference inventories sever every caller-owned Array alias.
   // Nominal children (contracts, snapshots and canonical values) are immutable.
@@ -49,6 +50,7 @@ pub fn prepare_original_effect_free_capture_plan(
     snapshots.copy(),
     authoring,
     models.copy(),
+    content_generations.copy(),
     limits,
   )
 }
@@ -76,6 +78,7 @@ pub fn prepare_original_effect_free_capture_plan_from_fixed_arrays(
     Array::from_fixed_array(snapshots),
     authoring,
     Array::from_fixed_array(models),
+    [],
     None,
   )
 }
@@ -91,10 +94,15 @@ fn prepare_copied_effect_free_capture_plan(
   snapshots : Array[CapturedResultSnapshot],
   authoring : RunEvidenceValue,
   models : Array[RunEvidenceValue],
+  content_generations : Array[BoundContentGeneration],
   limits : (Int32, Int32, Int32, Int32)?,
 ) -> CapturedRunConstructionPlan? {
   guard captured_plain_run_construction_extent(
-      receipt, snapshots, authoring, models,
+      receipt,
+      snapshots,
+      authoring,
+      models,
+      content_generations~,
     )
     is Some(extent) else {
     return None
@@ -125,7 +133,7 @@ fn prepare_copied_effect_free_capture_plan(
       advances: [],
       authoring,
       models,
-      content_generations: [],
+      content_generations,
       preview: None,
       plan_values: [],
       max_wire_bytes: bytes,

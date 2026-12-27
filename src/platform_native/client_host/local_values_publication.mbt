@@ -280,25 +280,42 @@ fn local_values_publication_context_matches(
   inputs : Array[String]?,
   results : Array[@native_publication.NativeCapturedResultPublicationContext],
   intent : @native_publication.NativeRunPublicationIntent,
+  content~ : NativeFileModelContentResult? = None,
 ) -> Bool {
-  results.length() == @host.client_compiled_run_result_names(compiled).length() &&
-  results.length() > 0 &&
-  intent.authority_scope_cid ==
-  @host.client_request_authority_scope_cid(request) &&
-  results
-  .iter()
-  .all(result => {
-    result.scope_cid == @publication.publication_contract_identity(definition) &&
-    result.computation_contract_cid ==
-    @publication.publication_contract_identity(
-      @host.client_compiled_run_plan(compiled),
-    ) &&
-    (match inputs {
-      None => result.input_relation_cids.is_empty()
-      Some(original) => result.input_relation_cids == original
-    }) &&
-    result.effective_data_policy_cid == policy_cid
-  })
+  if results.length() !=
+    @host.client_compiled_run_result_names(compiled).length() ||
+    results.is_empty() ||
+    intent.authority_scope_cid !=
+    @host.client_request_authority_scope_cid(request) {
+    return false
+  }
+  let graph = @host.prepared_client_graph(compiled.owner)
+  let scope = @publication.publication_contract_identity(definition)
+  let plan = @publication.publication_contract_identity(
+    @host.client_compiled_run_plan(compiled),
+  )
+  for index, result in results {
+    if result.scope_cid != scope || result.computation_contract_cid != plan {
+      return false
+    }
+    let matches = match content {
+      Some(binding) if @strategy.graph_result_task(graph, index) ==
+        Some(binding.task) =>
+        result.input_relation_cids is [input] &&
+        input == binding.input &&
+        result.effective_data_policy_cid == binding.policy
+      _ =>
+        result.effective_data_policy_cid == policy_cid &&
+        (match inputs {
+          None => result.input_relation_cids.is_empty()
+          Some(original) => result.input_relation_cids == original
+        })
+    }
+    if !matches {
+      return false
+    }
+  }
+  true
 }
 
 ///|

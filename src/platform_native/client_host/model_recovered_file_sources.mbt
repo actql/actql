@@ -48,6 +48,7 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   retain_reads : (NativeLocalModelReadOwnership) -> Unit,
   retain_managed : (@local.ClientInstalledManagedRun) -> Unit,
   declared_source~ : NativeLocalDeclaredFileSourceOriginal? = None,
+  site~ : NativeLocalSiteSources? = None,
 ) -> Result[
   @local.ClientInstalledManagedRun,
   NativeInstalledWholeModelResumeIssue,
@@ -79,7 +80,15 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
         .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
         .map(declarations => DeclaredModelSource(declarations))
       Resident(source) => Ok(ResidentModelSource(source))
-      HttpsSite(_) => Err(WholeModelFile(RecoveredFileSelection))
+      HttpsSite(_) => {
+        guard native_file_model_content(recovery.plan.materials.compilation)
+          is Some(_) &&
+          site is Some(original) &&
+          original.supplies_model_input(recovery.plan.materials.prepared) else {
+          return Err(WholeModelFile(RecoveredFileSelection))
+        }
+        Ok(SiteModelSource(original))
+      }
     }
   })
   .bind(source => {
@@ -124,6 +133,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   let { parent, input, contracts, .. } = original
   let { request, definition, plan: prepared, owner, } = recovery
   let materials = prepared.materials
+  let content = native_file_model_content(materials.compilation)
   let program = materials.prepared
   let graphs = materials.compilation.infers
   guard self.sources is None &&
@@ -162,7 +172,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
         request,
         stage,
         source_index,
-        whole_model=source is ResidentModelSource(_),
+        whole_model=source is (ResidentModelSource(_) | SiteModelSource(_)),
       )
       is Ok(@sourceviews.WholeInputRoute(original)) else {
       return Err(RecoveredFileSelection)
@@ -239,11 +249,13 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     native_local_request_provider_factory(),
     (index, _, prefix, suffix) => component(index, prefix, suffix),
     { occurrences, sources: capacities, snapshots, },
+    terminal_content=content.map(original => original.ports()),
   ) catch {
     issue => return Err(RecoveredFileModel(RecoveredModelModule(issue)))
   }
   self.sources = Some(WholeSet(sources))
   self.model_recovery = Some({ owner, snapshots, })
+  self.model_content = content
   Ok(managed)
 }
 
@@ -417,8 +429,17 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
     }
     retain(BusinessEntered(true))
   }
+  let content = work.model_content
+  let content_generations = match content {
+    Some(original) => [original.generation]
+    None => []
+  }
   let prepared = model
-    .finish_model_run_observation(models, graphs)
+    .finish_model_run_observation(
+      models,
+      graphs,
+      generations=content_generations,
+    )
     .map_err(refuse_model)
     .bind(_ => work.bind_model_publication(model).map_err(refuse_binding))
     .map(_ => {
@@ -454,6 +475,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
             evidence_entries,
             retain,
             model=Some(model),
+            terminal_content=content.map(original => original.custody),
           )
         Err(
           SourceSave(
@@ -465,6 +487,7 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
             reference,
             run.compiled,
             model=Some(model),
+            terminal_content=content.map(original => original.custody),
             retain~,
             returned_source_credentials=[],
           )
@@ -493,6 +516,10 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
   retention : @publication.PublicationContract,
   retain_issue : (NativeClientMockModelIssue) -> Unit,
   terminal~ : (NativeLocalPublisherBinding, NativeClientSubmissionReference)? = None,
+  content_publication~ : (
+    NativeLocalPublisherBinding,
+    (NativeLocalValuesPublicationStage) -> Unit,
+  )? = None,
   resumed_namespace~ : String? = None,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeCompletedOriginalModelWork, NativeClientSourceWorkIssue] noraise {
@@ -544,6 +571,12 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
       })
     },
   }
+  let driver = match (self.model_content, content_publication) {
+    (None, _) => driver
+    (Some(content), Some((publisher, retain))) =>
+      content.with_driver(driver, reads, publisher, retain)
+    (Some(_), None) => return Err(FileWorkSourceBinding)
+  }
   let opened = host.open_original_managed_relation_files_source_work(
     operation,
     entry,
@@ -561,6 +594,9 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
     yield_turn~,
   )
   self.retain_work(opened)
+  if self.model_content is Some(content) && content.issue is Some(issue) {
+    return Err(issue)
+  }
   match opened {
     Ok(work) => Ok(CompletedOriginalWholeModelFiles(work, generations))
     Err(failure) =>

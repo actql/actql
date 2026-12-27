@@ -446,6 +446,7 @@ pub fn[I] prepare_request_recovered_whole_model_managed_run(
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider,
   whole : ClientRecoveredWholeModelInputs,
+  terminal_content~ : ClientTerminalModelContentPorts? = None,
 ) -> ClientInstalledManagedRun raise ClientRequestProgramPlanIssue {
   let (managed, _) = prepare_request_recovered_model_plan(
     owner,
@@ -460,6 +461,7 @@ pub fn[I] prepare_request_recovered_whole_model_managed_run(
     provider_factory,
     component_factory,
     Some(whole),
+    terminal_content~,
   )
   managed
 }
@@ -491,6 +493,7 @@ fn[I] prepare_request_recovered_model_plan(
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider,
   whole : ClientRecoveredWholeModelInputs?,
+  terminal_content~ : ClientTerminalModelContentPorts? = None,
 ) -> (ClientInstalledManagedRun, ClientRecoveredModelPlan) raise ClientRequestProgramPlanIssue {
   let prepared = materials.prepared
   let compilation = materials.compilation
@@ -559,6 +562,13 @@ fn[I] prepare_request_recovered_model_plan(
     )
   }
   guard matching_scopes else { raise Preparation(ForeignOriginal) }
+  let content = match
+    (terminal_model_content_component(compilation), terminal_content) {
+    (None, None) => None
+    (Some(component), Some(ports)) if whole is Some(_) =>
+      Some((component, ports))
+    _ => raise Preparation(ForeignOriginal)
+  }
   // Both routes lower the checked tasks and the same Model fragments.
   // Journal materials already belong to the recovery reservation. Their
   // encoded length does not measure a new component or a copy of the Catalog.
@@ -567,9 +577,16 @@ fn[I] prepare_request_recovered_model_plan(
     guard graph.serialization is None else { raise Installed(Unsupported) }
     sequences += model_component_sequence_count(graph)
   }
-  let layout = measure_recovered_model_layout(prepared, graphs)
+  let layout = measure_recovered_model_layout(
+    prepared,
+    graphs,
+    content=content is Some(_),
+  )
   let tasks = @strategy.graph_task_count(dag)
-  guard request_model_provider_count(installed_providers, graphs.length())
+  guard request_model_provider_count(
+      installed_providers,
+      graphs.length() + (if content is Some(_) { 1 } else { 0 }),
+    )
     is Some(provider_count) &&
     sequences <= 2147483647L &&
     request_model_module_container_bytes(
@@ -584,12 +601,32 @@ fn[I] prepare_request_recovered_model_plan(
     layout is Some(layout) &&
     @execution.checked_preparation_add_product(
       containers,
+      if content is Some(_) {
+        1L
+      } else {
+        0L
+      },
+      request_serialization_output_retained_controls,
+    )
+    is Some(retained_controls) &&
+    @execution.checked_preparation_add_product(
+      containers,
+      if content is Some(_) {
+        1L
+      } else {
+        0L
+      },
+      request_serialization_output_execution_controls,
+    )
+    is Some(execution_controls) &&
+    @execution.checked_preparation_add_product(
+      retained_controls,
       @execution.execution_capacity_retained_bytes(layout),
       1L,
     )
     is Some(retained) &&
     @execution.checked_preparation_add_product(
-      containers,
+      execution_controls,
       @execution.execution_capacity_execution_bytes(layout),
       1L,
     )
@@ -637,6 +674,33 @@ fn[I] prepare_request_recovered_model_plan(
       providers.push(component_factory(index, extent, component.0, component.1))
     }
     providers
+  }
+  let terminal_content = match content {
+    None => None
+    Some((component, ports)) => {
+      let rows = component.max_rows
+      let profile = client_terminal_serialization_workspace_limits()
+      guard client_serialization_output_limits(
+          compilation, component, rows, profile,
+        )
+        is Some(limits) &&
+        client_serialization_workspace_capacity(limits) is Some(capacity) else {
+        raise Installed(InsufficientCapacity)
+      }
+      let demand : ClientSerializationOutputDemand = {
+        limits,
+        capacity,
+        generation_rows: rows,
+        result_limits: None,
+      }
+      guard installed_model_terminal_content_provider(
+          prepared, contracts, component, ports, demand,
+        )
+        is Some(provider) else {
+        raise Installed(Unsupported)
+      }
+      Some(provider)
+    }
   }
   let (source_free, captured_plan, plan) = match whole {
     None => {
@@ -687,6 +751,7 @@ fn[I] prepare_request_recovered_model_plan(
           direct_occurrences=Some(inputs.occurrences),
           runtime_admission=true,
           whole_sources=inputs.sources,
+          terminal_content~,
         ) {
         Err(issue) => raise Installed(issue)
         Ok(value) => value
@@ -727,6 +792,7 @@ fn[I] prepare_request_recovered_model_plan(
 fn measure_recovered_model_layout(
   prepared : @publication_host.PreparedClientProgram,
   graphs : Array[@publication_host.ClientInferPlanGraph],
+  content~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   let graph = @publication_host.prepared_client_graph(prepared)
   let limits = @publication_host.prepared_client_values_sequence_limits(
@@ -735,6 +801,9 @@ fn measure_recovered_model_layout(
   let mut retained = 0L
   let mut execution = 0L
   for infer in graphs {
+    // The checked downstream Content prefix shares this singleton Model's
+    // bound pipeline; count the additional lowered prefix on the same Request.
+    let copies = if content { 2L } else { 1L }
     // A Model's checked task includes the inference boundary. The pure-task
     // writer cannot measure it; use the original Model fragment construction.
     guard @publication_host.measure_installed_client_composed_infer_graph_construction(
@@ -747,9 +816,9 @@ fn measure_recovered_model_layout(
       )
       is Ok(geometry) &&
       model_graph_construction_cost(geometry) is Some(bytes) &&
-      @execution.checked_preparation_add_product(retained, bytes, 1L)
+      @execution.checked_preparation_add_product(retained, bytes, copies)
       is Some(next_retained) &&
-      @execution.checked_preparation_add_product(execution, bytes, 1L)
+      @execution.checked_preparation_add_product(execution, bytes, copies)
       is Some(next_execution) else {
       return None
     }

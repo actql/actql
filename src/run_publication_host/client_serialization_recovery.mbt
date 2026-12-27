@@ -31,6 +31,7 @@ pub fn readmit_client_serialization_generation(
     output: None,
     captured: None,
     saved_scope: Some(scope),
+    producer: None,
   })
 }
 

@@ -2,6 +2,7 @@
 /// Construction DATA for the existing Serialization provenance walk. Source
 /// bodies are original checked objects; this allocates no policy/identity or
 /// encoded body. Bounds cover all possible contributors, before path selection.
+#derive(Eq, Debug)
 pub(all) struct SerializationPolicyConstruction {
   collections : @shape.CollectionConstructionInventory
   key_utf16_units : Int64

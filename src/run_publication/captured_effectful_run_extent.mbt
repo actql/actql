@@ -245,31 +245,14 @@ fn captured_effectful_run_construction_extent(
     metadata_nodes += n.to_int64()
     depth = Int32::max(depth, d + 3)
   }
-  if !content_generations.is_empty() {
-    // Generated field name/array and five fixed member keys per observation.
-    bytes += 24L
-    nodes += 1L
-    metadata_nodes += 1L
-    for generation in content_generations {
-      if !work(1) {
-        return None
-      }
-      bytes += 3L + 5L * 30L
-      nodes += 1L
-      metadata_nodes += 1L
-      for field in 0..<5 {
-        guard content_generation_capture_field_data(generation, field)
-          is Some(value) &&
-          capture_value_construction_extent(value, work) is Some(value_extent) else {
-          return None
-        }
-        bytes += value_extent.bytes.to_int64()
-        nodes += value_extent.nodes.to_int64()
-        metadata_nodes += value_extent.nodes.to_int64()
-        depth = Int32::max(depth, value_extent.depth + 4)
-      }
-    }
+  guard capture_content_generation_extent(content_generations, work)
+    is Some((content_bytes, content_nodes, content_depth)) else {
+    return None
   }
+  bytes += content_bytes
+  nodes += content_nodes
+  metadata_nodes += content_nodes
+  depth = Int32::max(depth, content_depth)
   if bytes < 1L ||
     bytes > 2147483647L ||
     nodes < 1L ||

@@ -71,6 +71,22 @@ fn serialization_generation_test_input_evidence(
   input : ClientSerializationInput,
   codec~ : (Int32, Int32, Int32) = (16384, 256, 16),
 ) -> ClientSerializationInputEvidence raise {
+  let receipt = serialization_generation_test_input_receipt(input)
+  defer @execution.cancel_completed_relation_export_receipt(receipt)
+  bind_client_serialization_input_identity(
+    run,
+    input,
+    receipt,
+    codec.0,
+    codec.1,
+    codec.2,
+  ).unwrap()
+}
+
+///|
+fn serialization_generation_test_input_receipt(
+  input : ClientSerializationInput,
+) -> @execution.CompletedRelationExportReceipt raise {
   let wire : @execution.RowWireLimits = {
     max_columns: 100,
     max_order_work: 1000,
@@ -95,17 +111,7 @@ fn serialization_generation_test_input_evidence(
     }
   }
   assert_true(ready)
-  let receipt = @execution.finish_completed_relation_identity_scan(scan).unwrap()
-  let evidence = bind_client_serialization_input_identity(
-    run,
-    input,
-    receipt,
-    codec.0,
-    codec.1,
-    codec.2,
-  ).unwrap()
-  @execution.cancel_completed_relation_export_receipt(receipt)
-  evidence
+  @execution.finish_completed_relation_identity_scan(scan).unwrap()
 }
 
 ///|
@@ -115,6 +121,13 @@ test "Serialize generation closes exact compiled component policy ceilings and l
   let definition = serialization_generation_test_definition(run)
   let barrier = prepare_client_serialization(owner, 0, 1, max_work=3).unwrap()
   let (active, source) = serialization_completed_test_input(barrier)
+  let receiver = @lower.serialization_owner(barrier)
+  let producer = @execution.prepare_producer_read(
+    receiver,
+    @execution.bind_completed_operation_input(receiver, 1, 0, receiver, source).unwrap(),
+    100,
+    10000,
+  ).unwrap()
   let encoder = start_client_serialization_encoder(
     barrier,
     max_rows=2,
@@ -124,7 +137,10 @@ test "Serialize generation closes exact compiled component policy ceilings and l
     max_frames=20,
   ).unwrap()
   let input = bind_client_serialization_completed_input(
-    barrier, source, encoder,
+    barrier,
+    source,
+    encoder,
+    producer=Some(producer),
   ).unwrap()
   let input_evidence = serialization_generation_test_input_evidence(run, input)
   let reference_limits : @values.ReferenceLimits = {
@@ -246,6 +262,19 @@ test "Serialize generation closes exact compiled component policy ceilings and l
     limits,
     1000,
   ).unwrap()
+  let original = generation.producer.unwrap()
+  assert_true(
+    @execution.completed_output_occurrence_matches_original(original, source),
+  )
+  let (foreign_work, foreign_source) = serialization_completed_test_input(
+    barrier,
+  )
+  assert_false(
+    @execution.completed_output_occurrence_matches_original(
+      original, foreign_source,
+    ),
+  )
+  assert_true(@execution.cleanup_bounded_values(foreign_work).unwrap())
   assert_true(
     client_serialization_generation_capture_for(generation, run, definition)
     is Some(_),

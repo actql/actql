@@ -325,6 +325,7 @@ fn content_capture_test_chain(
 fn content_capture_test_start(
   chain : CapturedRunTestChain,
   generations : Array[@run_publication.BoundContentGeneration],
+  owned_plan~ : Bool = false,
 ) -> @run_publication.CapturedRunIssuancePreparation {
   let snapshot = @run_publication.admit_captured_result_snapshot(
     chain.definition,
@@ -335,6 +336,21 @@ fn content_capture_test_start(
     4096,
     32,
   ).unwrap()
+  if owned_plan {
+    let plan = @run_publication.prepare_original_effect_free_capture_plan(
+      chain.run,
+      chain.invocation,
+      [chain.definition],
+      [chain.artifact],
+      chain.manifest,
+      chain.receipt,
+      [snapshot],
+      chain.authoring,
+      [],
+      content_generations=generations,
+    ).unwrap()
+    return @run_publication.start_planned_captured_run(plan).unwrap()
+  }
   @run_publication.start_effect_free_captured_run(
     chain.run,
     chain.invocation,
@@ -535,7 +551,13 @@ test "Content receipt and capture retain the original proofs even without a Ref 
       is None,
     )
   }
-  let missing = content_capture_test_start(chain, [])
+  let owned = content_capture_test_start(chain, [generation], owned_plan=true)
+  let (funded, _) = content_capture_test_finish(owned, 7).unwrap()
+  assert_eq(
+    @run_publication.publication_contract_json(funded),
+    previous.unwrap().0,
+  )
+  let missing = content_capture_test_start(chain, [], owned_plan=true)
   assert_true(content_capture_test_finish(missing, 7) is Err(_))
   // Cancellation retires this preparation, not the original issued reference.
   let cancelled = content_capture_test_start(chain, [generation])

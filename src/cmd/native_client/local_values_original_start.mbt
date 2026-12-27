@@ -594,6 +594,16 @@ async fn local_publish_original_model_execution(
           issue => {
             selection.original.retain_primary(CommandBusinessModel(issue))
           },
+          content_publication=Some(
+            (
+              publisher,
+              stage => {
+                business.retain_original_values_publication_stage(stage, () => {
+                  ()
+                })
+              },
+            ),
+          ),
         ) {
         Ok(work) => work
         Err(issue) => stop(local_file_open_failure_message(issue))

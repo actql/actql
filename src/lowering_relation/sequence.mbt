@@ -170,8 +170,26 @@ pub fn prepare_serialization_input_sequence(
   barrier : PreparedSerialization,
   limits : SequenceLimits,
 ) -> Result[PreparedSequence, SequenceIssue] {
+  let input = @pipeline.serialization_order_input(barrier.order)
+  let model = match input {
+    Step(index) if index == barrier.step - 1 &&
+      barrier.owner.prepared.nodes.get(index) is Some({ payload: Infer(_), .. }) =>
+      Some(index)
+    _ => None
+  }
   if @pipeline.serialization_sort(barrier.checked) is None {
-    guard @pipeline.serialization_order_input(barrier.order) is Step(terminal) else {
+    if model is Some(index) {
+      // Execution must borrow the original completed Model at this edge.
+      // The prefix consists only of non-executable producer boundaries.
+      return prepare_sequence_count(
+        barrier.owner,
+        barrier.step + 1,
+        limits,
+        serialization_boundary=Some(barrier.step),
+        completed_producer=Some(index),
+      )
+    }
+    guard input is Step(terminal) else {
       return Err(KernelFailure(barrier.step, InvalidKernelWiring))
     }
     return prepare_sequence_prefix(barrier.owner, terminal, limits)
@@ -181,6 +199,7 @@ pub fn prepare_serialization_input_sequence(
     barrier.step + 1,
     limits,
     serialization_input=Some(barrier.step),
+    completed_producer=model,
   )
 }
 
@@ -198,9 +217,16 @@ pub fn prepare_sequence_with_infer_boundary(
     return Err(KernelFailure(step, MissingKernelNode))
   }
   if serialization is Some(content) {
-    guard content < step &&
-      owner.prepared.nodes.get(content) is Some(node) &&
-      node.payload is Serialize(_) else {
+    guard owner.prepared.nodes.get(content) is Some(node) &&
+      node.payload is Serialize(_) &&
+      (
+        content < step ||
+        (
+          content == step + 1 &&
+          content == owner.prepared.nodes.length() - 1 &&
+          node_input_target(node, 0) == Some(Step(step))
+        )
+      ) else {
       return Err(KernelFailure(content, MissingKernelNode))
     }
   }

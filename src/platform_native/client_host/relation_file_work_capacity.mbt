@@ -102,7 +102,9 @@ fn relation_file_work_control_bytes() -> Int64? {
     296L +
     86L +
     6L,
-    reference_slots: 32L +
+    // One additional reference on the Work retains its completed Content holding.
+    reference_slots: 1L +
+    32L +
     19L +
     2L +
     8L +
