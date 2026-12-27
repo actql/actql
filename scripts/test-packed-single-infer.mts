@@ -136,19 +136,30 @@ async ({root, directory, run, recordTarball}) => {
         journalObserver: pathToFileURL(join(root, 'scripts/fixtures/packed-query-journal.mjs')).href,
         sourceEnvironment: join(root, 'adapters/host-node/fixtures/query-amount-environment.json'),
         duckdbPackage: join(root, 'node_modules/@actql/local-node/package.json')}}));
-    const recoveryGroups = cancellationOnly ? [{name: 'cancellation',
+    // Node matches both the leaf title and its suite-qualified name. Keep
+    // the concurrent signed claims together and exclude their parent from
+    // both other HTTPS selections. New titles fall into the complement.
+    const https = '^public Model https:';
+    const claims = 'signed Model claim recovery';
+    const resume = String.raw`${https}.*\b(?:resume|resumes|restart|reopening|recovers|cancellation|cancelled)\b`;
+    const recoveryGroups: {name: string; pattern: string; skip?: string}[] = cancellationOnly ? [{name: 'cancellation',
       pattern: '^(?:public Model (local|https): (?:terminal cancellation checks current run/cancel before returning the original receipt|cancellation of a waiting Run fences all sends across restart|original cancellation survives (?:before|after) final COMMIT reply loss|sent unknown retains original cancellation after (?:before|after) final COMMIT reply loss|cancellation retains a sent unknown across restart|cancellation after (?:one saved response retains it|two saved responses retains both) and prevents later sends)|public Model: (?:cancellation cannot take over an unexpired Model resume lease|exactly one expired Model cancellation takeover can record reconciliation))$'}]
       : approvalOnly ? [{name: 'approval',
         pattern: '^public Model (local|https): cancellation retains a sent unknown across restart$'}]
       : [{name: 'Local and shared', pattern: '^public Model(?: local)?:'},
-        {name: 'HTTPS', pattern: '^public Model https:'},
+        ...(recoveryOnly ? [{name: 'HTTPS', pattern: https}] : [
+          {name: 'HTTPS signed claims', pattern: `^${claims} public Model https:`},
+          {name: 'HTTPS resume and cancellation', pattern: resume, skip: `^${claims}$`},
+          {name: 'HTTPS other', pattern: https, skip: `^${claims}$|${resume}`},
+        ]),
         {name: 'Source and Model', pattern: '^public Source and Model (local|https):'}];
     const recoveryFailures: Error[] = [];
-    for (const {name, pattern} of recoveryGroups) {
+    for (const {name, pattern, skip} of recoveryGroups) {
       const start = performance.now();
       const elapsed = () => ((performance.now() - start) / 1000).toFixed(3);
       try {
         const args = nodeTestArguments(['--test-name-pattern', pattern,
+          ...(skip ? ['--test-skip-pattern', skip] : []),
           'adapters/host-node/model-resume-public.test.mjs']);
         // The external consumer owns its own copied reporter, not a source link.
         args[1] = '--test-reporter=' + pathToFileURL(join(root,
