@@ -284,8 +284,17 @@ function publicationClockRows(stateDir) {
   } finally { database.close(); }
 }
 
+function controlPublicationClock(t) {
+  // Local captures its clock on open, so install a stable reader before opening.
+  const now = Date.now;
+  let selected;
+  t.mock.method(Date, 'now', () => selected ?? now());
+  return at => { selected = at; };
+}
+
 test('ordinary Local advances the same Result clock in order and refuses regressions', async t => {
   const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-order-'));
+  const setTime = controlPublicationClock(t);
   let client;
   t.after(async () => {
     try { await client?.close(); }
@@ -296,7 +305,6 @@ test('ordinary Local advances the same Result clock in order and refuses regress
   const completed = await run.wait({signal: AbortSignal.timeout(15000)});
   assert.equal(completed.status, 'succeeded');
   const start = Date.now() + 1;
-  t.mock.timers.enable({apis: ['Date'], now: start});
   const result = run.result('answer');
   const [initial, extra] = publicationClockRows(stateDir);
   assert.ok(initial);
@@ -310,7 +318,7 @@ test('ordinary Local advances the same Result clock in order and refuses regress
     {at: 20, revision: 1, available: true},
     {at: 30, revision: 2, available: true},
   ]) {
-    t.mock.timers.setTime(start + at);
+    setTime(start + at);
     if (available) {
       const descriptions = await Promise.all(Array.from({length: requests}, () => result.describe()));
       assert.deepEqual(descriptions.map(description => description.resultName), Array(requests).fill('answer'));
@@ -329,17 +337,17 @@ test('ordinary Local advances the same Result clock in order and refuses regress
   client = await open({stateDir});
   const retained = await client.attach(run.ref);
   assert.equal((await retained.status()).run_id, completed.run_id);
-  t.mock.timers.setTime(start + 20);
+  setTime(start + 20);
   await assert.rejects(retained.result('answer').describe(), {code: 'ClientHostFailure'});
   assert.deepEqual(publicationClockRows(stateDir).map(row =>
     [row.record_key, row.revision, Buffer.from(row.body).toString('utf8')]),
   [[originalKey, initialRevision + 3, new Date(start + 30).toISOString()]]);
-  t.mock.timers.setTime(start + 30);
+  setTime(start + 30);
   assert.equal((await retained.result('answer').describe()).resultName, 'answer');
   assert.deepEqual(publicationClockRows(stateDir).map(row =>
     [row.record_key, row.revision, Buffer.from(row.body).toString('utf8')]),
   [[originalKey, initialRevision + 3, new Date(start + 30).toISOString()]]);
-  t.mock.timers.setTime(start + 31);
+  setTime(start + 31);
   assert.equal((await retained.result('answer').describe()).resultName, 'answer');
   assert.deepEqual(publicationClockRows(stateDir).map(row =>
     [row.record_key, row.revision, Buffer.from(row.body).toString('utf8')]),
@@ -412,6 +420,7 @@ for (const missing of [true, false]) {
   test(`ordinary Local refuses a second Result description with a ${missing ? 'missing' : 'rolled-back'} confirmed clock`, async t => {
     const scratch = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-lost-'));
     const stateDir = join(scratch, 'host');
+    const setTime = controlPublicationClock(t);
     let session, database;
     t.after(async () => {
       database?.close();
@@ -430,7 +439,7 @@ for (const missing of [true, false]) {
     assert.ok(initial);
     assert.equal(extraInitial, undefined);
     const start = Date.now();
-    t.mock.timers.enable({apis: ['Date'], now: start + 2});
+    setTime(start + 2);
     const result = run.result('answer');
     assert.equal((await result.describe()).resultName, 'answer');
     const [original] = clocks.all();
@@ -448,7 +457,7 @@ for (const missing of [true, false]) {
     assert.equal(changed.changes, 1);
     const changedClocks = clocks.all();
     assert.equal(changedClocks.length, missing ? 0 : 1);
-    t.mock.timers.setTime(start + 3);
+    setTime(start + 3);
     await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
     const status = await run.status();
     assert.equal(status.status, 'succeeded');
@@ -473,7 +482,7 @@ for (const missing of [true, false]) {
     await session.close();
     session = await openPublicationFaultHost(stateDir);
     const reopened = await session.client.attach(run.ref);
-    t.mock.timers.setTime(start + 2);
+    setTime(start + 2);
     await assert.rejects(reopened.result('answer').describe(), {code: 'ClientHostFailure'});
     assert.deepEqual(clocks.all(), recoveredClocks);
     assert.deepEqual(usage.all(), recoveredUsage);
@@ -615,6 +624,7 @@ test('ordinary Local cold opening defers all clock reads to the selected Result'
 
 test('ordinary Local observes a same-size valid replacement of the confirmed Result clock', async t => {
   const stateDir = await mkdtemp(join(await realpath(tmpdir()), 'actql-publication-clock-replacement-'));
+  const setTime = controlPublicationClock(t);
   let client;
   t.after(async () => {
     try { await client?.close(); }
@@ -625,7 +635,7 @@ test('ordinary Local observes a same-size valid replacement of the confirmed Res
   const run = await client.start(program(9));
   assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
   const start = Date.now();
-  t.mock.timers.enable({apis: ['Date'], now: start});
+  setTime(start);
   const result = run.result('answer');
   assert.equal((await result.describe()).resultName, 'answer');
   const [original, unexpected] = publicationClockRows(stateDir);
@@ -645,7 +655,7 @@ test('ordinary Local observes a same-size valid replacement of the confirmed Res
   const before = grantUsage.all();
   assert.equal(before.length, 1);
 
-  t.mock.timers.setTime(start + 1);
+  setTime(start + 1);
   await assert.rejects(result.describe(), {code: 'ClientHostFailure'});
   const refused = await run.status();
   assert.equal(refused.status, 'succeeded');
@@ -654,7 +664,7 @@ test('ordinary Local observes a same-size valid replacement of the confirmed Res
   assert.deepEqual(publicationClockRows(stateDir), replaced);
   assert.deepEqual(grantUsage.all(), before);
 
-  t.mock.timers.setTime(start + 3);
+  setTime(start + 3);
   assert.equal((await result.describe()).resultName, 'answer');
   assert.deepEqual(publicationClockRows(stateDir).map(row => [row.record_key, row.revision, Buffer.from(row.body)]),
     [[original.record_key, original.revision + 1, Buffer.from(new Date(start + 3).toISOString())]]);
