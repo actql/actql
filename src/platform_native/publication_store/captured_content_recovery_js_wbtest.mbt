@@ -437,6 +437,171 @@ test "capture recovery preserves the original holding after lost commit acknowle
 
 ///|
 #cfg(target="js")
+test "Model evidence shares a reservation and reopens its original files" {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("settled Model Store")
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  let key = Bytes::makei(32, i => i.to_byte())
+  let holdings = [
+    captured_recovery_cid("settled one"),
+    captured_recovery_cid("settled two"),
+  ]
+  let raw_bytes = b"response"
+  let content_cid = "sha256:" + @sha.hex(raw_bytes)
+  let descriptor = "{\"http_status\":200}"
+  let raw_cid = captured_recovery_cid("entered Raw")
+  let leaf_wire = "original outcome"
+  let leaf_cid = captured_recovery_cid("settled outcome")
+  let references : Array[Bytes] = []
+  for initialize in [true, false] {
+    captured_recovery_store(
+      path,
+      authority,
+      initialize~,
+      payload_bytes=65536L,
+      max_objects=2L,
+      store => {
+        for index, holding in holdings {
+          let child = if index == 0 {
+            store
+            .prepare_model_raw_payload_in_scope(
+              (raw_cid, holding, descriptor, content_cid, raw_bytes.length()),
+              raw_bytes,
+              crypto,
+              key,
+            )
+            .unwrap()
+          } else {
+            prepare_private_effect_custody(
+              store, holding, "model_attempt_outcome", leaf_cid, leaf_wire, "model_evidence_custody",
+              "model-evidence", "terminal", crypto, key,
+            ).unwrap()
+          }
+          let interrupt_readback = initialize && index == 0
+          if interrupt_readback {
+            store.allocation_failure.val = Some(step => {
+              if step == "model-evidence-after-persist-readback" {
+                Some(Filesystem(@filesystem.Read("interrupted readback")))
+              } else {
+                None
+              }
+            })
+          }
+          let saved = store.with_write(write => {
+            child.persist_model_evidence_file(write)
+          })
+          store.allocation_failure.val = None
+          if interrupt_readback {
+            assert_true(
+              saved is Err(Filesystem(@filesystem.Read("interrupted readback"))),
+            )
+          } else {
+            saved.unwrap()
+          }
+          let row = store
+            .with_read(read => {
+              child.read(read, model_files=true).map(value => value.0)
+            })
+            .unwrap()
+          assert_eq(
+            row.body.length(),
+            @run_host.CLIENT_MODEL_EVIDENCE_FILE_REFERENCE_BYTES,
+          )
+          if initialize {
+            references.push(row.body)
+          } else {
+            assert_eq(row.body, references[index])
+          }
+        }
+        let (raw_observed, saved_wire) = store
+          .with_publication_read(read => {
+            let raw = store.observe_entered_model_raw_extent(
+              (
+                raw_cid,
+                holdings[0],
+                descriptor,
+                content_cid,
+                raw_bytes.length(),
+              ),
+              read.rows,
+            )
+            let verified = raw.bind(value => {
+              read.verify_original(value.0, crypto, key)
+            })
+            let settled = holdings[1]
+            let header = read.rows
+              .observe_body_extent("model_evidence_custody", settled)
+              .unwrap()
+            let reference = read_model_evidence_file_reference(
+              read.rows,
+              settled,
+              header,
+              65536,
+            ).unwrap()
+            let wire = store.read_original_model_evidence_wire(
+              read.rows,
+              settled,
+              header,
+              reference,
+              "model_attempt_outcome",
+              leaf_cid,
+              crypto,
+              key,
+            )
+            Ok((verified, wire))
+          })
+          .unwrap()
+        raw_observed.unwrap()
+        assert_eq(saved_wire.unwrap(), leaf_wire)
+        let (aggregate, usage, inline) = store
+          .with_read(read => {
+            Ok(
+              (
+                read.read_capacity("model_evidence_custody", "store").unwrap(),
+                read.capacity_usage("model_evidence_custody").unwrap(),
+                read.capacity_usage("publication_payload").unwrap(),
+              ),
+            )
+          })
+          .unwrap()
+        assert_eq(
+          (aggregate.reserved_objects, usage.reserved_objects),
+          (2L, 2L),
+        )
+        assert_eq(aggregate.reserved_bytes, usage.reserved_bytes)
+        assert_eq(inline.reserved_objects, 0L)
+        let expected_pending = if initialize {
+          @run_host.client_model_evidence_file_name(holdings[0])
+        } else {
+          None
+        }
+        let staged : Array[String] = []
+        store
+        .with_model_evidence_pending(create=false, (_, pending) => {
+          let listed : Result[
+            Result[Unit, Unit],
+            @filesystem.NativeFilesystemIssue,
+          ] = pending.scan_file_names(1L, name => {
+            staged.push(name)
+            Ok(())
+          })
+          listed.map_err(issue => Filesystem(issue)).map(_ => ())
+        })
+        .unwrap()
+        |> ignore
+        assert_eq(staged.length(), if initialize { 1 } else { 0 })
+        assert_eq(staged.get(0), expected_pending)
+        assert_true(store.close().unwrap())
+      },
+    )
+  }
+}
+
+///|
+#cfg(target="js")
 test "stopped Model evidence returns the same private original after Journal reopen" {
   let path = writer_loan_test_directory()
   let authority = captured_recovery_cid("Model Store")
