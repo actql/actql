@@ -113,7 +113,7 @@ test('shared saved Result read preserves acknowledged bytes and the original att
   const {source} = await buildCoreConformance();
   const runtime = createTestRuntime(source);
   const opening = ['clock', 'read', 'authorize', 'grant', 'usage', 'clock', 'start'];
-  const firstChunk = ['clock', 'open', 'clock', 'chunk'];
+  const firstChunk = ['open', 'chunk'];
   const output = '{"value":7}\n';
   const transfer = [...firstChunk, 'clock', 'write', 'chunk', 'write', 'chunk', 'release', 'finish', 'clock', 'terminal'];
   const failed = [...firstChunk, 'clock', 'write', 'chunk', 'write', 'release', 'clock', 'terminal'];

@@ -220,9 +220,6 @@ async fn[Evidence, Cause] transfer_saved_result(
   if cancelled() || @async.is_being_cancelled() {
     return Err(SavedResultCancelled)
   }
-  if check_saved_result_before_send(clock, start.grant) is Err(issue) {
-    return Err(issue)
-  }
   let selected = start.selected.material()
   let returned : Ref[Result[Unit, Cause]] = Ref(Ok(()))
   let delivered = @async.handle_cancellation(() => {
@@ -233,9 +230,6 @@ async fn[Evidence, Cause] transfer_saved_result(
     }
     defer {
       returned.val = @async.protect_from_cancel(() => (lease.release)())
-    }
-    if check_saved_result_before_send(clock, start.grant) is Err(issue) {
-      return Err(issue)
     }
     let mut rows = 0L
     let mut offset = 0L

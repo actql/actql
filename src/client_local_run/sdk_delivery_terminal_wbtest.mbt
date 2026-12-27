@@ -331,6 +331,7 @@ priv enum SavedResultTerminalScenario {
   ExpireDuringStart
   ExpireDuringOpen
   ExpireDuringFirstRead
+  ExpireBeforeEmptyFinish
   ExpireAfterAcknowledgement
   CancelAfterAcknowledgement
 }
@@ -344,7 +345,14 @@ async fn verify_shared_saved_result_terminal(
   multi_row~ : Bool = false,
   accept_bytes~ : (Bytes) -> Bytes = bytes => bytes,
 ) -> Unit {
-  let fixture = sdk_read_fixture(multi_row~)
+  let row_count = if scenario == ExpireBeforeEmptyFinish {
+    0
+  } else if multi_row {
+    3
+  } else {
+    1
+  }
+  let fixture = sdk_read_fixture(row_count~)
   defer (fixture.cleanup)()
   let limits : @publication.CommittedPublicationLimits = {
     wire_bytes: 1048576,
@@ -519,6 +527,7 @@ async fn verify_shared_saved_result_terminal(
               now.val = expired
             }
             match offset {
+              0L if material.row_count == 0L => Ok(None)
               0L => {
                 let serializer = @publication.prepare_result_delivery_serializer(
                   format,
@@ -551,6 +560,9 @@ async fn verify_shared_saved_result_terminal(
           release: () => {
             @async.pause()
             events.push("return material")
+            if scenario == ExpireBeforeEmptyFinish {
+              now.val = expired
+            }
             Ok(())
           },
         })
@@ -619,38 +631,29 @@ async fn verify_shared_saved_result_terminal(
     )
   }
   assert_eq(authorization_checks.val, 1)
-  assert_eq(observations[0], at)
-  assert_eq(observations[observations.length() - 1], expired)
   match scenario {
     ExpireDuringAuthorization => {
       assert_true(
         outcome is Err(SavedResultIssuanceFailure(DeliveryIssuanceExpiredGrant)),
       )
+      assert_eq(observations, [at, expired])
       assert_true(events.is_empty())
       assert_true(writes.is_empty())
       assert_eq(material_reads.val, 0)
       return
     }
-    ExpireDuringStart | ExpireDuringOpen | ExpireDuringFirstRead => {
+    ExpireDuringStart
+    | ExpireDuringOpen
+    | ExpireDuringFirstRead
+    | ExpireBeforeEmptyFinish => {
       assert_true(
         outcome is Err(SavedResultIssuanceFailure(DeliveryIssuanceExpiredGrant)),
       )
-      assert_eq(
-        events,
-        if scenario == ExpireDuringStart {
-          ["START Write", "terminal Write"]
-        } else {
-          ["START Write", "open material", "return material", "terminal Write"]
-        },
-      )
-      assert_eq(
-        material_reads.val,
-        if scenario == ExpireDuringFirstRead {
-          1
-        } else {
-          0
-        },
-      )
+      assert_eq(observations, [at, at, expired, expired])
+      assert_eq(events, [
+        "START Write", "open material", "return material", "terminal Write",
+      ])
+      assert_eq(material_reads.val, 1)
       assert_eq(writes.length(), 2)
       let start = writes[0].mutations
         .iter()
@@ -710,7 +713,7 @@ async fn verify_shared_saved_result_terminal(
     }
     ExpireAfterAcknowledgement | CancelAfterAcknowledgement => ()
   }
-  assert_eq(observations.iter().filter(value => value == expired).count(), 1)
+  assert_eq(observations, [at, at, at, expired])
   if scenario == CancelAfterAcknowledgement {
     assert_true(outcome is Err(SavedResultCancelled))
     assert_eq(events, [
@@ -869,13 +872,18 @@ async test "shared saved Result expiry at START acknowledgement closes the same 
 }
 
 ///|
-async test "shared saved Result expiry during open returns the exact lease without reading" {
+async test "shared saved Result expiry during open returns the exact lease without sending" {
   verify_shared_saved_result_terminal(ExpireDuringOpen)
 }
 
 ///|
 async test "shared saved Result expiry during the first read returns the lease without sending" {
   verify_shared_saved_result_terminal(ExpireDuringFirstRead)
+}
+
+///|
+async test "shared saved Result expiry on returning empty material refuses sink finish" {
+  verify_shared_saved_result_terminal(ExpireBeforeEmptyFinish)
 }
 
 ///|

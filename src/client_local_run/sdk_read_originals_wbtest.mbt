@@ -32,7 +32,7 @@ fn memory_fixture_finite_result_read(
 fn sdk_read_fixture(
   bound_scope~ : Bool = false,
   sealed_payload~ : Bool = false,
-  multi_row~ : Bool = false,
+  row_count~ : Int32 = 1,
   result_name~ : String = "answer",
   read_account~ : @authorization.AdmittedAccountConfiguration? = None,
 ) -> SDKReadFixture raise {
@@ -49,15 +49,15 @@ fn sdk_read_fixture(
     Some(value) => value
   }
   let env = environment()
-  let query = if multi_row {
-    "SELECT n FROM UNNEST([1,2,3]) AS n ORDER BY n"
-  } else {
-    "SELECT 1 AS n"
-  }
-  let expected_rows = if multi_row {
-    ["{\"n\":1}", "{\"n\":2}", "{\"n\":3}"]
-  } else {
-    ["{\"n\":1}"]
+  let (query, expected_rows) = match row_count {
+    0 => ("SELECT n FROM UNNEST(ARRAY<INT64>[]) AS n", [])
+    1 => ("SELECT 1 AS n", ["{\"n\":1}"])
+    3 =>
+      (
+        "SELECT n FROM UNNEST([1,2,3]) AS n ORDER BY n",
+        ["{\"n\":1}", "{\"n\":2}", "{\"n\":3}"],
+      )
+    _ => abort("Unsupported Result test row count")
   }
   let expected_wire = "[" + expected_rows.join(",") + "]"
   let expected_bytes = @utf8.encode(expected_wire)
