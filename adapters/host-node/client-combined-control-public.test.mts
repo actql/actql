@@ -151,6 +151,57 @@ test('adopted Local preserves the failed scalar filter Run without publishing or
   scratch.passed();
 });
 
+for (const mode of ['local', 'remote'] as const) {
+  test(`${mode}: adopted Vector File Source rejects a wrong dimension before publication`, async t => {
+    const scratch = await controlScratch(t);
+    const directory = join(scratch.path, 'host');
+    await adoptNativeFileQuery({directory, configuredHttps: mode === 'remote', profile: 'file-vector',
+      runtimeDirectory: join(packageDirectory, '_build/local-runtime')},
+    fileURLToPath(new URL('../../', import.meta.url)));
+    const path = join(directory, 'query-source.json');
+    const original = await readFile(path, 'utf8');
+    const malformed = original.replace('"left_vector":[1,0]', '"left_vector":[1,0,5]');
+    assert.notEqual(malformed, original);
+    await writeFile(path, malformed);
+    const fixture = await openCombinedControl(t, mode, {scratch, accountFile: join(directory, 'source/account.json'),
+      realization: 'https-source-query'});
+    const signal = AbortSignal.timeout(15_000);
+    const query = 'SELECT id, left_vector, right_vector FROM vectors ORDER BY id';
+    const run = await fixture.client.startSource(query, {format: 'sql', signal});
+    const state = await run.wait({until: 'terminal', signal});
+    assert.equal(state.status, 'failed');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.result_available, false);
+    await assert.rejects(run.result('main').all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
+    const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const published = journal.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'");
+      assert.equal(published.get()?.count, 0);
+      await writeFile(path, original);
+      const retained = await fixture.client.attach(run.ref, {signal});
+      const again = await retained.status({signal});
+      assert.deepEqual(retained.ref, run.ref);
+      assert.equal(again.run_id, state.run_id);
+      assert.equal(again.revision, state.revision);
+      assert.deepEqual(again.control, state.control);
+      assert.equal(again.status, 'failed');
+      await assert.rejects(retained.result('main').all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
+      assert.equal(published.get()?.count, 0);
+
+      const next = await fixture.client.startSource(query, {format: 'sql', signal});
+      assert.notDeepEqual(next.ref, run.ref);
+      assert.equal((await stoppedRun(next)).result_available, true);
+      const rows = await next.result('main').all({signal});
+      assert.deepEqual(rows.map(row => row.id), [1, 2, 3]);
+      assert.equal(rows[2].right_vector, null);
+      assert.equal(published.get()?.count, 1);
+    } finally {
+      journal.close();
+    }
+    fixture.passed();
+  });
+}
+
 test('adopted Local records a failed Vectors Run after its partial Result writer returns', async t => {
   const scratch = await controlScratch(t);
   const directory = join(scratch.path, 'host');
