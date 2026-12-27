@@ -194,6 +194,28 @@ fn LocalCheckContext::project_request(
     capture.project_source_selection_in_original_read(),
   )
   let project_directory = configuration.sources.allows_project_directory()
+  // Both installed Project files and a later Source selection derive STORE
+  // identities from the same admitted Runtime as Run, before building the catalog.
+  fn bind_project_runtime() -> Unit raise ClientStop {
+    if original.runtime is Some(runtime) &&
+      configuration.run_original is Some(OperatorRun(run)) {
+      local_host_result(
+        capture.bind_packaged_runtime_in_original_read(
+          runtime,
+          self.audience,
+          self.connection,
+          self.environment_name,
+          run.name,
+          "runtime.json",
+        ),
+      )
+    }
+  }
+  if project_directory &&
+    selected_sources is None &&
+    configuration.settings.installation_files.contains("actql.config.json") {
+    bind_project_runtime()
+  }
   let (environment, project) = original.project_directory_context(
     capture,
     self.environment,
@@ -231,21 +253,7 @@ fn LocalCheckContext::project_request(
   }
   let (environment, project) = match (authored_http, selected_sources) {
     (None, Some(selection)) if project_directory => {
-      // STORE target identities consume the admitted Runtime from this Read,
-      // as normal Run preparation does before publishing its Project aliases.
-      if original.runtime is Some(runtime) &&
-        configuration.run_original is Some(OperatorRun(run)) {
-        local_host_result(
-          capture.bind_packaged_runtime_in_original_read(
-            runtime,
-            self.audience,
-            self.connection,
-            self.environment_name,
-            run.name,
-            "runtime.json",
-          ),
-        )
-      }
+      bind_project_runtime()
       match
         original.file.prepare_adopted_project_file_check(
           capture,
