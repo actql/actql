@@ -420,7 +420,7 @@ for (const mode of ['local', 'remote'] as const) {
       account = Buffer.from(JSON.stringify(original));
     };
     let decision = 'permit';
-    let whileAnswering: (() => void | Promise<void>) | undefined;
+    let whileAnswering: ((signal: AbortSignal) => void | Promise<void>) | undefined;
     const calls: string[] = [];
     let ref: RunReference | undefined;
     const fixture = await openCombinedControl(t, mode, {
@@ -436,7 +436,7 @@ for (const mode of ['local', 'remote'] as const) {
         assert.equal(view.tuple.operation, 'read');
         calls.push(view.tuple.resource);
         await Promise.resolve();
-        await whileAnswering?.();
+        await whileAnswering?.(signal);
         if (decision === 'unavailable') throw new Error('private answering failure');
         if (decision === 'change') setRead('deny');
         return {decision: decision === 'change' ? 'permit' : decision, authority: 'reader',
@@ -482,6 +482,41 @@ for (const mode of ['local', 'remote'] as const) {
         if (mode === 'local') await writeFile(accountFile, adoptedAccount);
         else account = adoptedAccount;
       }
+      const controller = new AbortController();
+      const readEntered = Promise.withResolvers<AbortSignal>();
+      const returnAnswer = Promise.withResolvers<void>();
+      const previousCalls = calls.length;
+      whileAnswering = signal => {
+        readEntered.resolve(signal);
+        return returnAnswer.promise;
+      };
+      const interrupted = result.describe({signal: controller.signal});
+      const refused = assert.rejects(interrupted);
+      void refused.catch(() => {});
+      try {
+        const active = await Promise.race([readEntered.promise, interrupted.then(() => {
+          assert.fail('A pending delegated description must not disclose metadata');
+        })]);
+        const stopped = delay(10_000, undefined, {signal: active});
+        controller.abort();
+        await assert.rejects(stopped, {name: 'AbortError'});
+        returnAnswer.resolve();
+        await refused;
+        assert.equal(active.aborted, true);
+        assert.equal(publicationReads, 0);
+        assert.deepEqual(version.get(), before);
+        assert.deepEqual(calls.splice(previousCalls), ['result/answer']);
+        const after = await run.status();
+        assert.equal(after.run_id, state.run_id);
+        assert.equal(after.revision, state.revision);
+        assert.deepEqual(after.control, state.control);
+      } finally {
+        controller.abort();
+        returnAnswer.resolve();
+        whileAnswering = undefined;
+        await refused.catch(() => {});
+      }
+
       const callerRef = {...ref};
       const attached = await fixture.client.attach(callerRef);
       const options = {maxWireBytes: 65536};

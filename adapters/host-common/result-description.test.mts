@@ -128,16 +128,6 @@ test('grant expiry after response authorization remains access denial', async ()
     {code: 'ResultAccessDenied'});
 });
 
-test('an aborted metadata request opens neither payload nor Run cancellation', async () => {
-  const abort = new AbortController();
-  const {service, calls} = fixture({authorize: async () => {
-    abort.abort(); return true;
-  }});
-  await assert.rejects(describeAuthorizedResult(service, request(), abort.signal),
-    {name: 'AbortError'});
-  assert.deepEqual(calls, []);
-});
-
 const instant = (value: number) => `2026-09-30T00:00:00.${String(value).padStart(3, '0')}Z`;
 test('metadata checks use the accepted time and post-I/O deadline', async () => {
   for (const phase of ['sample', 'persistence']) {
