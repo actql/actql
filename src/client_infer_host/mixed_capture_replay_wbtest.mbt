@@ -4,8 +4,8 @@
 // of a new installed provider/profile or a conversion of the first record.
 fn mixed_capture_replay_fixture(
   nullable~ : Bool = false,
-  input_known~ : Bool = false,
-  output_known~ : Bool = false,
+  input_tokens~ : Int64? = None,
+  output_tokens~ : Int64? = None,
   metadata_kind~ : String = "nonempty",
   changed_field~ : String? = None,
 ) -> (@publication.ModelCaptureBundleRead, Array[String], Ref[Int32]) raise {
@@ -55,16 +55,12 @@ fn mixed_capture_replay_fixture(
     current["provider_reported_model_id"] = Json::null()
     current["provider_request_id"] = Json::null()
     current["finish_reason"] = Json::null()
-    current["input_tokens"] = if input_known {
-      Json::number(0)
-    } else {
-      Json::null()
-    }
-    current["output_tokens"] = if output_known {
-      Json::number(0)
-    } else {
-      Json::null()
-    }
+    current["input_tokens"] = input_tokens
+      .map(value => Json::number(value.to_double()))
+      .unwrap_or(Json::null())
+    current["output_tokens"] = output_tokens
+      .map(value => Json::number(value.to_double()))
+      .unwrap_or(Json::null())
     if metadata_kind == "null" {
       current["provider_metadata"] = Json::null()
     } else if metadata_kind == "empty" {
@@ -241,24 +237,20 @@ test "mixed saved evidence refuses changed input without new dispatch" {
 }
 
 ///|
-test "nullable current capture replays without fabricating metadata or usage" {
+test "current capture replays reported, zero and absent usage without fabricating evidence" {
   for
-    (input_known, output_known) in [
-      (false, false),
-      (true, false),
-      (false, true),
+    (input_tokens, output_tokens, metadata_kind) in [
+      (Some(2L), Some(3L), "nonempty"),
+      (Some(0L), Some(0L), "empty"),
+      (None, None, "null"),
+      (Some(0L), None, "empty"),
+      (None, Some(0L), "nonempty"),
     ] {
     let (saved, originals, calls) = mixed_capture_replay_fixture(
       nullable=true,
-      input_known~,
-      output_known~,
-      metadata_kind=if input_known {
-        "empty"
-      } else if output_known {
-        "nonempty"
-      } else {
-        "null"
-      },
+      input_tokens~,
+      output_tokens~,
+      metadata_kind~,
     )
     let expected_bundle_cid = @publication.model_capture_bundle_identity(saved)
     let source = infer_fixture_program.replace(
@@ -298,8 +290,8 @@ test "nullable current capture replays without fabricating metadata or usage" {
     let capture = capture(replay).unwrap().captures[1]
     assert_eq(capture.provider_model, None)
     assert_eq(capture.provider_request_id, None)
-    assert_eq(capture.input_tokens, if input_known { Some(0L) } else { None })
-    assert_eq(capture.output_tokens, if output_known { Some(0L) } else { None })
+    assert_eq(capture.input_tokens, input_tokens)
+    assert_eq(capture.output_tokens, output_tokens)
     let usage = @model.model_execution_resource_usage(replay.model.unwrap())
     assert_eq(usage.attempts, 0)
     assert_eq(usage.transferred_bytes, 0L)
