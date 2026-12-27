@@ -225,7 +225,8 @@ test('Host execution and component CID use the same bytes across processes and c
   }
   const component = '_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
   const cache = join(root, 'code-cache');
-  const source = (v: string) => 'const f=()=>' + JSON.stringify(v) + ';export{f as instantiate};';
+  const source = (v: string) => '/*' + '日本語'.repeat(90) + '*/const f=()=>' +
+    JSON.stringify(v) + ';export{f as instantiate};';
   const run = (v: string, {disabled = false, interruptWrite = false, coverage = false} = {}) => {
     const body = source(v);
     put(root, component, body);

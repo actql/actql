@@ -41,9 +41,12 @@ export async function loadInstalledHostComponent<Runtime>() {
   const bytes = readFileSync(entry);
   const id = digest(bytes), componentCid = 'sha256:' + id;
   const source = bytes.toString('utf8');
-  const end = /;export\{([\w$]+) as instantiate\};\s*$/.exec(source);
+  // The generated export has a short local name. Reject an unexpected trailer.
+  const tail = source.slice(-256);
+  const end = /;export\{([\w$]+) as instantiate\};\s*$/.exec(tail);
   if (!end) throw new Error('UnexpectedSharedHostExport');
-  const code = '"use strict";(()=>{' + source.slice(0, end.index) + ';return ' + end[1] + ';})()';
+  const code = '"use strict";(()=>{' + source.slice(0, source.length - tail.length + end.index) +
+    ';return ' + end[1] + ';})()';
   let path: string | undefined, cachedData: Buffer | undefined;
   try {
     const dir = nodeCompileCacheAllowed() ? getCompileCacheDir() : undefined;
