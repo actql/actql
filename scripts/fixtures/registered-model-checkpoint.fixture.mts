@@ -143,6 +143,12 @@ function installFixtureClock() {
     },
   });
 }
+function assertNoModelEntries(journal: DatabaseSync) {
+  for (const namespace of ['client_model_call_ordinals', 'client_model_call_originals', 'client_model_call_settlements']) {
+    assert.equal(journal.prepare('SELECT 1 FROM actql_records WHERE namespace = ? LIMIT 1').get(namespace), undefined);
+  }
+}
+
 const readClaim = (database: DatabaseSync, definitionCid: string) => {
   const row = database.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_runs'
     AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(definitionCid);
@@ -360,10 +366,20 @@ try {
       const run = await client.attach(reference!);
       if (approve && missingBinding) {
         const checkpoint = await read<RunCheckpoint>(checkpointFile);
+        const waiting = await run.status();
+        assert.equal(waiting.status, 'waiting_checkpoint');
+        assert.equal(waiting.checkpoint!.checkpoint_cid, checkpoint.checkpointCid);
+        assert.equal(waiting.result_available, false);
         const resolved = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
           {signer: {...signer, sign: bytes => sign(null, bytes, key)}});
         assert.deepEqual(resolved.results.map(result => [result.status, result.status === 'invalid' ? result.reason : undefined]), [['invalid', 'InvalidResolution']]);
         terminalCause = 'InvalidResolution';
+        const unchanged = await run.status();
+        assert.equal(unchanged.status, 'waiting_checkpoint');
+        assert.deepEqual(unchanged.control, waiting.control);
+        assert.deepEqual(unchanged.checkpoint, waiting.checkpoint);
+        assert.equal(unchanged.result_available, false);
+        assert.deepEqual([credentialReads, tlsAttempts, peerConnections, posts], [0, 0, 0, 0]);
         const intactCheckpoint = await read<RunCheckpoint>('expiry-checkpoint.json');
         const wrongKey = generateKeyPairSync('ed25519').privateKey;
         const invalidProof = await client.resolveCheckpoints([{checkpoint: intactCheckpoint, decision: 'approved'}],
@@ -548,11 +564,15 @@ try {
         assert.deepEqual([JSON.parse(saved.resume_intent).state, state.run_id, state.status, state.result_available,
           state.terminal_error.code], ['completed', checkpoint.subject.runId, 'failed', false, terminalCause]);
       }
-      for (const namespace of ['client_model_call_ordinals', 'client_model_call_originals', 'client_model_call_settlements']) {
-        assert.equal(journal.prepare('SELECT 1 FROM actql_records WHERE namespace = ? LIMIT 1').get(namespace), undefined);
-      }
+      assertNoModelEntries(journal);
       registeredEvidence = adoptedRegisteredEvidence(resolve('.state'), reference!.runDefinitionCid);
       assert.deepEqual(registeredEvidence, []);
+    } else if (missingBinding) {
+      assertNoModelEntries(journal);
+      if (adopted) {
+        registeredEvidence = adoptedRegisteredEvidence(resolve('.state'), reference!.runDefinitionCid);
+        assert.deepEqual(registeredEvidence, []);
+      }
     } else if (adopted) {
       registeredEvidence = adoptedRegisteredEvidence(resolve('.state'), reference!.runDefinitionCid);
       assert.equal(registeredEvidence.length, park ? 0 : 1);

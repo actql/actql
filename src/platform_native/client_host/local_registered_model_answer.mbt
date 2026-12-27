@@ -17,6 +17,7 @@ pub(all) enum NativeLocalRegisteredModelAnswerIssue {
 ///|
 priv enum NativeLocalRegisteredModelAnswerRead {
   MissingModelAnswerTarget
+  MissingModelAnswerInput
   WaitingForModelAnswer(NativeLocalRegisteredModelReview)
   RecordedModelAnswer(@host.ClientClosedModelCheckpointOriginal)
 }
@@ -77,6 +78,9 @@ fn NativeLocalJournalCapture::read_registered_model_review(
             bytes => fund_task_read(bytes) is Ok(_),
           ).bind(result => {
             guard current() else { return Err(AuthorizationDenied) }
+            guard result is Some(result) else {
+              return Ok(MissingModelAnswerInput)
+            }
             // Only the bound Checkpoint and original Run/Submission are needed
             // for signing. The execution path independently restores its input.
             Ok(
@@ -1132,6 +1136,7 @@ fn NativeLocalJournalCapture::apply_registered_model_answer(
   }
   let review = match original {
     MissingModelAnswerTarget => return Err(RegisteredModelAnswerNotFound)
+    MissingModelAnswerInput => return Err(RegisteredModelAnswerInvalidBinding)
     WaitingForModelAnswer(value) => value
     RecordedModelAnswer(value) =>
       return self.observe_recorded_model_answer(

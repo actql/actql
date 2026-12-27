@@ -50,7 +50,12 @@ fn read_native_model_checkpoint_resume_input(
         with_saved_model_read(store, operations.publication_read, read => {
           read_native_model_checkpoint_holding(
             read, artifact, limits, crypto, key, at, current, fund, fund_physical,
-          ).map(pair => (pair.0, (pair.1.0, pair.1.1, key)))
+          ).bind(holding => {
+            guard holding is Some(pair) else {
+              return Err(PublicationObservation(Database(@sqlite.NotFound)))
+            }
+            Ok((pair.0, (pair.1.0, pair.1.1, key)))
+          })
         })
       })
     },
@@ -234,7 +239,7 @@ fn read_native_model_checkpoint_holding(
   (
     @checkpoint.ModelCheckpointBinding,
     (@host.ClientModelResumeInputOriginal, Array[Bytes]),
-  ),
+  )?,
   NativeClientRunJournalIssue,
 ] {
   read
@@ -282,8 +287,10 @@ fn read_native_model_checkpoint_holding(
             Err(issue) => return Err(PublicationObservation(issue))
           }
         }
-        Ok((binding, (input, source_captures)))
+        Ok(Some((binding, (input, source_captures))))
       }
+      // Only the captured input named by this waiting continuation may be absent.
+      Err(_) if failed is Some(Database(@sqlite.NotFound)) => Ok(None)
       Err(_) =>
         Err(
           failed
