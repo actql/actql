@@ -36,7 +36,7 @@ type AcceptancePorts = Readonly<{
 } & ({program: PackedEffectInventoryProgram; cliHandoff?: never} | {program: 'reviewer-handoff'; cliHandoff: CliHandoff})>;
 export const effectInventoryPrograms = [
   'alpha-both-positions', 'beta-both-positions',
-  'missing-mapping-refusal', 'mixed-multistage-refusal', 'waiting-cancellation',
+  'missing-mapping-refusal', 'foreign-mapping-refusal', 'mixed-multistage-approved', 'waiting-cancellation',
   'lost-reply', 'singular-control', 'reviewer-metadata',
 ] as const;
 export type PackedEffectInventoryProgram = typeof effectInventoryPrograms[number] | 'forward-alpha';
@@ -115,6 +115,7 @@ type Site = Omit<Awaited<ReturnType<typeof openInventoryProvider>>, 'api' | 'ori
   signer: Omit<Signer, 'authorityScopeCid'>;
   reviewer?: Omit<Signer, 'authorityScopeCid'>;
   reopenOriginal(): Promise<void>;
+  verifyCold(saved: SavedRun, rows: readonly CapturedRow[], markers: readonly string[]): Promise<{receipts: string[]; separateProcess: boolean; mode: 'local'}>;
   suspendAfterApproval(checkpoint: CheckpointSummary): void;
   starts(): readonly RunReference[];
   setReviewerResolveCurrent(allowed: boolean): void;
@@ -186,6 +187,68 @@ async function openInventoryProvider(publishEffect: AcceptancePorts['publishEffe
     await api.close();
     throw failure;
   }
+}
+
+type ColdRead = Readonly<{directory: string; saved: SavedRun; rows: readonly CapturedRow[]}>;
+
+function publishedMembers(directory: string, ref: RunReference) {
+  const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const heads = journal.prepare(`SELECT record_key FROM actql_records WHERE namespace = 'public_index'
+      AND json_extract(CAST(body AS TEXT), '$[0]') = 'committed-publication-head-v1'
+      AND json_extract(CAST(body AS TEXT), '$[1][0]') = ?
+      AND json_extract(CAST(body AS TEXT), '$[1][1]') = ?
+      AND json_extract(CAST(body AS TEXT), '$[1][2]') = ?`).all(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid);
+    assert.equal(heads.length, 1);
+    // A row shared by two Mappings can carry the same DispatchKey. Bind each
+    // physical marker to the original dispatch and its own member receipt.
+    const receipts = journal.prepare(`SELECT r.record_key, r.body, json_extract(CAST(d.body AS TEXT), '$.dispatch_key') AS marker
+      FROM actql_records AS r JOIN actql_records AS d ON d.namespace = 'client_effect_ledger_entries'
+        AND json_extract(CAST(d.body AS TEXT), '$.self_cid') = json_extract(CAST(r.body AS TEXT), '$.dispatch_entry_cid')
+        AND json_extract(CAST(d.body AS TEXT), '$.effect_preview_cid') = json_extract(CAST(r.body AS TEXT), '$.effect_preview_cid')
+      JOIN actql_records AS run ON run.namespace = 'client_runs'
+        AND run.record_key = json_extract(CAST(d.body AS TEXT), '$.logical_request_scope_cid')
+      WHERE r.namespace = 'client_effect_row_receipt'
+        AND json_extract(json_extract(CAST(run.body AS TEXT), '$.request'), '$.authority_scope_cid') = ?
+        AND json_extract(json_extract(CAST(run.body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?
+      ORDER BY r.record_key`).all(ref.authorityScopeCid, ref.runDefinitionCid).map(({record_key, body, marker}) => {
+      assert(body instanceof Uint8Array && typeof record_key === 'string' && typeof marker === 'string');
+      const receipt = JSON.parse(Buffer.from(body).toString('utf8'));
+      assert.equal(receipt.typed_outcome.state, 'applied');
+      assert.equal(receipt.receipt_cid, record_key);
+      return {receipt, cid: record_key, marker};
+    });
+    assert.equal(receipts.length, 2);
+    assert.equal(receipts[0].receipt.effect_preview_cid, receipts[1].receipt.effect_preview_cid);
+    for (const key of ['receipt_cid', 'effect_member_preview_cid', 'dispatch_entry_cid', 'credential_use_cid']) {
+      const values = receipts.map(({receipt}) => receipt[key]);
+      for (const value of values) assert.match(value, /^sha256:[0-9a-f]{64}$/u);
+      assert.equal(new Set(values).size, 2, key);
+    }
+    return {receipts: receipts.map(row => row.cid), markers: receipts.map(row => row.marker).sort()};
+  } finally { journal.close(); }
+}
+
+// Read the HTTPS Run through the installed Local SDK in another process.
+// It has the same adopted operator and no provider credentials to lend.
+async function coldRead({directory, saved, rows}: ColdRead) {
+  const {connect} = await import('@actql/node');
+  let requests = 0;
+  const client = await connect({mode: 'local', durability: 'durable', installation: {directory,
+    resolveEffectSecret: async () => {requests++; throw new Error('UnexpectedColdCredential'); }}});
+  try {
+    const run = await original(client, saved);
+    const status = await run.status();
+    assert.equal(status.run_id, saved.runId);
+    assert.equal(status.status, 'succeeded');
+    assert.deepEqual(await run.result('answer').all(), rows);
+  } finally { await client.close(); }
+  assert.equal(requests, 0);
+  return {pid: process.pid, ...publishedMembers(directory, saved.runRef)};
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '--cold-read') {
+  process.stdout.write(JSON.stringify(await coldRead(JSON.parse(process.argv[3]))));
 }
 
 async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, publishEffect, setup, program}: AcceptancePorts,
@@ -299,9 +362,21 @@ async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, 
           }
         }
       }
+      async function verifyCold(saved: SavedRun, rows: readonly CapturedRow[], markers: readonly string[]) {
+        const published = publishedMembers(selected.directory, saved.runRef);
+        assert.deepEqual(published.markers, [...markers].sort());
+        const data: ColdRead = {directory: selected.directory, saved, rows};
+        const {stdout} = await promisify(execFile)(process.execPath,
+          [fileURLToPath(import.meta.url), '--cold-read', JSON.stringify(data)],
+          {encoding: 'utf8', timeout: 30_000});
+        const cold = JSON.parse(stdout);
+        assert.ok(Number.isSafeInteger(cold.pid) && cold.pid > 0 && cold.pid !== process.pid);
+        assert.deepEqual({receipts: cold.receipts, markers: cold.markers}, published);
+        return {receipts: published.receipts, separateProcess: true, mode: 'local' as const};
+      }
       const sites = opened.map(({provider, mapping, mappingCid, journalIdentity, observation, assertSend, unconsumedFaults}) =>
         ({provider, mapping, mappingCid, journalIdentity, observation, assertSend, unconsumedFaults, signer, reviewer,
-          withClient, reopenOriginal, suspendAfterApproval, starts: () => starts.slice(),
+          withClient, reopenOriginal, verifyCold, suspendAfterApproval, starts: () => starts.slice(),
           setReviewerResolveCurrent(allowed: boolean) {reviewerResolveCurrent = allowed;}}));
       return {sites, selectedFiles: selected.selectedFiles};
     }
@@ -322,37 +397,36 @@ async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, 
   }
 }
 
-async function refuse(sites: readonly Site[], mixed: boolean) {
+async function refuse(sites: readonly Site[], foreign: boolean) {
   const site = sites.find(peer => peer.provider === alpha);
   assert.ok(site);
   const before = {starts: site.starts(), providers: sites.map(peer => peer.observation())};
   await site.withClient(async client => {
-    const submissionRef = client.newSubmission({nonce: mixed ? 'unsupported-mixed-multistage-set' : 'absent-mapping'});
-    const mappings = mixed ? sites.map(peer => peer.mapping) :
+    const submissionRef = client.newSubmission({nonce: foreign ? 'foreign-mapping' : 'absent-mapping'});
+    // Both mappings were published. The foreign case installed only Alpha.
+    const mappings = foreign ? sites.map(peer => peer.mapping) :
       [{...site.mapping, mappingRef: 'mapping:gh-absent/issue_comments/create-0000000000000000.v1'}];
-    const authored = program(mappings, [{node_id: alpha.subjectId, comment: 'must never be sent'}], mixed);
+    const authored = program(mappings, [{node_id: alpha.subjectId, comment: 'must never be sent'}], foreign);
     await assert.rejects(client.startSource(authored, {format: 'json', submissionRef}));
     const lookup = await client.lookupSubmission(submissionRef);
     assert.deepEqual(lookup.submissionRef, submissionRef);
     assert.equal('admission' in lookup, false, 'preparation refusal has no Run');
     assert.deepEqual((await client.checkpoints()).items, []);
-    if (mixed) {
-      assert.equal(lookup.kind, 'preparation_failed');
-      assert.equal(lookup.problem.code, 'ClientProgramUnsupported');
-    } else {
-      assert.ok(lookup.kind === 'not_accepted' || lookup.kind === 'preparation_failed', JSON.stringify(lookup));
-    }
+    assert.ok(lookup.kind === 'not_accepted' || lookup.kind === 'preparation_failed', JSON.stringify(lookup));
+    if (foreign) assert.equal(lookup.problem.code, 'ClientProgramRejected');
   }).finally(() => assert.deepEqual({starts: site.starts(), providers: sites.map(peer => peer.observation())}, before,
     'preparation refusal records no start, provider I/O or secret read'));
 }
 
-async function begin(site: Site, nonce: string, rows: readonly CapturedRow[], confirmed = false) {
-  const sentBefore = site.observation().sends;
+async function begin(site: Site, nonce: string, rows: readonly CapturedRow[], confirmed = false,
+  members: readonly Site[] = [site]) {
+  const sentBefore = members.map(member => member.observation().sends);
   return site.withClient(async client => {
     const submissionRef = client.newSubmission({nonce});
-    const execution = await client.startSource(program([site.mapping], rows), {format: 'json', submissionRef});
+    const source = program(members.map(member => member.mapping), rows, members.length > 1);
+    const execution = await client.startSource(source, {format: 'json', submissionRef});
     const waiting = await waitingEffect(execution, confirmed);
-    assert.equal(site.observation().sends, sentBefore);
+    assert.deepEqual(members.map(member => member.observation().sends), sentBefore);
     assert.ok(site.starts().some(ref => ref.runDefinitionCid === execution.ref.runDefinitionCid),
       'the accepted Run reached physical start reservation');
     return {submissionRef, runRef: execution.ref, runId: waiting.run_id};
@@ -450,11 +524,14 @@ async function reviewerMetadata(site: Site, connectClient: typeof connect) {
 }
 
 async function approved(site: Site, body: string, lost: boolean,
-  cli?: CliHandoff, connectClient?: typeof connect) {
+  cli?: CliHandoff, connectClient?: typeof connect, members: readonly Site[] = [site]) {
   const rows = [{node_id: site.provider.subjectId, comment: body}];
-  const sentBefore = site.observation().sends;
-  const saved = await begin(site, lost ? 'lost-beta-response' : 'approved-' + body.replaceAll(' ', '-'), rows, cli !== undefined);
-  const beforeApproval = site.observation();
+  const observations = () => members.map(member => member.observation());
+  const sentBefore = observations().map(value => value.sends);
+  const saved = await begin(site, lost ? 'lost-beta-response' : 'approved-' + body.replaceAll(' ', '-'),
+    rows, cli !== undefined, members);
+  const beforeApproval = observations();
+  assert.deepEqual(beforeApproval.map(value => value.sends), sentBefore);
   const expectedStatus = lost ? 'needs_reconciliation' : 'succeeded';
   await site.reopenOriginal();
   const cliReceipt = await site.withClient(async (client, connection) => {
@@ -470,7 +547,7 @@ async function approved(site: Site, body: string, lost: boolean,
       assert.equal(checkpoint.checkpointId, checkpointId);
       return checkpoint;
     }
-    assert.deepEqual(site.observation(), beforeApproval);
+    assert.deepEqual(observations(), beforeApproval);
     if (cli === undefined) {
       const checkpoint = await checkpointFor(client);
       const signer = {...site.signer, authorityScopeCid: saved.runRef.authorityScopeCid};
@@ -498,13 +575,13 @@ async function approved(site: Site, body: string, lost: boolean,
       const foreignAnswer = await cli.sign(checkpoint, {...signer, sign: bytes => sign(null, bytes, wrongKey)});
       const refused = await reviewer.resolveCheckpoints([foreignAnswer]);
       assert.deepEqual(refused.results.map(item => item.status), ['invalid']);
-      assert.deepEqual(site.observation(), beforeApproval);
+      assert.deepEqual(observations(), beforeApproval);
       assert.deepEqual(await run.status(), waiting);
 
       site.setReviewerResolveCurrent(false);
       try {
         await assert.rejects(reviewer.resolveCheckpoints([answer]), {code: 'CheckpointAnswerDenied', status: 403});
-        assert.deepEqual(site.observation(), beforeApproval);
+        assert.deepEqual(observations(), beforeApproval);
         assert.deepEqual(await run.status(), waiting);
       } finally {site.setReviewerResolveCurrent(true);}
       const {resolution_cid: resolutionCid} = JSON.parse(answer.resolutionWire);
@@ -512,7 +589,7 @@ async function approved(site: Site, body: string, lost: boolean,
         resolutionCid, decision: 'approved', status}]});
       const reviewerConnection = {...connection, token: reviewerToken, answer};
       assert.equal((await run.status()).status, 'waiting_checkpoint');
-      assert.equal(site.observation().sends, sentBefore);
+      assert.deepEqual(observations().map(value => value.sends), sentBefore);
       assert.deepEqual(await cli.resolve(reviewerConnection), acknowledged('committed'));
       const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
       assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -533,7 +610,7 @@ async function approved(site: Site, body: string, lost: boolean,
       const resumed = await run.status({signal});
       assert.equal(resumed.status, 'resuming', JSON.stringify(resumed));
       assert.equal(resumed.run_id, saved.runId);
-      assert.deepEqual(site.observation(), beforeApproval);
+      assert.deepEqual(observations(), beforeApproval);
       // Status and wait are read-only. Let the authorized cold Host claim the
       // already approved intent through its public reconciliation operation.
       const continued = await run.reconcile({signal});
@@ -549,16 +626,19 @@ async function approved(site: Site, body: string, lost: boolean,
     if (cli) assert.deepEqual(await cli.observe({...connection, runRef: saved.runRef, operation: 'read'}), rows);
   });
   if (cli === undefined) {
-    assert.equal(site.observation().sends, sentBefore, 'Persisting approval before cold execution sends nothing');
+    assert.deepEqual(observations(), beforeApproval, 'Persisting approval before cold execution sends nothing');
     await site.reopenOriginal();
     await readOriginal(true);
   }
-  const occurrenceMarker = site.assertSend(sentBefore, body);
-  const completed = site.observation();
+  const markers = members.map((member, index) => member.assertSend(sentBefore[index], body));
+  const completed = observations();
   await site.reopenOriginal();
   await readOriginal(false);
-  assert.deepEqual(site.observation(), completed, 'Cold reread never replays the original Effect or borrows credentials');
-  return {...saved, rows, occurrenceMarker, sends: completed.sends - sentBefore, coldProviderRequests: 0, ...cliReceipt};
+  const cold = members.length > 1 ? await site.verifyCold(saved, rows, markers) : undefined;
+  assert.deepEqual(observations(), completed, 'Cold reread never replays the original Effect or borrows credentials');
+  const sends = completed.reduce((total, value, index) => total + value.sends - sentBefore[index], 0);
+  return {...saved, rows, occurrenceMarker: markers[0], sends, coldProviderRequests: 0,
+    ...(cold && {cold, occurrenceMarkers: markers}), ...cliReceipt};
 }
 
 export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePorts) {
@@ -573,9 +653,12 @@ export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePor
     setDefaultCACertificates([...originalCAs, tls.ca.toString('utf8')]);
     const cli = name === 'reviewer-handoff' ? ports.cliHandoff : undefined;
     const metadata = name === 'reviewer-metadata';
-    const plural = name !== 'singular-control' && name !== 'reviewer-handoff' && !metadata;
-    const providers = name.endsWith('-refusal') || name === 'waiting-cancellation' ||
-      name === 'lost-reply' ? [beta, alpha] : [alpha, beta];
+    const mixed = name === 'mixed-multistage-approved';
+    const plural = name !== 'singular-control' && name !== 'reviewer-handoff' && !metadata && name !== 'foreign-mapping-refusal';
+    // The authored row names one node. Each independent HTTPS origin owns
+    // that identifier in its own repository and validates its own subject.
+    const providers = mixed ? [{...beta, subjectId: alpha.subjectId}, alpha] :
+      name.endsWith('-refusal') || name === 'waiting-cancellation' || name === 'lost-reply' ? [beta, alpha] : [alpha, beta];
     const result = await withInventorySites(ports, root, providers, tls, name === 'lost-reply', cli !== undefined || metadata, plural,
       async (sites, selectedFiles, oppositeOrder) => {
         const selectedProvider = name === 'beta-both-positions' || name === 'lost-reply' ? beta : alpha;
@@ -586,7 +669,8 @@ export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePor
         const runs: Awaited<ReturnType<typeof approved>>[] = [];
         let metadataEvidence;
         if (metadata) metadataEvidence = await reviewerMetadata(site, ports.connect);
-        else if (name.endsWith('-refusal')) await refuse(sites, name === 'mixed-multistage-refusal');
+        else if (name.endsWith('-refusal')) await refuse(sites, name === 'foreign-mapping-refusal');
+        else if (mixed) runs.push(await approved(site, 'must never be sent', false, undefined, undefined, sites));
         else if (name === 'waiting-cancellation') await cancelled(site);
         else {
           const body = name === 'lost-reply' ? 'beta lost reply' :
@@ -602,9 +686,9 @@ export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePor
             assert.notEqual(runs[0].occurrenceMarker, runs[1].occurrenceMarker);
           }
         }
-        assert.deepEqual(peer?.observation(), untouched, 'the unselected Site retains no additional provider or secret activity');
+        if (!mixed) assert.deepEqual(peer?.observation(), untouched, 'the unselected Site retains no additional provider or secret activity');
         const providerSends = sites.map(member => member.observation().sends);
-        assert.deepEqual(providerSends, sites.map(member => member === site ? runs.length : 0));
+        assert.deepEqual(providerSends, sites.map(member => mixed || member === site ? runs.length : 0));
         return {program: name, providerOrder: providers.map(provider => provider.name), selectedFiles,
           distinctCredentialJournals: sites.length, providerSends, runs, result: runs.at(-1), metadataEvidence};
       });

@@ -77,7 +77,7 @@ try {
   const setup = join(repository, 'scripts/fixtures/native-github-effect-inventory-adoption.mjs');
   const successfulPrograms = new Set<string>();
   const failures: Error[] = [];
-  for (const program of [...effectObservationPrograms, 'missing-mapping-refusal', 'mixed-multistage-refusal']) {
+  for (const program of [...effectObservationPrograms, 'missing-mapping-refusal', 'foreign-mapping-refusal', 'mixed-multistage-approved']) {
     try {
       const child = await run(process.execPath, ['scripts/fixtures/packed-effect-inventory.mjs', setup, program]);
       const receipt = child.stdout.match(/^PACKED_EFFECT_INVENTORY (.+)$/mu);
@@ -93,8 +93,8 @@ try {
   if (failures.length > 0) throw new AggregateError(failures, 'Fixed release Effect programs failed');
   const count = (...programs: string[]) => programs.filter(program => successfulPrograms.has(program)).length;
   const result = {
-    successfulPluralRuns: count('forward-alpha'),
-    preparationRefusals: count('missing-mapping-refusal', 'mixed-multistage-refusal'),
+    successfulPluralRuns: count('forward-alpha', 'mixed-multistage-approved'),
+    preparationRefusals: count('missing-mapping-refusal', 'foreign-mapping-refusal'),
     cancelledWithoutSend: count('waiting-cancellation'),
     unknownAfterRestart: count('lost-reply'),
   };
