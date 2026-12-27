@@ -184,6 +184,17 @@ async fn InstalledLocalRuntime::initialize_site_material(
       is Err(_) {
       return site_refused("InstalledSourceInitializationUnavailable")
     }
+    if !shared.is_empty() && context is Some(context) {
+      match
+        journal.retain_adopted_sdk_site_check_wire_in_original_read(
+          context.environment,
+        ) {
+        Ok(_) => ()
+        Err(ConfigurationLimit) => return site_refused("ConfigurationLimit")
+        Err(_) =>
+          return site_refused("InstalledSourceInitializationUnavailable")
+      }
+    }
     original.project_http = authored
     Ok(has_registered_effect)
   })

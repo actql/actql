@@ -73,6 +73,10 @@ struct NativeLocalJournalCapture {
     NativeLocalAdoptionIssue,
   ]?
   mut read_transfer : NativeLocalReadTransfer?
+  mut installed_source_check_wire : (
+    NativeLocalSelectedFile,
+    @environment.WireEnvironment,
+  )?
   mut configured_account_observation : NativeLocalConfiguredAccountObservation?
   mut read_accounts : @authorization.AccountDecisionMemo?
   mut configured_decisions : @authorization.AccountDecisionMemo?
@@ -136,6 +140,7 @@ pub fn prepare_native_local_journal_capture(
     async_read: None,
     read_material: None,
     read_transfer: None,
+    installed_source_check_wire: None,
     configured_account_observation: None,
     read_accounts: None,
     configured_decisions: None,
@@ -298,6 +303,7 @@ pub fn NativeLocalJournalCapture::close(
   let issue = match result {
     Ok(_) => {
       self.file_site_placement = None
+      self.installed_source_check_wire = None
       self.cleanup_acknowledged = true
       None
     }

@@ -570,6 +570,47 @@ fn NativeLocalJournalCapture::read_adopted_sdk_check_environment_in_original_rea
 }
 
 ///|
+/// Retain the wire already constructed on this Host's installation Read.
+/// Each later Read still selects its own current Account and file original.
+pub fn NativeLocalJournalCapture::retain_adopted_sdk_site_check_wire_in_original_read(
+  self : Self,
+  environment : @checked.CheckEnvironment,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.async_read is Some(installing) &&
+    installing.entry.ownership is HostInstallation &&
+    self.retained_operator_settings() is Some((_, name, evidence)) &&
+    self.opening is JournalAcquired(host) else {
+    return Err(CustodyLost)
+  }
+  let body = self.selected_configuration_in_original_read(name)
+  guard body is Ok(body) else { return body.map(_ => ()) }
+  if body.length() <= local_runtime_environment_max_bytes {
+    return Ok(())
+  }
+  let wire = @checked.checking_environment_wire(environment)
+  guard host.session.settings.files.iter().find_first(file => file.name == name)
+    is Some(file) &&
+    file.body == body &&
+    @environment.cid(wire) == evidence &&
+    local_runtime_check_environment_is_original(wire, file) else {
+    return Err(CustodyLost)
+  }
+  guard @execution.preparation_representation_cost({
+      record_headers: 1L,
+      reference_slots: 2L,
+      scalar_words: 0L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(bytes) &&
+    self.fund_saved_result_read_metadata(bytes, bytes) else {
+    return Err(ConfigurationLimit)
+  }
+  self.installed_source_check_wire = Some((file, wire))
+  Ok(())
+}
+
+///|
 fn NativeLocalJournalCapture::read_adopted_check_wire_in_original_read(
   self : Self,
   name : String,
@@ -578,6 +619,20 @@ fn NativeLocalJournalCapture::read_adopted_check_wire_in_original_read(
   self
   .selected_configuration_in_original_read(name)
   .bind(body => {
+    if self.installed_source_check_wire is Some((original, wire)) &&
+      original.name == name {
+      guard self.opening is JournalAcquired(host) &&
+        host.session.settings.files.iter().find_first(file => file.name == name)
+        is Some(file) &&
+        file.generation == original.generation &&
+        file.content_cid == original.content_cid &&
+        body == original.body &&
+        @environment.cid(wire) == evidence &&
+        local_runtime_check_environment_is_original(wire, file) else {
+        return Err(CustodyLost)
+      }
+      return Ok(wire)
+    }
     let utf16 = body.length().to_int64() * 2L
     if !self.fund_saved_result_read_metadata(utf16, utf16) {
       return Err(ConfigurationLimit)
