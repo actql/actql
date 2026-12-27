@@ -1578,7 +1578,7 @@ const explicitEffectControl = (mode: typeof packedEffectControlCases[number], pi
   targetUnchanged: true, firstClose: {attempted: true, returned: true}, aliveScopedFD: {before: 0, after: 0},
   workObservation: {complete: true, sourceAcquisitionStarts: 0, modelCallStarts: 0, effectReplacementReturns: 0},
   ...(mode === 'approve-deny' ? {runStatus: 'waiting_checkpoint',
-    refusal: {code: 'ExecutionAuthorizationDenied', action: 'deny', operation: 'sign'}}
+    refusal: {code: 'CheckpointLookupUnavailable'}, reviewRestored: true}
     : mode === 'publication-io-failure' ? {
       counts: {sourceStarts: 2, modelStarts: 4, modelResponses: 4, modelSuccesses: 4, effectWrites: 0},
       modelUnits: 2, modelOccurrences: 4, state: {status: 'failed', resultAvailable: false, physicalStop: 'confirmed'},
@@ -1607,7 +1607,9 @@ test('normal Effect controls require original current refusals, zero actual writ
   }
   const changed = explicitEffectControl('changed-current'); changed.refusal!.code = 'ACTQL_E_UNPUBLISHED_RUN';
   assert.throws(() => assertMockEffectControlOutcome(changed as Parameters<typeof assertMockEffectControlOutcome>[0], changed.mode, changed.pid));
-  const deny = explicitEffectControl('approve-deny'); deny.refusal!.operation = 'write';
+  const restored = explicitEffectControl('approve-deny'); restored.reviewRestored = false;
+  assert.throws(() => assertMockEffectControlOutcome(restored as Parameters<typeof assertMockEffectControlOutcome>[0], restored.mode, restored.pid));
+  const deny = explicitEffectControl('approve-deny'); deny.refusal!.code = 'ExecutionAuthorizationDenied';
   assert.throws(() => assertMockEffectControlOutcome(deny as Parameters<typeof assertMockEffectControlOutcome>[0], deny.mode, deny.pid));
 });
 

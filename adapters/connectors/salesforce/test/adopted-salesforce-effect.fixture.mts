@@ -93,6 +93,20 @@ async function updateCheckpoint(client: UpdateClient, checkpointId: string, chec
   return checkpoint;
 }
 
+async function originalUpdateReview(client: UpdateClient, waiting: RunState) {
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assert.ok(waiting.checkpoint);
+  const {checkpoint_id, checkpoint_cid} = waiting.checkpoint;
+  const summary = await updateCheckpoint(client, checkpoint_id, checkpoint_cid);
+  const review = await client.reviewCheckpoint(summary);
+  const projection = JSON.parse(new TextDecoder().decode(review.bytes));
+  assert.equal(review.checkpointCid, checkpoint_cid);
+  assert.equal(review.artifactCid, summary.reviewProjectionCid);
+  assert.equal(projection.review_projection_cid, summary.reviewProjectionCid);
+  assert.equal(projection.effect_preview_cid, summary.requiredArtifact.cid);
+  return Buffer.from(review.bytes).toString('base64');
+}
+
 function stopAtCaptureCommit(directory: string, at: CaptureStop) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journal = join(directory, stateDirectory, journalDatabaseFile);
@@ -326,6 +340,7 @@ type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: 
   transport: Transport; physicalStop?: 'confirmed' | 'unknown';
   executionAttempts?: readonly WireRunExecutionAttempt[]} & (
   {status: 'succeeded'; rows: readonly Record<string, unknown>[]; result?: 'answer' | 'updates'} |
+  {status: 'waiting_checkpoint'; held: RunState; review: string} |
   {status: 'cancelled'; result: 'answer' | 'updates'} |
   {status: 'needs_reconciliation'; result?: 'answer' | 'updates';
     unresolvedEffect?: {submissionRef: SubmissionReference; recordedState: RunState}} |
@@ -470,6 +485,10 @@ if (process.argv[2] === 'read-committed-source-update') {
     }
     if (input.status === 'succeeded') {
       assert.deepEqual(await run.result(input.result ?? 'updates').all(), input.rows);
+    } else if (input.status === 'waiting_checkpoint') {
+      assert.deepEqual(state, input.held);
+      assert.equal(await originalUpdateReview(client, state), input.review);
+      await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
     } else {
       if (input.status === 'running') {
         const found = await client.lookupSubmission(input.submissionRef);
@@ -785,6 +804,63 @@ export function registerSalesforceApprovalTests() {
     assert.deepEqual(await resume(), completed);
     assert.equal(org.seen.length, traffic);
   });
+
+  for (const hostSignOutcome of ['deny', 'allow'] as const) {
+    test(`adopted Local Host Sign ${hostSignOutcome} keeps the original UPDATE and Review across processes`, async t => {
+      const id = 'a00000000000001';
+      const {directory, held, hostInput, open, org, run, writes} = await holdAdoptedSalesforceUpdate(
+        t, 'local-host-sign', {initialTransport: 'local', valuesIds: [id], effectReviewReaders: [principal], hostSignOutcome});
+      assert.ok(held.checkpoint);
+      const account = await readFile(hostInput.accountPath);
+      const attempts = () => readSourceJournal(directory, database => database.prepare(`
+        SELECT namespace, record_key, revision FROM actql_records
+        WHERE namespace IN ('client_runs', 'client_local_grant_originals', 'client_local_signing_candidate_originals',
+          'client_local_signing_result_originals', 'client_local_host_attestation_prepared_originals',
+          'client_effect_response_meta', 'client_effect_row_receipt')
+        ORDER BY namespace, record_key`).all());
+      const before = attempts();
+      assert.deepEqual(before.map(row => row.namespace), ['client_runs']);
+      const initial = org.seen.length;
+      const {client, close} = await open('local');
+      let review: string;
+      try {
+        const original = await client.attach(run.ref);
+        assert.deepEqual(original.ref, run.ref);
+        assert.deepEqual(await original.status(), held);
+        review = await originalUpdateReview(client, held);
+        assert.equal(org.seen.length, initial);
+        if (hostSignOutcome === 'deny') {
+          await assert.rejects(client.approve(held.checkpoint.checkpoint_id), {
+            code: 'ExecutionAuthorizationDenied',
+            authorization: {action: 'deny', reason: 'explicit', tuple: {operation: 'sign'}},
+          });
+          assert.deepEqual(await original.status(), held);
+          assert.equal(await originalUpdateReview(client, held), review);
+        } else {
+          const reply = await client.approve(held.checkpoint.checkpoint_id);
+          assert.equal(reply.signed.length, 1);
+          assert.deepEqual(reply.results.map(result => result.status), ['committed']);
+          const terminal = await original.wait({signal: AbortSignal.timeout(12_000)});
+          assert.equal(terminal.run_id, held.run_id);
+          assert.equal(terminal.status, 'succeeded');
+        }
+      } finally {await close();}
+      const cold = {host: hostInput, ref: run.ref, expectedRunId: held.run_id, transport: 'local'} as const;
+      const traffic = org.seen.length;
+      if (hostSignOutcome === 'deny') {
+        assert.equal(traffic, initial);
+        assert.deepEqual(attempts(), before);
+        assert.notEqual(await verifyColdUpdate({...cold, status: 'waiting_checkpoint', held, review}), process.pid);
+        assert.deepEqual(attempts(), before);
+        assert.deepEqual(writes(), []);
+      } else {
+        assert.notEqual(await verifyColdUpdate({...cold, status: 'succeeded', result: 'answer', rows: [{id}]}), process.pid);
+        assert.deepEqual(writes().map(item => item.method), ['PATCH']);
+      }
+      assert.equal(org.seen.length, traffic);
+      assert.deepEqual(await readFile(hostInput.accountPath), account);
+    });
+  }
 
   test('an immediate Salesforce target read is authorized again before the approved UPDATE', async t => {
     const id = 'a00000000000001';

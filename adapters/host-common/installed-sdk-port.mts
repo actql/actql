@@ -128,6 +128,14 @@ function installedSdkConnector(host: InstalledSdkOperations, original: unknown,
         signal?.throwIfAborted();
         const reply = host.clientInstalledLocalSignEffectCheckpoint(lease,
           summary.checkpointId, summary.checkpointCid, decision === 'approved', now());
+        // Only this pre-sign refusal has a confirmed Host decision. Do not
+        // infer the tuple from a Reviewer error or a failed resolve exchange.
+        if (reply.$tag === 0 && reply._0 === 'CheckpointHostSignDenied') {
+          const code = 'ExecutionAuthorizationDenied';
+          throw new ClientError(code, {status: clientErrorHttpStatus(code),
+            authorization: Object.freeze({action: 'deny', reason: 'explicit',
+              tuple: Object.freeze({operation: 'sign'})})});
+        }
         return requireHostOperationReply(reply);
       },
       async perform(operation, request, signal) {

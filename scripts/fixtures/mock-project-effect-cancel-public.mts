@@ -14,9 +14,8 @@ type CheckpointSummary = Exclude<Parameters<Client['reviewCheckpoint']>[0], stri
 type Handoff = {template: string; variant: string; before: FileSnapshot; ref: RunReference;
   runId: string; checkpointId: string; summary: CheckpointSummary; reviewBase64: string};
 type ErrorCode = {code?: string};
-type AuthorizationFailure = ErrorCode & {authorization?: {action?: string; tuple?: {operation?: string}}};
 type Outcome = {mode: string; pid: number; originalRun: boolean; targetUnchanged: boolean;
-  accountWire?: string; currentChanged?: boolean; cancellationKind?: string; runStatus?: string;
+  reviewRestored?: boolean; currentChanged?: boolean; cancellationKind?: string; runStatus?: string;
   refusal?: unknown; terminalCode?: string; staleApprovalRefused?: boolean;
   effectInputRetirement?: {bytes: number; objects: number; firstClose: boolean};
   effectInputReopened?: {close: string; open: string}};
@@ -50,16 +49,7 @@ let retirementObstruction: string | undefined;
 try {
   assert.deepEqual(await targetState(), original.before);
   let expectedTarget = original.before;
-  if (mode === 'approve-deny') {
-    // Restrict only the existing operator-owned signing rule, as in the real
-    // Local Account control. Reopen must observe Deny without rewriting it.
-    const path = '.actql/mock-account/account.json';
-    const account = JSON.parse(await readFile(path, 'utf8')) as {entries: {operation?: {any_of?: string[]}; outcome: string}[]};
-    const rules = account.entries.filter(entry => entry.operation?.any_of?.includes('sign'));
-    assert.equal(rules.length, 1); rules[0].outcome = 'deny';
-    actual.accountWire = JSON.stringify(account);
-    await writeFile(path, actual.accountWire, {mode: 0o600});
-  } else if (mode === 'changed-current') {
+  if (mode === 'changed-current') {
     // Change BOTH captured rows so no untouched sibling can legitimately be
     // written. Preserve these external edits rather than restoring old bytes.
     const document = JSON.parse(original.before.bytes) as {salesforce: {Opportunity: {rows: {id: string; StageName: string}[]}}},
@@ -108,18 +98,48 @@ try {
     assert.equal(Buffer.from((await client.reviewCheckpoint(original.summary)).bytes).toString('base64'),
       original.reviewBase64);
     if (mode === 'approve-deny') {
-      assert.equal(await readFile('.actql/mock-account/account.json', 'utf8'), actual.accountWire);
-      await assert.rejects(client.approve(original.checkpointId), cause => {
-        actual.refusal = {code: (cause as AuthorizationFailure).code, action: (cause as AuthorizationFailure).authorization?.action,
-          operation: (cause as AuthorizationFailure).authorization?.tuple?.operation};
-        assert.equal((cause as AuthorizationFailure).code, 'ExecutionAuthorizationDenied');
-        assert.equal((cause as AuthorizationFailure).authorization?.action, 'deny');
-        assert.equal((cause as AuthorizationFailure).authorization?.tuple?.operation, 'sign');
-        return true;
-      });
+      // A changed source does not replace the adopted Account. The separately
+      // adopted Sign-deny test exercises the actual Host decision.
+      const held = observeEffectInputRetirement('.actql', original);
+      assertHeldEffectInput(held);
+      const path = join('.actql', 'source', 'account.json');
+      const adopted = join('.actql', 'state', 'account.json');
+      const body = await readFile(path);
+      assert.deepEqual(await readFile(adopted), body);
+      const account = JSON.parse(body.toString('utf8')) as {entries: {operation?: {any_of?: string[]}; outcome: string}[]};
+      const rules = account.entries.filter(entry => entry.operation?.any_of?.includes('sign'));
+      assert.equal(rules.length, 1);
+      assert.deepEqual(rules[0]!.operation!.any_of, ['sign']);
+      assert.equal(rules[0]!.outcome, 'allow');
+      rules[0]!.outcome = 'deny';
+      const denied = JSON.stringify(account);
+      try {
+        await writeFile(path, denied);
+        assert.equal(await readFile(path, 'utf8'), denied);
+        await assert.rejects(client.approve(original.checkpointId), cause => {
+          const failure = cause as ErrorCode & {authorization?: unknown; signed?: unknown};
+          assert.equal(failure.code, 'CheckpointLookupUnavailable');
+          assert.equal(failure.authorization, undefined);
+          assert.equal(failure.signed, undefined);
+          actual.refusal = {code: failure.code};
+          return true;
+        });
+        assert.equal(await readFile(path, 'utf8'), denied);
+      } finally {
+        await writeFile(path, body);
+      }
+      assert.deepEqual(await readFile(path), body);
+      assert.deepEqual(await readFile(adopted), body);
       const state = await execution.status();
       assert.equal(state.run_id, original.runId); assert.equal(state.status, 'waiting_checkpoint');
+      assert.equal(state.checkpoint!.id, original.checkpointId);
       actual.runStatus = state.status;
+      assert.deepEqual(state.checkpoint, before.checkpoint);
+      assert.deepEqual(observeEffectInputRetirement('.actql', original), held);
+      const review = await client.reviewCheckpoint(original.summary);
+      assert.equal(review.artifactCid, original.summary.reviewProjectionCid);
+      assert.equal(Buffer.from(review.bytes).toString('base64'), original.reviewBase64);
+      actual.reviewRestored = true;
     } else {
       const answer = await client.approve(original.checkpointId);
       await save('.approval.json', answer);
@@ -203,7 +223,6 @@ try {
     actual.refusal = work.effectPreflightFailure; actual.staleApprovalRefused = true;
   }
 } catch {workFailed = true;}
-delete actual.accountWire;
 console.log(JSON.stringify({...actual, phase: 'cancel',
   status: failed || closeFailed || diagnosticFailed || !fdClosed || workFailed ? 'failed' : 'passed',
   primaryCode: primary?.code, cleanupCode: closeFailure?.code, diagnosticCode: diagnosticFailure?.code,

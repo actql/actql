@@ -18,6 +18,7 @@ struct NativeLocalSigningAccountBinding {
 ///|
 pub(all) enum NativeLocalSigningAccountIssue {
   SigningUnavailable
+  HostSignDenied
   SigningSelection(@credential_resource.NativeLocalSigningKeySelectionIssue)
 }
 

@@ -212,7 +212,7 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
     read.original_subject_after_current() is Ok(subject) else {
     return Err(SavedResolutionUnavailable)
   }
-  let decided_at = match
+  let replay = match
     self.initial_checkpoint_signing_time(
       request,
       artifact,
@@ -220,8 +220,11 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
       action == "approve",
     ) {
     Err(issue) => return Err(issue)
-    Ok(Some(value)) => value
-    Ok(None) =>
+    Ok(value) => value
+  }
+  let decided_at = match replay {
+    Some(value) => value
+    None =>
       match
         @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64()) {
         Some(value) => value
@@ -241,6 +244,16 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  // Only the original three empty signing slots establish a fresh answer.
+  // Refuse an explicit Host denial before even the first Reviewer grant.
+  // A replay keeps its original proofs and uncertainty. The actual Host
+  // signing operation always restores and checks its own Account again.
+  if replay is None {
+    match binding.checkpoint_attestation_account(key) {
+      Ok(_) => ()
+      Err(issue) => return Err(SavedResolutionAccount(issue))
+    }
   }
   let actor = if issuer is Some(_) {
     binding.installed.reviewer.reviewer_id
@@ -707,6 +720,25 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
 }
 
 ///|
+// Host Sign has a separate subject even when the Reviewer is configured.
+fn NativeLocalEffectReviewerBinding::checkpoint_attestation_account(
+  self : Self,
+  key : NativeLocalReviewerProofKey,
+) -> Result[
+  NativeLocalInitialHostSigningAccount,
+  NativeLocalSigningAccountIssue,
+] {
+  if key is (ExternalEffectReviewerKey(_) | ConfiguredReviewerKey(_)) &&
+    self.approval_scope.capture() is Some(capture) {
+    self.host.restore_initial_host_account_for_configured_answer(
+      capture, "host.json", self.installed,
+    )
+  } else {
+    self.host.restore_initial_host_signing_account(self.installed)
+  }
+}
+
+///|
 fn prepare_saved_checkpoint_attestation(
   authenticated : NativeLocalAuthenticatedEffectReviewer,
   materials : NativeLocalReviewerProofMaterials,
@@ -715,22 +747,9 @@ fn prepare_saved_checkpoint_attestation(
   NativeLocalInitialHostAttestationSigning,
   NativeLocalSavedEffectResolutionIssue,
 ] {
-  let binding = authenticated.binding
-  let host = binding.host
-  // Read/Resolve authority cannot become Host Sign authority. This existing
-  // owner restores its independent actual initialized subject and Account.
-  let account = match
-    (if materials.key
-      is (ExternalEffectReviewerKey(_) | ConfiguredReviewerKey(_)) &&
-      binding.approval_scope.capture() is Some(capture) {
-      host.restore_initial_host_account_for_configured_answer(
-        capture,
-        "host.json",
-        binding.installed,
-      )
-    } else {
-      host.restore_initial_host_signing_account(binding.installed)
-    }) {
+  let account = match authenticated.binding.checkpoint_attestation_account(
+    materials.key,
+  ) {
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionAccount(issue))
   }

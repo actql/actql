@@ -140,6 +140,44 @@ test "an unreturned checkpoint answer cannot enter original Work" {
 }
 
 ///|
+test "only a fresh Host Sign denial identifies the signing operation" {
+  let denied = installed_saved_effect_answer_issue(
+    SavedEffectAnswerSigning(SavedResolutionAccount(HostSignDenied)),
+  )
+  assert_eq(
+    installed_checkpoint_signing_failure_code(denied),
+    "CheckpointHostSignDenied",
+  )
+  let reviewer = installed_saved_effect_answer_issue(
+    SavedEffectAnswerSigning(
+      SavedResolutionReviewer(ReviewerJournal(AuthorizationDenied)),
+    ),
+  )
+  assert_eq(
+    installed_checkpoint_signing_failure_code(reviewer),
+    "ExecutionAuthorizationDenied",
+  )
+  let unavailable = installed_saved_effect_answer_issue(
+    SavedEffectAnswerSigning(SavedResolutionAccount(SigningUnavailable)),
+  )
+  assert_eq(
+    installed_checkpoint_signing_failure_code(unavailable),
+    "CheckpointSignerUnavailable",
+  )
+  for issue in [denied, reviewer, unavailable] {
+    let uncertain = installed_checkpoint_answer_failure(issue, true)
+    assert_eq(
+      installed_checkpoint_resolution_failure_code(uncertain),
+      "ClientTransportUnknown",
+    )
+    assert_eq(
+      installed_checkpoint_signing_failure_code(uncertain),
+      "CheckpointSignerUnavailable",
+    )
+  }
+}
+
+///|
 test "a definite refusal before the first answer keeps its failure class" {
   let mut entered = 0
   let result = run_checkpoint_answer_batch(

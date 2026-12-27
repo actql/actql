@@ -11,6 +11,8 @@ fn installed_saved_effect_answer_issue(
       SavedResolutionSigning(OriginalSigningJournal(AuthorizationDenied))
       | SavedResolutionReviewer(ReviewerJournal(AuthorizationDenied)),
     ) => Adoption(Journal(AuthorizationDenied))
+    SavedEffectAnswerSigning(SavedResolutionAccount(HostSignDenied)) =>
+      EffectCheckpointAnswer(issue)
     SavedEffectAnswerSigning(_) => Adoption(CustodyLost)
     SavedEffectAnswerEntry(_)
     | SavedEffectAnswerResume(_)
@@ -120,13 +122,23 @@ pub fn client_installed_local_sign_effect_checkpoint(
         Ok(_) => Err(Adoption(CustodyLost))
         Err(issue) => Err(issue)
       }
-    }).map_err(issue => {
-      match issue {
-        Adoption(Journal(AuthorizationDenied)) => "ExecutionAuthorizationDenied"
-        _ => "CheckpointSignerUnavailable"
-      }
-    })
+    }).map_err(installed_checkpoint_signing_failure_code)
   })
+}
+
+///|
+// Only the Local candidate request can observe this refusal before signing.
+// A submitted signed answer still uses the resolution/unknown outcome path.
+fn installed_checkpoint_signing_failure_code(
+  issue : InstalledLocalRuntimeIssue,
+) -> String {
+  match issue {
+    EffectCheckpointAnswer(
+      SavedEffectAnswerSigning(SavedResolutionAccount(HostSignDenied)),
+    ) => "CheckpointHostSignDenied"
+    Adoption(Journal(AuthorizationDenied)) => "ExecutionAuthorizationDenied"
+    _ => "CheckpointSignerUnavailable"
+  }
 }
 
 ///|

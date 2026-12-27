@@ -69,6 +69,38 @@ test "installed Host signing subject restores exact actor and still requires act
 
 ///|
 #cfg(target="native")
+test "explicit Host Sign denial is distinct from missing Sign before any claim" {
+  let (host, file) = initial_reviewer_fixture(
+    "installed-host-subject-explicit-deny",
+    account=installed_host_subject_account.replace(
+      old="\"host-sign\",\"outcome\":\"allow\"",
+      new="\"host-sign\",\"outcome\":\"deny\"",
+    ),
+    host_signing_subject=Some(
+      ("host-machine", "host-cli", "key/initial-host-attestation"),
+    ),
+  )
+  let installed = installed_subject_reviewer(host, file)
+  assert_true(
+    host.restore_initial_host_signing_account(installed) is Err(HostSignDenied),
+  )
+  for table in [
+    "client_local_grant_originals",
+    "client_local_signing_candidate_originals",
+    "client_local_signing_result_originals",
+    "client_local_host_attestation_prepared_originals",
+  ] {
+    assert_true(host.database.scan_after(table, "") is Err(@sqlite.NotFound))
+  }
+  host.close().unwrap()
+  assert_true(
+    host.restore_initial_host_signing_account(installed)
+    is Err(SigningUnavailable),
+  )
+}
+
+///|
+#cfg(target="native")
 test "installed Host subject cannot supply missing Sign and legacy control cannot discover a role" {
   let subject = Some(
     ("host-machine", "host-cli", "key/initial-host-attestation"),

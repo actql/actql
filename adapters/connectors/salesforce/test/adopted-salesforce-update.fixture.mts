@@ -101,6 +101,7 @@ type UpdateOptions = Readonly<{
   targetReadOutcome?: 'allow' | 'delegate';
   decide?: HostDecider;
   commitOutcome?: 'allow' | 'delegate' | 'deny';
+  hostSignOutcome?: 'allow' | 'deny';
   independentEffect?: boolean;
   sourceResultName?: string;
   cancellation?: boolean;
@@ -118,7 +119,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite, otherSourceFirst,
   requestMemory, storeObjects, secondUpdateMapping = false, selectedUpdateResource = resource, effectFields = ['Name'],
   create = false, upsert = false, commitOutcome = 'delegate', targetReadOutcome = 'allow',
-  effectReviewReaders}: UpdateOptions) {
+  hostSignOutcome = 'allow', effectReviewReaders}: UpdateOptions) {
   const org = await openSalesforceEffectSiteFixture(t, {statefulRecords: true, loseWriteReplyOnce,
     ...(upsert ? {writeOperation: 'upsert'} : {}),
     ...(withSource ? {storedRecords: storedRecords.map(record => ({...record}))} : {}), ...sourceProvider,
@@ -199,7 +200,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
     ...(conflictingCatalog || otherSourceFirst ? [{...permission('source-extra-read', 'Other_Record__c', 'read'),
       connection: {any_of: [`salesforce:${org.orgId}`]}}] : []),
     permission('reviewer-run', 'run', 'resolve'),
-    permission('host-attestation', attestation, 'sign'),
+    {...permission('host-attestation', attestation, 'sign'), outcome: hostSignOutcome},
     permission('effect-issuer', 'credential/' + site.credentialAuthorityId, 'issue'),
   ].map(entry => ({...entry, principal: {any_of: [principal]}}))
     .concat(modelAccess)

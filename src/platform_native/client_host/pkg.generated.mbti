@@ -4508,6 +4508,7 @@ pub fn NativeLocalSigningAccountBinding::restore_signing_key_original(Self) -> R
 
 pub(all) enum NativeLocalSigningAccountIssue {
   SigningUnavailable
+  HostSignDenied
   SigningSelection(@credential_resource.NativeLocalSigningKeySelectionIssue)
 }
 

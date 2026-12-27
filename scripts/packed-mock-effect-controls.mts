@@ -23,7 +23,7 @@ type ChildObservation = {
   modelUnits?: unknown; modelOccurrences?: unknown;
   state?: {status: unknown; resultAvailable: unknown; physicalStop: unknown};
   fault?: unknown; observationComplete?: unknown; observationStatus?: ObservationStatus;
-  workObservation?: Work; refusal?: unknown; runStatus?: unknown; cancellationKind?: unknown;
+  workObservation?: Work; refusal?: unknown; reviewRestored?: boolean; runStatus?: unknown; cancellationKind?: unknown;
   physicalStop?: unknown; resultAvailable?: unknown; currentChanged?: unknown; staleApprovalRefused?: unknown;
   step?: unknown; phase?: unknown; firstFailedStep?: unknown; event?: unknown; originalImportFailed?: unknown;
   effectInputRetirement?: {bytes: number; objects: number; firstClose: boolean};
@@ -81,7 +81,8 @@ export function assertMockEffectControlOutcome(actual: ChildObservation, mode: M
   assert.equal(actual.targetUnchanged, true);
   assert.equal(actual.originalRun, true);
   if (mode === 'approve-deny') {
-    assert.deepEqual(actual.refusal, {code: 'ExecutionAuthorizationDenied', action: 'deny', operation: 'sign'});
+    assert.deepEqual(actual.refusal, {code: 'CheckpointLookupUnavailable'});
+    assert.equal(actual.reviewRestored, true);
     assert.equal(actual.runStatus, 'waiting_checkpoint');
   } else if (mode === 'paused-cancel') {
     assert.equal(actual.cancellationKind, 'accepted');

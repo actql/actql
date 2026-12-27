@@ -89,30 +89,32 @@ fn NativeLocalHostConnection::select_initial_host_signing_account(
 pub fn NativeLocalInitialHostSigningAccount::require_current_account(
   self : NativeLocalInitialHostSigningAccount,
 ) -> Result[Unit, NativeLocalSigningAccountIssue] {
-  guard self.configuration_current() &&
-    self.original.require_current() is Ok(_) &&
-    self.original.reviewer.authority_scope_cid(self.principal, self.connection)
-    is Ok(scope) &&
-    scope == self.authority_scope_cid else {
-    return Err(SigningUnavailable)
+  guard self.signing_original_current() else { return Err(SigningUnavailable) }
+  let decision = self.original.reviewer.authorize({
+    principal: self.principal,
+    connection: self.connection,
+    resource: self.resource,
+    operation: "sign",
+  })
+  // A denial belongs to this operation only while the selected original and
+  // its Account scope are still the same on both sides of the decision.
+  guard self.signing_original_current() else { return Err(SigningUnavailable) }
+  match decision {
+    Ok(@authorization.Allow(_)) => Ok(())
+    Ok(@authorization.Deny(Explicit(_))) => Err(HostSignDenied)
+    _ => Err(SigningUnavailable)
   }
-  if !(self.original.reviewer.authorize({
-      principal: self.principal,
-      connection: self.connection,
-      resource: self.resource,
-      operation: "sign",
-    })
-    is Ok(@authorization.Allow(_))) {
-    return Err(SigningUnavailable)
-  }
-  guard self.configuration_current() &&
-    self.original.require_current() is Ok(_) &&
-    self.original.reviewer.authority_scope_cid(self.principal, self.connection)
-    is Ok(scope) &&
-    scope == self.authority_scope_cid else {
-    return Err(SigningUnavailable)
-  }
-  Ok(())
+}
+
+///|
+fn NativeLocalInitialHostSigningAccount::signing_original_current(
+  self : Self,
+) -> Bool {
+  self.configuration_current() &&
+  self.original.require_current() is Ok(_) &&
+  self.original.reviewer.authority_scope_cid(self.principal, self.connection)
+  is Ok(scope) &&
+  scope == self.authority_scope_cid
 }
 
 ///|
