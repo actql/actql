@@ -438,6 +438,15 @@ test('ordinary SDK startup bounds registrations and aggregate routes on first an
     expectRefused(freeze([]));
     expectRefused(freeze([...full, registration('excess', 1)]));
     expectRefused(freeze([registration('large', 65)]));
+    expectRefused(freeze([first, registration('first', 1)]));
+    expectRefused(freeze([registration('', 1)]));
+    expectRefused(freeze([registration('a'.repeat(257), 1)]));
+    expectRefused(freeze([freeze({...first, packageImages:freeze([])})]));
+    const external = freeze({...adapter, packageName:'external'});
+    expectRefused(freeze([freeze({...first, adapter:external})]));
+    const graph = () => freeze([freeze({name:'external', version:'1', images:freeze([]), dependencies:freeze([])})]);
+    expectRefused(freeze([freeze({...first, adapter:external, packageImages:graph()}),
+      freeze({...registration('other', 1), adapter:external, packageImages:graph()})]));
     expectRefused(freeze([registration('fresh', 33), registration('excess', 32)]));
     expectRefused([first]);
     expectRefused(new Proxy(split, {get() {throw Error('proxy read');}}));

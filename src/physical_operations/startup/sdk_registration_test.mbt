@@ -82,3 +82,56 @@ test "SDK startup bounds the installation and charges routes across providers" {
     ),
   )
 }
+
+///|
+test "installation checks provider identity before routes and spends each adapter closure once" {
+  let first : @startup.StartupSdkRegistration = {
+    provider: "one",
+    adapter: "external",
+    images: true,
+  }
+  let second = { ..first, provider: "two", }
+  let bundled = { ..second, adapter: "builtin", images: false, }
+  let seen : Array[Int32] = []
+  let inspected : Array[Int32] = []
+  let admit = fn(
+    other : @startup.StartupSdkRegistration,
+    count : Int32,
+    same : Bool,
+  ) {
+    seen.clear()
+    inspected.clear()
+    @startup.admit_startup_sdk_installation(
+      2,
+      "builtin",
+      i => if i == 0 { first } else { other },
+      (i, remaining) => {
+        seen.push(remaining)
+        if i == 0 {
+          33
+        } else {
+          count
+        }
+      },
+      (a, b) => a == 0 && b == 1 && same,
+      i => {
+        inspected.push(i)
+        true
+      },
+    )
+  }
+  assert_true(admit(second, 31, true))
+  assert_eq(seen, [64, 31])
+  assert_eq(inspected, [0])
+  assert_false(admit(first, 1, true))
+  assert_eq(seen, [64])
+  assert_false(admit(second, 32, true))
+  assert_false(admit(second, 31, false))
+  assert_eq(inspected, [0])
+  assert_true(admit(bundled, 31, false))
+  assert_eq(inspected, [0])
+  assert_false(admit({ ..bundled, images: true, }, 1, true))
+  assert_false(admit({ ..second, images: false, }, 1, true))
+  assert_true(admit({ ..second, adapter: "other", }, 1, false))
+  assert_eq(inspected, [0, 1])
+}

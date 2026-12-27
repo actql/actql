@@ -30,6 +30,10 @@ type ImageRepresentation = 'source' | 'release' | 'unversioned' | 'changed';
 type ImagePolicy = Readonly<{
   startup_files_platform(os: string, arch: string): string;
   startup_registered_sdk_route_budget(registrations: number, usedRoutes: number): number;
+  admit_startup_sdk_installation(count: number, bundled: string,
+    read: (index: number) => {provider: string; adapter: string; images: boolean},
+    routes: (index: number, remaining: number) => number,
+    sameImages: (first: number, index: number) => boolean, inspectImages: (index: number) => boolean): boolean;
   validate_startup_registered_sdk_routes(defaultSelector: string, routes: ReadonlyArray<Readonly<{
     selector: string; operation: string; adapter: string; model: string;
   }>>): boolean;

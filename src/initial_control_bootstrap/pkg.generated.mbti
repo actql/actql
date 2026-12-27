@@ -24,6 +24,8 @@ pub fn admit_startup_image_release(Double, () -> Bool, () -> Double) -> Bool
 
 pub fn admit_startup_inventory_packages(Double, Double, Double) -> Bool
 
+pub fn admit_startup_sdk_installation(Int32, String, (Int32) -> @startup.StartupSdkRegistration, (Int32, Int32) -> Int32, (Int32, Int32) -> Bool, (Int32) -> Bool) -> Bool
+
 pub fn concrete_startup_image_path(String) -> Bool
 
 pub fn create_host_input_cursor(Double) -> HostInputCursor
