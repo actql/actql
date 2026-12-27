@@ -112,6 +112,40 @@ test "Recorded implementation refusal preserves the public code without guessing
 }
 
 ///|
+test "A recorded input refusal uses its projected code in JSON and preserves the plain reply" {
+  local_command_diagnostic_reset()
+  defer local_command_diagnostic_reset()
+  for json_reply in [false, true] {
+    local_command_diagnostic_reset()
+    command_diagnostic_json.val = json_reply
+    let stopped = try {
+      local_stop_recorded_preparation_refusal(
+        @run_host.client_authored_query_input_problem, "invalid_input",
+      )
+      "unexpected success"
+    } catch {
+      ClientStop(message) => message
+    }
+    let reply = local_command_failure_text(stopped, json_reply)
+    if json_reply {
+      guard @json.parse(reply) is Object(fields) else {
+        fail("the saved refusal must have a structured reply")
+      }
+      assert_eq(
+        fields.get("code"),
+        Some(Json::string("ClientProgramInvalidInput")),
+      )
+      assert_eq(
+        fields.get("message"),
+        Some(Json::string("The original input could not be prepared.")),
+      )
+    } else {
+      assert_eq(reply, "actql-native-client: ClientProgramInvalidInput")
+    }
+  }
+}
+
+///|
 // This independently bounds every selected nullary presentation variant. It
 // does not fabricate read-only Request, normalization or authoring errors.
 test "Closed preparation stages fit the unchanged diagnostic writer envelope" {

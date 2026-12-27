@@ -38,7 +38,7 @@ priv enum LocalCommandDiagnosticKind {
   RuntimeRequirementsPorts
   RuntimeRequirementsCapacity
   RuntimeFragmentWork
-  RecordedPreparationUnsupported
+  RecordedPreparationRefusal(String, Bool)
   RuntimeRowExecutionLimit
   RuntimeExecutionByteLimit
   RuntimeModelTerminalFailure(@publication.BoundModelHttpFailure)
@@ -232,11 +232,14 @@ fn[T] local_stop_recorded_preparation_refusal(
   if problem ==
     @local_values.ClientLocalInitialRequirementsRefusal::RuntimeFragmentWork.problem() {
     command_preparation_diagnostic.val = RuntimeFragmentWork
-  } else if problem ==
+  } else if command_diagnostic_json.val ||
+    problem ==
     @local_values.ClientLocalInitialRequirementsRefusal::ValuesLimit.problem() {
-    // This public code is shared by several implementation limits. A saved
-    // refusal phase alone cannot identify which limit the input exceeded.
-    command_preparation_diagnostic.val = RecordedPreparationUnsupported
+    // The saved public code may identify a class rather than an exact cause.
+    command_preparation_diagnostic.val = RecordedPreparationRefusal(
+      problem.0,
+      problem.1 == "implementation_limit",
+    )
   }
   stop(problem.0)
 }
@@ -250,10 +253,14 @@ fn local_command_primary_diagnostic(message : String) -> (String, String) {
         @local_values.ClientLocalInitialRequirementsRefusal::RuntimeFragmentWork.problem().0,
         "The runtime fragment exceeds the installed work limit.",
       )
-    RecordedPreparationUnsupported =>
+    RecordedPreparationRefusal(code, implementation_limit) =>
       (
-        @local_values.ClientLocalInitialRequirementsRefusal::ValuesLimit.problem().0,
-        "The original input could not be prepared with the installed implementation limits.",
+        code,
+        if implementation_limit {
+          "The original input could not be prepared with the installed implementation limits."
+        } else {
+          "The original input could not be prepared."
+        },
       )
     ParameterInvalid =>
       (
