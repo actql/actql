@@ -343,7 +343,7 @@ export function effectFileOperationReceiptSchema(outcome: OutcomeSchema) {
     else: {required: ['target_version_cid']}};
 }
 
-export function effectStoreOperationReceiptSchema(outcome: OutcomeSchema) {
+export function effectStoreOperationReceiptSchema(outcome: OutcomeSchema): ObjectSchema {
   const {applied, conflict} = localUpdateOutcomes(outcome);
   applied.properties!.result = {type: 'object', properties: {}, additionalProperties: false};
   const identities = ['run_definition_cid', 'effect_preview_cid', 'effect_member_preview_cid',
