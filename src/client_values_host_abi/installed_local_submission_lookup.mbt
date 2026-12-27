@@ -360,7 +360,7 @@ fn installed_local_recorded_submission_projection(
         "intentCid": @host.client_submitted_intent_cid(intent),
       })
     PreparationRefused(code, classification) =>
-      Ok(
+      require_run_read().map(_ => {
         installed_local_preparation_problem_outcome(
           ref_json,
           intent,
@@ -369,8 +369,8 @@ fn installed_local_recorded_submission_projection(
           phase=@installed_host.native_client_submitted_preparation_refusal_phase(
             record,
           ),
-        ),
-      )
+        )
+      })
   }
   outcome.bind(reply => {
     guard @installed_host.native_client_submitted_restart_history(record)

@@ -868,6 +868,7 @@ fn installed_local_record_preparation_refusal(
   policy : @installed_host.NativeLocalRunPolicyBinding,
   original : @installed_host.NativeClientSubmittedIntentRecord,
   submitted : InstalledLocalSubmissionReference,
+  scope : String,
   problem : (String, String),
 ) -> Result[String, InstalledLocalSubmissionIssue] {
   journal
@@ -879,18 +880,24 @@ fn installed_local_record_preparation_refusal(
   )
   .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
   .bind(record => {
-    installed_local_preparation_failed_reply(record, submitted, "recorded")
+    installed_local_preparation_failed_reply(
+      journal, policy, scope, record, submitted, "recorded",
+    )
   })
 }
 
 ///|
 fn installed_local_preparation_failed_reply(
+  journal : @installed_host.NativeLocalJournalCapture,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
+  scope : String,
   record : @installed_host.NativeClientSubmittedIntentRecord,
   submitted : InstalledLocalSubmissionReference,
   kind : String,
 ) -> Result[String, InstalledLocalSubmissionIssue] {
   guard @installed_host.native_client_submitted_preparation_problem(record)
-    is Some(problem) else {
+    is Some(problem) &&
+    journal.require_submitted_run_read_in_original_read(policy, scope) is Ok(_) else {
     return Err(PublicationUnavailable)
   }
   installed_local_preparation_problem_reply(
@@ -1037,10 +1044,9 @@ fn installed_local_observe_accepted_reply(
             Some(value)
           })
         PreparationRefused(_, _) =>
-          installed_local_preparation_failed_reply(record, submitted, kind).map(value => {
-              Some(value)
-            },
-          )
+          installed_local_preparation_failed_reply(
+            journal, policy, scope, record, submitted, kind,
+          ).map(value => Some(value))
         AlreadyAdmitted(admission) =>
           installed_local_ready_reply(
             journal, admission, submitted, intent, namespace_id, scope, kind,
@@ -1243,6 +1249,9 @@ async fn InstalledLocalSubmission::run_computation(
         )
       Ok(RefusedPreparation(record, fresh)) =>
         return installed_local_preparation_failed_reply(
+          journal,
+          policy,
+          scope,
           record,
           submitted,
           if fresh {
@@ -1367,6 +1376,7 @@ async fn InstalledLocalSubmission::run_computation(
             policy,
             original,
             submitted,
+            scope,
             (code, @host.client_submit_problem_classification(code)),
           )
         }
@@ -1768,19 +1778,16 @@ async fn InstalledLocalSubmission::run_computation(
     }
     match result {
       Err(SourcePreparationRefused(problem)) => {
-        let reference = @json.parse(
-          @installed_host.native_client_submission_reference_wire(
-            submitted.reference,
-          ),
-        ) catch {
-          _ => return Err(InvalidInput)
+        guard journal.require_submitted_run_read_in_original_read(policy, scope)
+          is Ok(_) else {
+          return Err(PublicationUnavailable)
         }
-        let outcome = installed_local_preparation_problem_outcome(
-          reference,
+        installed_local_preparation_problem_reply(
+          submitted,
           input.intent(),
           problem,
+          "recorded",
         )
-        Ok(installed_local_submit_reply(submitted, "recorded", outcome))
       }
       _ => result
     }
