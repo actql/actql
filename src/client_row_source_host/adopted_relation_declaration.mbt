@@ -87,12 +87,19 @@ fn adopted_relation_carrier_fields(
 }
 
 ///|
+priv struct AdoptedRelationSchemaGeometry {
+  width : Int32
+  source : @source.JsonSourceGeometry
+  contracts : @decode.SubtreeGeometry
+}
+
+///|
 fn AdoptedRelationCatalogRead::verified_fields(
   self : Self,
   entry : @environment.Member,
   connector : String,
   views : Array[RowRelationViewSpec],
-) -> (String, Int32, Array[Int32])? {
+) -> (String, Int32, Array[AdoptedRelationSchemaGeometry])? {
   let catalog = @environment.member_body(entry)
   guard @decode.lookup_original_field(catalog, "commands") is Some(commands) &&
     @decode.array_length(commands) == Some(0) &&
@@ -111,7 +118,7 @@ fn AdoptedRelationCatalogRead::verified_fields(
     "sha256:" + @sha.hex(wire.to_owned()) == @environment.member_cid(entry) else {
     return None
   }
-  let counts = Array(capacity=views.length())
+  let geometries = Array(capacity=views.length())
   for view in views {
     guard adopted_relation_carrier_fields(
         contracts,
@@ -125,18 +132,32 @@ fn AdoptedRelationCatalogRead::verified_fields(
       "sha256:" + hex == view.schema_cid else {
       return None
     }
-    counts.push(count)
+    guard @source.preflight_json_source_with_width(view.schema_wire, {
+        max_input_bytes: schema.length(),
+        max_nodes: relation_restore_limits.max_nodes,
+        max_depth: relation_restore_limits.max_depth,
+      })
+      is Some((source, _)) else {
+      return None
+    }
+    geometries.push({
+      width: count,
+      source,
+      contracts: @contract.observe_read_construction_geometry(fields),
+    })
   }
-  Some((cid, bytes, counts))
+  Some((cid, bytes, geometries))
 }
 
 ///|
 fn adopted_relation_retained_units(
   catalog_bytes : Int32,
-  fields : Array[Int32],
+  schemas : Array[AdoptedRelationSchemaGeometry],
 ) -> @execution.PreparationRepresentationUnits? {
-  let views = fields.length().to_int64()
-  let columns = fields.fold(init=0L, (total, n) => total + n.to_int64())
+  let views = schemas.length().to_int64()
+  let columns = schemas.fold(init=0L, (total, schema) => {
+    total + schema.width.to_int64()
+  })
   let bytes = catalog_bytes.to_int64()
   @execution.preparation_layout_units(
     [
@@ -174,12 +195,22 @@ pub fn AdoptedRelationCatalogRead::generate(
     return None
   }
   let controls = relation_restore_inputs_quote_inventory(views.length())
-  guard @execution.preparation_representation_cost(controls) is Some(quote) &&
+  let preflight = @source.json_source_preflight_control_extent()
+  guard @execution.preparation_representation_cost({
+      ..controls,
+      record_headers: controls.record_headers + preflight.record_headers + 4L,
+      reference_slots: controls.reference_slots + preflight.reference_slots + 8L,
+      scalar_words: controls.scalar_words +
+      preflight.scalar_words +
+      10L +
+      relation_restore_limits.max_depth.to_int64(),
+    })
+    is Some(quote) &&
     (self.fund)(0L, quote + bytes.to_int64(), false) else {
     return Some(Err(Physical(ExecutionLimit)))
   }
   guard self.verified_fields(entry, connector, views)
-    is Some((original_cid, catalog_bytes, fields)) else {
+    is Some((original_cid, catalog_bytes, schemas)) else {
     return None
   }
   let verification_peak = Ref(0L)
@@ -200,11 +231,11 @@ pub fn AdoptedRelationCatalogRead::generate(
           None,
         )
       },
-      adopted_fields=Some(fields),
+      adopted_schemas=Some(schemas),
       verification_peak=Some(verification_peak),
     ).bind(@execution.preparation_representation_cost)
     is Some(construction) &&
-    adopted_relation_retained_units(catalog_bytes, fields).bind(
+    adopted_relation_retained_units(catalog_bytes, schemas).bind(
       @execution.preparation_representation_cost,
     )
     is Some(retained) &&

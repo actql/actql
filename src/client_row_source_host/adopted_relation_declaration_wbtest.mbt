@@ -13,7 +13,7 @@ fn adopted_relation_environment_fixture(
   (
     original,
     @environment.read(original, cid, {
-      max_bytes: 65536,
+      max_bytes: Int32::max(65536, original.length()),
       max_nodes: 8192,
       max_depth: 64,
       max_members: 32,
@@ -98,4 +98,61 @@ test "a different original cannot supply a Relation declaration workspace quote"
     )
   }
   assert_eq(declarations, 0)
+}
+
+///|
+test "wide adopted Relation quotes original field geometry on a bounded Read" {
+  let schema = Json::object(
+    Map::from_array(
+      Array::makei(481, index => {
+        (
+          "field_\{index}_" +
+          (if index == 480 { "é" } else { "x" }).repeat(230),
+          { "nullable": false, "type": "string" },
+        )
+      }),
+    ),
+  )
+  let canonical = @identity.from_json(schema, 8192, 16, 262144)
+  let schema_wire = @identity.stringify_value(canonical, 262144, 8192, 16)
+  let schema_cid = @identity.cid_value(canonical, 262144, 8192, 16)
+  let view = { ..saved_relation_view(), schema_wire, schema_cid, }
+  let declaration = generate_relation_row_declaration(
+    "content-fixture",
+    "fixture",
+    "fixture/0.1",
+    [view],
+    relation_restore_limits,
+  ).unwrap()
+  assert_true(declaration.catalog.length() > 131072)
+  let (bytes, environment) = adopted_relation_environment_fixture(
+    declaration.catalog,
+  )
+  let read_limit = 96L * 1048576L
+  let mut peak = 0L
+  let read = adopted_relation_catalog_read(environment, bytes, (_, working, _) => {
+    peak = Int64::max(peak, working)
+    working <= read_limit
+  })
+  let result = read
+    .generate("content-fixture", "fixture", "fixture/0.1", [view])
+    .unwrap()
+    .unwrap()
+  assert_eq(result.catalog_cid, declaration.catalog_cid)
+  assert_eq(result.catalog, declaration.catalog)
+  assert_eq(result.view_bodies, declaration.view_bodies)
+  let mut retained = false
+  let short = adopted_relation_catalog_read(environment, bytes, (
+    _,
+    working,
+    survives,
+  ) => {
+    retained = retained || survives
+    working < peak
+  })
+  assert_true(
+    short.generate("content-fixture", "fixture", "fixture/0.1", [view])
+    is Some(Err(Physical(ExecutionLimit))),
+  )
+  assert_false(retained)
 }

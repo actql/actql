@@ -135,8 +135,16 @@ fn relation_restore_shape_validator(
 fn relation_restore_source(
   geometry : RelationRestoreWireGeometry,
   indexed : Bool,
+  original~ : @source.JsonSourceGeometry? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   if indexed {
+    if original is Some(shape) {
+      return @execution.preparation_observed_json_units(
+        shape,
+        geometry.nodes,
+        geometry.depth,
+      )
+    }
     return @execution.preparation_indexed_json_parse_units(
       Int32::max(1, geometry.bytes),
       geometry.nodes,
@@ -144,15 +152,22 @@ fn relation_restore_source(
       true,
     )
   }
-  guard @source.json_construction_extent(
-      Int32::max(1, geometry.bytes),
-      geometry.nodes,
-      geometry.depth,
-      normalize_keys=true,
-    )
-    is Some(value) else {
-    return None
+  let source = match original {
+    Some(shape) =>
+      @source.json_source_geometry_construction_extent(
+        shape,
+        geometry.nodes,
+        geometry.depth,
+      )
+    None =>
+      @source.json_construction_extent(
+        Int32::max(1, geometry.bytes),
+        geometry.nodes,
+        geometry.depth,
+        normalize_keys=true,
+      )
   }
+  guard source is Some(value) else { return None }
   Some({
     record_headers: value.record_headers,
     reference_slots: value.reference_slots,
@@ -202,10 +217,16 @@ fn relation_restore_raw_json(
 // borrow the original parser backing already counted by their constructor.
 fn relation_restore_canonical(
   geometry : RelationRestoreWireGeometry,
+  original~ : @source.JsonSourceGeometry? = None,
 ) -> @execution.PreparationRepresentationUnits? {
+  let input = original.map(shape => shape.longest_quoted_raw_utf16)
+  let normalization = match input {
+    Some(units) => @canonical.nfc_lf_construction_scratch_extent(units)
+    None => @canonical.nfc_lf_construction_extent(geometry.units)
+  }
   guard relation_construction_json_forest(geometry.nodes.to_int64())
     is Some(tree) &&
-    @canonical.nfc_lf_construction_extent(geometry.units) is Some(keys) &&
+    normalization is Some(keys) &&
     @shape.collection_construction_extent({
       records: 12L + 5L * geometry.depth.to_int64(),
       record_references: 24L + 12L * geometry.depth.to_int64(),
@@ -221,6 +242,16 @@ fn relation_restore_canonical(
     is Some(controls) else {
     return None
   }
+  // The canonicalizer holds normalized keys in its forest. Its NFC workspace
+  // belongs to one key at a time; all returned keys keep their own text bound.
+  let output = match original {
+    Some(shape) =>
+      @canonical.nfc_lf_retained_output_units(
+        shape.quoted_raw_utf16_units.to_int64(),
+      )
+    None => Some(keys.max_output_utf16_units)
+  }
+  guard output is Some(key_text) else { return None }
   @execution.compose_preparation_representation([
     @execution.preparation_collection_units(tree),
     @execution.preparation_collection_units(controls),
@@ -228,7 +259,7 @@ fn relation_restore_canonical(
       record_headers: keys.record_headers + geometry.nodes.to_int64(),
       reference_slots: keys.reference_slots,
       scalar_words: keys.scalar_words,
-      owned_utf16_units: keys.owned_utf16_units + keys.max_output_utf16_units,
+      owned_utf16_units: keys.owned_utf16_units + key_text,
       owned_wire_bytes: 0L,
     },
   ])
@@ -325,6 +356,35 @@ fn relation_restore_body(
 }
 
 ///|
+fn adopted_relation_normalized_name_limit(
+  geometry : @source.JsonSourceGeometry,
+) -> Int32 {
+  // The relation reader sees the parser's normalized keys. Admission and
+  // assembly must still bound the complete input to their own name checks.
+  @canonical.nfc_lf_retained_output_units(
+    geometry.longest_quoted_raw_utf16.to_int64(),
+  )
+  .unwrap()
+  .to_int()
+}
+
+///|
+fn adopted_relation_contract_inventory(
+  geometry : @decode.SubtreeGeometry,
+) -> @execution.PreparationRepresentationUnits? {
+  guard @contract.read_construction_inventory(geometry) is Some(contract) &&
+    @shape.add_collection_construction_extents(
+      contract.retained,
+      contract.scratch,
+    )
+    is Some(held) else {
+    return None
+  }
+  let units = @execution.preparation_collection_units(held)
+  Some({ ..units, owned_utf16_units: contract.scratch_utf16_units, })
+}
+
+///|
 /// One original full Relation restore and its DeclarationJson export. All
 /// borrowed arrays/Strings must be the saved descriptors of that same call.
 /// This quantity is DATA, not admission or proof that descriptors match wire.
@@ -397,7 +457,7 @@ fn relation_restore_inputs_inventory(
     String?,
   ),
   local_file_root~ : String? = None,
-  adopted_fields~ : Array[Int32]? = None,
+  adopted_schemas~ : Array[AdoptedRelationSchemaGeometry]? = None,
   verification_peak~ : Ref[Int64]? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   if count < 1 ||
@@ -453,9 +513,35 @@ fn relation_restore_inputs_inventory(
     // The descriptor name output cannot exceed its original schema String.
     // Field admission happens before the final max_fields rejection. The
     // failed prefix can construct every input field, not only 1024 outputs.
-    let fields = match adopted_fields {
-      Some(counts) => counts[index].to_int64()
-      None => schema.nodes.to_int64()
+    let adopted = adopted_schemas.map(schemas => schemas[index])
+    let observed = adopted.map(actual => actual.source)
+    let schema = match adopted {
+      Some(actual) =>
+        {
+          ..schema,
+          nodes: Int32::max(actual.contracts.nodes, actual.source.node_upper),
+        }
+      None => schema
+    }
+    let fields = adopted
+      .map(actual => actual.width)
+      .unwrap_or(schema.nodes)
+      .to_int64()
+    let contract_inventory = match adopted {
+      Some(original) =>
+        adopted_relation_contract_inventory({
+          ..original.contracts,
+          max_selected_text_units: Int32::max(
+            original.contracts.max_selected_text_units,
+            adopted_relation_normalized_name_limit(original.source),
+          ),
+        })
+      None =>
+        relation_construction_contract_units(
+          schema.nodes,
+          schema.units,
+          schema.depth,
+        )
     }
     field_count += fields
     largest_depth = Int32::max(
@@ -465,8 +551,14 @@ fn relation_restore_inputs_inventory(
     // Result-schema identity validation returns before this view's indexed
     // parse. Earlier views may still own their accumulated construction.
     let verification_start = parts.length()
-    if !relation_restore_add(parts, relation_restore_source(schema, false)) ||
-      !relation_restore_add(parts, relation_restore_canonical(schema)) ||
+    if !relation_restore_add(
+        parts,
+        relation_restore_source(schema, false, original=observed),
+      ) ||
+      !relation_restore_add(
+        parts,
+        relation_restore_canonical(schema, original=observed),
+      ) ||
       !relation_restore_add(
         parts,
         relation_restore_emission(
@@ -490,9 +582,15 @@ fn relation_restore_inputs_inventory(
         ignore(parts.pop())
       }
     }
-    if !relation_restore_add(parts, relation_restore_source(schema, true)) ||
+    if !relation_restore_add(
+        parts,
+        relation_restore_source(schema, true, original=observed),
+      ) ||
       !relation_restore_add(parts, relation_restore_raw_json(schema)) ||
-      !relation_restore_add(parts, relation_restore_canonical(schema)) ||
+      !relation_restore_add(
+        parts,
+        relation_restore_canonical(schema, original=observed),
+      ) ||
       !relation_restore_add(
         parts,
         relation_restore_emission(
@@ -502,14 +600,7 @@ fn relation_restore_inputs_inventory(
           false,
         ),
       ) ||
-      !relation_restore_add(
-        parts,
-        relation_construction_contract_units(
-          schema.nodes,
-          schema.units,
-          schema.depth,
-        ),
-      ) ||
+      !relation_restore_add(parts, contract_inventory) ||
       !relation_restore_body(parts, request, true) ||
       !relation_restore_body(parts, facts, false) {
       return None
@@ -524,7 +615,9 @@ fn relation_restore_inputs_inventory(
     parts.push(field_controls)
     guard @schema.unqualified_presence_construction_inventory(
         fields.to_int(),
-        schema.units,
+        observed
+        .map(adopted_relation_normalized_name_limit)
+        .unwrap_or(schema.units),
       )
       is Some(schema_assembly) else {
       return None
@@ -533,11 +626,23 @@ fn relation_restore_inputs_inventory(
       @execution.preparation_collection_units(schema_assembly.retained),
     )
     parts.push(@execution.preparation_collection_units(schema_assembly.scratch))
+    let field_text = match observed {
+      Some(shape) =>
+        @canonical.nfc_lf_retained_output_units(
+          shape.quoted_raw_utf16_units.to_int64(),
+        )
+      None => Some(0L)
+    }
+    guard field_text is Some(retained_names) else { return None }
     parts.push({
-      record_headers: 0L,
+      record_headers: if observed is Some(_) {
+        fields
+      } else {
+        0L
+      },
       reference_slots: 0L,
       scalar_words: 0L,
-      owned_utf16_units: schema_assembly.scratch_utf16_units,
+      owned_utf16_units: schema_assembly.scratch_utf16_units + retained_names,
       owned_wire_bytes: 0L,
     })
     let resource = resource_name.length().to_int64()
@@ -776,7 +881,7 @@ fn relation_restore_inputs_inventory(
   parts.push(@execution.preparation_collection_units(controls))
   // An adopted live declaration does not serialize the DeclarationJson export.
   // Restore callers still fund that separate writer before using it.
-  if adopted_fields is None &&
+  if adopted_schemas is None &&
     !relation_restore_add(
       parts,
       @execution.preparation_json_writer_units(
