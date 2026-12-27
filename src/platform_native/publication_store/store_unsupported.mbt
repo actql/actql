@@ -1050,6 +1050,20 @@ pub fn Store::retire_answered_model_review_in_journal_write(
 }
 
 ///|
+pub fn Store::retire_completed_model_sources_in_journal_write(
+  _self : Self,
+  _write : @sqlite.NativeStoreWrite,
+  _original : @run_host.ClientCompletedModelSourceRetirement,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (Int64) -> Bool,
+  _fund_continuation : (Int32, Int32, Int32) -> Bool,
+  _current : () -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::stage_stopped_model_leaf_in_journal_write(
   _self : Store,
   _write : @sqlite.NativeStoreWrite,

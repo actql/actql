@@ -92,6 +92,18 @@ fn NativeLocalHostConnection::expire_model_review(
           }
         }
       }
+      let current = () => {
+        policy.current_in_original_read(capture, Some(request), false) &&
+        (match subject {
+          Some((peer, account)) =>
+            capture.configured_checkpoint_resolution_current(
+              peer,
+              policy.scope,
+              account,
+            )
+          None => true
+        })
+      }
       if checkpoint.resolution_cid is None {
         guard location.state is @host.ActiveCheckpointLocator &&
           checkpoint.state.status == @publication.WaitingCheckpoint &&
@@ -100,18 +112,6 @@ fn NativeLocalHostConnection::expire_model_review(
           Ok(true) &&
           policy.scope == @host.client_request_authority_scope_cid(request) else {
           return Ok(())
-        }
-        let current = () => {
-          policy.current_in_original_read(capture, Some(request), false) &&
-          (match subject {
-            Some((peer, account)) =>
-              capture.configured_checkpoint_resolution_current(
-                peer,
-                policy.scope,
-                account,
-              )
-            None => true
-          })
         }
         guard current() else { return Err(AuthorizationDenied) }
         let (fund, fund_task_read) = capture.model_review_funding()
@@ -181,13 +181,11 @@ fn NativeLocalHostConnection::expire_model_review(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      guard @publication.result_retention_delete_by(
+      let review_expired = @publication.result_retention_delete_by(
           @host.client_local_run_policy_original_retention(retention),
         )
         is Some(deadline) &&
-        now >= deadline else {
-        return Ok(())
-      }
+        now >= deadline
       let submission = match
         self.journal.retained_submission(reference, reads~) {
         Ok(Some(value)) => value
@@ -197,6 +195,14 @@ fn NativeLocalHostConnection::expire_model_review(
       guard submission.restored_state_original is Some(state) &&
         state.resolve() is Ok(terminal) &&
         terminal.original_manifest() is Some(_) else {
+        return Ok(())
+      }
+      // A publication receipt alone cannot prove the returned Model Work.
+      let source_retirement = checkpoint.completed_model_source_retirement(
+        state,
+        original.revision,
+      )
+      if !review_expired && source_retirement is None {
         return Ok(())
       }
       let publication = match
@@ -218,6 +224,26 @@ fn NativeLocalHostConnection::expire_model_review(
       native_content_evidence_key(self, operations.reads)
       .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
       .bind(key => {
+        if source_retirement is Some(source) {
+          guard current() else { return Err(AuthorizationDenied) }
+          let (fund, fund_task_read) = capture.model_review_funding()
+          if store.retire_completed_model_sources_in_journal_write(
+              write,
+              source,
+              capture.crypto,
+              key,
+              bytes => fund_task_read(bytes) is Ok(_),
+              (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+              current,
+            )
+            is Err(issue) {
+            return Err(PublicationObservation(issue))
+          }
+          guard current() else { return Err(AuthorizationDenied) }
+        }
+        if !review_expired {
+          return Ok(())
+        }
         store
         .retire_answered_model_review_in_journal_write(
           write,

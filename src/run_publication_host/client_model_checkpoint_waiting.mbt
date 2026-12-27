@@ -1104,3 +1104,55 @@ pub fn confirm_expired_client_model_review_original(
     .map(_ => original)
   })
 }
+
+///|
+/// Select the checkpoint's transient inputs from a confirmed publication.
+/// Its durable Model evidence and Result remain owned by the saved Run.
+pub struct ClientCompletedModelSourceRetirement {
+  artifact : @checkpoint.SealedCheckpoint
+}
+
+///|
+pub fn ClientCheckpointJournalRecord::completed_model_source_retirement(
+  self : Self,
+  saved : ClientRetainedRunStateOriginal,
+  run_revision : Int64,
+) -> ClientCompletedModelSourceRetirement? {
+  let artifact = self.artifact
+  guard artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+    self.state.status == @publication.Succeeded &&
+    self.resume_intent is Some({ state: @checkpoint.ResumeCompleted, .. }) &&
+    self.resolution_cid is Some(_) &&
+    self.verified_wire is Some(_) &&
+    self.unknown_effects.is_empty() &&
+    artifact.checkpoint.subject
+    is @checkpoint.RunUnit(run_id~, run_definition_cid~, ..) &&
+    @publication.run_definition_run_id(saved.definition) is Ok(saved_run_id) &&
+    saved_run_id == run_id &&
+    @publication.publication_contract_identity(saved.definition) ==
+    run_definition_cid &&
+    saved.control == Some((run_revision, true)) &&
+    saved.resolve() is Ok(terminal) &&
+    terminal.original_manifest() is Some(_) &&
+    !terminal.needs_physical_reconciliation() else {
+    return None
+  }
+  Some({ artifact, })
+}
+
+///|
+pub fn ClientCompletedModelSourceRetirement::read_original(
+  self : Self,
+  continuation : Bytes,
+  maximum : Int32,
+  fund : (Int32, Int32, Int32) -> Bool,
+  current : () -> Bool,
+) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue] {
+  read_client_model_review_continuation_original(
+    self.artifact,
+    continuation,
+    maximum,
+    fund,
+    current,
+  )
+}

@@ -710,12 +710,12 @@ pub fn NativeLocalJournalCapture::finish_original_local_publication(
       if self.installed_run_observation() is Some(observer) {
         (observer.emit)(publisher.observation_key(), ObservedResultCommit)
       }
-      match observation {
+      let confirmed = match observation {
         Atomic(terminal) =>
           match terminal.observe_publication(pending, evidence_entries) {
             Some(Ok((saved, receipt))) => {
               retain(ObservedReceipt(receipt))
-              Ok(saved)
+              Ok((saved, receipt))
             }
             Some(Err(issue)) => Err(TerminalObservation(issue))
             None => Err(TerminalMissing)
@@ -744,9 +744,17 @@ pub fn NativeLocalJournalCapture::finish_original_local_publication(
               retained_at(),
             )
             .map_err(issue => TerminalRetention(issue))
+            .map(saved => (saved, receipt))
           })
         }
       }
+      confirmed.map(pair => {
+        let (saved, receipt) = pair
+        if model is Some(_) && publisher.operation is Some(owner) {
+          owner.receiver.model_values_stop = Some((reference, receipt))
+        }
+        saved
+      })
     }
     RecordedIndexOnly(_) => Err(ConfirmedIndexOnly)
     SaveCancellationConfirmed =>
@@ -1468,12 +1476,7 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
     pending,
     Atomic(terminal),
     evidence_entries,
-    stage => {
-      if model is Some(_) && stage is ObservedReceipt(receipt) {
-        operation.receiver.model_values_stop = Some((reference, receipt))
-      }
-      retain(stage)
-    },
+    retain,
     model~,
   )
   .map_err(refuse)

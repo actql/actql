@@ -694,43 +694,113 @@ pub fn Store::retire_expired_model_review_in_journal_write(
     guard confirm(continuation, review) is Some(original) else {
       return Err(StateCollision)
     }
-    for index in 0..<original.source_captures().length() {
-      let (target, reservation) = model_waiting_source_target(
-        artifact.checkpoint_cid,
-        index,
-      )
-      let (row, _) = match
-        self.read_model_waiting_source_original(
-          write.read_access(),
-          original,
-          index,
-          crypto,
-          key,
-          fund,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      match
-        remove_expired_review_original(
-          write,
-          target.namespace_name,
-          target.key,
-          reservation,
-          row,
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
-      }
+    self
+    .remove_model_waiting_sources(write, original, crypto, key, fund)
+    .bind(_ => {
+      let (target, reservation, _, _) = WaitingReview.original(artifact)
+      remove_expired_review_original(
+        write,
+        target.namespace_name,
+        target.key,
+        reservation,
+        row,
+      ).map(_ => expired_review_marker_mutation(artifact))
+    })
+  })
+}
+
+///|
+fn Store::remove_model_waiting_sources(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  original : @run_host.ClientModelSavedReviewReference,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+  repeatable~ : Bool = false,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let rows = write.read_access()
+  for index in 0..<original.source_captures().length() {
+    let (target, reservation) = model_waiting_source_target(
+      original.artifact.checkpoint_cid,
+      index,
+    )
+    let (row, _) = match
+      self.read_model_waiting_source_original(
+        rows, original, index, crypto, key, fund,
+      ) {
+      Ok(value) => value
+      // Reopening may observe a completed removal. Both records must be
+      // absent before treating it as returned.
+      Err(Database(@sqlite.NotFound)) if repeatable &&
+        rows.observe_body_extent(target.namespace_name, target.key)
+        is Err(@sqlite.NotFound) &&
+        rows.read_capacity("publication_payload", reservation)
+        is Err(@sqlite.NotFound) => continue
+      Err(issue) => return Err(issue)
     }
-    let (target, reservation, _, _) = WaitingReview.original(artifact)
-    remove_expired_review_original(
-      write,
-      target.namespace_name,
-      target.key,
-      reservation,
-      row,
-    ).map(_ => expired_review_marker_mutation(artifact))
+    match
+      remove_expired_review_original(
+        write,
+        target.namespace_name,
+        target.key,
+        reservation,
+        row,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
+}
+
+///|
+/// The original continuation identifies the exact transient occurrences after
+/// the saved publication and its physical stop have been confirmed.
+pub fn Store::retire_completed_model_sources_in_journal_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  original : @run_host.ClientCompletedModelSourceRetirement,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (Int64) -> Bool,
+  fund_continuation : (Int32, Int32, Int32) -> Bool,
+  current : () -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self
+  .require_borrowed_journal_write(write)
+  .bind(_ => {
+    read_model_waiting_holding(
+      write.read_access(),
+      WaitingContinuation.original(original.artifact),
+      crypto,
+      key,
+      self.model_waiting_holding_extent(),
+      fund,
+    )
+  })
+  .bind(pair => {
+    let (_, continuation) = pair
+    let retained = continuation.length().to_int64()
+    let limits = @checkpoint.installed_checkpoint_wire_limits()
+    original
+    .read_original(
+      continuation,
+      limits.max_wire_bytes,
+      fund_continuation,
+      current,
+    )
+    .map_err(_ => StateCollision)
+    .bind(selected => {
+      self.remove_model_waiting_sources(
+        write,
+        selected,
+        crypto,
+        key,
+        bytes => fund(retained + bytes),
+        repeatable=true,
+      )
+    })
   })
 }
 

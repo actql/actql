@@ -363,3 +363,109 @@ test "a renewed Model claim crosses its original sixty-second lease without exte
     is None,
   )
 }
+
+///|
+test "completed Model Source retirement requires the saved publication and its exact stop" {
+  let (definition, manifest) = client_saved_manifest_fixture()
+  let run_id = @publication.run_definition_run_id(definition).unwrap()
+  let (effect, _) = checkpoint_journal_test_original()
+  let model = checkpoint_journal_test_model(effect)
+  let limits = client_checkpoint_journal_limits()
+  let artifact = @checkpoint.seal_checkpoint(
+    {
+      ..model.artifact.checkpoint,
+      subject: @checkpoint.RunUnit(
+        run_id~,
+        unit_id="original-unit",
+        run_definition_cid=@publication.publication_contract_identity(
+          definition,
+        ),
+      ),
+    },
+    limits,
+  ).unwrap()
+  let checkpoint : ClientCheckpointJournalRecord = {
+    ..model,
+    artifact,
+    state: @checkpoint.admit_run_state_wire(client_saved_manifest_state, limits).unwrap(),
+    resolution_cid: Some("sha256:" + "b".repeat(64)),
+    verified_wire: Some("the original verified answer"),
+    resume_intent: Some({
+      state: @checkpoint.ResumeCompleted,
+      claimant: "original-host",
+      generation: 3L,
+      lease_expires_ms: 0L,
+    }),
+  }
+  let revision = 8L
+  let stored = (control : @publication.RunControlFacts?) => {
+    let observation = @publication.prepare_run_state_observation(
+      client_saved_manifest_state,
+      run_id,
+      revision,
+      65536,
+      8192,
+      64,
+      control~,
+    ).unwrap()
+    let original = prepare_client_run_state_original(
+      definition,
+      manifest,
+      observation.wire(revision).unwrap(),
+    ).unwrap()
+    admit_client_retained_run_state_original(
+      definition,
+      original.wire(),
+      revision,
+      observation.key(),
+    ).unwrap()
+  }
+  let confirmed : @publication.RunControlFacts = {
+    revision: revision.to_int(),
+    cancellation_requested: false,
+    pre_dispatch_failure_confirmed: false,
+    physically_unstarted: false,
+    physical_close_confirmed: true,
+  }
+  assert_true(
+    checkpoint.completed_model_source_retirement(stored(None), revision) is None,
+  )
+  let unconfirmed = { ..confirmed, physical_close_confirmed: false, }
+  assert_true(
+    checkpoint.completed_model_source_retirement(
+      stored(Some(unconfirmed)),
+      revision,
+    )
+    is None,
+  )
+  let saved = stored(Some(confirmed))
+  assert_true(
+    checkpoint.completed_model_source_retirement(saved, revision + 1L) is None,
+  )
+  let claimed = {
+    ..checkpoint.resume_intent.unwrap(),
+    state: @checkpoint.ResumeClaimed,
+  }
+  assert_true(
+    { ..checkpoint, resume_intent: Some(claimed), }.completed_model_source_retirement(
+      saved, revision,
+    )
+    is None,
+  )
+  assert_true(
+    { ..checkpoint, artifact: model.artifact, }.completed_model_source_retirement(
+      saved, revision,
+    )
+    is None,
+  )
+  let original = checkpoint
+    .completed_model_source_retirement(saved, revision)
+    .unwrap()
+  assert_eq(original.artifact.checkpoint_cid, artifact.checkpoint_cid)
+  assert_eq(
+    @publication.publication_contract_identity(
+      saved.resolve().unwrap().original_manifest().unwrap(),
+    ),
+    @publication.publication_contract_identity(manifest),
+  )
+}
