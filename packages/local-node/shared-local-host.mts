@@ -15,6 +15,7 @@ type RegisteredSdkAttempt = ReturnType<RegisteredSdkInstallation['prepare']>;
 type RegisteredSdkProjection = Readonly<{_0: string; _1: string; _2: string}>;
 type RegisteredSdkPhysicalLimits = Readonly<{
   request_bytes: number; response_bytes: number; chunk_bytes: number; chunks: number; header_bytes: number;
+  request_header_count: number; response_headers: readonly string[];
 }>;
 
 type InstalledEngineLoader = import('../../adapters/host-node/configured-https-host.mjs').InstalledEngineLoader;
@@ -149,9 +150,10 @@ export async function installRegisteredNodeSdk(host: RegisteredSdkPort, original
           return installation.prepare(provider, selector, credential, {
             moon: route, admission, instructions: projection._0, inputWire: projection._1,
             schemaWire: projection._2, generation,
-            request: {maxBytes: limits.request_bytes, maxHeaderBytes: limits.header_bytes, maxHeaders: 64},
+            request: {maxBytes: limits.request_bytes, maxHeaderBytes: limits.header_bytes,
+              maxHeaders: limits.request_header_count},
             response: {maxBytes: limits.response_bytes, maxChunkBytes: limits.chunk_bytes, maxChunks: limits.chunks,
-              maxHeaderBytes: limits.header_bytes, observedHeaders: ['content-type', 'x-request-id']},
+              maxHeaderBytes: limits.header_bytes, observedHeaders: limits.response_headers},
           });
         } catch {return undefined;}
       })) throw new ClientError('LocalHostOpeningUnavailable');

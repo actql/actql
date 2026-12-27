@@ -27,6 +27,8 @@ pub const MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES : Int32 = 65536
 
 pub const MODEL_CALL_SETTLEMENT_INDEX_BYTES : Int32 = 4096
 
+pub const MODEL_REGISTERED_SDK_REQUEST_HEADER_COUNT : Int32 = 64
+
 pub const MODEL_SCOPE_INDEX_CID_BYTES : Int32 = 71
 
 pub const MODEL_SCOPE_INDEX_MAX_BYTES : Int32 = 14200
@@ -282,6 +284,8 @@ pub fn model_http_rejected_response_failure(Int32) -> ModelProviderFailure
 pub fn model_observation_verification_matches(ModelObservationVerification, ModelExecution) -> Bool
 
 pub fn model_observation_verification_value(ModelObservationVerification) -> @run_publication.RunEvidenceValue?
+
+pub fn model_original_http_response_headers() -> Array[String]
 
 pub fn model_original_park_candidate(ModelExecution, @execution_relation.PreparedInferRows, @run_publication_host.ClientInferCallScope) -> ModelExecution?
 

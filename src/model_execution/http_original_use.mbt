@@ -30,6 +30,15 @@ priv enum ModelOriginalHttpInvoke {
 }
 
 ///|
+/// The registered SDK's existing bound on captured request header fields.
+pub const MODEL_REGISTERED_SDK_REQUEST_HEADER_COUNT : Int32 = 64
+
+///|
+pub fn model_original_http_response_headers() -> Array[String] {
+  ["content-type", "x-request-id"]
+}
+
+///|
 /// Borrow the request under the same durable send gate as the Native call.
 /// The existing attempt CID identifies the request, receipt and cleanup.
 pub fn prepare_model_original_http_use(
@@ -56,7 +65,7 @@ pub fn prepare_model_original_http_use(
         verb: Post,
         path: capability.resolved.endpoint,
         headers: public_headers,
-        response_headers: ["content-type", "x-request-id"],
+        response_headers: model_original_http_response_headers(),
         body: original.body,
         max_request_bytes: limits.request_bytes,
         max_response_bytes: limits.response_bytes,

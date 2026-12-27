@@ -7,6 +7,17 @@ pub type InstalledRegisteredSdkAttempt
 priv type InstalledRegisteredSdkObservation
 
 ///|
+pub struct InstalledRegisteredSdkHttpLimits {
+  request_bytes : Int32
+  response_bytes : Int32
+  chunk_bytes : Int32
+  chunks : Int32
+  header_bytes : Int32
+  request_header_count : Int32
+  response_headers : FixedArray[String]
+}
+
+///|
 pub type InstalledRegisteredSdkPrepare = (
   String,
   String,
@@ -14,7 +25,7 @@ pub type InstalledRegisteredSdkPrepare = (
   @model.AdmittedStructuredModelProvider,
   (String, String, String, String, String, String, String),
   (String, Double, Double, Int64, Int64?),
-  @environment.ModelResponseProfileLimits,
+  InstalledRegisteredSdkHttpLimits,
 ) -> InstalledRegisteredSdkAttempt
 
 ///|
@@ -171,9 +182,20 @@ fn InstalledRegisteredSdk::bind_model_port(
   credential : String,
   limits : @environment.ModelResponseProfileLimits,
 ) -> @installed_host.NativeRegisteredSdkPort {
+  let http_limits : InstalledRegisteredSdkHttpLimits = {
+    request_bytes: limits.request_bytes,
+    response_bytes: limits.response_bytes,
+    chunk_bytes: limits.chunk_bytes,
+    chunks: limits.chunks,
+    header_bytes: limits.header_bytes,
+    request_header_count: @model.MODEL_REGISTERED_SDK_REQUEST_HEADER_COUNT,
+    response_headers: FixedArray::from_array(
+      @model.model_original_http_response_headers(),
+    ),
+  }
   (admitted, projection, policy) => {
     let attempt = (self.prepare)(
-      provider, selector, credential, admitted, projection, policy, limits,
+      provider, selector, credential, admitted, projection, policy, http_limits,
     )
     if attempt.is_missing() {
       return Err(@model.InvalidProvider)
