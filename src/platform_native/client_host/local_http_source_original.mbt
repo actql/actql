@@ -1306,19 +1306,18 @@ fn NativeLocalJournalCapture::fund_adopted_store_extent(
 }
 
 ///|
-fn NativeLocalJournalCapture::prepare_adopted_store_catalog_in_original_read(
+fn NativeLocalJournalCapture::prepare_adopted_site_catalog_in_original_read(
   self : Self,
   name : String,
   environment : @checked.CheckEnvironment,
-) -> Result[
-  @source_publication.PreparedAdoptedStoreCommands?,
-  NativeLocalAdoptionIssue,
-] {
+) -> Result[@environment.CatalogContents?, NativeLocalAdoptionIssue] {
   let wire = @checked.checking_environment_wire(environment)
-  guard @environment.member_count(wire, MappingContracts) > 0 &&
-    @source_publication.adopted_store_catalog_extent_limits(wire)
+  guard @source_publication.adopted_store_catalog_extent_limits(wire)
     is Some(limits) else {
     return Ok(None)
+  }
+  if self.authorize_source_access(RequireSourceOriginal) is Err(issue) {
+    return Err(issue)
   }
   let registry_limits = @source_publication.adopted_store_registry_extent_limits(
     wire,
@@ -1336,11 +1335,54 @@ fn NativeLocalJournalCapture::prepare_adopted_store_catalog_in_original_read(
     return Err(ConfigurationLimit)
   }
   @environment.check_catalog_contents(registry, limits)
+  .map(contents => Some(contents))
   .map_err(_ => HttpSourceConfiguration(Profile))
-  .bind(contents => {
-    @source_publication.prepare_adopted_store_commands(environment, contents)
-    .map(commands => Some(commands))
-    .map_err(_ => HttpSourceConfiguration(Profile))
+}
+
+///|
+priv struct NativeLocalAdoptedSiteCatalogs {
+  original_catalog : @environment.CatalogContents?
+  original_registry : @environment.ContractRegistry?
+  store_commands : @source_publication.PreparedAdoptedStoreCommands?
+}
+
+///|
+fn NativeLocalJournalCapture::prepare_adopted_site_catalogs_in_original_read(
+  self : Self,
+  name : String,
+  environment : @checked.CheckEnvironment,
+) -> Result[NativeLocalAdoptedSiteCatalogs, NativeLocalAdoptionIssue] {
+  let wire = @checked.checking_environment_wire(environment)
+  self
+  .prepare_adopted_site_catalog_in_original_read(name, environment)
+  .bind(catalog => {
+    if @environment.member_count(wire, MappingContracts) == 0 {
+      return Ok({
+        original_catalog: catalog,
+        original_registry: None,
+        store_commands: None,
+      })
+    }
+    match catalog {
+      Some(contents) =>
+        @source_publication.prepare_adopted_store_commands(
+          environment, contents,
+        )
+        .map(commands => {
+          original_catalog: catalog,
+          original_registry: None,
+          store_commands: Some(commands),
+        })
+        .map_err(_ => HttpSourceConfiguration(Profile))
+      None =>
+        self
+        .prepare_adopted_store_registry_in_original_read(name, environment)
+        .map(registry => {
+          original_catalog: None,
+          original_registry: registry,
+          store_commands: None,
+        })
+    }
   })
 }
 
@@ -1370,29 +1412,20 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
       return Err(CustodyLost)
     }
   }
-  let (store_commands, original_registry) = if effects is Installing(_, _) &&
+  let catalogs = if effects is Installing(_, _) &&
     self.opening is JournalAcquired(host) &&
     host.session.retained_product.bind(owner => owner.operator_settings)
     is Some((_, name, _)) {
     match
-      self.prepare_adopted_store_catalog_in_original_read(
+      self.prepare_adopted_site_catalogs_in_original_read(
         name,
         context.environment,
       ) {
-      Ok(Some(commands)) => (Some(commands), None)
-      Ok(None) =>
-        match
-          self.prepare_adopted_store_registry_in_original_read(
-            name,
-            context.environment,
-          ) {
-          Ok(registry) => (None, registry)
-          Err(issue) => return Err(issue)
-        }
+      Ok(catalogs) => catalogs
       Err(issue) => return Err(issue)
     }
   } else {
-    (None, None)
+    { original_catalog: None, original_registry: None, store_commands: None, }
   }
   let adopted_relation_catalog = match
     self.adopted_relation_catalog_in_original_read(context.environment) {
@@ -1408,8 +1441,8 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
           context.environment,
           bindings,
           adopted_relation_catalog,
-          original_registry~,
-          store_commands~,
+          original_registry=catalogs.original_registry,
+          store_commands=catalogs.store_commands,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -1422,11 +1455,11 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
   }
   if self.async_read is Some(installing) &&
     installing.entry.ownership is HostInstallation &&
-    store_commands is Some(commands) {
+    catalogs.original_catalog is Some(original_catalog) {
     self
     .retain_adopted_sdk_site_check_wire_in_original_read(
       context.environment,
-      original_catalog=commands.catalog_contents(),
+      original_catalog~,
     )
     .map(_ => sources)
   } else {

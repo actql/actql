@@ -97,14 +97,6 @@ pub struct PreparedAdoptedStoreCommands {
 }
 
 ///|
-/// The immutable contents already checked by the Store selection's Read.
-pub fn PreparedAdoptedStoreCommands::catalog_contents(
-  self : Self,
-) -> @check_environment.CatalogContents {
-  self.catalogs
-}
-
-///|
 /// Prepare the common Store selection once for the funded Read's Site batch.
 pub fn prepare_adopted_store_commands(
   environment : @program_check.CheckEnvironment,

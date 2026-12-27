@@ -134,7 +134,6 @@ pub struct InstallationPreparationRead[T] {
 pub struct PreparedAdoptedStoreCommands {
   // private fields
 }
-pub fn PreparedAdoptedStoreCommands::catalog_contents(Self) -> @check_environment.CatalogContents
 pub fn PreparedAdoptedStoreCommands::project(Self, String, String, (@check_environment.Catalog) -> Result[AdoptedStoreCommandProjection, PublicationIssue]) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
 
 pub(all) enum PreparedPublicationIssue {
