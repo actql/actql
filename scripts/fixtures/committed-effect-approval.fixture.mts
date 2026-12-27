@@ -63,6 +63,30 @@ export function readCommittedEffectReceipts(directory: string, runDefinitionCid:
   return observeJournal(directory, db => readEffectReceipts(db, runDefinitionCid));
 }
 
+// Only report closed labels and counts for the failed child’s own Run.
+// A receipt proves an outcome, not physical stop or Result publication.
+export function targetResumeEvidence(directory: string, runDefinitionCid: string) {
+  return observeJournal(directory, db => {
+    const saved = readEffectCheckpoint(db, runDefinitionCid);
+    if (!saved) return {checkpoint: false};
+    const checkpoint = JSON.parse(saved.checkpoint);
+    if (checkpoint.run_definition_cid !== runDefinitionCid) return {checkpoint: false};
+    const state = JSON.parse(saved.state);
+    const claim = JSON.parse(saved.resume_intent);
+    const receipts = readEffectReceipts(db, runDefinitionCid);
+    return {
+      checkpoint: true, signed: typeof saved.verified_wire === 'string',
+      claimed: claim.state === 'claimed', resuming: state.status === 'resuming',
+      resultAvailable: state.result_available === true,
+      stop: state.control?.physical_stop === 'confirmed' ? 'confirmed'
+        : state.control?.physical_stop === 'unknown' ? 'unknown' : 'unobserved',
+      receipts: receipts.length,
+      applied: receipts.filter(({body}) => body instanceof Uint8Array &&
+        JSON.parse(Buffer.from(body).toString('utf8')).typed_outcome.state === 'applied').length,
+    };
+  });
+}
+
 function pendingResponses(database: DatabaseSync) {
   return database.prepare(`SELECT json_extract(CAST(run.body AS TEXT), '$.checkpoint') AS checkpoint,
       meta.record_key AS dispatch, CAST(meta.body AS TEXT) AS metadata, length(raw.body) AS bytes

@@ -35,7 +35,7 @@ import {runPackedCompositionChild} from './packed-composition-child.mjs';
 import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
 import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
-import {committedEffectApprovalExit} from './fixtures/committed-effect-approval.fixture.mjs';
+import {committedEffectApprovalExit, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
@@ -803,6 +803,7 @@ import {optionalEffectSubmission, optionalEffectExpectations} from './two-source
 const optionalKind = process.env.PACKED_OPTIONAL_EFFECT_KIND;
 const optionalEnabled = process.env.PACKED_OPTIONAL_EFFECT_ENABLED === '1';
 const step = process.argv[2];
+let targetOperation = step;
 const immediateAfterApproval = process.env.PACKED_IMMEDIATE_AFTER_APPROVAL === '1';
 const immediateAfterModel = immediateAfterApproval && modelApproval;
 const authorization = JSON.parse(readFileSync(process.env.PACKED_EFFECT_AUTHORIZATION ??
@@ -1720,13 +1721,19 @@ try {
         columns: (await execution.result('updates').describe()).columns} : {})}));
   } else if (step === 'resume' || step === 'recheck') {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
+    targetOperation = 'attach';
     const execution = await client.attach(ref);
     assert.deepEqual(execution.ref, ref);
-    if (adoptedEffectOriginal && step === 'resume') await execution.reconcile();
+    if (adoptedEffectOriginal && step === 'resume') {
+      targetOperation = 'reconcile';
+      await execution.reconcile();
+    }
+    targetOperation = 'status';
     const state = await waitFor(async () => {
       const current = await execution.status();
       return current.status === 'succeeded' ? current : undefined;
     });
+    targetOperation = 'result';
     assert.equal(state.status, 'succeeded');
     assert.deepEqual(await execution.result('answer').all(),
       [{id: 'a00000000000001'}, {id: 'a00000000000002'}]);
@@ -1741,7 +1748,7 @@ try {
     throw new Error('InvalidPackedEffectStep');
   }
 } catch (error) {
-  if (targetReadApproval) console.error('Target read before close', step, error?.code, error?.cause?.code);
+  if (targetReadApproval) console.error('Target read before close', step, targetOperation, error?.code, error?.cause?.code);
   throw error;
 } finally {
   await client.close();
@@ -2128,7 +2135,24 @@ try {
       if (step === 'answer' || (step === 'target-answer' && args[0] === '1')) {
         await runChild('effect-run.mjs', env, [step, ...args], committedEffectApprovalExit);
       } else {
-        assert.equal((await runChild('effect-run.mjs', env, [step, ...args])).trim(), expected);
+        const offset = server.seen.length;
+        try {
+          assert.equal((await runChild('effect-run.mjs', env, [step, ...args])).trim(), expected);
+        } catch (error) {
+          if (step === 'resume' || step === 'recheck') {
+            const attempts = server.seen.slice(offset);
+            console.error('Target read failed child', step, {
+              gets: attempts.filter(call => call.method === 'GET').length,
+              patches: attempts.filter(call => call.method === 'PATCH').length,
+            });
+            try {
+              const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
+              console.error('Target read saved evidence', targetResumeEvidence(
+                env.ACTQL_LOCAL_STATE_DIR!, ref.runDefinitionCid));
+            } catch { console.error('Target read saved evidence unavailable'); }
+          }
+          throw error;
+        }
       }
       const calls = server.seen.slice(start);
       if (step === 'answer' || (step === 'target-resume' && args[0] === '2')) {
