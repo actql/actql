@@ -75,6 +75,16 @@ async test "a named Result delivery finishes its admitted lease and the next Rea
     .unwrap()
   }
   admit().unwrap() |> ignore
+  let copied_selection = {
+    ..evidence.selected,
+    result_name: request.result_name,
+  }
+  assert_false(physical_equal(copied_selection, evidence.selected))
+  assert_true(
+    (material.open)(copied_selection, request.format, evidence)
+    is Err(SavedResultNativeStore(@publication_store.StateCollision)),
+  )
+  assert_false(route.pending_scope().unwrap())
   let lease = (material.open)(evidence.selected, request.format, evidence).unwrap()
   let prefix = (lease.read)(0L, 4).unwrap().unwrap()
   assert_eq(prefix.bytes, b"{\"n\"")

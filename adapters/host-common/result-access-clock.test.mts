@@ -264,29 +264,6 @@ test('retained Result contracts refuse a changed committed head before an attemp
   }
 });
 
-test('retained Result contracts cannot substitute a foreign Store or control', async () => {
-  const input = fixture();
-  const {configuration, request} = input;
-  const options = {
-    store: configuration.store, control: configuration.control,
-    indexKey: request.indexKey, grant: input.grant,
-    resultName: request.resultName, format: request.format,
-    attemptId: request.attemptId, limits: configuration.limits,
-    frameLimits: configuration.frameLimits, now: configuration.now,
-    createDigest: configuration.createDigest, authorize: () => true,
-    sink: {write() { assert.fail('no bytes before original binding'); },
-      finish() { assert.fail('no completion before original binding'); }},
-    signal: undefined,
-  };
-  for (const field of ['store', 'control'] as const) {
-    await assert.rejects(deliverPublishedResult(options as unknown as Parameters<typeof deliverPublishedResult>[0],
-      {...input.publication, [field]: {...input.publication[field]}} as unknown as Parameters<typeof deliverPublishedResult>[1]),
-    {code: 'InvalidResultDeliveryRequest'});
-  }
-  assert.equal(input.state.indexObservations, 0);
-  assert.equal(input.state.attempts.length, 0);
-});
-
 test('funded delivery flushes before growth and writes an oversized row in order', async () => {
   const {configuration, request, publication, grant, state} = fixture();
   const rows = ['{"id":"1"}', '{"id":"2"}', '{"id":"界界界界界"}', '{"id":"4"}'];
