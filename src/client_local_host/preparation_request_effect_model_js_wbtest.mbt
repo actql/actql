@@ -668,42 +668,75 @@ test "plural Effect Scopes bind and adopt complete order on the same finite Requ
     scopes[0],
     scopes=Some(scopes),
   ).unwrap()
+  let graphs = model.components.unwrap().map(original => original.graph)
+  let first = @publication_host.prepare_client_model_read(scopes[0], 500L, 700L).unwrap()
+  @publication_host.settle_client_model_read(first, true).unwrap()
   let second = @publication_host.prepare_client_model_read(
     scopes[1],
     500L,
     700L,
   ).unwrap()
-  let first = @publication_host.prepare_client_model_read(scopes[0], 500L, 700L).unwrap()
   assert_true(retire_installed_managed_run(run) is Err(CleanupPending))
-  @publication_host.settle_client_model_read(first, true).unwrap()
   assert_false(
     @publication_host.finish_client_model_read_scope(
       scopes[0],
       model.compiled,
       model.definition,
-      model.components.unwrap()[0].graph,
+      graphs[0],
       true,
     ).unwrap(),
   )
   let pending_usage = @resources.ledger_usage(parent.ledger)
   assert_true(
-    @publication_host.settle_client_model_read(second, false)
+    @publication_host.settle_client_model_read_checked(
+      second,
+      model.compiled,
+      model.definition,
+      graphs[1],
+      false,
+    )
     is Err(@publication_host.Resource(@resources.CleanupPending)),
   )
+  for original in scopes {
+    assert_true(
+      @publication_host.prepare_client_model_read(original, 500L, 700L)
+      is Err(@publication_host.Resource(@resources.SpentClaim)),
+    )
+  }
+  assert_true(
+    @publication_host.settle_client_model_read_checked(
+      second,
+      model.compiled,
+      model.definition,
+      graphs[0],
+      true,
+    )
+    is Err(@publication_host.ForeignRun),
+  )
   assert_eq(@resources.ledger_usage(parent.ledger), pending_usage)
-  @publication_host.settle_client_model_read(second, true).unwrap()
+  @publication_host.settle_client_model_read_checked(
+    second,
+    model.compiled,
+    model.definition,
+    graphs[1],
+    true,
+  ).unwrap()
   assert_true(
     @publication_host.finish_client_model_read_scope(
       scopes[1],
       model.compiled,
       model.definition,
-      model.components.unwrap()[1].graph,
+      graphs[1],
       true,
     ).unwrap(),
   )
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   assert_eq(@resources.ledger_usage(parent.ledger).attempts, before.attempts)
+  assert_eq(
+    @resources.ledger_usage(parent.ledger).transferred_bytes,
+    before.transferred_bytes,
+  )
 }
 
 ///|
