@@ -14,7 +14,7 @@ const validators = {
   validateSharedRegisteredSdkOptions: common.clientValidateInstalledRegisteredSdkOptions,
   validateSharedRegisteredSdkGeneration: common.clientValidateInstalledRegisteredSdkGeneration,
 };
-
+const invalidConfiguration = 'InvalidOpenAIProviderConfiguration';
 
 const original = () => ({
   providerId: 'models/first',
@@ -77,7 +77,7 @@ test('invalid generation, budget, deadline or route options refuse before handin
     {generation: {...options.generation, seed: Number.NaN}},
     {generation: {...options.generation, topP: null}},
   ]) {
-    await expectRefusal(override, 'InvalidOpenAIProviderConfiguration');
+    await expectRefusal(override, invalidConfiguration);
   }
   await expectRefusal({transportTimeouts: {connectMs: 100, headersMs: 200, bodyMs: 300}},
     'InvalidRegisteredSdkTransportTimeouts');
@@ -90,7 +90,7 @@ test('invalid generation, budget, deadline or route options refuse before handin
   await expectRefusal({modelGeneration: Object.freeze([route, route])}, 'InvalidInstalledModelGenerationProfile');
   let getters = 0;
   await expectRefusal({generation: {...options.generation, get seed() {getters++; return 5;}}},
-    'InvalidOpenAIProviderConfiguration');
+    invalidConfiguration);
   assert.equal(getters, 0);
   const provider = Object.freeze(options);
   await assert.rejects(createRegisteredSdkProviders(Object.freeze([provider, provider]))({}, context),
@@ -113,7 +113,7 @@ test('default and route generation accept the exact token budget and refuse one 
   await createRegisteredSdkProvider({...options, generation})({}, context);
   await assert.rejects(createRegisteredSdkProvider({...options,
     generation: {...generation, maxOutputTokens: 9},
-  })({}, context), {code: 'InvalidOpenAIProviderConfiguration'});
+  })({}, context), {code: invalidConfiguration});
   await createRegisteredSdkProvider({...options, modelGeneration: Object.freeze([route])})({}, context);
   await assert.rejects(createRegisteredSdkProvider({...options,
     modelGeneration: Object.freeze([{...route, maxOutputTokens: 9, taskMaxOutputTokens: 9}]),
