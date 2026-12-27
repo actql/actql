@@ -44,10 +44,6 @@ type CapturedSource = Readonly<{
   capture?: Readonly<{source(): unknown; originalCapture?(): unknown}>;
   inputKind?: string; identity?: unknown; logicalInput?: unknown; wholeCapacity?: unknown; requirement?: unknown;
 }>;
-type CaptureObservation = Readonly<{
-  sourceEvidenceWire: string; authorityScopeCid: string; captureStartedAt: string; captureCompletedAt: string;
-  keyedObservation?: Readonly<{observation: unknown}>;
-}>;
 type SerializationGraphWire = Readonly<{
   nodes?: ReadonlyArray<Readonly<{kind: string; node_id: string;
     barrier?: Readonly<{serialization?: Readonly<{bounds?: Readonly<{max_rows: number; max_bytes: number}>}>}>;
@@ -55,18 +51,6 @@ type SerializationGraphWire = Readonly<{
 }>;
 
 type CommonContentPreparationBindings = Readonly<{
-  clientProgramAdmitEffectSerializationCapturedInput(run: unknown, owner: unknown, source: unknown,
-    identity: unknown, requirement: unknown, logical: unknown, sourceWire: string,
-    authorityScopeCid: string, startedAt: string, completedAt: string): unknown;
-  clientProgramAdmitEffectSerializationWholeCapturedInput(run: unknown, owner: unknown,
-    source: unknown, identity: unknown, capacity: unknown, logical: unknown, sourceWire: string,
-    authorityScopeCid: string, startedAt: string, completedAt: string): unknown;
-  clientProgramAdmitSerializationCapturedInput(owner: unknown, graph: unknown, source: unknown,
-    identity: unknown, requirement: unknown, logical: unknown, sourceWire: string,
-    authorityScopeCid: string, startedAt: string, completedAt: string, keyed: unknown): unknown;
-  clientProgramAdmitSerializationWholeCapturedInput(owner: unknown, graph: unknown, source: unknown,
-    identity: unknown, capacity: unknown, logical: unknown, sourceWire: string,
-    authorityScopeCid: string, startedAt: string, completedAt: string): unknown;
   clientProgramAdmitManagedSerializationQueryCapturedInput?(run: unknown, owner: unknown, selected: unknown,
     graph: unknown, capture: unknown, identity: unknown, logical: unknown,
     sourceWire: string, authorityScopeCid: string, startedAt: string, completedAt: string): unknown;
@@ -221,30 +205,6 @@ export function createContentPublicationControls(
       }
       return use(selected);
     },
-    bindCheckedClientSerializationCapture(checkedProgram: unknown, graph: unknown,
-      captured: CapturedSource, observation: CaptureObservation) {
-      const selection = serializationPlanTokens.get(graph as object);
-      if (selection === undefined) throw new TypeError('Foreign Content compilation graph');
-      if (typeof captured?.capture?.source !== 'function' || captured.logicalInput === undefined) {
-        throw new TypeError('Invalid Content Source capture');
-      }
-      if (captured.inputKind === 'whole-input') {
-        if (captured.wholeCapacity === undefined || observation.keyedObservation !== undefined) {
-          throw new TypeError('Invalid Whole Content Source capture');
-        }
-        return compiledRunResult(moon.clientProgramAdmitSerializationWholeCapturedInput(
-          checkedProgram, selection, captured.capture.source(), captured.identity,
-          captured.wholeCapacity, captured.logicalInput, observation.sourceEvidenceWire,
-          observation.authorityScopeCid, observation.captureStartedAt, observation.captureCompletedAt),
-        'RunHostContentCaptureRejected');
-      }
-      return compiledRunResult(moon.clientProgramAdmitSerializationCapturedInput(
-        checkedProgram, selection, captured.capture.source(), captured.identity,
-        captured.requirement, captured.logicalInput, observation.sourceEvidenceWire,
-        observation.authorityScopeCid, observation.captureStartedAt, observation.captureCompletedAt,
-        observation.keyedObservation?.observation),
-      'RunHostContentCaptureRejected');
-    },
     bindCheckedClientSerializationManagedCaptures(run: unknown, checkedProgram: unknown, selected: unknown, graph: unknown,
       sources: readonly Readonly<{captured: CapturedSource; sourceEvidenceWire: string}>[],
       authorityScopeCid: string, startedAt: string, completedAt: string) {
@@ -282,23 +242,6 @@ export function createContentPublicationControls(
       const result = inspectEvidence(moon.clientProgramSerializationInputArtifact(evidence));
       serializationInputEvidenceTokens.set(result, evidence);
       return result;
-    },
-    bindCheckedClientEffectSerializationCapture(compiled: unknown, checkedEffect: unknown,
-      captured: CapturedSource, observation: CaptureObservation) {
-      const value = compiledContent(compiled);
-      if (typeof captured?.capture?.source !== 'function' || captured.logicalInput === undefined) {
-        throw new TypeError('Invalid Effect Content Source capture');
-      }
-      const whole = captured.inputKind === 'whole-input';
-      const original = whole ? captured.wholeCapacity : captured.requirement;
-      if (original === undefined) throw new TypeError('Invalid Effect Content Source original');
-      const admit = whole ? moon.clientProgramAdmitEffectSerializationWholeCapturedInput
-        : moon.clientProgramAdmitEffectSerializationCapturedInput;
-      return compiledRunResult(admit(
-        value, checkedEffect, captured.capture.source(), captured.identity,
-        original, captured.logicalInput, observation.sourceEvidenceWire,
-        observation.authorityScopeCid, observation.captureStartedAt, observation.captureCompletedAt),
-      'RunHostEffectContentCaptureRejected');
     },
     completeCheckedClientContentStep(compiled: unknown, definition: unknown, step: unknown,
       inputEvidence: unknown, candidate: unknown, content: unknown, available: Current, limits: CompletionLimits) {

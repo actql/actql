@@ -101,13 +101,6 @@ type CommonEffectPreparationBindings = Readonly<{
   clientProgramEffectKeyedSourceUnitMetadataBodies(value: unknown): unknown;
   clientProgramEffectSourceFreeInvocationOriginalInvocation(value: unknown): unknown;
   clientProgramEffectSourceFreeInvocationOriginalObservation(value: unknown): unknown;
-  clientProgramIssueAcquiredEffectEvidence(owner: unknown, captured: unknown, identity: unknown,
-    requirement: unknown, input: unknown, observation: unknown, authorityScopeCid: string,
-    dataPolicyCid: string, retention: unknown, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
-  clientProgramIssueAcquiredEffectEvidenceAt(owner: unknown, unit: number, captured: unknown,
-    identity: unknown, requirement: unknown, input: unknown, observation: unknown,
-    authorityScopeCid: string, dataPolicyCid: string, retention: unknown,
-    publicationRetention: unknown, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramIssueAcquiredLocalEffectInvocation(owner: unknown, captured: unknown,
     identity: unknown, requirement: unknown, input: unknown, observation: unknown,
     authorityScopeCid: string, dataPolicyCid: string, maxWireBytes: number, maxNodes: number,
@@ -527,28 +520,6 @@ export function createEffectPreparationControls(moon: CommonEffectPreparationBin
         managedRun, prepared, request, plan, original, policy,
         limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
       return value === original ? retention : inspect(value, limits);
-    },
-    issueCheckedAcquiredEffectEvidence(checkedEffect: unknown, capturedSource: unknown, identity: unknown,
-      requirement: unknown, input: unknown, observation: unknown, authorityScopeCid: string,
-      dataPolicyCid: string, retention: unknown, limits: Limits, unit = 0,
-      publicationRetention: unknown = retention, deferCatalogs = false) {
-      issuanceLimits(limits, 'Acquired Effect evidence');
-      if (!Number.isSafeInteger(unit) || unit < 0) {
-        throw new TypeError('Invalid acquired Effect Unit');
-      }
-      const issued = checked(unit === 0 && publicationRetention === retention
-        ? moon.clientProgramIssueAcquiredEffectEvidence(
-          checkedEffect, capturedSource, identity, requirement, input,
-          evidenceToken(observation), authorityScopeCid, dataPolicyCid,
-          token(retention), limits.maxWireBytes, limits.maxNodes, limits.maxDepth)
-        : moon.clientProgramIssueAcquiredEffectEvidenceAt(
-          checkedEffect, unit, capturedSource, identity, requirement, input,
-          evidenceToken(observation), authorityScopeCid, dataPolicyCid,
-          token(retention), token(publicationRetention),
-          limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
-      const value = inspectAcquiredEffectEvidence(issued, publicationRetention, limits, deferCatalogs);
-      localEffectDependencyTokens.set(value, {kind: 'acquired', issued});
-      return value;
     },
     issueCheckedWholeEffectSourceUnit(plan: unknown, prepared: unknown, request: unknown, slot: number,
       captured: unknown, identity: unknown, capacity: unknown, input: unknown, observation: unknown,
