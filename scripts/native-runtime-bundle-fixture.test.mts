@@ -240,13 +240,16 @@ function assertRemoteAgentOriginalRoot(t: TestContext, foreignParent: boolean) {
     nativeEnvironment:(environment: NodeJS.ProcessEnv)=>({...environment,MOON_HOME:join(root,'compiler-tool')}),
     process:{env:parent},agentRoot,sqliteLibrary:'original-sqlite',cryptoLibrary:'original-crypto',
     targetTriple:'original-target',keys:{publicKey:{export:()=> 'original-public-key'}},
-    envelope:{body:'original-body',runtimeBundleCid:'original-cid',signature:'original-signature'},
+    bundle:{body:'original-body',cid:'original-cid'},signature:'original-signature',
     execFileSync:(command: string, args: readonly string[], options: CommandOptions) =>{
       assert.equal(command,'original-selected-moon');
       assert.deepEqual(Array.from(args),['test','src/platform_native/remote_agent/native_test','--target','native','--strip','--target-dir',join(root,'native-strip-build')]);
       assert.equal(options.env!.MOON_HOME,join(root,'compiler-tool'));
       assert.equal(options.env!.ACTQL_TEST_NATIVE_SQLITE_LIBRARY,'original-sqlite');
       assert.equal(options.env!.ACTQL_TEST_NATIVE_CRYPTO_LIBRARY,'original-crypto');
+      assert.equal(options.env!.ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY,'original-body');
+      assert.equal(options.env!.ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID,'original-cid');
+      assert.equal(options.env!.ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE,'original-signature');
       // Execute the exact caller environment in a real child. This is a
       // directory/FD handoff probe, not a successful Native Store or CLI.
       const output=executeChild(process.execPath,['-e',String.raw`
