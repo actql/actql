@@ -44,6 +44,9 @@ priv struct InstalledLocalCheckWork {
   file : @installed_host.NativeLocalFileRun
   scope : @installed_arena.InstalledLocalRequestScope[InstalledLocalCheckInput]
   mut parent : @client.ClientRequestPreparation[InstalledLocalCheckInput]?
+  mut effect_plan_input : @resources.PreparationBodyBorrow[
+    @host.PreparedClientEffectComputation,
+  ]?
   mut entered : Bool
 }
 
@@ -123,6 +126,12 @@ fn InstalledLocalCheckWork::close(self : Self) -> Result[Unit, String] {
         return Err("ClientDispatchCleanupPending")
       }
       self.entered = true
+    }
+    if self.effect_plan_input is Some(input) {
+      guard @resources.return_preparation_body_borrow(input) is Ok(_) else {
+        return Err("ClientDispatchCleanupPending")
+      }
+      self.effect_plan_input = None
     }
     guard @client.retire_backed_request_preparation_payload(parent) is Ok(_) else {
       return Err("ClientDispatchCleanupPending")
@@ -311,9 +320,84 @@ fn installed_static_read_request_issue(explanation : Bool) -> String {
 }
 
 ///|
+// Use the original project's Model metadata and checked Effect input on the
+// same Request. Only the graph is used by the static compiler.
+fn InstalledLocalCheckWork::prepare_static_mock_effect_graphs(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  parent : @client.ClientRequestPreparation[InstalledLocalCheckInput],
+  input : InstalledLocalCheckInput,
+) -> Result[Array[@host.ClientInferPlanGraph], String] {
+  let refused = "InvalidClientHostPlanView"
+  guard @client.borrow_request_effect_plan_input(
+      parent,
+      input,
+      static_models=true,
+    )
+    is Ok(borrow) else {
+    return Err(refused)
+  }
+  self.effect_plan_input = Some(borrow)
+  guard @resources.preparation_body_borrow_value(borrow) is Some(prepared) &&
+    @host.prepared_client_effect_infer_occurrences(prepared)
+    is Some(occurrences) else {
+    return Err(refused)
+  }
+  let graphs = []
+  if occurrences.is_empty() {
+    return Ok(graphs)
+  }
+  guard runtime.installed_assets() is Ok((_, contracts)) else {
+    return Err(refused)
+  }
+  let listings = self.file.declared_sources().bind(files => files.listings)
+  let limits = @host.client_local_model_task_limits()
+  for index, occurrence in occurrences {
+    // Read the installed Model contract with the same Journal before
+    // re-entering the Request to construct its original graph.
+    guard self.scope.leave() is Ok(_) else {
+      return Err("ClientDispatchCleanupPending")
+    }
+    self.entered = false
+    guard journal.resume_original_read_after_preparation() is Ok(_) else {
+      return Err("ClientDispatchCleanupPending")
+    }
+    let selected = journal.prepare_sdk_mock_model_occurrence(occurrence, limits)
+    guard journal.suspend_original_read_for_preparation() is Ok(_) &&
+      self.scope.enter() is Ok(_) else {
+      return Err("ClientDispatchCleanupPending")
+    }
+    self.entered = true
+    guard selected is Ok((execution, provider)) &&
+      @installed_host.native_local_effect_keyed_model_profile(
+        occurrence, listings,
+      )
+      is Ok(keyed_native_profile) &&
+      @installed_host.prepare_file_effect_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        provider,
+        contracts,
+        vector_count=if index == 0 { occurrences.length() } else { 0 },
+        keyed_native_profile~,
+      )
+      is Ok(model) else {
+      return Err(refused)
+    }
+    graphs.push(model.graph)
+  }
+  Ok(graphs)
+}
+
+///|
 fn InstalledLocalCheckWork::run(
   self : Self,
   original : InstalledLocalRuntime,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
   input : InstalledLocalCheckInput,
   scope : String,
   environment : @checked.CheckEnvironment,
@@ -442,6 +526,16 @@ fn InstalledLocalCheckWork::run(
         }
       })
     }
+    let infers = if kind == @client.Effect &&
+      journal.sdk_mock_project_selected() {
+      match
+        self.prepare_static_mock_effect_graphs(journal, runtime, parent, input) {
+        Ok(graphs) => graphs
+        Err(issue) => return Err(issue)
+      }
+    } else {
+      []
+    }
     try {
       return Ok(
         @client.request_prepared_static_plan_view(
@@ -451,6 +545,7 @@ fn InstalledLocalCheckWork::run(
           bytes,
           nodes,
           depth,
+          infers~,
           inspect_installed=true,
           debug_entry_installed~,
         ),
@@ -757,6 +852,7 @@ fn InstalledLocalRuntime::check_installed_request(
       file: @installed_host.NativeLocalFileRun::new(),
       scope: scope_owner,
       parent: None,
+      effect_plan_input: None,
       entered: false,
     }
     original.static_check = Some(check)
@@ -862,6 +958,8 @@ fn InstalledLocalRuntime::check_installed_request(
     }
     let report = check.run(
       original,
+      journal,
+      runtime,
       input,
       scope,
       environment,
