@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from 'node:util';
 // Real installed Host acceptance process. Only provider I/O is a deterministic
 // local fixture; authorization, Model/Core issuance, journal and Store are real.
 import assert from 'node:assert/strict';
@@ -522,6 +523,7 @@ function checkContendingProcess() {
   });
   const stages = child.stderr?.match(/^contender:(?:opening|opened|submitting|same-run|failed|closing)$/gmu);
   assert.equal(child.error, undefined, `Contender ${(child.error as NodeJS.ErrnoException | undefined)?.code} after ${stages?.join(', ') ?? 'startup'}`);
+  if (child.status !== 0) process.stderr.write('contender stages: ' + stages?.join(', ') + '\n');
   assert.equal(child.status, 0, child.stderr);
   save('contending-process.json', {status: child.status});
 }
@@ -754,6 +756,7 @@ function modelProviderReply(text: string) {
     // Observe the writer while its final call is still in flight. The child
     // must not claim the Run or change any of its original attempts.
     const db = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+    let stage = 'owner';
     try {
       const snapshot = () => db.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
         WHERE namespace IN ('client_runs', 'client_model_call_scopes', 'client_model_call_ordinals',
@@ -767,8 +770,15 @@ function modelProviderReply(text: string) {
       assert.equal(owner.checkpoint, null);
       assert.equal(rows('client_model_call_originals').length, 3);
       assert.equal(rows('client_model_call_settlements').length, 2);
+      stage = 'observer';
       checkContendingProcess();
-      assert.deepEqual(snapshot(), before);
+      stage = 'unchanged';
+      assert.ok(isDeepStrictEqual(snapshot(), before), 'The observer must not change the active writer');
+    } catch (error) {
+      // The peer closes the response on a failed assertion. Keep the original
+      // stage visible even if the writer subsequently reports a transport error.
+      process.stderr.write('contender assertion: ' + stage + '\n');
+      throw error;
     } finally {db.close();}
   }
   const id = options.inputTexts === undefined ? `public-request-${text}` :
@@ -1506,6 +1516,13 @@ const execute = async () => { try {
   }
   const submissionRef = read<SubmissionReference>('submission-ref.json');
   contenderStage('submitting');
+  if (phase === 'contending-open' && options.previousGeneration === undefined) {
+    const receipt = await client!.lookupSubmission(submissionRef);
+    assert.equal(receipt.kind, 'ready');
+    const observed = await client!.attach(receipt.admission.ref);
+    assert.deepEqual(observed.ref, receipt.admission.ref);
+    assert.equal((await observed.status()).status, 'running');
+  }
   if (firstSaved && firstEntered) {
     const starting = client!.start(program, {submissionRef});
     try {
@@ -1565,7 +1582,7 @@ const execute = async () => { try {
     const original = read<RunReference>('run.json');
     assert.deepEqual(run!.ref, original);
     contenderStage('same-run');
-  } else save('run.json', run!.ref);
+  } else if (phase !== 'contending-open') save('run.json', run!.ref);
   if (phase === 'contending-open') {
     // The parent is waiting for this child inside COMMIT or the final POST.
     // Terminal observation belongs after the parent has returned.
