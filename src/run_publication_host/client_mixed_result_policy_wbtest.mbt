@@ -132,3 +132,50 @@ test "mixed Result policies retain the real Internal full policy above a Public 
     Some(complete.cid),
   )
 }
+
+///|
+// Following the direct input of the second join first visits the left
+// Source before the right one. Both Results refer to the very same two
+// checked responses even though the first join visits them in reverse.
+test "Run policy keeps the same checked occurrences through a repeated Source import" {
+  let document = publication_policy_join_program
+    .replace(
+      old="\"stage\":\"join_sources\",\"result\":\"limited\"",
+      new="\"stage\":\"rejoin\",\"result\":\"rows\"",
+    )
+    .replace(
+      old="],\"version\":\"actql/0.1\"}",
+      new=(
+        #|,{"id":"rejoin","inputs":{"prior":{"result":{"stage":"join_sources","result":"original"}},"original":{"result":{"stage":"acquire_left","result":"rows"}}},"steps":[{"from":"prior","join":{"with":"original","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"right.id","right_amount":"left.right_amount"}},"as":"paired"}],"results":{"rows":{"from":"paired","fields":["id","right_amount"]}}}],"version":"actql/0.1"}
+      ),
+    )
+  let prepared = multi_source_prepared(document)
+  let program = @strategy.graph_program(prepared.graph)
+  let joined = @checked.publication_source_policy(
+    @checked.unit_publication_at(program, 2, 0).unwrap(),
+  ).unwrap()
+  let repeated = @checked.publication_source_policy(
+    @checked.unit_publication_at(program, 3, 0).unwrap(),
+  ).unwrap()
+  assert_eq(
+    joined.cid,
+    "sha256:77350feb7da26abe377dd9a35859317430c580c696dc3013b53a03d42e556ac5",
+  )
+  assert_eq(repeated.cid, joined.cid)
+  assert_true(client_publication_policy_contains_result(joined, repeated))
+  assert_true(client_publication_policy_contains_result(repeated, joined))
+  assert_eq(
+    prepared_client_publication_data_policy_cid(prepared),
+    Some(joined.cid),
+  )
+  let bodies = prepared_client_publication_policy_bodies(
+    prepared, 100000, 10000, 100,
+  ).unwrap()
+  assert_eq(bodies[0].1, joined.cid)
+  let other = @strategy.graph_program(multi_source_prepared(document).graph)
+  let foreign = @checked.publication_source_policy(
+    @checked.unit_publication_at(other, 3, 0).unwrap(),
+  ).unwrap()
+  assert_eq(foreign.cid, joined.cid)
+  assert_false(client_publication_policy_contains_result(joined, foreign))
+}

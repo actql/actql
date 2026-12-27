@@ -439,7 +439,11 @@ fn client_publication_policy_contains_result(
       }) ==
       Some(true)
   }
-  let mut previous = -1
+  // A Result that imports an earlier Result and one of its Sources can
+  // encounter the same checked contributors in a different traversal order.
+  // Match each occurrence by role and owner exactly once. Neither the order
+  // of the inputs in the invocation nor the checked policy bytes change.
+  let matched = Array::make(covering_count, false)
   for index in 0..<count {
     let mut found = -1
     for covering in 0..<covering_count {
@@ -467,10 +471,10 @@ fn client_publication_policy_contains_result(
         found = covering
       }
     }
-    if found <= previous {
+    if found < 0 || matched[found] {
       return false
     }
-    previous = found
+    matched[found] = true
   }
   for index in 0..<sources {
     let source = @checked.effective_policy_source_at(original.effective, index)
