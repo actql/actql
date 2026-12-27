@@ -570,6 +570,12 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       },
       issue => self.retain_primary(CommandBusinessModel(issue)),
       active => business.active = active,
+      original_model_issue=() => {
+        match self.primary {
+          Some(CommandBusinessModel(cause)) => Some(cause)
+          _ => None
+        }
+      },
       retain_publication=Some(stage => {
         business.retain_original_values_publication_stage(stage, () => ())
       }),

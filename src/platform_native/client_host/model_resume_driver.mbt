@@ -503,6 +503,18 @@ pub(all) enum NativeOriginalModelDriveIssue {
 }
 
 ///|
+/// The managed driver projects Model failures to a shared compute issue.
+/// Require the original typed cause as well as that driver's failure.
+/// Journal and transport cleanup failures still belong to their own owner.
+fn restored_unknown_failure(
+  failure : NativeClientValuesWorkIssue,
+  original : NativeClientMockModelIssue?,
+) -> Bool {
+  failure is Execution(Driver(Configuration(ComputeUnsupported))) &&
+  original is Some(Model(@infer.Model(@model.UnknownCalls)))
+}
+
+///|
 /// Run the claimed continuation inside its original Business scope. Status
 /// and cancellation can borrow control from the same Store during a yield.
 pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
@@ -516,6 +528,7 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
   ) -> Unit,
   retain_model_issue : (NativeClientMockModelIssue) -> Unit,
   entered_business : (Bool) -> Unit,
+  original_model_issue~ : () -> NativeClientMockModelIssue?,
   retain_publication~ : ((NativeLocalValuesPublicationStage) -> Unit)? = None,
   yield_turn~ : async () -> Bool noraise = () => true,
 ) -> Result[NativeCompletedOriginalModelWork, NativeOriginalModelDriveIssue] noraise {
@@ -543,7 +556,8 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
       match
         self.open_values_work(host, assets, now, retain_values, yield_turn~) {
         Some(Ok(work)) => Ok(work)
-        Some(Err(_)) if self.works is [work] &&
+        Some(Err(failure)) if self.works is [work] &&
+          restored_unknown_failure(failure.issue, original_model_issue()) &&
           work.restored_model_unknown() is Some(_) =>
           Ok(UnresolvedOriginalModel)
         Some(Err(issue)) => Err(ModelValuesWork(issue))
