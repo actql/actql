@@ -145,16 +145,35 @@ fn request_keyed_prefix_close(value : RequestKeyedPrefixFixture) -> Unit raise {
 
 ///|
 test "keyed Request starts the same retained prefix once after reservation and returns its original empty output" {
-  let active : Ref[ClientInstalledManagedRun?] = Ref(None)
+  let active : Ref[
+    (ClientInstalledManagedRun, ClientInstalledManagedKeyedPreparation)?,
+  ] = Ref(None)
   let fenced = Ref(false)
+  let pending = Ref(false)
   let value = request_keyed_prefix_fixture(current=() => {
-    if active.val is Some(run) {
+    if active.val is Some((run, selected)) {
       fenced.val = retire_installed_managed_run(run) is Err(CleanupPending)
+      pending.val = cleanup_installed_managed_keyed_serialization_prefix(
+          run, selected,
+        )
+        is Ok(false)
     }
     true
   })
+  let capacity = value.selected.prefix.unwrap().capacity
+  assert_eq(
+    prepared_installed_managed_keyed_prefix_requirements_fixed(value.selected).unwrap(),
+    [
+      0L,
+      1L,
+      0L,
+      0L,
+      @execution.execution_capacity_retained_bytes(capacity),
+      @execution.execution_capacity_execution_bytes(capacity),
+    ],
+  )
   let before = @resources.ledger_usage(value.original.parent.ledger)
-  active.val = Some(value.run)
+  active.val = Some((value.run, value.selected))
   let prefix = start_installed_managed_keyed_serialization_prefix(
     value.run,
     value.original.prepared,
@@ -164,6 +183,7 @@ test "keyed Request starts the same retained prefix once after reservation and r
   ).unwrap()
   active.val = None
   assert_true(fenced.val)
+  assert_true(pending.val)
   assert_true(physical_equal(prefix.ledger, value.original.parent.ledger))
   assert_true(
     value.run.serialization_prefix is Some(original) &&
@@ -245,6 +265,11 @@ test "keyed Request prefix refuses a copied Plan or current decline before expos
   let allowed = Ref(true)
   let value = request_keyed_prefix_fixture(current=() => allowed.val)
   let copied = { ..value.selected, }
+  let no_prefix = { ..value.selected, prefix: None, }
+  assert_true(
+    prepared_installed_managed_keyed_prefix_requirements_fixed(no_prefix)
+    is Err(Unsupported),
+  )
   let before = @resources.ledger_usage(value.original.parent.ledger)
   assert_true(
     start_installed_managed_keyed_serialization_prefix(
