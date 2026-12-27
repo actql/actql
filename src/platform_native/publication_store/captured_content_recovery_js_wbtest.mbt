@@ -339,7 +339,23 @@ fn captured_recovery_case(step : String, committed~ : Bool) -> Unit raise {
       )
       assert_eq(Bytes::from_array(received), bytes)
       authorized.val = true
+      let destination = @filesystem.open_root_in_current_read_context_with_custody(
+        path,
+        128,
+        private_root=true,
+        primitives=@node_filesystem.node_local_filesystem(),
+      ).unwrap()
+      defer ignore(destination.close())
+      let writer = destination
+        .create_file_writer_with_custody(
+          "partial-store-stage",
+          bytes.length().to_int64(),
+        )
+        .unwrap()
+      defer ignore(writer.cancel())
       let mut staged = 0
+      let close_during_read = Ref(None)
+      let reader_during_write = Ref(false)
       assert_true(
         sibling.stage_effect_content(
           selected,
@@ -347,13 +363,24 @@ fn captured_recovery_case(step : String, committed~ : Bool) -> Unit raise {
           2,
           () => staged == 0,
           chunk => {
-            staged += chunk.length()
-            Ok(())
+            close_during_read.val = Some(store.close())
+            reader_during_write.val = sibling.reader is Some(_)
+            writer.append(chunk).map(_ => staged += chunk.length())
           },
         )
         is Err(RecoveryRequired),
       )
+      assert_true(close_during_read.val is Some(Err(CleanupPending)))
+      assert_true(reader_during_write.val)
       assert_eq(staged, 2)
+      assert_true(
+        destination.inspect_file_generation("store-destination").unwrap()
+        is None,
+      )
+      assert_true(
+        destination.inspect_file_generation("partial-store-stage").unwrap()
+        is Some({ size: 2L, .. }),
+      )
       assert_true(sibling.reader is Some(_))
       assert_false(sibling.matches_confirmed(original))
       assert_true(
@@ -364,6 +391,12 @@ fn captured_recovery_case(step : String, committed~ : Bool) -> Unit raise {
         is Err(RecoveryRequired),
       )
       assert_eq(staged, 2)
+      writer.cancel().unwrap()
+      assert_true(
+        destination.inspect_file_generation("partial-store-stage").unwrap()
+        is None,
+      )
+      destination.close().unwrap()
     }
     assert_true(sibling.retry_cleanup().unwrap())
 
