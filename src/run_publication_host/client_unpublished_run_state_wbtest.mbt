@@ -95,6 +95,71 @@ fn client_unpublished_snapshot(
 }
 
 ///|
+test "initial Model resume refusal retains the terminal on its exact Run successor" {
+  let (definition, _) = client_saved_manifest_fixture()
+  let retained = decode_client_submitted_journal_row(
+    @utf8.encode(saved_submission_ready),
+  ).unwrap()
+  let admission = retained.run_admission.unwrap()
+  let body = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(retained.reference),
+    retained.intent,
+    run_admission=Some(
+      (
+        admission.0,
+        @publication.publication_contract_identity(definition),
+        admission.2,
+      ),
+    ),
+    run_state_observation=Some((0L, None)),
+  ).unwrap()
+  let original = client_unpublished_snapshot(body, 6L)
+  let row = { ..original.run.unwrap(), revision: 6L, }
+  let snapshot = { ..original, run: Some(row), }
+  let successor = @utf8.encode("fixture terminal Checkpoint body")
+  let planned = effect_run_checkpoint_plan(row, successor, [
+    { namespace_name: "client_runs", row, },
+  ])
+  let terminal = @checkpoint.issue_revalidation_failed_run_state(
+    "saved-manifest-fixture",
+    "2026-10-21T00:00:01.000Z",
+    ["answer"],
+    [],
+    client_checkpoint_journal_limits(),
+  ).unwrap()
+  let funded = (retained, working) => retained > 0L && retained < working
+  let plan = retain_model_resume_pre_dispatch_refusal(
+    planned, row, snapshot, terminal, funded,
+  ).unwrap()
+  assert_eq(plan.guards.length(), 2)
+  assert_eq(plan.guards[0].row.revision, row.revision)
+  assert_eq(plan.guards[1].row.revision, snapshot.submission.revision)
+  assert_eq(plan.mutations.length(), 2)
+  assert_eq(plan.mutations[0].body, successor)
+  let saved = client_unpublished_snapshot(plan.mutations[1].body, 7L)
+  let original = saved.state_original.unwrap()
+  assert_eq(original.control, Some((row.revision + 1L, true)))
+  assert_true(original.resolve().unwrap().original_manifest() is None)
+  assert_true(
+    original
+    .resolve()
+    .unwrap()
+    .state_wire()
+    .contains("ACTQL_E_RESUME_REVALIDATION_FAILED"),
+  )
+  assert_true(
+    retain_model_resume_pre_dispatch_refusal(
+      planned,
+      { ..row, revision: row.revision + 1L, },
+      snapshot,
+      terminal,
+      (_, _) => abort("a stale predecessor must refuse before funding"),
+    )
+    is Err(InvalidOriginal),
+  )
+}
+
+///|
 test "unpublished state metadata confirms exact saved successor and keeps terminal immutable" {
   let (definition, _) = client_saved_manifest_fixture()
   let retained = decode_client_submitted_journal_row(

@@ -1416,6 +1416,26 @@ pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read
           Some(account)
         }
       }
+      let terminal_storage = (
+        () => {
+          let unavailable = @host.ClientEffectResolutionOriginalIssue::InvalidOriginal
+          guard queries.write_host is Some(host) else {
+            return Err(unavailable)
+          }
+          match
+            host.journal.read_saved_submission_snapshot(
+              selected.reference(),
+              Some(queries.access()),
+              Ref(None),
+            ) {
+            Ok(Some(snapshot)) => Ok(snapshot)
+            _ => Err(unavailable)
+          }
+        },
+        (retained, working) => {
+          self.fund_saved_result_read_metadata(retained, working)
+        },
+      )
       original
       .prepare_resume(
         material.grant,
@@ -1428,6 +1448,7 @@ pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read
         providers,
         encode,
         current_account~,
+        terminal_storage~,
       )
       .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
       .map(transition => {
