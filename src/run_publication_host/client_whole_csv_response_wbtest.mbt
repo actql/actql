@@ -683,8 +683,12 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
     if scenario == "valid-paged" {
       let usage = @resources.ledger_usage(ledger)
       assert_true(usage.reserved_retention_bytes > retained)
+      // The file response has returned the page workspace and key Map.
+      // The original raw body stays backed until response workspace retires.
       assert_eq(
-        usage.reserved_execution_bytes - execution,
+        usage.reserved_execution_bytes -
+        (execution - quote.execution_bytes) -
+        received.length().to_int64(),
         usage.reserved_retention_bytes - retained,
       )
     }

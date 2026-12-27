@@ -533,7 +533,7 @@ struct RowPageCharge {
 priv struct RowPhysical {
   ledger : @resources.Ledger
   reservation : @resources.Reservation
-  execution_scratch : Int64
+  mut execution_scratch : Int64
   // Supplementary provider backing stays in this original reservation through
   // capture and the reader's real cleanup, never in a separately issued loan.
   mut provider_capacity : @execution.ExecutionCapacity?
