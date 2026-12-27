@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import {access, readFile, writeFile} from 'node:fs/promises';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
 import {basename, join, relative} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
 import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
@@ -371,6 +371,7 @@ for (const mode of ['local', 'remote'] as const) {
         assert.equal(view.tuple.operation, 'read');
         calls.push(view.tuple.resource);
         await Promise.resolve();
+        if (decision === 'unavailable') throw new Error('private answering failure');
         if (decision === 'change') setRead('deny');
         return {decision: decision === 'change' ? 'permit' : decision, authority: 'reader',
           subject: view.subject, claims: []};
@@ -381,15 +382,35 @@ for (const mode of ['local', 'remote'] as const) {
     const state = await stoppedRun(run);
     assert.deepEqual(calls, []);
     const result = run.result('answer');
-    decision = 'reject';
-    await assert.rejects(result.describe(), {code: 'ResultAccessDenied'});
-    decision = 'defer';
-    await assert.rejects(result.all(), {code: 'ResultAccessDenied', rowsYielded: 0});
-    decision = 'permit';
-    assert.deepEqual((await result.describe()).ref, ref);
+    const iterate = StatementSync.prototype.iterate;
+    let publicationReads = 0;
+    const observe = t.mock.method(StatementSync.prototype, 'iterate', function(this: StatementSync,
+      ...args: Parameters<StatementSync['iterate']>) {
+      if (args.includes('public_index')) publicationReads++;
+      return Reflect.apply(iterate, this, args);
+    });
+    const journal = new DatabaseSync(join(fixture.directory, 'state/client.sqlite3'), {readOnly: true});
+    try {
+      const version = journal.prepare('PRAGMA data_version');
+      const before = version.get();
+      for (const answer of ['reject', 'unavailable']) {
+        decision = answer;
+        await assert.rejects(result.describe(), {code: 'ResultAccessDenied'});
+        assert.equal(publicationReads, 0);
+        assert.deepEqual(version.get(), before);
+      }
+      decision = 'defer';
+      await assert.rejects(result.all(), {code: 'ResultAccessDenied', rowsYielded: 0});
+      decision = 'permit';
+      assert.deepEqual((await result.describe()).ref, ref);
+      assert.ok(publicationReads > 0, 'the authorized description reads the original publication');
+    } finally {
+      journal.close();
+      observe.mock.restore();
+    }
     assert.deepEqual(await result.all(), [{id: 1}, {id: 2}]);
     assert.deepEqual(await result.deliveryAttempt('unopened-delivery-attempt'), {kind: 'not_found'});
-    assert.deepEqual(calls.splice(0), Array(5).fill('result/answer'));
+    assert.deepEqual(calls.splice(0), Array(6).fill('result/answer'));
     if (mode === 'remote') {
       setRead('delegate');
       const attached = await fixture.client.attach(ref);

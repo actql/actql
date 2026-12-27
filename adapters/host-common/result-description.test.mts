@@ -186,14 +186,7 @@ test('selected description preserves denial, invalid input, physical failure and
   assert.throws(() => fixture({selectedPublication: null}), {code: 'InvalidResultAccessService'});
 });
 
-test('description denial occurs before Store I/O and hides publication', async () => {
-  for (const authorize of [async () => false,
-    async () => { throw new Error('offline authority'); }]) {
-    const {service, calls} = fixture({authorize});
-    await assert.rejects(describeAuthorizedResult(service, request()),
-      {code: 'ResultAccessDenied'});
-    assert.deepEqual(calls, []);
-  }
+test('description hides an uncommitted publication', async () => {
   const {service} = fixture({committed: () => false});
   await assert.rejects(describeAuthorizedResult(service, request()),
     {code: 'ResultAccessDenied'});
