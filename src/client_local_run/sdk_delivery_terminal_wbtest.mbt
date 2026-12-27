@@ -333,6 +333,7 @@ priv enum SavedResultTerminalScenario {
   ExpireDuringFirstRead
   ExpireBeforeEmptyFinish
   ExpireAfterAcknowledgement
+  AdvanceAfterStart
   CancelAfterAcknowledgement
   MaterialFailureAfterAcknowledgement
   RepeatTerminalRefusals
@@ -465,7 +466,11 @@ async fn verify_shared_saved_result_terminal(
     data_ceiling_cid: "sha256:" + "1".repeat(64),
     max_bytes: request.chunk_bytes.to_int64(),
     max_uses: 1,
-    expires_at: at,
+    expires_at: if scenario == AdvanceAfterStart {
+      expired
+    } else {
+      at
+    },
     authorization_context_cid: "sha256:" + "2".repeat(64),
   }
   let egress = "sha256:" + "3".repeat(64)
@@ -636,6 +641,12 @@ async fn verify_shared_saved_result_terminal(
         }
         if scenario == RollbackDuringOpen {
           now.val = earlier
+        }
+        if scenario == AdvanceAfterStart {
+          // The same publication clock advances while the first attempt owns its lease.
+          assert_eq(writes.length(), 1)
+          @async.pause()
+          now.val = expired
         }
         Ok({
           read: (offset, maximum) => {
@@ -1080,10 +1091,18 @@ async fn verify_shared_saved_result_terminal(
       return
     }
     ExpireAfterAcknowledgement
+    | AdvanceAfterStart
     | CancelAfterAcknowledgement
     | RefuseRetainedSubstitutions => ()
   }
-  assert_eq(observations, [at, at, at, expired])
+  assert_eq(
+    observations,
+    if scenario == AdvanceAfterStart {
+      [at, at, expired, expired]
+    } else {
+      [at, at, at, expired]
+    },
+  )
   if scenario == CancelAfterAcknowledgement {
     assert_true(outcome is Err(SavedResultCancelled))
     assert_eq(events, [
@@ -1330,6 +1349,11 @@ async fn verify_shared_saved_result_terminal(
 ///|
 async test "shared saved Result returns material and confirms the original receipt after grant expiry" {
   verify_shared_saved_result_terminal(ExpireAfterAcknowledgement)
+}
+
+///|
+async test "a saved Result keeps its accepted START when the clock advances before its first write" {
+  verify_shared_saved_result_terminal(AdvanceAfterStart)
 }
 
 ///|

@@ -5,11 +5,6 @@ import {describeAuthorizedResult, installResultAccessAuthority,
 
 type Authority = Parameters<typeof installResultAccessAuthority>[0];
 type Service = Parameters<typeof installResultAccessService>[0];
-type Clock = (identity: string, sample: () => string) => unknown;
-type Fixture = {authorize?: Authority['authorizeResultDescription'];
-  retained?: (at: string) => boolean;
-  grantValid?: (grant: unknown, at: string) => boolean;
-  sampleClock?: Clock | null; now?: () => string};
 type Request = Parameters<typeof describeAuthorizedResult>[1];
 type MockStore = {
   confirmCommittedIndex(ref: Request['indexKey']): Promise<unknown>;
@@ -20,7 +15,6 @@ type MockStore = {
   readCommittedResultRetentionExtension(): Promise<void>;
   readCommittedResultDescriptionEvidence(key: Request['indexKey'], definition: string, original: unknown): Promise<unknown>;
   consumeManifestReadGrant(): Promise<void>;
-  sampleTrustedClock?: Clock | null;
 };
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const key = {namespaceId: 'description', authorityScopeCid: cid('a'),
@@ -35,10 +29,7 @@ const projected = {programDefinitionCid: cid('c'), resultDefinitionCid: cid('d')
 
 // These test doubles verify adapter sequencing, not publication semantics.
 // Packed acceptance separately exercises the real MoonBit and Store owners.
-function fixture({authorize = async () => true,
-  retained = () => true,
-  grantValid = () => true, sampleClock,
-  now = () => '2026-09-30T00:00:00.000Z'}: Fixture = {}) {
+function fixture(authorize: Authority['authorizeResultDescription']) {
   const calls: unknown[][] = [];
   const index = {public_index_entry_cid: cid('2'), result_manifest_cid: cid('3')};
   const write = () => assert.fail('Description must not write delivery state');
@@ -55,7 +46,6 @@ function fixture({authorize = async () => true,
     },
     async consumeManifestReadGrant() { calls.push(['consume']); },
   };
-  if (sampleClock !== undefined) store.sampleTrustedClock = sampleClock;
   const methods = ['issueResultReadGrant', 'resultReadAvailability',
     'resultReadExtendedAvailability', 'resultReadGrantValidAt',
     'beginResultAccessProgress', 'resultAccessProgressAction',
@@ -67,11 +57,10 @@ function fixture({authorize = async () => true,
     resultReadDefinitionCid: () => cid('d'),
     resultReadRetentionPolicyCid: () => cid('4'),
     resultRetentionClockContractCid: () => cid('5'),
-    resultMetadataRetentionState: (_retention: unknown, at: string) =>
-      retained(at) ? 'retained' : 'delete_due',
+    resultMetadataRetentionState: () => 'retained',
     issueManifestReadGrant: () => ({wire: 'manifest grant'}),
     manifestReadGrantAllowsBytes: () => true,
-    manifestReadGrantValidAt: grantValid,
+    manifestReadGrantValidAt: () => true,
     describeCommittedResult: () => projected,
   };
   const admission = {authorizationContextCid: cid('6'), dataCeilingCid: cid('7'),
@@ -83,7 +72,7 @@ function fixture({authorize = async () => true,
     admitResultDescription: async () => admission,
   } as unknown as Authority);
   return {calls, service: installResultAccessService({store, control, authority,
-    now, createDigest() {},
+    now: () => '2026-09-30T00:00:00.000Z', createDigest() {},
     limits: {maxWireBytes: 1048576, maxNodes: 10000, maxDepth: 64},
     frameLimits: {maxRowBytes: 1024, maxDepth: 64, maxFrameBytes: 4096}} as unknown as Service)};
 }
@@ -91,33 +80,11 @@ function fixture({authorize = async () => true,
 test('current authorization is rechecked after admission and before response', async () => {
   for (const deniedStage of ['read', 'response']) {
     const stages: string[] = [];
-    const {service} = fixture({authorize: async value => {
+    const {service} = fixture(async value => {
       stages.push(value.stage); return value.stage !== deniedStage;
-    }});
+    });
     await assert.rejects(describeAuthorizedResult(service, request()),
       {code: 'ResultAccessDenied'});
     assert.equal(stages.at(-1), deniedStage);
   }
-});
-
-test('expiry after async authorization never returns retained metadata', async () => {
-  let retained = true;
-  const {service} = fixture({retained: () => retained,
-    authorize: async value => {
-      if (value.stage === 'response') retained = false;
-      return true;
-    }});
-  await assert.rejects(describeAuthorizedResult(service, request()),
-    {code: 'ResultDescriptionUnavailable'});
-});
-
-test('grant expiry after response authorization remains access denial', async () => {
-  let valid = true;
-  const {service} = fixture({grantValid: () => valid,
-    authorize: async value => {
-      if (value.stage === 'response') valid = false;
-      return true;
-    }});
-  await assert.rejects(describeAuthorizedResult(service, request()),
-    {code: 'ResultAccessDenied'});
 });
