@@ -91,6 +91,38 @@ pub struct AdoptedPublishedStoreCommand {
 }
 
 ///|
+pub struct PreparedAdoptedStoreCommands {
+  priv catalogs : @check_environment.CatalogContents
+  priv mappings : @check_environment.MappingContractShapes
+}
+
+///|
+/// Prepare the common Store selection once for the funded Read's Site batch.
+pub fn prepare_adopted_store_commands(
+  environment : @program_check.CheckEnvironment,
+  contents : @check_environment.CatalogContents,
+) -> Result[PreparedAdoptedStoreCommands, PublicationIssue] {
+  let admission = publication_environment_admission(
+    environment,
+    original_contents=Some(contents),
+  )
+  read_adopted_store_commands(admission)
+}
+
+///|
+fn read_adopted_store_commands(
+  admission : PublicationEnvironmentAdmission,
+) -> Result[PreparedAdoptedStoreCommands, PublicationIssue] {
+  try {
+    let catalogs = publication_admission_contents(admission)
+    let mappings = publication_admission_mappings(admission)
+    Ok({ catalogs, mappings, })
+  } catch {
+    PublicationStop(issue) => Err(issue)
+  }
+}
+
+///|
 /// Lend the already checked Catalog selected by the existing StoreCommand
 /// binding. The connector still proves its exact Mapping and resource original.
 pub fn prepare_adopted_published_store_command(
@@ -107,24 +139,33 @@ pub fn prepare_adopted_published_store_command(
     environment,
     original_registry~,
   )
-  try {
-    let catalogs = publication_admission_contents(admission)
-    let mappings = publication_admission_mappings(admission)
-    guard @check_environment.mapping_shape_for(mappings, mapping_ref)
-      is Some(mapping) &&
-      @check_environment.mapping_shape_target(mapping) == target_ref else {
-      return Err(Publication)
-    }
-    let original = match
-      @check_environment.bind_store_command(mapping, catalogs, 1000000) {
-      Ok(value) => value
-      Err(WorkLimit) => return Err(Limit)
-      Err(_) => return Err(Publication)
-    }
-    prepare_adopted_published_store_command_from_binding(original, project)
-  } catch {
-    PublicationStop(issue) => Err(issue)
+  read_adopted_store_commands(admission).bind(commands => {
+    commands.project(target_ref, mapping_ref, project)
+  })
+}
+
+///|
+pub fn PreparedAdoptedStoreCommands::project(
+  self : Self,
+  target_ref : String,
+  mapping_ref : String,
+  project : (@check_environment.Catalog) -> Result[
+    AdoptedStoreCommandProjection,
+    PublicationIssue,
+  ],
+) -> Result[AdoptedPublishedStoreCommand, PublicationIssue] {
+  guard @check_environment.mapping_shape_for(self.mappings, mapping_ref)
+    is Some(mapping) &&
+    @check_environment.mapping_shape_target(mapping) == target_ref else {
+    return Err(Publication)
   }
+  let original = match
+    @check_environment.bind_store_command(mapping, self.catalogs, 1000000) {
+    Ok(value) => value
+    Err(WorkLimit) => return Err(Limit)
+    Err(_) => return Err(Publication)
+  }
+  prepare_adopted_published_store_command_from_binding(original, project)
 }
 
 ///|

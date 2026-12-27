@@ -797,6 +797,8 @@ pub fn prepare_source_catalog(CheckEnvironment, SourceCatalogLimits) -> Prepared
 
 pub fn prepare_source_catalog_with_contents_limits(CheckEnvironment, SourceCatalogLimits, @check_environment.Limits) -> PreparedSourceCatalog raise EnvironmentFailure
 
+pub fn prepare_source_catalog_with_original_contents(CheckEnvironment, SourceCatalogLimits, @check_environment.CatalogContents) -> PreparedSourceCatalog raise EnvironmentFailure
+
 pub fn prepare_source_catalog_with_original_registry(CheckEnvironment, SourceCatalogLimits, @check_environment.Limits, @check_environment.ContractRegistry) -> PreparedSourceCatalog raise EnvironmentFailure
 
 pub fn prepare_template_declarations(@stage_syntax.Program, CheckEnvironment, CheckLimits, source_preparation? : @stage_parameters.Source?) -> TemplateDeclarationPreparation raise LocalConstructionFailure

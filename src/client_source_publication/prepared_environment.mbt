@@ -61,6 +61,7 @@ priv struct PublicationEnvironmentAdmission {
     @check_environment.Limits?,
   ) -> @program_check.PreparedSourceCatalog raise @program_check.EnvironmentFailure
   original_registry : @check_environment.ContractRegistry?
+  original_contents : @check_environment.CatalogContents?
   mut catalog : @program_check.PreparedSourceCatalog?
   mut catalog_contents_bounded : Bool
   mut mappings : @check_environment.MappingContractShapes?
@@ -70,11 +71,13 @@ priv struct PublicationEnvironmentAdmission {
 fn publication_environment_admission(
   environment : @program_check.CheckEnvironment,
   original_registry~ : @check_environment.ContractRegistry? = None,
+  original_contents~ : @check_environment.CatalogContents? = None,
 ) -> PublicationEnvironmentAdmission {
   {
     environment,
     read_catalog: publication_read_catalog,
     original_registry,
+    original_contents,
     catalog: None,
     catalog_contents_bounded: false,
     mappings: None,
@@ -88,22 +91,23 @@ fn publication_admission_catalog(
   if admission.catalog is Some(value) {
     return value
   }
-  let limits : @program_check.SourceCatalogLimits = {
-    max_work: 10000000,
-    max_bytes: 1048576,
-    max_nodes: 65536,
-    max_depth: 64,
-  }
+  let limits = publication_source_catalog_limits
   let value = try {
-    match admission.original_registry {
-      Some(registry) =>
+    match (admission.original_contents, admission.original_registry) {
+      (Some(contents), _) =>
+        @program_check.prepare_source_catalog_with_original_contents(
+          admission.environment,
+          limits,
+          contents,
+        )
+      (None, Some(registry)) =>
         @program_check.prepare_source_catalog_with_original_registry(
           admission.environment,
           limits,
           publication_catalog_contents_limits,
           registry,
         )
-      None =>
+      (None, None) =>
         (admission.read_catalog)(
           admission.environment,
           limits,
@@ -124,6 +128,14 @@ fn publication_admission_catalog(
 }
 
 ///|
+let publication_source_catalog_limits : @program_check.SourceCatalogLimits = {
+  max_work: 10000000,
+  max_bytes: 1048576,
+  max_nodes: 65536,
+  max_depth: 64,
+}
+
+///|
 let publication_catalog_contents_limits : @check_environment.Limits = {
   max_bytes: 1048576,
   max_nodes: 16384,
@@ -138,20 +150,52 @@ pub fn adopted_store_registry_extent_limits(
   wire : @check_environment.WireEnvironment,
 ) -> @check_environment.Limits? {
   let ordinary = publication_catalog_contents_limits
-  let members = @check_environment.member_count(wire, ContractRegistry)
-  let mut bytes = 0
-  let mut nodes = 0
-  for index in 0..<members {
-    let entry = @check_environment.member_at(wire, ContractRegistry, index).unwrap()
-    let (member_bytes, member_nodes) = @check_environment.member_usage(entry)
-    bytes += member_bytes
-    nodes += member_nodes
-  }
+  let (bytes, nodes) = publication_section_usage(wire, ContractRegistry)
   if bytes <= ordinary.max_bytes && nodes <= ordinary.max_nodes {
     None
   } else {
     Some({ ..ordinary, max_bytes: bytes, max_nodes: nodes, })
   }
+}
+
+///|
+/// Measure the Catalog section in the same original wire. The published
+/// aggregate budget also includes the Registry, even when each section fits.
+pub fn adopted_store_catalog_extent_limits(
+  wire : @check_environment.WireEnvironment,
+) -> @check_environment.Limits? {
+  let ordinary = publication_catalog_contents_limits
+  let aggregate = publication_source_catalog_limits
+  let (bytes, nodes) = publication_section_usage(wire, ConnectorCatalogs)
+  let (registry_bytes, registry_nodes) = publication_section_usage(
+    wire,
+    ContractRegistry,
+  )
+  if bytes <= ordinary.max_bytes &&
+    nodes <= ordinary.max_nodes &&
+    bytes + registry_bytes <= aggregate.max_bytes &&
+    nodes + registry_nodes <= aggregate.max_nodes {
+    None
+  } else {
+    Some({ ..ordinary, max_bytes: bytes, max_nodes: nodes, })
+  }
+}
+
+///|
+fn publication_section_usage(
+  wire : @check_environment.WireEnvironment,
+  section : @check_environment.Section,
+) -> (Int32, Int32) {
+  let members = @check_environment.member_count(wire, section)
+  let mut bytes = 0
+  let mut nodes = 0
+  for index in 0..<members {
+    let entry = @check_environment.member_at(wire, section, index).unwrap()
+    let (member_bytes, member_nodes) = @check_environment.member_usage(entry)
+    bytes += member_bytes
+    nodes += member_nodes
+  }
+  (bytes, nodes)
 }
 
 ///|
@@ -193,13 +237,18 @@ fn publication_admission_contents(
       ),
     ),
   )
-  if !publication_catalog_usage_fits(@check_environment.catalog_usage(contents)) ||
+  if admission.original_contents is None &&
     (
-      admission.original_registry is None &&
       !publication_catalog_usage_fits(
-        @check_environment.contract_registry_usage(
-          @check_environment.catalog_registry(contents),
-        ),
+        @check_environment.catalog_usage(contents),
+      ) ||
+      (
+        admission.original_registry is None &&
+        !publication_catalog_usage_fits(
+          @check_environment.contract_registry_usage(
+            @check_environment.catalog_registry(contents),
+          ),
+        )
       )
     ) {
     raise PublicationStop(Publication)

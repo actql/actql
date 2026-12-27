@@ -86,6 +86,46 @@ pub fn prepare_source_catalog_with_original_registry(
 }
 
 ///|
+/// The caller retains the Registry and Catalog constructed on the original
+/// Read. Their measured work must fit its own preparation budget. Downstream
+/// readers keep the ordinary work and body limits for their construction.
+pub fn prepare_source_catalog_with_original_contents(
+  environment : CheckEnvironment,
+  limits : SourceCatalogLimits,
+  contents : @environment.CatalogContents,
+) -> PreparedSourceCatalog raise EnvironmentFailure {
+  prepare_source_catalog_with_reader(environment, limits, (wire, budget) => {
+    let registry = @environment.catalog_registry(contents)
+    guard physical_equal(
+      wire,
+      @environment.contract_registry_environment(registry),
+    ) else {
+      raise ForeignPreparedCatalog
+    }
+    let b = IdentityBudget::{
+      work: budget.work,
+      bytes: budget.bytes,
+      nodes: budget.nodes,
+      depth: budget.depth,
+    }
+    let mut original_work = limits.max_work
+    for
+      usage in [
+        @environment.contract_registry_usage(registry),
+        @environment.catalog_usage(contents),
+      ] {
+      let (bytes, nodes, entries) = usage
+      let peak = Int32::max(bytes, Int32::max(nodes, entries))
+      if original_work < 1 || peak > (original_work - 1) / 3 {
+        raise BudgetExceeded
+      }
+      original_work -= 1 + peak * 3
+    }
+    finish_environment_contents(contents, b, budget)
+  })
+}
+
+///|
 fn prepare_source_catalog_with_reader(
   environment : CheckEnvironment,
   limits : SourceCatalogLimits,

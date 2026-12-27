@@ -22,6 +22,8 @@ pub fn[T] admit_captured_query_declarations(T, @source_value.JsonDataReader[T]) 
 
 pub fn admit_query_declarations_document(String, @source_value.ParseLimits, @decode_core.Limits) -> Result[(@decode_core.Cursor, @parameter_binding.Declarations), PublicationIssue]
 
+pub fn adopted_store_catalog_extent_limits(@check_environment.WireEnvironment) -> @check_environment.Limits?
+
 pub fn adopted_store_registry_extent_limits(@check_environment.WireEnvironment) -> @check_environment.Limits?
 
 pub fn bind_published_query_context(@program_check.CheckEnvironment, String, String?) -> Result[@query_program.Context, PublicationIssue]
@@ -45,6 +47,8 @@ pub fn[Binding] new_source_declaration_publication(String) -> SourceDeclarationP
 pub fn prepare_adopted_published_store_command(@program_check.CheckEnvironment, String, String, (@check_environment.Catalog) -> Result[AdoptedStoreCommandProjection, PublicationIssue], original_registry? : @check_environment.ContractRegistry?) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
 
 pub fn prepare_adopted_published_store_command_from_binding(@check_environment.StoreCommandBinding, (@check_environment.Catalog) -> Result[AdoptedStoreCommandProjection, PublicationIssue]) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
+
+pub fn prepare_adopted_store_commands(@program_check.CheckEnvironment, @check_environment.CatalogContents) -> Result[PreparedAdoptedStoreCommands, PublicationIssue]
 
 pub fn[T] prepare_installation_preparation_read(@client_host_buffers.OriginalWorkspaceRead[T], T, @client_host_buffers.WorkspaceLoan, Int64, Int64) -> Result[InstallationPreparationRead[T], @physical_resources.OriginalReadIssue]
 
@@ -122,6 +126,11 @@ pub(all) struct HttpSourcePublicationPorts[Grant, Reply, Prepared, Output, Cause
 pub struct InstallationPreparationRead[T] {
   // private fields
 }
+
+pub struct PreparedAdoptedStoreCommands {
+  // private fields
+}
+pub fn PreparedAdoptedStoreCommands::project(Self, String, String, (@check_environment.Catalog) -> Result[AdoptedStoreCommandProjection, PublicationIssue]) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
 
 pub(all) enum PreparedPublicationIssue {
   Publication(PublicationIssue)
