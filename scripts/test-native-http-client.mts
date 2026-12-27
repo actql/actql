@@ -2671,23 +2671,31 @@ verification: try {
         database.close();
       }
     };
-    const refusePriorGeneration = async (origin: string, route: 'uploads' | 'downloads',
-      request: ReturnType<TransferControl['prepare']>) => {
-      const before = readStoreRecords();
+    const storeRequest = async (origin: string, path: string, options: readonly string[]) => {
       const reply = await runCaptured('curl', [
         '--silent', '--show-error', '--max-time', '5',
         '--cert', certificatePath,
         '--key', join(root, `${inputCredential}.key`),
         '--cacert', join(root, 'ca.crt'),
+        ...options, '--write-out', '\n%{http_code}', origin + path,
+      ]).completed;
+      assert.equal(reply.code, 0, reply.stderr);
+      return {body: reply.stdout.slice(0, -4), status: Number(reply.stdout.slice(-3))};
+    };
+    const storeAdmission = (origin: string, route: 'uploads' | 'downloads',
+      request: ReturnType<TransferControl['prepare']>, use?: string) =>
+      storeRequest(origin, `/v1/transfer-store/${route}`, [
         '--header', 'content-type: application/json',
         '--header', `actql-transfer-cid: ${transferControl.identity(request)}`,
         '--header', `actql-manifest-cid: ${transferControl.requestProjection(request)[7]}`,
-        ...(route === 'downloads' ? ['--header', 'actql-transfer-use-id: stale-destination-generation'] : []),
+        ...(use === undefined ? [] : ['--header', `actql-transfer-use-id: ${use}`]),
         '--data-binary', transferControl.admissionEnvelopeJson(request),
-        '--write-out', '\n%{http_code}', `${origin}/v1/transfer-store/${route}`,
-      ]).completed;
-      assert.equal(reply.code, 0, reply.stderr);
-      assert.equal(reply.stdout, '{"error":"not_found"}\n404');
+      ]);
+    const refusePriorGeneration = async (origin: string, route: 'uploads' | 'downloads',
+      request: ReturnType<TransferControl['prepare']>, use?: string) => {
+      const before = readStoreRecords();
+      assert.deepEqual(await storeAdmission(origin, route, request, use),
+        {body: '{"error":"not_found"}', status: 404});
       assert.deepEqual(readStoreRecords(), before);
     };
     assert.deepEqual(readStoreRecords(), []);
@@ -2725,6 +2733,47 @@ verification: try {
     inputStoreSender = sender;
     void sender.completed.catch(() => {});
     await waitForSealedStoreUpload(store.origin, inputTransfer, join(original, 'envelope.json'), sender);
+    const limitedRoot = join(productTransferRoot, 'input-capacity-refusal');
+    const limitedJournal = join(productTransferRoot, 'input-capacity-refusal.sqlite3');
+    await mkdir(limitedRoot, {mode: 0o700});
+    const beforeLimit = readStoreRecords();
+    const limited = await runCaptured(transferReceiver, [
+      '--mode', 'receive',
+      '--sqlite-library', testEnvironment.ACTQL_TEST_NATIVE_SQLITE_LIBRARY,
+      '--journal', limitedJournal, '--root', limitedRoot,
+      '--request-root', original, '--request-file', 'request.json', '--manifest-file', 'manifest.json',
+      '--http-library', library, '--origin', store.origin,
+      '--ca', join(root, 'ca.crt'), '--cert', certificatePath, '--key', join(root, `${inputCredential}.key`),
+      '--request-cid', inputRequestCid, '--manifest-cid', inputManifestCid,
+      '--use-id', 'capacity-refused', '--max-chunks', '8', '--max-manifest-bytes', '4096',
+      '--max-bytes', '1048576', '--max-objects', '1',
+    ]).completed;
+    assert.notEqual(limited.code, 0);
+    assert.match(limited.stderr, /Store Transfer receive failed/u);
+    assert.deepEqual(readStoreRecords(), beforeLimit);
+    assert.deepEqual(await readdir(limitedRoot), []);
+    const limitedDatabase = new DatabaseSync(limitedJournal, {readOnly: true});
+    try {
+      assert.deepEqual(limitedDatabase.prepare(
+        "SELECT reserved_bytes, reserved_objects FROM actql_capacity WHERE namespace = 'remote_transfer_destination'",
+      ).all(), []);
+    } finally {
+      limitedDatabase.close();
+    }
+    const cancelledUse = 'cancelled-after-receive';
+    assert.equal((await storeAdmission(store.origin, 'downloads', inputTransfer, cancelledUse)).status, 200);
+    const usePath = `/v1/transfer-store/downloads/${inputRequestCid}/${cancelledUse}`;
+    assert.deepEqual(await storeRequest(store.origin, usePath + '/chunks/0', []),
+      {status: 200, body: inputChunks[0].toString('utf8')});
+    const cancelled = await storeRequest(store.origin, usePath + '/cancel', ['--request', 'POST']);
+    assert.equal(cancelled.status, 200);
+    assert.deepEqual(JSON.parse(cancelled.body),
+      {requestCid: inputRequestCid, useId: cancelledUse, cancelled: true});
+    const originalUse = readStoreRecords().find(row => row.namespace === 'remote_transfer_store_use');
+    assert.ok(originalUse?.body instanceof Uint8Array);
+    const savedUse = JSON.parse(Buffer.from(originalUse.body).toString('utf8'));
+    assert.equal(savedUse.use_id, cancelledUse);
+    assert.equal(savedUse.reader_stopped, true);
     const snapshot = async () => {
       const locations = (await readdir(storeRoot)).sort().map(name => join(storeRoot, name));
       return await Promise.all(locations.map(async location => {
@@ -2755,7 +2804,7 @@ verification: try {
         });
         productTransferService = next;
         try {
-          await refusePriorGeneration(next.origin, 'downloads', inputTransfer);
+          await refusePriorGeneration(next.origin, 'downloads', inputTransfer, 'stale-destination-generation');
         } finally {
           await stopInputStore(next);
           productTransferService = undefined;
