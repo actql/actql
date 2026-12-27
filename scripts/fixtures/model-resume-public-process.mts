@@ -522,7 +522,7 @@ function checkContendingProcess() {
   });
   const stages = child.stderr?.match(/^contender:(?:opening|opened|submitting|same-run|failed|closing)$/gmu);
   assert.equal(child.error, undefined, `Contender ${(child.error as NodeJS.ErrnoException | undefined)?.code} after ${stages?.join(', ') ?? 'startup'}`);
-  assert.equal(child.status, phase === 'resume-cancelled-contended' ? 0 : 1, child.stderr);
+  assert.equal(child.status, 0, child.stderr);
   save('contending-process.json', {status: child.status});
 }
 if (phase === 'resume-cancelled-contended') {
@@ -750,7 +750,27 @@ function modelProviderReply(text: string) {
       text === (options.lostResponseInput ?? 'bravo')) {
     crash('provider_response_lost', {text});
   }
-  if (phase === 'resume-contended' && text === 'charlie') checkContendingProcess();
+  if (phase === 'resume-contended' && text === 'charlie') {
+    // Observe the writer while its final call is still in flight. The child
+    // must not claim the Run or change any of its original attempts.
+    const db = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+    try {
+      const snapshot = () => db.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('client_runs', 'client_model_call_scopes', 'client_model_call_ordinals',
+          'client_model_call_originals', 'client_model_call_settlements') ORDER BY namespace, record_key`).all();
+      const before = snapshot();
+      const rows = (name: string) => before.filter(row => row.namespace === name);
+      assert.equal(rows('client_runs').length, 1);
+      const owner = JSON.parse(Buffer.from(rows('client_runs')[0].body as Uint8Array).toString('utf8'));
+      assert.equal(owner.dispatch_reserved, true);
+      assert.equal(owner.physical_start_claimed, true);
+      assert.equal(owner.checkpoint, null);
+      assert.equal(rows('client_model_call_originals').length, 3);
+      assert.equal(rows('client_model_call_settlements').length, 2);
+      checkContendingProcess();
+      assert.deepEqual(snapshot(), before);
+    } finally {db.close();}
+  }
   const id = options.inputTexts === undefined ? `public-request-${text}` :
     `public-request-${capacityBatch === undefined ? '' : capacityBatch + '-'}${fixtureInputs.indexOf(text)}`;
   return {id, risk, errorStatus: options.providerError?.input === text ? options.providerError.status : undefined,
@@ -1546,14 +1566,21 @@ const execute = async () => { try {
     assert.deepEqual(run!.ref, original);
     contenderStage('same-run');
   } else save('run.json', run!.ref);
-  if (phase === 'contending-open' && options.previousGeneration !== undefined) {
-    // The owner is still inside COMMIT. Terminal observation belongs after its return.
+  if (phase === 'contending-open') {
+    // The parent is waiting for this child inside COMMIT or the final POST.
+    // Terminal observation belongs after the parent has returned.
     const receipt = await client!.lookupSubmission(submissionRef);
     assert.equal(receipt.kind, 'ready');
     assert.deepEqual(receipt.admission.ref, run!.ref);
     const current = await run!.status();
-    assert.equal(current.status, 'resuming');
-    assert.equal(current.control?.cancellation_requested, true);
+    if (options.previousGeneration !== undefined) {
+      assert.equal(current.status, 'resuming');
+      assert.equal(current.control?.cancellation_requested, true);
+    } else {
+      assert.equal(current.status, 'running');
+      assert.equal(current.result_available, false);
+      assert.ok(!observations.some(({name}) => name === 'physical_start_reserved'));
+    }
     output({runId: current.run_id, status: current.status});
     return;
   }
