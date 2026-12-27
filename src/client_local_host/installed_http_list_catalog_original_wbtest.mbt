@@ -27,6 +27,42 @@ test "an installed HTTP list funds its selected Catalog on the original Read" {
   guard assemble(adoption).unwrap().catalog is AdoptedDeclaration(original) else {
     fail("the ordinary list must produce a Catalog for adoption")
   }
+  let reserve = (retention, execution) => {
+    let live = Ref(0L)
+    let peak = Ref(0L)
+    let result = assemble({
+      ..adoption,
+      fund: (retained, work) => {
+        guard retained <= retention - live.val && work <= execution - live.val else {
+          return false
+        }
+        peak.val = Int64::max(peak.val, live.val + work)
+        live.val += retained
+        true
+      },
+    })
+    (result, live.val, peak.val)
+  }
+  let retained = @row_source_host.relation_declaration_retained_bytes(original).unwrap()
+  let (funded, held, working) = reserve(retained, 100000000L)
+  guard funded.unwrap().catalog is AdoptedDeclaration(exact) else {
+    fail("funding must keep the selected Catalog")
+  }
+  assert_eq(exact.catalog_cid, original.catalog_cid)
+  assert_eq(exact.view_bodies, original.view_bodies)
+  assert_eq(held, retained)
+  assert_true(working > retained)
+  assert_true(reserve(retained, working).0 is Ok(_))
+  let (short_retention, retained_after_refusal, _) = reserve(
+    retained - 1L,
+    working,
+  )
+  assert_true(short_retention is Err(Limits))
+  assert_eq(retained_after_refusal, 0L)
+  let (short_work, retained_after_refusal, _) = reserve(retained, working - 1L)
+  assert_true(short_work is Err(Limits))
+  assert_eq(retained_after_refusal, 0L)
+
   let prefix = "{\"command_contracts\":[],\"connector_capabilities\":[],\"connector_catalogs\":[" +
     original.catalog +
     "],\"contract_registry\":[],"

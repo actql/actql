@@ -2,37 +2,47 @@
 fn fixed_hubspot_declaration_budget(
   retention : Int64,
   execution : Int64,
-) -> ((Int64, Int64) -> Bool, Ref[Int64]) {
+) -> ((Int64, Int64) -> Bool, Ref[Int64], Ref[Int64]) {
   let live = Ref(0L)
+  let peak = Ref(0L)
   let fund = (retained, work) => {
     guard retained <= retention - live.val && work <= execution - live.val else {
       return false
     }
+    peak.val = Int64::max(peak.val, live.val + work)
     live.val += retained
     true
   }
-  (fund, live)
+  (fund, live, peak)
 }
 
 ///|
-test "ordinary HubSpot Source keeps its original declaration reservation" {
+test "ordinary HubSpot Source admits its measured declaration at exact capacity" {
   let account = @base64.encode(b"{\"portalId\":7}".exact_view())
   let metadata = hubspot_fixture_metadata(account)
   let submit = (retention, execution) => {
-    let (fund, live) = fixed_hubspot_declaration_budget(retention, execution)
+    let (fund, live, peak) = fixed_hubspot_declaration_budget(
+      retention, execution,
+    )
     let source = hubspot_fixture_adoption(metadata, fund)
-    (admit_hubspot_source_definition(source), live.val)
+    (admit_hubspot_source_definition(source), live.val, peak.val)
   }
-  let original = 10094490L
-  let (admitted, held) = submit(original, original)
-  assert_eq(admitted.unwrap().declaration.views.length(), 2)
-  assert_eq(held, original)
-  assert_true(submit(original - 1L, original).0 is Err(Limits))
-  assert_true(submit(original, original - 1L).0 is Err(Limits))
+  let (original, retention, execution) = submit(100000000L, 100000000L)
+  let catalog = original.unwrap().declaration
+  let (admitted, held, peak) = submit(retention, execution)
+  let exact = admitted.unwrap().declaration
+  assert_eq(exact.views.length(), 2)
+  assert_eq(exact.catalog_cid, catalog.catalog_cid)
+  assert_eq(exact.view_bodies, catalog.view_bodies)
+  assert_eq(held, retention)
+  assert_eq(peak, execution)
+  assert_true(execution > retention)
+  assert_true(submit(retention - 1L, execution).0 is Err(Limits))
+  assert_true(submit(retention, execution - 1L).0 is Err(Limits))
 }
 
 ///|
-test "ordinary HubSpot Effect keeps its original declaration reservation" {
+test "ordinary HubSpot Effect admits its measured declaration at exact capacity" {
   let account = @base64.encode(b"{\"portalId\":7}".exact_view())
   let writable =
     #|{"results":[{"name":"name","type":"string","fieldType":"text","calculated":false,"modificationMetadata":{"readOnlyValue":false}},{"name":"marker","type":"string","fieldType":"text","calculated":false,"modificationMetadata":{"readOnlyValue":false}}]}
@@ -47,7 +57,9 @@ test "ordinary HubSpot Effect keeps its original declaration reservation" {
   let intent = hubspot_fixture_cursor(effect)
   let profile = hubspot_fixture_cursor(profile_wire)
   let submit = (retention, execution) => {
-    let (fund, live) = fixed_hubspot_declaration_budget(retention, execution)
+    let (fund, live, peak) = fixed_hubspot_declaration_budget(
+      retention, execution,
+    )
     let result = installed_hubspot_update_declaration(
       intent,
       profile,
@@ -56,15 +68,20 @@ test "ordinary HubSpot Effect keeps its original declaration reservation" {
       resource => resource == "contact_records",
       fund,
     )
-    (result, live.val)
+    (result, live.val, peak.val)
   }
-  let retention = 10626996L
-  let peak = 11960438L
-  let (admitted, held) = submit(retention, peak)
-  let (declaration, mappings) = admitted.unwrap().unwrap()
-  assert_eq(declaration.views.length(), 2)
+  let (original, retention, execution) = submit(100000000L, 100000000L)
+  let (catalog, original_mappings) = original.unwrap().unwrap()
+  let (admitted, held, peak) = submit(retention, execution)
+  let (exact, mappings) = admitted.unwrap().unwrap()
+  assert_eq(exact.views.length(), 2)
+  assert_eq(exact.catalog_cid, catalog.catalog_cid)
+  assert_eq(exact.view_bodies, catalog.view_bodies)
+  assert_eq(mappings, original_mappings)
   assert_eq(mappings.length(), 1)
   assert_eq(held, retention)
-  assert_true(submit(retention - 1L, peak).0 is Err(ConfigurationCapacity))
-  assert_true(submit(retention, peak - 1L).0 is Err(ConfigurationCapacity))
+  assert_eq(peak, execution)
+  assert_true(execution > retention)
+  assert_true(submit(retention - 1L, execution).0 is Err(ConfigurationCapacity))
+  assert_true(submit(retention, execution - 1L).0 is Err(ConfigurationCapacity))
 }

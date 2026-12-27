@@ -103,7 +103,6 @@ fn prepare_hubspot_update_declaration(
       "hubspot/0.1",
       hubspot_relation_views(originals),
       fund,
-      retain_preparation=true,
     ) {
     Ok(declaration) => declaration
     Err(issue) => return Err(hubspot_effect_declaration_issue(issue))
