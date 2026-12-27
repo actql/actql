@@ -655,13 +655,32 @@ fn price_settled_whole_serialization_prefix(
   @execution.FixedInputGuardMeasureLimits,
   @execution.ExecutionCapacity,
 )? {
-  guard settled_whole_serialization_row_bound(
+  let rows = match
+    settled_whole_serialization_row_bound(
       selected.sequence,
       selected.upstream,
       inputs,
-    )
-    is Some(rows) &&
-    rows > selected.execution.rows.max_rows else {
+    ) {
+    Some(rows) => rows
+    None => {
+      guard selected.whole_plan is Some(original) &&
+        original.whole_sources.length() == inputs.length() else {
+        return None
+      }
+      // A declined proof supplies no output bound. Use the Whole Source
+      // admission envelope, and preserve every already supplied input.
+      let mut rows = installed_whole_source_input_rows(original.whole_sources)
+      for input in inputs {
+        guard input is @local.SuppliedRelationInput(read) else { return None }
+        rows = Int32::max(
+          rows,
+          @execution.supplied_relation_read_row_count(read),
+        )
+      }
+      rows
+    }
+  }
+  if rows <= selected.execution.rows.max_rows {
     return Some(
       (
         selected.provider,

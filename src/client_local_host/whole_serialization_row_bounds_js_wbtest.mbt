@@ -226,15 +226,22 @@ async test "Whole Serialization bounds both sides of the original 100-row UNPIVO
 }
 
 ///|
-async test "settled Whole Serialization grows its original 100-row quote and writes all 102 admitted rows" {
-  let text = whole_unpivot_serialization_document
-    .replace(old="\"max_rows\":100", new="\"max_rows\":102")
-    .replace(
-      old="\"resource\":\"records\"",
-      new="\"resource\":\"records\",\"request\":{\"dataset\":\"bounds\"}",
-    )
-  // The authored UNPIVOT labels retain unknown provenance. Use a declared
-  // bounded Source request whose policy already carries that same provenance.
+fn whole_serialization_pricing_fixture(
+  text : String,
+  source_rows : Int32,
+  environment_wire~ : String = source_query_original_environment,
+) -> (
+  ClientRequestPreparation[Array[Int32]],
+  @resources.PreparationBodyBorrow[@publication_host.PreparedClientProgram],
+  ClientInstalledManagedSerializationPreparation,
+  @publication_host.ClientSerializationPlanGraph,
+) raise {
+  let text = text.replace(
+    old="\"resource\":\"records\"",
+    new="\"resource\":\"records\",\"request\":{\"dataset\":\"bounds\"}",
+  )
+  // Use a bounded Source request whose checked policy already retains the
+  // unknown provenance that authored relation operations can introduce.
   let schema =
     #|{"id":{"nullable":false,"type":"number"}}
   let declaration = @row_source_host.generate_relation_row_declaration(
@@ -266,10 +273,19 @@ async test "settled Whole Serialization grows its original 100-row quote and wri
   ).unwrap()
   let (parent, child, _, input) = registration_parent_fixture(
     text~,
-    environment=Some(pure_provider_environment(declaration)),
+    environment=Some(pure_provider_environment(declaration, environment_wire~)),
   )
-  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
-    fail("the original scoped Source and terminal serialization must check")
+  match finish_program_check_preparation(child) {
+    @checked.Checked(_) => ()
+    @checked.NeedsInputs(_) =>
+      fail("the checked Whole Source requires another input")
+    @checked.Rejected(diagnostic) => {
+      let cause : Error = @checked.diagnostic_cause(diagnostic)
+      fail(
+        "the original scoped Whole Source was rejected: " +
+        @debug.render(Repr(cause), max_depth=20),
+      )
+    }
   }
   let prepared = compile_program_check_preparation(
     child,
@@ -279,7 +295,7 @@ async test "settled Whole Serialization grows its original 100-row quote and wri
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
-    "whole-unpivot-growth",
+    "whole-serialization-growth",
   ).unwrap()
   guard @publication_host.prepared_client_serialization_occurrences(prepared)
     is [(task, step)] else {
@@ -320,7 +336,7 @@ async test "settled Whole Serialization grows its original 100-row quote and wri
     original,
     declaration,
     contracts,
-    installed_row_input_policy(100, 4096, 4096, 2, 5000),
+    installed_row_input_policy(source_rows, 8192, 8192, 2, 5000),
     None,
     serialization=Some(component),
   ).unwrap()
@@ -350,7 +366,8 @@ async test "settled Whole Serialization grows its original 100-row quote and wri
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
   let definition = @publication_host.issue_client_compiled_run_definition(
-    compiled, "whole-unpivot", "same-original", "2026-10-31T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+    compiled, "whole-serialization", "same-original", "2026-10-31T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z",
   ).unwrap()
   let selected = prepare_request_terminal_serialization_plan(
     parent,
@@ -360,15 +377,20 @@ async test "settled Whole Serialization grows its original 100-row quote and wri
     definition,
     whole_plan=Some(whole),
   ).unwrap()
-  let demand = selected.terminal_output.unwrap()
-  assert_eq(selected.execution.rows.max_rows, 100)
-  assert_eq(demand.generation_rows, 102)
-  let captured = whole_serialization_settled_input(selected.sequence, 0, 51)
+  (parent, holder, selected, component)
+}
+
+///|
+fn start_settled_whole_serialization_for_test(
+  selected : ClientInstalledManagedSerializationPreparation,
+  captured : @local.ManagedProviderInput,
+  expected_rows : Int32,
+) -> (ClientSerializationPrefix, @resources.Ledger) raise {
   let (provider, execution, measurement, capacity) = price_settled_whole_serialization_prefix(
     selected,
     [captured],
   ).unwrap()
-  assert_eq(execution.rows.max_rows, 102)
+  assert_eq(execution.rows.max_rows, expected_rows)
   assert_true(
     capacity.retained_bytes > selected.capacity.retained_bytes ||
     capacity.execution_bytes > selected.capacity.execution_bytes,
@@ -404,6 +426,26 @@ async test "settled Whole Serialization grows its original 100-row quote and wri
     measurement,
   ).unwrap()
   |> ignore
+  (prefix, ledger)
+}
+
+///|
+async test "settled Whole Serialization grows its original 100-row quote and writes all 102 admitted rows" {
+  let text = whole_unpivot_serialization_document.replace(
+    old="\"max_rows\":100",
+    new="\"max_rows\":102",
+  )
+
+  let (parent, holder, selected, component) = whole_serialization_pricing_fixture(
+    text, 100,
+  )
+  let demand = selected.terminal_output.unwrap()
+  assert_eq(selected.execution.rows.max_rows, 100)
+  assert_eq(demand.generation_rows, 102)
+  let captured = whole_serialization_settled_input(selected.sequence, 0, 51)
+  let (prefix, ledger) = start_settled_whole_serialization_for_test(
+    selected, captured, 102,
+  )
   let completed = finish_whole_unpivot_prefix(prefix)
   let encoder = @publication_host.start_client_serialization_encoder(
     component.barrier,
@@ -419,6 +461,89 @@ async test "settled Whole Serialization grows its original 100-row quote and wri
     encoder,
   ).unwrap()
   assert_whole_unpivot_jsonl(output, 51)
+  assert_true(cleanup_client_serialization_prefix(prefix).unwrap())
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
+  abort_request_preparation_after_cleanup(parent).unwrap()
+}
+
+///|
+async test "Whole Serialization prices an unproved Lag with its original Whole capacity" {
+  let text =
+    #|{"version":"actql/0.1","id":"whole-window","stages":[{"id":"main","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"from":"remote","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","analytic":{"partition_by":[],"order_by":[{"field":"id","dir":"asc","nulls":"last"}],"functions":{"previous":{"fn":"lag","expr":{"field":"id"}}}},"as":"shifted"},{"serialize":{"format":"jsonl","fields":["id","previous"],"name":"lag.jsonl","order_by":[{"id":"asc"}],"bounds":{"max_rows":102,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
+  let original = @json.parse(source_query_original_environment)
+  let window = @json.parse(before_limit_standard_environment)
+  guard original is Object(root) &&
+    root["host_policy_profile"] is Object(original_profile) &&
+    original_profile["capacity"] is Object(capacity) &&
+    window is Object(standard) &&
+    standard["host_policy_profile"] is Object(window_profile) &&
+    window_profile["capacity"] is Object(window_capacity) else {
+    fail("the existing finite Whole and analytic fixture policies")
+  }
+  for
+    name in [
+      "max_analytic_input_wire_bytes", "max_analytic_output_wire_bytes", "max_analytic_partition_wire_bytes",
+      "max_analytic_frame_memberships",
+    ] {
+    capacity[name] = window_capacity[name]
+  }
+  let (parent, holder, selected, component) = whole_serialization_pricing_fixture(
+    text,
+    128,
+    environment_wire=original.stringify(),
+  )
+  let captured = whole_serialization_settled_input(selected.sequence, 0, 101)
+  assert_eq(selected.execution.rows.max_rows, 100)
+  assert_true(
+    settled_whole_serialization_row_bound(selected.sequence, [], [captured])
+    is None,
+  )
+  let (prefix, ledger) = start_settled_whole_serialization_for_test(
+    selected, captured, 128,
+  )
+  let completed = finish_whole_unpivot_prefix(prefix)
+  assert_eq(@execution.completed_row_count(completed), 101)
+  let demand = selected.terminal_output.unwrap()
+  let encoder = @publication_host.start_client_serialization_encoder(
+    component.barrier,
+    max_rows=demand.generation_rows,
+    max_bytes=demand.limits.generation_bytes,
+    max_value_nodes=demand.limits.generation_nodes,
+    max_value_depth=demand.limits.generation_depth,
+    max_frames=demand.limits.generation_frames,
+  ).unwrap()
+  let output = @publication_host.bind_client_serialization_completed_input(
+    component.barrier,
+    completed,
+    encoder,
+  ).unwrap()
+  let wire : Array[Byte] = []
+  let (written, _) : (
+    Result[
+      @publication.ContentByteCompletion,
+      @publication_host.ClientSerializationWriteIssue[Unit],
+    ],
+    Int32,
+  ) = @publication_host.write_client_serialization_input(
+    output,
+    100000,
+    () => false,
+    chunk => {
+      for byte in chunk {
+        wire.push(byte)
+      }
+      Ok(())
+    },
+  )
+  let expected = StringBuilder()
+  expected.write_string("{\"id\":1,\"previous\":null}\n")
+  for row in 2..<=101 {
+    expected.write_string("{\"id\":\{row},\"previous\":\{row - 1}}\n")
+  }
+  let body = @utf8.encode(expected.to_string())
+  assert_eq(Bytes::from_array(wire), body)
+  assert_eq(written.unwrap().content_cid, "sha256:" + @sha.hex(body))
   assert_true(cleanup_client_serialization_prefix(prefix).unwrap())
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   assert_false(@resources.return_preparation_body_borrow(holder).unwrap())

@@ -62,8 +62,9 @@ fn pure_provider_environment(
   declaration : @row_source_host.RowDeclaration,
   numeric_profile_cid~ : String? = None,
   artifact_bytes~ : Int32? = None,
+  environment_wire~ : String = source_query_original_environment,
 ) -> @checked.CheckEnvironment raise {
-  let parsed = @json.parse(source_query_original_environment)
+  let parsed = @json.parse(environment_wire)
   guard parsed is Object(base) else { fail("fixture Environment") }
   base.remove("evidence_bundle_cid")
   if artifact_bytes is Some(bytes) {
