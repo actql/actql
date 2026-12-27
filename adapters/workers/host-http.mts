@@ -9,8 +9,8 @@ type Authentication = Readonly<{name: string; prefix: string}>;
 // The owner calls invoke only after rechecking the original authority.
 // Keep an unfinished response borrowed through cleanup, including a stop
 // while fetch is still pending.
-export function prepareWorkerdFetch(request: Request, controller: AbortController, deadline: number,
-    quantum: number, observed: readonly string[]) {
+export function prepareWorkerdFetch(request: Request, controller: AbortController, expiresAt: number,
+    quantum: number, observed: readonly string[], keyedDeadline = false) {
   let invocation: Promise<Response> | undefined;
   let reader: ReadableStreamBYOBReader | undefined;
   let response: Response | undefined;
@@ -19,6 +19,10 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
   let closedFailure: {error: unknown} | undefined;
   let finished = false;
   let started = false;
+  const keyedTimeout = keyedDeadline
+    ? Object.freeze(Object.assign(new Error('OriginalKeyedSourceDeadline'), {code:'OriginalKeyedSourceDeadline'}))
+    : undefined;
+  const keyedExpired = () => keyedTimeout !== undefined && controller.signal.reason === keyedTimeout;
   const release = () => {
     reader?.releaseLock();
     reader = undefined;
@@ -35,15 +39,16 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
     return original;
   };
   const requireActive = () => {
-    if (stopping || controller.signal.aborted) throw new Error('OriginalHttpStopped');
+    if (stopping) throw new Error('OriginalHttpStopped');
+    if (controller.signal.aborted) throw keyedExpired() ? keyedTimeout : new Error('OriginalHttpStopped');
   };
   return {
     async invoke() {
       if (started || stopping || controller.signal.aborted) throw new Error('OriginalHttpUnavailable');
-      const remaining = deadline - Date.now();
+      const remaining = expiresAt - Date.now();
       if (remaining <= 0) throw new Error('OriginalHttpExpired');
       started = true;
-      timer = setTimeout(() => controller.abort(), remaining);
+      timer = setTimeout(() => controller.abort(keyedTimeout), remaining);
       invocation = fetch(request);
       response = await invocation;
       requireActive();
@@ -122,10 +127,11 @@ export function workerdHttp(host: HttpHost) {
     async prepareSource(ca: Uint8Array | undefined, responseBound: number, _requestBound: number,
       origin: string, url: string, credential: Uint8Array, authentication: Authentication,
       expiresAt: number, timeout: number, method: string, names: readonly string[],
-      values: readonly string[], observed: readonly string[], body: string) {
+      values: readonly string[], observed: readonly string[], body: string, keyedDeadline = false) {
       const quantum = checked(host.clientWorkerdHttp(ca !== undefined, false, false, responseBound)) as number;
       const endpoint = new URL(url);
-      const deadline = Math.min(expiresAt, Date.now() + timeout);
+      const ordinaryDeadline = Date.now() + timeout;
+      const deadline = Math.min(expiresAt, ordinaryDeadline);
       if (!Number.isFinite(deadline) || deadline <= Date.now() ||
           (method !== 'GET' && method !== 'POST') || (method === 'GET' && body !== '') ||
           endpoint.protocol !== 'https:' || endpoint.origin !== origin || endpoint.href !== url ||
@@ -146,7 +152,8 @@ export function workerdHttp(host: HttpHost) {
       if (request.url !== url || request.headers.get(authentication.name) !== value) {
         throw new Error('InvalidInstalledSourceHttp');
       }
-      return prepareWorkerdFetch(request, controller, deadline, quantum, observed);
+      return prepareWorkerdFetch(request, controller, deadline, quantum, observed,
+        keyedDeadline && expiresAt < ordinaryDeadline);
     },
     // Installed Model Calls currently always require a separate connect
     // deadline and the exact CA. No credential or body is lent to fetch.

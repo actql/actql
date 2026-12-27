@@ -34,12 +34,14 @@ interface OriginalInstallation extends OriginalTransportSelection {
   endpoint: string;
   maxBytes: number; maxHeaderBytes: number; maxHeaders: number;
 }
+type OriginalSourceDeadline = Readonly<{expiresAt: number; keyed: boolean}>;
+
 interface OriginalTransportRequest {
   body: string | undefined;
   signal: AbortSignal;
   controller: AbortController | undefined;
   headers: string[];
-  keyedSourceDeadline?: boolean;
+  sourceDeadline?: OriginalSourceDeadline;
   credential?: Readonly<{index: number; headerBytes: number; maxHeaderBytes: number}>;
 }
 interface Acquisition {
@@ -325,7 +327,7 @@ function checkedOriginalHttpEndpoint(endpoint: string, code: string, allowHttp: 
 // malformed selected Undici configuration. No caller-controlled hooks run at
 // transport start. This thin adapter reuses the original SDK/Model lifetime.
 export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init: OriginalRequest, responseLimits: ResponseLimits, controller?: AbortController,
-  keyedSourceDeadline = false): Readonly<PhysicalTransport> | undefined {
+  sourceDeadline?: OriginalSourceDeadline): Readonly<PhysicalTransport> | undefined {
   const original = installations.get(fetch as object);
   if (original === undefined) return undefined;
   if (original.timeouts?.callMs !== undefined &&
@@ -365,7 +367,7 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
     throw issue('UndiciOriginalRequestMismatch');
   }
   return prepareOriginalUndiciTransport(original, {
-    body: requestBody as string | undefined, signal: init.signal, controller, headers, keyedSourceDeadline,
+    body: requestBody as string | undefined, signal: init.signal, controller, headers, sourceDeadline,
     ...(credentialIndex === undefined ? {} : {credential: {
       index: credentialIndex, headerBytes, maxHeaderBytes: original.maxHeaderBytes,
     }}),
@@ -375,8 +377,8 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
 function prepareOriginalUndiciTransport(original: OriginalTransportSelection, input: OriginalTransportRequest) {
   const {credential, limits} = original;
   const {body: requestBody, signal, controller} = input;
-  const keyedTimeout = input.keyedSourceDeadline
-    ? Object.freeze(issue('UndiciOriginalKeyedSourceDeadline')) : undefined;
+  const keyedTimeout = input.sourceDeadline?.keyed
+    ? Object.freeze(issue('OriginalKeyedSourceDeadline')) : undefined;
   const rejectRead = keyedTimeout === undefined ? undefined : (error: unknown): never => {
     if (signal.reason === keyedTimeout &&
         (error === keyedTimeout || (error as {code?: string} | null)?.code === 'UND_ERR_ABORTED')) throw keyedTimeout;
@@ -627,7 +629,7 @@ function prepareOriginalUndiciTransport(original: OriginalTransportSelection, in
   const physical = bindCredential === undefined ? Object.freeze({invoke, cleanup})
     : Object.freeze({invoke, cleanup, bindCredential});
   return original.timeouts?.callMs === undefined ? physical
-    : withOriginalCallDeadline(physical, controller!, original.timeouts.callMs, keyedTimeout);
+    : withOriginalCallDeadline(physical, controller!, original.timeouts.callMs, input.sourceDeadline, keyedTimeout);
 }
 
 // The common Host has already selected and funded the TLS authority and
@@ -663,7 +665,7 @@ export async function prepareInstalledModelHttp(
 export function bindOriginalUndiciCredentialPort<Selection = string>(options: Omit<OriginalFetchOptions, 'registeredCredential'> &
   {method: OriginalHttpMethod | 'DELETE'; origin: string; path: string},
   controller: AbortController, borrowHeader: (selection: Selection, expiresAtMs: number) =>
-    Promise<readonly [string, string]>, keyedSourceDeadline = false) {
+    Promise<readonly [string, string]>, keyedSourceDeadline?: boolean) {
   // Only this credential port holds the transport selected for the Effect.
   const {responseLimits, origin, path} = options;
   const fetch = selectOriginalUndiciFetch(options, {origin, path});
@@ -675,7 +677,8 @@ export function bindOriginalUndiciCredentialPort<Selection = string>(options: Om
     const transport = prepareOriginalUndiciFetch(fetch, url,
       {method, body: method === 'GET' || method === 'DELETE' ? undefined : body,
         redirect: 'error', signal: controller.signal, headers},
-      responseLimits, controller, keyedSourceDeadline);
+      responseLimits, controller, keyedSourceDeadline === undefined ? undefined
+        : {expiresAt: expiresAtMs, keyed: keyedSourceDeadline});
     if (transport === undefined) throw issue('UndiciOriginalRequestNotPrepared');
     return transport;
   };
@@ -686,7 +689,7 @@ export function bindOriginalUndiciCredentialPort<Selection = string>(options: Om
 // before Plan/Scope admission. This wraps the SAME transport and controller;
 // it is not another lifetime owner, RunCancel, retry or physical cleanup ACK.
 function withOriginalCallDeadline(physical: Readonly<PhysicalTransport>, controller: AbortController, ms: number,
-  keyedTimeout?: Error): Readonly<PhysicalTransport> {
+  sourceDeadline?: OriginalSourceDeadline, keyedTimeout?: Error): Readonly<PhysicalTransport> {
   const reason = Object.freeze({code: 'UndiciOriginalCallTimeout'});
   let timer: NodeJS.Timeout | undefined;
   let finished = false;
@@ -695,21 +698,30 @@ function withOriginalCallDeadline(physical: Readonly<PhysicalTransport>, control
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
   };
-  const expire = () => {
+  const expire = (cause: Error | typeof reason) => {
     timer = undefined;
     if (!finished) {
       finished = true;
       // Abort the original physical request/read only. The SDK's Run-cancel
       // function also sets stopped; using it here would falsify cancellation.
-      controller.abort(keyedTimeout ?? reason);
+      controller.abort(cause);
     }
   };
   const port: PhysicalTransport = {
     invoke() {
-      // Preserve the first physical primitive after the original Entry gate.
-      // No timer, observer, await or different request precedes this invoke.
+      let dueAt: number | undefined;
+      let cause: Error | typeof reason = reason;
+      if (sourceDeadline !== undefined) {
+        const startedAt = Date.now();
+        const remaining = sourceDeadline.expiresAt - startedAt;
+        if (remaining <= 0) return Promise.reject(new TypeError('SourceCredentialExpired'));
+        dueAt = startedAt + Math.min(remaining, ms);
+        if (remaining < ms) cause = keyedTimeout ?? reason;
+      }
+      // The existing Entry gate still leads to the same physical invoke.
       const response = physical.invoke();
-      try { timer = setTimeout(expire, ms); }
+      const delay = dueAt === undefined ? ms : Math.max(0, dueAt - Date.now());
+      try { timer = setTimeout(expire, delay, cause); }
       catch (error) {
         finishResponse();
         controller.abort(reason);

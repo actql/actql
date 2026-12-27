@@ -4,6 +4,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import test from 'node:test';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
 import {bindInstalledSourceHttp, createInstalledSourcePhysicalFiles} from './installed-source-http-transport.mjs';
@@ -35,18 +36,35 @@ test('installed Source transport distinguishes its keyed deadline from other TLS
   const transport = bindInstalledSourceHttp(createInstalledSourcePhysicalFiles());
   const authentication = {name: 'authorization', prefix: 'Bearer '};
   const token = Buffer.from('fixture-token', 'ascii');
-  const cases = [
-    {path: '/keyed', expiry: 1000, timeout: 3000, keyed: true, codes: ['UndiciOriginalKeyedSourceDeadline']},
+  const cases: {path: string; expiry: number; timeout: number; keyed: boolean;
+    codes: string[]; invokeRemaining?: number}[] = [
+    {path: '/keyed', expiry: 1000, timeout: 3000, keyed: true, codes: ['OriginalKeyedSourceDeadline']},
     {path: '/credential', expiry: 1000, timeout: 3000, keyed: false, codes: ['UND_ERR_ABORTED', 'UndiciOriginalCallTimeout']},
     {path: '/ordinary', expiry: 3000, timeout: 1000, keyed: true, codes: ['UND_ERR_ABORTED', 'UND_ERR_BODY_TIMEOUT', 'UndiciOriginalCallTimeout']},
+    {path: '/held', expiry: 2800, timeout: 1800, keyed: true,
+      invokeRemaining: 900, codes: ['OriginalKeyedSourceDeadline']},
     {path: '/peer-disconnect', expiry: 1500, timeout: 3000, keyed: true,
       codes: ['UND_ERR_SOCKET', 'UND_ERR_RES_CONTENT_LENGTH_MISMATCH']},
   ];
 
-  for (const {path, expiry, timeout, keyed, codes} of cases) {
+  const expiredAt = Date.now() + 700;
+  const expired = await transport.prepare(ca, 16, 0, origin, origin + '/expired', token, authentication,
+    expiredAt, 3000, 'GET', [], [], [], '', true);
+  try {
+    await delay(Math.max(1, expiredAt - Date.now() + 20));
+    await assert.rejects(expired.invoke(), {message: 'SourceCredentialExpired'});
+  } finally {
+    assert.equal(await expired.cleanup(), true);
+  }
+
+  for (const {path, expiry, timeout, keyed, codes, invokeRemaining} of cases) {
+    const expiresAt = Date.now() + expiry;
     const call = await transport.prepare(ca, 16, 0, origin, origin + path, token, authentication,
-      Date.now() + expiry, timeout, 'GET', [], [], [], '', keyed);
+      expiresAt, timeout, 'GET', [], [], [], '', keyed);
     try {
+      if (invokeRemaining !== undefined) {
+        await delay(Math.max(1, expiresAt - Date.now() - invokeRemaining));
+      }
       const reply = await call.invoke();
       assert.equal(reply.status, 200);
       const reader = reply.body.getReader();

@@ -1910,6 +1910,7 @@ jobs:
           adapters/host-node/remote-checkpoint-host.test.mjs
           adapters/host-node/installed-effect-model-plan-consumer.test.mjs
           adapters/host-node/ordinary-node-resource-runtime.test.mjs
+          adapters/host-node/installed-source-keyed-deadline.test.mjs
           adapters/host-node/acquired-effect-computation.test.mjs
           adapters/host-node/remote-acquisition-checkpoint.test.mjs
           adapters/host-node/duckdb-import-boundary.test.mjs

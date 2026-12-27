@@ -119,7 +119,7 @@ pub type JsResolveInstalledHttpSource = (
 ) -> @js_async.Promise[JsInstalledSourceCredentialResolution]
 
 ///|
-extern "js" fn js_keyed_source_deadline(error : Error) -> Bool = "(error) => error?.code === 'UndiciOriginalKeyedSourceDeadline'"
+extern "js" fn js_keyed_source_deadline(error : Error) -> Bool = "(error) => error?.code === 'OriginalKeyedSourceDeadline'"
 
 ///|
 pub type JsPrepareInstalledHttpSource = (
