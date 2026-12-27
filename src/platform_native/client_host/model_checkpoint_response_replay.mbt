@@ -285,13 +285,42 @@ fn NativeLocalJournalCapture::read_resumed_model_response_locked(
       run,
       binding,
       store_authority,
-      ResumeSettlement({ claim, scope, slot, attempt, require_raw, at, }),
+      ResumeSettlement({
+        claim,
+        scope,
+        slot,
+        attempt,
+        require_raw,
+        inspect_group_stop: false,
+        at,
+      }),
       self.max_snapshot_bytes,
       reads,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  self.read_selected_model_response_locked(
+    host, run, store, store_authority, scope, slot, original, queries, current,
+  )
+}
+
+///|
+/// Borrow the already verified settlement from the same Journal snapshot.
+fn NativeLocalJournalCapture::read_selected_model_response_locked(
+  self : Self,
+  host : NativeLocalHostConnection,
+  run : NativeClientRunRecord,
+  store : @publication_store.Store,
+  store_authority : String,
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+  original : NativeSavedModelSettlement,
+  queries : NativeLocalJournalReadQueries,
+  current : () -> Bool,
+) -> Result[NativeRecordedModelResponse, NativeClientRunJournalIssue] {
+  let operations = queries.operation_access()
+  let reads = operations.reads
   guard @publication.model_invocation_scope_slot(scope, slot)
     is Some((expected, _, _)) &&
     original.slot_cid == expected else {

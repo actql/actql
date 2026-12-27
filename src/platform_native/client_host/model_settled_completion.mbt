@@ -449,6 +449,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                 slot,
                 attempt,
                 require_raw: false,
+                inspect_group_stop: locations.length() > 1,
                 at,
               })
               match
@@ -466,24 +467,23 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                   // Authenticate the retained HTTP response, including EOF, before
                   // considering a contract overrun a stop for the entire group.
                   match
-                    self.read_resumed_model_response_locked(
-                      None,
+                    self.read_selected_model_response_locked(
+                      host,
                       run,
                       request.store,
-                      request.namespace_id,
+                      store_authority,
                       input.scope,
-                      inventory,
                       slot,
-                      false,
-                      at,
+                      original,
                       queries,
                       current,
                     ) {
                     Ok(response) => {
                       response.release()
-                      if response.overrun is Some(_) {
-                        overrun = response.overrun
+                      guard response.overrun is Some(_) && overrun is None else {
+                        return Err(CustodyLost)
                       }
+                      overrun = response.overrun
                     }
                     Err(issue) => return Err(issue)
                   }
