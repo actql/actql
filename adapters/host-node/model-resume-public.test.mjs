@@ -1297,26 +1297,38 @@ for (const transport of ['local', 'https']) {
     assert.deepEqual(refusal.databases, {combined: 1, legacy: []});
   });
 
-  test(`public Source and Model ${transport}: revoked and expired approval cannot send after restart`, async t => {
+  test(`public Source and Model ${transport}: revoked approval cannot send after restart`, async t => {
     const options = {transport, acquired: true, observeSourceModelBoundary: true};
     const revoked = await fixture(t, options);
     const waiting = revoked.phase('wait');
     assert.equal(waiting.status, 'waiting_checkpoint');
-    const refused = revoked.phase('approve-refused-probe', {denyInfer: true});
+    const refused = transport === 'https'
+      ? revoked.phase('deny-infer-after-model-review')
+      : revoked.phase('approve-refused-probe', {denyInfer: true});
     assertSameRun(waiting, refused);
     assert.equal(refused.status, 'failed');
+    if (transport === 'https') {
+      assert.equal(refused.checkpointCid, waiting.summary.checkpointCid);
+      assert.ok(refused.deniedModelAccountReads > 0);
+    }
     assert.equal(refused.source.sourceReadSessions, 0);
     assertSends(revoked, []);
     assert.deepEqual(refused.databases, {combined: 1, legacy: []});
+  });
 
-    const expired = await fixture(t, {...options, checkpointTtlMs: 3000, signBeforeExpiry: true});
+  test(`public Source and Model ${transport}: expired signed approval cannot send after restart`, async t => {
+    const expired = await fixture(t, {transport, acquired: true,
+      observeSourceModelBoundary: true, signBeforeExpiry: true});
     const pending = expired.phase('wait');
     assert.equal(pending.status, 'waiting_checkpoint');
-    await pause(Math.max(0, Date.parse(pending.summary.expiresAt) - Date.now()) + 50);
-    const late = expired.phase('probe-expired-source-model-approval');
+    const expiresAt = Date.parse(pending.summary.expiresAt);
+    assert.ok(expiresAt > Date.parse(pending.summary.createdAt));
+    const late = expired.phase('probe-expired-source-model-approval', {checkpointNowMs: expiresAt + 1});
     assertSameRun(pending, late);
     assert.equal(late.status, 'cancelled');
-    assert.equal(late.resolution.results[0].status, 'invalid');
+    assert.deepEqual(late.resolution.results, [{
+      checkpointCid: pending.summary.checkpointCid, status: 'expired', reason: 'CheckpointExpired',
+    }]);
     assert.equal(late.source.sourceReadSessions, 0);
     assertSends(expired, []);
     assert.deepEqual(late.databases, {combined: 1, legacy: []});
