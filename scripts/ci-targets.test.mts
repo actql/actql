@@ -1348,6 +1348,7 @@ test('Draft preparation never publishes the required Ready and main check name',
 
 test('targeted diagnostic dispatch schedules only the selected job and its producers', () => {
   const input = workflow.on.workflow_dispatch.inputs.diagnostic_job;
+  assert.equal(input.type, 'string');
   assert.equal(input.default, '');
   const admit = jobs['select-targets'].steps.find(step => step.name === 'Admit a targeted diagnostic dispatch')!;
   const runAdmission = (job: string, ref = 'refs/heads/diagnostics/candidate', conflicting = 'false') =>
@@ -1361,7 +1362,12 @@ test('targeted diagnostic dispatch schedules only the selected job and its produ
     'native-cli-linux-local': {result: 'success', outputs: {'local-release-ready': 'true'}},
     'python-wheels': {result: 'skipped', outputs: {}},
   };
-  for (const diagnostic_job of input.options!.filter(Boolean)) {
+  const diagnosticJobs = [
+    'client-distribution', 'client-model-packed-22', 'client-model-packed-24',
+    'client-readme-packed-22', 'client-readme-packed-24', 'client-packed-infer',
+    'client-packed-composition', 'phase2-source-run',
+  ];
+  for (const diagnostic_job of diagnosticJobs) {
     const target = diagnostic_job.replace(/^(client-(model|readme)-packed)-(22|24)$/u, '$1')
       .replace(/^client-packed-infer$/u, 'client-packed');
     const expected = [...producers, target];

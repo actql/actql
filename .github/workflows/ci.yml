@@ -57,18 +57,8 @@ on:
         type: string
         default: '{}'
       diagnostic_job:
-        description: Diagnostic job only on refs/heads/diagnostics/* (no integration gate)
-        type: choice
-        options:
-          - ''
-          - client-distribution
-          - client-model-packed-22
-          - client-model-packed-24
-          - client-readme-packed-22
-          - client-readme-packed-24
-          - client-packed-infer
-          - client-packed-composition
-          - phase2-source-run
+        description: Optional diagnostic job key on refs/heads/diagnostics/* (no integration gate)
+        type: string
         default: ''
       native_macos:
         description: Also run the macOS native diagnostic job
