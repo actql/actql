@@ -60,8 +60,11 @@ export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryNa
     if (typeof original !== 'function') fail('LocalFileWriterUnavailable');
     return [name,original];
   })) as NativeMethods);
-  const call = <Name extends keyof NativeMethods>(name: Name,...args: Parameters<NativeMethods[Name]>) =>
-    Reflect.apply(methods[name] as (...args: Parameters<NativeMethods[Name]>) => unknown,native,args);
+  const call = <Name extends keyof NativeMethods>(
+    name: Name, ...args: Parameters<NativeMethods[Name]>
+  ): ReturnType<NativeMethods[Name]> =>
+    Reflect.apply(methods[name] as (...args: Parameters<NativeMethods[Name]>) =>
+      ReturnType<NativeMethods[Name]>, native, args);
   const slots: Slot[] = [];
   let attempted = false, stopping = false, released = false, failure: unknown;
   let writer: unknown, written = 0, publishAttempted = false;
