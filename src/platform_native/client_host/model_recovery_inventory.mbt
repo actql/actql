@@ -112,10 +112,11 @@ fn inspect_native_model_recovery_inventory(
 ] {
   let scope_cid = @publication.model_invocation_scope_cid(scope)
   let count = @publication.model_invocation_scope_slot_count(scope)
+  // The empty slot vector still has its one container node.
   guard authority_cid.map(@publication.valid_contract_cid).unwrap_or(true) &&
     maximum > 0L &&
     maximum < 2147483519L &&
-    fund(count, count, 2) &&
+    fund(count, count.max(1), 2) &&
     fund(16384, 256, 8) else {
     return Err(CustodyLost)
   }

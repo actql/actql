@@ -78,10 +78,15 @@ if (emptyFirst) {
   program.id = 'source-multi-infer-empty-first';
   assert.equal(program.stages[1].id, 'first');
   program.stages[1].steps.unshift({filter: 'id < 0'});
-  assert.equal(program.stages.pop().id, 'combine');
-  program.results = {
-    empty_first: {from: {stage: 'first', result: 'rows'}},
-    answer: {from: {stage: 'second', result: 'rows'}},
+  const combine = program.stages.at(-1);
+  assert.equal(combine.id, 'combine');
+  const join = combine.steps[0];
+  join.from = 'second';
+  join.join.with = 'first';
+  join.join.kind = 'left';
+  join.join.select = {
+    id: 'left.id', first_outcome: 'right.outcome', first: 'right.value',
+    second_outcome: 'left.outcome', second: 'left.value',
   };
 }
 const waitingAdoptedApproval = phase === 'stop-second-adopted';
@@ -392,9 +397,8 @@ try {
     assert(calls.every(call => call.taskCid === installed.tasks[1].contract_cid));
     assert.equal(sourceReads(), 1);
     if (readingEmptyFirst) {
-      assert.deepEqual(await run.result('empty_first').all(), []);
       assert.deepEqual(await run.result('answer').all(),
-        scenario.expected.map(({id, second_outcome: outcome, second: value}) => ({id, outcome, value})));
+        scenario.expected.map(row => ({...row, first_outcome: null, first: null})));
       const physical = sourceProbe.snapshot();
       assert.equal(physical.sourceReadSessions, 0);
       assert.equal(physical.sourceProviderOpens.length, 0);

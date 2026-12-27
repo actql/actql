@@ -402,6 +402,17 @@ test "the first nonempty File Model owns the Source through its settlement ackno
   assert_eq(unexpected.val, 0)
   assert_true(owner.val is UnselectedModelSource)
   assert_true(
+    select_model_source_settlement(owner, store, () => Err(ForeignOriginal))
+    is Err(ForeignOriginal),
+  )
+  assert_true(owner.val is UnselectedModelSource)
+  assert_true(
+    select_model_source_settlement(owner, store, () => Ok([]))
+    is Err(ForeignOriginal),
+  )
+  assert_true(owner.val is UnselectedModelSource)
+  assert_true(journal_row_construction_working(0, 1, 2) is Some(_))
+  assert_true(
     select_model_source_settlement(owner, store, capture)
     is Ok(FirstSourceReceipt([_])),
   )

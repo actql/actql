@@ -22,16 +22,17 @@ fn[Store] select_model_source_settlement(
   ],
 ) -> Result[NativeModelSettlementSources, NativeClientMockModelIssue] {
   match owner.val {
-    UnselectedModelSource => {
-      owner.val = PendingModelSource(store)
+    UnselectedModelSource =>
       capture().bind(sources => {
         if sources.is_empty() {
           Err(ForeignOriginal)
         } else {
+          // Capture itself has not entered the Write. Only a selected
+          // receipt can become unconfirmed when the Write or ACK fails.
+          owner.val = PendingModelSource(store)
           Ok(FirstSourceReceipt(sources))
         }
       })
-    }
     AcknowledgedModelSource(original) if physical_equal(original, store) =>
       Ok(SettledSourceReceipt)
     _ => Err(ForeignOriginal)
