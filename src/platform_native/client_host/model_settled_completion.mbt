@@ -620,14 +620,13 @@ fn NativeClientMockModelWork::restored_model_unknown(
   self : Self,
 ) -> NativeModelWorkResumption? {
   guard self.resumption is Some(resumed) &&
-    resumed.mode is ClaimedModel &&
-    resumed.input() is Some(input) &&
+    resumed.pending_scope() is Some(original) &&
     resumed.inventory() is Some(prefix) &&
     prefix.inventory.unresolved &&
     self.restored_model_entries == prefix.inventory.entered_slots &&
     self.scope is Some(scope) &&
     @publication.model_invocation_scope_cid(scope) ==
-    @publication.model_invocation_scope_cid(input.scope) &&
+    @publication.model_invocation_scope_cid(original) &&
     self.active is Some(active) &&
     @infer.execution_stopped(active) &&
     @infer.unknown_calls(active) else {
@@ -656,6 +655,10 @@ fn NativeClientMockModelWork::retain_restored_model_unknown(
   let capture = self.capture
   match resumed.owner {
     SettledOwner(original) => {
+      guard resumed.pending_scope() is Some(scope) &&
+        resumed.inventory() is Some(prefix) else {
+        return Err(CustodyLost)
+      }
       let (fund, _) = capture.original_model_resume_read_funding()
       resumed.owner
       .with_recorded_model_run(
@@ -665,15 +668,14 @@ fn NativeClientMockModelWork::retain_restored_model_unknown(
         self.current_time,
         (_, queries, current, _) => {
           read_native_model_recovery_inventory(
-            original.saved.input.scope,
+            scope,
             None,
             queries,
             queries.operation_access(),
             capture.max_snapshot_bytes,
             (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
           ).bind(inventory => {
-            guard original.saved.inventory.preserves_pending_entries(inventory) &&
-              current() else {
+            guard prefix.preserves_pending_entries(inventory) && current() else {
               return Err(CustodyLost)
             }
             Ok(())
@@ -1002,7 +1004,8 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
           .map(_ => None)
         })
       }
-      if graphs.length() > 1 && !settled.saved.inventory.can_resume_direct_group() {
+      if graphs.length() > 1 &&
+        !settled.saved.inventory.can_resume_direct_group() {
         return mark_unsettled(
           saved.definition,
           settled.request,
@@ -1040,7 +1043,67 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
 /// A later Values task uses its own bound provider and Allow decision. The
 /// earlier scope only fences the original Run, Account, and expiry.
 fn NativeModelWorkResumption::direct_successor(self : Self) -> Bool {
-  self.mode is WaitingSuccessor &&
+  (self.mode is WaitingSuccessor || self.mode is DirectSuccessor(_, _)) &&
   self.owner is SettledOwner(original) &&
   original.saved.inventory.can_resume_direct_group()
+}
+
+///|
+// Before its first settlement a successor has no captured input. The compiled
+// Work has just reconstructed the bound scope from the same Run. Accept only
+// an untouched inventory or a single unanswered first Entry with its ordinal.
+fn NativeClientMockModelWork::read_direct_successor(
+  self : Self,
+  resumed : NativeModelWorkResumption,
+  scope : @publication.BoundModelInvocationScope,
+) -> Result[NativeModelRecoveryInventory, NativeLocalAdoptionIssue] {
+  let (fund, _) = self.capture.original_model_resume_read_funding()
+  resumed.owner.with_recorded_model_run(
+    self.capture,
+    self.principal,
+    resumed.connection,
+    self.current_time,
+    (_, queries, current, _) => {
+      read_native_model_recovery_inventory(
+        scope,
+        None,
+        queries,
+        queries.operation_access(),
+        self.capture.max_snapshot_bytes,
+        (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+      ).bind(prefix => {
+        guard current() && prefix.is_uncaptured_successor() else {
+          return Err(CustodyLost)
+        }
+        Ok(prefix)
+      })
+    },
+  )
+}
+
+///|
+fn NativeModelRecoveryInventory::is_uncaptured_successor(self : Self) -> Bool {
+  self.inventory.entered_slots == 0 ||
+  (
+    self.inventory.entered_slots == 1 &&
+    self.inventory.unresolved &&
+    self.slots.get(0) is Some(Pending({ has_ordinal: true, .. }))
+  )
+}
+
+///|
+fn restored_unknown_work(
+  works : Array[NativeClientMockModelWork],
+) -> NativeClientMockModelWork? {
+  let mut selected = None
+  for work in works {
+    if work.restored_model_unknown() is Some(resumed) {
+      if selected is Some(_) ||
+        (works.length() > 1 && !(resumed.mode is DirectSuccessor(_, _))) {
+        return None
+      }
+      selected = Some(work)
+    }
+  }
+  selected
 }

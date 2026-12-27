@@ -1653,6 +1653,10 @@ priv enum NativeModelResumptionMode {
   ClaimedModel
   SettledPredecessor(NativeCompletedModelScope)
   WaitingSuccessor
+  DirectSuccessor(
+    @publication.BoundModelInvocationScope,
+    NativeModelRecoveryInventory,
+  )
 }
 
 ///|
@@ -1666,7 +1670,19 @@ fn NativeModelWorkResumption::input(
         SettledOwner(settled) => Some(settled.saved.input)
       }
     SettledPredecessor(previous) => Some(previous.input)
-    WaitingSuccessor => None
+    WaitingSuccessor | DirectSuccessor(_, _) => None
+  }
+}
+
+///|
+fn NativeModelWorkResumption::pending_scope(
+  self : Self,
+) -> @publication.BoundModelInvocationScope? {
+  match self.mode {
+    ClaimedModel => self.input().map(input => input.scope)
+    DirectSuccessor(scope, inventory) if inventory.inventory.unresolved =>
+      Some(scope)
+    _ => None
   }
 }
 
@@ -1681,6 +1697,7 @@ fn NativeModelWorkResumption::inventory(
         SettledOwner(settled) => Some(settled.saved.inventory)
       }
     SettledPredecessor(previous) => Some(previous.inventory)
+    DirectSuccessor(_, inventory) => Some(inventory)
     WaitingSuccessor => None
   }
 }

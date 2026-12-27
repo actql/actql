@@ -77,13 +77,11 @@ fn NativeModelWorkResumption::restore_pending_model_attempt(
   slot : Int32,
   clock : () -> String,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  guard self.mode is ClaimedModel &&
-    self.input() is Some(input) &&
+  guard self.pending_scope() is Some(scope) &&
     self.inventory() is Some(inventory) else {
     return Err(ForeignOriginal)
   }
   let slots = inventory.slots
-  let scope = input.scope
   guard @model.prepared_model_scope(prepared) is Some(prepared_scope) &&
     @publication.model_invocation_scope_cid(prepared_scope) ==
     @publication.model_invocation_scope_cid(scope) &&
@@ -548,7 +546,7 @@ fn NativeClientMockModelWork::restore_resumed_model_history(
           self.requires_model_output_dependencies(),
           self.current_time,
         )
-      Pending(_) if resumed.mode is ClaimedModel =>
+      Pending(_) if resumed.pending_scope() is Some(_) =>
         resumed.restore_pending_model_attempt(
           self.capture,
           self.principal,

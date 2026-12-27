@@ -576,9 +576,11 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
       match
         self.open_values_work(host, assets, now, retain_values, yield_turn~) {
         Some(Ok(work)) => Ok(work)
-        Some(Err(failure)) if self.works is [work] &&
-          restored_unknown_failure(failure.issue, original_model_issue()) &&
-          work.restored_model_unknown() is Some(_) =>
+        Some(Err(failure)) if restored_unknown_failure(
+            failure.issue,
+            original_model_issue(),
+          ) &&
+          restored_unknown_work(self.works) is Some(_) =>
           Ok(UnresolvedOriginalModel)
         Some(Err(issue)) => Err(ModelValuesWork(issue))
         None => Err(ModelValuesUnavailable)

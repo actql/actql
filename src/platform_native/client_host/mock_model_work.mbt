@@ -456,6 +456,20 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
     if self.closing || self.closed || self.advancing != under_advance {
       return Err(ForeignOriginal)
     }
+    if self.resumption is Some(resumed) &&
+      resumed.mode is WaitingSuccessor &&
+      resumed.direct_successor() &&
+      self.scope is Some(scope) {
+      let checked = mock_model_require(
+        self
+        .read_direct_successor(resumed, scope)
+        .map_err(issue => NativeClientMockModelIssue::Original(issue)),
+      )
+      self.resumption = Some({
+        ..resumed,
+        mode: DirectSuccessor(scope, checked),
+      })
+    }
     if self.resumption.bind(resumed => resumed.inventory()) is Some(inventory) &&
       self.restored_model_entries < inventory.inventory.entered_slots &&
       self.prepared is Some(prepared) {

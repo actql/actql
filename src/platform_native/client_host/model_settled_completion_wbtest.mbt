@@ -80,7 +80,13 @@ test "restored uncertainty preserves each original attempt and admits only settl
     ).unwrap()
     NativeModelRecoveryInventory::{ inventory, slots, }
   }
+  assert_true(census([Pending(alpha), Untouched], 1L).is_uncaptured_successor())
+  assert_false(census([Settled(alpha)], 2L).is_uncaptured_successor())
+  assert_false(
+    census([Pending({ ..alpha, has_ordinal: false, })], 1L).is_uncaptured_successor(),
+  )
   let prefix = census([Settled(alpha), Pending(bravo), Untouched], 3L)
+  assert_false(prefix.is_uncaptured_successor())
   assert_true(prefix.preserves_pending_entries(prefix))
   assert_true(
     prefix.preserves_pending_entries(

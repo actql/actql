@@ -532,7 +532,8 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
 ) -> Result[NativeClientSavedRunState, E] {
   match work {
     UnresolvedOriginalModel => {
-      guard models is [model] && physical_equal(self, model.capture) else {
+      guard restored_unknown_work(models) is Some(model) &&
+        physical_equal(self, model.capture) else {
         return Err(refuse(TerminalMissing))
       }
       model
