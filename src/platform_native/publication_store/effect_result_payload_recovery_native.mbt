@@ -384,7 +384,15 @@ fn reclaim_private_result_intent(
         owner.request_cid {
         return Err(StateCollision)
       }
-      match reclaim_record(write, store, record) {
+      let reclaimed = match store.pending_writers.get(generation) {
+        Some(pending) if pending.staged is None =>
+          retry_pending_writer(write, store, generation, original=Some(pending)).map(_ => {
+              ()
+            },
+          )
+        _ => reclaim_record(write, store, record)
+      }
+      match reclaimed {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }

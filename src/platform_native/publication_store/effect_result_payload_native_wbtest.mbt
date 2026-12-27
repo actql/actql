@@ -1238,6 +1238,70 @@ test "terminal Effect reclaims only its authenticated private Result generation"
 }
 
 ///|
+test "private Effect Result cleanup returns its exact pending writer" {
+  let label = "private-result-pending-writer"
+  guard native_payload_fixture(label, 4096L) is Some((store, authority, _, _)) else {
+    return
+  }
+  let definition = native_payload_cid(label + "-run")
+  let scope = native_payload_cid(label + "-scope")
+  let checkpoint = native_payload_cid(label + "-checkpoint")
+  let request = native_payload_request(authority, label, 128L)
+  let sibling = native_payload_request(authority, label + "-sibling", 128L)
+  let generation = @payload.publication_payload_material_identity(request)
+  let other = @payload.publication_payload_material_identity(sibling)
+  store
+  .with_write(write => {
+    register_private_result_intent(
+      write,
+      request,
+      definition,
+      (scope, checkpoint),
+    )
+  })
+  .unwrap()
+  for payload in [request, sibling] {
+    let writer = store.begin_payload(payload).unwrap()
+    writer.append(b"partial original").unwrap()
+    retain_pending_writer(store, writer.record, writer.physical, false).unwrap()
+  }
+  let sibling_pending = store.pending_writers.get(other).unwrap()
+  assert_eq(store.capacity_usage().unwrap().reserved_objects, 2L)
+  let reclaim = exact_owner => {
+    store.with_write(write => {
+      reclaim_private_result_intent(
+        store,
+        write,
+        generation,
+        exact_owner=Some(exact_owner),
+      )
+    })
+  }
+  assert_true(
+    reclaim((definition, native_payload_cid("other-scope"), checkpoint))
+    is Err(StateCollision),
+  )
+  assert_true(store.pending_writers.contains(generation))
+  assert_eq(store.capacity_usage().unwrap().reserved_objects, 2L)
+  assert_true(reclaim((definition, scope, checkpoint)) is Ok(_))
+  assert_false(store.pending_writers.contains(generation))
+  assert_true(
+    physical_equal(store.pending_writers.get(other).unwrap(), sibling_pending),
+  )
+  assert_eq(store.capacity_usage().unwrap().reserved_objects, 1L)
+  let owner = store.database
+    .read(EFFECT_RESULT_OWNER_NAMESPACE, generation)
+    .unwrap()
+  assert_eq(owner.revision, 1L)
+  assert_eq(owner.body, b"retired")
+  reclaim((definition, scope, checkpoint)).unwrap()
+  assert_eq(store.capacity_usage().unwrap().reserved_objects, 1L)
+  assert_true(store.acquire_payload_cleanup(sibling).unwrap().retry().unwrap())
+  assert_eq(store.capacity_usage().unwrap().reserved_objects, 0L)
+  assert_true(store.close().unwrap())
+}
+
+///|
 fn payload_cleanup_reader(store : Store, authority : String) -> PayloadReader {
   let request = native_payload_request(authority, "payload-cleanup-reader", 16L)
   let writer = store.begin_payload(request).unwrap()
