@@ -4,6 +4,7 @@ import {nativeResidentPortableCoreBuildArgs, prepareNativeResidentPortableCore} 
 import {runNativeQueryTests} from './native-query-coverage.mjs';
 import {assertTestExecution} from './test-execution.mjs';
 import {timedRemoteAsyncPhase, timedRemotePhase} from './fixtures/native-remote-phase-timing.mjs';
+import {testBundleReports} from './fixtures/native-bundle-report.mjs';
 import {nativeDirectTransferSiteArguments} from './fixtures/native-direct-transfer-site.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync, spawn, type ChildProcess} from 'node:child_process';
@@ -664,26 +665,35 @@ try {
     ACTQL_TEST_NATIVE_VALUES_HTTPS_CA: join(root, 'ca.crt'),
     ACTQL_TEST_NATIVE_VALUES_HTTPS_PEER: valuesTls.peer,
   }));
-  if (!valuesHttpsOnly) timedRemotePhase('agent', () => execFileSync(moon, [
-    'test', 'src/platform_native/remote_agent/native_test',
-    '--target', 'native', '--strip', ...nativeTargetArguments,
-  ], {
-    cwd: repositoryRoot,
-    env: nativeEnvironment({
-      ...process.env,
-      ACTQL_TEST_NATIVE_SQLITE_LIBRARY: sqliteLibrary,
-      ACTQL_TEST_NATIVE_CRYPTO_LIBRARY: cryptoLibrary,
-      ACTQL_TEST_NATIVE_REMOTE_AGENT_ROOT: agentRoot,
-      ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_ROOT: agentRoot,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_TARGET: targetTriple,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY:
-        keys.publicKey.export({type: 'spki', format: 'pem'}) as string,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: bundle.body,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: bundle.cid,
-      ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: signature,
+  if (!valuesHttpsOnly) await timedRemoteAsyncPhase('agent', () => testBundleReports(
+    root, agentRoot, valuesTls,
+    origin => spawn(moon, [
+      'test', 'src/platform_native/remote_agent/native_test',
+      '--target', 'native', '--strip', ...nativeTargetArguments,
+    ], {
+      cwd: repositoryRoot,
+      env: nativeEnvironment({
+        ...process.env,
+        ACTQL_TEST_NATIVE_SQLITE_LIBRARY: sqliteLibrary,
+        ACTQL_TEST_NATIVE_CRYPTO_LIBRARY: cryptoLibrary,
+        ACTQL_TEST_NATIVE_REMOTE_AGENT_ROOT: agentRoot,
+        ACTQL_TEST_NATIVE_BUNDLE_REPORT_URL: origin,
+        ACTQL_TEST_NATIVE_HTTP_CA: join(root, 'ca.crt'),
+        ACTQL_TEST_NATIVE_HTTP_CERT: join(root, 'coordinator.crt'),
+        ACTQL_TEST_NATIVE_HTTP_KEY: join(root, 'coordinator.key'),
+        ACTQL_TEST_NATIVE_HTTP_LIBRARY: process.env.ACTQL_TEST_NATIVE_HTTP_LIBRARY ??
+          (process.platform === 'darwin' ? '/usr/lib/libcurl.4.dylib' : 'libcurl.so.4'),
+        ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_ROOT: agentRoot,
+        ACTQL_TEST_NATIVE_REMOTE_RUNTIME_TARGET: targetTriple,
+        ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY:
+          keys.publicKey.export({type: 'spki', format: 'pem'}) as string,
+        ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: bundle.body,
+        ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: bundle.cid,
+        ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: signature,
+      }),
+      stdio: 'inherit',
     }),
-    stdio: 'inherit',
-  }));
+  ));
   verificationSucceeded = true;
 } finally {
   if (verificationSucceeded && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') {

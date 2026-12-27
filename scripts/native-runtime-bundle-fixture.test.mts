@@ -15,7 +15,7 @@ import {prepareNativeResidentPortableRuntime, verifyNativeResidentPortablePrepar
 import * as portablePreparation from './native-resident-portable-preparation.mjs';
 import {installationFiles} from './moonbit-installation.mjs';
 import {parse, type ArrowFunctionExpression, type ArrayExpression, type CallExpression,
-  type ExpressionStatement, type Identifier, type IfStatement, type Literal, type UnaryExpression} from 'acorn';
+  type Identifier, type Literal, type UnaryExpression} from 'acorn';
 import {nativePreparationOpenSSL} from './native-preparation-lanes.mjs';
 import {nativePreparationTimer, parseNativePreparationOptions, prepareNativeFixture}
   from './prepare-native-runtime-bundle-fixture.mjs';
@@ -213,18 +213,27 @@ function remoteAgentLaunchSource() {
   const source=readFileSync(new URL('./test-native-remote-runtime.mjs',import.meta.url),'utf8');
   const tree=parse(source,{ecmaVersion:'latest',sourceType:'module'});
   const launches=tree.body.filter(node=>node.type==='TryStatement').flatMap(node=>node.block.body)
-    .filter(node=>node.type==='IfStatement'&&node.consequent.type==='ExpressionStatement'&&
-      ((node.consequent.expression as CallExpression).callee as Identifier)?.name==='timedRemotePhase'&&
-      ((node.consequent.expression as CallExpression).arguments[0] as Literal)?.value==='agent');
+    .flatMap(node => {
+      if (node.type !== 'IfStatement' || node.consequent.type !== 'ExpressionStatement') return [];
+      const expression = node.consequent.expression;
+      if (expression.type !== 'AwaitExpression' || expression.argument.type !== 'CallExpression') return [];
+      const timed = expression.argument;
+      if ((timed.callee as Identifier).name !== 'timedRemoteAsyncPhase' ||
+          (timed.arguments[0] as Literal).value !== 'agent') return [];
+      return [{launch: node, timed}];
+    });
   assert.equal(launches.length,1);
-  const launch=launches[0] as IfStatement, call=(((launch.consequent as ExpressionStatement).expression as CallExpression).arguments[1] as ArrowFunctionExpression).body as CallExpression;
+  const {launch, timed} = launches[0]!;
+  const loopback = (timed.arguments[1] as ArrowFunctionExpression).body as CallExpression;
+  assert.equal((loopback.callee as Identifier).name, 'testBundleReports');
+  const call = (loopback.arguments[3] as ArrowFunctionExpression).body as CallExpression;
   assert.equal((launch.test as UnaryExpression).operator,'!');assert.equal(((launch.test as UnaryExpression).argument as Identifier).name,'valuesHttpsOnly');
-  assert.equal((call.callee as Identifier).name,'execFileSync');assert.equal((call.arguments[0] as Identifier).name,'moon');
+  assert.equal((call.callee as Identifier).name,'spawn');assert.equal((call.arguments[0] as Identifier).name,'moon');
   assert.equal(((call.arguments[1] as ArrayExpression).elements[1] as Literal).value,'src/platform_native/remote_agent/native_test');
   return source.slice(launch.start,launch.end);
 }
 
-function assertRemoteAgentOriginalRoot(t: TestContext, foreignParent: boolean) {
+async function assertRemoteAgentOriginalRoot(t: TestContext, foreignParent: boolean) {
   const root=realpathSync(mkdtempSync(join(tmpdir(),'actql-agent-root-handoff-')));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
   const agentRoot=join(root,'agent'),foreignRoot=join(root,'foreign');
@@ -233,18 +242,29 @@ function assertRemoteAgentOriginalRoot(t: TestContext, foreignParent: boolean) {
   if(foreignParent)parent.ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_ROOT=foreignRoot;
   else delete parent.ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_ROOT;
   let observation!: ProcessRootObservation;
-  runInNewContext(remoteAgentLaunchSource(),{
+  await runInNewContext('(async () => {' + remoteAgentLaunchSource() + '})()', {
     valuesHttpsOnly:false,moon:'original-selected-moon',repositoryRoot:root,
-    timedRemotePhase:(phase: string, operation: () => unknown)=>{assert.equal(phase,'agent');return operation();},
+    root, join, valuesTls: {peer: 'original-peer'},
+    testBundleReports: (directory: string, store: string, tls: {peer: string}, run: (origin: string) => unknown) => {
+      assert.equal(directory,root);
+      assert.equal(store,agentRoot);
+      assert.equal(tls.peer,'original-peer');
+      return run('https://127.0.0.1:1234');
+    },
+    timedRemoteAsyncPhase:(phase: string, operation: () => unknown)=>{assert.equal(phase,'agent');return operation();},
     nativeTargetArguments:['--target-dir',join(root,'native-strip-build')],
     nativeEnvironment:(environment: NodeJS.ProcessEnv)=>({...environment,MOON_HOME:join(root,'compiler-tool')}),
     process:{env:parent},agentRoot,sqliteLibrary:'original-sqlite',cryptoLibrary:'original-crypto',
     targetTriple:'original-target',keys:{publicKey:{export:()=> 'original-public-key'}},
     bundle:{body:'original-body',cid:'original-cid'},signature:'original-signature',
-    execFileSync:(command: string, args: readonly string[], options: CommandOptions) =>{
+    spawn:(command: string, args: readonly string[], options: CommandOptions) =>{
       assert.equal(command,'original-selected-moon');
       assert.deepEqual(Array.from(args),['test','src/platform_native/remote_agent/native_test','--target','native','--strip','--target-dir',join(root,'native-strip-build')]);
       assert.equal(options.env!.MOON_HOME,join(root,'compiler-tool'));
+      assert.equal(options.env!.ACTQL_TEST_NATIVE_BUNDLE_REPORT_URL,'https://127.0.0.1:1234');
+      assert.equal(options.env!.ACTQL_TEST_NATIVE_HTTP_CA,join(root,'ca.crt'));
+      assert.equal(options.env!.ACTQL_TEST_NATIVE_HTTP_CERT,join(root,'coordinator.crt'));
+      assert.equal(options.env!.ACTQL_TEST_NATIVE_HTTP_KEY,join(root,'coordinator.key'));
       assert.equal(options.env!.ACTQL_TEST_NATIVE_SQLITE_LIBRARY,'original-sqlite');
       assert.equal(options.env!.ACTQL_TEST_NATIVE_CRYPTO_LIBRARY,'original-crypto');
       assert.equal(options.env!.ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY,'original-body');
@@ -274,11 +294,11 @@ function assertRemoteAgentOriginalRoot(t: TestContext, foreignParent: boolean) {
 }
 
 test('Remote Agent Bundle custody receives its original root when the parent omits it',t=>{
-  assertRemoteAgentOriginalRoot(t,false);
+  return assertRemoteAgentOriginalRoot(t,false);
 });
 
 test('Remote Agent Bundle custody replaces a foreign inherited fixture root',t=>{
-  assertRemoteAgentOriginalRoot(t,true);
+  return assertRemoteAgentOriginalRoot(t,true);
 });
 
 function residentLaunchSource() {

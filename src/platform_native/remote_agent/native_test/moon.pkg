@@ -5,6 +5,7 @@ import {
   "actql/actql/execution_site" @site,
   "actql/actql/physical_manifest" @manifest,
   "actql/actql/platform_native/filesystem",
+  "actql/actql/platform_native/http_client" @http,
   "actql/actql/platform_native/remote_agent" @agent,
   "actql/actql/platform_native/remote_client" @client,
   "actql/actql/platform_native/remote_journal" @journal,
@@ -15,5 +16,6 @@ import {
   "actql/actql/remote_site_protocol" @remote,
   "actql/actql/remote_transfer" @transfer,
   "actql/actql/sha256" @sha,
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
 } for "test"

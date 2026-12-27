@@ -59,6 +59,75 @@ fn native_bundle_authorities() -> Array[@bundle.NativeRuntimeBundleAuthority] {
 }
 
 ///|
+/// The remote runtime driver supplies an authenticated loopback. Only this
+/// test knows the original delivery, observation bytes and acknowledgement.
+fn report_bundle_attempt(
+  delivery : @remote.RemotePollBundleCustody,
+  response : @bundle_protocol.RemoteBundleCustodyResponse,
+  ack : String,
+  retry~ : Bool,
+) -> Unit raise {
+  let request = @remote.remote_poll_bundle_custody_request(delivery)
+  let revision = @remote.remote_poll_bundle_custody_delivery_revision(delivery)
+  assert_true(
+    @remote.admit_remote_bundle_custody_observation_reply_json(
+      ack, request, response, revision,
+    )
+    is Ok(Accepted),
+  )
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_BUNDLE_REPORT_URL") is Some(url) else {
+    return
+  }
+  if !retry {
+    let root = @filesystem.open_root(
+      @env.get_env_var("ACTQL_TEST_NATIVE_REMOTE_AGENT_ROOT").unwrap(),
+    ).unwrap()
+    let bytes = @utf8.encode(ack)
+    let writer = root
+      .create_writer("ack-stage", bytes.length().to_int64())
+      .unwrap()
+    writer.append(bytes).unwrap()
+    writer.seal("ack-" + revision.to_string()).unwrap() |> ignore
+    root.close().unwrap()
+  }
+  let client = @http.load_library(
+      @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_LIBRARY").unwrap(),
+    )
+    .unwrap()
+    .create_client(
+      @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_CA").unwrap(),
+      @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_CERT").unwrap(),
+      @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_KEY").unwrap(),
+      @utf8.encode(ack).length().to_int64(),
+      2000,
+      5000,
+    )
+    .unwrap()
+  let original = @agent.prepare_native_bundle_custody_pending_report(
+    delivery, response,
+  ).unwrap()
+  let (pending, reply) = @agent.advance_native_bundle_custody_report(
+    Some(original),
+    (selected, report) => {
+      @client.report_bundle_custody(
+        client,
+        url + "/" + revision.to_string(),
+        selected,
+        report,
+      )
+    },
+  )
+  assert_true(client.close())
+  if retry {
+    assert_true(pending is None && reply is Some(Accepted))
+  } else {
+    assert_true(
+      pending is Some(held) && physical_equal(held, original) && reply is None,
+    )
+  }
+}
+
+///|
 test "outbound Bundle retain and release replays preserve a second real holding" {
   // Required physical fixture inputs deliberately fail if absent.
   let parent = @env.get_env_var("ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_ROOT").unwrap()
@@ -215,6 +284,7 @@ test "outbound Bundle retain and release replays preserve a second real holding"
   let ack = @remote.remote_bundle_custody_observation_ack_json(
     retain, retained, 2L,
   ).unwrap()
+  report_bundle_attempt(delivery, retained, ack, retry=false)
   let reopen = () => {
     @bundle.open_runtime_bundle_store(
       sqlite,
@@ -238,6 +308,7 @@ test "outbound Bundle retain and release replays preserve a second real holding"
   let recovered = @agent.prepare_native_bundle_custody_response(
     store, original, configuration, "coordinator-a", true,
   ).unwrap()
+  report_bundle_attempt(original, recovered, ack, retry=true)
   assert_eq(
     @remote.remote_bundle_custody_observation_json(retain, recovered, 2L).unwrap(),
     observation,
@@ -263,9 +334,8 @@ test "outbound Bundle retain and release replays preserve a second real holding"
   let release = @bundle_protocol.prepare_bundle_custody_request(
     distribution, binding, "release",
   ).unwrap()
-  let delivery = @remote.admit_remote_poll_bundle_custody_json(
-    @remote.remote_poll_bundle_custody_json(release, 3L).unwrap(),
-  ).unwrap()
+  let release_wire = @remote.remote_poll_bundle_custody_json(release, 3L).unwrap()
+  let delivery = @remote.admit_remote_poll_bundle_custody_json(release_wire).unwrap()
   let released = @agent.prepare_native_bundle_custody_response(
     store, delivery, configuration, "coordinator-a", false,
   ).unwrap()
@@ -276,6 +346,10 @@ test "outbound Bundle retain and release replays preserve a second real holding"
   let release_observation = @remote.remote_bundle_custody_observation_json(
     release, released, 3L,
   ).unwrap()
+  let release_ack = @remote.remote_bundle_custody_observation_ack_json(
+    release, released, 3L,
+  ).unwrap()
+  report_bundle_attempt(delivery, released, release_ack, retry=false)
   let sibling_before_replay = store
     .inspect_member_hold(sibling_binding)
     .unwrap()
@@ -286,6 +360,7 @@ test "outbound Bundle retain and release replays preserve a second real holding"
   // Drop the release reply and replay only that delivery after a cold reopen.
   assert_true(store.close().unwrap())
   let store = reopen()
+  let delivery = @remote.admit_remote_poll_bundle_custody_json(release_wire).unwrap()
   let release_replay = @agent.prepare_native_bundle_custody_response(
     store, delivery, configuration, "coordinator-a", false,
   ).unwrap()
@@ -293,6 +368,7 @@ test "outbound Bundle retain and release replays preserve a second real holding"
     @remote.remote_bundle_custody_observation_json(release, release_replay, 3L).unwrap(),
     release_observation,
   )
+  report_bundle_attempt(delivery, release_replay, release_ack, retry=true)
   let sibling_after_replay = store.inspect_member_hold(sibling_binding).unwrap()
   assert_eq(sibling_after_replay.binding_cid, sibling_before_replay.binding_cid)
   assert_eq(

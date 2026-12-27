@@ -68,7 +68,7 @@ test('remote timing selects only the existing preparation and Native command bou
     ['timedRemotePhase', 'compiler-copy'], ['timedRemotePhase', 'portable-core'],
     ['timedRemotePhase', 'executor'], ['timedRemotePhase', 'runtime'],
     ['timedRemoteAsyncPhase', 'query'], ['timedRemotePhase', 'values-build'],
-    ['timedRemoteAsyncPhase', 'values-exchange'], ['timedRemotePhase', 'agent'],
+    ['timedRemoteAsyncPhase', 'values-exchange'], ['timedRemoteAsyncPhase', 'agent'],
   ].sort());
   for (const call of calls) {
     assert.equal(call.arguments.length, 2);
