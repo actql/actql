@@ -266,7 +266,7 @@ try {
         assert.equal(journalCount(), before + 1, 'runtime refusal must retain one accepted Run');
         assert.deepEqual((await client.checkpoints()).items, []);
         await assert.rejects(run.result(resultName).all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
-        await assert.rejects(run.result(resultName).describe({signal}), {code: 'ResultDescriptionUnavailable'});
+        await assert.rejects(run.result(resultName).describe({signal}), {code: 'ResultAccessDenied'});
         const lookup = await client.lookupSubmission(submissionRef);
         assert.equal(lookup.kind, 'ready');
         assert.deepEqual(lookup.submissionRef, submissionRef);
@@ -274,7 +274,7 @@ try {
         const attached = await client.attach(run.ref);
         assertFailedRun(await attached.wait({signal}));
         await assert.rejects(attached.result(resultName).all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
-        await assert.rejects(attached.result(resultName).describe({signal}), {code: 'ResultDescriptionUnavailable'});
+        await assert.rejects(attached.result(resultName).describe({signal}), {code: 'ResultAccessDenied'});
         const resent = await client.startSource(source, {format: 'aql-text', submissionRef});
         assert.deepEqual(resent.ref, run.ref);
         assertFailedRun(await resent.wait({signal}));
