@@ -368,6 +368,7 @@ fn effect_source_cleanup_preview(
   artifact : @publication.PublicationContract,
   source_binding : String,
   program : String,
+  effect_id~ : String = "WriteOne",
 ) -> @publication.EffectPreviewIdentity raise {
   let run = @publication.publication_contract_identity(fixture.run_definition)
   let invocation = @publication.publication_contract_identity(
@@ -390,7 +391,7 @@ fn effect_source_cleanup_preview(
     $|"authoring_context":\{authoring_wire},"barrier_provenance_cids":[],
     $|"model_derived":false,"model_task_contract_cids":[],
     $|"model_invocation_evidence_cids":[],"model_response_artifact_cids":[],
-    $|"effects":[{"effect_id":"WriteOne","effect_kind":"update",
+    $|"effects":[{"effect_id":"\{effect_id}","effect_kind":"update",
     $|"target":"Object","mapping":"mapping:fixture","source_result":"answer",
     $|"resolved_mapping_contract_cid":"\{program}","effect_identity_cid":"\{program}",
     $|"effect_plan_logical_cid":"\{program}","result_artifact_cid":"\{artifact}",
@@ -482,8 +483,67 @@ fn effect_source_cleanup_work(
     )
     .unwrap()
   custody.retain().unwrap()
-  let reserved = store.capacity_usage().unwrap().reserved_bytes
+  let usage = store.capacity_usage().unwrap()
+  let reserved = usage.reserved_bytes
   assert_eq(reserved, @payload.publication_payload_request_max_bytes(request))
+  assert_eq(usage.reserved_objects, 1L)
+
+  let competing_preview = effect_source_cleanup_preview(
+    fixture,
+    artifact,
+    source_binding,
+    store_result_payload_cid(token + "-program"),
+    effect_id="WriteTwo",
+  )
+  let competing_source = @publication.admit_captured_effect_source_artifact(
+    competing_preview,
+    0,
+    fixture.invocation,
+    artifact,
+    authority,
+  ).unwrap()
+  assert_true(
+    @publication.captured_effect_source_holding_cid(competing_source) !=
+    @publication.captured_effect_source_holding_cid(source),
+  )
+  assert_eq(
+    @publication.captured_effect_source_payload_facts(
+      competing_source,
+      fixture.run_definition,
+    ),
+    @publication.captured_effect_source_payload_facts(
+      source,
+      fixture.run_definition,
+    ),
+  )
+  let allocations = Ref(0)
+  store.observe_allocation(_ => allocations.val += 1)
+  let collision_read = receiver.normal_entries
+  let collision_queries = receiver.sql_entries
+  assert_true(
+    store.restore_effect_source_custody(
+      fixture.run_definition,
+      competing_source,
+      request,
+      payload.physical_digest,
+      payload.generation.size,
+    )
+    is Err(@store.StateCollision),
+  )
+  assert_eq(receiver.normal_entries, collision_read + 1)
+  assert_true(receiver.sql_entries > collision_queries)
+  assert_eq(allocations.val, 0)
+  let after_collision = store.capacity_usage().unwrap()
+  assert_eq(after_collision.reserved_bytes, reserved)
+  assert_eq(after_collision.reserved_objects, usage.reserved_objects)
+  let unchanged = custody.confirm_payload().unwrap()
+  assert_eq(unchanged.material_generation_cid, payload.material_generation_cid)
+  assert_eq(unchanged.generation, payload.generation)
+  let reader = custody.open_reader().unwrap()
+  let bytes = reader.next(reserved.to_int()).unwrap().bytes
+  assert_eq("sha256:" + @sha.hex(bytes), payload.physical_digest)
+  reader.finish().unwrap()
+
   let entered = receiver.normal_entries
   let queried = receiver.sql_entries
   assert_true(custody.retry_cleanup() is Err(@store.CleanupPending))
