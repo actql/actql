@@ -512,7 +512,13 @@ for (const invalid of ['overcount', 'missing Entry', 'orphan settlement']) {
 
 test('public Model: combined direct recovery crosses a page of published Run keys', async t => {
   const f = await fixture(t, {immediate: true, combined: true, count: 3});
-  const lost = f.phase('immediate-crash-unknown', {}, 77);
+  const lost = f.phase('immediate-crash-saved', {}, 77);
+  assert.equal(lost.boundary, 'infer_model_settlement_committed');
+  assertSends(f, ['alpha']);
+  const prefix = () => readOriginalModelCalls(join(f.root, 'host/state/client.sqlite3'),
+    lost.ref.runDefinitionCid, 3).calls[0];
+  const saved = prefix();
+  assert.equal(saved.kind, 'saved');
   const db = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'));
   try {
     const insert = db.prepare('INSERT INTO actql_records (namespace, record_key, revision, body) VALUES (?, ?, 0, ?)');
@@ -529,17 +535,27 @@ test('public Model: combined direct recovery crosses a page of published Run key
   } finally { db.close(); }
   const resumed = f.phase('resume');
   assert.deepEqual(resumed.ref, lost.ref);
-  assert.equal(resumed.status, 'needs_reconciliation');
+  assert.equal(resumed.status, 'succeeded');
+  assert.deepEqual(resumed.rows, expectedRows(3));
+  assert.deepEqual(prefix(), saved);
   assertSends(f, ['alpha', 'bravo', 'charlie']);
   assert.deepEqual(resumed.observations.filter(value => value.name === 'model_resume_failed'), []);
 });
 
 test('public Model: another process cannot recover the same combined direct Run', async t => {
   const f = await fixture(t, {immediate: true, combined: true, count: 3});
-  const lost = f.phase('immediate-crash-unknown', {}, 77);
+  const lost = f.phase('immediate-crash-saved', {}, 77);
+  assert.equal(lost.boundary, 'infer_model_settlement_committed');
+  assertSends(f, ['alpha']);
+  const prefix = () => readOriginalModelCalls(join(f.root, 'host/state/client.sqlite3'),
+    lost.ref.runDefinitionCid, 3).calls[0];
+  const saved = prefix();
+  assert.equal(saved.kind, 'saved');
   const resumed = f.phase('resume-contended');
   assert.deepEqual(resumed.ref, lost.ref);
-  assert.equal(resumed.status, 'needs_reconciliation');
+  assert.equal(resumed.status, 'succeeded');
+  assert.deepEqual(resumed.rows, expectedRows(3));
+  assert.deepEqual(prefix(), saved);
   assert.equal(f.read('contending-process.json').status, 1);
   assert.equal(f.read('contending-open-result.json').error.code, 'PublicationStoreBusy');
   assertSends(f, ['alpha', 'bravo', 'charlie']);
