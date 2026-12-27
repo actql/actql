@@ -2052,11 +2052,14 @@ test('public Model local: a refused stopped settlement fails the same Run withou
 test('public Model local: a lost reply confirms the exact saved failure after recovery', async t => {
   const f = await fixture(t, {immediate: true, combined: true, usageOverflow: true, permitCancellation: true});
   const stopped = f.phase('immediate-crash-saved', {}, 77);
-  const recovered = f.phase('cancel-recovery-commit-refused', {recoveryCommitMode: 'lost-after'});
+  const recovered = f.phase('cancel-recovery-commit-refused', {recoveryCommitMode: 'lost-after', recoveryRef: stopped.ref});
   assertSameRun(stopped, recovered);
   assert.equal(recovered.status, 'failed');
   assert.equal(recovered.control.cancellation_requested, false);
-  assert.equal(f.lines('recovery-order.jsonl')[0].event, 'recovery_commit_reply_lost');
+  assert.equal(recovered.control.physical_stop, 'confirmed');
+  assert.equal(recovered.cancellation.kind, 'already_satisfied');
+  assert.deepEqual(f.lines('recovery-order.jsonl').map(entry => entry.event),
+    ['recovery_commit_reply_lost', 'cancellation_requested', 'cancellation_returned']);
   assertSends(f, ['alpha']);
 });
 

@@ -53,6 +53,7 @@ type FixtureArguments = {
   permitCancellation?: boolean;
   attachOriginal?: boolean;
   withdrawAccountAfterSave?: boolean;
+  recoveryRef?: RunReference;
   recoveryCommitMode?: 'lost-after' | 'unreadable';
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean;
   providerReplyLoss?: string; commitLoss?: 'before' | 'after';
@@ -1413,6 +1414,22 @@ const execute = async () => { try {
       }
       run = await client!.startSource(source, {format: 'aql-text', submissionRef});
     }
+  } else if (phase === 'cancel-recovery-commit-refused' && options.recoveryRef !== undefined) {
+    // A faulted recovery COMMIT fences this connection. Keep the exact
+    // previously admitted Run, then observe it through a fresh connection.
+    const ref = options.recoveryRef;
+    run = await client!.attach(ref);
+    assert.deepEqual(run.ref, ref);
+    await assert.rejects(client!.start(program, {submissionRef}), error => {
+      assert.equal(recoveryCommitRefusals, 1);
+      assert.equal((error as ErrorDetail).code, 'SubmissionUnknown');
+      assert.equal((error as ErrorDetail).cause?.code, 'ClientHostFailure');
+      return true;
+    });
+    await closeConnection();
+    await open();
+    run = await client!.attach(ref);
+    assert.deepEqual(run.ref, ref);
   } else run = lookupOnly ? await client!.attach(read<RunReference>('run.json')) : await client!.start(program, {submissionRef});
   if (existsSync(path('run.json'))) {
     const original = read<RunReference>('run.json');
