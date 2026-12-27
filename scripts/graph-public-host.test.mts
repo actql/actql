@@ -1221,6 +1221,13 @@ async function checkAdoptedCombinedGraphCancellation(t: TestContext, mode: 'loca
   });
 
   assertCombinedGraphRun(directory, stopped.ref, 2);
+  await checkColdCancelledGraphRun(t, mode, directory, tls, stopped);
+  assertCombinedGraphRun(directory, stopped.ref, 2);
+}
+
+async function checkColdCancelledGraphRun(t: TestContext, mode: 'local' | 'remote', directory: string,
+  tls: Awaited<ReturnType<typeof useGraphFixtureTls>>,
+  stopped: Awaited<ReturnType<typeof assertAdoptedGraphOperationCancellation>>) {
   await withAdoptedGraphStore(t, mode, directory, tls, async (client, {starts, snapshots}) => {
     const recovered = await client.attach(stopped.ref);
     assert.deepEqual(recovered.ref, stopped.ref);
@@ -1234,7 +1241,6 @@ async function checkAdoptedCombinedGraphCancellation(t: TestContext, mode: 'loca
     assert.deepEqual(starts, []);
     assert.deepEqual(snapshots(), []);
   });
-  assertCombinedGraphRun(directory, stopped.ref, 2);
 }
 
 async function assertAdoptedGraphOperationCancellation(t: TestContext, mode: 'local' | 'remote', client: Client,
@@ -1332,7 +1338,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
       const {adoptNativeRemainingGraphFixture} = await import('./fixtures/native-graph-source-host.mjs');
       await adoptNativeRemainingGraphFixture(installation, state, profile, partition);
     });
-  await withAdoptedGraphStore(t, mode, directory, tls, async (client, observation) => {
+  const cancelled = await withAdoptedGraphStore(t, mode, directory, tls, async (client, observation) => {
     const {snapshots, starts} = observation;
     const forRun = (run: Run) => snapshots().filter(item => item.original?.run === run.ref.runDefinitionCid);
     const checkGraphSnapshots = (run: Run, expected: readonly (readonly [number, string])[]) => {
@@ -1391,6 +1397,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
             ? graphShortestSourceSuccesses.find(sample => sample.name === 'graph-shortest-json-weighted-parallel-edges')
             : graphMeanSourceOracles[0];
         assert.ok(cancellationSample, 'the operation-specific cancellation control must exist');
+        let text = cancellationSample.text;
         if (profile === 'graph-shortest') {
           // Extra heavier parallel edges keep the authored winner and give
           // Shortest itself enough work to yield before its output is saved.
@@ -1400,7 +1407,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
             edges.push({edge_key:20 + index, src:1, dst:2, w:3 + index});
           }
           weighted.id += '-bounded-advance';
-          const text = JSON.stringify(weighted);
+          text = JSON.stringify(weighted);
           const control = await client.startSource(text,
             {format:'json', submissionRef:client.newSubmission({nonce:weighted.id})});
           assert.equal((await control.wait()).status, 'succeeded');
@@ -1409,11 +1416,11 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
             assert.deepEqual(await control.result(name).all(), expected.rows);
             assert.deepEqual((await control.result(name).describe()).columns, expected.columns);
           }
-          await assertAdoptedGraphOperationCancellation(t, mode, client, observation, {...cancellationSample, text});
-        } else {
-          await assertAdoptedGraphOperationCancellation(t, mode, client, observation, cancellationSample);
         }
+        const stopped = await assertAdoptedGraphOperationCancellation(t, mode, client, observation,
+          {...cancellationSample, text});
         assertGraphSnapshotStagingEmpty(directory);
+        if (profile !== 'graph-mean') return stopped;
       }
       return;
     }
@@ -1631,6 +1638,7 @@ async function checkRemainingAdoptedGraph(t: TestContext, profile: GraphRemainin
       return;
     }
   });
+  if (cancelled !== undefined) await checkColdCancelledGraphRun(t, mode, directory, tls, cancelled);
 }
 
 // The shared registration retains scientific names and drives packed selection.
