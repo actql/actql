@@ -210,13 +210,15 @@ test "whole Source Unit evidence keeps original producer and refuses foreign or 
     )
     is Err(Invocation(ForeignCapturedInput)),
   )
-  assert_true(
-    issue_client_whole_native_effect_source_unit(
-      prepared, direct, 1, captured, identity, acquisition, input, observation, authority,
-      retention, 16384, 1024, 20,
+  for slot in [-1, 1] {
+    assert_true(
+      issue_client_whole_native_effect_source_unit(
+        prepared, direct, slot, captured, identity, acquisition, input, observation,
+        authority, retention, 16384, 1024, 20,
+      )
+      is Err(Invocation(ForeignCapturedInput)),
     )
-    is Err(Invocation(ForeignCapturedInput)),
-  )
+  }
   assert_true(
     issue_client_whole_native_effect_source_unit(
       prepared,
