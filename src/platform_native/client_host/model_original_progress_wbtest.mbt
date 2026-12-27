@@ -425,4 +425,55 @@ test "the first nonempty File Model owns the Source through its settlement ackno
     is Err(ForeignOriginal),
   )
   assert_eq(captures.val, 1)
+  let definition = "sha256:" + "a".repeat(64)
+  let scope = "sha256:" + "b".repeat(64)
+  let receipt = @host.client_model_captured_input_receipt(
+    "run", definition, b"empty File input",
+  )
+  let other = @host.client_model_captured_input_receipt(
+    "run", definition, b"other input",
+  )
+  let target = empty_model_scope_completion_key(receipt, scope)
+  let retained : Ref[@sqlite.NativeJournalValue?] = Ref(None)
+  let read = (table, key, limit) => {
+    guard table == target.namespace_name &&
+      key == target.key &&
+      limit == @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64() &&
+      retained.val is Some(row) else {
+      return Err(@sqlite.NotFound)
+    }
+    Ok(row)
+  }
+  let fund = (_, _, _) => true
+  assert_true(
+    require_empty_model_scope_completion(receipt, scope, read, fund)
+    is Err(CustodyLost),
+  )
+  retained.val = Some({ revision: 0L, body: @utf8.encode(other.cid), })
+  assert_true(
+    require_empty_model_scope_completion(receipt, scope, read, fund)
+    is Err(CustodyLost),
+  )
+  retained.val = Some({ revision: 0L, body: @utf8.encode(receipt.cid), })
+  assert_true(
+    require_empty_model_scope_completion(receipt, scope, read, fund) is Ok(_),
+  )
+  assert_true(
+    require_empty_model_scope_completion(
+      receipt,
+      "sha256:" + "c".repeat(64),
+      read,
+      fund,
+    )
+    is Err(CustodyLost),
+  )
+  assert_true(
+    require_empty_model_scope_completion(
+      { ..receipt, run_definition_cid: "sha256:" + "d".repeat(64), },
+      scope,
+      read,
+      fund,
+    )
+    is Err(CustodyLost),
+  )
 }

@@ -30,6 +30,34 @@ fn empty_model_scope_completion_key(
 }
 
 ///|
+fn require_empty_model_scope_completion(
+  receipt : @host.ClientModelCapturedInputReceipt,
+  scope : String,
+  read : (String, String, Int64) -> Result[
+    @sqlite.NativeJournalValue,
+    @sqlite.NativeSqliteIssue,
+  ],
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let target = empty_model_scope_completion_key(receipt, scope)
+  let row = match
+    read(
+      target.namespace_name,
+      target.key,
+      @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64(),
+    ) {
+    Ok(row) => row
+    Err(@sqlite.NotFound) => return Err(CustodyLost)
+    Err(issue) => return Err(Physical(issue))
+  }
+  guard fund(row.body.length(), 1, 1) else { return Err(CapacityExceeded) }
+  guard row.revision == 0L && row.body == @utf8.encode(receipt.cid) else {
+    return Err(CustodyLost)
+  }
+  Ok(())
+}
+
+///|
 /// Reuse the Store receiver borrowed by the authenticated Checkpoint selector.
 /// Its fixed input and attempt census both belong to that same Read.
 fn read_native_model_checkpoint_resume_input(
@@ -223,25 +251,14 @@ fn read_completed_model_scopes(
     let completed = Array(capacity=previous.length())
     for saved in previous {
       if @publication.model_invocation_scope_slot_count(saved.scope) == 0 {
-        let target = empty_model_scope_completion_key(
-          saved.receipt,
-          @publication.model_invocation_scope_cid(saved.scope),
-        )
-        let row = match
-          (reads.read_bounded)(
-            target.namespace_name,
-            target.key,
-            @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64(),
-          ) {
-          Ok(row) => row
-          Err(@sqlite.NotFound) => return Err(CustodyLost)
-          Err(issue) => return Err(Physical(issue))
-        }
-        guard fund(row.body.length(), 1, 1) else {
-          return Err(CapacityExceeded)
-        }
-        guard row.revision == 0L && row.body == @utf8.encode(saved.receipt.cid) else {
-          return Err(CustodyLost)
+        if require_empty_model_scope_completion(
+            saved.receipt,
+            @publication.model_invocation_scope_cid(saved.scope),
+            reads.read_bounded,
+            fund,
+          )
+          is Err(issue) {
+          return Err(issue)
         }
       }
       match
