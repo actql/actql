@@ -16,6 +16,8 @@ pub const CREDENTIAL_MAX_REQUEST_HEADER_COUNT : Int32 = 16
 
 pub const CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES : Int32 = 8192
 
+pub const MODEL_REGISTERED_SDK_REQUEST_HEADER_COUNT : Int32 = 64
+
 pub fn accepted_credential_http_status(Bool, () -> Double, Bool) -> Bool
 
 pub fn admit_credential_request_header_fields(Int32, (Int32) -> String, (Int32) -> String) -> Result[Unit, RequestHeaderIssue]
@@ -92,6 +94,8 @@ pub fn observed_http_unsigned_decimal(String) -> Int64?
 
 pub fn observed_http_unsigned_header(Array[(String, String)], String) -> Int64?
 
+pub fn registered_sdk_request_header_count_valid(Double) -> Bool
+
 pub fn reserved_credential_header(String) -> Bool
 
 pub fn rest_auth(String, String) -> RestAuth?
@@ -123,6 +127,8 @@ pub fn retry_after_delay_ms(Array[CredentialObservedHeader], Int64) -> Int64?
 pub fn valid_credential_request_bytes(Method, Int32, Int32) -> Bool
 
 pub fn valid_credential_response_header_names(Array[String]) -> Bool
+
+pub fn valid_model_http_credential_environment(String) -> Bool
 
 pub fn valid_request_header_value(String) -> Bool
 

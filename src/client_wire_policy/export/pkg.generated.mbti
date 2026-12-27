@@ -66,6 +66,8 @@ pub fn installed_http_authorization_fields(FixedArray[String]) -> Bool
 
 pub fn installed_http_host_fields(FixedArray[String]) -> Bool
 
+pub fn model_http_credential_environment_valid(String) -> Bool
+
 pub fn node_startup_file_platform(String, String) -> WireValue
 
 pub fn node_startup_state_root(Bool, String, (String) -> String, (String) -> String) -> WireValue
@@ -97,6 +99,8 @@ pub fn project_owner_history(WireValue, WireValue, (String) -> Bool, () -> WireV
 pub fn project_owner_snapshot(WireValue, Int32, (FixedArray[String], () -> Double, Int32, () -> Double) -> String, () -> Double, () -> WireValue) -> WireValue
 
 pub fn read_bounded_inspect_wire(WireValue, Double, (String) -> Double, (String) -> WireValue) -> WireValue
+
+pub fn registered_sdk_request_header_count_valid(Double) -> Bool
 
 pub fn same_control_operation_ref(WireValue, WireValue) -> Bool
 

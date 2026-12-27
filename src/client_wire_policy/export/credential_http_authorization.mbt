@@ -26,6 +26,18 @@ pub fn credential_token_fits(token : String, maximum : Double) -> Bool {
 }
 
 ///|
+#export_name("modelHttpCredentialEnvironmentValid")
+pub fn model_http_credential_environment_valid(name : String) -> Bool {
+  @http.valid_model_http_credential_environment(name)
+}
+
+///|
+#export_name("registeredSdkRequestHeaderCountValid")
+pub fn registered_sdk_request_header_count_valid(count : Double) -> Bool {
+  @http.registered_sdk_request_header_count_valid(count)
+}
+
+///|
 #export_name("validCredentialGrantCid")
 pub fn valid_credential_grant_cid(cid : String) -> Bool {
   @policy.wire_cid(cid)

@@ -316,3 +316,18 @@ test "credential exchange binds the admitted header sequence, target and body" {
     assert_false(credential_token_fits(value, 2.0))
   }
 }
+
+///|
+test "Model credential reference and registered request header ceiling keep their original bounds" {
+  let last_name = "_" + "A".repeat(255)
+  assert_true(valid_model_http_credential_environment(last_name))
+  assert_true(valid_model_http_credential_environment("TOKEN_1"))
+  for name in ["", "1TOKEN", "Token", "TOKEN_É", last_name + "A"] {
+    assert_false(valid_model_http_credential_environment(name))
+  }
+  assert_true(registered_sdk_request_header_count_valid(1.0))
+  assert_true(registered_sdk_request_header_count_valid(64.0))
+  for count in [0.0, -1.0, 1.5, 65.0, 2147483648.0] {
+    assert_false(registered_sdk_request_header_count_valid(count))
+  }
+}

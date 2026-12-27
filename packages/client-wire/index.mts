@@ -24,7 +24,8 @@ type SnapshotObserver = Parameters<typeof Public.snapshotClientRequest>[1];
 export {acceptedCredentialHttpStatus} from './client-host.generated.js';
 export {hostObservationProfile} from './client-host.generated.js';
 export {credentialHttpAuthorizationHeaders, credentialHttpBearerPrefix, credentialHttpRequestHeaderLimit,
-  credentialTokenFits, validCredentialGrantCid, effectHttpOriginal} from './client-host.generated.js';
+  credentialTokenFits, validCredentialGrantCid, effectHttpOriginal, modelHttpCredentialEnvironmentValid,
+  registeredSdkRequestHeaderCountValid} from './client-host.generated.js';
 export {checkReasonSchemaCid, checkOutcomeSchemaCid, checkOutcomeProtocol, runStateProtocol} from './client-host.generated.js';
 export * from './interactive-control.generated.js';
 // Structural Client–Host wire admission only. The Host's MoonBit owners decide

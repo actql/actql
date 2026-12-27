@@ -31,7 +31,7 @@ priv enum ModelOriginalHttpInvoke {
 
 ///|
 /// The registered SDK's existing bound on captured request header fields.
-pub const MODEL_REGISTERED_SDK_REQUEST_HEADER_COUNT : Int32 = 64
+pub const MODEL_REGISTERED_SDK_REQUEST_HEADER_COUNT : Int32 = @io.MODEL_REGISTERED_SDK_REQUEST_HEADER_COUNT
 
 ///|
 pub fn model_original_http_response_headers() -> Array[String] {

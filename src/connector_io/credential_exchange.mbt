@@ -8,6 +8,34 @@ pub fn credential_token_fits(token : String, maximum : Double) -> Bool {
 }
 
 ///|
+/// The registered SDK's existing bound on captured request header fields.
+pub const MODEL_REGISTERED_SDK_REQUEST_HEADER_COUNT : Int32 = 64
+
+///|
+pub fn registered_sdk_request_header_count_valid(count : Double) -> Bool {
+  count > 0.0 &&
+  count <= MODEL_REGISTERED_SDK_REQUEST_HEADER_COUNT.to_double() &&
+  count == count.floor()
+}
+
+///|
+/// Validate the name of a Model HTTP installation's environment reference.
+/// The reference is configuration data. Its value is read at the physical port.
+pub fn valid_model_http_credential_environment(name : String) -> Bool {
+  if name.is_empty() || name.length() > 256 {
+    return false
+  }
+  for index, c in name {
+    if !((c >= 'A' && c <= 'Z') ||
+      c == '_' ||
+      (index > 0 && c >= '0' && c <= '9')) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// Preserve declared order. An explicit Accept replaces the default. The
 /// installed operation owns the JSON media type for methods with a body.
 pub fn credential_exchange_headers(

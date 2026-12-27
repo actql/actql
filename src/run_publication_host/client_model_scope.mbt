@@ -200,23 +200,6 @@ fn original_client_model_provider_configuration(
 }
 
 ///|
-/// Validate the name of a Model HTTP installation's environment reference.
-/// The reference is configuration data. Its value is read at the physical port.
-fn valid_model_http_credential_environment(name : String) -> Bool {
-  if name.is_empty() || name.length() > 256 {
-    return false
-  }
-  for index, c in name {
-    if !((c >= 'A' && c <= 'Z') ||
-      c == '_' ||
-      (index > 0 && c >= '0' && c <= '9')) {
-      return false
-    }
-  }
-  true
-}
-
-///|
 pub(all) enum ClientModelHttpCredential {
   Environment(String)
   PrivateFile(String)
@@ -250,7 +233,7 @@ pub fn select_client_model_http_credential(
       @canonical.object_field(configuration, "credential_reference"),
       @canonical.object_field(configuration, "credential_ref"),
     ) {
-    (Some(@canonical.String(name)), None) if valid_model_http_credential_environment(
+    (Some(@canonical.String(name)), None) if @http.valid_model_http_credential_environment(
         name,
       ) => Some(Environment(name))
     (None, Some(@canonical.String(reference))) if reference.has_prefix("file:") &&

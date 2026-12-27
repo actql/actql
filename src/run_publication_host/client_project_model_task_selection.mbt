@@ -134,7 +134,7 @@ pub fn client_project_registered_model_credential(
     chosen_provider == provider &&
     (chosen_model is None || chosen_model == Some(model)) &&
     selection.credential_environment is Some(reference) &&
-    valid_model_http_credential_environment(reference) &&
+    @http.valid_model_http_credential_environment(reference) &&
     reference == registered_reference else {
     return None
   }

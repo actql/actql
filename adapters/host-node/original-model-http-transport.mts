@@ -1,4 +1,4 @@
-import {credentialTokenFits} from '@actql/client-wire';
+import {credentialTokenFits, modelHttpCredentialEnvironmentValid, registeredSdkRequestHeaderCountValid} from '@actql/client-wire';
 import {Client, buildConnector} from 'undici';
 import type {Dispatcher} from 'undici';
 import {lookup as platformLookup} from 'node:dns';
@@ -248,7 +248,7 @@ function snapshotRegisteredCredential(value: unknown, endpoint: string, protocol
   }
   const {reference, header, prefix, placeholder, maxBytes} = fields;
   if (fields.endpoint !== endpoint || protocol !== 'https:' ||
-      typeof reference !== 'string' || !/^[A-Z_][A-Z0-9_]{0,255}$/u.test(reference) ||
+      typeof reference !== 'string' || !modelHttpCredentialEnvironmentValid(reference) ||
       typeof header !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/u.test(header) ||
       ['connection', 'content-length', 'expect', 'host', 'proxy-authorization', 'proxy-connection',
         'te', 'trailer', 'transfer-encoding', 'upgrade'].includes(header) ||
@@ -290,7 +290,8 @@ function selectOriginalUndiciFetch({endpoint, requestLimits, responseLimits, phy
   const credential = registeredCredential === undefined ? undefined :
     snapshotRegisteredCredential(registeredCredential, endpoint, url.protocol);
   const {maxBytes, maxHeaderBytes, maxHeaders} = requestLimits ?? {};
-  if (![maxBytes, maxHeaderBytes, maxHeaders].every(positive) || maxHeaders > 64) {
+  if (![maxBytes, maxHeaderBytes].every(positive) ||
+      typeof maxHeaders !== 'number' || !registeredSdkRequestHeaderCountValid(maxHeaders)) {
     throw issue('UndiciOriginalRequestLimitsUnavailable');
   }
   const limits = fixedInferResponseLimits(responseLimits);
