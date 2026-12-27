@@ -2185,7 +2185,7 @@ async function checkTerminalSerializationCapacity() {
           '--config-file', 'config.json', ...args], directory, env, label + '-' + phase);
       let readSaved: () => void;
       if (entry === 'cli') {
-        const execution = native('submit', ['run', basename(fixture.program), '--format', input.format, '--json']);
+        const execution = native('submit', ['run', fixture.program, '--format', input.format, '--json']);
         const state = JSON.parse(execution.stdout);
         assert.equal(state.status, 'succeeded');
         const read = ['result', state.run_id, '--result', input.result, '--format', 'jsonl'];
