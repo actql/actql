@@ -743,6 +743,28 @@ async function checkRegisteredProgram(client: Client, selected: Parameters<Clien
   assert.deepEqual([calls, projectTlsConnects], previousIo);
 }
 
+let mixedWait = 'start';
+let mixedApprovals = 0;
+
+// Failure diagnostics only. Do not export identifiers, request bodies or responses.
+function observeFailedMixedRun(stage: 'before-close' | 'after-close', ref: RunRef) {
+  try {
+    const journal = new DatabaseSync(modelJournalPath, {readOnly: true});
+    try {
+      const saved = journal.prepare(`SELECT count(*) AS entries, count(s.record_key) AS settlements
+        FROM actql_records e LEFT JOIN actql_records s
+        ON s.namespace = 'client_model_call_settlements' AND s.record_key = e.record_key
+          AND json_extract(CAST(s.body AS TEXT), '$.attempt_cid') = e.record_key
+          AND json_extract(CAST(s.body AS TEXT), '$.run_definition_cid') = ?
+        WHERE e.namespace = 'client_model_call_originals'
+          AND json_extract(CAST(e.body AS TEXT), '$.run_definition_cid') = ?`).get(ref.runDefinitionCid, ref.runDefinitionCid);
+      const observation = failedProviderObservation(ref);
+      process.stderr.write('mixed observation ' + JSON.stringify({stage, pid: process.pid, mixedWait, mixedApprovals,
+        calls, projectTlsConnects, providers: dispatchedProviders.size, saved, observation}) + '\n');
+    } finally {journal.close();}
+  } catch {process.stderr.write('mixed observation unavailable\n');}
+}
+
 async function approveRegisteredWork(client: Client, run: Run, count: number,
   observeEntry?: (signal: AbortSignal) => ReturnType<Run['wait']>) {
   const keyId = 'registered-model-reviewer-key', reviewerId = 'registered-model-reviewer';
@@ -750,6 +772,7 @@ async function approveRegisteredWork(client: Client, run: Run, count: number,
   const seen = new Set<string>();
   const signal = AbortSignal.timeout(15000);
   for (let index = 0; index < count; index++) {
+    if (mixed) mixedWait = 'checkpoint-' + index;
     let waiting = await run.wait({signal});
     while (waiting.status === 'waiting_checkpoint' && seen.has(waiting.checkpoint!.id)) {
       await waitFor(10, undefined, {signal});
@@ -779,6 +802,7 @@ async function approveRegisteredWork(client: Client, run: Run, count: number,
     }
     // The signed resolution can drive the original Work before its reply.
     // Observe the actual provider entry while that resolution is in flight.
+    if (mixed) mixedWait = 'approval-' + index;
     const [approval, entered] = await Promise.all([
       client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
         {signer: {keyId, reviewerId, sign: bytes => sign(null, bytes, key)}}),
@@ -789,8 +813,10 @@ async function approveRegisteredWork(client: Client, run: Run, count: number,
     const signed = JSON.parse(approval.signed[0].resolutionWire);
     assert.deepEqual([signed.checkpoint_id, signed.checkpoint_cid, signed.run_definition_cid, signed.run_id],
       [id, checkpoint.checkpointCid, run.ref.runDefinitionCid, checkpoint.subject.runId]);
+    if (mixed) mixedApprovals++;
     if (entered !== undefined) return entered;
   }
+  if (mixed) mixedWait = 'terminal';
   return run.wait({until: 'terminal', signal});
 }
 
@@ -1249,6 +1275,7 @@ try {
   }
 } catch (cause) {failed = true;primary = cause;}
 finally {
+  if (failed && fresh && mixed && originalRef) observeFailedMixedRun('before-close', originalRef);
   const observationBeforeClose = failed && fresh && timeoutMode !== undefined && originalRef &&
     (primary as ModelIssue | undefined)?.code === 'RunStateObservationUnavailable'
     ? failedProviderObservation(originalRef) : undefined;
@@ -1278,6 +1305,7 @@ finally {
   directDnsObserver?.disable();
   try {close = observeOwnScopedStateFds([resolve('.state')]);}
   catch (cause) {cleanup.push({name: (cause as ModelIssue | undefined)?.name, code: (cause as ModelIssue | undefined)?.code});if (!failed) {failed = true;primary = cause;}}
+  if (failed && fresh && mixed && originalRef) observeFailedMixedRun('after-close', originalRef);
   const observation = failed && fresh && timeoutMode !== undefined && originalRef
     ? failedProviderObservation(originalRef, () => readSelectedModelJournal(originalRef!, 'unknown')) : undefined;
   const recorded = await diagnostic.finish(firstClose, close, cleanup, observation, observationBeforeClose);
