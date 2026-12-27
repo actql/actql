@@ -339,6 +339,7 @@ function readBatchCheckpoints(references: RunReference[]): BatchCheckpoint[] {
   finally {database.close();}
 }
 let recoveryCommitRefusals = 0;
+let refuseRecoveryRead = false;
 const namespaceOperand = (value: unknown) =>
   typeof value === 'object' && value !== null && '?1' in value ? value['?1'] : value;
 if (phase === 'refuse-stopped-settlement') {
@@ -416,19 +417,20 @@ if (phase === 'resume-cancelled-contended') {
 const withdrawSuccessfulStopAccount = phase === 'ordinary-model-stop' && options.withdrawAccountAfterSave === true;
 let stopAccount: 'current' | 'saved' | 'withdrawn' | 'denied' | 'restored' = 'current';
 if (phase === 'cancel-recovery-commit-refused' || withdrawSuccessfulStopAccount) {
-  let pendingRead = false;
-  let readingRecovery = false;
   if (options.recoveryCommitMode === 'unreadable') {
     DatabaseSync.prototype.prepare = function(sql) {
       const statement = originalSqlitePrepare.call(this, sql);
-      if (!sql.includes('revision = ?3') || !sql.endsWith('AND body = ?4')) return statement;
-      const get = statement.get;
-      statement.get = function(...args: unknown[]) {
-        if (readingRecovery && namespaceOperand(args[0]) === 'client_runs') {
+      // Fault the bounded original body read, after the connection that
+      // lost its COMMIT has been returned. Leave metadata and close intact.
+      if (!sql.startsWith('SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2') ||
+          !sql.includes('revision = ?3 AND length(body) = ?4')) return statement;
+      const iterate = statement.iterate;
+      statement.iterate = function(...args: unknown[]) {
+        if (refuseRecoveryRead && namespaceOperand(args[0]) === 'client_runs') {
           log('recovery-order.jsonl', {event: 'recovery_read_refused'});
           throw new Error('FixtureRecoveredModelFailureReadRefused');
         }
-        return Reflect.apply(get, this, args);
+        return Reflect.apply(iterate, this, args);
       };
       return statement;
     };
@@ -440,12 +442,6 @@ if (phase === 'cancel-recovery-commit-refused' || withdrawSuccessfulStopAccount)
       const outcome = originalSqliteExec.call(this, sql);
       stopAccount = 'withdrawn';
       return outcome;
-    }
-    if (sql === 'BEGIN' && pendingRead) {
-      pendingRead = false;
-      readingRecovery = true;
-    } else if (sql === 'ROLLBACK' || sql === 'COMMIT') {
-      readingRecovery = false;
     }
     // The successful case lets the original Save and receipt observation
     // finish with their Account. The next Write must recheck its own Account.
@@ -463,7 +459,6 @@ if (phase === 'cancel-recovery-commit-refused' || withdrawSuccessfulStopAccount)
       }
       const committed = options.recoveryCommitMode === 'lost-after';
       if (committed) originalSqliteExec.call(this, sql);
-      if (options.recoveryCommitMode === 'unreadable') pendingRead = true;
       log('recovery-order.jsonl', {event: committed ? 'recovery_commit_reply_lost' : 'recovery_commit_refused',
         attempt: ++recoveryCommitRefusals});
       throw new Error('FixtureRecoveredModelFailureCommitRefused');
@@ -1711,12 +1706,14 @@ const execute = async () => { try {
       } finally { database.close(); }
       log('recovery-order.jsonl', {event: 'cancellation_requested', expectedRevision});
       if (options.recoveryCommitMode === 'unreadable') {
-        await assert.rejects(run!.cancel({expectedRevision}), cause => {
-          assert.equal((cause as ErrorDetail).code, 'CancellationUnknown');
-          return true;
-        });
-        await assert.rejects(run!.status(), {code: 'ClientHostFailure'});
-        output({cancellationRefused: true, statusRefused: true});
+        refuseRecoveryRead = true;
+        try {
+          await assert.rejects(run!.cancel({expectedRevision}), {code: 'CancellationUnknown'});
+          await assert.rejects(run!.status(), {code: 'RunStateObservationUnavailable'});
+          output({cancellationRefused: true, statusRefused: true});
+        } finally {
+          refuseRecoveryRead = false;
+        }
       } else {
         const cancellation = await run!.cancel({expectedRevision});
         log('recovery-order.jsonl', {event: 'cancellation_returned', cancellation});
