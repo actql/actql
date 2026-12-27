@@ -46,7 +46,7 @@ type CIWorkflow = {
   concurrency: {group: string; 'cancel-in-progress': string; queue?: string};
   jobs: Record<string, WorkflowJob>;
   on: {pull_request: {types: string[]}; schedule: {cron: string}[];
-    workflow_dispatch: {inputs: Record<string, {type: string; description: string; default?: boolean}>};
+    workflow_dispatch: {inputs: Record<string, {type: string; description: string; options?: string[]; default?: boolean | string}>};
     pull_request_target?: never; workflow_run?: never; merge_group?: never};
 };
 type NativeGroup = {name: string; steps: WorkflowStep[]; timeoutMinutes: number};
@@ -137,19 +137,23 @@ test('early Source admission runs original recipes once and refuses plan publica
   const recipes = ['check:contract-versions', 'check:client-types'];
   const preparation = steps.filter(step => step.run?.trim() === 'npm ci');
   const tools = steps.filter(step => step.uses?.startsWith('actions/setup-node@'));
+  const enabledInNormalRun = (condition: string | undefined, docs: boolean) =>
+    !condition || runInNewContext(condition.replace(/steps\.([a-z][a-z0-9-]*)/gu, (_, key) => `steps[${JSON.stringify(key)}]`), {
+      inputs: {},
+      steps: {'documentation-candidate': {outputs: {required: String(docs)}}, 'moon-candidate': {outputs: {required: 'false'}}},
+    });
   for (const recipe of recipes) {
     const selected = Object.entries(jobs).flatMap(([job, value]) => (value.steps ?? [])
       .filter(step => step.run?.trim().split(/\s+/u).join(' ') === `npm run ${recipe}`)
       .map(step => ({job, step})));
     for (const docs of [false, true]) {
       const step = selected[0].step;
-      const enabled = !step.if || runInNewContext(step.if.replace(/steps\.([a-z][a-z0-9-]*)/gu, (_, key) => `steps[${JSON.stringify(key)}]`), {steps: {'documentation-candidate': {outputs: {required: String(docs)}}}});
+      const enabled = enabledInNormalRun(step.if, docs);
       assert.equal(enabled, recipe !== 'check:client-types' || !docs);
     }
   }
   const graph = steps.find(step => step.id === 'moon-candidate');
-  const prefix = steps.slice(0, steps.indexOf(select!) + 1).filter(step => step.run && (!step.if || runInNewContext(step.if.replace(/steps\.([a-z][a-z0-9-]*)/gu, (_, key) => `steps[${JSON.stringify(key)}]`),
-    {steps: {'documentation-candidate': {outputs: {required: 'false'}}, 'moon-candidate': {outputs: {required: 'false'}}}})));
+  const prefix = steps.slice(0, steps.indexOf(select!) + 1).filter(step => step.run && enabledInNormalRun(step.if, false));
   const directory = mkdtempSync(join(tmpdir(), 'actql-source-admission-')), bin = join(directory, 'bin');
   t.after(() => rmSync(directory, {recursive: true, force: true}));mkdirSync(bin);
   // Execute the actual YAML command prefix with closed recording command ports.
@@ -728,6 +732,7 @@ test('active main finishes while pending work coalesces and manual campaigns hav
   for (const [inputs, group] of [[{}, 'normal'],
     [{native_shared_remote_linux: false}, 'normal'],
     [{native_shared_remote_linux: true}, 'linux-shared-remote'],
+    [{diagnostic_job: 'client-distribution'}, 'diagnostic'],
     [{performance_matrix: true, native_shared_remote_linux: true}, 'performance'],
     [{packed_query_evidence_probe: true, native_shared_remote_linux: true}, 'evidence-probe']]) {
     assert.equal(runInNewContext(selectGroup, {inputs, github: {event_name: 'workflow_dispatch'}}, {timeout: 100}), group);
@@ -1337,8 +1342,53 @@ test('Draft preparation never publishes the required Ready and main check name',
     ['schedule', null, 'check'],
     ['workflow_dispatch', null, 'check'],
   ]) {
-    assert.equal(runInNewContext(expression, {github: {event_name, event: {pull_request}}}, {timeout: 100}), expected);
+    assert.equal(runInNewContext(expression, {inputs: {}, github: {event_name, event: {pull_request}}}, {timeout: 100}), expected);
   }
+});
+
+test('targeted diagnostic dispatch schedules only the selected job and its producers', () => {
+  const input = workflow.on.workflow_dispatch.inputs.diagnostic_job;
+  assert.equal(input.default, '');
+  const admit = jobs['select-targets'].steps.find(step => step.name === 'Admit a targeted diagnostic dispatch')!;
+  const runAdmission = (job: string, ref = 'refs/heads/diagnostics/candidate', conflicting = 'false') =>
+    spawnSync('bash', ['-ec', admit.run!], {env: {...process.env,
+      GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: ref, DIAGNOSTIC_JOB: job, CONFLICTING_INPUT: conflicting}});
+  const producers = ['select-targets', 'native-cli-linux-local', 'client-distribution-runtime'];
+  const needs: GateNeeds = {
+    ...Object.fromEntries(Object.keys(jobs).map(name => [name, {result: 'success', outputs: {}}])),
+    'select-targets': {result: 'success', outputs: {profile: 'diagnostic', targets: '["js","wasm","native"]',
+      macos: 'false', python_wheels: 'false', python_native_acceptance: 'false'}},
+    'native-cli-linux-local': {result: 'success', outputs: {'local-release-ready': 'true'}},
+  };
+  for (const diagnostic_job of input.options!.filter(Boolean)) {
+    const target = diagnostic_job.replace(/^(client-(model|readme)-packed)-(22|24)$/u, '$1')
+      .replace(/^client-packed-infer$/u, 'client-packed');
+    const expected = [...producers, target];
+    if (target !== 'client-distribution') expected.push('client-packages');
+    const enabled = Object.keys(jobs).filter(name => Boolean(scheduled(name, needs, {diagnostic_job})));
+    assert.deepEqual(enabled.sort(), expected.sort(), diagnostic_job);
+    assert.equal(runAdmission(diagnostic_job).status, 0, diagnostic_job);
+    assert.notEqual(runAdmission(diagnostic_job, 'refs/heads/main').status, 0, diagnostic_job);
+    const gateName = jobs.check.name!.slice(3, -2).trim();
+    assert.equal(runInNewContext(gateName, {inputs: {diagnostic_job}}, {timeout: 100}), 'diagnostic-only');
+  }
+  const matrix = (expression: unknown, diagnostic_job = '') => {
+    assert.equal(typeof expression, 'string');
+    return runInNewContext(String(expression).slice(3, -2), {inputs: {diagnostic_job}, fromJSON: JSON.parse}, {timeout: 100});
+  };
+  for (const target of ['client-model-packed', 'client-readme-packed']) {
+    const node = Reflect.get(jobs[target].strategy.matrix, 'node');
+    assert.deepEqual(matrix(node), ['22.22.0', '24']);
+    assert.deepEqual(matrix(node, target + '-22'), ['22.22.0']);
+    assert.deepEqual(matrix(node, target + '-24'), ['24']);
+  }
+  const packed = jobs['client-packed'].strategy.matrix;
+  assert.deepEqual(matrix(packed, 'client-packed-infer'), {group: ['infer']});
+  const normalPacked = matrix(packed);
+  assert.deepEqual(normalPacked.group, ['infer', ...Array.from({length: 6}, (_, index) => 'query-portable-' + (index + 1))]);
+  assert.deepEqual(normalPacked.include.map((entry: {group: string}) => entry.group), normalPacked.group.slice(1));
+  assert.notEqual(runAdmission('unknown').status, 0);
+  assert.notEqual(runAdmission('client-distribution', undefined, 'true').status, 0);
 });
 
 test('actual final gate command fails closed for missing or corrupted plans', t => {
