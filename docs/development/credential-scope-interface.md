@@ -11,20 +11,20 @@ expiry, quota and grant CID retain their separate existing Owner checks.
 | Responsibility | `src/remote_credential/credential.mbt`: `prepare_credential_use`, `authorize_credential_use`; `adapters/host-common/owned-invocation-context.mjs`: `invocationBindingsMatch` |
 | Inputs/outputs | `src/remote_credential/credential.mbt`: `RemoteCredentialGrant`; `scripts/generate-credential-scope-binding.mjs`: `credentialInvocationFields` |
 | Identity | `src/remote_credential/credential.mbt`: `grant_cid`; `adapters/host-common/remote-credential-control.test.mjs`: `Remote Credential use admits only the exact active scope` |
-| Ownership | `adapters/host-common/owned-invocation-context.mjs`: `ownInvocationContext`; `adapters/site-node/sqlite-credential-journal.mjs`: `claim` |
-| Synchronization | `adapters/site-node/https-credential-resource.mjs`: `journal.authorize`; `adapters/site-node/https-credential-resource.test.mjs`: `revocation during secret resolution` |
-| Failure | `adapters/site-node/sqlite-credential-journal.mjs`: `finish`; `adapters/host-common/sqlite-transaction.mjs`: `unknown`; `adapters/site-node/sqlite-credential-journal.test.mjs` |
-| Cancellation | `adapters/site-node/https-credential-resource.mjs`: `signal`; `adapters/site-node/https-credential-resource.mjs`: `signal?.throwIfAborted` |
-| Resources | `adapters/site-node/https-credential-resource.mjs`: `maxResponseBytes`; `adapters/site-node/sqlite-credential-journal.mjs`: `close` |
+| Ownership | `adapters/host-common/owned-invocation-context.mjs`: `ownInvocationContext`; `src/platform_native/credential_resource/remote_initial_use_native_wbtest.mbt`: `Remote original use replay skips initial claim and preserves unresolved custody` |
+| Synchronization | `src/platform_native/credential_resource/remote_use_retention_native_wbtest.mbt`: `Remote retention success cannot bypass the final current execution fence` |
+| Failure | `src/platform_native/credential_resource/resource_native_wbtest.mbt`: `Native Remote classifies unsent, interrupted and received HTTP before authorizing disclosure` |
+| Cancellation | `src/platform_native/credential_resource/remote_initial_use_native_wbtest.mbt`: `the terminal Write removes returned read grants and preserves unknown uses` |
+| Resources | `src/platform_native/credential_resource/resource.mbt`: `call_native_credential_resource_request_at_path`; `src/platform_native/credential_resource/local_scope_wbtest.mbt`: `Native typed credential adapter checks exact transport before claim` |
 | Extension | `scripts/generate-credential-scope-binding.mjs`: `checkCredentialScopeBinding`; `packages/local-node/package.json`: `prepack`; `scripts/local-node-package-inputs.mjs` |
-| Verification | `scripts/generate-credential-scope-binding.test.mjs`; `scripts/credential-final-fence-mutation.test.mjs`; `adapters/host-common/remote-credential-control.test.mjs`; `adapters/site-node/https-credential-resource.test.mjs` |
+| Verification | `scripts/generate-credential-scope-binding.test.mjs`; `adapters/host-common/remote-credential-control.test.mjs`; `src/platform_native/credential_resource/remote_use_retention_native_wbtest.mbt` |
 
 The generator reads the actual Owner declaration and refuses unsupported field
 shapes. Adding a subject field or dropping a generated comparison invalidates
 the independent freshness checks. The runtime scope negatives use the compiled
 credential Owner, rather than replacing its decision with the projection.
-The post-await revocation test uses the real credential journal and a local TLS
-server; removing the final authorization must fail its no-request assertion.
+The Native retention test revokes current execution authority before send and
+checks that the retained original still cannot authorize transport.
 
 A referenced test is not an execution receipt. Compiled runtime source, adapter
 source, toolchain, actual counts and mutation results retain their individual
@@ -309,13 +309,10 @@ DATA workspaces, not an adopted normal numerical profile. The existing
 Journal remains the sole persistence/claim Owner; the actual Host/Site and
 resource suppliers retain their independent duties.
 
-The actual Common/SQLite counters are in
-`adapters/site-node/installation-metadata-credential-journal.integration.test.mjs`.
-They exercise original operation correspondence, copied/foreign refusal,
-purpose separation, durable claim/Unknown/reopen, expiry/revocation and COMMIT
-uncertainty. Explicit fixture Subjects and signing keys do not prove physical
-metadata acquisition, installed authentication or the complete publication to
-Run recovery path.
+The Common scope tests exercise original operation correspondence, copied and
+foreign originals, and purpose separation. Native credential tests exercise
+durable use, exact replay, and the final current authorization fence. These
+checks cover the individual owners of the installation metadata exchange.
 
 ### Original installation metadata HTTPS binding
 

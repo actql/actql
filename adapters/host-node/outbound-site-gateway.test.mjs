@@ -12,8 +12,6 @@ import {promisify} from 'node:util';
 import * as moon from
   '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {openSqliteDispatchJournal} from
-  '../site-node/sqlite-dispatch-journal.mjs';
 import {residentHost as coordinatorCore} from '../../scripts/fixtures/resident-host.mjs';
 import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
 import {
@@ -26,6 +24,8 @@ const cid = digit => `sha256:${digit.repeat(64)}`;
 const physicalCid = value =>
   `sha256:${createHash('sha256').update(value).digest('hex')}`;
 const runtime = runtimeCore(moon);
+// The Site peer generates replies with the shared protocol.
+// Native journal tests exercise the physical persistence boundary.
 const control = runtime.remoteSiteControl;
 const transferControl = runtime.remoteTransferControl;
 const scratch = fileURLToPath(new URL('../../../actql-test-runs/', import.meta.url));
@@ -254,11 +254,7 @@ test('retained-input transport keeps its obligation across stale status and cust
       runtimeRevision: cid('a'), maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
       maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n});
     const journal = control.createJournal(site);
-    const siteStore = openSqliteDispatchJournal(join(root, 'site'), {
-      siteKey: 'site-a', siteGeneration: 1, runtimeRevision: cid('a'),
-    });
-    t.after(() => siteStore.close());
-    const accepted = siteStore.accept(control.prepareAdmission(journal, request), request, control);
+    const accepted = control.commitAdmission(control.prepareAdmission(journal, request), true);
     const stale = control.replyJson(accepted);
     assert.equal((await post(gateway.origin, `${path}/observations`, tls, stale)).status, 200);
     assert.equal(custodyCalls, 0);
@@ -689,18 +685,10 @@ test('outbound gateway dispatches without an inbound Site listener',
       maxExecutionBytes: 1_048_576n,
     });
     const siteJournal = control.createJournal(site);
-    const siteStore = openSqliteDispatchJournal(join(root, 'site'), {
-      siteKey: 'site-a',
-      siteGeneration: 1,
-      runtimeRevision: cid('a'),
-    });
-    t.after(() => siteStore.close());
     let siteAcceptCount = 0;
     siteAcceptCount++;
-    const record = siteStore.accept(
-      control.prepareAdmission(siteJournal, received),
-      received,
-      control,
+    const record = control.commitAdmission(
+      control.prepareAdmission(siteJournal, received), true,
     );
     const observed = await post(
       gateway.origin,
@@ -710,7 +698,7 @@ test('outbound gateway dispatches without an inbound Site listener',
     );
     assert.equal(observed.status, 200);
     assert.equal(gateway.pending(), 1);
-    siteStore.advance(control.prepareProvisioning(
+    control.commitTransition(control.prepareProvisioning(
       record,
       control.registerExecutionCapability(Object.freeze({
         site,
@@ -720,9 +708,9 @@ test('outbound gateway dispatches without an inbound Site listener',
         strategyRevision: 'strategy/1',
         operationCapabilityCid: cid('4'),
       })),
-    ), record, control);
-    siteStore.advance(control.prepareExecution(record), record, control);
-    siteStore.advance(control.prepareSettled(record), record, control);
+    ), true);
+    control.commitTransition(control.prepareExecution(record), true);
+    control.commitTransition(control.prepareSettled(record), true);
     const terminal = await post(
       gateway.origin,
       `${path}/observations`,
@@ -734,7 +722,7 @@ test('outbound gateway dispatches without an inbound Site listener',
     assert.equal(result.dispatchRequestCid, control.identity(request));
     assert.deepEqual(result.state, [3, 0, 0, 0, 0]);
     assert.equal(gateway.pending(), 0);
-    assert.equal(siteStore.inspect(request, control)?.dispatch_request_cid, control.identity(request));
+    assert.equal(control.recordMatchesDispatch(record, request), true);
 
     const queryCompletion = gateway.query({dispatch: request});
     const queryPoll = await post(
@@ -806,8 +794,8 @@ test('outbound gateway dispatches without an inbound Site listener',
       lateQueryFinished = true;
       return value;
     }, error => error);
-    siteStore.advance(control.prepareRelease(record), record, control);
-    siteStore.advance(control.prepareReleased(record), record, control);
+    control.commitTransition(control.prepareRelease(record), true);
+    control.commitTransition(control.prepareReleased(record), true);
     const releaseObservation = await post(
       gateway.origin,
       `${path}/observations`,
@@ -889,10 +877,8 @@ test('outbound gateway dispatches without an inbound Site listener',
       retransmitEnvelope,
     );
     siteAcceptCount++;
-    const retransmitRecord = siteStore.accept(
-      control.prepareAdmission(siteJournal, retransmitRequest),
-      retransmitRequest,
-      control,
+    const retransmitRecord = control.commitAdmission(
+      control.prepareAdmission(siteJournal, retransmitRequest), true,
     );
     const retransmitObservation = await post(
       gateway.origin,
@@ -919,10 +905,8 @@ test('outbound gateway dispatches without an inbound Site listener',
     const collisionEnvelope = control.admitPollDispatch(collisionPoll.body);
     const collisionRequest = control.pollDispatchRequest(collisionEnvelope);
     assert.throws(
-      () => siteStore.accept(
-        control.prepareAdmission(siteJournal, collisionRequest),
-        collisionRequest,
-        control,
+      () => control.commitAdmission(
+        control.prepareAdmission(siteJournal, collisionRequest), true,
       ),
       {code: 'MoonBitHostFailure'},
     );
@@ -966,14 +950,10 @@ test('Accepted status can resolve dispatch before execution starts',
       maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
       maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n,
     });
-    const siteStore = openSqliteDispatchJournal(join(root, 'site'), {
-      siteKey: 'site-a', siteGeneration: 1, runtimeRevision: cid('a'),
-    });
-    t.after(() => siteStore.close());
-    const accepted = siteStore.accept(control.prepareAdmission(
-      control.createJournal(site), received), received, control);
+    const accepted = control.commitAdmission(control.prepareAdmission(
+      control.createJournal(site), received), true);
     const originalRevision = control.revision(accepted);
-    const originalState = siteStore.inspectState(received, control);
+    const originalState = control.recordDurableJson(accepted);
     assert.equal((await post(gateway.origin, `${path}/observations`,
       siteMaterial, control.replyJson(accepted))).status, 200);
     assert.equal(resolved, false, 'initial acceptance keeps dispatch pending');
@@ -992,7 +972,7 @@ test('Accepted status can resolve dispatch before execution starts',
     assert.equal(observation.subject, undefined);
     assert.equal(observation.measurement, undefined);
     assert.equal(control.revision(accepted), originalRevision);
-    assert.deepEqual(siteStore.inspectState(received, control), originalState);
+    assert.equal(control.recordDurableJson(accepted), originalState);
     assert.equal(gateway.pending(), 0);
   });
 
@@ -1016,10 +996,6 @@ test('exact query is delivered and answered ahead of an unresolved dispatch',
       maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n,
     });
     const siteJournal = control.createJournal(site);
-    const siteStore = openSqliteDispatchJournal(join(root, 'site'), {
-      siteKey: 'site-a', siteGeneration: 1, runtimeRevision: cid('a'),
-    });
-    t.after(() => siteStore.close());
 
     for (const acceptanceAcknowledged of [false, true]) {
       const request = dispatch({
@@ -1042,8 +1018,9 @@ test('exact query is delivered and answered ahead of an unresolved dispatch',
         const originalOffer = await post(gateway.origin, `${path}/poll`, siteMaterial);
         assert.equal(originalOffer.body, firstOffer.body);
       }
-      const accepted = siteStore.accept(
-        control.prepareAdmission(siteJournal, request), request, control);
+      const accepted = control.commitAdmission(
+        control.prepareAdmission(siteJournal, request), true,
+      );
       if (acceptanceAcknowledged) {
         assert.equal((await post(gateway.origin, `${path}/observations`,
           siteMaterial, control.replyJson(accepted))).status, 200);
@@ -1164,10 +1141,7 @@ test('the exact Work receives accepted observations before mTLS ACK', {timeout: 
     runtimeRevision: cid('a'), maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
     maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n});
   const journal = control.createJournal(site);
-  const store = openSqliteDispatchJournal(join(root, 'site'),
-    {siteKey: 'site-a', siteGeneration: 1, runtimeRevision: cid('a')});
-  t.after(() => store.close());
-  const record = store.accept(control.prepareAdmission(journal, request), request, control);
+  const record = control.commitAdmission(control.prepareAdmission(journal, request), true);
   const accept = control.replyJson(record);
   const postObservation = body => post(gateway.origin, `${path}/observations`, tls, body);
   assert.equal((await postObservation(accept)).status, 503);
@@ -1195,10 +1169,10 @@ test('the exact Work receives accepted observations before mTLS ACK', {timeout: 
     control.pollQueryJson(request));
   assert.equal((await postObservation(control.statusJson(record, undefined, undefined, undefined))).status, 200);
   assert.equal((await query).originalObservation, observed.at(-1));
-  store.advance(control.prepareProvisioning(record,
+  control.commitTransition(control.prepareProvisioning(record,
     control.registerExecutionCapability({site, runtimeBundleCid: cid('a'),
       connectorRegistration: 'local', connectorRevision: 'local/1',
-      strategyRevision: 'strategy/1', operationCapabilityCid: cid('4')})), record, control);
+      strategyRevision: 'strategy/1', operationCapabilityCid: cid('4')})), true);
   assert.equal((await postObservation(control.replyJson(record))).status, 200);
   assert.equal((await waiting).originalObservation, observed.at(-1));
   assert.equal(gateway.pending(), 0);
@@ -1229,15 +1203,12 @@ for (const boundary of ['before poll', 'after poll', 'after lost saved-cancellat
       maxConcurrentTransfers: 4, maxRetainedBytes: 1_048_576n,
       maxExecutionBytes: 1_048_576n});
     const journal = control.createJournal(site);
-    const siteStore = openSqliteDispatchJournal(join(root, 'site'),
-      {siteKey: 'site-a', siteGeneration: 1, runtimeRevision: cid('a')});
-    t.after(() => siteStore.close());
-    const record = siteStore.accept(control.prepareAdmission(journal, request), request, control);
-    siteStore.advance(control.prepareProvisioning(record,
+    const record = control.commitAdmission(control.prepareAdmission(journal, request), true);
+    control.commitTransition(control.prepareProvisioning(record,
       control.registerExecutionCapability({site, runtimeBundleCid: cid('a'),
         connectorRegistration: 'local', connectorRevision: 'local/1',
-        strategyRevision: 'strategy/1', operationCapabilityCid: cid('4')})), record, control);
-    siteStore.advance(control.prepareExecution(record), record, control);
+        strategyRevision: 'strategy/1', operationCapabilityCid: cid('4')})), true);
+    control.commitTransition(control.prepareExecution(record), true);
     const oldRunning = control.statusJson(record, undefined, undefined, undefined);
     let completed = false;
     const cancellation = gateway.cancel({dispatch: request}).then(value => {
@@ -1259,7 +1230,7 @@ for (const boundary of ['before poll', 'after poll', 'after lost saved-cancellat
 
     // The common journal persists a cancellation disposition, but cleanup
     // is still active. Losing this reply cannot discharge delivery custody.
-    siteStore.advance(control.prepareCancelled(record), record, control);
+    control.commitTransition(control.prepareCancelled(record), true);
     const savedCancellation = control.statusJson(record, undefined, undefined, undefined);
     if (boundary === 'after lost saved-cancellation reply') {
       const lost = await postWithLostAck(gateway.origin, `${path}/observations`,
@@ -1277,8 +1248,8 @@ for (const boundary of ['before poll', 'after poll', 'after lost saved-cancellat
       siteMaterial, savedCancellation)).status, 200);
     assert.equal(control.revision(record), cancelledRevision);
     assert.equal(completed, false);
-    siteStore.advance(control.prepareRelease(record), record, control);
-    siteStore.advance(control.prepareReleased(record), record, control);
+    control.commitTransition(control.prepareRelease(record), true);
+    control.commitTransition(control.prepareReleased(record), true);
     const terminal = control.statusJson(record, undefined, undefined, undefined);
     assert.equal((await post(gateway.origin, `${path}/observations`, siteMaterial, terminal)).status, 200);
     assert.deepEqual((await cancellation).state, [5, 0, 2, 0, 0]);
@@ -1316,16 +1287,13 @@ for (const boundary of ['before poll', 'after poll']) {
       maxConcurrentTransfers: 4, maxRetainedBytes: 1_048_576n,
       maxExecutionBytes: 1_048_576n});
     const journal = control.createJournal(site);
-    const siteStore = openSqliteDispatchJournal(join(root, 'site'),
-      {siteKey: 'site-a', siteGeneration: 1, runtimeRevision: cid('a')});
-    t.after(() => siteStore.close());
-    const record = siteStore.accept(control.prepareAdmission(journal, request), request, control);
-    siteStore.advance(control.prepareProvisioning(record,
+    const record = control.commitAdmission(control.prepareAdmission(journal, request), true);
+    control.commitTransition(control.prepareProvisioning(record,
       control.registerExecutionCapability({site, runtimeBundleCid: cid('a'),
         connectorRegistration: 'local', connectorRevision: 'local/1',
-        strategyRevision: 'strategy/1', operationCapabilityCid: cid('4')})), record, control);
-    siteStore.advance(control.prepareExecution(record), record, control);
-    siteStore.advance(control.prepareSettled(record), record, control);
+        strategyRevision: 'strategy/1', operationCapabilityCid: cid('4')})), true);
+    control.commitTransition(control.prepareExecution(record), true);
+    control.commitTransition(control.prepareSettled(record), true);
     const oldSettled = control.statusJson(record, undefined, undefined, undefined);
     let completed = false;
     const released = gateway.release({dispatch: request}).then(value => {
@@ -1341,14 +1309,14 @@ for (const boundary of ['before poll', 'after poll']) {
     assert.equal(completed, false, 'a late settled query must not discharge Release delivery');
     assert.equal(gateway.pending(), 1);
     assert.equal((await poll()).body, expected, 'the same Release remains deliverable');
-    siteStore.advance(control.prepareRelease(record), record, control);
+    control.commitTransition(control.prepareRelease(record), true);
     const releasing = control.statusJson(record, undefined, undefined, undefined);
     assert.equal((await post(gateway.origin, `${path}/observations`,
       siteMaterial, releasing)).status, 200);
     assert.equal(completed, false, 'beginning release is not physical completion');
     assert.equal(gateway.pending(), 1);
     assert.equal((await poll()).body, expected);
-    siteStore.advance(control.prepareReleased(record), record, control);
+    control.commitTransition(control.prepareReleased(record), true);
     assert.equal((await post(gateway.origin, `${path}/observations`, siteMaterial,
       control.statusJson(record, undefined, undefined, undefined))).status, 200);
     assert.deepEqual((await released).state, [3, 0, 2, 0, 0]);
@@ -1382,11 +1350,8 @@ for (const receiver of ['durable', 'work', 'transport']) {
       runtimeRevision: cid('a'), maxConcurrentOperations: 4,
       maxConcurrentTransfers: 4, maxRetainedBytes: 1_048_576n,
       maxExecutionBytes: 1_048_576n});
-    const siteStore = openSqliteDispatchJournal(join(root, 'site'),
-      {siteKey: 'site-a', siteGeneration: 1, runtimeRevision: cid('a')});
-    t.after(() => siteStore.close());
-    const record = siteStore.accept(control.prepareAdmission(
-      control.createJournal(site), request), request, control);
+    const record = control.commitAdmission(control.prepareAdmission(
+      control.createJournal(site), request), true);
     let completed = false;
     let workMayConfirm = false;
     const original = () => coordinator.dispatch(control.identity(request)).record;
@@ -1420,10 +1385,10 @@ for (const receiver of ['durable', 'work', 'transport']) {
     assert.equal(completed, false, 'Accepted alone has no physical release');
     assert.equal((await post(gateway.origin, `${path}/poll`, siteMaterial)).body,
       control.pollReleaseJson(request));
-    siteStore.advance(control.prepareRelease(record), record, control);
+    control.commitTransition(control.prepareRelease(record), true);
     assert.equal((await postStatus()).status, 200);
     assert.equal(completed, false);
-    siteStore.advance(control.prepareReleased(record), record, control);
+    control.commitTransition(control.prepareReleased(record), true);
     assert.equal((await postStatus()).status, 200);
     if (releaseWork !== undefined) {
       assert.equal(coordinatorCore.canRetireReleaseDelivery(original()), true);
@@ -1517,16 +1482,8 @@ test('outbound cancellation cannot admit work before dispatch', async t => {
     maxExecutionBytes: 1_048_576n,
   });
   const siteJournal = control.createJournal(site);
-  const siteStore = openSqliteDispatchJournal(join(root, 'site'), {
-    siteKey: 'site-a',
-    siteGeneration: 1,
-    runtimeRevision: cid('a'),
-  });
-  t.after(() => siteStore.close());
-  const record = siteStore.accept(
-    control.prepareAdmission(siteJournal, received),
-    received,
-    control,
+  const record = control.commitAdmission(
+    control.prepareAdmission(siteJournal, received), true,
   );
   const observed = await post(
     gateway.origin,
@@ -1536,7 +1493,7 @@ test('outbound cancellation cannot admit work before dispatch', async t => {
   );
   assert.equal(observed.status, 200);
   assert.equal(gateway.pending(), 1);
-  siteStore.advance(control.prepareProvisioning(
+  control.commitTransition(control.prepareProvisioning(
     record,
     control.registerExecutionCapability(Object.freeze({
       site,
@@ -1546,9 +1503,9 @@ test('outbound cancellation cannot admit work before dispatch', async t => {
       strategyRevision: 'strategy/1',
       operationCapabilityCid: cid('4'),
     })),
-  ), record, control);
-  siteStore.advance(control.prepareExecution(record), record, control);
-  siteStore.advance(control.prepareSettled(record), record, control);
+  ), true);
+  control.commitTransition(control.prepareExecution(record), true);
+  control.commitTransition(control.prepareSettled(record), true);
   const terminal = await post(
     gateway.origin,
     `${path}/observations`,
@@ -1576,8 +1533,7 @@ test('outbound cancellation cannot admit work before dispatch', async t => {
   assert.equal(offered.status, 200);
   assert.equal(offered.body, original);
   const originalRequest = control.pollDispatchRequest(control.admitPollDispatch(offered.body));
-  const retained = siteStore.accept(control.prepareAdmission(siteJournal, originalRequest),
-    originalRequest, control);
+  const retained = control.commitAdmission(control.prepareAdmission(siteJournal, originalRequest), true);
   const lost = new Error('lost Site response');
   stopWaiting.abort(lost);
   assert.equal(await pending, lost);
@@ -1791,39 +1747,35 @@ test(`integrated Cancel ignores an old released reply after later recovered loss
     maxConcurrentTransfers: 4, maxRetainedBytes: 1_048_576n,
     maxExecutionBytes: 1_048_576n});
   const journal = control.createJournal(site);
-  const siteStore = openSqliteDispatchJournal(join(root, 'site'),
-    {siteKey: 'site-a', siteGeneration: 1, runtimeRevision: cid('a')});
-  t.after(() => siteStore.close());
-  const record = siteStore.accept(control.prepareAdmission(journal, received),
-    received, control);
-  siteStore.advance(control.prepareProvisioning(record,
+  const record = control.commitAdmission(control.prepareAdmission(journal, received), true);
+  control.commitTransition(control.prepareProvisioning(record,
     control.registerExecutionCapability({site, runtimeBundleCid: cid('a'),
       connectorRegistration: 'local', connectorRevision: 'local/1',
-      strategyRevision: 'strategy/1', operationCapabilityCid: cid('4')})), record, control);
-  siteStore.advance(control.prepareExecution(record), record, control);
+      strategyRevision: 'strategy/1', operationCapabilityCid: cid('4')})), true);
+  control.commitTransition(control.prepareExecution(record), true);
   const postStatus = body => post(gateway.origin, `${path}/observations`, siteMaterial, body);
   assert.equal((await postStatus(control.replyJson(record))).status, 200);
   await started;
   const oldRunning = control.statusJson(record, undefined, undefined, undefined);
-  siteStore.advance(control.prepareSettled(record), record, control);
+  control.commitTransition(control.prepareSettled(record), true);
   const holding = control.outputHoldingEvidenceIdentity(request, 'integrated-material', 8n);
-  siteStore.advance(control.prepareRetained(record, 'integrated-material', holding), record, control);
+  control.commitTransition(control.prepareRetained(record, 'integrated-material', holding), true);
   const held = control.statusJson(record, undefined, undefined, undefined);
   assert.equal((await postStatus(held)).status, 200);
   assert.equal(control.responseCanRetireCancellationDelivery(
     control.admitResponseJson(held, request, true)), false);
-  siteStore.advance(control.prepareRelease(record), record, control);
-  siteStore.advance(control.prepareReleased(record), record, control);
+  control.commitTransition(control.prepareRelease(record), true);
+  control.commitTransition(control.prepareReleased(record), true);
   const released = control.statusJson(record, undefined, undefined, undefined);
   assert.equal((await postStatus(released)).status, 200);
   // The Site persists its quarantine then later physical recovery. Only the
   // recovered status reaches the Coordinator; skipped intermediate replies
   // are normal for a disconnected Site and must not restore success.
-  siteStore.forceLoss(control.prepareForceLoss(journal, record, true), record, control);
+  control.commitForceLoss(control.prepareForceLoss(journal, record, true), true);
   const quarantined = control.statusJson(record, undefined, undefined, undefined);
   assert.equal(control.responseCanRetireCancellationDelivery(
     control.admitResponseJson(quarantined, request, true)), false);
-  siteStore.advance(control.prepareLossRecovery(record), record, control);
+  control.commitTransition(control.prepareLossRecovery(record), true);
   const recovered = control.statusJson(record, undefined, undefined, undefined);
   assert.deepEqual(control.status(record), [6, 1, 5, 0, 0]);
   if (boundary === 'already admitted') {
@@ -2144,25 +2096,21 @@ test('placed consumer current follows its original Work across status waiters',
         const site = runtime.siteControl.create({key: 'site-b', generation: 7,
           runtimeRevision: cid('a'), maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
           maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n});
-        const siteStore = openSqliteDispatchJournal(join(root, 'consumer'), {
-          siteKey: 'site-b', siteGeneration: 7, runtimeRevision: cid('a'),
-        });
-        t.after(() => siteStore.close());
         const dispatched = await post(gateway.origin, consumer + '/poll', consumerTls);
         const delivered = control.pollDispatchRequest(control.admitPollDispatch(dispatched.body));
         assert.equal(control.identity(delivered), identity);
-        const record = siteStore.accept(control.prepareAdmission(control.createJournal(site),
-          delivered), delivered, control);
+        const record = control.commitAdmission(control.prepareAdmission(control.createJournal(site),
+          delivered), true);
         const accept = await post(gateway.origin, consumer + '/observations', consumerTls,
           control.replyJson(record));
         assert.equal(accept.status, 200);
-        siteStore.advance(control.prepareProvisioning(record, control.registerExecutionCapability({
+        control.commitTransition(control.prepareProvisioning(record, control.registerExecutionCapability({
           site, runtimeBundleCid: cid('a'), connectorRegistration: 'local',
           connectorRevision: 'local/1', strategyRevision: 'strategy/1',
           operationCapabilityCid: cid('4'),
-        })), record, control);
-        siteStore.advance(control.prepareExecution(record), record, control);
-        siteStore.advance(control.prepareSettled(record), record, control);
+        })), true);
+        control.commitTransition(control.prepareExecution(record), true);
+        control.commitTransition(control.prepareSettled(record), true);
         const terminal = await post(gateway.origin, consumer + '/observations', consumerTls,
           control.statusJson(record, undefined, undefined, undefined));
         assert.equal(terminal.status, 200);
