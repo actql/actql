@@ -78,9 +78,13 @@ export declare function acceptedCredentialHttpStatus(accepted: boolean,
 export declare function credentialTokenFits(token: string, maximum: number): boolean;
 export declare function validCredentialGrantCid(cid: string): boolean;
 export declare function effectHttpOriginal(origin: string, resourceOrigin: string, path: string, method: string,
-  selection: string, body: string, limit: number, headers: readonly (readonly [string, string])[]):
-  ((url: string, secret: string, verb: string, names: readonly string[], values: readonly string[], body: string) =>
-    'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | undefined) | undefined;
+  environment: string | undefined, siteKey: string, body: string, limit: number,
+  headers: readonly (readonly [string, string])[], authenticationName?: string, authenticationPrefix?: string): Readonly<{
+    credentialReference: string;
+    matchRequest(url: string, secret: string, verb: string, names: readonly string[], values: readonly string[], body: string):
+      'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | undefined;
+    authorizationHeader(token: string, maximum: number): readonly [string, string] | undefined;
+  }> | undefined;
 export declare function credentialHttpBearerPrefix(): string;
 export declare function credentialHttpAuthorizationHeaders(
   presentation: string, secret: string): readonly (readonly [string, string])[];

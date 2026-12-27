@@ -255,6 +255,7 @@ pub fn CredentialResponseHeaderNames::observe_fields(Self, Array[(String, String
 pub struct EffectHttpOriginal {
   // private fields
 }
+pub fn EffectHttpOriginal::bind_authentication(Self, RestAuth) -> ((String, Double) -> (String, String)?)?
 pub fn EffectHttpOriginal::matches(Self, String, String, String, FixedArray[String], FixedArray[String], String) -> Bool
 
 pub(all) enum HttpAcquisitionEnd {

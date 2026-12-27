@@ -1,6 +1,6 @@
-import {credentialHttpRequestHeaderLimit, credentialTokenFits, effectHttpOriginal, validCredentialGrantCid} from '@actql/client-wire';
+import {credentialHttpRequestHeaderLimit, effectHttpOriginal, validCredentialGrantCid} from '@actql/client-wire';
 import {
-  httpsCredentialAuthorizationPrefix, httpsCredentialResponseHeaderByteLimit, httpsCredentialResponseReadQuantum,
+  httpsCredentialResponseHeaderByteLimit, httpsCredentialResponseReadQuantum,
 } from '../host-common/node-http-request-validation.mjs';
 import {
   bindOriginalUndiciCredentialPort, standardOriginalModelAcquisitionLimits,
@@ -11,7 +11,7 @@ type InstalledRequest = Readonly<{
   origin: string;
   method: string;
   path: string;
-  secretPath: string;
+  secretPath?: string | undefined;
   headers: readonly (readonly [string, string])[];
   responseHeaders: readonly string[];
   body?: string;
@@ -45,6 +45,7 @@ export type InstalledEffectHttpExchange = Readonly<{
   maxReads: number;
   maxHeaderBytes: number;
   acquisitionLimits: typeof standardOriginalModelAcquisitionLimits;
+  credentialReference: string;
 }>;
 
 function refuse(code: string): never {throw Object.assign(new Error(code), {code});}
@@ -55,13 +56,14 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
   grantCid: string, signal: AbortSignal, current: () => void): InstalledEffectHttpExchange {
   if (typeof grantCid !== 'string' || !validCredentialGrantCid(grantCid)) refuse('InvalidInstalledEffectCredentialOriginal');
   const {origin, path, method, operation, body, maxRequestBytes, maxResponseBytes} = request;
-  const {resourceOrigin} = credential.scope;
+  const {resourceOrigin, siteKey} = credential.scope;
   if (typeof resourceOrigin !== 'string' || (body !== undefined && typeof body !== 'string')) {
     refuse('ForeignInstalledEffectTransport');
   }
-  const matchMethod = effectHttpOriginal(origin, resourceOrigin, path, method, request.secretPath, body ?? '',
-    maxRequestBytes, request.headers);
-  if (!matchMethod) refuse('ForeignInstalledEffectTransport');
+  const binding = effectHttpOriginal(origin, resourceOrigin, path, method, request.secretPath,
+    typeof siteKey === 'string' ? siteKey : '', body ?? '', maxRequestBytes, request.headers,
+    credential.authentication?.name, credential.authentication?.prefix);
+  if (binding === undefined) refuse('ForeignInstalledEffectTransport');
   const trust = credential.ca;
   if (trust !== undefined && (!(trust instanceof Uint8Array) || trust.byteLength === 0)) {
     refuse('ForeignInstalledEffectTransport');
@@ -77,7 +79,7 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
     names: readonly string[], values: readonly string[], wireBody: string) => {
     current();
     signal.throwIfAborted();
-    const admittedMethod = matchMethod(url, secretPath, verb, names, values, wireBody);
+    const admittedMethod = binding.matchRequest(url, secretPath, verb, names, values, wireBody);
     if (admittedMethod === undefined) {
       refuse('ForeignInstalledEffectTransport');
     }
@@ -108,11 +110,9 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
             ...credential.scope, operation, grantCid, secretPath: selection, expiresAtMilliseconds,
           }), live);
           assertCurrent();
-          if (typeof token !== 'string' || !credentialTokenFits(token, credential.maxSecretBytes)) {
-            return refuse('RemoteCredentialSecretUnavailable');
-          }
-          const auth = credential.authentication ?? {name: 'authorization', prefix: httpsCredentialAuthorizationPrefix};
-          return [auth.name, auth.prefix + token];
+          const selected = typeof token === 'string' ? binding.authorizationHeader(token, credential.maxSecretBytes) : undefined;
+          if (selected === undefined) refuse('RemoteCredentialSecretUnavailable');
+          return selected;
         });
       const transport = await prepareOriginal(url, secretPath, expiresAt, verb, [...names], [...values], wireBody);
       // From here the caller owns the original. Even a late cancellation has
@@ -138,7 +138,7 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
     }
   };
   return Object.freeze({prepare, maxResponseBytes, readQuantum, maxReads, maxHeaderBytes,
-    acquisitionLimits: standardOriginalModelAcquisitionLimits});
+    acquisitionLimits: standardOriginalModelAcquisitionLimits, credentialReference: binding.credentialReference});
 }
 
 type InstalledCreateHttpRequest = Readonly<{
@@ -183,7 +183,6 @@ export function bindInstalledCreateHttp(sourceSignal: AbortSignal, resolveSecret
       if (resolveSecret !== undefined && typeof resolveSecret !== 'function') {
         throw new TypeError('InstalledEffectCredentialSelectionUnavailable');
       }
-      const credentialReference = credential_environment ?? site_key;
       const credential = {
         scope: {principal, connectorRegistration: connector_registration, resourceOrigin: origin,
           namespaceId: namespace_id, environment, siteKey: site_key, siteGeneration: site_generation},
@@ -205,12 +204,12 @@ export function bindInstalledCreateHttp(sourceSignal: AbortSignal, resolveSecret
       };
       const exchange = bindInstalledEffectHttpExchange({
         origin, path, method: verb, operation,
-        secretPath: credentialReference,
+        secretPath: credential_environment,
         headers: headers.map(({name, value}) => [name, value] as const),
         responseHeaders: response_headers,
         body, maxRequestBytes: max_request_bytes, maxResponseBytes: max_response_bytes,
       }, credential, grant_cid, sourceSignal, () => sourceSignal.throwIfAborted());
-      return exchange.prepare(url, credentialReference,
+      return exchange.prepare(url, exchange.credentialReference,
         expires_at_milliseconds, verb, names, values, body);
     },
   };

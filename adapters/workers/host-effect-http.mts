@@ -1,4 +1,4 @@
-import {credentialHttpBearerPrefix, credentialTokenFits, effectHttpOriginal, validCredentialGrantCid} from '@actql/client-wire';
+import {effectHttpOriginal, validCredentialGrantCid} from '@actql/client-wire';
 import type {InstalledSdkPorts} from '../host-common/installed-sdk-port.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {prepareWorkerdFetch, type workerdHttp} from './host-http.mjs';
@@ -44,24 +44,19 @@ export function bindWorkerdEffectHttp(host: Parameters<typeof workerdHttp>[0],
         max_request_bytes, max_response_bytes, max_secret_bytes, grant_cid, expires_at_milliseconds} = request;
       checked(host.clientWorkerdHttp(ca !== undefined, false, false, max_response_bytes));
       if (!validCredentialGrantCid(grant_cid)) refuse('InvalidInstalledEffectCredentialOriginal');
-      if (!Number.isSafeInteger(max_request_bytes) || max_request_bytes < 0 ||
-          !Number.isSafeInteger(max_response_bytes) || max_response_bytes <= 0) refuse('ForeignInstalledEffectTransport');
-      const secretPath = request.credential_environment ?? request.site_key;
-      const match = effectHttpOriginal(origin, origin, path, verb, secretPath, body, max_request_bytes,
-        headers.map(({name, value}) => [name, value] as const));
-      const method = match?.(url, secretPath, verb, names, values, body);
+      if (!Number.isSafeInteger(max_response_bytes) || max_response_bytes <= 0) refuse('ForeignInstalledEffectTransport');
+      const binding = effectHttpOriginal(origin, origin, path, verb, request.credential_environment, request.site_key,
+        body, max_request_bytes, headers.map(({name, value}) => [name, value] as const),
+        request.authentication_name, request.authentication_prefix);
+      if (binding === undefined) refuse('ForeignInstalledEffectTransport');
+      const secretPath = binding.credentialReference;
+      const method = binding.matchRequest(url, secretPath, verb, names, values, body);
       if (method === undefined) refuse('ForeignInstalledEffectTransport');
       const endpoint = new URL(url);
       if (endpoint.protocol !== 'https:' || endpoint.origin !== origin || endpoint.href !== url ||
           endpoint.username || endpoint.password || endpoint.hash) refuse('ForeignInstalledEffectTransport');
-      if (body.length > max_request_bytes || new TextEncoder().encode(body).length > max_request_bytes) {
-        refuse('ForeignInstalledEffectTransport');
-      }
       const physicalHeaders = new Headers();
       names.forEach((name, i) => physicalHeaders.append(name, values[i]));
-      const [authName, prefix] = request.authentication_name === undefined || request.authentication_prefix === undefined
-        ? ['authorization', credentialHttpBearerPrefix()] : [request.authentication_name, request.authentication_prefix];
-      if (physicalHeaders.has(authName)) refuse('ForeignInstalledEffectTransport');
       checkHeaderExtent(physicalHeaders);
       const remaining = expires_at_milliseconds - Date.now();
       if (!Number.isSafeInteger(remaining) || remaining <= 0) refuse('InstalledEffectCredentialExpired');
@@ -75,10 +70,9 @@ export function bindWorkerdEffectHttp(host: Parameters<typeof workerdHttp>[0],
       }), live);
       live.throwIfAborted();
       if (Date.now() >= expires_at_milliseconds) refuse('InstalledEffectCredentialExpired');
-      if (typeof token !== 'string' || !credentialTokenFits(token, max_secret_bytes)) {
-        refuse('RemoteCredentialSecretUnavailable');
-      }
-      const authorization = prefix + token;
+      const selected = typeof token === 'string' ? binding.authorizationHeader(token, max_secret_bytes) : undefined;
+      if (selected === undefined) refuse('RemoteCredentialSecretUnavailable');
+      const [authName, authorization] = selected;
       physicalHeaders.set(authName, authorization);
       if (physicalHeaders.get(authName) !== authorization) refuse('ForeignInstalledEffectTransport');
       checkHeaderExtent(physicalHeaders);

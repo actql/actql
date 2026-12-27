@@ -32,31 +32,64 @@ pub fn valid_credential_grant_cid(cid : String) -> Bool {
 }
 
 ///|
+pub struct EffectHttpOriginalBinding {
+  credentialReference : String
+  matchRequest : (
+    String,
+    String,
+    String,
+    FixedArray[String],
+    FixedArray[String],
+    String,
+  ) -> String?
+  authorizationHeader : (String, Double) -> FixedArray[String]?
+}
+
+///|
 #export_name("effectHttpOriginal")
 pub fn effect_http_original(
   origin : String,
   resource_origin : String,
   path : String,
   verb_name : String,
-  selection : String,
+  credential_environment : String?,
+  site_key : String,
   body : String,
   limit : Double,
   headers : FixedArray[FixedArray[String]],
-) -> ((String, String, String, FixedArray[String], FixedArray[String], String) -> String?)? {
+  authentication_name : String?,
+  authentication_prefix : String?,
+) -> EffectHttpOriginalBinding? {
+  let credentialReference = credential_environment.unwrap_or(site_key)
+  let authentication = match (authentication_name, authentication_prefix) {
+    (Some(name), Some(prefix)) => @http.rest_auth(name, prefix)
+    _ => Some(@http.rest_bearer_auth())
+  }
   let declared = []
   for pair in headers {
     guard pair.length() == 2 else { return None }
     declared.push((pair[0], pair[1]))
   }
-  @http.effect_http_original(
-    origin, resource_origin, path, verb_name, selection, body, limit, declared,
-  ).map(original => {
-    (url, secret, verb, names, values, wire) => {
+  guard authentication is Some(authentication) &&
+    @http.effect_http_original(
+      origin, resource_origin, path, verb_name, credentialReference, body, limit,
+      declared,
+    )
+    is Some(original) &&
+    original.bind_authentication(authentication) is Some(authorize) else {
+    return None
+  }
+  Some({
+    credentialReference,
+    matchRequest: (url, secret, verb, names, values, wire) => {
       if original.matches(url, secret, verb, names, values, wire) {
         Some(verb)
       } else {
         None
       }
-    }
+    },
+    authorizationHeader: (token, maximum) => {
+      authorize(token, maximum).map(header => [header.0, header.1])
+    },
   })
 }

@@ -250,6 +250,33 @@ test "credential exchange binds the admitted header sequence, target and body" {
       "https://host/a?q=x", "selected", "PATCH", names, values, "{}",
     ),
   )
+  let authorization = original.bind_authentication(rest_bearer_auth()).unwrap()
+  assert_eq(
+    authorization("token", 5.0),
+    Some(("authorization", "Bearer token")),
+  )
+  assert_eq(authorization("bad token", 32.0), None)
+  assert_eq(authorization("token", 4.0), None)
+  let custom = original
+    .bind_authentication(rest_auth("x-api-key", "").unwrap())
+    .unwrap()
+  assert_eq(custom("token", 5.0), Some(("x-api-key", "token")))
+  assert_true(
+    original.bind_authentication(rest_auth("accept", "").unwrap()) is None,
+  )
+  assert_true(
+    effect_http_original(
+      "https://host",
+      "https://host",
+      "/",
+      "POST",
+      "s",
+      "é",
+      1.0,
+      [],
+    )
+    is None,
+  )
   assert_true(
     effect_http_original(
       "https://host",

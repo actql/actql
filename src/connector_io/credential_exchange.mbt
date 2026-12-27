@@ -48,7 +48,11 @@ pub fn effect_http_original(
 ) -> EffectHttpOriginal? {
   guard origin.has_prefix("https://") &&
     origin == resource_origin &&
-    credential_method(verb_name) is Some(verb) else {
+    credential_method(verb_name) is Some(verb) &&
+    max_request_bytes >= body.length().to_double() &&
+    max_request_bytes <= 2147483647.0 &&
+    max_request_bytes == max_request_bytes.floor() &&
+    @utf8.encode(body).length().to_double() <= max_request_bytes else {
     return None
   }
   if verb is Delete && (!body.is_empty() || max_request_bytes != 0.0) {
@@ -60,6 +64,27 @@ pub fn effect_http_original(
     secret_path,
     body,
     headers: credential_exchange_headers(declared, verb),
+  })
+}
+
+///|
+/// The same original selects the credential or refuses it before any secret
+/// is borrowed. Header order and the provider's authentication stay bound.
+pub fn EffectHttpOriginal::bind_authentication(
+  self : Self,
+  authentication : RestAuth,
+) -> ((String, Double) -> (String, String)?)? {
+  let (name, prefix) = authentication.header()
+  let normalized = name.to_lower()
+  guard !self.headers.any(header => header.0.to_lower() == normalized) else {
+    return None
+  }
+  Some((token, maximum) => {
+    if credential_token_fits(token, maximum) {
+      Some((name, prefix + token))
+    } else {
+      None
+    }
   })
 }
 
