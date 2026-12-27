@@ -979,13 +979,14 @@ async function packages(t: TestContext) {
   return {root, packages: packed, sourceSha: sha, output: join(root, 'prepared')};
 }
 async function syntheticInstall(args: readonly string[], cwd: string) {
-  assert.deepEqual(args.slice(0, 4), ['install', '--no-audit', '--no-fund', '--no-save']);
-  assert.equal(args.length, 9); // Five original tarballs, no pack/build command.
+  const originals = CLIENT_PACKAGES.map(name =>
+    join(cwd, '..', '..', 'packed', `actql-${name}-0.0.0-development.tgz`));
+  assert.deepEqual(args, ['install', '--no-audit', '--no-fund', '--no-save', ...originals]);
   for (const name of CLIENT_PACKAGES) {
     await cp(join(cwd, '..', `original-${name}`, 'package'), join(cwd, 'node_modules', '@actql', name), {recursive: true});
   }
 }
-test('existing five tarballs become the collector manifest and a fresh ordinary-install command', async t => {
+test('existing tarballs become the collector manifest and a fresh ordinary-install command', async t => {
   const p = await packages(t);
   const result = await prepareOrdinaryPerformanceConsumer({...p, install: syntheticInstall});
   const manifest = JSON.parse(await readFile(result.manifestPath) as unknown as string);
@@ -1658,7 +1659,7 @@ test('successful samples cannot hide failed or unfinished original cleanup and p
   }
 });
 
-test('record-only prepares the same five original packages with its own bound protocol', async t => {
+test('record-only prepares the same original packages with its own bound protocol', async t => {
   const p = await packages(t);
   const result = await prepareOrdinaryPerformanceConsumer({...p, install: syntheticInstall, mode: 'record-only'});
   const controls = JSON.parse(await readFile(result.controlsPath) as unknown as string);

@@ -64,11 +64,10 @@ async function fixture(t: TestContext) {
     admit: () => admitRecordApprovalCIInput({repository, destination})};
 }
 
-test('record approval CI input admits exact five archives and inventories original payload bytes', async t => {
+test('record approval CI input admits the exact archives and inventories original payload bytes', async t => {
   const f = await fixture(t), actual = await f.admit();
   assert.equal(actual.kind, 'ci-packed-client-packages');
   assert.equal(actual.manifest.sourceSha, f.manifest.revision);
-  assert.equal(actual.manifest.packages.length, 5);
   assert.deepEqual(actual.manifest.packages.map(item => item.name), CLIENT_PACKAGES.map(name => '@actql/' + name));
   for (const item of actual.manifest.packages) {
     assert.deepEqual(item.files.map(file => file.path), ['input.txt', 'package.json']);
