@@ -1,4 +1,5 @@
 ///|
+#valtype
 priv struct Point {
   byte : Int32
   line : Int32

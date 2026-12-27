@@ -892,16 +892,20 @@ pub fn advance_completed_output_export_whole_rows(
   fund_references~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[(CompletedOutputExportAdvance, Int32), CompletedExportIssue] {
   let start_row = stream.row
-  advance_completed_output_export_with_row_start(
-    stream,
-    quantum,
-    max_workspace_slots,
-    true,
-    None,
-    None,
-    whole_rows=Some(max_rows),
-    fund_references~,
-  ).map(progress => (progress, stream.row - start_row))
+  match
+    advance_completed_output_export_with_row_start(
+      stream,
+      quantum,
+      max_workspace_slots,
+      true,
+      None,
+      None,
+      whole_rows=Some(max_rows),
+      fund_references~,
+    ) {
+    Ok(progress) => Ok((progress, stream.row - start_row))
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|

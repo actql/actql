@@ -12,7 +12,7 @@ test "literal construction follows actual nonnormalizing Unicode builder and fai
   let mut builder_observed = false
   let mut finished = None
   for _ in 0..<100 {
-    if document.string is Some((cursor, _)) && cursor.output is Some(_) {
+    if document.string is Some(cursor) && cursor.output is Some(_) {
       builder_observed = true
       assert_eq(parser.normalize_text, false)
       assert_eq(parser.literal_json, true)

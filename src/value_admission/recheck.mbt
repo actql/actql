@@ -211,7 +211,23 @@ pub fn recheck_runtime_value(
   contract : @contract.Contract,
   limits : Limits,
 ) -> CheckedValue? {
-  recheck_runtime_value_usage(value, contract, limits).map(result => result.0)
+  guard recheck_budget(limits) is Some(budget) &&
+    recheck_value(value, contract, budget, 0) else {
+    return None
+  }
+  Some({ contract, value, })
+}
+
+///|
+fn recheck_budget(limits : Limits) -> RecheckBudget? {
+  if limits.max_nodes < 0 || limits.max_depth < 0 || limits.max_text_bytes < 0 {
+    return None
+  }
+  Some({
+    nodes: limits.max_nodes,
+    text: limits.max_text_bytes,
+    max_depth: limits.max_depth,
+  })
 }
 
 ///|
@@ -223,18 +239,16 @@ pub fn recheck_runtime_value_usage(
   limits : Limits,
   max_work~ : Int32? = None,
 ) -> (CheckedValue, Int32, Int32)? {
-  if limits.max_nodes < 0 ||
-    limits.max_depth < 0 ||
-    limits.max_text_bytes < 0 ||
-    (max_work is Some(limit) && limit < 0) {
-    return None
+  guard recheck_budget(limits) is Some(budget) else { return None }
+  let work = match max_work {
+    Some(limit) => {
+      if limit < 0 {
+        return None
+      }
+      Some((limits, limit))
+    }
+    None => None
   }
-  let budget : RecheckBudget = {
-    nodes: limits.max_nodes,
-    text: limits.max_text_bytes,
-    max_depth: limits.max_depth,
-  }
-  let work = max_work.map(limit => (limits, limit))
   if recheck_value(value, contract, budget, 0, work~) {
     Some(
       (

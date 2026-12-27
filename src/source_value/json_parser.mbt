@@ -52,7 +52,7 @@ priv struct JsonDocument {
   mut completed_projected_row : JsonProjectedRow?
   mut discarded_child : Bool
   mut discard_value : Bool
-  mut string : (JsonString, Bool)?
+  mut string : JsonString?
   mut projection : JsonArrayProjection?
 }
 
@@ -157,10 +157,10 @@ fn JsonDocument::step(
   document.advanced = 0
   while document.advanced < quantum {
     document.advanced += 1
-    if document.string is Some((cursor, key)) {
+    if document.string is Some(cursor) {
       if cursor.advance(self, self.path) is Some((text, span)) {
         document.string = None
-        if key {
+        if cursor.key {
           self.path.push(Key(text))
           let parent = frames[frames.length() - 1]
           guard parent.container is ObjectFields(_, keys) else {
@@ -303,7 +303,7 @@ fn JsonDocument::step(
           document.finish_scalar(Bool(false), start)
         }
         Some(0x22) => {
-          document.string = Some((self.start_string(self.path), false))
+          document.string = Some(self.start_string(self.path))
           continue
         }
         Some(unit) if unit == 0x2d || is_digit(unit) =>
@@ -446,7 +446,7 @@ fn JsonDocument::step(
         self.path.push(Index(frame.next_index))
       }
       ObjectFields(_, _) => {
-        document.string = Some((self.start_string(self.path, key=true), true))
+        document.string = Some(self.start_string(self.path, key=true))
         continue
       }
     }

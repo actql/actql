@@ -9,7 +9,15 @@ pub(all) enum Utf8AdmissionIssue {
 ///|
 /// Optional projection of the typed result; all rejection reasons become None.
 pub fn utf8_length_within(text : String, limit : Int32) -> Int32? {
-  match admit_utf8_length(text, limit) {
+  if text.length() > limit {
+    return None
+  }
+  let prefix = ascii_prefix_length(text)
+  if prefix == text.length() {
+    return Some(prefix)
+  }
+  match
+    scan_utf8_suffix(text, limit.to_int64(), 2147483647, Int64::to_int, prefix) {
     Ok(bytes) => Some(bytes)
     Err(_) => None
   }
@@ -65,13 +73,31 @@ fn[Length] scan_utf8_length(
   }
   // ASCII has the same UTF-16 and UTF-8 length. Account for its prefix in
   // whole windows and continue the scalar scan at the first non-ASCII unit.
+  let ascii_index = ascii_prefix_length(text)
+  if ascii_index == text.length() {
+    return Ok(length(ascii_index.to_int64()))
+  }
+  scan_utf8_suffix(text, limit, window, length, ascii_index)
+}
+
+///|
+fn ascii_prefix_length(text : String) -> Int32 {
   let mut ascii_index = 0
   while ascii_index < text.length() && text[ascii_index].to_int() < 0x80 {
     ascii_index += 1
   }
-  if ascii_index == text.length() {
-    return Ok(length(ascii_index.to_int64()))
-  }
+  ascii_index
+}
+
+///|
+// The caller checked the UTF-16 lower bound and scanned the ASCII prefix.
+fn[Length] scan_utf8_suffix(
+  text : String,
+  limit : Int64,
+  window : Int32,
+  length : (Int64) -> Length,
+  ascii_index : Int32,
+) -> Result[Length, Utf8AdmissionIssue] {
   let consumed = ascii_index / window * window
   let mut remaining = limit - consumed.to_int64()
   let mut allowance = if remaining > window.to_int64() {

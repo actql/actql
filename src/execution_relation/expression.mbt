@@ -18,9 +18,9 @@ fn spend_control(budget : ControlBudget, units : Int32) -> Bool {
 
 ///|
 fn spend_control_text(budget : ControlBudget, text : String) -> Bool {
-  match @scalar.admit_utf8_length(text, budget.remaining) {
-    Ok(bytes) => spend_control(budget, bytes)
-    Err(_) => false
+  match @scalar.utf8_length_within(text, budget.remaining) {
+    Some(bytes) => spend_control(budget, bytes)
+    None => false
   }
 }
 

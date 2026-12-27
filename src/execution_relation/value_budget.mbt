@@ -148,7 +148,30 @@ fn charge_text(
   text : String,
   accounted~ : Bool = false,
 ) -> Bool {
-  charge_text_issue(b, text, accounted~) is None
+  let available = Int32::min(
+    b.limits.max_text_bytes - b.text,
+    remaining_value_work(b),
+  )
+  guard @scalar.utf8_length_within(text, available) is Some(size) else {
+    return false
+  }
+  debit_measured_text(b, text, accounted, size)
+  true
+}
+
+///|
+fn debit_measured_text(
+  b : ValueBudget,
+  text : String,
+  accounted : Bool,
+  size : Int32,
+) -> Unit {
+  b.text += size
+  b.work += size
+  b.storage_text += size
+  if !accounted {
+    b.storage_bytes += estimated_text_storage_bytes(text.length())
+  }
 }
 
 ///|
@@ -165,12 +188,7 @@ fn charge_text_issue(
   let available = Int32::min(text_remaining, work_remaining)
   match @scalar.admit_utf8_length(text, available) {
     Ok(size) => {
-      b.text += size
-      b.work += size
-      b.storage_text += size
-      if !accounted {
-        b.storage_bytes += estimated_text_storage_bytes(text.length())
-      }
+      debit_measured_text(b, text, accounted, size)
       None
     }
     Err(@scalar.LimitExceeded) if work_remaining < text_remaining =>

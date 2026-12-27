@@ -300,8 +300,8 @@ fn append_admitted_buffer_values(
     let charged = match columns {
       Some(layout) => charge_admitted_name(budget, layout[column].1)
       None => {
-        let field = @schema.field_at(input.schema, column).unwrap()
-        charge_text(budget, @schema.reference_name(field.name), accounted=true)
+        let name = @schema.field_reference_name_at(input.schema, column).unwrap()
+        charge_text(budget, name, accounted=true)
       }
     }
     if !charged || !measure(value, 2, budget) {
