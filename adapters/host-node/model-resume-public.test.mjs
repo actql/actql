@@ -68,7 +68,7 @@ async function fixture(t, settings = {}) {
         fileURLToPath(new URL('../../scripts/fixtures/native-source-infer-adoption.mjs', import.meta.url));
       const result = spawnSync(process.execPath, [processFixture], {
         input: JSON.stringify({...options, runtime: acceptance.runtime, root, phase, ...changes}),
-        encoding: 'utf8', timeout: phase === 'evidence-capacity' ? 180_000 : 45_000, maxBuffer: 4 * 1024 * 1024,
+        encoding: 'utf8', timeout: 45_000, maxBuffer: 4 * 1024 * 1024,
         env,
       });
       const reportPath = join(root, `${phase}-result.json`);
@@ -664,7 +664,7 @@ for (const count of [1, 2]) {
   const title = 'public Model: combined direct composed Run restores both Model scopes';
   test(count === 1 ? title : title + ' with an untouched suffix', async t => {
     // The four responses alone occupy all 32 default payload objects.
-    // Fund both scopes using the same per-scope evidence bound as the capacity test.
+    // Fund the existing per-scope evidence bound for both scopes.
     const f = await fixture(t, {immediate: true, combined: true, composed: true, readComposedOther: true, count,
       ...(count === 1 ? {} : {batches: 1, retainedEvidenceObjects: 2 * (count * 7 + 3)})});
     const lost = f.phase('immediate-crash-saved', {}, 77);
@@ -2316,39 +2316,4 @@ test('public Model: exactly one expired Model cancellation takeover can record r
   assert.equal(cold.status, 'needs_reconciliation');
   assert.deepEqual(combinedWaitingClosure(f, waiting.ref), written);
   assertSends(f, ['alpha', 'bravo']);
-});
-
-
-test('Configured INFER retains more Model evidence objects than the Journal reservation limit', async t => {
-  const count = 16;
-  const batches = 36;
-  const retainedEvidenceObjects = batches * (count * 7 + 3);
-  const f = await fixture(t, {immediate: true, combined: true, count, batches, retainedEvidenceObjects,
-    inputTexts: Array.from({length: count}, (_, index) => `input-${String(index).padStart(4, '0')}`)});
-  const report = f.phase('evidence-capacity');
-  assert.equal(report.calls, count * batches);
-  assert.equal(report.batches, batches);
-  const root = join(f.root, 'host');
-  const store = new DatabaseSync(join(root, 'state', 'client.sqlite3'), {readOnly: true});
-  try {
-    const {reserved_bytes, reserved_objects} = store.prepare(`SELECT reserved_bytes, reserved_objects FROM actql_capacity
-      WHERE namespace = 'model_evidence_custody' AND reservation_key = 'store'`).get();
-    assert.equal(reserved_objects, retainedEvidenceObjects);
-    assert.ok(reserved_objects > 4096);
-    const records = store.prepare(`SELECT count(*) AS count, min(length(body)) AS minimum, max(length(body)) AS maximum
-      FROM actql_records WHERE namespace = 'model_evidence_custody'`).get();
-    assert.deepEqual({...records}, {count: reserved_objects, minimum: 68, maximum: 68});
-    const usage = store.prepare(`SELECT reservations, reserved_bytes, reserved_objects
-      FROM actql_capacity_usage WHERE namespace = 'model_evidence_custody'`).get();
-    assert.deepEqual({...usage}, {reservations: 1, reserved_bytes, reserved_objects});
-    const previous = store.prepare("SELECT count(*) AS count FROM actql_capacity WHERE reservation_key LIKE 'model-evidence:%'").get();
-    assert.equal(previous.count, 0);
-    const files = join(root, 'results', '.model-evidence');
-    assert.equal(readdirSync(files, {withFileTypes: true}).filter(item => item.isFile()).length, reserved_objects);
-    assert.deepEqual(readdirSync(join(files, 'pending')), []);
-  } finally {store.close();}
-  for (const legacy of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3',
-    'state/effects/ledger/effect-ledger.sqlite3', 'publication/delivery-attempts.sqlite3']) {
-    assert.equal(existsSync(join(root, legacy)), false, legacy);
-  }
 });

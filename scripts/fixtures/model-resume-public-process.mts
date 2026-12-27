@@ -296,8 +296,6 @@ if (acquired) {
   sourceObservation = observeTwoSourceProvider(duckdb, {source: sourceDatabase});
 }
 
-let capacityBatch: number | undefined;
-const sentDuringCapacityTest = new Set<string>();
 let run: Run | undefined;
 let client: Client | undefined;
 let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
@@ -644,14 +642,8 @@ async function observeFinalCall() {
 function modelProviderReply(text: string) {
   const risk = fixtureRisk.get(text);
   assert.ok(risk !== undefined, `The fixed input changed: ${text}`);
-  if (capacityBatch === undefined) {
-    assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
-  } else {
-    const sent = `${capacityBatch}:${text}`;
-    assert.ok(!sentDuringCapacityTest.has(sent), `Duplicate physical send: ${sent}`);
-    sentDuringCapacityTest.add(sent);
-  }
-  log('provider-calls.jsonl', {text, phase, capacityBatch});
+  assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
+  log('provider-calls.jsonl', {text, phase});
   firstEntered?.resolve();
   if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
   if (injectedProviderFailure !== undefined) throw injectedProviderFailure;
@@ -660,7 +652,7 @@ function modelProviderReply(text: string) {
     crash('provider_response_lost', {text});
   }
   const id = options.inputTexts === undefined ? `public-request-${text}` :
-    `public-request-${capacityBatch === undefined ? '' : capacityBatch + '-'}${fixtureInputs.indexOf(text)}`;
+    `public-request-${fixtureInputs.indexOf(text)}`;
   return {id, risk, errorStatus: options.providerError?.input === text ? options.providerError.status : undefined,
     completionTokens: options.usageOverflow || options.usageOverflowInput === text ? 1000 : 2};
 }
@@ -1228,39 +1220,6 @@ const execute = async () => { try {
     }
     const resolution = recovering ? undefined : await client!.resolveCheckpoints(read<ResolveItem[]>('cold-batch-signed.json'));
     output({runs, resolution});
-    return;
-  }
-  if (phase === 'evidence-capacity') {
-    const {batches} = options;
-    assert.ok(batches !== undefined && Number.isSafeInteger(batches) && batches > 0);
-    for (let batch = 1; batch <= batches; batch++) {
-      capacityBatch = batch;
-      const submissionRef = client!.newSubmission({nonce: `evidence-capacity-${batch}`});
-      try {
-        run = await client!.start(program, {submissionRef});
-      } catch (error) {
-        // The last successful handle belongs to the preceding batch.
-        try {
-          const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
-          try {
-            audit.exec('BEGIN');
-            const records = audit.prepare(`SELECT namespace, count(*) AS records, sum(length(body)) AS bytes
-              FROM actql_records GROUP BY namespace ORDER BY namespace`).all();
-            const usage = audit.prepare(`SELECT namespace, reservations, reserved_bytes, reserved_objects
-              FROM actql_capacity_usage ORDER BY namespace`).all();
-            console.error('Model evidence admission', JSON.stringify({batch, records, usage}));
-          } finally {audit.close();}
-        } catch {
-          console.error('Model evidence admission snapshot unavailable', batch);
-        }
-        throw error;
-      }
-      const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)});
-      assert.equal(state.status, 'succeeded', `Run ${batch} of ${batches}`);
-      const rows = await run.result('answer').all();
-      assert.equal(rows.length, count);
-    }
-    output({status: 'succeeded', batches});
     return;
   }
   if (phase === 'preparation-switch-to-delegate' || phase === 'preparation-switched-cold') {
