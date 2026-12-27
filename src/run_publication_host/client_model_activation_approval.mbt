@@ -294,7 +294,6 @@ pub struct ClientModelPredecessorApproval {
   authority_cid : String
   priv scope_cid : String
   priv authorization : ClientEffectCheckpointAuthorization
-  priv approval : @checkpoint.ResumedApproval
 }
 
 ///|
@@ -354,11 +353,13 @@ pub fn[E] ClientClosedModelCheckpointOriginal::read_predecessor_approval(
       is Ok(authority_cid) else {
       return Err(custody_lost)
     }
-    Ok(Some({ authority_cid, scope_cid, authorization, approval, }))
+    Ok(Some({ authority_cid, scope_cid, authorization, }))
   })
 }
 
 ///|
+/// The archived signature establishes the authority of an already settled
+/// Entry. Only the successor's own approval can authorize a new dispatch.
 pub fn ClientModelPredecessorApproval::matches_account(
   self : Self,
   scope : @publication.BoundModelInvocationScope,
@@ -366,7 +367,6 @@ pub fn ClientModelPredecessorApproval::matches_account(
   at : String,
 ) -> Bool {
   self.scope_cid == @publication.model_invocation_scope_cid(scope) &&
-  @checkpoint.resumed_approval_current(self.approval, at) &&
   @values.timestamp_epoch_milliseconds(at) is Some(now) &&
   @values.timestamp_epoch_milliseconds(
     @publication.model_invocation_scope_valid_until(scope),
