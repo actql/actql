@@ -3023,6 +3023,18 @@ test "native publication close rejects a missing or replaced unselected sealed p
       let generation = writer.seal(unselected.object_name).unwrap()
       assert_eq(generation.size, unselected.generation.size)
       assert_not_eq(generation.inode, unselected.generation.inode)
+      assert_true(
+        store.open_payload_reader(
+          unselected.material_generation_cid,
+          expected_seal=unselected,
+        )
+        is Err(Filesystem(@filesystem.GenerationMismatch)),
+      )
+      assert_true(store.active_readers.is_empty())
+      assert_eq(
+        store.root.inspect_generation(unselected.object_name).unwrap(),
+        Some(generation),
+      )
     }
     let reader = store
       .open_payload_reader(selected.material_generation_cid)
