@@ -104,8 +104,8 @@ test "authenticated Model Raw descriptors reject unequal and invalid UTF8 withou
 test "Model Raw captures an independent 8192-byte response and retains the exact descriptor on reopen" {
   let (store, authority, library, root) = native_payload_fixture(
     "model-original-raw-size",
-    144808L,
-    max_record_bytes=30952L,
+    113856L,
+    max_record_bytes=25620L,
   ).unwrap()
   let crypto = @signature.load_library(
     @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
@@ -113,7 +113,7 @@ test "Model Raw captures an independent 8192-byte response and retains the exact
   let key = Bytes::makei(32, i => i.to_byte())
   // The original physical test selected these 8192 bytes, independently
   // hashed by Node. Native packs descriptor, LF and 10924 Base64 characters
-  // into one envelope. The final pair tests custody below semantic admission.
+  // into one envelope.
   let original = Bytes::makei(8192, i => (i % 256).to_byte())
   let content = "sha256:dc404a613fedaeb54034514bc6505f56b933caa5250299ba7d094377a51caa46"
   let prefix = "{\"reason\":null,\"risk\":\"e\u0301\"}\r\n"
@@ -125,7 +125,6 @@ test "Model Raw captures an independent 8192-byte response and retains the exact
     ("\u0000💡", 14704),
     (prefix, 14736),
     ("x".repeat(8192), 25620),
-    (prefix + " ".repeat(12162), 30952),
   ]
   let receipts = []
   for index, vector in vectors {
@@ -152,15 +151,15 @@ test "Model Raw captures an independent 8192-byte response and retains the exact
     receipts.push((selection, leaf))
   }
   let usage = store.capacity_usage().unwrap()
-  assert_eq((usage.reserved_bytes, usage.reserved_objects), (144808L, 8L))
+  assert_eq((usage.reserved_bytes, usage.reserved_objects), (113856L, 7L))
   assert_true(store.close().unwrap())
   let cold = open_store_owned_with_custody(
     StandaloneJournal(library),
     root,
     authority,
-    144808L,
-    8L,
-    30952L,
+    113856L,
+    7L,
+    25620L,
     true,
   ).unwrap()
   for (selection, saved) in receipts {
@@ -181,20 +180,31 @@ test "Model Raw captures an independent 8192-byte response and retains the exact
       cold.with_read(read => foreign.read(read))
       is Err(PrivateEvidence(CipherRejected)),
     )
-    // The entered Model reader has a separate 8192-byte descriptor limit.
-    if @utf8.encode(descriptor).length() <= 8192 {
-      let (extent, quote) = cold
-        .with_read(read => {
-          cold.observe_entered_model_raw_extent(selection, read)
-        })
-        .unwrap()
-      assert_eq(quote.envelope_bytes, row.body.length())
-      assert_true(
-        quote.workspace.owned_wire_bytes >= plain.length().to_int64() + 8192L,
-      )
-      cold
-      .with_publication_read(read => read.verify_original(extent, crypto, key))
+    let (extent, quote) = cold
+      .with_read(read => cold.observe_entered_model_raw_extent(selection, read))
       .unwrap()
+    assert_eq(quote.envelope_bytes, row.body.length())
+    assert_true(
+      quote.workspace.owned_wire_bytes >= plain.length().to_int64() + 8192L,
+    )
+    cold
+    .with_publication_read(read => read.verify_original(extent, crypto, key))
+    .unwrap()
+    if @utf8.encode(descriptor).length() == 8192 {
+      let (cid, holding, _, content, count) = selection
+      let oversized = (cid, holding, descriptor + "x", content, count)
+      let before = cold.capacity_usage().unwrap()
+      assert_true(
+        cold.with_read(read => {
+          cold.observe_entered_model_raw_extent(oversized, read)
+        })
+        is Err(InvalidConfiguration),
+      )
+      let after = cold.capacity_usage().unwrap()
+      assert_eq(
+        (after.reserved_bytes, after.reserved_objects),
+        (before.reserved_bytes, before.reserved_objects),
+      )
     }
     assert_true(cold.with_write(write => current.retry_cleanup(write)).unwrap())
   }

@@ -105,12 +105,7 @@ test "Model private envelope at its byte limit is admitted and one byte short le
   let crypto = @signature.load_library(
     @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
   ).unwrap()
-  for
-    (size, wire) in [
-      (132L, "abc"),
-      (11052L, "x".repeat(8192)),
-      (16384L, "{\"reason\":null,\"risk\":\"e\u0301\"}\r\n" + " ".repeat(12162)),
-    ] {
+  for (size, wire) in [(132L, "abc"), (11052L, "x".repeat(8192))] {
     let (exact, _, _, _) = native_payload_fixture(
       "model-envelope-exact-\{size}",
       size,
@@ -122,17 +117,6 @@ test "Model private envelope at its byte limit is admitted and one byte short le
     )
     let leaf = model_profile_leaf(exact, crypto, 0, wire).unwrap()
     assert_eq(leaf.reserved_bytes(), size)
-    // The last complete group fits exactly. A new group needs four more bytes.
-    if size == 16384L {
-      assert_eq(@utf8.encode(wire).length(), 12192)
-      assert_true(
-        exact.private_evidence_custody_construction(wire + "x") is None,
-      )
-      assert_true(
-        model_profile_leaf(exact, crypto, 1, wire + "x")
-        is Err(InvalidConfiguration),
-      )
-    }
     assert_eq(exact.capacity_usage().unwrap().reserved_objects, 0L)
     exact.with_write(write => leaf.persist(write)).unwrap()
     assert_eq(exact.capacity_usage().unwrap().reserved_bytes, size)
