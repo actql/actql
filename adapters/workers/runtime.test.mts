@@ -1,12 +1,11 @@
 import {createHash, timingSafeEqual} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
-import {build} from 'esbuild';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {build} from 'esbuild';
 import {ledgerUsageSnapshotHasPendingResources} from '../host-common/ledger-usage.mjs';
 import {createTestRuntime, runtimeProfile} from './runtime.mjs';
 
