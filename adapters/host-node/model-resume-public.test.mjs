@@ -178,7 +178,17 @@ test('public Model HTTPS rejects foreign signatures and original bindings withou
 
 test('public Model HTTPS pages original Checkpoints and answers each item independently', async t => {
   const f = await fixture(t, {transport: 'https'});
-  const first = f.phase('batch-model-answers', {}, 77);
+  const batch = f.phase('batch-model-answers', {resumeAfterAnswer: false});
+  assert.deepEqual(batch.first.map(result => result.status), ['committed', 'invalid', 'committed']);
+  assert.equal(batch.first[1].reason, 'ResolutionCheckpointMismatch');
+  assert.deepEqual(batch.second.map(result => result.status), ['duplicate', 'conflicting', 'committed']);
+  assert.deepEqual(batch.statuses, ['resuming', 'resuming', 'cancelled']);
+  assertSends(f, []);
+});
+
+test('public Model HTTPS preserves independent batch answers across a committed claim', async t => {
+  const f = await fixture(t, {transport: 'https'});
+  const first = f.phase('batch-model-claim-cut', {}, 77);
   assert.equal(first.boundary, 'model-batch-original-claim-committed');
   assert.deepEqual(first.detail.statuses, ['resuming', 'resuming', 'waiting_checkpoint']);
   assertSends(f, []);

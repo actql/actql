@@ -276,7 +276,7 @@ let batchApprovalCommitCut: typeof originalSqliteExec | undefined;
 let sourceCaptureReplyLost = false;
 if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
     options.sourceCaptureStop !== undefined || options.phase === 'cold-batch-answers' ||
-    options.phase === 'batch-model-answers') DatabaseSync.prototype.exec = function(sql) {
+    options.phase === 'batch-model-claim-cut') DatabaseSync.prototype.exec = function(sql) {
   if ((captureStage === 'preparing' || captureStage === 'roster' || captureStage === 'retained' || captureStage === 'terminal') &&
       /^COMMIT(?:\s|;|$)/iu.test(sql.trimStart()) &&
       this.location() === join(options.root, 'host', 'state', 'client.sqlite3') &&
@@ -389,7 +389,7 @@ assert.equal(new Set(fixtureInputs).size, count);
 const fixtureRisk = new Map(fixtureInputs.map((text, index) =>
   [text, ['high', 'low', 'medium'][index % 3]]));
 const batchInputs = ['alpha', 'bravo', 'charlie'];
-if (['batch-model-answers', 'batch-model-replay', 'cold-batch-answers', 'cold-batch-reopen',
+if (['batch-model-answers', 'batch-model-claim-cut', 'batch-model-replay', 'cold-batch-answers', 'cold-batch-reopen',
   'cold-batch-replay', 'cold-batch-wait'].includes(phase)) {
   // The fixture detects resends by input text. Each Run needs its own input.
   for (const text of batchInputs) fixtureRisk.set(text, 'high');
@@ -483,6 +483,11 @@ function savedBatchCheckpoints(database: DatabaseSync, references: RunReference[
     assert.equal(typeof wire, 'string');
     return JSON.parse(String(wire)) as BatchCheckpoint;
   });
+}
+function readBatchCheckpoints(references: RunReference[]): BatchCheckpoint[] {
+  const database = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+  try {return savedBatchCheckpoints(database, references);}
+  finally {database.close();}
 }
 let recoveryCommitRefusals = 0;
 const namespaceOperand = (value: unknown) =>
@@ -893,7 +898,7 @@ const execute = async () => { try {
     });
     return;
   }
-  if (phase === 'batch-model-answers') {
+  if (phase === 'batch-model-answers' || phase === 'batch-model-claim-cut') {
     const runs: Run[] = [];
     for (const [index, id] of ['a', 'b', 'c'].entries()) {
       const submissionRef = client!.newSubmission({nonce: `batch-${id}`});
@@ -924,6 +929,31 @@ const execute = async () => { try {
       signCheckpointAnswer(c, 'rejected', signer),
     ]);
     const references = runs.map(run => run.ref);
+    const mixedAnswers = [approveA, {...approveA, checkpointCid: c.checkpointCid}, approveB];
+    if (phase === 'batch-model-answers') {
+      const retained = () => readBatchCheckpoints(references).map(saved => ({
+        resolutionCid: saved.resolution_cid, intent: saved.resume_intent,
+      }));
+      const first = await client!.resolveCheckpoints(mixedAnswers);
+      assert.deepEqual((await client!.checkpoints()).items, [c]);
+      const before = retained();
+      assert.ok(before[0].intent);
+      assert.ok(before[1].intent);
+      assert.notEqual(before[0].resolutionCid, before[1].resolutionCid);
+      assert.equal(before[0].resolutionCid, first.results[0].resolutionCid);
+      assert.equal(before[1].resolutionCid, first.results[2].resolutionCid);
+      assert.deepEqual(before[2], {resolutionCid: null, intent: null});
+      const second = await client!.resolveCheckpoints([approveA, rejectB, rejectC]);
+      const after = retained();
+      assert.deepEqual(after.slice(0, 2), before.slice(0, 2));
+      assert.equal(after[2].intent, null);
+      assert.ok(after[2].resolutionCid);
+      assert.deepEqual((await client!.checkpoints()).items, []);
+      const statuses = await Promise.all(runs.map(async run => (await run.status()).status));
+      assert.equal(calls().length, 0);
+      output({first: first.results, second: second.results, statuses});
+      return;
+    }
     save('batch-model-originals.json', {references, pending: c, answers: [approveA, approveB, rejectB, rejectC]});
     const journal = path('host/state/client.sqlite3');
     // A committed claim lets the next process read the original duplicate
@@ -947,18 +977,14 @@ const execute = async () => { try {
         JSON.parse(saved.state).status)});
       return result;
     };
-    await client!.resolveCheckpoints([approveA, {...approveA, checkpointCid: c.checkpointCid}, approveB]);
+    await client!.resolveCheckpoints(mixedAnswers);
     assert.fail('Stop after the original batch and first claim commit, before the first Model call');
   }
   if (phase === 'batch-model-replay') {
     const {references, pending, answers: [approveA, approveB, rejectB, rejectC]} =
       read<{references: RunReference[]; pending: CheckpointSummary;
         answers: Awaited<ReturnType<typeof signCheckpointAnswer>>[]}>('batch-model-originals.json');
-    const retained = () => {
-      const db = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
-      try {return savedBatchCheckpoints(db, references);}
-      finally {db.close();}
-    };
+    const retained = () => readBatchCheckpoints(references);
     const before = retained();
     for (const [saved, answer] of [[before[0], approveA], [before[1], approveB]] as const) {
       assert.ok(saved.verified_wire);
