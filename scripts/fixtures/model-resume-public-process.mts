@@ -1685,7 +1685,7 @@ const execute = async () => { try {
             }) as typeof crypto.verify;
             syncBuiltinESMExports();
             let rolledBack = false;
-            expiredAnswerWriteFault = function(sql) {
+            expiredAnswerWriteFault = function(this: DatabaseSync, sql: string) {
               const outcome = originalSqliteExec.call(this, sql);
               if (!rolledBack && sql === 'BEGIN IMMEDIATE' &&
                   this.location() === path('host/state/client.sqlite3') &&
