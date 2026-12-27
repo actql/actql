@@ -43,6 +43,32 @@ const expectedRows = (count = 1, acquired = false) => [
   {id: acquired ? 3 : '3', outcome: 'ok', value: {reason: null, risk: 'medium'}},
 ].slice(0, count);
 
+function reportModelEvidenceTimeout(t, root, stderr) {
+  const progress = [...stderr.matchAll(/^Model evidence batch (\d+) (began|read)$/gm)];
+  const latest = stage => progress.findLast(([, , phase]) => phase === stage)?.[1];
+  const report = {batch: Number(latest('began') ?? 0), resultsRead: Number(latest('read') ?? 0)};
+  try {
+    const calls = readFileSync(join(root, 'provider-calls.jsonl'), 'utf8');
+    report.posts = calls.split('\n').length - 1;
+  } catch (error) {
+    report.postCountUnavailable = error.code;
+  }
+  try {
+    const database = new DatabaseSync(join(root, 'host/state/client.sqlite3'), {readOnly: true});
+    try {
+      database.exec('BEGIN');
+      report.records = database.prepare(`SELECT namespace, count(*) AS records FROM actql_records
+        WHERE namespace IN ('client_runs', 'committed_result', 'client_model_call_originals',
+          'client_model_call_settlements', 'model_evidence_custody') GROUP BY namespace ORDER BY namespace`).all();
+      report.reservations = database.prepare(`SELECT coalesce(sum(reservations), 0) AS count
+        FROM actql_capacity_usage`).get().count;
+    } finally {database.close();}
+  } catch (error) {
+    report.storeSnapshotUnavailable = error.code;
+  }
+  t.diagnostic(`Model evidence timeout ${JSON.stringify(report)}`);
+}
+
 async function fixture(t, settings = {}) {
   const options = settings.transport === 'https' ? settings : {...settings, adopted: true};
   // Bind the fixture to the actual directory before authoring its Source
@@ -73,6 +99,9 @@ async function fixture(t, settings = {}) {
       });
       const reportPath = join(root, `${phase}-result.json`);
       const report = existsSync(reportPath) ? read(`${phase}-result.json`) : undefined;
+      if (phase === 'evidence-capacity' && result.error?.code === 'ETIMEDOUT') {
+        reportModelEvidenceTimeout(t, root, result.stderr ?? '');
+      }
       assert.equal(result.error, undefined, `Process error: ${result.error}`);
       assert.equal(result.status, expectedExit,
         `${phase}: ${JSON.stringify(report)}\n${result.stderr}\n${result.stdout}`);

@@ -1275,6 +1275,7 @@ const execute = async () => { try {
     const retained: {submissionRef: SubmissionReference; ref: RunReference; runId: string; rows: unknown[]}[] = [];
     for (let batch = 1; batch <= batches; batch++) {
       capacityBatch = batch;
+      console.error(`Model evidence batch ${batch} began`);
       const nonce = `evidence-capacity-${batch}`;
       let submissionRef = client!.newSubmission({nonce});
       // A connection retains its epoch. Give each new batch a full Run
@@ -1311,6 +1312,7 @@ const execute = async () => { try {
       assert.equal(state.status, 'succeeded', `Run ${batch} of ${batches}`);
       const rows = await run.result('answer').all();
       assert.equal(rows.length, count);
+      console.error(`Model evidence batch ${batch} read`);
       if (batch === 1 || batch === batches) retained.push({submissionRef, ref: run.ref, runId: state.run_id, rows});
     }
     save('evidence-capacity-runs.json', retained);
