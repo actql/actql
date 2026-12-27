@@ -11,7 +11,9 @@ import test from 'node:test';
 import {promisify} from 'node:util';
 import * as moon from
   '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {remoteSiteControl} from '../host-common/remote-site-control.mjs';
+import {remoteTransferControl} from '../host-common/remote-transfer-control.mjs';
+import {siteControl} from '../host-common/site-control.mjs';
 import {residentHost as coordinatorCore} from '../../scripts/fixtures/resident-host.mjs';
 import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
 import {
@@ -23,11 +25,11 @@ import {
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const physicalCid = value =>
   `sha256:${createHash('sha256').update(value).digest('hex')}`;
-const runtime = runtimeCore(moon);
+const siteOperations = siteControl(moon);
 // The Site peer generates replies with the shared protocol.
 // Native journal tests exercise the physical persistence boundary.
-const control = runtime.remoteSiteControl;
-const transferControl = runtime.remoteTransferControl;
+const control = remoteSiteControl(moon);
+const transferControl = remoteTransferControl(moon);
 const scratch = fileURLToPath(new URL('../../../actql-test-runs/', import.meta.url));
 
 function openssl(root, ...arguments_) {
@@ -250,7 +252,7 @@ test('retained-input transport keeps its obligation across stale status and cust
     planned.catch(() => {});
     const path = '/v1/sites/site-a/generations/1/outbound';
     const tls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
-    const site = runtime.siteControl.create({key: 'site-a', generation: 1,
+    const site = siteOperations.create({key: 'site-a', generation: 1,
       runtimeRevision: cid('a'), maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
       maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n});
     const journal = control.createJournal(site);
@@ -675,7 +677,7 @@ test('outbound gateway dispatches without an inbound Site listener',
     assert.equal(altered.status, 404);
     assert.equal(gateway.pending(), 1);
 
-    const site = runtime.siteControl.create({
+    const site = siteOperations.create({
       key: 'site-a',
       generation: 1,
       runtimeRevision: cid('a'),
@@ -945,7 +947,7 @@ test('Accepted status can resolve dispatch before execution starts',
     assert.equal(control.pollDispatchBindingBody(envelope), '{}');
     assert.equal(JSON.parse(control.requestJson(received)).run_definition_cid,
       cid('0'));
-    const site = runtime.siteControl.create({
+    const site = siteOperations.create({
       key: 'site-a', generation: 1, runtimeRevision: cid('a'),
       maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
       maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n,
@@ -990,7 +992,7 @@ test('exact query is delivered and answered ahead of an unresolved dispatch',
       cert: certificates_.siteCertificate,
       key: certificates_.siteKey,
     };
-    const site = runtime.siteControl.create({
+    const site = siteOperations.create({
       key: 'site-a', generation: 1, runtimeRevision: cid('a'),
       maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
       maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n,
@@ -1137,7 +1139,7 @@ test('the exact Work receives accepted observations before mTLS ACK', {timeout: 
   waiting.catch(() => {});
   const wire = (await post(gateway.origin, `${path}/poll`, tls)).body;
   assert.equal(control.identity(control.pollDispatchRequest(control.admitPollDispatch(wire))), identity);
-  const site = runtime.siteControl.create({key: 'site-a', generation: 1,
+  const site = siteOperations.create({key: 'site-a', generation: 1,
     runtimeRevision: cid('a'), maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
     maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n});
   const journal = control.createJournal(site);
@@ -1198,7 +1200,7 @@ for (const boundary of ['before poll', 'after poll', 'after lost saved-cancellat
     t.after(() => gateway.close());
     const request = dispatch({dispatchId: `cancel-old-status-${boundary}`});
     coordinator.accept(commonDispatch(request));
-    const site = runtime.siteControl.create({key: 'site-a', generation: 1,
+    const site = siteOperations.create({key: 'site-a', generation: 1,
       runtimeRevision: cid('a'), maxConcurrentOperations: 4,
       maxConcurrentTransfers: 4, maxRetainedBytes: 1_048_576n,
       maxExecutionBytes: 1_048_576n});
@@ -1282,7 +1284,7 @@ for (const boundary of ['before poll', 'after poll']) {
     t.after(() => gateway.close());
     const request = dispatch({dispatchId: `release-old-status-${boundary}`});
     coordinator.accept(commonDispatch(request));
-    const site = runtime.siteControl.create({key: 'site-a', generation: 1,
+    const site = siteOperations.create({key: 'site-a', generation: 1,
       runtimeRevision: cid('a'), maxConcurrentOperations: 4,
       maxConcurrentTransfers: 4, maxRetainedBytes: 1_048_576n,
       maxExecutionBytes: 1_048_576n});
@@ -1346,7 +1348,7 @@ for (const receiver of ['durable', 'work', 'transport']) {
     t.after(() => gateway.close());
     const request = dispatch({dispatchId: `release-before-start-${receiver}`});
     coordinator.accept(commonDispatch(request));
-    const site = runtime.siteControl.create({key: 'site-a', generation: 1,
+    const site = siteOperations.create({key: 'site-a', generation: 1,
       runtimeRevision: cid('a'), maxConcurrentOperations: 4,
       maxConcurrentTransfers: 4, maxRetainedBytes: 1_048_576n,
       maxExecutionBytes: 1_048_576n});
@@ -1472,7 +1474,7 @@ test('outbound cancellation cannot admit work before dispatch', async t => {
   assert.equal(polled.status, 200);
   const envelope = control.admitPollDispatch(polled.body);
   const received = control.pollDispatchRequest(envelope);
-  const site = runtime.siteControl.create({
+  const site = siteOperations.create({
     key: 'site-a',
     generation: 1,
     runtimeRevision: cid('a'),
@@ -1742,7 +1744,7 @@ test(`integrated Cancel ignores an old released reply after later recovered loss
   assert.equal(polled.status, 200);
   const received = control.pollDispatchRequest(control.admitPollDispatch(polled.body));
   assert.equal(control.identity(received), control.identity(request));
-  const site = runtime.siteControl.create({key: 'site-a', generation: 1,
+  const site = siteOperations.create({key: 'site-a', generation: 1,
     runtimeRevision: cid('a'), maxConcurrentOperations: 4,
     maxConcurrentTransfers: 4, maxRetainedBytes: 1_048_576n,
     maxExecutionBytes: 1_048_576n});
@@ -2093,7 +2095,7 @@ test('placed consumer current follows its original Work across status waiters',
         assert.equal(observed.status, 200);
         assert.deepEqual(JSON.parse(observed.body), {query: JSON.stringify({challenge: operation}),
           reply: JSON.stringify({retained: operation})});
-        const site = runtime.siteControl.create({key: 'site-b', generation: 7,
+        const site = siteOperations.create({key: 'site-b', generation: 7,
           runtimeRevision: cid('a'), maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
           maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n});
         const dispatched = await post(gateway.origin, consumer + '/poll', consumerTls);
