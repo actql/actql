@@ -1545,9 +1545,25 @@ const execute = async () => { try {
       assert.equal(state.status, 'waiting_checkpoint');
       const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
       try {
-        const reservation = audit.prepare(`SELECT 1 FROM actql_records
-          WHERE namespace = 'client_source_capture_reservations' AND record_key = ?`);
-        assert.ok(reservation.get(state.run_id));
+        const key = summary.checkpointCid + '/source/0';
+        const holding = audit.prepare(`SELECT length(body) AS bytes FROM actql_records
+          WHERE namespace = 'model_evidence_custody' AND record_key = ?`);
+        const reservation = audit.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects
+          FROM actql_capacity WHERE namespace = 'publication_payload' AND reservation_key = ?`);
+        const reservationKey = 'model-checkpoint:' + key;
+        const original = holding.get(key);
+        assert.ok(typeof original?.bytes === 'number' && original.bytes > 0);
+        assert.deepEqual({...reservation.get(reservationKey)}, {bytes: original.bytes, objects: 1});
+        if (options.finishWaitingModel === 'expire') {
+          const expiresAt = Date.parse(summary.expiresAt);
+          assert.equal(expiresAt - Date.parse(summary.createdAt), options.modelAuthorizationLimits?.checkpoint_ttl_ms);
+          const signed = await signCheckpointAnswer(summary, 'approved', signer);
+          await new Promise(resolve => setTimeout(resolve, Math.max(0, expiresAt - wallClockNow() + 1)));
+          const resolution = await client!.resolveCheckpoints([signed]);
+          assert.deepEqual(resolution.results, [{
+            checkpointCid: summary.checkpointCid, status: 'expired', reason: 'CheckpointExpired',
+          }]);
+        }
         const cancellation = options.finishWaitingModel === 'cancel'
           ? await cancelPausedModelRun(run!, deadline)
           : undefined;
@@ -1556,8 +1572,9 @@ const execute = async () => { try {
           return observed.status === 'cancelled' ? observed : undefined;
         });
         assert.equal(closed.run_id, state.run_id);
-        await until(() => reservation.get(state.run_id) === undefined);
-        output({runId: closed.run_id, status: closed.status, sourceCaptureReleased: true, cancellation});
+        await until(() => holding.get(key) === undefined && reservation.get(reservationKey) === undefined);
+        output({runId: closed.run_id, status: closed.status, control: closed.control,
+          resultAvailable: closed.result_available, sourceCaptureReleased: true, cancellation});
         return;
       } finally {audit.close();}
     }

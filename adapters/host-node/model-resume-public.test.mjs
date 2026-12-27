@@ -1630,10 +1630,12 @@ for (const finishWaitingModel of ['cancel', 'expire']) {
   test(`public Source and Model local: ${finishWaitingModel} releases the waiting Source capture without restart`, async t => {
     const f = await fixture(t, {transport: 'local', acquired: true, permitCancellation: true,
       observeSourceModelBoundary: true, finishWaitingModel,
-      ...(finishWaitingModel === 'expire' ? {checkpointTtlMs: 6000} : {})});
+      ...(finishWaitingModel === 'expire' ? {modelAuthorizationLimits: {checkpoint_ttl_ms: 6000}} : {})});
     const closed = f.phase('wait');
     if (finishWaitingModel === 'cancel') assert.equal(closed.cancellation?.kind, 'accepted');
     assert.equal(closed.status, 'cancelled');
+    assert.equal(closed.control.physical_stop, 'confirmed');
+    assert.equal(closed.resultAvailable, false);
     assert.equal(closed.sourceCaptureReleased, true);
     assert.equal(closed.source.sourceReadSessions, 1);
     assertSends(f, []);
