@@ -773,9 +773,13 @@ test "only an unclaimed and unentered first refusal retains the Model producer s
   assert_true(retains(pending, None, ProviderUnchanged, false, false))
   assert_false(retains(pending, None, ProviderUnchanged, true, false))
   assert_true(retains(pending, None, ProviderUnavailable, true, false))
-  assert_false(retains(pending, None, ProviderUnavailable, false, false))
+  assert_true(retains(pending, None, ProviderUnavailable, false, false))
+  assert_false(retains(pending, None, ProviderUnavailable, false, true))
+  assert_false(retains(pending, Some(1L), ProviderUnavailable, false, false))
   assert_false(retains(pending, None, ProviderUnavailable, true, true))
-  assert_false(retains(pending, None, ProviderChanged, false, false))
+  assert_true(retains(pending, None, ProviderChanged, false, false))
+  assert_false(retains(pending, None, ProviderChanged, false, true))
+  assert_false(retains(pending, Some(1L), ProviderChanged, false, false))
   assert_false(retains(pending, Some(1L), ProviderChanged, true, false))
   assert_false(retains(pending, None, ProviderChanged, true, true))
   for
@@ -791,6 +795,8 @@ test "only an unclaimed and unentered first refusal retains the Model producer s
       },
     ] {
     assert_false(retains(intent, None, ProviderChanged, true, false))
+    assert_false(retains(intent, None, ProviderChanged, false, false))
     assert_false(retains(intent, None, ProviderUnavailable, true, false))
+    assert_false(retains(intent, None, ProviderUnavailable, false, false))
   }
 }

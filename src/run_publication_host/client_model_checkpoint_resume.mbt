@@ -864,6 +864,14 @@ fn ClientModelResumeLease::select_claim(
 }
 
 ///|
+fn model_resume_binding_refused(
+  provider : ClientModelProviderReplay,
+  authority_current : Bool,
+) -> Bool {
+  !authority_current || !(provider is ProviderUnchanged)
+}
+
+///|
 /// Called only after ruling out cancellation and any durable Model Entry.
 /// Only a unique occurrence can attest to the current provider selection.
 fn initial_model_pre_dispatch_refusal(
@@ -884,10 +892,7 @@ fn initial_model_pre_dispatch_refusal(
     !unresolved else {
     return false
   }
-  match provider {
-    ProviderUnchanged => !authority_current
-    ProviderChanged | ProviderUnavailable => authority_current
-  }
+  model_resume_binding_refused(provider, authority_current)
 }
 
 ///|
@@ -971,8 +976,8 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
     current,
   )
   let action = match action {
-    Ok(@checkpoint.ClaimIntent(generation, _)) if (
-        !authority_current || !(provider is ProviderUnchanged)
+    Ok(@checkpoint.ClaimIntent(generation, _)) if model_resume_binding_refused(
+        provider, authority_current,
       ) &&
       !cancelled => Ok(@checkpoint.ClaimInvalidated(generation))
     _ => action
