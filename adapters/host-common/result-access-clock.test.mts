@@ -399,21 +399,6 @@ test('one public Result operation has one durable clock observation', async () =
   assert.notStrictEqual(input.state.operations.at(-1), operation);
 });
 
-test('delivery retains its initial permission across writes and grant expiry', async () => {
-  let allowed = true;
-  const input = fixture({grantEnd: instant(0), authorize: () => allowed, afterWrite(state) {
-    allowed = false;
-    state.wall = instant(1);
-  }});
-  await input.deliver();
-  assert.deepEqual(input.state.authorizations.map(value => value.delivery.stage), ['attempt']);
-  assert.deepEqual(input.state.grantChecks, [instant(0)]);
-  assert.equal(input.state.records.at(-1)!.state, 'succeeded');
-  await assert.rejects(input.deliver(), {code: 'ResultDeliveryDenied'});
-  assert.equal(input.state.attempts.length, 1);
-  assert.equal(input.state.finishes, 1);
-});
-
 test('a cancelled delivery stops at the next boundary and keeps its accepted prefix', async () => {
   const abort = new AbortController();
   const input = fixture({afterWrite() { abort.abort(); }});

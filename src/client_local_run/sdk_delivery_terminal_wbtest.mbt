@@ -386,6 +386,12 @@ async test "shared saved Result success returns its material before offering the
     max_output_bytes: None,
     limits,
   }
+  let at = "2026-10-13T00:00:06.000Z"
+  let expired = "2026-10-13T00:00:06.001Z"
+  let now = Ref(at)
+  let allowed = Ref(true)
+  let authorization_checks = Ref(0)
+  let observations : Array[String] = []
   let grant = selected
     .issue_result_grant(
       ["jsonl"],
@@ -395,14 +401,13 @@ async test "shared saved Result success returns its material before offering the
         data_ceiling_cid: "sha256:" + "1".repeat(64),
         max_bytes: 16L,
         max_uses: 1,
-        expires_at: "2026-10-14T00:00:00.001Z",
+        expires_at: at,
         authorization_context_cid: "sha256:" + "2".repeat(64),
       },
       "sha256:" + "3".repeat(64),
       limits,
     )
     .unwrap()
-  let at = "2026-10-13T00:00:06.000Z"
   let original : @host.ClientSavedResultReadMaterials = {
     publication,
     selected,
@@ -419,6 +424,8 @@ async test "shared saved Result success returns its material before offering the
   let events : Array[String] = []
   let journal : @host.ClientSavedResultJournal[Unit, Unit, Unit, String] = {
     read_original: read => {
+      authorization_checks.val += 1
+      guard allowed.val else { return Err(SavedResultAccessDenied) }
       guard read is ReadSavedResult(observed) else {
         abort("Expected an original Result read")
       }
@@ -470,6 +477,8 @@ async test "shared saved Result success returns its material before offering the
     {
       write: bytes => {
         assert_eq(bytes, delivered)
+        now.val = expired
+        allowed.val = false
         events.push("write bytes")
         Ok(())
       },
@@ -479,13 +488,20 @@ async test "shared saved Result success returns its material before offering the
         Ok(())
       },
     },
-    { read: () => Ok(at), },
+    {
+      read: () => {
+        observations.push(now.val)
+        Ok(now.val)
+      },
+    },
     () => false,
   ).unwrap()
   assert_eq(events, [
     "START Write", "open material", "write bytes", "return material", "finish sink",
     "terminal Write",
   ])
+  assert_eq(observations, [at, expired])
+  assert_eq(authorization_checks.val, 1)
   assert_true(result.origin is FirstDelivery)
   assert_eq(result.confirmed, 8L)
   assert_eq(result.sha256, sdk_payload_expected_delivery_hash)
@@ -537,6 +553,21 @@ async test "shared saved Result success returns its material before offering the
   assert_eq(record.state, "succeeded")
   assert_eq(record.delivery_attempt_cid, delivery_key)
   assert_eq(record.result_delivery_receipt_cid, Some(receipt_key))
+  guard @json.parse(@publication.publication_contract_json(result.record))
+    is Object(terminal_record) else {
+    fail("Expected the original terminal record")
+  }
+  assert_eq(terminal_record.get("observed_at"), Some(Json::string(expired)))
+  let fresh = { ..request, attempt_id: "sdk-read-after-expiry", }
+  let admit : Result[
+    @host.ClientSavedResultAdmission[Unit],
+    @host.ClientSavedResultReadIssue[String],
+  ] = @host.prepare_client_saved_result_read(fresh, expired, original, (), _ => {
+    abort("An expired new read must not open the grant-use point")
+  })
+  assert_true(
+    admit is Err(SavedResultIssuanceFailure(DeliveryIssuanceExpiredGrant)),
+  )
   guard @json.parse(receipt_wire) is Object(receipt) else {
     fail("Expected the returned Host release receipt")
   }
