@@ -7,6 +7,7 @@ import {chmodSync, closeSync, lstatSync, openSync, realpathSync, unlinkSync} fro
 import {lstat, readFile, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import {setTimeout as pause} from 'node:timers/promises';
 import {connect, type Client} from '@actql/node';
 import type {RunState} from '@actql/sdk';
 import type {BigIntStats, Stats} from 'node:fs';
@@ -44,6 +45,7 @@ let client: Client | undefined, execution: Execution | undefined, primary: Error
   failed = false, terminal: RunState | undefined;
 let closeFailure: ErrorCode | undefined, closeFailed = false, closeReturned = false;
 let reportFailure: ErrorCode | undefined, reportFailed = false;
+const observationDeadline = AbortSignal.timeout(30_000);
 // The combined Local Store creates payload allocations in this directory.
 const staging = resolve('.actql/results');
 const journal = resolve('.actql/state/client.sqlite3');
@@ -123,13 +125,47 @@ const publicState = (state: RunState | undefined) => state === undefined ? undef
   cancellationRequested: state.control?.cancellation_requested,
   terminalCode: state.terminal_error?.code,
 });
+
+async function waitForSavedFailure(ref: Execution['ref']): Promise<RunState> {
+  const database = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const original = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_submitted_intents'");
+    for (;;) {
+      observationDeadline.throwIfAborted();
+      assert.equal(faultFailed, false);
+      for (const {body} of original.all()) {
+        assert(body instanceof Uint8Array);
+        const row = JSON.parse(Buffer.from(body).toString('utf8')) as {run_state_original?: string | null};
+        if (row.run_state_original == null) continue;
+        const saved = JSON.parse(row.run_state_original) as {run_definition_cid: string; state: string};
+        if (saved.run_definition_cid !== ref.runDefinitionCid) continue;
+        const state = JSON.parse(saved.state) as RunState;
+        if (state.status === 'failed' && state.control?.physical_stop === 'confirmed') return state;
+      }
+      await pause(10, undefined, {signal: observationDeadline});
+    }
+  } finally {
+    database.close();
+  }
+}
+
 try {
   client = await connect({mode: 'local', profile: 'mock',
     installation: {directory: '.actql', observation}});
   const source = await readFile('deal-review.program.json', 'utf8');
   execution = await client.startSource(source, {format: 'json', stopBefore: 'commit'});
   await save('.started.json', {ref: execution.ref}); // Original, before wait.
+  // The same mode fault also fences Read. Keep it until the original failure
+  // and confirmed cleanup are durable, then observe through the public SDK.
+  const saved = await waitForSavedFailure(execution.ref);
+  assert.equal(armed, true);
+  assert.equal(lstatSync(staging).mode & 0o200, 0);
+  assert.equal(saved.result_available, false);
+  await save('.saved-before-restoring.json', {ref: execution.ref, state: saved});
+  restoreStaging();
   terminal = await execution.wait();
+  assert.equal(terminal.run_id, saved.run_id);
+  assert.equal(terminal.revision, saved.revision);
   await save('.wait.json', {ref: execution.ref, state: terminal});
   assert.equal(faultFailed, false);
   assert.equal(armed, true, 'No delivered fault is not a failed-publication test');
@@ -150,8 +186,7 @@ try {
   originalRun = true;
 } catch (error) {failed = true; primary = error as ErrorCode;}
 finally {DatabaseSync.prototype.exec = sqliteExec;}
-// Restore the original same-inode directory BEFORE the first close. Cleanup
-// receives no repeated close, alternate owner, or manually removed Store data.
+// Restore the same directory even if the fault or durable observation failed.
 try {restoreStaging();}
 catch (error) {faultFailed = true; faultFailure ??= error as ErrorCode;}
 try {
