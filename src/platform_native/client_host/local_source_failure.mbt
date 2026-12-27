@@ -506,7 +506,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   source_failure~ : NativeLocalSourceReadFailure? = None,
   model_failure~ : @publication.BoundModelHttpFailure? = None,
   refused_model_entry~ : (@publication.BoundModelInvocationScope, Int32, String)? = None,
-  stopped_http_entry~ : (@publication.BoundModelInvocationScope, Int32, String)? = None,
+  stopped_http_entry~ : NativeStoppedFileModelEntry? = None,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
@@ -607,8 +607,8 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
           }
           let mut supersede_producer_stop = false
           let mut stopped_target = None
-          let prior_unknown = if stopped_http_entry
-            is Some((scope, slot, attempt)) {
+          let mut model_unknown = None
+          let prior_unknown = if stopped_http_entry is Some(stopped) {
             guard start is FirstValuesStart(start) &&
               start.target_claim is None &&
               execution_unknown &&
@@ -645,17 +645,42 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
               is Some({ control: Some((_, true)), .. })) {
               return Err(CustodyLost)
             }
-            match
-              confirm_unsettled_file_model_entry(
-                run,
-                scope,
-                slot,
-                attempt,
-                self.max_snapshot_bytes,
-                operations.reads,
-              ) {
-              Ok(_) => ()
-              Err(issue) => return Err(issue)
+            match stopped {
+              OriginalEntry(scope, slot, attempt) =>
+                match
+                  confirm_unsettled_file_model_entry(
+                    run,
+                    scope,
+                    slot,
+                    attempt,
+                    self.max_snapshot_bytes,
+                    operations.reads,
+                  ) {
+                  Ok(_) => ()
+                  Err(issue) => return Err(issue)
+                }
+              DependentEntry(entry) => {
+                guard original.run_state_original is None &&
+                  original.run_state_observation == Some((0L, None)) &&
+                  run.publication_binding == Some(publisher.store_binding) else {
+                  return Err(CustodyLost)
+                }
+                match
+                  require_unsettled_model_ordinal(
+                    operations.reads,
+                    @publication.model_invocation_scope_cid(entry.scope),
+                    entry.entry.slot,
+                    entry.attempt_cid,
+                  ).bind(_ => {
+                    journal.confirm_dependent_model_entry(
+                      entry,
+                      operations.reads,
+                    )
+                  }) {
+                  Ok(locator) => model_unknown = Some(locator)
+                  Err(issue) => return Err(issue)
+                }
+              }
             }
             if original.run_state_original is Some(_) {
               guard original.restored_state_original is Some(saved) &&
@@ -802,6 +827,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             current,
             operations~,
             model_failure~,
+            model_unknown~,
             control=Some(control),
             supersede_producer_stop~,
             stopped_target~,
