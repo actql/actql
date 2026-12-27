@@ -799,23 +799,33 @@ pub fn client_model_provider_replay(
   expected : ClientModelProviderSelection,
   selected : FixedArray[ClientModelProviderSelection],
 ) -> ClientModelProviderReplay {
-  guard expected.provider_cid is Some(original) else {
-    return ProviderUnavailable
-  }
+  model_provider_occurrence_replay(expected, selected).unwrap_or(
+    ProviderUnavailable,
+  )
+}
+
+///|
+/// A restored occurrence with no binding proves a missing selection. An
+/// ambiguous or incomplete inventory cannot supply initial stop evidence.
+fn model_provider_occurrence_replay(
+  expected : ClientModelProviderSelection,
+  selected : FixedArray[ClientModelProviderSelection],
+) -> ClientModelProviderReplay? {
+  guard expected.provider_cid is Some(original) else { return None }
   let mut provider = None
   for candidate in selected {
     if candidate.task_index == expected.task_index {
-      guard provider is None && candidate.provider_cid is Some(cid) else {
-        return ProviderUnavailable
-      }
-      provider = Some(cid)
+      guard provider is None else { return None }
+      provider = Some(
+        match candidate.provider_cid {
+          Some(cid) if cid == original => ProviderUnchanged
+          Some(_) => ProviderChanged
+          None => ProviderUnavailable
+        },
+      )
     }
   }
-  match provider {
-    Some(cid) if cid == original => ProviderUnchanged
-    Some(_) => ProviderChanged
-    None => ProviderUnavailable
-  }
+  provider
 }
 
 ///|
@@ -855,7 +865,7 @@ fn ClientModelResumeLease::select_claim(
 
 ///|
 /// Called only after ruling out cancellation and any durable Model Entry.
-/// A missing provider cannot establish that the approved route changed.
+/// Only a unique occurrence can attest to the current provider selection.
 fn initial_model_pre_dispatch_refusal(
   intent : @checkpoint.ResumeIntentView,
   source_generation : Int64?,
@@ -876,8 +886,7 @@ fn initial_model_pre_dispatch_refusal(
   }
   match provider {
     ProviderUnchanged => !authority_current
-    ProviderChanged => authority_current
-    ProviderUnavailable => false
+    ProviderChanged | ProviderUnavailable => authority_current
   }
 }
 
@@ -939,10 +948,11 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
     )
   }
   let scope = @checkpoint.model_invocation_grant_scope(grant)
-  let provider = client_model_provider_replay(
+  let replay = model_provider_occurrence_replay(
     client_model_provider_selection(scope),
     providers,
   )
+  let provider = replay.unwrap_or(ProviderUnavailable)
   let authority_current = match current_account {
     None => true
     Some(account) => {
@@ -1031,7 +1041,8 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
         }).bind(write => {
           // This CAS closes the original pending approval without ever issuing
           // a resume lease. An expired/replaced claim cannot prove the same.
-          if initial_model_pre_dispatch_refusal(
+          if replay is Some(_) &&
+            initial_model_pre_dispatch_refusal(
               intent,
               checkpoint.source_read_entered_generation,
               provider,
