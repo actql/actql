@@ -906,6 +906,7 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
   now : () -> Double,
   retain_resume : (NativeLocalEffectResumeOriginal) -> Unit,
   remember_return : (NativeLocalStoreOperationIssue) -> Unit,
+  project_file_store_only~ : Bool,
   retain_record? : (NativeClientRunRecord) -> Unit,
   resume_pending~ : Bool = false,
   registered_application~ : Bool = false,
@@ -913,6 +914,16 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
   effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[String?, NativeLocalEffectCheckpointActionIssue] {
   self.with_restored_effect_approval(journal, now, remember_return, () => {
+    // The constructor prepares the candidate. Only the original Checkpoint
+    // Read authenticates and installs approval_original. Check every member
+    // here, before signing, rejecting, or reopening any saved answer.
+    if project_file_store_only {
+      guard self.selected.kind == @checkpoint.EffectSet &&
+        self.approval_original is Some(approval) &&
+        approval.is_project_file_store_set() else {
+        return Err(Restoration(Journal(ForeignRun)))
+      }
+    }
     let record = match action {
       Reconcile | Approve if self.target_original is Some(original) &&
         original.record.state.status == @publication.Resuming =>

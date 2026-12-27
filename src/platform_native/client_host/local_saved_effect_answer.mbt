@@ -700,16 +700,6 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
     self.restore(
       limits, journal, operation, store, original, runtime, selected, action, now,
     )
-    // The Operator needs no current Project input to answer this already
-    // authenticated STORE set. Only its restored, ordered members can select
-    // this route. The original reviewer and current Account still decide.
-    if project_file_store_only {
-      guard selected.kind == @checkpoint.EffectSet &&
-        self.review.unwrap().approval_original is Some(approval) &&
-        approval.is_project_file_store_set() else {
-        return Err(SavedEffectAnswerAdoption(Journal(ForeignRun)))
-      }
-    }
     if configured_reviewer is Some((principal, account)) {
       let scope = @host.client_request_authority_scope_cid(selected.request())
       guard account() is Some(wire) &&
@@ -755,6 +745,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
             )
           }
         },
+        project_file_store_only~,
         resume_pending=true,
         registered_application=answer is ResumeApplication(_),
         configured_reviewer~,
