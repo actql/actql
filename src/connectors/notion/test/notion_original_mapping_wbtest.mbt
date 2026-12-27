@@ -12,7 +12,7 @@ fn notion_original_execution() -> (
     #|{"connector_manifest_cid":"sha256:ccdfb98851b6634e16c16abeeba92830c095afde416c153b53fa2d7e0c685c36","conversions":[],"mapping_contract_cid":"sha256:a82497e7bc6d0e0f7d159a5b650e19ef1203ca2b5cdfbde86e8548c919611ab8","mapping_ref":"mapping:notion.fixture.v1","permission_rules":[{"effect_kind":"update","permissions":["scope:write"],"selector_class":"id","write_fields":["Amount","End","Plain","Start"]}],"primary_identity":"Id","required_fields":[],"required_permissions":[],"resource_identity_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","row_mapping":{"Amount":{"field":"amount","null_behavior":"reject"},"End":{"field":"end","null_behavior":"write_null"},"Plain":{"field":"plain","null_behavior":"reject"},"Start":{"field":"start","null_behavior":"reject"}},"schema":"actql.mapping_contract/0.1","target_ref":"connector://notion/pages","target_schema":{"additional_properties":false,"fields":{"Amount":{"nullable":false,"precision":20,"scale":2,"type":"decimal"},"End":{"nullable":true,"type":"date"},"Id":{"nullable":false,"type":"string"},"Plain":{"nullable":false,"type":"string"},"Start":{"nullable":false,"type":"date"}},"nullable":false,"type":"object"},"target_schema_identity":"sha256:fa87f47ff197b647873f2da040ee50dce2ff6e7d26a51e1d607a78328bbdfc48","version":"fixture","writable_fields":["Amount","End","Plain","Start"]}
   let document =
     #|{"version":"actql/0.1","id":"notion-original-property-values","stages":[{"id":"values","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"amount":{"type":"decimal","precision":20,"scale":2,"nullable":false},"end":{"type":"date","nullable":true},"plain":{"type":"string","nullable":false},"start":{"type":"date","nullable":false}},"rows":[{"id":"one","amount":"9007199254740993.25","start":"2024-02-29","end":null,"plain":"2024-02-29"},{"id":"two","amount":"-9007199254740993.25","start":"2024-03-01","end":"2024-03-02","plain":"2024-03-01"}]},"as":"selected"}],"results":{"out":{"from":"selected","fields":["plain","end","id","start","amount"]}},"effects":{"save":{"update":{"target":"connector://notion/pages","mapping":"mapping:notion.fixture.v1","from":{"result":"out"},"id":"id","set":{"Amount":{"field":"amount"},"End":{"field":"end"},"Plain":{"field":"plain"},"Start":{"field":"start"}}}}}}],"results":{"published":{"from":{"stage":"values","result":"out"}}}}
-  let (program, environment, limits) = local_mapped_effect_fixture(
+  let (program, environment, limits) = @mapped.environment(
     document, prefix, mapping,
   )
   let prepared = @publication_host.prepare_client_effect_computation(
@@ -23,7 +23,7 @@ fn notion_original_execution() -> (
     [],
     limits,
   ).unwrap()
-  checked_original_effect_execution(prepared)
+  @mapped.execute(prepared)
 }
 
 ///|
@@ -81,7 +81,7 @@ fn notion_mapping_row(
 ///|
 test "checked Notion Mapping writes preserve exact Decimal and nullable ranges from their own Result occurrence" {
   let (captured, inputs, execution) = notion_original_execution()
-  let (owner, exported, stream) = checked_original_export(
+  let (owner, exported, stream) = @mapped.open_export(
     captured,
     inputs,
     execution,
@@ -229,13 +229,13 @@ test "checked Notion Mapping writes preserve exact Decimal and nullable ranges f
     @strategy.retire_captured_effect_checked_proposal_row(row)
   }
   owner.close()
-  values_effect_export_test_close(captured, inputs, execution)
+  @mapped.close(captured, inputs, execution)
 }
 
 ///|
 test "a checked Mapping never projects a partial Decimal row from a small export batch" {
   let (captured, inputs, execution) = notion_original_execution()
-  let (owner, _, stream) = checked_original_export(
+  let (owner, _, stream) = @mapped.open_export(
     captured,
     inputs,
     execution,
@@ -249,13 +249,13 @@ test "a checked Mapping never projects a partial Decimal row from a small export
   )
   assert_true(@execution.finish_completed_output_export(stream) is Err(Closed))
   owner.close()
-  values_effect_export_test_close(captured, inputs, execution)
+  @mapped.close(captured, inputs, execution)
 }
 
 ///|
 async test "returning captured Mapping inputs across an await fences the next row and publication" {
   let (captured, inputs, execution) = notion_original_execution()
-  let (owner, exported, stream) = checked_original_export(
+  let (owner, exported, stream) = @mapped.open_export(
     captured,
     inputs,
     execution,
@@ -312,5 +312,5 @@ async test "returning captured Mapping inputs across an await fences the next ro
   @strategy.retire_captured_effect_checked_proposal_row(pending)
   @execution.cancel_completed_output_export(stream)
   owner.close()
-  values_effect_export_test_close(captured, inputs, execution)
+  @mapped.close(captured, inputs, execution)
 }

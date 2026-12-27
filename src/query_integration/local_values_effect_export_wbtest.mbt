@@ -52,58 +52,6 @@ test "single-task Local Effect refuses borrow outside the original Request" {
 }
 
 ///|
-fn values_effect_export_test_limits() -> (
-  @execution.RetainedRowDecodeLimits,
-  @publication_host.PublicationOutputExportLimits,
-) {
-  let wire = row_wire_limits()
-  (
-    { max_bytes: 10000, max_nodes: 1000, max_depth: 20, max_text_bytes: 10000, },
-    {
-      max_result_fields: 10,
-      max_result_mapping_work: 100,
-      max_result_order_work: 1000,
-      max_result_workspace_entries: 20,
-      max_rows: 10,
-      values: {
-        max_nodes: 1000,
-        max_text_bytes: 10000,
-        max_depth: 20,
-        max_work: 10000,
-      },
-      payload_wire: wire,
-      logical_wire: wire,
-      schema: {
-        max_fields: 10,
-        max_bytes: 10000,
-        max_nodes: 1000,
-        max_depth: 20,
-      },
-      max_batch_bytes: 64,
-    },
-  )
-}
-
-///|
-// Select the independent authored name through the original local inventory,
-// rather than assuming an Effect/member/public Result array position.
-fn values_effect_export_test_index(
-  inputs : @strategy.CapturedEffectInputs,
-  name : String,
-) -> Int32 raise {
-  for index in 0..<@strategy.captured_effect_local_result_count(inputs) {
-    let result = @strategy.captured_effect_local_result_at(inputs, index).unwrap()
-    let occurrence = @strategy.captured_any_result_borrow_occurrence(
-      @strategy.captured_effect_local_result_borrow(result),
-    )
-    if @execution.managed_result_occurrence_name(occurrence) == name {
-      return index
-    }
-  }
-  fail("missing original local Result")
-}
-
-///|
 fn values_effect_export_test_finish(
   exported : @strategy.CapturedEffectLocalResultExport,
 ) -> (@execution.CompletedRelationExportReceipt, Array[String]) raise {
@@ -133,28 +81,12 @@ fn values_effect_export_test_finish(
 }
 
 ///|
-fn values_effect_export_test_close(
-  captured : @strategy.CapturedEffectRunDAG,
-  inputs : @strategy.CapturedEffectInputs,
-  execution : @client_local_host.LocalValuesExecution,
-) -> Unit raise {
-  @strategy.release_captured_effect_inputs(inputs) |> ignore
-  assert_true(execution.close())
-  let usage = @resources.ledger_usage(
-    @strategy.captured_dag_ledger(@strategy.captured_effect_run_dag(captured)),
-  )
-  assert_eq(usage.held_bytes, 0L)
-  assert_eq(usage.reserved_retention_bytes, 0L)
-  assert_eq(usage.reserved_execution_bytes, 0L)
-}
-
-///|
 test "Local Values Effect export binds each original local Result and keeps empty Relation schema" {
   for empty in [false, true] {
     let (captured, inputs, execution) = values_effect_export_fixture(empty~)
-    let (rows, limits) = values_effect_export_test_limits()
+    let (rows, limits) = @mapped.export_limits()
     for name in ["out", "other"] {
-      let index = values_effect_export_test_index(inputs, name)
+      let index = @mapped.result_index(inputs, name)
       let value = execution
         .prepare_effect_result_export(
           captured, inputs, index, rows, 100, 10000, limits,
@@ -198,7 +130,7 @@ test "Local Values Effect export binds each original local Result and keeps empt
         },
       )
     }
-    values_effect_export_test_close(captured, inputs, execution)
+    @mapped.close(captured, inputs, execution)
   }
 }
 
@@ -206,7 +138,7 @@ test "Local Values Effect export binds each original local Result and keeps empt
 test "Local Values Effect export refuses a same-byte foreign Run or pin set before borrowing rows" {
   let (captured, inputs, execution) = values_effect_export_fixture()
   let (foreign, foreign_inputs, foreign_execution) = values_effect_export_fixture()
-  let (rows, limits) = values_effect_export_test_limits()
+  let (rows, limits) = @mapped.export_limits()
   assert_true(
     execution.prepare_effect_result_export(
       foreign, foreign_inputs, 0, rows, 100, 10000, limits,
@@ -227,15 +159,15 @@ test "Local Values Effect export refuses a same-byte foreign Run or pin set befo
   )
   assert_eq(execution.rows().unwrap(), ["{\"value\":1}"])
   assert_eq(foreign_execution.rows().unwrap(), ["{\"value\":1}"])
-  values_effect_export_test_close(captured, inputs, execution)
-  values_effect_export_test_close(foreign, foreign_inputs, foreign_execution)
+  @mapped.close(captured, inputs, execution)
+  @mapped.close(foreign, foreign_inputs, foreign_execution)
 }
 
 ///|
 test "Local Values Effect export observes original alias retirement without closing Compute" {
   let (captured, inputs, execution) = values_effect_export_fixture()
-  let (rows, limits) = values_effect_export_test_limits()
-  let index = values_effect_export_test_index(inputs, "out")
+  let (rows, limits) = @mapped.export_limits()
+  let index = @mapped.result_index(inputs, "out")
   let value = execution
     .prepare_effect_result_export(
       captured, inputs, index, rows, 100, 10000, limits,
@@ -255,14 +187,14 @@ test "Local Values Effect export observes original alias retirement without clos
   assert_true(value.captured_export() is None)
   assert_eq(execution.rows().unwrap(), ["{\"value\":1}"])
   value.close()
-  values_effect_export_test_close(captured, inputs, execution)
+  @mapped.close(captured, inputs, execution)
 }
 
 ///|
 test "Local Values Effect export keeps original row and field bounds without losing the completed Run" {
   let (captured, inputs, execution) = values_effect_export_fixture()
-  let (rows, limits) = values_effect_export_test_limits()
-  let index = values_effect_export_test_index(inputs, "out")
+  let (rows, limits) = @mapped.export_limits()
+  let index = @mapped.result_index(inputs, "out")
   assert_true(
     execution.prepare_effect_result_export(
       captured,
@@ -298,7 +230,7 @@ test "Local Values Effect export keeps original row and field bounds without los
   assert_eq(actual, ["{\"value\":1}"])
   @execution.cancel_completed_relation_export_receipt(receipt)
   value.close()
-  values_effect_export_test_close(captured, inputs, execution)
+  @mapped.close(captured, inputs, execution)
   assert_true(
     execution.prepare_effect_result_export(
       captured, inputs, index, rows, 100, 10000, limits,
@@ -310,7 +242,7 @@ test "Local Values Effect export keeps original row and field bounds without los
 ///|
 test "Local Values ordinary Named Result export preserves its canonical payload after shared bridge extraction" {
   let (captured, inputs, execution) = values_effect_export_fixture()
-  let (rows, limits) = values_effect_export_test_limits()
+  let (rows, limits) = @mapped.export_limits()
   let value = match
     execution.prepare_result_export(0, rows, 100, 10000, limits) {
     Ok(value) => value
@@ -348,7 +280,7 @@ test "Local Values ordinary Named Result export preserves its canonical payload 
   )
   value.close()
   assert_eq(execution.rows().unwrap(), ["{\"value\":1}"])
-  values_effect_export_test_close(captured, inputs, execution)
+  @mapped.close(captured, inputs, execution)
 }
 
 ///|
@@ -374,7 +306,7 @@ test "Result exporter selection keeps an original Cells completion independent o
   assert_true(
     @strategy.captured_any_result_borrow_cell_output(borrow) is Some(_),
   )
-  let (_, limits) = values_effect_export_test_limits()
+  let (_, limits) = @mapped.export_limits()
   let preparation = @strategy.start_captured_any_result_borrow_export(
     borrow,
     {
@@ -415,8 +347,8 @@ test "Result exporter selection keeps an original Cells completion independent o
 ///|
 test "Result exporter selection keeps Resident bridge ownership and revoked pins fail closed" {
   let (captured, inputs, execution) = values_effect_export_fixture()
-  let (rows, limits) = values_effect_export_test_limits()
-  let index = values_effect_export_test_index(inputs, "out")
+  let (rows, limits) = @mapped.export_limits()
+  let index = @mapped.result_index(inputs, "out")
   let result = @strategy.captured_effect_local_result_at(inputs, index).unwrap()
   let borrow = @strategy.captured_effect_local_result_borrow(result)
   assert_true(
@@ -462,5 +394,5 @@ test "Result exporter selection keeps Resident bridge ownership and revoked pins
   assert_true(managed.captured_export() is None)
   managed.close()
   assert_eq(execution.rows().unwrap(), ["{\"value\":1}"])
-  values_effect_export_test_close(captured, inputs, execution)
+  @mapped.close(captured, inputs, execution)
 }

@@ -1,0 +1,17 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/physical_resources" @resources,
+  "actql/actql/physical_strategy_host" @strategy,
+  "actql/actql/canonical_json" @identity,
+  "moonbitlang/core/json",
+  "actql/actql/check_environment" @environment,
+  "actql/actql/stage_syntax" @syntax,
+  "actql/actql/program_check",
+  "actql/actql/sha256" @sha,
+  "moonbitlang/core/encoding/utf8",
+  "actql/actql/execution_relation" @execution,
+  "actql/actql/run_publication_host" @publication_host,
+  "actql/actql/client_local_host",
+  "actql/actql/run_publication" @publication,
+}

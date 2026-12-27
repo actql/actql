@@ -1,0 +1,14 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/connectors/notion/catalog" @property_catalog,
+  "actql/actql/physical_strategy_host" @strategy,
+  "actql/actql/value_admission" @admitted,
+  "actql/actql/encode_core" @encode,
+  "moonbitlang/core/encoding/utf8",
+  "actql/actql/execution_relation" @execution,
+  "actql/actql/run_publication_host" @publication_host,
+  "actql/actql/client_local_host",
+  "moonbitlang/core/async",
+  "actql/actql/mapped_effect_fixture" @mapped,
+} for "wbtest"

@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/mapped_effect_fixture"
+
+import {
+  "actql/actql/client_local_host",
+  "actql/actql/execution_relation",
+  "actql/actql/physical_strategy_host",
+  "actql/actql/program_check",
+  "actql/actql/run_publication",
+  "actql/actql/run_publication_host",
+}
+
+// Values
+pub fn close(@physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectInputs, @client_local_host.LocalValuesExecution) -> Unit raise
+
+pub fn compile_allowed(@run_publication_host.PreparedClientEffectComputation) -> (@run_publication_host.ClientEffectAllowedRun, @run_publication.PublicationContract, @run_publication.RunEvidenceValue)
+
+pub fn environment(String, String, String, graph? : Bool) -> (String, @program_check.CheckEnvironment, @run_publication_host.ClientEffectComputationLimits)
+
+pub fn execute(@run_publication_host.PreparedClientEffectComputation) -> (@physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectInputs, @client_local_host.LocalValuesExecution) raise
+
+pub fn export_limits() -> (@execution_relation.RetainedRowDecodeLimits, @run_publication_host.PublicationOutputExportLimits)
+
+pub fn open_export(@physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectInputs, @client_local_host.LocalValuesExecution, max_batch_bytes? : Int32?) -> (@client_local_host.LocalValuesEffectResultExport, @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedOutputExport) raise
+
+pub fn result_index(@physical_strategy_host.CapturedEffectInputs, String) -> Int32 raise
+
+pub fn row_wire_limits() -> @execution_relation.RowWireLimits
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

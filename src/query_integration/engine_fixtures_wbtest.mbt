@@ -62,13 +62,7 @@ fn input_cursor(text : String) -> @decode.Cursor {
 
 ///|
 fn row_wire_limits() -> @execution.RowWireLimits {
-  {
-    max_columns: 100,
-    max_order_work: 10000,
-    max_bytes: 100000,
-    max_nodes: 10000,
-    max_depth: 100,
-  }
+  @mapped.row_wire_limits()
 }
 
 ///|

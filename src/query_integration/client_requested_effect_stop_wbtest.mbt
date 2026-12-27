@@ -75,7 +75,7 @@ fn check_requested_effect_stop_projection(
   )
   // An equal-body compiled Run is a different nominal admission. It may not
   // borrow the original capture even when its definition bytes happen to match.
-  let (other, other_definition, _) = captured_subject_compile_allowed(prepared)
+  let (other, other_definition, _) = @mapped.compile_allowed(prepared)
   assert_eq(
     @publication.publication_contract_json(other_definition),
     @publication.publication_contract_json(definition),

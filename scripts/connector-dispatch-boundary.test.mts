@@ -122,7 +122,6 @@ test('reviewed public fixtures can exercise only their selected connector', t =>
   write('src/connectors/notion/catalog/moon.pkg', '');
   const original = 'import "../connectors/github/test/github-comment-exchange.fixture.mjs";';
   write(entry, original);
-  write(manifest, catalogImport + ' for "wbtest"');
   checkConnectorDispatchBoundary(root);
   write(entry, original + '\nconst foreign = "gmail:message:send";');
   assert.throws(() => checkConnectorDispatchBoundary(root), /adopted-operator-effect.fixture.mts: expected 0, found 1/u);
@@ -130,6 +129,12 @@ test('reviewed public fixtures can exercise only their selected connector', t =>
   write('adapters/workers/product.mts', 'import "./adopted-operator-effect.fixture.mjs";');
   assert.throws(() => checkConnectorDispatchBoundary(root), /product.mts: expected 0, found 1/u);
   rmSync(join(root, 'adapters/workers/product.mts'));
+  const formerFixture = 'src/query_integration/notion_original_mapping_wbtest.mbt';
+  write(formerFixture, 'test "Notion" {}');
+  assert.throws(() => checkConnectorDispatchBoundary(root), /notion_original_mapping_wbtest.mbt: expected 0, found 1/u);
+  rmSync(join(root, formerFixture));
+  write(manifest, catalogImport + ' for "wbtest"');
+  assert.throws(() => checkConnectorDispatchBoundary(root), /src\/query_integration\/moon.pkg: expected 0, found 1/u);
   write(manifest, catalogImport);
   assert.throws(() => checkConnectorDispatchBoundary(root), /src\/query_integration\/moon.pkg: expected 0, found 1/u);
 });

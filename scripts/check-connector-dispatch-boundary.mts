@@ -34,9 +34,7 @@ const ownedIntegrationFixtures = new Map([
   ['adapters/workers/adopted-operator-effect.fixture.mts', 'github'],
   ['adapters/workers/adopted-operator-effect.test.mts', 'github'],
   ['adapters/workers/model-http-transport.test.mts', 'openai'],
-  ['src/query_integration/notion_original_mapping_wbtest.mbt', 'notion'],
 ]);
-const notionConformanceCatalog = 'actql/actql/connectors/notion/catalog';
 // Dedicated fixture packages compile these imports as ordinary package inputs.
 const connectorFixtureManifests = new Set([
   'src/connectors/duckdb/conformance/moon.pkg',
@@ -106,12 +104,10 @@ function literalValue(token: string) {
 function scanConnectorDispatch(source: string, names: ReadonlySet<string>, words: RegExp, path: string): Violation[] {
   const result: Violation[] = [];
   const fixtureConnector = isTest(path) ? ownedIntegrationFixtures.get(path) : undefined;
-  const notionTestOnly = path === 'src/query_integration/moon.pkg' &&
-    !productionPackageImports(source).includes('connectors/notion/catalog');
   const add = (text: string, line: number, module = false) => {
     const dependency = module ? connectorDependency(path, text, names) : undefined;
     if (dependency !== undefined) {
-      if (dependency !== fixtureConnector && !(notionTestOnly && text === notionConformanceCatalog)) {
+      if (dependency !== fixtureConnector) {
         result.push({line, token: text, kind: 'dependency'});
       }
     } else if (module && jsSource.test(path) && !isTest(path) && isConnectorTestFixture(text)) {

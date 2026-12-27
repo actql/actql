@@ -75,99 +75,13 @@ fn checked_original_update_execution() -> (
   @strategy.CapturedEffectInputs,
   @client_local_host.LocalValuesExecution,
 ) raise {
-  checked_original_effect_execution(checked_original_update_prepared())
-}
-
-///|
-fn checked_original_effect_execution(
-  prepared : @publication_host.PreparedClientEffectComputation,
-) -> (
-  @strategy.CapturedEffectRunDAG,
-  @strategy.CapturedEffectInputs,
-  @client_local_host.LocalValuesExecution,
-) raise {
-  let (allowed, definition, _) = captured_subject_compile_allowed(prepared)
-  let bound = @publication_host.bind_client_effect_compiled_run(
-    prepared, allowed, definition,
-  ).unwrap()
-  let registry = registered_installed_sequence_contracts()
-  let values = @identity.stringify_value(
-    registered_values(),
-    100000,
-    10000,
-    100,
-  )
-  let fragment = Some(
-    @identity.stringify_value(registered_fragment(), 100000, 10000, 100),
-  )
-  let capacity = @client_local_host.client_effect_local_ledger_limits(
-    prepared,
-    registry,
-    values,
-    fragment,
-    None,
-  ).unwrap()
-  let captured = @publication_host.open_prepared_source_free_client_effect_run(
-    bound, capacity,
-  ).unwrap()
-  let configured = @client_local_host.configure_source_free_effect_local_retained_host(
-    bound,
-    captured,
-    registry,
-    values,
-    fragment,
-    None,
-  ).unwrap()
-  let execution = @client_local_host.execute_retained_effect_local_tasks_guarded(
-    configured,
-    captured,
-    64,
-    1000,
-    () => true,
-  ).unwrap()
-  let inputs = @strategy.pin_captured_effect_sources(captured, 2).unwrap()
-  (captured, inputs, execution)
-}
-
-///|
-fn checked_original_export(
-  captured : @strategy.CapturedEffectRunDAG,
-  inputs : @strategy.CapturedEffectInputs,
-  execution : @client_local_host.LocalValuesExecution,
-  max_batch_bytes~ : Int32? = None,
-) -> (
-  @client_local_host.LocalValuesEffectResultExport,
-  @strategy.CapturedEffectLocalResultExport,
-  @execution.CompletedOutputExport,
-) raise {
-  let (rows, limits) = values_effect_export_test_limits()
-  let limits = match max_batch_bytes {
-    None => limits
-    Some(max_batch_bytes) => { ..limits, max_batch_bytes, }
-  }
-  let index = values_effect_export_test_index(inputs, "out")
-  let export_owner = execution
-    .prepare_effect_result_export(
-      captured, inputs, index, rows, 100, 10000, limits,
-    )
-    .unwrap()
-  let exported = export_owner.captured_export().unwrap()
-  let preparation = @strategy.captured_effect_local_result_export_preparation(
-    exported,
-  )
-  while !@execution.advance_completed_result_relation_export(preparation, 64).unwrap().0 {
-    ()
-  }
-  let stream = @execution.finish_completed_result_relation_export_preparation(
-    preparation,
-  ).unwrap()
-  (export_owner, exported, stream)
+  @mapped.execute(checked_original_update_prepared())
 }
 
 ///|
 test "actual Captured Mapping uses only its original typed Result row and current export" {
   let (captured, inputs, execution) = checked_original_update_execution()
-  let (export_owner, exported, stream) = checked_original_export(
+  let (export_owner, exported, stream) = @mapped.open_export(
     captured, inputs, execution,
   )
   let plan = @strategy.prepare_captured_effect_proposal_plan(
@@ -178,8 +92,8 @@ test "actual Captured Mapping uses only its original typed Result row and curren
     )
     .unwrap()
     .unwrap()
-  let (rows, limits) = values_effect_export_test_limits()
-  let index = values_effect_export_test_index(inputs, "out")
+  let (rows, limits) = @mapped.export_limits()
+  let index = @mapped.result_index(inputs, "out")
   let separate_owner = execution
     .prepare_effect_result_export(
       captured, inputs, index, rows, 100, 10000, limits,
@@ -287,14 +201,14 @@ test "actual Captured Mapping uses only its original typed Result row and curren
   @strategy.retire_captured_effect_checked_proposal_row(second_checked)
   @execution.cancel_completed_output_export(stream)
   @strategy.cancel_captured_effect_proposal_plan(plan)
-  values_effect_export_test_close(captured, inputs, execution)
+  @mapped.close(captured, inputs, execution)
 }
 
 ///|
 test "captured Mapping funds original changes and selector before their writers" {
   let (captured, inputs, execution) = checked_original_update_execution()
-  let (rows, limits) = values_effect_export_test_limits()
-  let index = values_effect_export_test_index(inputs, "out")
+  let (rows, limits) = @mapped.export_limits()
+  let index = @mapped.result_index(inputs, "out")
   let owner = execution
     .prepare_effect_result_export(
       captured, inputs, index, rows, 100, 10000, limits,
@@ -428,7 +342,7 @@ test "captured Mapping funds original changes and selector before their writers"
   }
   @execution.cancel_completed_output_export(stream)
   owner.close()
-  values_effect_export_test_close(captured, inputs, execution)
+  @mapped.close(captured, inputs, execution)
 }
 
 ///|
@@ -442,11 +356,9 @@ test "source-free CREATE funds exact proposal bytes and refuses a cancelled prop
     [],
     computation_limits,
   ).unwrap()
-  let (captured, inputs, execution) = checked_original_effect_execution(
-    prepared,
-  )
-  let (rows, limits) = values_effect_export_test_limits()
-  let result_index = values_effect_export_test_index(inputs, "out")
+  let (captured, inputs, execution) = @mapped.execute(prepared)
+  let (rows, limits) = @mapped.export_limits()
+  let result_index = @mapped.result_index(inputs, "out")
   let owner = execution
     .prepare_effect_result_export(
       captured, inputs, result_index, rows, 100, 10000, limits,
@@ -454,7 +366,7 @@ test "source-free CREATE funds exact proposal bytes and refuses a cancelled prop
     .unwrap()
   defer {
     owner.close()
-    values_effect_export_test_close(captured, inputs, execution)
+    @mapped.close(captured, inputs, execution)
   }
   let preparation = @strategy.captured_effect_local_result_export_preparation(
     owner.captured_export().unwrap(),

@@ -1,47 +1,4 @@
 ///|
-// Existing Compiler/admission/Values runtime only. The allow evidence uses
-// explicit fixture Host metadata, not production authorization or a new Owner.
-fn captured_subject_compile_allowed(
-  prepared : @publication_host.PreparedClientEffectComputation,
-) -> (
-  @publication_host.ClientEffectAllowedRun,
-  @publication.PublicationContract,
-  @publication.RunEvidenceValue,
-) {
-  let manifests = @publication_host.admit_client_compilation_manifests(
-    @environment.compiler_grammar_manifest_wire(),
-    @environment.compiler_barrier_contract_manifest_wire(),
-    100000,
-    10000,
-    100,
-  ).unwrap()
-  let compiled = @publication_host.issue_prepared_client_effect_compilation(
-    prepared,
-    manifests,
-    @publication_host.client_standard_values_sequence_limits(),
-    1000,
-    10000,
-    1000000,
-    100000,
-    100,
-  ).unwrap()
-  let allowed = @publication_host.issue_client_effect_allowed_run(
-    compiled,
-    native_publication_cid("captured-subject-fixture-execution-context"),
-    native_publication_cid("captured-subject-fixture-host-policy"),
-    "2027-01-01T00:00:00.000Z",
-  ).unwrap()
-  let definition = @publication_host.issue_client_effect_run_definition(
-    allowed, "scope", "local-effect-export", "2026-09-25T00:00:00.000Z", "2027-01-01T00:00:00.000Z",
-  ).unwrap()
-  (
-    allowed,
-    definition,
-    @publication_host.client_effect_compilation_template(compiled),
-  )
-}
-
-///|
 fn captured_subject_compiled_run(
   prepared : @publication_host.PreparedClientEffectComputation,
 ) -> (
@@ -50,9 +7,7 @@ fn captured_subject_compiled_run(
   @publication.RunEvidenceValue,
   @strategy.CapturedEffectRunDAG,
 ) {
-  let (allowed, definition, template) = captured_subject_compile_allowed(
-    prepared,
-  )
+  let (allowed, definition, template) = @mapped.compile_allowed(prepared)
   let bound = @publication_host.bind_client_effect_compiled_run(
     prepared, allowed, definition,
   ).unwrap()
@@ -132,9 +87,7 @@ fn check_captured_subject_original(
   )
   // Even an equal-body Run Definition cannot replace this actual compiled
   // admission: another issuance has its own nominal admission/compilation.
-  let (other_allowed, other_definition, _) = captured_subject_compile_allowed(
-    prepared,
-  )
+  let (other_allowed, other_definition, _) = @mapped.compile_allowed(prepared)
   assert_eq(
     @publication.publication_contract_json(other_definition),
     @publication.publication_contract_json(definition),

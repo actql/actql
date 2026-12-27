@@ -216,6 +216,8 @@ for (const [path, body] of [
     installedConsumerContracts('local', 'registered_installed_contracts')],
   ['src/query_integration/pinned_engine_contracts_wbtest.mbt',
     installedConsumerContracts('client_local_host', 'registered_installed_sequence_contracts')],
+  ['src/mapped_effect_fixture/pinned_engine_contracts.generated.mbt',
+    installedConsumerContracts('client_local_host', 'registered_installed_sequence_contracts')],
   ['src/sourceview_resolution/keyed_execution_contracts_test.mbt',
     nativeValuesLines.join('\n') + '\n'],
   ['src/native_values_integration/pinned_engine_contracts_wbtest.mbt',

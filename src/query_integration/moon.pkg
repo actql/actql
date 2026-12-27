@@ -5,7 +5,7 @@ import {
   "actql/actql/connectors/bigquery/read" @bigquery_read,
   "actql/actql/connectors/kintone/catalog" @kintone_catalog,
   "actql/actql/connectors/kintone/host" @kintone_host,
-  "actql/actql/connectors/notion/catalog" @property_catalog,
+  "actql/actql/mapped_effect_fixture" @mapped,
   "actql/actql/connectors/snowflake/catalog" @snowflake_response,
   "actql/actql/connectors/snowflake/description" @snowflake_description,
   "actql/actql/connectors/snowflake/read" @snowflake_read,
@@ -124,7 +124,6 @@ import {
   "actql/actql/client_local_preparation" @local_input,
   "actql/actql/client_local_run" @local_run,
   "actql/actql/client_host_buffers" @buffers,
-  "moonbitlang/core/async",
 } for "wbtest"
 
 options(
