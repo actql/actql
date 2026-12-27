@@ -4,6 +4,7 @@ import {closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, rena
 import {getCompileCacheDir} from 'node:module';
 import {dirname, join} from 'node:path';
 import {Script} from 'node:vm';
+import {nodeCompileCacheAllowed} from './compile-cache.mjs';
 import packageCustody from './initial-control-package-custody.cjs';
 
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
@@ -45,7 +46,7 @@ export async function loadInstalledHostComponent<Runtime>() {
   const code = '"use strict";(()=>{' + source.slice(0, end.index) + ';return ' + end[1] + ';})()';
   let path: string | undefined, cachedData: Buffer | undefined;
   try {
-    const dir = getCompileCacheDir();
+    const dir = nodeCompileCacheAllowed() ? getCompileCacheDir() : undefined;
     if (dir && ownCacheDirectory(dir)) {
       path = join(dir, `actql-1-${process.version}-${process.arch}-${id}`);
       cachedData = readCachedData(path, componentCid);

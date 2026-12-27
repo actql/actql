@@ -2,8 +2,11 @@
 // Node may decline this optional optimization; execution remains unchanged.
 import * as nodeModule from 'node:module';
 
+export function nodeCompileCacheAllowed() {
+  return !process.env.NODE_V8_COVERAGE &&
+    !process.execArgv.includes('--experimental-test-coverage');
+}
+
 export function enableNodeCompileCache() {
-  if (process.env.NODE_V8_COVERAGE ||
-      process.execArgv.includes('--experimental-test-coverage')) return;
-  return nodeModule.enableCompileCache?.();
+  if (nodeCompileCacheAllowed()) return nodeModule.enableCompileCache?.();
 }

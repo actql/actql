@@ -226,12 +226,23 @@ test('Host execution and component CID use the same bytes across processes and c
   const component = '_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
   const cache = join(root, 'code-cache');
   const source = (v: string) => 'const f=()=>' + JSON.stringify(v) + ';export{f as instantiate};';
-  const run = (v: string, disabled = false, interruptWrite = false) => {
+  const run = (v: string, {disabled = false, interruptWrite = false, coverage = false} = {}) => {
     const body = source(v);
     put(root, component, body);
     const output = execFileSync(process.execPath, ['--input-type=module', '-e', `
       import {loadInstalledHostComponent} from './${loader}';
       import {createRequire, syncBuiltinESMExports} from 'node:module';
+      import assert from 'node:assert/strict';
+      let cacheLookups = 0;
+      if (${JSON.stringify(coverage)}) {
+        const module = createRequire(import.meta.url)('node:module');
+        const getCompileCacheDir = module.getCompileCacheDir;
+        module.getCompileCacheDir = () => {
+          cacheLookups++;
+          return getCompileCacheDir();
+        };
+        syncBuiltinESMExports();
+      }
       const {module, componentCid, saveCache} = await loadInstalledHostComponent();
       const value = module.instantiate();
       if (${JSON.stringify(interruptWrite)}) {
@@ -243,9 +254,11 @@ test('Host execution and component CID use the same bytes across processes and c
         syncBuiltinESMExports();
       }
       saveCache?.();
+      if (${JSON.stringify(coverage)}) assert.equal(cacheLookups, 0);
       console.log(JSON.stringify({value, componentCid}));
     `], {cwd: root, encoding: 'utf8', env: {...process.env, NODE_COMPILE_CACHE: cache,
-      NODE_DISABLE_COMPILE_CACHE: disabled ? '1' : undefined}});
+      NODE_DISABLE_COMPILE_CACHE: disabled ? '1' : undefined,
+      NODE_V8_COVERAGE: coverage ? join(root, 'coverage') : undefined}});
     assert.deepEqual(JSON.parse(output), {value: v,
       componentCid: 'sha256:' + createHash('sha256').update(body).digest('hex')});
   };
@@ -263,6 +276,10 @@ test('Host execution and component CID use the same bytes across processes and c
   const damaged = Buffer.from(saved);
   damaged[damaged.length - 1] ^= 1;
   writeFileSync(entry, damaged);
+  run('first', {coverage: true});
+  assert.deepEqual(readFileSync(entry), damaged);
+  run('coverage', {coverage: true});
+  assert.equal(files().length, 1);
   run('first');
   assert.notDeepEqual(readFileSync(entry), damaged);
   run('second');
@@ -271,9 +288,9 @@ test('Host execution and component CID use the same bytes across processes and c
   writeFileSync(other, saved);
   run('second');
   assert.notDeepEqual(readFileSync(other), saved);
-  run('interrupted', false, true);
+  run('interrupted', {interruptWrite: true});
   assert.equal(files().length, 2);
-  run('disabled', true);
+  run('disabled', {disabled: true});
   assert.equal(files().length, 2);
   // A regular file at the cache root cannot contain a version directory, even as root.
   rmSync(cache, {recursive: true});
