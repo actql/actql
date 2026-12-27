@@ -96,3 +96,59 @@ export async function exercise(originals: WorkerdHostInstallation['originals']) 
 export default {async fetch(request: Request) {
   return Response.json(await exercise(await request.json()));
 }};
+
+function valuesAccount(outcome: 'allow' | 'deny') {
+  const entry = (entry_id: string, resource: string, operations: string[], decision = 'allow') => ({
+    entry_id, outcome: decision, principal: {any_of: ['local-cli']}, connection: {any_of: ['local']},
+    resource: {any_of: [resource]}, operation: {any_of: operations}, exclusions: [],
+  });
+  return new TextEncoder().encode(JSON.stringify({
+    version: 'actql-execution-account-config/0.1', account_id: 'local-cli',
+    entries: [entry('local-result-original-read', 'result', ['read']),
+      entry('local-run-control', 'run', ['cancel', 'publish', 'read', 'submit']),
+      entry('protected-values', 'source-free-values', ['write'], outcome)],
+  }));
+}
+
+export async function exerciseProtected(originals: WorkerdHostInstallation['originals']) {
+  const starts: unknown[] = [];
+  const cleanups: unknown[] = [];
+  const failures: unknown[] = [];
+  const installation = testInstallation(originals, (name, detail) => {
+    if (name === 'physical_start_reserved') starts.push(detail);
+    if (name === 'dispatch_cleanup_completed') cleanups.push(detail);
+    if (name === 'dispatch_failed') failures.push(detail);
+  });
+  const protectedValues: {account: Uint8Array | undefined} = {account: undefined};
+  const open = installWorkersHost({...installation, protectedValues});
+  const missing = await refusal(() => open(options));
+  const submit = (client: Client, requestId = 'protected-original') =>
+    client.startSource('SELECT 7 AS n', {format: 'sql', requestId});
+  async function denied(client: Client, requestId?: string) {
+    try { await submit(client, requestId); }
+    catch (error) {
+      const outcome = getSubmissionOutcome(error);
+      if (outcome?.kind !== 'preparation_failed') throw error;
+      return {submissionRef: outcome.submissionRef, code: outcome.problem.code, intentCid: outcome.intentCid};
+    }
+    throw new Error('Protected Values executed');
+  }
+  protectedValues.account = valuesAccount('deny');
+  const first = await session(await open(options), client => denied(client));
+  protectedValues.account = undefined;
+  const lost = await refusal(() => open(options));
+  protectedValues.account = valuesAccount('allow');
+  const changed = await refusal(() => open(options));
+  protectedValues.account = valuesAccount('deny');
+  const cold = await session(await open(options), async client => {
+    const saved = await client.lookupSubmission(first.submissionRef);
+    if (saved.kind !== 'preparation_failed') throw new Error(saved.kind);
+    return {saved: {submissionRef: saved.submissionRef, code: saved.problem.code, intentCid: saved.intentCid},
+      next: await denied(client, 'protected-next')};
+  });
+  const beforeAllow = {starts: starts.length, cleanups: cleanups.length};
+  const allow = installWorkersHost({...installation, protectedValues: {account: valuesAccount('allow')}});
+  const result = await session(await allow(options), async client => read(await submit(client)));
+  const reopened = await session(await allow(options), async client => read(await client.attach(result.ref)));
+  return {missing, lost, changed, first, cold, beforeAllow, result, reopened, starts, cleanups, failures};
+}

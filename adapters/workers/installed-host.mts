@@ -29,12 +29,16 @@ export type WorkerdInstalledRuntime = InstalledSdkOperations & Parameters<typeof
     Readonly<{$tag: 1; _0: unknown}> | Readonly<{$tag: 0; _0: {_0: string; _1: string}}>;
   clientOpenInstalledWorkerdSdk(wire: string, source: string, digest: string, state: string,
     operatorHome: string, options: unknown, filesystem: object, crypto: unknown,
-    journal: object, now: () => number, projectDirectory: string): InstalledRuntimeOpening<unknown>;
+    journal: object, now: () => number, projectDirectory: string,
+    protectedAccount: Uint8Array | undefined): InstalledRuntimeOpening<unknown>;
   clientInitializeInstalledLocalPorts: Initialize;
 };
 
 export type WorkerdHostInstallation = Readonly<{
   originals: RuntimeOriginals;
+  // Selecting a protected installation makes its Account mandatory even
+  // when the original is unavailable. Only the installer selects this role.
+  protectedValues?: Readonly<{account: Uint8Array | undefined}>;
   storage: WorkerdStorage;
   hashSeed: number;
   isProxy: (value: unknown) => boolean;
@@ -62,7 +66,7 @@ function delay(milliseconds: number, signal?: AbortSignal): Promise<boolean> {
 // Trusted deployment material and physical capabilities are supplied by the
 // Worker installation. The SDK client cannot supply its own runtime or store.
 export function installWorkersHost(installation: WorkerdHostInstallation) {
-  const {hashSeed, originals, storage, now, isProxy} = installation;
+  const {hashSeed, originals, storage, now, isProxy, protectedValues} = installation;
   const host = instantiate({hashSeed});
   const filesystem = host.clientWorkerdFilesystem(storage.effectiveUser, storage.readEffectiveAccount, storage.operatorHome);
   if (filesystem.$tag === 0) throw new ClientError('LocalHostOpeningUnavailable', {cause: filesystem._0});
@@ -74,7 +78,8 @@ export function installWorkersHost(installation: WorkerdHostInstallation) {
     const http = workerdHttp(host);
     const opened = host.clientOpenInstalledWorkerdSdk(originals.wire, originals.sourceSha, originals.sha256,
       storage.stateParent, storage.operatorHome, selected, filesystem._0, workerdCrypto(host),
-      journal, now, storage.projectDirectory);
+      journal, now, storage.projectDirectory,
+      protectedValues === undefined ? undefined : new Uint8Array(protectedValues.account ?? []));
     return openInstalledSdkHost(host, opened, false, async original => {
       const discovery = openInstalledResourceDiscovery();
       const initialized = await host.clientInitializeInstalledLocalPorts(original, '',

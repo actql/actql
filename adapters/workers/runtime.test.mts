@@ -145,7 +145,7 @@ test('the installed SDK on workerd reopens one volatile Run under a nested home 
   const {outputFiles} = await build({
     stdin: {resolveDir: import.meta.dirname, contents: `
       import {installWorkersHost} from './installed-host.mjs';
-      import exercise, {testInstallation, options} from './installed-host.fixture.mjs';
+      import exercise, {testInstallation, options, exerciseProtected} from './installed-host.fixture.mjs';
       import {workerdHttp} from './host-http.mjs';
       import {instantiate} from '../../_build/workers/modules/bridge.mjs';
       export default {async fetch(request) {
@@ -160,6 +160,7 @@ test('the installed SDK on workerd reopens one volatile Run under a nested home 
         }
         if (new URL(request.url).pathname === '/exercise') return exercise.fetch(request);
         const originals = await request.json();
+        if (new URL(request.url).pathname === '/protected') return Response.json(await exerciseProtected(originals));
         const installation = testInstallation(originals, () => {});
         const storage = {...installation.storage, stateParent: new URL(request.url).pathname};
         const open = installWorkersHost({...installation, storage});
@@ -196,6 +197,24 @@ test('the installed SDK on workerd reopens one volatile Run under a nested home 
       const sha256 = createHash('sha256').update(wire).digest('hex');
       assert.deepEqual(await attempt({...originals, wire, sha256}, '/home/worker/state'), refusal, role);
     }
+    const activation = await attempt(originals, '/protected') as
+      Awaited<ReturnType<typeof import('./installed-host.fixture.mjs').exerciseProtected>>;
+    assert.deepEqual(activation.beforeAllow, {starts: 0, cleanups: 0});
+    assert.equal(activation.missing, refusal.code);
+    assert.equal(activation.lost, refusal.code);
+    assert.equal(activation.changed, refusal.code);
+    assert.equal(activation.first.code, 'ACTQL_E_ACCOUNT_DENIED');
+    assert.deepEqual(activation.cold.saved, activation.first);
+    assert.equal(activation.cold.next.code, 'ACTQL_E_ACCOUNT_DENIED');
+    assert.notEqual(activation.cold.next.submissionRef.nonce, activation.first.submissionRef.nonce);
+    assert.equal(activation.cold.next.submissionRef.epoch.authorityScopeCid,
+      activation.first.submissionRef.epoch.authorityScopeCid);
+    assert.deepEqual(activation.result.rows, [{n: 7}]);
+    assert.deepEqual(activation.reopened, activation.result);
+    assert.deepEqual(activation.starts, [{ref: activation.result.ref}]);
+    assert.deepEqual(activation.failures, []);
+    assert.equal(activation.cleanups.length, 1);
+    assert.equal((activation.cleanups[0] as {resourceUsage: {attempts: string}}).resourceUsage.attempts, '1');
     const {original, reopened, starts, closed, foreign} = await attempt(originals, '/exercise') as
       Awaited<ReturnType<typeof import('./installed-host.fixture.mjs').exercise>>;
     assert.equal(original.aborted, 'SubmissionNotSent');

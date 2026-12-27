@@ -460,7 +460,7 @@ fn open_installed_local_runtime(
   grow_in_process_read~ : Bool = false,
   initialize_https~ : (String, String, String)? = None,
   fresh_at~ : String? = None,
-  workerd_wire? : String,
+  workerd? : InstalledWorkerdOriginals,
   connector_publication~ : String? = None,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let crypto = match @local_crypto.bind_local_crypto(crypto) {
@@ -537,7 +537,7 @@ fn open_installed_local_runtime(
       configured_https,
       initialize_https~,
       fresh_at~,
-      workerd_wire?,
+      workerd?,
       connector_publication~,
     ) {
     Ok(_) => Ok(original)
@@ -560,7 +560,7 @@ fn InstalledLocalRuntime::open(
   https : InstalledLocalConfiguredHttps?,
   initialize_https~ : (String, String, String)? = None,
   fresh_at~ : String? = None,
-  workerd_wire? : String,
+  workerd? : InstalledWorkerdOriginals,
   connector_publication~ : String? = None,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   guard self.read.originals() is Some((host, read, pair)) else {
@@ -575,7 +575,7 @@ fn InstalledLocalRuntime::open(
       selection.manifest,
       selection.diagnostic_ceiling,
       original_resources=Some(pair),
-      workerd_wire?,
+      workerd_wire?=workerd.map(value => value.wire),
       root_primitives=self.root_primitives,
     )
     match opened {
@@ -596,7 +596,7 @@ fn InstalledLocalRuntime::open(
     self.crypto,
     0L,
     journal_open~,
-    durability=if workerd_wire is Some(_) { Volatile } else { Durable },
+    durability=if workerd is Some(_) { Volatile } else { Durable },
     root_primitives=self.root_primitives,
     shared=connector_publication is None,
   )
@@ -644,6 +644,7 @@ fn InstalledLocalRuntime::open(
     require_mock=selection.profile_selection is AdoptedMockInstallation,
     https~,
     fresh_at~,
+    protected_account=workerd.bind(value => value.protected_account),
     mock_project=selection.mock_project,
     project=selection.project,
   )
@@ -920,9 +921,10 @@ pub fn client_open_installed_workerd_sdk(
   journal : @journal.Backend,
   now : () -> Double,
   project_directory : String,
+  protected_account : Bytes?,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   open_selected_sdk(
-    Workerd(wire, source, manifest),
+    Workerd({ wire, source, manifest, protected_account, }),
     state_parent,
     operator_home,
     options,
@@ -935,9 +937,17 @@ pub fn client_open_installed_workerd_sdk(
 }
 
 ///|
+priv struct InstalledWorkerdOriginals {
+  wire : String
+  source : String
+  manifest : String
+  protected_account : Bytes?
+}
+
+///|
 priv enum InstalledSdkOriginals {
   Packaged(String, String)
-  Workerd(String, String, String)
+  Workerd(InstalledWorkerdOriginals)
 }
 
 ///|
@@ -1120,9 +1130,8 @@ fn open_installed_local_packaged_sdk(
   fresh_at~ : String? = None,
   connector_publication~ : String? = None,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
-  let (root, source, platform, manifest, workerd_wire) = match originals {
-    Workerd(wire, source, manifest) =>
-      ("", source, "workerd", manifest, Some(wire))
+  let (root, source, platform, manifest, workerd) = match originals {
+    Workerd(value) => ("", value.source, "workerd", value.manifest, Some(value))
     Packaged(root, artifact) => {
       let metadata = @json.parse(artifact) catch {
         _ => return Err(opening_refused(Runtime(InvalidManifest)))
@@ -1196,7 +1205,7 @@ fn open_installed_local_packaged_sdk(
     crypto,
     journal_open,
     configured,
-    workerd_wire?,
+    workerd?,
     grow_in_process_read=true,
     initialize_https~,
     fresh_at~,

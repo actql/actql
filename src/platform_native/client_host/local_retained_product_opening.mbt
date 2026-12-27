@@ -989,9 +989,22 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
   require_mock~ : Bool,
   https~ : NativeLocalConfiguredHttpsOpening?,
   fresh_at~ : String? = None,
+  protected_account~ : Bytes? = None,
   project~ : @host.ClientProjectConfiguration? = None,
   mock_project~ : (String, () -> String)? = None,
 ) -> Result[String?, NativeLocalAdoptedSdkOpenIssue] {
+  if protected_account is Some(account) &&
+    (
+      account.is_empty() ||
+      account.length() > 65536 ||
+      https is Some(_) ||
+      require_mock ||
+      mock_project is Some(_) ||
+      source_profile is Some(_) ||
+      project is Some(_)
+    ) {
+    return Err(AdoptedSdkObservation(InvalidInput))
+  }
   if mock_project is Some((root, clock)) {
     guard require_mock && https is None && source_profile is None else {
       return Err(AdoptedSdkObservation(UninstalledBootstrapProfile))
@@ -1034,7 +1047,15 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
       })
   }
   let configured = match observed {
-    Ok(value) => value
+    Ok(value) => {
+      if protected_account is Some(expected) {
+        guard self.physical is Some(original) &&
+          original.account_original == expected else {
+          return Err(AdoptedSdkObservation(SourceChanged))
+        }
+      }
+      value
+    }
     Err(issue) if fresh_at is Some(at) &&
       https is None &&
       source_profile is None &&
@@ -1052,7 +1073,9 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
       }
       self.attempted = false
       return self
-        .open_initial_sdk_journal(at, read_effective_account, retain_adoption)
+        .open_initial_sdk_journal(
+          at, protected_account, read_effective_account, retain_adoption,
+        )
         .map(journal => {
           if journal.original_resources is Some(resources) {
             resources.mock_project = self.mock_project

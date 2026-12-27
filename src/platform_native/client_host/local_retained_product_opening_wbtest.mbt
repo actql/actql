@@ -443,3 +443,84 @@ test "a saved Run Read keeps the adopted Source identity while its file is absen
   local_adoption_write(source, source_file, source_body).unwrap() |> ignore
   assert_true(cold.check_source(source) is Err(SourceChanged))
 }
+
+///|
+#cfg(target="js")
+test "protected SDK adoption retains the exact Account without signing ports" {
+  let (parent, _, _) = product_staging_test_roots()
+  let path = parent + "/protected"
+  let filesystem = @node_filesystem.node_local_filesystem()
+  let wire =
+    #|{"version":"actql-execution-account-config/0.1","account_id":"local-cli","entries":[{"entry_id":"block","outcome":"deny","principal":{"all":true},"connection":{"all":true},"resource":{"any_of":["source-free-values"]},"operation":{"any_of":["write"]},"exclusions":[]}]}
+  let original = @utf8.encode(wire)
+  let other = @utf8.encode(wire.replace(old="deny", new="allow"))
+  let opens = []
+  for account in [b"", original, other, original] {
+    let resources = open_fixed_test_read_resources()
+    let (host, read, pair) = resources.originals().unwrap()
+    let opening = prepare_native_local_retained_product_opening(
+      path,
+      4096,
+      host,
+      pair,
+      read,
+      epoch_test_crypto(),
+      0L,
+      journal_open=(filename, fresh, limit) => {
+        opens.push(fresh)
+        @local_journal.open_host_journal(filename, fresh, limit)
+      },
+      root_primitives=filesystem,
+      shared=true,
+    )
+    let adoption = Ref(None)
+    let journal = Ref(None)
+    defer close_original_local_host(
+      () => (Some(opening), adoption.val),
+      () => None,
+      Some(resources),
+      issue => issue,
+    ).unwrap()
+    let result = opening.open_adopted_sdk_journal(
+      filesystem.read_effective_account,
+      value => adoption.val = Some(value),
+      value => journal.val = Some(value),
+      operator_home=parent,
+      source_profile=None,
+      require_mock=false,
+      https=None,
+      fresh_at=Some("1970-01-01T00:00:01.000Z"),
+      protected_account=Some(account),
+    )
+    if account.is_empty() {
+      assert_true(result is Err(AdoptedSdkObservation(InvalidInput)))
+      assert_true(opens.is_empty())
+      continue
+    }
+    if account == other {
+      assert_true(result is Err(AdoptedSdkObservation(SourceChanged)))
+      assert_true(journal.val is None)
+      continue
+    }
+    ignore(result.unwrap())
+    let selected = journal.val.unwrap()
+    let denied = selected
+      .with_original_read(_ => {
+        selected.with_current_adoption_material_in_original_read((
+          host,
+          material,
+          _,
+        ) => {
+          selected.operation_account(host, material, {
+            principal: "local-cli",
+            connection: "local",
+            resource: "source-free-values",
+            operation: "write",
+          })
+        })
+      })
+      .unwrap()
+      .unwrap()
+    assert_true(denied is Deny(Explicit("block")))
+  }
+}

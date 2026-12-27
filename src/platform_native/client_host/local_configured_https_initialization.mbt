@@ -110,6 +110,7 @@ pub fn NativeLocalRetainedProductOpening::open_initial_configured_https_journal(
 fn NativeLocalRetainedProductOpening::open_initial_sdk_journal(
   self : Self,
   observed_at : String,
+  protected_account : Bytes?,
   read_effective_account : (Bytes) -> Int32,
   retain : (NativeLocalAdoptionCapture) -> Unit,
 ) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue] {
@@ -128,8 +129,13 @@ fn NativeLocalRetainedProductOpening::open_initial_sdk_journal(
     },
     (source, prepare) => {
       let (account_id, _) = @host.client_local_product_default_control()
-      let selected = match self.mock_project {
-        Some(project) =>
+      let selected = match (self.mock_project, protected_account) {
+        (Some(_), Some(_)) => return Err(InvalidInput)
+        (None, Some(account)) =>
+          @host.client_local_product_sdk_bootstrap_with_account(
+            source, observed_at, account, prepare,
+          )
+        (Some(project), None) =>
           @host.client_local_product_sdk_mock_bootstrap_originals(
             source,
             observed_at,
@@ -138,7 +144,7 @@ fn NativeLocalRetainedProductOpening::open_initial_sdk_journal(
             prepare,
             accepted_run_policy=true,
           )
-        None =>
+        (None, None) =>
           @host.client_local_product_sdk_bootstrap_originals(
             source, observed_at,
           )
