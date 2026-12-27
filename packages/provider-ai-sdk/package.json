@@ -18,6 +18,7 @@
   },
   "files": [
     "_internal",
+    "!_internal/model-port.mjs",
     "index.mjs",
     "index.d.ts",
     "LICENSE",
