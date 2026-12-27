@@ -136,6 +136,44 @@ test "Native transfer lost COMMIT reply only admits the exact original recovery 
 }
 
 ///|
+test "Native transfer keeps the exact started revision after a lost transition reply" {
+  let library = @sqlite.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
+  ).unwrap()
+  let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let path = root + "/transfer-start-committed-without-reply.sqlite3"
+  let request = journal_request(@transfer.DirectStream)
+  let journal = open_journal(library, path, 262144L, 1, 4096, 5L).unwrap()
+  let (_, admitted) = journal.accept(request).unwrap()
+  let start = @transfer.prepare_start(admitted).unwrap()
+  let original = @transfer.remote_transfer_transition_durable_json(start).unwrap()
+  lose_original_transfer_commit_reply(journal.database, 1)
+  guard journal.commit_transition(start) is Err(TransactionCommit(failure)) else {
+    fail("expected an unconfirmed start transition")
+  }
+  assert_true(failure.primary.reply is @sqlite.SqlReplyLost)
+  assert_true(failure.outcome is @sqlite.CommitUnknown)
+  assert_true(journal.require(request) is Err(TransactionFenced))
+  assert_true(journal.close())
+
+  let reopened = open_journal(library, path, 262144L, 1, 4096, 5L).unwrap()
+  let recovered = reopened.require(request).unwrap()
+  assert_eq(@transfer.record_projection(recovered), [1, 1, 0, 0, 0, 0, 0, 1, 0])
+  assert_eq(
+    @transfer.remote_transfer_record_durable_json(recovered).unwrap(),
+    original,
+  )
+  reopened.commit_transition(start).unwrap()
+  let same = reopened.require(request).unwrap()
+  assert_eq(@transfer.record_revision(same), 1)
+  assert_eq(
+    @transfer.remote_transfer_record_durable_json(same).unwrap(),
+    original,
+  )
+  assert_true(reopened.close())
+}
+
+///|
 test "Native destination receipt refusal preserves the exact first durable write" {
   let library = @sqlite.load_library(
     @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
@@ -206,6 +244,38 @@ test "Native destination receipt refusal preserves the exact first durable write
   assert_eq(reopened.destination_capacity_usage().unwrap().reserved_bytes, 5L)
   let matched = reopened.commit_destination_receipt(receipt, request).unwrap()
   assert_eq(@transfer.destination_receipt_cid(matched), original_cid)
+  let replacement = @transfer.prepare_destination_receipt(request, "material-b").unwrap()
+  assert_true(
+    reopened.commit_destination_receipt(replacement, request)
+    is Err(StateCollision),
+  )
+  let observed = reopened.inspect_destination_receipt(request).unwrap().unwrap()
+  assert_eq(@transfer.destination_receipt_cid(observed), original_cid)
+  let accepted = reopened.require(request).unwrap()
+  ignore(
+    reopened
+    .commit_transition(@transfer.prepare_start(accepted).unwrap())
+    .unwrap(),
+  )
+  let started = reopened.require(request).unwrap()
+  ignore(
+    reopened
+    .commit_transition(
+      @transfer.prepare_source_settled(started, true, true).unwrap(),
+    )
+    .unwrap(),
+  )
+  let settled = reopened.require(request).unwrap()
+  ignore(
+    reopened
+    .commit_transition(@transfer.prepare_destination_commit(settled).unwrap())
+    .unwrap(),
+  )
+  assert_true(
+    @transfer.record_is_destination_committed(
+      reopened.require(request).unwrap(),
+    ),
+  )
   let exact = verifier.read("remote_transfer_destination_receipt", key).unwrap()
   assert_eq(exact.revision, 0L)
   assert_eq(exact.body, body)

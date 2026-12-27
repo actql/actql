@@ -23,10 +23,11 @@ fn journal_manifest() -> @manifest.PhysicalManifest {
 ///|
 fn journal_request(
   route : @transfer.RemoteTransferRoute,
+  attempt~ : String = "transfer-1",
 ) -> @transfer.RemoteTransferRequest {
   @transfer.prepare_request(
     "native-coordinator",
-    "transfer-1",
+    attempt,
     route,
     "source-a",
     1,
@@ -104,6 +105,64 @@ test "native Transfer journal recovers exact durable state after reopen" {
 }
 
 ///|
+test "native Transfer retains rejected integrity and its cleanup after reopen" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(path) &&
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT") is Some(root) else {
+    return
+  }
+  let library = @sqlite.load_library(path).unwrap()
+  let database_path = root + "/transfer-rejected-integrity.sqlite3"
+  let request = journal_request(@transfer.DirectStream)
+  let journal = open_journal(library, database_path, 262144L, 1, 4096, 5L).unwrap()
+  let (_, admitted) = journal.accept(request).unwrap()
+  ignore(
+    journal
+    .commit_transition(@transfer.prepare_start(admitted).unwrap())
+    .unwrap(),
+  )
+  let started = journal.require(request).unwrap()
+  ignore(
+    journal
+    .commit_transition(
+      @transfer.prepare_source_settled(started, false, false).unwrap(),
+    )
+    .unwrap(),
+  )
+  assert_true(journal.close())
+
+  let reopened = open_journal(library, database_path, 262144L, 1, 4096, 5L).unwrap()
+  let (kind, rejected) = reopened.accept(request).unwrap()
+  assert_eq(kind, ExistingTransfer)
+  assert_eq(@transfer.record_projection(rejected), [2, 1, 0, 2, 0, 1, 0, 1, 0])
+  assert_true(
+    @transfer.prepare_source_settled(rejected, true, false)
+    is Err(InvalidTransfer),
+  )
+  assert_true(
+    @transfer.prepare_destination_commit(rejected) is Err(InvalidTransfer),
+  )
+  ignore(
+    reopened
+    .commit_transition(
+      @transfer.prepare_failure(rejected, false, true).unwrap(),
+    )
+    .unwrap(),
+  )
+  let failed = reopened.require(request).unwrap()
+  ignore(
+    reopened
+    .commit_transition(
+      @transfer.prepare_cleanup(failed, true, true, true).unwrap(),
+    )
+    .unwrap(),
+  )
+  assert_eq(@transfer.record_projection(reopened.require(request).unwrap()), [
+    4, 3, 0, 2, 1, 1, 1, 1, 0,
+  ])
+  assert_true(reopened.close())
+}
+
+///|
 test "native Store use journal restores exact download progress" {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY") is Some(path) else {
     return
@@ -161,8 +220,24 @@ test "destination request fixes one durable Store use before capacity" {
     second.bind_destination_use(request, "use-b") is Err(StateCollision),
   )
   assert_true(first.reserve_destination_holding(request, 5L, 1L).unwrap())
-  assert_eq(second.destination_capacity_usage().unwrap().reserved_bytes, 5L)
+  let competing = journal_request(@transfer.TransferStore, attempt="transfer-2")
+  assert_eq(second.accept(competing).unwrap().0, NewTransfer)
+  assert_true(second.bind_destination_use(competing, "competing-use").unwrap())
+  assert_true(
+    second.reserve_destination_holding(competing, 5L, 1L)
+    is Err(Physical(@sqlite.CapacityExceeded)),
+  )
+  let held = second.destination_capacity_usage().unwrap()
+  assert_eq((held.reserved_bytes, held.reserved_objects), (5L, 1L))
+  assert_eq(@transfer.record_revision(second.require(competing).unwrap()), 0)
   assert_true(second.release_destination_holding(request).unwrap())
+  assert_true(second.reserve_destination_holding(competing, 5L, 1L).unwrap())
+  let transferred = first.destination_capacity_usage().unwrap()
+  assert_eq(
+    (transferred.reserved_bytes, transferred.reserved_objects),
+    (5L, 1L),
+  )
+  assert_true(first.release_destination_holding(competing).unwrap())
   assert_eq(first.destination_capacity_usage().unwrap().reserved_bytes, 0L)
   assert_true(first.close())
   assert_true(second.close())
