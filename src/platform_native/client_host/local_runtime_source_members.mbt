@@ -1,7 +1,7 @@
 ///|
 priv struct NativeLocalRuntimeSourceProjection {
   entries : NativeLocalRuntimeSourceEntries
-  context : @canonical.CanonicalValue?
+  context : @canonical.CanonicalValue
   capacity : @canonical.CanonicalValue
 }
 
@@ -14,6 +14,7 @@ let local_runtime_source_sections : Array[(String, @environment.Section)] = [
   ("contract_registry", ContractRegistry),
   ("command_contracts", CommandContracts),
   ("mapping_contracts", MappingContracts),
+  ("model_task_contracts", ModelTaskContracts),
 ]
 
 ///|
@@ -81,6 +82,7 @@ fn local_runtime_source_cursor_value(
 // Both callers measure a member of the same admitted canonical Environment.
 // The existing Read must also reserve any work beyond the ordinary bound.
 fn local_runtime_selected_source_member_limits(
+  name : String,
   bytes : Int32,
   nodes : Int32,
   reserve : (@environment.Limits) -> Bool,
@@ -88,6 +90,9 @@ fn local_runtime_selected_source_member_limits(
   let ordinary = local_runtime_source_ordinary_member_limits
   if bytes <= ordinary.max_bytes && nodes <= ordinary.max_nodes {
     return ordinary
+  }
+  if name == "model_task_contracts" {
+    raise @encode.OutputLimit
   }
   let measured = {
     ..ordinary,
@@ -116,7 +121,7 @@ fn local_runtime_source_wire_members(
     let entry = @environment.member_at(original, section, index).unwrap()
     let (bytes, nodes) = @environment.member_usage(entry)
     let limits = local_runtime_selected_source_member_limits(
-      bytes, nodes, reserve,
+      name, bytes, nodes, reserve,
     )
     selected.push({
       identity: @environment.member_cid(entry),
@@ -135,11 +140,9 @@ fn local_runtime_source_wire_members(
 ///|
 fn local_runtime_source_comparison_context(
   policy : @canonical.CanonicalValue,
-  models : @canonical.CanonicalValue,
   manifest : @canonical.CanonicalValue?,
-  model : NativeLocalRuntimeModelProjection,
   selected_calendar : Bool,
-) -> (@canonical.CanonicalValue?, @canonical.CanonicalValue) raise @encode.EncodeFailure {
+) -> (@canonical.CanonicalValue, @canonical.CanonicalValue) raise @encode.EncodeFailure {
   let limits = local_runtime_source_ordinary_member_limits
   guard @canonical.object_field(policy, "capacity") is Some(capacity) &&
     @canonical.object_without_field(policy, "capacity") is Some(policy) else {
@@ -169,24 +172,22 @@ fn local_runtime_source_comparison_context(
     policy
   }
   let skeleton =
-    #|{"schema_snapshots":[],"connector_capabilities":[],"source_views":[],"connector_catalogs":[],"contract_registry":[],"command_contracts":[],"mapping_contracts":[],"model_task_contracts":[],"host_policy_profile":{},"version":"actql-check-environment/0.1"}
+    #|{"schema_snapshots":[],"connector_capabilities":[],"source_views":[],"connector_catalogs":[],"contract_registry":[],"command_contracts":[],"mapping_contracts":[],"host_policy_profile":{},"version":"actql-check-environment/0.1"}
   let root = local_runtime_source_member_value(skeleton)
   let root = @canonical.object_with_replaced_fields(root, [
     ("host_policy_profile", policy),
-    ("model_task_contracts", models),
   ]).unwrap()
   let root = match manifest {
     Some(value) =>
       @canonical.object_set_field(root, "connector_manifest", value).unwrap()
     None => root
   }
-  (local_runtime_model_environment_context(root, model), capacity)
+  (root, capacity)
 }
 
 ///|
 fn local_runtime_source_wire_projection(
   wire : @environment.WireEnvironment,
-  model : NativeLocalRuntimeModelProjection,
   selected_calendar : Bool,
   reserve : (@environment.Limits) -> Bool,
 ) -> NativeLocalRuntimeSourceProjection raise @encode.EncodeFailure {
@@ -195,28 +196,8 @@ fn local_runtime_source_wire_projection(
     Some(original) => Some(local_runtime_source_cursor_value(original))
     None => None
   }
-  let limits = local_runtime_source_ordinary_member_limits
-  let models = @canonical.start_material(
-    limits.max_bytes,
-    limits.max_nodes,
-    limits.max_depth,
-  )
-  errdefer @canonical.cancel_material(models)
-  @canonical.material_begin_array(models)
-  for index in 0..<@environment.member_count(wire, ModelTaskContracts) {
-    let entry = @environment.member_at(wire, ModelTaskContracts, index).unwrap()
-    @canonical.material_value(
-      models,
-      local_runtime_source_cursor_value(@environment.member_body(entry)),
-    )
-    while !@canonical.advance_material(models) {
-
-    }
-  }
-  @canonical.material_end_array(models)
-  let (models, _) = @canonical.finish_material(models)
   let (context, capacity) = local_runtime_source_comparison_context(
-    policy, models, manifest, model, selected_calendar,
+    policy, manifest, selected_calendar,
   )
   {
     entries: name => local_runtime_source_wire_members(wire, name, reserve),
@@ -247,13 +228,14 @@ fn local_runtime_source_emit_token(
 
 ///|
 fn local_runtime_replayed_source_entry(
+  name : String,
   text : StringView,
   bytes : Int32,
   nodes : Int32,
   reserve : (@environment.Limits) -> Bool,
 ) -> NativeLocalRuntimeSourceEntry raise @encode.EncodeFailure {
   let limits = local_runtime_selected_source_member_limits(
-    bytes, nodes, reserve,
+    name, bytes, nodes, reserve,
   )
   let body = @utf8.encode(text.to_owned())
   guard body.length() == bytes else { raise @encode.InvalidStructure }
@@ -267,7 +249,6 @@ fn local_runtime_replayed_source_entry(
 ///|
 fn local_runtime_source_replay_projection(
   original : String,
-  model : NativeLocalRuntimeModelProjection,
   selected_calendar : Bool,
   limits : @source.ParseLimits,
   reserve : (@environment.Limits) -> Bool,
@@ -304,7 +285,6 @@ fn local_runtime_source_replay_projection(
           sections[field] = []
         } else if field != "host_policy_profile" &&
           field != "connector_manifest" &&
-          field != "model_task_contracts" &&
           field != "version" {
           raise @encode.InvalidStructure
         }
@@ -320,14 +300,11 @@ fn local_runtime_source_replay_projection(
         } else if name.val == "version" &&
           token is Text("actql-check-environment/0.1") {
           version.val = true
-        } else if (name.val == "model_task_contracts" && token is OpenArray) ||
-          (
-            (
-              name.val == "host_policy_profile" ||
-              name.val == "connector_manifest"
-            ) &&
-            token is OpenObject
-          ) {
+        } else if (
+            name.val == "host_policy_profile" ||
+            name.val == "connector_manifest"
+          ) &&
+          token is OpenObject {
           control_from.val = from.val
         } else if !(token is CloseObject) {
           raise @encode.InvalidStructure
@@ -353,6 +330,7 @@ fn local_runtime_source_replay_projection(
           if current == 3 && sections.get(name.val) is Some(entries) {
             let (bytes, nodes, _) = @encode.observed_writer_usage(hash)
             let entry = local_runtime_replayed_source_entry(
+              name.val,
               original.exact_view(start=member_from.val, end=to.val),
               bytes - member_start_bytes.val,
               nodes - member_start_nodes.val,
@@ -381,18 +359,46 @@ fn local_runtime_source_replay_projection(
   guard identity.val == Some(calculated) &&
     version.val &&
     local_runtime_source_sections.all(section => sections.contains(section.0)) &&
-    controls.get("host_policy_profile") is Some(policy) &&
-    controls.get("model_task_contracts") is Some(models) else {
+    controls.get("host_policy_profile") is Some(policy) else {
     raise @encode.InvalidStructure
   }
   let (context, capacity) = local_runtime_source_comparison_context(
     policy,
-    models,
     controls.get("connector_manifest"),
-    model,
     selected_calendar,
   )
   { entries: name => sections.get(name), context, capacity, }
+}
+
+///|
+fn local_runtime_site_model_members_match(
+  authored : NativeLocalRuntimeSourceEntries,
+  installed : @canonical.CanonicalValue,
+  providers : Array[String]?,
+) -> Bool raise @encode.EncodeFailure {
+  let section = "model_task_contracts"
+  guard authored(section) is Some(tasks) else { return false }
+  if providers is Some(providers) {
+    for task in tasks {
+      guard local_runtime_source_member_text((task.body)(), "connector_id")
+        is Some(connector) &&
+        providers.contains(connector) else {
+        return false
+      }
+    }
+    return true
+  }
+  guard local_runtime_canonical_source_entries(installed, section)
+    is Some(originals) &&
+    tasks.length() == originals.length() else {
+    return false
+  }
+  for index, task in tasks {
+    if task.identity != originals[index].identity {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -455,9 +461,6 @@ fn local_runtime_configured_site_projection(
   site_connectors : Array[String],
   capacity_policy~ : Json? = None,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
-  let authored_model = providers
-    .map(value => SelectConfiguredModels(value))
-    .unwrap_or(PreserveModels)
   let packaged_model = if providers is Some(_) {
     RequireEmptyPackagedModels
   } else {
@@ -478,12 +481,9 @@ fn local_runtime_configured_site_projection(
         guard fund_local_runtime_source_members(operations, slots) else {
           return Err(CapacityExceeded)
         }
-        local_runtime_source_wire_projection(
-          wire,
-          authored_model,
-          selected_calendar,
-          limits => reserve(slots, limits),
-        )
+        local_runtime_source_wire_projection(wire, selected_calendar, limits => {
+          reserve(slots, limits)
+        })
       }
       None => {
         let input_limits = local_runtime_source_wire_limits(bytes)
@@ -508,7 +508,6 @@ fn local_runtime_configured_site_projection(
         }
         local_runtime_source_replay_projection(
           authored,
-          authored_model,
           selected_calendar,
           input_limits,
           limits => reserve(shape.objects, limits),
@@ -526,20 +525,26 @@ fn local_runtime_configured_site_projection(
         return Err(RuntimeBinding(CapacityPolicyMismatch))
       }
     }
-    guard authored_projection.context is Some(context) &&
-      local_runtime_capacity_environment_original(
+    guard local_runtime_capacity_environment_original(
         installed,
         model=packaged_model,
       )
-      is Some(packaged) else {
+      is Some(packaged) &&
+      local_runtime_site_model_members_match(
+        authored_projection.entries,
+        packaged,
+        providers,
+      ) else {
       return Ok(false)
     }
     Ok(
       local_runtime_source_entry_comparison(
         authored_projection.entries,
         name => local_runtime_canonical_source_entries(packaged, name),
-        context,
-        packaged,
+        authored_projection.context,
+        @canonical.object_without_field(packaged, "model_task_contracts").unwrap_or(
+          packaged,
+        ),
         sources,
         site_connectors~,
       ),

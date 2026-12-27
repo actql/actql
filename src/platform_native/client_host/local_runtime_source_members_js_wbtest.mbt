@@ -149,7 +149,6 @@ test "borrowed and replayed Runtime Source members ask for the same additional r
     )
     let projection = local_runtime_source_replay_projection(
       authored,
-      PreserveModels,
       false,
       limits,
       limits => {
