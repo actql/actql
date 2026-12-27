@@ -421,6 +421,9 @@ async fn verify_shared_saved_result_terminal(
   let expired = "2026-10-13T00:00:06.001Z"
   let now = Ref(at)
   let allowed = Ref(true)
+  let retained_allowed = Ref(true)
+  let retained_reads : Array[String] = []
+  let retained_at = "2026-10-14T00:00:00.000Z"
   let cancelled = Ref(false)
   let authorization_checks = Ref(0)
   let material_reads = Ref(0)
@@ -623,6 +626,10 @@ async fn verify_shared_saved_result_terminal(
           guard read is ReadSavedResult(observed) else {
             abort("Expected the original retained delivery")
           }
+          retained_reads.push(observed)
+          guard retained_allowed.val else {
+            return Err(SavedResultAccessDenied)
+          }
           @host.prepare_client_saved_result_read(
             requested,
             observed,
@@ -649,7 +656,7 @@ async fn verify_shared_saved_result_terminal(
           abort("A retained delivery must not finish the sink again")
         },
       },
-      { read: () => Ok(expired), },
+      { read: () => Ok(retained_at), },
       () => false,
     )
   }
@@ -900,14 +907,9 @@ async fn verify_shared_saved_result_terminal(
   }
   assert_eq(terminal_record.get("observed_at"), Some(Json::string(expired)))
   let fresh = { ..request, attempt_id: "sdk-read-after-expiry", }
-  let admit : Result[
-    @host.ClientSavedResultAdmission[Unit],
-    @host.ClientSavedResultReadIssue[String],
-  ] = @host.prepare_client_saved_result_read(fresh, expired, original, (), _ => {
-    abort("An expired new read must not open the grant-use point")
-  })
   assert_true(
-    admit is Err(SavedResultIssuanceFailure(DeliveryIssuanceExpiredGrant)),
+    reopen(original, fresh)
+    is Err(SavedResultIssuanceFailure(DeliveryIssuanceExpiredGrant)),
   )
   guard @json.parse(receipt_wire) is Object(receipt) else {
     fail("Expected the returned Host release receipt")
@@ -920,17 +922,62 @@ async fn verify_shared_saved_result_terminal(
     receipt.get("delivered_sha256"),
     Some(Json::string(expected_digest)),
   )
+  fn stored_contract(
+    name : String,
+    key : String,
+    write : @host.ClientJournalPhysicalWritePlan,
+  ) -> @publication.PublicationContract raise {
+    let row = write.mutations
+      .iter()
+      .find_first(change => {
+        change.target.namespace_name == "publication_contract" &&
+        change.target.key == key
+      })
+      .unwrap()
+    @publication.admit_publication_contract(
+      name,
+      @utf8.decode(row.body),
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    ).unwrap()
+  }
   let retained = {
     ..original,
     attempt: RetainedSavedResult(
-      result.attempt,
-      grant,
-      Some(result.record),
-      Some(result.receipt),
+      stored_contract("delivery_attempt", delivery_key, writes[0]),
+      stored_contract(
+        "result_read_grant",
+        @publication.publication_contract_identity(grant),
+        writes[0],
+      ),
+      Some(stored_contract("delivery_record", record_key, terminal)),
+      Some(stored_contract("result_delivery_receipt", receipt_key, terminal)),
     ),
   }
+  retained_allowed.val = false
+  assert_true(reopen(retained, request) is Err(SavedResultAccessDenied))
+  retained_allowed.val = true
   let recovered = reopen(retained, request).unwrap()
   assert_true(recovered.origin is ConfirmedDelivery)
+  assert_eq(
+    @publication.delivery_attempt_requested_at(recovered.attempt),
+    Ok(at),
+  )
+  assert_eq(
+    @publication.publication_contract_identity(recovered.attempt),
+    delivery_key,
+  )
+  assert_eq(
+    @publication.publication_contract_json(recovered.attempt),
+    @publication.publication_contract_json(result.attempt),
+  )
+  assert_eq(
+    @publication.publication_contract_json(recovered.receipt),
+    receipt_wire,
+  )
+  assert_eq(retained_reads, [retained_at, retained_at, retained_at])
+  assert_eq(writes.length(), 2)
   assert_eq(
     @publication.publication_contract_identity(recovered.record),
     record_key,
@@ -1012,7 +1059,7 @@ async fn verify_shared_saved_result_terminal(
 }
 
 ///|
-async test "shared saved Result success returns its material before offering the exact terminal Write" {
+async test "shared saved Result returns material and confirms the original receipt after grant expiry" {
   verify_shared_saved_result_terminal(ExpireAfterAcknowledgement)
 }
 
