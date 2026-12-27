@@ -118,3 +118,74 @@ test "Result policy join refuses partial and incompatible Source contributor inv
   )
   assert_true(client_publication_unknown_policy_join(limited, limited) is None)
 }
+
+///|
+test "TAKE retains the unknown policy when the second JOIN reverses both Source imports" {
+  let document = publication_policy_join_program
+    .replace(
+      old=(
+        #|,"limited":{"fields":["id","left_amount","right_amount"],"from":"limited"}
+      ),
+      new="",
+    )
+    .replace(
+      old=(
+        #|,{"as":"limited","take":{"count":1,"offset":0}}
+      ),
+      new="",
+    )
+    .replace(
+      old="\"stage\":\"join_sources\",\"result\":\"limited\"",
+      new="\"stage\":\"reversed\",\"result\":\"limited\"",
+    )
+    .replace(
+      old="],\"version\":\"actql/0.1\"}",
+      new=(
+        #|,{"id":"reversed","inputs":{"left_rows":{"result":{"result":"rows","stage":"acquire_right"}},"right_rows":{"result":{"result":"rows","stage":"acquire_left"}}},"results":{"limited":{"fields":["id","left_amount","right_amount"],"from":"limited"}},"steps":[{"from":"left_rows","join":{"kind":"inner","max_output_rows":100,"on":[{"left":"id","right":"id"}],"select":{"id":"right.id","left_amount":"right.amount","right_amount":"left.amount"},"with":"right_rows"}},{"as":"ordered","sort":[{"id":"asc"},{"left_amount":"asc"},{"right_amount":"asc"}]},{"as":"limited","take":{"count":1,"offset":0}}]}],"version":"actql/0.1"}
+      ),
+    )
+  let prepared = multi_source_prepared(document)
+  let program = @strategy.graph_program(prepared.graph)
+  assert_eq(@checked.unit_publication_count(program, 2), Some(1))
+  assert_eq(@checked.unit_publication_count(program, 3), Some(1))
+  let original = @checked.publication_source_policy(
+    @checked.unit_publication_at(program, 2, 0).unwrap(),
+  ).unwrap()
+  let reversed = @checked.publication_source_policy(
+    @checked.unit_publication_at(program, 3, 0).unwrap(),
+  ).unwrap()
+  assert_false(original.unknown_provenance)
+  assert_true(reversed.unknown_provenance)
+  assert_eq(@checked.effective_policy_occurrence_count(original.effective), 2)
+  assert_eq(@checked.effective_policy_occurrence_count(reversed.effective), 2)
+  for index in 0..<2 {
+    guard @checked.effective_policy_occurrence_at(original.effective, index)
+      is Some(@checked.DirectPolicy(a)) &&
+      @checked.effective_policy_occurrence_at(reversed.effective, 1 - index)
+      is Some(@checked.DirectPolicy(b)) else {
+      fail("expected two direct contributors")
+    }
+    assert_true(physical_equal(a, b))
+  }
+  assert_eq(
+    reversed.cid,
+    "sha256:bfb29a3ad6c5f1f3e72e2a59b17ee8df772f88fa8b37ee0f958d6b07cb20c670",
+  )
+  assert_true(
+    physical_equal(
+      client_publication_unknown_policy_join(reversed, original).unwrap(),
+      reversed,
+    ),
+  )
+  assert_eq(
+    prepared_client_publication_data_policy_cid(prepared),
+    Some(reversed.cid),
+  )
+  assert_true(client_publication_policy_contains_result(reversed, original))
+  assert_false(client_publication_policy_contains_result(original, reversed))
+  let bodies = prepared_client_publication_policy_bodies(
+    prepared, 65536, 8192, 64,
+  ).unwrap()
+  assert_eq(bodies[0].1, reversed.cid)
+  assert_eq(bodies.length(), 7)
+}

@@ -294,6 +294,51 @@ fn client_captured_task_tuple_matches(
 }
 
 ///|
+// Repeated imports and reversed JOINs can visit the same checked Sources in
+// different orders. Each role and owner must match exactly once, without
+// changing the original invocation order or either policy's canonical bytes.
+fn client_publication_occurrences_cover(
+  candidate : @checked.EffectivePolicy,
+  original : @checked.EffectivePolicy,
+) -> Bool {
+  let count = @checked.effective_policy_occurrence_count(original)
+  let covering_count = @checked.effective_policy_occurrence_count(candidate)
+  let matched = Array::make(covering_count, false)
+  for index in 0..<count {
+    guard @checked.effective_policy_occurrence_at(original, index)
+      is Some(required) else {
+      return false
+    }
+    let mut found = -1
+    for covering in 0..<covering_count {
+      let same = match
+        (required, @checked.effective_policy_occurrence_at(candidate, covering)) {
+        (@checked.DirectPolicy(a), Some(@checked.DirectPolicy(b))) =>
+          physical_equal(a, b)
+        (@checked.KeyedResponsePolicy(a), Some(@checked.KeyedResponsePolicy(b))) =>
+          physical_equal(a, b)
+        (
+          @checked.KeyedStaticRequestPolicy(a),
+          Some(@checked.KeyedStaticRequestPolicy(b)),
+        ) => physical_equal(a, b)
+        _ => false
+      }
+      if same {
+        if found >= 0 {
+          return false
+        }
+        found = covering
+      }
+    }
+    if found < 0 || matched[found] {
+      return false
+    }
+    matched[found] = true
+  }
+  true
+}
+
+///|
 // A checked slice can add unknown provenance without changing any original
 // Source contributor. Reuse only the already checked conservative policy:
 // equal CIDs alone cannot substitute foreign occurrences, roles or copies.
@@ -310,27 +355,8 @@ fn client_publication_unknown_policy_join(
     @checked.effective_policy_source_count(right.effective) else {
     return None
   }
-  for index in 0..<count {
-    let same = match
-      (
-        @checked.effective_policy_occurrence_at(left.effective, index),
-        @checked.effective_policy_occurrence_at(right.effective, index),
-      ) {
-      (Some(@checked.DirectPolicy(a)), Some(@checked.DirectPolicy(b))) =>
-        physical_equal(a, b)
-      (
-        Some(@checked.KeyedResponsePolicy(a)),
-        Some(@checked.KeyedResponsePolicy(b)),
-      ) => physical_equal(a, b)
-      (
-        Some(@checked.KeyedStaticRequestPolicy(a)),
-        Some(@checked.KeyedStaticRequestPolicy(b)),
-      ) => physical_equal(a, b)
-      _ => false
-    }
-    if !same {
-      return None
-    }
+  if !client_publication_occurrences_cover(left.effective, right.effective) {
+    return None
   }
   for index in 0..<@checked.effective_policy_source_count(left.effective) {
     if @checked.effective_policy_source_at(left.effective, index) !=
@@ -449,42 +475,11 @@ fn client_publication_policy_contains_result(
       }) ==
       Some(true)
   }
-  // A Result that imports an earlier Result and one of its Sources can
-  // encounter the same checked contributors in a different traversal order.
-  // Match each occurrence by role and owner exactly once. Neither the order
-  // of the inputs in the invocation nor the checked policy bytes change.
-  let matched = Array::make(covering_count, false)
-  for index in 0..<count {
-    let mut found = -1
-    for covering in 0..<covering_count {
-      let same = match
-        (
-          @checked.effective_policy_occurrence_at(original.effective, index),
-          @checked.effective_policy_occurrence_at(candidate.effective, covering),
-        ) {
-        (Some(@checked.DirectPolicy(a)), Some(@checked.DirectPolicy(b))) =>
-          physical_equal(a, b)
-        (
-          Some(@checked.KeyedResponsePolicy(a)),
-          Some(@checked.KeyedResponsePolicy(b)),
-        ) => physical_equal(a, b)
-        (
-          Some(@checked.KeyedStaticRequestPolicy(a)),
-          Some(@checked.KeyedStaticRequestPolicy(b)),
-        ) => physical_equal(a, b)
-        _ => false
-      }
-      if same {
-        if found >= 0 {
-          return false
-        }
-        found = covering
-      }
-    }
-    if found < 0 || matched[found] {
-      return false
-    }
-    matched[found] = true
+  if !client_publication_occurrences_cover(
+      candidate.effective,
+      original.effective,
+    ) {
+    return false
   }
   for index in 0..<sources {
     let source = @checked.effective_policy_source_at(original.effective, index)
