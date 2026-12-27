@@ -505,8 +505,12 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           file_admission=Some(file_admission),
         ),
       )
-      guard resumed is Some(execution) else { return None }
-      execution
+      match resumed {
+        @local_host.ModelUnchanged => return None
+        @local_host.ModelCancellationCommitted(saved) =>
+          return Some(saved.wire())
+        @local_host.ContinueModelWork(execution) => execution
+      }
     }
   }
   let plan = execution.plan

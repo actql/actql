@@ -11,7 +11,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import test, {describe} from 'node:test';
 import {readOriginalModelCalls} from '../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 const packedInputs = process.env.ACTQL_MODEL_ACCEPTANCE_INPUTS;
@@ -2091,6 +2091,53 @@ test('public Model local: cancellation finishes a Run when its stopped Model rec
   assertSameRun(cancelled, cold);
   assert.equal(cold.status, cancelled.status);
   assert.deepEqual(cold.control, cancelled.control);
+  assert.equal(modelJournalSnapshot(journal), retained);
+  assertSends(f, ['alpha']);
+});
+
+test('public Model local: first CLI attach returns the cancellation revision committed during observation', async t => {
+  const f = await fixture(t, {immediate: true, combined: true, usageOverflow: true, permitCancellation: true});
+  const stopped = f.phase('immediate-crash-saved', {}, 77);
+  assert.equal(stopped.boundary, 'infer_model_settlement_committed');
+  const accepted = f.phase('cancel-recovery-commit-refused', {recoveryRef: stopped.ref, deferObservationToCli: true});
+  assert.deepEqual(accepted.ref, stopped.ref);
+  assert.equal(accepted.cancellation.kind, 'accepted');
+  assertSends(f, ['alpha']);
+
+  const journal = join(f.root, 'host/state/client.sqlite3');
+  const readHead = () => {
+    const db = new DatabaseSync(journal, {readOnly: true});
+    try {
+      const head = db.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_runs'").get();
+      const saved = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_submitted_intents'").get();
+      return {revision: head.revision, state: JSON.parse(JSON.parse(Buffer.from(saved.body).toString()).run_state_key)};
+    } finally { db.close(); }
+  };
+  const before = accepted.cancellation.cancellation.revision;
+  const adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER;
+  const {nativeLocalAdoptionRuntimeForTest} = await import(adopter
+    ? new URL('./native-local-adoption.mjs', pathToFileURL(adopter)).href
+    : '../../scripts/fixtures/native-local-adoption.mjs');
+  const runtime = await nativeLocalAdoptionRuntimeForTest(await realpath(join(process.cwd(), 'node_modules/@actql/local-node/_build/local-runtime')));
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert.ok(cli);
+  const directory = join(f.root, 'host');
+  const attached = JSON.parse(execFileSync(cli, ['--mode', 'local', '--config-root', join(f.root, 'host', 'source'),
+    '--config-file', 'config.json', '--input-root', f.root, 'attach', '--ref-file', 'run.json'],
+  {cwd: directory, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}, encoding: 'utf8', timeout: 45_000}));
+  const {revision, state} = readHead();
+  assert.deepEqual(attached.ref, stopped.ref);
+  assert.equal(revision, before + 1);
+  assert.equal(attached.revision, revision);
+  assert.equal(state.control.revision, revision);
+  assert.equal(state.status, 'cancelled');
+  assert.equal(state.control.cancellation_requested, true);
+  assert.equal(state.control.physical_stop, 'confirmed');
+  const retained = modelJournalSnapshot(journal);
+  const cold = f.phase('resume-again', {attachOriginal: true});
+  assert.deepEqual(cold.ref, attached.ref);
+  assert.equal(cold.status, state.status);
+  assert.deepEqual(cold.control, state.control);
   assert.equal(modelJournalSnapshot(journal), retained);
   assertSends(f, ['alpha']);
 });

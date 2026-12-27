@@ -205,7 +205,8 @@ pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read
     is Some(updated_at) else {
     return Err(Journal(CustodyLost))
   }
-  self.retain_cancelled_save_in_original_read(
+  self
+  .retain_cancelled_save_in_original_read(
     publisher,
     reference,
     updated_at,
@@ -220,6 +221,7 @@ pub fn NativeLocalJournalCapture::finish_cancelled_local_values_in_original_read
     model_settled~,
     returned_source_credentials~,
   )
+  .map(result => result.state())
 }
 
 ///|
@@ -248,6 +250,19 @@ fn retained_cancelled_save_terminal(
 }
 
 ///|
+priv enum CancelledSaveResult {
+  ExistingStop(NativeClientSavedRunState)
+  CommittedStop(NativeClientSavedRunState)
+}
+
+///|
+fn CancelledSaveResult::state(self : Self) -> NativeClientSavedRunState {
+  match self {
+    ExistingStop(state) | CommittedStop(state) => state
+  }
+}
+
+///|
 fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
   self : Self,
   publisher : NativeLocalPublisherBinding,
@@ -261,12 +276,11 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
   ) -> Result[Bool, NativeClientRunJournalIssue],
   require_allocated~ : Bool = false,
   model_settled~ : Bool = false,
-  on_cancelled_commit~ : (() -> Unit)? = None,
   effect_recovery~ : CancelledEffectSaveRecovery? = None,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
-) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
+) -> Result[CancelledSaveResult, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
     physical_equal(publisher.authority.host, host) &&
     publisher.authority.capture is Some(capture) &&
@@ -343,7 +357,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
     Err(issue) => return Err(issue)
   }
   if terminal is Some(saved) {
-    return Ok(saved)
+    return Ok(ExistingStop(saved))
   }
   if !before_claim {
     // The same original Store owns its writer lock. A live writer or a lost
@@ -386,7 +400,7 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
           Err(issue) => return Err(issue)
         }
         if retained_cancelled_save_terminal(original, run) is Some(saved) {
-          return Ok((saved, false))
+          return Ok(ExistingStop(saved))
         }
         let facts : @host.ClientRunCancellationFacts = {
           cancellation_requested: run.cancellation_requested(),
@@ -423,19 +437,18 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
           supersede_producer_stop=before_claim,
           returned_source_credentials~,
         )
-        .map(saved => (saved, saved.control_revision > run.revision))
+        .map(saved => {
+          // Only the observer that advances the revision can report a new stop.
+          if saved.control_revision > run.revision {
+            CommittedStop(saved)
+          } else {
+            ExistingStop(saved)
+          }
+        })
       },
       reads=Some(reads),
     )
     .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
-    .map(pair => {
-      // Only a newly committed stop advances the observing caller. A terminal
-      // found on the second Read and a lost COMMIT reply are not this Write.
-      if pair.1 && on_cancelled_commit is Some(notify) {
-        notify()
-      }
-      pair.0
-    })
   })
 }
 
@@ -642,7 +655,8 @@ fn NativeLocalJournalCapture::retain_recovered_cancelled_save_in_original_read(
     }
     names.push(name)
   }
-  self.retain_cancelled_save_in_original_read(
+  self
+  .retain_cancelled_save_in_original_read(
     publisher,
     reference,
     updated_at,
@@ -657,6 +671,7 @@ fn NativeLocalJournalCapture::retain_recovered_cancelled_save_in_original_read(
     require_allocated=true,
     returned_source_credentials=[],
   )
+  .map(result => result.state())
 }
 
 ///|
@@ -1069,7 +1084,8 @@ fn NativeLocalJournalCapture::retain_recovered_cancelled_effect_save_in_original
     @publication.publication_contract_identity(publisher.definition) else {
     return Err(CustodyLost)
   }
-  self.retain_cancelled_save_in_original_read(
+  self
+  .retain_cancelled_save_in_original_read(
     publisher,
     original.reference,
     updated_at,
@@ -1094,6 +1110,7 @@ fn NativeLocalJournalCapture::retain_recovered_cancelled_effect_save_in_original
     ),
     returned_source_credentials=[],
   )
+  .map(result => result.state())
 }
 
 ///|

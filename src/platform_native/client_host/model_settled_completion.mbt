@@ -930,6 +930,13 @@ fn NativeModelCompletionOwner::owns_recorded_model_response(
 }
 
 ///|
+pub enum NativeInitialModelCompletion {
+  ModelUnchanged
+  ModelCancellationCommitted(NativeClientSavedRunState)
+  ContinueModelWork(NativeOriginalModelResumeExecution)
+}
+
+///|
 /// Observation only replays complete results. Explicit resubmission under
 /// the exclusive writer can continue the initial Allow after a settled prefix.
 /// Delegated calls still require their signed continuation and lease.
@@ -960,14 +967,13 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
   ],
   registered~ : NativeRegisteredModelRecoverySelector? = None,
   settled_only~ : Bool = false,
-  on_cancelled_commit~ : (() -> Unit)? = None,
   file_admission~ : ((
     NativeOriginalModelResumeRequest[Input],
     NativeWholeModelRecovery,
     (NativeLocalModelReadOwnership) -> Unit,
     (@local.ClientInstalledManagedRun) -> Unit,
   ) -> Result[@local.ClientInstalledManagedRun, Issue])? = None,
-) -> Result[NativeOriginalModelResumeExecution?, Issue] {
+) -> Result[NativeInitialModelCompletion, Issue] {
   guard request.store_record_bytes > 0L &&
     request.store_record_bytes <= 2147483647L else {
     return Err(issue(ResumeStoreRecordLimit))
@@ -990,7 +996,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         (request.clock)(),
       )
       .map_err(cause => issue(ResumeJournal(cause)))
-      .map(_ => None)
+      .map(_ => ModelUnchanged)
     })
   }
   self
@@ -1001,7 +1007,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       return mark_unsettled(run.definition, run.request, run.revision)
     }
     guard original is Some(WithCapturedInput(saved, settled, cancellation)) else {
-      return Ok(None)
+      return Ok(ModelUnchanged)
     }
     if !settled.saved.inventory.is_complete() &&
       !settled.saved.inventory.has_replayable_prefix() {
@@ -1043,7 +1049,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       let captured = settled.preceding.length() + 1
       if graphs.length() > 1 &&
         @host.prepared_client_has_checked_sources(plan.materials.prepared) {
-        return Ok(None)
+        return Ok(ModelUnchanged)
       }
       guard captured <= graphs.length() else {
         return Err(issue(ResumeJournal(CustodyLost)))
@@ -1077,14 +1083,14 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         }
       }
       if settled_only && captured != graphs.length() {
-        return Ok(None)
+        return Ok(ModelUnchanged)
       }
       if cancellation is Some(_) {
         guard settled_only &&
           graphs.length() == 1 &&
           settled.overrun is Some(_) &&
           !@host.prepared_client_has_checked_sources(plan.materials.prepared) else {
-          return Ok(None)
+          return Ok(ModelUnchanged)
         }
       }
       // A crash after the first settlement COMMIT can leave a staged input
@@ -1151,19 +1157,23 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
               Ok(false)
             },
             model_settled=true,
-            on_cancelled_commit~,
             returned_source_credentials=[],
           )
           .map_err(cause => issue(ResumeJournal(cause)))
-          .map(_ => None)
+          .map(result => {
+            match result {
+              ExistingStop(_) => ModelUnchanged
+              CommittedStop(saved) => ModelCancellationCommitted(saved)
+            }
+          })
         })
       }
       if terminal is Some(proof) {
-        guard !settled_only else { return Ok(None) }
+        guard !settled_only else { return Ok(ModelUnchanged) }
         if settled.saved.inventory.inventory.unresolved {
           // The overrun stops the untouched suffix, but cannot settle an
           // earlier unanswered Entry or establish its physical stop.
-          guard settled.overrun is Some(_) else { return Ok(None) }
+          guard settled.overrun is Some(_) else { return Ok(ModelUnchanged) }
           return mark_unsettled(
             saved.definition,
             settled.request,
@@ -1183,7 +1193,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
             names=@host.client_compiled_run_result_names(plan.compiled),
           )
           .map_err(cause => issue(ResumeJournal(cause)))
-          .map(_ => None)
+          .map(_ => ModelUnchanged)
         })
       }
       if graphs.length() > 1 &&
@@ -1197,7 +1207,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       // The exclusive snapshot authenticated the original call census.
       if @host.prepared_client_has_checked_sources(plan.materials.prepared) &&
         file_admission is None {
-        return Ok(None)
+        return Ok(ModelUnchanged)
       }
       self
       .prepare_original_model_completion_work(
@@ -1216,7 +1226,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         operation_issue,
         file_admission,
       )
-      .map(execution => Some(execution))
+      .map(execution => ContinueModelWork(execution))
     })
   })
 }

@@ -809,110 +809,110 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
   let clock = () => {
     @values.epoch_milliseconds_timestamp(now().to_int64()).unwrap_or("")
   }
-  let mut cancelled_commit = false
-  let prepared = journal
-    .prepare_settled_model_completion_in_original_read(
-      runtime,
-      admitted,
-      reference,
-      {
-        parent,
-        input: original.input,
-        operation: original.operation,
-        store: original.store,
-        namespace_id: installation.namespace_id,
-        subjects: policy.subjects(),
-        account_source: match policy.configured_https_write() {
-          Some((_, write)) => @installed_host.SubmittedHttpsModelAccount(write)
-          None => @installed_host.LocalModelAccount
-        },
-        store_record_bytes: installation.store_record_bytes,
-        contracts,
-        result_policy: "sha256:" + @sha.hex(@utf8.encode(assets.result_policy)),
-        installations: configured,
-        claimant: attempt,
-        clock,
+  let prepared = journal.prepare_settled_model_completion_in_original_read(
+    runtime,
+    admitted,
+    reference,
+    {
+      parent,
+      input: original.input,
+      operation: original.operation,
+      store: original.store,
+      namespace_id: installation.namespace_id,
+      subjects: policy.subjects(),
+      account_source: match policy.configured_https_write() {
+        Some((_, write)) => @installed_host.SubmittedHttpsModelAccount(write)
+        None => @installed_host.LocalModelAccount
       },
-      (plan, index, prefix, suffix) => {
-        submission.original_model_provider(
-          plan.materials.compilation.infers[index],
-          plan.bounds[index],
-          index,
-          prefix,
-          suffix,
-        )
-      },
-      reads => submission.model.reads = Some(reads),
-      (managed, _) => {
-        submission.managed = Some(managed)
-        submission.parent = None
-      },
-      work => submission.model.retain_model_work(work),
-      installed_model_resume_issue,
-      issue => {
-        if submission.model.issue is None {
-          submission.model.issue = Some(issue)
-        }
-        @client.Fenced
-      },
-      _ => @client.Fenced,
-      definition => {
-        current_policy().bind(policy => {
-          let (principal, connection) = policy.subjects()
-          host
-          .bind_original_run_publisher(
-            original.operation,
-            principal,
-            connection,
-            @installed_host.native_client_submitted_run_request(admitted),
-            definition,
-            policy.run_installation_name(),
-            original.store,
-            sdk_policy=Some(policy),
-          )
-          .map_err(issue => Publisher(issue))
-        })
-      },
-      settled_only~,
-      on_cancelled_commit=Some(() => cancelled_commit = true),
-      registered=Some((graph, limits) => {
-        owner
-        .prepare_registered_model_materials(
-          graph.occurrence,
-          limits,
-          saved=Some(@host.client_infer_plan_graph_execution_contract(graph)),
-        )
-        .map(selected => selected.map(value => value.1))
-      }),
-      file_admission=Some(
-        submission.whole_model_admission(
-          journal,
-          owner.site_source_ports(),
-          owner.project_files,
-        ),
-      ),
-    )
-    .bind(value => {
-      guard value is Some(execution) else { return Ok(()) }
+      store_record_bytes: installation.store_record_bytes,
+      contracts,
+      result_policy: "sha256:" + @sha.hex(@utf8.encode(assets.result_policy)),
+      installations: configured,
+      claimant: attempt,
+      clock,
+    },
+    (plan, index, prefix, suffix) => {
+      submission.original_model_provider(
+        plan.materials.compilation.infers[index],
+        plan.bounds[index],
+        index,
+        prefix,
+        suffix,
+      )
+    },
+    reads => submission.model.reads = Some(reads),
+    (managed, _) => {
+      submission.managed = Some(managed)
+      submission.parent = None
+    },
+    work => submission.model.retain_model_work(work),
+    installed_model_resume_issue,
+    issue => {
+      if submission.model.issue is None {
+        submission.model.issue = Some(issue)
+      }
+      @client.Fenced
+    },
+    _ => @client.Fenced,
+    definition => {
       current_policy().bind(policy => {
-        // The settled evidence Read uses the adopted Account memo. An HTTPS
-        // publisher must borrow its own configured write memo after that Read.
-        let publisher = { ..original, policy, }
-        publisher
-        .retain_model_publication(host, journal, reference, execution, attempt)
-        .bind(_ => {
-          publisher.prepare_scheduled_work(
-            host, journal, execution, assets, attempt,
-          )
-        })
+        let (principal, connection) = policy.subjects()
+        host
+        .bind_original_run_publisher(
+          original.operation,
+          principal,
+          connection,
+          @installed_host.native_client_submitted_run_request(admitted),
+          definition,
+          policy.run_installation_name(),
+          original.store,
+          sdk_policy=Some(policy),
+        )
+        .map_err(issue => Publisher(issue))
       })
+    },
+    settled_only~,
+    registered=Some((graph, limits) => {
+      owner
+      .prepare_registered_model_materials(
+        graph.occurrence,
+        limits,
+        saved=Some(@host.client_infer_plan_graph_execution_contract(graph)),
+      )
+      .map(selected => selected.map(value => value.1))
+    }),
+    file_admission=Some(
+      submission.whole_model_admission(
+        journal,
+        owner.site_source_ports(),
+        owner.project_files,
+      ),
+    ),
+  )
+  let execution = match prepared {
+    Err(issue) => return Err(issue)
+    Ok(@installed_host.ModelUnchanged) => return Ok(false)
+    Ok(@installed_host.ModelCancellationCommitted(_)) => return Ok(true)
+    Ok(@installed_host.ContinueModelWork(execution)) => execution
+  }
+  let preparation = current_policy().bind(policy => {
+    // The settled evidence Read uses the adopted Account memo. An HTTPS
+    // publisher must borrow its own configured write memo after that Read.
+    let publisher = { ..original, policy, }
+    publisher
+    .retain_model_publication(host, journal, reference, execution, attempt)
+    .bind(_ => {
+      publisher.prepare_scheduled_work(
+        host, journal, execution, assets, attempt,
+      )
     })
-  if prepared is Err(issue) {
+  })
+  if preparation is Err(issue) {
     return Err(issue)
   }
   guard submission.model.ready is Some(ready) &&
     submission.model.publication is Some(publication) else {
-    return Ok(cancelled_commit)
+    return Ok(false)
   }
   let work = ready(now, yield_turn)
   submission.model.ready = None

@@ -56,6 +56,7 @@ type FixtureArguments = {
   attachOriginal?: boolean;
   withdrawAccountAfterSave?: boolean;
   recoveryRef?: RunReference;
+  deferObservationToCli?: boolean;
   recoveryCommitMode?: 'lost-after' | 'unreadable';
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean;
   providerReplyLoss?: string; commitLoss?: 'before' | 'after';
@@ -1817,6 +1818,10 @@ const execute = async () => { try {
         log('recovery-order.jsonl', {event: 'cancellation_returned', cancellation});
         if (options.recoveryCommitMode === undefined) {
           assert.equal(cancellation.kind, 'accepted');
+          if (options.deferObservationToCli) {
+            output({cancellation});
+            return;
+          }
           const first = await run!.status();
           const journal = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
           try {

@@ -205,7 +205,8 @@ fn NativeLocalJournalCapture::retain_acknowledged_model_cancellation(
   names : Array[String],
   resumed~ : NativeClaimedModelResume? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
-  self.retain_cancelled_save_in_original_read(
+  self
+  .retain_cancelled_save_in_original_read(
     publisher,
     reference,
     at,
@@ -224,6 +225,7 @@ fn NativeLocalJournalCapture::retain_acknowledged_model_cancellation(
     model_settled=true,
     returned_source_credentials=[],
   )
+  .map(result => result.state())
 }
 
 ///|
