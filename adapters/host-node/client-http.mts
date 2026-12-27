@@ -7,7 +7,7 @@ import {isLoopbackHttpRequest} from './loopback-http.mjs';
 import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
 import {publicClientErrorReply} from './client-error-reply.mjs';
-import type {describeAuthorizedResult, deliverAuthorizedResult} from '../host-common/result-access.mjs';
+import type {ResultDeliverySink} from '../host-common/result-delivery.mjs';
 import {defaultHttpRequestBytes, httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches,
   admitAttachedRun, prepareClientHostRequest, validResourceInspection, validResourceListing,
   validResourcePeek, validSubmissionAttempt} from
@@ -17,9 +17,9 @@ import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, prepareHt
 
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {InstalledOperationObservation} from './installed-host-observation.mjs';
-import type {NodeResultDelivery} from './in-process-result.mjs';
+import type {NodeResultDelivery, NodeResultRequest} from './in-process-result.mjs';
 import type {ClientHostOperation, WireClientBody, WireClientBodyByOperation, WireConnection,
-  WireOperationAttemptRef, WireRunRef, WireRunState} from '../../packages/client-wire/index.js';
+  WireOperationAttemptRef, WireResultDescription, WireRunRef, WireRunState} from '../../packages/client-wire/index.js';
 
 type BodyByOperation = WireClientBodyByOperation;
 type BodyKeys<Body> = Body extends unknown ? keyof Body : never;
@@ -82,8 +82,7 @@ type HandlerPorts = Readonly<{
 }>;
 type DispatchedHandler = (request: Readonly<Record<string, unknown>>, consume?: ReplyConsumer) => unknown;
 
-type Delivery = Parameters<typeof deliverAuthorizedResult>;
-type DeliveryFormat = Delivery[1]['format'];
+type DeliveryFormat = BodyByOperation['read']['format'];
 type Terminal = 'failed' | 'returned';
 type RequestFields = Readonly<Record<string, unknown>>;
 type RequestLifetime = Readonly<{
@@ -104,8 +103,8 @@ type HttpInstallation = HandlerPorts & Readonly<{
   authorizeConnection(input: Readonly<{principalId: string; connection: WireConnection;
     ref: WireRunRef | undefined; operation: ClientHostOperation}>): AuthorizationReply | PromiseLike<AuthorizationReply>;
   workspaceForPrincipal?: (principalId: string) => string | undefined | PromiseLike<string | undefined>;
-  describeResult?: (request: Parameters<typeof describeAuthorizedResult>[1],
-    signal?: AbortSignal) => ReturnType<typeof describeAuthorizedResult>;
+  describeResult?: (request: NodeResultRequest<'result-describe'>,
+    signal?: AbortSignal) => Promise<WireResultDescription>;
   deliverResult?: NodeResultDelivery;
   observe?: unknown;
   captureResultObservation?: (ref: WireRunRef) => (() => unknown) | undefined;
@@ -414,7 +413,7 @@ export function createClientHttpHandler({
       } else if (operation === 'result-describe') {
         const observation = observationAttempt(response);
         try {
-          const resultRequest: Parameters<typeof describeAuthorizedResult>[1] = {
+          const resultRequest: NodeResultRequest<'result-describe'> = {
             indexKey: ref!, principalId: principal, purpose: 'inspect',
             resultName: body.resultName, format: body.format as DeliveryFormat,
             attemptId: body.attemptId, maxWireBytes: body.maxWireBytes,
@@ -586,7 +585,7 @@ export function createClientHttpHandler({
         };
         const observer = observationAttempt(response);
         try {
-          const resultRequest: Delivery[1] = {
+          const resultRequest: NodeResultRequest<'read'> = {
             indexKey: body.ref!,
             principalId: principal,
             purpose: 'download',
@@ -595,7 +594,7 @@ export function createClientHttpHandler({
             attemptId: body.attemptId,
           };
           requestLifetime.bindRequest(resultRequest);
-          const sink: Delivery[2] = {
+          const sink: ResultDeliverySink = {
             write: bytes => { begin(); return write(response, bytes); },
             finish: () => { begin(); return finish(response, body.format as DeliveryFormat); },
           };

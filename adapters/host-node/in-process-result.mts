@@ -1,9 +1,16 @@
 // Translate one authorized, owner-recorded JSONL delivery into typed Local
 // frames. The canonical serializer and delivery attempt stay in MoonBit.
-import type {deliverAuthorizedResult} from '../host-common/result-access.mjs';
+import type {WireClientBodyByOperation} from '../../packages/client-wire/index.js';
+import type {ResultDeliverySink} from '../host-common/result-delivery.mjs';
 
-type Delivery = Parameters<typeof deliverAuthorizedResult>;
-export type NodeResultDelivery = (request: Delivery[1], sink: Delivery[2], signal?: Delivery[3]) => unknown;
+export type NodeResultRequest<Operation extends 'read' | 'result-describe'> =
+  Omit<WireClientBodyByOperation[Operation], 'ref' | 'connection'> & Readonly<{
+    indexKey: WireClientBodyByOperation[Operation]['ref'];
+    principalId: string;
+    purpose: string;
+  }>;
+export type NodeResultDelivery = (request: NodeResultRequest<'read'>,
+  sink: ResultDeliverySink, signal?: AbortSignal) => unknown;
 type FrameLimits = Readonly<{maxRowBytes: number}>;
 type LocalFrame = Readonly<{value: Record<string, unknown>; byteLength: number}>;
 type CleanupPending = Readonly<{cleanupPending?: unknown}> | null | undefined;
@@ -12,8 +19,8 @@ const encoder = new TextEncoder();
 const terminator = Uint8Array.of(0x1e);
 
 export function authorizedLocalResultFrames<Request extends object>(
-  deliver: (request: Request & {format: 'jsonl'}, sink: Delivery[2], signal?: Delivery[3]) => unknown,
-  request: Request, signal: Delivery[3], {maxRowBytes}: FrameLimits,
+  deliver: (request: Request & {format: 'jsonl'}, sink: ResultDeliverySink, signal?: AbortSignal) => unknown,
+  request: Request, signal: AbortSignal | undefined, {maxRowBytes}: FrameLimits,
 ) {
   if (typeof deliver !== 'function' || !Number.isSafeInteger(maxRowBytes) || maxRowBytes < 1 ||
       request === null || typeof request !== 'object' ||
