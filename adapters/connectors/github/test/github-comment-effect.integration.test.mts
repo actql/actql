@@ -31,7 +31,7 @@ import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from '../../
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from
   '../../../../scripts/test-native-local-source-result.mjs';
 import type {RunReference} from '../../../../packages/sdk/index.mjs';
-import type {ColdSavedInput, ColdSavedReceipt} from './github-comment-saved-child.fixture.mjs';
+import type {ColdSavedInput, ColdSavedReceipt, ModelSettlementCommitFault, ModelSettlementCommitReceipt} from './github-comment-saved-child.fixture.mjs';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {canonicalJson, contentCid} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
@@ -431,7 +431,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) =>
     readColdSaved(coldInput(ref, readResult, observeOwners));
   return {api, state, mapping, otherMapping, hostRoot, openHost, httpOptions, openLocal, coldInput, coldSaved,
-    original, observeJournal, model, resolvedEffectCredentials: () => resolvedEffectCredentials,
+    original, observeJournal, model, cert: tlsCertificate.toString('utf8'), resolvedEffectCredentials: () => resolvedEffectCredentials,
     program: (rows: readonly GithubCommentRow[], options?: Parameters<typeof githubCommentProgram>[2]) =>
       githubCommentProgram(mapping, rows, options)};
 }
@@ -1046,7 +1046,7 @@ function assertPublishedEffectAudit(directory: string, ref: RunReference, bindin
 
 function assertModelStoreCapacityFailure(state: Awaited<ReturnType<Execution['status']>>) {
   assert.equal(state.status, 'failed');
-  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.control?.physical_stop, 'confirmed', JSON.stringify(state));
   assert.equal(state.result_available, false);
   assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_UNPUBLISHED_RUN',
     message: 'Result publication exceeded the Store capacity.'});
@@ -1132,7 +1132,7 @@ function fileModelCapacityProgram() {
 test('confirmed Model capacity preserves the file original over local', async t => {
   const setup = await installation(t, {adoptedTransport: 'local', storeObjects: 4, fileInput: 'model'});
   const host = await setup.openLocal();
-  const client = await host.as('owner-token');
+  const client = await host.as();
   const submissionRef = client.newSubmission({nonce: 'confirmed-model-capacity-file'});
   const execution = await client.startSource(JSON.stringify(fileModelCapacityProgram()),
     {format: 'json', submissionRef, signal: AbortSignal.timeout(45_000)});
@@ -1150,6 +1150,57 @@ test('confirmed Model capacity preserves the file original over local', async t 
   assert.equal(cold.runId, state.run_id);
   assert.equal(setup.model?.calls(), 1);
   assert.deepEqual(readOriginalModelCalls(journal, execution.ref.runDefinitionCid, 1, true), originals);
+  assert.deepEqual(commentSends(setup.api), []);
+});
+
+test('a lost Model settlement COMMIT response does not become Store capacity failure', async t => {
+  const setup = await installation(t, {valuesModel: true, adoptedTransport: 'local', storeObjects: 17});
+  const host = await setup.openLocal();
+  const client = await host.as();
+  const submissionRef = client.newSubmission({nonce: 'lost-original-model-settlement-commit-response'});
+  await host.close();
+  const failing = forkEffectFixture(75_000);
+  const closed = once(failing, 'close');
+  const reply = once(failing, 'message') as Promise<[ModelSettlementCommitReceipt]>;
+  const request: ModelSettlementCommitFault = {loseModelSettlementCommit: true, directory: setup.hostRoot,
+    cert: setup.cert, submissionRef};
+  failing.send(request);
+  assert.deepEqual(await closed, [0, null]);
+  const [commitment] = await reply;
+  assert.equal(commitment.pid, failing.pid);
+  const journal = join(setup.hostRoot, 'state', 'client.sqlite3');
+  function publicationCounts() {
+    const database = new DatabaseSync(journal, {readOnly: true});
+    try {
+      return database.prepare(`SELECT
+        count(*) FILTER (WHERE namespace = 'public_index') AS results,
+        count(*) FILTER (WHERE namespace = 'publication_payload') AS payloads
+        FROM actql_records`).get();
+    } finally {
+      database.close();
+    }
+  }
+  assert.deepEqual({...publicationCounts()}, {results: 0, payloads: 0});
+  const originals = readOriginalModelCalls(journal, commitment.runDefinitionCid, 1);
+  assert.equal(originals.runId, commitment.runId);
+  assert.deepEqual(originals.calls.map(({kind}) => kind), ['saved']);
+  const original = originals.calls[0];
+  assert.ok(original?.kind === 'saved' && original.attemptCid === commitment.attemptCid);
+  assert.equal(setup.model?.calls(), 1);
+  const reopened = await setup.openLocal();
+  const lookup = await (await reopened.as()).lookupSubmission(submissionRef);
+  assert.equal(lookup.kind, 'ready');
+  assert.equal(lookup.admission.ref.runDefinitionCid, commitment.runDefinitionCid);
+  await reopened.close();
+  const cold = await readColdSaved({...setup.coldInput(lookup.admission.ref, true), submissionRef}, 75_000);
+  assert.equal(new Set([process.pid, commitment.pid, cold.pid]).size, 3);
+  assert.equal(cold.runId, commitment.runId);
+  assert.equal(cold.status, 'succeeded');
+  assert.equal(cold.resultAvailable, true);
+  assert.deepEqual(cold.rows, expectedModelRows);
+  assert.deepEqual({...publicationCounts()}, {results: 1, payloads: 1});
+  assert.equal(setup.model?.calls(), 1);
+  assert.deepEqual(readOriginalModelCalls(journal, commitment.runDefinitionCid, 1), originals);
   assert.deepEqual(commentSends(setup.api), []);
 });
 

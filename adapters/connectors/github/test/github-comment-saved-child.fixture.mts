@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
+import {DatabaseSync} from 'node:sqlite';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import type {AddressInfo} from 'node:net';
 import type {ResultDescription, RunReference} from '@actql/sdk';
 import {resolveGithubClientPackage} from './github-comment-exchange.fixture.mjs';
+import {program as modelProgram} from '../../../../scripts/fixtures/installed-infer-fixture.mjs';
+import {stopAfterCommittedModelSettlement} from '../../../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 import {stopAfterCommittedEffectApproval, stopAfterCommittedEffectReceipt} from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 
 const {connect}: typeof import('@actql/sdk') = await import(resolveGithubClientPackage('@actql/sdk'));
@@ -43,7 +46,41 @@ export type ColdSavedReceipt = Readonly<{
   journal?: Readonly<{combined: number; legacy: number}>;
 }>;
 
-const [input] = await once(process, 'message') as [ColdSavedInput];
+export type ModelSettlementCommitFault = Readonly<{
+  loseModelSettlementCommit: true;
+  directory: string;
+  cert: string;
+  submissionRef: ReturnType<Client['newSubmission']>;
+}>;
+export type ModelSettlementCommitReceipt = Readonly<{
+  pid: number; attemptCid: string; slot: number; runDefinitionCid: string; runId: string;
+}>;
+
+const [input] = await once(process, 'message') as [ColdSavedInput | ModelSettlementCommitFault];
+if ('loseModelSettlementCommit' in input) {
+  setDefaultCACertificates([...getCACertificates('default'), input.cert]);
+  const failing = await connectLocal({mode: 'local', durability: 'durable', installation: {directory: input.directory}});
+  const execute = DatabaseSync.prototype.exec;
+  let commitment: ModelSettlementCommitReceipt | undefined;
+  stopAfterCommittedModelSettlement({execute, slot: 0, stop(boundary, detail, runId) {
+    assert.equal(boundary, 'infer_model_settlement_committed');
+    assert.equal(commitment, undefined);
+    commitment = {pid: process.pid, ...detail, runId};
+    throw new Error('The provider settlement COMMIT reply was lost');
+  }});
+  try {
+    await assert.rejects(failing.start(modelProgram, {submissionRef: input.submissionRef,
+      signal: AbortSignal.timeout(45_000)}), {code: 'SubmissionUnknown'});
+  } finally {
+    DatabaseSync.prototype.exec = execute;
+  }
+  assert.ok(commitment);
+  await assert.rejects(failing.close(), {code: 'ClientCleanupPending'});
+  await new Promise<void>((resolve, reject) => process.send!(commitment,
+    error => error ? reject(error) : resolve()));
+  // This process owns the unacknowledged return. The next process opens the original Store.
+  process.exit(0);
+}
 const {directory, key, cert, ref, readResult} = input;
 const observeJournal = input.observeOwners ? observeCombinedRunJournal(directory) : undefined;
 setDefaultCACertificates([...getCACertificates('default'), cert]);
