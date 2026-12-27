@@ -164,6 +164,7 @@ fn acquired_serialization_ledger(
 ///|
 fn acquired_serialization_generation_fixture(
   infer~ : Bool = false,
+  revoke_issuer~ : Bool = false,
 ) -> Unit raise {
   let prepared = acquired_serialization_prepared(infer~)
   assert_eq(
@@ -467,6 +468,53 @@ fn acquired_serialization_generation_fixture(
     encoder, binding, reference_limits,
   ).unwrap()
   // Only this trusted byte fixture issues the reference after exact bytes above.
+  if revoke_issuer {
+    let before = @resources.ledger_usage(ledger)
+    let current = Ref(true)
+    let revoked_issuer = @admitted.bind_reference_issuer(
+      (_, envelope) => {
+        envelope == @publication.generated_content_reference_wire(candidate)
+      },
+      _ => {
+        let admitted = current.val
+        current.val = false
+        admitted
+      },
+    )
+    let revoked_reference = @publication.issue_generated_content_reference(
+      candidate, revoked_issuer, reference_limits,
+    ).unwrap()
+    assert_false(current.val)
+    assert_true(
+      @publication_host.complete_client_serialization_generation(
+        run,
+        definition,
+        input,
+        input_evidence,
+        candidate,
+        revoked_reference,
+        () => current.val,
+        value_limits,
+        1000,
+      )
+      is Err(
+        Evidence(
+          @publication.RunEvidenceReferenceMismatch(
+            "content_generation.reference",
+          ),
+        ),
+      ),
+    )
+    assert_eq(
+      @resources.ledger_usage(ledger).reserved_execution_bytes,
+      before.reserved_execution_bytes,
+    )
+    assert_eq(
+      @resources.ledger_usage(ledger).reserved_retention_bytes,
+      before.reserved_retention_bytes,
+    )
+    assert_eq(@query.captured_source_row_count(source), Some(3))
+  }
   let live = Ref(true)
   let issuer = @admitted.bind_reference_issuer(
     (_, envelope) => {
