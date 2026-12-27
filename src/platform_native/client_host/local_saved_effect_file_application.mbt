@@ -436,6 +436,55 @@ fn check_saved_file_guard_versions(
 }
 
 ///|
+fn NativeLocalSavedEffectFileRow::requires_file_guard(row : Self) -> Bool {
+  !row.version.is_empty() ||
+  row._retained_installation.write.operation == "upsert"
+}
+
+///|
+/// A signed UPSERT insertion has no version CID. Compare presence against
+/// that same signed row, leaving version comparison to the Set guard.
+fn saved_file_guard_observation(
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  row_preview_cid : String,
+  expected : String,
+  current : String?,
+) -> Result[
+  @effect.EffectTargetVersionObservation?,
+  @effect.EffectPreviewTargetGuardIssue,
+] {
+  if !expected.is_empty() && current is Some(version_cid) {
+    return Ok(Some({ row_preview_cid, version_cid, }))
+  }
+  guard @publication.effect_preview_member_kind(preview, member_index) ==
+    Some("upsert") &&
+    @publication.effect_preview_row_index(
+      preview, member_index, row_preview_cid,
+    )
+    is Some(index) else {
+    return Err(ForeignObservation)
+  }
+  let guard_cid = @publication.effect_preview_row_guard_version_cid(
+    preview, member_index, index,
+  )
+  if expected.is_empty() {
+    guard guard_cid is None &&
+      @publication.effect_preview_row_states_absent_to_present(
+        preview, member_index, index,
+      ) else {
+      return Err(ForeignObservation)
+    }
+    if current is None {
+      return Ok(None)
+    }
+  } else if guard_cid != Some(expected) {
+    return Err(ForeignObservation)
+  }
+  Err(StalePreview(member_index, index))
+}
+
+///|
 /// Reopen the current versions of all guarded targets before the first
 /// dispatch. The execution ordinal selects the original row CID, even when
 /// the canonical Preview stored that row at a different changes index.
@@ -462,7 +511,7 @@ fn NativeLocalSavedEffectFileWork::check_file_guards(
   let preview = original.effect_preview()
   let versions : Array[@effect.EffectTargetVersionObservation] = []
   for row in rows {
-    if row.version.is_empty() {
+    if !row.requires_file_guard() {
       continue
     }
     guard @publication.effect_preview_ordered_row_identity(
@@ -473,6 +522,7 @@ fn NativeLocalSavedEffectFileWork::check_file_guards(
       is Some(row_preview_cid) else {
       stop_saved_effect_application_value("LocalOriginalEffectRowUnavailable")
     }
+    let mut observation = None
     work.drive_approved_file_target(
       capture,
       continuation,
@@ -483,10 +533,29 @@ fn NativeLocalSavedEffectFileWork::check_file_guards(
       in_business,
       current,
       retain,
-      ReadFileGuard(version_cid => {
-        versions.push({ row_preview_cid, version_cid, })
+      ReadFileGuard(version => {
+        observation = Some(
+          saved_file_guard_observation(
+            preview,
+            row._retained_member_index,
+            row_preview_cid,
+            row.version,
+            version,
+          ),
+        )
       }),
     )
+    // Return the reader and settle its byte reservation before refusing.
+    match observation {
+      Some(Ok(Some(actual))) => versions.push(actual)
+      Some(Ok(None)) => ()
+      Some(Err(issue)) =>
+        raise SavedEffectApplicationAdmission(Preflight(Guard(Current(issue))))
+      None =>
+        stop_saved_effect_application_value(
+          "LocalOriginalEffectObservationUnavailable",
+        )
+    }
   }
   let mut checked = None
   in_business(() => {

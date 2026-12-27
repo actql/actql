@@ -308,7 +308,7 @@ fn NativeLocalSavedEffectAnswer::finish(
       rows.length(),
       physical,
       0L,
-      rows.any(row => !row.version.is_empty()),
+      rows.any(row => row.requires_file_guard()),
     ).unwrap_or_else(() => {
       raise NativeLocalSavedEffectAnswerStop(
         SavedEffectAnswerAdoption(ConfigurationLimit),

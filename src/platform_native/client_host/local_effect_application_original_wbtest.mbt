@@ -492,3 +492,65 @@ test "saved File preflight checks the second execution row before dispatch and d
     )
   }
 }
+
+///|
+test "saved UPSERT preflight binds absence and version to the signed execution row" {
+  let template = @json.parse(native_application_projection_template())
+  guard template is Object(root) &&
+    root.get("effects") is Some(Array([Object(item)])) &&
+    item.get("changes") is Some(Array([Object(west), Object(east)])) else {
+    fail("Expected two original File rows")
+  }
+  item["effect_kind"] = "upsert"
+  east["target_row_identity"] = ["east", "2"]
+  west["target_row_identity"] = ["west", "1"]
+  east["before"] = { "state": "absent" }
+  east["target_guard"] = { "state": "not_applicable" }
+  let draft = @publication.canonical_effect_preview_draft_wire(
+    template.stringify(),
+    20000,
+    512,
+    32,
+  ).unwrap()
+  let (_, preview) = @publication.author_effect_preview_semantic_wire(
+    draft,
+    "sha256:" + "b".repeat(64),
+    "sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a",
+    20000,
+    512,
+    32,
+  ).unwrap()
+  let present = @publication.effect_preview_ordered_row_identity(preview, 0, 1).unwrap()
+  let absent = @publication.effect_preview_ordered_row_identity(preview, 0, 0).unwrap()
+  let version = "sha256:" + "b".repeat(64)
+  let current = saved_file_guard_observation(
+      preview,
+      0,
+      present,
+      version,
+      Some(version),
+    )
+    .unwrap()
+    .unwrap()
+  assert_true(
+    saved_file_guard_observation(preview, 0, absent, "", None) is Ok(None),
+  )
+  check_saved_file_guard_versions(preview, [current], 2).unwrap()
+  // The order of the signed changes is the reverse of execution order.
+  assert_true(
+    saved_file_guard_observation(preview, 0, absent, "", Some(version))
+    is Err(StalePreview(0, 1)),
+  )
+  assert_true(
+    saved_file_guard_observation(preview, 0, present, version, None)
+    is Err(StalePreview(0, 0)),
+  )
+  assert_true(
+    saved_file_guard_observation(preview, 0, present, "", None)
+    is Err(ForeignObservation),
+  )
+  assert_true(
+    saved_file_guard_observation(preview, 0, absent, version, None)
+    is Err(ForeignObservation),
+  )
+}

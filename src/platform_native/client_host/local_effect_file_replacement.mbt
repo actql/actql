@@ -1,6 +1,6 @@
 ///|
 priv enum NativeFileTargetAction {
-  ReadFileGuard((String) -> Unit raise)
+  ReadFileGuard((String?) -> Unit)
   ReplaceFile(
     @row_file.NativeRelationFileReplacementAck?,
     (@row_file.NativeRelationFileReplacementAck) -> Unit raise,
@@ -116,14 +116,19 @@ fn NativeLocalSavedEffectFileRow::drive_file_target_in_original_scope(
   in_business(() => {
     let child = holder.val.unwrap()
     match action {
-      ReadFileGuard(keep) => {
-        guard child.snapshot() is Some((_, version)) else {
-          stop_saved_effect_application_value(
-            "LocalOriginalEffectObservationUnavailable",
-          )
+      ReadFileGuard(keep) =>
+        // Only a completed optional read can prove absence. An unavailable
+        // snapshot on its own is never a change of the signed target.
+        if child.target_absent() {
+          keep(None)
+        } else {
+          guard child.snapshot() is Some((_, version)) && !version.is_empty() else {
+            stop_saved_effect_application_value(
+              "LocalOriginalEffectObservationUnavailable",
+            )
+          }
+          keep(Some(version))
         }
-        keep(version)
-      }
       ReplaceFile(_, acknowledge) => {
         let ack = child
           .replacement_acknowledgment()
