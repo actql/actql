@@ -1405,13 +1405,44 @@ const execute = async () => { try {
     assert.ok(state, 'The ordinary owner must receive a confirmed physical stop and its control revision');
     assert.equal(state.status, 'succeeded');
     const expectedRevision = state.control!.revision;
-    const result = await run.cancel({cancelId: 'ordinary-no-grant', expectedRevision});
-    assert.equal(result.kind, 'already_satisfied');
-    assert.equal(result.cancellation.kind, 'already_terminal');
-    assert.equal(result.cancellation.revision, expectedRevision);
-    assert.deepEqual(await run.lookupCancellation(result.cancellation.cancelRef),
-      {kind: 'found', cancellation: result.cancellation});
-    output({status: state.status, cancellation: result.cancellation.kind});
+    const beforeCancel = observations.length;
+    const intent = {cancelId: 'ordinary-terminal', expectedRevision};
+    // Local accounts are adoption originals. Only the HTTPS callback can
+    // withdraw the cancel entry for one invocation on the very same Run.
+    if (transport === 'https' || !options.permitCancellation) {
+      if (transport === 'https') {
+        const account = read<{entries: {entry_id: string}[]}>('host/source/account.json');
+        const entries = account.entries.filter(entry => entry.entry_id !== 'cancel');
+        assert.equal(entries.length, account.entries.length - 1);
+        deniedModelAccount = Buffer.from(JSON.stringify({...account, entries}));
+      }
+      try {
+        const denied = await run.cancel(intent);
+        assert.equal(denied.kind, 'refused');
+        assert.equal(denied.reason, 'authorization');
+        assert.equal(denied.guarantee, 'attempt_uncommitted_unconsumed');
+        if (transport === 'https') assert.ok(deniedModelAccountReads > 0);
+      } finally {
+        deniedModelAccount = undefined;
+      }
+    }
+    let cancellation = 'refused';
+    if (options.permitCancellation) {
+      const result = await run.cancel(intent);
+      assert.equal(result.kind, 'already_satisfied');
+      assert.equal(result.cancellation.kind, 'already_terminal');
+      assert.equal(result.cancellation.revision, expectedRevision);
+      assert.deepEqual(result.cancellation.cancelRef, {...run.ref, ...intent});
+      assert.deepEqual(await run.lookupCancellation(result.cancellation.cancelRef),
+        {kind: 'found', cancellation: result.cancellation});
+      cancellation = result.cancellation.kind;
+    }
+    const after = await run.status();
+    assert.equal(after.run_id, state.run_id);
+    assert.equal(after.status, state.status);
+    assert.deepEqual(after.control, state.control);
+    assert.equal(observations.slice(beforeCancel).some(({name}) => name === 'physical_start_reserved'), false);
+    output({status: state.status, cancellation});
     return;
   }
   const lookupOnly = options.attachOriginal === true || phase === 'lookup-cancel-commit-loss' ||
