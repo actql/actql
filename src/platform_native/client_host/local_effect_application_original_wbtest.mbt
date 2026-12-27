@@ -380,6 +380,44 @@ test "registered Effect Set keeps equal row identities scoped to the original me
     mapping_cid: "sha256:" + "d".repeat(64),
   }
   assert_true(selected.matches_preview_member(preview, 1))
+  let descriptor = (
+    1,
+    "WriteTwo",
+    "update",
+    "OtherObject",
+    "mapping:other",
+    "sha256:" + "d".repeat(64),
+    Some("rows"),
+    "stop",
+    None,
+  )
+  assert_true(selected.matches_publication_descriptor(descriptor))
+  for
+    changed in [
+      { ..selected, member_index: 0, },
+      { ..selected, effect_id: "WriteOne", },
+      { ..selected, kind: "create", },
+      { ..selected, target: "Object", },
+      { ..selected, mapping: "mapping:fixture", },
+      { ..selected, mapping_cid: "sha256:" + "a".repeat(64), },
+    ] {
+    assert_false(changed.matches_publication_descriptor(descriptor))
+  }
+  assert_false(
+    selected.matches_publication_descriptor(
+      (
+        1,
+        "WriteTwo",
+        "update",
+        "OtherObject",
+        "mapping:other",
+        "sha256:" + "d".repeat(64),
+        None,
+        "stop",
+        None,
+      ),
+    ),
+  )
   assert_false(
     {
       ..selected,

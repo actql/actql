@@ -489,6 +489,21 @@ fn validate_registered_effect_profile(
             }
             return Ok(default_operator_effect_read_resources)
           }
+          let headers = @checked.effect_program_static_headers(candidate)
+          guard @syntax.effect_header_at(headers, saved_member.member_index)
+            is Some(header) &&
+            @host.client_effect_member_descriptor(
+              prepared,
+              @syntax.effect_header_stage(header),
+              @syntax.effect_header_id(header),
+              10000,
+            )
+            is Ok(descriptor) &&
+            saved_member.matches_publication_descriptor(descriptor) &&
+            saved_member.target ==
+            "connector://" + profile.connector_id + "/" + row.resource else {
+            return Err(CustodyLost)
+          }
           local_operator_http_effect_cursor(publication.body, fund).bind(published => {
             (catalog.admit_target)({
               connector_id: profile.connector_id,
@@ -511,7 +526,11 @@ fn validate_registered_effect_profile(
               ),
               environment,
               members_match: matches => {
-                registered_publication_members_match(prepared, matches)
+                matches(
+                  saved_member.kind,
+                  saved_member.mapping,
+                  saved_member.mapping_cid,
+                )
               },
               fund,
             })
@@ -526,32 +545,30 @@ fn validate_registered_effect_profile(
 }
 
 ///|
-/// Visit the original Program members when the registered target checks its
-/// published Mapping. No provider gets to replace the checked Program.
-fn registered_publication_members_match(
-  prepared : @host.PreparedClientEffectComputation,
-  matches : (String, String, String) -> Bool,
+/// Each adopted publication owns the Mapping of its selected member. The
+/// complete set is prepared before dispatch, including members at other Sites.
+fn NativeRegisteredEffectRecoveryMember::matches_publication_descriptor(
+  self : Self,
+  descriptor : (
+    Int32,
+    String,
+    String,
+    String,
+    String,
+    String,
+    String?,
+    String,
+    String?,
+  ),
 ) -> Bool {
-  let candidate = @host.prepared_client_effect_computation_candidate(prepared)
-  let headers = @checked.effect_program_static_headers(candidate)
-  let count = @syntax.effect_header_count(headers)
-  if count < 1 || count > 16 {
-    return false
-  }
-  for index in 0..<count {
-    let header = @syntax.effect_header_at(headers, index).unwrap()
-    guard @host.client_effect_member_descriptor(
-        prepared,
-        @syntax.effect_header_stage(header),
-        @syntax.effect_header_id(header),
-        10000,
-      )
-      is Ok((_, _, kind, _, reference, cid, Some(_), _, _)) &&
-      matches(kind, reference, cid) else {
-      return false
-    }
-  }
-  true
+  let (index, id, kind, target, reference, cid, result, _, _) = descriptor
+  index == self.member_index &&
+  id == self.effect_id &&
+  kind == self.kind &&
+  target == self.target &&
+  reference == self.mapping &&
+  cid == self.mapping_cid &&
+  result is Some(_)
 }
 
 ///|

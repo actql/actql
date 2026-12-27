@@ -248,6 +248,61 @@ fn ordered_mapped_create_fixture(
 }
 
 ///|
+test "a single common mapped CREATE restores only its original catalog" {
+  let (program, environment, limits) = client_composed_effect_base_fixture()
+  let owner = prepare_client_effect_computation(
+    program.replace(
+      old="\"as\":\"selected\"}]",
+      new="\"as\":\"original\"},{\"assert_rows\":{\"unique_by\":[\"value\"]},\"as\":\"selected\"}]",
+    ),
+    Json,
+    environment,
+    None,
+    [],
+    limits,
+  ).unwrap()
+  let proof = issue_prepared_client_effect_selected_normalization(owner).unwrap()
+  let compiled = compile_selected_client_effect(
+    owner,
+    run_materials_manifests(),
+    proof,
+    [],
+  ).unwrap()
+  guard proof.inventory is CommonMappedCreate(candidate, _) else {
+    fail("single common mapped CREATE inventory")
+  }
+  assert_true(physical_equal(candidate, owner.candidate))
+  let single = "sha256:2075ece6d128a994a837014da3c1db57c183e0d8908eb17deff99bfab2c84837"
+  let expected =
+    #|{"entries":[],"journal_cid":"sha256:7d9973472ddd7b9e138ddbf32443aaf237486ee61ce3488a23d1aca915121452","rule_catalog_cid":"sha256:2075ece6d128a994a837014da3c1db57c183e0d8908eb17deff99bfab2c84837","version":"actql-normalization-journal/0.1"}
+  assert_eq(client_effect_normalization_catalog_cid(proof), single)
+  let journal = prepared_client_effect_normalization_evidence(owner, proof).unwrap()
+  assert_eq(@publication.run_evidence_value_json(journal), expected)
+  assert_true(
+    restore_prepared_client_effect_normalization(owner, proof, expected, single)
+    is Ok(_),
+  )
+  let other = issue_prepared_client_effect_selected_normalization(
+    ordered_mapped_create_fixture(),
+  ).unwrap()
+  assert_false(
+    same_client_effect_normalization_profile(
+      compiled.normalization_profile,
+      Some(other.inventory),
+    ),
+  )
+  assert_true(
+    restore_prepared_client_effect_normalization(
+      owner,
+      proof,
+      expected,
+      client_effect_normalization_catalog_cid(other),
+    )
+    is Err(ForeignCatalog),
+  )
+}
+
+///|
 test "ordered mapped CREATE uses its own original catalog and journal across compilation" {
   let owner = ordered_mapped_create_fixture()
   assert_true(
