@@ -145,6 +145,7 @@ async fn local_submission_start(
       crypto,
       () => reference,
       capture=Some(capture),
+      namespace_id=Some(business.run_installation.namespace_id),
     )
     if observed is Submitted(record) &&
       @local_host.native_local_submission_record_phase(record)

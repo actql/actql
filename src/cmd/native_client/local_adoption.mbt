@@ -352,6 +352,7 @@ fn local_submission_lookup(
   input_root : String,
   child : @argparse.Matches,
   capture~ : @local_host.NativeLocalJournalCapture? = None,
+  namespace_id~ : String? = None,
 ) -> String raise ClientStop {
   local_submission_lookup_selected(
     host,
@@ -363,6 +364,7 @@ fn local_submission_lookup(
       ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
     },
     capture~,
+    namespace_id~,
   )
 }
 
@@ -435,6 +437,7 @@ fn local_submission_lookup_selected(
   crypto : @local_crypto.Library,
   select_reference : () -> @local_host.NativeClientSubmissionReference raise ClientStop,
   capture~ : @local_host.NativeLocalJournalCapture? = None,
+  namespace_id~ : String? = None,
 ) -> String raise ClientStop {
   let (reference, scope, observed) = local_submission_lookup_original(
     host,
@@ -442,6 +445,7 @@ fn local_submission_lookup_selected(
     crypto,
     select_reference,
     capture~,
+    namespace_id~,
   )
   if capture is Some(original) &&
     observed is Submitted(record) &&
@@ -468,6 +472,7 @@ fn local_submission_lookup_original(
   crypto : @local_crypto.Library,
   select_reference : () -> @local_host.NativeClientSubmissionReference raise ClientStop,
   capture~ : @local_host.NativeLocalJournalCapture? = None,
+  namespace_id~ : String? = None,
 ) -> (
   @local_host.NativeClientSubmissionReference,
   String,
@@ -517,6 +522,7 @@ fn local_submission_lookup_original(
         scope,
         reference,
         @env.now().to_double(),
+        namespace_id~,
       )
       .unwrap_or_else(() => stop("LocalSubmissionLookupUnavailable"))
     None => {

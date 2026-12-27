@@ -237,6 +237,7 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
                   input_root,
                   child,
                   capture=Some(capture),
+                  namespace_id=Some(adopted.run.namespace_id),
                 )
               "cancel" | "lookup-cancellation" =>
                 local_cancellation_operation(
