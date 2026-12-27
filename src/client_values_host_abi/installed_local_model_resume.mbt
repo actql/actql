@@ -375,9 +375,11 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               claimant,
               clock,
             },
-            () => {
+            project_selection => {
               journal
-              .adopted_sdk_model_recovery_approval_in_original_read()
+              .adopted_sdk_model_recovery_approval_in_original_read(
+                project_selection~,
+              )
               .map_err(issue => ModelApproval(issue))
             },
             (plan, index, prefix, suffix) => {
@@ -418,6 +420,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               submission.whole_model_admission(
                 journal,
                 self.original.site_source_ports(),
+                self.original.project_files,
               ),
             ),
           )
@@ -638,6 +641,7 @@ fn InstalledLocalSubmission::whole_model_admission(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
   site : @installed_host.NativeLocalSiteSources?,
+  project_files : @installed_host.NativeLocalProjectFiles?,
 ) -> (
   @installed_host.NativeOriginalModelResumeRequest[
     InstalledLocalSubmissionInput,
@@ -664,6 +668,7 @@ fn InstalledLocalSubmission::whole_model_admission(
       retain_reads,
       retain_managed,
       site~,
+      project_files~,
     )
     .map_err(installed_whole_model_resume_issue)
   }
@@ -877,7 +882,11 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
         .map(selected => selected.map(value => value.1))
       }),
       file_admission=Some(
-        submission.whole_model_admission(journal, owner.site_source_ports()),
+        submission.whole_model_admission(
+          journal,
+          owner.site_source_ports(),
+          owner.project_files,
+        ),
       ),
     )
     .bind(value => {

@@ -8430,6 +8430,7 @@ pub struct ClientModelResumePreparationOriginal {
   effect : ClientEffectResumeSubmission?
   result_policy : @run_publication.CapturedEffectDependencyBody
   retention : @run_publication.PublicationContract?
+  project_source_selection : String?
   // private fields
 }
 

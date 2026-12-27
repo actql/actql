@@ -62,3 +62,23 @@ test "Local Project refuses CSV paths outside the original root and invalid keys
     assert_true(selected("small.csv", key) is Err(CsvTable(InvalidLocalCsvKey)))
   }
 }
+
+///|
+test "Local Project adoption accepts classification for only the files resource" {
+  let selected = classification => {
+    let wire =
+      $|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","resourceClassifications":\{classification}}}}
+    admit_client_project_connections(wire).unwrap().local_files(0, 100, 2)
+  }
+  assert_eq(
+    selected("{\"files\":\"internal\"}").unwrap().files_classification,
+    @environment.Internal,
+  )
+  for
+    invalid in [
+      "null", "[]", "{}", "{\"files\":\"team-only\"}", "{\"contents\":\"internal\"}",
+      "{\"files\":\"internal\",\"contents\":\"public\"}",
+    ] {
+    assert_true(selected(invalid) is Err(InvalidLocalFilesConnection))
+  }
+}

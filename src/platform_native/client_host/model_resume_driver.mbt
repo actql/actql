@@ -71,7 +71,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   runtime : NativeLocalPackagedRuntime,
   selected : NativeLocalCheckpointSelection,
   request : NativeOriginalModelResumeRequest[Input],
-  approval : () -> Result[NativeLocalModelApproval, Issue],
+  approval : (String?) -> Result[NativeLocalModelApproval, Issue],
   provider : (
     NativeOriginalModelHttpRecoveryPlan,
     Int32,
@@ -245,7 +245,13 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
     guard file_admission is Some(admit) else {
       return Err(issue(ResumeFileUnavailable))
     }
-    let recovery = { request: restored_request, definition, plan, owner, }
+    let recovery = {
+      request: restored_request,
+      definition,
+      plan,
+      owner,
+      project_source_selection: saved.project_source_selection,
+    }
     admit(request, recovery, keep_reads, managed => {
       retain_managed(managed, None)
     }).map(managed => (managed, None))

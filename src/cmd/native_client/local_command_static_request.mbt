@@ -232,7 +232,8 @@ fn LocalCheckContext::project_request(
   let (environment, project) = match (authored_http, selected_sources) {
     (None, Some(selection)) if project_directory =>
       match
-        capture.prepare_selected_project_file_check(
+        original.file.prepare_adopted_project_file_check(
+          capture,
           selection,
           environment,
           self.audience,
@@ -275,7 +276,11 @@ fn LocalCheckContext::project_request(
           Some((capture, self.audience, self.connection))
         },
         describe_site=Some(describe),
-        project_http=authored.check,
+        project=(
+          authored.check.environment,
+          authored.check.prepared,
+          authored.check.publication,
+        ),
         registered=original.runtime.map(runtime => {
           (self.registered_effect, runtime)
         }),

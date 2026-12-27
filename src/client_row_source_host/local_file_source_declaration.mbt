@@ -411,6 +411,7 @@ pub struct PreparedLocalFileSourceDeclaration {
   priv scope : String
   priv version : String
   priv csv_inventory : @execution.PreparationRepresentationUnits?
+  priv files_classification : @environment.DataClassification
   priv csv_classification : (Int32, @environment.DataClassification)?
   priv mut issued : Bool
 }
@@ -475,6 +476,7 @@ pub fn prepare_local_file_source_declaration(
   content_version : Bool,
   selected : LocalFileSourceDeclarationLimits,
   csv_views : Array[RowRelationViewSpec],
+  files_classification~ : @environment.DataClassification = @environment.Unknown,
   csv_classification~ : (Int32, @environment.DataClassification)? = None,
 ) -> Result[PreparedLocalFileSourceDeclaration, RowHostIssue] {
   let csv_count = csv_views.length()
@@ -521,6 +523,7 @@ pub fn prepare_local_file_source_declaration(
       scope,
       version,
       csv_inventory,
+      files_classification,
       csv_classification,
       issued: false,
     })
@@ -560,14 +563,17 @@ pub fn PreparedLocalFileSourceDeclaration::issue(
   }
   self.issued = true
   let limits = { ..declaration_limits, max_fields: 1024, }
-  // File and content remain unclassified. The operator's selected CSV
-  // classification enters the same Relation Catalog and its View policy.
-  let classifications = self.csv_classification.map(selected => {
-    let (index, classification) = selected
+  let classifications = if self.files_classification is @environment.Unknown &&
+    self.csv_classification is None {
+    None
+  } else {
     let values = Array::make(self.views.length(), @environment.Unknown)
-    values[index + 2] = classification
-    values
-  })
+    values[0] = self.files_classification
+    if self.csv_classification is Some((index, classification)) {
+      values[index + 2] = classification
+    }
+    Some(values)
+  }
   generate_relation_row_declaration_with_resource_identities(
     self.connection,
     "local",

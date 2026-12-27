@@ -13,6 +13,7 @@ pub struct NativeWholeModelRecovery {
   priv definition : @publication.PublicationContract
   plan : NativeOriginalModelHttpRecoveryPlan
   priv owner : NativeModelCompletionOwner
+  priv project_source_selection : String?
 }
 
 ///|
@@ -33,6 +34,19 @@ pub(all) enum NativeInstalledWholeModelResumeIssue {
 }
 
 ///|
+/// A saved Project selection owns the recovery route, including its refusal.
+fn[Source, Issue] select_native_recovered_model_source(
+  saved_project : String?,
+  project : (String) -> Result[Source, Issue],
+  installed : () -> Result[Source, Issue],
+) -> Result[Source, Issue] {
+  match saved_project {
+    Some(cid) => project(cid)
+    None => installed()
+  }
+}
+
+///|
 /// Restore the held Whole File inputs under the selected Model owner. Keep the
 /// managed owner before returning the Business scope even if that return fails.
 pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
@@ -49,49 +63,89 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   retain_managed : (@local.ClientInstalledManagedRun) -> Unit,
   declared_source~ : NativeLocalDeclaredFileSourceOriginal? = None,
   site~ : NativeLocalSiteSources? = None,
+  project_files~ : NativeLocalProjectFiles? = None,
+  project_workspace~ : Int64 = 0L,
 ) -> Result[
   @local.ClientInstalledManagedRun,
   NativeInstalledWholeModelResumeIssue,
 ] {
   let (principal, _) = request.subjects
   let operation = request.operation
-  let selected = match declared_source {
-    Some(source) => Ok(DeclaredFile(source))
-    None =>
-      journal
-      .adopted_sdk_source_in_original_read()
-      .map_err(issue => WholeModelAdoption(issue))
-      .bind(installation => {
-        guard installation.bind(context => context.source) is Some(sources) &&
-          sources.originals.length() == 1 else {
-          return Err(WholeModelFile(RecoveredFileSelection))
-        }
-        Ok(sources.originals[0])
-      })
-  }
-  selected
-  .bind(source => {
-    match source {
-      DeclaredFile(source) =>
-        self
-        .prepare_declarations(journal, source, principal, (retained, working) => {
-          journal.fund_saved_result_read_metadata(retained, working)
-        })
-        .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
-        .map(declarations => DeclaredModelSource(declarations))
-      Resident(source) => Ok(ResidentModelSource(source))
-      HttpsSite(_) => {
-        guard native_file_model_content(recovery.plan.materials.compilation)
-          is Some(_) &&
-          site is Some(original) &&
-          original.supplies_model_input(recovery.plan.materials.prepared) else {
-          return Err(WholeModelFile(RecoveredFileSelection))
-        }
-        Ok(SiteModelSource(original))
+  let selected = select_native_recovered_model_source(
+    recovery.project_source_selection,
+    cid => {
+      guard project_files is Some(open_directory) else {
+        return Err(WholeModelFile(RecoveredFileSelection))
       }
-    }
-  })
-  .bind(source => {
+      journal
+      .adopted_operator_environment_in_original_read()
+      .map_err(issue => WholeModelAdoption(issue))
+      .bind(environment => {
+        self
+        .prepare_project_directory(
+          journal,
+          environment,
+          principal,
+          @host.client_request_authority_scope_cid(recovery.request),
+          open_directory,
+          physical_workspace=project_workspace,
+          expected_selection=Some(cid),
+        )
+        .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
+        .bind(prepared => {
+          guard prepared is Some(_) &&
+            self.project_site is Some(original) &&
+            original.supplies_model_input(
+              recovery.plan.materials.prepared,
+              project_listing_only=true,
+            ) else {
+            return Err(WholeModelFile(RecoveredFileSelection))
+          }
+          Ok(SiteModelSource(original))
+        })
+      })
+    },
+    () => {
+      let installed = match declared_source {
+        Some(source) => Ok(DeclaredFile(source))
+        None =>
+          journal
+          .adopted_sdk_source_in_original_read()
+          .map_err(issue => WholeModelAdoption(issue))
+          .map(installation => installation.bind(context => context.source))
+          .bind(original => {
+            match original {
+              Some(sources) if sources.originals.length() == 1 =>
+                Ok(sources.originals[0])
+              _ => Err(WholeModelFile(RecoveredFileSelection))
+            }
+          })
+      }
+      installed.bind(source => {
+        match source {
+          DeclaredFile(source) =>
+            self
+            .prepare_declarations(journal, source, principal, (
+              retained,
+              working,
+            ) => journal.fund_saved_result_read_metadata(retained, working))
+            .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
+            .map(declarations => DeclaredModelSource(declarations))
+          Resident(source) => Ok(ResidentModelSource(source))
+          HttpsSite(_) => {
+            guard native_file_model_content(recovery.plan.materials.compilation)
+              is Some(_) &&
+              site is Some(original) &&
+              original.supplies_model_input(recovery.plan.materials.prepared) else {
+              return Err(WholeModelFile(RecoveredFileSelection))
+            }
+            Ok(SiteModelSource(original))
+          }
+        }
+      })
+    },
+  )
+  selected.bind(source => {
     operation
     .enter_business_from_original_read()
     .map_err(issue => WholeModelStore(issue))
@@ -131,7 +185,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   NativeRecoveredWholeModelFileIssue,
 ] {
   let { parent, input, contracts, .. } = original
-  let { request, definition, plan: prepared, owner, } = recovery
+  let { request, definition, plan: prepared, owner, .. } = recovery
   let materials = prepared.materials
   let content = native_file_model_content(materials.compilation)
   let program = materials.prepared

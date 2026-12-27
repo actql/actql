@@ -50,6 +50,7 @@ priv enum NativeLocalPendingTransferCleanup {
 pub struct NativeLocalFileRun {
   mut project_site : NativeLocalSiteSources?
   priv mut project_file_selection : String?
+  priv mut declared_model_environment : @checked.CheckEnvironment?
   priv mut project_source_selection : NativeLocalProjectHttpSources?
   mut declarations : NativeLocalDeclaredFileSources?
   mut sources : NativeLocalManagedFileSources?
@@ -70,6 +71,7 @@ pub fn NativeLocalFileRun::new() -> Self {
   {
     project_site: None,
     project_file_selection: None,
+    declared_model_environment: None,
     project_source_selection: None,
     declarations: None,
     sources: None,
@@ -213,8 +215,8 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
 }
 
 ///|
-/// Project declarations only supplement an adopted context without a Source.
-/// The exact Account and the caller's HTTPS visibility still control aliases.
+/// Supplement an adopted Check with the selected Project when the installed
+/// Sources are files. The same Account still controls each declaration.
 pub fn NativeLocalFileRun::prepare_adopted_source_context(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -325,9 +327,74 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
       },
       https_visibility~,
       describe_site~,
-      project_http=authored,
+      project=(authored.environment, authored.prepared, authored.publication),
       registered=context.registered_effect.map(effect => (effect, runtime)),
     ).map(pair => (authored.environment, pair.0, pair.1))
+  }
+  if context.source is Some(installed) &&
+    installed.allows_project_directory() &&
+    installed.declared_file() is Some(_) &&
+    project is Some(open_directory) {
+    let selected = match journal.project_source_selection_in_original_read() {
+      Ok(value) => value
+      Err(issue) => return Err(Authority(issue))
+    }
+    if selected is Some(selection) {
+      return self
+        .prepare_installation(
+          journal,
+          runtime,
+          context.source,
+          principal,
+          context.environment,
+        )
+        .bind(environment => {
+          journal.admit_selected_mock_model_tasks(environment, principal)
+        })
+        .bind(environment => {
+          if checking {
+            self.prepare_adopted_project_file_check(
+              journal,
+              selection,
+              environment,
+              principal,
+              visibility=https_visibility,
+            )
+          } else {
+            // Declaration funding may invoke a callback. Reopen the Project
+            // selected before that callback, using the same original Read.
+            self
+            .prepare_project_directory(
+              journal,
+              environment,
+              principal,
+              scope,
+              open_directory,
+              visibility=https_visibility,
+              expected_selection=Some(selection.selection_cid),
+            )
+            .bind(prepared => {
+              match prepared {
+                Some(_) => Ok(prepared)
+                None =>
+                  self.merge_adopted_project_file_check(
+                    journal,
+                    environment,
+                    principal,
+                    https_visibility,
+                    None,
+                  )
+              }
+            })
+          }
+        })
+        .bind(value => {
+          match value {
+            Some(prepared) => Ok(prepared)
+            None => Err(OriginalUnavailable)
+          }
+        })
+    }
   }
   if context.source is None && project is Some(original) {
     let selected = if checking {
@@ -377,8 +444,108 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
 }
 
 ///|
+/// Publish already approved Project and File aliases from the same Check Read.
+/// Each source retains its own View and the current Account's visibility.
+pub fn NativeLocalFileRun::prepare_adopted_project_file_check(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  selection : NativeLocalProjectSourceSelection,
+  environment : @checked.CheckEnvironment,
+  principal : String,
+  visibility~ : ((String, String) -> Bool)? = None,
+) -> Result[
+  (
+    @checked.CheckEnvironment,
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  )?,
+  NativeLocalFilePreparationIssue,
+] {
+  journal
+  .prepare_selected_project_file_check(
+    selection,
+    environment,
+    principal,
+    visibility~,
+  )
+  .bind(project => {
+    self.merge_adopted_project_file_check(
+      journal, environment, principal, visibility, project,
+    )
+  })
+}
+
+///|
+fn NativeLocalFileRun::merge_adopted_project_file_check(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  environment : @checked.CheckEnvironment,
+  principal : String,
+  visibility : ((String, String) -> Bool)?,
+  project : (
+    @checked.CheckEnvironment,
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  )?,
+) -> Result[
+  (
+    @checked.CheckEnvironment,
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  )?,
+  NativeLocalFilePreparationIssue,
+] {
+  guard self.declared_sources() is Some(files) else { return Ok(project) }
+  let environment = project.map(value => value.0).unwrap_or(environment)
+  let visible = visibility.unwrap_or((_, _) => true)
+  native_local_request_source_publication(
+    environment,
+    Some(files),
+    https_visibility=Some((connection, resource) => {
+      visible(connection, resource) &&
+      journal.authorize_in_original_read({
+        principal,
+        connection,
+        resource,
+        operation: "read",
+      })
+      is Ok(@authorization.Allow(_))
+    }),
+    project?,
+  ).map(pair => Some((environment, pair.0, pair.1)))
+}
+
+///|
 pub fn NativeLocalFileRun::has_project_source_inputs(self : Self) -> Bool {
   self.project_site is Some(_) || self.project_source_selection is Some(_)
+}
+
+///|
+pub fn NativeLocalFileRun::selected_project_model_source(
+  self : Self,
+  source : NativeLocalModelSource?,
+) -> String? {
+  guard source is Some(SiteModelSource(site)) &&
+    self.project_site is Some(original) &&
+    physical_equal(original, site) else {
+    return None
+  }
+  self.project_file_selection
+}
+
+///|
+/// Keep an installed File's existing approval preimage when the same Check
+/// also offers a Project. The Program still compiles against both sources.
+pub fn NativeLocalFileRun::model_approval_environment(
+  self : Self,
+  source : NativeLocalModelSource?,
+  environment : @checked.CheckEnvironment,
+) -> @checked.CheckEnvironment {
+  if source is Some(DeclaredModelSource(_)) {
+    self.declared_model_environment.unwrap_or(environment)
+  } else {
+    environment
+  }
 }
 
 ///|
@@ -817,6 +984,7 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
 pub fn NativeLocalFileRun::retire_declarations(self : Self) -> Unit {
   self.project_site = None
   self.project_file_selection = None
+  self.declared_model_environment = None
   self.project_source_selection = None
   if self.declarations is Some(declarations) {
     declarations.retire()

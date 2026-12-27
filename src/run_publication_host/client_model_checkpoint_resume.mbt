@@ -105,6 +105,7 @@ pub struct ClientModelResumePreparationOriginal {
   priv effect_packet_wire : String?
   result_policy : @publication.CapturedEffectDependencyBody
   retention : @publication.PublicationContract?
+  project_source_selection : String?
 }
 
 ///|
@@ -137,7 +138,7 @@ pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(
       (None, Some(packet)) => packet.materials_wire
       _ => return Err(custody_lost)
     }
-    let retention = match saved_policy {
+    let original_policy = match saved_policy {
       None => None
       Some(wire) => {
         match fund(3L * wire.length().to_int64()) {
@@ -145,12 +146,12 @@ pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(
           Ok(_) => ()
         }
         match
-          client_saved_run_retention(
+          client_saved_run_policy_details(
             @utf8.encode(wire),
             run.request,
             run.definition,
           ) {
-          Ok(retention) => Some(retention)
+          Ok(details) => Some(details)
           Err(_) => return Err(custody_lost)
         }
       }
@@ -171,7 +172,10 @@ pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(
         effect,
         effect_packet_wire: run.effect_material_originals,
         result_policy,
-        retention,
+        retention: original_policy.map(details => details.retention),
+        project_source_selection: original_policy.bind(details => {
+          details.project_source_selection
+        }),
       }
     })
   })
@@ -1007,12 +1011,12 @@ pub fn[E] read_client_settled_model_preparation(
     return Ok(None)
   }
   fund(3L * retention_wire.length().to_int64()).bind(_ => {
-    guard client_saved_run_retention(
+    guard client_saved_run_policy_details(
         @utf8.encode(retention_wire),
         request,
         definition,
       )
-      is Ok(retention) else {
+      is Ok(details) else {
       return Err(custody_lost)
     }
     read_client_run_result_policy(result_policy_wire, fund, custody_lost).map(result_policy => {
@@ -1024,7 +1028,8 @@ pub fn[E] read_client_settled_model_preparation(
         effect: None,
         effect_packet_wire: None,
         result_policy,
-        retention: Some(retention),
+        retention: Some(details.retention),
+        project_source_selection: details.project_source_selection,
       })
     })
   })

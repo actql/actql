@@ -84,8 +84,10 @@ fn NativeLocalSiteSources::checked_profile(
 fn NativeLocalSiteSources::supplies_model_input(
   self : Self,
   prepared : @host.PreparedClientProgram,
+  project_listing_only~ : Bool = false,
 ) -> Bool {
   let checked = @strategy.graph_program(@host.prepared_client_graph(prepared))
+  let mut found = false
   for index in 0..<@checked.source_execution_count(checked) {
     let execution = @checked.source_execution_at(checked, index).unwrap()
     let subject = @checked.source_execution_subject(execution)
@@ -93,15 +95,26 @@ fn NativeLocalSiteSources::supplies_model_input(
       subject.request is @sourceviews.Direct(_, _) {
       let source = subject.source
       let declaration = @sourceviews.declaration(source)
+      if project_listing_only && declaration.resource != "files" {
+        return false
+      }
       let reference = "connector://\{declaration.connector}/\{declaration.resource}#\{@sourceviews.selected_name(source)}"
       // The original View CID also binds its Source data-policy CID.
-      if self.checked_profile(reference, @sourceviews.selected_cid(source))
-        is Some(_) {
+      let matches = self.checked_profile(
+          reference,
+          @sourceviews.selected_cid(source),
+        )
+        is Some(_)
+      if !project_listing_only && matches {
         return true
       }
+      if project_listing_only && !matches {
+        return false
+      }
+      found = found || matches
     }
   }
-  false
+  found
 }
 
 ///|
@@ -194,7 +207,9 @@ pub fn NativeLocalFileRun::request_source_readers(
     self.project_site,
     compute~,
   )
-  if site is Some(adopted_site) {
+  if site is Some(adopted_site) &&
+    !(self.project_site is Some(original) &&
+    physical_equal(original, adopted_site)) {
     readers.ports.push(SiteRows(adopted_site))
   }
   if adopted is Some(adopted) &&

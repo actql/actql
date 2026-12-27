@@ -370,6 +370,12 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       retain_managed,
       declared_source=configuration.sources.declared_file(),
       site~,
+      project_files=if configuration.sources.allows_project_directory() {
+        Some(open_native_project_directory)
+      } else {
+        None
+      },
+      project_workspace=native_project_directory_workspace(),
     )
     .map_err(local_whole_model_resume_issue)
   }
@@ -380,9 +386,11 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           runtime,
           checkpoint,
           request,
-          () => {
+          project_selection => {
             let approval = if configuration.adopted_sdk() is Some(_) {
-              capture.adopted_sdk_model_recovery_approval_in_original_read()
+              capture.adopted_sdk_model_recovery_approval_in_original_read(
+                project_selection~,
+              )
             } else {
               guard configuration.model_authorization is Some(authorization) else {
                 return Err(
@@ -390,6 +398,30 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                     "LocalModelAuthorizationOriginalNotSelected",
                   ),
                 )
+              }
+              if project_selection is Some(cid) {
+                return capture
+                  .project_file_model_recovery_approval_in_original_read(
+                    settings,
+                    authorization,
+                    cid,
+                    () => {
+                      let base = local_resume_base_environment(
+                        capture, configuration,
+                      ) catch {
+                        ClientStop(_) =>
+                          return Err(
+                            @local_host.ModelAuthorizationBindingUnavailable,
+                          )
+                      }
+                      Ok((base, configuration.sources.declared_file()))
+                    },
+                  )
+                  .map_err(_ => {
+                    CommandApplication(
+                      "LocalModelAuthorizationOriginalNotSelected",
+                    )
+                  })
               }
               let environment = local_resume_environment(capture, configuration) catch {
                 ClientStop(message) => return Err(CommandApplication(message))
@@ -621,6 +653,18 @@ fn local_resume_environment(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
 ) -> @checked.CheckEnvironment raise ClientStop {
+  local_command_project_environment(
+    local_resume_base_environment(capture, configuration),
+    Some(capture),
+    configuration.settings,
+  )
+}
+
+///|
+fn local_resume_base_environment(
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+) -> @checked.CheckEnvironment raise ClientStop {
   let configuration_text = @utf8.decode(configuration.configuration_body) catch {
     _ => stop("LocalConfigurationChanged")
   }
@@ -635,15 +679,9 @@ fn local_resume_environment(
   let wire = @utf8.decode(body) catch {
     _ => stop("InvalidLocalCheckEnvironment")
   }
-  let environment = local_admitted_check_environment(wire, evidence).unwrap_or_else(() => {
-      stop("InvalidLocalCheckEnvironment")
-    },
-  )
-  local_command_project_environment(
-    environment,
-    Some(capture),
-    configuration.settings,
-  )
+  local_admitted_check_environment(wire, evidence).unwrap_or_else(() => {
+    stop("InvalidLocalCheckEnvironment")
+  })
 }
 
 ///|

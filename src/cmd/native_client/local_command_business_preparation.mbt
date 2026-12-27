@@ -224,7 +224,11 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
           installed=Some(configuration.sources),
           journal=Some(capture),
           registered=Some((registered, runtime.physical)),
-          project_http=original.check,
+          project=(
+            original.check.environment,
+            original.check.prepared,
+            original.check.publication,
+          ),
         ).unwrap_or_else(() => stop("LocalBusinessProgramUnavailable")).0,
       )
     (None, Some(context)) if http_ports is Some(_) =>
@@ -321,7 +325,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
               values.max_work
             }),
             site=http_ports,
-            project_sources=self.file.has_project_source_inputs(),
+            project=self.file,
           ) {
           Ok(value) => (Some(value), None)
           Err(ModelSourceUnavailable) =>
@@ -551,7 +555,8 @@ fn LocalCommandPreparationOriginal::project_directory_context(
   @checked.CheckEnvironment,
   (@source_publication.PreparedPublishedQueryEnvironment, String)?,
 ) raise ClientStop {
-  if !eligible || self.business_file_declarations() is Some(_) {
+  if !eligible ||
+    self.project.bind(project => project.mock_declarations) is Some(_) {
     return (environment, None)
   }
   match

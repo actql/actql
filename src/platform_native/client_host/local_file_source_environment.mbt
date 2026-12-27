@@ -566,19 +566,25 @@ pub fn native_local_request_source_publication(
   checking~ : (NativeLocalJournalCapture, String, String)? = None,
   https_visibility~ : ((String, String) -> Bool)? = None,
   describe_site~ : ((String) -> NativeLocalSiteProfile?)? = None,
-  project_http? : @host.ClientProjectReadCheck,
+  project? : (
+    @checked.CheckEnvironment,
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  ),
   registered~ : (NativeLocalRegisteredEffectCheck, NativeLocalPackagedRuntime)? = None,
 ) -> Result[
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
 ] {
-  if project_http is Some(project) {
-    guard physical_equal(project.environment, environment) else {
+  if project is Some((_, prepared, wire)) {
+    guard @source_publication.prepared_published_query_environment_publication_matches(
+      prepared, environment, wire,
+    ) else {
       return Err(Environment)
     }
     if sources is None &&
       installed.map(source => source.originals.is_empty()).unwrap_or(true) {
-      return Ok((project.prepared, project.publication))
+      return Ok((prepared, wire))
     }
   }
   let visible = https_visibility.unwrap_or((connection, resource) => {
@@ -605,10 +611,10 @@ pub fn native_local_request_source_publication(
   } else {
     []
   }
-  if project_http is Some(project) {
+  if project is Some((_, _, wire)) {
     aliases.append(
       native_local_file_environment_array(
-        native_local_file_environment_json(project.publication),
+        native_local_file_environment_json(wire),
         "aliases",
       ),
     ) catch {

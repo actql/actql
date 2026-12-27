@@ -40,10 +40,12 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   let approval = if mock {
     Ok(None)
   } else {
+    let project_selection = self.file.selected_project_model_source(source)
     journal
     .adopted_sdk_model_submission_approval_in_original_read(
-      environment,
-      source is Some(_),
+      self.file.model_approval_environment(source, environment),
+      source is Some(_) && project_selection is None,
+      project_selection~,
     )
     .map(value => Some(value))
     .map_err(issue => ModelApproval(issue))
@@ -529,6 +531,9 @@ fn InstalledLocalSubmission::original_model_execution(
       })
     },
     infer_materials: Some(() => adopted.val.map(value => value.1)),
+    model_project_source: self.file.selected_project_model_source(
+      original.source,
+    ),
     prepare: (_, _, _) => {
       guard adopted.val is Some((requirements, _)) else {
         return Err(Configuration)

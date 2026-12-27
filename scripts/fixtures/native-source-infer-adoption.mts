@@ -40,6 +40,8 @@ const {installation} = acquiredDatabase === undefined ? configuration(base) : ac
 const [original] = JSON.parse(installation.environmentWire).model_task_contracts;
 const inputLimit = options.includes('--host-infer-items');
 const projectFiles = options.includes('--project-files');
+const projectWithDeclaredFile = options.includes('--project-with-declared-file');
+assert(!projectWithDeclaredFile || projectFiles);
 const declaredFile = options.includes('--declared-file');
 const heldProvider = options.includes('--hold-provider');
 const observeHeldProvider = options.includes('--observe-held-provider');
@@ -185,7 +187,7 @@ if (projectFiles) {
   account.entries.push({...residentSourceFixturePermission('read-project-files', 'files', 'read'),
     connection: {any_of: ['files']}});
 }
-if (filePolicy !== undefined) {
+if (filePolicy !== undefined || projectWithDeclaredFile) {
   // Use the existing Native File Model's declared View and raw-policy original.
   const text = {type: 'string', nullable: false};
   await writeDeclaredQuerySource({source, directory, local: config.native.local, account,
@@ -196,9 +198,11 @@ if (filePolicy !== undefined) {
       rows: [{id: 'ticket-1', notes: 'urgent', active_users: '17', trend: 'stable'}],
     }],
   });
-  const readInstallation = await read(join(source, 'read-installation.json'));
-  readInstallation.native.result_read.data_policy_cids = [cid(filePolicy.finalResultPolicy)];
-  await writeFile(join(source, 'read-installation.json'), canonicalText(readInstallation));
+  if (filePolicy !== undefined) {
+    const readInstallation = await read(join(source, 'read-installation.json'));
+    readInstallation.native.result_read.data_policy_cids = [cid(filePolicy.finalResultPolicy)];
+    await writeFile(join(source, 'read-installation.json'), canonicalText(readInstallation));
+  }
 }
 const permit = residentSourceFixturePermission;
 if (options.includes('--model-metadata-peer')) {

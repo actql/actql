@@ -634,7 +634,7 @@ async fn InstalledLocalSubmission::prepare(
           values.max_work
         }),
         site~,
-        project_sources=self.file.has_project_source_inputs(),
+        project=self.file,
       ) {
       Ok(value) => (Some(value), None)
       Err(
@@ -2886,6 +2886,7 @@ fn InstalledLocalSubmission::original_terminal_content_execution(
       .map_err(issue => CallbackFailed(issue))
     },
     infer_materials: None,
+    model_project_source: None,
     prepare: (_, _, _) => {
       guard self.managed is Some(managed) else { return Err(Configuration) }
       Ok(execution => {

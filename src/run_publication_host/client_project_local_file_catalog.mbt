@@ -108,6 +108,7 @@ pub fn ClientProjectLocalFiles::prepare_catalog_specification(
     self.content_version,
     limits,
     self.csv_tables.map(table => table.view),
+    files_classification=self.files_classification,
     csv_classification=selected,
   ).map(prepared => { project_files: self, resolved_root, prepared, })
 }

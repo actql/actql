@@ -483,7 +483,7 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
   result_policy_cid : String,
   configured : ArrayView[LocalModelHttpInstallationSettings],
   claimant : String,
-  approval : () -> Result[NativeLocalModelApproval, Issue],
+  approval : (String?) -> Result[NativeLocalModelApproval, Issue],
   compile : () -> Result[
     (
       @host.ClientTaskRunMaterials,
@@ -502,7 +502,7 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
   NativeOriginalModelResumeSelection[NativeOriginalModelHttpRecovery],
   Issue,
 ] {
-  approval().bind(approved => {
+  approval(saved.project_source_selection).bind(approved => {
     self
     .prepare_original_model_recovery_plan(
       saved,
@@ -913,6 +913,7 @@ fn[T] require_native_model_provider_original(
 /// A saved Run cannot supply its own current ResumeBinding.
 pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(
   self : Self,
+  project_selection~ : String? = None,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   self
   .adopted_sdk_model_authorization_in_original_read()
@@ -920,6 +921,32 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
   .bind(original => {
     guard original is Some((settings, authorization)) else {
       return Err(ModelAuthorizationOriginalChanged)
+    }
+    if project_selection is Some(cid) {
+      return self.project_file_model_recovery_approval_in_original_read(
+        settings,
+        authorization,
+        cid,
+        () => {
+          if settings.source_file is None {
+            return self
+              .adopted_operator_environment_in_original_read()
+              .map_err(issue => ModelAuthorizationAdoption(issue))
+              .map(environment => (environment, None))
+          }
+          self
+          .adopted_sdk_source_in_original_read()
+          .map_err(issue => ModelAuthorizationAdoption(issue))
+          .bind(adopted => {
+            guard adopted is Some(context) &&
+              context.source is Some(sources) &&
+              sources.allows_project_directory() else {
+              return Err(ModelAuthorizationSourceBindingRequired)
+            }
+            Ok((context.environment, sources.declared_file()))
+          })
+        },
+      )
     }
     if settings.source_file is None {
       return self

@@ -6,6 +6,7 @@ pub struct ClientProjectLocalFiles {
   priv csv_tables : Array[@row_host.LocalCsvTable]
   root : String
   content_version : Bool
+  priv files_classification : @environment.DataClassification
 }
 
 ///|
@@ -111,7 +112,7 @@ pub fn[E] ClientProjectConnections::funded_local_files(
       let wrapper : @execution.PreparationRepresentationUnits = {
         record_headers: 2L,
         reference_slots: 3L,
-        scalar_words: 1L,
+        scalar_words: 2L,
         owned_utf16_units: original.root.length().to_int64(),
         owned_wire_bytes: 0L,
       }
@@ -154,6 +155,21 @@ fn[E] project_local_files_from_entry(
     Some(value) if @decode.is_text(value) &&
       @decode.text(value) == Ok("content") => true
     _ => return Err(issue(LocalFilesVersionUnavailable))
+  }
+  let files_classification = match
+    @decode.lookup_original_field(original, "resourceClassifications") {
+    None => @environment.Unknown
+    Some(resources) => {
+      guard @decode.object_length(resources) is Some(1) &&
+        @decode.lookup_original_field(resources, "files") is Some(value) &&
+        @decode.text(value)
+        .to_option()
+        .bind(@environment.data_classification_from_name)
+        is Some(classification) else {
+        return Err(issue(InvalidLocalFilesConnection))
+      }
+      classification
+    }
   }
   if local_project_uses_iceberg(original, "default_format") {
     return Err(issue(LocalIcebergUnsupported))
@@ -204,7 +220,7 @@ fn[E] project_local_files_from_entry(
     @decode.lookup_original_field(original, "tables") is Some(_) {
     return Err(issue(InvalidLocalFilesConnection))
   }
-  Ok({ connection, root, content_version, csv_tables, })
+  Ok({ connection, root, content_version, files_classification, csv_tables, })
 }
 
 ///|

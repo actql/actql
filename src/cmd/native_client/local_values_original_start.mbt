@@ -437,6 +437,9 @@ fn LocalCommandBusinessPreparation::special_run_execution(
       }
     },
     infer_materials: model.map(_ => () => materials.val),
+    model_project_source: model.bind(_ => {
+      owner.file.selected_project_model_source(self.model_source)
+    }),
     prepare: (admitted, _, store) => {
       try {
         guard owner.store is Some(original_store) &&

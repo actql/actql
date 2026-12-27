@@ -29,6 +29,8 @@ type FixtureArguments = {
   root: string; phase: string; batches?: number; retainedEvidenceObjects?: number;
   transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   projectFiles?: boolean;
+  projectWithDeclaredFile?: boolean;
+  projectModelPath?: string;
   adopted?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
   modelAuthorizationLimits?: import('./adopted-model-authorization.mjs').AdoptedModelAuthorizationLimits;
@@ -450,6 +452,7 @@ let projectSourceReport: {ref: ResultReference; inventory: unknown} | undefined;
 const output = (value: object) => {
   const databases = journal?.databaseFiles(path('host'));
   save(`${phase}-result.json`, {...value, calls: calls().length,
+    ...(options.projectModelPath === undefined ? {} : {pid: process.pid}),
     observations, retainedModelReads, source: projectSource ?? sourceObservation?.snapshot(), projectFiles: projectSourceReport,
     sourceRestoreReads: sourceRestoreReads?.counts, databases,
     ...(journal === undefined ? {} : {journal: journal.counts(path('host'))}),
@@ -754,6 +757,7 @@ async function openAdoptedModelProvider() {
       ...(options.modelAuthorizationLimits === undefined ? [] :
         [`--model-authorization-limits=${JSON.stringify(options.modelAuthorizationLimits)}`]),
       ...(options.projectFiles ? ['--project-files'] : []),
+      ...(options.projectWithDeclaredFile ? ['--project-with-declared-file'] : []),
       ...(options.immediate ? [] : ['--delegate-model']),
       ...(phase === 'preparation-delegate' ? ['--delegate-preparation'] : []),
       ...(options.modelMetadataPeer ? ['--model-metadata-peer'] : []),
@@ -815,13 +819,16 @@ const execute = async () => { try {
       token: options.sourceCaptureReadAs === 'foreign-principal' ? 'fixture-metadata-only' : 'fixture-owner',
       ...(telemetry === undefined ? {} : {traceContext: () => options.observation!.parent})});
   } else {
+    const adoptProject = options.projectModelPath !== undefined &&
+      (phase === 'wait' || phase === 'project-listing-refused');
     client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory: path('host'), observation, authorization: {observe}}});
+      installation: {directory: path('host'), observation, authorization: {observe},
+        ...(adoptProject ? {restConnectors: {projectDirectory: root}} : {})}});
   }
   };
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
-  if (options.projectFiles) {
+  if (options.projectFiles && options.projectModelPath === undefined) {
     const ref = phase === 'wait'
       ? (await client!.sql('SELECT path FROM LIST_FILES(files)')).ref
       : read<ResultReference>('file-result.json');
@@ -1307,6 +1314,29 @@ const execute = async () => { try {
     assert.equal(observed.kind, 'ready');
     assert.deepEqual(observed.admission.ref, original);
     run = await client!.attach(original);
+  } else if (options.projectModelPath !== undefined) {
+    assert.ok(options.projectFiles);
+    if (existsSync(path('run.json'))) {
+      run = await client!.attach(read<RunReference>('run.json'));
+    } else {
+      const source = 'FROM LIST_FILES(files) |> SELECT path AS id, path AS text ' +
+        '|> ASSERT UNIQUE BY (id) ' +
+        '|> INFER `model-task:packed-risk.v1` ITEM KEY (id) INPUT (text = text) KEEP (id) AS assessment ' +
+        '|> SELECT id, assessment.outcome AS outcome, assessment.value AS value |> RESULT answer';
+      if (phase === 'project-listing-refused' || phase === 'project-listing-refused-cold') {
+        if (phase === 'project-listing-refused') {
+          await assert.rejects(client!.startSource(source, {format: 'aql-text', submissionRef}),
+            {code: 'SubmissionPreparationFailed'});
+        }
+        const receipt = await client!.lookupSubmission(submissionRef);
+        assert.equal(receipt.kind, 'preparation_failed');
+        if (receipt.kind !== 'preparation_failed') throw new Error('ExpectedPreparationRefusal');
+        assert.deepEqual((await client!.checkpoints()).items, []);
+        output({submissionRef, problem: receipt.problem.code});
+        return;
+      }
+      run = await client!.startSource(source, {format: 'aql-text', submissionRef});
+    }
   } else run = lookupOnly ? await client!.attach(read<RunReference>('run.json')) : await client!.start(program, {submissionRef});
   if (existsSync(path('run.json'))) {
     const original = read<RunReference>('run.json');

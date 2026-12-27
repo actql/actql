@@ -503,6 +503,7 @@ fn[Failure] NativeLocalJournalCapture::accept_original_compiled_admission(
   infer_materials : () -> @host.ClientLocalNodeInferFirstWriteMaterials?,
   source_delegation~ : @host.ClientSourceDelegationOriginal? = None,
   file~ : NativeLocalFileRun? = None,
+  model_project_source~ : String? = None,
 ) -> Result[
   (NativeLocalValuesRunDefinition, NativeClientSubmittedIntentRecord)?,
   Failure,
@@ -532,9 +533,10 @@ fn[Failure] NativeLocalJournalCapture::accept_original_compiled_admission(
       managed~,
       infer_materials=materials,
       source_delegation~,
-      project_source_selection=file.bind(original => {
-        original.project_source_selection_cid()
-      }),
+      project_source_selection=match file {
+        Some(original) => original.project_source_selection_cid()
+        None => model_project_source
+      },
       captured_task_materials=file.bind(original => {
         original.dispatch_first_write()
       }),
@@ -748,6 +750,9 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
       infer_materials,
       source_delegation~,
       file~,
+      model_project_source=special.bind(original => {
+        original.model_project_source
+      }),
     ) {
     Ok(None) => return (ports.observe)().map(value => Observed(value))
     Ok(Some(value)) => value
@@ -962,6 +967,7 @@ pub(all) struct NativeLocalSpecialRun[Output, Failure] {
     NativeLocalRunAdoptionIssue[Failure],
   ]
   infer_materials : (() -> @host.ClientLocalNodeInferFirstWriteMaterials?)?
+  model_project_source : String?
   prepare : (
     NativeLocalValuesRunDefinition,
     NativeLocalStoreOperation,
@@ -1047,12 +1053,12 @@ fn select_native_local_source_inputs(
   normalization : @host.ClientLocalNormalization?,
   model : Bool,
   site : NativeLocalSiteSources?,
-  project_sources : Bool,
+  project : NativeLocalFileRun,
 ) -> NativeLocalInstalledPureInputs? {
   if (
       file is Some(_) ||
       site is Some(_) ||
-      project_sources ||
+      project.has_project_source_inputs() ||
       (model && resident is Some(_))
     ) &&
     normalization is Some(normalization) {
@@ -1074,6 +1080,11 @@ fn select_native_local_source_inputs(
         return Some(Sources(normalization))
       }
       if site is Some(original) && original.supplies_model_input(prepared) {
+        return Some(Model(Some(SiteModelSource(original))))
+      }
+      if project.project_file_selection is Some(_) &&
+        project.project_site is Some(original) &&
+        original.supplies_model_input(prepared, project_listing_only=true) {
         return Some(Model(Some(SiteModelSource(original))))
       }
       if file is Some(declarations) {
@@ -1111,7 +1122,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
   use_supplied_runtime_budget~ : Bool,
   source_free_max_work~ : Int32? = None,
   site~ : NativeLocalSiteSources?,
-  project_sources~ : Bool,
+  project~ : NativeLocalFileRun,
 ) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue] {
   let has_sources = @host.prepared_client_has_checked_sources(prepared)
   let model = @host.prepared_client_composed_infer_count(prepared)
@@ -1129,7 +1140,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
       normalization,
       model,
       site.filter(_ => source.bind(original => original.https_site()) is Some(_)),
-      project_sources,
+      project,
     )
     return match selected {
       Some(original) => Ok(original)

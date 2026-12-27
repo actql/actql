@@ -4,7 +4,7 @@
 // here, independently of the product's journal/settlement implementation.
 import assert from 'node:assert/strict';
 import {spawnSync, execFileSync} from 'node:child_process';
-import {createDecipheriv, createHash} from 'node:crypto';
+import {createDecipheriv, createHash, randomUUID} from 'node:crypto';
 import {existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync} from 'node:fs';
 import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -1223,6 +1223,110 @@ test('public Source and Model local: Project files survive approval and cold reo
     assert.deepEqual(report.databases, {combined: 1, legacy: []});
     assert.deepEqual(report.journal, {runs: 2, dispatchReservations: 2, physicalReservations: 2});
   }
+});
+
+async function projectListingModelFixture(t, classification, projectWithDeclaredFile = false) {
+  const {readPackedAcceptedRuns} = await import('../../scripts/fixtures/packed-query-journal.mjs');
+  const filename = `model-input-${randomUUID()}.txt`;
+  const f = await fixture(t, {projectFiles: true, projectWithDeclaredFile,
+    projectModelPath: filename, inputTexts: [filename]});
+  mkdirSync(join(f.root, 'data'));
+  writeFileSync(join(f.root, 'data', filename), 'Original project listing input\n');
+  writeFileSync(join(f.root, 'actql.config.json'), JSON.stringify({
+    version: 'actql-config/0.1', connectors: 'connectors.json',
+  }));
+  writeFileSync(join(f.root, 'connectors.json'), JSON.stringify({
+    version: 'actql-connectors/0.1',
+    connections: {files: {connector: 'local', root: './data', tables: {},
+      ...(classification === undefined ? {} : {resourceClassifications: {files: classification}})}},
+  }));
+  return {f, filename, acceptedRuns: () => readPackedAcceptedRuns(join(f.root, 'host'))};
+}
+
+function projectListingModelOriginal(f) {
+  const run = readCombinedModelRun(f);
+  const original = JSON.parse(run.local_run_policy_originals);
+  const definition = JSON.parse(run.run_definition);
+  const publication = JSON.parse(run.publication_policy_originals);
+  const source = publication.bodies.filter(({kind, body}) =>
+    kind === 'data_policy' && JSON.parse(body).version === 'actql-source-response-policy/0.1');
+  assert.equal(source.length, 1);
+  const response = JSON.parse(source[0].body);
+  assert.equal(response.source_ref, 'connector://files/files#records');
+  assert.equal(response.classification, 'internal');
+  assert.ok(publication.bodies.some(({kind, cid}) =>
+    kind === 'source_view_contract' && cid === response.source_view_contract_cid));
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const {body} = database.prepare(`SELECT body FROM actql_records
+      WHERE namespace = 'client_local_settings' AND record_key = 'project-source-selection'`).get();
+    const {payload} = JSON.parse(Buffer.from(body));
+    const {connections_cid} = JSON.parse(Buffer.from(payload, 'base64'));
+    assert.equal(original.project_source_selection_cid, connections_cid);
+  } finally {database.close();}
+  const cids = {
+    selection: original.project_source_selection_cid,
+    plan: definition.compiled_plan_cid,
+    policy: publication.root_policy_cid,
+    view: response.source_view_contract_cid,
+  };
+  for (const cid of Object.values(cids)) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
+  return cids;
+}
+
+for (const withDeclaredFile of [false, true]) {
+  const suffix = withDeclaredFile ? ' with a separate declared File' : '';
+  test(`public Source and Model local: LIST_FILES supplies one signed Model on the same Run${suffix}`, async t => {
+    await checkSignedProjectListingModel(t, withDeclaredFile);
+  });
+}
+
+async function checkSignedProjectListingModel(t, withDeclaredFile) {
+  const {f, filename, acceptedRuns} = await projectListingModelFixture(t, 'internal', withDeclaredFile);
+
+  const waiting = f.phase('wait');
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assert.equal(waiting.summary.kind, 'model_invocation');
+  assert.equal(waiting.source.sourceReadSessions, 1);
+  assertSends(f, []);
+  assert.equal(acceptedRuns(), 1);
+  const original = projectListingModelOriginal(f);
+  renameSync(join(f.root, 'data', filename), join(f.root, 'data', 'renamed.txt'));
+
+  const approved = f.phase('approve');
+  assertSameRun(waiting, approved);
+  assert.equal(approved.status, 'succeeded');
+  assert.equal(approved.source.sourceReadSessions, 0);
+  assert.deepEqual(approved.rows, [{...expectedRows()[0], id: filename}]);
+  assert.equal(acceptedRuns(), 1);
+  assert.deepEqual(projectListingModelOriginal(f), original);
+  assertSends(f, [filename]);
+
+  const cold = f.phase('resume');
+  assertSameRun(waiting, cold);
+  assert.equal(cold.status, 'succeeded');
+  assert.equal(cold.source.sourceReadSessions, 0);
+  assert.deepEqual(cold.rows, approved.rows);
+  assert.equal(acceptedRuns(), 1);
+  assert.deepEqual(projectListingModelOriginal(f), original);
+  for (const {pid} of [waiting, approved, cold]) assert.ok(Number.isSafeInteger(pid));
+  assert.equal(new Set([waiting.pid, approved.pid, cold.pid]).size, 3);
+  assertSends(f, [filename]);
+}
+
+test('public Source and Model local: an unclassified LIST_FILES input sends no Model request', async t => {
+  const {f, acceptedRuns} = await projectListingModelFixture(t);
+  const first = f.phase('project-listing-refused');
+  assert.equal(acceptedRuns(), 0);
+  const cold = f.phase('project-listing-refused-cold');
+  assert.notEqual(first.pid, cold.pid);
+  assert.equal(first.problem, 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN');
+  assert.equal(cold.problem, first.problem);
+  assert.deepEqual(cold.submissionRef, first.submissionRef);
+  assert.equal(first.source.sourceReadSessions, 0);
+  assert.equal(cold.source.sourceReadSessions, 0);
+  assert.equal(acceptedRuns(), 0);
+  assertSends(f, []);
 });
 
 test('public Source and Model local: renewal during Source capture restore keeps the same Run', async t => {

@@ -845,6 +845,7 @@ pub fn NativeLocalFileRun::prepare_project_directory(
   open_directory : NativeLocalProjectDirectoryOpen,
   visibility~ : ((String, String) -> Bool)? = None,
   physical_workspace~ : Int64 = 0L,
+  expected_selection~ : String? = None,
 ) -> Result[
   (
     @checked.CheckEnvironment,
@@ -856,13 +857,19 @@ pub fn NativeLocalFileRun::prepare_project_directory(
   guard journal.opening is JournalAcquired(host) else {
     return Err(Environment)
   }
-  if host.session.retained_product.bind(product => product.operator_source)
-    is Some(_) {
+  let installed = host.session.retained_product.bind(product => {
+    product.operator_source
+  })
+  if installed is Some(sources) && !sources.allows_project_directory() {
     return Ok(None)
   }
   let selection = match journal.project_source_selection_in_original_read() {
     Ok(value) => value
     Err(issue) => return Err(Authority(issue))
+  }
+  if expected_selection is Some(cid) &&
+    selection.map(original => original.selection_cid) != Some(cid) {
+    return Err(Authority(CustodyLost))
   }
   if selection is Some(selection) {
     let project = match
@@ -895,7 +902,7 @@ pub fn NativeLocalFileRun::prepare_project_directory(
       standard_account=project.standard_account,
       primitives=host.session.root_primitives,
     ).map_err(_ => Environment)
-    return directory.map(directory => {
+    return directory.bind(directory => {
       let csv = native_project_csv_sources(
         journal,
         project,
@@ -907,9 +914,21 @@ pub fn NativeLocalFileRun::prepare_project_directory(
         None,
       )
       self.project_file_selection = Some(selection.selection_cid)
+      if self.declared_sources() is Some(_) {
+        self.declared_model_environment = Some(environment)
+      }
       let check = project.check
-      Some((check.environment, check.prepared, check.publication))
+      self.merge_adopted_project_file_check(
+        journal,
+        environment,
+        principal,
+        visibility,
+        Some((check.environment, check.prepared, check.publication)),
+      )
     })
+  }
+  if installed is Some(_) {
+    return Ok(None)
   }
   journal
   .prepare_project_listing_check(environment, principal, visibility)

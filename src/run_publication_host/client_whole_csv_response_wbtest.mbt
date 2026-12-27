@@ -44,6 +44,31 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
   }
   let catalog = issue_catalog()
   let declaration = catalog.declaration
+  let classified_wire = wire.replace(
+    old="\"root\":\"./data\",",
+    new="\"root\":\"./data\",\"resourceClassifications\":{\"files\":\"internal\"},",
+  )
+  let classified_listing = admit_client_project_connections(classified_wire)
+    .unwrap()
+    .local_files(0, 100, 2)
+    .unwrap()
+    .prepare_catalog_specification(resolved_root, catalog_limits)
+    .unwrap()
+    .issue()
+    .unwrap().declaration
+  for resource in ["files", "contents", "small"] {
+    let source_ref = "connector://local/" + resource + "#records"
+    let before = @row_host.row_declaration_view(declaration, source_ref).unwrap()
+    let after = @row_host.row_declaration_view(classified_listing, source_ref).unwrap()
+    assert_eq(before.carrier_schema_cid, after.carrier_schema_cid)
+    if resource == "files" {
+      assert_eq(after.classification, "internal")
+      assert_not_eq(before.view_cid, after.view_cid)
+      assert_not_eq(before.data_policy_cid, after.data_policy_cid)
+    } else {
+      assert_eq(before.data_policy_cid, after.data_policy_cid)
+    }
+  }
   let classified = local_files
     .prepare_catalog_specification(
       resolved_root,
