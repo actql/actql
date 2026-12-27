@@ -108,6 +108,7 @@ const targetReadApprovalExpected = JSON.parse(await readFile(join(repository,
   'scripts/fixtures/effect-target-read-approval.expected.json'), 'utf8'));
 const orgId = '00D000000000001EAA';
 const token = 'packed-test-only-token';
+const admissionReviewReader = 'admission-review-reader';
 
 function run(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = {...process.env,
   npm_config_cache: packedNpmCache(root)}) {
@@ -812,11 +813,7 @@ const authorization = JSON.parse(readFileSync(process.env.PACKED_EFFECT_AUTHORIZ
     ? 'target-read-authorization.json' : modelApproval
     ? 'model-approval-authorization.json' : 'authorization.json'), 'utf8'));
 const foreignAdmissionActor = process.argv[2] === 'admission-foreign-actor';
-if (foreignAdmissionActor) {
-  // A recognized review reader can negotiate the real Host connection but
-  // has no access to the owner's Run. This is not an invalid transport token.
-  authorization.reviewReaders = [...authorization.reviewReaders, 'admission-review-reader'];
-}
+const admissionReviewReader = ${JSON.stringify(admissionReviewReader)};
 // The Host and credential Site must retain the same account configuration
 // identity. The read-only case installs no Model, but removing an unused
 // Model rule only here would invalidate the later Effect commit grant.
@@ -968,14 +965,15 @@ if (process.env.PACKED_RCE_TRANSPORT === 'https') {
     const account = readFileSync(resolve(configuration, config.account_config));
     remoteInstallation = {...installation, authorization: {principal, connection,
       realization: adoptedSource ? 'salesforce-acquired' : 'source-free-values',
-      currentAccount: subject => subject === principal || (targetReadCombined && subject === 'admission-review-reader' &&
-        config.native.local.effect_review_readers.includes(subject)) ? account : undefined,
+      currentAccount: subject => subject === principal ||
+        ((targetReadCombined || foreignAdmissionActor) && subject === admissionReviewReader &&
+          config.native.local.effect_review_readers?.includes(subject)) ? account : undefined,
       observe: authorization.observe}};
   }
   remoteHost = await openInstalledRemoteHttpHost({...remoteInstallation,
     authenticate: header => header === 'Bearer fixture-token'
       ? userInfo().username : header === 'Bearer admission-review-token'
-      ? 'admission-review-reader' : undefined});
+      ? admissionReviewReader : undefined});
   remoteServer = createServer({key: readFileSync('org.key'),
     cert: readFileSync('org.crt')}, remoteHost.handler);
   // The Host and Client share this fixture's event loop. Synchronous Common
@@ -996,6 +994,7 @@ function recordSignedSource() {
   writeFileSync('signed-source-observation.json', JSON.stringify({
     work: signedSourceJournal.counts(installation.directory),
     databases: signedSourceJournal.databaseFiles(installation.directory),
+    ...(foreignAdmissionActor ? {writes: signedSourceJournal.writeCount(installation.directory)} : {}),
   }));
 }
 async function terminate(boundary, ref) {
@@ -1528,10 +1527,10 @@ try {
       process.argv[3], 'reuse the independently successful unsupported candidate');
     if (step === 'admission-foreign-actor') {
       assert.equal(process.env.PACKED_RCE_TRANSPORT, 'https');
-      await assert.rejects(client.lookupSubmission(original.submissionRef), {code: 'ClientConnectionDenied'});
-      await assert.rejects(client.attach(original.ref), {code: 'ClientConnectionDenied'});
+      await assert.rejects(client.lookupSubmission(original.submissionRef), {code: 'ClientConnectionDenied', status: 403});
+      await assert.rejects(client.attach(original.ref), {code: 'ClientConnectionDenied', status: 403});
       await assert.rejects(client.attach({...original.ref,
-        runDefinitionCid: 'sha256:' + '0'.repeat(64)}), {code: 'ClientConnectionDenied'});
+        runDefinitionCid: 'sha256:' + '0'.repeat(64)}), {code: 'ClientConnectionDenied', status: 403});
       assert.throws(() => client.newSubmission(), {code: 'SubmissionEpochUnavailable'});
       await assert.rejects(client.startSource(original.document, {format: 'json',
         submissionRef: original.submissionRef}), error => {
@@ -2005,7 +2004,7 @@ try {
     const targetReadHttps = environment.PACKED_TARGET_READ_COMBINED === '1' && environment.PACKED_RCE_TRANSPORT === 'https';
     const reviewReaders = [principal];
     if (targetReadHttps) {
-      const reader = 'admission-review-reader';
+      const reader = admissionReviewReader;
       reviewReaders.push(reader);
       ownerEntries.push({...permission('target-review-reader', 'run', 'read'),
         principal: {any_of: [reader]}, connection: {any_of: [connection]}});
@@ -2994,7 +2993,21 @@ try {
       const directory = join(root, 'unsupported-rce-' + transport);
       const providerBefore = server.seen.slice();
       await adoptSalesforceReadSiteForTest({...sourceAdoption, directory, results: ['answer', 'updates'],
-        sourceInOperatorConfig: false, configuredHttps: transport === 'https'});
+        sourceInOperatorConfig: false, configuredHttps: transport === 'https',
+        prepareOperator: transport === 'https' ? async source => {
+          const configPath = join(source, 'config.json');
+          const accountPath = join(source, 'account.json');
+          const config = JSON.parse(await readFile(configPath, 'utf8'));
+          const local = config.native.local;
+          const account = JSON.parse(await readFile(accountPath, 'utf8'));
+          local.effect_review_readers = [local.principal, admissionReviewReader];
+          account.entries.push({...residentSourceFixturePermission('admission-review-reader', 'run', 'read'),
+            principal: {any_of: [admissionReviewReader]}, connection: {any_of: [local.connection]}});
+          account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) =>
+            left.entry_id.localeCompare(right.entry_id));
+          await Promise.all([writeFile(configPath, canonicalJson(config)),
+            writeFile(accountPath, canonicalJson(account))]);
+        } : undefined});
       const unsupportedEnvironment: ProfileEnvironment = {...rceEnvironment,
         ACTQL_LOCAL_STATE_DIR: directory, PACKED_ADOPTED_SOURCE_ONLY: '1', PACKED_ADOPTED_SOURCE_EFFECT: '0'};
       assert.deepEqual(server.seen, providerBefore, 'Source-only adoption performs no provider I/O');
@@ -3030,6 +3043,7 @@ try {
         const observed = JSON.parse(await readFile(join(root, 'signed-source-observation.json'), 'utf8'));
         assert.deepEqual(observed.work, {runs: 1, dispatchReservations: 1, physicalReservations: 1});
         assert.deepEqual(observed.databases, {combined: 1, legacy: []});
+        if (step === 'admission-foreign-actor') assert.equal(observed.writes, 0);
         console.log('packed signed Source ' + JSON.stringify({transport, step, ...observed}));
       };
       const acquisitionBefore = server.seen.length;
