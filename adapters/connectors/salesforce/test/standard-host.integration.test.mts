@@ -26,7 +26,7 @@ import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment, type
 import {numberText, openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
 import {numberProgram, openAdoptedSalesforceHttps, salesforceSourceRealization} from
   './adopted-salesforce-source.fixture.mjs';
-import {assertAdoptedSalesforceLocatorRefusal, assertAdoptedSalesforcePageAuthority} from
+import {assertAdoptedSalesforceLocatorRefusal, assertAdoptedSalesforcePageAuthority, assertAdoptedSalesforcePageSite} from
   './adopted-salesforce-source-refusal.fixture.mjs';
 
 import {commitSalesforceUpdateApprovalBeforeRestart, holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate}
@@ -1375,6 +1375,14 @@ async function readRetainedSalesforceRefusal(directory: string, ref: RunReferenc
 
 test('adopted HTTPS refuses a Salesforce continuation after the first Query response',
   t => assertAdoptedSalesforcePageAuthority(t, installation, program, readRetainedSalesforceRefusal));
+
+for (const [field, replacement] of [
+  ['siteGeneration', 2], ['connectionRevision', 'connection-revision-b'],
+  ['credentialKeyId', 'credential-key-b'],
+] as const) {
+  test(`an adopted Salesforce Read stops after its ${field} changes`, t =>
+    assertAdoptedSalesforcePageSite(t, installation, program, readRetainedSalesforceRefusal, field, replacement));
+}
 
 for (const authority of ['revoked', 'revoked during the query', 'unchanged'] as const) {
   const revoke = authority !== 'unchanged';

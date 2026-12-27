@@ -31,6 +31,7 @@ pub struct NativeLocalHttpSourceOriginal {
   priv keyed_content : @local.InstalledHttpKeyedContent?
   priv collection : @source_publication.AdoptedPublishedStoreCommand?
   priv project_signer : NativeLocalProjectSourceSigner?
+  priv selected_site_file : NativeLocalSelectedFile?
   priv keyless_resource : String?
 }
 
@@ -181,6 +182,9 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
       })
       let physical = transport()
       let credential : Ref[NativeLocalHttpSourceToken?] = Ref(None)
+      let selected_site_current = self.selected_site_file.map(file => {
+        () => site_current() && journal.http_source_site_file_current(file)
+      })
       let exchanges = []
       let grants : Map[String, Ref[@credential_resource.NativeSourceReadGrant?]] = Map([],
       )
@@ -210,6 +214,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
           // including retries of the same request under this operation.
           self.budget.bounds.max_responses,
           access,
+          selected_site_current~,
           grant_original=Some(grant),
           metadata=metadata_resource.map(resource => {
             resource,
@@ -679,12 +684,23 @@ fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
+  guard host.session.settings.files
+    .iter()
+    .find_first(file => {
+      file.name == document.site_file &&
+      !file.unavailable &&
+      file.body == document.site
+    })
+    is Some(selected_site_file) else {
+    return Err(HttpSourceConfiguration(Site))
+  }
   let prepared = finish_native_local_http_source_preparation(admitted, {
     registration,
     site,
     profile,
     profile_cursor,
     project_signer: None,
+    selected_site_file: Some(selected_site_file),
     principal: document.principal,
     revision: registration.name + version[version_separator:].to_owned(),
     max_ca_bytes,
@@ -717,6 +733,7 @@ priv struct NativeLocalHttpSourcePreparation {
   profile : @local.InstalledHttpSourceProfile
   profile_cursor : @decode.Cursor
   project_signer : NativeLocalProjectSourceSigner?
+  selected_site_file : NativeLocalSelectedFile?
   principal : String
   revision : String
   max_ca_bytes : Int64?
@@ -826,12 +843,54 @@ fn finish_native_local_http_source_preparation(
     keyed_content: admitted.keyed_content,
     collection: admitted.collection,
     project_signer: input.project_signer,
+    selected_site_file: input.selected_site_file,
     keyless_resource: match admitted.keyless_resource {
       Some(_) as selected => selected
       None => registration.keyless_resource
     },
     describe,
   })
+}
+
+///|
+/// Reobserve only the selected Site on the Source Work's original Read.
+/// Exact bytes also catch edits that preserve the original inode and extent.
+fn NativeLocalJournalCapture::http_source_site_file_current(
+  self : Self,
+  file : NativeLocalSelectedFile,
+) -> Bool {
+  guard self.opening is JournalAcquired(host) &&
+    self.check_original_read_lifetime() is Ok(_) else {
+    return false
+  }
+  let session = host.session
+  let root = session.source_root
+  guard root.private_ownership() is Ok(ownership) &&
+    ownership == session.source_ownership else {
+    return false
+  }
+  match
+    local_adoption_read_observed(
+      root,
+      file.name,
+      Some(file.generation.size),
+      prepare=Some(bytes => {
+        self.fund_saved_result_read_metadata(
+          2L * bytes,
+          3L * bytes,
+          retain_output=false,
+        )
+      }),
+    ) {
+    Ok((body, generation)) =>
+      body == file.body &&
+      generation == file.generation &&
+      root.verify_generation(file.name, file.generation)
+    Err(issue) => {
+      ignore(session.retain_read_issue(issue))
+      false
+    }
+  }
 }
 
 ///|

@@ -135,16 +135,18 @@ fn[PhysicalIssue, Observation] prepare_native_local_http_source_exchange(
   route : @connector_io.CredentialReadRoute,
   max_requests : Int32,
   request : NativeLocalHttpSourceAccess,
+  selected_site_current~ : (() -> Bool)? = None,
   metadata~ : NativeLocalSiteReadMetadata? = None,
   grant_original~ : Ref[@credential_resource.NativeSourceReadGrant?]? = None,
   physical : NativeBoundedSourceHttpExchange[PhysicalIssue],
 ) -> NativeLocalHttpSourceOperationExchange[PhysicalIssue, Observation] {
   let original = Ref(None)
   let issuer_grant = grant_original.unwrap_or(Ref(None))
+  let selected_current = selected_site_current.unwrap_or(() => true)
   let current = () => {
-    match metadata {
-      None => (request.current)()
-      Some(original) => request.metadata_current(journal, original)
+    match (metadata, selected_site_current) {
+      (None, None) => (request.current)()
+      _ => request.site_current(journal, metadata, selected_current)
     }
   }
   let exchange = async fn(
@@ -165,7 +167,12 @@ fn[PhysicalIssue, Observation] prepare_native_local_http_source_exchange(
             request.with_original_read_authorization(
               journal,
               authorize => {
-                authorize().map(_ => issuer.prepare(scope, max_requests))
+                authorize().bind(_ => {
+                  guard selected_current() else {
+                    return Err(AuthorizationDenied)
+                  }
+                  Ok(issuer.prepare(scope, max_requests))
+                })
               },
               metadata~,
             ) {

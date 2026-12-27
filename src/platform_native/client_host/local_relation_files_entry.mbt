@@ -275,28 +275,33 @@ fn[T] NativeLocalHttpSourceAccess::with_original_read_authorization(
 }
 
 ///|
-/// Native physical sends may already be borrowing this exact Source Read.
-/// Check metadata within that flight without reentering the physical port.
 fn NativeLocalHttpSourceAccess::metadata_current(
   self : Self,
   journal : NativeLocalJournalCapture,
   metadata : NativeLocalSiteReadMetadata,
+) -> Bool {
+  self.site_current(journal, Some(metadata), () => true)
+}
+
+///|
+/// Native physical sends may already be borrowing this exact Source Read.
+/// Check the selected Site and metadata within that same flight.
+fn NativeLocalHttpSourceAccess::site_current(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  metadata : NativeLocalSiteReadMetadata?,
+  selected_current : () -> Bool,
 ) -> Bool {
   guard self.owner is SourceRun(scope) &&
     physical_equal(scope.access.base.operation.receiver.capture, journal) else {
     return false
   }
   let check = (authorized : () -> Result[Unit, NativeClientValuesWorkIssue]) => {
-    authorized().map(_ => (self.current)())
+    authorized().map(_ => selected_current() && (self.current)())
   }
   match scope.phase {
     SourceExecution =>
-      match
-        self.with_original_read_authorization(
-          journal,
-          check,
-          metadata=Some(metadata),
-        ) {
+      match self.with_original_read_authorization(journal, check, metadata~) {
         Ok(Ok(current)) => current
         Ok(Err(SourceAccountDenied as issue)) => {
           // Keep the Account outcome only after the original Read returned.
@@ -309,7 +314,7 @@ fn NativeLocalHttpSourceAccess::metadata_current(
       scope.access.base.in_original_read(
         (_, authorized) => Ok(check(authorized)),
         source=scope.access.source,
-        metadata=Some(metadata),
+        metadata~,
       )
       is Ok(Ok(true))
   }

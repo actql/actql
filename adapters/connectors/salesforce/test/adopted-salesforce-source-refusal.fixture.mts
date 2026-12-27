@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
-import {join} from 'node:path';
+import {writeFileSync} from 'node:fs';
+import {readFile, writeFile} from 'node:fs/promises';
+import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import type {TestContext} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import type {RunReference} from '../../../../packages/sdk/index.mjs';
+import type {RunState} from '../../../../packages/sdk/index.mjs';
 import type {InstallationOptions, Setup, SourceTransport} from './standard-host.integration.test.mjs';
 
 type Client = Awaited<ReturnType<Setup['openAdopted']>>['client'];
@@ -141,4 +145,78 @@ export async function assertAdoptedSalesforcePageAuthority(t: TestContext,
   assert.equal(setup.org.seen.length, sent);
   assert.deepEqual(sourceClaims(directory), firstPage);
   t.diagnostic(`read revoked after first reply, distinct PID ${reopened.pid}, confirmed stop, additional claims and requests 0`);
+}
+
+export async function assertAdoptedSalesforcePageSite(t: TestContext,
+  installation: (t: TestContext, options: InstallationOptions) => Promise<Setup>, program: string,
+  coldRead: ColdRead, field: 'siteGeneration' | 'connectionRevision' | 'credentialKeyId',
+  replacement: string | number) {
+  let changeAfterResponse: (() => void) | undefined;
+  const setup = await installation(t, {queryPageSize: 2, onQuery: () => changeAfterResponse?.()});
+  await setup.publish();
+  const {directory} = await setup.adopt();
+  const path = join(directory, 'source', basename(setup.sitePath));
+  const original = await readFile(path);
+  const selected = JSON.parse(original.toString('utf8')) as Record<string, unknown>;
+  assert.notEqual(selected[field], replacement);
+  let firstPageClaims: ReturnType<typeof sourceClaims> | undefined;
+  let sent = 0;
+  changeAfterResponse = () => {
+    assert.equal(firstPageClaims, undefined);
+    assert.equal(setup.queries().length, 1);
+    firstPageClaims = sourceClaims(directory);
+    sent = setup.org.seen.length;
+    writeFileSync(path, JSON.stringify({...selected, [field]: replacement}));
+  };
+  const opened = await setup.openAdoptedHttps();
+  const submissionRef = opened.client.newSubmission({nonce: 'salesforce-page-site-original'});
+  let ref: RunReference;
+  let terminal: RunState;
+  try {
+    const run = await opened.client.startSource(program, {format: 'json', submissionRef});
+    ref = run.ref;
+    // Observe the exact saved Run while the selected Site is still changed.
+    // A public status refusal does not establish the absence of a publication.
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const state = journal.prepare(`
+        SELECT json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.state') AS wire
+        FROM actql_records WHERE namespace = 'client_submitted_intents'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.run_definition_cid') = ?
+      `);
+      const deadline = AbortSignal.timeout(12_000);
+      let wire = state.get(ref.runDefinitionCid)?.wire;
+      while (typeof wire !== 'string') {
+        await delay(10, undefined, {signal: deadline});
+        wire = state.get(ref.runDefinitionCid)?.wire;
+      }
+      terminal = JSON.parse(wire) as RunState;
+      assert.equal(terminal.status, 'failed');
+      assert.equal(terminal.terminal_error?.code, 'ACTQL_E_SOURCE_CREDENTIAL_DENIED');
+      assert.equal(terminal.control?.physical_stop, 'confirmed');
+      assert.equal(terminal.result_available, false);
+      assert.equal(journal.prepare("SELECT COUNT(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()?.count, 0);
+    } finally {journal.close();}
+    assert.ok(firstPageClaims);
+    assert.deepEqual(sourceClaims(directory), firstPageClaims);
+    assert.equal(setup.queries().length, 1);
+    assert.equal(setup.org.seen.length, sent);
+  } finally {
+    await writeFile(path, original);
+    await opened.close();
+  }
+  const cold = await coldRead(directory, ref, submissionRef);
+  const observed = cold.observed as {ref: RunReference; submission: {
+    kind: string; submissionRef: typeof submissionRef; admission: {ref: RunReference};
+  }; state: RunState; checkpoints: unknown};
+  assert.deepEqual(observed.ref, ref);
+  assert.equal(observed.submission.kind, 'ready');
+  assert.deepEqual(observed.submission.submissionRef, submissionRef);
+  assert.deepEqual(observed.submission.admission.ref, ref);
+  assert.deepEqual(observed.state, terminal);
+  assert.deepEqual(observed.checkpoints, []);
+  assert.deepEqual(sourceClaims(directory), firstPageClaims);
+  assert.equal(setup.org.seen.length, sent);
+  t.diagnostic(`confirmed stop on the original Run, distinct PID ${cold.pid}, additional claims and requests 0`);
 }

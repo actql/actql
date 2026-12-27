@@ -171,6 +171,7 @@ fn NativeLocalJournalCapture::prepare_project_http_source(
       profile,
       profile_cursor,
       project_signer: Some(selection.signer),
+      selected_site_file: None,
       principal,
       revision: registration.name + version[separator:].to_owned(),
       max_ca_bytes: None,
