@@ -637,14 +637,21 @@ for (const count of [1, 2]) {
     assert.deepEqual(resumed.ref, lost.ref);
     assert.equal(resumed.status, 'succeeded');
     const expected = expectedRows(count);
+    const expectedOther = [
+      {id: '1', outcome: 'ok', value: {reason: null, risk: 'medium'}},
+      {id: '2', outcome: 'ok', value: {reason: null, risk: 'high'}},
+    ].slice(0, count);
     assert.deepEqual(resumed.rows, expected);
-    assert.deepEqual(resumed.otherRows, expected);
+    assert.deepEqual(resumed.otherRows, expectedOther);
     const inputs = ['alpha', 'bravo'].slice(0, count);
     assertSends(f, [...inputs, ...inputs.map(input => 'second-' + input)]);
     const cold = f.phase('resume-again');
     assertSameRun(resumed, cold);
+    assert.equal(cold.status, 'succeeded');
+    assert.ok(Number.isSafeInteger(resumed.pid) && Number.isSafeInteger(cold.pid));
+    assert.notEqual(cold.pid, resumed.pid);
     assert.deepEqual(cold.rows, expected);
-    assert.deepEqual(cold.otherRows, expected);
+    assert.deepEqual(cold.otherRows, expectedOther);
     assert.equal(f.lines('provider-calls.jsonl').length, 2 * count);
   });
 }

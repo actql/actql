@@ -405,9 +405,10 @@ const program = {version: 'actql/0.1', id: 'public-model-resume',
   results: {answer: {from: {stage: unitId, result: 'captured'}},
     ...(options.secondModelScope ? {other: {from: {stage: 'second', result: 'captured'}}} : {})}};
 if (options.composed) {
-  const inputs = fixtureInputs.map(text => {
+  const inputs = fixtureInputs.map((text, index) => {
     const second = `second-${text}`;
-    fixtureRisk.set(second, fixtureRisk.get(text)!);
+    const risk = options.readComposedOther ? ['medium', 'high', 'low'][index % 3] : fixtureRisk.get(text)!;
+    fixtureRisk.set(second, risk);
     return second;
   });
   program.stages.push(modelStage('second', inputs));
@@ -1953,6 +1954,7 @@ const execute = async () => { try {
       const otherRows = (options.secondModelScope || options.readComposedOther) && terminal.status === 'succeeded'
         ? await run!.result('other').all() : undefined;
       output({runId: terminal.run_id, status: terminal.status, rows, otherRows, resolution,
+        ...(options.readComposedOther ? {pid: process.pid} : {}),
         ...(options.adopted ? {checkpoint: terminal.checkpoint ?? null, resultAvailable: terminal.result_available} : {}),
         ...(options.attachOriginal ? {control: terminal.control} : {}),
       });
