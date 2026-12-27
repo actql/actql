@@ -462,6 +462,9 @@ fn NativeTerminalContent::persist_generation(
   if !self.work.current() {
     return Err(TerminalContentCurrent)
   }
+  guard self.demand.result_limits is Some(result_limits) else {
+    return Err(TerminalContentOriginal)
+  }
   guard @host.client_serialization_byte_holding_cid(
       self.work.compiled,
       publisher.definition,
@@ -505,7 +508,7 @@ fn NativeTerminalContent::persist_generation(
       candidate,
       content,
       current,
-      self.demand.limits.export_limits.values,
+      result_limits.values,
       256,
     ) {
     Ok(generation) =>
@@ -753,10 +756,17 @@ pub fn NativeLocalJournalCapture::publish_original_terminal_content(
   if operation.enter_business_from_original_read() is Err(issue) {
     return Err(BusinessEntry(issue))
   }
+  let finish_failure = (issue : NativeLocalValuesExecutionPublicationIssue) => {
+    operation.finish_original_business(
+      Err(issue),
+      cause => BusinessReturn(cause),
+      on_return=() => retain(BusinessEntered(false)),
+    )
+  }
   let work = match
     publisher.open_terminal_content_work(owner, prepared, run.compiled) {
     Ok(value) => value
-    Err(issue) => return Err(TerminalContent(issue))
+    Err(issue) => return finish_failure(TerminalContent(issue))
   }
   let terminal = if publisher.store.uses_combined_publication() {
     Some(publisher.atomic_values_terminal(reference))
@@ -805,8 +815,8 @@ pub fn NativeLocalJournalCapture::publish_original_terminal_content(
         returned_source_credentials=[],
       )
     Err(TerminalContentPublication(issue)) =>
-      Err(Preparation(Prepare(Publication(issue))))
-    Err(issue) => Err(TerminalContent(issue))
+      finish_failure(Preparation(Prepare(Publication(issue))))
+    Err(issue) => finish_failure(TerminalContent(issue))
   }
 }
 

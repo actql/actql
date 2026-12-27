@@ -172,6 +172,23 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
   let reference = @publication.issue_generated_content_reference(
     candidate, issuer, reference_limits,
   ).unwrap()
+  // One input Number and its row/Relation envelope have four value nodes.
+  // The terminal Content result still has five fields plus its envelope.
+  assert_true(
+    @publication_host.complete_client_serialization_generation(
+      f.compiled,
+      f.definition,
+      input,
+      evidence,
+      candidate,
+      reference,
+      () => true,
+      { ..export_limits.values, max_nodes: 4, },
+      256,
+    )
+    is Err(Output(Admission(CaptureLimit))),
+  )
+  let result_limits = demand.result_limits.unwrap()
   let generation = @publication_host.complete_client_serialization_generation(
     f.compiled,
     f.definition,
@@ -180,7 +197,7 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
     candidate,
     reference,
     () => true,
-    export_limits.values,
+    result_limits.values,
     256,
   ).unwrap()
   assert_true(
@@ -231,7 +248,6 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
     )
     is Err(WrongPhase),
   )
-  let result_limits = demand.result_limits.unwrap()
   let native_output = @publication_host.client_serialization_generation_output_for(
     generation,
     f.compiled,
