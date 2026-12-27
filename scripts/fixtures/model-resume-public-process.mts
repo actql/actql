@@ -69,6 +69,12 @@ type Observation = {name: string; detail: {slot?: number; code?: string; issue?:
 type SubmissionReference = ReturnType<Client['newSubmission']>;
 type RunSubject = Extract<CheckpointSummary['subject'], {kind: 'run_unit'}>;
 type ResolveItem = Parameters<Client['resolveCheckpoints']>[0][number];
+type BatchCheckpoint = {
+  resolution_cid: string | null;
+  resume_intent: string | null;
+  state: string;
+  verified_wire: string | null;
+};
 type CancelRef = Parameters<Run['lookupCancellation']>[0];
 type TelemetryContext = {context: typeof import('@opentelemetry/api').context;
   manager: import('@opentelemetry/api').ContextManager; parent: import('@opentelemetry/api').Context};
@@ -269,7 +275,8 @@ let cancellationCommitFault: typeof originalSqliteExec | undefined;
 let batchApprovalCommitCut: typeof originalSqliteExec | undefined;
 let sourceCaptureReplyLost = false;
 if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
-    options.sourceCaptureStop !== undefined || options.phase === 'cold-batch-answers') DatabaseSync.prototype.exec = function(sql) {
+    options.sourceCaptureStop !== undefined || options.phase === 'cold-batch-answers' ||
+    options.phase === 'batch-model-answers') DatabaseSync.prototype.exec = function(sql) {
   if ((captureStage === 'preparing' || captureStage === 'roster' || captureStage === 'retained' || captureStage === 'terminal') &&
       /^COMMIT(?:\s|;|$)/iu.test(sql.trimStart()) &&
       this.location() === join(options.root, 'host', 'state', 'client.sqlite3') &&
@@ -382,7 +389,7 @@ assert.equal(new Set(fixtureInputs).size, count);
 const fixtureRisk = new Map(fixtureInputs.map((text, index) =>
   [text, ['high', 'low', 'medium'][index % 3]]));
 const batchInputs = ['alpha', 'bravo', 'charlie'];
-if (['batch-model-answers', 'cold-batch-answers', 'cold-batch-reopen',
+if (['batch-model-answers', 'batch-model-replay', 'cold-batch-answers', 'cold-batch-reopen',
   'cold-batch-replay', 'cold-batch-wait'].includes(phase)) {
   // The fixture detects resends by input text. Each Run needs its own input.
   for (const text of batchInputs) fixtureRisk.set(text, 'high');
@@ -467,6 +474,16 @@ const crash = (boundary: string, detail: unknown, runId?: string) => {
   output({boundary, detail, runId});
   process.exit(77);
 };
+function savedBatchCheckpoints(database: DatabaseSync, references: RunReference[]): BatchCheckpoint[] {
+  const find = originalSqlitePrepare.call(database, `SELECT json_extract(CAST(body AS TEXT), '$.checkpoint') AS checkpoint
+    FROM actql_records WHERE namespace = 'client_runs'
+      AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`);
+  return references.map(ref => {
+    const wire = find.get(ref.runDefinitionCid)?.checkpoint;
+    assert.equal(typeof wire, 'string');
+    return JSON.parse(String(wire)) as BatchCheckpoint;
+  });
+}
 let recoveryCommitRefusals = 0;
 const namespaceOperand = (value: unknown) =>
   typeof value === 'object' && value !== null && '?1' in value ? value['?1'] : value;
@@ -906,40 +923,66 @@ const execute = async () => { try {
       signCheckpointAnswer(b, 'rejected', signer),
       signCheckpointAnswer(c, 'rejected', signer),
     ]);
-    function retainedIntents() {
-      const database = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
-      try {
-        const read = database.prepare("SELECT CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = 'client_runs'");
-        const byRun = new Map(read.all().map(row => {
-          const body = JSON.parse(String(row.body));
-          const checkpoint = JSON.parse(body.checkpoint);
-          return [JSON.parse(body.run_definition).run_definition_cid,
-            {resolutionCid: checkpoint.resolution_cid,
-              intent: checkpoint.resume_intent}];
-        }));
-        return runs.map(value => byRun.get(value.ref.runDefinitionCid));
-      } finally {database.close();}
+    const references = runs.map(run => run.ref);
+    save('batch-model-originals.json', {references, pending: c, answers: [approveA, approveB, rejectB, rejectC]});
+    const journal = path('host/state/client.sqlite3');
+    // A committed claim lets the next process read the original duplicate
+    // without acquiring a second claim. Stop before its first physical call.
+    batchApprovalCommitCut = function(this: DatabaseSync, sql) {
+      const result = originalSqliteExec.call(this, sql);
+      if (sql !== 'COMMIT' || this.location('main') !== journal) return result;
+      const [first, second, pending] = savedBatchCheckpoints(this, references);
+      if (first.resume_intent === null || JSON.parse(first.resume_intent).state !== 'claimed') return result;
+      for (const [saved, answer] of [[first, approveA], [second, approveB]] as const) {
+        assert.ok(saved.resolution_cid && saved.verified_wire);
+        assert.deepEqual(JSON.parse(saved.verified_wire).resolution, JSON.parse(answer.resolutionWire));
+      }
+      assert.notEqual(first.resolution_cid, second.resolution_cid);
+      assert.ok(second.resume_intent);
+      assert.equal(JSON.parse(second.resume_intent).state, 'pending');
+      assert.equal(pending.resolution_cid, null);
+      assert.equal(pending.resume_intent, null);
+      assert.equal(calls().length, 0);
+      crash('model-batch-original-claim-committed', {statuses: [first, second, pending].map(saved =>
+        JSON.parse(saved.state).status)});
+      return result;
+    };
+    await client!.resolveCheckpoints([approveA, {...approveA, checkpointCid: c.checkpointCid}, approveB]);
+    assert.fail('Stop after the original batch and first claim commit, before the first Model call');
+  }
+  if (phase === 'batch-model-replay') {
+    const {references, pending, answers: [approveA, approveB, rejectB, rejectC]} =
+      read<{references: RunReference[]; pending: CheckpointSummary;
+        answers: Awaited<ReturnType<typeof signCheckpointAnswer>>[]}>('batch-model-originals.json');
+    const retained = () => {
+      const db = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+      try {return savedBatchCheckpoints(db, references);}
+      finally {db.close();}
+    };
+    const before = retained();
+    for (const [saved, answer] of [[before[0], approveA], [before[1], approveB]] as const) {
+      assert.ok(saved.verified_wire);
+      assert.deepEqual(JSON.parse(saved.verified_wire).resolution, JSON.parse(answer.resolutionWire));
     }
-    const first = await client!.resolveCheckpoints([approveA, {...approveA, checkpointCid: c.checkpointCid}, approveB]);
-    const pending = await client!.checkpoints();
-    assert.deepEqual(pending.items, [c]);
-    const before = retainedIntents();
-    assert.ok(before[0]?.intent);
-    assert.ok(before[1]?.intent);
-    assert.notEqual(before[0]?.resolutionCid, before[1]?.resolutionCid);
-    assert.equal(before[0]?.resolutionCid, first.results[0].resolutionCid);
-    assert.equal(before[1]?.resolutionCid, first.results[2].resolutionCid);
-    assert.equal(before[2]?.intent, null);
-    assert.equal(before[2]?.resolutionCid, null);
+    assert.deepEqual((await client!.checkpoints()).items, [pending]);
+    const invalid = await client!.resolveCheckpoints([{...approveA, checkpointCid: rejectC.checkpointCid}]);
+    assert.deepEqual(retained(), before);
+    assert.ok(before[0].resume_intent);
+    const claim = JSON.parse(before[0].resume_intent);
+    assert.equal(claim.state, 'claimed');
+    assert.ok(Number(claim.lease_expires_ms) > Date.now());
     const second = await client!.resolveCheckpoints([approveA, rejectB, rejectC]);
-    const after = retainedIntents();
+    const after = retained();
     assert.deepEqual(after.slice(0, 2), before.slice(0, 2));
-    assert.equal(after[2]?.intent, null);
-    assert.ok(after[2]?.resolutionCid);
+    assert.equal(after[2].resume_intent, null);
+    assert.ok(after[2].verified_wire);
+    assert.deepEqual(JSON.parse(after[2].verified_wire).resolution, JSON.parse(rejectC.resolutionWire));
+    assert.equal(second.results[0].resolutionCid, before[0].resolution_cid);
+    assert.equal(second.results[2].resolutionCid, after[2].resolution_cid);
     assert.deepEqual((await client!.checkpoints()).items, []);
-    const statuses = await Promise.all(runs.map(async value => (await value.status()).status));
+    const statuses = await Promise.all(references.map(async ref => (await (await client!.attach(ref)).status()).status));
     assert.equal(calls().length, 0);
-    output({first: first.results, second: second.results, statuses});
+    output({invalid: invalid.results[0], second: second.results, statuses});
     return;
   }
   if (phase === 'foreign-model-answers') {
