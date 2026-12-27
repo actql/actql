@@ -52,6 +52,22 @@ fn NativeModelRecoveryInventory::is_complete(self : Self) -> Bool {
 }
 
 ///|
+// A File continuation may reconstruct a completed prefix, never fill a hole
+// in it. The saved Read already checked each settlement against its ordinal.
+fn NativeModelRecoveryInventory::can_replay_file_predecessor(
+  self : Self,
+  settled_only~ : Bool,
+  captured~ : Int32,
+  tasks~ : Int32,
+) -> Bool {
+  !settled_only &&
+  captured > 0 &&
+  captured < tasks &&
+  self.inventory.slots > 0 &&
+  self.is_complete()
+}
+
+///|
 /// Only an authenticated overrun on the last entered slot can close this
 /// cancelled prefix. An unanswered Entry is never a physical stop proof.
 fn NativeModelRecoveryInventory::stopped_overrun_prefix(
@@ -1083,7 +1099,17 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       let captured = settled.preceding.length() + 1
       if graphs.length() > 1 &&
         @host.prepared_client_has_checked_sources(plan.materials.prepared) {
-        return Ok(ModelUnchanged)
+        guard file_admission is Some(_) &&
+          cancellation is None &&
+          settled.overrun is None &&
+          settled.saved.provider_failure is None &&
+          settled.saved.inventory.can_replay_file_predecessor(
+            settled_only~,
+            captured~,
+            tasks=graphs.length(),
+          ) else {
+          return Ok(ModelUnchanged)
+        }
       }
       guard captured <= graphs.length() else {
         return Err(issue(ResumeJournal(CustodyLost)))
