@@ -383,6 +383,22 @@ pub fn validate_client_local_run_policy_original_run(
 }
 
 ///|
+/// Project the original deletion deadline for a no-work decision. A caller
+/// still needs admitted custody and current authorization to delete a holding.
+pub fn client_saved_run_retention_delete_by(
+  body : Bytes,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+) -> Result[String, ClientLocalRunPolicyProfileIssue] {
+  client_saved_run_retention(body, request, definition).bind(retention => {
+    match @publication.result_retention_delete_by(retention) {
+      Some(deadline) => Ok(deadline)
+      None => Err(InvalidOriginal)
+    }
+  })
+}
+
+///|
 fn client_saved_run_retention(
   body : Bytes,
   request : ClientRequestIdentity,

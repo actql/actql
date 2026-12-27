@@ -176,6 +176,25 @@ fn NativeLocalHostConnection::expire_model_review(
         checkpoint.artifact.checkpoint_cid == location.checkpoint_cid else {
         return Ok(())
       }
+      let source_pending = match
+        @publication_store.model_waiting_source_holdings_present(
+          write.read_access(),
+          location.checkpoint_cid,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(PublicationObservation(issue))
+      }
+      if !source_pending &&
+        original.local_run_policy_originals is Some(policy_wire) &&
+        @host.client_saved_run_retention_delete_by(
+          @utf8.encode(policy_wire),
+          request,
+          original.definition,
+        )
+        is Ok(deadline) &&
+        now < deadline {
+        return Ok(())
+      }
       let (reference, retention) = match
         policy.restore_read_original(original, reads~, capture=Some(capture)) {
         Ok(value) => value
@@ -186,14 +205,6 @@ fn NativeLocalHostConnection::expire_model_review(
         )
         is Some(deadline) &&
         now >= deadline
-      let source_pending = match
-        @publication_store.model_waiting_source_holdings_present(
-          write.read_access(),
-          location.checkpoint_cid,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(PublicationObservation(issue))
-      }
       if !source_pending && !review_expired {
         return Ok(())
       }

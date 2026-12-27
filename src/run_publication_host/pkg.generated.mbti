@@ -2413,6 +2413,8 @@ pub fn client_saved_run_reference_locator_key(String, String, String) -> String
 
 pub fn client_saved_run_reference_point_extent(String, Int64) -> Int64?
 
+pub fn client_saved_run_retention_delete_by(Bytes, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[String, ClientLocalRunPolicyProfileIssue]
+
 pub fn client_saved_run_state_update_candidate_wire(ClientSavedRunStateUpdate) -> String
 
 pub fn client_saved_run_state_update_construction_capacity() -> (Int64, Int64)?
