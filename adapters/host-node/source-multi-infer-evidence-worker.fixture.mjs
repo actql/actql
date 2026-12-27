@@ -2,13 +2,12 @@ import assert from 'node:assert/strict';
 import {chmod, readFile, readdir, writeFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
 import {appendFileSync, closeSync, existsSync, fsyncSync, openSync, readFileSync, writeFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
 import {generateKeyPairSync, sign} from 'node:crypto';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {inspect} from 'node:util';
-import {observeTwoSourceProvider} from '../../scripts/fixtures/public-query-input.mjs';
+import {prepareTextSourceInput} from '../connectors/duckdb/test/text-source-input.fixture.mjs';
 import {packedInferHttpPeer} from '../../scripts/fixtures/packed-infer-http-peer.mjs';
 import {createCaptureSink} from '../../examples/infer-evaluation/capture-sink.mjs';
 
@@ -94,21 +93,8 @@ try {
   const base = JSON.parse(await readFile(environment, 'utf8'));
   const sourceInput = runtime?.sourceEnvironment ?? new URL('./fixtures/query-amount-environment.json', import.meta.url);
   const source = sourceEnvironment(JSON.parse(await readFile(sourceInput, 'utf8')), base.host_policy_profile);
-  const database = join(root, 'source.duckdb');
-  const duckdb = createRequire(runtime?.duckdbRequire ?? new URL('../connectors/duckdb/node/package.json', import.meta.url))('@duckdb/node-api');
-  if (!restoringAdoptedApproval) {
-    const initialize = !existsSync(database);
-    const instance = await duckdb.DuckDBInstance.create(database);
-    const connection = await instance.connect();
-    try {
-      if (initialize) await connection.run('CREATE TABLE records(id DOUBLE, amount VARCHAR)');
-      for (const row of initialize ? scenario.rows : []) {
-        const insert = await connection.prepare('INSERT INTO records VALUES (?, ?)');
-        try {insert.bindDouble(1, row.id); insert.bindVarchar(2, row.amount); await insert.run();}
-        finally {insert.destroySync();}
-      }
-    } finally {connection.closeSync(); instance.closeSync();}
-  }
+  const sourceFixture = await prepareTextSourceInput(root, scenario.rows, runtime?.duckdbRequire, restoringAdoptedApproval);
+  const {database} = sourceFixture;
   let installed = modelConfiguration(base, scenario);
   const accountConfiguration = canonical({version: 'actql-execution-account-config/0.1', account_id: 'source-evidence-fixture',
     entries: approval ? [
@@ -227,7 +213,7 @@ try {
       assert(adoptedTask);
       return adoptedTask;
     })};
-    sourceProbe = observeTwoSourceProvider(duckdb, {original: database, adopted: join(directory, 'source.duckdb')});
+    sourceProbe = sourceFixture.observe(directory);
     adoptedInstallation = {directory, inferEvidence};
   }
   const installation = adoptedInstallation ?? {
@@ -541,7 +527,7 @@ try {
   assert.equal(sourceReads(), 1);
   if (adopted) {
     const physical = sourceProbe.snapshot();
-    const adoptedDatabase = join(installation.directory, 'source.duckdb');
+    const adoptedDatabase = sourceFixture.adoptedDatabase(installation.directory);
     const requiredReads = restoringAdoptedApproval ? [] : [adoptedDatabase];
     assert.equal(physical.sourceReadSessions, requiredReads.length);
     assert.deepEqual(physical.sourceReadCommands.map(command => command.database), requiredReads);

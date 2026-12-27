@@ -43,6 +43,7 @@ async ({root, directory, run, recordTarball}) => {
     'adapters/host-node/fixtures/sqlite-open-record.fixture.mjs',
     'adapters/host-node/source-multi-infer-evidence-public.test.mjs',
     'adapters/host-node/source-multi-infer-evidence-worker.fixture.mjs',
+    'adapters/connectors/duckdb/test/text-source-input.fixture.mjs',
     'scripts/fixtures/installed-infer-fixture.mjs',
     'scripts/fixtures/packed-infer-http-peer.mjs',
     'scripts/fixtures/public-query-input.mjs',

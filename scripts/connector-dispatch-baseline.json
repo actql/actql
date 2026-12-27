@@ -257,7 +257,7 @@
   "adapters/host-node/model-sdk-image-custody.actual.test.mjs": 1,
   "adapters/host-node/remote-acquisition-checkpoint.test.mjs": 7,
   "adapters/host-node/remote-checkpoint-host.test.mjs": 12,
-  "adapters/host-node/source-multi-infer-evidence-worker.fixture.mjs": 8,
+  "adapters/host-node/source-multi-infer-evidence-worker.fixture.mjs": 5,
   "adapters/host-node/two-source-public-host.test.mjs": 8,
   "adapters/site-node/https-exchange-fixture.test.mts": 1,
   "adapters/workers/artifact.test.mts": 4,
