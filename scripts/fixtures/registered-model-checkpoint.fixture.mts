@@ -264,11 +264,16 @@ try {
       {...options, host: '127.0.0.1', port: (peer!.address() as AddressInfo).port}, ...args);
   }) as typeof tls.connect;
   const events: BoundEvent[] = [];
-  async function waitForEvent(name: string) {
+  let waitingFor: 'dispatch_failed' | 'model_resume_failed' | undefined;
+  async function waitForEvent(name: NonNullable<typeof waitingFor>) {
+    waitingFor = name;
     const end = realNow() + 10000;
     for (let event; realNow() < end;) {
       event = events.find(event => event.name === name);
-      if (event !== undefined) return event;
+      if (event !== undefined) {
+        waitingFor = undefined;
+        return event;
+      }
       await pause(20);
     }
     assert.fail(JSON.stringify({name, events}));
@@ -448,6 +453,19 @@ try {
         assert.deepEqual(lookup.admission.ref, reference);
       }
     }
+  } catch (error) {
+    // close() can itself fail. Keep the preceding public observation without
+    // another Host operation, journal open, or any request or response data.
+    if (approve) {
+      try {
+        const code = error instanceof Error ? Object.getOwnPropertyDescriptor(error, 'code')?.value : undefined;
+        const primary = ['ERR_ASSERTION', 'ResolutionUnknown', 'WaitTimeout', 'ClientHostFailure',
+          'RunStateObservationUnavailable', 'ClientCleanupPending'].find(value => value === code) ?? 'other';
+        writeSync(2, JSON.stringify({stage: 'before-checkpoint-close', primary, waitingFor,
+          approvalVerified: approval !== undefined, credentialReads, tlsAttempts, peerConnections, posts}) + '\n');
+      } catch { /* Diagnostic output must not replace the original failure. */ }
+    }
+    throw error;
   } finally {
     try { await client.close(); firstClose = 'closed'; }
     catch (cause) {
