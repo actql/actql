@@ -864,10 +864,17 @@ fn original_composed_keyed_consumer(
     (_, wire) => accepted(wire),
     accepted,
   )
+  let listing_path = if restored && shared_source_producers {
+    "original/e\u0301%2F.pdf"
+  } else {
+    "a.pdf"
+  }
   let page = @utf8.encode(
     "[{\"name\":\"a.pdf\",\"resource\":" +
     original_keyed_child_resource(0) +
-    ",\"version\":\"v1\",\"media_type\":\"application/pdf\",\"path\":\"a.pdf\",\"size_bytes\":8,\"modified_at\":null}]",
+    ",\"version\":\"v1\",\"media_type\":\"application/pdf\",\"path\":" +
+    Json::string(listing_path).stringify() +
+    ",\"size_bytes\":8,\"modified_at\":null}]",
   )
   let runs = []
   let captures = []
@@ -2770,6 +2777,30 @@ fn original_composed_keyed_consumer(
     @publication_host.find_client_keyed_lookup_response(lookup, request).unwrap(),
     -1,
   )
+  if restored && shared_source_producers {
+    for capture in captures {
+      assert_true(@row_source_host.row_capture_original_read(capture) is None)
+    }
+    let source = sources[0]
+    let read = @query.captured_source_original_input_read(source).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    let locator = @publication_host.start_client_keyed_file_locator(
+      lookup, request, source, read,
+    ).unwrap()
+    defer @publication_host.cancel_client_keyed_file_locator(locator)
+    let mut found = None
+    for _ in 0..<32 {
+      if @publication_host.advance_client_keyed_file_locator(locator).unwrap()
+        is Some(path) {
+        found = Some(@utf8.encode(path))
+        break
+      }
+    }
+    assert_eq(found, Some(@utf8.encode(listing_path)))
+    let after = @resources.ledger_usage(ledger)
+    assert_eq(after.attempts, before.attempts)
+    assert_eq(after.transferred_bytes, before.transferred_bytes)
+  }
   assert_true(
     @publication_host.client_composed_keyed_request_matches_model_parent(
       request,
