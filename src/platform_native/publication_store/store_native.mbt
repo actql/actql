@@ -1876,13 +1876,21 @@ fn reclaimable_generation(
 }
 
 ///|
+priv enum PayloadReclaimScope {
+  InspectPhysicalAllocation
+  UnallocatedReservation
+  CreationRefusedBeforeAllocation
+}
+
+///|
 fn reclaim_record_internal(
   store_write : @sqlite.NativeStoreWrite,
   store : Store,
   record : @payload.PublicationPayloadRecord,
-  known_unallocated : Bool,
+  scope : PayloadReclaimScope,
   pending_owner : Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  let known_unallocated = !(scope is InspectPhysicalAllocation)
   let request = @payload.publication_payload_record_request(record)
   if @payload.publication_payload_request_store_authority(request) !=
     store.authority_cid {
@@ -1935,10 +1943,15 @@ fn reclaim_record_internal(
     }
     return Ok(())
   }
-  let found = match
-    discovered_generations(store_write.read_access(), store, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  // Exclusive creation was refused before it acquired any child. This
+  // reservation can be returned without borrowing the refused filesystem.
+  let found = if scope is CreationRefusedBeforeAllocation {
+    (None, None, None)
+  } else {
+    match discovered_generations(store_write.read_access(), store, request) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
   }
   let mut reclaim_staging = false
   let mut reclaim_committed = false
@@ -2029,9 +2042,11 @@ fn reclaim_record_internal(
   // while synchronizing the directory. Absence on retry is not durable proof
   // of deletion, so confirm the directory before releasing capacity or
   // persisting Reclaimed even when no generation name remains.
-  match filesystem(store.root.sync_directory()) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
+  if !(scope is CreationRefusedBeforeAllocation) {
+    match filesystem(store.root.sync_directory()) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   match
     database(
@@ -2064,7 +2079,13 @@ fn reclaim_record(
   store : Store,
   record : @payload.PublicationPayloadRecord,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  reclaim_record_internal(store_write, store, record, false, false)
+  reclaim_record_internal(
+    store_write,
+    store,
+    record,
+    InspectPhysicalAllocation,
+    false,
+  )
 }
 
 ///|
@@ -2073,7 +2094,13 @@ fn reclaim_unallocated_record(
   store : Store,
   record : @payload.PublicationPayloadRecord,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  reclaim_record_internal(store_write, store, record, true, false)
+  reclaim_record_internal(
+    store_write,
+    store,
+    record,
+    UnallocatedReservation,
+    false,
+  )
 }
 
 ///|
@@ -2139,9 +2166,13 @@ fn retry_pending_writer(
     Some(record) => store.cancel_staged_result_in_scope(store_write, record)
     None =>
       load_record(store_write.read_access(), key).bind(current => {
-        reclaim_record_internal(store_write, store, current, false, true).map(_ => {
-          true
-        })
+        reclaim_record_internal(
+          store_write,
+          store,
+          current,
+          InspectPhysicalAllocation,
+          true,
+        ).map(_ => true)
       })
   }
   match reclaimed {
@@ -2581,7 +2612,14 @@ fn Store::begin_payload_in_scope(
         }
         return Err(Filesystem(issue))
       }
-      if !cleanup_after_begin_failure(store_write, self, writing) {
+      if reclaim_record_internal(
+          store_write,
+          self,
+          writing,
+          CreationRefusedBeforeAllocation,
+          false,
+        )
+        is Err(_) {
         return Err(CleanupPending)
       }
       return Err(Filesystem(issue))

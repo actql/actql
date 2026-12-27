@@ -307,3 +307,61 @@ test "stopped Model evidence returns the same private original after Journal reo
     )
   }
 }
+
+///|
+#cfg(target="js")
+extern "js" fn set_publication_test_store_mode(
+  path : String,
+  mode : Int32,
+) -> Unit =
+  #| (path, mode) => process.getBuiltinModule('node:fs').chmodSync(path, mode)
+
+///|
+#cfg(target="js")
+test "refused allocation returns only its reservation while the original directory is read-only" {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("refused-allocation")
+  let root = path + "/results"
+  let cid = captured_recovery_cid("refused-payload")
+  let request = @payload.prepare_publication_payload_request(
+    authority,
+    cid,
+    captured_recovery_cid("material"),
+    cid,
+    cid,
+    cid,
+    cid,
+    cid,
+    16L,
+    1L,
+  ).unwrap()
+  captured_recovery_store(path, authority, initialize=true, store => {
+    let sibling = store.root.create_writer("sibling-stage", 8L).unwrap()
+    sibling.append(b"original").unwrap()
+    let generation = sibling.seal("sibling").unwrap()
+    let refuse = Ref(false)
+    store.observe_allocation(step => {
+      if step == "allocation-recorded" {
+        refuse.val = true
+        set_publication_test_store_mode(root, 0o500)
+      }
+    })
+    let failure = {
+      defer set_publication_test_store_mode(root, 0o700)
+      store.begin_payload(request)
+    }
+    assert_true(refuse.val)
+    assert_true(failure is Err(Filesystem(@filesystem.GenerationMismatch)))
+    let usage = store.capacity_usage().unwrap()
+    assert_eq((usage.reserved_bytes, usage.reserved_objects), (0L, 0L))
+    assert_eq(
+      store.root.inspect_directory(allocation_name(request, 1L)).unwrap(),
+      None,
+    )
+    assert_eq(
+      store.root.inspect_generation("sibling").unwrap(),
+      Some(generation),
+    )
+    assert_true(store.close().unwrap())
+  })
+}
