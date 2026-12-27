@@ -450,11 +450,12 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
 }
 }
 
-function readColdGcsResult(input: ConfiguredHostFixture, ref: unknown, resultName = 'files') {
+function readColdGcsResult(input: ConfiguredHostFixture, ref: unknown, resultName = 'files', unavailable = false) {
   const httpHost = import.meta.resolve('@actql/local-node/http-host');
   const sdk = new URL('../../../../packages/sdk/index.mjs', import.meta.url).href;
   const nodeSdk = import.meta.resolve('@actql/node');
   const program = `
+    import assert from 'node:assert/strict';
     import {readFileSync} from 'node:fs';
     import {createServer} from 'node:https';
     import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -493,10 +494,16 @@ function readColdGcsResult(input: ConfiguredHostFixture, ref: unknown, resultNam
       const run = await client.attach(input.ref);
       const status = await run.status();
       const result = run.result(input.resultName);
-      const rows = await result.all();
-      const description = await result.describe();
+      let rows, description;
+      if (input.unavailable) {
+        await assert.rejects(result.all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      } else {
+        rows = await result.all();
+        description = await result.describe();
+      }
       console.log(JSON.stringify({pid: process.pid, state: status.status, control: status.control,
-        ref: run.ref, rows, description, credentialReads, requests}));
+        ref: run.ref, runId: status.run_id, revision: status.revision, problem: status.terminal_error,
+        rows, description, credentialReads, requests}));
     } finally {
       await client.close();
       if (server !== undefined) {
@@ -507,7 +514,7 @@ function readColdGcsResult(input: ConfiguredHostFixture, ref: unknown, resultNam
     }
   `;
   return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', program], {
-    input: JSON.stringify({...input, ref, resultName}), encoding: 'utf8', timeout: 12000,
+    input: JSON.stringify({...input, ref, resultName, unavailable}), encoding: 'utf8', timeout: 12000,
   }));
 }
 
@@ -631,6 +638,86 @@ for (const storedGzip of [false, true]) {
 }
 
 }
+
+test('public Local GCS keyed Content stops an unfinished TLS body at the adopted deadline',
+  {timeout: 45_000}, async t => {
+    const token = 'local-gcs-keyed-deadline';
+    const value = await fixture(t, {token, resources: ['contents', 'files', 'objects']});
+    const expected = {name: value.profile.prefix + 'fixture.pdf', mediaType: 'application/pdf',
+      contentCid: 'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225', sizeBytes: 9};
+    const item = {bucket: value.profile.bucket, name: expected.name, generation: '2', metageneration: '3',
+      size: '9', contentType: expected.mediaType, crc32c: '4waSgw=='};
+    const visits: string[] = [];
+    const bodyReturned = Promise.withResolvers<void>();
+    let mediaStarted: number | undefined;
+    let mediaReturned: number | undefined;
+    await mockGcsProvider(t, value, (request, reply) => {
+      assert.equal(request.method, 'GET');
+      assert.equal(request.headers.authorization, `Bearer ${token}`);
+      const url = new URL(request.url!, 'https://storage.googleapis.com');
+      const container = '/storage/v1/b/actql-fixture/o';
+      if (url.pathname === container) {
+        assert.equal(url.searchParams.get('prefix'), value.profile.prefix);
+        visits.push('listing');
+        reply.writeHead(200, {'content-type': 'application/json'});
+        reply.end(JSON.stringify({kind: 'storage#objects', items: [item]}));
+        return;
+      }
+      assert.equal(decodeURIComponent(url.pathname), `${container}/${item.name}`);
+      assert.equal(url.searchParams.get('generation'), item.generation);
+      if (url.searchParams.get('alt') !== 'media') {
+        visits.push('metadata');
+        reply.writeHead(200, {'content-type': 'application/json'});
+        reply.end(JSON.stringify(item));
+        return;
+      }
+      assert.equal(url.searchParams.get('ifMetagenerationMatch'), item.metageneration);
+      visits.push('media');
+      mediaStarted = performance.now();
+      reply.once('close', () => {
+        assert.equal(reply.writableFinished, false);
+        mediaReturned = performance.now();
+        bodyReturned.resolve();
+      });
+      reply.writeHead(200, {'content-type': item.contentType, 'content-length': item.size});
+      reply.write('123');
+    });
+    let cold: ConfiguredHostFixture | undefined;
+    const client = await connectFixture(t, 'Local', value, {
+      lookupPolicy: {...hostLookupExecutionPolicy, max_total_duration_ms: 6000},
+      onConfigured: input => {cold = input;},
+    });
+    const program = acceptancePrograms(value, [expected]).capture;
+    const signal = AbortSignal.timeout(25_000);
+    const run = await client.startSource(JSON.stringify(program), {format: 'json', signal});
+    const terminal = await run.wait({until: 'terminal', signal});
+    t.diagnostic(JSON.stringify({visits, status: terminal.status, problem: terminal.terminal_error,
+      physicalStop: terminal.control?.physical_stop, mediaReturned: mediaReturned !== undefined,
+      mediaMilliseconds: mediaStarted === undefined || mediaReturned === undefined ? undefined :
+        Math.round(mediaReturned - mediaStarted)}));
+    assert.equal(terminal.status, 'failed');
+    assert.deepEqual(visits, ['listing', 'metadata', 'media']);
+    assert.equal(terminal.control?.physical_stop, 'confirmed');
+    await bodyReturned.promise;
+    await assert.rejects(run.result('files').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+
+    assert.ok(cold);
+    for (const close of value.closers.splice(0).reverse()) await close();
+    const saved = readColdGcsResult(cold, run.ref, 'files', true);
+    assert.notEqual(saved.pid, process.pid);
+    assert.deepEqual(saved.ref, run.ref);
+    assert.equal(saved.runId, terminal.run_id);
+    assert.equal(saved.revision, terminal.revision);
+    assert.equal(saved.state, terminal.status);
+    assert.deepEqual(saved.control, terminal.control);
+    assert.deepEqual(saved.problem, terminal.terminal_error);
+    assert.equal(saved.credentialReads, 0);
+    assert.equal(saved.requests, 0);
+    t.diagnostic(JSON.stringify({producerPid: process.pid, coldPid: saved.pid, runId: saved.runId,
+      revision: saved.revision, addedCredentials: saved.credentialReads, addedProviderRequests: saved.requests}));
+    assert.deepEqual(terminal.terminal_error, {code: 'ACTQL_E_EXECUTION_LIMIT',
+      message: 'Source read exceeded its duration limit'});
+  });
 
 // Provider text, expected rows and expected contracts are independent of the
 // product projection. Values exceed binary64's exact integer range; the final
