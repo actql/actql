@@ -53,6 +53,7 @@ pub(all) struct NativeLocalFileEffectModelPorts {
   files : Array[LocalProjectMockFileSource]?
   adoption_cid : String
   models : Array[NativeClientMockModelWork]
+  select_evaluation : ((NativeClientMockModelWork) -> Unit)?
   await_io : async (
     NativeClientMockModelWork,
     NativeLocalStoreOperation,
@@ -161,6 +162,7 @@ fn NativeRegisteredMemberTarget::direct_delivery(
 pub(all) struct NativeLocalFileEffectRunOutcome {
   accepted : NativeClientSubmittedIntentRecord
   failure : Error?
+  evaluation_ready : Bool
 }
 
 ///|
@@ -218,7 +220,15 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
         .map(_ => None)
       })
     }
-    { accepted, failure: None, }
+    // A fresh Model call may disclose its selected capture only after
+    // the original Checkpoint or direct publication has been confirmed.
+    let evaluation_ready = !model.models.is_empty() &&
+      model.select_evaluation is Some(_) &&
+      (
+        review is Some({ waiting: Some(_), .. }) ||
+        self._retained_direct_publication is Some(_)
+      )
+    { accepted, failure: None, evaluation_ready, }
   } catch {
     failure => {
       guard started is Some((accepted, start, operation, store)) else {
@@ -256,7 +266,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
           file_effect_terminal_failure(failure),
         ) {
         Ok(saved) if saved.is_unpublished_terminal() =>
-          { accepted, failure: Some(failure), }
+          { accepted, failure: Some(failure), evaluation_ready: false, }
         Ok(_) => raise failure
         Err(recording) =>
           raise NativeLocalFileEffectUnrecordedFailure(failure, recording)
@@ -634,7 +644,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
 ) -> NativeClientSubmittedIntentRecord raise Error {
   let (principal, connection) = policy.subjects()
   let first = self.first
-  let { files, adoption_cid, models, await_io, } = model
+  let { files, adoption_cid, models, select_evaluation, await_io, } = model
   guard !first._retained_models.is_empty() &&
     self.acquisition.sources.is_empty() &&
     first.matches_model_work_before_store(models) else {
@@ -700,6 +710,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     work.request == first.request &&
     work.principal == principal else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
+  }
+  if select_evaluation is Some(select) {
+    for selected in models {
+      select(selected)
+    }
   }
   let current = () => {
     self.read_lifetime.is_live() &&

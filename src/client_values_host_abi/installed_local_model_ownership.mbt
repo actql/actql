@@ -101,6 +101,14 @@ fn InstalledLocalModelOwnership::retain_model_work(
   work : @installed_host.NativeClientMockModelWork,
 ) -> Unit {
   self.work.push(work)
+  self.select_evaluation(work)
+}
+
+///|
+fn InstalledLocalModelOwnership::select_evaluation(
+  self : Self,
+  work : @installed_host.NativeClientMockModelWork,
+) -> Unit {
   if self.evaluation is Some(evaluation) {
     work.select_evaluation(evaluation.targets, full=evaluation.kind == "full")
   }

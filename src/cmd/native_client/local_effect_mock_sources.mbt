@@ -99,6 +99,7 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
       files: mock.bind(mock => mock.file_sources),
       adoption_cid: self.host.adoption_cid(),
       models: business.model_work,
+      select_evaluation: None,
       await_io: fn(work, _, store) raise Error {
         self.drive_original_model_io(work, store)
       },

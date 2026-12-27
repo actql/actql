@@ -321,6 +321,10 @@ async fn InstalledLocalSubmission::run_file_effect(
         Some({ target, stop: physical.site_stop.unwrap_or(() => ()), })
       _ => None
     }
+    self.model.evaluation = match origin {
+      SubmittedEffect(_, _) => owner.evaluation
+      ResumedTargetRead(_) => None
+    }
     let model : @installed_host.NativeLocalFileEffectModelPorts = {
       files: if mock {
         sources.bind(files => files.listings)
@@ -329,6 +333,9 @@ async fn InstalledLocalSubmission::run_file_effect(
       },
       adoption_cid: host.adoption_cid(),
       models: self.model.work,
+      select_evaluation: self.model.evaluation.map(_ => {
+        work => self.model.select_evaluation(work)
+      }),
       await_io: async fn(work, operation, _) raise Error {
         work.await_cooperative_file_effect_http(operation)
       },
@@ -404,6 +411,10 @@ async fn InstalledLocalSubmission::run_file_effect(
         installation.namespace_id,
         scope,
       ).map(reply => reply.stringify())
+    }
+    if outcome.evaluation_ready {
+      self.model.evaluation_published = true
+      self.model.publish_evaluation()
     }
     installed_local_ready_reply(
       journal,

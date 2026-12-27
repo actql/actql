@@ -2686,6 +2686,7 @@ pub(all) struct NativeLocalFileEffectModelPorts {
   files : Array[LocalProjectMockFileSource]?
   adoption_cid : String
   models : Array[NativeClientMockModelWork]
+  select_evaluation : ((NativeClientMockModelWork) -> Unit)?
   await_io : async (NativeClientMockModelWork, NativeLocalStoreOperation, @publication_store.Store) -> Unit
 }
 
@@ -2708,6 +2709,7 @@ pub(all) struct NativeLocalFileEffectPorts[ScopeIssue] {
 pub(all) struct NativeLocalFileEffectRunOutcome {
   accepted : NativeClientSubmittedIntentRecord
   failure : Error?
+  evaluation_ready : Bool
 }
 
 pub(all) enum NativeLocalFileEffectSourceIssue {
