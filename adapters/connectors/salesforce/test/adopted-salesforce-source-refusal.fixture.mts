@@ -7,15 +7,14 @@ import type {TestContext} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
-import type {RunReference} from '../../../../packages/sdk/index.mjs';
-import type {RunState} from '../../../../packages/sdk/index.mjs';
+import type {RunReference, RunState} from '../../../../packages/sdk/index.mjs';
 import type {InstallationOptions, Setup, SourceTransport} from './standard-host.integration.test.mjs';
 
 type Client = Awaited<ReturnType<Setup['openAdopted']>>['client'];
 type ColdRead = (directory: string, ref: RunReference, submissionRef: ReturnType<Client['newSubmission']>) =>
   Promise<Readonly<{pid: number; observed: unknown}>>;
 
-function sourceClaims(directory: string) {
+export function sourceClaims(directory: string) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
   try {

@@ -26,7 +26,7 @@ import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment, type
 import {numberText, openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
 import {numberProgram, openAdoptedSalesforceHttps, salesforceSourceRealization} from
   './adopted-salesforce-source.fixture.mjs';
-import {assertAdoptedSalesforceLocatorRefusal, assertAdoptedSalesforcePageAuthority, assertAdoptedSalesforcePageSite} from
+import {assertAdoptedSalesforceLocatorRefusal, assertAdoptedSalesforcePageAuthority, assertAdoptedSalesforcePageSite, sourceClaims} from
   './adopted-salesforce-source-refusal.fixture.mjs';
 
 import {commitSalesforceUpdateApprovalBeforeRestart, holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate}
@@ -1341,32 +1341,35 @@ testAdoptedSource('a delegated read with no Checkpoint ends at dispatch and the 
     assert.equal(setup.org.seen.length, before);
 
     const {directory} = await setup.adopt();
-    const reopened = await readRetainedSalesforceRefusal(directory, run.ref, submissionRef);
+    const reopened = await readRetainedSalesforceRun(directory, run.ref, submissionRef);
     assert.deepEqual(reopened.observed, {ref: run.ref, submission: found, state: failed, checkpoints: []});
     assert.equal(setup.org.seen.length, before);
     t.diagnostic(`confirmed delegation refusal, separate PID ${reopened.pid}, additional provider requests 0`);
   });
 
-async function readRetainedSalesforceRefusal(directory: string, ref: RunReference,
-  submissionRef: ReturnType<Client['newSubmission']>) {
+async function readRetainedSalesforceRun(directory: string, ref: RunReference,
+  submissionRef: ReturnType<Client['newSubmission']>, expectResult = false) {
   const delivery = invoke(process.execPath, ['--input-type=module', '--eval', `
     import assert from 'node:assert/strict';
     import {connect} from '@actql/node';
-    const {directory, ref, submissionRef} = JSON.parse(process.argv[1]);
+    const {directory, ref, submissionRef, expectResult} = JSON.parse(process.argv[1]);
     const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory, resolveSourceSecret: () => {
-        throw new Error('A saved Source refusal cannot resolve a Source secret');
+        throw new Error('A saved Salesforce Run cannot resolve a Source secret');
       }}});
     try {
       const submission = await client.lookupSubmission(submissionRef);
       const attached = await client.attach(ref);
-      await assert.rejects(attached.result('records').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      const rows = expectResult ? await attached.result('records').all() : undefined;
+      if (!expectResult) {
+        await assert.rejects(attached.result('records').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      }
       console.log(JSON.stringify({ref: attached.ref, submission, state: await attached.status(),
-        checkpoints: (await client.checkpoints()).items}));
+        checkpoints: (await client.checkpoints()).items, rows}));
     } finally {
       await client.close();
     }
-  `, JSON.stringify({directory, ref, submissionRef})],
+  `, JSON.stringify({directory, ref, submissionRef, expectResult})],
   {cwd: repository, timeout: 30_000, maxBuffer: 64 * 1024});
   assert.ok(delivery.child.pid);
   assert.notEqual(delivery.child.pid, process.pid);
@@ -1374,14 +1377,14 @@ async function readRetainedSalesforceRefusal(directory: string, ref: RunReferenc
 }
 
 test('adopted HTTPS refuses a Salesforce continuation after the first Query response',
-  t => assertAdoptedSalesforcePageAuthority(t, installation, program, readRetainedSalesforceRefusal));
+  t => assertAdoptedSalesforcePageAuthority(t, installation, program, readRetainedSalesforceRun));
 
 for (const [field, replacement] of [
   ['siteGeneration', 2], ['connectionRevision', 'connection-revision-b'],
   ['credentialKeyId', 'credential-key-b'],
 ] as const) {
   test(`an adopted Salesforce Read stops after its ${field} changes`, t =>
-    assertAdoptedSalesforcePageSite(t, installation, program, readRetainedSalesforceRefusal, field, replacement));
+    assertAdoptedSalesforcePageSite(t, installation, program, readRetainedSalesforceRun, field, replacement));
 }
 
 for (const authority of ['revoked', 'revoked during the query', 'unchanged'] as const) {
@@ -2001,19 +2004,49 @@ testAdoptedSource('the neutral Salesforce capture spans the complete locator cha
   const setup = await installation(t, {queryPageSize: 2});
   await setup.publish();
   const {client, close} = await setup.openAdopted(transport);
-  const execution = await client.startSource(program, {format: 'json', submissionRef: client.newSubmission({nonce: 'paged-read'})});
-  assert.equal((await execution.wait()).status, 'succeeded');
-  assert.deepEqual(await execution.result('records').all(), [
+  const submissionRef = client.newSubmission({nonce: 'paged-read'});
+  const execution = await client.startSource(program, {format: 'json', submissionRef});
+  const terminal = await execution.wait();
+  assert.equal(terminal.status, 'succeeded');
+  assert.equal(terminal.control?.physical_stop, 'confirmed');
+  const rows = await execution.result('records').all();
+  assert.deepEqual(rows, [
     {External_Key__c: 'key-1', Name: 'record-1'},
     {External_Key__c: 'key-3', Name: 'record-3'}]);
   assert.equal(setup.queries().length, 2);
   assert.ok(setup.org.seen.some(item => item.path!.includes('/query/01gFIXTURE2')));
+  const submission = await client.lookupSubmission(submissionRef);
+  assert.equal(submission.kind, 'ready');
+  assert.deepEqual(submission.admission.ref, execution.ref);
+  const {directory} = await setup.adopt();
+  const claims = sourceClaims(directory);
+  const sent = setup.org.seen.length;
   await close();
+  const cold = await readRetainedSalesforceRun(directory, execution.ref, submissionRef, true);
+  const observed = cold.observed as {state: typeof terminal};
+  const initialResult = terminal.result_availability.records;
+  const reopenedResult = observed.state.result_availability.records;
+  assert.ok(initialResult && reopenedResult);
+  assert.ok(Date.parse(observed.state.updated_at) >= Date.parse(terminal.updated_at));
+  assert.ok(Date.parse(reopenedResult.observed_at) >= Date.parse(initialResult.observed_at));
+  const observedWithOriginalTimes = {
+    ...observed.state,
+    updated_at: terminal.updated_at,
+    result_availability: {
+      ...observed.state.result_availability,
+      records: {...reopenedResult, observed_at: initialResult.observed_at},
+    },
+  };
+  assert.deepEqual({...observed, state: observedWithOriginalTimes},
+    {ref: execution.ref, submission, state: terminal, checkpoints: [], rows});
+  assert.deepEqual(sourceClaims(directory), claims);
+  assert.equal(setup.org.seen.length, sent);
+  t.diagnostic(`two pages and the same committed rows in PID ${cold.pid}, additional claims and requests 0`);
 });
 
 testAdoptedSource('an invalid locator stops the original Run without another credential use',
   (t, transport) => assertAdoptedSalesforceLocatorRefusal(
-    t, transport, installation, program, readRetainedSalesforceRefusal));
+    t, transport, installation, program, readRetainedSalesforceRun));
 
 for (const fault of ['missing', 'duplicate'] as const) {
   const title = fault === 'missing' ? 'a refused later page cancels the already-admitted rows without replay'
