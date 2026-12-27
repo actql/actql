@@ -98,7 +98,7 @@ test "adopted Check Environment geometry uses the original input instead of a fi
 
 ///|
 #cfg(target="js")
-test "borrowed and replayed Runtime Source members have the same byte and node boundaries" {
+test "borrowed and replayed Runtime Source members ask for the same additional reservation" {
   let packaged = @host.client_local_product_assets().environment
   guard @json.parse(packaged) is Object(fields) &&
     fields.get("evidence_bundle_cid") is Some(String(packaged_cid)) else {
@@ -137,29 +137,32 @@ test "borrowed and replayed Runtime Source members have the same byte and node b
       new=evidence + cid + "\",\"host_policy_profile\":",
     )
     let wire = @host.admit_client_check_environment_wire(authored, cid).unwrap()
-    let borrowed = try {
-      ignore(local_runtime_source_wire_members(wire, "schema_snapshots"))
+    let borrow_quote : Ref[(Int32, Int32)?] = Ref(None)
+    let replay_quote : Ref[(Int32, Int32)?] = Ref(None)
+    let borrowed = local_runtime_source_wire_members(wire, "schema_snapshots", limits => {
+      borrow_quote.val = Some((limits.max_bytes, limits.max_nodes))
       true
-    } catch {
-      @encode.OutputLimit => false
-      issue => raise issue
-    }
-    let replayed = try {
-      let limits = local_runtime_source_wire_limits(
-        @utf8.encode(authored).length(),
-      )
-      let projection = local_runtime_source_replay_projection(
-        authored,
-        PreserveModels,
-        false,
-        limits,
-      )
-      ignore((projection.entries)("schema_snapshots"))
-      true
-    } catch {
-      @encode.OutputLimit => false
-      issue => raise issue
-    }
-    assert_eq((borrowed, replayed), (fits, fits))
+    }).unwrap()
+    assert_eq(borrowed.length(), 1)
+    let limits = local_runtime_source_wire_limits(
+      @utf8.encode(authored).length(),
+    )
+    let projection = local_runtime_source_replay_projection(
+      authored,
+      PreserveModels,
+      false,
+      limits,
+      limits => {
+        replay_quote.val = Some((limits.max_bytes, limits.max_nodes))
+        true
+      },
+    )
+    let replayed = (projection.entries)("schema_snapshots").unwrap()
+    assert_eq(
+      replayed.map(entry => entry.identity),
+      borrowed.map(entry => entry.identity),
+    )
+    assert_eq(borrow_quote.val, replay_quote.val)
+    assert_eq(borrow_quote.val is None, fits)
   }
 }

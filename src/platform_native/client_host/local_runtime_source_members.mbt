@@ -16,23 +16,21 @@ let local_runtime_source_sections : Array[(String, @environment.Section)] = [
 ]
 
 ///|
-// A materialized member uses the original Runtime comparison bounds. The
-// whole authored Check Environment has its own input-derived wire limits.
-fn local_runtime_source_member_limits() -> @environment.Limits {
-  {
-    max_bytes: local_runtime_environment_max_bytes,
-    max_nodes: local_runtime_environment_max_nodes,
-    max_depth: local_runtime_environment_max_depth,
-    max_members: local_runtime_environment_max_nodes,
-  }
+// Comparison of the packaged Environment and non-Source controls keeps the
+// ordinary Runtime bound. Selected Source members have their own geometry.
+let local_runtime_source_ordinary_member_limits : @environment.Limits = {
+  max_bytes: local_runtime_environment_max_bytes,
+  max_nodes: local_runtime_environment_max_nodes,
+  max_depth: local_runtime_environment_max_depth,
+  max_members: local_runtime_environment_max_nodes,
 }
 
 ///|
 fn local_runtime_source_member_value(
   text : String,
+  limits~ : @environment.Limits = local_runtime_source_ordinary_member_limits,
 ) -> @canonical.CanonicalValue raise @encode.EncodeFailure {
   let bytes = @utf8.encode(text)
-  let limits = local_runtime_source_member_limits()
   guard @source.parse_json_bytes_preserving(bytes, {
       max_input_bytes: limits.max_bytes,
       max_nodes: limits.max_nodes,
@@ -54,8 +52,8 @@ fn local_runtime_source_member_value(
 ///|
 fn local_runtime_source_cursor_value(
   cursor : @decode.Cursor,
+  limits~ : @environment.Limits = local_runtime_source_ordinary_member_limits,
 ) -> @canonical.CanonicalValue raise @encode.EncodeFailure {
-  let limits = local_runtime_source_member_limits()
   guard @canonical.start_cursor_admission(
       cursor,
       limits.max_nodes,
@@ -79,9 +77,32 @@ fn local_runtime_source_cursor_value(
 }
 
 ///|
+// Both callers measure a member of the same admitted canonical Environment.
+// The existing Read must also reserve any work beyond the ordinary bound.
+fn local_runtime_selected_source_member_limits(
+  bytes : Int32,
+  nodes : Int32,
+  reserve : (@environment.Limits) -> Bool,
+) -> @environment.Limits raise @encode.EncodeFailure {
+  let ordinary = local_runtime_source_ordinary_member_limits
+  if bytes <= ordinary.max_bytes && nodes <= ordinary.max_nodes {
+    return ordinary
+  }
+  let measured = {
+    ..ordinary,
+    max_bytes: bytes,
+    max_nodes: nodes,
+    max_members: nodes,
+  }
+  guard reserve(measured) else { raise @encode.OutputLimit }
+  measured
+}
+
+///|
 fn local_runtime_source_wire_members(
   original : @environment.WireEnvironment,
   name : String,
+  reserve : (@environment.Limits) -> Bool,
 ) -> Array[NativeLocalRuntimeSourceEntry]? raise @encode.EncodeFailure {
   guard local_runtime_source_sections
     .iter()
@@ -92,16 +113,18 @@ fn local_runtime_source_wire_members(
   let selected = []
   for index in 0..<@environment.member_count(original, section) {
     let entry = @environment.member_at(original, section, index).unwrap()
-    let (bytes, nodes, depth) = @environment.member_emission_geometry(entry)
-    guard bytes <= local_runtime_environment_max_bytes &&
-      nodes <= local_runtime_environment_max_nodes &&
-      depth <= local_runtime_environment_max_depth else {
-      raise @encode.OutputLimit
-    }
+    let (bytes, nodes) = @environment.member_usage(entry)
+    let limits = local_runtime_selected_source_member_limits(
+      bytes, nodes, reserve,
+    )
     selected.push({
       identity: @environment.member_cid(entry),
+      limits,
       body: () => {
-        local_runtime_source_cursor_value(@environment.member_body(entry))
+        local_runtime_source_cursor_value(
+          @environment.member_body(entry),
+          limits~,
+        )
       },
     })
   }
@@ -116,7 +139,7 @@ fn local_runtime_source_comparison_context(
   model : NativeLocalRuntimeModelProjection,
   selected_calendar : Bool,
 ) -> @canonical.CanonicalValue raise @encode.EncodeFailure {
-  let limits = local_runtime_source_member_limits()
+  let limits = local_runtime_source_ordinary_member_limits
   guard @canonical.object_field(policy, "capacity") is Some(capacity) &&
     @canonical.object_without_field(policy, "capacity") is Some(policy) else {
     raise @encode.InvalidStructure
@@ -167,13 +190,14 @@ fn local_runtime_source_wire_projection(
   wire : @environment.WireEnvironment,
   model : NativeLocalRuntimeModelProjection,
   selected_calendar : Bool,
+  reserve : (@environment.Limits) -> Bool,
 ) -> NativeLocalRuntimeSourceProjection raise @encode.EncodeFailure {
   let policy = local_runtime_source_cursor_value(@environment.host_policy(wire))
   let manifest = match @environment.connector_manifest(wire) {
     Some(original) => Some(local_runtime_source_cursor_value(original))
     None => None
   }
-  let limits = local_runtime_source_member_limits()
+  let limits = local_runtime_source_ordinary_member_limits
   let models = @canonical.start_material(
     limits.max_bytes,
     limits.max_nodes,
@@ -190,7 +214,7 @@ fn local_runtime_source_wire_projection(
   @canonical.material_end_array(models)
   let (models, _) = @canonical.finish_material(models)
   {
-    entries: name => local_runtime_source_wire_members(wire, name),
+    entries: name => local_runtime_source_wire_members(wire, name, reserve),
     context: local_runtime_source_comparison_context(
       policy, models, manifest, model, selected_calendar,
     ),
@@ -220,19 +244,19 @@ fn local_runtime_source_emit_token(
 ///|
 fn local_runtime_replayed_source_entry(
   text : StringView,
+  bytes : Int32,
   nodes : Int32,
+  reserve : (@environment.Limits) -> Bool,
 ) -> NativeLocalRuntimeSourceEntry raise @encode.EncodeFailure {
-  guard text.length() <= local_runtime_environment_max_bytes &&
-    nodes <= local_runtime_environment_max_nodes else {
-    raise @encode.OutputLimit
-  }
-  let bytes = @utf8.encode(text.to_owned())
-  guard bytes.length() <= local_runtime_environment_max_bytes else {
-    raise @encode.OutputLimit
-  }
+  let limits = local_runtime_selected_source_member_limits(
+    bytes, nodes, reserve,
+  )
+  let body = @utf8.encode(text.to_owned())
+  guard body.length() == bytes else { raise @encode.InvalidStructure }
   {
-    identity: "sha256:" + @sha.hex(bytes),
-    body: () => local_runtime_source_member_value(text.to_owned()),
+    identity: "sha256:" + @sha.hex(body),
+    limits,
+    body: () => local_runtime_source_member_value(text.to_owned(), limits~),
   }
 }
 
@@ -242,6 +266,7 @@ fn local_runtime_source_replay_projection(
   model : NativeLocalRuntimeModelProjection,
   selected_calendar : Bool,
   limits : @source.ParseLimits,
+  reserve : (@environment.Limits) -> Bool,
 ) -> NativeLocalRuntimeSourceProjection raise @encode.EncodeFailure {
   let sections : Map[String, Array[NativeLocalRuntimeSourceEntry]] = Map([])
   let controls : Map[String, @canonical.CanonicalValue] = Map([])
@@ -257,6 +282,7 @@ fn local_runtime_source_replay_projection(
   let to = Ref(0)
   let member_from = Ref(0)
   let member_start_nodes = Ref(0)
+  let member_start_bytes = Ref(0)
   let control_from = Ref(0)
   let identity : Ref[String?] = Ref(None)
   let version = Ref(false)
@@ -308,8 +334,11 @@ fn local_runtime_source_replay_projection(
         }
         if token is OpenObject {
           member_from.val = from.val
-          let (_, nodes, _) = @encode.observed_writer_usage(hash)
+          let (bytes, nodes, _) = @encode.observed_writer_usage(hash)
           member_start_nodes.val = nodes
+          // The next value emits its array separator before its own bytes.
+          let first = sections.get(name.val).unwrap().is_empty()
+          member_start_bytes.val = if first { bytes } else { bytes + 1 }
         }
       }
       local_runtime_source_emit_token(hash, token)
@@ -318,10 +347,12 @@ fn local_runtime_source_replay_projection(
         CloseObject | CloseArray => {
           depth.val -= 1
           if current == 3 && sections.get(name.val) is Some(entries) {
-            let (_, nodes, _) = @encode.observed_writer_usage(hash)
+            let (bytes, nodes, _) = @encode.observed_writer_usage(hash)
             let entry = local_runtime_replayed_source_entry(
               original.exact_view(start=member_from.val, end=to.val),
+              bytes - member_start_bytes.val,
               nodes - member_start_nodes.val,
+              reserve,
             )
             if entries.last() is Some(previous) &&
               entry.identity < previous.identity {
@@ -385,23 +416,24 @@ fn local_runtime_source_wire_slots(
 fn fund_local_runtime_source_members(
   operations : NativeClientJournalOperationAccess,
   retained_members : Int32,
+  limits~ : @environment.Limits = local_runtime_source_ordinary_member_limits,
 ) -> Bool {
   let entries = retained_members.to_int64()
-  // A retained member owns one identity and one cursor or slice callback.
+  // A retained member owns an identity, a cursor or slice callback, and its limits.
   // Selection maps, the added arrays, and all scratch share this Read.
   let member_controls : @execution.PreparationRepresentationUnits = {
-    record_headers: 64L + 10L * entries,
-    reference_slots: 96L + 24L * entries,
-    scalar_words: 64L + 12L * entries,
+    record_headers: 64L + 11L * entries,
+    reference_slots: 96L + 25L * entries,
+    scalar_words: 64L + 16L * entries,
     owned_utf16_units: 71L * entries,
     owned_wire_bytes: 0L,
   }
   fund_local_runtime_environment_comparison(
-    local_runtime_environment_max_bytes,
-    local_runtime_environment_max_bytes,
-    local_runtime_environment_max_nodes,
-    local_runtime_environment_max_depth,
-    local_runtime_environment_max_bytes,
+    limits.max_bytes,
+    limits.max_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    limits.max_bytes,
     operations,
     source=true,
     retained_members=member_controls,
@@ -428,6 +460,14 @@ fn local_runtime_configured_site_projection(
   } else {
     PreserveModels
   }
+  let refused = Ref(false)
+  let reserve = (slots, limits) => {
+    let funded = fund_local_runtime_source_members(operations, slots, limits~)
+    if !funded {
+      refused.val = true
+    }
+    funded
+  }
   try {
     let authored_projection = match original {
       Some(wire) => {
@@ -436,7 +476,10 @@ fn local_runtime_configured_site_projection(
           return Err(CapacityExceeded)
         }
         local_runtime_source_wire_projection(
-          wire, authored_model, selected_calendar,
+          wire,
+          authored_model,
+          selected_calendar,
+          limits => reserve(slots, limits),
         )
       }
       None => {
@@ -461,7 +504,11 @@ fn local_runtime_configured_site_projection(
           return Err(CapacityExceeded)
         }
         local_runtime_source_replay_projection(
-          authored, authored_model, selected_calendar, input_limits,
+          authored,
+          authored_model,
+          selected_calendar,
+          input_limits,
+          limits => reserve(shape.objects, limits),
         )
       }
     }
@@ -483,6 +530,7 @@ fn local_runtime_configured_site_projection(
       ),
     )
   } catch {
+    _ if refused.val => Err(CapacityExceeded)
     _ => Ok(false)
   }
 }

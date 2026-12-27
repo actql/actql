@@ -13,6 +13,7 @@ pub(all) struct NativeLocalRuntimeSourceOriginal {
 // The matcher materializes an individual declaration only while inspecting it.
 priv struct NativeLocalRuntimeSourceEntry {
   identity : String
+  limits : @environment.Limits
   body : () -> @canonical.CanonicalValue raise @encode.EncodeFailure
 }
 
@@ -24,8 +25,8 @@ type NativeLocalRuntimeSourceEntries = (String) -> Array[
 ///|
 fn local_runtime_source_member_cid(
   value : @canonical.CanonicalValue,
+  limits~ : @environment.Limits = local_runtime_source_ordinary_member_limits,
 ) -> String raise @encode.EncodeFailure {
-  let limits = local_runtime_source_member_limits()
   @canonical.cid_value(
     value,
     limits.max_bytes,
@@ -48,6 +49,7 @@ fn local_runtime_canonical_source_entries(
     let value = @canonical.array_at(values, index).unwrap()
     entries.push({
       identity: local_runtime_source_member_cid(value),
+      limits: local_runtime_source_ordinary_member_limits,
       body: () => value,
     })
   }
@@ -172,7 +174,8 @@ fn local_runtime_source_catalog_contracts(
         is Some(cid) &&
         remaining.get(cid) is Some((view_connector, _, view_identity)) &&
         view_connector == connector &&
-        local_runtime_source_member_cid(catalog_view) == view_identity else {
+        local_runtime_source_member_cid(catalog_view, limits=entry.limits) ==
+        view_identity else {
         return None
       }
       remaining.remove(cid)
@@ -181,6 +184,7 @@ fn local_runtime_source_catalog_contracts(
       registered.insert(
         local_runtime_source_member_cid(
           @canonical.array_at(contracts, index).unwrap(),
+          limits=entry.limits,
         ),
       )
     }
@@ -235,7 +239,10 @@ fn local_runtime_site_catalog_declarations_match(
     let declared : Set[(String, String)] = Set([])
     for index in 0..<@canonical.array_count(commands) {
       let command = @canonical.array_at(commands, index).unwrap()
-      let identity = local_runtime_source_member_cid(command)
+      let identity = local_runtime_source_member_cid(
+        command,
+        limits=entry.limits,
+      )
       guard local_runtime_source_member_text(command, "connector_id") ==
         Some(connector) &&
         local_runtime_source_member_text(command, "command_id") is Some(name) &&
