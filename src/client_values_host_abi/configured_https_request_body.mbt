@@ -76,6 +76,11 @@ fn InstalledLocalRuntime::begin_configured_https_request_body(
   guard original.configured_https_scope is Some(_) &&
     original.https_body is None &&
     (!active || lane is SourceControl) else {
+    if active && lane is Independent {
+      println("diagnostic: active reader, independent request")
+    } else {
+      println("diagnostic: body admission unavailable")
+    }
     original.https_body_turn.release()
     return Err(Adoption(OriginalResourceScopePending))
   }
@@ -85,6 +90,7 @@ fn InstalledLocalRuntime::begin_configured_https_request_body(
     original.open_configured_https_request_body(lane)
   })
   if prepared is Err(_) {
+    println("diagnostic: preparing body in original scope")
     match original.https_body {
       Some(body) => ignore(body.close())
       None => original.https_body_turn.release()

@@ -79,6 +79,7 @@ fn resolve_installed_checkpoint_batch(
     InstalledLocalRuntimeIssue,
   ],
 ) -> Result[String, String] {
+  println("diagnostic: batch entered")
   run_checkpoint_answer_batch(
     items,
     item => {
@@ -94,6 +95,9 @@ fn resolve_installed_checkpoint_batch(
   )
   .map(installed_checkpoint_resolution_batch_wire)
   .map_err(issue => {
+    if issue is Adoption(OriginalResourceScopePending) {
+      println("diagnostic: batch original scope pending")
+    }
     if configured_reviewer is Some(_) &&
       issue is Adoption(Journal(AuthorizationDenied)) {
       "CheckpointAnswerDenied"
@@ -240,6 +244,7 @@ fn client_resolve_installed_checkpoint(
   ) => {
     if access is ActiveRunRead(_, _) &&
       original.active_target_checkpoint() != Some(item.checkpointCid) {
+      println("diagnostic: active non-target checkpoint")
       return Err(Adoption(OriginalResourceScopePending))
     }
     resolve_installed_checkpoint_in_original_read(
@@ -573,9 +578,11 @@ fn InstalledLocalRuntime::open_checkpoint_answer(
     self.foreground_submission() is None &&
     self.saved_read is None &&
     self.checkpoint_answer is None else {
+    println("diagnostic: answer owner unavailable")
     return Err(Adoption(OriginalResourceScopePending))
   }
   guard journal.lend_original_read_metadata() is Some(metadata) else {
+    println("diagnostic: metadata loan unavailable")
     return Err(Adoption(OriginalResourceScopePending))
   }
   let work = {
