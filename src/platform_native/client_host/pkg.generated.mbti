@@ -341,7 +341,7 @@ pub fn native_local_adoption_roots_registrar() -> (() -> Unit)?
 
 pub fn native_local_check_environment_selection(String) -> (String, String) raise NativeLocalOperatorSettingsIssue
 
-pub fn native_local_check_observation(@signature.Library, Bytes, String, String, @program_check.CheckEnvironment, NativeLocalCheckDocuments, String, registered_mappings? : @client_local_preparation.RegisteredEffectCheckMappings) -> @client_local_host.LocalBoundCheckObservation?
+pub fn native_local_check_observation(@signature.Library, Bytes, String, String, @program_check.CheckEnvironment, NativeLocalCheckDocuments, String, namespace_evidence? : NativeLocalCheckNamespaceEvidence?, registered_mappings? : @client_local_preparation.RegisteredEffectCheckMappings) -> @client_local_host.LocalBoundCheckObservation?
 
 pub fn native_local_compute_row_limit_diagnostic() -> (String, String)
 
@@ -813,6 +813,7 @@ pub(all) struct LocalHostSettings {
   upstream_model_outputs : String?
   source_file : String?
   source_configurations : Array[String]
+  source_check_namespaces : (NativeLocalSourceNamespaceSelection?, NativeLocalSourceNamespaceSelection?)
   run_file : String?
   read_file : String?
   run_policy_profile_file : String?
@@ -1992,6 +1993,11 @@ pub(all) enum NativeLocalCheckEnvironmentConflict {
   ConflictingSelector
 }
 
+pub struct NativeLocalCheckNamespaceEvidence {
+  // private fields
+}
+pub fn NativeLocalCheckNamespaceEvidence::current(Self, NativeLocalJournalCapture, String, https_subject? : NativeLocalConfiguredHttpsCheckSubject?) -> Bool
+
 type NativeLocalCheckpointSelection
 pub fn NativeLocalCheckpointSelection::checkpoint_cid(Self) -> String
 pub fn NativeLocalCheckpointSelection::checkpoint_id(Self) -> String
@@ -2852,6 +2858,7 @@ pub struct NativeLocalFileRun {
 }
 pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(Self, NativeLocalJournalCapture, NativeOriginalModelResumeRequest[Input], NativeWholeModelRecovery, (Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, (NativeLocalModelReadOwnership) -> Unit, (@client_local_host.ClientInstalledManagedRun) -> Unit, declared_source? : NativeLocalDeclaredFileSourceOriginal?, site? : NativeLocalSiteSources?) -> Result[@client_local_host.ClientInstalledManagedRun, NativeInstalledWholeModelResumeIssue]
 pub fn NativeLocalFileRun::cancel_unclaimed_entry(Self) -> Unit
+pub fn NativeLocalFileRun::check_namespace_evidence_in_original_read(Self, NativeLocalJournalCapture, NativeLocalAdoptedRequestEnvironment, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String, String, String, @source_frontend.Format, https_subject? : NativeLocalConfiguredHttpsCheckSubject?, describe_site? : ((String) -> NativeLocalSiteProfile?)?) -> NativeLocalCheckNamespaceEvidence?
 pub fn NativeLocalFileRun::close_after_execution(Self, @client_local_host.ClientInstalledManagedRun?, () -> Unit, before_entry? : () -> Bool) -> Bool
 pub fn[I] NativeLocalFileRun::close_request_scope(Self, @installed_arena_control.InstalledLocalRequestScope[I], @client_local_host.ClientInstalledManagedRun?, () -> Unit) -> Result[Unit, @installed_arena_control.InstalledLocalRequestScopeIssue]
 pub fn NativeLocalFileRun::close_work(Self) -> Bool
@@ -4638,6 +4645,11 @@ pub(all) enum NativeLocalSourceInstallation {
   HttpsSite(NativeLocalHttpsSiteSourceOriginal)
 }
 pub fn NativeLocalSourceInstallation::site_file_is_selected(Self, Array[String]) -> Bool
+
+pub struct NativeLocalSourceNamespaceSelection {
+  name : String
+  profiles : Array[String]
+}
 
 pub(all) struct NativeLocalSourceQueryAlias {
   name : String

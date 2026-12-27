@@ -151,6 +151,7 @@ fn LocalCheckContext::observation(
   self : Self,
   input : LocalCheckInput,
   publication_wire : String,
+  namespace_evidence~ : @local_host.NativeLocalCheckNamespaceEvidence? = None,
 ) -> @local_values.LocalBoundCheckObservation raise ClientStop {
   let authority = match self.capture {
     Some(capture) =>
@@ -176,6 +177,7 @@ fn LocalCheckContext::observation(
       parameters: input.parameters,
     },
     publication_wire,
+    namespace_evidence~,
     registered_mappings=self.registered_effect.registered_mappings,
   ).unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
 }

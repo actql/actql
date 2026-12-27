@@ -506,6 +506,8 @@ test "bound Source refusal projects the original qualifier issue with declared a
       declarations_revision: Some("rev:" + "c".repeat(64)),
       parameters_revision: Some("rev:" + "d".repeat(64)),
       correlation: "corr:" + "e".repeat(32),
+      source_namespace: None,
+      selector_namespace: None,
       registered_mappings: @local_preparation.RegisteredEffectCheckMappings::empty(),
     },
   ).unwrap()
@@ -604,6 +606,8 @@ fn check_structured_source_refusal(
         declarations_revision: None,
         parameters_revision: parameters.map(_ => "rev:" + "d".repeat(64)),
         correlation: "corr:" + "e".repeat(32),
+        source_namespace: None,
+        selector_namespace: None,
         registered_mappings: @local_preparation.RegisteredEffectCheckMappings::empty(),
       },
     ).unwrap()

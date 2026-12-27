@@ -99,6 +99,7 @@ fn effect_finite_cli_host(
     installation_files: names,
     source_file: None,
     source_configurations: [],
+    source_check_namespaces: (None, None),
     run_file: Some("run.json"),
     read_file: Some("read.json"),
     run_policy_profile_file: Some("profile.json"),

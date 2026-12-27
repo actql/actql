@@ -448,6 +448,7 @@ fn local_sdk_product_host_settings(
     installation_files: roles.file_names(),
     source_file: None,
     source_configurations: [],
+    source_check_namespaces: (None, None),
     run_file: Some(roles.compute),
     read_file: Some(roles.sdk_read),
     run_policy_profile_file: Some(roles.profile),

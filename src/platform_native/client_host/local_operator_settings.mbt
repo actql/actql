@@ -141,6 +141,12 @@ fn local_operator_http_effect_installations(
 }
 
 ///|
+pub struct NativeLocalSourceNamespaceSelection {
+  name : String
+  profiles : Array[String]
+}
+
+///|
 pub(all) struct LocalHostSettings {
   account_file : String
   account_id : String
@@ -158,6 +164,10 @@ pub(all) struct LocalHostSettings {
   upstream_model_outputs : String?
   source_file : String?
   source_configurations : Array[String]
+  source_check_namespaces : (
+    NativeLocalSourceNamespaceSelection?,
+    NativeLocalSourceNamespaceSelection?,
+  )
   run_file : String?
   read_file : String?
   run_policy_profile_file : String?
@@ -685,6 +695,52 @@ pub fn admit_native_local_operator_settings(
 }
 
 ///|
+fn local_source_check_namespace(
+  fields : @decode.ObjectView,
+  key : String,
+  funding : ((Int64, Int64) -> Bool)?,
+) -> NativeLocalSourceNamespaceSelection? raise NativeLocalOperatorSettingsIssue {
+  let invalid = "InvalidLocalSourceNamespace"
+  match @decode.field(fields, key) {
+    Missing => None
+    ExplicitNull => operator_settings_stop(invalid)
+    Present(value) => {
+      let declaration = native_local_operator_settings_object(
+        funding,
+        value,
+        ["name", "profilePaths"],
+        3,
+        invalid,
+      )
+      let name = local_settings_text(declaration, "name")
+      guard !name.contains("\u{0}") &&
+        @scalar.admit_utf8_length(name, 256) is Ok(_) &&
+        @decode.lookup(declaration, "profilePaths") is Some(paths) &&
+        @decode.array_length(paths) is Some(count) &&
+        count <= 128 else {
+        operator_settings_stop(invalid)
+      }
+      operator_settings_array_prepare(funding, count)
+      operator_settings_array_prepare(funding, count)
+      guard @decode.elements(paths) is Ok(paths) else {
+        operator_settings_stop(invalid)
+      }
+      let names = @shape.key_admission()
+      let profiles = Array(capacity=count)
+      for path in paths {
+        guard @decode.text(path) is Ok(value) &&
+          local_adoption_name(value) &&
+          @shape.admit_key(names, value) else {
+          operator_settings_stop(invalid)
+        }
+        profiles.push(value)
+      }
+      Some({ name, profiles, })
+    }
+  }
+}
+
+///|
 fn local_effect_review_readers(
   fields : @decode.ObjectView,
   funding : ((Int64, Int64) -> Bool)?,
@@ -934,6 +990,10 @@ fn admit_native_local_operator_with_effect_review_readers(
     },
     source_file,
     source_configurations,
+    source_check_namespaces: (
+      local_source_check_namespace(fields, "sourceNamespace", funding),
+      local_source_check_namespace(fields, "sourceSelectorNamespace", funding),
+    ),
   }
   if settings.principal.length() > 512 || settings.connection.length() > 512 {
     operator_settings_stop("InvalidLocalHostConfiguration")

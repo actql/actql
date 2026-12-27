@@ -3980,6 +3980,8 @@ pub(all) struct LocalBoundCheckObservation {
   declarations_revision : String?
   parameters_revision : String?
   correlation : String
+  source_namespace : @client_local_preparation.ClientCheckSourceNamespace?
+  selector_namespace : @client_local_preparation.ClientCheckSourceSelectorNamespace?
   registered_mappings : @client_local_preparation.RegisteredEffectCheckMappings
 }
 

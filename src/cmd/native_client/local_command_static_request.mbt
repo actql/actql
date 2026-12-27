@@ -244,6 +244,7 @@ fn LocalCheckContext::project_request(
       }
     _ => (environment, project)
   }
+  let mut namespace_site : ((String) -> @local_host.NativeLocalSiteProfile?)? = None
   let (environment, publication, publication_wire) = match
     (authored_http, project, http, original.runtime) {
     (Some(authored), _, context, _) => {
@@ -300,6 +301,7 @@ fn LocalCheckContext::project_request(
         }
         None
       }
+      namespace_site = Some(describe)
       match
         original.file.prepare_request_source_context(
           capture,
@@ -330,10 +332,29 @@ fn LocalCheckContext::project_request(
     }
   }
   let self = { ..self, environment, }
+  let namespace_evidence = if explain ||
+    authored_http is Some(_) ||
+    project is Some(_) {
+    None
+  } else {
+    http.bind(context => {
+      original.file.check_namespace_evidence_in_original_read(
+        capture,
+        context,
+        environment,
+        publication,
+        publication_wire,
+        self.audience,
+        scope,
+        input.format,
+        describe_site=namespace_site,
+      )
+    })
+  }
   let observation = if explain {
     None
   } else {
-    Some(self.observation(input, publication_wire))
+    Some(self.observation(input, publication_wire, namespace_evidence~))
   }
   let report = original.with_business_request(capture, () => {
     let checked = Ok(
@@ -587,7 +608,9 @@ fn LocalCheckContext::project_request(
       Err(Observation(_) | Unavailable) => stop("LocalCheckReportUnavailable")
     }
   })
-  if !self.current() {
+  if !self.current() ||
+    namespace_evidence.map(evidence => evidence.current(capture, self.audience)) ==
+    Some(false) {
     stop("LocalCheckContextUnavailable")
   }
   if explanation_current is Some(current) && !current() {

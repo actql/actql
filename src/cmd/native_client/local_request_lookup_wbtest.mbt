@@ -115,6 +115,7 @@ fn request_lookup_fixture(
     installation_files: [],
     source_file: None,
     source_configurations: [],
+    source_check_namespaces: (None, None),
     run_file: None,
     read_file: None,
     run_policy_profile_file: None,

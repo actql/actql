@@ -33,7 +33,7 @@ fn native_local_check_revision(
 
 ///|
 /// The opaque report binds the caller, disclosed checking context, and exact
-/// input revisions. Its preimage contains only the admitted publication view.
+/// input revisions. An admitted private namespace contributes its authority and registration revision.
 pub fn native_local_check_observation(
   crypto : @crypto.Library,
   key : Bytes,
@@ -42,8 +42,14 @@ pub fn native_local_check_observation(
   environment : @checked.CheckEnvironment,
   input : NativeLocalCheckDocuments,
   publication_wire : String,
+  namespace_evidence~ : NativeLocalCheckNamespaceEvidence? = None,
   registered_mappings~ : @local_input.RegisteredEffectCheckMappings = @local_input.RegisteredEffectCheckMappings::empty(),
 ) -> @local.LocalBoundCheckObservation? {
+  let namespace_evidence = namespace_evidence.filter(evidence => {
+    physical_equal(evidence.environment, environment) &&
+    evidence.publication_wire == publication_wire &&
+    evidence.scope == authority
+  })
   let program = input.format is (@frontend.Json | @frontend.Yaml)
   let role = if program { "program" } else { "source" }
   guard native_local_check_revision(crypto, key, role, input.document)
@@ -98,6 +104,18 @@ pub fn native_local_check_observation(
       "parameters": parameters.map(Json::string).unwrap_or(Json::null()),
     }
     if identity is Object(fields) {
+      if namespace_evidence is Some(evidence) {
+        fields["namespace_authority"] = {
+          "registration_revision": Json::string(evidence.adoption),
+          "account_configuration": Json::string(evidence.account),
+          "namespace": Json::string(evidence.name),
+          "registration_domain": if program {
+            "selector"
+          } else {
+            "query_alias"
+          },
+        }
+      }
       if !registered_mappings.creates.is_empty() {
         fields["registered_create_mappings"] = Json::array(
           registered_mappings.creates.map(Json::string),
@@ -116,16 +134,46 @@ pub fn native_local_check_observation(
     _ => None
   }
   tag.map(value => {
-    publication_wire,
-    reference: "ctx:" + @sha.hex_bytes(value),
-    revision,
-    declarations_revision: if program {
-      Some(revision)
-    } else {
-      declarations
-    },
-    parameters_revision: parameters,
-    correlation: "corr:" + @sha.hex_bytes(correlation),
-    registered_mappings,
+    let reference = "ctx:" + @sha.hex_bytes(value)
+    let source_namespace = namespace_evidence.bind(evidence => {
+      guard !program && evidence.projection is QueryAlias(complete) else {
+        return None
+      }
+      @local_input.client_program_check_source_namespace(
+        environment,
+        complete,
+        evidence.name,
+        evidence.adoption,
+        reference,
+        revision,
+      )
+    })
+    let selector_namespace = namespace_evidence.bind(evidence => {
+      guard program && evidence.projection is Selector(range) else {
+        return None
+      }
+      @local_input.client_program_check_source_selector_namespace(
+        range,
+        evidence.name,
+        evidence.adoption,
+        reference,
+        revision,
+      )
+    })
+    {
+      publication_wire,
+      reference,
+      revision,
+      declarations_revision: if program {
+        Some(revision)
+      } else {
+        declarations
+      },
+      parameters_revision: parameters,
+      correlation: "corr:" + @sha.hex_bytes(correlation),
+      registered_mappings,
+      source_namespace,
+      selector_namespace,
+    }
   })
 }

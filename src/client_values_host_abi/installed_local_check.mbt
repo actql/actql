@@ -151,6 +151,7 @@ fn InstalledLocalRuntime::check_observation(
   scope : String,
   environment : @checked.CheckEnvironment,
   publication_wire : String,
+  namespace_evidence~ : @installed_host.NativeLocalCheckNamespaceEvidence? = None,
   registered_mappings~ : @local.RegisteredEffectCheckMappings = @local.RegisteredEffectCheckMappings::empty(),
 ) -> @client.LocalBoundCheckObservation? {
   if self.check_context_key is None {
@@ -170,6 +171,7 @@ fn InstalledLocalRuntime::check_observation(
       parameters: input.parameters,
     },
     publication_wire,
+    namespace_evidence~,
     registered_mappings~,
   )
 }
@@ -317,6 +319,7 @@ fn InstalledLocalCheckWork::run(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   publication_wire : String,
+  namespace_evidence~ : @installed_host.NativeLocalCheckNamespaceEvidence? = None,
   debug_entry_installed~ : Bool = false,
   static_read~ : InstalledLocalStaticRead? = None,
   registered_mappings~ : @local.RegisteredEffectCheckMappings = @local.RegisteredEffectCheckMappings::empty(),
@@ -462,6 +465,7 @@ fn InstalledLocalCheckWork::run(
       scope,
       environment,
       publication_wire,
+      namespace_evidence~,
       registered_mappings~,
     )
     is Some(observation) else {
@@ -830,8 +834,28 @@ fn InstalledLocalRuntime::check_installed_request(
     }
     let debug_entry_installed = planning &&
       policy.allows_initial_debug_control(journal, check_subject=https_subject)
-    guard request_context is Ok((environment, publication, publication_wire)) &&
-      journal.suspend_original_read_for_preparation() is Ok(_) else {
+    guard request_context is Ok((environment, publication, publication_wire)) else {
+      return original
+        .return_static_check(check)
+        .bind(_ => Err("ClientHostFailure"))
+    }
+    let namespace_evidence = if static_read is None {
+      check.file.check_namespace_evidence_in_original_read(
+        journal,
+        context,
+        environment,
+        publication,
+        publication_wire,
+        principal,
+        scope,
+        input.format,
+        https_subject~,
+        describe_site=original.site_source_ports().map(ports => ports.describe),
+      )
+    } else {
+      None
+    }
+    guard journal.suspend_original_read_for_preparation() is Ok(_) else {
       return original
         .return_static_check(check)
         .bind(_ => Err("ClientHostFailure"))
@@ -843,6 +867,7 @@ fn InstalledLocalRuntime::check_installed_request(
       environment,
       publication,
       publication_wire,
+      namespace_evidence~,
       static_read~,
       debug_entry_installed~,
       registered_mappings=registered_mappings.val,
@@ -855,10 +880,28 @@ fn InstalledLocalRuntime::check_installed_request(
     guard connection.map(lease => lease.is_open()).unwrap_or(true) else {
       return Err("ClientConnectionDenied")
     }
-    let current = if explaining || debug_entry_installed {
+    let current = if explaining ||
+      debug_entry_installed ||
+      namespace_evidence is Some(_) {
       observe_https()
     } else {
       None
+    }
+    if namespace_evidence is Some(evidence) {
+      let current_subject = match current {
+        None => None
+        Some((caller, account)) =>
+          match
+            journal.configured_https_check_subject_in_original_read(
+              caller, account,
+            ) {
+            Ok(value) if value.scope == scope => Some(value)
+            _ => return installed_check_unavailable(original)
+          }
+      }
+      if !evidence.current(journal, principal, https_subject=current_subject) {
+        return installed_check_unavailable(original)
+      }
     }
     if debug_entry_installed {
       let checked = match current {

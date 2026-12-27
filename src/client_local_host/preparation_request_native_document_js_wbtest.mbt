@@ -129,6 +129,8 @@ test "static Native query preserves independent findings at the supplied-value a
         declarations_revision: None,
         parameters_revision: Some("rev:" + "c".repeat(64)),
         correlation: "corr:" + "d".repeat(32),
+        source_namespace: None,
+        selector_namespace: None,
         registered_mappings: @local_preparation.RegisteredEffectCheckMappings::empty(),
       },
     ).unwrap()

@@ -54,8 +54,8 @@ const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra]
 assert(duckdbLibrary && extra.length === 0 &&
   (selection === undefined || selection === '--ordered-file-model-effect' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
-    selection === '--file-create-from-model'),
-  'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a Model Effect case');
+    selection === '--file-create-from-model' || selection === '--adopted-source-namespace'),
+  'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
 assert(checkout.clean && checkout.revision === sourceSha, 'Use the exact clean acceptance source');
@@ -112,7 +112,23 @@ function requireProtectedSource(result) {
   return result.report.runnable;
 }
 
-async function checkSourceRegistration(client, source, canRead) {
+function requireSourceAbsence(result, code, facts) {
+  assert.equal(result.outcome, 'completed');
+  assert.equal(result.report.verdict, 'invalid', JSON.stringify(result.report));
+  assert.deepEqual(result.report.reasons.map(reason => ({code: reason.code, facts: reason.facts})),
+    [{code, facts}]);
+}
+
+function checkSourceAlias(check, relation = 'fixture.absent') {
+  return check('SELECT id FROM ' + relation, {kind: 'text', format: 'sql', scope: 'bound_input'});
+}
+
+function requireQueryAliasAbsence(result) {
+  requireSourceAbsence(result, 'query_alias_absent', {namespace: 'fixture-aliases',
+    reference: [{value: 'fixture', quoted: false}, {value: 'absent', quoted: false}]});
+}
+
+async function checkSourceRegistration(client, source, canRead, disclosable = false) {
   const firstStage = source.stages[0];
   const registered = {
     version: 'actql/0.1', id: 'check-source-registration', stages: [firstStage],
@@ -131,6 +147,14 @@ async function checkSourceRegistration(client, source, canRead) {
   const unregistered = structuredClone(registered);
   unregistered.stages[0].inputs.remote.connector = absentName;
   const absent = await check(unregistered);
+  if (disclosable) {
+    const {resource, view} = firstStage.inputs.remote;
+    requireSourceAbsence(absent, 'source_selector_unregistered', {
+      namespace: 'fixture-selectors', connector: absentName, resource,
+      ...(view === undefined ? {} : {view}),
+    });
+    return;
+  }
   const absentRunnable = requireProtectedSource(absent);
   if (!canRead) assert.deepEqual(requireProtectedSource(present), absentRunnable);
   for (const result of canRead ? [absent] : [present, absent]) {
@@ -214,6 +238,10 @@ try {
   } else if (action === 'check-source-alias') {
     const sql = await readFile(input, 'utf8');
     console.log(JSON.stringify(await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'})));
+  } else if (action === 'check-complete-source-namespace') {
+    await checkSourceRegistration(client, JSON.parse(await readFile(input, 'utf8')), true, true);
+    requireQueryAliasAbsence(await checkSourceAlias(client.check.bind(client)));
+    assert.deepEqual(await client.checkpoints({limit: 1}), {items: []});
   } else if (action === 'check-visible-source-registration' || action === 'check-hidden-source-registration') {
     const canRead = action === 'check-visible-source-registration';
     await checkSourceRegistration(client, JSON.parse(await readFile(input, 'utf8')), canRead);
@@ -1066,6 +1094,35 @@ try {
     const submission = JSON.parse(await readFile(join(sourceDirectory, 'cli-refusal.json'), 'utf8'));
     console.log(JSON.stringify(await client.lookupSubmission(submission)));
     assert.deepEqual(starts, []);
+  } else if (operation === 'check-source-namespace' || operation === 'check-incomplete-source-namespace') {
+    client = await connect(connection);
+    const document = JSON.parse(await readFile(input, 'utf8'));
+    const complete = operation === 'check-source-namespace';
+    const checkAlias = relation => checkSourceAlias(client.check.bind(client), relation);
+    const setAccount = excluding => {
+      const selected = JSON.parse(account);
+      selected.entries = selected.entries.filter(entry => !excluding.includes(entry.entry_id));
+      currentAccount = Buffer.from(JSON.stringify(selected));
+    };
+    assert.equal((await checkAlias('fixture.records')).report?.verdict, 'verified');
+    await checkSourceRegistration(client, document, true, complete);
+    if (complete) {
+      requireQueryAliasAbsence(await checkAlias());
+      setAccount(['inspect-aliases']);
+      requireProtectedSource(await checkAlias());
+      await checkSourceRegistration(client, document, true, true);
+      setAccount(['inspect-selectors']);
+      await checkSourceRegistration(client, document, true);
+      requireQueryAliasAbsence(await checkAlias());
+      setAccount(['read-source-0']);
+      requireProtectedSource(await checkAlias('fixture.records'));
+    } else {
+      requireProtectedSource(await checkAlias());
+    }
+    assert.deepEqual(await client.checkpoints({limit: 1}), {items: []});
+    assert.deepEqual(starts, []);
+    assert.equal(provider.snapshot().sourceIo, 0);
+    console.log(JSON.stringify({complete, physicalStarts: starts.length, provider: provider.snapshot()}));
   } else if (operation === 'explain-source') {
     client = await connect(connection);
     const program = JSON.parse(await readFile(input, 'utf8'));
@@ -1688,6 +1745,50 @@ async function checkLocalProjectCsvExtent() {
   await writeFile(handoff, JSON.stringify({submissionRef: JSON.parse(ref.stdout), runId: state.run_id,
     cid: 'sha256:' + createHash('sha256').update(markdown).digest('hex'), size: markdown.length}), {flag: 'wx'});
   assert.notEqual(sdkCall('content', handoff).pid, submitted.pid);
+}
+
+async function checkAdoptedSourceNamespace() {
+  for (const complete of [true, false]) {
+    const operation = complete ? 'check-source-namespace' : 'check-incomplete-source-namespace';
+    const installed = await fixture(operation, {https: true, residentQueryAlias: true});
+    const {root, sourceDirectory, sourceFiles, program, runtime} = installed;
+    const configPath = join(sourceDirectory, 'config.json');
+    const config = JSON.parse(await readFile(configPath, 'utf8'));
+    const profilePaths = complete ? ['source-installation.json'] : [];
+    Object.assign(config.native.local, {
+      sourceNamespace: {name: 'fixture-aliases', profilePaths},
+      sourceSelectorNamespace: {name: 'fixture-selectors', profilePaths},
+    });
+    await writeFile(configPath, canonicalText(config));
+    const accountPath = join(sourceDirectory, 'account.json');
+    const account = JSON.parse(await readFile(accountPath, 'utf8'));
+    account.entries.push(...['aliases', 'selectors'].map(domain => ({
+      ...permission('inspect-' + domain, 'fixture-' + domain, 'inspect_absence'),
+      connection: {any_of: ['actql-source-namespace']},
+    })));
+    account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) => left.entry_id.localeCompare(right.entry_id));
+    await writeFile(accountPath, canonicalText(account));
+    const env = {...process.env, HOME: join(root, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
+    const native = ['--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json'];
+    child([cli, ...native, 'adopt', '--json'], root, env, operation + '-adopt');
+    const [left, right] = sourceFiles;
+    for (const file of sourceFiles) await rename(file, file + '.withheld');
+    const observed = httpsSourceCaller(installed, env)(operation, {left, right});
+    if (complete) {
+      child(['--input-type=module', '-e', sdkOperation, root, 'check-complete-source-namespace', program],
+        consumer, env, operation + '-sdk');
+      const document = 'alias-absence.sql';
+      await writeFile(join(sourceDirectory, document), 'SELECT id FROM fixture.absent');
+      const checked = child([cli, ...native, 'check', '--format', 'sql', '--program-file', document, '--json'],
+        root, env, operation + '-cli', 1);
+      const result = JSON.parse(checked.stdout);
+      assert.equal(result.report.verdict, 'invalid');
+      assert.deepEqual(result.report.reasons.map(({code, facts}: {code: string; facts: unknown}) => ({code, facts})),
+        [{code: 'query_alias_absent', facts: {namespace: 'fixture-aliases',
+          reference: [{value: 'fixture', quoted: false}, {value: 'absent', quoted: false}]}}]);
+    }
+    report.push({case: operation, ...JSON.parse(observed.stdout)});
+  }
 }
 
 async function checkLocalSourceRegistrationVisibility() {
@@ -2930,7 +3031,7 @@ function checkHttpsModelResumeCompetition() {
 async function checkInstalledSourceInterop() {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(),
-    checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(),
+    checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
     checkLocalProjectFileDiagnostic(), checkLocalProjectCsvExtent(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption({platformPackage, artifact, cli, scratch: scratch.path}, child), checkHttpsFailedAcquisition(),
     checkHttpsFailedSecondSourceTable(), checkTerminalContent(), checkExpiredSubmissionEpoch(),
@@ -2983,6 +3084,8 @@ try {
     await checkOrderedMockFileEffect(2);
   } else if (selection === '--ordered-mock-model-effect-three-stage') {
     await checkOrderedMockFileEffect(3);
+  } else if (selection === '--adopted-source-namespace') {
+    await checkAdoptedSourceNamespace();
   } else if (selection === '--file-create-from-model') {
     await checkDirectFileEffect('local', 'sdk', undefined, fileCreateMockProject({fromModel: true}));
   } else {

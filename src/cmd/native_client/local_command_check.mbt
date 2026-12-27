@@ -870,8 +870,12 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     stage=Some("adoption-open"),
   )
   let expected = [(environment_name, configuration.environment_body)]
+  let (source_names, selector_names) = settings.source_check_namespaces
+  let namespaced_check = operation == "check" &&
+    (source_names is Some(_) || selector_names is Some(_))
   if settings.effect_http_installation is Some(_) ||
-    settings.initial_host_signing is Some(_) {
+    settings.initial_host_signing is Some(_) ||
+    namespaced_check {
     local_host_result(
       session.retain_operator_configuration(
         name,

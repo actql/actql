@@ -6,6 +6,8 @@ pub(all) struct LocalBoundCheckObservation {
   declarations_revision : String?
   parameters_revision : String?
   correlation : String
+  source_namespace : @local_preparation.ClientCheckSourceNamespace?
+  selector_namespace : @local_preparation.ClientCheckSourceSelectorNamespace?
   registered_mappings : @local_preparation.RegisteredEffectCheckMappings
 }
 
@@ -184,6 +186,8 @@ pub fn[I] project_local_bound_check(
     declarations_revision,
     parameters_revision,
     correlation,
+    source_namespace,
+    selector_namespace,
     registered_mappings,
   } = observation
   let kind = if format == @frontend.Json || format == @frontend.Yaml {
@@ -211,7 +215,7 @@ pub fn[I] project_local_bound_check(
         parameters_revision,
         parameter_bytes,
         correlation,
-        None,
+        selector_namespace,
         registered_mappings~,
         original_parameters=parameters,
         original_document=if kind == "program" { Some(document) } else { None },
@@ -293,7 +297,8 @@ pub fn[I] project_local_bound_check(
             parameters_revision,
             parameter_bytes,
             correlation,
-            None,
+            selector_namespace,
+            source_namespace~,
             registered_mappings~,
             original_parameters=parameters,
             original_document=if kind == "program" {
@@ -371,7 +376,7 @@ pub fn[I] project_local_template_check(
         None,
         observation.correlation,
         "template_only",
-        None,
+        observation.selector_namespace,
       )
     } else {
       @local_preparation.client_program_check_source(
@@ -391,7 +396,7 @@ pub fn[I] project_local_template_check(
         None,
         observation.correlation,
         "template_only",
-        None,
+        observation.source_namespace,
       )
     }
   })

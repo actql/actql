@@ -484,6 +484,7 @@ pub struct NativeLocalConfiguredHttpsCheckSubject {
   scope : String
   visible : (String, String) -> Bool
   priv account : @authorization.AdmittedAccountConfiguration?
+  priv capture : NativeLocalJournalCapture
 }
 
 ///|
@@ -517,6 +518,7 @@ pub fn NativeLocalJournalCapture::configured_https_check_subject_in_original_rea
         principal,
       ),
       account,
+      capture: self,
     })
   })
 }
