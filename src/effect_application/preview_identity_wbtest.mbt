@@ -371,6 +371,115 @@ test "Effect apply checks every current target guard before mutation" {
 }
 
 ///|
+test "Effect preflight binds unordered target observations to both original members" {
+  let scope_cid = preview_footprint_test_cid("a")
+  let authoring = "sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a"
+  let scope = prepare_logical_request_scope(scope_cid, "request-1", 32).unwrap()
+  let rows = ["row-a", "row-b"]
+  let versions = ["8", "9"].map(preview_footprint_test_cid)
+  let row_placeholders = ["3", "5"].map(preview_footprint_test_cid)
+  let key_placeholders = ["4", "6"].map(preview_footprint_test_cid)
+  let member_placeholders = ["c", "d"].map(preview_footprint_test_cid)
+  let members = ["first", "second"].mapi((i, name) => {
+    let change : Json = {
+      "target_row_identity": rows[i],
+      "target_guard": { "state": "version", "version_cid": versions[i] },
+      "intended_changes": { "state": "present", "value": {} },
+      "before": { "state": "present", "value": {} },
+      "after": { "state": "present", "value": {} },
+      "row_preview_cid": row_placeholders[i],
+      "row_idempotency_key": key_placeholders[i],
+    }
+    preview_footprint_test_member(
+      name,
+      preview_footprint_test_cid(if i == 0 { "1" } else { "2" }),
+      "false",
+      "halt",
+    )
+    .replace(
+      old="\"effect_identity_cid\":\"" + scope_cid + "\"",
+      new="\"effect_identity_cid\":\"" +
+        preview_footprint_test_cid(if i == 0 { "a" } else { "b" }) +
+        "\"",
+    )
+    .replace(
+      old="\"effect_member_preview_cid\":\"" + scope_cid + "\"",
+      new="\"effect_member_preview_cid\":\"" + member_placeholders[i] + "\"",
+    )
+    .replace(
+      old="\"changes\":[]",
+      new="\"changes\":[" + change.stringify() + "]",
+    )
+    .replace(
+      old="\"row_order\":[]",
+      new="\"row_order\":[\"" + row_placeholders[i] + "\"]",
+    )
+  })
+  let mut wire = preview_footprint_test_wire(members.join(",")).replace(
+    old="\"authoring_context_cid\":\"" + scope_cid + "\"",
+    new="\"authoring_context_cid\":\"" + authoring + "\"",
+  )
+  let row_cids = @publication.derive_effect_preview_row_identities(
+    wire, 8192, 256, 12,
+  ).unwrap()
+  for i in 0..<rows.length() {
+    wire = wire.replace_all(old=row_placeholders[i], new=row_cids[i][0])
+  }
+  let (_, member_cids) = @publication.derive_effect_preview_identities(
+    wire, 8192, 256, 12,
+  ).unwrap()
+  for i in 0..<rows.length() {
+    wire = wire.replace(old=member_placeholders[i], new=member_cids[i])
+  }
+  let (preview_cid, _) = @publication.derive_effect_preview_identities(
+    wire, 8192, 256, 12,
+  ).unwrap()
+  wire = wire.replace(
+    old="\"effect_preview_cid\":\"" + scope_cid + "\"",
+    new="\"effect_preview_cid\":\"" + preview_cid + "\"",
+  )
+  let keys = rows.mapi((i, row) => {
+    let key = prepare_effect_dispatch_key(
+      scope,
+      preview_cid,
+      "\"" + row + "\"",
+      128,
+      8,
+      3,
+    ).unwrap()
+    wire = wire.replace(old=key_placeholders[i], new=key.cid)
+    [key]
+  })
+  let preview = admit_effect_preview_apply_identity(
+    wire, scope_cid, authoring, scope, keys, 8192, 256, 12,
+  ).unwrap()
+  let first : EffectTargetVersionObservation = {
+    row_preview_cid: row_cids[0][0],
+    version_cid: versions[0],
+  }
+  let second : EffectTargetVersionObservation = {
+    row_preview_cid: row_cids[1][0],
+    version_cid: versions[1],
+  }
+  assert_true(
+    check_effect_preview_target_guards(preview, [second, first], 2, 4) is Ok(_),
+  )
+  assert_true(
+    check_effect_preview_target_guards(preview, [first], 2, 3)
+    is Err(MissingObservation(1, 0)),
+  )
+  assert_true(
+    check_effect_preview_target_guards(
+      preview,
+      [{ ..second, version_cid: preview_footprint_test_cid("7"), }, first],
+      2,
+      4,
+    )
+    is Err(StalePreview(1, 0)),
+  )
+}
+
+///|
 test "Collections send rows match the admitted Preview and request scope" {
   let authority = preview_footprint_test_cid("a")
   let authoring = "sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a"

@@ -9,7 +9,6 @@ import {registerCredentialHttpAdmission, remoteCredentialControl} from './remote
 import {remoteBundleControl} from './remote-bundle-control.mjs';
 import {remoteTransferControl} from './remote-transfer-control.mjs';
 import {remoteSiteControl} from './remote-site-control.mjs';
-import {effectApplicationControl} from './effect-application-control.mjs';
 import {createRuntimeExecutionControls} from './runtime-execution-control.mjs';
 import {createLocalSigningMetadata} from './local-signing-metadata.mjs';
 import {createInstallationPreparationMetadata} from './installation-preparation-metadata.mjs';
@@ -458,7 +457,6 @@ type RuntimeBindings = DirectCommonBindings & RelationSampleBindings &
   Parameters<typeof remoteBundleControl>[0] &
   Parameters<typeof remoteTransferControl>[0] &
   Parameters<typeof remoteSiteControl>[0] &
-  Parameters<typeof effectApplicationControl>[0] &
   Parameters<typeof createRuntimeExecutionControls>[0] &
   Parameters<typeof createLocalSigningMetadata>[0] &
   Parameters<typeof createInstallationPreparationMetadata>[0] &
@@ -2202,7 +2200,6 @@ type RuntimeFacade = Readonly<{
   remoteCredentialControl: ReturnType<typeof remoteCredentialControl>;
   localSigningMetadata: () => ReturnType<typeof createLocalSigningMetadata>;
   installationPreparationMetadata: () => ReturnType<typeof createInstallationPreparationMetadata>;
-  effectApplicationControl: ReturnType<typeof effectApplicationControl>;
   remoteBundleControl: ReturnType<typeof remoteBundleControl>;
   publicationControl: ReturnType<typeof publicationControl>;
   outputExportControl: ReturnType<typeof outputExportControl>;
@@ -2224,7 +2221,6 @@ export function runtimeCore(moon: unknown): RuntimeFacade {
     localSigningMetadata: () => createLocalSigningMetadata(runtime),
     installationPreparationMetadata: () => createInstallationPreparationMetadata(runtime,
       control => { registerCredentialHttpAdmission(control, runtime); }),
-    effectApplicationControl: effectApplicationControl(runtime),
     remoteBundleControl: remoteBundleControl(runtime),
     publicationControl: publications,
     outputExportControl: outputExportControl(runtime, publications),
