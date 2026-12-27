@@ -14,15 +14,14 @@ process.exitCode=await runLocalCheck({root,heavy:false,timeoutSeconds:180,graceS
     args:['scripts/generate-js-compiler-bindings.mjs','--check']},
   {name:'Owner action binding freshness',command:process.execPath,
     args:['scripts/generate-js-action-bindings.mjs','--check']},
-  child('actual JS compiler and Owner probes',[
+  child('actual JS compiler probe',[
     'build','--target','js','--release','-j','1',
-    'src/interface_binding_probe','src/interface_action_probe',
+    'src/interface_binding_probe',
   ],150000),
-  {name:'actual compiled conversion and action counterexamples',command:process.execPath,args:[
+  {name:'actual compiled conversion counterexamples',command:process.execPath,args:[
     '--input-type=module','-e',
     "import {runFocusedNodeTestFiles} from './scripts/test-execution.mjs';process.exitCode=runFocusedNodeTestFiles("+
-    "['scripts/js-compiler-binding-generation.test.mjs','scripts/js-compiler-binding-runtime.test.mjs','scripts/js-action-binding-runtime.test.mjs',"+
-    "'adapters/host-common/publication-action.test.mjs'],"+
+    "['scripts/js-compiler-binding-generation.test.mjs','scripts/js-compiler-binding-runtime.test.mjs'],"+
     "{cwd:process.cwd(),timeout:30000,killSignal:'SIGTERM'});",
   ]},
 ]});

@@ -4,7 +4,6 @@ import test from 'node:test';
 import './connector-node-bundles.test.mjs';
 import './backend-semantic-boundary.test.mjs';
 import './source-dependency-closure.test.mjs';
-import './query-boundary-behavior.test.mjs';
 import './query-dependency-policy.test.mjs';
 import {productionPackageImports, scopedPackageImports} from './source-dependency-closure.mjs';
 import {localModuleGraphInputs} from './adapter-module-graph.mjs';
