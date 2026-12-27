@@ -679,13 +679,19 @@ test('connecting Client destroy cannot retire the original socket before its rea
 });
 
 
-for (const mode of ['cancel', 'deadline']) {
-  test(`original Undici ${mode} waits for the queued OS lookup after socket retirement`, t => {
+for (const [mode, title] of [
+  ['cancel', 'original Undici cancel waits for the queued OS lookup after socket retirement'],
+  ['deadline', 'original Undici deadline waits for the queued OS lookup after socket retirement'],
+  ['sdk-short', 'registered SDK joins the queued OS lookup return after call timeout'],
+  ['sdk-overdue', 'registered SDK keeps the same OS lookup pending past the cleanup window'],
+]) {
+  test(title, t => {
     const root = mkdtempSync(join(tmpdir(), 'actql-undici-lookup-'));
     t.after(() => rmSync(root, {recursive: true, force: true}));
     const fifo = join(root, 'sole-libuv-worker');
     execFileSync('mkfifo', [fifo]);
     const transport = new URL(import.meta.resolve('@actql/local-node/_internal/model-http-transport')).href;
+    const sdk = new URL('./_internal/intercepted-request.mjs', import.meta.url).href;
     execFileSync(process.execPath, ['--input-type=module', '-e', `
       import assert from 'node:assert/strict';
       import {createHook} from 'node:async_hooks';
@@ -694,6 +700,9 @@ for (const mode of ['cancel', 'deadline']) {
       import {createServer} from 'node:http';
       import {setImmediate as turn, setTimeout as wait} from 'node:timers/promises';
       import {createOriginalUndiciFetch, prepareOriginalUndiciFetch} from ${JSON.stringify(transport)};
+      import {awaitSdkOriginalIoCleanup, progressSdkOriginalIoCleanup, cleanupSdkPreparation,
+        interceptSdkRequest, prepareSdkTransport, startSdkTransport,
+        pollSdkTransport} from ${JSON.stringify(sdk)};
 
       const [mode, fifo] = process.argv.slice(1);
       const peer = createServer();
@@ -722,31 +731,61 @@ for (const mode of ['cancel', 'deadline']) {
       }
       try {
         const endpoint = 'http://localhost:' + peer.address().port + '/chat/completions';
-        const controller = new AbortController();
+        const sdkCall = mode === 'sdk-short' || mode === 'sdk-overdue';
+        const requestLimits = ${JSON.stringify(requestLimits)};
         const limits = ${JSON.stringify(responseLimits)};
         const fetch = createOriginalUndiciFetch({
-          endpoint, requestLimits: ${JSON.stringify(requestLimits)}, responseLimits: limits,
+          endpoint, requestLimits, responseLimits: limits,
           physicalAcquisitionLimits: ${JSON.stringify(physicalAcquisitionLimits)},
           transportTimeouts: {connectMs: 3000, headersMs: 3000, bodyMs: 3000,
-            ...(mode === 'deadline' ? {callMs: 150} : {})},
+            ...(sdkCall ? {callMs: 500} : mode === 'deadline' ? {callMs: 150} : {})},
         });
-        const physical = prepareOriginalUndiciFetch(fetch, endpoint,
-          {method: 'POST', body: '{}', headers: [], redirect: 'error', signal: controller.signal},
-          limits, controller);
-        const outcome = physical.invoke().then(() => 'response', () => 'rejected');
-        assert.equal(requests.size, 1, 'Expected exactly one real queued OS lookup');
-        assert.equal(returns, 0);
-        if (mode === 'cancel') controller.abort();
-        else await once(controller.signal, 'abort');
-        const close = physical.cleanup();
-        assert.strictEqual(physical.cleanup(), close, 'Repeated cleanup must borrow the same pending outcome');
-        assert.equal(await outcome, 'rejected');
-        assert.equal(await Promise.race([close, wait(30, 'still-held')]), 'still-held');
-        assert.deepEqual([requests.size, returns, tcp, posts], [1, 0, 0, 0]);
-        release();
-        assert.equal(await close, true);
-        assert.deepEqual([requests.size, returns, tcp, posts], [1, 1, 0, 0]);
-        assert.equal(await physical.cleanup(), true);
+        if (sdkCall) {
+          const handle = interceptSdkRequest({endpoint, maxRequestBytes: requestLimits.maxBytes,
+            maxHeaderBytes: requestLimits.maxHeaderBytes, maxHeaders: requestLimits.maxHeaders,
+            notify() {}, runSdk: intercept => intercept(endpoint, {method: 'POST', body: '{}'})});
+          prepareSdkTransport(handle, {fetch, responseLimits: limits, responseMode: 'saved-sdk'});
+          startSdkTransport(handle);
+          assert.deepEqual([requests.size, returns, tcp, posts], [1, 0, 0, 0]);
+          while (pollSdkTransport(handle).kind === 'pending') await turn();
+          assert.equal(pollSdkTransport(handle).kind, 'unknown');
+          const stopPending = () => progressSdkOriginalIoCleanup(handle) === true;
+          const joined = awaitSdkOriginalIoCleanup(handle);
+          assert.equal(stopPending(), false);
+          if (mode === 'sdk-short') {
+            release();
+            assert.equal(await joined, true);
+          } else {
+            assert.equal(await joined, false);
+            assert.equal(await awaitSdkOriginalIoCleanup(handle), false, 'The same deadline stays expired');
+            assert.equal(stopPending(), false);
+            assert.deepEqual([requests.size, returns, tcp, posts], [1, 0, 0, 0]);
+            release();
+            while (!stopPending()) await turn();
+          }
+          assert.equal(stopPending(), true);
+          assert.equal(cleanupSdkPreparation(handle), true);
+          assert.deepEqual([requests.size, returns, tcp, posts], [1, 1, 0, 0]);
+        } else {
+          const controller = new AbortController();
+          const physical = prepareOriginalUndiciFetch(fetch, endpoint,
+            {method: 'POST', body: '{}', headers: [], redirect: 'error', signal: controller.signal},
+            limits, controller);
+          const outcome = physical.invoke().then(() => 'response', () => 'rejected');
+          assert.equal(requests.size, 1, 'Expected exactly one real queued OS lookup');
+          assert.equal(returns, 0);
+          if (mode === 'cancel') controller.abort();
+          else await once(controller.signal, 'abort');
+          const close = physical.cleanup();
+          assert.strictEqual(physical.cleanup(), close, 'Repeated cleanup must borrow the same pending outcome');
+          assert.equal(await outcome, 'rejected');
+          assert.equal(await Promise.race([close, wait(30, 'still-held')]), 'still-held');
+          assert.deepEqual([requests.size, returns, tcp, posts], [1, 0, 0, 0]);
+          release();
+          assert.equal(await close, true);
+          assert.deepEqual([requests.size, returns, tcp, posts], [1, 1, 0, 0]);
+          assert.equal(await physical.cleanup(), true);
+        }
       } finally {
         release();
         closeSync(await worker);

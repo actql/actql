@@ -103,6 +103,7 @@ async function confirmResponse(handle: unknown, wire: string, status = 200) {
 for (const [outcome, name] of [
   ['saved', 'the shared registered port sends once and decodes only the confirmed original response'],
   ['timeout', 'the shared registered port observes physical return after an entered timeout'],
+  ['timeout-call', 'the shared registered port joins physical return after the 500 ms call timeout'],
   ['cancelled', 'the shared registered port observes physical return after cancelling an entered call'],
 ] as const) {
   test(name, {timeout: 15000}, async t => {
@@ -164,7 +165,8 @@ for (const [outcome, name] of [
       response: {maxBytes: 8192, maxChunkBytes: 8192, maxChunks: 4,
         maxHeaderBytes: 4096, observedHeaders: ['content-type']},
     });
-    const timeout = {connectMs: 1500, headersMs: 2000, bodyMs: 2000, callMs: 4000};
+    const timeout = {connectMs: 1500, headersMs: 2000, bodyMs: 2000,
+      callMs: outcome === 'timeout-call' ? 500 : 4000};
     const parked = prepare();
     await eventually(() => parked.poll(), 'prepared');
     assert.equal(await parked.retireUnentered(timeout.callMs), true);

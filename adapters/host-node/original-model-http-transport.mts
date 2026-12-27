@@ -62,6 +62,7 @@ export interface OriginalResponse {
 interface PhysicalTransport {
   invoke(): Promise<OriginalResponse>;
   cleanup(): Promise<boolean>;
+  callTimeoutMs?: number;
   finishResponse?(): void;
   bindCredential?(): void;
 }
@@ -710,6 +711,7 @@ function withOriginalCallDeadline(physical: Readonly<PhysicalTransport>, control
     }
   };
   const port: PhysicalTransport = {
+    callTimeoutMs: ms,
     invoke() {
       let dueAt: number | undefined;
       let cause: Error | typeof reason = reason;
