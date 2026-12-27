@@ -856,6 +856,14 @@ async fn InstalledLocalRuntime::describe_original_result(
             selected.namespace_id,
             selected.request,
             at,
+            () => {
+              let current = clock()
+              if current.is_finite() {
+                @values.epoch_milliseconds_timestamp(current.to_int64())
+              } else {
+                None
+              }
+            },
             {
               wire_bytes: bytes.to_int(),
               nodes: nodes.to_int(),

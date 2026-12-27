@@ -8,6 +8,7 @@ pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(
   namespace_id : String,
   request : @host.ClientSavedResultReadRequest,
   at : String,
+  sample_time : () -> String?,
   reply_limits : @publication.CommittedPublicationLimits,
 ) -> Result[String, String] {
   guard self.capture is Some(capture) else {
@@ -96,7 +97,7 @@ pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(
           read,
           clock_owner=Some(store.publication_clocks()),
         )
-        .map(plan => (wire, original, target, clock_cid, plan, grant_use))
+        .map(plan => (wire, original, target, clock_cid, plan, grant, grant_use))
         .map_err(issue => {
           SavedResultStorageFailure(SavedResultNativeStore(issue))
         })
@@ -104,7 +105,8 @@ pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(
       describe=true,
     )
     .bind(value => value)
-  let (wire, original, target, clock_cid, clock, grant_use) = match prepared {
+  let (wire, original, target, clock_cid, clock, grant, grant_use) = match
+    prepared {
     Ok(value) => value
     Err(SavedResultAccessDenied) => return Err("ResultAccessDenied")
     Err(
@@ -114,11 +116,32 @@ pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(
     ) => return Err("ClientHostFailure")
     Err(_) => return Err(failure.val)
   }
+  let selected = original.selected.selected()
+  let latest = Ref(at)
+  // Synchronous checks use the admitted selection and grant. Only the
+  // original accepted time participates in the clock and Manifest-use write.
+  let time_current = fn() -> Result[Unit, NativeClientRunJournalIssue] {
+    guard sample_time() is Some(now) && now >= latest.val else {
+      return Err(PublicationObservation(ClockRegression))
+    }
+    guard selected.metadata_retained_at(now) else {
+      return Err(PublicationObservation(StateCollision))
+    }
+    guard @publication.manifest_read_grant_valid_at(grant, now) else {
+      return Err(AuthorizationDenied)
+    }
+    latest.val = now
+    Ok(())
+  }
   let stored = capture.with_original_journal_queries((host, queries) => {
     let reads = queries.access()
     capture
     .current_original_adoption_material(host, queries)
     .bind(material => {
+      match time_current() {
+        Ok(_) => ()
+        Err(issue) => return Err(Journal(issue))
+      }
       host.journal
       .transaction_with_reads(
         () => {
@@ -136,6 +159,7 @@ pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(
             )
             .map_err(_ => NativeClientRunJournalIssue::AuthorizationDenied)
           })
+          .bind(_ => time_current())
         },
         reads=Some(reads),
       )
@@ -148,6 +172,8 @@ pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(
       Ok(wire)
     }
     Err(Journal(AuthorizationDenied)) => Err("ResultAccessDenied")
+    Err(Journal(PublicationObservation(ClockRegression))) =>
+      Err("InvalidResultAccessClock")
     Err(_) => Err("ResultDescriptionUnavailable")
   }
 }

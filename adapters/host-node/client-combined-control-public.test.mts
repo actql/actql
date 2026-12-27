@@ -650,8 +650,96 @@ for (const mode of ['local', 'remote'] as const) {
       const payloadExpiry = Date.parse(policy.available_until);
       const metadataDeleteBy = Date.parse(policy.metadata_delete_by);
       assert.ok(Number.isFinite(payloadExpiry) && payloadExpiry + 1 < metadataDeleteBy - 1);
+      const at = payloadExpiry + 1;
+      observedAt = at;
+      const state = await run.status();
+      const afterGrant = at + 3_600_001;
+      assert.ok(afterGrant < metadataDeleteBy);
+      const readEffects = saved.prepare(`SELECT namespace, record_key, revision, body
+        FROM actql_records WHERE namespace IN ('manifest_read_grant_use', 'delivery_attempt', 'trusted_clock')
+        ORDER BY namespace, record_key`);
+      const readVersion = saved.prepare('PRAGMA data_version');
+      const iterate = StatementSync.prototype.iterate;
+      const clockRefusal = mode === 'local' ? 'InvalidResultAccessClock' : 'ClientHostFailure';
+      for (const {namespace, acceptedAt, afterRead, code} of [
+        {namespace: 'public_index', acceptedAt: at, afterRead: at - 1, code: clockRefusal},
+        {namespace: 'committed_result', acceptedAt: at, afterRead: afterGrant, code: 'ResultAccessDenied'},
+        {namespace: 'committed_result', acceptedAt: metadataDeleteBy - 1,
+          afterRead: metadataDeleteBy, code: 'ResultDescriptionUnavailable'},
+        {namespace: 'public_index', acceptedAt: at, afterRead: at + 1, code: undefined},
+      ]) {
+        observedAt = acceptedAt;
+        const effects = readEffects.all();
+        const before = readVersion.get();
+        let crossed = false;
+        const fault = t.mock.method(StatementSync.prototype, 'iterate', function(this: StatementSync,
+          ...args: Parameters<StatementSync['iterate']>) {
+          const rows = Reflect.apply(iterate, this, args);
+          if (!crossed && args.includes(namespace)) {
+            const next = rows.next.bind(rows);
+            rows.next = (...input: Parameters<typeof rows.next>) => {
+              const item = next(...input);
+              if (!item.done) {
+                crossed = true;
+                observedAt = afterRead;
+              }
+              return item;
+            };
+          }
+          return rows;
+        });
+        try {
+          if (code === undefined) {
+            assert.deepEqual(await result.describe(), original);
+            const rows = readEffects.all();
+            const uses = (records: typeof rows) => records.filter(row => row.namespace === 'manifest_read_grant_use');
+            assert.equal(uses(rows).length, uses(effects).length + 1);
+            const accepted = rows.find(row => row.namespace === 'trusted_clock' && row.record_key === policy.clock_contract_cid);
+            assert.ok(accepted?.body instanceof Uint8Array);
+            assert.equal(Buffer.from(accepted.body).toString('utf8'), new Date(acceptedAt).toISOString());
+          } else {
+            await assert.rejects(result.describe(), {code});
+            assert.deepEqual(readEffects.all(), effects);
+            assert.deepEqual(readVersion.get(), before);
+          }
+          assert.equal(crossed, true);
+        } finally {
+          fault.mock.restore();
+        }
+      }
 
-      observedAt = payloadExpiry + 1;
+      const execute = StatementSync.prototype.run;
+      for (const {acceptedAt, afterUse, code} of [
+        {acceptedAt: at, afterUse: at - 1, code: clockRefusal},
+        {acceptedAt: at, afterUse: afterGrant, code: 'ResultAccessDenied'},
+        {acceptedAt: metadataDeleteBy - 1, afterUse: metadataDeleteBy, code: 'ResultDescriptionUnavailable'},
+      ]) {
+        observedAt = acceptedAt;
+        const effects = readEffects.all();
+        const before = readVersion.get();
+        let stagedUse = false;
+        const staged = t.mock.method(StatementSync.prototype, 'run', function(this: StatementSync,
+          ...args: Parameters<StatementSync['run']>) {
+          const written = Reflect.apply(execute, this, args);
+          const first = args[0];
+          const namespace = typeof first === 'object' && first !== null && '?1' in first ? first['?1'] : first;
+          if (namespace === 'manifest_read_grant_use') {
+            stagedUse = true;
+            observedAt = afterUse;
+          }
+          return written;
+        });
+        try {
+          await assert.rejects(result.describe(), {code});
+          assert.equal(stagedUse, true);
+          assert.deepEqual(readEffects.all(), effects);
+          assert.deepEqual(readVersion.get(), before);
+        } finally {
+          staged.mock.restore();
+        }
+      }
+
+      observedAt = at;
       assert.deepEqual(await result.describe(), original);
       await assert.rejects(result.all(), {code: 'ResultUnavailable', rowsYielded: 0});
       observedAt = metadataDeleteBy - 1;
@@ -699,6 +787,11 @@ for (const mode of ['local', 'remote'] as const) {
       observedAt = metadataDeleteBy;
       await assert.rejects(result.describe(), {code: 'ResultDescriptionUnavailable'});
       assert.deepEqual(dataVersion.get(), before);
+      observedAt = metadataDeleteBy - 1;
+      const observed = await run.status();
+      assert.equal(observed.run_id, state.run_id);
+      assert.equal(observed.revision, state.revision);
+      assert.deepEqual(observed.control, state.control);
     } finally {
       saved.close();
     }
