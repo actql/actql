@@ -8,10 +8,11 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {once} from 'node:events';
 import {channel} from 'node:diagnostics_channel';
+import {createRequire} from 'node:module';
 import net from 'node:net';
 import {setImmediate as turn} from 'node:timers/promises';
 import {gzipSync} from 'node:zlib';
-import {Client} from 'undici';
+import type {Client} from 'undici';
 import {fixtureStructuredChatOptions, prepareSelectedChat} from './selected-chat.fixture.mjs';
 import {createOriginalUndiciFetch, fixedOriginalTransportTimeouts} from '@actql/local-node/_internal/model-http-transport';
 import {createSdkStructuredModelPreflight as createModelPort} from './_internal/model-port.mjs';
@@ -813,6 +814,10 @@ for (const failure of ['false', 'reject']) {
     await until(() => pollSdkTransport(handle), value => value.kind === 'response');
     assert.ok(socket);
     const originalSocket = socket;
+    // Local Node can own a separate installation of the same Undici version.
+    // Observe the Client that actually owns this request.
+    const transportRequire = createRequire(import.meta.resolve('@actql/local-node/_internal/model-http-transport'));
+    const {Client} = transportRequire('undici') as typeof import('undici');
     const destroy = Client.prototype.destroy;
     const refused = new Error('fixture original cleanup refusal');
     let attempts = 0;
