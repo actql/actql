@@ -195,11 +195,25 @@ let calls = 0;
 // below can continue the two untouched slots of this Allow fixture.
 let continuing: {original: ReturnType<typeof readOriginalModelCalls>; runDefinitionCid: string;
   attempts: string[]} | undefined;
+let replayObservation: {runDefinitionCid: string; original: ReturnType<typeof readOriginalModelCalls>} | undefined;
+function observeUnknownReplay(stage: string, slot?: number) {
+  if (mode !== 'replay-unknown') return;
+  if (!replayObservation) {
+    console.error(JSON.stringify({stage, slot, calls, beforeExplicitStart: true}));
+    return;
+  }
+  const {runDefinitionCid, original} = replayObservation;
+  const current = readOriginalModelCalls(join(directory, 'state/client.sqlite3'), runDefinitionCid, slots.length);
+  console.error(JSON.stringify({stage, slot, calls, sameRun: current.runId === original.runId,
+    states: current.calls.map(call => call.kind), unchanged: current.calls.map((call, index) =>
+      JSON.stringify(call) === JSON.stringify(original.calls[index]))}));
+}
 let decisions = 0;
 let decisionArtifact: string | null | undefined;
 const peer = packedInferHttpPeer(tls, async input => {
   const slot = slots[metadataPoll || concurrentCapacity ? 0 : continuing ? calls + 1 : calls];
   calls++;
+  observeUnknownReplay('provider-post', slots.findIndex(candidate => candidate.text === input));
   assert.ok(!waiting && (!cold || continuing !== undefined) && !captureUnstarted, 'Provider dispatch requires a live Model attempt');
   assert.ok(slot, 'a call must match an authored slot');
   assert.equal(input, slot.text);
@@ -399,6 +413,7 @@ try {
   try {
     if (server.listening) await new Promise<void>((done, reject) => server.close(error => error ? reject(error) : done()));
   } finally {setDefaultCACertificates(priorCertificates);}
+  observeUnknownReplay('before-final-assert');
   if (cold && !continuing) assert.equal(calls, 0, 'cold replay must not send to the provider');
   if (decisionMode) assert.equal(decisions, mode === 'decision-allow' ? 0 : 1);
   peer.assertHealthy();
@@ -805,6 +820,11 @@ async function exercise(client: Client) {
       await outcome;
     }
     return;
+  }
+  if (mode === 'replay-unknown') {
+    assert(captured && beforeReplay);
+    replayObservation = {runDefinitionCid: captured.runDefinitionCid, original: beforeReplay};
+    observeUnknownReplay('before-explicit-start');
   }
   if (mode === 'replay-partial') {
     assert(beforeReplay && captured);
