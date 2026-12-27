@@ -9,9 +9,10 @@ import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
 
 const localPackage = new URL('../../packages/local-node/', import.meta.url);
 await prepareSourceNodeClient({duckdb: false});
-const [{default: packageCustody}, {readVerifiedRegisteredSdkProvider}] = await Promise.all([
+const [{default: packageCustody}, {readVerifiedRegisteredSdkProvider}, validators] = await Promise.all([
   import(new URL('adapters/host-node/initial-control-package-custody.cjs', localPackage).href),
   import(new URL('adapters/host-node/verified-model-sdk.mjs', localPackage).href),
+  import(new URL('../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js', import.meta.url).href),
 ]);
 const providerId = 'models/candidate-fixture';
 
@@ -32,7 +33,9 @@ test('the original Host verifies SDK software and closes the options before supp
   const adapter = await write(adapterRoot, 'index.mjs', `
     export const optionNamespace = 'controlled';
     export const sdkProvider = 'fixture-provider';
-    export const optionSchema = Object.freeze({mode: Object.freeze(['strict'])});
+    export const optionSchema = Object.freeze({mode: Object.freeze(['strict']), enabled: Object.freeze([true])});
+    export const credentialBinding = Object.freeze({reference: 'fixture', header: 'x-fixture',
+      endpoint: 'https://example.invalid/model', prefix: '', placeholder: 'fixture'});
     export const createLanguageModel = (factory, modelId, fetch) => factory(modelId, fetch);
     export const verifyRequest = (wire, call, route, options) => wire === call.expected &&
       route.modelId === 'model-a' && options.controlled.mode === 'strict';`);
@@ -71,14 +74,17 @@ test('the original Host verifies SDK software and closes the options before supp
   sdkImageCustody.initializeHostNamespace();
 
   for (const mode of ['match', 'changed-artifact', 'different-module',
-    'foreign-custody', 'foreign-lock', 'different-adapter-version', 'unbound-sdk', 'unsupported-option']) {
+    'foreign-custody', 'foreign-lock', 'different-adapter-version', 'unbound-sdk', 'unsupported-option',
+    'foreign-binding', 'foreign-endpoint', 'option-type']) {
     await t.test(mode, () => {
       const route = Object.freeze({selector: 'selected', modelId: 'model-a',
-        apiMode: 'fixture', endpoint: 'https://example.invalid/model'});
+        apiMode: 'fixture', endpoint: mode === 'foreign-endpoint' ? 'https://example.invalid/other' : 'https://example.invalid/model'});
       const adapterVersion = mode === 'different-adapter-version' ? '2.0.0' : installed.adapter.version;
       const capability = Object.freeze({operation: 'structured_generate', adapter: 'supported', model: 'supported'});
       const first = Object.freeze({...route, structuredCapability: capability,
-        providerOptions: Object.freeze({mode: mode === 'unsupported-option' ? 'unreviewed' : 'strict'})});
+        credential: Object.freeze({reference: mode === 'foreign-binding' ? 'other' : 'fixture', header: 'x-fixture'}),
+        providerOptions: Object.freeze({mode: mode === 'unsupported-option' ? 'unreviewed' : 'strict',
+          enabled: mode === 'option-type' ? 'true' : true})});
       const second = Object.freeze({...first, selector: 'second', modelId: 'model-b', apiMode: 'alternate',
         structuredCapability: Object.freeze({...capability, model: 'unsupported'})});
       const sdkOriginal = Object.freeze({providerId, defaultSelector: first.selector, routes: Object.freeze([first, second]),
@@ -100,7 +106,7 @@ test('the original Host verifies SDK software and closes the options before supp
       };
       const install = () => readVerifiedRegisteredSdkProvider(
         mode === 'foreign-custody' ? {...sdkImageCustody} : sdkImageCustody,
-        sdkOriginal, providerId, checkOriginal, checkOriginal);
+        sdkOriginal, providerId, validators, checkOriginal, checkOriginal);
       if (mode === 'match') {
         selected = install();
         assert.equal(actualSdk.calls, callsBefore, 'the Host does not initialize the SDK before preflight');
@@ -113,7 +119,9 @@ test('the original Host verifies SDK software and closes the options before supp
         assert.equal(admitted.adapterArtifactCid, file(adapter).cid);
         assert.equal(admitted.lockArtifactCid, file(lock).cid);
         assert.equal(admitted.structuredCapability, capability);
-        assert.deepEqual(admitted.providerOptions, {controlled: {mode: 'strict'}});
+        assert.deepEqual(admitted.providerOptions, {controlled: {mode: 'strict', enabled: true}});
+        assert.deepEqual(admitted.credential.profile, {reference: 'fixture', header: 'x-fixture',
+          endpoint: route.endpoint, prefix: ''});
         assert.ok(Object.isFrozen(admitted.providerOptions.controlled));
         const fetch = () => assert.fail('no network');
         assert.deepEqual(admitted.createLanguageModel(fetch), {modelId: 'model-a', fetch});
@@ -136,6 +144,9 @@ test('the original Host verifies SDK software and closes the options before supp
           'different-adapter-version': 'InitialControlPackageImageChanged',
           'unbound-sdk': 'InitialControlSdkImageUnavailable',
           'unsupported-option': 'UnsupportedInstalledModelSdkOption',
+          'option-type': 'UnsupportedInstalledModelSdkOption',
+          'foreign-binding': 'RegisteredSdkCredentialMismatch',
+          'foreign-endpoint': 'RegisteredSdkCredentialMismatch',
         }[mode]});
         assert.equal(selected, undefined);
         assert.equal(actualSdk.calls, callsBefore);

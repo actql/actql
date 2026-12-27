@@ -244,6 +244,8 @@ pub fn client_validate_installed_registered_sdk_generation(Int32, Int64, (Int32)
 
 pub fn client_validate_installed_registered_sdk_options(InstalledRegisteredSdkOptionsData) -> String
 
+pub fn client_validate_installed_registered_sdk_route(InstalledRegisteredSdkRouteData) -> String
+
 pub fn client_values_host_admit_captured_result_snapshot(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, Array[String], Int32, Int32, Int32) -> Result[@actql/actql/run_publication.CapturedResultSnapshot, @actql/actql/run_publication.CapturedRunIssuanceIssue]
 
 pub fn client_values_host_admit_captured_result_snapshot__js(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, FixedArray[String], Int32, Int32, Int32) -> Result[@actql/actql/run_publication.CapturedResultSnapshot, @actql/actql/run_publication.CapturedRunIssuanceIssue]
@@ -2998,6 +3000,9 @@ pub struct InstalledRegisteredSdkHttpLimits {
 
 #external
 pub type InstalledRegisteredSdkOptionsData
+
+#external
+pub type InstalledRegisteredSdkRouteData
 
 #external
 pub type InstalledResourceDiscoveryAuthority

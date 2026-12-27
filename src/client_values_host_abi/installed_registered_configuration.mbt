@@ -122,3 +122,115 @@ pub fn client_validate_installed_registered_sdk_generation(
     },
   )
 }
+
+///|
+#external
+pub type InstalledRegisteredSdkRouteData
+
+///|
+#external
+priv type RegisteredSdkOptionScalar
+
+///|
+extern "js" fn RegisteredSdkOptionScalar::project(
+  self : Self,
+  flag : (Bool) -> @installed_host.RegisteredSdkOptionValue,
+  number : (Double) -> @installed_host.RegisteredSdkOptionValue,
+  text : (String) -> @installed_host.RegisteredSdkOptionValue,
+  unsupported : @installed_host.RegisteredSdkOptionValue,
+) -> @installed_host.RegisteredSdkOptionValue =
+  #| (value, flag, number, text, unsupported) => {
+  #|   switch (typeof value) {
+  #|     case "boolean": return flag(value);
+  #|     case "number": return number(value);
+  #|     case "string": return text(value);
+  #|     default: return unsupported;
+  #|   }
+  #| }
+
+///|
+fn RegisteredSdkOptionScalar::value(
+  self : Self,
+) -> @installed_host.RegisteredSdkOptionValue {
+  self.project(b => Flag(b), n => Number(n), s => Text(s), Unsupported)
+}
+
+///|
+extern "js" fn InstalledRegisteredSdkRouteData::check(
+  self : Self,
+  validate : (String, String, String, String, String, Int32, (Int32) -> String) -> String,
+) -> String =
+  #| ({sdkProvider, modelId, apiMode, endpoint, namespace, count, key}, validate) =>
+  #|   validate(sdkProvider, modelId, apiMode, endpoint, namespace, count, key)
+
+///|
+extern "js" fn InstalledRegisteredSdkRouteData::option(
+  self : Self,
+  index : Int32,
+  capture : (
+    RegisteredSdkOptionScalar,
+    Double,
+    (Int32) -> RegisteredSdkOptionScalar,
+  ) -> @installed_host.RegisteredSdkOption,
+) -> @installed_host.RegisteredSdkOption =
+  #| (data, index, capture) => {
+  #|   const {value, allowed} = data.option(index);
+  #|   return capture(value, allowed.length, i => allowed[i]);
+  #| }
+
+///|
+extern "js" fn InstalledRegisteredSdkRouteData::binding(
+  self : Self,
+  capture : (String, String, String, String, String) -> @installed_host.RegisteredSdkRouteBinding?,
+  absent : @installed_host.RegisteredSdkRouteBinding?,
+) -> @installed_host.RegisteredSdkRouteBinding? =
+  #| (data, capture, absent) => {
+  #|   const pair = data.binding();
+  #|   return pair === undefined ? absent : capture(pair.source.reference, pair.source.header,
+  #|     pair.declared.reference, pair.declared.header, pair.declared.endpoint);
+  #| }
+
+///|
+#export_name("clientValidateInstalledRegisteredSdkRoute")
+pub fn client_validate_installed_registered_sdk_route(
+  data : InstalledRegisteredSdkRouteData,
+) -> String {
+  data.check((provider, model, mode, endpoint, option_namespace, count, key) => {
+    match
+      @installed_host.validate_registered_sdk_route(
+        provider,
+        model,
+        mode,
+        endpoint,
+        option_namespace,
+        count,
+        key,
+        i => {
+          data.option(i, (value, count, allowed) => {
+            value: value.value(),
+            count,
+            allowed: j => allowed(j).value(),
+          })
+        },
+        () => {
+          data.binding(
+            (a, b, c, d, e) => {
+              Some({
+                reference: a,
+                header: b,
+                declared_reference: c,
+                declared_header: d,
+                declared_endpoint: e,
+              })
+            },
+            None,
+          )
+        },
+      ) {
+      Ok(_) => ""
+      Err(InvalidRoute) => "InvalidInstalledModelSdkInstallation"
+      Err(UnsupportedOption) => "UnsupportedInstalledModelSdkOption"
+      Err(CredentialMismatch) => "RegisteredSdkCredentialMismatch"
+    }
+  })
+}

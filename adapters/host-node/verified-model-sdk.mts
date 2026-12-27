@@ -28,37 +28,70 @@ export function originalSdkRecord(value: unknown, keys: readonly PropertyKey[], 
   return value;
 }
 
-function sdkProviderOptions(values: unknown, namespace: unknown, schema: unknown) {
-  if (!plainSdkRecord(values) || !Object.isFrozen(values) || !plainSdkRecord(schema) ||
-      !Object.isFrozen(schema) || typeof namespace !== 'string' ||
-      !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/u.test(namespace)) fail(invalidSdkInstallation);
-  const keys = Reflect.ownKeys(values);
-  if (keys.length > 32) fail(invalidSdkInstallation);
+interface RegisteredRouteData {
+  sdkProvider: string;
+  modelId: string;
+  apiMode: string;
+  endpoint: string;
+  namespace: string;
+  count: number;
+  key(index: number): string;
+  option(index: number): {value: unknown; allowed: readonly unknown[]};
+  binding(): {source: object; declared: object} | undefined;
+}
+
+// Keep the JS descriptor checks next to the original images. The Host requests
+// option values only after admitting their count and names.
+function verifiedRouteData(source: VerifiedRoute, adapter: SdkAdapter, sdkProvider: string,
+  validate: RegisteredSdkValidation) {
+  const {modelId, apiMode, endpoint, providerOptions: values} = source;
+  const {optionNamespace: namespace, optionSchema: schema} = adapter;
+  if (typeof modelId !== 'string' || typeof apiMode !== 'string' || typeof endpoint !== 'string' ||
+      typeof namespace !== 'string' || !plainSdkRecord(values) || !Object.isFrozen(values) ||
+      !plainSdkRecord(schema) || !Object.isFrozen(schema)) fail(invalidSdkInstallation);
+  const keys = Reflect.ownKeys(values as object);
   const snapshot: Record<string, unknown> = {};
-  for (const key of keys) {
-    if (typeof key !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/u.test(key) ||
-        Object.hasOwn(Object.prototype, key)) fail(invalidSdkInstallation);
-    const field = Object.getOwnPropertyDescriptor(values, key);
-    const rule = Object.getOwnPropertyDescriptor(schema, key);
-    if (!field?.enumerable || !Object.hasOwn(field, 'value') ||
-        !rule?.enumerable || !Object.hasOwn(rule, 'value')) fail('UnsupportedInstalledModelSdkOption');
-    const value = field.value, allowed = rule.value;
-    if (!(typeof value === 'boolean' || Number.isSafeInteger(value) && !Object.is(value, -0) ||
-          typeof value === 'string' && value.length <= 256) ||
-        !Array.isArray(allowed) || nodeTypes.isProxy(allowed) || !Object.isFrozen(allowed) ||
-        allowed.length > 32 || !Array.prototype.includes.call(allowed, value)) {
-      fail('UnsupportedInstalledModelSdkOption');
-    }
-    snapshot[key] = value;
-  }
-  return Object.freeze({[namespace]: Object.freeze(snapshot)});
+  let credential: Credentials | undefined;
+  const issue = validate.clientValidateInstalledRegisteredSdkRoute({
+    modelId, apiMode, endpoint, sdkProvider, namespace: namespace as string, count: keys.length,
+    key(index) {
+      const key = keys[index];
+      if (typeof key !== 'string' || Object.hasOwn(Object.prototype, key)) return fail(invalidSdkInstallation);
+      return key;
+    },
+    option(index) {
+      const key = keys[index];
+      const field = Object.getOwnPropertyDescriptor(values, key);
+      const rule = Object.getOwnPropertyDescriptor(schema, key);
+      if (!field?.enumerable || !Object.hasOwn(field, 'value') ||
+          !rule?.enumerable || !Object.hasOwn(rule, 'value') ||
+          !Array.isArray(rule.value) || nodeTypes.isProxy(rule.value) || !Object.isFrozen(rule.value)) {
+        return fail('UnsupportedInstalledModelSdkOption');
+      }
+      snapshot[key as string] = field.value;
+      return {value: field.value, allowed: rule.value};
+    },
+    binding() {
+      if (source.credential === undefined) return undefined;
+      const declared = originalSdkRecord(adapter.credentialBinding,
+        ['reference', 'header', 'endpoint', 'prefix', 'placeholder']);
+      if ([declared.reference, declared.header, declared.endpoint, source.credential.reference, source.credential.header]
+        .some(value => typeof value !== 'string')) return fail('RegisteredSdkCredentialMismatch');
+      credential = Object.freeze({transport: declared,
+        profile: Object.freeze({reference: declared.reference, header: declared.header,
+          endpoint: declared.endpoint, prefix: declared.prefix})});
+      return {source: source.credential, declared};
+    },
+  });
+  if (issue !== '') fail(issue);
+  return {providerOptions: Object.freeze({[namespace as string]: Object.freeze(snapshot)}), credential};
 }
 
 // The retained package image owns the SDK factory, codec and exact option
 // snapshot. Selection and credentials are supplied by the consuming Host.
 export function readVerifiedRegisteredSdkProvider(
   sdkImageCustody: SdkInstallation['sdkImageCustody'] | undefined, original: VerifiedSdk,
-  providerId: string, checkPreparation: () => void, checkOriginal: () => void,
+  providerId: string, validate: RegisteredSdkValidation, checkPreparation: () => void, checkOriginal: () => void,
 ) {
   const selected = packageCustody.readVerifiedSdkImages(sdkImageCustody, original);
   checkPreparation();
@@ -69,7 +102,7 @@ export function readVerifiedRegisteredSdkProvider(
   const {createLanguageModel, verifyRequest, sdkProvider, readReportedUsage, readReportedResponse} = adapter;
   if (!Object.hasOwn(sdk, original.sdk.exportName) || typeof factory !== 'function' ||
       typeof createLanguageModel !== 'function' || typeof verifyRequest !== 'function' ||
-      typeof sdkProvider !== 'string' || sdkProvider.length < 1 || sdkProvider.length > 256 ||
+      typeof sdkProvider !== 'string' ||
       readReportedUsage !== undefined && typeof readReportedUsage !== 'function' ||
       readReportedResponse !== undefined && typeof readReportedResponse !== 'function') {
     fail(invalidSdkInstallation);
@@ -78,23 +111,8 @@ export function readVerifiedRegisteredSdkProvider(
   const routes = Array.from({length: selection.routes.length}, (_, index) => {
     const source = selection.routes[index];
     const {selector, modelId, apiMode, endpoint} = source;
-    if ([modelId, apiMode].some(value => typeof value !== 'string' ||
-          value.length === 0 || value.length > 256) ||
-        typeof endpoint !== 'string' || endpoint.length > 2048) fail(invalidSdkInstallation);
     const route = Object.freeze({providerId, selector, modelId, apiMode, endpoint});
-    const providerOptions = sdkProviderOptions(source.providerOptions, adapter.optionNamespace, adapter.optionSchema);
-    let credential: Credentials | undefined;
-    if (source.credential !== undefined) {
-      const declared = originalSdkRecord(adapter.credentialBinding,
-        ['reference', 'header', 'endpoint', 'prefix', 'placeholder']);
-      if (declared.reference !== source.credential.reference ||
-          declared.header !== source.credential.header || declared.endpoint !== endpoint) {
-        fail('RegisteredSdkCredentialMismatch');
-      }
-      credential = Object.freeze({transport: declared,
-        profile: Object.freeze({reference: declared.reference, header: declared.header,
-          endpoint: declared.endpoint, prefix: declared.prefix})});
-    }
+    const {providerOptions, credential} = verifiedRouteData(source, adapter, sdkProvider as string, validate);
     return Object.freeze({route, structuredCapability: source.structuredCapability, providerOptions, sdkProvider,
       readReportedUsage, readReportedResponse,
       ...(credential === undefined ? {} : {credential}),
@@ -145,6 +163,7 @@ interface SharedProviderOptions {
 type TransportTimeouts = Readonly<{connectMs: number; headersMs: number; bodyMs: number; callMs: number}>;
 type SharedRegistration = (runtime: object, context: object) => unknown;
 interface RegisteredSdkValidation {
+  clientValidateInstalledRegisteredSdkRoute(data: RegisteredRouteData): string;
   clientValidateInstalledRegisteredSdkOptions(options: {
     generation: unknown; budget: unknown; transportTimeouts: unknown;
   }): string;
@@ -187,7 +206,7 @@ export async function loadSharedRegisteredSdkInstallation(source: unknown, trans
           const verified = installation.verifiedSdkInstallations.get(id) as VerifiedSdk | undefined;
           if (verified === undefined || providers.has(id)) fail(invalidSdkInstallation);
           const original = readVerifiedRegisteredSdkProvider(
-            installation.sdkImageCustody, verified, id,
+            installation.sdkImageCustody, verified, id, validate,
             () => installation.sdkImageCustody.assertCurrent(),
             () => installation.sdkImageCustody.assertCurrent());
           providers.set(id, {original, options});

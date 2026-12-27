@@ -151,3 +151,52 @@ test "registered SDK default and route generation respect the exact token budget
     }),
   )
 }
+
+///|
+test "registered route checks the adapter option before the original binding" {
+  let binding : RegisteredSdkRouteBinding = {
+    reference: "primary",
+    header: "field",
+    declared_reference: "primary",
+    declared_header: "field",
+    declared_endpoint: "endpoint",
+  }
+  let option : RegisteredSdkOption = {
+    value: Flag(true),
+    count: 2.0,
+    allowed: i => if i == 0 { Text("true") } else { Flag(true) },
+  }
+  let check = (count, key, entry, credential) => {
+    validate_registered_sdk_route(
+      "adapter",
+      "model",
+      "mode",
+      "endpoint",
+      "adapter-1",
+      count,
+      _ => key,
+      _ => entry,
+      () => Some(credential),
+    )
+  }
+  assert_true(check(1, "mode_1", option, binding) is Ok(_))
+  assert_true(check(33, "mode", option, binding) is Err(InvalidRoute))
+  assert_true(check(1, "mode-1", option, binding) is Err(InvalidRoute))
+  let other = { ..binding, declared_header: "other", }
+  assert_true(
+    check(1, "mode", { ..option, count: 1.0, }, other) is Err(UnsupportedOption),
+  )
+  assert_true(
+    check(1, "mode", { ..option, count: 33.0, }, binding)
+    is Err(UnsupportedOption),
+  )
+  assert_true(check(1, "mode", option, other) is Err(CredentialMismatch))
+  assert_true(
+    check(1, "mode", option, { ..binding, reference: "other", })
+    is Err(CredentialMismatch),
+  )
+  assert_true(
+    check(1, "mode", option, { ..binding, declared_endpoint: "other", })
+    is Err(CredentialMismatch),
+  )
+}
