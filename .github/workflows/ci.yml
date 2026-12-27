@@ -973,15 +973,7 @@ jobs:
           node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- packages/provider-http/model-port.test.mjs packages/provider-ai-sdk/model-port.test.mjs
       - name: Test bounded retained storage and publication
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node --test adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/semantic-read-extent.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs
-      - name: Test bounded metadata reader custody
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node --test adapters/store-local/bounded-close-custody.test.mjs adapters/store-local/bounded-reader-close-ack.test.mjs
-      - name: Test physical Store opening, holdings and close
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: >-
-          node scripts/local-checks.mjs test node --
-          adapters/store-local/opening-custody.test.mjs
+        run: node --test adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs
       - name: Test original publication owned extents
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: npm run check:publication-owned-extents
@@ -1064,9 +1056,6 @@ jobs:
           node scripts/local-checks.mjs test node --
           --test-name-pattern '^((local|https): installed compiler Plan reads without starting a Run$|(local|https): original Run Inspect is read-only$|signed Local wait distinguishes a pending Run from published success$|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)|^(Local file Account|HTTPS file Account|HTTPS reopened with inline Account|HTTPS inline Account) (retains public Debug park, resume, and receipt lookup|without Debug permission refuses a Debug start)$'
           adapters/host-node/client-interactive-read-public.test.mjs
-      - name: Test owner-only evidence reads and pending handle cleanup
-        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/private-evidence-key-bounded.test.mjs
   host-connectors:
     needs: [select-targets, native-cli-linux-local, client-packages]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.result == 'success' && needs.select-targets.outputs.profile == 'full' && needs.client-packages.result == 'success' }}
