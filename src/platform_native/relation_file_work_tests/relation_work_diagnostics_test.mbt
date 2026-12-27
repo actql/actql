@@ -233,6 +233,7 @@ fn relation_work_issue(issue : @client.NativeClientSourceWorkIssue) -> String {
     WholeModelProducerExport(_) =>
       "WholeModelProducerExport (original retained)"
     WholeModelOutcomeExport(_) => "WholeModelOutcomeExport (original retained)"
+    ModelContent(_) => "ModelContent (original retained)"
     CaptureIdentity(_) => "CaptureIdentity (original retained)"
     AuthorizationDenied => "AuthorizationDenied"
     CancelledBeforeStart => "CancelledBeforeStart"
@@ -377,6 +378,7 @@ fn relation_return_work_label(
       "Work.WholeModelProducerExport; original custody retained"
     WholeModelOutcomeExport(_) =>
       "Work.WholeModelOutcomeExport; original custody retained"
+    ModelContent(_) => "Work.ModelContent; original custody retained"
     CaptureIdentity(_) => "Work.CaptureIdentity; original custody retained"
     AuthorizationDenied => "Work.AuthorizationDenied; original custody retained"
     Normalization(_) => "Work.Normalization; original custody retained"
