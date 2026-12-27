@@ -34,6 +34,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
 import {remoteCredentialControl} from '../adapters/host-common/remote-credential-control.mjs';
@@ -2492,7 +2493,7 @@ verification: try {
     physicalCid(`native-application-input-${inputRoute}-route`);
   const applicationTransferJournalStem = join(root, 'remote-application-transfer');
   const applicationTransferJournal = `${applicationTransferJournalStem}.sqlite3`;
-  const inputTransfer = transferControl.prepare({
+  const inputTransferDeclaration: Parameters<TransferControl['prepare']>[0] = {
     coordinatorAuthority: 'native-application-coordinator',
     transferAttemptId: 'native-application-input-transfer',
     route: inputRoute,
@@ -2523,7 +2524,8 @@ verification: try {
     sourceGrantCid,
     destinationGrantCid,
     routeCapabilityCid,
-  });
+  };
+  const inputTransfer = transferControl.prepare(inputTransferDeclaration);
   const inputRequestBody = transferControl.requestJson(inputTransfer);
   const inputManifestBody = transferControl.manifestJson(inputTransfer);
   const inputRequestCid = transferControl.identity(inputTransfer);
@@ -2633,7 +2635,8 @@ verification: try {
         writeFile(join(original, `chunk-${index}`), bytes, {mode: 0o600})),
     ]);
     const certificatePath = join(root, `${inputCredential}.crt`);
-    const store = await startProductTransferService({
+    const journalPath = join(productTransferRoot, 'input-store-journal');
+    const storeConfiguration: TransferServiceConfiguration = {
       mode: 'store',
       host: nativeHttpHost,
       port: nativeTransferPort,
@@ -2641,7 +2644,7 @@ verification: try {
       certificatePath: join(root, 'server.crt'),
       caPath: join(root, 'ca.crt'),
       root: storeRoot,
-      journalPath: join(productTransferRoot, 'input-store-journal'),
+      journalPath,
       sourceAuthority: {certificatePath, siteKey: inputSourceSite, siteGeneration: 1},
       destinationAuthority: {certificatePath, siteKey: applicationSite, siteGeneration: 1},
       destinationSiteKey: applicationSite,
@@ -2655,8 +2658,42 @@ verification: try {
       maxBytes: 1048576,
       maxFrameBytes: 4096,
       maxObjects: 32,
-    });
+    };
+    const store = await startProductTransferService(storeConfiguration);
     productTransferService = store;
+    const readStoreRecords = () => {
+      const database = new DatabaseSync(`${journalPath}.sqlite3`, {readOnly: true});
+      try {
+        return database.prepare(
+          'SELECT namespace, record_key, revision, body FROM actql_records ORDER BY namespace, record_key',
+        ).all();
+      } finally {
+        database.close();
+      }
+    };
+    const refusePriorGeneration = async (origin: string, route: 'uploads' | 'downloads',
+      request: ReturnType<TransferControl['prepare']>) => {
+      const before = readStoreRecords();
+      const reply = await runCaptured('curl', [
+        '--silent', '--show-error', '--max-time', '5',
+        '--cert', certificatePath,
+        '--key', join(root, `${inputCredential}.key`),
+        '--cacert', join(root, 'ca.crt'),
+        '--header', 'content-type: application/json',
+        '--header', `actql-transfer-cid: ${transferControl.identity(request)}`,
+        '--header', `actql-manifest-cid: ${transferControl.requestProjection(request)[7]}`,
+        ...(route === 'downloads' ? ['--header', 'actql-transfer-use-id: stale-destination-generation'] : []),
+        '--data-binary', transferControl.admissionEnvelopeJson(request),
+        '--write-out', '\n%{http_code}', `${origin}/v1/transfer-store/${route}`,
+      ]).completed;
+      assert.equal(reply.code, 0, reply.stderr);
+      assert.equal(reply.stdout, '{"error":"not_found"}\n404');
+      assert.deepEqual(readStoreRecords(), before);
+    };
+    assert.deepEqual(readStoreRecords(), []);
+    await refusePriorGeneration(store.origin, 'uploads', transferControl.prepare({
+      ...inputTransferDeclaration, sourceSiteGeneration: 0,
+    }));
     const sendArguments = [
       '--mode', 'send-store',
       '--sqlite-library', testEnvironment.ACTQL_TEST_NATIVE_SQLITE_LIBRARY,
@@ -2708,6 +2745,21 @@ verification: try {
         inputReads = inputChunks.length;
         await stopInputStore(store);
         productTransferService = undefined;
+        assert.ok(readStoreRecords().some(row => row.namespace === 'remote_transfer_store_use'),
+          'the previous destination holds a durable use of the same sealed request');
+        const next = await startProductTransferService({
+          ...storeConfiguration,
+          port: await allocateNativeTransferPort(),
+          destinationAuthority: {...storeConfiguration.destinationAuthority, siteGeneration: 2},
+          destinationSiteGeneration: 2,
+        });
+        productTransferService = next;
+        try {
+          await refusePriorGeneration(next.origin, 'downloads', inputTransfer);
+        } finally {
+          await stopInputStore(next);
+          productTransferService = undefined;
+        }
         // With the original Store closed, a successful replay can only use
         // the sender's own durable acknowledgement.
         await checkSend(runCaptured(transferReceiver, sendArguments), 0);
