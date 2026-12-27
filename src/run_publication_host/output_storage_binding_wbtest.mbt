@@ -86,7 +86,21 @@ test "captured Result binding keeps declared field order and canonical payload" 
     without_declaration.start_captured_snapshot(100000, 10000, 100)
     is Err(InvalidState),
   )
-  let snapshot = parent.admit_captured_snapshot(100000, 10000, 100).unwrap()
+  let admission = parent.start_captured_snapshot(100000, 10000, 100).unwrap()
+  assert_eq(admission.advance(1).unwrap(), (false, 1))
+  let mut completed = false
+  for _ in 0..<10000 {
+    let (done, work) = admission.advance(1).unwrap()
+    assert_true(work <= 1)
+    if done {
+      completed = true
+      break
+    }
+  }
+  assert_true(completed)
+  let snapshot = admission.finish().unwrap()
+  assert_true(admission.parent is None)
+  assert_true(admission.finish() is Err(InvalidState))
   let replay = @publication.start_captured_result_snapshot_payload(
     snapshot, 256,
   ).unwrap()
