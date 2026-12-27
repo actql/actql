@@ -5088,6 +5088,7 @@ pub fn ClientCheckpointJournalRecord::prepare_verified_answer(Self, @checkpoint_
 pub fn ClientCheckpointJournalRecord::recoverable_model_resume(Self) -> (String, Int64)?
 pub fn ClientCheckpointJournalRecord::reserve_effect_resume(Self, String, Int64, Int64, @checkpoint_runtime.ResumeBinding, Bool) -> Result[ClientEffectResumeReservation, @checkpoint_runtime.ResumeIssue]
 pub fn ClientCheckpointJournalRecord::stopped_target_read(Self, String, Bool) -> Self?
+pub fn ClientCheckpointJournalRecord::waiting_exit_retains_producer_stop(Self) -> Bool
 
 pub struct ClientCheckpointLocator {
   request : ClientRequestIdentity

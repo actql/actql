@@ -1665,11 +1665,18 @@ for (const [finishWaitingModel, title] of [
     const closed = f.phase('wait');
     if (finishWaitingModel === 'cancel') assert.equal(closed.cancellation?.kind, 'accepted');
     assert.equal(closed.status, 'cancelled');
-    assert.equal(closed.control.physical_stop, 'confirmed');
     assert.equal(closed.resultAvailable, false);
     assert.equal(closed.sourceCaptureReleased, true);
     assert.equal(closed.source.sourceReadSessions, 1);
     assertSends(f, []);
+    if (finishWaitingModel === 'answer-expired') {
+      const review = waitingModelReviewCustody(f, closed.checkpointCid);
+      assert.equal(review.ciphertext, undefined);
+      assert.equal(review.capacity, undefined);
+      assert.equal(review.marker?.revision, 0);
+      t.diagnostic('The original Review and its reservation were returned');
+    }
+    assert.equal(closed.control.physical_stop, 'confirmed');
   });
 }
 
