@@ -36,7 +36,7 @@ type FixtureArguments = {
   secondModelScope?: boolean; modelUnitId?: string;
   modelAuthorizationLimits?: import('./adopted-model-authorization.mjs').AdoptedModelAuthorizationLimits;
   checkpointTtlMs?: number; checkpointNowMs?: number; leaseMs?: number; reviewRequestBytes?: number; resumeAfterAnswer?: boolean;
-  previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
+  previousGeneration?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDeny?: boolean; usageOverflow?: boolean;
   observeSourceModelBoundary?: boolean; sourceCaptureCommitLoss?: boolean;
@@ -336,8 +336,7 @@ const {connect} = await import(runtime.client) as typeof import('@actql/node');
 const {getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, signCheckpointAnswer} = await import('@actql/sdk');
 const {openInstalledRemoteHttpHost} = await import(runtime.httpHost) as {openInstalledRemoteHttpHost: typeof openRemoteHost};
 const {cid} = await import(runtime.inferFixture) as typeof import('./installed-infer-fixture.mjs');
-const {root, phase, transport = 'local', count = 1, acquired = false,
-  providerRevision = 'public-model-fixture-1'} = options;
+const {root, phase, transport = 'local', count = 1, acquired = false} = options;
 const queuedCancel = phase === 'approve-cancel-saved' ? {
   received: Promise.withResolvers<void>(), release: Promise.withResolvers<void>(),
 } : undefined;
@@ -741,7 +740,7 @@ function modelProviderReply(text: string) {
     sentDuringCapacityTest.add(sent);
   }
   sourceRestoreReads?.finish();
-  log('provider-calls.jsonl', {text, providerRevision, phase, capacityBatch});
+  log('provider-calls.jsonl', {text, phase, capacityBatch});
   firstEntered?.resolve();
   if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
   if (injectedProviderFailure !== undefined) throw injectedProviderFailure;
@@ -1514,20 +1513,7 @@ const execute = async () => { try {
     }
     return;
   }
-  if (phase === 'approve-replacement-probe') {
-    const original = read<RunReference>('run.json');
-    await assert.rejects(client!.start(program, {submissionRef}), error => {
-      assert.equal((error as ErrorDetail).code, 'SubmissionConflict');
-      const attempt = getSubmissionAttempt(error) as {reason?: string; submissionRef?: SubmissionReference} | undefined;
-      assert.equal(attempt?.reason, 'model_provider_selection');
-      assert.deepEqual(attempt?.submissionRef, submissionRef);
-      return true;
-    });
-    const observed = await client!.lookupSubmission(submissionRef);
-    assert.equal(observed.kind, 'ready');
-    assert.deepEqual(observed.admission.ref, original);
-    run = await client!.attach(original);
-  } else if (options.projectModelPath !== undefined) {
+  if (options.projectModelPath !== undefined) {
     assert.ok(options.projectFiles);
     if (existsSync(path('run.json'))) {
       run = await client!.attach(read<RunReference>('run.json'));
@@ -1930,13 +1916,6 @@ const execute = async () => { try {
       if (rows === undefined) await assert.rejects(run!.result('answer').all());
       output({runId: state.run_id, status: state.status, rows,
         resultAvailable: state.result_available, control: state.control});
-    } else if (phase === 'approve-replacement-probe') {
-      const refusal = await until(() => observations.find(value => value.name === 'model_resume_failed' &&
-        value.detail?.code === 'ClientModelProviderSelectionChanged'), {allowFailed: true});
-      const state = await run!.status();
-      assert.equal(state.status, 'failed');
-      assert.equal(refusal.detail.ref!.runDefinitionCid, run!.ref.runDefinitionCid);
-      output({runId: state.run_id, status: state.status, replayConflict: true, resolution});
     } else if (phase === 'resume-refusal') {
       const before = await run!.status();
       assert.equal(before.status, 'resuming');

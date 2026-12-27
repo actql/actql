@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {writeSync} from 'node:fs';
+import {readFileSync, writeSync} from 'node:fs';
 import {access, readdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
 import {createRequire} from 'node:module';
@@ -10,7 +10,9 @@ import type {AddressInfo} from 'node:net';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
 import tls from 'node:tls';
-import {open, type CheckpointSummary, type InstalledModelSdkRegistration, type RunReference} from '@actql/node';
+import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
+import {getSubmissionAttempt} from '@actql/sdk';
+import {connect, open, type CheckpointSummary, type InstalledModelSdkRegistration, type RunReference} from '@actql/node';
 import {createRegisteredSdkProvider} from '@actql/provider-ai-sdk';
 import {observeOwnScopedStateFds} from './conformance.mjs';
 import {adoptedProviderBinding, adoptedRegisteredEvidence} from './adopted-registered-model-evidence.fixture.mjs';
@@ -29,7 +31,8 @@ assert(park || approve || expire || phase === 'cold');
 assert.ok(adopted && sourceSha, 'Select the Native-adopted registered Checkpoint case');
 assert.equal(process.env.OPENAI_API_KEY, undefined);
 const rawDenied = caseId === 'registered-checkpoint-raw-denied';
-const changedRoute = caseId === 'registered-checkpoint-changed-route';
+const httpsRoute = caseId === 'registered-checkpoint-changed-route-https';
+const changedRoute = httpsRoute || caseId === 'registered-checkpoint-changed-route';
 const providerUnavailable = caseId === 'registered-checkpoint-provider-unavailable';
 const missingBinding = caseId === 'registered-checkpoint-missing-binding';
 assert(!expire || missingBinding);
@@ -100,9 +103,10 @@ const modelSdkRegistrations: readonly InstalledModelSdkRegistration[] = Object.f
   adapter, lock, sdk: Object.freeze({...sdk, exportName: 'createOpenAI'})})]);
 if (park) {
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'project.key', '-out', 'project.crt',
-    '-days', '1', '-subj', '/CN=api.openai.com', '-addext', 'subjectAltName=DNS:api.openai.com'], {stdio: 'ignore'});
+    '-days', '1', '-subj', '/CN=api.openai.com', '-addext', httpsRoute
+      ? 'subjectAltName=DNS:api.openai.com,IP:127.0.0.1' : 'subjectAltName=DNS:api.openai.com'], {stdio: 'ignore'});
   if (adopted) {
-    await put('adopted-model-project.json', {resultNames: ['answer'], handling, tasks: [{
+    await put('adopted-model-project.json', {resultNames: ['answer'], handling, configuredHttps: httpsRoute, tasks: [{
       task, provider: providerId, selector, providerKind: 'openai', credential: 'OPENAI_API_KEY', denyRawCapture: rawDenied,
       endpoint, apiMode: 'chat_completions', adapterCid: adapter.cid,
       sdk: {packageName: sdk.packageName, version: sdk.version, lockCid: lock.cid},
@@ -116,6 +120,17 @@ const secret = 'registered-checkpoint-synthetic-key';
 let tlsAttempts = 0, posts = 0, credentialReads = 0, peerConnections = 0;
 let resourceCutBeforeSend = false;
 let peer: Server | undefined;
+let remote: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>> | undefined;
+let listener: Server | undefined, hostPort: number | undefined;
+let intentConflict: string | undefined, resumeStop: string | undefined;
+async function closeRemote() {
+  if (listener?.listening) {
+    const server = listener;
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+  await remote?.close();
+  remote = undefined;
+}
 const originalEnv = process.env, originalConnect = tls.connect;
 let advancedTime: number | undefined, terminalCause: string | undefined, firstClose = 'unobserved';
 let approval: typeof checkpointIdentity, scopedStateFd0, typedResult;
@@ -313,6 +328,10 @@ try {
     await new Promise(resolve => peer!.once('listening', resolve));
   }
   tls.connect = ((options: tls.ConnectionOptions, ...args: [callback?: () => void]) => {
+    // The SDK's loopback Host connection is independent of provider transport.
+    if (hostPort !== undefined && options.host === '127.0.0.1' && Number(options.port) === hostPort) {
+      return (originalConnect as ConnectModelTls).call(tls, options, ...args);
+    }
     assert.equal(++tlsAttempts, 1);
     assert(positiveSend);
     assert.equal(options.host, 'api.openai.com');
@@ -347,9 +366,20 @@ try {
     advancedTime = Date.parse(checkpoint.expiresAt) + 1;
     installFixtureClock();
   }
-  const openClient = () => open({stateDir: '.state', installation: {
-    modelSdkRegistrations, llm: {transport: modelTransport()},
-  }});
+  const openClient = async () => {
+    const installation = {modelSdkRegistrations, llm: {transport: modelTransport()}};
+    if (!httpsRoute) return open({stateDir: '.state', installation});
+    const principal = 'numeric-operator', cert = await readFile('project.crt');
+    tls.setDefaultCACertificates([...tls.getCACertificates('default'), cert.toString('utf8')]);
+    remote = await openInstalledRemoteHttpHost({directory: resolve('.state'), ...installation,
+      authenticate: header => header === 'Bearer fixture-owner' ? principal : undefined,
+      authorization: {principal, connection: 'cli', realization: 'source-free-values',
+        currentAccount: id => id === principal ? readFileSync('.state/source/account.json') : undefined}});
+    const server = listener = createServer({cert, key: await readFile('project.key')}, remote.handler);
+    await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+    hostPort = (server.address() as AddressInfo).port;
+    return connect({mode: 'remote', durability: 'durable', token: 'fixture-owner', endpoint: 'https://127.0.0.1:' + hostPort + '/'});
+  };
   let refusalJournal;
   // Local captures Date.now when opening. Advance only at the original claim.
   if (approve && leaseExpired) installFixtureClock();
@@ -396,6 +426,18 @@ try {
         const submissionRef = await read<SubmissionReference>(submissionFile);
         const replay = await client.start(program, {submissionRef});
         assert.deepEqual(replay.ref, reference);
+        if (httpsRoute) {
+          const other = structuredClone(program);
+          other.stages[0].steps[0].values!.rows[0].text = 'different';
+          await assert.rejects(client.start(other, {submissionRef}), error => {
+            const attempt = getSubmissionAttempt(error);
+            assert.equal(attempt?.kind, 'conflict');
+            assert('submissionRef' in attempt);
+            assert.deepEqual(attempt.submissionRef, submissionRef);
+            intentConflict = attempt.reason;
+            return (error as {code?: string}).code === 'SubmissionConflict' && intentConflict === 'intent';
+          });
+        }
         const lookup = await client.lookupSubmission(submissionRef);
         assert.equal(lookup.kind, 'ready');
         assert.deepEqual(lookup.admission.ref, reference);
@@ -503,6 +545,7 @@ try {
           assert.equal(terminal.result_available, false);
           terminalCause = terminal.terminal_error?.code;
           assert.equal(terminalCause, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
+          if (httpsRoute) resumeStop = terminal.control?.physical_stop;
           if (providerUnavailable) unavailableProviderTerminal = terminal.status;
         } else if (!rawDenied) {
           assert.equal((await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)})).status, 'succeeded');
@@ -558,6 +601,7 @@ try {
       }
     }
   }
+  if (httpsRoute) await closeRemote();
   // The FD observer spawns lsof. Its independent process must not inherit the
   // synthetic provider key or inflate the selected transport's acquisition count.
   delete process.env.OPENAI_API_KEY;
@@ -691,6 +735,7 @@ try {
     attempts, settlement, typedResult, usageCounts, registeredEvidence, credentialReads, tlsAttempts, peerConnections, posts,
     ...(adopted ? {enteredBeforeSend: resourceCutBeforeSend, checkpointIdentity, reviewRetired} : {resourceCutBeforeSend}),
     legacyDatabaseOpens: 0, boundary, missingOriginalExit, expiryControl, invalidSignatureTarget, invalidSignatureReason, originalInputFingerprint,
+    ...(httpsRoute ? {intentConflict, resumeStop} : {}),
     ...(changedRoute || providerUnavailable ? {activeSelector, resolvedModel, unavailableProviderTerminal} : {}),
     ...(refusalJournal === undefined ? {} : {journal: refusalJournal}),
     ...(reportedJournal === undefined ? {} : {journal: reportedJournal}),
@@ -701,6 +746,7 @@ try {
   tls.connect = originalConnect;
   databasePrototype.exec = realExec;
   stopObservingOpens();
+  if (remote) await closeRemote();
   if (peer) {
     peer.closeAllConnections();
     await new Promise(resolve => peer!.close(resolve));

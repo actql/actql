@@ -29,7 +29,7 @@ type Task = Readonly<{
 }>;
 type Handling = {cid: string; body: {accepted_classifications: string[]; allowed_regions: string[];
   retention: string; training_use: string}};
-type Plan = {tasks: Task[]; resultNames: string[]; handling: Handling};
+type Plan = {configuredHttps?: boolean; tasks: Task[]; resultNames: string[]; handling: Handling};
 
 const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
 const seal = <Body extends object>(body: Body) => ({...body, self_cid: cid(body)});
@@ -188,6 +188,7 @@ async function prepare(project: string, cert: string, expectedSha: string, plan:
   Object.assign(configuration.native.local, {model_http_installations: models, model_authorization_file: 'model-authorization.json'});
   configuration.native.local.installation_files.push(...modelFiles, ...Object.keys(authorization), hostKey + '.json', reviewerKey + '.json');
   const account = await original(join(source, 'account.json'));
+  if (plan.configuredHttps) account.entries.push(allow('compute-write', 'source-free-values', 'write'));
   account.entries.push(allow('registered-issuer', 'credential/' + issuer, 'issue'),
     allow('registered-resolve', 'run', 'resolve'), allow('registered-sign', 'key/' + hostKey, 'sign', connection, attester));
   for (const [index, task] of tasks.entries()) {
