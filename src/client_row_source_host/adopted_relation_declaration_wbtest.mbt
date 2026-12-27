@@ -70,9 +70,7 @@ test "an adopted Relation declaration separates workspace and exact Catalog rete
     }
     e <= working - 1L
   })
-  assert_true(
-    generate(short) is Err(Physical(ExecutionLimit)),
-  )
+  assert_true(generate(short) is Err(Physical(ExecutionLimit)))
   assert_eq(retained_calls, 0)
 }
 
@@ -108,8 +106,13 @@ test "a different original cannot supply a Relation declaration workspace quote"
   let wrong_bytes = adopted_relation_catalog_read(environment, foreign, fund)
   assert_true(
     generate_funded_relation_row_declaration(
-      "content-fixture", "fixture", "fixture/0.1", [view], _ => Ok(()),
-      issue => issue, adopted=Some(wrong_bytes),
+      "content-fixture",
+      "fixture",
+      "fixture/0.1",
+      [view],
+      _ => Ok(()),
+      issue => issue,
+      adopted=Some(wrong_bytes),
     )
     is Err(ForeignDeclaration),
   )
@@ -157,8 +160,13 @@ test "wide adopted Relation quotes original field geometry on a bounded Read" {
   })
   let generate = adopted => {
     generate_funded_relation_row_declaration(
-      "content-fixture", "fixture", "fixture/0.1", [view],
-      _ => Err(RowHostIssue::InvalidSpecification), issue => issue, adopted=Some(adopted),
+      "content-fixture",
+      "fixture",
+      "fixture/0.1",
+      [view],
+      _ => Err(RowHostIssue::InvalidSpecification),
+      issue => issue,
+      adopted=Some(adopted),
     )
   }
   let result = generate(read).unwrap()
@@ -174,8 +182,6 @@ test "wide adopted Relation quotes original field geometry on a bounded Read" {
     retained = retained || survives
     working < peak
   })
-  assert_true(
-    generate(short) is Err(Physical(ExecutionLimit)),
-  )
+  assert_true(generate(short) is Err(Physical(ExecutionLimit)))
   assert_false(retained)
 }

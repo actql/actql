@@ -217,8 +217,9 @@ pub fn prepare_installed_http_relation_declaration(
     revision,
     views,
     units => {
-      guard @execution.preparation_representation_cost(units) is Some(bytes)
-        else { return Err(Limits) }
+      guard @execution.preparation_representation_cost(units) is Some(bytes) else {
+        return Err(Limits)
+      }
       let retained = if retain_preparation { bytes } else { 0L }
       guard fund(retained, bytes) else { return Err(Limits) }
       Ok(())

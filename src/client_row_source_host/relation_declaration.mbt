@@ -691,8 +691,15 @@ pub fn[E] generate_funded_relation_row_declaration(
   retain_unadopted~ : (RowDeclaration) -> Result[Unit, E] = _ => Ok(()),
 ) -> Result[RowDeclaration, E] {
   if adopted.bind(original => {
-      original.generate(connector_id, registration, version, views, classifications~)
-    }) is Some(declaration) {
+      original.generate(
+        connector_id,
+        registration,
+        version,
+        views,
+        classifications~,
+      )
+    })
+    is Some(declaration) {
     return declaration.map_err(refusal)
   }
   fund_relation_row_declaration(

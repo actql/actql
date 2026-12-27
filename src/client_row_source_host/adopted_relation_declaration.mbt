@@ -245,7 +245,12 @@ fn AdoptedRelationCatalogRead::generate(
     return Some(Err(Physical(ExecutionLimit)))
   }
   let declaration = generate_relation_row_declaration(
-    connector, registration, version, views, relation_restore_limits, classifications~,
+    connector,
+    registration,
+    version,
+    views,
+    relation_restore_limits,
+    classifications~,
   )
   Some(
     declaration.bind(result => {
