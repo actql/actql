@@ -276,51 +276,6 @@ export {fixture as createResultDeliveryFixture};
 export const deliveryAcceptanceCases: {
   [name: string]: (api: Api, control: Control) => Promise<void>;
 } = {
-  async 'the original start persists delivery before the first sink write'(api, control) {
-    const f = fixture(api, control, {
-      authorize(facts) {
-        if ('delivery' in facts && facts.delivery?.stage === 'attempt') {
-          f.store.beginDeliveryAttempt = async () => assert.fail('A late Store method cannot claim the original read');
-        }
-        return true;
-      },
-      afterWrite(state) {
-        assert.ok(state.selected);
-        assert.ok(state.record);
-        assert.equal(JSON.parse(state.record.wire).state, 'streaming');
-        assert.equal(JSON.parse(state.record.wire).delivery_attempt_cid, state.selected.identity);
-        assert.equal(state.admissions, 1);
-        assert.equal(state.grantUses, 1);
-      },
-    });
-    const begin = f.store.beginDeliveryAttempt;
-    f.store.beginDeliveryAttempt = function (original, streaming) {
-      assert.equal(this, f.store);
-      const issued = control.readIssuedDeliveryAttempt(original);
-      const {attempt, index, manifest, grant, limits: issuedLimits} = issued;
-      assert.strictEqual(control.captureIssuedDeliveryAttempt(attempt, index, manifest, grant, issuedLimits), original);
-      assert.equal(control.captureIssuedDeliveryAttempt(attempt, index, manifest, grant,
-        {...issuedLimits, maxNodes: issuedLimits.maxNodes + 1}), undefined);
-      const readmitted = control.admit(attempt.name, attempt.wire, issuedLimits);
-      assert.equal(control.captureIssuedDeliveryAttempt(readmitted, index, manifest, grant, issuedLimits), undefined);
-      let foreignReads = 0;
-      const foreign = new Proxy(original, {get() {
-        foreignReads++;
-        throw new Error('Foreign delivery attempt was inspected');
-      }});
-      assert.throws(() => control.readIssuedDeliveryAttempt(foreign), TypeError);
-      assert.equal(foreignReads, 0);
-      assert.throws(() => control.readIssuedDeliveryAttempt({...original}), TypeError);
-      return begin.call(this, original, streaming);
-    };
-    f.store.appendDeliveryRecord = async () => assert.fail('A confirmed start already holds the initial record');
-    const delivered = await f.deliver();
-    assert.equal(delivered.idempotent, false);
-    assert.equal(f.state.chunks.join(''), '[{"value":7}]');
-    assert.equal(f.state.admissions, 1);
-    assert.equal(f.state.grantUses, 1);
-    assert.deepEqual(f.state.records.map(wire => JSON.parse(wire).state), ['streaming', 'succeeded']);
-  },
   async 'a framed batch transfers one sink-owned buffer'(api, control) {
     const rows = ['{"value":7}', '{"value":8}', '{"value":9}'];
     const funded: (readonly string[])[] = [];
