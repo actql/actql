@@ -603,13 +603,15 @@ const observe = (name: string, detail: Observation['detail']) => {
 // Optional observation acceptance reuses this real public lifecycle. It does
 // not replace the Model/Checkpoint fixtures or manufacture any Owner facts.
 let telemetry: ReturnType<typeof createNodeHostObservability> | undefined, telemetryContext: TelemetryContext | undefined;
-const hostRecords: string[] = [];
+const hostRecords: {event: string; definition: unknown}[] = [];
 const hostObservation = options.observeHost === true ? await openHostObservation() : undefined;
 async function openHostObservation() {
   const module = runtime.httpHost.startsWith('file:')
     ? new URL('observation.mjs', runtime.httpHost).href : '@actql/local-node/observation';
   const {createHostObservationConnection} = await import(module) as typeof import('@actql/local-node/observation');
-  return createHostObservationConnection({deliver(record) {hostRecords.push(record.event);}});
+  return createHostObservationConnection({deliver(record) {
+    hostRecords.push({event: record.event, definition: record.attributes['actql.run.definition_cid']});
+  }});
 }
 if (options.observation !== undefined) {
   const {createNodeHostObservability} = await import(runtime.observation) as typeof import('@actql/otel-node');
@@ -1752,9 +1754,6 @@ const execute = async () => { try {
       ? {problem: submission.problem.code} : {})}});
   throw error;
 } finally {
-  if (options.observeHost === true && host !== undefined && client !== undefined) {
-    await until(() => hostRecords.includes('segment_ended'), {allowFailed: true});
-  }
   contenderStage('closing');
   const closeHost = await closeConnection();
   if (options.withdrawAccountAfterSave) assert.deepEqual(closeHost, {pending: false});
@@ -1792,3 +1791,24 @@ const execute = async () => { try {
 } };
 if (telemetryContext === undefined) await execute();
 else await telemetryContext.context.with(telemetryContext.parent, execute);
+
+if (hostObservation !== undefined) {
+  // The installed Host emits measured Run facts and drains delivery at close.
+  // A bounded Review refusal need not create a new owner observation.
+  const closed = hostObservation.status();
+  assert.ok(closed?.closed && !closed.cleanupPending);
+  assert.equal(closed.deliveryFailed, 0);
+  assert.ok(run);
+  const definition = run.ref.runDefinitionCid;
+  const events = hostRecords.filter(record => record.definition === definition);
+  if (phase === 'wait') {
+    assert.ok(events.some(record => record.event === 'physical_start_reserved'));
+    assert.ok(events.some(record => record.event === 'cleanup_completed'));
+  }
+  if (phase === 'resume-approved-again') assert.ok(events.some(record => record.event === 'owner_observed'));
+  assert.deepEqual(hostRecords.filter(record =>
+    ['attempt_started', 'transport_completed', 'result_committed'].includes(record.event)),
+    phase === 'reconcile-approved'
+      ? ['attempt_started', 'transport_completed', 'result_committed'].map(event => ({event, definition}))
+      : []);
+}
