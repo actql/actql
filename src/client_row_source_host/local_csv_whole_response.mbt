@@ -229,6 +229,58 @@ pub fn retire_local_csv_whole_response(
 }
 
 ///|
+// The File reader's backing is a component of the SAME RowRun reservation.
+// Increases and returns preserve the receiver's admitted rows and transfer
+// ticket. The Ledger fences the owner at page/1,024-key boundaries.
+fn resize_local_csv_workspace(
+  run : RowRun,
+  read : RowSourceRead,
+  needed : Int64,
+) -> Result[Unit, LocalCsvWholeResponseIssue] {
+  guard run.physical is Some(physical) && row_input_read_current(run, read) else {
+    return Err(Row(InvalidState))
+  }
+  let previous = physical.execution_scratch
+  if previous == needed {
+    return Ok(())
+  }
+  let (retained, execution) = match
+    @resources.reservation_capacity_amounts(
+      physical.ledger,
+      physical.reservation,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Row(Physical(issue)))
+  }
+  guard execution >= previous &&
+    @execution.checked_preparation_add_product(execution - previous, needed, 1L)
+    is Some(total) else {
+    return Err(Row(Physical(InvalidLimits)))
+  }
+  let resized = if needed > previous {
+    grow_row_run_memory(
+      run,
+      physical.ledger,
+      physical.reservation,
+      retained,
+      total,
+    )
+  } else {
+    @resources.reduce_execution_reservation(
+      physical.ledger,
+      physical.reservation,
+      total,
+    ).map_err(issue => Physical(issue))
+  }
+  match resized {
+    Ok(_) => physical.execution_scratch = needed
+    Err(issue) => return Err(Row(issue))
+  }
+  guard row_input_read_current(run, read) else { return Err(Row(InvalidState)) }
+  Ok(())
+}
+
+///|
 /// Charge the original raw body once, then consume that same ticket for the
 /// checked Relation page. Failure seals this response, retaining RowRun and
 /// physical cleanup on their original owners.
@@ -264,6 +316,26 @@ pub fn accept_local_csv_whole_response(
   }
   charge.received_bytes = observed
   let table = response.table
+  guard local_csv_page_workspace(
+      table,
+      response.max_page_bytes.to_int64(),
+      response.max_rows.to_int64(),
+    )
+    is Some(page) &&
+    @execution.checked_preparation_add_product(page, observed, 1L)
+    is Some(parsing) else {
+    abort_row_run(run)
+    return Err(Row(Physical(InvalidLimits)))
+  }
+  // The physical read and its immutable copy constructor have returned.
+  // Only the original raw Bytes still overlap the page workspace.
+  match resize_local_csv_workspace(run, read, parsing) {
+    Err(issue) => {
+      abort_row_run(run)
+      return Err(issue)
+    }
+    Ok(_) => ()
+  }
   let per_row_nodes = table.column_names.length().to_int64() + 1L
   let rows_per_page = Int32::min(
     read.page_limits.max_rows,
@@ -297,9 +369,28 @@ pub fn accept_local_csv_whole_response(
       .map_err(issue => Row(issue))
     },
     issue => Csv(issue),
+    measure_keys=keys => {
+      guard @execution.checked_preparation_add_product(parsing, keys, 1L)
+        is Some(needed) else {
+        return Err(Row(Physical(InvalidLimits)))
+      }
+      resize_local_csv_workspace(run, read, needed)
+    },
   )
-  if delivered is Err(_) {
-    abort_row_run(run)
+  match delivered {
+    Err(issue) => {
+      abort_row_run(run)
+      Err(issue)
+    }
+    Ok(rows) =>
+      // The page writer and file-wide key Map have returned. Keep the raw
+      // body covered until its caller returns and retires response workspace.
+      match resize_local_csv_workspace(run, read, observed) {
+        Ok(_) => Ok(rows)
+        Err(issue) => {
+          abort_row_run(run)
+          Err(issue)
+        }
+      }
   }
-  delivered
 }

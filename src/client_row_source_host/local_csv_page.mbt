@@ -47,6 +47,8 @@ priv struct LocalCsvCursor {
   mut offset : Int32
   width : Int32
   max_field_bytes : Int32
+  mut record_bytes_left : Int64
+  mut record_size_issue : LocalCsvPageIssue
 }
 
 ///|
@@ -60,6 +62,7 @@ fn read_local_csv_field(
     cursor.offset += 1
   }
   let start = cursor.offset
+  let mut escaped_quotes = 0
   let end = if quoted {
     for offset = cursor.offset {
       if offset == length {
@@ -72,6 +75,7 @@ fn read_local_csv_field(
         return Err(LocalCsvFieldLimit)
       }
       if offset + 1 < length && bytes[offset + 1] == b'"' {
+        escaped_quotes += 1
         continue offset + 2
       }
       cursor.offset = offset + 1
@@ -90,6 +94,12 @@ fn read_local_csv_field(
       cursor.offset += 1
     }
     cursor.offset
+  }
+  // Neither decoding UTF-8 nor stripping escaped CSV quotes can make the
+  // field's JSON spelling shorter than this decoded UTF-8 lower bound.
+  cursor.record_bytes_left -= (end - start - escaped_quotes).to_int64()
+  if cursor.record_bytes_left < 0L {
+    return Err(cursor.record_size_issue)
   }
   let text = @utf8.decode(bytes[start:end]) catch {
     _ => return Err(InvalidLocalCsvEncoding)
@@ -165,6 +175,7 @@ pub fn encode_local_csv_page(
       Ok(())
     },
     issue => issue,
+    measure_keys=_ => Ok(()),
     single_page=true,
   ).map(_ => page.val)
 }
@@ -184,6 +195,7 @@ fn[E] visit_local_csv_pages(
   rows_per_page : Int32,
   deliver : (String) -> Result[Unit, E],
   refuse : (LocalCsvPageIssue) -> E,
+  measure_keys~ : (Int64) -> Result[Unit, E],
   single_page~ : Bool = false,
 ) -> Result[Int32, E] {
   if max_bytes <= 0 || max_field_bytes <= 0 || max_rows <= 0 {
@@ -215,7 +227,14 @@ fn[E] visit_local_csv_pages(
   if offset == bytes.length() {
     return Err(refuse(InvalidLocalCsvHeader))
   }
-  let cursor = { bytes, offset, width, max_field_bytes, }
+  let cursor = {
+    bytes,
+    offset,
+    width,
+    max_field_bytes,
+    record_bytes_left: local_csv_header_bytes(column_names),
+    record_size_issue: InvalidLocalCsvHeader,
+  }
   let header = match read_local_csv_record(cursor) {
     Ok(value) => value
     Err(issue) => return Err(refuse(issue))
@@ -231,6 +250,14 @@ fn[E] visit_local_csv_pages(
     header_positions[name] = index
     exact_integers.push(integer)
   }
+  // Two braces, one colon per field, and the commas between fields.
+  let mut object_bytes = 1L + 2L * width.to_int64()
+  for name in header {
+    guard @encode.quoted_string_construction_extent(name) is Some((bytes, _)) else {
+      return Err(refuse(InvalidLocalCsvHeader))
+    }
+    object_bytes += bytes
+  }
   let key_fields : Array[Int32] = []
   for key in keys {
     guard header_positions.get(key) is Some(index) &&
@@ -239,13 +266,28 @@ fn[E] visit_local_csv_pages(
     }
     key_fields.push(index)
   }
-  let observed_keys : Map[String, Unit] = Map([])
+  let keys = if key_fields.is_empty() {
+    None
+  } else {
+    match measure_keys(local_csv_key_map_bytes(0L, 0L, None).unwrap()) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+    Some({
+      observed: Map([]),
+      pending: Map([]),
+      observed_units: 0L,
+      pending_units: 0L,
+    })
+  }
+  cursor.record_size_issue = LocalFilesPageBytesLimit
   let mut page = StringBuilder()
   page.write_char('[')
   let mut count = 0
   let mut page_rows = 0
   let mut used_bytes = 2
   while cursor.offset < bytes.length() {
+    cursor.record_bytes_left = max_page_bytes.to_int64()
     let record = match read_local_csv_record(cursor) {
       Ok(value) => value
       Err(issue) => return Err(refuse(issue))
@@ -253,34 +295,31 @@ fn[E] visit_local_csv_pages(
     if count == max_rows {
       return Err(refuse(LocalCsvRowsLimit))
     }
-    let row : Map[String, Json] = Map([])
-    for index in 0..<width {
-      let text = record[index]
+    let mut row_bytes = object_bytes
+    for index, text in record {
       if exact_integers[index] &&
         (text.length() > 20 || @scalar.read_decimal_int64(text) is Err(_)) {
         return Err(refuse(InvalidLocalCsvInt64))
       }
-      row[header[index]] = Json::string(text)
-    }
-    if !key_fields.is_empty() {
-      let identity = Json::array(
-        key_fields.map(index => Json::string(record[index])),
-      ).stringify()
-      if observed_keys.contains(identity) {
-        return Err(refuse(DuplicateLocalCsvKey))
+      guard @encode.quoted_string_construction_extent(text) is Some((bytes, _)) else {
+        return Err(refuse(InvalidLocalCsvEncoding))
       }
-      observed_keys[identity] = ()
+      row_bytes += bytes
     }
-    let row_wire = Json::object(row).stringify()
-    guard rows_per_page > 0 &&
-      max_page_bytes >= 2 &&
-      @scalar.admit_utf8_length(row_wire, max_page_bytes - 2) is Ok(row_bytes) else {
+    guard rows_per_page > 0 && row_bytes <= max_page_bytes.to_int64() - 2L else {
       return Err(refuse(LocalFilesPageBytesLimit))
     }
+    let row_bytes = row_bytes.to_int()
     if page_rows > 0 &&
       (page_rows == rows_per_page || row_bytes >= max_page_bytes - used_bytes) {
       if single_page {
         return Err(refuse(LocalFilesPageBytesLimit))
+      }
+      if keys is Some(keys) {
+        match keys.flush(measure_keys, refuse) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
       }
       page.write_char(']')
       match deliver(page.to_string()) {
@@ -292,11 +331,31 @@ fn[E] visit_local_csv_pages(
       page_rows = 0
       used_bytes = 2
     }
+    if keys is Some(keys) {
+      let identity = Json::array(
+        key_fields.map(index => Json::string(record[index])),
+      ).stringify()
+      if keys.observed.contains(identity) || keys.pending.contains(identity) {
+        return Err(refuse(DuplicateLocalCsvKey))
+      }
+      keys.pending[identity] = ()
+      keys.pending_units += identity.length().to_int64()
+      if keys.pending.length() == local_csv_key_batch_rows {
+        match keys.flush(measure_keys, refuse) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+      }
+    }
     if page_rows > 0 {
       page.write_char(',')
       used_bytes += 1
     }
-    page.write_string(row_wire)
+    let row : Map[String, Json] = Map([])
+    for index, text in record {
+      row[header[index]] = Json::string(text)
+    }
+    page.write_string(Json::object(row).stringify())
     used_bytes += row_bytes
     page_rows += 1
     count += 1
@@ -304,6 +363,84 @@ fn[E] visit_local_csv_pages(
   if used_bytes > max_page_bytes {
     return Err(refuse(LocalFilesPageBytesLimit))
   }
+  if keys is Some(keys) {
+    match keys.flush(measure_keys, refuse) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
   page.write_char(']')
   deliver(page.to_string()).map(_ => count)
+}
+
+///|
+priv struct LocalCsvKeys {
+  observed : Map[String, Unit]
+  pending : Map[String, Unit]
+  mut observed_units : Int64
+  mut pending_units : Int64
+}
+
+///|
+fn local_csv_key_map_bytes(
+  entries : Int64,
+  units : Int64,
+  buckets : Int64?,
+) -> Int64? {
+  let inventory = match buckets {
+    Some(count) => @shape.map_retained_extent(1L, count, entries)
+    None =>
+      @shape.map_construction_extent(1L, entries).map(value => {
+        record_headers: value.record_headers,
+        reference_slots: value.reference_slots,
+        scalar_words: value.scalar_words,
+      })
+  }
+  guard inventory is Some(map) else { return None }
+  @execution.preparation_representation_cost({
+    record_headers: map.record_headers + entries,
+    reference_slots: map.reference_slots,
+    scalar_words: map.scalar_words,
+    owned_utf16_units: units,
+    owned_wire_bytes: 0L,
+  })
+}
+
+///|
+// The page allowance already backs the staged strings and pending Map. Before
+// inserting in the file-wide Map, back the actual entries and original text,
+// including the existing Map growth overlap. Return that overlap when done.
+fn[E] LocalCsvKeys::flush(
+  self : Self,
+  measure : (Int64) -> Result[Unit, E],
+  refuse : (LocalCsvPageIssue) -> E,
+) -> Result[Unit, E] {
+  if self.pending.is_empty() {
+    return Ok(())
+  }
+  let entries = self.observed.length().to_int64() +
+    self.pending.length().to_int64()
+  let units = self.observed_units + self.pending_units
+  guard local_csv_key_map_bytes(entries, units, None) is Some(peak) else {
+    return Err(refuse(InvalidLocalCsvLimits))
+  }
+  match measure(peak) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  for key, _ in self.pending {
+    self.observed[key] = ()
+  }
+  self.observed_units = units
+  self.pending.clear()
+  self.pending_units = 0L
+  guard local_csv_key_map_bytes(
+      entries,
+      units,
+      Some(@map_capacity.map_bucket_capacity(self.observed).to_int64()),
+    )
+    is Some(retained) else {
+    return Err(refuse(InvalidLocalCsvLimits))
+  }
+  measure(retained)
 }

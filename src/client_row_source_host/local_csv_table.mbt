@@ -19,9 +19,79 @@ pub(all) struct LocalCsvPageTransport {
 }
 
 ///|
-/// Keep the installed Local File transport dimensions for this exact table.
-/// Cover the read block, raw file, decoded fields, key index and RowRun wire
-/// that coexist before the original reader can close.
+let local_csv_key_batch_rows : Int32 = 1024
+
+///|
+// The original bounded FD reader holds the destination and one read block
+// (including its original and copied bytes), then converts the destination
+// into immutable Bytes after closing the FD.
+fn local_csv_read_workspace(bytes : Int64) -> Int64? {
+  let block = 65536L
+  guard @execution.checked_preparation_add_product(bytes, block, 2L)
+    is Some(reading) &&
+    @execution.checked_preparation_add_product(0L, bytes, 2L) is Some(freeze) else {
+    return None
+  }
+  Some(Int64::max(reading, freeze))
+}
+
+///|
+fn local_csv_header_bytes(names : Array[String]) -> Int64 {
+  // A decoded UTF-16 unit occupies at most three UTF-8 bytes. CSV quote
+  // escapes and separators do not occupy decoded field storage.
+  names.fold(init=0L, (total, name) => total + 3L * name.length().to_int64())
+}
+
+///|
+// Only one page, its current record, and an uncommitted batch of keys are
+// temporary. The retained uniqueness Map is priced separately as it grows.
+fn local_csv_page_workspace(
+  table : LocalCsvTable,
+  page_bytes : Int64,
+  rows : Int64,
+) -> Int64? {
+  let width = table.column_names.length().to_int64()
+  let batch = if table.keys.is_empty() {
+    0L
+  } else {
+    Int64::min(rows, local_csv_key_batch_rows.to_int64())
+  }
+  guard @shape.collection_construction_extent({
+      records: 12L + 3L * width + batch,
+      record_references: 16L + 4L * width,
+      record_words: 24L + 4L * width,
+      reference_arrays: 4L,
+      reference_items: 4L * width,
+      scalar_arrays: 1L,
+      scalar_items: width,
+      maps: 4L,
+      map_entries: 3L * width + batch,
+    })
+    is Some(slots) &&
+    // The page writer (backing and String), one decoded record with its
+    // current unescape copy, record/key writers and output, and staged key
+    // text each overlap at most one page of their respective UTF-16 units.
+    @execution.checked_preparation_add_product(
+      6L * local_csv_header_bytes(table.column_names),
+      page_bytes,
+      12L,
+    )
+    is Some(text) else {
+    return None
+  }
+  @execution.preparation_representation_cost({
+    record_headers: slots.record_headers,
+    reference_slots: slots.reference_slots,
+    scalar_words: slots.scalar_words,
+    owned_utf16_units: text,
+    owned_wire_bytes: page_bytes,
+  })
+}
+
+///|
+/// Quote the known read and page constructors for the exact selected file
+/// geometry. The row ceiling still limits admission, without reserving keys
+/// for rows the physical file may never contain.
 pub fn LocalCsvTable::page_transport(
   self : LocalCsvTable,
   max_file_bytes : Int64,
@@ -31,24 +101,17 @@ pub fn LocalCsvTable::page_transport(
   if max_file_bytes < 0L || max_page_bytes <= 0L || max_rows <= 0L {
     return None
   }
-  let transfer_bytes = max_file_bytes
-  guard @execution.checked_preparation_add_product(65536L, transfer_bytes, 32L)
-    is Some(input_and_fields) &&
-    @execution.checked_preparation_add_product(
-      input_and_fields, max_page_bytes, 8L,
-    )
-    is Some(through_row_run) &&
-    @execution.checked_preparation_add_product(through_row_run, max_rows, 256L)
-    is Some(through_keys) &&
-    @execution.checked_preparation_add_product(
-      through_keys,
-      self.column_names.length().to_int64(),
-      256L,
-    )
-    is Some(execution_bytes) else {
+  guard local_csv_read_workspace(max_file_bytes) is Some(reading) &&
+    local_csv_page_workspace(self, max_page_bytes, max_rows) is Some(page) &&
+    @execution.checked_preparation_add_product(page, max_file_bytes, 1L)
+    is Some(parsing) else {
     return None
   }
-  Some({ transfer_bytes, execution_bytes, max_rows, })
+  Some({
+    transfer_bytes: max_file_bytes,
+    execution_bytes: Int64::max(reading, parsing),
+    max_rows,
+  })
 }
 
 ///|

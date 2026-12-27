@@ -108,3 +108,83 @@ test "Local CSV uses independent exact raw record and JSON output limits" {
     Err(LocalFilesPageBytesLimit),
   )
 }
+
+///|
+test "Local CSV reserves measured key growth before a later page and returns the growth overlap" {
+  // Two one-row pages with exact UTF-16 keys ["é"] and ["😀"].
+  let body = @utf8.encode("key\né\n😀\n")
+  let first_units = 5L
+  let both_units = 11L
+  let first_peak = local_csv_key_map_bytes(1L, first_units, None).unwrap()
+  let second_peak = local_csv_key_map_bytes(2L, both_units, None).unwrap()
+  let other_workspace = body.length().to_int64() + 4096L
+  for short in [0L, 1L] {
+    let ledger = @resources.create_ledger({
+      planning_work: 0,
+      attempts: 1,
+      holdings: 0,
+      transfer_bytes: body.length().to_int64(),
+      retained_bytes: 0L,
+      execution_bytes: other_workspace + second_peak - short,
+    }).unwrap()
+    let reservation = @resources.reserve_attempt(
+      ledger,
+      body.length().to_int64(),
+      0L,
+      other_workspace,
+    ).unwrap()
+    let pages : Array[String] = []
+    let amounts : Array[Int64] = []
+    let result = visit_local_csv_pages(
+      body,
+      ["key"],
+      [false],
+      ["key"],
+      body.length(),
+      body.length(),
+      2,
+      64,
+      1,
+      wire => {
+        pages.push(wire)
+        amounts.push(@resources.ledger_usage(ledger).reserved_execution_bytes)
+        Ok(())
+      },
+      issue => "CSV: " + local_csv_page_issue_code(issue),
+      measure_keys=bytes => {
+        let needed = other_workspace + bytes
+        let (_, reserved) = @resources.reservation_capacity_amounts(
+          ledger, reservation,
+        ).unwrap()
+        if needed >= reserved {
+          @resources.grow_execution_reservation_capacity(
+            ledger, reservation, 0L, needed,
+          ).map_err(_ => "capacity")
+        } else {
+          @resources.reduce_execution_reservation(ledger, reservation, needed).map_err(_ => {
+              "return"
+            },
+          )
+        }
+      },
+    )
+    assert_eq(pages[0], "[{\"key\":\"é\"}]")
+    assert_true(amounts[0] < other_workspace + first_peak)
+    assert_true(amounts[0] > other_workspace)
+    if short == 0L {
+      assert_eq(result, Ok(2))
+      assert_eq(pages[1], "[{\"key\":\"😀\"}]")
+      assert_true(amounts[1] < other_workspace + second_peak)
+      assert_true(amounts[1] > amounts[0])
+    } else {
+      assert_eq(result, Err("capacity"))
+      assert_eq(pages.length(), 1)
+      assert_eq(
+        @resources.ledger_usage(ledger).reserved_execution_bytes,
+        amounts[0],
+      )
+    }
+    @resources.settle_reservation(ledger, reservation).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
+  }
+}
