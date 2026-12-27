@@ -1043,25 +1043,9 @@ describe('signed Model claim recovery', {concurrency: true}, () => {
     assertSends(f, []);
   });
 
-  test(`public Model ${transport}: cancelled preparation closes after the Host stops during cleanup`, async t => {
-    const f = await fixture(t, {transport});
-    const pending = f.phase('cancel-crash-before-stop', {}, 77);
-    assert.equal(pending.boundary, 'cancellation_saved_before_physical_stop');
-    assert.equal(pending.detail.status, 'waiting_checkpoint');
-    assert.equal(pending.detail.control.cancellation_requested, true);
-    assert.equal(pending.detail.control.physical_stop, 'unknown');
-    const stored = combinedWaitingClosure(f, pending.ref);
-    assert.equal(stored.status, 'waiting_checkpoint');
-    assert.ok(stored.cancelHead);
-    assert.equal(stored.acceptedCancellations, 1);
-    assert.equal(stored.pending, 1);
-    const restarted = f.phase('resume');
-    assertSameRun(pending, restarted);
-    assert.equal(restarted.status, 'cancelled');
-    assertSends(f, []);
-    assert.equal(combinedWaitingClosure(f, pending.ref).pending, 0);
-  });
-
+  // run_checkpoint_wbtest.mbt holds the original producer across cancellation
+  // and proves its return before cold stop confirmation. A process exit alone
+  // cannot attest to that return (protocols/run.md, client-cancellation-stop-evidence).
   test(`public Model ${transport}: cancellation of a waiting Run fences all sends across restart`, async t => {
     const f = await fixture(t, {transport, adopted: true, permitCancellation: true});
     const waiting = f.phase('wait');
