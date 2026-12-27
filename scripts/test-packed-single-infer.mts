@@ -63,7 +63,7 @@ async ({root, directory, run, recordTarball}) => {
           'capture', 'approval-approve', 'approval-stop-cancel'];
       if (!approvalOnly) modes.push('settled-cancel');
       if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'capture-partial', 'replay-partial',
-        'capture-unknown', 'capture-first-unknown', ...Array<string>(3).fill('complete-first-owner'),
+        'capture-unknown', 'replay-unknown', 'capture-first-unknown', ...Array<string>(3).fill('complete-first-owner'),
         'replay-unstarted', 'decision-allow', 'decision-permit',
         'concurrent-capacity', 'concurrent-capacity');
       if (transport === 'http' && (withAcquired || cancellationOnly)) {
@@ -74,6 +74,7 @@ async ({root, directory, run, recordTarball}) => {
         ? [{mode, transport, input: 'routine'}, {mode, transport, input: 'moderate'}]
         : mode === 'capture-unknown'
           ? [{mode, transport, input: 'urgent'}, {mode, transport, input: 'routine'}]
+          : mode === 'replay-unknown' ? [{mode, transport, input: 'moderate'}]
           : [{mode, transport, ...(mode === 'capture-partial' || mode === 'capture-first-unknown'
             ? {input: 'urgent'} : {})}]);
       // The DuckDB case records the verified provider input in the ledger.

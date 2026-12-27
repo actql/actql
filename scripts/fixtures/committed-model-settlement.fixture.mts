@@ -125,14 +125,14 @@ export function readOriginalModelCalls(path: string, runDefinitionCid: string, c
       bytes += ordinal.body.length + entry.body.length;
       rows++;
       const settlement = read.get('client_model_call_settlements', attemptCid);
-      if (settlement === undefined) return {kind: 'unknown', attemptCid} as const;
+      const entryDigest = 'sha256:' + createHash('sha256').update(entry.body).digest('hex');
+      if (settlement === undefined) return {kind: 'unknown', attemptCid, entryDigest, scopeCid} as const;
       assert(settlement.revision === 0 && settlement.body instanceof Uint8Array);
       const saved = JSON.parse(Buffer.from(settlement.body).toString('utf8'));
       assert.deepEqual({slot: saved.slot, request_scope_cid: saved.request_scope_cid,
         run_definition_cid: saved.run_definition_cid}, binding);
       assert.equal(saved.scope_cid, scopeCid);
       assert.equal(saved.attempt_cid, attemptCid);
-      const entryDigest = 'sha256:' + createHash('sha256').update(entry.body).digest('hex');
       assert.equal(saved.entry_digest, entryDigest);
       assert(saved.evidence.some(({role}: {role: string}) => role === 'model_slot_capture'));
       bytes += settlement.body.length;

@@ -398,7 +398,7 @@ test('packed INFER metadata retains the authored Local environment and Model ide
 });
 
 test('the full packed INFER runner executes capacity, process-loss cuts and the HTTPS receive cut', () => {
-  const controls = ['capture-partial', 'replay-partial', 'capture-unknown', 'replay-unknown',
+  const controls = ['capture-partial', 'replay-partial', 'capture-unknown', 'replay-unknown', 'replay-unknown-cold',
     'capture-first-unknown', 'replay-first-unknown', 'complete-first-owner', 'capture-before-model-entry',
     'replay-before-model-entry', 'concurrent-capacity'];
   const receiveCut = 'model-during-body-receive';
