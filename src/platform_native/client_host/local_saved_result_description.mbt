@@ -207,11 +207,39 @@ fn NativeLocalJournalReadQueries::stage_saved_result_description(
   guard self.physical_header(ReadKey(original.deletion.target())) is Ok(None) else {
     return Err(CustodyLost)
   }
+  prepare_saved_result_description_write_plan(
+    clock,
+    [original.head, original.record],
+    grant_use,
+    target => self.physical_header(target),
+    exact => self.match_journal_plan_guards(exact) is Ok(_),
+  ).bind(plan => {
+    self
+    .stage_journal_write_plan(plan)
+    .map_err(failure => {
+      match failure {
+        JournalStageConflict(cause) | JournalStageFailed(cause) => cause
+      }
+    })
+  })
+}
+
+///|
+fn prepare_saved_result_description_write_plan(
+  clock : @host.ClientJournalPhysicalWritePlan,
+  result_guards : FixedArray[@host.ClientJournalPhysicalExactRow],
+  grant_use : @host.ClientManifestReadUse,
+  observe : (@host.ClientJournalPhysicalReadTarget) -> Result[
+    @host.ClientJournalPhysicalHeader?,
+    @sqlite.NativeSqliteIssue,
+  ],
+  matches : (FixedArray[@host.ClientJournalPhysicalExactRow]) -> Bool,
+) -> Result[@host.ClientJournalPhysicalWritePlan, NativeClientRunJournalIssue] {
   let issue : Ref[NativeClientRunJournalIssue?] = Ref(None)
   let changes = Array(capacity=2)
   let staged = grant_use.stage(
     target => {
-      match self.physical_header(target) {
+      match observe(target) {
         Ok(value) => value
         Err(cause) => {
           issue.val = Some(Physical(cause))
@@ -219,7 +247,7 @@ fn NativeLocalJournalReadQueries::stage_saved_result_description(
         }
       }
     },
-    exact => self.match_journal_plan_guards(exact) is Ok(_),
+    matches,
     change => changes.push(change),
   )
   if issue.val is Some(issue) {
@@ -228,23 +256,13 @@ fn NativeLocalJournalReadQueries::stage_saved_result_description(
   if staged is Err(_) {
     return Err(CustodyLost)
   }
-  let plan : @host.ClientJournalPhysicalWritePlan = {
+  Ok({
     guards: FixedArray::from_array(
-      clock.guards
-      .iter()
-      .concat([original.head, original.record].iter())
-      .collect(),
+      clock.guards.iter().concat(result_guards.iter()).collect(),
     ),
     mutations: FixedArray::from_array(
       clock.mutations.iter().concat(changes.iter()).collect(),
     ),
     exact_replacement: None,
-  }
-  self
-  .stage_journal_write_plan(plan)
-  .map_err(issue => {
-    match issue {
-      JournalStageConflict(cause) | JournalStageFailed(cause) => cause
-    }
   })
 }

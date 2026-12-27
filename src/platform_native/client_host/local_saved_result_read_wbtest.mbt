@@ -68,3 +68,160 @@ test "saved Result START refuses a missing or rolled-back confirmed clock" {
   }
   assert_eq(reads.val, 2)
 }
+
+///|
+#cfg(target="native")
+test "Result description keeps one clock revision and manifest use across commit reply loss" {
+  let clock_key = "sha256:" + "6".repeat(64)
+  let grant_cid = "sha256:" + "7".repeat(64)
+  let before = b"2026-12-06T01:00:00.000Z"
+  let at = "2026-12-06T01:00:00.001Z"
+  let grant = @host.prepare_client_manifest_read_use(
+    "manifest_read_grant",
+    grant_cid,
+    "{}",
+    "same-description",
+    1L,
+    _ => true,
+  ).unwrap()
+  let write = (database : @sqlite.Database) => {
+    let observe = (target : @host.ClientJournalPhysicalReadTarget) => {
+      let observed = match target {
+        @host.ReadKey(key) =>
+          database
+          .read_header(key.namespace_name, key.key)
+          .map(header => (key.key, header))
+        @host.ReadAfter(key) =>
+          database.observe_scan_body_extent(key.namespace_name, key.key)
+      }
+      match observed {
+        Ok((key, header)) =>
+          Ok(
+            Some(@host.ClientJournalPhysicalHeader::{
+              key,
+              revision: header.revision,
+              body_bytes: header.body_bytes,
+            }),
+          )
+        Err(@sqlite.NotFound) => Ok(None)
+        Err(issue) => Err(issue)
+      }
+    }
+    let match_row = (exact : @host.ClientJournalPhysicalExactRow) => {
+      database.read(exact.namespace_name, exact.row.key) is Ok(row) &&
+      row.revision == exact.row.revision &&
+      row.body == exact.row.body
+    }
+    let clock = prepare_native_saved_result_clock(clock_key, at, target => {
+      database
+      .read(target.key.namespace_name, target.key.key)
+      .map(value => {
+        Some(@host.ClientJournalPhysicalRow::{
+          key: target.key.key,
+          revision: value.revision,
+          body: value.body,
+        })
+      })
+      .map_err(issue => @publication_store.Database(issue))
+    }).unwrap()
+    let plan = prepare_saved_result_description_write_plan(
+      clock,
+      [],
+      grant,
+      observe,
+      exact => exact.iter().all(match_row),
+    ).unwrap()
+    let journal = open_native_client_run_journal(database, 8).unwrap()
+    journal
+    .transaction_with_reads(
+      () => {
+        plan.stage(
+          guards => {
+            if guards.iter().all(match_row) {
+              Ok(())
+            } else {
+              Err(CustodyLost)
+            }
+          },
+          _ => Err(CustodyLost),
+          change => {
+            let { namespace_name, key, } = change.target
+            let saved = match change.expected_revision {
+              None => database.insert(namespace_name, key, change.body)
+              Some(revision) =>
+                database.compare_exchange(
+                  namespace_name,
+                  key,
+                  revision,
+                  change.body,
+                )
+            }
+            saved.map(_ => true).map_err(issue => Physical(issue))
+          },
+          exact => Ok(match_row(exact)),
+          CustodyLost,
+        )
+      },
+      reads=Some(standalone_journal_access(database).reads),
+    )
+    .map(_ => plan.mutations.length())
+  }
+  for committed in [false, true] {
+    let name = "description-clock-and-use-" + committed.to_string()
+    let database = epoch_test_database(name)
+    initialize_native_client_run_journal(database).unwrap()
+    assert_eq(database.insert("trusted_clock", clock_key, before).unwrap(), 0L)
+    if committed {
+      client_test_fail_commit_reply(database, 1)
+    } else {
+      client_test_fail_commit(database, 1)
+    }
+    assert_true(
+      write(database) is Err(JournalStepFailed(step, None)) &&
+      journal_test_original_commit_failure(step, committed),
+    )
+    if !committed {
+      database.rollback().unwrap()
+    }
+    database.close_checked().unwrap()
+
+    let reopened = epoch_test_database(name)
+    defer reopened.close_checked().unwrap()
+    let uses = "manifest_read_grant_use"
+    let original_clock = reopened.read("trusted_clock", clock_key).unwrap()
+    assert_eq(original_clock.revision, if committed { 1L } else { 0L })
+    assert_eq(
+      original_clock.body,
+      if committed {
+        @utf8.encode(at)
+      } else {
+        before
+      },
+    )
+    assert_eq(reopened.scan_after(uses, "") is Ok(_), committed)
+    assert_eq(
+      reopened.read("publication_contract", grant_cid) is Ok(_),
+      committed,
+    )
+    assert_eq(write(reopened).unwrap(), if committed { 0 } else { 3 })
+
+    let saved_clock = reopened.read("trusted_clock", clock_key).unwrap()
+    assert_eq((saved_clock.revision, saved_clock.body), (1L, @utf8.encode(at)))
+    let saved_use = reopened.scan_after(uses, "").unwrap()
+    assert_true(
+      reopened.scan_after(uses, saved_use.key) is Err(@sqlite.NotFound),
+    )
+    assert_eq(saved_use.revision, 0L)
+    assert_eq(write(reopened).unwrap(), 0)
+    let repeated_clock = reopened.read("trusted_clock", clock_key).unwrap()
+    let repeated_use = reopened.scan_after(uses, "").unwrap()
+    assert_eq(
+      (repeated_clock.revision, repeated_clock.body),
+      (saved_clock.revision, saved_clock.body),
+    )
+    assert_eq(
+      (repeated_use.key, repeated_use.revision, repeated_use.body),
+      (saved_use.key, saved_use.revision, saved_use.body),
+    )
+  }
+}
