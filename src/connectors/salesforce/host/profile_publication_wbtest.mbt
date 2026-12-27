@@ -1,21 +1,26 @@
 ///|
 test "Salesforce Profiles save Describe evidence that the adopted Source and Effect restore" {
-  let site_wire =
+  let site_text =
     #|{"version":"actql-installed-salesforce-site/0.1","apiOrigin":"https://127.0.0.1:62618","apiVersion":"v61.0","orgId":"00D000000000001EAA","connectionRevision":"connection-revision-a","credentialAuthorityId":"issuer-a","credentialKeyId":"key-a","credentialPrivateKeyPath":"/fixture/key.pem","environment":"test","journalRoot":"/fixture/credential-journal","namespaceId":"namespace-a","siteGeneration":1,"siteKey":"salesforce-site"}
-  let site_wire = test_effect_publication_cursor(site_wire)
-  let site = @local.admit_installed_http_source_site_with_fields(
-    site_wire,
-    "actql-installed-salesforce-site/0.1",
-    ["apiVersion", "orgId", "connectionRevision"],
-  ).unwrap()
-  let input : @local.InstalledHttpProfilePublicationInput = {
-    connector_id: "salesforce",
-    principal: "principal-a",
-    profile: test_effect_publication_cursor(test_effect_publication_profile),
-    effect: true,
-    site,
-    site_fields: @decode.open_object(site_wire).unwrap(),
+  let effect_input = fn(
+    text : String,
+  ) -> @local.InstalledHttpProfilePublicationInput {
+    let site_wire = test_effect_publication_cursor(text)
+    let site = @local.admit_installed_http_source_site_with_fields(
+      site_wire,
+      "actql-installed-salesforce-site/0.1",
+      ["apiVersion", "orgId", "connectionRevision"],
+    ).unwrap()
+    {
+      connector_id: "salesforce",
+      principal: "principal-a",
+      profile: test_effect_publication_cursor(test_effect_publication_profile),
+      effect: true,
+      site,
+      site_fields: @decode.open_object(site_wire).unwrap(),
+    }
   }
+  let input = effect_input(site_text)
   let plan = publish_installed_salesforce_profile(input).unwrap()
   assert_eq(plan.connection, "salesforce:00D000000000001EAA")
   assert_eq(plan.reads.length(), 1)
@@ -72,15 +77,18 @@ test "Salesforce Profiles save Describe evidence that the adopted Source and Eff
   )
   let source_profile =
     #|{"connectorId":"salesforce","publicationPath":"/fixture/source.json","resources":["Test_Record__c"],"metadataResources":{}}
-  let plan = publish_installed_salesforce_profile({
-    ..input,
-    profile: test_effect_publication_cursor(source_profile),
-    effect: false,
-  }).unwrap()
+  let read_plan = fn(selected : @local.InstalledHttpProfilePublicationInput) {
+    publish_installed_salesforce_profile({
+      ..selected,
+      profile: test_effect_publication_cursor(source_profile),
+      effect: false,
+    }).unwrap()
+  }
+  let plan = read_plan(input)
   let source = ((plan.observe)(occurrence, receipts).unwrap().seal)(None).unwrap()
   let original = test_effect_publication_cursor(@utf8.decode(source.original))
   let published = source.document
-  let (source, _, _) = restore_selected_salesforce_source_publication(
+  let (source, initial, _) = restore_selected_salesforce_source_publication(
     test_publication_site(1),
     original,
     "salesforce",
@@ -88,6 +96,7 @@ test "Salesforce Profiles save Describe evidence that the adopted Source and Eff
     test_publication_declaration_limits,
     _ => true,
   )
+  assert_eq(initial.observation_cid, restored.observation.cid)
   assert_eq(source.declaration.catalog_cid, generation.declaration.catalog_cid)
   let (schemas, capabilities) = @rows.row_declaration_evidence_members(
     generation.declaration,
@@ -104,6 +113,48 @@ test "Salesforce Profiles save Describe evidence that the adopted Source and Eff
     declared.get("evidence_capabilities"),
     Some(Json::array(capabilities.map(Json::string))),
   )
+
+  // Keep the Describe receipt and declarations fixed. Both publications
+  // must identify the same observation, including its Site and occurrence.
+  let moved = effect_input(
+    site_text.replace(old="\"siteGeneration\":1", new="\"siteGeneration\":2"),
+  )
+  let next = { ..occurrence, occurrence: "declare-1797493497097-1", }
+  for (selected, revision, event) in [(moved, 2, occurrence), (input, 1, next)] {
+    let effect = publish_installed_salesforce_profile(selected).unwrap()
+    let observed = (effect.observe)(event, receipts).unwrap()
+    let bytes = (observed.seal)(Some(environment)).unwrap().original
+    let effect_wire = @utf8.decode(bytes)
+    let changed = test_restore_effect_publication(
+      effect_wire, revision, environment,
+    )
+    assert_true(changed.observation.cid != restored.observation.cid)
+    assert_eq(
+      observed.declaration.catalog_cid,
+      generation.declaration.catalog_cid,
+    )
+    let read = read_plan(selected)
+    let issued = ((read.observe)(event, receipts).unwrap().seal)(None).unwrap()
+    let (_, current, _) = restore_selected_salesforce_source_publication(
+      test_publication_site(revision),
+      test_effect_publication_cursor(@utf8.decode(issued.original)),
+      "salesforce",
+      ["Test_Record__c"],
+      test_publication_declaration_limits,
+      _ => true,
+    )
+    assert_eq(current.observation_cid, changed.observation.cid)
+    let mixed = effect_wire.replace(
+      old=current.observation_cid,
+      new=initial.observation_cid,
+    )
+    let rejected = Ok(
+      test_restore_effect_publication(mixed, revision, environment),
+    ) catch {
+      issue => Err(issue)
+    }
+    assert_true(rejected is Err(ForeignSalesforceEffectPublication))
+  }
 
   let names = Array::makei(201, index => {
     if index == 200 {
