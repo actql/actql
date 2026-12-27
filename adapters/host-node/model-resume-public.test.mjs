@@ -636,8 +636,11 @@ test('public Model: another process cannot recover the same combined direct Run'
   assert.equal(resumed.status, 'succeeded');
   assert.deepEqual(resumed.rows, expectedRows(3));
   assert.deepEqual(prefix(), saved);
-  assert.equal(f.read('contending-process.json').status, 1);
-  assert.equal(f.read('contending-open-result.json').error.code, 'PublicationStoreBusy');
+  assert.equal(f.read('contending-process.json').status, 0);
+  const observer = f.read('contending-open-result.json');
+  assertSameRun(resumed, observer);
+  assert.equal(observer.status, 'running');
+  assert.equal(observer.calls, 3);
   assertSends(f, ['alpha', 'bravo', 'charlie']);
   assertSameRun(resumed, f.phase('resume-again'));
   assertSends(f, ['alpha', 'bravo', 'charlie']);
