@@ -575,6 +575,7 @@ fn NativeLocalJournalCapture::read_adopted_sdk_check_environment_in_original_rea
 pub fn NativeLocalJournalCapture::retain_adopted_sdk_site_check_wire_in_original_read(
   self : Self,
   environment : @checked.CheckEnvironment,
+  original_catalog? : @environment.CatalogContents,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard self.async_read is Some(installing) &&
     installing.entry.ownership is HostInstallation &&
@@ -595,9 +596,34 @@ pub fn NativeLocalJournalCapture::retain_adopted_sdk_site_check_wire_in_original
     local_runtime_check_environment_is_original(wire, file) else {
     return Err(CustodyLost)
   }
+  if original_catalog is Some(catalog) &&
+    !physical_equal(
+      wire,
+      @environment.contract_registry_environment(
+        @environment.catalog_registry(catalog),
+      ),
+    ) {
+    return Err(CustodyLost)
+  }
+  if self.installed_source_check_wire is Some(current) {
+    guard physical_equal(current.wire, wire) &&
+      current.file.generation == file.generation &&
+      current.file.content_cid == file.content_cid &&
+      (
+        original_catalog is None ||
+        (
+          original_catalog is Some(catalog) &&
+          current.catalog is Some(saved) &&
+          physical_equal(catalog, saved)
+        )
+      ) else {
+      return Err(CustodyLost)
+    }
+    return Ok(())
+  }
   guard @execution.preparation_representation_cost({
       record_headers: 1L,
-      reference_slots: 2L,
+      reference_slots: 3L,
       scalar_words: 0L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -606,7 +632,11 @@ pub fn NativeLocalJournalCapture::retain_adopted_sdk_site_check_wire_in_original
     self.fund_saved_result_read_metadata(bytes, bytes) else {
     return Err(ConfigurationLimit)
   }
-  self.installed_source_check_wire = Some((file, wire))
+  self.installed_source_check_wire = Some({
+    file,
+    wire,
+    catalog: original_catalog,
+  })
   Ok(())
 }
 
@@ -619,19 +649,11 @@ fn NativeLocalJournalCapture::read_adopted_check_wire_in_original_read(
   self
   .selected_configuration_in_original_read(name)
   .bind(body => {
-    if self.installed_source_check_wire is Some((original, wire)) &&
-      original.name == name {
-      guard self.opening is JournalAcquired(host) &&
-        host.session.settings.files.iter().find_first(file => file.name == name)
-        is Some(file) &&
-        file.generation == original.generation &&
-        file.content_cid == original.content_cid &&
-        body == original.body &&
-        @environment.cid(wire) == evidence &&
-        local_runtime_check_environment_is_original(wire, file) else {
-        return Err(CustodyLost)
-      }
-      return Ok(wire)
+    if self.installed_source_check_wire is Some(saved) &&
+      saved.file.name == name {
+      return self
+        .match_installed_source_check_original(saved, body, evidence)
+        .map(_ => saved.wire)
     }
     let utf16 = body.length().to_int64() * 2L
     if !self.fund_saved_result_read_metadata(utf16, utf16) {
@@ -643,6 +665,52 @@ fn NativeLocalJournalCapture::read_adopted_check_wire_in_original_read(
       evidence,
       original_body=body,
     )
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::match_installed_source_check_original(
+  self : Self,
+  saved : NativeLocalInstalledSourceCheckOriginal,
+  body : Bytes,
+  evidence : String,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let original = saved.file
+  guard self.opening is JournalAcquired(host) &&
+    host.session.settings.files
+    .iter()
+    .find_first(file => file.name == original.name)
+    is Some(file) &&
+    file.generation == original.generation &&
+    file.content_cid == original.content_cid &&
+    body == original.body &&
+    @environment.cid(saved.wire) == evidence &&
+    local_runtime_check_environment_is_original(saved.wire, file) else {
+    return Err(CustodyLost)
+  }
+  Ok(())
+}
+
+///|
+fn NativeLocalJournalCapture::installed_source_catalog_in_original_read(
+  self : Self,
+  environment : @checked.CheckEnvironment,
+) -> Result[@environment.CatalogContents?, NativeLocalAdoptionIssue] {
+  guard self.installed_source_check_wire is Some(saved) &&
+    saved.catalog is Some(catalog) &&
+    physical_equal(saved.wire, @checked.checking_environment_wire(environment)) else {
+    return Ok(None)
+  }
+  guard self.retained_operator_settings() is Some((_, name, evidence)) &&
+    name == saved.file.name else {
+    return Err(CustodyLost)
+  }
+  self
+  .selected_configuration_in_original_read(name)
+  .bind(body => {
+    self
+    .match_installed_source_check_original(saved, body, evidence)
+    .map(_ => Some(catalog))
   })
 }
 

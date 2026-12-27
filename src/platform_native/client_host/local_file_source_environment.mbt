@@ -355,14 +355,23 @@ fn native_local_source_publication_from_members(
   environment : @checked.CheckEnvironment,
   aliases : Array[Json],
   updates : Array[Json]?,
+  original_catalog? : @environment.CatalogContents,
 ) -> Result[
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
 ] {
   native_local_file_publication_wire(environment, aliases, updates).bind(wire => {
-    @source_publication.prepare_published_query_environment(environment, wire)
-    .map(value => (value, wire))
-    .map_err(issue => Publication(issue))
+    let prepared = match original_catalog {
+      Some(catalog) =>
+        @source_publication.prepare_published_query_environment_with_original_catalog(
+          environment, wire, catalog,
+        )
+      None =>
+        @source_publication.prepare_published_query_environment(
+          environment, wire,
+        )
+    }
+    prepared.map(value => (value, wire)).map_err(issue => Publication(issue))
   })
 }
 
@@ -670,7 +679,21 @@ pub fn native_local_request_source_publication(
       updates = Some(linked_updates)
     }
   }
-  native_local_source_publication_from_members(environment, aliases, updates)
+  let selected_catalog = match (journal, installed) {
+    (Some(journal), Some(_)) =>
+      journal.installed_source_catalog_in_original_read(environment)
+    _ => Ok(None)
+  }
+  selected_catalog
+  .map_err(issue => NativeLocalFilePreparationIssue::Authority(issue))
+  .bind(original_catalog => {
+    native_local_source_publication_from_members(
+      environment,
+      aliases,
+      updates,
+      original_catalog?,
+    )
+  })
 }
 
 ///|

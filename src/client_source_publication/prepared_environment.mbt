@@ -136,7 +136,7 @@ let publication_source_catalog_limits : @program_check.SourceCatalogLimits = {
 }
 
 ///|
-let publication_catalog_contents_limits : @check_environment.Limits = {
+pub let publication_catalog_contents_limits : @check_environment.Limits = {
   max_bytes: 1048576,
   max_nodes: 16384,
   max_depth: 32,
@@ -292,6 +292,23 @@ pub fn prepare_published_query_environment(
 }
 
 ///|
+/// Interpret the publication against the caller's already funded Catalog.
+/// The checker still requires the identical Environment wire.
+pub fn prepare_published_query_environment_with_original_catalog(
+  environment : @program_check.CheckEnvironment,
+  publication : String,
+  catalog : @check_environment.CatalogContents,
+) -> Result[PreparedPublishedQueryEnvironment, PublicationIssue] {
+  prepare_published_query_environment_with_readers(
+    environment,
+    publication,
+    source_publication_cursor,
+    publication_read_catalog,
+    original_contents=Some(catalog),
+  )
+}
+
+///|
 fn prepare_published_query_environment_with_reader(
   environment : @program_check.CheckEnvironment,
   publication : String,
@@ -327,9 +344,10 @@ fn prepare_published_query_environment_with_readers(
     @program_check.SourceCatalogLimits,
     @check_environment.Limits?,
   ) -> @program_check.PreparedSourceCatalog raise @program_check.EnvironmentFailure,
+  original_contents~ : @check_environment.CatalogContents? = None,
 ) -> Result[PreparedPublishedQueryEnvironment, PublicationIssue] {
   let admission = {
-    ..publication_environment_admission(environment),
+    ..publication_environment_admission(environment, original_contents~),
     read_catalog,
   }
   bind_published_query_parts_with_reader(

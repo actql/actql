@@ -54,6 +54,8 @@ pub fn[T] prepare_installation_preparation_read(@client_host_buffers.OriginalWor
 
 pub fn prepare_published_query_environment(@program_check.CheckEnvironment, String) -> Result[PreparedPublishedQueryEnvironment, PublicationIssue]
 
+pub fn prepare_published_query_environment_with_original_catalog(@program_check.CheckEnvironment, String, @check_environment.CatalogContents) -> Result[PreparedPublishedQueryEnvironment, PublicationIssue]
+
 pub fn prepared_published_effect_parts(PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment) -> Result[(@query_program.UpdateTargetPublication?, @query_program.StoreTargetPublication?, @query_program.CommandTargetPublication?, @program_check.PreparedSourceCatalog), PreparedPublicationIssue]
 
 pub fn prepared_published_query_catalog(PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment) -> Result[@program_check.PreparedSourceCatalog, PreparedPublicationIssue]
@@ -67,6 +69,8 @@ pub fn prepared_published_query_input_field_geometry(PreparedPublishedQueryEnvir
 pub fn prepared_published_request_copy_geometry(PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment) -> Result[(Int32, Int64), PreparedPublicationIssue]
 
 pub fn prepared_published_required_catalog(PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment) -> Result[@program_check.PreparedSourceCatalog, PreparedPublicationIssue]
+
+pub let publication_catalog_contents_limits : @check_environment.Limits
 
 pub async fn[Grant, Reply, Prepared, Output, Cause] publish_http_source(HttpSourcePublicationPorts[Grant, Reply, Prepared, Output, Cause], () -> Cause, (Cause, Cause) -> Cause) -> Result[Output, Cause]
 
@@ -130,6 +134,7 @@ pub struct InstallationPreparationRead[T] {
 pub struct PreparedAdoptedStoreCommands {
   // private fields
 }
+pub fn PreparedAdoptedStoreCommands::catalog_contents(Self) -> @check_environment.CatalogContents
 pub fn PreparedAdoptedStoreCommands::project(Self, String, String, (@check_environment.Catalog) -> Result[AdoptedStoreCommandProjection, PublicationIssue]) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
 
 pub(all) enum PreparedPublicationIssue {

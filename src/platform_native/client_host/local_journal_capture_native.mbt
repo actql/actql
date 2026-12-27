@@ -49,6 +49,13 @@ pub(all) enum NativeLocalJournalCaptureIssue {
 }
 
 ///|
+priv struct NativeLocalInstalledSourceCheckOriginal {
+  file : NativeLocalSelectedFile
+  wire : @environment.WireEnvironment
+  catalog : @environment.CatalogContents?
+}
+
+///|
 /// Private installed caller transport of its original Session and Libraries.
 /// Preparation performs no I/O and supplies no read capacity or authority. The
 /// caller transfers operational use of that same Session; it must retain and
@@ -73,10 +80,7 @@ struct NativeLocalJournalCapture {
     NativeLocalAdoptionIssue,
   ]?
   mut read_transfer : NativeLocalReadTransfer?
-  mut installed_source_check_wire : (
-    NativeLocalSelectedFile,
-    @environment.WireEnvironment,
-  )?
+  mut installed_source_check_wire : NativeLocalInstalledSourceCheckOriginal?
   mut configured_account_observation : NativeLocalConfiguredAccountObservation?
   mut read_accounts : @authorization.AccountDecisionMemo?
   mut configured_decisions : @authorization.AccountDecisionMemo?

@@ -1271,12 +1271,7 @@ fn NativeLocalJournalCapture::prepare_adopted_store_catalog_in_original_read(
   }
   let registry_limits = @source_publication.adopted_store_registry_extent_limits(
     wire,
-  ).unwrap_or({
-    max_bytes: 1048576,
-    max_nodes: 16384,
-    max_depth: 32,
-    max_members: 32768,
-  })
+  ).unwrap_or(@source_publication.publication_catalog_contents_limits)
   let registry = match
     self.read_adopted_store_registry(name, wire, registry_limits) {
     Ok(value) => value
@@ -1368,7 +1363,16 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
       sources.push(original)
     }
   }
-  Ok(sources)
+  if self.async_read is Some(installing) &&
+    installing.entry.ownership is HostInstallation &&
+    store_commands is Some(commands) {
+    self.retain_adopted_sdk_site_check_wire_in_original_read(
+      context.environment,
+      original_catalog=commands.catalog_contents(),
+    ).map(_ => sources)
+  } else {
+    Ok(sources)
+  }
 }
 
 ///|
