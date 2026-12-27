@@ -458,6 +458,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           local_original_model_resume_issue,
           model_issue,
           operation_issue,
+          native_http_diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
           file_admission=Some(file_admission),
         ),
       )

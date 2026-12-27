@@ -78,7 +78,9 @@ fn prepare_cooperative_model_http_call(
   let transport = match (transport, plan.original) {
     (PortableCooperative(port, configuration), PortableRequest(original)) =>
       match
-        installation.capture.restore_cooperative_model_credential(configuration) {
+        installation.capture.restore_original_model_http_credential(
+          configuration,
+        ) {
         Ok(credential) => PortableCall(original, credential, port)
         Err(issue) => return Err(issue)
       }

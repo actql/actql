@@ -88,6 +88,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   registered~ : NativeRegisteredModelRecoverySelector? = None,
+  native_http_diagnostic_ceiling~ : Int32? = None,
   file_admission~ : ((
     NativeOriginalModelResumeRequest[Input],
     NativeWholeModelRecovery,
@@ -183,6 +184,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
       model_issue,
       operation_issue,
       file_admission,
+      native_http_diagnostic_ceiling~,
     )
     .map(execution => OriginalModelResumeReady(execution))
   })
@@ -222,6 +224,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
     (NativeLocalModelReadOwnership) -> Unit,
     (@local.ClientInstalledManagedRun) -> Unit,
   ) -> Result[@local.ClientInstalledManagedRun, Issue])?,
+  native_http_diagnostic_ceiling~ : Int32? = None,
 ) -> Result[NativeOriginalModelResumeExecution, Issue] {
   let definition = saved.definition
   // Restoration bound the managed Request to the selected checkpoint's
@@ -313,6 +316,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
       request.clock,
       retain_work,
       request.account_source,
+      native_http_diagnostic_ceiling,
     )
     .map_err(cause => issue(ResumeWork(cause)))
     .bind(pair => {

@@ -624,6 +624,7 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
   clock : () -> String,
   retain : (NativeClientMockModelWork) -> Unit,
   account_source : NativeOriginalModelAccount,
+  native_http_diagnostic_ceiling : Int32?,
 ) -> Result[
   (Int32, Array[NativeClientMockModelWork]),
   NativeClientMockModelIssue,
@@ -661,6 +662,11 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
           execution,
           graph.occurrence,
           @host.client_local_model_task_limits().bodies,
+          native_resume=if index == active {
+            native_http_diagnostic_ceiling
+          } else {
+            None
+          },
         )
         .map_err(issue => NativeClientMockModelIssue::Transport(issue))
       SavedRegisteredModel(installation) => Ok(installation)

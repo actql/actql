@@ -91,6 +91,12 @@ struct NativeClientModelHttpCall {
 }
 
 ///|
+priv enum NativeModelHttpCredential {
+  ProjectedCredential(@filesystem.PrivateFileProjection)
+  RestoreCredential(NativeModelHttpConfiguration, Int32)
+}
+
+///|
 struct NativeModelHttpInstallation {
   capture : NativeLocalJournalCapture
   runtime : NativeLocalPackagedRuntime
@@ -101,7 +107,7 @@ struct NativeModelHttpInstallation {
   response : @environment.ModelResponseProfile
   profile : @environment.ModelResponseProfileInstallation
   post_headers : @http.ProjectedJsonPostHeaders?
-  credential : @filesystem.PrivateFileProjection?
+  mut credential : NativeModelHttpCredential?
   run_policy : NativeModelHttpRunPolicy
   cooperative : NativeModelCooperativeTransport?
 }
@@ -853,6 +859,7 @@ pub fn NativeLocalJournalCapture::admit_model_http_installation_in_original_read
     limits,
     Some(diagnostic_ceiling),
     None,
+    None,
   )
 }
 
@@ -874,22 +881,28 @@ pub fn NativeLocalPackagedRuntime::has_model_http_transport(
 }
 
 ///|
-/// Admit the same Provider and codec to read retained Model evidence. This
-/// admission cannot open a transport or record a fresh Model Entry.
+/// Admit the same Provider and codec to read retained Model evidence. A
+/// selected Native resume may borrow its transport when preparing a new Entry.
 pub fn NativeLocalJournalCapture::admit_saved_model_http_installation_in_original_read(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
   prepared : NativeModelHttpExecution,
   occurrence : @host.ClientInferOccurrence,
   limits : @environment.Limits,
+  native_resume~ : Int32? = None,
 ) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue] {
+  let cooperative = runtime.model_http_transport
+  if native_resume is Some(ceiling) && (ceiling <= 0 || cooperative is Some(_)) {
+    return Err(ForeignOriginal)
+  }
   self.admit_model_http_original_in_original_read(
     runtime,
     prepared,
     occurrence,
     limits,
     None,
-    runtime.model_http_transport,
+    cooperative,
+    native_resume,
   )
 }
 
@@ -902,6 +915,7 @@ fn NativeLocalJournalCapture::admit_model_http_original_in_original_read(
   limits : @environment.Limits,
   diagnostic_ceiling : Int32?,
   cooperative : NativeModelCooperativeHttp?,
+  native_resume : Int32?,
 ) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue] {
   let configuration = prepared.configuration
   let execution = prepared.contract
@@ -953,13 +967,24 @@ fn NativeLocalJournalCapture::admit_model_http_original_in_original_read(
     }
     // Installed physical Provider, capability, admitted provider and private
     // projection holders coexist with the installed profile and its digest.
+    let credential_holder = if diagnostic_ceiling is Some(_) ||
+      native_resume is Some(_) {
+      1L
+    } else {
+      0L
+    }
+    let resume_ceiling = if native_resume is Some(_) { 1L } else { 0L }
     if fund_native_model_http_configuration(
         operations,
         {
           ..profile_layout,
-          record_headers: profile_layout.record_headers + 12L,
-          reference_slots: profile_layout.reference_slots + 46L,
-          scalar_words: profile_layout.scalar_words + 10L,
+          record_headers: profile_layout.record_headers +
+          12L +
+          credential_holder,
+          reference_slots: profile_layout.reference_slots +
+          46L +
+          credential_holder,
+          scalar_words: profile_layout.scalar_words + 10L + resume_ceiling,
         },
         capability_working,
       )
@@ -1055,7 +1080,13 @@ fn NativeLocalJournalCapture::admit_model_http_original_in_original_read(
         post_headers: native_model_http_post_headers_by_mode.get(
           mode.route().api_mode,
         ),
-        credential,
+        credential: match credential {
+          Some(value) => Some(ProjectedCredential(value))
+          None =>
+            native_resume.map(ceiling => {
+              RestoreCredential(configuration, ceiling)
+            })
+        },
         run_policy,
         cooperative: cooperative.map(port => {
           PortableCooperative(port, configuration)
@@ -1085,7 +1116,7 @@ fn NativeLocalJournalCapture::admit_model_http_original_in_original_read(
 }
 
 ///|
-fn NativeLocalJournalCapture::restore_cooperative_model_credential(
+fn NativeLocalJournalCapture::restore_original_model_http_credential(
   self : Self,
   configuration : NativeModelHttpConfiguration,
 ) -> Result[@filesystem.PrivateFileProjection, NativeClientModelHttpIssue] {
@@ -1284,14 +1315,8 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
   guard physical_equal(installation.capture, self) && !handoff.attempted else {
     return Err(ForeignOriginal)
   }
-  guard installation.credential is Some(credential) &&
-    installation.post_headers is Some(post_headers) else {
+  guard installation.post_headers is Some(post_headers) else {
     return Err(Library(Unavailable))
-  }
-  let loaded = match
-    self.require_loaded_model_http_in_original_read(installation.runtime) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
   }
   guard handoff.original is PortableRequest(original) &&
     @model.prepared_model_http_chat_material(
@@ -1302,7 +1327,6 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
     is Some((endpoint, profile, wire)) else {
     return Err(ForeignOriginal)
   }
-  loaded.retire_settled_call_aliases()
   if expires_at < 1L ||
     ca_path.is_empty() ||
     ca_path.length() > 4096 ||
@@ -1311,6 +1335,28 @@ pub fn NativeLocalJournalCapture::prepare_model_http_call_in_original_read(
     operation_timeout_ms < connect_timeout_ms {
     return Err(ForeignOriginal)
   }
+  let credential = match installation.credential {
+    Some(ProjectedCredential(credential)) => credential
+    Some(RestoreCredential(configuration, ceiling)) => {
+      let credential = match
+        self.restore_original_model_http_credential(configuration) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      if installation.runtime.borrow_model_http_library(ceiling) is Err(issue) {
+        return Err(Library(issue))
+      }
+      installation.credential = Some(ProjectedCredential(credential))
+      credential
+    }
+    None => return Err(Library(Unavailable))
+  }
+  let loaded = match
+    self.require_loaded_model_http_in_original_read(installation.runtime) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  loaded.retire_settled_call_aliases()
   let maximum_body = @environment.model_response_profile_limits(profile).response_bytes.to_int64()
   // The server trust path can be live both as temporary UTF-8 and as the
   // Client's native copy. The later managed body can overlap the native
