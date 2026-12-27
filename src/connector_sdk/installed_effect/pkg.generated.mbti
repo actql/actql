@@ -22,6 +22,8 @@ pub fn catalog_with_references(Int64, Int64, Int64, Int32, Int64) -> @execution_
 
 pub fn codec_capacity(CodecLayout, receive? : Array[CodecRead], transform? : Array[CodecLayout], write? : Array[CodecWrite], workspace_of? : @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
 
+pub fn codec_export_limits(Int32, Int32, fixed? : Array[(Int64, Int64)], serialized_units? : Int64, escaped_units? : Int64) -> @source_value.ParseLimits?
+
 pub fn compose_preparation_representation(Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn[Field, Issue] decode_literal_scalar_record(Bytes, @source_value.ParseLimits, Array[Field], (Field) -> String, Issue, (String) -> Issue) -> Result[Array[@json.Json], Issue]
@@ -49,6 +51,8 @@ pub fn installed_opaque_row_effect_footprint(String, String, String, String, Str
 pub fn installed_row_effect_capability_value(String, String, String, String, String, String, String, String, Array[@json.Json]) -> @json.Json
 
 pub fn named_observation_bound(Int32, Int32, Int32) -> Int32?
+
+pub fn nested_json_text_bounds(String, String, String, key_units~ : UInt32, value_characters~ : UInt32) -> (Int64, Int64)
 
 pub fn numeric_identity_capacity(Int32, Int32, Int32, Int32, Int32, Int32, retain_identity~ : Bool) -> @execution_relation.ExecutionCapacity?
 

@@ -1,34 +1,22 @@
 ///|
-// Bound the EXISTING two native stringify calls, not the later HTTP quota.
-// The fixed GraphQL documents contain no JSON escape characters. Empty value
-// slots below include their quotes; only original subject/body content varies.
-// A control character contributes six units to the inner body and seven to
-// its outer String export. A non-BMP body scalar contributes two, not twelve:
-// the original body limit counts scalars, whereas the subject limit counts
-// UTF16 units. Seven remains a bound for either original domain.
+// The fixed GraphQL documents contain no JSON escape characters.
 pub fn github_comment_request_wire_bounds(
   subject_check : Bool,
 ) -> (Int64, Int64) {
   let (fixed, query, characters) = if subject_check {
-    ("{\"query\":\"\",\"variables\":{\"id\":\"\"}}", comment_subject_query, 0L)
+    ("{\"query\":\"\",\"variables\":{\"id\":\"\"}}", comment_subject_query, 0)
   } else {
     (
-      "{\"query\":\"\",\"variables\":{\"subjectId\":\"\",\"body\":\"\"}}",
-      add_comment_mutation,
-      max_comment_characters.to_int64(),
+      "{\"query\":\"\",\"variables\":{\"subjectId\":\"\",\"body\":\"\"}}", add_comment_mutation,
+      max_comment_characters,
     )
   }
-  let mut quotes = 0L
-  for index in 0..<fixed.length() {
-    if fixed[index] == '"' {
-      quotes += 1L
-    }
-  }
-  let fixed_units = fixed.length().to_int64() + query.length().to_int64()
-  let content = max_comment_subject_units.to_int64() + characters
-  (
-    fixed_units + 6L * content,
-    "{\"body\":\"\"}".length().to_int64() + fixed_units + quotes + 7L * content,
+  @installed_effect.nested_json_text_bounds(
+    fixed,
+    query,
+    "{\"body\":\"\"}",
+    key_units=max_comment_subject_units.reinterpret_as_uint(),
+    value_characters=characters.reinterpret_as_uint(),
   )
 }
 
@@ -52,31 +40,34 @@ pub fn github_comment_request_construction_inventory(
     is Some(controls) else {
     return None
   }
-  let stringify_calls = 2L
   let (inner, outer) = github_comment_request_wire_bounds(subject_check)
   let exported = if subject_check {
     outer
   } else {
     github_comment_finalized_wire_units(outer)
   }
-  let marker_units = if subject_check {
-    0L
-  } else {
-    3L * 2L * max_comment_characters.to_int64()
-  }
-  Some({
-    record_headers: stringify_calls * controls.record_headers,
-    reference_slots: stringify_calls * controls.reference_slots,
-    scalar_words: stringify_calls * controls.scalar_words,
-    // Bodies and outer exports coexist with their previous builders. The
-    // mutation also builds the original marker and hashes the encoded body.
-    owned_utf16_units: 2L * inner + 2L * exported + 8L + marker_units,
-    owned_wire_bytes: if subject_check {
-      0L
-    } else {
-      3L * inner
-    },
-  })
+  // Two stringify calls share the same forest geometry. The literal
+  // backing replaces the generic writer text estimate for both calls.
+  @installed_effect.preparation_layout_units(
+    [
+      Records(
+        2L,
+        headers=controls.record_headers,
+        references=controls.reference_slots,
+        words=controls.scalar_words,
+      ),
+    ],
+    [
+      OwnedText(inner, copies=2L),
+      OwnedText(exported, copies=2L),
+      OwnedText(8L, copies=1L),
+      OwnedText(
+        max_comment_characters.to_int64(),
+        copies=if subject_check { 0L } else { 6L },
+      ),
+      OwnedWire(inner, copies=if subject_check { 0L } else { 3L }),
+    ],
+  )
 }
 
 ///|
@@ -87,20 +78,7 @@ fn github_comment_request_capacity(
     is Some(retained) else {
     return None
   }
-  @execution.preparation_execution_capacity({
-    retained,
-    workspace: {
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
+  @installed_effect.preparation_retained_capacity([retained])
 }
 
 ///|
@@ -129,7 +107,7 @@ pub fn installed_standard_create_http_limits() -> Array[Int32] {
 }
 
 ///|
-fn github_comment_response_export_geometry() -> @source.ParseLimits {
+fn github_comment_response_export_geometry() -> @source.ParseLimits? {
   // The subject observation includes the original refusal or exchange
   // description. Its output includes the disposition of that refusal.
   // Eight complete such fixed records conservatively cover keys, punctuation,
@@ -138,32 +116,34 @@ fn github_comment_response_export_geometry() -> @source.ParseLimits {
   let fixed = graphql_issue_diagnostic(IdRepresentationChanged)
     .stringify()
     .length()
-  {
-    max_input_bytes: 6 * comment_page_limits.max_bytes + 8 * fixed,
-    max_nodes: 12,
-    max_depth: 4,
-  }
+  @installed_effect.codec_export_limits(
+    12,
+    4,
+    fixed=[(fixed.to_int64(), 8L)],
+    escaped_units=comment_page_limits.max_bytes.to_int64(),
+  )
 }
 
 ///|
-fn github_comment_effect_response_export_geometry() -> @source.ParseLimits {
+fn github_comment_effect_response_export_geometry() -> @source.ParseLimits? {
   // A rejected mutation has the longest fixed reply, with one additional
   // string from the provider. Charge six bytes per original byte for escaping.
   let fixed = comment_effect_outcome(200, Rejected(kind=""))
     .stringify()
     .length()
-  {
-    max_input_bytes: 6 * comment_page_limits.max_bytes + fixed,
-    max_nodes: 10,
-    max_depth: 4,
-  }
+  @installed_effect.codec_export_limits(
+    10,
+    4,
+    fixed=[(fixed.to_int64(), 1L)],
+    escaped_units=comment_page_limits.max_bytes.to_int64(),
+  )
 }
 
 ///|
 fn github_comment_projection_capacity(
   response : @source.ParseLimits,
 ) -> @execution.ExecutionCapacity? {
-  guard @encode.text_writer_construction_inventory(
+  guard @installed_effect.preparation_json_writer_units(
       response.max_input_bytes,
       response.max_nodes,
       response.max_depth,
@@ -171,26 +151,7 @@ fn github_comment_projection_capacity(
     is Some(writer) else {
     return None
   }
-  @execution.preparation_execution_capacity({
-    retained: {
-      record_headers: writer.record_headers,
-      reference_slots: writer.reference_slots,
-      scalar_words: writer.scalar_words,
-      owned_utf16_units: writer.owned_utf16_units,
-      owned_wire_bytes: 0L,
-    },
-    workspace: {
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
+  @installed_effect.preparation_retained_capacity([writer])
 }
 
 ///|
@@ -210,20 +171,18 @@ pub fn installed_standard_create_construction_profile() -> Array[
   }
   let (_, write_wire) = github_comment_request_wire_bounds(false)
   let (_, read_wire) = github_comment_request_wire_bounds(true)
-  // UTF8 uses at most three bytes per valid UTF16 unit. No HTTP cap bounds
-  // these earlier native outputs; controls can exceed that later send quota.
-  let write_export : @source.ParseLimits = {
-    max_input_bytes: (3L * github_comment_finalized_wire_units(write_wire)).to_int(),
-    max_nodes: 3,
-    max_depth: 1,
+  guard @installed_effect.codec_export_limits(
+      3,
+      1,
+      serialized_units=github_comment_finalized_wire_units(write_wire),
+    )
+    is Some(write_export) &&
+    @installed_effect.codec_export_limits(2, 1, serialized_units=read_wire)
+    is Some(read_export) &&
+    github_comment_effect_response_export_geometry() is Some(write_reply) &&
+    github_comment_response_export_geometry() is Some(subject_reply) else {
+    return None
   }
-  let read_export : @source.ParseLimits = {
-    max_input_bytes: (3L * read_wire).to_int(),
-    max_nodes: 2,
-    max_depth: 1,
-  }
-  let write_reply = github_comment_effect_response_export_geometry()
-  let subject_reply = github_comment_response_export_geometry()
   guard github_comment_projection_capacity(write_reply) is Some(projected_write) &&
     github_comment_projection_capacity(subject_reply) is Some(projected_subject) else {
     return None

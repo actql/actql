@@ -6,22 +6,21 @@ pub fn github_comment_confirmation_request_inventory() -> @execution.Preparation
   guard github_comment_request_construction_inventory(true) is Some(original) else {
     return None
   }
-  let delta = Int64::max(
+  // Old and new builders coexist for both the inner and exported document.
+  @installed_effect.preparation_layout_units(
+    [],
+    [OwnedText(confirmation_query_growth(), copies=4L)],
+    base=original,
+  )
+}
+
+///|
+fn confirmation_query_growth() -> Int64 {
+  Int64::max(
     0L,
     comment_confirmation_query.length().to_int64() -
     comment_subject_query.length().to_int64(),
   )
-  @execution.compose_preparation_representation([
-    original,
-    {
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      // Old/new inner and old/new exported String each contain the document.
-      owned_utf16_units: 4L * delta,
-      owned_wire_bytes: 0L,
-    },
-  ])
 }
 
 ///|
@@ -29,20 +28,7 @@ fn github_comment_confirmation_request_capacity() -> @execution.ExecutionCapacit
   guard github_comment_confirmation_request_inventory() is Some(retained) else {
     return None
   }
-  @execution.preparation_execution_capacity({
-    retained,
-    workspace: {
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
+  @installed_effect.preparation_retained_capacity([retained])
 }
 
 ///|
@@ -65,76 +51,38 @@ fn github_comment_confirmation_semantic_workspace(
     @decode.issue_construction_extent(depth) is Some(issue) else {
     return None
   }
-  let lookup = @decode.indexed_child_construction_extent()
-  // Saved wire admits root and variables as CLOSED objects. Read-back adds
-  // one Issue object to the existing response/repository decoder. Supplied
-  // widths can each reach the original input-node bound on a refusal.
-  let object_headers = if saved_request {
-    2L * closed.record_headers
-  } else {
-    opened.record_headers
-  }
-  let object_refs = if saved_request {
-    2L * closed.reference_slots
-  } else {
-    opened.reference_slots
-  }
-  let object_words = if saved_request {
-    2L * closed.scalar_words
-  } else {
-    opened.scalar_words
-  }
-  // Both paths add four lookup operations. Read-back has three required_text
-  // calls (field/decoded/returned Result each); saved wire has two and one
-  // direct text Result. Co-count three complete wrong-kind issues, including
-  // their original detached paths, rather than assuming successful fields.
+  // The saved root and variables are closed. The additional read-back
+  // object is open. Each may reach the full supplied width on refusal.
+  let objects = if saved_request { closed } else { opened }
+  let copies = if saved_request { 2L } else { 1L }
   let results = if saved_request { 7L } else { 9L }
-  // Same literal prefix, exact71-unit CID DATA and suffix as the original
-  // marked-body constructor. Input is borrowed; three source concatenation
-  // alternatives are co-counted even when JS fuses them into one template.
-  let marker_units = "\n\n<!-- actql:effect:".length().to_int64() +
-    71L +
-    " -->".length().to_int64()
-  let text = 2L * max_comment_characters.to_int64() + marker_units
-  let units : Array[@execution.PreparationRepresentationUnits] = [
-    {
-      record_headers: object_headers,
-      reference_slots: object_refs,
-      scalar_words: object_words,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-    {
-      record_headers: 4L * lookup.record_headers + 3L * issue.record_headers,
-      reference_slots: 4L * lookup.reference_slots + 3L * issue.reference_slots,
-      scalar_words: 4L * lookup.scalar_words + 3L * issue.scalar_words,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-    {
-      // Two tag checks each own prefix/suffix StringViews (4H4R8W).
-      // Three concat String headers and four marked/row Result alternatives
-      // add7H4R4W; text Results above each own1H1R1W. These are constructor
-      // records, not a new frame fee or an engine heap measurement.
-      record_headers: 11L + results,
-      reference_slots: 8L + results,
-      scalar_words: 12L + results,
-      owned_utf16_units: 3L * text,
-      owned_wire_bytes: 0L,
-    },
-  ]
-  if !saved_request {
-    // Canonical decimal spellings are constructed for the original ID,
-    // the observed ID, and the confirmed result. Each uses at most 19 units.
-    units.push({
-      record_headers: 2L,
-      reference_slots: 2L,
-      scalar_words: 1L,
-      owned_utf16_units: 3L * max_comment_database_id_units.to_int64(),
-      owned_wire_bytes: 0L,
-    })
-  }
-  @execution.compose_preparation_representation(units)
+  let ids = if saved_request { 0L } else { 1L }
+  @installed_effect.preparation_layout_units(
+    [
+      Instances(1L, objects, copies~),
+      Instances(1L, @decode.indexed_child_construction_extent(), copies=4L),
+      Instances(1L, issue, copies=3L),
+      // Prefix/suffix views, concatenations, marked/row and text Results.
+      Records(4L, headers=1L, references=1L, words=2L),
+      Records(3L, headers=1L, references=0L, words=0L),
+      Records(4L, headers=1L, references=1L, words=1L),
+      Records(results, headers=1L, references=1L, words=1L),
+      Records(ids, headers=2L, references=2L, words=1L),
+    ],
+    [
+      // Three concatenations each own the body (up to two UTF16 units per
+      // scalar), the marker and its CID. Read-back also spells three IDs.
+      OwnedText(max_comment_characters.to_int64(), copies=6L),
+      OwnedText(COMMENT_STAMP_SEPARATOR.length().to_int64(), copies=3L),
+      OwnedText(COMMENT_STAMP_PREFIX.length().to_int64(), copies=3L),
+      OwnedText(71L, copies=3L),
+      OwnedText(COMMENT_STAMP_SUFFIX.length().to_int64(), copies=3L),
+      OwnedText(
+        max_comment_database_id_units.to_int64(),
+        copies=if saved_request { 0L } else { 3L },
+      ),
+    ],
+  )
 }
 
 ///|
@@ -144,20 +92,7 @@ fn github_comment_confirmation_projection_capacity(
 ) -> @execution.ExecutionCapacity? {
   guard github_comment_confirmation_semantic_workspace(saved_request)
     is Some(workspace) &&
-    @execution.preparation_execution_capacity({
-      retained: {
-        record_headers: 0L,
-        reference_slots: 0L,
-        scalar_words: 0L,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      },
-      workspace,
-      retained_nodes: 0L,
-      workspace_nodes: 0L,
-      retained_bytes: 0L,
-      workspace_bytes: 0L,
-    })
+    @installed_effect.preparation_closed_capacity([workspace], [])
     is Some(semantic) else {
     return None
   }
@@ -190,15 +125,13 @@ pub fn installed_standard_create_confirmed_construction_profile() -> Array[
     return None
   }
   let (_, old_wire) = github_comment_request_wire_bounds(true)
-  let delta = Int64::max(
-    0L,
-    comment_confirmation_query.length().to_int64() -
-    comment_subject_query.length().to_int64(),
-  )
-  let request_output : @source.ParseLimits = {
-    max_input_bytes: (3L * (old_wire + delta)).to_int(),
-    max_nodes: 2,
-    max_depth: 1,
+  guard @installed_effect.codec_export_limits(
+      2,
+      1,
+      serialized_units=old_wire + confirmation_query_growth(),
+    )
+    is Some(request_output) else {
+    return None
   }
   let saved_input : @source.ParseLimits = {
     max_input_bytes: comment_http_request_bytes,

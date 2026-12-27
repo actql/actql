@@ -217,3 +217,50 @@ test "catalog emission refuses inconsistent resource and field counts" {
     assert_true(measure(invalid) is None)
   }
 }
+
+///|
+test "nested JSON bounds include escaped backslashes and fixed quotes" {
+  let (inner, outer) = nested_json_text_bounds(
+    "{\"k\":\"\"}",
+    "",
+    "{\"body\":\"\"}",
+    key_units=1U,
+    value_characters=1U,
+  )
+  let text = ({ "k": "\u0001\u0002" } : Json).stringify()
+  assert_eq(inner, text.length().to_int64())
+  assert_eq(
+    outer,
+    ({ "body": Json(text) } : Json).stringify().length().to_int64(),
+  )
+}
+
+///|
+test "codec export includes both escaping and serialized text before narrowing" {
+  let exact = codec_export_limits(
+    3,
+    1,
+    fixed=[(1L, 1L)],
+    serialized_units=2L,
+    escaped_units=357913940L,
+  ).unwrap()
+  assert_eq(exact.max_input_bytes, 2147483647)
+  assert_eq(exact.max_nodes, 3)
+  assert_eq(exact.max_depth, 1)
+  assert_true(
+    codec_export_limits(
+      3,
+      1,
+      fixed=[(2L, 1L)],
+      serialized_units=2L,
+      escaped_units=357913940L,
+    )
+    is None,
+  )
+  assert_true(
+    codec_export_limits(3, 1, serialized_units=9223372036854775807L) is None,
+  )
+  assert_true(
+    codec_export_limits(3, 1, serialized_units=5L, escaped_units=-1L) is None,
+  )
+}
