@@ -23,15 +23,17 @@ let request_serialization_output_retained_controls : Int64 = @execution.preparat
 // bridge argument/result arrays+tuples including that scalar (4H/5R/57W).
 // The schema DTO is shared into the selected export: transfer its H1/W4 from
 // scratch to retained, not a second peak allocation or a borrowed Graph schema.
+// The checked nested input shape uses the existing Local proof scratch.
 // These are finite actual constructor carriers, never a row-sized allowance.
 let request_serialization_output_execution_controls : Int64 = @execution.preparation_representation_cost({
-    record_headers: 13L + 6L + 22L + 3L + 2L + 32L + 4L,
-    reference_slots: 16L + 6L + 20L + 4L + 32L + 5L,
-    scalar_words: 70L + 63L + 60L + 39L + 4L + 32L + 57L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  },
-).unwrap()
+      record_headers: 13L + 6L + 22L + 3L + 2L + 32L + 4L,
+      reference_slots: 16L + 6L + 20L + 4L + 32L + 5L,
+      scalar_words: 70L + 63L + 60L + 39L + 4L + 32L + 57L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    },
+  ).unwrap() +
+  client_local_json_contract_proof_scratch_bytes().unwrap()
 
 ///|
 let terminal_result_controls : Int64 = @execution.preparation_representation_cost({

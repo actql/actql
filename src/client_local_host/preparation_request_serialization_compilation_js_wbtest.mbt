@@ -28,8 +28,15 @@ fn request_serialization_plan_fixture(
   text~ : String = request_serialization_document,
   max_bytes~ : Int32 = 128,
   max_rows~ : Int32 = 2,
+  environment~ : @checked.CheckEnvironment? = None,
+  captured_document~ : Bool = false,
 ) -> RequestSerializationPlanFixture raise {
-  let (parent, child, _, input) = registration_parent_fixture(text~, current~)
+  let (parent, child, _, input) = registration_parent_fixture(
+    text~,
+    current~,
+    environment~,
+    captured_document~,
+  )
   guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("authored terminal Serialization check")
   }
@@ -44,29 +51,47 @@ fn request_serialization_plan_fixture(
     ),
   )
   let holder = borrow_request_content_plan_input(parent, input).unwrap()
-  let policy = @publication_host.admit_source_free_result_policy_body(
-    "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563", "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}",
-    10000, 1000, 20,
-  ).unwrap()
-  let component = @publication_host.issue_prepared_client_serialization_plan_graph(
-    prepared,
-    0,
-    1,
-    policy,
-    max_rows,
-    max_bytes,
-    3,
-    @publication_host.client_standard_values_sequence_limits(),
-    100000,
-    10000,
-    100,
-  ).unwrap()
+  let policy_cid = "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563"
+  let policy_wire = "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}"
   let contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
     source_query_original_values,
     Some(source_query_original_fragment),
     None,
   ).unwrap()
+  let component = if captured_document {
+    prepare_request_serialization_graph(
+      parent,
+      input,
+      0,
+      1,
+      policy_cid,
+      policy_wire,
+      max_rows,
+      max_bytes,
+      true,
+      contracts,
+      manifests=request_program_module_manifests(),
+      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+    )
+  } else {
+    let policy = @publication_host.admit_source_free_result_policy_body(
+      policy_cid, policy_wire, 10000, 1000, 20,
+    ).unwrap()
+    @publication_host.issue_prepared_client_serialization_plan_graph(
+      prepared,
+      0,
+      1,
+      policy,
+      max_rows,
+      max_bytes,
+      3,
+      @publication_host.prepared_client_values_sequence_limits(prepared),
+      100000,
+      10000,
+      100,
+    ).unwrap()
+  }
   let compilation = prepare_request_serialization_compilation(
     parent,
     input,

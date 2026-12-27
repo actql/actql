@@ -13,8 +13,19 @@ fn client_local_value_node_proof_depth() -> Int32 {
 // contract/work/shape/field, pending result and reference-owner getter frames:
 // four option headers, ten references and fourteen scalar/control slots. Include
 // the last depth-refused child, plus the root/schema and text-proof controls.
-fn client_local_value_node_proof_scratch_bytes() -> Int64? {
+fn client_local_json_contract_proof_scratch_bytes() -> Int64? {
   let levels = client_local_value_node_proof_depth().to_int64() + 2L
+  @execution.preparation_representation_cost({
+    record_headers: 4L * levels,
+    reference_slots: 10L * levels,
+    scalar_words: 14L * levels,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  })
+}
+
+///|
+fn client_local_value_node_proof_scratch_bytes() -> Int64? {
   // The SAME bounded expression-slot visitor can retain one collector array.
   // Each slot includes its original consumer/filter/optional ordinal carriers
   // (at most5H7R6W); allow two backing references per possible array entry.
@@ -25,14 +36,17 @@ fn client_local_value_node_proof_scratch_bytes() -> Int64? {
   // references and two captured-suffix/Event control bits. Borrowed getters
   // construct no schema, field array, text or retained proof certificate.
   guard @execution.preparation_representation_cost({
-      record_headers: 4L * levels + 5L * slots + 7L,
-      reference_slots: 10L * levels + 10L * slots + 17L,
+      record_headers: 5L * slots + 7L,
+      reference_slots: 10L * slots + 17L,
       // Original inventory accumulator, callee flat-kind accumulator and
       // the coheld returned schema tuple each add one Boolean word.
-      scalar_words: 14L * levels + 8L * slots + 18L + 3L,
+      scalar_words: 8L * slots + 18L + 3L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     })
+    is Some(original) &&
+    client_local_json_contract_proof_scratch_bytes() is Some(contracts) &&
+    @execution.checked_preparation_add_product(original, contracts, 1L)
     is Some(original) &&
     client_local_closed_carrier_proof_scratch_bytes() is Some(carrier) else {
     return None

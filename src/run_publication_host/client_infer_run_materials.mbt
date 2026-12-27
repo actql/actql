@@ -294,7 +294,10 @@ fn infer_run_materials_installed_graph(
     [(task, step)] if client_terminal_model_content_coordinates(occurrence) ==
       Some((task, step)) => ()
     [(task, step)] if prepared_client_acquisition_count(prepared) == 1 => {
-      let (max_rows, max_bytes) = installed_serialization_output_ceilings()
+      guard prepared_client_terminal_serialization_ceilings(prepared)
+        is Some((max_rows, max_bytes)) else {
+        return Err(Serialization(Generation(InvalidLimits)))
+      }
       let component = match
         issue_prepared_client_acquired_serialization_plan_component(
           prepared,
@@ -346,17 +349,19 @@ fn original_serialized_infer_material_supported(
     [(component.task, component.step)] else {
     return false
   }
-  let limits = match graph.serialization {
+  let original = match graph.serialization {
     Some(original) if physical_equal(original, component) &&
-      prepared_client_acquisition_count(compilation.owner) == 1 =>
-      Some(installed_serialization_output_ceilings())
+      prepared_client_acquisition_count(compilation.owner) == 1 => true
     None if client_task_compilation_terminal_model_content(compilation)
       is Some(original) &&
-      physical_equal(original, component) =>
-      prepared_client_terminal_serialization_ceilings(compilation.owner)
-    _ => None
+      physical_equal(original, component) => true
+    _ => false
   }
-  guard limits is Some((max_rows, max_bytes)) else { return false }
+  guard original &&
+    prepared_client_terminal_serialization_ceilings(compilation.owner)
+    is Some((max_rows, max_bytes)) else {
+    return false
+  }
   let (rows, bytes) = @lower.serialization_author_guards(component.barrier)
   let rows_limit = max_rows.to_int64()
   let bytes_limit = max_bytes.to_int64()

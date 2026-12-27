@@ -15,6 +15,7 @@ fn registration_parent_fixture(
   initial_limits~ : @resources.LedgerLimits? = None,
   intent_wire~ : String? = None,
   original_parent~ : (ClientRequestPreparation[Array[Int32]], Array[Int32])? = None,
+  captured_document~ : Bool = false,
 ) -> (
   ClientRequestPreparation[Array[Int32]],
   ClientProgramCheckPreparation[Array[Int32], Unit],
@@ -49,8 +50,14 @@ fn registration_parent_fixture(
     |> ignore
     finish_request_submitted_intent(parent, input).unwrap()
   }
-  request_check_source(parent, input, text~) |> ignore
-  let limits = @publication_host.client_standard_program_preparation_limits().checking
+  let limits = if captured_document {
+    reserve_request_snapshot(parent, input, text.length().to_int64(), 1L).unwrap()
+    request_default_program_preparation_limits(parent, input)
+  } else {
+    @publication_host.client_standard_program_preparation_limits()
+  }
+  request_check_source(parent, input, text~, limits~) |> ignore
+  let limits = limits.checking
   let selected_environment = match environment {
     Some(original) => original
     None => catalog_domain_environment()

@@ -59,9 +59,10 @@ test "same checked Content input shape selects original row and column demand be
     ordinary.execution_bytes,
   )
   let f = request_serialized_model_fixture(single_capture=true)
-  let fields = client_serialization_json_leaf_field_count(
-    f.graph.serialization.unwrap(),
+  let schema = @pipeline.serialization_input_schema(
+    @lower.serialization_checked(f.graph.serialization.unwrap().barrier),
   )
+  let fields = @schema.field_count(schema)
   // The original barrier keeps all three checked input columns, including
   // columns not selected for the output byte body. Do not narrow to [id].
   assert_eq(fields, 3)

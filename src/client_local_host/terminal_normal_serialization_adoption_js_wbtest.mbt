@@ -283,6 +283,227 @@ fn terminal_output_fixture_cleanup(
 }
 
 ///|
+test "terminal Serialization borrows admitted rows on both sides of ten thousand" {
+  let environment = @json.parse(
+    @publication_host.client_local_product_assets().environment,
+  )
+  guard environment is Object(fields) &&
+    fields["host_policy_profile"] is Object(profile) &&
+    profile["capacity"] is Object(capacity) else {
+    fail("Local fixture capacity")
+  }
+  fields.remove("evidence_bundle_cid")
+  capacity["max_artifact_rows"] = Json(10001)
+  capacity["max_relation_output_rows"] = Json(10001)
+  capacity["max_artifact_bytes"] = Json(200000)
+  let body = @identity.from_json(environment, 100000, 100, 1000000)
+  let cid = @identity.cid_value(body, 1000000, 100000, 100)
+  fields["evidence_bundle_cid"] = Json(cid)
+  let wire = @identity.stringify_value(
+    @identity.from_json(environment, 100000, 100, 1000000),
+    1000000,
+    100000,
+    100,
+  )
+  let environment = @publication_host.admit_local_relation_check_environment(
+    wire, cid,
+  ).unwrap()
+  for (count, refuse_memory) in [(10000, false), (10001, false), (10001, true)] {
+    let rows = StringBuilder()
+    let expected = StringBuilder()
+    for index in 0..<count {
+      let row = "{\"id\":\{count - index}}"
+      if index > 0 {
+        rows.write_char(',')
+      }
+      rows.write_string(row)
+      expected.write_string(row)
+      expected.write_char('\n')
+    }
+    let text = request_serialization_document
+      .replace(old="{\"id\":2},{\"id\":1}", new=rows.to_string())
+      .replace(old="\"max_rows\":2", new="\"max_rows\":10001")
+      .replace(old="\"max_bytes\":128", new="\"max_bytes\":200000")
+    let f = request_serialization_plan_fixture(
+      text~,
+      max_rows=10001,
+      max_bytes=200000,
+      environment=Some(environment),
+      captured_document=true,
+    )
+    let selected = prepare_request_terminal_serialization_plan(
+      f.parent,
+      f.input,
+      f.request,
+      f.compiled,
+      f.definition,
+    ).unwrap()
+    assert_eq(selected.terminal_output.unwrap().generation_rows, count)
+    assert_eq(selected.execution.rows.max_rows, count)
+    complete_request_serialization_preparation(f.parent, f.input, selected).unwrap()
+    assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+    let run = begin_request_content_managed_run(f.parent, f.request).unwrap()
+    if refuse_memory {
+      let ledger = f.parent.ledger
+      let usage = @resources.ledger_usage(ledger)
+      let available = @resources.ledger_limits(ledger).execution_bytes -
+        usage.reserved_execution_bytes
+      let blocker = @resources.reserve_capacity(
+        ledger,
+        0L,
+        available - selected.limits.execution_bytes + 1L,
+      ).unwrap()
+      assert_true(
+        start_installed_managed_terminal_serialization(
+          run,
+          f.request,
+          f.compiled,
+          f.definition,
+        )
+        is Err(SerializationPrefix(Physical(ExecutionLimit))),
+      )
+      assert_true(run.serialization_prefix is None)
+      @resources.settle_capacity(ledger, blocker).unwrap()
+      retire_installed_managed_run(run).unwrap()
+      assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+      continue
+    }
+    let (_, prefix, demand) = start_installed_managed_terminal_serialization(
+      run,
+      f.request,
+      f.compiled,
+      f.definition,
+    ).unwrap()
+    let mut completed = None
+    for _ in 0..<1000 {
+      match advance_client_serialization_prefix(prefix, 1024).unwrap() {
+        @local.Complete(result, ..) => {
+          completed = Some(result)
+          break
+        }
+        @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
+        @local.Failed(@connector.Execution(issue), progress~, ..) =>
+          match issue {
+            @execution.InputLimit =>
+              fail("terminal prefix InputLimit after \{progress} rows")
+            @execution.Capture(_, @execution.CaptureLimit) =>
+              fail("terminal prefix CaptureLimit after \{progress} rows")
+            @execution.Rows(_, @execution.RowLimit) =>
+              fail("terminal prefix RowLimit after \{progress} rows")
+            _ =>
+              fail("terminal prefix rejected execution after \{progress} rows")
+          }
+        _ => fail("original terminal prefix did not complete")
+      }
+    }
+    let graph = @publication_host.client_compiled_run_serialization(f.compiled).unwrap()
+    let encoder = @publication_host.start_client_serialization_encoder(
+      graph.barrier,
+      max_rows=demand.generation_rows,
+      max_bytes=demand.limits.generation_bytes,
+      max_value_nodes=demand.limits.generation_nodes,
+      max_value_depth=demand.limits.generation_depth,
+      max_frames=demand.limits.generation_frames,
+    ).unwrap()
+    let input = @publication_host.bind_client_serialization_completed_input(
+      graph.barrier,
+      completed.unwrap(),
+      encoder,
+    ).unwrap()
+    assert_eq(@publication_host.client_serialization_input_rows(input), count)
+    let limits = demand.limits
+    let scan = @publication_host.start_client_serialization_input_identity(
+      input,
+      limits.export_limits.values,
+      limits.export_limits.payload_wire,
+      limits.export_limits.logical_wire,
+      limits.export_limits.schema,
+      selected.execution.max_work,
+      limits.identity_slots,
+    ).unwrap()
+    let mut scanned = false
+    for _ in 0..<1000 {
+      if @execution.advance_completed_relation_identity_scan(scan, 1024).unwrap().0 {
+        scanned = true
+        break
+      }
+    }
+    assert_true(scanned)
+    let receipt = @execution.finish_completed_relation_identity_scan(scan).unwrap()
+    @publication_host.bind_client_serialization_input_identity(
+      f.compiled,
+      input,
+      receipt,
+      limits.contract_bytes,
+      limits.contract_nodes,
+      limits.contract_depth,
+    ).unwrap()
+    |> ignore
+    @execution.cancel_completed_relation_export_receipt(receipt)
+    @execution.cancel_completed_relation_identity_scan(scan) |> ignore
+    let expected = expected.to_string()
+    let (encoded, oversized) = terminal_test_bytes(encoder, input, count)
+    assert_false(oversized)
+    assert_eq(encoded, expected)
+    assert_eq(
+      @publication.finish_content_bytes(encoder).unwrap().row_count,
+      count,
+    )
+    @publication.cancel_content_byte_encoder(encoder)
+    if count == 10001 {
+      let encoder = @publication_host.start_client_serialization_encoder(
+        graph.barrier,
+        max_rows=demand.generation_rows,
+        max_bytes=expected.length() - 1,
+        max_value_nodes=limits.generation_nodes,
+        max_value_depth=limits.generation_depth,
+        max_frames=limits.generation_frames,
+      ).unwrap()
+      let input = @publication_host.bind_client_serialization_completed_input(
+        graph.barrier,
+        completed.unwrap(),
+        encoder,
+      ).unwrap()
+      assert_true(terminal_test_bytes(encoder, input, count).1)
+      @publication.cancel_content_byte_encoder(encoder)
+    }
+    assert_true(cleanup_installed_managed_terminal_serialization(run).unwrap())
+    retire_installed_managed_run(run).unwrap()
+    assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
+  }
+}
+
+///|
+fn terminal_test_bytes(
+  encoder : @publication.ContentByteEncoder,
+  input : @publication_host.ClientSerializationInput,
+  rows : Int32,
+) -> (String, Bool) raise {
+  let result = StringBuilder()
+  for phase in 0..<=rows {
+    if phase > 0 {
+      @publication_host.start_client_serialization_input_row(input, phase - 1).unwrap()
+    }
+    let mut ready = false
+    for _ in 0..<1000 {
+      match @publication.advance_content_bytes(encoder, 32) {
+        ContentBytesContinue(piece, ..) => result.write_string(piece)
+        ContentBytesReady(piece, ..) => {
+          result.write_string(piece)
+          ready = true
+          break
+        }
+        ContentBytesFailed(ContentByteLimit, ..) =>
+          return (result.to_string(), true)
+        ContentBytesFailed(issue, ..) => fail(@debug.to_string(issue))
+      }
+    }
+    assert_true(ready)
+  }
+  (result.to_string(), false)
+}
+
+///|
 test "terminal Content Store funds only the original prefix at its exact remaining byte limit" {
   let f = request_serialization_plan_fixture()
   let selected = prepare_request_terminal_serialization_plan(
@@ -417,7 +638,9 @@ test "terminal Content Store funds only the original prefix at its exact remaini
 test "Content output demand exact and one-short fund the constructor before any projection" {
   // Independent fixed carrier census, not product-produced expected bytes.
   let retained = 13L * 16L + (16L + 70L) * 8L
-  let execution = 82L * 16L + (83L + 325L) * 8L
+  let levels = client_local_value_node_proof_depth().to_int64() + 2L
+  let execution = (82L + 4L * levels) * 16L +
+    (83L + 325L + (10L + 14L) * levels) * 8L
   for retention in [true, false] {
     for short in [false, true] {
       let f = request_serialization_plan_fixture()
@@ -455,7 +678,7 @@ test "Content output demand exact and one-short fund the constructor before any 
         10000,
         () => {
           projections.val += 1
-          Some(client_terminal_serialization_workspace_limits())
+          Some(client_serialization_workspace_ceiling(10000, 10000000))
         },
       )
       assert_true(f.parent.phase == ContentPlanReserved)
@@ -522,7 +745,7 @@ test "Content output demand rejects foreign input compiler and same-body other G
       10000,
       () => {
         projections.val += 1
-        Some(client_terminal_serialization_workspace_limits())
+        Some(client_serialization_workspace_ceiling(10000, 10000000))
       },
     )
     assert_true(selected is Err(ForeignOriginal))
@@ -559,11 +782,11 @@ test "Content output demand preserves original current failure on both sides and
             f.compiled,
             graph,
             10000,
-            () => Some(client_terminal_serialization_workspace_limits()),
+            () => Some(client_serialization_workspace_ceiling(10000, 10000000)),
           )
           is Err(ForeignOriginal)
         projected.val = true
-        Some(client_terminal_serialization_workspace_limits())
+        Some(client_serialization_workspace_ceiling(10000, 10000000))
       },
     )
     assert_true(result is Err(Capacity(_)))
@@ -578,7 +801,7 @@ test "Content output demand preserves original current failure on both sides and
         f.compiled,
         graph,
         10000,
-        () => Some(client_terminal_serialization_workspace_limits()),
+        () => Some(client_serialization_workspace_ceiling(10000, 10000000)),
       )
       is Err(Capacity(_)),
     )
@@ -603,7 +826,7 @@ test "Content output demand preserves original current failure on both sides and
     10000,
     () => {
       after_projection.val = true
-      Some(client_terminal_serialization_workspace_limits())
+      Some(client_serialization_workspace_ceiling(10000, 10000000))
     },
   )
   assert_true(selected is Err(ForeignOriginal))
@@ -614,7 +837,7 @@ test "Content output demand preserves original current failure on both sides and
 }
 
 ///|
-test "Content output demand preserves opaque profile and refuses checked scalar overflow" {
+test "Content output demand sizes a bounded nested schema and refuses checked scalar overflow" {
   let nested =
     #|{"version":"actql/0.1","id":"request-content-compilation","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"array","nullable":false,"items":{"type":"number","nullable":false},"max_items":2}},"rows":[{"id":[2]},{"id":[1]}]},"as":"seed"},{"serialize":{"format":"jsonl","fields":["id"],"name":"out.jsonl","preserve_order":true,"bounds":{"max_rows":2,"max_bytes":128}},"as":"attachment"}],"results":{"file":{"from":"attachment","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
   let f = request_serialization_plan_fixture(text=nested)
@@ -624,14 +847,14 @@ test "Content output demand preserves opaque profile and refuses checked scalar 
     f.compiled,
     @publication_host.client_compiled_run_serialization(f.compiled).unwrap(),
     1,
-    () => Some(client_terminal_serialization_workspace_limits()),
+    () => Some(client_serialization_workspace_ceiling(10000, 10000000)),
   ).unwrap()
   assert_eq(demand.generation_rows, 1)
-  assert_eq(demand.limits.export_limits.max_rows, 10000)
-  assert_eq(demand.limits.export_limits.values.max_nodes, 1000000)
-  assert_eq(demand.limits.identity_slots, 4000800)
+  assert_eq(demand.limits.export_limits.max_rows, 1)
+  assert_eq(demand.limits.export_limits.values.max_nodes, 6)
+  assert_eq(demand.limits.export_limits.payload_wire.max_nodes, 5)
   assert_true(
-    @execution.execution_capacity_execution_bytes(demand.capacity) > 536870912L,
+    @execution.execution_capacity_execution_bytes(demand.capacity) < 536870912L,
   )
   terminal_output_fixture_cleanup(f)
   let large = request_serialization_document.replace(
@@ -639,7 +862,7 @@ test "Content output demand preserves opaque profile and refuses checked scalar 
     new="\"max_rows\":2147483647",
   )
   let f = request_serialization_plan_fixture(text=large, max_rows=2147483647)
-  let profile = client_terminal_serialization_workspace_limits()
+  let profile = client_serialization_workspace_ceiling(10000, 10000000)
   let selected = prepare_request_serialization_output_limits(
     f.parent,
     f.input,
@@ -666,7 +889,7 @@ test "Model output demand shares the same funded checked input projection with c
     f.compiled,
     f.graph.serialization.unwrap(),
     10000,
-    () => Some(client_terminal_serialization_workspace_limits()),
+    () => Some(client_serialization_workspace_ceiling(10000, 10000000)),
   ).unwrap()
   assert_eq(demand.limits.export_limits.max_rows, 1)
   assert_eq(demand.limits.export_limits.values.max_nodes, 8)
@@ -690,7 +913,7 @@ test "Content output demand preserves a lower generation row ceiling and refuses
   let f = request_serialization_plan_fixture(text~, max_rows=10)
   let graph = @publication_host.client_compiled_run_serialization(f.compiled).unwrap()
   assert_eq(graph.max_rows, 10)
-  let template = client_terminal_serialization_workspace_limits()
+  let template = client_serialization_workspace_ceiling(10000, 10000000)
   let demand = prepare_request_serialization_output_limits(
     f.parent,
     f.input,

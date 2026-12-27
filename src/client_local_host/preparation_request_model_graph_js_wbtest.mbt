@@ -842,7 +842,7 @@ test "acquired Model and terminal Content adopt the same Request and configured 
   assert_true(physical_equal(f.compilation.infers[0], f.graph))
   let content = f.compilation.serialization.unwrap()
   assert_true(physical_equal(content.input, f.graph.output))
-  let profile = client_terminal_serialization_workspace_limits()
+  let profile = client_terminal_serialization_workspace_limits(content).unwrap()
   let workspace = client_serialization_output_limits(
     f.compilation,
     content,

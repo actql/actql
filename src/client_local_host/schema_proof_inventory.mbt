@@ -75,6 +75,7 @@ fn client_local_schema_proof_inventory(
   effect_sources~ : @strategy.CheckedEffectComputationDAG? = None,
   closed_carriers~ : Bool = false,
   content~ : ClientInstalledEffectContentPreparation? = None,
+  serialization_prefix~ : @lower.PreparedSerialization? = None,
 ) -> ClientLocalSchemaProofInventory? {
   if sequences.is_empty() || max_work < 1 || sequences.length() > max_work {
     return None
@@ -252,7 +253,18 @@ fn client_local_schema_proof_inventory(
       input_names += name_bytes.to_int64()
       output_names += name_bytes.to_int64()
     }
-    for node_index in 0..<@lower.node_count(prepared) {
+    let node_count = match serialization_prefix {
+      Some(barrier) => {
+        guard physical_equal(owner, @lower.serialization_owner(barrier)) else {
+          return None
+        }
+        // The prefix produces the checked Relation below this barrier. The
+        // ContentRef is built by the separately funded Serialization child.
+        @lower.serialization_step(barrier)
+      }
+      None => @lower.node_count(prepared)
+    }
+    for node_index in 0..<node_count {
       guard @lower.node_at(prepared, node_index) is Some(node) else {
         return None
       }

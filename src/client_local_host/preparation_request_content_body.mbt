@@ -613,10 +613,17 @@ fn[I] prepare_request_serialization_plan_owned(
       }
       total
     }
-    let (r, e) = match
-      @resources.preparation_capacity_working_extents(capacity, input) {
-      Err(issue) => return Err(Preparation(issue))
-      Ok(extents) => extents
+    let (r, e) = if terminal_output is Some(_) && whole_plan is None {
+      match original_request_plan_construction_quote(capacity, input, data) {
+        Err(Capacity(issue)) => return Err(Preparation(issue))
+        Err(_) => return Err(InsufficientCapacity)
+        Ok(extents) => extents
+      }
+    } else {
+      match @resources.preparation_capacity_working_extents(capacity, input) {
+        Err(issue) => return Err(Preparation(issue))
+        Ok(extents) => extents
+      }
     }
     guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
       @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
@@ -746,14 +753,25 @@ pub fn[I] prepare_request_terminal_serialization_plan(
     is Ok(_) else {
     return Err(ForeignOriginal)
   }
+  let rows = Int32::min(
+    component.max_rows,
+    client_serialization_input_row_bound(component).unwrap_or(
+      component.max_rows,
+    ),
+  )
   let demand = match
     prepare_request_serialization_output_limits(
       owner,
       input,
       compiled,
       component,
-      component.max_rows,
-      () => Some(client_terminal_serialization_workspace_limits()),
+      rows,
+      () => {
+        client_terminal_serialization_workspace_limits(
+          component,
+          input_rows=rows,
+        )
+      },
       terminal=true,
     ) {
     Ok(demand) => demand

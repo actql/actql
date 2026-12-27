@@ -59,7 +59,36 @@ fn serialization_prefix_provider(
     measurement.max_bytes < 0 {
     return None
   }
-  let sequence = if whole {
+  guard prepare_serialization_prefix_sequence(
+      prepared, task, step, installed_contracts, values_body, fragment_body, ordered_body,
+      acquired, whole, query_time,
+    )
+    is Some(sequence) &&
+    @local.local_bounded_relation_provider(execution, measurement, sequence)
+    is Some(provider) &&
+    @local.managed_provider_capacity(provider, sequence) is Some(capacity) else {
+    return None
+  }
+  Some((sequence, provider, capacity))
+}
+
+///|
+fn prepare_serialization_prefix_sequence(
+  prepared : @publication_host.PreparedClientProgram,
+  task : Int32,
+  step : Int32,
+  installed_contracts : ClientInstalledSequenceContracts,
+  values_body : String,
+  fragment_body : String?,
+  ordered_body : String?,
+  acquired : Bool,
+  whole : Bool,
+  query_time : (
+    @publication_host.ClientQueryTimePreparation,
+    @publication_host.ClientRequestIdentity,
+  )?,
+) -> @execution.GeneratedSequence? {
+  if whole {
     prepare_client_serialization_prefix_owned(
       Pure(prepared),
       task,
@@ -93,13 +122,6 @@ fn serialization_prefix_provider(
       query_time~,
     )
   }
-  guard sequence is Some(sequence) &&
-    @local.local_bounded_relation_provider(execution, measurement, sequence)
-    is Some(provider) &&
-    @local.managed_provider_capacity(provider, sequence) is Some(capacity) else {
-    return None
-  }
-  Some((sequence, provider, capacity))
 }
 
 ///|

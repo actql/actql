@@ -583,6 +583,18 @@ fn[I] prepare_request_recovered_model_plan(
     content=content is Some(_),
   )
   let tasks = @strategy.graph_task_count(dag)
+  let sort_proof = if content is Some((component, _)) &&
+    @pipeline.serialization_sort(
+      @lower.serialization_checked(component.barrier),
+    )
+    is Some(_) {
+    guard client_local_value_node_proof_scratch_bytes() is Some(bytes) else {
+      raise Preparation(Policy)
+    }
+    bytes
+  } else {
+    0L
+  }
   guard request_model_provider_count(
       installed_providers,
       graphs.length() + (if content is Some(_) { 1 } else { 0 }),
@@ -616,7 +628,7 @@ fn[I] prepare_request_recovered_model_plan(
       } else {
         0L
       },
-      request_serialization_output_execution_controls,
+      Int64::max(request_serialization_output_execution_controls, sort_proof),
     )
     is Some(execution_controls) &&
     @execution.checked_preparation_add_product(
@@ -679,8 +691,9 @@ fn[I] prepare_request_recovered_model_plan(
     None => None
     Some((component, ports)) => {
       let rows = component.max_rows
-      let profile = client_terminal_serialization_workspace_limits()
-      guard client_serialization_output_limits(
+      guard client_terminal_serialization_workspace_limits(component)
+        is Some(profile) &&
+        client_serialization_output_limits(
           compilation, component, rows, profile,
         )
         is Some(limits) &&

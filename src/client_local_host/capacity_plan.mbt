@@ -49,9 +49,15 @@ fn client_local_capacity_plan(
   meter_unbounded_inner_join~ : Bool = false,
   runtime_admission~ : Bool = false,
   metered_rows~ : Int32? = None,
+  serialization_prefix~ : @lower.PreparedSerialization? = None,
 ) -> ClientLocalCapacityPlan {
   let ordinary_inventory = if scalar_values {
-    client_local_schema_proof_inventory(sequences, graph~, graph_offset~)
+    client_local_schema_proof_inventory(
+      sequences,
+      graph~,
+      graph_offset~,
+      serialization_prefix~,
+    )
   } else {
     None
   }
@@ -64,6 +70,7 @@ fn client_local_capacity_plan(
           graph~,
           graph_offset~,
           closed_carriers=true,
+          serialization_prefix~,
         )
       } else {
         None
@@ -80,6 +87,7 @@ fn client_local_capacity_plan(
           scalar_only=false,
           leaf_only=true,
           content~,
+          serialization_prefix~,
         )
       } else {
         None
@@ -96,6 +104,7 @@ fn client_local_capacity_plan(
           scalar_only=false,
           leaf_only=true,
           closed_carriers=true,
+          serialization_prefix~,
         )
       } else {
         None
@@ -109,6 +118,7 @@ fn client_local_capacity_plan(
         graph~,
         graph_offset~,
         scalar_only=false,
+        serialization_prefix~,
       )
   }
   let dispatch_bounds = client_local_dispatch_bounds(dispatch_inventory, graph)

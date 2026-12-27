@@ -194,23 +194,6 @@ pub fn client_serialization_workspace_capacity(
 }
 
 ///|
-/// Same checked Content input shape only. This does not bound a different
-/// prefix, admit bytes, issue a Scope, or replace the original row guard.
-/// A negative result leaves recursive/opaque cells on the general profile.
-/// The direct Int projection creates no Option/tuple carrier at the JS ABI.
-pub fn client_serialization_json_leaf_field_count(
-  component : @publication_host.ClientSerializationPlanGraph,
-) -> Int32 {
-  let schema = @pipeline.serialization_input_schema(
-    @lower.serialization_checked(component.barrier),
-  )
-  if !client_local_json_leaf_schema(schema) {
-    return -1
-  }
-  @schema.field_count(schema)
-}
-
-///|
 /// A fact of the SAME checked serialization input, not its one-row output.
 /// Unknown/external input preserves the existing installed producer ceiling.
 pub fn client_serialization_input_row_bound(
@@ -242,29 +225,22 @@ fn client_serialization_output_limits(
   generation_rows : Int32,
   limits : ClientSerializationWorkspaceLimits,
 ) -> ClientSerializationWorkspaceLimits? {
-  // The terminal Model task furnishes its full checked output schema,
-  // including reply fields that are not part of the serialized projection.
-  let (fields, nested_nodes) = if @publication_host.client_task_compilation_terminal_model_content(
-      compilation,
-    )
-    is Some(content) &&
-    physical_equal(content, component) {
-    let schema = @pipeline.serialization_input_schema(
-      @lower.serialization_checked(component.barrier),
-    )
-    let fields = @schema.field_count(schema)
-    let remaining = client_local_schema_proof_work() - fields
-    match
-      client_local_json_schema_nodes(
-        schema,
-        remaining,
+  guard physical_equal(compilation.owner, component.owner) else { return None }
+  let schema = @pipeline.serialization_input_schema(
+    @lower.serialization_checked(component.barrier),
+  )
+  let fields = @schema.field_count(schema)
+  let (fields, nested_nodes) = match
+    client_local_json_schema_nodes(
+      schema,
+      client_local_schema_proof_work() - fields,
+      Int32::min(
         limits.export_limits.values.max_depth,
-      ) {
-      Some((nodes, _, _)) => (fields, nodes - 1L - fields.to_int64())
-      None => (-1, 0L)
-    }
-  } else {
-    (client_serialization_json_leaf_field_count(component), 0L)
+        client_local_value_node_proof_depth(),
+      ),
+    ) {
+    Some((nodes, _, _)) => (fields, nodes - 1L - fields.to_int64())
+    None => (-1, 0L)
   }
   client_serialization_output_limits_for_fields(
     component, generation_rows, limits, fields, nested_nodes,
@@ -294,7 +270,11 @@ fn client_serialization_output_limits_for_fields(
     return None
   }
   if fields < 0 {
-    return Some({ ..limits, generation_bytes: bytes, })
+    return Some({
+      ..limits,
+      generation_bytes: bytes,
+      export_limits: { ..output, max_rows: rows, },
+    })
   }
   let n = rows.to_int64()
   let f = fields.to_int64()
@@ -355,6 +335,12 @@ fn client_serialization_output_limits_for_fields(
   Some({
     ..limits,
     generation_bytes: bytes,
+    // The encoder rechecks a cell's type as well as its data. The same
+    // admitted schema codec also bounds contract nodes for empty containers.
+    generation_nodes: Int64::min(
+      limits.generation_nodes.to_int64(),
+      Int64::max(value_fields, output.schema.max_nodes.to_int64()),
+    ).to_int(),
     identity_slots: Int32::min(limits.identity_slots, slots.to_int()),
     export_limits: {
       ..output,
@@ -555,17 +541,61 @@ fn client_keyed_serialization_prefix_nodes(
 }
 
 ///|
-/// The existing finite terminal Content profile. The same Request narrows
-/// these ceilings to its checked component and quotes each workspace.
-fn client_terminal_serialization_workspace_limits() -> ClientSerializationWorkspaceLimits {
-  let (max_rows, generation_bytes) = @publication_host.installed_serialization_output_ceilings()
+/// Build the workspace from the original checked artifact ceilings. The same
+/// Request narrows the relation writers to the checked input geometry before
+/// the execution ledger admits their overlapping storage.
+fn client_terminal_serialization_workspace_limits(
+  component : @publication_host.ClientSerializationPlanGraph,
+  input_rows~ : Int32 = component.max_rows,
+) -> ClientSerializationWorkspaceLimits? {
+  guard @publication_host.prepared_client_terminal_serialization_ceilings(
+      component.owner,
+    )
+    is Some((_, bytes)) else {
+    return None
+  }
+  let schema = @pipeline.serialization_input_schema(
+    @lower.serialization_checked(component.barrier),
+  )
+  // The identity writers cover the complete Relation, even when CSV or a
+  // projection writes fewer bytes to the artifact. For scalar rows use the
+  // same checked full-schema wire proof as ordinary Local computation.
+  let wire = client_local_scalar_schema_width(schema)
+    .bind(_ => {
+      client_local_scalar_wire_byte_bound(
+        @schema.field_count(schema),
+        @schema.field_reference_name_bytes(schema),
+        input_rows,
+      )
+    })
+    .unwrap_or(bytes)
+  Some(client_serialization_workspace_ceiling(component.max_rows, bytes, wire~))
+}
+
+///|
+fn client_serialization_workspace_ceiling(
+  max_rows : Int32,
+  generation_bytes : Int32,
+  wire~ : Int32 = generation_bytes,
+) -> ClientSerializationWorkspaceLimits {
+  let reference_bytes = 16384
+  let wire_bytes = Int32::max(reference_bytes, wire)
+  // An unproved input must still have a canonical representation within the
+  // byte envelope. Each emitted node needs at least one byte. A checked
+  // schema normally replaces this envelope with a much smaller quote.
+  let nodes = Int32::min(wire_bytes, 2147483644)
+  let logical_nodes = nodes + 3
+  let identity_slots = Int64::min(
+    2147483647L,
+    nodes.to_int64() * 3L + 3L + 8L * 100L + 2L * 64L + 4L,
+  ).to_int()
   {
     generation_bytes,
-    generation_nodes: 100000,
+    generation_nodes: nodes,
     generation_depth: 64,
     generation_frames: 256,
-    identity_slots: 4000800,
-    reference_bytes: 16384,
+    identity_slots,
+    reference_bytes,
     reference_nodes: 256,
     reference_depth: 32,
     contract_bytes: 1000000,
@@ -578,21 +608,21 @@ fn client_terminal_serialization_workspace_limits() -> ClientSerializationWorksp
       max_result_workspace_entries: 100,
       max_rows,
       values: {
-        max_nodes: 1000000,
-        max_text_bytes: 10000000,
+        max_nodes: nodes,
+        max_text_bytes: wire_bytes,
         max_depth: 64,
         max_work: 1000000,
       },
       payload_wire: {
-        max_bytes: 10000000,
-        max_nodes: 1000000,
+        max_bytes: wire_bytes,
+        max_nodes: nodes,
         max_depth: 64,
         max_columns: 100,
         max_order_work: 1000000,
       },
       logical_wire: {
-        max_bytes: 10000000,
-        max_nodes: 1000003,
+        max_bytes: wire_bytes,
+        max_nodes: logical_nodes,
         max_depth: 66,
         max_columns: 100,
         max_order_work: 1000000,

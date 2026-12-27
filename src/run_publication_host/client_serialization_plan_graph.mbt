@@ -26,12 +26,6 @@ pub struct ClientSerializationPlanGraph {
 }
 
 ///|
-/// The installed Content generation ceilings. Author limits can narrow them.
-pub fn installed_serialization_output_ceilings() -> (Int32, Int32) {
-  (10000, 10000000)
-}
-
-///|
 /// Read terminal generation bounds from the original checked Host policy.
 /// The byte limit also bounds rows when each record carries a newline.
 pub fn prepared_client_terminal_serialization_ceilings(

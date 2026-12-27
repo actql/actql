@@ -9,12 +9,13 @@ fn request_check_source(
   parent : ClientRequestPreparation[Array[Int32]],
   input : Array[Int32],
   text~ : String = request_check_wire,
+  limits~ : @publication_host.ClientProgramPreparationLimits = @publication_host.client_standard_program_preparation_limits(),
 ) -> ClientProgramJsonPreparation[Array[Int32], Unit] raise {
   let source = prepare_request_program_json_preparation(
     parent,
     input,
     text,
-    @publication_host.client_standard_program_preparation_limits().checking.input,
+    limits.checking.input,
   ).unwrap()
   for _ in 0..<(text.length() + 1) {
     match advance_program_json_preparation(source, 64).unwrap() {

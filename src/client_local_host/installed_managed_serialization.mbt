@@ -137,7 +137,7 @@ fn prepare_installed_managed_serialization(
     }
   }
   let installed = contracts.original
-  guard serialization_prefix_provider(
+  guard prepare_serialization_prefix_sequence(
       prepared,
       component.task,
       component.step,
@@ -145,13 +145,37 @@ fn prepare_installed_managed_serialization(
       installed.values_body,
       installed.fragment_body,
       installed.ordered_body,
-      execution,
-      measurement,
-      acquired=@publication_host.prepared_client_acquisition_count(prepared) > 0,
-      whole=whole_inputs > 0,
-      query_time=query_time.map(original => (original, request)),
+      @publication_host.prepared_client_acquisition_count(prepared) > 0,
+      whole_inputs > 0,
+      query_time.map(original => (original, request)),
     )
-    is Some((sequence, provider, prefix_capacity)) else {
+    is Some(sequence) else {
+    return Err(Unsupported)
+  }
+  let (execution, measurement) = match (terminal_output, whole_plan) {
+    (Some(_), Some(plan)) =>
+      (plan.capacity_plan.execution, plan.capacity_plan.measurement)
+    (Some(_), None) => {
+      let plan = client_local_capacity_plan(
+        [sequence],
+        @publication_host.prepared_client_values_max_rows(prepared),
+        scalar_values=true,
+        serialization_prefix=Some(component.barrier),
+        meter_unbounded_inner_join=@publication_host.prepared_client_meters_inner_join(
+          prepared,
+        ),
+      )
+      (plan.execution, plan.measurement)
+    }
+    (None, _) => (execution, measurement)
+  }
+  guard execution.max_work > 0 &&
+    execution.rows.max_rows >= 0 &&
+    measurement.max_bytes >= 0 &&
+    @local.local_bounded_relation_provider(execution, measurement, sequence)
+    is Some(provider) &&
+    @local.managed_provider_capacity(provider, sequence)
+    is Some(prefix_capacity) else {
     return Err(Unsupported)
   }
   let upstream = []

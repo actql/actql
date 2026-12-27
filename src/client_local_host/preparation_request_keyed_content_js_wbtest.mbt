@@ -121,7 +121,7 @@ test "keyed serialization bounds only the selected Source and row-preserving suf
     installed_captured_references=true,
   )
   let direct = selected.direct.acquisition.unwrap()
-  let limits = client_terminal_serialization_workspace_limits()
+  let limits = client_terminal_serialization_workspace_limits(fixture.graph).unwrap()
   let quoted = installed_managed_keyed_content_output_demand(selected).unwrap()
   let conservative = client_serialization_workspace_capacity(limits).unwrap()
   assert_true(

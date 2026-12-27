@@ -665,28 +665,48 @@ fn installed_model_terminal_content_provider(
   ports : ClientTerminalModelContentPorts,
   demand : ClientSerializationOutputDemand,
 ) -> ClientInstalledModelContentProvider? {
-  let (_, execution, measurement) = client_local_execution_limits()
-  let workspace = {
-    ..demand.limits,
-    export_limits: {
-      ..demand.limits.export_limits,
-      max_rows: demand.generation_rows,
-    },
+  let installed = contracts.original
+  guard physical_equal(prepared, component.owner) &&
+    prepare_client_serialization_prefix_owned(
+      Pure(prepared),
+      component.task,
+      component.step,
+      contracts,
+      installed.values_body,
+      installed.fragment_body,
+      installed.ordered_body,
+    )
+    is Some(prefix) else {
+    return None
   }
-  client_content_local_provider(
-    prepared,
+  let (execution, measurement) = if @pipeline.serialization_sort(
+      @lower.serialization_checked(component.barrier),
+    )
+    is Some(_) {
+    let plan = client_local_capacity_plan(
+      [prefix],
+      demand.generation_rows,
+      scalar_values=true,
+      serialization_prefix=Some(component.barrier),
+    )
+    (plan.execution, plan.measurement)
+  } else {
+    let (_, execution, measurement) = client_local_execution_limits(
+      max_rows=demand.generation_rows,
+    )
+    (execution, measurement)
+  }
+  client_content_local_provider_owned(
+    component.barrier,
+    prefix,
     component.task,
-    component.step,
-    contracts,
-    contracts.original.values_body,
-    contracts.original.fragment_body,
-    contracts.original.ordered_body,
     execution,
     measurement,
-    workspace,
+    demand.limits,
     ports.physical,
     step => (ports.retain)(step, demand),
-    buffer_output=true,
+    None,
+    true,
   ).map(provider => ClientInstalledModelContentProvider::{
     component,
     provider,
@@ -789,7 +809,7 @@ pub fn[I] prepare_request_model_capture_module(
           compiled,
           component,
           component.max_rows,
-          () => Some(client_terminal_serialization_workspace_limits()),
+          () => client_terminal_serialization_workspace_limits(component),
         ) {
         Ok(value) => value
         Err(Policy) => raise Installed(InsufficientCapacity)
@@ -930,7 +950,27 @@ pub fn[I] prepare_request_model_capture_module(
         }
         complete
       }
-      reserve_request_domain_graph_construction(owner, input, prepared, bytes) catch {
+      let execution = if content is Some((component, _, _)) &&
+        @pipeline.serialization_sort(
+          @lower.serialization_checked(component.barrier),
+        )
+        is Some(_) {
+        guard client_local_value_node_proof_scratch_bytes() is Some(scratch) &&
+          @execution.checked_preparation_add_product(bytes, scratch, 1L)
+          is Some(total) else {
+          return Err(Preparation(Policy))
+        }
+        total
+      } else {
+        bytes
+      }
+      reserve_request_domain_graph_construction(
+        owner,
+        input,
+        prepared,
+        execution,
+        retained_bytes=bytes,
+      ) catch {
         issue => return Err(issue)
       }
       // Lower the actual Model input once before its provider factory. This
