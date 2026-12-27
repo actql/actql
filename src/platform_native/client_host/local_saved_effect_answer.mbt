@@ -304,10 +304,11 @@ fn NativeLocalSavedEffectAnswer::finish(
     }
   }
   if physical is Some((physical, raw)) {
-    let capacity = saved_effect_file_application_capacity(
+    let capacity = saved_file_target_capacity(
       rows.length(),
       physical,
       0L,
+      rows.any(row => !row.version.is_empty()),
     ).unwrap_or_else(() => {
       raise NativeLocalSavedEffectAnswerStop(
         SavedEffectAnswerAdoption(ConfigurationLimit),
@@ -325,10 +326,40 @@ fn NativeLocalSavedEffectAnswer::finish(
       () => !self.failed,
       _ => self.failed = true,
     ) catch {
-      SavedEffectApplicationAdmission(issue) =>
-        raise NativeLocalSavedEffectAnswerStop(
-          SavedEffectAnswerApplication(issue),
+      SavedEffectApplicationAdmission(issue) => {
+        guard issue is Preflight(cause) &&
+          @strategy.captured_effect_apply_preflight_target_version_changed(
+            cause,
+          ) else {
+          raise NativeLocalSavedEffectAnswerStop(
+            SavedEffectAnswerApplication(issue),
+          )
+        }
+        let refused = require_saved_effect_answer(
+          self.finish_claimed_unsent_refusal(operation, continuation),
         )
+        // Confirm the stop only after the original application and Store
+        // acknowledge return. The same refusal then owns review retirement.
+        self.registered_terminal = Some(RegisteredUnsentRefusal(refused))
+        let definition = continuation.record.definition
+        if journal.installed_run_observation() is Some(observer) &&
+          @publication.run_definition_namespace(definition)
+          is Some(namespace_id) {
+          (observer.emit)(
+            {
+              namespace_id,
+              authority_scope_cid: @host.client_request_authority_scope_cid(
+                continuation.request,
+              ),
+              definition_cid: @publication.publication_contract_identity(
+                definition,
+              ),
+            },
+            ObservedEffectTargetVersionMismatch,
+          )
+        }
+        return refused
+      }
       issue => raise issue
     }
   }
@@ -533,6 +564,30 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
 }
 
 ///|
+/// Retain the refusal only while the same signed claim is current and the
+/// Journal still proves that no row was dispatched. Never claim a second time.
+fn NativeLocalSavedEffectAnswer::finish_claimed_unsent_refusal(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  continuation : NativeLocalEffectResumeOriginal,
+) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] {
+  operation.with_original_checkpoint_read(
+    _ => {
+      continuation
+      .retain_saved_effect_terminal_in_original_read(
+        saved_effect_unsent_refusal_successor,
+      )
+      .map_err(issue => SavedEffectAnswerResume(issue))
+    },
+    issue => SavedEffectAnswerStoreOperation(issue),
+    issue => {
+      self.failed = true
+      SavedEffectAnswerStoreOperation(issue)
+    },
+  )
+}
+
+///|
 fn NativeLocalSavedEffectAnswer::finish_unsent_result_payload_refusal(
   self : Self,
   operation : NativeLocalStoreOperation,
@@ -542,20 +597,7 @@ fn NativeLocalSavedEffectAnswer::finish_unsent_result_payload_refusal(
     claim_saved_effect_application(operation, continuation, _ => {
       self.failed = true
     })
-    operation.with_original_checkpoint_read(
-      _ => {
-        continuation
-        .retain_saved_effect_terminal_in_original_read(
-          saved_effect_unsent_refusal_successor,
-        )
-        .map_err(issue => SavedEffectAnswerResume(issue))
-      },
-      issue => SavedEffectAnswerStoreOperation(issue),
-      issue => {
-        self.failed = true
-        SavedEffectAnswerStoreOperation(issue)
-      },
-    )
+    self.finish_claimed_unsent_refusal(operation, continuation)
   } catch {
     SavedEffectApplicationAdmission(issue) =>
       Err(SavedEffectAnswerApplication(issue))

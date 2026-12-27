@@ -51,7 +51,7 @@ test "saved target transfer shares funded working bytes and retains consumed his
   // The SAME entry already owns all working bytes before this IO attempt.
   let working = @resources.reserve_capacity(ledger, 8L, 8L).unwrap()
   let before = @resources.ledger_usage(ledger)
-  let io = saved_effect_file_reserve_transfer(ledger, 4).unwrap()
+  let io = saved_effect_file_reserve_transfer(ledger, 4, false).unwrap()
   let reserved = @resources.ledger_usage(ledger)
   assert_eq(reserved.reserved_retention_bytes, before.reserved_retention_bytes)
   assert_eq(reserved.reserved_execution_bytes, before.reserved_execution_bytes)
@@ -66,7 +66,7 @@ test "saved target transfer shares funded working bytes and retains consumed his
   assert_eq(completed.uncertain_transfer_bytes, 2L)
   assert_eq(completed.reserved_transfer_bytes, 0L)
   assert_true(
-    saved_effect_file_reserve_transfer(ledger, 4) is Err(AttemptLimit),
+    saved_effect_file_reserve_transfer(ledger, 4, false) is Err(AttemptLimit),
   )
   assert_eq(@resources.ledger_usage(ledger), completed)
   assert_true(@resources.capacity_reservation_matches(ledger, working, 8L, 8L))
@@ -302,4 +302,53 @@ test "registered write recovery preserves an optional original target wire" {
     (_, _) => true,
   ).unwrap()
   assert_true(installed_mutation_recovery_row(invalid) is None)
+}
+
+///|
+test "saved guard reads reserve only the receive bound before the same fenced write" {
+  let ledger = @resources.create_ledger({
+    planning_work: 0,
+    attempts: 2,
+    holdings: 0,
+    transfer_bytes: 11L,
+    retained_bytes: 0L,
+    execution_bytes: 0L,
+  }).unwrap()
+  let read = saved_effect_file_reserve_transfer(ledger, 4, true).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).reserved_transfer_bytes, 4L)
+  @resources.consume_reserved_attempt(ledger, read).unwrap()
+  @resources.charge_transfer(ledger, read, 3L).unwrap()
+  @resources.settle_reservation(ledger, read).unwrap()
+  let write = saved_effect_file_reserve_transfer(ledger, 4, false).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).reserved_transfer_bytes, 8L)
+  @resources.consume_reserved_attempt(ledger, write).unwrap()
+  @resources.charge_transfer(ledger, write, 7L).unwrap()
+  @resources.settle_reservation(ledger, write).unwrap()
+  let completed = @resources.ledger_usage(ledger)
+  assert_eq(completed.attempts, 2)
+  assert_eq(completed.transferred_bytes, 10L)
+  assert_eq(completed.reserved_transfer_bytes, 0L)
+  assert_true(saved_effect_file_reserve_transfer(ledger, 1, true) is Err(_))
+}
+
+///|
+test "saved target guard slots overlap the entered reader and expire before ACKs" {
+  let physical = @execution.execution_capacity(120L, 500L).unwrap()
+  let plain = saved_file_target_capacity(2, physical, 0L, false).unwrap()
+  let observed = saved_file_target_capacity(2, physical, 0L, true).unwrap()
+  let ack = saved_file_target_capacity(2, physical, 13L, false).unwrap()
+  let charged = @execution.execution_capacity_retained_bytes(observed) -
+    @execution.execution_capacity_retained_bytes(plain)
+  assert_true(charged >= 2L * 2L * 71L)
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(observed) -
+    @execution.execution_capacity_execution_bytes(plain),
+    charged,
+  )
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(ack) -
+    @execution.execution_capacity_execution_bytes(plain),
+    13L,
+  )
+  assert_true(saved_file_target_capacity(-1, physical, 0L, true) is None)
 }

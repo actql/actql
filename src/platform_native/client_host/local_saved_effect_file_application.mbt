@@ -2,6 +2,7 @@
 pub(all) enum NativeLocalSavedEffectApplicationIssue {
   Journal(NativeLocalStoreOperationIssue)
   Publication(NativeLocalSavedEffectPublicationIssue)
+  Preflight(@strategy.CapturedEffectApplyPreflightIssue)
   Resume(NativeLocalInitialHostAttestationIssue)
   Entry(@arena.InstalledArenaNonModelWorkEntryIssue)
   Physical(@row_file.NativeRelationFileIssue)
@@ -122,16 +123,18 @@ fn NativeLocalSavedEffectFileWork::prepare_response_construction(
   ledger : @resources.Ledger,
   bytes : Int32,
   row_count : Int32,
+  observe : Bool,
   current : () -> Bool,
   retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
 ) -> Bool {
   guard work.entry is Some(entry) &&
     work.application_base_retained is Some(base) &&
     row.file_write_construction(Some(bytes)) is Some((physical, raw)) &&
-    saved_effect_file_application_capacity(
+    saved_file_target_capacity(
       row_count,
       physical,
       work.retained_ack_bytes,
+      observe,
     )
     is Some(phase) &&
     @execution.checked_preparation_add_product(
@@ -180,8 +183,9 @@ fn NativeLocalSavedEffectFileWork::prepare_response_construction(
 fn saved_effect_file_reserve_transfer(
   ledger : @resources.Ledger,
   max_page_bytes : Int32,
+  observe : Bool,
 ) -> Result[@resources.Reservation, @resources.LedgerIssue] {
-  let transfer = max_page_bytes.to_int64() * 2L
+  let transfer = max_page_bytes.to_int64() * (if observe { 1L } else { 2L })
   // SAME entry already funds the child's complete R/E working envelope.
   // This token accounts the actual IO attempt and transfer, not another E peak.
   @resources.reserve_attempt(ledger, transfer, 0L, 0L)
@@ -289,6 +293,218 @@ fn claim_saved_effect_application(
 }
 
 ///|
+/// Guard reads and fenced writes share the same entered ledger, original
+/// claim and current authority. A read reserves only its receive bound.
+fn NativeLocalSavedEffectFileWork::drive_approved_file_target(
+  work : Self,
+  capture : NativeLocalJournalCapture,
+  continuation : NativeLocalEffectResumeOriginal,
+  operation : NativeLocalStoreOperation,
+  row : NativeLocalSavedEffectFileRow,
+  row_count : Int32,
+  root_primitives : @filesystem.LocalRootPrimitives?,
+  in_business : (() -> Unit raise) -> Unit raise,
+  current : () -> Bool,
+  retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
+  action : NativeFileTargetAction,
+) -> Unit raise {
+  let observe = action is ReadFileGuard(_)
+  let ledger = work.ledger.unwrap()
+  row.drive_file_target_in_original_scope(
+    root_primitives,
+    in_business,
+    () => {
+      let reservation = saved_effect_file_reserve_transfer(
+        ledger,
+        row._retained_row_binding.limits.page.max_bytes,
+        observe,
+      ).map_err(issue => NativeLocalSavedEffectApplicationIssue::Resource(issue))
+      let reservation = require_saved_effect_application_admission(reservation)
+      work.reservation = Some(reservation)
+    },
+    (child, bytes) => {
+      guard work.child is Some(actual) &&
+        physical_equal(child, actual) &&
+        current() &&
+        work.ledger is Some(original) &&
+        physical_equal(original, ledger) else {
+        return false
+      }
+      work.prepare_response_construction(
+        row, ledger, bytes, row_count, observe, current, retain,
+      )
+    },
+    child => {
+      work.child = Some(child)
+      let reservation = work.reservation.unwrap()
+      require_saved_effect_application_admission(
+        @resources.consume_reserved_attempt(ledger, reservation).map_err(issue => {
+          Resource(issue)
+        }),
+      )
+      work.received = 0L
+      work.submitted = 0L
+    },
+    () => {
+      require_saved_effect_file_write(capture, continuation, row, retain)
+      in_saved_effect_application_journal(
+        operation,
+        () => {
+          match continuation.fence() {
+            Ok(Current) => ()
+            Ok(_) =>
+              stop_saved_effect_application_value(
+                "LocalOriginalEffectFenceUnavailable",
+              )
+            Err(issue) => {
+              retain(Resume(issue))
+              stop_saved_effect_application_value(
+                "LocalOriginalEffectFenceUnavailable",
+              )
+            }
+          }
+        },
+        retain,
+      )
+    },
+    (received, submitted, uncertain) => {
+      if received < work.received || submitted < work.submitted {
+        stop_saved_effect_application_value(
+          "LocalOriginalEffectTransferUnavailable",
+        )
+      }
+      let ledger = work.ledger.unwrap()
+      let reservation = work.reservation.unwrap()
+      require_saved_effect_application_admission(
+        @resources.charge_transfer(
+          ledger,
+          reservation,
+          received - work.received,
+        ).map_err(issue => {
+          NativeLocalSavedEffectApplicationIssue::Resource(issue)
+        }),
+      )
+      work.received = received
+      let charged = if uncertain {
+        @resources.mark_transfer_uncertain(
+          ledger,
+          reservation,
+          submitted - work.submitted,
+        )
+      } else {
+        @resources.charge_transfer(
+          ledger,
+          reservation,
+          submitted - work.submitted,
+        )
+      }
+      require_saved_effect_application_admission(
+        charged.map_err(issue => Resource(issue)),
+      )
+      work.submitted = submitted
+    },
+    action,
+    () => {
+      work.child = None
+      require_saved_effect_application_admission(
+        @resources.settle_reservation(
+          work.ledger.unwrap(),
+          work.reservation.unwrap(),
+        ).map_err(issue => {
+          NativeLocalSavedEffectApplicationIssue::Resource(issue)
+        }),
+      )
+      work.reservation = None
+    },
+    retain,
+  )
+}
+
+///|
+fn check_saved_file_guard_versions(
+  preview : @publication.EffectPreviewIdentity,
+  versions : Array[@effect.EffectTargetVersionObservation],
+  rows : Int32,
+) -> Result[Unit, @strategy.CapturedEffectApplyPreflightIssue] {
+  let policy = @host.client_standard_effect_computation_limits()
+  @effect.check_effect_preview_target_guards(
+    preview,
+    versions,
+    rows,
+    policy.effects.max_work,
+  ).map_err(issue => Guard(Current(issue)))
+}
+
+///|
+/// Reopen the current versions of all guarded targets before the first
+/// dispatch. The execution ordinal selects the original row CID, even when
+/// the canonical Preview stored that row at a different changes index.
+fn NativeLocalSavedEffectFileWork::check_file_guards(
+  work : Self,
+  capture : NativeLocalJournalCapture,
+  continuation : NativeLocalEffectResumeOriginal,
+  operation : NativeLocalStoreOperation,
+  rows : Array[NativeLocalSavedEffectFileRow],
+  root_primitives : @filesystem.LocalRootPrimitives?,
+  in_business : (() -> Unit raise) -> Unit raise,
+  current : () -> Bool,
+  retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
+) -> Unit raise {
+  guard continuation.record.checkpoint is Some(checkpoint) &&
+    checkpoint.unknown_effects.is_empty() &&
+    checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) else {
+    stop_saved_effect_application_value("LocalOriginalEffectRowNoSend")
+  }
+  let original = continuation
+    .application_original_in_original_read()
+    .map_err(issue => NativeLocalSavedEffectApplicationIssue::Resume(issue))
+    |> require_saved_effect_application_admission
+  let preview = original.effect_preview()
+  let versions : Array[@effect.EffectTargetVersionObservation] = []
+  for row in rows {
+    if row.version.is_empty() {
+      continue
+    }
+    guard @publication.effect_preview_ordered_row_identity(
+        preview,
+        row._retained_member_index,
+        row._retained_row_ordinal,
+      )
+      is Some(row_preview_cid) else {
+      stop_saved_effect_application_value("LocalOriginalEffectRowUnavailable")
+    }
+    work.drive_approved_file_target(
+      capture,
+      continuation,
+      operation,
+      row,
+      rows.length(),
+      root_primitives,
+      in_business,
+      current,
+      retain,
+      ReadFileGuard(version_cid => {
+        versions.push({ row_preview_cid, version_cid, })
+      }),
+    )
+  }
+  let mut checked = None
+  in_business(() => {
+    checked = Some(
+      check_saved_file_guard_versions(preview, versions, rows.length()),
+    )
+  })
+  match checked {
+    Some(Ok(_)) => ()
+    Some(Err(issue)) => raise SavedEffectApplicationAdmission(Preflight(issue))
+    None =>
+      stop_saved_effect_application_value(
+        "LocalOriginalEffectObservationUnavailable",
+      )
+  }
+}
+
+///|
 /// Apply the approved file rows under the original retained execution and
 /// Journal. The caller only lends its existing business scope and owns cleanup.
 pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
@@ -324,6 +540,10 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
   for row in rows {
     require_saved_effect_file_write(capture, continuation, row, retain)
   }
+  work.check_file_guards(
+    capture, continuation, operation, rows, root_primitives, in_business, current,
+    retain,
+  )
   for row in rows {
     let member_index = row._retained_member_index
     let ordinal = row._retained_row_ordinal
@@ -386,110 +606,17 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
         predecessor = Some(ack)
       }
     }
-    let ledger = work.ledger.unwrap()
-    row.replace_file_in_original_scope(
-      predecessor,
+    work.drive_approved_file_target(
+      capture,
+      continuation,
+      operation,
+      row,
+      rows.length(),
       root_primitives,
       in_business,
-      () => {
-        let reservation = saved_effect_file_reserve_transfer(
-          ledger,
-          row._retained_row_binding.limits.page.max_bytes,
-        ).map_err(issue => {
-          NativeLocalSavedEffectApplicationIssue::Resource(issue)
-        })
-        let reservation = require_saved_effect_application_admission(
-          reservation,
-        )
-        work.reservation = Some(reservation)
-      },
-      (child, bytes) => {
-        guard work.child is Some(actual) &&
-          physical_equal(child, actual) &&
-          current() &&
-          work.ledger is Some(original) &&
-          physical_equal(original, ledger) else {
-          return false
-        }
-        work.prepare_response_construction(
-          row,
-          ledger,
-          bytes,
-          rows.length(),
-          current,
-          retain,
-        )
-      },
-      child => {
-        work.child = Some(child)
-        let reservation = work.reservation.unwrap()
-        require_saved_effect_application_admission(
-          @resources.consume_reserved_attempt(ledger, reservation).map_err(issue => {
-            Resource(issue)
-          }),
-        )
-        work.received = 0L
-        work.submitted = 0L
-      },
-      () => {
-        require_saved_effect_file_write(capture, continuation, row, retain)
-        in_saved_effect_application_journal(
-          operation,
-          () => {
-            match continuation.fence() {
-              Ok(Current) => ()
-              Ok(_) =>
-                stop_saved_effect_application_value(
-                  "LocalOriginalEffectFenceUnavailable",
-                )
-              Err(issue) => {
-                retain(Resume(issue))
-                stop_saved_effect_application_value(
-                  "LocalOriginalEffectFenceUnavailable",
-                )
-              }
-            }
-          },
-          retain,
-        )
-      },
-      (received, submitted, uncertain) => {
-        if received < work.received || submitted < work.submitted {
-          stop_saved_effect_application_value(
-            "LocalOriginalEffectTransferUnavailable",
-          )
-        }
-        let ledger = work.ledger.unwrap()
-        let reservation = work.reservation.unwrap()
-        require_saved_effect_application_admission(
-          @resources.charge_transfer(
-            ledger,
-            reservation,
-            received - work.received,
-          ).map_err(issue => {
-            NativeLocalSavedEffectApplicationIssue::Resource(issue)
-          }),
-        )
-        work.received = received
-        let charged = if uncertain {
-          @resources.mark_transfer_uncertain(
-            ledger,
-            reservation,
-            submitted - work.submitted,
-          )
-        } else {
-          @resources.charge_transfer(
-            ledger,
-            reservation,
-            submitted - work.submitted,
-          )
-        }
-        require_saved_effect_application_admission(
-          charged.map_err(issue => Resource(issue)),
-        )
-        work.submitted = submitted
-      },
-      ack => {
+      current,
+      retain,
+      ReplaceFile(predecessor, ack => {
         // Retain SAME ACK/body before close or its scope return can fail.
         let ack_bytes = @execution.checked_preparation_add_product(
           work.retained_ack_bytes,
@@ -511,20 +638,7 @@ pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
           basis,
           ack,
         })
-      },
-      () => {
-        work.child = None
-        require_saved_effect_application_admission(
-          @resources.settle_reservation(
-            work.ledger.unwrap(),
-            work.reservation.unwrap(),
-          ).map_err(issue => {
-            NativeLocalSavedEffectApplicationIssue::Resource(issue)
-          }),
-        )
-        work.reservation = None
-      },
-      retain,
+      }),
     )
     if native_acceptance_enabled() {
       native_acceptance_identity(

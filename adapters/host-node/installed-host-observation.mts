@@ -8,6 +8,7 @@ export type InstalledOperationObservation = <Result>(operation: 'submit' | 'read
 
 type InstalledRunFields = Readonly<{
   task?: number; outcome?: string; revision?: number; physicalStop?: string; attemptCid?: string;
+  primaryDiagnostic?: Readonly<{code: string; phase: string; kind: string}>;
 }>;
 
 export function prepareInstalledHostObserver(observe: unknown, connection: HostObservationConnection | undefined) {

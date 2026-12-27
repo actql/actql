@@ -1,10 +1,59 @@
 ///|
-/// Drive the same selected child for direct and delegated writes. Only the
-/// caller can reserve its original operation, recheck its dispatch fence and
-/// keep the returned ACK across a failed close or journal append.
-fn NativeLocalSavedEffectFileRow::replace_file_in_original_scope(
+priv enum NativeFileTargetAction {
+  ReadFileGuard((String) -> Unit raise)
+  ReplaceFile(
+    @row_file.NativeRelationFileReplacementAck?,
+    (@row_file.NativeRelationFileReplacementAck) -> Unit raise,
+  )
+}
+
+///|
+fn NativeLocalSavedEffectFileRow::prepare_file_target(
   row : Self,
-  predecessor : @row_file.NativeRelationFileReplacementAck?,
+  action : NativeFileTargetAction,
+  prepare_response : (Int32) -> Bool,
+  root_primitives? : @filesystem.LocalRootPrimitives,
+) -> Result[
+  @row_file.NativeRelationFileTargetIO,
+  NativeLocalSavedEffectFileWriteIssue,
+] {
+  let installation = row._retained_installation
+  let operation = installation.write.operation
+  match action {
+    ReadFileGuard(_) =>
+      installation
+      .prepare_file_target_observation(
+        row._retained_row_binding,
+        row.identity,
+        operation == "delete",
+        operation == "upsert",
+        prepare_response,
+        root_primitives?,
+      )
+      .map_err(issue => Physical(issue))
+    ReplaceFile(predecessor, _) => {
+      let staging = "actql-" +
+        operation +
+        "-" +
+        row._retained_member_index.to_string() +
+        "-" +
+        row._retained_row_ordinal.to_string()
+      row.prepare_file_write(
+        staging,
+        prepare_response,
+        predecessor,
+        root_primitives?,
+      )
+    }
+  }
+}
+
+///|
+/// Drive one selected child. A guard observation and a replacement borrow
+/// the same scope, fence, transfer accounting and confirmed close. Only the
+/// replacement can present a predecessor or retain a physical ACK.
+fn NativeLocalSavedEffectFileRow::drive_file_target_in_original_scope(
+  row : Self,
   root_primitives : @filesystem.LocalRootPrimitives?,
   in_business : (() -> Unit raise) -> Unit raise,
   reserve : () -> Unit raise,
@@ -12,32 +61,18 @@ fn NativeLocalSavedEffectFileRow::replace_file_in_original_scope(
   start : (@row_file.NativeRelationFileTargetIO) -> Unit raise,
   fence : () -> Unit raise,
   charge : (Int64, Int64, Bool) -> Unit raise,
-  acknowledge : (@row_file.NativeRelationFileReplacementAck) -> Unit raise,
+  action : NativeFileTargetAction,
   closed : () -> Unit raise,
   retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
 ) -> Unit raise {
   let holder : Ref[@row_file.NativeRelationFileTargetIO?] = Ref(None)
   in_business(() => {
     reserve()
-    let member_index = row._retained_member_index
-    let ordinal = row._retained_row_ordinal
-    let operation = row._retained_installation.write.operation
-    let staging = "actql-" +
-      operation +
-      "-" +
-      member_index.to_string() +
-      "-" +
-      ordinal.to_string()
     let prepare_response = bytes => {
       holder.val is Some(child) && prepare(child, bytes)
     }
     let child = match
-      row.prepare_file_write(
-        staging,
-        prepare_response,
-        predecessor,
-        root_primitives?,
-      ) {
+      row.prepare_file_target(action, prepare_response, root_primitives?) {
       Ok(value) => value
       Err(TargetUnavailable) =>
         stop_saved_effect_application_value(
@@ -80,14 +115,26 @@ fn NativeLocalSavedEffectFileRow::replace_file_in_original_scope(
   }
   in_business(() => {
     let child = holder.val.unwrap()
-    let ack = child
-      .replacement_acknowledgment()
-      .unwrap_or_else(() => {
-        stop_saved_effect_application_value(
-          "LocalOriginalEffectReplacementUnacknowledged",
-        )
-      })
-    acknowledge(ack)
+    match action {
+      ReadFileGuard(keep) => {
+        guard child.snapshot() is Some((_, version)) else {
+          stop_saved_effect_application_value(
+            "LocalOriginalEffectObservationUnavailable",
+          )
+        }
+        keep(version)
+      }
+      ReplaceFile(_, acknowledge) => {
+        let ack = child
+          .replacement_acknowledgment()
+          .unwrap_or_else(() => {
+            stop_saved_effect_application_value(
+              "LocalOriginalEffectReplacementUnacknowledged",
+            )
+          })
+        acknowledge(ack)
+      }
+    }
     match child.close() {
       Ok(true) => holder.val = None
       Ok(false) =>

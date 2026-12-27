@@ -66,6 +66,39 @@ pub fn saved_effect_file_application_capacity(
 }
 
 ///|
+/// Before any ACK is live the observation array and Core's row-CID lookup
+/// overlap the one physical reader. Row CIDs are borrowed from the Preview.
+/// Each current version retains one SHA-256 CID. Fund the array slots,
+/// lookup entries and their growing backing before reading the first row.
+fn saved_file_target_capacity(
+  row_count : Int32,
+  physical : @execution.ExecutionCapacity,
+  retained_ack_bytes : Int64,
+  observe : Bool,
+) -> @execution.ExecutionCapacity? {
+  let application = saved_effect_file_application_capacity(
+    row_count, physical, retained_ack_bytes,
+  )
+  if !observe || row_count == 0 {
+    return application
+  }
+  let rows = row_count.to_int64()
+  guard application is Some(capacity) &&
+    @execution.preparation_representation_cost({
+      record_headers: 6L + 3L * rows,
+      reference_slots: 8L + 12L * rows,
+      scalar_words: 8L + 4L * rows,
+      owned_utf16_units: 71L * rows,
+      owned_wire_bytes: 0L,
+    })
+    is Some(bytes) &&
+    @execution.execution_capacity(bytes, bytes) is Some(guards) else {
+    return None
+  }
+  saved_effect_file_next_phase_capacity(guards, capacity)
+}
+
+///|
 // Keep all original restoration material beside the next constructor. This
 // composes DATA only; an entered original constructor must acquire physical
 // backing before the same reservation can grow beyond its current window.

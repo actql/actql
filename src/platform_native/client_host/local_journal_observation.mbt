@@ -9,6 +9,7 @@ pub(all) enum NativeInstalledRunFact {
   ObservedCancellationAccepted(Int64)
   ObservedCheckpointResolved(Double)
   ObservedEffectFileWrite
+  ObservedEffectTargetVersionMismatch
   ObservedEffectApplication(@publication.RunOutcomeStatus)
   ObservedSourceAttemptStarted
   ObservedModelAttemptStarted(String)
@@ -28,6 +29,7 @@ pub(all) struct NativeInstalledRunFactProjection {
   attempt_cid : String?
   duration_ms : Double?
   owner_fact_key : String?
+  primary_diagnostic : (String, String, String)?
 }
 
 ///|
@@ -46,6 +48,7 @@ pub fn NativeInstalledRunFact::emit_projection(
     attempt_cid: None,
     duration_ms: None,
     owner_fact_key: None,
+    primary_diagnostic: None,
   }
   match self {
     ObservedDefinitionAdmission =>
@@ -86,6 +89,16 @@ pub fn NativeInstalledRunFact::emit_projection(
       |> ignore
     ObservedEffectFileWrite =>
       emit(record("effect", "write_observed")) |> ignore
+    ObservedEffectTargetVersionMismatch =>
+      emit({
+        ..record("effect", "dispatch_failed"),
+        primary_diagnostic: Some(
+          (
+            "EffectTargetVersionMismatch", "effect_apply_preflight", "target_version_mismatch",
+          ),
+        ),
+      })
+      |> ignore
     ObservedEffectApplication(status) => {
       let outcome = match status {
         Succeeded => "committed"

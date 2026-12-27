@@ -444,3 +444,51 @@ test "registered Effect Set keeps equal row identities scoped to the original me
     assert_false(physical_equal(a, b))
   }
 }
+
+///|
+test "saved File preflight checks the second execution row before dispatch and distinguishes missing evidence" {
+  let (_, preview, _) = native_application_projection_fixture()
+  let a : @effect.EffectTargetVersionObservation = {
+    row_preview_cid: @publication.effect_preview_ordered_row_identity(
+      preview, 0, 0,
+    ).unwrap(),
+    version_cid: "sha256:" + "a".repeat(64),
+  }
+  let b : @effect.EffectTargetVersionObservation = {
+    row_preview_cid: @publication.effect_preview_ordered_row_identity(
+      preview, 0, 1,
+    ).unwrap(),
+    version_cid: "sha256:" + "b".repeat(64),
+  }
+  check_saved_file_guard_versions(preview, [a, b], 2).unwrap()
+  let changed = { ..b, version_cid: "sha256:" + "c".repeat(64), }
+  guard check_saved_file_guard_versions(preview, [a, changed], 2)
+    is Err(guard_issue) else {
+    fail("The second execution row was stale")
+  }
+  // Raw order is B, A. The current version belongs to the row CID, not its slot.
+  assert_true(guard_issue is Guard(Current(StalePreview(0, 0))))
+  assert_true(
+    @strategy.captured_effect_apply_preflight_target_version_changed(
+      guard_issue,
+    ),
+  )
+  for
+    other in [
+      check_saved_file_guard_versions(preview, [a], 2),
+      check_saved_file_guard_versions(preview, [a, a], 2),
+      check_saved_file_guard_versions(preview, [a, b], 1),
+      check_saved_file_guard_versions(
+        preview,
+        [a, { ..b, version_cid: "", }],
+        2,
+      ),
+    ] {
+    guard other is Err(issue) else {
+      fail("Missing or invalid version admitted")
+    }
+    assert_false(
+      @strategy.captured_effect_apply_preflight_target_version_changed(issue),
+    )
+  }
+}

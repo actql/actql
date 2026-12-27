@@ -159,6 +159,54 @@ pub fn NativeLocalFileEffectTarget::prepared_request(
 }
 
 ///|
+/// Preview and the approved file preflight read the same physical selection
+/// using an observation child that cannot open a Writer.
+fn LocalProjectMockWriteInstallation::prepare_file_target_observation(
+  installation : Self,
+  binding : LocalProjectMockRowBinding,
+  identity : String,
+  deleting : Bool,
+  upserting : Bool,
+  prepare_response : (Int32) -> Bool,
+  root_primitives? : @filesystem.LocalRootPrimitives,
+) -> Result[
+  @row_file.NativeRelationFileTargetIO,
+  @row_file.NativeRelationFileIssue,
+] {
+  if binding.provider.has_ordered_key() {
+    @row_file.prepare_native_relation_file_ordered_target_io(
+      binding.provider,
+      installation.write.writable_fields,
+      identity,
+      if deleting {
+        ObserveDeleteTarget
+      } else if upserting {
+        ObserveOptionalTarget
+      } else {
+        ObserveTarget
+      },
+      prepare_response,
+      root_primitives?,
+    )
+  } else if deleting {
+    @row_file.prepare_native_relation_file_delete_target_observation(
+      binding.provider,
+      identity,
+      prepare_response,
+      root_primitives?,
+    )
+  } else {
+    @row_file.prepare_native_relation_file_target_io(
+      binding.provider,
+      installation.write.writable_fields,
+      identity,
+      before_response=Some(prepare_response),
+      root_primitives?,
+    )
+  }
+}
+
+///|
 /// Observe the selected targets under the existing Request. The enclosing
 /// Read supplies the current authorization and progress around physical turns.
 pub fn observe_native_local_file_effect_targets(
@@ -348,37 +396,14 @@ pub fn observe_native_local_file_effect_targets(
           }
         }
         let child = match
-          (if ordered {
-            @row_file.prepare_native_relation_file_ordered_target_io(
-              binding.provider,
-              installation.write.writable_fields,
-              identity,
-              if deleting {
-                ObserveDeleteTarget
-              } else if upserting {
-                ObserveOptionalTarget
-              } else {
-                ObserveTarget
-              },
-              prepare_response,
-              root_primitives?,
-            )
-          } else if deleting {
-            @row_file.prepare_native_relation_file_delete_target_observation(
-              binding.provider,
-              identity,
-              prepare_response,
-              root_primitives?,
-            )
-          } else {
-            @row_file.prepare_native_relation_file_target_io(
-              binding.provider,
-              installation.write.writable_fields,
-              identity,
-              before_response=Some(prepare_response),
-              root_primitives?,
-            )
-          }) {
+          installation.prepare_file_target_observation(
+            binding,
+            identity,
+            deleting,
+            upserting,
+            prepare_response,
+            root_primitives?,
+          ) {
           Err(issue) => {
             report(Physical(issue))
             raise NativeLocalFileEffectTargetIssue::ObservationUnavailable

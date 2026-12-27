@@ -1778,6 +1778,7 @@ pub(all) enum NativeInstalledRunFact {
   ObservedCancellationAccepted(Int64)
   ObservedCheckpointResolved(Double)
   ObservedEffectFileWrite
+  ObservedEffectTargetVersionMismatch
   ObservedEffectApplication(@actql/actql/run_publication.RunOutcomeStatus)
   ObservedSourceAttemptStarted
   ObservedModelAttemptStarted(String)
@@ -1796,6 +1797,7 @@ pub(all) struct NativeInstalledRunFactProjection {
   attempt_cid : String?
   duration_ms : Double?
   owner_fact_key : String?
+  primary_diagnostic : (String, String, String)?
 }
 
 pub(all) struct NativeInstalledRunObservation {
@@ -4372,6 +4374,7 @@ pub(all) enum NativeLocalSavedEffectAnswerResult {
 pub(all) enum NativeLocalSavedEffectApplicationIssue {
   Journal(NativeLocalStoreOperationIssue)
   Publication(NativeLocalSavedEffectPublicationIssue)
+  Preflight(@physical_strategy_host.CapturedEffectApplyPreflightIssue)
   Resume(NativeLocalInitialHostAttestationIssue)
   Entry(@installed_arena_control.InstalledArenaNonModelWorkEntryIssue)
   Physical(@row_source.NativeRelationFileIssue)

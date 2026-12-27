@@ -126,8 +126,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::replace_direct_file_row(
     )
   }
   let predecessor = self.direct_file_predecessor(row)
-  row.replace_file_in_original_scope(
-    predecessor,
+  row.drive_file_target_in_original_scope(
     ports.root_primitives,
     task => ports.with_request(journal, task),
     () => {
@@ -197,7 +196,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::replace_direct_file_row(
         )
       }
     },
-    ack => write.ack = Some(ack),
+    ReplaceFile(predecessor, ack => write.ack = Some(ack)),
     () => write.child = None,
     issue => retain(SavedEffectAnswerApplication(issue)),
   ) catch {

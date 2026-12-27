@@ -434,6 +434,7 @@ fn local_saved_effect_answer_issue(
       match cause {
         Journal(original) => CommandStoreOperation(original)
         Publication(original) => CommandSavedEffectPublication(original)
+        Preflight(_) => CommandUnavailable
         Resume(original) => CommandSavedFileResume(original)
         Entry(original) => CommandSavedFileEntry(original)
         Physical(original) => CommandBusinessSource(original)
