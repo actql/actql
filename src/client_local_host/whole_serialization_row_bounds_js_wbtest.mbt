@@ -65,9 +65,69 @@ fn whole_serialization_settled_input(
 }
 
 ///|
+let whole_unpivot_serialization_document : String =
+  #|{"version":"actql/0.1","id":"whole-unpivot","stages":[{"id":"main","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"from":"remote","derive":{"first":{"field":"id"},"second":{"field":"id"}},"as":"selected"},{"unpivot":{"columns":["first","second"],"keep":["id"],"name_column":"metric","value_column":"value"},"as":"reshaped"},{"assert_rows":{"unique_by":["id","metric"]}},{"serialize":{"format":"jsonl","fields":["id","metric","value"],"name":"rows.jsonl","order_by":[{"id":"asc"},{"metric":"asc"}],"bounds":{"max_rows":100,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
+
+///|
+fn finish_whole_unpivot_prefix(
+  prefix : ClientSerializationPrefix,
+) -> @execution.CompletedOutput raise {
+  let mut completed = None
+  for _ in 0..<1000 {
+    match advance_client_serialization_prefix(prefix, 256).unwrap() {
+      @local.Complete(output, ..) => {
+        completed = Some(output)
+        break
+      }
+      @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
+      _ => fail("the Whole UNPIVOT prefix did not complete")
+    }
+  }
+  completed.unwrap()
+}
+
+///|
+async fn assert_whole_unpivot_jsonl(
+  input : @publication_host.ClientSerializationInput,
+  source_rows : Int32,
+) -> Unit {
+  let bytes : Array[Byte] = []
+  let (written, _) : (
+    Result[
+      @publication.ContentByteCompletion,
+      @publication_host.ClientSerializationWriteIssue[Unit],
+    ],
+    Int32,
+  ) = @publication_host.write_client_serialization_input(
+    input,
+    100000,
+    () => false,
+    chunk => {
+      for byte in chunk {
+        bytes.push(byte)
+      }
+      Ok(())
+    },
+  )
+  let expected = StringBuilder()
+  for row in 1..<=source_rows {
+    expected.write_string(
+      "{\"id\":\{row},\"metric\":\"first\",\"value\":\{row}}\n",
+    )
+    expected.write_string(
+      "{\"id\":\{row},\"metric\":\"second\",\"value\":\{row}}\n",
+    )
+  }
+  let original = @utf8.encode(expected.to_string())
+  assert_eq(Bytes::from_array(bytes), original)
+  let generated = written.unwrap()
+  assert_eq(generated.row_count, source_rows * 2)
+  assert_eq(generated.content_cid, "sha256:" + @sha.hex(original))
+}
+
+///|
 async test "Whole Serialization bounds both sides of the original 100-row UNPIVOT ceiling" {
-  let text =
-    #|{"version":"actql/0.1","id":"whole-unpivot","stages":[{"id":"main","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"from":"remote","derive":{"first":{"field":"id"},"second":{"field":"id"}},"as":"selected"},{"unpivot":{"columns":["first","second"],"keep":["id"],"name_column":"metric","value_column":"value"},"as":"reshaped"},{"assert_rows":{"unique_by":["id","metric"]}},{"serialize":{"format":"jsonl","fields":["id","metric","value"],"name":"rows.jsonl","order_by":[{"id":"asc"},{"metric":"asc"}],"bounds":{"max_rows":100,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
+  let text = whole_unpivot_serialization_document
   let (parent, prepared, _, task, sequence) = whole_serialization_bound_fixture(
     text,
   )
@@ -124,18 +184,7 @@ async test "Whole Serialization bounds both sides of the original 100-row UNPIVO
       ledger,
       None,
     ).unwrap()
-    let mut completed = None
-    for _ in 0..<1000 {
-      match advance_client_serialization_prefix(prefix, 256).unwrap() {
-        @local.Complete(output, ..) => {
-          completed = Some(output)
-          break
-        }
-        @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
-        _ => fail("the Whole UNPIVOT prefix did not complete")
-      }
-    }
-    let completion = completed.unwrap()
+    let completion = finish_whole_unpivot_prefix(prefix)
     assert_eq(@execution.completed_row_count(completion), expected)
     let encoder = @publication_host.start_client_serialization_encoder(
       component.barrier,
@@ -153,38 +202,7 @@ async test "Whole Serialization bounds both sides of the original 100-row UNPIVO
     if count == 50 {
       let input = encoding.unwrap()
       assert_eq(@publication_host.client_serialization_input_rows(input), 100)
-      let bytes : Array[Byte] = []
-      let (written, _) : (
-        Result[
-          @publication.ContentByteCompletion,
-          @publication_host.ClientSerializationWriteIssue[Unit],
-        ],
-        Int32,
-      ) = @publication_host.write_client_serialization_input(
-        input,
-        100000,
-        () => false,
-        chunk => {
-          for byte in chunk {
-            bytes.push(byte)
-          }
-          Ok(())
-        },
-      )
-      let expected = StringBuilder()
-      for row in 1..<=50 {
-        expected.write_string(
-          "{\"id\":\{row},\"metric\":\"first\",\"value\":\{row}}\n",
-        )
-        expected.write_string(
-          "{\"id\":\{row},\"metric\":\"second\",\"value\":\{row}}\n",
-        )
-      }
-      let original = @utf8.encode(expected.to_string())
-      assert_eq(Bytes::from_array(bytes), original)
-      let generated = written.unwrap()
-      assert_eq(generated.row_count, 100)
-      assert_eq(generated.content_cid, "sha256:" + @sha.hex(original))
+      assert_whole_unpivot_jsonl(input, count)
     } else {
       assert_true(encoding is Err(RowLimit))
     }
@@ -203,6 +221,206 @@ async test "Whole Serialization bounds both sides of the original 100-row UNPIVO
     )
     is None,
   )
+  abort_request_preparation_after_cleanup(parent).unwrap()
+}
+
+///|
+async test "settled Whole Serialization grows its original 100-row quote and writes all 102 admitted rows" {
+  let text = whole_unpivot_serialization_document
+    .replace(old="\"max_rows\":100", new="\"max_rows\":102")
+    .replace(
+      old="\"resource\":\"records\"",
+      new="\"resource\":\"records\",\"request\":{\"dataset\":\"bounds\"}",
+    )
+  // The authored UNPIVOT labels retain unknown provenance. Use a declared
+  // bounded Source request whose policy already carries that same provenance.
+  let schema =
+    #|{"id":{"nullable":false,"type":"number"}}
+  let declaration = @row_source_host.generate_relation_row_declaration(
+    "pure-provider",
+    "fixture",
+    "fixture/0.1",
+    [
+      {
+        resource: "records",
+        resource_kind: "record",
+        schema_wire: schema,
+        schema_cid: "sha256:" + @sha.hex(@utf8.encode(schema)),
+        request_schema_wire: Some(
+          (
+            #|{"additional_properties":false,"fields":{"dataset":{"nullable":false,"type":"string"}},"nullable":false,"type":"object"}
+          ),
+        ),
+        facts_wire: None,
+        acquisition_wire: None,
+      },
+    ],
+    {
+      max_bytes: 1000000,
+      max_nodes: 100000,
+      max_depth: 100,
+      max_views: 1,
+      max_fields: 1,
+    },
+  ).unwrap()
+  let (parent, child, _, input) = registration_parent_fixture(
+    text~,
+    environment=Some(pure_provider_environment(declaration)),
+  )
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
+    fail("the original scoped Source and terminal serialization must check")
+  }
+  let prepared = compile_program_check_preparation(
+    child,
+    @publication_host.client_standard_program_preparation_limits(),
+  )
+  continue_request_program_preparation(parent, input).unwrap() |> ignore
+  let request = @publication_host.prepare_source_free_client_request_identity(
+    prepared,
+    "sha256:" + "a".repeat(64),
+    "whole-unpivot-growth",
+  ).unwrap()
+  guard @publication_host.prepared_client_serialization_occurrences(prepared)
+    is [(task, step)] else {
+    fail("the original serializer")
+  }
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let component = @publication_host.issue_prepared_client_acquired_serialization_plan_graph(
+    prepared,
+    task,
+    step,
+    102,
+    8192,
+    100000,
+    @publication_host.client_standard_values_sequence_limits(),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  guard @publication_host.client_serialization_plan_direct_occurrences(
+      component, prepared,
+    )
+    is Some(direct) else {
+    fail("the original scoped Whole Source must be admitted")
+  }
+  let (stage, slot, _) = @publication_host.client_direct_acquisition_occurrence_at(
+    direct, 0,
+  ).unwrap()
+  let original = @publication_host.prepare_client_source_acquisition(
+    prepared, stage, slot,
+  ).unwrap()
+  let source = prepare_installed_whole_source_capacity(
+    prepared,
+    original,
+    declaration,
+    contracts,
+    installed_row_input_policy(100, 4096, 4096, 2, 5000),
+    None,
+    serialization=Some(component),
+  ).unwrap()
+  let whole = prepare_installed_managed_whole_serialization_sources_plan(
+    prepared,
+    request,
+    component,
+    [source],
+    [4096L],
+    [4096L],
+    contracts,
+  ).unwrap()
+  let holder = borrow_request_content_plan_input(parent, input).unwrap()
+  let compilation = prepare_request_serialization_compilation(
+    parent,
+    input,
+    component,
+    contracts,
+    manifests=request_program_module_manifests(),
+    compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+  )
+  let compiled = @publication_host.issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    @publication_host.client_request_authority_scope_cid(request),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = @publication_host.issue_client_compiled_run_definition(
+    compiled, "whole-unpivot", "same-original", "2026-10-31T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let selected = prepare_request_terminal_serialization_plan(
+    parent,
+    input,
+    request,
+    compiled,
+    definition,
+    whole_plan=Some(whole),
+  ).unwrap()
+  let demand = selected.terminal_output.unwrap()
+  assert_eq(selected.execution.rows.max_rows, 100)
+  assert_eq(demand.generation_rows, 102)
+  let captured = whole_serialization_settled_input(selected.sequence, 0, 51)
+  let (provider, execution, measurement, capacity) = price_settled_whole_serialization_prefix(
+    selected,
+    [captured],
+  ).unwrap()
+  assert_eq(execution.rows.max_rows, 102)
+  assert_true(
+    capacity.retained_bytes > selected.capacity.retained_bytes ||
+    capacity.execution_bytes > selected.capacity.execution_bytes,
+  )
+  let ledger = @resources.create_ledger({
+    planning_work: 10000,
+    attempts: 1,
+    holdings: 0,
+    transfer_bytes: 0L,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }).unwrap()
+  let reservation = @resources.reserve_attempt(
+    ledger,
+    0L,
+    selected.capacity.retained_bytes,
+    selected.capacity.execution_bytes,
+    quantities=@resources.quantity_neutral_amounts(ledger),
+  ).unwrap()
+  @resources.grow_execution_reservation_capacity(
+    ledger,
+    reservation,
+    Int64::max(capacity.retained_bytes, selected.capacity.retained_bytes),
+    Int64::max(capacity.execution_bytes, selected.capacity.execution_bytes),
+  ).unwrap()
+  let prefix = serialization_prefix_reservation(ledger, reservation)
+  start_retained_serialization_prefix_provider(
+    prefix,
+    selected.sequence,
+    provider,
+    [captured],
+    execution,
+    measurement,
+  ).unwrap()
+  |> ignore
+  let completed = finish_whole_unpivot_prefix(prefix)
+  let encoder = @publication_host.start_client_serialization_encoder(
+    component.barrier,
+    max_rows=demand.generation_rows,
+    max_bytes=demand.limits.generation_bytes,
+    max_value_nodes=demand.limits.generation_nodes,
+    max_value_depth=demand.limits.generation_depth,
+    max_frames=demand.limits.generation_frames,
+  ).unwrap()
+  let output = @publication_host.bind_client_serialization_completed_input(
+    component.barrier,
+    completed,
+    encoder,
+  ).unwrap()
+  assert_whole_unpivot_jsonl(output, 51)
+  assert_true(cleanup_client_serialization_prefix(prefix).unwrap())
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
