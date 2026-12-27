@@ -721,7 +721,16 @@ pub fn advance_completed_relation_identity_scan_funded_slice(
   value : CompletedRelationIdentityScan,
   quantum : Int32,
 ) -> Result[(Bool, Int32), CompletedExportIssue] {
-  advance_completed_relation_identity_scan_owned(value, quantum, None, true)
+  let held = if quantum > 1 && value.preparation is Some(_) {
+    guard completed_relation_identity_scan_next_construction_capacity(value)
+      is Some(capacity) else {
+      return Err(Closed)
+    }
+    Some(capacity)
+  } else {
+    None
+  }
+  advance_completed_relation_identity_scan_owned(value, quantum, held, true)
 }
 
 ///|
@@ -750,6 +759,7 @@ fn advance_completed_relation_identity_scan_owned(
     Some(parts) => parts.length()
     None => 0
   }
+  let metadata_slice = bounded_body && construction_capacity is Some(_)
   let mut consumed = 0
   let mut issue : CompletedExportIssue? = None
   // Bound both entries by the maximum used when quoting a funded slice.
@@ -767,7 +777,12 @@ fn advance_completed_relation_identity_scan_owned(
       ) {
       break
     }
-    if construction_capacity is Some(held) {
+    // Stop before BeginRow: the caller must first try the captured fold
+    // or quote the row stream. The first step already has its own quote.
+    if metadata_slice && value.preparation is None {
+      break
+    }
+    if (!bounded_body || consumed > 0) && construction_capacity is Some(held) {
       guard identity_scan_next_capacity(value) is Some(next) else {
         issue = Some(Closed)
         break

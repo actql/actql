@@ -1434,9 +1434,11 @@ fn[Output] prepare_local_tasks_guarded(
           } else {
             quantum
           }
-          let progress = (operations.advance)(slice)
-            .map_err(issue => Driver(issue))
-            .bind(local_values_compute_observation)
+          let progress = advance_local_compute_turn(
+            operations.advance,
+            slice,
+            observe is Some(_),
+          )
           if progress is Ok(ComputeNextTurn) && observe is Some(call) {
             observe = None
             call()
@@ -1753,5 +1755,33 @@ fn retire_installed_capture_ports(
       !@strategy.captured_task_retirement_pending(run) &&
       !@strategy.captured_task_boundary_cleanup_pending(run)
     }
+  }
+}
+
+///|
+fn advance_local_compute_turn(
+  advance : (Int32) -> Result[
+    @local_driver.LocalManagedAdvance,
+    @local_driver.LocalDispatchIssue,
+  ],
+  quantum : Int32,
+  observe_first : Bool,
+) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue] {
+  // A provider can return after a single metadata step. Keep its poll
+  // boundary, but spend at most the original turn's work before yielding.
+  for remaining = quantum {
+    let poll = match advance(remaining) {
+      Err(issue) => break Err(Driver(issue))
+      Ok(value) => value
+    }
+    let progress = local_values_compute_observation(poll)
+    guard progress is Ok(ComputeNextTurn) else { break progress }
+    if observe_first {
+      break progress
+    }
+    if poll.work <= 0L || poll.work >= remaining.to_int64() {
+      break progress
+    }
+    continue remaining - poll.work.to_int()
   }
 }

@@ -365,7 +365,11 @@ pub fn completed_relation_identity_scan_slice_capacity(
     return None
   }
   if value.preparation is Some(_) {
-    identity_scan_next_capacity(value).map(capacity => (capacity, 1))
+    // Fund the first transition. The scanner may continue only while the
+    // very same reservation covers every subsequent metadata transition.
+    identity_scan_next_capacity(value).map(capacity => {
+      (capacity, IDENTITY_SCAN_MAX_STEPS_PER_TURN)
+    })
   } else {
     guard value.stream is Some(stream) else { return None }
     // Bound this turn by the remaining row/column positions. A position can

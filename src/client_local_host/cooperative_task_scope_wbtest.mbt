@@ -63,3 +63,32 @@ async test "a refused physical task keeps its cleanup and never starts the next 
     assert_eq(dispatched, [0])
   }
 }
+
+///|
+test "one-work provider polls consume only the remaining turn and respect first observation" {
+  let sent : Array[Int32] = []
+  let advance = fn(
+    remaining : Int32,
+  ) -> Result[
+    @local_driver.LocalManagedAdvance,
+    @local_driver.LocalDispatchIssue,
+  ] {
+    sent.push(remaining)
+    Ok({
+      complete: false,
+      waiting: false,
+      await_io: false,
+      settlement: None,
+      progress: 0L,
+      work: 1L,
+    })
+  }
+  assert_true(
+    advance_local_compute_turn(advance, 4, false) is Ok(ComputeNextTurn),
+  )
+  assert_eq(sent, [4, 3, 2, 1])
+  assert_true(
+    advance_local_compute_turn(advance, 4, true) is Ok(ComputeNextTurn),
+  )
+  assert_eq(sent, [4, 3, 2, 1, 4])
+}

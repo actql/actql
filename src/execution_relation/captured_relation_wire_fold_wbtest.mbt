@@ -104,10 +104,28 @@ test "folded Source keeps the original input identity work and refusal" {
       incremental_metadata=true,
       source_input=Some(read),
     ).unwrap()
+    let mut saw_growth = false
     while scan.preparation is Some(_) {
-      advance_completed_relation_identity_scan_funded_slice(scan, 1).unwrap()
-      |> ignore
+      let (held, budget) = completed_relation_identity_scan_slice_capacity(scan).unwrap()
+      let (_, used) = advance_completed_relation_identity_scan_funded_slice(
+        scan, budget,
+      ).unwrap()
+      assert_true(used > 0 && used <= budget)
+      if scan.preparation is Some(_) && used < budget {
+        let next = completed_relation_identity_scan_next_construction_capacity(
+          scan,
+        ).unwrap()
+        assert_true(
+          execution_capacity_retained_bytes(next) >
+          execution_capacity_retained_bytes(held) ||
+          execution_capacity_execution_bytes(next) >
+          execution_capacity_execution_bytes(held),
+        )
+        saw_growth = true
+      }
     }
+    assert_true(saw_growth)
+    assert_true(scan.phase is BeginRow)
     scan
   }
   let scan = prepare(100000)
