@@ -192,6 +192,9 @@ fn journal_open_lost_adoption(
 #cfg(target="native")
 test "custodied database close failure keeps the same primary database Roots and lock through Session aliases" {
   let session = journal_open_lost_adoption("journal-custody-db-close")
+  assert_true(
+    session.content_evidence_key is Some(original) && original.length() == 32,
+  )
   let failed = journal_open_refusal(
     session.open_existing_journal_with_custody(
       local_journal_test_library(),
@@ -208,6 +211,7 @@ test "custodied database close failure keeps the same primary database Roots and
   let epoch = database.read("client_submission_epoch", "authority").unwrap()
   local_test_fail_close(database, 1)
   assert_false(session.close())
+  assert_true(session.content_evidence_key is None)
   assert_true(physical_equal(failed.database.unwrap(), database))
   assert_true(session.root.private_ownership() is Ok(_))
   assert_true(session.parent.private_ownership() is Ok(_))

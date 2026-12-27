@@ -38,6 +38,12 @@ test "Native evidence reopens with the independent key of its adopted Store" {
     is Err(ContentEvidenceKeyUnavailable),
   )
   host.close().unwrap()
+  let reads_before_closed_key = calls.length()
+  assert_true(
+    native_content_evidence_key(host, reads)
+    is Err(ContentEvidenceKeyUnavailable),
+  )
+  assert_eq(calls.length(), reads_before_closed_key)
   let reopened = policy_host_fixture("independent-content-key", existing=true)
   let reads = journal_test_read_access(reopened.database, [])
   let restored_key = native_content_evidence_key(reopened, reads).unwrap()
