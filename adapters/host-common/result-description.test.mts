@@ -2,23 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {describeAuthorizedResult, installResultAccessAuthority,
   installResultAccessService} from './result-access.mjs';
-import {loadResultDeliveryRuntime} from './result-delivery-store.mjs';
 
 type Authority = Parameters<typeof installResultAccessAuthority>[0];
 type Service = Parameters<typeof installResultAccessService>[0];
 type Clock = (identity: string, sample: () => string) => unknown;
-type Observation = (identity: string, at: string) => unknown;
-type Fixture = {authorize?: Authority['authorizeResultDescription']; admit?: Authority['admitResultDescription'];
+type Fixture = {authorize?: Authority['authorizeResultDescription'];
   retained?: (at: string) => boolean; committed?: () => boolean;
   grantValid?: (grant: unknown, at: string) => boolean;
-  sampleClock?: Clock | null; observeClock?: Observation; now?: () => string};
+  sampleClock?: Clock | null; now?: () => string};
 type Request = Parameters<typeof describeAuthorizedResult>[1];
 type MockStore = {
   confirmCommittedIndex(ref: Request['indexKey']): Promise<unknown>;
   readPublicationContract(): Promise<unknown>;
   beginDeliveryAttempt(): never;
   appendDeliveryCompletion(): never;
-  observeTrustedClock(...args: Parameters<Observation>): Promise<unknown>;
+  observeTrustedClock(identity: string, at: string): Promise<void>;
   readCommittedResultRetentionExtension(): Promise<void>;
   readCommittedResultDescriptionEvidence(key: Request['indexKey'], definition: string, original: unknown): Promise<unknown>;
   consumeManifestReadGrant(): Promise<void>;
@@ -37,9 +35,9 @@ const projected = {programDefinitionCid: cid('c'), resultDefinitionCid: cid('d')
 
 // These test doubles verify adapter sequencing, not publication semantics.
 // Packed acceptance separately exercises the real MoonBit and Store owners.
-function fixture({authorize = async () => true, admit,
+function fixture({authorize = async () => true,
   retained = () => true, committed = () => true,
-  grantValid = () => true, sampleClock, observeClock,
+  grantValid = () => true, sampleClock,
   now = () => '2026-09-30T00:00:00.000Z'}: Fixture = {}) {
   const calls: unknown[][] = [];
   const index = {public_index_entry_cid: cid('2'), result_manifest_cid: cid('3')};
@@ -50,9 +48,7 @@ function fixture({authorize = async () => true, admit,
     },
     async readPublicationContract() { calls.push(['contract']); return {}; },
     beginDeliveryAttempt: write, appendDeliveryCompletion: write,
-    async observeTrustedClock(...args) {
-      calls.push(['clock']); return observeClock?.(...args);
-    },
+    async observeTrustedClock() { calls.push(['clock']); },
     async readCommittedResultRetentionExtension() {},
     async readCommittedResultDescriptionEvidence(_key, _definition, original) {
       calls.push(['metadata', original]); return {bindings: [], definition: {}, schemaWire: '{}'};
@@ -84,7 +80,7 @@ function fixture({authorize = async () => true, admit,
   const authority = installResultAccessAuthority({
     authorizeResultReadRequest() {}, admitResultRead() {}, authorizeResultRead() {},
     authorizeResultDescription: authorize,
-    admitResultDescription: admit ?? (async () => admission),
+    admitResultDescription: async () => admission,
   } as unknown as Authority);
   return {calls, service: installResultAccessService({store, control, authority,
     now, createDigest() {},
@@ -143,34 +139,6 @@ test('an aborted metadata request opens neither payload nor Run cancellation', a
 });
 
 const instant = (value: number) => `2026-09-30T00:00:00.${String(value).padStart(3, '0')}Z`;
-test('metadata sampling tolerates advancing concurrent observations', async () => {
-  const acceptClock = (await loadResultDeliveryRuntime()).clientBindResultAccessClock();
-  let wall = instant(0), bound = instant(0), admittedAt: string | undefined;
-  const input = fixture({now: () => wall,
-    admit(facts) { admittedAt = facts.observedAt; return {
-      authorizationContextCid: cid('6'), dataCeilingCid: cid('7'),
-      egressAdmissionCid: cid('8'), expiresAt: instant(100),
-      maxBytes: 1048576, maxUses: 1,
-    }; },
-    observeClock(_cid, at) {
-      wall = instant(1); bound = instant(1);
-      if (!acceptClock(at, bound)) throw new Error('ClockRegressed');
-    },
-    sampleClock(_cid, now) {
-      // Another observer has already advanced while this request waited
-      // for its physical read. Sampling after that read is still valid.
-      wall = instant(1); bound = instant(1);
-      const at = now();
-      assert.equal(acceptClock(at, bound), true);
-      return at;
-    }});
-  assert.deepEqual(await describeAuthorizedResult(input.service, request()),
-    {ref: key, ...projected});
-  assert.equal(admittedAt, instant(1));
-  assert.equal(input.calls.filter(([kind]) => kind === 'consume').length, 1);
-  assert.equal(input.calls.some(([kind]) => kind === 'clock'), false);
-});
-
 test('metadata checks use the accepted time and post-I/O deadline', async () => {
   for (const phase of ['sample', 'persistence']) {
     let wall = instant(0);

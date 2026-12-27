@@ -343,6 +343,9 @@ for (const mode of ['local', 'remote'] as const) {
   }
 
   test(`${mode}: delegated reads require an immediate answer on the original observation`, async t => {
+    const wallClock = Date.now;
+    let observedAt: number | undefined;
+    t.mock.method(Date, 'now', () => observedAt ?? wallClock());
     const scratch = await controlScratch(t);
     const accountFile = await adoptValuesHost(join(scratch.path, 'host'), {
       configuredHttps: mode === 'remote', resultNames: ['answer'],
@@ -402,6 +405,7 @@ for (const mode of ['local', 'remote'] as const) {
       return Reflect.apply(iterate, this, args);
     });
     const journal = new DatabaseSync(join(fixture.directory, 'state/client.sqlite3'), {readOnly: true});
+    let description: ResultDescription | undefined;
     try {
       const version = journal.prepare('PRAGMA data_version');
       const before = version.get();
@@ -435,7 +439,7 @@ for (const mode of ['local', 'remote'] as const) {
         callerRef.runDefinitionCid = `sha256:${'f'.repeat(64)}`;
         options.maxWireBytes = 1;
       };
-      const description = await attached.result('answer').describe(options);
+      description = await attached.result('answer').describe(options);
       whileAnswering = undefined;
       assert.equal(options.maxWireBytes, 1);
       assert.equal(callerRef.namespaceId, 'foreign');
@@ -465,7 +469,47 @@ for (const mode of ['local', 'remote'] as const) {
       setRead('delegate');
     }
     assert.equal((await run.status()).revision, state.revision);
-    assert.deepEqual(calls, mode === 'remote' ? ['run'] : []);
+    assert.deepEqual(calls.splice(0), mode === 'remote' ? ['run'] : []);
+
+    assert.ok(description);
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    observedAt = wallClock() + 1_000;
+    whileAnswering = () => {
+      entered.resolve();
+      return release.promise;
+    };
+    const saved = new DatabaseSync(join(fixture.directory, 'state/client.sqlite3'), {readOnly: true});
+    const uses = saved.prepare(`SELECT count(*) AS count FROM actql_records WHERE namespace = 'manifest_read_grant_use'`);
+    const attempts = saved.prepare(`SELECT record_key, revision FROM actql_records WHERE namespace = 'delivery_attempt' ORDER BY record_key`);
+    const clocks = saved.prepare(`SELECT record_key, revision FROM actql_records
+      WHERE namespace = 'trusted_clock' AND CAST(body AS TEXT) = ?`);
+    const used = Number(uses.get()?.count);
+    const existingAttempts = attempts.all();
+    const signal = AbortSignal.timeout(20_000);
+    const earlier = result.describe({signal});
+    try {
+      await Promise.race([entered.promise, earlier.then(() => {
+        assert.fail('The first description returned before its delegated answer');
+      })]);
+      assert.equal(Number(uses.get()?.count), used);
+      whileAnswering = undefined;
+      observedAt += 1;
+      assert.deepEqual(await result.describe({signal}), description);
+      const confirmed = clocks.all(new Date(observedAt).toISOString());
+      assert.equal(confirmed.length, 1, 'the later description advances the original publication clock');
+      assert.equal(Number(uses.get()?.count), used + 1);
+      release.resolve();
+      assert.deepEqual(await earlier, description);
+      assert.deepEqual(clocks.all(new Date(observedAt).toISOString()), confirmed);
+      assert.equal(Number(uses.get()?.count), used + 2);
+      assert.deepEqual(attempts.all(), existingAttempts);
+      assert.deepEqual(calls, ['result/answer', 'result/answer']);
+    } finally {
+      release.resolve();
+      await earlier.catch(() => {});
+      saved.close();
+    }
     fixture.passed();
   });
 
