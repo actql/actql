@@ -806,7 +806,12 @@ test('normal pack adapter uses actual JSON filenames/versions, not a development
       await writeFile(join(root, file), 'unit');
       return {stdout: JSON.stringify([{name: '@actql/' + name, version: '1.2.3', filename: file, size: 4}])};
     }});
-  assert.equal(calls, 5); assert(packages.every(row => row.file.endsWith('1.2.3.tgz') && row.sha256 === digest('unit')));
+  assert.equal(calls, names.length);
+  assert.deepEqual(packages, names.map(name => {
+    const file = `actual-${name}-1.2.3.tgz`;
+    return {name: `@actql/${name}`, version: '1.2.3', file,
+      path: join(root, file), bytes: 4, sha256: digest('unit')};
+  }));
 });
 test('Compare runs offline with no git/npm/moon executables and never changes its inputs', async () => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-compare-unit-'));
