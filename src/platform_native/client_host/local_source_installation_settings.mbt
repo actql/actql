@@ -582,7 +582,7 @@ pub fn admit_native_local_source_original(
 ) -> NativeLocalSourceInstallation raise NativeLocalOperatorSettingsIssue {
   if body.length() > NATIVE_LOCAL_SOURCE_CONFIGURATION_BYTES &&
     (funding is None || operator_configuration) {
-    operator_settings_stop("LocalInputNotAdmitted")
+    operator_settings_stop("LocalSourceConfigurationByteLimit")
   }
   let text_bytes = operator_metadata_price(
     operator_metadata_units(1L, 1L, 1L, body.length().to_int64()),
@@ -622,7 +622,7 @@ fn prepare_native_local_source_installation(
   if max_input_bytes > NATIVE_LOCAL_SOURCE_CONFIGURATION_BYTES &&
     !(kind is Some("https_site") &&
     @decode.lookup_original_field(source, "sites") is Some(_)) {
-    operator_settings_stop("LocalInputNotAdmitted")
+    operator_settings_stop("LocalSourceConfigurationByteLimit")
   }
   if operator_configuration &&
     kind != Some("declared_file") &&

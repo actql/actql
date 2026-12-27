@@ -999,6 +999,10 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
     })
   } catch {
     RetainedProductOpeningStop(issue) => Err(issue)
+    NativeLocalOperatorSettingsIssue(
+      "LocalSourceConfigurationByteLimit"
+      | "LocalCommandPreparationLayoutUnavailable",
+    ) => Err(ConfigurationLimit)
     NativeLocalOperatorSettingsIssue(_) => Err(CustodyLost)
     _ => Err(Encoding)
   }

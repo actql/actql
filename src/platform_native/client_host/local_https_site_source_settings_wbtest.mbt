@@ -55,10 +55,10 @@ test "adopted HTTPS Source settings enforce their exact byte and JSON bounds" {
   } catch {
     NativeLocalOperatorSettingsIssue(issue) => issue
   }
-  assert_eq(funded_single, "LocalInputNotAdmitted")
+  assert_eq(funded_single, "LocalSourceConfigurationByteLimit")
   for
     (wire, expected) in [
-      (original + " ", "LocalInputNotAdmitted"),
+      (original + " ", "LocalSourceConfigurationByteLimit"),
       ("", "LocalInputNotAdmitted"),
       (configuration(""), "InvalidLocalSourceInstallation"),
       (configuration("{\"version\":"), "LocalInputNotAdmitted"),
