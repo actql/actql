@@ -4,6 +4,7 @@
 fn restore_native_saved_run_state(
   submitted : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
+  checkpoint_locator~ : @host.ClientCheckpointLocator? = None,
   model~ : (
     (String, String) -> Result[
       @publication.BoundModelHttpFailure,
@@ -34,6 +35,7 @@ fn restore_native_saved_run_state(
       submitted.run_state_observation,
       submitted.restored_state_original,
       checkpoint_control~,
+      checkpoint_locator~,
       model~,
     ) {
     Ok(state) =>
@@ -57,4 +59,43 @@ fn restore_native_saved_run_state(
     Err(@host.SavedModelObservation(issue)) => Err(issue)
     Err(@host.InvalidSavedState) => Err(CustodyLost)
   }
+}
+
+///|
+// The read of a signed, unsent Target rejection rejoins its original waiting
+// locator in the same authorized snapshot. No other checkpoint reads it.
+fn NativeClientRunJournal::stopped_target_rejection_locator(
+  self : Self,
+  submitted : NativeClientSubmittedIntentRecord,
+  run : NativeClientRunRecord,
+  reads : NativeClientJournalReadAccess,
+) -> Result[@host.ClientCheckpointLocator?, NativeClientRunJournalIssue] {
+  guard !run.cancellation_requested() &&
+    run.checkpoint is Some(checkpoint) &&
+    checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+    checkpoint.is_unsent_cancelled_effect() &&
+    checkpoint.resolution_cid is Some(_) &&
+    checkpoint.verified_wire is Some(_) &&
+    submitted.restored_state_original is Some(saved) &&
+    saved.checkpoint_producer_stopped_revision(checkpoint) ==
+    Some(run.revision - 1L) else {
+    return Ok(None)
+  }
+  self
+  .checkpoint_locator_by_id_locked(
+    @host.client_request_authority_scope_cid(run.request),
+    checkpoint.artifact.checkpoint.checkpoint_id,
+    reads=Some(reads),
+  )
+  .bind(location => {
+    match location {
+      Some(value) if @host.client_request_identity_relation(
+          value.request,
+          run.request,
+        )
+        is @host.SameRequest => Ok(location)
+      Some(_) => Err(ForeignRun)
+      None => Ok(None)
+    }
+  })
 }

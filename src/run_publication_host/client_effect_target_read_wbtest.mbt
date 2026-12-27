@@ -662,3 +662,122 @@ test "cancelled target and unclaimed approval never reopen or consume a ledger" 
     }
   }
 }
+
+///|
+test "a signed target rejection projects only its own stopped waiting producer" {
+  let (inventory, account, reviewer, dates) = target_read_fixture([
+    "metadata", "row",
+  ])
+  let review = inventory.review(0, account).unwrap()
+  let limits = client_checkpoint_journal_limits()
+  let (waiting, signed) = target_read_answer(
+    inventory, review, account, reviewer, dates, false,
+  )
+  let at = dates.created_at
+  guard waiting.prepare_verified_answer(
+      signed,
+      at,
+      limits,
+      check_commit_deadline=true,
+      cancellation_requested=false,
+    )
+    is Ok(WriteCheckpointAnswer(rejected)) else {
+    fail("missing committed target rejection")
+  }
+  let checkpoint = decode_client_checkpoint_journal_row(
+    client_checkpoint_journal_row_body(rejected).unwrap(),
+    inventory.definition,
+    limits,
+  ).unwrap()
+  let waiting_revision = 7L
+  let request = inventory.request
+  let scope = client_request_authority_scope_cid(request)
+  fn locator(artifact : @checkpoint.SealedCheckpoint, revision : Int64) {
+    decode_client_checkpoint_locator({
+      key: client_checkpoint_locator_key(
+        scope,
+        artifact.checkpoint.checkpoint_id,
+      ),
+      body: client_checkpoint_locator_body(request, artifact, revision).unwrap(),
+      revision: 0L,
+    }).unwrap()
+  }
+  let original_locator = locator(waiting.artifact, waiting_revision)
+  let other = inventory
+    .review(1, account)
+    .unwrap()
+    .seal(account, reviewer, at, dates.expires_at)
+    .unwrap()
+  let foreign_locator = locator(other.artifact, waiting_revision)
+  let run_id = waiting.state.run_id
+  let running = @checkpoint.issue_lifecycle_run_state(
+    run_id,
+    @publication.Running,
+    at,
+    waiting.declared_results,
+    limits,
+  ).unwrap()
+  fn verify(physical_close_confirmed, suspended, located, expected) raise {
+    let control : @publication.RunControlFacts = {
+      revision: waiting_revision.to_int(),
+      cancellation_requested: false,
+      physically_unstarted: false,
+      pre_dispatch_failure_confirmed: false,
+      physical_close_confirmed,
+    }
+    let observation = @publication.prepare_run_state_observation(
+      running,
+      run_id,
+      8L,
+      65536,
+      8192,
+      64,
+      control=Some(control),
+    ).unwrap()
+    let original = prepare_client_unpublished_run_state_original(
+      inventory.definition,
+      observation.wire(8L).unwrap(),
+    ).unwrap()
+    let retained = admit_client_retained_run_state_original(
+      inventory.definition,
+      original.wire(),
+      8L,
+      observation.key(),
+    ).unwrap()
+    let restored : Result[
+      ClientSavedRunState?,
+      ClientSavedRunStateRestoreIssue[Unit],
+    ] = restore_client_saved_run_state(
+      inventory.definition,
+      8L,
+      Some(suspended),
+      Some(original.wire()),
+      Some((8L, Some(observation.key()))),
+      Some(retained),
+      checkpoint_control=Some({
+        ..control,
+        revision: 8,
+        physical_close_confirmed: false,
+      }),
+      checkpoint_locator=located,
+    )
+    let state = restored.unwrap().unwrap()
+    assert_eq(state.control_revision, 8L)
+    assert_eq(state.owner_observation.physical_stop_confirmed, expected)
+    if physical_close_confirmed {
+      assert_eq(state.owner_observation.status, @publication.Cancelled)
+      assert_true(state.original is None)
+    }
+  }
+  verify(true, checkpoint, Some(original_locator), true)
+  verify(false, checkpoint, Some(original_locator), false)
+  verify(true, checkpoint, None, false)
+  verify(true, checkpoint, Some(foreign_locator), false)
+  verify(true, checkpoint, Some(locator(waiting.artifact, 6L)), false)
+  verify(
+    true,
+    { ..checkpoint, source_read_entered_generation: Some(1L), },
+    Some(original_locator),
+    false,
+  )
+}
