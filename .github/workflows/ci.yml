@@ -3243,6 +3243,7 @@ jobs:
   native-workloads:
     needs:
       - select-targets
+      - client-packages
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
@@ -3288,6 +3289,11 @@ jobs:
       - name: Test original Native bootstrap inventory FFI and domain lifetime
         timeout-minutes: 5
         run: node scripts/local-checks.mjs test moon --timeout-seconds 240 -- --target native src/platform_native/host_bootstrap/in_process_domain_wbtest.mbt
+      - name: Download the exact Client packages for Resident consumers
+        uses: ./.github/actions/download-client-packages
+        with:
+          artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-client-packages
       - name: Select the original pinned Noble static Crypto inputs
         timeout-minutes: 5
         run: bash scripts/ci-install-noble-crypto.sh gnupg gpgv

@@ -4,6 +4,7 @@
 import {spawnSync} from 'node:child_process';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {packedClientPackage} from './packed-client-packages.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -18,8 +19,9 @@ const directory = await withPackedQueryEvidence({
   const env = {...process.env, npm_config_cache: join(root, 'npm-cache')};
   const redelivery = process.argv.includes('--redelivery-only');
   const outputReport = process.argv.includes('--output-report-only');
-  run('npm', ['pack', '--pack-destination', root, '--json'],
-    {cwd: join(repository, 'packages/local-node'), env});
+  await packedClientPackage({repository, name: 'local-node', destination: root,
+    pack: () => run('npm', ['pack', '--pack-destination', root, '--json'],
+      {cwd: join(repository, 'packages/local-node'), env})});
   const packagePath = join(root, 'actql-local-node-0.0.0-development.tgz');
   recordTarball(packagePath);
   run('tar', ['-xzf', packagePath, '-C', root], {cwd: root, env});
