@@ -491,6 +491,21 @@ fn NativeLocalHttpSourceOriginal::read_scope(
 }
 
 ///|
+type NativeLocalSourceFileSelector = (@local.InstalledHttpSourceProfile) -> Result[
+  Array[String],
+  @local.InstalledHttpSourceInstallationIssue,
+]
+
+///|
+fn registered_local_source_file_selector(
+  version : String,
+) -> NativeLocalSourceFileSelector? {
+  @http_sources.installed_http_source_registration(version).bind(registration => {
+    registration.selected_files
+  })
+}
+
+///|
 // Only a registered Source can select an additional document. The roster and
 // Root were chosen by the operator; a codec cannot add another path.
 fn NativeLocalHttpsSiteSourceOriginal::additional_configuration_names(
@@ -498,16 +513,12 @@ fn NativeLocalHttpsSiteSourceOriginal::additional_configuration_names(
   source_path : String,
   names : Array[String],
   fund : (Int64, Int64) -> Bool,
+  resolve~ : (String) -> NativeLocalSourceFileSelector? = registered_local_source_file_selector,
 ) -> Result[Array[String], NativeLocalAdoptionIssue] {
   let additional : Array[String] = []
   let prefix = source_path + "/"
   for site in self.sites {
-    guard site.profile_version
-      .bind(@http_sources.installed_http_source_registration)
-      .bind(registration => registration.selected_files)
-      is Some(select) else {
-      continue
-    }
+    guard site.profile_version.bind(resolve) is Some(select) else { continue }
     let profile = native_local_operator_settings_cursor(
       Some(fund),
       site.profile_wire,

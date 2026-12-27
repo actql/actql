@@ -1,5 +1,22 @@
 ///|
 #cfg(target="js")
+fn fixture_source_file_selector(
+  version : String,
+) -> NativeLocalSourceFileSelector? {
+  guard version == "actql-installed-fixture-source/0.1" else { return None }
+  Some(profile => {
+    guard profile.fields(["connectorId", "publicationPath"]) is Ok(fields) &&
+      @decode.nonempty_text_field(fields, "connectorId") is Some(_) &&
+      @local.installed_http_source_absolute_path(fields, "publicationPath")
+      is Some(path) else {
+      return Err(Profile)
+    }
+    Ok([path])
+  })
+}
+
+///|
+#cfg(target="js")
 fn additional_source_settings_fixture(
   bytes : Int32,
 ) -> (String, NativeLocalInstalledSources, Bytes) raise {
@@ -12,7 +29,7 @@ fn additional_source_settings_fixture(
   let file = "source-installation.json"
   let original = root.inspect_file_generation(file).unwrap().unwrap()
   root.reclaim_file_generation(file, original).unwrap()
-  let profile = "{\"version\":\"actql-installed-github-source/0.1\",\"connectorId\":\"fixture\",\"publicationPath\":" +
+  let profile = "{\"version\":\"actql-installed-fixture-source/0.1\",\"connectorId\":\"fixture\",\"publicationPath\":" +
     Json::string(path + "/publication.json").stringify() +
     "}"
   let inventory = "{\"version\":\"actql-config/0.1\",\"native\":{\"source\":{\"kind\":\"https_site\",\"sites\":[{\"site_file\":\"site.json\",\"profile_wire\":" +
@@ -67,6 +84,7 @@ test "only the registered additional document uses its own funded Journal extent
       },
       open_journal~,
       additional_names~,
+      resolve_source_files=fixture_source_file_selector,
     )
     assert_eq(
       extents.iter().find_first(entry => entry.0 == "file:publication.json"),
@@ -91,6 +109,7 @@ test "only the registered additional document uses its own funded Journal extent
         ])
       },
       additional_names~,
+      resolve_source_files=fixture_source_file_selector,
     )
     replace_funded_adoption_settings_body(
       funded_adoption_settings_database(path),
@@ -110,6 +129,7 @@ test "only the registered additional document uses its own funded Journal extent
         )
       },
       additional_names~,
+      resolve_source_files=fixture_source_file_selector,
     )
   }
 }
@@ -170,6 +190,7 @@ test "refusing the additional document rolls back the first Journal transaction"
     },
     open_journal~,
     additional_names=["publication.json"],
+    resolve_source_files=fixture_source_file_selector,
   )
   assert_eq(settled, [
     ("file:environment.json", @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()),
@@ -206,7 +227,12 @@ test "the registered document cannot lend a larger ordinary Site file or an unse
     fail("Expected registered Source")
   }
   assert_true(
-    site.additional_configuration_names(path, ["site.json"], (_, _) => true)
+    site.additional_configuration_names(
+      path,
+      ["site.json"],
+      (_, _) => true,
+      resolve=fixture_source_file_selector,
+    )
     is Err(HttpSourceConfiguration(Profile)),
   )
   let root = open_private_host_test_root(path~)
@@ -230,6 +256,7 @@ test "the registered document cannot lend a larger ordinary Site file or an unse
       path,
       ["site.json", "publication.json"],
       (_, _) => true,
+      resolve=fixture_source_file_selector,
     )
     is Ok(["publication.json"]),
   )

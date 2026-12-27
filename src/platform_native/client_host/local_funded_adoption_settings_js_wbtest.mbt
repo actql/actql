@@ -46,6 +46,7 @@ fn with_funded_adoption_settings(
   observe : (NativeLocalJournalCapture, NativeLocalJournalCaptureIssue?) -> Unit raise,
   open_journal~ : NativeLocalJournalOpen = @local_journal.open_host_journal,
   additional_names~ : Array[String] = [],
+  resolve_source_files~ : (String) -> NativeLocalSourceFileSelector? = registered_local_source_file_selector,
 ) -> Unit raise {
   let resources = open_fixed_test_read_resources()
   let (host, read, pair) = resources.originals().unwrap()
@@ -75,6 +76,7 @@ fn with_funded_adoption_settings(
         source_originals=Some(sources),
         environment_file=Some("environment.json"),
         construction~,
+        resolve_source_files~,
       )
     })
     .unwrap()

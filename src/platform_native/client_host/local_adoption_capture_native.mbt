@@ -117,6 +117,7 @@ fn prepare_local_existing_adoption_capture(
   source_originals~ : NativeLocalInstalledSources? = None,
   environment_file~ : String? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  resolve_source_files~ : (String) -> NativeLocalSourceFileSelector? = registered_local_source_file_selector,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   if !local_adoption_configuration_supported(
       input.configuration_files,
@@ -166,6 +167,7 @@ fn prepare_local_existing_adoption_capture(
             input.source_path,
             input.configuration_files,
             fund,
+            resolve=resolve_source_files,
           ) {
           Ok(files) =>
             for name in files {
