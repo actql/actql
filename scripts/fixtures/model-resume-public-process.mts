@@ -497,11 +497,17 @@ if (phase === 'immediate-crash-saved' || phase === 'approve-crash-saved') {
     accepts: () => options.usageOverflowInput === undefined || calls().at(-1)?.text === options.usageOverflowInput,
     stop: crash});
 }
+// A synchronous contender can time out before its result file exists.
+// Keep only stage names, never payloads or identifiers, in the parent diagnostic.
+function contenderStage(stage: 'opening' | 'opened' | 'submitting' | 'same-run' | 'failed' | 'closing') {
+  if (phase === 'contending-open') process.stderr.write(`contender:${stage}\n`);
+}
 function checkContendingProcess() {
   const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
     input: JSON.stringify({...options, phase: 'contending-open'}), encoding: 'utf8', timeout: 10_000,
   });
-  assert.equal(child.error, undefined);
+  const stages = child.stderr?.match(/^contender:(?:opening|opened|submitting|same-run|failed|closing)$/gmu);
+  assert.equal(child.error, undefined, `Contender ${(child.error as NodeJS.ErrnoException | undefined)?.code} after ${stages?.join(', ') ?? 'startup'}`);
   assert.equal(child.status, 1, child.stderr);
   save('contending-process.json', {status: child.status});
 }
@@ -832,8 +838,10 @@ const execute = async () => { try {
         ...(adoptProject ? {restConnectors: {projectDirectory: root}} : {})}});
   }
   };
+  contenderStage('opening');
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
+  contenderStage('opened');
   if (options.projectFiles && options.projectModelPath === undefined) {
     const ref = phase === 'wait'
       ? (await client!.sql('SELECT path FROM LIST_FILES(files)')).ref
@@ -1372,6 +1380,7 @@ const execute = async () => { try {
     save('submission-ref.json', client!.newSubmission({nonce: 'public-model-resume'}));
   }
   const submissionRef = read<SubmissionReference>('submission-ref.json');
+  contenderStage('submitting');
   if (phase === 'approve-replacement-probe') {
     const original = read<RunReference>('run.json');
     await assert.rejects(client!.start(program, {submissionRef}), error => {
@@ -1412,6 +1421,7 @@ const execute = async () => { try {
   if (existsSync(path('run.json'))) {
     const original = read<RunReference>('run.json');
     assert.deepEqual(run!.ref, original);
+    contenderStage('same-run');
   } else save('run.json', run!.ref);
   if (phase === 'reconcile-approved') {
     const pending = await run.status();
@@ -1691,6 +1701,7 @@ const execute = async () => { try {
     }
   }
 } catch (error) {
+  contenderStage('failed');
   const state = await run?.status().catch(statusError => ({
     error: (statusError as ErrorDetail).code ?? (statusError as ErrorDetail).message,
   }));
@@ -1704,6 +1715,7 @@ const execute = async () => { try {
   if (options.observeHost === true && host !== undefined && client !== undefined) {
     await until(() => hostRecords.includes('segment_ended'), {allowFailed: true});
   }
+  contenderStage('closing');
   const closeHost = await closeConnection();
   if (options.withdrawAccountAfterSave) assert.deepEqual(closeHost, {pending: false});
   if (provider !== undefined) {
