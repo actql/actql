@@ -124,6 +124,10 @@ fn confirm_effect_ledger_custody(
       Ok(_) => Err(CustodyLost)
     }
   }
+  // Do not reserve an index for a claim before the first row exists.
+  let ledger_write = ledger_write.filter(write => {
+    write.locator is Some(_) || !checkpoint.effect_ledger.is_empty()
+  })
   let (body, revision) = if ledger_write is Some(write) &&
     write.progress is Some(progress) {
     guard progress.witness(record.request, record.definition, checkpoint)

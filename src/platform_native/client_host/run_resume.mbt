@@ -64,8 +64,16 @@ fn NativeClientRunJournal::claim_effect_resume_with_operations(
   if !current() {
     return Err(AuthorizationDenied)
   }
-  let before = match self.lookup_with_reads(request, true, reads~) {
-    Ok(Retained(value)) => value
+  let ledger_tip = Ref(None)
+  let preflight = if self.publication_read_locked || self.operation_active {
+    self.retained(request, reads~)
+  } else {
+    self.with_effect_ledger_transaction(ledger_tip, None, operations, write => {
+      self.retained(request, reads~, ledger_write=Some(write))
+    })
+  }
+  let before = match preflight {
+    Ok(Some(value)) => value
     Ok(_) => return Err(CustodyLost)
     Err(issue) => return Err(issue)
   }
@@ -107,80 +115,79 @@ fn NativeClientRunJournal::claim_effect_resume_with_operations(
     @checkpoint.resumed_approval_current(approval, at) else {
     return Err(Checkpoint(InvalidMaterial))
   }
-  self.transaction_with_reads(
-    () => {
-      let record = match self.retained(request, reads~) {
-        Ok(Some(value)) => value
-        Ok(None) => return Err(CustodyLost)
-        Err(issue) => return Err(issue)
-      }
-      if record.revision != before.revision {
-        return Err(Checkpoint(StaleRevision))
-      }
-      guard record.checkpoint is Some(checkpoint) &&
-        checkpoint.resume_intent is Some(intent) else {
-        return Err(Checkpoint(InvalidMaterial))
-      }
-      // Leave room for the common Owner's strictly increasing generation.
-      if intent.generation >= 9223372036854775806L {
-        return Err(Checkpoint(Resume(InvalidIntent)))
-      }
-      let action = match
-        @checkpoint.decide_effect_resume_claim(
-          intent,
-          claimant,
-          now_ms,
-          lease_ms,
-          checkpoint.binding,
-          binding,
-          checkpoint.settlement_only || record.cancellation_requested(),
-        ) {
-        Ok(action) => action
-        Err(issue) => return Err(Checkpoint(Resume(issue)))
-      }
-      let (generation, expires, settlement_only) = match action {
-        ClaimIntent(generation, expires) => (generation, expires, false)
-        ClaimSettlement(generation, expires) => (generation, expires, true)
-        ClaimBusy => return Ok(Busy)
-        _ => return Err(Checkpoint(InvalidMaterial))
-      }
-      let next : @checkpoint.ResumeIntentView = {
-        state: ResumeClaimed,
-        generation,
+  self.with_effect_ledger_transaction(ledger_tip, None, operations, write => {
+    let ledger_write = Some(write)
+    let record = match self.retained(request, reads~, ledger_write~) {
+      Ok(Some(value)) => value
+      Ok(None) => return Err(CustodyLost)
+      Err(issue) => return Err(issue)
+    }
+    if record.revision != before.revision {
+      return Err(Checkpoint(StaleRevision))
+    }
+    guard record.checkpoint is Some(checkpoint) &&
+      checkpoint.resume_intent is Some(intent) else {
+      return Err(Checkpoint(InvalidMaterial))
+    }
+    // Leave room for the common Owner's strictly increasing generation.
+    if intent.generation >= 9223372036854775806L {
+      return Err(Checkpoint(Resume(InvalidIntent)))
+    }
+    let action = match
+      @checkpoint.decide_effect_resume_claim(
+        intent,
         claimant,
-        lease_expires_ms: expires,
-      }
-      match
-        self.save_with_operations(
-          {
-            ..record,
-            checkpoint: Some({
-              ..checkpoint,
-              resume_intent: Some(next),
-              settlement_only,
-            }),
-          },
-          operations~,
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
-      }
-      let claim = {
-        journal: self,
-        request,
-        checkpoint_cid: checkpoint.artifact.checkpoint_cid,
-        resolution_cid: verified.resolution_cid,
-        intent_id,
-        claim: { claimant, generation, },
+        now_ms,
         lease_ms,
-        acknowledged_expiry_ms: expires,
-        ledger_tip: Ref(None),
-        approval,
-      }
-      Ok(if settlement_only { SettlementOnly(claim) } else { Claimed(claim) })
-    },
-    reads~,
-  )
+        checkpoint.binding,
+        binding,
+        checkpoint.settlement_only || record.cancellation_requested(),
+      ) {
+      Ok(action) => action
+      Err(issue) => return Err(Checkpoint(Resume(issue)))
+    }
+    let (generation, expires, settlement_only) = match action {
+      ClaimIntent(generation, expires) => (generation, expires, false)
+      ClaimSettlement(generation, expires) => (generation, expires, true)
+      ClaimBusy => return Ok(Busy)
+      _ => return Err(Checkpoint(InvalidMaterial))
+    }
+    let next : @checkpoint.ResumeIntentView = {
+      state: ResumeClaimed,
+      generation,
+      claimant,
+      lease_expires_ms: expires,
+    }
+    match
+      self.save_with_operations(
+        {
+          ..record,
+          checkpoint: Some({
+            ..checkpoint,
+            resume_intent: Some(next),
+            settlement_only,
+          }),
+        },
+        operations~,
+        ledger_write~,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+    let claim = {
+      journal: self,
+      request,
+      checkpoint_cid: checkpoint.artifact.checkpoint_cid,
+      resolution_cid: verified.resolution_cid,
+      intent_id,
+      claim: { claimant, generation, },
+      lease_ms,
+      acknowledged_expiry_ms: expires,
+      ledger_tip,
+      approval,
+    }
+    Ok(if settlement_only { SettlementOnly(claim) } else { Claimed(claim) })
+  })
 }
 
 ///|

@@ -13,7 +13,7 @@ priv struct NativeEffectLedgerTip {
 // this loan on any failure also discards every tentative in-memory append.
 priv struct NativeEffectLedgerWrite {
   previous : NativeEffectLedgerTip?
-  locator : String
+  locator : String?
   mut original : @sqlite.NativeJournalValue?
   mut custody : @sqlite.NativeJournalValue?
   mut count : Int32
@@ -42,6 +42,19 @@ fn[T] NativeClientRunJournal::with_effect_ledger_write(
   self : Self,
   slot : Ref[NativeEffectLedgerTip?],
   locator : String,
+  operations : NativeClientJournalOperationAccess,
+  work : (NativeEffectLedgerWrite) -> Result[T, NativeClientRunJournalIssue],
+) -> Result[T, NativeClientRunJournalIssue] {
+  self.with_effect_ledger_transaction(slot, Some(locator), operations, work)
+}
+
+///|
+/// A resume claim has no row of its own. Only a committed transaction can
+/// return the verified prefix to this claim, including across preflight.
+fn[T] NativeClientRunJournal::with_effect_ledger_transaction(
+  self : Self,
+  slot : Ref[NativeEffectLedgerTip?],
+  locator : String?,
   operations : NativeClientJournalOperationAccess,
   work : (NativeEffectLedgerWrite) -> Result[T, NativeClientRunJournalIssue],
 ) -> Result[T, NativeClientRunJournalIssue] {
@@ -105,9 +118,20 @@ fn NativeEffectLedgerWrite::reuse_prefix(
     Ok(_) => return Ok(None)
     Err(issue) => return Err(issue)
   }
+  // The latest row is also the global head. A row-specific operation
+  // additionally checks its own head when the two are different.
+  let locator = match self.locator {
+    Some(row) => row
+    None => {
+      guard checkpoint.effect_ledger.last() is Some(last) else {
+        return Ok(None)
+      }
+      last.logical_item_locator_cid
+    }
+  }
   match
     tip.progress.confirm_heads(
-      self.locator,
+      locator,
       previous => {
         read_native_client_effect_ledger_entry(
           reads.database,

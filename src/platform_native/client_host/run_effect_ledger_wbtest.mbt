@@ -1371,18 +1371,60 @@ test "approved row appends recheck both heads and reject damaged middle history"
       claim.checkpoint_cid,
     )
     assert_eq(slots, [first, slot(0), slot(1), slot(2), slot(3), slot(4)])
+    // A competing claimant still checks the global head under the Write.
+    // A same-handle or external mutation between signature admission and
+    // the Write must instead force full recovery of the original chain.
     let writer = if external { epoch_test_database(file) } else { database }
-    writer.begin_immediate().unwrap()
-    let middle = writer.read(effect_ledger_entry_table, slot(1)).unwrap()
-    writer
-    .remove_exact(
-      effect_ledger_entry_table,
-      slot(1),
-      middle.revision,
-      middle.body,
+    let operations = { ..access, reads, }
+    slots.clear()
+    assert_true(
+      resume_test_claim(
+        cold,
+        request,
+        "contender",
+        1002L,
+        100L,
+        resume_test_binding(),
+        () => true,
+        operations~,
+      )
+      is Ok(Busy),
     )
-    .unwrap()
-    writer.commit().unwrap()
+    assert_eq(slots, [
+      first,
+      slot(0),
+      slot(1),
+      slot(2),
+      slot(3),
+      slot(4),
+      slot(4),
+    ])
+    assert_true(
+      resume_test_claim(
+        cold,
+        request,
+        "successor",
+        1100L,
+        100L,
+        resume_test_binding(),
+        () => true,
+        operations~,
+        before_commit=() => {
+          writer.begin_immediate().unwrap()
+          let middle = writer.read(effect_ledger_entry_table, slot(1)).unwrap()
+          writer
+          .remove_exact(
+            effect_ledger_entry_table,
+            slot(1),
+            middle.revision,
+            middle.body,
+          )
+          .unwrap()
+          writer.commit().unwrap()
+        },
+      )
+      is Err(CustodyLost),
+    )
     if external {
       writer.close_checked().unwrap()
     }

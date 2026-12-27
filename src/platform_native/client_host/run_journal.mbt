@@ -1452,18 +1452,20 @@ fn NativeClientRunJournal::save_with_operations(
   self : NativeClientRunJournal,
   record : NativeClientRunRecord,
   operations~ : NativeClientJournalOperationAccess,
+  ledger_write~ : NativeEffectLedgerWrite? = None,
   accepted_cancellation~ : @host.ClientCancellationJournalAppend[
     NativeClientRunRecord,
   ]? = None,
   model_producer_stop~ : @host.ClientRetainedRunStateOriginal? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
-  match self.read_run_before_save(record, reads) {
+  match self.read_run_before_save(record, reads, ledger_write~) {
     Ok(before) =>
       self.save_observed_run(
         record,
         before,
         operations,
+        ledger_write~,
         accepted_cancellation~,
         model_producer_stop~,
       )
