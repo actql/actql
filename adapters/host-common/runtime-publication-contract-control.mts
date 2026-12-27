@@ -66,8 +66,6 @@ type CommonPublicationBindings = Readonly<{
     resultFields: readonly string[], resultSchemaWire: string, materialGenerationCid: string,
     storeAuthorityCid: string, rowCount: bigint, byteCount: bigint, physicalSha256: string,
     maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
-  strategyResultPublicationContractByteBounds(inputRelationCids: readonly string[], maxSchemaBytes: number,
-    maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
   strategyOrdinaryPublicationReceiptByteBound(admission: unknown, request: unknown, invocation: unknown,
     observation: unknown, normalization: unknown, bindingNames: readonly string[], bindingDigests: readonly string[],
     sources: readonly unknown[], models: readonly unknown[], barriers: readonly string[],
@@ -174,25 +172,6 @@ export function createPublicationContractControls(moon: CommonPublicationBinding
           limits.maxNodes,
           limits.maxDepth,
         )), limits);
-      },
-      resultPublicationContractByteBounds(inputRelationCids: unknown, maxSchemaBytes: number, limits: Limits) {
-        limits = captureContractLimits(limits, 'Result publication capacity');
-        if (!Array.isArray(inputRelationCids) ||
-            !inputRelationCids.every(value => typeof value === 'string' &&
-              /^sha256:[0-9a-f]{64}$/u.test(value)) ||
-            !Number.isSafeInteger(maxSchemaBytes) || maxSchemaBytes < 0) {
-          throw new TypeError('Invalid Result publication capacity');
-        }
-        const values = moon.strategyResultPublicationContractByteBounds(
-          inputRelationCids, maxSchemaBytes, limits.maxWireBytes,
-          limits.maxNodes, limits.maxDepth,
-        );
-        if (!Array.isArray(values) || values.length !== 4 ||
-            !values.every(value => Number.isSafeInteger(value) && value >= 0 &&
-              value <= limits.maxWireBytes)) {
-          throw new TypeError('Invalid Result publication capacity projection');
-        }
-        return Object.freeze([...values] as number[]);
       },
       ordinaryPublicationReceiptByteBound(plan: ReceiptPlan, request: unknown, limits: Limits) {
         limits = captureContractLimits(limits, 'Publication receipt capacity');
