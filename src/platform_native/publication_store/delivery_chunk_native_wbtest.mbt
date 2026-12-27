@@ -112,20 +112,24 @@ test "native delivery spans a row and stops before a later serialization refusal
   let writer = store.begin_payload(request).unwrap()
   writer.append(b"[{\"n\":0},{\"wrong\":1}]").unwrap()
   let info = writer.seal().unwrap()
-  let stream = store
-    .open_confirmed_payload_delivery(
-      info.material_generation_cid,
-      "jsonl",
-      "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
-      ["n"],
-      64,
-      64,
-      16,
-      4,
-      1024L,
-    )
-    .unwrap()
-  stream.source.chunk_construction = Some(_ => Ok(()))
+  let open_delivery = fn() {
+    let stream = store
+      .open_confirmed_payload_delivery(
+        info.material_generation_cid,
+        "jsonl",
+        "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
+        ["n"],
+        64,
+        64,
+        16,
+        4,
+        1024L,
+      )
+      .unwrap()
+    stream.source.chunk_construction = Some(_ => Ok(()))
+    stream
+  }
+  let stream = open_delivery()
   let first = stream.next(5).unwrap()
   assert_eq(first.bytes, b"{\"n\":")
   assert_eq(stream.source.rows.row_count(), 1L)
@@ -145,7 +149,26 @@ test "native delivery spans a row and stops before a later serialization refusal
   )
   stream.close().unwrap()
   assert_true(stream.next(64) is Err(Closed))
+
+  let held = store.capacity_usage().unwrap()
+  let stopped = open_delivery()
+  let initial_row = stopped.next(8).unwrap()
+  assert_eq(initial_row.bytes, b"{\"n\":0}\n")
+  assert_false(initial_row.eof)
+  assert_eq(stopped.confirm_chunk().unwrap(), 8L)
+  assert_true(
+    store.reclaim_payload(info.material_generation_cid) is Err(ReaderBusy),
+  )
+  stopped.close().unwrap()
+  assert_true(stopped.next(64) is Err(Closed))
+  assert_eq(stopped.source.rows.row_count(), 1L)
+  let after_close = store.capacity_usage().unwrap()
+  assert_eq(after_close.reserved_bytes, held.reserved_bytes)
+  assert_eq(after_close.reserved_objects, held.reserved_objects)
   store.reclaim_payload(info.material_generation_cid).unwrap()
+  let after_release = store.capacity_usage().unwrap()
+  assert_eq(after_release.reserved_bytes, 0L)
+  assert_eq(after_release.reserved_objects, 0L)
   assert_true(store.close().unwrap())
 }
 
