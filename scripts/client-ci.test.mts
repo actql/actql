@@ -645,14 +645,14 @@ test('packed Source approval preserves the credential Site account identity', ()
       resource: {any_of: ['unused-task']}, operation: {any_of: ['infer']}, exclusions: []}],
   });
   const end = script.indexOf('const resumeFailures =');
-  const start = script.lastIndexOf('const authorization = JSON.parse(readFileSync', end);
+  const start = script.lastIndexOf('const step = process.argv[2];', end);
   assert(start >= 0 && start < end);
   const template = script.slice(start, end);
   const setup = runInNewContext('`' + template + '`', {admissionReviewReader: 'admission-review-reader'});
   const actual = JSON.parse(runInNewContext(setup + '\nJSON.stringify(authorization)', {
     readFileSync: () => JSON.stringify({accountConfiguration}),
     sourceReadApproval: true, modelApproval: false, targetReadCombined: false,
-    process: {env: {}, argv: ['node', 'packed-fixture']},
+    process: {env: {}, argv: ['node', 'packed-fixture', 'source-resume']},
   }));
   assert.equal(actual.accountConfiguration, accountConfiguration,
     'an unused Model rule must not make Host and Site configuration CIDs diverge');
