@@ -1011,7 +1011,7 @@ async function assertCalendarModelOutput(run: Execution, output: CalendarModelOu
   await assertCalendarContent(run, 'answer', calendarModelContentFilename, Buffer.from(lines.join('\n') + '\n'));
 }
 
-function assertCalendarModelSettled(directory: string, ref: RunReference) {
+function assertCalendarModelSettled(directory: string, ref: RunReference, compareColdWork = false) {
   const store = new DatabaseSync(join(directory, 'state/client.sqlite3'), {readOnly: true});
   try {
     const count = store.prepare('SELECT count(*) AS total FROM actql_records WHERE namespace = ?');
@@ -1035,7 +1035,19 @@ function assertCalendarModelSettled(directory: string, ref: RunReference) {
     });
     assert.equal(new Set(receipts.map(receipt => receipt.scope)).size, 1);
     assert.deepEqual(receipts.map(receipt => receipt.slot).toSorted((a, b) => a - b), rows.map((_, index) => index));
-    return receipts;
+    const coldWork = compareColdWork ? store.prepare(`
+      SELECT namespace, count(*) AS records, sum(revision) AS revisions
+      FROM actql_records
+      WHERE namespace IN ('client_run_execution_decisions', 'credential-source-read-grants-v1')
+        OR namespace GLOB 'native-credential-use:*'
+        OR namespace GLOB 'native-credential-outcome:*'
+      GROUP BY namespace ORDER BY namespace
+    `).all() : undefined;
+    if (coldWork) {
+      assert(coldWork.some(row => row.namespace === 'client_run_execution_decisions' && Number(row.records) > 0));
+      assert(coldWork.some(row => row.namespace === 'credential-source-read-grants-v1' && Number(row.records) > 0));
+    }
+    return {receipts, coldWork};
   } finally {
     store.close();
   }
@@ -1078,10 +1090,12 @@ async function readCalendarModelCold(path: string) {
     JSON.parse(await readFile(path, 'utf8'));
   const {connect} = await connectInstalled();
   let credentialReads = 0;
+  let physicalStarts = 0;
   const client = original.remote === undefined
     ? await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
       directory: original.directory,
       resolveSourceSecret() { credentialReads++; throw new Error('UnexpectedCalendarSourceReplay'); },
+      authorization: {observe(event) { if (event === 'physical_start_reserved') physicalStarts++; }},
     }})
     : await connect({mode: 'remote', durability: 'durable', ...original.remote});
   try {
@@ -1100,6 +1114,7 @@ async function readCalendarModelCold(path: string) {
     }
   } finally { await client.close(); }
   assert.equal(credentialReads, 0);
+  if (original.output === 'graph') assert.equal(physicalStarts, 0);
   process.stdout.write(JSON.stringify({pid: process.pid, closed: true}));
 }
 
@@ -1189,7 +1204,7 @@ async function testCalendarModel(t: TestContext, positive: 'internal' | 'delegat
     modelPeer.healthy();
     const before = modelPeer.counts();
     if (saved) {
-      const settled = returnsDerivedResult ? assertCalendarModelSettled(directory, saved.ref) : undefined;
+      const settled = returnsDerivedResult ? assertCalendarModelSettled(directory, saved.ref, output === 'graph') : undefined;
       const coldHost = transport === 'https' ? await openCalendarClients('https', fixture) : undefined;
       try {
         if (coldHost !== undefined) {
@@ -1202,14 +1217,15 @@ async function testCalendarModel(t: TestContext, positive: 'internal' | 'delegat
           await assertColdCalendarModel(scratch.path, saved);
         }
       } finally { await coldHost?.close(); }
-      if (settled) assert.deepEqual(assertCalendarModelSettled(directory, saved.ref), settled);
+      if (settled) assert.deepEqual(assertCalendarModelSettled(directory, saved.ref, output === 'graph'), settled);
       assert.deepEqual(requests(), expectedRequests);
     }
     assert.deepEqual(modelPeer.counts(), before);
     subtest.diagnostic(JSON.stringify({model, viewCid: snapshot.source_view_contract_cid,
       policyCid: snapshot.source_data_policy_cid, calendarGets: requests().length, modelPosts: before.posts,
       modelConnections: before.connections, modelTls: before.tls, modelApproval: saved?.approval !== undefined,
-      coldAdditional: saved === undefined ? undefined : 0}));
+      coldAdditional: saved === undefined ? undefined : 0,
+      coldGraph: output === 'graph' && saved ? {sameRun: true, closed: true, additionalStarts: 0, additionalCredentials: 0} : undefined}));
     scratch.passed();
   });
 }
@@ -1293,14 +1309,15 @@ async function testNativeCalendarModel(t: TestContext, output: CalendarModelOutp
   assert.deepEqual(modelPeer.texts, rows.map(row => row.summary));
   const before = modelPeer.counts();
   assert.equal(before.posts, rows.length);
-  const settled = returnsDerivedResult ? assertCalendarModelSettled(directory, ref) : undefined;
+  const settled = returnsDerivedResult ? assertCalendarModelSettled(directory, ref, output === 'graph') : undefined;
   await assertColdCalendarModel(scratch.path, {directory, ref, submission, runId: observed.state.run_id, output}, pid);
-  if (settled) assert.deepEqual(assertCalendarModelSettled(directory, ref), settled);
+  if (settled) assert.deepEqual(assertCalendarModelSettled(directory, ref, output === 'graph'), settled);
   assert.deepEqual(requests(), expectedRequests);
   assert.deepEqual(modelPeer.counts(), before);
   modelPeer.healthy();
   t.diagnostic(JSON.stringify({viewCid: snapshot.source_view_contract_cid, policyCid: snapshot.source_data_policy_cid,
-    calendarGets: requests().length, modelPosts: before.posts, modelConnections: before.connections, coldAdditional: 0}));
+    calendarGets: requests().length, modelPosts: before.posts, modelConnections: before.connections, coldAdditional: 0,
+    coldGraph: output === 'graph' ? {sameRun: true, closed: true, additionalStarts: 0, additionalCredentials: 0} : undefined}));
   scratch.passed();
 }
 
