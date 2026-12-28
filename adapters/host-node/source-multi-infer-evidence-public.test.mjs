@@ -177,6 +177,7 @@ test('public HTTPS resumes both approvals through the same empty middle File INF
     });
     const read = async name => JSON.parse(await readFile(join(root, name + '.json'), 'utf8'));
     const execute = (phase, exit = 0) => executeHost(root, 'https', 'unicode', 'disabled', phase, exit, 'empty-middle');
+    const scopesByCid = scopes => new Map(scopes.map(original => [original.scope, original]));
     const journal = join(root, 'host', 'state', 'client.sqlite3');
     const first = await execute('stop-second-adopted', 77);
     const ref = await read('run-ref');
@@ -195,10 +196,18 @@ test('public HTTPS resumes both approvals through the same empty middle File INF
     assert.equal(second.sourceCalls, 1);
     assert.equal(second.calls.length, 2);
     const waiting = fileModelScopeOriginals(journal, ref.runDefinitionCid, 3);
-    assert.deepEqual(waiting.scopes.map(({entries, settlements, empty}) => [entries, settlements, empty]),
-      [[2, 2, false], [0, 0, true], [0, 0, false]]);
-    assert.equal(waiting.scopes[0].scope, initial.scopes[0].scope);
-    assert.equal(waiting.scopes[0].input, initial.scopes[0].input);
+    const firstScope = initial.scopes[0];
+    const expectedScopes = scopesByCid(waiting.scopes);
+    assert.deepEqual(expectedScopes.get(firstScope.scope), {...firstScope, entries: 2, settlements: 2});
+    const emptyScopes = waiting.scopes.filter(original => original.empty);
+    assert.equal(emptyScopes.length, 1);
+    const [emptyScope] = emptyScopes;
+    assert.deepEqual([emptyScope.entries, emptyScope.settlements], [0, 0]);
+    const lastScopes = waiting.scopes.filter(original =>
+      original.scope !== firstScope.scope && original.scope !== emptyScope.scope);
+    assert.equal(lastScopes.length, 1);
+    const [lastScope] = lastScopes;
+    assert.deepEqual([lastScope.entries, lastScope.settlements, lastScope.empty], [0, 0, false]);
 
     const approved = await execute('approve-second-adopted');
     const result = await read('empty-middle-result');
@@ -208,8 +217,9 @@ test('public HTTPS resumes both approvals through the same empty middle File INF
     assert.equal(result.calls.length, 4);
     assert.deepEqual(result.calls.slice(0, 2), second.calls);
     const saved = fileModelScopeOriginals(journal, ref.runDefinitionCid, 3);
-    assert.deepEqual(saved.scopes.slice(0, 2), waiting.scopes.slice(0, 2));
-    assert.deepEqual(saved.scopes[2], {...waiting.scopes[2], entries: 2, settlements: 2});
+    const savedScopes = scopesByCid(saved.scopes);
+    expectedScopes.set(lastScope.scope, {...lastScope, entries: 2, settlements: 2});
+    assert.deepEqual(savedScopes, expectedScopes);
 
     const cold = await execute('read-empty-first-adopted');
     const observed = await read('empty-middle-cold');
@@ -218,7 +228,8 @@ test('public HTTPS resumes both approvals through the same empty middle File INF
     assert.deepEqual(observed.ref, ref);
     assert.equal(observed.sourceCalls, 1);
     assert.deepEqual(observed.calls, result.calls);
-    assert.deepEqual(fileModelScopeOriginals(journal, ref.runDefinitionCid, 3), saved);
+    const coldOriginals = fileModelScopeOriginals(journal, ref.runDefinitionCid, 3);
+    assert.deepEqual({...coldOriginals, scopes: scopesByCid(coldOriginals.scopes)}, {...saved, scopes: savedScopes});
     complete = true;
   });
 
