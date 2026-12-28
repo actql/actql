@@ -418,6 +418,7 @@ try {
     remote = await openInstalledRemoteHttpHost({directory: resolve('.state'), ...installation,
       authenticate: header => header === 'Bearer fixture-owner' ? principal : undefined,
       authorization: {principal, connection: 'cli', realization: 'source-free-values',
+        ...(checkModelAvailability ? {observe} : {}),
         currentAccount: id => {
           if (id !== principal) return;
           if (revokedInfer === undefined) return readFileSync('.state/source/account.json');
