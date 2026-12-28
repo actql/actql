@@ -156,6 +156,21 @@ test "fixed count_if SQL counts only true Boolean rows" {
 }
 
 ///|
+fn compile_group_fixture_sql(owner : @lower.BoundPrepared) -> String raise {
+  let query = @duckdb.compile_fixed_query(
+    owner,
+    "main",
+    "fixed",
+    native_compile_limits(),
+  ).unwrap()
+  assert_true(physical_equal(@duckdb.fixed_query_owner(query), owner))
+  assert_eq(@duckdb.fixed_query_target(query), @pipeline.Step(0))
+  assert_eq(@duckdb.fixed_query_parameter_count(query), 0)
+  assert_true(@duckdb.fixed_query_parameter(query, 0) is None)
+  @duckdb.fixed_query_sql(query)
+}
+
+///|
 test "emit owned group SQL for real DuckDB conformance without deriving expected results" {
   for
     (name, typ) in [
@@ -171,22 +186,13 @@ test "emit owned group SQL for real DuckDB conformance without deriving expected
     let owner = count_group_owner(
       typ, "[\"k\"]", "{\"n\":{\"fn\":\"count\"},\"p\":{\"fn\":\"count\",\"field\":\"k\"}}",
     )
-    let query = @duckdb.compile_fixed_query(
-      owner,
-      "main",
-      "fixed",
-      native_compile_limits(),
-    ).unwrap()
-    assert_true(physical_equal(@duckdb.fixed_query_owner(query), owner))
-    assert_eq(@duckdb.fixed_query_target(query), @pipeline.Step(0))
-    assert_eq(@duckdb.fixed_query_parameter_count(query), 0)
-    assert_true(@duckdb.fixed_query_parameter(query, 0) is None)
+    let sql = compile_group_fixture_sql(owner)
     let writer = @encode.writer(10000, 100, 10)
     @encode.begin_object(writer)
     @encode.key(writer, "name")
     @encode.string_value(writer, name)
     @encode.key(writer, "sql")
-    @encode.string_value(writer, @duckdb.fixed_query_sql(query))
+    @encode.string_value(writer, sql)
     @encode.end_object(writer)
     println("ACTQL_COUNT_GROUP " + @encode.finish(writer))
   }
@@ -233,13 +239,7 @@ test "emit exact signed64 sum SQL from the original fixed group" {
     "[]",
     "{\"total\":{\"fn\":\"sum\",\"field\":\"k\"}}",
   )
-  let query = @duckdb.compile_fixed_query(
-    owner,
-    "main",
-    "fixed",
-    native_compile_limits(),
-  ).unwrap()
-  let sql = @duckdb.fixed_query_sql(query)
+  let sql = compile_group_fixture_sql(owner)
   assert_eq(
     sql, "SELECT SUM(__actql_source.\"k\") AS \"__actql_output_0\" FROM \"main\".\"fixed\" AS __actql_source",
   )
