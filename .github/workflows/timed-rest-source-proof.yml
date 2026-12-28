@@ -1,7 +1,7 @@
 name: Adopted REST invocation time
 on:
   push:
-    branches: [diagnostics/e-timed-rest-cause-verified-e26]
+    branches: [diagnostics/e-timed-rest-row-cause]
 permissions:
   actions: read
   contents: read
@@ -76,8 +76,18 @@ jobs:
           process.on('uncaughtExceptionMonitor', error => {
             if (error?.code !== 'SubmissionUnknown' || error.cause?.code !== 'ClientHostFailure') return;
             const tags = [];
+            let rows;
             for (let cause = error.cause.cause; tags.length < 8 && Number.isInteger(cause?.$tag); cause = cause._0) {
               tags.push(cause.$tag);
+              if (tags.join('/') === '5/21/7/7/0/20/10') rows = cause;
+            }
+            if (rows) {
+              const issue = rows._1;
+              const evaluation = issue?.$tag === 7 ? issue : undefined;
+              const index = value => Number.isInteger(value) && value >= 0 ? value : undefined;
+              console.error(JSON.stringify({stage: 'sdk-source-rows', stepIndex: index(rows._0),
+                rowIssueTag: index(issue?.$tag), rowIndex: index(evaluation?._0), outputSlot: index(evaluation?._1),
+                evaluationIssueTag: index(evaluation?._2?.kind?.$tag)}));
             }
             console.error(JSON.stringify({stage: 'sdk-original-submission', tags}));
           });
