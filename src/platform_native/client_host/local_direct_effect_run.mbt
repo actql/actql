@@ -1176,6 +1176,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   )
   ports.with_request(journal, () => {
     if registered is Some(_) &&
+      self.keyed_task_scope is None &&
       (source is Some(_) || direct.captures.is_empty()) {
       guard operation.install_registered_effect_execution_decision_recorder(
         start,
@@ -1751,14 +1752,21 @@ fn NativeLocalFileEffectWork::execute_direct_effect_capture(
   let current_execution = () => {
     current() && direct.captures.all(@execution_query.captured_source_available)
   }
-  let execution = match
-    self.first.drive_file_effect_tasks(
-      run,
-      host,
-      captured,
-      current_execution,
-      start_time=Some(clock),
-    ) {
+  let outcome = match self.keyed_task_scope {
+    Some(scope) => {
+      self.keyed_task_scope = None
+      @local.drive_local_task_execution_scope(scope)
+    }
+    None =>
+      self.first.drive_file_effect_tasks(
+        run,
+        host,
+        captured,
+        current_execution,
+        start_time=Some(clock),
+      )
+  }
+  let execution = match outcome {
     Ok(execution) => {
       self.suffix = Some(execution)
       execution

@@ -21,6 +21,9 @@ pub(all) struct NativeLocalFileEffectWork {
   mut model_use : @infer.OutputUse?
   mut effect_host : @builtin.ConfiguredComputeHost[@strategy.RunIssue]?
   mut effect_capture : @strategy.CapturedEffectRunDAG?
+  priv mut keyed_task_scope : @local.LocalValuesTaskExecutionScope[
+    @local.LocalValuesExecution,
+  ]?
   mut suffix : @local.LocalValuesExecution?
   mut suffix_failure : @local.LocalValuesExecutionFailure?
   mut proposals : NativeLocalEffectProposals?
@@ -77,6 +80,7 @@ pub fn NativeLocalFileEffectWork::new(
     model_use: None,
     effect_host: None,
     effect_capture: None,
+    keyed_task_scope: None,
     suffix: None,
     suffix_failure: None,
     proposals: None,
@@ -469,6 +473,12 @@ fn NativeLocalFileEffectWork::close_publication_children(
 
 ///|
 fn NativeLocalFileEffectWork::close_effect_task_suffix(self : Self) -> Bool {
+  if self.keyed_task_scope is Some(scope) {
+    if !@local.close_retained_effect_task_scope(scope) {
+      return false
+    }
+    self.keyed_task_scope = None
+  }
   if self.suffix_failure is Some(failure) {
     if !@local.retry_local_values_execution_failure_cleanup(failure) {
       return false

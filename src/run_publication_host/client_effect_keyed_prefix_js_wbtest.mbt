@@ -905,3 +905,195 @@ test "split keyed Effect publishes the original JOIN Result and retains one Writ
 test "split keyed Effect keeps the original Named Result before Writer WHERE ORDER BY and LIMIT" {
   check_split_keyed_effect(true, writer_slice=true)
 }
+
+///|
+test "split keyed Effect lends two Whole listing RowRuns to the exact deferred Source consumer" {
+  let (prepared, keyed, declaration) = generic_file_effect_fixture(
+    split=true,
+    split_whole=true,
+    named_result=true,
+  )
+  let limits = run_materials_limits()
+  let compilation = issue_prepared_client_effect_compilation(
+    prepared,
+    run_materials_manifests(),
+    limits.sequence,
+    limits.max_sequence_steps,
+    limits.max_sequence_work,
+    limits.max_evidence_bytes,
+    limits.max_evidence_nodes,
+    limits.max_evidence_depth,
+  ).unwrap()
+  let allowed = issue_client_effect_allowed_run(
+    compilation,
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = issue_client_effect_run_definition(
+    allowed, "split-scope", "split-original", "2026-11-15T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let bound = bind_prepared_client_effect_run(
+    prepared,
+    client_effect_allowed_run_admission(allowed),
+    definition,
+  ).unwrap()
+  let checked = prepared_client_effect_run_graph(bound)
+  let graph = @strategy.checked_effect_run_graph(checked)
+  let identity = @checked.source_identity(@strategy.graph_program(graph))
+  let ledger = @resources.create_ledger({
+    planning_work: 1000000,
+    attempts: 128,
+    holdings: 128,
+    transfer_bytes: 4000000L,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }).unwrap()
+  let originals = []
+  let captures = []
+  let runs = []
+  let page : @row_host.RowPageLimits = {
+    max_bytes: 20000,
+    max_nodes: 1000,
+    max_depth: 20,
+    max_rows: 3,
+  }
+  for stage, label in ["first", "second"] {
+    let requests = @context.program_identity_stage_requests(identity, stage).unwrap()
+    let original = match
+      @acquisition.select_source_acquisition_route(requests, 0, 1000000) {
+      Ok(WholeInputRoute(value)) => value
+      Ok(QueryRoute(_)) =>
+        fail("select-only listing at stage \{stage} routed to Query")
+      Err(SourceInput(issue)) =>
+        fail(
+          "select-only listing at stage \{stage}: " + @debug.to_string(issue),
+        )
+      Err(QueryShape(_)) =>
+        fail("select-only listing at stage \{stage} has an invalid Query shape")
+    }
+    let sequence = @lower.prepare_sequence(
+      @strategy.graph_task_owner(graph, stage).unwrap(),
+      limits.sequence,
+    ).unwrap()
+    let input = @row_host.prepare_row_input_acquisition(
+      original,
+      identity,
+      sequence,
+      whole_source_capture_contracts(),
+      declaration,
+      {
+        max_rows: 3,
+        page,
+        retention: {
+          max_nodes: 10000,
+          max_text_bytes: 20000,
+          max_depth: 20,
+          max_work: 1000000,
+        },
+        wire: {
+          max_columns: 7,
+          max_order_work: 10000,
+          max_bytes: 20000,
+          max_nodes: 10000,
+          max_depth: 20,
+        },
+      },
+    ).unwrap()
+    let run = @row_host.start_accounted_row_input_acquisition(
+      input,
+      None,
+      "whole-listing-" + label,
+      _ => true,
+      ledger,
+      20000L,
+      20000L,
+    ).unwrap()
+    let resource = keyed_work_resource()
+    let issuer = @values.bind_reference_issuer((_, wire) => wire == resource, _ => {
+      true
+    })
+    @row_host.begin_row_run_with_page_limits(
+      run,
+      page,
+      1,
+      reference_issuer=Some(issuer),
+    ).unwrap()
+    let response = @row_host.borrow_row_input_run_responses(run, input).unwrap()
+    @row_host.bind_row_run_response_borrow_cleanup(response, () => true).unwrap()
+    let body = @utf8.encode(
+      "[{\"path\":\"" +
+      label +
+      ".txt\",\"resource\":" +
+      resource +
+      ",\"version\":\"" +
+      label +
+      "\"}]",
+    )
+    let charge = @row_host.charge_row_run_page(run, body).unwrap()
+    assert_eq(
+      @row_host.accept_charged_row_run_page(run, charge, body).unwrap(),
+      1,
+    )
+    @row_host.finish_row_run(run).unwrap()
+    @row_host.begin_row_capture(run).unwrap()
+    for _ in 0..<10000 {
+      if @row_host.advance_row_capture(run, 256).unwrap().0 {
+        break
+      }
+    }
+    let capture = @row_host.capture_row_run(run).unwrap()
+    let source = @row_host.row_capture_source(capture).unwrap()
+    assert_true(
+      @query.captured_source_matches_input_acquisition(source, original),
+    )
+    originals.push(original)
+    captures.push(source)
+    runs.push(run)
+  }
+  let physical = @strategy.prepare_source_inputs_dag(graph, originals).unwrap()
+  let (_, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
+  assert_true(
+    @strategy.open_source_inputs_effect_run_dag(
+      checked,
+      physical,
+      captures,
+      ledger,
+      deferred_source_keyed=Some(0),
+    )
+    is Err(ForeignCapture),
+  )
+  assert_true(
+    @strategy.open_source_inputs_effect_run_dag(
+      checked,
+      physical,
+      [captures[0], captures[0]],
+      ledger,
+      deferred_source_keyed=Some(task),
+    )
+    is Err(ForeignCapture),
+  )
+  let host = @strategy.open_source_inputs_effect_run_dag(
+    checked,
+    physical,
+    captures,
+    ledger,
+    deferred_source_keyed=Some(task),
+  ).unwrap()
+  let dag = @strategy.captured_effect_run_dag(host)
+  assert_eq(@strategy.next_captured_task(dag), Some(0))
+  assert_true(!@strategy.captured_task_completed(dag, 0))
+  assert_true(!@strategy.captured_task_completed(dag, 1))
+  for stage, source in captures {
+    let read = @query.captured_source_original_input_read(source).unwrap()
+    assert_true(@strategy.source_input_dag_matches_read_at(dag, read, stage))
+    assert_true(
+      !@strategy.source_input_dag_matches_read_at(dag, read, 1 - stage),
+    )
+  }
+  @strategy.stop_captured_dag(dag)
+  for run in runs {
+    @row_host.close_accounted_row_run(run).unwrap()
+  }
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+}

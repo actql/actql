@@ -217,6 +217,64 @@ pub fn[Output] drive_local_task_execution_scope(
 }
 
 ///|
+/// Run the original upstream tasks, leaving their task table with the caller.
+/// The checked keyed consumer remains unselected until its actual read arrives.
+pub async fn drive_effect_sources_before_keyed(
+  scope : LocalValuesTaskExecutionScope[LocalValuesExecution],
+  task : Int32,
+  current : () -> Bool,
+  yield_turn : async () -> Bool noraise,
+  with_turn : (Int32, () -> Unit) -> Bool,
+) -> Result[Unit, LocalValuesExecutionFailure] noraise {
+  let run = scope.run
+  guard @graph.graph_keyed_effect_plan_input(@strategy.captured_dag_graph(run))
+    is Some(slot) &&
+    slot.consumer == task else {
+    return Err((scope.refuse_original)(UnsupportedGraph))
+  }
+  let upstream : LocalValuesTaskExecutionScope[Unit] = {
+    run,
+    retained_results: None,
+    first: scope.first,
+    count: scope.count,
+    prepare_original: next => {
+      match next {
+        Some(index) if index < task => (scope.prepare_original)(next)
+        Some(index) if index == task => Ok(None)
+        _ => Err((scope.refuse_original)(UnsupportedGraph))
+      }
+    },
+    completion_confirmed: () => @strategy.next_captured_task(run) == Some(task),
+    finish_original: () => {
+      if current() {
+        Ok(())
+      } else {
+        Err((scope.refuse_original)(Fenced))
+      }
+    },
+    refuse_original: scope.refuse_original,
+  }
+  let result : Result[
+    (Unit, Array[(Int32, Double)]),
+    (LocalValuesExecutionFailure, Unit?),
+  ] = drive_scheduled_local_tasks(
+    upstream,
+    _ => if current() { Ok(()) } else { Err(()) },
+    () => 0.0,
+    yield_turn,
+    with_task_turn=Some(with_turn),
+  )
+  result.map(_ => ()).map_err(failure => failure.0)
+}
+
+///|
+pub fn close_retained_effect_task_scope(
+  scope : LocalValuesTaskExecutionScope[LocalValuesExecution],
+) -> Bool {
+  (scope.refuse_original)(Fenced).cleaned
+}
+
+///|
 /// Drive the admitted scope with the ordinary Local compute quantum.
 pub async fn[Output, Cause] drive_scheduled_local_tasks(
   scope : LocalValuesTaskExecutionScope[Output],

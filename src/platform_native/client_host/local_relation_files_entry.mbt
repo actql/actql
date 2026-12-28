@@ -32,7 +32,6 @@ pub(all) enum NativeLocalSiteReadOccurrence {
     @host.PreparedClientEffectComputation,
     Int32,
     (Int32, Int32, Int32),
-    @planning.QueryRequirement,
   )
 }
 
@@ -40,7 +39,7 @@ pub(all) enum NativeLocalSiteReadOccurrence {
 pub fn NativeLocalSiteReadOccurrence::index(self : Self) -> Int32 {
   match self {
     QuerySourceRead(_, slot) => slot.occurrence
-    EffectSourceRead(_, index, _, _) => index
+    EffectSourceRead(_, index, _) => index
   }
 }
 
@@ -127,7 +126,7 @@ fn NativeLocalSiteReadRequest::begin_original_row_read(
         slot.occurrence,
         coordinates=Some((slot.subject.stage, slot.subject.input, slot.task)),
       )
-    EffectSourceRead(prepared, index, coordinates, _) =>
+    EffectSourceRead(prepared, index, coordinates) =>
       @local.begin_installed_effect_original_source_read(
         self.owner,
         prepared,

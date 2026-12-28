@@ -794,12 +794,34 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
   owner_current : () -> Bool,
 ) -> Unit raise Error {
   let request = self.first.request
-  let (_, requirement, acquisition, _) = match
-    @local.prepared_installed_effect_managed_source(
-      self._retained_plan,
+  let original : NativeLocalFileEffectSourceOriginal = match
+    @local.installed_effect_managed_source_input_kind(
+      run,
+      self._retained_prepared,
+      request,
       source.slot,
     ) {
-    Ok(value) => value
+    Ok("whole-input") =>
+      match
+        @local.prepared_installed_effect_managed_whole_source(
+          self._retained_plan,
+          source.slot,
+        ) {
+        Ok((selected, acquisition, _)) =>
+          WholeEffectInput(selected, acquisition)
+        Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
+      }
+    Ok("query") =>
+      match
+        @local.prepared_installed_effect_managed_source(
+          self._retained_plan,
+          source.slot,
+        ) {
+        Ok((_, _, acquisition, _)) =>
+          QueryEffectInput(acquisition, source.profile.input_limits)
+        Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
+      }
+    Ok(_) => raise NativeLocalDirectFileEffectIssue::Host(Unsupported)
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
   }
   let ledger = match
@@ -831,7 +853,6 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
               self._retained_prepared,
               source.slot,
               source.coordinates,
-              requirement,
             ),
             identity: request,
             definition: self.first.definition,
@@ -864,9 +885,7 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
     @rows.row_capture_input(capture) is Some(input) else {
     raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
   }
-  self.acquisition.input_originals.push(
-    QueryEffectInput(acquisition, source.profile.input_limits),
-  )
+  self.acquisition.input_originals.push(original)
   self.acquisition.captured_inputs.push(input)
 }
 

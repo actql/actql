@@ -13,7 +13,15 @@ fn client_effect_keyed_composed_host_matches(
     return false
   }
   for task, source in sources {
-    if !@strategy.captured_task_source_original_matches(run, task, source) {
+    if @query.captured_source_original_input_read(source) is Some(read) {
+      guard @strategy.source_input_dag_retains_completed_read_at(
+        run, read, task,
+      ) else {
+        return false
+      }
+    } else if !@strategy.captured_task_source_original_matches(
+        run, task, source,
+      ) {
       return false
     }
   }
