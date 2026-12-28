@@ -421,13 +421,21 @@ async function runLocalUpdateStep(input: LocalUpdateStep): Promise<LocalUpdateSt
 
 async function runLocalUpdateRestartChild(input: LocalUpdateStep) {
   setDefaultCACertificates([...getCACertificates('default'), input.host.ca]);
+  const trace = (phase: string) => {
+    if (input.kind === 'submit' && input.reportTerminal) {
+      process.stderr.write(JSON.stringify({phase, pid: process.pid}) + '\n');
+    }
+  };
   const {client, close} = await openUpdateClient(input.host, 'local');
   let reply: LocalUpdateStepReply;
   try {
     if (input.kind === 'submit') {
       const submissionRef = client.newSubmission({nonce: 'update-local-once'});
+      trace('mixed-sdk-start-enter');
       const run = await client.startSource(input.document, {format: 'json', submissionRef});
+      trace('mixed-sdk-start-return');
       const held = await run.wait({signal: AbortSignal.timeout(12_000)});
+      trace('mixed-sdk-wait-return');
       assert.equal(held.status, 'waiting_checkpoint', input.reportTerminal ? JSON.stringify({
         status: held.status,
         terminalCode: held.terminal_error?.code,
@@ -470,7 +478,12 @@ async function runLocalUpdateRestartChild(input: LocalUpdateStep) {
         reply = {kind: 'resume', state, rows: await run.result('answer').all()};
       }
     }
-  } finally {await close();}
+  } finally {
+    trace('mixed-sdk-close-enter');
+    await close();
+    trace('mixed-sdk-close-return');
+  }
+  trace('mixed-sdk-reply-send');
   process.send!(reply);
   process.disconnect();
 }
