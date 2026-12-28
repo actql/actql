@@ -1,0 +1,83 @@
+name: G6 installed CLI proof
+on:
+  push:
+    branches: [diagnostics/e-g6-reuse-17c]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  g6-installed-cli:
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SOURCE_SHA: 17c965daecbedc345b1181554de63707a9ef53e2
+      SOURCE_RUN: '52242345324'
+      ACTQL_TEST_SALESFORCE_PACKED_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+      ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.22.0
+      - uses: ./.github/actions/typescript-emit-cache
+      - run: npm ci
+      - name: Install the exact Native and Node packages from the source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          test "$(uname -s)/$(uname -m)" = Linux/x86_64
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          originals="$RUNNER_TEMP/g6-originals"
+          consumer="$ACTQL_TEST_SALESFORCE_PACKED_CONSUMER"
+          mkdir -p "$originals/native" "$originals/node" "$consumer"
+          fetch_archive() {
+            local id="$1" digest="$2" target="$3"
+            local resource="repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+            gh api "$resource" | jq -e --arg source "$SOURCE_SHA" --argjson run "$SOURCE_RUN" --arg digest "sha256:$digest" \
+              '.workflow_run.id == $run and .workflow_run.head_sha == $source and .digest == $digest and .expired == false' > /dev/null
+            gh api "$resource/zip" > "$originals/$target.zip"
+            printf '%s  %s\n' "$digest" "$originals/$target.zip" | sha256sum -c -
+            unzip -q "$originals/$target.zip" -d "$originals/$target"
+          }
+          fetch_archive 18027679167 f53f4940f50c97c86664ef0fe04e5520a4c1e49b96e51f83441c2e2cde4bfecb native
+          fetch_archive 18029710545 304ceb3ecbcef962ef23759b1a987d6e481a16c8a0c2481d98e3716e4148838f node
+          jq -e --arg source "$SOURCE_SHA" '.revision == $source' "$originals/node/packed-client-packages.json"
+          duckdb_version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
+          printf '%s\n' '{"private":true,"type":"module"}' > "$consumer/package.json"
+          npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
+            "$originals/node"/*.tgz "$originals/native/release"/*.tgz "@duckdb/node-api@$duckdb_version"
+          platform="$consumer/node_modules/@actql/cli-linux-x64-gnu"
+          local_runtime="$consumer/node_modules/@actql/local-node/_build/local-runtime"
+          cmp "$platform/artifact.json" "$local_runtime/artifact.json"
+          cmp "$platform/local-runtime.json" "$local_runtime/local-runtime.json"
+          node --input-type=module - "$platform" "$SOURCE_SHA" <<'JS'
+          import {admitInstalledNativeArtifact} from './scripts/native-cli-artifact-reader.mjs';
+          const [platform, sourceSha] = process.argv.slice(2);
+          const material = await admitInstalledNativeArtifact(platform, sourceSha);
+          console.log(JSON.stringify({sourceSha: material.sourceSha, binarySha256: material.binarySha256}));
+          JS
+          node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
+      - name: Exercise the existing signed Query UPDATE from the installed CLI
+        env:
+          ACTQL_TEST_SALESFORCE_NATIVE_ENTRY: '1'
+        shell: bash
+        run: |
+          evidence="$RUNNER_TEMP/g6-cli.tap"
+          node --import ./scripts/fixtures/packed-salesforce-query-model-imports.mjs \
+            --test --test-concurrency=1 \
+            --test-name-pattern '^adopted DuckDB Query supplies one signed Salesforce UPDATE and its cold Result$' \
+            adapters/connectors/salesforce/test/adopted-salesforce-effect-approval.test.mjs 2>&1 | tee "$evidence"
+          grep -Fx '# tests 1' "$evidence"
+          grep -Fx '# pass 1' "$evidence"
+          grep -Fx '# skipped 0' "$evidence"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
+        with:
+          name: g6-cli-17c-${{ github.run_id }}
+          path: ${{ runner.temp }}/g6-cli.tap
+          if-no-files-found: warn
