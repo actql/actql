@@ -344,6 +344,7 @@ pub fn open_retained_effect_local_tasks_guarded(
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
   scheduled_model~ : LocalScheduledModelDriver? = None,
+  carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
   cleanup_ready~ : (() -> Bool)? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
@@ -365,6 +366,7 @@ pub fn open_retained_effect_local_tasks_guarded(
     require_current,
     finish_local_values_execution,
     scheduled_model~,
+    carrier_storage~,
     cleanup_ready~,
     first~,
     retained_effect=Some(captured),
