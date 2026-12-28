@@ -45,6 +45,10 @@ struct CapturedDAG {
   managed_selections : Array[@connector.CapabilityRegistration?]
   managed_strategy_revisions : Array[StrategyRevision?]
   mut ordered_source_attempt : (Int32, @query.CapturedInputSource)?
+  mut source_order_residual : (
+    Int32,
+    ArrayView[@environment.SourcePushdownStepDecision],
+  )?
   mut record_managed_strategy : ((CapturedDAG, Int32, CapturedExecutionDecision) -> Result[
     Unit,
     RunIssue,
@@ -310,6 +314,7 @@ pub fn complete_captured_source_input(
   run : CapturedDAG,
   task : Int32,
   source : @query.CapturedInputSource,
+  order_residual~ : ArrayView[@environment.SourcePushdownStepDecision]? = None,
 ) -> Result[Unit, RunIssue] {
   guard next_captured_task(run) == Some(task) &&
     run.managed_selections[task] is None else {
@@ -350,7 +355,12 @@ pub fn complete_captured_source_input(
   if @query.captured_source_ordered_result(source) is Some(result) {
     return complete_pending_ordered_source_input(run, slot, read, result)
   }
-  attach_pending_captured_input(run, slot, read)
+  attach_pending_captured_input(run, slot, read).map(_ => {
+    if order_residual is Some(decisions) &&
+      run.graph.supplied_slots_count() == 1 {
+      run.source_order_residual = Some((task, decisions))
+    }
+  })
 }
 
 ///|
@@ -1434,6 +1444,7 @@ fn open_checked_dag(
     managed_selections: Array::make(count, None),
     managed_strategy_revisions: Array::make(count, None),
     ordered_source_attempt: None,
+    source_order_residual: None,
     record_managed_strategy: None,
     activation_required: false,
     activation: Unarmed,

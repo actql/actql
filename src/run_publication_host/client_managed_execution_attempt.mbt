@@ -70,8 +70,20 @@ pub fn client_managed_execution_attempt_wire(
   max_depth : Int32,
   fund_output~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, ClientRunExecutionDecisionIssue] {
-  let (registration, revision, placement, pushdown) = match decision {
-    ManagedCompute(placement) => {
+  let pushdown = match decision {
+    ManagedComputeSourceResidual(_, steps) =>
+      Some(
+        steps
+        .to_owned()
+        .filter(step => {
+          logical_steps.any(logical => logical.ordinal == step.step)
+        })[:],
+      )
+    OrderedSource(source) => Some(source.steps)
+    ManagedCompute(_) => None
+  }
+  let (registration, revision, placement) = match decision {
+    ManagedCompute(placement) | ManagedComputeSourceResidual(placement, _) => {
       guard @strategy.strategy_managed_registration_key(placement, task)
         is Some(registration) else {
         return Err(ForeignOriginal)
@@ -80,10 +92,9 @@ pub fn client_managed_execution_attempt_wire(
         registration,
         @strategy.strategy_revision_number(placement),
         Some(placement),
-        None,
       )
     }
-    OrderedSource(source) => (source.registration, 0, None, Some(source.steps))
+    OrderedSource(source) => (source.registration, 0, None)
   }
   encode_client_execution_decision(
     max_bytes,

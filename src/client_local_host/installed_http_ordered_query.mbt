@@ -70,13 +70,28 @@ pub fn InstalledHttpSourceReadSelection::ordered_query(
       }),
       limits,
     )
-    is Ok(assessment) &&
-    @planning.checked_ordered_source_take(assessment) is Some(take) &&
+    is Ok(assessment) else {
+    return None
+  }
+  let decisions = @planning.checked_source_pushdown_steps(assessment)
+  guard @planning.checked_ordered_source_take(assessment) is Some(take) else {
+    retain_http_order_residual(read, decisions, SemanticMismatch)
+    return None
+  }
+  let sql = match
     @planning.render_checked_ordered_source_sql(
       take, owner, projection, columns, dialect, limits, maximum, max_request_bytes,
-    )
-    is Ok(sql) &&
-    @row_source_host.row_input_ordered_output_context(
+    ) {
+    Ok(sql) => sql
+    Err(reason) => {
+      retain_http_order_residual(read, decisions, reason)
+      return None
+    }
+  }
+  // The binding may still be unable to build the query request. This reason
+  // is consumed only when the original reader supplies a whole capture.
+  retain_http_order_residual(read, decisions, ImplementationUnavailable)
+  guard @row_source_host.row_input_ordered_output_context(
       acquisition,
       take.take_step,
     )
@@ -89,10 +104,34 @@ pub fn InstalledHttpSourceReadSelection::ordered_query(
     original,
     request: run.request,
     completion,
-    decisions: @planning.checked_source_pushdown_steps(assessment),
+    decisions,
     take,
     sql,
   })
+}
+
+///|
+fn retain_http_order_residual(
+  read : ClientInstalledSourceRead,
+  decisions : Array[@environment.SourcePushdownStepDecision],
+  reason : @environment.PushdownResidualReason,
+) -> Unit {
+  guard decisions.any(step => {
+    step.operation is OrderBy || step.operation is Limit
+  }) else {
+    return
+  }
+  let mut earlier = false
+  let selected = []
+  for step in decisions {
+    let decision : @environment.PushdownDecision = match step.decision {
+      Exact => Residual(if earlier { EarlierResidual } else { reason })
+      observed => observed
+    }
+    earlier = earlier || !(decision is Exact)
+    selected.push({ ..step, decision, })
+  }
+  read.order_residual = Some(selected[:])
 }
 
 ///|

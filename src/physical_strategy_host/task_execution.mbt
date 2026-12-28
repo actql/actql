@@ -326,7 +326,7 @@ pub fn[I, T] start_captured_managed_execution(
   }
   if (run.record_managed_strategy, strategy_before_start)
     is (Some(record), Some(decision)) {
-    match record(run, task, ManagedCompute(decision)) {
+    match record(run, task, managed_compute_decision(run, task, decision)) {
       Ok(_) => ()
       Err(issue) => {
         @resources.settle_reservation(run.ledger, reservation) |> ignore

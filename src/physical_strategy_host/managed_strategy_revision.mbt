@@ -99,6 +99,10 @@ pub fn captured_managed_task_strategy(
 /// result already satisfies the checked task.
 pub(all) enum CapturedExecutionDecision {
   ManagedCompute(StrategyRevision)
+  ManagedComputeSourceResidual(
+    StrategyRevision,
+    ArrayView[@environment.SourcePushdownStepDecision],
+  )
   OrderedSource(@query.CapturedSourcePushdown)
 }
 
@@ -137,9 +141,23 @@ pub fn record_captured_strategy_selection(
   revision : StrategyRevision,
 ) -> Result[Unit, RunIssue] {
   match run.record_managed_strategy {
-    Some(record) => record(run, task, ManagedCompute(revision))
+    Some(record) =>
+      record(run, task, managed_compute_decision(run, task, revision))
     None => Ok(())
   }
+}
+
+///|
+fn managed_compute_decision(
+  run : CapturedDAG,
+  task : Int32,
+  revision : StrategyRevision,
+) -> CapturedExecutionDecision {
+  guard run.source_order_residual is Some((consumer, decisions)) &&
+    consumer == task else {
+    return ManagedCompute(revision)
+  }
+  ManagedComputeSourceResidual(revision, decisions)
 }
 
 ///|

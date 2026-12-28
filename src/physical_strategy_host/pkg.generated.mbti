@@ -671,7 +671,7 @@ pub fn complete_captured_effect_pin_admission(CapturedEffectPinAdmission, Captur
 
 pub fn complete_captured_managed_transfer(CapturedDAG, ManagedTransfer, Int64) -> Result[ManagedTransferReceipt, RunIssue]
 
-pub fn complete_captured_source_input(CapturedDAG, Int32, @execution_query.CapturedInputSource) -> Result[Unit, RunIssue]
+pub fn complete_captured_source_input(CapturedDAG, Int32, @execution_query.CapturedInputSource, order_residual? : ArrayView[@check_environment.SourcePushdownStepDecision]?) -> Result[Unit, RunIssue]
 
 pub fn complete_captured_supplied_input(CapturedDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Result[Unit, RunIssue]
 
@@ -1510,6 +1510,7 @@ type CapturedEffectTableInput
 
 pub(all) enum CapturedExecutionDecision {
   ManagedCompute(StrategyRevision)
+  ManagedComputeSourceResidual(StrategyRevision, ArrayView[@check_environment.SourcePushdownStepDecision])
   OrderedSource(@execution_query.CapturedSourcePushdown)
 }
 
