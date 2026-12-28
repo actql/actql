@@ -7,6 +7,27 @@ pub(all) struct PushdownLimits {
 }
 
 ///|
+/// The installed connector supplies physical compatibility and SQL spelling.
+/// The shared planner applies the resulting field checks to the entire input.
+pub(all) struct OrderedSqlDialect {
+  identifier : (String) -> String
+  field_projection : (String, @value_contract.Contract) -> Result[
+    (String?, String),
+    Unit,
+  ]
+  comparable : (String) -> Bool
+  witness_projection : (String, Bool) -> String
+}
+
+///|
+/// The two statements needed by a connector to match its original projection
+/// and decode the ordered response. Checked validation remains in the planner.
+pub(all) struct OrderedSqlProjection {
+  original_statement : String
+  statement : String
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum PushdownIssueKind {
   InvalidLimits

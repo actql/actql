@@ -246,7 +246,11 @@ pub fn admit_bigquery_http_source(
         let witness = @local.installed_http_order_witness_columns()
         if @local.installed_http_ordered_column_contracts(contracts)
           is Some(ordered_contracts) &&
-          @catalog.bigquery_ordered_projection(projection, ordered.sql, witness)
+          @catalog.bigquery_ordered_projection(
+            projection,
+            ordered.sql.projection,
+            witness,
+          )
           is Some(projected) &&
           @read.prepare_job_transport(
             projected,

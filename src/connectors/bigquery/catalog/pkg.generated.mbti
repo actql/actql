@@ -6,16 +6,15 @@ import {
   "actql/actql/client_row_source_host",
   "actql/actql/execution_relation",
   "actql/actql/lowering_relation",
-  "actql/actql/query_planning",
   "actql/actql/value_admission",
   "actql/actql/value_contract",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn bigquery_ordered_projection(ReadProjection, @query_planning.OrderedSourceSql, Array[(String, @value_contract.Contract)]) -> ReadProjection?
+pub fn bigquery_ordered_projection(ReadProjection, @check_environment.OrderedSqlProjection, Array[(String, @value_contract.Contract)]) -> ReadProjection?
 
-pub fn bigquery_ordered_sql_dialect(ReadProjection) -> @query_planning.OrderedSqlDialect
+pub fn bigquery_ordered_sql_dialect(ReadProjection) -> @check_environment.OrderedSqlDialect
 
 pub fn column_children(ColumnDescription) -> Array[ColumnDescription]
 

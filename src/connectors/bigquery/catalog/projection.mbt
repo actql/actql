@@ -175,7 +175,7 @@ pub fn generate_read_declaration(
 ///|
 pub fn bigquery_ordered_sql_dialect(
   value : ReadProjection,
-) -> @planning.OrderedSqlDialect {
+) -> @environment.OrderedSqlDialect {
   {
     identifier: quoted_query_identifier,
     witness_projection: (name, _) => name,
@@ -199,13 +199,13 @@ pub fn bigquery_ordered_sql_dialect(
 /// adopted Source declaration and its original columns remain untouched.
 pub fn bigquery_ordered_projection(
   value : ReadProjection,
-  ordered : @planning.OrderedSourceSql,
+  ordered : @environment.OrderedSqlProjection,
   witness : Array[(String, @contract.Contract)],
 ) -> ReadProjection? {
   guard value.filter is None &&
     value.ordered_statement is None &&
     value.original.native_type == "TABLE" &&
-    ordered.projection_statement == read_projection_statement(value) else {
+    ordered.original_statement == read_projection_statement(value) else {
     return None
   }
   prepare_bigquery_ordered_response(value, ordered.statement, witness)

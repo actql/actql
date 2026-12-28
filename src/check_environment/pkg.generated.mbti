@@ -1806,6 +1806,18 @@ type ModelTasks
 
 type NormalizedPublicModelTask
 
+pub(all) struct OrderedSqlDialect {
+  identifier : (String) -> String
+  field_projection : (String, @value_contract.Contract) -> Result[(String?, String), Unit]
+  comparable : (String) -> Bool
+  witness_projection : (String, Bool) -> String
+}
+
+pub(all) struct OrderedSqlProjection {
+  original_statement : String
+  statement : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ProtocolCarrierConstructionInventory {
   retained : RegistryConstructionExtent

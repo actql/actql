@@ -14,7 +14,6 @@ import {
   "actql/actql/pipeline_typing",
   "actql/actql/relation_schema",
   "actql/actql/sourceview_resolution",
-  "actql/actql/value_contract",
 }
 
 // Values
@@ -162,7 +161,7 @@ pub fn query_source_evidence_fact_values_fixed(QuerySourceEvidenceFacts) -> Fixe
 
 pub fn[C, Q, A] register_query_evidence_issuer(C, Q, String, Int32, String, (A) -> Bool) -> Result[QueryEvidenceRegistration[C, Q, A], QueryEvidenceCustodyIssue]
 
-pub fn render_checked_ordered_source_sql(CheckedOrderedSourceTake, @lowering_relation.BoundPrepared, String, Array[String], OrderedSqlDialect, SourcePushdownLimits, Int32, Int32) -> Result[OrderedSourceSql, @check_environment.PushdownResidualReason]
+pub fn render_checked_ordered_source_sql(CheckedOrderedSourceTake, @lowering_relation.BoundPrepared, String, Array[String], @check_environment.OrderedSqlDialect, SourcePushdownLimits, Int32, Int32) -> Result[OrderedSourceSql, @check_environment.PushdownResidualReason]
 
 pub fn reserve_issuer_number(IssuerCounter) -> Int32?
 
@@ -239,19 +238,11 @@ pub(all) struct OrderedQueryValidation {
 }
 
 pub struct OrderedSourceSql {
-  statement : String
-  projection_statement : String
+  projection : @check_environment.OrderedSqlProjection
   validation_statement : String
   count : Int64
   offset : Int64
   max_output_rows : Int32
-}
-
-pub(all) struct OrderedSqlDialect {
-  identifier : (String) -> String
-  field_projection : (String, @value_contract.Contract) -> Result[(String?, String), Unit]
-  comparable : (String) -> Bool
-  witness_projection : (String, Bool) -> String
 }
 
 type PreparedAcquisition[Q, T]

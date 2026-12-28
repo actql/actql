@@ -264,7 +264,10 @@ pub fn admit_snowflake_http_source(
             witness~,
           )
           is Some(ordered_contracts) &&
-          @description.snowflake_ordered_projection(projection, ordered.sql)
+          @description.snowflake_ordered_projection(
+            projection,
+            ordered.sql.projection,
+          )
           is Some(projected) &&
           @read.prepare_statement_request_material(
             projected,

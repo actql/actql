@@ -1,22 +1,6 @@
 ///|
-/// Only the installed connector can establish physical type compatibility.
-/// Every column, including those outside the slice, must satisfy the checked
-/// Source contract. The dialect returns a value violation expression when
-/// its column type needs a value check beyond the shared required-NULL check.
-pub(all) struct OrderedSqlDialect {
-  identifier : (String) -> String
-  field_projection : (String, @contract.Contract) -> Result[
-    (String?, String),
-    Unit,
-  ]
-  comparable : (String) -> Bool
-  witness_projection : (String, Bool) -> String
-}
-
-///|
 pub struct OrderedSourceSql {
-  statement : String
-  projection_statement : String
+  projection : @environment.OrderedSqlProjection
   validation_statement : String
   count : Int64
   offset : Int64
@@ -47,7 +31,7 @@ pub fn render_checked_ordered_source_sql(
   owner : @lower.BoundPrepared,
   projection : String,
   columns : Array[String],
-  dialect : OrderedSqlDialect,
+  dialect : @environment.OrderedSqlDialect,
   limits : SourcePushdownLimits,
   max_output_rows : Int32,
   max_bytes : Int32,
@@ -243,8 +227,7 @@ pub fn render_checked_ordered_source_sql(
     return Err(ImplementationUnavailable)
   }
   Ok({
-    statement,
-    projection_statement: projection,
+    projection: { original_statement: projection, statement, },
     validation_statement: validation,
     count: take.count,
     offset: take.offset,

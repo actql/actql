@@ -389,7 +389,7 @@ async fn check_whole_source_publication_fixture(
       "remote",
       "sha256:" + "6".repeat(64),
     )
-    let dialect : @planning.OrderedSqlDialect = {
+    let dialect : @environment.OrderedSqlDialect = {
       identifier: name => "\"" + name + "\"",
       field_projection: (name, _) => Ok((None, name)),
       comparable: _ => true,
@@ -405,8 +405,8 @@ async fn check_whole_source_publication_fixture(
       is None,
     )
     let plan = selected.ordered_query(projection, dialect, 8192).unwrap()
-    let statement = plan.sql.statement
-    assert_eq(plan.sql.projection_statement, projection)
+    let statement = plan.sql.projection.statement
+    assert_eq(plan.sql.projection.original_statement, projection)
     assert_true(statement.contains("PARTITION BY __actql_order_probe, \"id\""))
     assert_true(
       statement.contains(

@@ -257,7 +257,7 @@ pub fn generate_read_declaration(
 ///|
 pub fn snowflake_ordered_sql_dialect(
   projection : ReadProjection,
-) -> @planning.OrderedSqlDialect {
+) -> @environment.OrderedSqlDialect {
   {
     identifier: quote_identifier,
     field_projection: (name, contract) => {
@@ -314,10 +314,8 @@ pub fn snowflake_ordered_sql_dialect(
 ///|
 pub fn snowflake_ordered_projection(
   projection : ReadProjection,
-  ordered : @planning.OrderedSourceSql,
+  ordered : @environment.OrderedSqlProjection,
 ) -> ReadProjection? {
-  guard ordered.projection_statement == projection.statement else {
-    return None
-  }
+  guard ordered.original_statement == projection.statement else { return None }
   Some({ ..projection, statement: ordered.statement, })
 }

@@ -15,7 +15,7 @@ pub struct InstalledHttpOrderedQuery {
 pub fn InstalledHttpSourceReadSelection::ordered_query(
   self : Self,
   projection : String,
-  dialect : @planning.OrderedSqlDialect,
+  dialect : @environment.OrderedSqlDialect,
   max_request_bytes : Int32,
 ) -> InstalledHttpOrderedQuery? {
   guard self.selected is OriginalWholeRead(read, original, acquisition, _) &&
@@ -375,9 +375,9 @@ fn[CodecIssue, ExchangeIssue] InstalledHttpOrderedRows::finish(
     @execution.finish_admitted_output(output) is Ok(slice) &&
     @publication_host.client_request_identity_record_wire(plan.request)
     is Ok(run_wire) &&
-    @sha.text_hex(plan.sql.projection_statement) is Ok(projection) &&
+    @sha.text_hex(plan.sql.projection.original_statement) is Ok(projection) &&
     @sha.text_hex(plan.sql.validation_statement) is Ok(validation) &&
-    @sha.text_hex(plan.sql.statement) is Ok(statement) else {
+    @sha.text_hex(plan.sql.projection.statement) is Ok(statement) else {
     return Err(ForeignResponse)
   }
   let limits = @row_source_host.row_input_acquisition_limits(plan.acquisition)
