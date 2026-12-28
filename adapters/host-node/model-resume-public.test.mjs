@@ -1397,6 +1397,8 @@ test('public Model local: a separate connection can describe the original Result
   assert.equal(cold.control.physical_stop, 'confirmed');
   assert.deepEqual(cold.rows, approved.rows);
   assertSends(f, ['alpha']);
+  t.diagnostic(JSON.stringify({runId: approved.runId, waitSince: approved.waitSince,
+    returnedRevision: approved.control.revision, coldPid: cold.pid, extraSends: 0}));
 });
 
 for (const transport of ['local', 'https']) {

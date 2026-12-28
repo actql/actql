@@ -2147,19 +2147,23 @@ const execute = async () => { try {
         const inFlight = await observedRun.status({signal});
         assert.equal(inFlight.run_id, observedBefore.run_id);
         assert.equal(inFlight.result_available, false);
-        // Start the sibling's wait while the signed Work still owns the
-        // provider request, then return the single real reply.
-        const waiting = observedRun.wait({until: 'terminal', signal});
+        assert.ok(inFlight.control);
+        const since = inFlight.control.revision;
+        // The sibling must observe a revision after the original provider
+        // request entered. A previously observed checkpoint cannot satisfy it.
+        const waiting = observedRun.wait({until: 'terminal', since, signal});
         stopPeer.release.resolve();
         const state = await waiting;
         assert.equal(state.run_id, observedBefore.run_id);
         assert.equal(state.status, 'succeeded');
-        assert.equal(state.control?.physical_stop, 'confirmed');
+        assert.ok(state.control);
+        assert.ok(state.control.revision > since);
+        assert.equal(state.control.physical_stop, 'confirmed');
         const result = observedRun.result('answer');
         const {columns} = await result.describe({signal});
         const rows = await result.all({signal});
         output({pid: process.pid, runId: state.run_id, status: state.status, control: state.control,
-          resolution, columns, rows});
+          waitSince: since, resolution, columns, rows});
       } finally {stopPeer.release.resolve();}
     } else if (phase === 'approve-host-close') {
       assert.ok(stopPeer);
