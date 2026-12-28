@@ -1996,6 +1996,28 @@ async function checkLocalProjectCsvExtent() {
   const refused = JSON.parse(await readFile(smallFile, 'utf8'));
   assert.equal(refused.refused, true);
   assert.equal(new Set([...originals, refused].map(original => original.runId)).size, 3);
+  // Exercise both the global count and grouped reader with an unused int64 column.
+  for (const [name, sql, expected] of [
+    ['count', 'SELECT COUNT(*) AS n FROM local.records', [{n: rows.length}]],
+    ['group', 'SELECT tag, COUNT(*) AS n FROM local.records GROUP BY tag ORDER BY tag',
+      ['0', '1', '2'].map(tag => ({tag, n: rows.length / 3}))],
+  ] as const) {
+    const query = join(project, name + '.sql');
+    const result = join(project, name + '-expected.json');
+    const request = 'csv-' + name;
+    const ref = name + '-submission.json';
+    await writeFile(query, sql, {flag: 'wx'});
+    await writeFile(result, JSON.stringify(expected), {flag: 'wx'});
+    const issued = cliCall(name + '-new', ['new-submission', '--request-id', request]);
+    await writeFile(join(project, ref), issued.stdout, {flag: 'wx'});
+    const run = JSON.parse(cliCall(name, ['run', '--format', 'sql', '--program-file', basename(query),
+      '--json', '--submission-ref-file', ref, '--operation-attempt-id', request]).stdout);
+    assert.equal(run.status, 'succeeded');
+    const output = cliCall(name + '-result', ['result', run.run_id, '--result', 'main', '--format', 'jsonl']);
+    assert.deepEqual(output.stdout.trim().split('\n').map(line => JSON.parse(line)), expected);
+    child(['--input-type=module', '-e', localProjectCsvExtent, directory, query, result,
+      'submit', join(project, name + '-sdk.json')], consumer, env, 'csv-extent-sdk-' + name);
+  }
   await rename(csv, csv + '.withheld');
   await rename(limitedCsv, limitedCsv + '.withheld');
   const reopen = async (state: string, entries: typeof originals, name: string) => {

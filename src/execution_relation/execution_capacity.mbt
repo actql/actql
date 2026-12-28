@@ -124,7 +124,7 @@ fn bounded_immediate_binding_schema(schema : @schema.Schema) -> Bool {
 
 ///|
 // The bounded direct COUNT/COUNT_IF reader borrows required scalar cells,
-// including nullable Number/Bool and immutable Text. Its sorter/group/aggregate
+// including nullable Number/Bool, captured Signed64 and immutable Text. Its sorter/group/aggregate
 // cursors are charged to operation_entries; it constructs no input value forest.
 // Resolving a direct field and testing NULL/Bool use the same bounded cursor.
 // Keep recursive/presence and expression aggregates on the full recipe.
@@ -145,7 +145,10 @@ fn bounded_number_group_scalar_schema(schema : @schema.Schema) -> Bool {
   }
   for field in 0..<@schema.field_count(schema) {
     match @schema.field_at(schema, field).unwrap().contract.shape {
-      @contract.Number | @contract.Boolean | @contract.Text(_) => ()
+      @contract.Number
+      | @contract.Signed64
+      | @contract.Boolean
+      | @contract.Text(_) => ()
       _ => return false
     }
   }

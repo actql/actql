@@ -259,3 +259,18 @@ test "mixed Number reductions borrow row COUNT without conflating field COUNT" {
   )
   assert_false(bounded_number_group_borrows_input(row_kernel(filtered, 1)))
 }
+
+///|
+test "COUNT borrows required int64 cells even when the field is unused or null" {
+  for by in ["[]", "[\"id\"]"] {
+    let owner = bound_pipeline(
+      "[{\"values\":{\"schema\":{\"id\":{\"type\":\"int64\",\"nullable\":true}}," +
+      "\"rows\":[{\"id\":\"9007199254740993\"},{\"id\":null}]},\"as\":\"seed\"}," +
+      "{\"group\":{\"by\":" +
+      by +
+      ",\"aggregates\":{\"n\":{\"fn\":\"count\"}}}}]",
+    )
+    let kernel = row_kernel(owner, 1)
+    assert_true(bounded_number_group_borrows_input(kernel))
+  }
+}
