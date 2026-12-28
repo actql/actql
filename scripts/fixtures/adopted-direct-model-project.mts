@@ -124,6 +124,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     await write(join(directory, 'actql.config.json'), {version: 'actql-config/0.1', connectors: 'connectors.json'});
     await write(join(directory, 'connectors.json'), {version: 'actql-connectors/0.1', connections});
     if (sources === 'file-rest') {
+      account.entries.push(permit('ph1-file-table', 'events', ['read'], 'local'));
       await writeFile(join(directory, 'calendar.token'), 'actql-synthetic-unused-calendar', {mode: 0o600});
     }
     configuration.native.local.installation_files.sort();
