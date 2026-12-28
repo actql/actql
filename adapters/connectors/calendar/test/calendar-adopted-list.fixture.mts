@@ -2,7 +2,7 @@ import {declaredSourceFixtureEnvironment, combineSourceFixtureEnvironments} from
 // One adopted Calendar Site for both public launchers and their cold readers.
 import assert from 'node:assert/strict';
 import {execFile, spawnSync, type SpawnSyncReturns} from 'node:child_process';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import fs, {readFile, realpath, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
@@ -34,6 +34,9 @@ import {inspectNativeLocalSourceFixture, residentSourceFixturePermission, select
   '../../../../scripts/test-native-local-source-result.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {fileRowsReachedJoin, observeDuckDbCompute} from './duckdb-compute-observation.fixture.mjs';
+import {calendarModelContentFilename, calendarModelDataPolicy, calendarModelSerialization, calendarSourceSite,
+  connectorId, internalCalendarDeclaration, listPath, resource, type CalendarModelSnapshot}
+  from './calendar-model-source.fixture.mjs';
 import declaration from './calendar-read-declaration.fixture.json' with {type: 'json'};
 
 const execute = promisify(execFile);
@@ -48,8 +51,6 @@ const coldMode = 'calendar-cold-read';
 const modelColdMode = 'calendar-model-cold-read';
 type CalendarModelCase = 'internal' | 'delegated' | 'unclassified' | 'weak-original';
 const fileComputeColdMode = 'calendar-file-compute-cold-read';
-const connectorId = 'fixture';
-const resource = 'calendars';
 const resultName = 'calendars';
 const fields = ['id', 'summary', 'time_zone', 'access_role'];
 const columns = fields.map(name => ({name, contract: {nullable: false, type: 'string'}}));
@@ -61,17 +62,9 @@ const pages = rows.map(({id, summary, time_zone, access_role}, index) => ({
   items: [{id, summary, timeZone: time_zone, accessRole: access_role}],
   ...(index === 0 ? {nextPageToken: cursor} : {}),
 }));
-const listPath = '/calendar/v3/users/me/calendarList';
 const fixedQuery = 'showHidden=true&showDeleted=false&fields=kind%2Citems%28id%2Csummary%2CtimeZone%2CaccessRole%2Cdeleted%29%2CnextPageToken';
 const targets = [`${listPath}?maxResults=2&${fixedQuery}`,
   `${listPath}?maxResults=1&${fixedQuery}&pageToken=opaque%2F%2B%20%3D`].map(unorderedSourceTarget);
-const limits = {maxResponseBytes: 4096, maxTotalResponseBytes: 8192, maxNodes: 512, maxDepth: 16,
-  maxPages: 2, maxRows: 2, maxRequests: 2, perPage: 2, maxCursorBytes: 128,
-  maxIdentityBytes: 4096, maxTargetBytes: 1024,
-  maxValueNodes: 100, maxValueTextBytes: 4096, maxRowsWireBytes: 4096,
-  maxRowsWireNodes: 100, maxRowsWireDepth: 8,
-  maxDeclarationBytes: 4096, maxDeclarationNodes: 1000, maxSecretBytes: 128, maxCaBytes: 16384};
-
 async function calendarEnvironment(graphConstruction = false, selected = declaration) {
   const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
   let environment = base.trimEnd();
@@ -296,50 +289,12 @@ async function adoptCalendar(t: TestContext, {
 
   const directory = join(scratch.path, 'public-host');
   const configuration = join(directory, 'source');
-  const siteFile = 'calendar-site.json';
-  const credentialPrivateKeyPath = join(scratch.path, 'credential-authority.key');
-  const credentialPublicKeyPath = join(scratch.path, 'credential-authority.pub');
-  const credentialSecretPath = join(scratch.path, 'provider-secret');
-  const keys = generateKeyPairSync('ed25519');
-  await Promise.all([
-    writeFile(credentialPrivateKeyPath, keys.privateKey.export({format: 'pem', type: 'pkcs8'}),
-      {mode: 0o600, flag: 'wx'}),
-    writeFile(credentialPublicKeyPath, keys.publicKey.export({format: 'pem', type: 'spki'}),
-      {mode: 0o600, flag: 'wx'}),
-    writeFile(credentialSecretPath, 'calendar-fixture-secret', {mode: 0o600, flag: 'wx'}),
-  ]);
   const classified = model === 'internal' || model === 'delegated';
-  const site = {
-    ...(classified || model === 'weak-original' ? {resourceClassifications: {calendars: 'internal'}} : {}),
-    version: 'actql-installed-calendar-site/0.1', apiOrigin: provider.origin,
-    credentialAuthorityId: 'calendar-fixture', credentialKeyId: 'key',
-    credentialPrivateKeyPath, credentialPublicKeyPath,
-    ...(probe?.siteCredential(credentialSecretPath) ?? {credentialSecretPath}),
-    environment: 'test', namespaceId: 'fixture', siteKey: 'calendar-fixture', siteGeneration: 1,
-    caPath: provider.caPath, journalRoot: join(scratch.path, 'credential-journal'),
-  };
-  const connection = `calendar:${connectorId}`;
   const environment = await calendarEnvironment(graphConstruction,
     classified ? internalCalendarDeclaration() : declaration);
-  const sourceRef = `connector://${connectorId}/${resource}#records`;
-  const snapshots = JSON.parse(environment).schema_snapshots as {
-    source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string; source_data_policy_cid: string;
-  }[];
-  const snapshot = snapshots.find(value => value.source_ref === sourceRef);
-  assert.ok(snapshot, 'Calendar publishes the adopted view to static Check');
-  const profile = {
-    queryAliases: [{name: 'calendar.calendars', sourceRef,
-      sourceViewContractCid: snapshot.source_view_contract_cid,
-      schemaContractCid: snapshot.carrier_schema_contract_cid}],
-    version: 'actql-installed-calendar-source/0.1', connectorId,
-    siteProfilePath: join(configuration, siteFile),
-    accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'fixture',
-      entries: [{entry_id: 'calendar-read', outcome: 'allow', principal: {any_of: ['operator']},
-        connection: {any_of: [connection]}, resource: {any_of: [resource]},
-        operation: {any_of: ['read']}, exclusions: []}]}), limits: {
-      ...limits, maxRequests: probe?.maxRequests ?? limits.maxRequests,
-    },
-  };
+  const {connection, profile, site, siteFile, snapshot} = await calendarSourceSite({
+    root: scratch.path, configuration, provider, environment, classified: classified || model === 'weak-original', probe,
+  });
   const prepareOperator = modelPeer === undefined ? undefined : (source: string) =>
     adoptCalendarModel(source, modelPeer, snapshot, classified, model === 'delegated',
       nativeArtifact.localRuntime.sha256);
@@ -829,42 +784,6 @@ async function testFileCompute(t: TestContext) {
 
 const fixtureCid = (body: unknown) => `sha256:${createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 
-// Use the published Unknown fixture as the weak original. Build the independent
-// expected classified declaration by rebinding only the policy and its owners.
-function internalCalendarDeclaration() {
-  const original = structuredClone(declaration);
-  const contracts = original.contracts.map(wire => JSON.parse(wire));
-  const policy = contracts.find(contract => contract.kind === 'data_policy');
-  assert(policy && policy.body.classification === 'unknown');
-  const seal = (document: Record<string, unknown>, key: string) => {
-    const {[key]: previous, ...body} = document;
-    assert.equal(typeof previous, 'string');
-    document[key] = fixtureCid(body);
-  };
-  policy.body.classification = 'internal';
-  seal(policy, 'cid');
-  const [view] = original.view_bodies.map(wire => JSON.parse(wire));
-  view.output.data_policy.cid = policy.cid;
-  seal(view, 'contract_cid');
-  const catalog = JSON.parse(original.catalog);
-  catalog.contracts = contracts.toSorted((left, right) => left.cid.localeCompare(right.cid));
-  catalog.source_views = [view];
-  seal(catalog, 'catalog_cid');
-  original.catalog = canonicalJson(catalog);
-  original.catalog_cid = catalog.catalog_cid;
-  original.contracts = contracts.map(contract => canonicalJson(contract));
-  original.view_bodies = [canonicalJson(view)];
-  original.views[0] = {...original.views[0], view_cid: view.contract_cid, data_policy_cid: policy.cid};
-  original.evidence_capabilities = original.evidence_capabilities.map(wire => canonicalJson({
-    ...JSON.parse(wire), source_contract_cid: view.contract_cid, source_view_contract_cid: view.contract_cid,
-  }));
-  original.evidence_schemas = original.evidence_schemas.map(wire => canonicalJson({
-    ...JSON.parse(wire), source_contract_cid: view.contract_cid, source_view_contract_cid: view.contract_cid,
-    source_data_policy_cid: policy.cid, data_classification: 'internal',
-  }));
-  return original;
-}
-
 async function openCalendarModel(t: TestContext, root: string) {
   const {key, cert, caPath} = await fixtureCertificates(root);
   const texts: string[] = [];
@@ -893,8 +812,6 @@ async function openCalendarModel(t: TestContext, root: string) {
   return {endpoint, caPath, model, texts, healthy: peer.assertHealthy, counts: () => ({posts, connections, tls})};
 }
 
-type CalendarModelSnapshot = {source_ref: string; source_view_contract_cid: string; source_data_policy_cid: string};
-
 async function adoptCalendarModel(source: string, peer: Awaited<ReturnType<typeof openCalendarModel>>,
   snapshot: CalendarModelSnapshot, classified: boolean, delegated: boolean, runtimeSha256: string) {
   const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
@@ -906,13 +823,7 @@ async function adoptCalendarModel(source: string, peer: Awaited<ReturnType<typeo
   const task = {...original, prompt_template_cid: fixtureCid(prompt), data_handling: {
     ...original.data_handling, allowed_regions: ['explicit-fixture-region'],
   }};
-  const response = fixtureCid({version: 'actql-source-response-policy/0.1',
-    classification: classified ? 'internal' : 'unknown', minimum_classification: null,
-    source_data_policy_cid: snapshot.source_data_policy_cid, source_ref: snapshot.source_ref,
-    source_view_contract_cid: snapshot.source_view_contract_cid});
-  const dataPolicy = canonicalJson({version: 'actql-effective-data-policy/0.1',
-    classification: 'unknown', unknown_provenance: true,
-    source_data_policy_cids: [snapshot.source_data_policy_cid], source_response_policy_cids: [response]});
+  const dataPolicy = calendarModelDataPolicy(snapshot, classified);
   const configured = await configureModelTask({project: source, endpoint: peer.endpoint, certPath: peer.caPath,
     dataPolicy, runtimeSha256, selection: {prefix: 'model', taskId: task.task_id, model: peer.model,
       token: 'packed-infer-fixture-token', provider: task.connector_id, apiMode: 'chat-completions'},
@@ -953,16 +864,13 @@ const calendarModelProgram = {version: 'actql/0.1', id: 'calendar-classified-mod
 }], results: {answer: {from: {stage: 'infer', result: 'answers'}}}};
 const calendarModelRows = rows.map(({id}) => ({id, outcome: 'ok', value: {reason: null, risk: 'high'}}));
 
-const calendarModelContentFilename = 'calendar-model.jsonl';
 const calendarModelContentProgram = {
   ...calendarModelProgram,
   id: 'calendar-classified-model-content',
   stages: [{
     ...calendarModelProgram.stages[0],
-    steps: [...calendarModelProgram.stages[0].steps,
-      {serialize: {format: 'jsonl', fields: ['id', 'outcome'], order_by: [{id: 'desc'}],
-        name: calendarModelContentFilename, bounds: {max_rows: 2, max_bytes: 128}}, as: 'artifact'}],
-    results: {answers: {from: 'artifact', fields: ['name', 'content', 'media_type', 'size_bytes', 'row_count']}},
+    steps: [...calendarModelProgram.stages[0].steps, calendarModelSerialization.step],
+    results: calendarModelSerialization.results,
   }],
 };
 
