@@ -554,7 +554,7 @@
   "src/query_integration/evidence_retirement_wbtest.mbt": 57,
   "src/query_integration/filter_null_differential_wbtest.mbt": 2,
   "src/query_integration/fixed_compute_candidates_wbtest.mbt": 27,
-  "src/query_integration/fixed_join_request_wbtest.mbt": 87,
+  "src/query_integration/fixed_join_request_wbtest.mbt": 97,
   "src/query_integration/group_canonical_corpus_wbtest.mbt": 6,
   "src/query_integration/installed_numeric_host_wbtest.mbt": 7,
   "src/query_integration/join_guard_precedence_wbtest.mbt": 14,
