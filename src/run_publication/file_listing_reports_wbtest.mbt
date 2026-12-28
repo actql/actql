@@ -350,3 +350,34 @@ test "complete listing report seal admits exactly 65536 bytes and refuses one mo
     is Err(FileListingEvidenceCapacity),
   )
 }
+
+///|
+test "incremental listing report separates measured byte exhaustion from invalid input" {
+  let row = {
+    ..listing_report_codec_row(Some("Application/PDF"), Some("application/pdf")),
+    row_ordinal: 1,
+  }
+  let extent = advance_completed_file_listing_report_bytes(0, row).unwrap()
+  let prior_at_limit = COMPLETED_SOURCE_EVIDENCE_MAX_BYTES - extent
+  assert_eq(
+    advance_completed_file_listing_report_bytes(prior_at_limit, row).unwrap(),
+    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
+  )
+  for prior in [prior_at_limit + 1, COMPLETED_SOURCE_EVIDENCE_MAX_BYTES] {
+    assert_true(
+      advance_completed_file_listing_report_bytes(prior, row)
+      is Err(FileListingEvidenceCapacity),
+    )
+  }
+  assert_true(
+    advance_completed_file_listing_report_bytes(-1, row)
+    is Err(RunEvidenceEncoding),
+  )
+  assert_true(
+    advance_completed_file_listing_report_bytes(prior_at_limit, {
+      ..row,
+      row_ordinal: -1,
+    })
+    is Err(RunEvidenceEncoding),
+  )
+}

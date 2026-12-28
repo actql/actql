@@ -107,20 +107,27 @@ pub fn advance_completed_file_listing_report_bytes(
   row : CompletedFileListingReportRow,
 ) -> Result[Int32, RunEvidenceValueIssue] {
   if previous_bytes < 0 ||
-    previous_bytes >= COMPLETED_SOURCE_EVIDENCE_MAX_BYTES ||
+    previous_bytes > COMPLETED_SOURCE_EVIDENCE_MAX_BYTES ||
     row.row_ordinal < 0 {
     return Err(RunEvidenceEncoding)
   }
   let separator = if row.row_ordinal == 0 { 0 } else { 1 }
+  let remaining = COMPLETED_SOURCE_EVIDENCE_MAX_BYTES -
+    previous_bytes -
+    separator
+  if remaining <= 0 {
+    return Err(FileListingEvidenceCapacity)
+  }
   try {
     let writer = @encode.measuring_writer(
-      COMPLETED_SOURCE_EVIDENCE_MAX_BYTES - previous_bytes - separator,
+      remaining,
       FILE_LISTING_REPORT_ROW_NODES,
       1,
     )
     emit_completed_file_listing_report_row(writer, row)
     Ok(previous_bytes + separator + @encode.finish_measurement(writer))
   } catch {
+    @encode.OutputLimit => Err(FileListingEvidenceCapacity)
     _ => Err(RunEvidenceEncoding)
   }
 }
