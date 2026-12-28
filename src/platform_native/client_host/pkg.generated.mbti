@@ -566,7 +566,7 @@ pub fn[I, E] prepare_native_local_file_effect_mock_models(@run_publication_host.
 
 pub fn prepare_native_local_file_effect_operation_demand(@run_publication_host.PreparedClientEffectComputation, Array[LocalProjectMockWriteInstallation], @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], values_create~ : Bool, native_keyed_import? : @actql/actql/run_publication.PublicationContract?) -> Array[@client_local_host.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue
 
-pub fn prepare_native_local_file_effect_sources(@run_publication_host.PreparedClientEffectComputation, (Array[LocalProjectMockSourceDeclaration], Array[LocalProjectMockFileSource]?)?) -> Array[LocalProjectMockEffectSourceInput]?
+pub fn prepare_native_local_file_effect_sources(@run_publication_host.PreparedClientEffectComputation, (Array[LocalProjectMockSourceDeclaration], Array[LocalProjectMockFileSource]?)?, allow_other_sources? : Bool) -> Array[LocalProjectMockEffectSourceInput]?
 
 pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalRequestSourceReaders, @client_local_host.ClientInstalledSequenceContracts, (String, String)?, dispatch_materials? : @client_local_host.ClientCapturedTaskMaterialsSelection?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
 
@@ -853,6 +853,7 @@ pub(all) enum LocalProjectMockEffectReader {
 }
 
 pub(all) struct LocalProjectMockEffectSourceInput {
+  _retained_slot : Int32
   _retained_coordinates : (Int32, Int32, Int32)
   _retained_source : LocalProjectMockSourceDeclaration
   _retained_input : @client_local_host.ClientInstalledEffectSourceInput
@@ -2562,6 +2563,7 @@ pub(all) enum NativeLocalEffectReviewerIssue {
 type NativeLocalEffectReviewerSelection
 
 pub struct NativeLocalEffectSiteSource {
+  slot : Int32
   source_ref : String
   resource : String
   profile : NativeLocalSiteProfile
