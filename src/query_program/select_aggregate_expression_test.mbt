@@ -171,3 +171,47 @@ test "SELECT aggregate expression keeps implicit star columns with private-looki
   ).unwrap()
   assert_eq(semantic(program), semantic(expected))
 }
+
+///|
+test "SUM distinguishes signed integer domain and explicit cast refusals" {
+  let signed_rows = " FROM UNNEST(ARRAY<INT64>[CAST('-9223372036854775808' AS INT64), CAST('9223372036854775807' AS INT64), CAST('-9007199254740993' AS INT64), CAST('9007199254740993' AS INT64), NULL]) AS x"
+  let check = query => {
+    let program = @query_program.compile(
+      @query.parse_query(query, syntax_limits()).unwrap(),
+      { ..fixture_context(), inputs: [], },
+      construction_limits(),
+    ).unwrap()
+    @check.check_parsed(
+      program,
+      check_environment(numeric=true),
+      None,
+      check_limits(),
+    )
+  }
+  for
+    (argument, expected) in [
+      ("x", @relation.InvalidAggregateArgument("input domain")),
+      ("CAST(x AS NUMBER)", @relation.Expression(TypeMismatch("cast input"))),
+      (
+        "CAST(x AS DECIMAL(20,0))",
+        @relation.Expression(TypeMismatch("cast input")),
+      ),
+    ] {
+    guard check("SELECT SUM(" + argument + ") AS total" + signed_rows)
+      is Rejected(diagnostic) else {
+      fail(argument + " must be rejected while checking.")
+    }
+    let cause = @check.diagnostic_cause(diagnostic)
+    guard cause is Source(SourceView(Program(Program(Pipeline(_, issue))))) &&
+      issue.kind is Operation(actual) else {
+      raise cause
+    }
+    assert_eq(actual, expected, msg=argument)
+  }
+  for
+    query in [
+      "SELECT SUM(x) AS total FROM UNNEST([1, 2, NULL]) AS x", "SELECT SUM(CAST(x AS DECIMAL(20,0))) AS total FROM UNNEST(ARRAY<STRING>['9007199254740993', '-9007199254740993', NULL]) AS x",
+    ] {
+    guard check(query) is Checked(_) else { fail(query) }
+  }
+}
