@@ -1,4 +1,4 @@
-import {modelHttpChatAcceptsCompletion} from '@actql/client-wire';
+import {modelHttpChatAcceptsCompletion, registeredSdkRequestHeaderCountValid} from '@actql/client-wire';
 import {runtimeField, runtimeIsOk} from './compiler-binding.generated.mjs';
 import {createHttpChatPreflight} from './model-port.mjs';
 import {fixedInferResponseLimits} from './bounded-response.mjs';
@@ -136,7 +136,9 @@ function retainConfiguration(config: Configuration) {
     integer(amount, name === 'maxWork' ? 0 : 1))) fail('InvalidInstalledHTTPChatProjection');
   const requestLimits = snapshot(config.requestLimits,
     ['maxBytes', 'maxHeaderBytes', 'maxHeaders'], 'InvalidInstalledHTTPChatRequestLimits') as unknown as RequestLimits;
-  if (!Object.values(requestLimits).every(x => integer(x)) || requestLimits.maxHeaders > 64) {
+  const {maxBytes, maxHeaderBytes, maxHeaders} = requestLimits;
+  if (!integer(maxBytes) || !integer(maxHeaderBytes) ||
+      typeof maxHeaders !== 'number' || !registeredSdkRequestHeaderCountValid(maxHeaders)) {
     fail('InvalidInstalledHTTPChatRequestLimits');
   }
   const responseLimits = fixedInferResponseLimits(config.responseLimits);

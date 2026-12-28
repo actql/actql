@@ -1,3 +1,4 @@
+import {registeredSdkRequestHeaderCountValid} from '@actql/client-wire';
 import {runtimePair} from './compiler-binding.generated.mjs';
 import {prepareOriginalHttpChatRequest} from './original-chat-request.mjs';
 import {fixedInferResponseLimits, readBoundedInferResponse} from './bounded-response.mjs';
@@ -84,9 +85,10 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
   try { url = new URL(endpoint); } catch { fail('InvalidHTTPChatEndpoint'); }
   if (url.href !== endpoint || !['http:', 'https:'].includes(url.protocol) ||
       url.username || url.password || url.search || url.hash) fail('InvalidHTTPChatEndpoint');
+  const maxHeaders = requestLimits?.maxHeaders;
   if (!positive(requestLimits?.maxBytes) || !positive(requestLimits?.maxHeaderBytes) ||
-      !positive(requestLimits?.maxHeaders) || requestLimits!.maxHeaders > 64 ||
-      !Array.isArray(headers) || headers.length > requestLimits!.maxHeaders) fail('InvalidHTTPChatRequestLimits');
+      typeof maxHeaders !== 'number' || !registeredSdkRequestHeaderCountValid(maxHeaders) ||
+      !Array.isArray(headers) || headers.length > maxHeaders) fail('InvalidHTTPChatRequestLimits');
   const maxRequestBytes = requestLimits!.maxBytes;
   let headerBytes = 0;
   const names = new Set();

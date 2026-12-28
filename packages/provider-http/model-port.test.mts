@@ -94,6 +94,11 @@ test('direct HTTP physical preflight refuses admitted bound mismatch before proj
       return false;
     },
   };
+  for (const maxHeaders of [65, 63.5, 0]) {
+    const requestLimits = {...f.args.requestLimits!, maxHeaders};
+    assert.throws(() => createHttpChatPreflight({...f.args, moon, requestLimits}),
+      {message: 'InvalidHTTPChatRequestLimits'});
+  }
   assert.throws(() => createHttpChatPreflight({...f.args, moon,
     persistRaw: undefined, cleanupRaw: undefined, rawCaptureBinder() { bindings++; }}),
   {message: 'HTTPChatOriginalTransportLimitsMismatch'});
@@ -102,7 +107,7 @@ test('direct HTTP physical preflight refuses admitted bound mismatch before proj
 });
 
 test('independent HTTP physical plan freezes request, starts once, saves same raw before release',async t=>{
-  const f=fixture();t.after(()=>finish(f));
+  const f=fixture({requestLimits:{maxBytes:4096,maxHeaderBytes:128,maxHeaders:64}});t.after(()=>finish(f));
   const plan=f.port.preflight.advance()._1!;
   assert.equal(f.sends(),0);const call=plan.start(f.entry)!;
   assert.equal(plan.start(f.entry),undefined);

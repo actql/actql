@@ -39,6 +39,12 @@ function runtime(config: Configuration) {
 
 test('HTTP materials snapshot original DATA once and use only the Host callback runtime', () => {
   const config = configuration(), f = runtime(config);
+  for (const maxHeaders of [65, 63.5]) {
+    config.requestLimits = {...config.requestLimits, maxHeaders};
+    assert.throws(() => createInstalledHttpChatRegistration(config), {message: 'InvalidInstalledHTTPChatRequestLimits'});
+  }
+  config.requestLimits = {...config.requestLimits, maxHeaders: 64, maxHeaderBytes: 4096};
+  config.headers.push(...Array.from({length: 63}, (_, index) => [`x-fixture-${index}`, 'value']));
   const wire = config.originalMaterials.responseProfile.wire;
   let gets = 0;
   const supplied = config.originalMaterials;

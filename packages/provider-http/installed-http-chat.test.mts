@@ -75,6 +75,7 @@ function configuration() {
 function runtime(config: Configuration) {
   const counts = {installs: 0, projections: 0, sends: 0};
   const request = {}, provider = {}, entry = {};
+  const originalHeaders = config.headers.map(pair => [...pair]);
   const body = '{"model":"fixture","n":1,"stream":false,"messages":[{"role":"user","content":"é\\r\\n"}]}';
   const moon: Partial<Runtime> = {
     clientProgramModelResponseProfileTransportMatches(profile, ...limits) {
@@ -107,7 +108,7 @@ function runtime(config: Configuration) {
   config.fetch = (url, init) => {
     counts.sends++; assert.equal(url, 'https://fixture.invalid/chat');
     assert.equal((init as RequestInit).body, body); assert.equal((init as RequestInit).redirect, 'error');
-    assert.deepEqual((init as RequestInit).headers, [['authorization', 'Bearer fixture-only']]);
+    assert.deepEqual((init as RequestInit).headers, originalHeaders);
     return new Response('{}', {headers: {'content-type': 'application/json'}});
   };
   return {moon: moon as Runtime, counts, request, provider, entry};
@@ -131,10 +132,13 @@ test('SDK-free facade declares one async provider without installation or I/O', 
 });
 
 test('installed HTTP preflight keeps original endpoint headers selectors and raw binder across mutation', async t => {
-  const config = configuration(), f = runtime(config);
+  const config = configuration();
+  config.requestLimits = {...config.requestLimits, maxHeaders: 64, maxHeaderBytes: 4096};
+  config.headers.push(...Array.from({length: 63}, (_, index) => [`x-fixture-${index}`, 'value']));
+  const f = runtime(config);
   const register = createInstalledHttpChatRegistration(config);
   config.endpoint = 'https://other.invalid/chat'; config.headers[0][1] = 'replacement';
-  config.modelId = 'replacement'; config.requestLimits.maxBytes = 1;
+  config.modelId = 'replacement'; config.requestLimits.maxBytes = 1; config.requestLimits.maxHeaders = 1;
   config.projectionLimits.maxWork = 0;
   const installed = declarationFor(register, f.moon, config.providerId);
   let bind!: Bind;
@@ -298,8 +302,15 @@ test('HTTP facade refuses a combined projection key before registration', () => 
   assert.deepEqual(f.counts, {installs: 0, projections: 0, sends: 0});
 });
 
-test('HTTP facade refuses a combined request key before registration', () => {
+test('HTTP facade refuses malformed request limits and excess headers before registration', () => {
   const config = configuration(), f = runtime(config);
+  for (const maxHeaders of [65, 63.5, 0, '64']) {
+    config.requestLimits = {...config.requestLimits, maxHeaders: maxHeaders as number};
+    assert.throws(() => createInstalledHttpChatRegistration(config), {message: 'InvalidInstalledHTTPChatRequestLimits'});
+  }
+  config.requestLimits = {...config.requestLimits, maxHeaders: 64, maxHeaderBytes: 4096};
+  config.headers = Array.from({length: 65}, (_, index) => [`x-fixture-${index}`, 'value']);
+  assert.throws(() => createInstalledHttpChatRegistration(config), {message: 'InvalidInstalledHTTPChatHeaders'});
   config.requestLimits = {'maxBytes,maxHeaderBytes': 4096, maxHeaders: 4} as unknown as Configuration['requestLimits'];
   assert.throws(() => createInstalledHttpChatRegistration(config), /InvalidInstalledHTTPChatRequestLimits/u);
   assert.deepEqual(f.counts, {installs: 0, projections: 0, sends: 0});
