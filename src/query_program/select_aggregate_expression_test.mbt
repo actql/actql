@@ -193,17 +193,14 @@ test "SUM keeps signed integer input separate from unsupported casts and AVG" {
   }
   for
     (aggregate, expected) in [
-      (
-        "AVG(x)",
-        @relation.InvalidAggregateArgument("AVG does not accept INT64"),
-      ),
+      ("AVG(x)", @relation.UnsupportedSigned64Average),
       (
         "SUM(CAST(x AS NUMBER))",
-        @relation.Expression(TypeMismatch("INT64 cannot be cast to Number")),
+        @relation.Expression(UnsupportedSigned64ToNumberCast),
       ),
       (
         "SUM(CAST(x AS DECIMAL(20,0)))",
-        @relation.Expression(TypeMismatch("INT64 cannot be cast to Decimal")),
+        @relation.Expression(UnsupportedSigned64ToDecimalCast),
       ),
     ] {
     guard check("SELECT " + aggregate + " AS total" + signed_rows)

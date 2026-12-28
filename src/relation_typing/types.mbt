@@ -70,6 +70,7 @@ pub(all) enum IssueKind {
   InvalidAggregate(String)
   InvalidAggregateOption(String)
   InvalidAggregateArgument(String)
+  UnsupportedSigned64Average
   ForbiddenAggregateValue
   InvalidFill
   InvalidFrame

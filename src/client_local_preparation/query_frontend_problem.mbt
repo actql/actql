@@ -76,6 +76,8 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
             kind: UnknownField(_)
             | UnknownParameter(_)
             | TypeMismatch(_)
+            | UnsupportedSigned64ToNumberCast
+            | UnsupportedSigned64ToDecimalCast
             | MissingJoinScope(_)
             | ForbiddenConstructorValue
             | InvalidStaticOption(_)

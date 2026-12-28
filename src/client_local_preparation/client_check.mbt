@@ -1084,11 +1084,11 @@ fn check_program_finding(
   if @checked.diagnostic_cause(diagnostic)
     is Source(SourceView(Program(Program(Pipeline(_, issue))))) {
     match issue.kind {
-      Operation(InvalidAggregateArgument("AVG does not accept INT64")) =>
+      Operation(UnsupportedSigned64Average) =>
         return ExpressionViolation("avg_int64_unsupported", None)
-      Operation(Expression(TypeMismatch("INT64 cannot be cast to Number"))) =>
+      Operation(Expression(UnsupportedSigned64ToNumberCast)) =>
         return ExpressionViolation("int64_to_number_unsupported", None)
-      Operation(Expression(TypeMismatch("INT64 cannot be cast to Decimal"))) =>
+      Operation(Expression(UnsupportedSigned64ToDecimalCast)) =>
         return ExpressionViolation("int64_to_decimal_unsupported", None)
       _ => ()
     }

@@ -282,9 +282,7 @@ test "common audit never supplies an int64 to Number CAST conversion" {
             Pipeline(
               _,
               {
-                kind: Operation(
-                  Expression(TypeMismatch("INT64 cannot be cast to Number")),
-                ),
+                kind: Operation(Expression(UnsupportedSigned64ToNumberCast)),
                 ..
               },
             ),

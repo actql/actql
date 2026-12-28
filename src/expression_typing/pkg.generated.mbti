@@ -132,6 +132,8 @@ pub(all) enum IssueKind {
   MissingJoinScope(String)
   UnknownParameter(String)
   TypeMismatch(String)
+  UnsupportedSigned64ToNumberCast
+  UnsupportedSigned64ToDecimalCast
   NullTypeUnresolved
   ForbiddenConstructorValue
   InvalidStaticOption(String)

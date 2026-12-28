@@ -868,14 +868,14 @@ fn infer(
         _ => []
       }
       if !allowed.contains(type_name(actual)) {
-        let reason = match (actual.shape, target.shape) {
+        let issue = match (actual.shape, target.shape) {
           (@contract.Signed64, @contract.Number) =>
-            "INT64 cannot be cast to Number"
+            UnsupportedSigned64ToNumberCast
           (@contract.Signed64, @contract.Decimal(..)) =>
-            "INT64 cannot be cast to Decimal"
-          _ => "cast input"
+            UnsupportedSigned64ToDecimalCast
+          _ => TypeMismatch("cast input")
         }
-        fail(source, TypeMismatch(reason))
+        fail(source, issue)
       }
       typed(t, @contract.with_nullability(target, actual.nullable), source)
     }

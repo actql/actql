@@ -275,11 +275,11 @@ fn aggregate_output(
   }
   if !valid {
     let issue = if function is Avg && c.shape is @contract.Signed64 {
-      "AVG does not accept INT64"
+      UnsupportedSigned64Average
     } else {
-      "input domain"
+      InvalidAggregateArgument("input domain")
     }
-    fail(source, InvalidAggregateArgument(issue))
+    fail(source, issue)
   }
   match function {
     Count | CountIf => @contract.primitive(NumberType, nullable=false)
