@@ -7,7 +7,8 @@ test "same Request source-free Model module needs its original bound QueryTime" 
   )
   assert_true(
     @publication_host.prepared_client_requires_query_time(
-      prepared, 100000, 10000,
+      prepared,
+      max_expressions_per_task=10000,
     ).unwrap(),
   )
   let held = borrow_request_model_plan_input(parent, input).unwrap()

@@ -31,12 +31,15 @@ pub(all) enum ClientQueryTimeIssue {
 }
 
 ///|
+let client_query_time_inspection_limit : Int32 = 100000
+
+///|
 /// Read the complete original checked graph, including lazy expressions.
 /// The same remaining inspection budget crosses every task boundary.
 pub fn prepared_client_requires_query_time(
   owner : PreparedClientProgram,
-  max_work : Int32,
-  max_expressions_per_task : Int32,
+  max_work~ : Int32 = client_query_time_inspection_limit,
+  max_expressions_per_task~ : Int32 = client_query_time_inspection_limit,
 ) -> Result[Bool, ClientQueryTimeIssue] {
   if max_work < 0 || max_expressions_per_task < 0 {
     return Err(WorkLimit)
@@ -78,8 +81,8 @@ pub fn prepared_client_effect_requires_query_time(
 ) -> Result[Bool, ClientQueryTimeIssue] {
   prepared_client_requires_query_time(
     client_effect_program_view(owner),
-    max_work,
-    max_expressions_per_task,
+    max_work~,
+    max_expressions_per_task~,
   )
 }
 

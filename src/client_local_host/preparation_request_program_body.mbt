@@ -544,10 +544,7 @@ pub fn[I] prepare_request_program_compilation(
   }
   if fund_query_time &&
     !@publication_host.prepared_client_has_checked_sources(prepared) {
-    match
-      @publication_host.prepared_client_requires_query_time(
-        prepared, 100000, 100000,
-      ) {
+    match @publication_host.prepared_client_requires_query_time(prepared) {
       Ok(false) => ()
       Ok(true) => reserve_request_query_time_invocation(owner, input, artifact)
       Err(issue) => raise QueryTime(issue)

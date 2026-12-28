@@ -118,9 +118,7 @@ pub fn[I] prepare_request_installed_capture_module(
     }
   }
   let invocation = match
-    @publication_host.prepared_client_requires_query_time(
-      prepared, 100000, 100000,
-    ) {
+    @publication_host.prepared_client_requires_query_time(prepared) {
     Err(issue) => raise Module(QueryTime(issue))
     Ok(false) => None
     Ok(true) => {
