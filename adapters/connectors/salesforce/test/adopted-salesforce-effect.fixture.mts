@@ -736,7 +736,10 @@ function registerSalesforceQueryEffectTest(inferQuery: boolean) {
     assert.equal(org.seen.length, beforeCheck);
     if (model) assert.deepEqual(model.inputs, []);
     const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
-    const original = !inferQuery && process.env.ACTQL_TEST_SALESFORCE_NATIVE_ENTRY === '1'
+    const nativeEntry = inferQuery
+      ? process.env.ACTQL_TEST_SALESFORCE_QUERY_MODEL_NATIVE_ENTRY === '1'
+      : process.env.ACTQL_TEST_SALESFORCE_NATIVE_ENTRY === '1';
+    const original = nativeEntry
       ? await submitSalesforceQueryEffectThroughCli(host, directory, [org.profilePath], staging, document)
       : await runLocalUpdateStep({host, kind: 'submit', document});
     assert.equal(original.kind, 'submit');
@@ -752,7 +755,16 @@ function registerSalesforceQueryEffectTest(inferQuery: boolean) {
     assert.deepEqual(writes(), []);
 
     const resume = () => runLocalUpdateStep({host, kind: 'resume', original, answer: approved.answer});
-    const completed = await resume();
+    const completed = await resume().catch(error => {
+      if (nativeEntry && model) {
+        t.diagnostic(JSON.stringify({stage: 'after-original-approval',
+          sourceGets: org.seen.filter(item => item.method === 'GET').length,
+          effectPatches: writes().filter(item => item.method === 'PATCH').length,
+          effectPosts: writes().filter(item => item.method === 'POST').length,
+          modelPosts: model.inputs.length}));
+      }
+      throw error;
+    });
     assert.equal(completed.kind, 'resume');
     assert.equal(completed.state.run_id, original.held.run_id);
     assert.equal(completed.state.control?.physical_stop, 'confirmed');
