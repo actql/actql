@@ -81,6 +81,25 @@ fn node_row_count_bound_from_inputs(
           None
         },
       )
+    IntervalJoinRows(join) =>
+      intrinsic_join_row_bound(
+        @join.interval_kind(join),
+        @join.interval_output_guard(join),
+        inputs,
+      )
+    // ASOF emits at most one match (or one NULL-extended row) per left row.
+    AsOfJoinRows(_) => if inputs.count == 2 { Some(inputs.first) } else { None }
+    SetRows(set) =>
+      if inputs.count == 2 {
+        Some(
+          match @set.operation(set) {
+            Except => inputs.first
+            Intersect => Int32::min(inputs.first, inputs.second)
+          },
+        )
+      } else {
+        None
+      }
     CrossJoinRows(join) =>
       intrinsic_join_row_bound(
         @join.Inner,
@@ -121,7 +140,8 @@ fn node_row_count_bound_from_inputs(
       } else {
         None
       }
-    AppendRows(_) =>
+    // A ranked candidate comes from one positional input occurrence.
+    AppendRows(_) | RankingValue(_) =>
       if inputs.total > 2147483647L {
         None
       } else {
@@ -180,6 +200,11 @@ pub fn node_input_independent_row_count_bound(node : PreparedNode) -> Int32? {
     InnerJoin(join) =>
       declared_join_row_bound(
         @join.output_guard(join),
+        node.input_targets.length(),
+      )
+    IntervalJoinRows(join) =>
+      declared_join_row_bound(
+        @join.interval_output_guard(join),
         node.input_targets.length(),
       )
     CrossJoinRows(join) =>

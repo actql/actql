@@ -153,21 +153,21 @@ test "literal JOIN guard bounds prepaid scalar nodes without deferring construct
   let owner = @execution.generated_sequence_owner(sequence)
   let limits = chain_lifetime_limits()
   let output_limits = limits.rows.output_values
+  let output_demand = fn(sequence, text) {
+    local_prepaid_relation_demand(sequence, output_limits, text, (_, _, _) => {
+      None
+    }).map(value => (value.nodes, value.text_bytes))
+  }
   assert_eq(
-    local_guarded_join_projection_demand(sequence, output_limits, () => None),
+    output_demand(sequence, () => None),
     Some((9L, output_limits.max_text_bytes)),
   )
-  assert_eq(
-    local_guarded_join_projection_demand(unguarded, output_limits, () => {
-      Some(77)
-    }),
-    None,
-  )
+  assert_eq(output_demand(unguarded, () => Some(77)), None)
   // The two-row guard bounds three Text columns (id, name and next_name).
   // A carried field is at most 77 UTF-8 bytes. Concat adds the largest CASE
   // branch, the eight-byte literal.
   assert_eq(
-    local_guarded_join_projection_demand(sequence, output_limits, () => Some(77)),
+    output_demand(sequence, () => Some(77)),
     Some((9L, 2 * 3 * (77 + 8))),
   )
   let measurement = chain_lifetime_measurement()

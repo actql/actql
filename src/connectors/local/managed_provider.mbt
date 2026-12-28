@@ -424,23 +424,47 @@ pub fn managed_provider_bounded_relation_capacity(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> @execution.ExecutionCapacity? {
+  managed_provider_relation_quote(
+    provider,
+    sequence,
+    execution,
+    measurement,
+    observed_output=false,
+  )
+}
+
+///|
+fn managed_provider_relation_quote(
+  provider : ManagedProvider,
+  sequence : @execution.GeneratedSequence,
+  execution : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+  observed_output~ : Bool,
+) -> @execution.ExecutionCapacity? {
   guard provider.bounded_relation_capacity is Some(quote) &&
     managed_provider_accepts(provider, sequence) &&
     (provider.capacity)(sequence) is Some(original) &&
     quote(sequence, execution, measurement) is Some(selected) &&
-    selected.retained_bytes <= original.retained_bytes &&
-    @execution.checked_preparation_add_product(
+    selected.retained_bytes <= original.retained_bytes else {
+    return None
+  }
+  // Without a proof of the delivered rows, keep the original holding.
+  // The recipe already includes its retained output beside private workspace.
+  let retained = if observed_output {
+    selected.retained_bytes
+  } else {
+    original.retained_bytes
+  }
+  guard @execution.checked_preparation_add_product(
       selected.execution_bytes,
-      original.retained_bytes - selected.retained_bytes,
+      retained - selected.retained_bytes,
       1L,
     )
     is Some(execution_bytes) &&
     execution_bytes <= original.execution_bytes else {
     return None
   }
-  // The selected recipe already includes its R alongside private workspace.
-  // Replacing that R with the larger standing holding must keep ALL scratch.
-  @execution.execution_capacity(original.retained_bytes, execution_bytes)
+  @execution.execution_capacity(retained, execution_bytes)
 }
 
 ///|

@@ -571,11 +571,15 @@ fn bounded_relation_chain_capacity(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   family : Array[ManagedProvider],
+  original_policy~ : (
+    @execution.SequenceExecutionLimits,
+    @execution.FixedInputGuardMeasureLimits,
+  )? = None,
 ) -> @execution.ExecutionCapacity? {
   let bounded_single = @execution.generated_sequence_step_count(sequence) == 1 &&
     (match @execution.generated_sequence_step_at(sequence, 0) {
       Some(@lower.RowStep(kernel)) => selected_binding_rows_supported(kernel)
-      Some(@lower.JoinStep(_)) => true
+      Some(@lower.JoinStep(_)) | Some(@lower.SetStep(_)) => true
       _ => false
     })
   let quoted = if bounded_single {
@@ -590,8 +594,13 @@ fn bounded_relation_chain_capacity(
   if count < 2 {
     return Some(base)
   }
+  // The quote may use a proven smaller output, but the execution still
+  // selects its cleanup prefix under the installed policy.
+  let (original_limits, original_measurement) = original_policy.unwrap_or(
+    (limits, measurement),
+  )
   let reclaimed_prefix = relation_chain_reclaimed_prefix(
-    sequence, limits, measurement, family,
+    sequence, original_limits, original_measurement, family,
   )
   let trusted_string_chain = reclaimed_prefix == count &&
     @execution.bounded_literal_string_group_chain(sequence)
@@ -609,8 +618,12 @@ fn bounded_relation_chain_capacity(
       is Some(provider) else {
       return None
     }
-    let bounded = managed_provider_bounded_relation_capacity(
-      provider, selected, limits, measurement,
+    let bounded = managed_provider_relation_quote(
+      provider,
+      selected,
+      limits,
+      measurement,
+      observed_output=original_policy is Some(_),
     )
     let child = match bounded {
       Some(value) => value

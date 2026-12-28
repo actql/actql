@@ -116,3 +116,140 @@ test "owned flat Ranking constructor preserves full holding and real bounded exe
     assert_true(@execution.producer_read_available(input))
   }
 }
+
+///|
+fn prepaid_capacity_request(
+  owner : @lower.BoundPrepared,
+  source : @lower.BoundPrepared,
+  outputs : Array[@execution.CompletedOutput],
+  capacity : @connector.FixedComputeCapacity,
+) -> @connector.ManagedFixedComputeRequest[Int32] {
+  let bindings = outputs.mapi((port, output) => {
+    let read = @execution.prepare_producer_read(
+      owner,
+      @execution.bind_completed_input(owner, port, source, output).unwrap(),
+      1000,
+      10000,
+    ).unwrap()
+    @execution.managed_input_binding_for_operation(
+      @execution.ordinary_relation_input_binding(read),
+      owner,
+      0,
+      port,
+    ).unwrap()
+  })
+  let obligations = @execution.prepare_managed_obligations(
+    owner,
+    [],
+    ManagedUse,
+    MaterialBinding,
+    0,
+  ).unwrap()
+  @connector.prepare_managed_fixed_compute_request_for_bindings(
+    owner, bindings, capacity, obligations,
+  ).unwrap()
+}
+
+///|
+test "prepaid Local Ranking uses original rows and declines foreign or unsupported receipts" {
+  let source = ranking_name_source(["bucket", "id", "rank"])
+  let owner = ranking_name_owner(source, ["bucket"], "id", "rank")
+  let sequence = task_test_generated(owner)
+  let values : @execution.ValueLimits = {
+    max_nodes: 41943040,
+    max_text_bytes: 500000,
+    max_depth: 100,
+    max_work: 20000000,
+  }
+  let execution = {
+    ..compute_test_limits(),
+    rows: {
+      max_rows: 2097152,
+      input_values: values,
+      output_values: values,
+      operation_entries: 10000,
+      retained_entries: 10000,
+      metadata_entries: 10000,
+    },
+  }
+  let measurement : @execution.FixedInputGuardMeasureLimits = {
+    max_nodes: 41943040,
+    max_bytes: 327155742,
+    max_depth: 100,
+    max_work: 20000000,
+  }
+  let full = @execution.generated_sequence_capacity(
+    sequence, execution, measurement,
+  ).unwrap()
+  let storage : @record_storage.Limits = {
+    max_input_records: 100,
+    max_records: 100,
+    max_fields_per_record: 100,
+    max_value_bytes: 10000,
+    max_total_value_bytes: 100000,
+    max_retained_value_bytes: 100000,
+    max_value_nodes: 10000,
+    max_value_depth: 100,
+    max_contract_work: 10000,
+    max_work: 100000,
+    max_workspace_slots: 10000,
+  }
+  let registry = @connector.prepare_capability_registry(
+    [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
+    1,
+    100,
+  ).unwrap()
+  let registration = @connector.capability_registration_at(registry, 0).unwrap()
+  let prepare_module = fn(observed) {
+    @local_connector.prepare_local_compute_module(
+      registry,
+      registration,
+      [sequence],
+      execution,
+      measurement,
+      100000,
+      1,
+      managed_providers=[
+        @local_veca_provider.provider(
+          storage,
+          100000L,
+          full,
+          bounded_constructor=observed,
+        ),
+      ],
+    ).unwrap()
+  }
+  let installed = prepare_module(true)
+  let capacity = @local_connector.local_module_managed_capacity(installed)
+  let inputs = [
+    ranking_name_output(source, "id", "rank", false),
+    ranking_name_output(source, "id", "rank", false),
+  ]
+  let request = prepaid_capacity_request(owner, source, inputs, capacity)
+  let quote = @local_connector.local_module_prepaid_capacity(
+    installed, 0, sequence, request,
+  ).unwrap()
+  assert_true(full.retained_bytes > 536870912L)
+  assert_true(quote.retained_bytes < 10000000L)
+  assert_true(quote.retained_bytes + quote.execution_bytes < 536870912L)
+  let uncaptured = prepaid_capacity_request(
+    ranking_name_owner(source, ["bucket"], "id", "rank"),
+    source,
+    inputs,
+    capacity,
+  )
+  let fallback = @local_connector.local_module_prepaid_capacity(
+    installed, 0, sequence, uncaptured,
+  ).unwrap()
+  let original = @local_connector.local_module_capacity_for_sequence(
+    installed, 0, sequence,
+  ).unwrap()
+  assert_eq(fallback.retained_bytes, original.retained_bytes)
+  assert_eq(fallback.execution_bytes, original.execution_bytes)
+  let prepaid_only = prepare_module(false)
+  let legacy = @local_connector.local_module_prepaid_capacity(
+    prepaid_only, 0, sequence, request,
+  ).unwrap()
+  assert_eq(legacy.retained_bytes, full.retained_bytes)
+  assert_eq(legacy.execution_bytes, full.execution_bytes)
+}

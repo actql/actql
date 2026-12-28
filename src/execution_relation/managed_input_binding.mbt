@@ -189,6 +189,51 @@ pub fn managed_input_binding_matches_relation_reference(
 }
 
 ///|
+/// The observed row count of the original completed Relation at a checked
+/// operation edge. The binding is evidence for this position and this owner
+/// only. Currentness at dispatch and the original use contract still apply.
+pub fn managed_input_binding_captured_rows(
+  value : ManagedInputBinding,
+  receiver : @lower.BoundPrepared,
+  step : Int32,
+  port : Int32,
+) -> Int32? {
+  guard value.kind is @carrier.RelationKind &&
+    @lower.node_at(@lower.bound_preparation(receiver), step) is Some(node) &&
+    @lower.node_input_target(node, port) is Some(target) else {
+    return None
+  }
+  let matches = if value.consumer_step is None {
+    target is @pipeline.Input(index) &&
+    managed_input_binding_matches_input(value, receiver, index)
+  } else {
+    managed_input_binding_matches_operation_input(value, receiver, step, port)
+  }
+  guard matches else { return None }
+  match value.ordinary {
+    Some(read) =>
+      if producer_read_binding_matches_operation_input(
+          read, receiver, step, port,
+        ) {
+        Some(producer_read_row_count(read))
+      } else {
+        None
+      }
+    None =>
+      match value.supplied {
+        Some(read) =>
+          if target is @pipeline.Input(index) &&
+            supplied_relation_read_input_index(read) == index {
+            Some(supplied_relation_read_row_count(read))
+          } else {
+            None
+          }
+        None => value.relation.map(reference => reference.rows)
+      }
+  }
+}
+
+///|
 /// Match only the exact ordinary receiving binding retained by the graph.
 pub fn managed_input_binding_matches_ordinary_read(
   value : ManagedInputBinding,
