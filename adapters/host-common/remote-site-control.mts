@@ -1,4 +1,3 @@
-import {runtimeField} from './compiler-binding.generated.mjs';
 import {checked} from './runtime-result.mjs';
 import {tuplePair} from './runtime-tuple.mjs';
 
@@ -39,22 +38,6 @@ type OutputIntentDeclaration = Readonly<{
   destinationGrantCid: string;
   routeCapabilityCid: string;
   transferOrigin: string;
-}>;
-type OutputIntentProjection = Readonly<{
-  store_authority_cid: string;
-  publication_attempt_cid: string;
-  result_definition_cid: string;
-  ordering_evidence_cid: string;
-  coordinator_authority: string;
-  transfer_attempt: string;
-  destination_site_key: string;
-  destination_site_generation: number;
-  transfer_max_bytes: bigint;
-  transfer_expires_unix_ms: bigint;
-  source_grant_cid: string;
-  destination_grant_cid: string;
-  route_capability_cid: string;
-  transfer_origin: string;
 }>;
 type PublicationPayload = Readonly<{
   storeAuthorityCid: string;
@@ -167,7 +150,6 @@ type CommonSiteBindings = {
   ): unknown;
   strategyRemotePollOutputRequest(output: unknown): unknown;
   strategyRemotePollOutputIntent(output: unknown): unknown;
-  strategyRemoteOutputIntentProjection(intent: unknown): readonly [OutputIntentProjection, string];
   strategyRemotePublicationPayloadPrepare(
     storeAuthorityCid: string, publicationAttemptCid: string, materialGenerationCid: string,
     resultDefinitionCid: string, logicalRelationCid: string, resultSchemaCid: string,
@@ -477,25 +459,6 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
     },
     pollOutputRequest: moon.strategyRemotePollOutputRequest,
     pollOutputIntent: moon.strategyRemotePollOutputIntent,
-    outputIntentProjection(intent: unknown) {
-      const projected = moon.strategyRemoteOutputIntentProjection(intent);
-      const value = runtimeField(projected, 0) as OutputIntentProjection;
-      return Object.freeze({storeAuthorityCid: value.store_authority_cid,
-        publicationAttemptCid: value.publication_attempt_cid,
-        resultDefinitionCid: value.result_definition_cid,
-        orderingEvidenceCid: value.ordering_evidence_cid,
-        coordinatorAuthority: value.coordinator_authority,
-        transferAttemptId: value.transfer_attempt,
-        transferRoute: runtimeField(projected, 1) as string,
-        destinationSite: value.destination_site_key,
-        destinationSiteGeneration: value.destination_site_generation,
-        transferMaxBytes: value.transfer_max_bytes,
-        transferExpiresAtMilliseconds: value.transfer_expires_unix_ms,
-        sourceGrantCid: value.source_grant_cid,
-        destinationGrantCid: value.destination_grant_cid,
-        routeCapabilityCid: value.route_capability_cid,
-        transferOrigin: value.transfer_origin});
-    },
     preparePublicationPayload(configuration: PublicationPayload) {
       if (configuration === null || typeof configuration !== 'object') {
         throw new TypeError('Invalid remote publication payload');

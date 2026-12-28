@@ -3,10 +3,6 @@ type FilesystemExports = typeof import('../../../../_build/js/release/build/plat
 export type RootFileWriterRuntime = Pick<FilesystemExports,
   'clientProjectFileWritePathComponents' | 'clientCloseNodeRootFile' |
   'clientPublishNodeRootFile' | 'clientWriteNodeRootFile'>;
-export type RootPayloadWriterRuntime = RootFileWriterRuntime & Pick<FilesystemExports,
-  'clientStageNodePayloadFile' | 'clientStopNodePayloadFile' | 'clientSealNodePayloadFile' |
-  'clientRunNodePayloadFileOperation'>;
-
 type Borrow = (chunk: Buffer, write: (loan: unknown) => void) => unknown;
 
 export function writeRootFileBytes(moon: RootFileWriterRuntime, bytes: Buffer, quantum: number,
@@ -33,17 +29,3 @@ export function publishRootFile(moon: RootFileWriterRuntime, overwrite: boolean,
   return borrow(loan => moon.clientPublishNodeRootFile(
     loan as Parameters<RootFileWriterRuntime['clientPublishNodeRootFile']>[0], overwrite, beforeRename));
 }
-
-type PayloadLoan = Parameters<RootPayloadWriterRuntime['clientStageNodePayloadFile']>[0];
-type PayloadBorrow = (run: (loan: unknown) => string) => unknown;
-
-function runPayloadFile(moon: RootPayloadWriterRuntime, operation: (loan: PayloadLoan) => string, borrow: PayloadBorrow) {
-  return moon.clientRunNodePayloadFileOperation(operation, run => borrow(loan => run(loan as PayloadLoan)) as string);
-}
-
-export const stageRootPayloadFile = (moon: RootPayloadWriterRuntime, borrow: PayloadBorrow) =>
-  runPayloadFile(moon, moon.clientStageNodePayloadFile, borrow);
-export const stopRootPayloadFile = (moon: RootPayloadWriterRuntime, borrow: PayloadBorrow) =>
-  runPayloadFile(moon, moon.clientStopNodePayloadFile, borrow);
-export const sealRootPayloadFile = (moon: RootPayloadWriterRuntime, borrow: PayloadBorrow) =>
-  runPayloadFile(moon, moon.clientSealNodePayloadFile, borrow);

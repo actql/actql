@@ -33,18 +33,6 @@ const fail: (code: string) => never = code => { throw new RetainedFileError(code
 const quantity = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 const matchesFileGeneration = (state: Stats, generation: FileGeneration) =>
   state.isFile() && state.dev === generation.dev && state.ino === generation.ino;
-const bodyOwners = new WeakMap<object, object>(), storeOwners = new WeakMap<object, {owner: object; available: () => boolean}>();
-
-// Exact installed Store ownership, not content equality or completion authority.
-export function localStoreOwnsBody(store: object, body: object) {
-  const owner = storeOwners.get(store)?.owner;
-  return owner !== undefined && bodyOwners.get(body) === owner;
-}
-
-export function localRetainedStoreAvailable(store: object) {
-  return storeOwners.get(store)?.available() === true;
-}
-
 export function validateLocalStoreConfiguration({ parentDirectory, capacityBytes, maxFrameBytes,
   maxEntries = 1024, maxReadersPerBody = 1, maxReadBufferBytes }: StoreConfiguration) {
   // Pure validation precedes file creation/reservation.
@@ -66,7 +54,6 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
     maxReadBufferBytes} = validateLocalStoreConfiguration(options);
   const directory = await mkdtemp(join(parentDirectory, 'actql-retained-'));
   const entries = new Set<RetainedEntry>();
-  const owner = Object.freeze({});
   let remaining = capacityBytes;
   let admittedWriteBytes = 0;
   let uncertainWriteBytes = 0;
@@ -265,7 +252,7 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
         entry.reservation = entry.bytes;
       } catch (error) { throw attachCleanup(error); }
       finally { entry.busy = false; }
-      const body = Object.freeze({
+      return Object.freeze({
         // Immutable identity of physical bytes only, not an ActQL result claim.
         bytes: entry.bytes, cid: entry.cid!,
         available: () => !closed && !entry.revoked && !entry.released,
@@ -351,8 +338,6 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
           } finally { release(); }
         },
       });
-      bodyOwners.set(body, owner);
-      return body;
     };
 
     // Trusted local-process wiring only. The Host owns the inode/reservation;
@@ -510,7 +495,7 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
       cancel: revoke, cleanupHandle });
   };
 
-  const store = Object.freeze({
+  return Object.freeze({
     reserve, status,
     close() { closed = true; for (const entry of entries) entry.revoked = true; },
     cleanup() {
@@ -531,11 +516,6 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
       return cleanupInFlight;
     },
   });
-  storeOwners.set(store, {owner, available: () => !closed});
-  return store;
 }
 
 export type LocalRetainedStore = Awaited<ReturnType<typeof createLocalRetainedStore>>;
-type SealedBody = Awaited<ReturnType<ReturnType<LocalRetainedStore['reserve']>['seal']>>;
-export type DelegatedReadLease = ReturnType<SealedBody['delegateRead']>['descriptor'];
-export type DelegatedWriteLease = ReturnType<ReturnType<LocalRetainedStore['reserve']>['delegate']>;

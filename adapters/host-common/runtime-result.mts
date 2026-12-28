@@ -6,7 +6,6 @@ import {runtimeIsOk, runtimeIsError, runtimeField} from './compiler-binding.gene
 // exposes opaque data until its actual caller identifies the result family.
 export type SynchronousRuntimeData = void | null | boolean | number | bigint | string |
   (object & Readonly<{then?: never}>);
-export type SynchronousResultCheck = (result: unknown) => SynchronousRuntimeData;
 
 export function checked(result: unknown): unknown {
   if (runtimeIsOk(result)) return runtimeField(result, 0);
@@ -29,15 +28,4 @@ export function requireInstalledHostOperation<T>(
   if (reply.$tag === 1) return reply._0;
   const issue = reply._0;
   throw typeof issue === 'string' ? failure(issue) : failure(issue._0, issue._1);
-}
-
-export class StrategyHostError extends Error {
-  declare code: string;
-  declare primaryFailure?: unknown;
-  declare primaryDiagnostic?: unknown;
-  declare cleanupErrors: readonly unknown[];
-  declare cleanupPending?: boolean;
-  declare cleanupHandle?: unknown;
-
-  constructor(code: string) { super(code); this.code = code; }
 }
