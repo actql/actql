@@ -1277,10 +1277,18 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
               Err(issue) => return Err(issue)
             }
             let outcomes = received.outcomes
-            let wire = match
-              @publication.effect_set_apply_receipt_publication_disposition(
-                outcomes,
-              ) {
+            let disposition = @publication.effect_set_apply_receipt_publication_disposition(
+              outcomes,
+            )
+            let retire_reconciled_reads = disposition is NeedsReconciliation &&
+              !returned_source_credentials.is_empty()
+            if retire_reconciled_reads {
+              guard run.physical_start_claimed &&
+                control.physical_close_confirmed else {
+                return Err(CustodyLost)
+              }
+            }
+            let wire = match disposition {
               NeedsReconciliation =>
                 @publication.issue_admitted_effect_reconciliation_run_state_wire(
                   outcomes,
@@ -1314,11 +1322,24 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
               operations~,
               control=Some(control),
               supersede_producer_stop~,
-              returned_source_credentials~,
+              returned_source_credentials=if retire_reconciled_reads {
+                []
+              } else {
+                returned_source_credentials
+              },
             )
             .bind(saved => {
               guard saved.original is Some(state) else {
                 return Err(CustodyLost)
+              }
+              // The exact Unknown Effect receipt still owns reconciliation.
+              // Retire only the returned Reads, in the same Write as its stop.
+              if retire_reconciled_reads &&
+                journal.retire_returned_source_credentials_in_write(
+                  returned_source_credentials, operations,
+                )
+                is Err(issue) {
+                return Err(issue)
               }
               Ok({ run_id, state, })
             })
