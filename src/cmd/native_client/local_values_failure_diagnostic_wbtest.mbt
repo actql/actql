@@ -13,6 +13,86 @@ test "Values keeps the original incremental execution request and selected limit
 }
 
 ///|
+test "Effect proposal stderr names only the original Driver constructor or proven byte refusal" {
+  local_command_diagnostic_reset()
+  let code = "LocalOriginalEffectProposalsUnavailable"
+  let prefix = "actql-native-client: " + code + ":EffectHostDriver:"
+  let attempt : LocalRunSubmission = {
+    reference: cli_nonce_reference("driver-refusal"),
+    attempt: "original-attempt",
+    fresh: true,
+  }
+  let correlation = " originalSubmissionRequestId=" +
+    @local_host.native_client_submission_request_id(attempt.reference) +
+    " originalOperationAttemptId=original-attempt" +
+    " (reconcile with lookup-request; do not resend this operation)"
+  let execution_bytes = ": execution_bytes limit (requested 1048 additional bytes, 402 bytes available, limit 536870912 bytes)"
+  let retained_bytes = ": retained_bytes limit (requested 31 additional bytes, 30 bytes available, limit 100 bytes)"
+  let cases : Array[(@local_driver.LocalDispatchIssue, String, String)] = [
+    (Configuration(ForeignRequest(123)), "Configuration", ""),
+    (Preparation(NotSelected), "Preparation", ""),
+    (Dispatch(PendingTask), "Dispatch", ""),
+    (
+      Execution(
+        Implementation(Failure("PRIVATE_VALUE PRIVATE_BODY /private/path")),
+      ),
+      "Execution",
+      "",
+    ),
+    (Execution(Physical(ExecutionLimit)), "Execution", ""),
+    (Search(MissingTask(123)), "Search", ""),
+    (ManagedValues(Closed), "ManagedValues", ""),
+    (ManagedCopy(Unavailable), "ManagedCopy", ""),
+    (ManagedRetention(ForeignReceipt), "ManagedRetention", ""),
+    (ManagedCompletion(ForeignOutput), "ManagedCompletion", ""),
+    (IdentityExport(ForeignMaterial), "IdentityExport", ""),
+    (
+      CarrierSnapshot(SnapshotFamilyFailure("PRIVATE_BODY /private/path")),
+      "CarrierSnapshot",
+      "",
+    ),
+    (ControlWorkLimit(123), "ControlWorkLimit", ""),
+    (LogicalWorkLimit(1, 123L, Unspecified), "LogicalWorkLimit", ""),
+    (CaptureWorkRefusal(1, 123, 3, Unspecified), "CaptureWorkRefusal", ""),
+    (
+      ExecutionCapacityRefusal(ForeignOwner, 1048L, 402L, 536870912L),
+      "ExecutionCapacityRefusal",
+      "",
+    ),
+    (
+      ExecutionCapacityRefusal(ExecutionLimit, 1048L, 402L, 536870912L),
+      "ExecutionCapacityRefusal",
+      execution_bytes,
+    ),
+    (
+      ExecutionCapacityRefusal(RetentionLimit, 31L, 30L, 100L),
+      "ExecutionCapacityRefusal",
+      retained_bytes,
+    ),
+  ]
+  for (issue, name, budget) in cases {
+    let primary = Some(
+      CommandBusinessEffectProposals(HostExecution(Driver(issue))),
+    )
+    let automatic = local_run_submission_failure(attempt, code, primary~)
+    for json in [false, true] {
+      assert_eq(
+        local_command_failure_text(code, json, primary~),
+        prefix + name + budget,
+      )
+      assert_eq(
+        local_command_failure_text(automatic, json, primary~),
+        prefix + name + budget + correlation,
+      )
+    }
+    assert_eq(
+      local_values_capacity_message("Values", Execution(Driver(issue))),
+      "Values" + budget,
+    )
+  }
+}
+
+///|
 test "Native Result publication reports the original balance refusal through cleanup" {
   let budget : @initial_resources.PublicationByteRefusal = {
     dimension: RetentionLimit,

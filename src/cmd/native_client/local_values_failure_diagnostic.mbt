@@ -25,20 +25,52 @@ fn local_values_capacity_message(
 ) -> String {
   match issue {
     Execution(Driver(original)) =>
-      match @local_driver.local_managed_failure_budget(original) {
-        Some(Memory(dimension, requested~, remaining~, limit~)) =>
-          local_byte_limit_message(
-            message,
-            dimension.diagnostic_name(),
-            requested,
-            remaining,
-            limit,
-          )
-        _ => message
-      }
+      local_driver_capacity_message(message, original)
     OriginalOperation(Some(original), _) =>
       local_values_capacity_message(message, original)
     _ => message
+  }
+}
+
+///|
+fn local_driver_capacity_message(
+  message : String,
+  issue : @local_driver.LocalDispatchIssue,
+) -> String {
+  match @local_driver.local_managed_failure_budget(issue) {
+    Some(Memory(dimension, requested~, remaining~, limit~)) =>
+      local_byte_limit_message(
+        message,
+        dimension.diagnostic_name(),
+        requested,
+        remaining,
+        limit,
+      )
+    _ => message
+  }
+}
+
+///|
+// The outer dispatch constructor is the closed distinction at this boundary.
+fn local_driver_failure_name(
+  issue : @local_driver.LocalDispatchIssue,
+) -> String {
+  match issue {
+    Configuration(_) => "Configuration"
+    Preparation(_) => "Preparation"
+    Dispatch(_) => "Dispatch"
+    Execution(_) => "Execution"
+    Search(_) => "Search"
+    ManagedValues(_) => "ManagedValues"
+    ManagedCopy(_) => "ManagedCopy"
+    ManagedRetention(_) => "ManagedRetention"
+    ManagedCompletion(_) => "ManagedCompletion"
+    IdentityExport(_) => "IdentityExport"
+    CarrierSnapshot(_) => "CarrierSnapshot"
+    ControlWorkLimit(_) => "ControlWorkLimit"
+    LogicalWorkLimit(_, _, _) => "LogicalWorkLimit"
+    CaptureWorkRefusal(_, _, _, _) => "CaptureWorkRefusal"
+    ExecutionCapacityRefusal(_, _, _, _) => "ExecutionCapacityRefusal"
   }
 }
 
