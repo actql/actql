@@ -57,6 +57,7 @@ fn open_checked_resident_retained_compute(
   input_limits : @output.NativeRemoteStandardTransferSourceLimits,
   current : @output.NativeRemoteRetainedInputCurrent,
   observe : ((ResidentSourceComputeEvent) -> Bool)?,
+  placed_input_rows~ : Int32? = None,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -73,6 +74,7 @@ fn open_checked_resident_retained_compute(
     current,
     observe,
     source_coordinate=(selection.source.stage, selection.source.source_index),
+    placed_input_rows~,
   )
 }
 
@@ -169,6 +171,7 @@ fn open_resident_retained_compute_owned(
     @host.PreparedClientEffectRun,
   )? = None,
   source_coordinate~ : (Int32, Int32) = (0, 0),
+  placed_input_rows~ : Int32? = None,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -208,7 +211,11 @@ fn open_resident_retained_compute_owned(
     is Some(capacity) else {
     return reject(Capacity(@resources.InvalidCharge), () => true)
   }
-  guard resident_source_owner_sequences(prepared, configuration)
+  guard resident_source_owner_sequences(
+      prepared,
+      configuration,
+      retained_input_rows=placed_input_rows.map(rows => (projection, rows)),
+    )
     is Some(generated) &&
     generated.length() == @strategy.graph_task_count(graph) else {
     return reject(UnsupportedGraph, () => true)

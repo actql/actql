@@ -203,6 +203,7 @@ fn resident_source_owner_requirement(
 fn resident_source_owner_sequences(
   owner : ResidentSourceOwner,
   configuration : ResidentSourceComputeConfiguration,
+  retained_input_rows~ : (@strategy.RetainedTaskProjection, Int32)? = None,
 ) -> Array[@execution.GeneratedSequence]? {
   let fragment = Some(configuration.source.fragment_contract_body)
   match owner {
@@ -213,6 +214,7 @@ fn resident_source_owner_sequences(
         configuration.values_body,
         fragment,
         None,
+        retained_input_rows~,
       )
     Effect(run) =>
       @local.prepare_client_effect_local_sequences(

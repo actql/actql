@@ -179,3 +179,132 @@ test "placed File admits the exact decoder alongside the receiver engine before 
     ),
   )
 }
+
+///|
+test "placed File lends the admitted row ceiling to the original consumer Filter" {
+  let (admission, request, wire, _, separately_prepared) = resident_source_dispatch_fixture()
+  let prepared = rebuild_materials(admission, request, wire).unwrap().prepared
+  let task = resident_prepared_task_index(prepared, "task_1").unwrap()
+  let projection = resident_retained_task_selection(prepared, task).unwrap().projection
+  let contracts = resident_effect_installed_contracts()
+  let sequences = (program, rows) => {
+    @local.prepare_client_local_sequences(
+      program,
+      contracts,
+      resident_effect_source_values,
+      Some(resident_effect_source_fragment),
+      None,
+      retained_input_rows=rows,
+    )
+  }
+  let original = sequences(prepared, None).unwrap()
+  let rows = Array::makei(101, index => {
+    "{\"id\":" + (10 + index / 17).to_string() + "}"
+  })
+  let bytes = 2 + rows.join(",").length()
+  assert_eq(bytes, 1011)
+  let budget = @remote.prepare_remote_dispatch_budget(16777216L, 134217728L).unwrap()
+  let limits = @output.native_remote_retained_compute_limits(
+    @host.prepared_client_checked_row_ceiling(prepared),
+    rows.length(),
+    budget,
+  ).unwrap()
+  assert_true(limits.accepts_input(bytes.to_int64(), bytes.to_int64()))
+  let maximum = limits.compute.capacity.max_rows
+  assert_eq(maximum, 101)
+  let placed = sequences(prepared, Some((projection, maximum))).unwrap()
+  assert_true(
+    sequences(separately_prepared, Some((projection, maximum))) is None,
+  )
+  let producer = @strategy.retained_task_projection_producer(projection)
+  let producer_owner = @execution.generated_sequence_owner(original[producer])
+  let consumer_owner = @execution.generated_sequence_owner(original[task])
+  assert_true(
+    physical_equal(
+      producer_owner,
+      @execution.generated_sequence_owner(placed[producer]),
+    ),
+  )
+  assert_true(
+    physical_equal(
+      consumer_owner,
+      @execution.generated_sequence_owner(placed[task]),
+    ),
+  )
+  assert_eq(
+    @execution.generated_sequence_logical_work_limit(placed[task], 0),
+    @execution.generated_sequence_logical_work_limit(original[task], 0),
+  )
+
+  let values : @execution.ValueLimits = {
+    max_nodes: 10000,
+    max_text_bytes: 10000,
+    max_depth: 10,
+    max_work: 100000,
+  }
+  let execution : @execution.SequenceExecutionLimits = {
+    rows: {
+      max_rows: maximum,
+      metadata_entries: 10000,
+      retained_entries: 10000,
+      operation_entries: 10000,
+      input_values: values,
+      output_values: values,
+    },
+    max_work: 100000,
+    max_frames: 100,
+  }
+  let received = @execution.prepare_admitted_output(
+    producer_owner,
+    Step(1),
+    maximum,
+    limits.decoder.values,
+  ).unwrap()
+  for row in rows {
+    @execution.append_admitted_output_wire(received, row, limits.decoder.wire).unwrap()
+  }
+  let received_rows = @execution.finish_admitted_output(received).unwrap()
+  let port = @execution.prepare_trusted_output_port(
+    @execution.generated_completion_preparation(placed[producer]),
+    Step(1),
+    100,
+    10000,
+    evidence => {
+      if physical_equal(evidence, received_rows) {
+        Some(evidence)
+      } else {
+        None
+      }
+    },
+  ).unwrap()
+  let produced = @execution.complete_trusted_output(port, received_rows).unwrap()
+  let input = @execution.prepare_producer_read(
+    consumer_owner,
+    @execution.bind_completed_input(consumer_owner, 0, producer_owner, produced).unwrap(),
+    100,
+    10000,
+  ).unwrap()
+  assert_true(
+    @execution.execute_fixed_producer_input(
+      @execution.select_generated_sequence_step(original[task], 0).unwrap(),
+      input,
+      execution,
+    )
+    is Err(Rows(_, LogicalRows(InputRowLimit))),
+  )
+  let result = @execution.completed_output(
+    @execution.execute_fixed_producer_input(
+      @execution.select_generated_sequence_step(placed[task], 0).unwrap(),
+      input,
+      execution,
+    ).unwrap(),
+    Step(0),
+  ).unwrap()
+  assert_eq(@execution.completed_row_count(result), maximum)
+  for index, row in rows {
+    assert_eq(
+      @execution.completed_output_row_wire(result, index, 100, 20, 4).unwrap(),
+      row,
+    )
+  }
+}

@@ -8,6 +8,7 @@ pub fn prepare_client_local_sequences(
   fragment_body : String?,
   ordered_body : String?,
   task_count~ : Int32? = None,
+  retained_input_rows~ : (@strategy.RetainedTaskProjection, Int32)? = None,
 ) -> Array[@execution.GeneratedSequence]? {
   prepare_client_local_sequences_owned(
     Pure(prepared),
@@ -16,6 +17,7 @@ pub fn prepare_client_local_sequences(
     fragment_body,
     ordered_body,
     task_count~,
+    retained_input_rows~,
   ).to_option()
 }
 
@@ -639,6 +641,7 @@ fn prepare_client_local_sequences_owned(
   acquisition_source~ : (Int32, Int32)? = None,
   registered_rows~ : ClientQueryRowBound? = None,
   whole_input_rows~ : Int32? = None,
+  retained_input_rows~ : (@strategy.RetainedTaskProjection, Int32)? = None,
   serialization_input~ : (Int32, @lower.PreparedSerialization)? = None,
   serialization_restore~ : (Int32, Int32, Int32)? = None,
   query_time~ : (
@@ -697,6 +700,18 @@ fn prepare_client_local_sequences_owned(
   let count = task_count.unwrap_or(@strategy.graph_task_count(graph))
   if count < 1 || count > @strategy.graph_task_count(graph) {
     return Err(Unsupported)
+  }
+  let retained_consumer_rows = match retained_input_rows {
+    None => None
+    Some((projection, rows)) => {
+      let consumer = @strategy.retained_task_projection_consumer(projection)
+      guard physical_equal(projection.original, graph) &&
+        consumer < count &&
+        rows >= 0 else {
+        return Err(Unsupported)
+      }
+      Some((consumer, rows.to_int64()))
+    }
   }
   let generated = []
   let inventories : Array[LocalSequenceFragmentInventory] = []
@@ -793,8 +808,8 @@ fn prepare_client_local_sequences_owned(
         }).to_option()
     }
     let acquiring = acquisition is Some(_)
-    // A Whole Source has its checked row domain before these Compute
-    // contexts are built. Other tasks keep their original query or Values budget.
+    // Apply the admitted retained row domain only to its original consumer.
+    // Whole Source input continues to provide the domain for downstream tasks.
     let fragment_rows = match acquisition {
       Some(query) =>
         match installed_local_query_guard_rows(query, registered_rows) {
@@ -802,9 +817,13 @@ fn prepare_client_local_sequences_owned(
           None => return Err(Unsupported)
         }
       None =>
-        whole_input_rows
-        .map(rows => rows.to_int64())
-        .unwrap_or(owner_fragment_rows)
+        match retained_consumer_rows {
+          Some((consumer, rows)) if consumer == task => rows
+          _ =>
+            whole_input_rows
+            .map(rows => rows.to_int64())
+            .unwrap_or(owner_fragment_rows)
+        }
     }
     // Whole serialization-prefix preparation retains the original acquisition
     // expression contexts even when the selected barrier has a later task

@@ -1348,7 +1348,7 @@ pub fn prepare_client_infer_suffix(@run_publication_host.PreparedClientProgram, 
 
 pub fn prepare_client_keyed_local_join(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedLookupInput, ClientInstalledSequenceContracts, String, String?, String?) -> ClientKeyedJoinPreparation?
 
-pub fn prepare_client_local_sequences(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?, task_count? : Int32?) -> Array[@execution_relation.GeneratedSequence]?
+pub fn prepare_client_local_sequences(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?, task_count? : Int32?, retained_input_rows? : (@physical_strategy.RetainedTaskProjection, Int32)?) -> Array[@execution_relation.GeneratedSequence]?
 
 pub fn prepare_client_retained_content_output(@run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, String, String, String, Array[String], () -> Bool) -> Result[ClientRetainedContentOutput, ClientInferRetainedInputIssue]
 

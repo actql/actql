@@ -71,7 +71,7 @@ fn install_resident_retained_consumer(
     output_limits,
     release_retired_input,
     () => {
-      let open = () => {
+      let open = placed_input_rows => {
         open_checked_resident_retained_compute(
           materials.prepared,
           selection,
@@ -83,11 +83,17 @@ fn install_resident_retained_consumer(
           input_limits,
           current,
           None,
+          placed_input_rows~,
         )
       }
       match placed {
-        Some(owner) => owner.open_current_compute(open)
-        None => open()
+        Some(owner) =>
+          // The placed receiver has verified the Dispatch budget and Transfer
+          // manifest and installed their compute row ceiling in the dispatch.
+          owner.open_current_compute(() => {
+            open(Some(configuration.dispatch.capacity.max_rows))
+          })
+        None => open(None)
       }
     },
     observe_failure,
