@@ -493,7 +493,8 @@ test "static Native DELETE verifies only the visible original scalar Mapping" {
     }
 
     let bytes = 448L +
-      request_check_observation_inventory_bytes(wire, 6L, 0L).unwrap()
+      request_check_observation_inventory_bytes(wire, 6L, 0L).unwrap() +
+      request_normalization_audit_extent_cost(child.check_data.unwrap(), 0L).unwrap()
     let (r, e) = @resources.preparation_capacity_working_extents(
       parent.capacity,
       input,
@@ -729,6 +730,76 @@ test "static Native unresolved UPDATE preserves independent prefix type failure 
 }
 
 ///|
+test "static write Check rejects projection and order completion on the original before admission" {
+  let environment = @publication_host.admit_client_check_environment(
+    source_query_original_environment,
+    "sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let (publication, wire) = static_native_effect_publication(environment)
+  let prefix =
+    #|{"version":"actql/0.1","id":"write-profile","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"amount":{"type":"number","nullable":false},"scratch":{"type":"number","nullable":false}},"rows":[{"id":1,"amount":2,"scratch":3}]},"as":"seed"}
+  let suffix =
+    #|],"results":{"out":{"from":"selected","fields":["id","amount"]}},"effects":{"save":{"update":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"},"id":"id","set":{"Name":{"field":"amount"}}}}}}],"results":{"answer":{"from":{"stage":"main","result":"out"}}}}
+  let drop =
+    #|,{"from":"seed","drop":["scratch"],"as":"selected"}
+  let rename =
+    #|,{"from":"seed","rename":{"scratch":"unused"},"as":"selected"}
+  let order_completion =
+    #|,{"assert_rows":{"unique_by":["id"]},"as":"keyed"},{"sort":[{"amount":"asc"}],"as":"selected"}
+  let yes =
+    #|"runnable":{"reasons":[],"verdict":"yes"}
+  let no =
+    #|"runnable":{"reasons":[{"code":"implementation_limit"}],"verdict":"no"}
+  for
+    (document, expected) in [
+      (prefix.replace(old="seed", new="selected") + suffix, yes),
+      (prefix + drop + suffix, no),
+      (prefix + rename + suffix, no),
+      (prefix + order_completion + suffix, no),
+    ] {
+    let (parent, input) = native_driver_parent(document)
+    prepare_request_native_document_check(
+      parent,
+      input,
+      document,
+      @frontend.Json,
+      None,
+      None,
+      environment,
+      publication,
+    )
+    let child = parent.program_check.unwrap()
+    assert_true(child.static_effect_check.unwrap().result is Some(Ok(_)))
+    let report = project_request_completed_check_outcome(
+        parent,
+        input,
+        wire,
+        "ctx:" + "a".repeat(64),
+        "program",
+        "rev:" + "b".repeat(64),
+        document.length(),
+        None,
+        0,
+        None,
+        0,
+        "corr:" + "c".repeat(32),
+        None,
+      )
+      .unwrap()
+      .unwrap()
+    assert_true(report.contains(expected), msg=report)
+    assert_eq(child._observed_program_compile_calls, 0L)
+    assert_true(
+      parent.submitted_intent is None && parent.compiled_effect is None,
+    )
+    abort_request_preparation_after_cleanup(parent).unwrap()
+    assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+  }
+}
+
+///|
 test "static Native UPDATE quote keeps its original before exact or one-short Mapping construction" {
   for short in [false, true] {
     for retention in [true, false] {
@@ -839,7 +910,8 @@ test "static Effect report admits both findings per header before its exact orig
       // findings; four additional fixed findings cover the final result.
       // Header controls12H16R16W are448 bytes, independently pinned here.
       let bytes = 448L +
-        request_check_observation_inventory_bytes(wire, 6L, 0L).unwrap()
+        request_check_observation_inventory_bytes(wire, 6L, 0L).unwrap() +
+        request_normalization_audit_extent_cost(child.check_data.unwrap(), 0L).unwrap()
       let (r, e) = @resources.preparation_capacity_working_extents(
         parent.capacity,
         input,

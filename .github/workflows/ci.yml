@@ -1439,7 +1439,7 @@ jobs:
           export ACTQL_TEST_GITHUB_SOURCE_SHA="$(git rev-parse HEAD)"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_GITHUB_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test \
-            --test-name-pattern='^(Native CLI (approval|submits)|SDK submits a GitHub comment from an adopted HTTP issue|each adopted GitHub Mapping|a declared File feeds|a Model Result feeds|a registered GitHub CREATE (refuses a moved Issue|keeps an unknown reply)|adopted GitHub CREATE retains its first receipt|a registered GitHub CREATE retains one approval checkpoint over (local|https)$|an Account (allow applies one comment without approval|deny stops a comment without an approval checkpoint) over (local|https)$)' \
+            --test-name-pattern='^(Native CLI (approval|submits)|SDK submits a GitHub comment from an adopted HTTP issue|each adopted GitHub Mapping|a declared File feeds|a Model Result feeds|a registered GitHub CREATE (refuses a moved Issue|keeps an unknown reply)|adopted GitHub CREATE retains its first receipt|a registered GitHub CREATE retains one approval checkpoint over (local|https)$|an Account (allow applies one comment without approval|deny stops a comment without an approval checkpoint) over (local|https)$|an installed (CLI|SDK) rejects an unavailable write profile during Check and before sending$)' \
             adapters/connectors/github/test/github-comment-effect.integration.test.mjs
       - name: Exercise declared File Salesforce UPDATE through the installed CLI and SDK
         if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' }}

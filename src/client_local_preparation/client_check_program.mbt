@@ -833,15 +833,10 @@ pub fn client_program_project_original_static_effect_check(
       )
     _ => None
   }
-  // A completed Command profile contains exactly one input per authored
-  // header in original order. Use the submission audit once for the set.
+  // Borrow the exact checked Command inputs. Profile selection happens once
+  // after the publication audience is verified for all targets.
   let command_inputs = match result {
-    Ok(complete) if matched &&
-      !registered_mappings.commands.is_empty() &&
-      @checked.effect_program_registered_command_normalization_inventory(
-        complete,
-      )
-      is Ok(_) =>
+    Ok(complete) if matched && !registered_mappings.commands.is_empty() =>
       Some(
         @effect_results.effect_static_candidate_command_inputs(
           @checked.effect_program_static_effects(complete),
@@ -859,8 +854,12 @@ pub fn client_program_project_original_static_effect_check(
     _ => None
   }
   let mut command_index = 0
+  let mut published_store_count = 0
+  let mut registered_mapping = false
+  let mut file_delete = false
   let mut issue_visible = false
-  for index in 0..<@syntax.effect_header_count(headers) {
+  let count = @syntax.effect_header_count(headers)
+  for index in 0..<count {
     let header = @syntax.effect_header_at(headers, index).unwrap()
     let kind = @syntax.effect_header_kind(header)
     let original_issue = location ==
@@ -916,8 +915,11 @@ pub fn client_program_project_original_static_effect_check(
           .unwrap_or(false)
         if !visible {
           findings.push(Unresolved("source_resolution"))
-        } else if original_issue {
-          issue_visible = true
+        } else {
+          published_store_count += 1
+          if original_issue {
+            issue_visible = true
+          }
         }
         continue
       }
@@ -999,6 +1001,9 @@ pub fn client_program_project_original_static_effect_check(
       mapping
       .map(cid => registered_mappings.mutations.contains(cid))
       .unwrap_or(false)
+    registered_mapping = registered_mapping ||
+      visible_create ||
+      visible_mutation
     if kind != "update" &&
       !(kind == "delete" && mapping is Some(_)) &&
       !visible_create &&
@@ -1056,6 +1061,7 @@ pub fn client_program_project_original_static_effect_check(
       findings.push(Unresolved("source_resolution"))
       continue
     }
+    file_delete = file_delete || kind == "delete"
     // A private sibling cannot erase an independently visible typed failure,
     // but a hidden Mapping cannot disclose its expected fields or types.
     if original_issue {
@@ -1063,7 +1069,39 @@ pub fn client_program_project_original_static_effect_check(
     }
   }
   let stop = match result {
-    Ok(_) => Report
+    Ok(complete) => {
+      // Unknown or hidden targets do not justify a runtime finding.
+      if findings.is_empty() {
+        let program = @checked.checked_source_program(
+          @checked.effect_program_static_checked_computation(complete),
+        )
+        let published_store = count > 0 && count == published_store_count
+        let allow_registered_command = command_index > 0
+        let may_have_file_input = @syntax.program_preparation_data(program).external_inputs >
+          0
+        let allow_file_mutation = registered_mapping ||
+          file_delete ||
+          may_have_file_input
+        if @host.client_effect_normalization_profile_unavailable(
+            complete,
+            published_store~,
+            allow_file_mutation~,
+            allow_registered_command~,
+          ) &&
+          (
+            !(may_have_file_input && !registered_mapping && !file_delete) ||
+            @host.client_effect_normalization_profile_unavailable(
+              complete,
+              published_store~,
+              allow_file_mutation=false,
+              allow_registered_command~,
+            )
+          ) {
+          findings.push(Limit("implementation_limit"))
+        }
+      }
+      Report
+    }
     Err(issue) if issue_visible =>
       match check_static_effect_type_issue(findings, issue) {
         Some(stop) => stop

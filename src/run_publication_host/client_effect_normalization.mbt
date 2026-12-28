@@ -224,7 +224,23 @@ fn checked_client_effect_normalization_inventory(
     }
     return Ok(original.inventory)
   }
-  let headers = @checked.effect_program_static_headers(owner.candidate)
+  select_client_effect_normalization_inventory(
+    owner.candidate,
+    published_store=prepared_client_effect_published_store_selected(owner),
+    allow_file_mutation~,
+    allow_registered_command~,
+  )
+}
+
+///|
+/// Select from the original static Effect closure before issuing any journal.
+fn select_client_effect_normalization_inventory(
+  candidate : @checked.EffectProgramStaticCandidate,
+  published_store~ : Bool,
+  allow_file_mutation~ : Bool,
+  allow_registered_command~ : Bool,
+) -> Result[ClientEffectNormalizationInventory, ClientEffectNormalizationIssue] {
+  let headers = @checked.effect_program_static_headers(candidate)
   guard @syntax.effect_header_at(headers, 0) is Some(header) else {
     return Err(Inventory(ProfileNotInstalled))
   }
@@ -242,7 +258,7 @@ fn checked_client_effect_normalization_inventory(
     }
     if deleting || ordered {
       return @checked.effect_program_common_file_mutation_normalization_inventory(
-          owner.candidate,
+          candidate,
           ordered~,
         )
         .map(fn(value) { FileMutation(value) })
@@ -252,36 +268,36 @@ fn checked_client_effect_normalization_inventory(
   match @syntax.effect_header_kind(header) {
     "command" if allow_registered_command =>
       @checked.effect_program_registered_command_normalization_inventory(
-        owner.candidate,
-        published_store=prepared_client_effect_published_store_selected(owner),
+        candidate,
+        published_store~,
       )
-      .map(value => RegisteredCommand(owner.candidate, value))
+      .map(value => RegisteredCommand(candidate, value))
       .map_err(issue => Inventory(issue))
     "create" =>
-      match @checked.effect_program_completion_free_inventory(owner.candidate) {
+      match @checked.effect_program_completion_free_inventory(candidate) {
         Ok(value) => Ok(MappedCreate(value))
         Err(ForeignPreparation) => Err(Inventory(ForeignPreparation))
         Err(_) =>
           @checked.effect_program_common_mapped_create_normalization_inventory(
-            owner.candidate,
+            candidate,
           )
-          .map(value => CommonMappedCreate(owner.candidate, value))
+          .map(value => CommonMappedCreate(candidate, value))
           .map_err(issue => Inventory(issue))
       }
     "upsert" =>
       @checked.effect_program_common_scalar_upsert_completion_free_inventory(
-        owner.candidate,
+        candidate,
       )
       .map(value => ScalarUpsert(value))
       .map_err(issue => Inventory(issue))
     "update" =>
       match
         @checked.effect_program_local_update_completion_free_inventory(
-          owner.candidate,
+          candidate,
         ) {
         Ok(value) => Ok(LocalUpdate(value))
         Err(issue) =>
-          checked_client_effect_common_update_inventory(owner, issue)
+          checked_client_effect_common_update_inventory(candidate, issue)
       }
     _ => Err(Inventory(ProfileNotInstalled))
   }
@@ -289,13 +305,11 @@ fn checked_client_effect_normalization_inventory(
 
 ///|
 fn checked_client_effect_common_update_inventory(
-  owner : PreparedClientEffectComputation,
+  candidate : @checked.EffectProgramStaticCandidate,
   narrow_issue : @checked.CompletionFreeInventoryIssue,
 ) -> Result[ClientEffectNormalizationInventory, ClientEffectNormalizationIssue] {
   match
-    @checked.effect_program_common_update_normalization_inventory(
-      owner.candidate,
-    ) {
+    @checked.effect_program_common_update_normalization_inventory(candidate) {
     Ok(CompletionFree(value)) =>
       if narrow_issue is CompletionObserved {
         Err(Inventory(CompletionObserved))
@@ -307,6 +321,26 @@ fn checked_client_effect_common_update_inventory(
       Err(Inventory(CompletionObserved))
     Err(issue) => Err(Inventory(issue))
   }
+}
+
+///|
+
+///|
+/// Observe a definite absence of a normalization profile for the checked
+/// Effect. Current authorization and the physical operation are separate.
+pub fn client_effect_normalization_profile_unavailable(
+  candidate : @checked.EffectProgramStaticCandidate,
+  published_store~ : Bool,
+  allow_file_mutation~ : Bool,
+  allow_registered_command~ : Bool,
+) -> Bool {
+  select_client_effect_normalization_inventory(
+    candidate,
+    published_store~,
+    allow_file_mutation~,
+    allow_registered_command~,
+  )
+  is Err(Inventory(ProfileNotInstalled | CompletionObserved))
 }
 
 ///|

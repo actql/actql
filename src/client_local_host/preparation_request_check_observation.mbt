@@ -760,6 +760,19 @@ fn[I] project_request_static_effect_observation(
   let count = @syntax.effect_header_count(
     @checked.effect_computation_headers(candidate),
   ).to_int64()
+  let audit = if result is Ok(_) {
+    guard child.check_data is Some(data) &&
+      request_normalization_audit_extent_cost(
+        data,
+        @syntax.program_preparation_data(program).external_inputs.to_int64(),
+      )
+      is Some(bytes) else {
+      return Err(Policy)
+    }
+    bytes
+  } else {
+    0L
+  }
   // One fixed control bound per ACTUAL header: Header/cursor/read Results,
   // two selection Options, the resolved triple and refusal/loop alternatives.
   // They borrow all Strings/Mapping/Program bodies; no text or Graph is copied.
@@ -776,7 +789,8 @@ fn[I] project_request_static_effect_observation(
     request_check_observation_inventory_bytes(publication, 2L * count + 4L, 0L)
     is Some(output) &&
     @execution.checked_preparation_add_product(output, controls, 1L)
-    is Some(bytes) else {
+    is Some(report) &&
+    @execution.checked_preparation_add_product(report, audit, 1L) is Some(bytes) else {
     return Err(Policy)
   }
   owner.phase = Selecting

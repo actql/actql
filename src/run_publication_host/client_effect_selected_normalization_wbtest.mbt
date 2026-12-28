@@ -366,5 +366,13 @@ test "a literal CREATE after a mapped Result refuses the whole ordered inventory
     issue_prepared_client_effect_selected_normalization(owner)
     is Err(Inventory(ProfileNotInstalled)),
   )
+  assert_true(
+    client_effect_normalization_profile_unavailable(
+      owner.candidate,
+      published_store=false,
+      allow_file_mutation=true,
+      allow_registered_command=false,
+    ),
+  )
   assert_true(owner.normalization is None)
 }

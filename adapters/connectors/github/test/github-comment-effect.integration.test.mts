@@ -638,7 +638,7 @@ test('Native CLI approval sends a registered GitHub comment once and a cold SDK 
 });
 
 async function prepareNativeCommentSubmission(setup: Installation, requestId: string,
-  rows: readonly GithubCommentRow[], document = setup.program(rows)) {
+  rows: readonly GithubCommentRow[], document = setup.program(rows), expectVerified = true) {
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli);
   const artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', resolveGithubClientPackage('@actql/local-node')));
@@ -656,12 +656,62 @@ async function prepareNativeCommentSubmission(setup: Installation, requestId: st
   await writeFile(plan, document, {flag: 'wx'});
   await writeFile(reference, issued.stdout, {flag: 'wx'});
   const checked = JSON.parse((await native('check', basename(plan), '--format', 'aql-json', '--json')).stdout);
-  assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
+  if (expectVerified) assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
   assert.equal(subjectChecks(setup.api).length, 0);
   const submissionFile = basename(reference);
   const submit = () => native('run', '--program-file', basename(plan), '--format', 'aql-json', '--json',
     '--submission-ref-file', submissionFile, '--request-id', requestId, '--operation-attempt-id', requestId);
-  return {native, submit, submissionFile, submissionRef: JSON.parse(issued.stdout) as ReturnType<Client['newSubmission']>};
+  return {native, submit, checked, submissionFile, submissionRef: JSON.parse(issued.stdout) as ReturnType<Client['newSubmission']>};
+}
+
+for (const entry of ['cli', 'sdk'] as const) {
+  test(`an installed ${entry.toUpperCase()} rejects an unavailable write profile during Check and before sending`, async t => {
+    const setup = await installation(t, {adoptedTransport: 'local'});
+    const document = JSON.parse(setup.program([githubCommentApprovalRow]));
+    const stage = document.stages[0];
+    const values = stage.steps[0].values;
+    values.schema.scratch = {type: 'string', nullable: false};
+    values.rows[0].scratch = 'unused';
+    stage.steps.push(entry === 'cli' ?
+      {from: 'selected', drop: ['scratch'], as: 'write_input'} :
+      {from: 'selected', rename: {scratch: 'unused'}, as: 'write_input'});
+    stage.results.rows.from = 'write_input';
+    const wire = JSON.stringify(document);
+    const requests = [...setup.api.seen()];
+
+    if (entry === 'cli') {
+      const {native, submit, checked, submissionFile, submissionRef} =
+        await prepareNativeCommentSubmission(setup, 'unavailable-write-cli',
+          [githubCommentApprovalRow], wire, false);
+      assert.deepEqual(checked.report.runnable,
+        {verdict: 'no', reasons: [{code: 'implementation_limit'}]});
+      await assert.rejects(submit(), {code: 1});
+      const saved = JSON.parse((await native('lookup-submission', '--submission-ref-file', submissionFile)).stdout);
+      assert.equal(saved.phase, 'preparation_failed');
+      assert.deepEqual(saved.submissionRef, submissionRef);
+      assert.equal(saved.problem.classification, 'implementation_limit');
+      assert.equal(saved.ref, undefined);
+    } else {
+      const host = await setup.openLocal();
+      try {
+        const client = await host.as();
+        const checked = await client.check(document, {kind: 'program', scope: 'bound_input'});
+        assert.equal(checked.outcome, 'completed', JSON.stringify(checked));
+        assert.deepEqual(checked.report.runnable,
+          {verdict: 'no', reasons: [{code: 'implementation_limit'}]});
+        const submissionRef = client.newSubmission({nonce: 'unavailable-write-sdk'});
+        await assert.rejects(client.startSource(wire, {format: 'json', submissionRef}),
+          {code: 'SubmissionPreparationFailed'});
+        const saved = await client.lookupSubmission(submissionRef);
+        assert.equal(saved.kind, 'preparation_failed');
+        assert.deepEqual(saved.submissionRef, submissionRef);
+        assert.equal(saved.problem.classification, 'implementation_limit');
+      } finally {
+        await host.close();
+      }
+    }
+    assert.deepEqual(setup.api.seen(), requests);
+  });
 }
 
 test('Native CLI submits a registered GitHub comment for SDK approval and cold recovery', async t => {

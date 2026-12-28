@@ -290,7 +290,7 @@ pub fn compile_native_local_effect(
       allow_registered_command=registered_mapping && matching_models,
     ) {
     Ok(selected) => selected
-    Err(Inventory(ProfileNotInstalled)) =>
+    Err(Inventory(ProfileNotInstalled | CompletionObserved)) =>
       return Err(NormalizationProfileNotInstalled)
     Err(_) => return Err(NormalizationUnavailable)
   }
