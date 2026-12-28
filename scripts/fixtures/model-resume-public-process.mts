@@ -87,6 +87,10 @@ type TelemetryContext = {context: typeof import('@opentelemetry/api').context;
   manager: import('@opentelemetry/api').ContextManager; parent: import('@opentelemetry/api').Context};
 
 const options = JSON.parse(readFileSync(0, 'utf8')) as FixtureArguments;
+const traceFile = process.env.ACTQL_TEST_MODEL_BATCH_BOUNDARY_TRACE;
+const batchTrace = traceFile && options.transport === 'https' && options.phase === 'batch-model-answers'
+  ? (await import('./model-batch-boundary-trace.mjs')).startModelBatchBoundaryTrace(traceFile)
+  : undefined;
 assert.ok(options.adopted || options.transport === 'https', 'Select a Native-adopted Host');
 const wallClockNow = Date.now.bind(Date);
 if (options.checkpointNowMs !== undefined) {
@@ -202,6 +206,7 @@ const {connect} = await import(runtime.client) as typeof import('@actql/node');
 const {getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, signCheckpointAnswer} = await import('@actql/sdk');
 const {openInstalledRemoteHttpHost} = await import(runtime.httpHost) as {openInstalledRemoteHttpHost: typeof openRemoteHost};
 const {cid} = await import(runtime.inferFixture) as typeof import('./installed-infer-fixture.mjs');
+batchTrace?.mark('runtime-imported');
 const {root, phase, transport = 'local', count = 1, acquired = false} = options;
 const queuedCancel = phase === 'approve-cancel-saved' ? {
   received: Promise.withResolvers<void>(), release: Promise.withResolvers<void>(),
@@ -693,10 +698,12 @@ async function openAdoptedModelProvider() {
     peer.once('error', reject);
     peer.listen(retainedEndpoint === undefined ? 0 : Number(new URL(retainedEndpoint).port), '127.0.0.1', resolve);
   });
+  batchTrace?.observeProvider(peer, (peer.address() as AddressInfo).port);
   if (retainedEndpoint === undefined) {
     const adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER;
     assert.ok(adopter, 'Adopted Model recovery needs the Native Model adopter');
     const endpoint = `https://localhost:${(peer.address() as AddressInfo).port}/v1/chat/completions`;
+    batchTrace?.mark('native-adopt-start');
     const adoption = spawnSync(process.execPath, [adopter, modelHostDirectory, endpoint,
       transport === 'https' ? 'remote' : 'local', certPath, '--result-answer',
       `--base-environment=${runtime.environment}`,
@@ -722,6 +729,7 @@ async function openAdoptedModelProvider() {
     {stdio: 'inherit', timeout: 30000});
     assert.ifError(adoption.error);
     assert.equal(adoption.status, 0, 'Native Model adoption failed');
+    batchTrace?.mark('native-adopt-end');
     if (!projectPolicyPreview) save('adopted-model-endpoint.json', endpoint);
   }
   setDefaultCACertificates([...getCACertificates('default'), certificate.toString('utf8')]);
@@ -751,6 +759,7 @@ const execute = async () => { try {
       metadataAccount = Buffer.from(JSON.stringify({...account, entries}));
     }
     let opening = true;
+    batchTrace?.mark('host-open-start');
     host = await openInstalledRemoteHttpHost({directory: path('host'), authenticate, observation,
       authorization: {principal: owner, connection: 'cli',
         realization: acquired ? 'duckdb-acquired' : 'source-free-values',
@@ -769,6 +778,7 @@ const execute = async () => { try {
         },
         observe}});
     opening = false;
+    batchTrace?.mark('host-open-end');
     const handler = host.handler;
     server = createServer({key: readFileSync(path('host.key')), cert: readFileSync(path('host.crt'))},
       queuedCancel === undefined ? handler : async (request, response) => {
@@ -776,11 +786,14 @@ const execute = async () => { try {
         return handler(request, response);
       });
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
+    batchTrace?.mark('https-listening');
+    batchTrace?.mark('sdk-connect-start');
     client = await connect({mode: 'remote', durability: 'durable',
       endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`,
       token: options.lookupAsAdoptedMetadata || options.sourceCaptureReadAs === 'foreign-principal'
         ? modelMetadataOnlyPrincipal : 'fixture-owner',
       ...(telemetry === undefined ? {} : {traceContext: () => options.observation!.parent})});
+    batchTrace?.mark('sdk-connect-end');
   } else {
     const adoptProject = options.projectModelPath !== undefined &&
       (phase === 'wait' || phase === 'project-listing-refused' || projectPolicyPreview);
@@ -935,7 +948,9 @@ const execute = async () => { try {
       const retained = () => readBatchCheckpoints(references).map(saved => ({
         resolutionCid: saved.resolution_cid, intent: saved.resume_intent, verified: saved.verified_wire,
       }));
+      batchTrace?.mark('answer-1-start');
       const first = await client!.resolveCheckpoints(mixedAnswers);
+      batchTrace?.mark('answer-1-end');
       assert.deepEqual((await client!.checkpoints()).items, [c]);
       const before = retained();
       assert.ok(before[0].intent);
@@ -951,7 +966,9 @@ const execute = async () => { try {
       assert.equal(originalClaim.state, 'claimed');
       assert.equal(originalClaim.generation, '1');
       assert.equal(JSON.parse(before[1].intent).state, 'pending');
+      batchTrace?.mark('answer-2-start');
       const second = await client!.resolveCheckpoints([approveA, rejectB, rejectC]);
+      batchTrace?.mark('answer-2-end');
       const after = retained();
       assert.deepEqual(after.slice(0, 2), before.slice(0, 2));
       assert.equal(after[2].intent, null);
