@@ -1942,8 +1942,8 @@ async function checkProjectCsvBindings() {
     'three-single': {local: ['orders', 'payments', 'customers']},
     'three-two-connections': {local: ['orders', 'payments'], accounts: ['customers']},
     'three-split': {local: ['orders'], billing: ['payments'], accounts: ['customers']},
-    'four-single': {local: ['orders', 'payments', 'customers', 'unused']},
-    'four-split': {local: ['orders', 'unused'], billing: ['payments'], accounts: ['customers']},
+    'four-single': {local: ['orders', 'payments', 'customers', 'order_tags']},
+    'four-split': {local: ['orders', 'order_tags'], billing: ['payments'], accounts: ['customers']},
   };
   const failures: unknown[] = [];
   for (const [name, layout] of Object.entries(layouts)) {
@@ -1952,14 +1952,14 @@ async function checkProjectCsvBindings() {
       return connection === undefined ? undefined : connection + '.' + name;
     }
     const customers = table('customers');
-    const unused = table('unused');
+    const tags = table('order_tags');
     const sql = 'SELECT o.id AS oid,p.id AS pid,' + (customers ? 'c.name,' : '') +
-      (unused ? 'u.name AS extra,' : '') + 'p.amount FROM local.orders o ' +
+      (tags ? 't.label AS tag,' : '') + 'p.amount FROM local.orders o ' +
       'LEFT JOIN ' + table('payments') + ' p ON o.customer_id=p.customer_id AND o.region=p.region ' +
       (customers ? 'LEFT JOIN ' + customers + ' c ON o.customer_id=c.id ' : '') +
-      (unused ? 'LEFT JOIN ' + unused + ' u ON o.customer_id=u.id ' : '') + 'ORDER BY oid,pid';
+      (tags ? 'LEFT JOIN ' + tags + ' t ON o.id=t.order_id ' : '') + 'ORDER BY oid,pid';
     const expected = projectCsvJoinRows.map(({oid, pid, name, amount}) => ({
-      oid, pid, ...(customers ? {name} : {}), ...(unused ? {extra: null} : {}), amount,
+      oid, pid, ...(customers ? {name} : {}), ...(tags ? {tag: oid === 'O2' ? 'priority' : null} : {}), amount,
     }));
     const queries = [
       ['select', 'SELECT id FROM local.orders ORDER BY id', ['O1', 'O2', 'O3', 'O4'].map(id => ({id}))],

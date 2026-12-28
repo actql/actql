@@ -1,20 +1,24 @@
 const tables = {
   orders: {
+    key: 'id',
     columns: {id: 'string', customer_id: 'string', region: 'string'},
     body: 'id,customer_id,region\nO1,C1,east\nO2,C2,west\nO3,C3,east\nO4,C4,west\n',
   },
   payments: {
+    key: 'id',
     columns: {id: 'string', customer_id: 'string', region: 'string', amount: 'int64'},
     body: 'id,customer_id,region,amount\nP1,C1,east,100\nP2,C1,east,200\nP3,C2,west,300\n' +
       'P4,C3,east,9007199254740993\nP5,C1,north,200\n',
   },
   customers: {
+    key: 'id',
     columns: {id: 'string', name: 'string'},
     body: 'id,name\nC1,One\nC2,Two\n',
   },
-  unused: {
-    columns: {id: 'string', name: 'string'},
-    body: 'id,name\nU1,unused\n',
+  order_tags: {
+    key: 'order_id',
+    columns: {order_id: 'string', label: 'string'},
+    body: 'order_id,label\nO2,priority\n',
   },
 } as const;
 
@@ -32,7 +36,7 @@ export function projectCsvBindingInputs(layout: Readonly<Record<string, readonly
     tables: Object.fromEntries(names.map(name => [name, {
       path: `${name}.csv`,
       columns: tables[name].columns,
-      key: ['id'],
+      key: [tables[name].key],
     }])),
   }]));
   return {files, connectors: {version: 'actql-connectors/0.1', connections}};
