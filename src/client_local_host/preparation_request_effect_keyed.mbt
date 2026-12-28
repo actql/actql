@@ -200,13 +200,16 @@ fn installed_effect_keyed_base_inventory(
   let children = plan.captures.length().to_int64() +
     @strategy.graph_task_count(plan.graph).to_int64() +
     2L
-  if children < 0L ||
-    children > 2147483647L - request_preparation_borrow_limit.to_int64() {
+  // Composed listings keep the prefix attempt beside the original lookup.
+  // Its reservation does not add a holding.
+  let prefix = if plan.captures.length() > 1 { 1L } else { 0L }
+  let reservations = request_preparation_borrow_limit.to_int64() +
+    children +
+    prefix
+  if children < 0L || reservations > 2147483647L {
     return None
   }
-  Some(
-    (request_preparation_borrow_limit + children.to_int(), children.to_int()),
-  )
+  Some((reservations.to_int(), children.to_int()))
 }
 
 ///|

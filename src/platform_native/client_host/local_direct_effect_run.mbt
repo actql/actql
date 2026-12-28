@@ -1684,16 +1684,22 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_direct_effect_in_original_read
   let (started, completed) = source_time
   let bound = self.first.bound
   let (host, captured, direct) = ports.with_request(journal, () => {
-    let (host, captured) = match
-      self.first.open_file_effect_source_host(
-        run,
-        bound,
-        self.acquisition.captured_inputs,
-        catalog=self.acquisition.catalog_captures,
-        keyed=self.lookup,
-      ) {
-      Ok(value) => value
-      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
+    let (host, captured) = match (self.effect_host, self.effect_capture) {
+      (Some(host), Some(captured)) if self.lookup is Some(_) &&
+        self.keyed_file is Some(_) => (host, captured)
+      (None, None) =>
+        match
+          self.first.open_file_effect_source_host(
+            run,
+            bound,
+            self.acquisition.captured_inputs,
+            catalog=self.acquisition.catalog_captures,
+            keyed=self.lookup,
+          ) {
+          Ok(value) => value
+          Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
+        }
+      _ => raise NativeLocalDirectFileEffectIssue::Unavailable
     }
     self.effect_host = Some(host)
     self.effect_capture = Some(captured)

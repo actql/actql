@@ -409,15 +409,12 @@ fn client_keyed_left_source_matches(
   }
   if left.composed is Some(original) &&
     original.origin is SourceEffectOrigin(parent) {
-    // A Source-only Effect retains both the captured listing and its same
-    // composed Effect binding. Neither a Model prefix nor another listing
-    // can replace the original Source/keyed tuple used by this file locator.
-    return left.source is Some(bound) &&
-      physical_equal(bound, source) &&
-      original.sources is [same] &&
-      physical_equal(same, source) &&
-      physical_equal(original.keyed, left.acquisition) &&
+    return physical_equal(original.keyed, left.acquisition) &&
       physical_equal(parent.keyed, left.acquisition) &&
+      (match left.source {
+        Some(bound) => physical_equal(bound, source)
+        None => original.sources.any(value => physical_equal(value, source))
+      }) &&
       client_keyed_left_available(left)
   }
   left.source is None &&
@@ -1344,12 +1341,12 @@ pub fn prepare_client_original_composed_keyed_inputs(
       // A Whole Source in this task has a supplied port, not a producer edge.
       if host is Some(host) && edge_index is Some(index) {
         guard target is @pipeline.Input(input) &&
-          @strategy.captured_task_input(
-            @strategy.captured_effect_run_dag(host),
+          borrow_composed_keyed_edge_input(
+            host,
             plan.task,
+            input,
             max_entries,
             max_name_bytes,
-            input_index=input,
             data_index=index,
           )
           is Ok(read) else {
@@ -1468,6 +1465,25 @@ pub fn prepare_client_original_composed_keyed_inputs(
     return Err(ForeignLeft)
   }
   Ok(inputs)
+}
+
+///|
+fn borrow_composed_keyed_edge_input(
+  host : @strategy.CapturedEffectRunDAG,
+  task : Int32,
+  input : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  data_index~ : Int32 = -1,
+) -> Result[@execution.ProducerRead, ClientKeyedRequestIssue] {
+  @strategy.captured_task_input(
+    @strategy.captured_effect_run_dag(host),
+    task,
+    max_entries,
+    max_name_bytes,
+    input_index=input,
+    data_index~,
+  ).map_err(_ => ForeignLeft)
 }
 
 ///|
@@ -1749,7 +1765,7 @@ pub fn client_composed_keyed_lookup_matches_host(
 fn client_composed_keyed_original_prefix_available(
   original : ClientComposedKeyedOriginal,
 ) -> Bool {
-  if original.origin is SourceEffectOrigin(bound) {
+  if original.origin is SourceEffectOrigin(bound) && original.host is None {
     return original.prefix is None &&
       original.completed is None &&
       client_effect_keyed_original_available(bound)
@@ -1777,7 +1793,7 @@ fn client_composed_keyed_original_prefix_available(
 fn client_composed_keyed_original_output(
   original : ClientComposedKeyedOriginal,
 ) -> @execution.CompletedOutput? {
-  if original.origin is SourceEffectOrigin(_) {
+  if original.origin is SourceEffectOrigin(_) && original.host is None {
     guard original.direct_output is Some(output) &&
       original.inputs is [(_, _, read)] &&
       original.sources is [source] &&

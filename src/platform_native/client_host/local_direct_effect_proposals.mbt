@@ -608,11 +608,8 @@ pub fn prepare_native_local_direct_effect_proposals(
     @checked.unit_import_cid_count(program, unit) == Some(count) else {
     raise NativeLocalEffectProposalStop::ImportsUnavailable
   }
-  if direct.keyed_publication is Some((lookup, _, _)) {
-    // The installed Source-only keyed component owns one completed Unit.
-    // Imported Units still need their individual captured import receipts.
-    guard count == 0 &&
-      @local.installed_effect_keyed_original(run, prepared, request)
+  let keyed = if direct.keyed_publication is Some((lookup, _, _)) {
+    guard @local.installed_effect_keyed_original(run, prepared, request)
       is Ok(original) &&
       @host.client_effect_keyed_cached_dependency_bodies(
         original, lookup, retention,
@@ -621,13 +618,23 @@ pub fn prepare_native_local_direct_effect_proposals(
       raise NativeLocalEffectProposalStop::ImportsUnavailable
     }
     held._retained_lookup_dependencies = bodies
-    let source = @local.prepare_installed_effect_keyed_source_unit(
-        run, prepared, request, plan, captured, lookup, retention, max_bytes, metadata_nodes,
-        metadata_depth,
-      )
-      .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
-      .require_native_local_effect_proposal(report)
-    held.keyed_source_unit = Some(source)
+    if count == 0 {
+      let source = @local.prepare_installed_effect_keyed_source_unit(
+          run, prepared, request, plan, captured, lookup, retention, max_bytes, metadata_nodes,
+          metadata_depth,
+        )
+        .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
+        .require_native_local_effect_proposal(report)
+      held.keyed_source_unit = Some(source)
+      None
+    } else {
+      guard direct._retained_publication is Some(_) else {
+        raise NativeLocalEffectProposalStop::ImportsUnavailable
+      }
+      Some((original, lookup, captured))
+    }
+  } else {
+    None
   }
   let producers : Array[Int32] = []
   if count > 0 {
@@ -709,6 +716,7 @@ pub fn prepare_native_local_direct_effect_proposals(
         unit,
         held.import_observations,
         report,
+        keyed~,
       )
       held.imports = Some(evidence)
       @host.client_effect_imported_invocation(evidence)
@@ -1283,6 +1291,11 @@ fn prepare_native_local_effect_result_imports(
   unit : Int32,
   observations : Array[@host.ClientEffectResultImportObservation],
   report : (NativeLocalEffectProposalIssue) -> Unit,
+  keyed~ : (
+    @host.ClientEffectKeyedOriginal,
+    @host.ClientKeyedLookupInput,
+    @strategy.CapturedEffectRunDAG,
+  )? = None,
 ) -> @host.ClientEffectImportedEvidence raise NativeLocalEffectProposalStop {
   guard held.construction is Some(construction) else {
     raise NativeLocalEffectProposalStop::ImportsUnavailable
@@ -1300,6 +1313,7 @@ fn prepare_native_local_effect_result_imports(
     1024,
     20,
     before_body=Some(before_body),
+    keyed~,
   )
   .map_err(issue => NativeLocalEffectProposalIssue::Imports(issue))
   .require_native_local_effect_proposal(report)

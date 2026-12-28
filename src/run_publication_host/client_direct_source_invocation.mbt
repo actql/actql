@@ -154,6 +154,7 @@ pub fn prepare_client_effect_direct_sources_publication(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  keyed~ : (ClientEffectKeyedOriginal, ClientKeyedLookupInput)? = None,
 ) -> Result[
   ClientEffectDirectSourcesPublication,
   @publication.RunEvidenceValueIssue,
@@ -170,6 +171,61 @@ pub fn prepare_client_effect_direct_sources_publication(
   }
   if compilation.compiled.serialization is Some(_) {
     return Err(@publication.RunEvidenceReferenceMismatch("content_generation"))
+  }
+  if keyed is Some((parent, lookup)) {
+    guard physical_equal(parent.prepared, prepared) &&
+      physical_equal(parent.compilation, compilation) &&
+      physical_equal(parent.definition, definition) &&
+      captures.length() > 1 &&
+      client_effect_keyed_lookup_sources_match(lookup, parent, captures) &&
+      parent.generic is Some(state) &&
+      state.sources.length() == sources.length() &&
+      state.sources.length() == identities.length() &&
+      state.sources.length() == inputs.length() else {
+      return Err(
+        @publication.RunEvidenceReferenceMismatch(
+          "keyed_effect_source_coverage",
+        ),
+      )
+    }
+    for index, source in state.sources {
+      if !physical_equal(source.identity, identities[index]) ||
+        !physical_equal(source.logical, inputs[index]) ||
+        !physical_equal(source.observation, sources[index]) {
+        return Err(
+          @publication.RunEvidenceReferenceMismatch(
+            "keyed_effect_source_original",
+          ),
+        )
+      }
+    }
+    let original = match
+      prepare_client_direct_source_inputs(
+        client_effect_program_view(prepared),
+        occurrences,
+        captures,
+        identities,
+        originals,
+        sources,
+        inputs,
+        authority_scope_cid,
+        data_policy_cid,
+        max_wire_bytes,
+        max_nodes,
+        max_depth,
+        preconsumer=true,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    return issue_client_effect_keyed_captured_invocation(
+      parent, lookup, admission, definition, capture_started_at, capture_completed_at,
+      max_wire_bytes, max_nodes, max_depth,
+    ).map(pair => {
+      owner: prepared,
+      source: { original, observation: pair.0, invocation: pair.1, },
+      run_definition_cid: @publication.publication_contract_identity(definition),
+    })
   }
   prepare_client_direct_source_observation(
     client_effect_program_view(prepared),

@@ -28,7 +28,7 @@ priv struct ClientEffectKeyedGenericCompletion {
 // remain on lookup.known; Store content_ref custody remains on its real Store.
 priv struct ClientEffectKeyedGenericState {
   lookup : ClientKeyedLookupInput
-  source : ClientEffectKeyedGenericSource
+  sources : Array[ClientEffectKeyedGenericSource]
   retention : @publication.PublicationContract
   mut observed_at : String?
   mut completed : ClientEffectKeyedGenericCompletion?
@@ -39,12 +39,20 @@ priv struct ClientEffectKeyedGenericState {
 fn client_effect_keyed_generic_metadata_phase(
   parent : ClientEffectKeyedOriginal,
   lookup : ClientKeyedLookupInput,
+  index : Int32,
+  identifying~ : Bool = false,
 ) -> Bool {
   client_effect_keyed_plan_graph_is_generic(parent.plan) &&
-  parent.generic is None &&
+  (match parent.generic {
+    None => index == 0
+    Some(state) =>
+      physical_equal(state.lookup, lookup) &&
+      state.sources.length() == index &&
+      state.observed_at is None
+  }) &&
   !lookup.closed &&
-  !lookup.growing &&
-  !lookup.identifying &&
+  lookup.growing == identifying &&
+  lookup.identifying == identifying &&
   lookup.left.lookup_issue is None &&
   lookup.left.requests == 0L &&
   lookup.left.attempts == 0L &&
@@ -73,32 +81,45 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  index~ : Int32 = 0,
 ) -> Result[@publication.PublicationContract, ClientKeyedRequestIssue] {
   guard max_bytes > 0 &&
     max_nodes > 0 &&
     max_depth > 0 &&
-    client_effect_keyed_generic_metadata_phase(parent, lookup) &&
+    client_effect_keyed_generic_metadata_phase(parent, lookup, index) &&
     client_effect_keyed_lookup_matches_parent(lookup, parent, parent.ledger) &&
     lookup.left.composed is Some(composed) &&
-    composed.sources is [source] &&
+    composed.sources.get(index) is Some(source) &&
     @query.captured_source_relation_identity_matches_source(identity, source) &&
     @query.captured_source_relation_dependency_bodies(identity, source)
     is Some(_) else {
     return Err(Assembly("foreign_generic_source_metadata"))
   }
-  guard client_effect_keyed_generic_metadata_phase(parent, lookup) else {
+  guard client_effect_keyed_generic_metadata_phase(parent, lookup, index) else {
     return Err(Assembly("claimed_generic_source_metadata"))
   }
   lookup.identifying = true
   defer {
     lookup.identifying = false
   }
+  let arrays = if index == 0 {
+    guard @execution.preparation_array_representation(
+        1L,
+        composed.sources.length().to_int64(),
+        false,
+      )
+      is Some(value) else {
+      return Err(Assembly("capacity_overflow"))
+    }
+    value
+  } else {
+    @execution.preparation_array_representation(0L, 0L, false).unwrap()
+  }
   let controls = @execution.preparation_representation_cost({
-    // Generic state H1/R6, Source H1/R9, retained parent Some H1/R1/W1,
-    // original variant/facts/Result/three-contract tuple and time Option.
-    record_headers: 8L,
-    reference_slots: 29L,
-    scalar_words: 6L,
+    // Fund the complete fixed-capacity source vector at its first entry.
+    record_headers: 8L + arrays.record_headers,
+    reference_slots: 29L + arrays.reference_slots,
+    scalar_words: 6L + arrays.scalar_words,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()
@@ -115,13 +136,13 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
   }
   let original : ClientInferSourceOriginal = if @row_host.row_captured_input_requirement_at(
       composed.captures,
-      0,
+      index,
     )
     is Some(requirement) {
     Query(requirement)
   } else if @row_host.row_captured_inputs_source_original_at(
       composed.captures,
-      0,
+      index,
     )
     is Some(acquisition) {
     Whole(acquisition)
@@ -223,11 +244,12 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
     max_nodes,
     max_depth,
     fn(_) {
-      guard parent.generic is None &&
-        !lookup.closed &&
-        lookup.left.lookup_issue is None &&
-        lookup.left.requests == 0L &&
-        lookup.left.attempts == 0L else {
+      guard client_effect_keyed_generic_metadata_phase(
+        parent,
+        lookup,
+        index,
+        identifying=true,
+      ) else {
         return Err(Assembly("retired_generic_source_metadata"))
       }
       match
@@ -327,40 +349,52 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
         request: document,
         request_cid,
       }
-      let state = {
-        lookup,
-        source,
-        retention,
-        observed_at: None,
-        completed: None,
-        bodies: None,
+      if parent.generic is Some(state) &&
+        @publication.publication_contract_identity(state.retention) !=
+        @publication.publication_contract_identity(retention) {
+        return Err(Assembly("foreign_generic_retention"))
       }
       Ok(
         keyed_protocol_built(
-          state,
+          (source, retention),
           contracts=[retention, source_retention, relation, ordering, scope],
           texts=[request_cid],
         ),
       )
     },
-    state => {
-      parent.generic = Some(state)
+    pair => {
+      let (source, retention) = pair
+      match parent.generic {
+        None => {
+          let sources = Array(capacity=composed.sources.length())
+          sources.push(source)
+          parent.generic = Some({
+            lookup,
+            sources,
+            retention,
+            observed_at: None,
+            completed: None,
+            bodies: None,
+          })
+        }
+        Some(state) => state.sources.push(source)
+      }
       Ok(())
     },
     copies=6,
   )
-  let state = match constructed {
+  let (source, _) = match constructed {
     Ok(settled) => settled.value
     Err(issue) => return Err(issue)
   }
-  let retention = state.retention
   guard !lookup.closed &&
     lookup.left.lookup_issue is None &&
-    parent.generic is Some(same) &&
-    physical_equal(same, state) else {
+    parent.generic is Some(state) &&
+    state.sources.get(index) is Some(same) &&
+    physical_equal(same, source) else {
     return Err(Assembly("retired_generic_source_metadata"))
   }
-  Ok(retention)
+  Ok(state.retention)
 }
 
 ///|
@@ -376,6 +410,8 @@ pub fn finish_client_effect_keyed_generic_publication_input(
 ) -> Result[@execution.SuppliedRelationRead, ClientKeyedRequestIssue] {
   guard parent.generic is Some(state) &&
     physical_equal(state.lookup, lookup) &&
+    lookup.left.composed is Some(original) &&
+    state.sources.length() == original.sources.length() &&
     !lookup.closed &&
     !lookup.growing &&
     !lookup.identifying &&

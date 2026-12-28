@@ -398,6 +398,7 @@ pub fn issue_installed_effect_direct_sources_invocation(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  keyed~ : @publication_host.ClientKeyedLookupInput? = None,
 ) -> Result[
   @publication_host.ClientEffectDirectSourcesPublication,
   ClientClosedValuesPreparationIssue,
@@ -478,11 +479,36 @@ pub fn issue_installed_effect_direct_sources_invocation(
   if !matches {
     return Err(ForeignOriginal)
   }
+  let keyed = match keyed {
+    None => None
+    Some(lookup) => {
+      guard plan.keyed_original is Some(parent) &&
+        @publication_host.client_keyed_lookup_dag_matches(lookup, dag) else {
+        return Err(ForeignOriginal)
+      }
+      Some((parent, lookup))
+    }
+  }
   match
     @publication_host.prepare_client_effect_direct_sources_publication(
-      prepared, compilation, admission, definition, direct, sources, identities,
-      originals, source_evidence, input_logical, authority, policy, started, completed,
-      max_bytes, max_nodes, max_depth,
+      prepared,
+      compilation,
+      admission,
+      definition,
+      direct,
+      sources,
+      identities,
+      originals,
+      source_evidence,
+      input_logical,
+      authority,
+      policy,
+      started,
+      completed,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      keyed~,
     ) {
     Err(issue) => Err(PublicationInvocation(issue))
     Ok(value) => {

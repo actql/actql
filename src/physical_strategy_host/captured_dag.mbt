@@ -673,6 +673,7 @@ fn open_effect_run_captures(
   ledger : @resources.Ledger,
   supplied : Array[@execution.CapturedRows],
   pending_acquisitions~ : Bool = false,
+  deferred_source_keyed~ : Bool = false,
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
   if checked.computation.graph_value().source_free_root_value() {
     return Err(UnsupportedGraph)
@@ -689,6 +690,7 @@ fn open_effect_run_captures(
       ledger,
       supplied,
       pending_acquisitions~,
+      deferred_source_keyed~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -740,6 +742,27 @@ pub fn open_captured_effect_keyed_source_run_dag(
     ledger,
     task,
     read,
+  )
+}
+
+///|
+pub fn open_captured_effect_deferred_keyed_source_run_dag(
+  checked : CheckedEffectRunDAG,
+  sources : Array[(Int32, @query.CapturedInputSource)],
+  ledger : @resources.Ledger,
+  task : Int32,
+) -> Result[CapturedEffectRunDAG, RunIssue] {
+  let graph = checked.computation.graph_value()
+  guard @graph.graph_keyed_effect_plan_input(graph) is Some(slot) &&
+    slot.consumer == task else {
+    return Err(ForeignCapture)
+  }
+  open_effect_run_captures(
+    checked,
+    sources,
+    ledger,
+    [],
+    deferred_source_keyed=true,
   )
 }
 
@@ -960,6 +983,7 @@ fn open_checked_dag(
   retained_models~ : Array[(Int32, Int32, @execution.CompletedOutput)] = [],
   retained_source_tasks~ : Array[(Int32, @execution.CompletedOutput)] = [],
   deferred_keyed~ : (Int32, Int32)? = None,
+  deferred_source_keyed~ : Bool = false,
   pending_acquisitions~ : Bool = false,
   pending_source_inputs~ : Bool = false,
 ) -> Result[CapturedDAG, RunIssue] {
@@ -1100,6 +1124,8 @@ fn open_checked_dag(
   if !graph_ordered_inputs_complete(graph) &&
     retained_task is None &&
     !retained_keyed_input &&
+    !(deferred_source_keyed &&
+    @graph.graph_keyed_effect_plan_input(graph) is Some(_)) &&
     !deferred_keyed
     .map(original => {
       graph_keyed_model_plan_inputs_complete(graph, original.0, original.1)
@@ -3397,6 +3423,33 @@ pub fn bind_captured_effect_completed_keyed_input(
     is Some(graph) else {
     return Err(NotReady)
   }
+  bind_captured_effect_keyed_input(run, graph, task, read)
+}
+
+///|
+pub fn bind_captured_effect_completed_keyed_source_input(
+  value : CapturedEffectRunDAG,
+  task : Int32,
+  read : @execution.SuppliedRelationRead,
+) -> Result[Unit, RunIssue] {
+  let run = value.captured
+  guard next_captured_task(run) == Some(task) &&
+    run.managed_selections[task] is None &&
+    !captured_task_activation_pending(run) &&
+    @graph.graph_with_completed_keyed_effect_input(run.graph, task, read)
+    is Some(graph) else {
+    return Err(NotReady)
+  }
+  bind_captured_effect_keyed_input(run, graph, task, read)
+}
+
+///|
+fn bind_captured_effect_keyed_input(
+  run : CapturedDAG,
+  graph : CheckedDAG,
+  task : Int32,
+  read : @execution.SuppliedRelationRead,
+) -> Result[Unit, RunIssue] {
   let slots = graph
     .supplied_slots_iter()
     .filter(slot => {

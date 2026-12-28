@@ -243,7 +243,12 @@ fn issue_client_task_plan_graph(
     Some(component) => [component]
     None => infers
   }
-  let mut planned_inputs = @strategy.graph_ordered_inputs_complete(graph)
+  let mut planned_inputs = @strategy.graph_ordered_inputs_complete(graph) ||
+    (
+      effects &&
+      components.is_empty() &&
+      @strategy_view.graph_keyed_effect_plan_input(graph) is Some(_)
+    )
   if !planned_inputs {
     for component in components {
       if physical_equal(component.owner, value) &&

@@ -301,8 +301,8 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
       plan,
       self.compiled,
       publisher,
-      capture,
-      source,
+      [capture],
+      [source],
       lookup,
       ledger,
       quantum,
@@ -325,8 +325,8 @@ async fn drive_site_keyed_input(
   plan : NativeLocalSiteKeyedPlan,
   compiled : @host.ClientCompiledRun,
   publisher : NativeLocalPublisherBinding,
-  capture : @rows.RowSourceCapture,
-  source : @execution_query.CapturedInputSource,
+  captures : Array[@rows.RowSourceCapture],
+  sources : Array[@execution_query.CapturedInputSource],
   lookup : @host.ClientKeyedLookupInput,
   ledger : @resources.Ledger,
   quantum : Int32,
@@ -349,6 +349,7 @@ async fn drive_site_keyed_input(
   // The physical Read and its caller own authority for a new response and
   // the final capture. Assembling or reusing a retained response only
   // borrows that exact Read; it never reopens the connector.
+  let reads = captures.map(@rows.row_capture_original_read)
   while true {
     match
       @host.next_client_keyed_lookup_read(
@@ -408,11 +409,17 @@ async fn drive_site_keyed_input(
           ledger,
           current,
           locate: async fn() noraise {
-            guard @rows.row_capture_original_read(capture) is Some(read) &&
-              @host.start_client_keyed_file_locator(
-                lookup, request, source, read,
-              )
-              is Ok(locator) else {
+            let selected = match (reads, sources) {
+              ([Some(read)], [source]) =>
+                @host.start_client_keyed_file_locator(
+                  lookup, request, source, read,
+                )
+              _ =>
+                @host.start_client_composed_keyed_file_locator(
+                  lookup, request, sources, reads,
+                )
+            }
+            guard selected is Ok(locator) else {
               return Err("OriginalKeyedLocatorUnavailable")
             }
             defer @host.cancel_client_keyed_file_locator(locator)

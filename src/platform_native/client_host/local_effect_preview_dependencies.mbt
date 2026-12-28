@@ -125,9 +125,10 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     policy_bodies.length().to_int64() +
     (if values_policy is Some(_) { 1L } else { 0L }) +
     (if values_scope is Some(_) { 1L } else { 0L })
-  entries += if keyed is Some(_) {
-    // The same checked Source Unit emits a scope and Result retention body.
-    proposals._retained_lookup_dependencies.length().to_int64() + 2L
+  entries += if direct.keyed_publication is Some(_) {
+    // The retained lookup already includes the source relations and schemas.
+    proposals._retained_lookup_dependencies.length().to_int64() +
+    (if keyed is Some(_) { 2L } else { 0L })
   } else {
     2L * direct.identities.length().to_int64()
   }
@@ -151,7 +152,9 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     }
     // One combined scope plus a Manifest, observation and at most one
     // derived Relation per checked producer.
-    entries += 1L + 3L * units.length().to_int64()
+    entries += 1L +
+      3L * units.length().to_int64() +
+      (if direct.keyed_publication is Some(_) { 1L } else { 0L })
     for entry in proposals.unit_results {
       guard @strategy.captured_effect_local_result_at(
           proposals.inputs,
@@ -249,15 +252,17 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   }
   // The Source relations and schemas are distinct from the completed Result.
   // Borrow the preimages already backed by each original Source identity scan.
-  if keyed is Some(source) {
+  if direct.keyed_publication is Some(_) {
     for body in proposals._retained_lookup_dependencies {
       retain(body)
     }
-    for
-      (kind, cid, wire) in @host.client_effect_keyed_source_unit_metadata_bodies(
-        source,
-      ) {
-      append(kind, cid, wire)
+    if keyed is Some(source) {
+      for
+        (kind, cid, wire) in @host.client_effect_keyed_source_unit_metadata_bodies(
+          source,
+        ) {
+        append(kind, cid, wire)
+      }
     }
   } else {
     for index, identity in direct.identities {

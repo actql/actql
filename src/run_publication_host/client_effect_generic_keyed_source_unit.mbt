@@ -31,11 +31,9 @@ fn prepare_client_effect_generic_keyed_source_unit(
 ) -> Result[ClientEffectKeyedSourceUnit, ClientEffectAcquiredEvidenceIssue] {
   guard client_effect_keyed_source_host_matches(parent, lookup, host) &&
     state.completed is Some(completed) &&
+    state.sources is [source] &&
     @publication.result_retention_bounds_equal(completed.retention, retention) &&
-    @publication.result_retention_bounds_equal(
-      state.source.retention,
-      retention,
-    ) &&
+    @publication.result_retention_bounds_equal(source.retention, retention) &&
     client_keyed_acquisition_coordinates(parent.keyed) is Some((unit, _, _)) else {
     return Err(Invocation(ForeignCapturedInput))
   }
@@ -50,12 +48,12 @@ fn prepare_client_effect_generic_keyed_source_unit(
     return Err(Invocation(MissingUnit))
   }
   let observations = [
-    @publication.run_evidence_value_identity(state.source.observation),
+    @publication.run_evidence_value_identity(source.observation),
     @publication.run_evidence_value_identity(completed.observation.source),
   ]
   let scope = match
     @publication.issue_combined_acquisition_scope(
-      [state.source.scope, completed.scope],
+      [source.scope, completed.scope],
       max_bytes,
       max_nodes,
       max_depth,
@@ -82,7 +80,7 @@ fn prepare_client_effect_generic_keyed_source_unit(
     Err(issue) => return Err(Invocation(issue))
   }
   let relations = [
-    @publication.publication_contract_identity(state.source.relation),
+    @publication.publication_contract_identity(source.relation),
     @publication.publication_contract_identity(completed.relation),
   ]
   relations.sort_by(@canonical_value.compare_utf16)

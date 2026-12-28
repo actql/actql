@@ -183,6 +183,7 @@ type CapturedFileLocator
 pub enum CapturedFileLocatorPoll {
   CapturedFileLocatorContinue
   CapturedFileLocatorComplete(String)
+  CapturedFileLocatorAbsent
   CapturedFileLocatorFailed
 }
 

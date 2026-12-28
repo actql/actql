@@ -1157,8 +1157,20 @@ pub fn client_keyed_lookup_dag_matches(
     KeyedPure(value) => value
     KeyedEffect(value) => client_effect_program_view(value)
   }
-  physical_equal(@strategy.captured_dag_graph(run), prepared.graph) &&
-  physical_equal(@strategy.captured_dag_ledger(run), lookup.ledger)
+  physical_equal(@strategy.captured_dag_ledger(run), lookup.ledger) &&
+  (
+    physical_equal(@strategy.captured_dag_graph(run), prepared.graph) ||
+    (
+      lookup.left.composed is Some(original) &&
+      original.origin is SourceEffectOrigin(_) &&
+      original.host is Some(host) &&
+      @strategy.captured_effect_run_matches_preparation(
+        host,
+        run,
+        prepared.graph,
+      )
+    )
+  )
 }
 
 ///|

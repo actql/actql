@@ -560,6 +560,10 @@ fn NativeLocalFileEffectWork::close_direct_request(
     Ok(true) => ()
   }
   if run is Some(managed) &&
+    !@local.cleanup_installed_effect_keyed_prefix(managed) {
+    return Ok(false)
+  }
+  if run is Some(managed) &&
     @local.quiesce_installed_managed_run(managed) is Err(issue) {
     return Err(Managed(issue))
   }

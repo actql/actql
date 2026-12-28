@@ -75,6 +75,94 @@ pub fn graph_ordered_inputs_complete(graph : CheckedDAG) -> Bool {
 }
 
 ///|
+// Source-only Effects may defer exactly the input of the single checked
+// Keyed request. Resolve its declaration to a pipeline input (request ordinals
+// exclude imported Result inputs).
+pub fn graph_keyed_effect_plan_input(graph : CheckedDAG) -> LocalInputSlot? {
+  guard graph_program_has_effects(graph) else { return None }
+  let identity = @checked.source_identity(graph.program)
+  let mut deferred = None
+  for index in 0..<@checked.source_execution_count(graph.program) {
+    let check = @checked.source_execution_at(graph.program, index).unwrap()
+    guard @checked.source_execution_kind(check)
+      is @checked.KeyedRequest(binding) else {
+      continue
+    }
+    let subject = @checked.source_execution_subject(check)
+    let stage = subject.stage
+    let step = @acquisition.keyed_join_step(binding.join)
+    guard deferred is None &&
+      physical_equal(subject.owner, identity) &&
+      binding.stage == stage &&
+      subject.input == @acquisition.keyed_join_input(binding.join) &&
+      @context.program_identity_stage_requests(identity, stage)
+      is Some(requests) &&
+      @acquisition.pipeline_request_at(requests, subject.input)
+      is Some(@acquisition.Keyed(mode, request)) &&
+      subject.request is @acquisition.Keyed(original_mode, original_request) &&
+      physical_equal(mode, original_mode) &&
+      physical_equal(request, original_request) &&
+      physical_equal(@acquisition.keyed_join_request(binding.join), request) &&
+      graph_stage_operation_task(graph, stage, step) is Some(consumer) &&
+      graph.owners.get(consumer) is Some(owner) &&
+      graph.selected_steps[consumer] is None &&
+      @checked.unit_pipeline(graph.program, stage) is Some(pipeline) else {
+      return None
+    }
+    let prepared = @lower.bound_preparation(owner)
+    guard physical_equal(@lower.pipeline(prepared), pipeline) &&
+      @lower.node_at(prepared, step) is Some(join) &&
+      @lower.node_input_target(join, 0) ==
+      Some(@acquisition.keyed_join_left(binding.join)) &&
+      @pipeline.lookup(
+        pipeline,
+        @acquisition.declaration(subject.source).input_name,
+      )
+      is Some(@pipeline.Input(input)) &&
+      @lower.node_input_target(join, 1) == Some(@pipeline.Input(input)) else {
+      return None
+    }
+    deferred = Some({
+      consumer,
+      input,
+      source_input: input,
+      operation_input: None,
+    })
+  }
+  guard ordered_data_inputs_complete(
+    graph.input_counts,
+    graph.data,
+    supplied_slots=graph.supplied_slots,
+    deferred_slot=deferred,
+    captured_prefix=graph.captured_prefix,
+  ) else {
+    return None
+  }
+  deferred
+}
+
+///|
+pub fn graph_with_completed_keyed_effect_input(
+  graph : CheckedDAG,
+  task : Int32,
+  read : @execution.SuppliedRelationRead,
+) -> CheckedDAG? {
+  guard graph_keyed_effect_plan_input(graph) is Some(slot) &&
+    task == slot.consumer &&
+    @execution.supplied_relation_read_matches_input(
+      read,
+      graph.owners[task],
+      slot.source_input,
+    ) &&
+    @execution.supplied_relation_read_available(read) else {
+    return None
+  }
+  let supplied_slots = graph.supplied_slots.copy()
+  supplied_slots.push(slot)
+  Some({ ..graph, supplied_slots, })
+}
+
+///|
 // Plan-only coordinates from the SAME checked Direct requests. Inline Sources
 // beside an imported Unit have no produced data edge yet. Recording that exact
 // original input obligation is not a live supplied read or a completed task.

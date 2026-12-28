@@ -23,6 +23,7 @@ struct CapturedFileLocator {
 pub enum CapturedFileLocatorPoll {
   CapturedFileLocatorContinue
   CapturedFileLocatorComplete(String)
+  CapturedFileLocatorAbsent
   CapturedFileLocatorFailed
 }
 
@@ -173,12 +174,12 @@ pub fn advance_captured_file_locator(
     return CapturedFileLocatorContinue
   }
   if cursor.row == @execution.supplied_relation_read_row_count(cursor.read) {
-    guard cursor.found is Some(path) else {
-      return captured_file_locator_fail(cursor)
+    let found = cursor.found
+    cancel_captured_file_locator(cursor)
+    return match found {
+      Some(path) => CapturedFileLocatorComplete(path)
+      None => CapturedFileLocatorAbsent
     }
-    cursor.closed = true
-    cursor.found = None
-    return CapturedFileLocatorComplete(path)
   }
   match
     @execution.supplied_relation_read_cell(
