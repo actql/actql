@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {fileURLToPath} from 'node:url';
 import {assertAllTestsPassed, nodeTestArguments} from '../test-execution.mjs';
 
 const selections = {
@@ -54,10 +54,6 @@ for (const name of ['NODE_PATH','NODE_OPTIONS','MOON_HOME','ACTQL_LOCAL_SOURCE_P
   'ACTQL_LOCAL_EFFECT_PROFILE','ACTQL_LOCAL_STATE_DIR']) delete env[name];
 
 const file = join(consumer,'adapters/host-node/source-multi-infer-evidence-public.test.mjs');
-if (group === 'rv17') {
-  const observer = pathToFileURL(join(repository, 'scripts/fixtures/observe-d111-rv17.mjs')).href;
-  env.NODE_OPTIONS = '--import=' + observer;
-}
 const args = nodeTestArguments(['--test-name-pattern='+selection.pattern, file]);
 args[1] = '--test-reporter='+join(consumer,'scripts/test-execution-reporter.mjs');
 const result = spawnSync(process.execPath,args,{cwd:consumer, env, encoding:'utf8',
@@ -113,8 +109,7 @@ function rv17OriginalHandoff(db, root) {
 
 // Preserve public test receipts and counts, excluding local keys and raw journals.
 const recorded = ['run-ref.json','submission-ref.json','stop.json','recovery.json','failed-recovery.json',
-  'first-saved-cold.json','empty-middle-result.json','empty-middle-cold.json',
-  ...(group === 'rv17' && result.status !== 0 ? ['rv17-cut.jsonl'] : [])];
+  'first-saved-cold.json','empty-middle-result.json','empty-middle-cold.json'];
 for (const name of readdirSync(scratch).filter(name=>name.startsWith('actql-source-'))) {
   const root = join(scratch,name);
   const target = join(evidence,group+'-originals',name);
