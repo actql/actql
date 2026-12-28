@@ -191,7 +191,7 @@ fn NativeLocalHostConnection::bootstrap_signing_originals_in_original_open(
     original.bootstrap_read_stage(self.database, crypto, (queries, _) => {
       let selections = if initialize_effect_signing {
         let initial = selections.copy()
-        for effect in self.initial_effect_signing_installations() {
+        for effect in self.configured_effect_signing_installations() {
           if !initial.any(item => {
               item.key_configuration_file == effect.key_configuration_file
             }) {

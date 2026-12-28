@@ -213,7 +213,8 @@ fn NativeLocalHostConnection::check_registered_grant_locked(
   }
   // Only current projection metadata is read, never secret key bytes. Missing
   // old originals cannot be backfilled from a fresh stat or current PEM.
-  self.session.source_root
+  self
+  .signing_installation_root(key_file.name, scope.checkpoint_kind)
   .restore_private_file_projection(projection)
   .map(_ => ())
   .map_err(_ => CustodyLost)

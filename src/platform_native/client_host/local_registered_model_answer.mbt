@@ -1466,7 +1466,9 @@ fn read_registered_reviewer_key_in_snapshot(
     is Ok(payload) &&
     read_local_signing_installation_record(host, file, payload)
     is Ok((original, Some(public_key))) &&
-    host.session.source_root.restore_private_file_projection(original)
+    host
+    .signing_installation_root(file.name, installation.checkpoint_kind)
+    .restore_private_file_projection(original)
     is Ok(projection) else {
     return Err(CustodyLost)
   }

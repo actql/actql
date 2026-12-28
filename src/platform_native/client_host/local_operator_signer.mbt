@@ -300,9 +300,10 @@ fn NativeLocalAdoptionSession::selected_effect_answer_installation(
 }
 
 ///|
-// Only called in the first adopted Read. A signer name identifies the
-// already selected registration and its physical original in the same root.
-fn NativeLocalHostConnection::initial_effect_signing_installations(
+// Match the operator's named key to the adopted registration. The Key
+// declaration belongs to Source, while its physical file belongs to the Host
+// configuration's retained root.
+fn NativeLocalHostConnection::configured_effect_signing_installations(
   self : Self,
 ) -> Array[NativeLocalSigningInstallationSelection] {
   let session = self.session
@@ -315,12 +316,14 @@ fn NativeLocalHostConnection::initial_effect_signing_installations(
     return []
   }
   let operator_root = match session.settings.operator_host {
-    Some(original) => original.root
+    Some(original) => {
+      guard original.check_current() is Ok(_) else { return [] }
+      original.root
+    }
     None => session.source_root
   }
-  guard session.source_root.private_ownership() is Ok(source) &&
-    operator_root.private_ownership() is Ok(operator) &&
-    source == operator else {
+  guard session.source_root.private_ownership() is Ok(_) &&
+    operator_root.private_ownership() is Ok(_) else {
     return []
   }
   let installations : Array[NativeLocalSigningInstallationSelection] = []
@@ -354,6 +357,9 @@ fn NativeLocalHostConnection::initial_effect_signing_installations(
       guard signers.signer_at(index) is Some(candidate) &&
         registered_project_installation_file(candidate.private_key_file()) ==
         Some(private_file) &&
+        registered_project_installation_file(candidate.public_key_file())
+        is Some(public_file) &&
+        private_file != public_file &&
         installed.operator_effect_selection(kind, Some(candidate.name()))
         is Some(_) else {
         continue
@@ -363,6 +369,37 @@ fn NativeLocalHostConnection::initial_effect_signing_installations(
     }
   }
   installations
+}
+
+///|
+// Both capture and restore use the root retained by the already adopted Host
+// selector. The authenticated file projection still binds its exact root and
+// generation, including when the operator and Source roots are separate.
+fn NativeLocalHostConnection::configured_effect_signing_root(
+  self : Self,
+  configuration_file : String,
+) -> @filesystem.Root? {
+  guard self.session.settings.operator_host is Some(operator) &&
+    self
+    .configured_effect_signing_installations()
+    .any(selection => selection.key_configuration_file == configuration_file) else {
+    return None
+  }
+  Some(operator.root)
+}
+
+///|
+fn NativeLocalHostConnection::signing_installation_root(
+  self : Self,
+  configuration_file : String,
+  kind : @checkpoint.CheckpointKind,
+) -> @filesystem.Root {
+  if kind is (@checkpoint.EffectSet | @checkpoint.ReadAccess) {
+    return self
+      .configured_effect_signing_root(configuration_file)
+      .unwrap_or(self.session.source_root)
+  }
+  self.session.source_root
 }
 
 ///|
