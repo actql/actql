@@ -94,6 +94,8 @@ pub fn observed_http_unsigned_decimal(String) -> Int64?
 
 pub fn observed_http_unsigned_header(Array[(String, String)], String) -> Int64?
 
+pub fn original_http_deadline(Double, Double, Double, Bool) -> OriginalHttpDeadline
+
 pub fn registered_sdk_credential_wire_position_valid(String, String, String, Double) -> Bool
 
 pub fn registered_sdk_request_header_count_valid(Double) -> Bool
@@ -414,6 +416,11 @@ pub(all) enum OAuthRefreshIssue[Issue] {
   InvalidClock
   Invalidated
   UnconfirmedRefresh
+}
+
+pub(all) struct OriginalHttpDeadline {
+  remaining : Double
+  keyed : Bool
 }
 
 pub(all) struct ProjectHttpProfileParameter {

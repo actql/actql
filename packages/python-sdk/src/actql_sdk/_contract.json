@@ -21143,6 +21143,11 @@
     "maxReviewBytes": 1048576,
     "maxResolveItems": 16
   },
+  "checkpoint_candidate_limits": {
+    "maxWireBytes": 16384,
+    "maxNodes": 16384,
+    "maxDepth": 64
+  },
   "result_description_limits": {
     "maxWireBytes": 1048576,
     "maxNodes": 10000,

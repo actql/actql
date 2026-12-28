@@ -2333,6 +2333,7 @@ export declare function validCheckOutcomeContract(value: unknown): value is Wire
 // Linked MoonBit wire policy.
 import type {WireRunView, WireControlCommand, WireControlOperationRef} from './interactive-control.generated.js';
 import type {WireAttachedRun, WireConnection, WireOwnerCursor, WireOwnerObservations, WireOwnerRef, WireRunRef} from './index.js';
+export declare function originalHttpDeadline(now: number, expiresAt: number, operationTimeout: number, keyed: boolean): Readonly<{remaining: number; keyed: boolean}>;
 export declare function clientErrorHttpStatus(code: string): number;
 export declare function clientPublicHttpError(code: string): Readonly<{status: number; code: string}>;
 export declare function validWaitWireFields(until: unknown, since: unknown): boolean;
@@ -2541,6 +2542,7 @@ type RequestLimits = Readonly<{
   resources: Readonly<{maxQueryLength: number; maxListItems: number; maxInspectBytes: number;
     maxPeekFields: number; maxPeekRows: number; maxPeekBytes: number}>;
   description: Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
+  checkpointCandidate: RequestLimits['description'];
 }>;
 type RequestShape = (value: unknown) => boolean;
 type RequestShapes = Readonly<{

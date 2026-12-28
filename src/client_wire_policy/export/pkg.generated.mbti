@@ -3,6 +3,7 @@ package "actql/actql/client_wire_policy/export"
 
 import {
   "actql/actql/client_wire_policy",
+  "actql/actql/connector_io",
 }
 
 // Values
@@ -75,6 +76,8 @@ pub fn model_http_credential_environment_valid(String) -> Bool
 pub fn node_startup_file_platform(String, String) -> WireValue
 
 pub fn node_startup_state_root(Bool, String, (String) -> String, (String) -> String) -> WireValue
+
+pub fn original_http_deadline(Double, Double, Double, Bool) -> @connector_io.OriginalHttpDeadline
 
 pub fn own_credential_response_header_names(WireValue, WireValue, () -> FixedArray[String]) -> FixedArray[String]
 

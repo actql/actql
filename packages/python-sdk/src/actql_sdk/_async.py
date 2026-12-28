@@ -460,7 +460,8 @@ class AsyncClient:
                 or type(value['items']) is not list or len(value['items']) > body['limit']
                 or not all(wire.valid(item, 'checkpoint_summary') for item in value['items'])
                 or len({item['checkpointCid'] for item in value['items']}) != len(value['items'])
-                or 'next' in value and not wire.bounded_text(value['next'], 512)):
+                or 'next' in value and not wire.bounded_text(value['next'],
+                                                             wire.CHECKPOINT_LIMITS['maxCursorLength'])):
             raise ClientError('InvalidHostCheckpointPage')
         if 'checkpointId' in body and ('next' in value or len(value['items']) > 1
                 or any(item['checkpointId'] != body['checkpointId'] for item in value['items'])):
@@ -514,7 +515,7 @@ class AsyncClient:
 
     def resolve_checkpoints(self, items, *, signer=None):
         captured = snapshot(thaw(items))
-        if type(captured) is not list or not 1 <= len(captured) <= 16:
+        if type(captured) is not list or not 1 <= len(captured) <= wire.CHECKPOINT_LIMITS['maxResolveItems']:
             raise ClientError('InvalidCheckpointAnswers')
         if any(not wire.valid(item, 'resolve_item') for item in captured):
             signer = capture_signer(self._signer if signer is None else signer)

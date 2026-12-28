@@ -5,6 +5,10 @@ from ._wire_codec import (CONTRACT, SCHEMAS, valid as valid, utf16_length, corre
                           negotiated as negotiated_contract)
 
 
+CHECKPOINT_LIMITS = CONTRACT['checkpoint_limits']
+RESULT_DESCRIPTION_LIMITS = CONTRACT['result_description_limits']
+
+
 def bounded_text(value, limit=256):
     return valid(value, {'type': 'string', 'minLength': 1, 'maxLength': limit,
                          'pattern': r'^[^\u0000-\u001f\u007f]+(?![\s\S])'})
@@ -167,12 +171,17 @@ def valid_body(operation, body):
     if operation in ('lookup-request', 'cancel-request'):
         return bounded_text(body['requestId'])
     if operation == 'checkpoints':
-        return valid(body['limit'], {'type': 'integer', 'minimum': 1, 'maximum': 100}) and (body['after'] == '' or bounded_text(body['after'], 512))
+        return (valid(body['limit'], {'type': 'integer', 'minimum': 1,
+                                      'maximum': CHECKPOINT_LIMITS['maxPageItems']})
+                and (body['after'] == '' or bounded_text(body['after'], CHECKPOINT_LIMITS['maxCursorLength'])))
     if operation == 'checkpoint-review':
-        return valid(body['checkpointCid'], {'type': 'string', 'pattern': '^sha256:[0-9a-f]{64}$'}) and valid(body['maxBytes'], {'type': 'integer', 'minimum': 1, 'maximum': 1048576})
+        return (valid(body['checkpointCid'], {'type': 'string', 'pattern': '^sha256:[0-9a-f]{64}$'})
+                and valid(body['maxBytes'], {'type': 'integer', 'minimum': 1,
+                                             'maximum': CHECKPOINT_LIMITS['maxReviewBytes']}))
     if operation == 'resolve':
         items = body['items']
-        return (type(items) is list and 1 <= len(items) <= 16 and all(valid(item, 'resolve_item') for item in items)
+        return (type(items) is list and 1 <= len(items) <= CHECKPOINT_LIMITS['maxResolveItems']
+                and all(valid(item, 'resolve_item') for item in items)
                 and len({item['checkpointCid'] for item in items}) == len(items))
     if 'ref' not in body or not valid(body['ref'], 'run_ref'):
         return False
@@ -186,7 +195,7 @@ def valid_body(operation, body):
             return False
         if operation == 'result-describe':
             return all(valid(body[key], {'type': 'integer', 'minimum': 1, 'maximum': limit})
-                       for key, limit in {'maxWireBytes': 1048576, 'maxNodes': 10000, 'maxDepth': 64}.items())
+                       for key, limit in RESULT_DESCRIPTION_LIMITS.items())
         return True
     if operation == 'wait':
         return ((body['until'] is None or bounded_text(body['until'], 128))

@@ -60,7 +60,7 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   const expires = Date.now() + 60_000;
   const credential = await physical.resolve({$tag: 2}, 128, expires, scope, grant);
   assert.equal(credential.kind, 'acquired');
-  const transport = await physical.prepare(server.ca, 4096, requestBytes, server.origin,
+  const transport = await physical.prepare(server.ca, 4096, 4096, requestBytes, server.origin,
     server.origin + target, credential.bytes, {name: 'authorization', prefix: 'Bearer '}, expires, 30000, 'POST',
     ['accept', 'user-agent', 'x-api-version', 'content-type'],
     ['application/json', 'fixture', '2026-01-01', 'application/json'], ['x-source-remaining'], body);
@@ -102,7 +102,7 @@ test('the installed Source returns exact response bytes and joins an oversized r
     const expires = Date.now() + 60_000;
     const credential = await physical.resolve({$tag: 2}, 128, expires, scope, 'sha256:' + 'a'.repeat(64));
     assert.equal(credential.kind, 'acquired');
-    const transport = await physical.prepare(server.ca, allowed.length, 0, server.origin,
+    const transport = await physical.prepare(server.ca, allowed.length, allowed.length, 0, server.origin,
       server.origin + path, credential.bytes, {name: 'authorization', prefix: 'Bearer '},
       expires, 30000, 'GET', [], [], [], '');
     const read = async () => {
@@ -148,7 +148,7 @@ test('the installed Source retains the original status and exactly encoded conti
     const credential = await physical.resolve({$tag: 2}, 128, expires, scope, 'sha256:' + 'a'.repeat(64));
     assert.equal(credential.kind, 'acquired');
     try {
-      const transport = await physical.prepare(server.ca, 4096, 0, server.origin, server.origin + target,
+      const transport = await physical.prepare(server.ca, 4096, 4096, 0, server.origin, server.origin + target,
         credential.bytes, {name: 'authorization', prefix: 'Bearer '}, expires, 30000, 'GET', [], [],
         ['link', 'retry-after'], '');
       try {
@@ -239,7 +239,7 @@ test('an adopted Source resolves its named environment only when no Host resolve
   const physical = bindInstalledSourceHttp(files);
   const environment = {$tag: 1, _0: variable} as const;
   const send = async (bytes: Uint8Array) => {
-    const connection = await physical.prepare(ca, 4096, 0, origin, origin + '/page', bytes,
+    const connection = await physical.prepare(ca, 4096, 4096, 0, origin, origin + '/page', bytes,
       {name: 'x-cybozu-api-token', prefix: ''}, expires, 30000, 'GET', [], [], [], '');
     try {
       const response = await connection.invoke();
@@ -323,7 +323,7 @@ test('the Source physical port signs only with the selected RSA material', async
   const credential = await physical.resolve(selection, 4096, expires, scope, grant, selected);
   assert.equal(credential.kind, 'acquired');
   assert.equal(credential.expiresAt, issuedExpiry);
-  const prepare = (deadline: number) => physical.prepare(server.ca, 4096, 0, server.origin,
+  const prepare = (deadline: number) => physical.prepare(server.ca, 4096, 4096, 0, server.origin,
     server.origin + '/page', credential.bytes, {name: 'authorization', prefix: 'Bearer '}, deadline,
     30000, 'GET', [], [], [], '');
   try {

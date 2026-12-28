@@ -31,6 +31,7 @@ pub(all) struct RequestLimits {
   checkpoints : CheckpointLimits
   resources : ResourceLimits
   description : DescriptionLimits
+  checkpointCandidate : DescriptionLimits
 }
 
 ///|
@@ -52,6 +53,8 @@ pub fn request_limits() -> RequestLimits {
       maxPeekBytes: 4194304,
     },
     description: { maxWireBytes: 1048576, maxNodes: 10000, maxDepth: 64, },
+    // A value node consumes at least one byte of the answer candidate wire.
+    checkpointCandidate: { maxWireBytes: 16384, maxNodes: 16384, maxDepth: 64, },
   }
 }
 

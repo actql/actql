@@ -19,6 +19,7 @@ import type {ClientHostOperation, WireAdmissionShape, WireCancellationShape,
 import type {WireOwnerRefShape, WireOwnerCursorShape, WireOwnerObservationsShape} from './client-host.generated.js';
 export type {ClientHostOperation} from './client-host.generated.js';
 export {acceptedCredentialHttpStatus} from './client-host.generated.js';
+export {originalHttpDeadline} from './client-host.generated.js';
 export {hostObservationProfile} from './client-host.generated.js';
 export {credentialHttpAuthorizationHeaders, credentialHttpBearerPrefix, credentialHttpRequestHeaderLimit,
   credentialTokenFits, validCredentialGrantCid, effectHttpOriginal, effectHttpReadLimits, modelHttpCredentialEnvironmentValid,
@@ -96,6 +97,7 @@ export declare function validOwnerObservations(value:unknown, ref:WireRunRef,
   limits?: typeof ownerObservationLimits & Readonly<{cursors?:readonly WireOwnerCursor[]}>): value is WireOwnerObservations;
 export type WireResultDescription = WireResultDescriptionShape;
 export type WireValueContract = WireValueContractShape;
+export declare const checkpointCandidateLimits: typeof resultDescriptionLimits;
 export declare const resultDescriptionLimits: Readonly<{
   maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 export declare function withinResultDescriptionLimits(value: unknown,

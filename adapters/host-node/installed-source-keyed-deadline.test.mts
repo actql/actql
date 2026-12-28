@@ -48,7 +48,7 @@ test('installed Source transport distinguishes its keyed deadline from other TLS
   ];
 
   const expiredAt = Date.now() + 700;
-  const expired = await transport.prepare(ca, 16, 0, origin, origin + '/expired', token, authentication,
+  const expired = await transport.prepare(ca, 16, 16, 0, origin, origin + '/expired', token, authentication,
     expiredAt, 3000, 'GET', [], [], [], '', true);
   try {
     await delay(Math.max(1, expiredAt - Date.now() + 20));
@@ -59,7 +59,7 @@ test('installed Source transport distinguishes its keyed deadline from other TLS
 
   for (const {path, expiry, timeout, keyed, codes, invokeRemaining} of cases) {
     const expiresAt = Date.now() + expiry;
-    const call = await transport.prepare(ca, 16, 0, origin, origin + path, token, authentication,
+    const call = await transport.prepare(ca, 16, 16, 0, origin, origin + path, token, authentication,
       expiresAt, timeout, 'GET', [], [], [], '', keyed);
     try {
       if (invokeRemaining !== undefined) {

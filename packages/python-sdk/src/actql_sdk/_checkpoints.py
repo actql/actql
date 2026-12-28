@@ -5,10 +5,9 @@ from collections.abc import Callable
 from ._errors import ClientError
 from ._values import bytes_cid, canonical_bytes
 from ._checkpoint_answer_codec import create_checkpoint_answer_codec, CheckpointCandidateError
+from ._wire_codec import CONTRACT
 
-# Existing resolve-item wire ceiling; every value node consumes wire bytes.
-# Keep the SDK JSON depth ceiling and use no Local engine or process.
-_CANDIDATE_LIMITS = {'maxWireBytes': 16384, 'maxNodes': 16384, 'maxDepth': 64}
+_CANDIDATE_LIMITS = CONTRACT['checkpoint_candidate_limits']
 _ANSWER_CODEC = create_checkpoint_answer_codec(canonical_bytes, bytes_cid)
 
 

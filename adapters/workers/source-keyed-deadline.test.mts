@@ -36,7 +36,12 @@ test('installed Workerd Source attributes only the timer that stopped the origin
           response.body.getReader = options => {
             const original = borrow(options);
             const cancel = original.cancel.bind(original);
-            const release = original.releaseLock.bind(original);
+            const read = original.read.bind(original);
+          original.read = buffer => {
+            if (buffer.byteLength !== 2) throw new Error('Source did not borrow the original read width');
+            return read(buffer);
+          };
+          const release = original.releaseLock.bind(original);
             original.cancel = () => {cancelCalls++; return cancel();};
             original.releaseLock = () => {releases++; release();};
             return original;
@@ -45,12 +50,24 @@ test('installed Workerd Source attributes only the timer that stopped the origin
           return response;
         };
 
-        const host = workerdHttp({clientWorkerdHttp: () => ({$tag: 1, _0: 2})});
+        const host = workerdHttp({clientWorkerdHttp: () => ({$tag: 1, _0: 16})});
         const compared = mode === 'ordinary' || mode === 'keyed-after-prepare';
         const lifetime = compared || mode === 'held' ? 520 : mode === 'native' ? 400 : 240;
         const ordinary = compared ? 240 : 680;
         const expiresAt = Date.now() + lifetime;
-        const port = await host.prepareSource(undefined, 16, 0, 'https://original.invalid',
+        if (mode === 'keyed') {
+          let refused = false;
+          try {
+            await host.prepareSource(undefined, 16, 17, 0, 'https://original.invalid',
+              'https://original.invalid/body', new TextEncoder().encode('token'),
+              {name: 'authorization', prefix: 'Bearer '}, expiresAt, ordinary, 'GET', [], [], [], '', true);
+          } catch (error) {
+            if (error.message !== 'InvalidInstalledSourceHttp') throw error;
+            refused = true;
+          }
+          if (!refused || fetches !== 0) throw new Error('Oversized Source read width was admitted');
+        }
+        const port = await host.prepareSource(undefined, 16, 2, 0, 'https://original.invalid',
           'https://original.invalid/body', new TextEncoder().encode('token'),
           {name: 'authorization', prefix: 'Bearer '}, expiresAt, ordinary, 'GET', [], [], [], '', mode !== 'credential');
         const waitUntil = target => new Promise(resolve => setTimeout(resolve, Math.max(1, target - Date.now())));

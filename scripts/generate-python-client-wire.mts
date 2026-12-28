@@ -9,7 +9,8 @@ import {checkReportRules} from './client-check-report-rules.mjs';
 import {projectClientHostOptionalFields} from './generate-client-host-wire.mjs';
 import {checkpointAnswerContract} from './checkpoint-answer-wire.mjs';
 import {checkpointAnswerPythonSource} from './checkpoint-answer-wire-python.mjs';
-import {clientSourceFormats, checkpointLimits, resultDescriptionLimits} from '../packages/client-wire/index.mjs';
+import {clientSourceFormats, checkpointLimits, checkpointCandidateLimits, resultDescriptionLimits}
+  from '../packages/client-wire/index.mjs';
 
 type Schema = ReturnType<typeof project>;
 type Schemas = Readonly<Record<string, Schema>>;
@@ -35,6 +36,7 @@ export function pythonClientContract(registry: Registry, protocol: Protocol, pub
   return {version: registry.version, operations: registry.operations,
     request_optional_fields: projectClientHostOptionalFields(registry), schemas,
     source_formats: clientSourceFormats, checkpoint_limits: checkpointLimits,
+    checkpoint_candidate_limits: checkpointCandidateLimits,
     result_description_limits: resultDescriptionLimits,
     response_rules: responseRules(registry), request_response_rules: requestResponseRules(registry, schemas),
     check_report_rules: checkReportRules(registry),

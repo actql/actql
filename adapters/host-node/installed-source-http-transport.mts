@@ -193,18 +193,18 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
       return {kind: 'refused', issue, close};
     }
   };
-  const prepare = async (ca: Uint8Array | undefined, maxResponseBytes: number,
+  const prepare = async (ca: Uint8Array | undefined, maxResponseBytes: number, chunkBytes: number,
     maxRequestBytes: number, origin: string, url: string, credential: Uint8Array,
     authentication: Readonly<{name: string; prefix: string}>, expiresAt: number, requestTimeoutMs: number, verb: string,
     names: readonly string[], values: readonly string[], observedHeaders: readonly string[],
     body: string, keyedDeadline = false): Promise<PreparedSourceTransport> => {
     if ((verb !== 'GET' && verb !== 'POST') || !url.startsWith(origin + '/') ||
-        names.length !== values.length || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+        names.length !== values.length || !Number.isFinite(expiresAt) || expiresAt <= Date.now() ||
+        !Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > maxResponseBytes) {
       throw new TypeError('InvalidInstalledSourceHttp');
     }
     const requestNames = [...names];
     const requestValues = [...values];
-    const chunkBytes = Math.min(4096, maxResponseBytes);
     const maxReads = Math.ceil(maxResponseBytes / chunkBytes) + 1;
     const {maxPlaintextBytes, maxBorrowedBackingBytes, maxReads: parserReads} =
       standardOriginalModelAcquisitionLimits;

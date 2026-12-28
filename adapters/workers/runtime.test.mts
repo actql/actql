@@ -747,6 +747,58 @@ test('Workerd disconnect or cancellation during BYOB never adopts a partial resp
   } finally { await runtime.dispose(); }
 });
 
+test('Workerd uses the generated SDK bounds at the edge of the wire', async () => {
+  const {outputFiles} = await build({
+    stdin: {resolveDir: import.meta.dirname, contents: `
+      import {checkpointCandidateLimits, originalHttpDeadline, validClientBody} from '@actql/client-wire';
+      import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';
+      export default {async fetch() {
+        const connection = {mode: 'remote', owner: 'remote', consentRefs: [], runners: []};
+        const page = {connection, after: 'c'.repeat(512), limit: 100};
+        const review = {connection, checkpointCid: 'sha256:' + 'a'.repeat(64), maxBytes: 1048576};
+        const items = Array.from({length: 17}, (_, index) => ({
+          checkpointCid: 'sha256:' + index.toString(16).padStart(64, '0'),
+          resolutionWire: '{}', approvalEvidenceWire: '',
+        }));
+        const ref = {namespaceId: 'namespace-a', authorityScopeCid: review.checkpointCid,
+          runDefinitionCid: 'sha256:' + 'b'.repeat(64)};
+        const description = {connection, ref, resultName: 'answer', attemptId: 'observed',
+          format: 'json', maxWireBytes: 1048576, maxNodes: 10000, maxDepth: 64};
+        let signatures = 0;
+        const signer = {keyId: 'fixture-key', reviewerId: 'fixture-reviewer', sign: () => {signatures++;}};
+        const candidate = await Promise.all([16382, 16383].map(length =>
+          signedAnswer('x'.repeat(length), 'rejected', signer, '2026-11-18T01:00:00.000Z')
+            .then(() => 'signed', error => error.cause?.code)));
+        return Response.json({
+          page: [page, {...page, limit: 101}, {...page, after: page.after + 'c'}]
+            .map(input => validClientBody('checkpoints', input)),
+          review: [review, {...review, maxBytes: 1048577}]
+            .map(input => validClientBody('checkpoint-review', input)),
+          timers: [109, 110, 111].map(expiry => originalHttpDeadline(100, expiry, 10, true)),
+          resolve: [items.slice(0, 16), items].map(items => validClientBody('resolve', {connection, items})),
+          describe: [description, ...['maxWireBytes', 'maxNodes', 'maxDepth'].map(field =>
+            ({...description, [field]: description[field] + 1}))]
+            .map(input => validClientBody('result-describe', input)),
+          candidate, signatures, candidateLimits: checkpointCandidateLimits,
+        });
+      }};
+    `},
+    bundle: true, write: false, platform: 'browser', format: 'esm',
+  });
+  const runtime = createTestRuntime(outputFiles[0].text);
+  try {
+    const response = await runtime.dispatchFetch('http://worker.test/');
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      page: [true, false, false], review: [true, false],
+      timers: [{remaining: 9, keyed: true}, {remaining: 10, keyed: false}, {remaining: 10, keyed: false}],
+      resolve: [true, false], describe: [true, false, false, false],
+      candidate: ['InvalidShape', 'Encoding'], signatures: 0,
+      candidateLimits: {maxWireBytes: 16384, maxNodes: 16384, maxDepth: 64},
+    });
+  } finally { await runtime.dispose(); }
+});
+
 test('Workerd returns the reader when a bounded response overflows and disconnects', async () => {
   const {outputFiles} = await build({
     stdin: {resolveDir: import.meta.dirname, contents: `

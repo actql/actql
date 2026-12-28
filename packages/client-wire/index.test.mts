@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {admitAttachedRun, effectHttpOriginal, effectHttpReadLimits, snapshotClientRequest, snapshotCheckRequest, prepareClientHostRequest,
-  checkpointLimits, clientHostOperations, clientSourceFormats, isClientSubmitRejection,
+  checkpointLimits, checkpointCandidateLimits, originalHttpDeadline, resultDescriptionLimits, clientHostOperations, clientSourceFormats, isClientSubmitRejection,
   validCheckpointPage, validCheckOutcome,
   validCheckpointReview, validClientAdmission, validClientBody,
   validClientConnection, validClientProfile, validDeliveryAttemptLookup,
@@ -670,7 +670,25 @@ test('a held request is a typed reply, distinct from a Run admission', () => {
     'saved-a'), false);
 });
 
+test('generated HTTP deadlines and SDK limits retain their original boundaries', () => {
+  assert.deepEqual({...originalHttpDeadline(100, 109, 10, true)}, {remaining: 9, keyed: true});
+  assert.deepEqual({...originalHttpDeadline(100, 110, 10, true)}, {remaining: 10, keyed: false});
+  assert.deepEqual({...originalHttpDeadline(100, 111, 10, true)}, {remaining: 10, keyed: false});
+  assert.deepEqual(checkpointCandidateLimits, {maxWireBytes: 16384, maxNodes: 16384, maxDepth: 64});
+  for (const field of Object.keys(resultDescriptionLimits) as (keyof typeof resultDescriptionLimits)[]) {
+    const body = {connection, ref, resultName: 'answer', attemptId: 'observed', format: 'json', ...resultDescriptionLimits};
+    assert.equal(validClientBody('result-describe', body), true);
+    assert.equal(validClientBody('result-describe', {...body, [field]: body[field] + 1}), false);
+  }
+});
+
 test('Checkpoint operations carry bounded, exact request shapes', () => {
+  const page = {connection, after: 'x'.repeat(512), limit: 100};
+  assert.equal(validClientBody('checkpoints', page), true);
+  assert.equal(validClientBody('checkpoints', {...page, after: page.after + 'x'}), false);
+  assert.equal(validClientBody('checkpoint-review', {connection, checkpointCid, maxBytes: 1048576}), true);
+  assert.equal(validCheckpointPage({items: [], next: page.after}, 100), true);
+  assert.equal(validCheckpointPage({items: [], next: page.after + 'x'}, 100), false);
   assert.equal(validClientBody('checkpoints', {connection, after: '',
     limit: 10}), true);
   assert.equal(validClientBody('checkpoints', {connection, after: 'x|y',
@@ -687,6 +705,9 @@ test('Checkpoint operations carry bounded, exact request shapes', () => {
     approvalEvidenceWire: ''};
   assert.equal(validClientBody('resolve', {connection, items: [item]}),
     true);
+  assert.equal(validClientBody('resolve', {connection, items: Array.from(
+    {length: 16}, (_, index) => ({...item,
+      checkpointCid: `sha256:${index.toString(16).padStart(64, '0')}`}))}), true);
   assert.equal(validClientBody('resolve', {connection, items: []}), false);
   assert.equal(validClientBody('resolve', {connection,
     items: [item, item]}), false);

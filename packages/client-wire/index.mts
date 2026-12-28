@@ -49,6 +49,7 @@ import {validOperationAttemptRefShape, validCancellationAttemptShape, validSubmi
 import {validSubmissionNameShape, validNamedSubmissionAttemptShape} from './client-host.generated.js';
 import {validOwnerRefShape, validOwnerCursorShape, validOwnerObservationsShape} from './client-host.generated.js';
 export {clientHostOperations} from './client-host.generated.js';
+export {originalHttpDeadline} from './client-host.generated.js';
 export {ownCredentialResponseHeaderNames} from './client-host.generated.js';
 export {waitAfterHttpReadFollowUp, waitAfterHttpReadResponse} from './client-host.generated.js';
 export {clientErrorHttpStatus, clientPublicHttpError, httpsRequestBodyBudget, httpsDeclaredBodyFits, httpsExactRoute, httpsRoutePrefix, httpsExactRequestBody, httpsListenerPort,
@@ -64,6 +65,8 @@ const exact = (value: unknown, keys: readonly string[]): value is Record<string,
   [...keys].sort().join('\0');
 export const checkpointLimits: typeof Public.checkpointLimits = Object.freeze({...requestLimits.checkpoints});
 export const resourceLimits: typeof Public.resourceLimits = Object.freeze({...requestLimits.resources});
+export const checkpointCandidateLimits: typeof Public.checkpointCandidateLimits =
+  Object.freeze({...requestLimits.checkpointCandidate});
 const boundedText = (value: unknown, maximum = 256): value is string => typeof value === 'string' &&
   value.length > 0 && value.length <= maximum &&
   !/[\u0000-\u001f\u007f]/u.test(value);
@@ -245,7 +248,7 @@ export const validOwnerRef: typeof Public.validOwnerRef = validOwnerRefShape;
 export const validOwnerCursor: typeof Public.validOwnerCursor = validOwnerCursorShape;
 export const validOwnerObservations: typeof Public.validOwnerObservations = (value, ref, limits = ownerObservationLimits) =>
   validOwnerWireReply(value, ref, limits, validRunRef,
-    (data, maxWireBytes) => withinResultDescriptionLimits(data,{maxWireBytes,maxNodes:10000,maxDepth:64}),
+    (data, maxWireBytes) => withinResultDescriptionLimits(data, {...resultDescriptionLimits, maxWireBytes}),
     validOwnerObservationsShape);
 
 // The registered contract and generated validator enforce verdict/coverage

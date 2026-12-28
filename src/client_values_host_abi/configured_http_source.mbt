@@ -123,6 +123,7 @@ pub type JsPrepareInstalledHttpSource = (
   Bytes?,
   Int32,
   Int32,
+  Int32,
   String,
   String,
   Bytes,
@@ -330,6 +331,7 @@ fn configured_http_source_transport(
               prepare(
                 physical.ca,
                 response_bound,
+                quantum,
                 request.max_request_bytes,
                 physical.origin,
                 request.url,

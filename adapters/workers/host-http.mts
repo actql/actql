@@ -1,3 +1,4 @@
+import {originalHttpDeadline} from '@actql/client-wire';
 import {checked} from '../host-common/runtime-result.mjs';
 
 type HttpHost = {
@@ -48,12 +49,11 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
   return {
     async invoke() {
       if (started || stopping || controller.signal.aborted) throw new Error('OriginalHttpUnavailable');
-      const remainingAbsolute = expiresAt - Date.now();
-      const remaining = Math.min(remainingAbsolute, timeout);
-      if (remaining <= 0) throw new Error('OriginalHttpExpired');
-      const timeoutReason = remainingAbsolute < timeout ? keyedTimeout : undefined;
+      const deadline = originalHttpDeadline(Date.now(), expiresAt, timeout, keyedDeadline);
+      if (deadline.remaining <= 0) throw new Error('OriginalHttpExpired');
+      const timeoutReason = deadline.keyed ? keyedTimeout : undefined;
       started = true;
-      timer = setTimeout(() => controller.abort(timeoutReason), remaining);
+      timer = setTimeout(() => controller.abort(timeoutReason), deadline.remaining);
       invocation = fetch(request);
       response = await invocation;
       requireActive();
@@ -129,14 +129,15 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
 
 export function workerdHttp(host: HttpHost) {
   return Object.freeze({
-    async prepareSource(ca: Uint8Array | undefined, responseBound: number, _requestBound: number,
+    async prepareSource(ca: Uint8Array | undefined, responseBound: number, quantum: number, _requestBound: number,
       origin: string, url: string, credential: Uint8Array, authentication: Authentication,
       expiresAt: number, timeout: number, method: string, names: readonly string[],
       values: readonly string[], observed: readonly string[], body: string, keyedDeadline = false) {
-      const quantum = checked(host.clientWorkerdHttp(ca !== undefined, false, false, responseBound)) as number;
+      checked(host.clientWorkerdHttp(ca !== undefined, false, false, responseBound));
       const endpoint = new URL(url);
-      const remaining = Math.min(expiresAt - Date.now(), timeout);
+      const {remaining} = originalHttpDeadline(Date.now(), expiresAt, timeout, keyedDeadline);
       if (!Number.isFinite(remaining) || remaining <= 0 ||
+          !Number.isSafeInteger(quantum) || quantum < 1 || quantum > responseBound ||
           (method !== 'GET' && method !== 'POST') || (method === 'GET' && body !== '') ||
           endpoint.protocol !== 'https:' || endpoint.origin !== origin || endpoint.href !== url ||
           endpoint.hash || endpoint.username || endpoint.password || names.length !== values.length) {

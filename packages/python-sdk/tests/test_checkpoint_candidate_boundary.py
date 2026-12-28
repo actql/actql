@@ -19,6 +19,16 @@ DECIDED_AT = '2026-11-18T01:00:00.000Z'
 
 
 class CandidateBoundaryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_exact_candidate_bytes_reach_shape_check_and_one_excess_byte_does_not(self):
+        signatures = []
+        signer = Signer('fixture-key', 'fixture-reviewer', lambda raw: signatures.append(raw))
+        for length, code in [(16382, 'InvalidShape'), (16383, 'Encoding')]:
+            with self.assertRaises(ClientError) as refused:
+                await signed_answer('x' * length, 'rejected', signer, DECIDED_AT)
+            self.assertEqual(refused.exception.code, 'InvalidCheckpointAnswer')
+            self.assertEqual(refused.exception.__cause__.code, code)
+        self.assertEqual(signatures, [])
+
     async def test_original_noncanonical_identities_refuse_before_signing(self):
         variants = [dict(SUMMARY, checkpointId='e\u0301'),
             dict(SUMMARY, subject=dict(SUMMARY['subject'], prepareAttemptId='e\u0301')),

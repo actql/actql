@@ -2,6 +2,7 @@
 // signer. The Host authenticates the caller, verifies each signature against
 // its trusted reviewer keys and admits every answer on its own; the Client
 // never evaluates accounts or holds a key.
+import {checkpointCandidateLimits as candidateLimits} from '@actql/client-wire';
 import {createCheckpointAnswerCodec} from './internal/checkpoint-answer-construction.generated.mjs';
 import {reviewContentMatchesCid} from './internal/client-observation.generated.mjs';
 import {validAnswerEvidence, validAnswerResolution} from './internal/checkpoint-answer-contract.generated.mjs';
@@ -85,10 +86,6 @@ export async function bytesCid(bytes: BufferSource) {
 export const contentCid = (value: unknown) =>
   bytesCid(encoder.encode(canonicalJson(value)));
 
-// The existing resolve-item wire ceiling also bounds the maximum possible
-// value-node count. Keep the SDK's existing JSON container-depth ceiling.
-const candidateLimits = Object.freeze({maxWireBytes: 16384,
-  maxNodes: 16384, maxDepth: 64});
 const answerCodec = createCheckpointAnswerCodec({canonicalJson, bytesCid});
 
 // Model and Effect reviews use the common self-addressed artifact identity. Legacy

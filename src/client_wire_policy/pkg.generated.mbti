@@ -208,6 +208,7 @@ pub(all) struct RequestLimits {
   checkpoints : CheckpointLimits
   resources : ResourceLimits
   description : DescriptionLimits
+  checkpointCandidate : DescriptionLimits
 }
 pub fn RequestLimits::accepts(Self, ClientRequest) -> Bool
 pub fn RequestLimits::accepts_description(Self, RequestExtent, DescriptionRequestKind) -> Bool

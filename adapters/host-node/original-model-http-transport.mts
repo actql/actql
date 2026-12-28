@@ -1,4 +1,4 @@
-import {credentialTokenFits, effectHttpOriginal, modelHttpCredentialEnvironmentValid, registeredSdkCredentialWirePositionValid,
+import {credentialTokenFits, effectHttpOriginal, modelHttpCredentialEnvironmentValid, originalHttpDeadline, registeredSdkCredentialWirePositionValid,
   registeredSdkRequestHeaderCountValid} from '@actql/client-wire';
 import {Client, buildConnector} from 'undici';
 import type {Dispatcher} from 'undici';
@@ -758,10 +758,10 @@ function withOriginalCallDeadline(physical: Readonly<PhysicalTransport>, control
       let cause: Error | typeof reason = reason;
       if (sourceDeadline !== undefined) {
         const startedAt = Date.now();
-        const remaining = sourceDeadline.expiresAt - startedAt;
-        if (remaining <= 0) return Promise.reject(new TypeError('SourceCredentialExpired'));
-        dueAt = startedAt + Math.min(remaining, ms);
-        if (remaining < ms) cause = keyedTimeout ?? reason;
+        const deadline = originalHttpDeadline(startedAt, sourceDeadline.expiresAt, ms, sourceDeadline.keyed);
+        if (deadline.remaining <= 0) return Promise.reject(new TypeError('SourceCredentialExpired'));
+        dueAt = startedAt + deadline.remaining;
+        if (deadline.keyed) cause = keyedTimeout ?? reason;
       }
       // The existing Entry gate still leads to the same physical invoke.
       const response = physical.invoke();

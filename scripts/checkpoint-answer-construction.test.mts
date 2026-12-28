@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {test} from 'node:test';
-import {canonicalJson, bytesCid} from '../packages/sdk/checkpoints.mjs';
+import {canonicalJson, bytesCid, signedAnswer} from '../packages/sdk/checkpoints.mjs';
 import {createCheckpointAnswerCodec, type AnswerDecision} from '../packages/sdk/internal/checkpoint-answer-construction.generated.mjs';
 import {checkpointAnswerContract} from './checkpoint-answer-wire.mjs';
 
@@ -44,6 +44,17 @@ for (const value of corpus.vectors) test('generated candidate matches independen
       assert.ok(signature);
       assert.equal(verify(null, Buffer.from(preimage, 'utf8'), publicKey, Buffer.from(signature, 'base64')), true);
     }
+  }
+});
+
+test('the SDK distinguishes exact candidate encoding from one excess byte before signing', async () => {
+  const signer = {keyId: 'fixture-key', reviewerId: 'fixture-reviewer',
+    sign: () => assert.fail('malformed candidates cannot reach the signer')};
+  // A JSON string of 16382 ASCII characters uses exactly 16384 UTF-8 bytes.
+  // It can reach shape validation but is not a Checkpoint Summary.
+  for (const [length, issue] of [[16382, 'InvalidShape'], [16383, 'Encoding']] as const) {
+    await assert.rejects(signedAnswer('x'.repeat(length), 'rejected', signer, '2026-11-18T01:00:00.000Z'),
+      error => error instanceof Error && issueCode(error.cause) === issue);
   }
 });
 
