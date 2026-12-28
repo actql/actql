@@ -41,6 +41,9 @@ fn quoted_query_identifier(value : String) -> String {
 ///|
 /// Emit only the original selected fields and table. This is not caller SQL.
 pub fn read_projection_statement(value : ReadProjection) -> String {
+  if value.ordered_statement is Some(statement) {
+    return statement
+  }
   let target = value.original.target
   "SELECT " +
   value.fields.map(quoted_query_identifier).join(", ") +

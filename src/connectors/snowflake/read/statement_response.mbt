@@ -43,13 +43,18 @@ pub fn project_statement_first_result(
   contracts : Array[(String, @contract.Contract)],
   max_contract_pairs : Int32,
   expected_handle : String?,
+  ordered_envelope~ : Bool = false,
 ) -> Result[
   (@response.ResultSet, Array[Array[@admitted.CheckedValue]]),
   ReadIssue,
 ] {
   let result = match
     @response.project_result_set_with_contracts(
-      body, limits, contracts, max_contract_pairs,
+      body,
+      limits,
+      contracts,
+      max_contract_pairs,
+      ordered_envelope~,
     ) {
     Ok(value) => value
     Err(@response.ContractMismatch(name)) => return Err(SchemaMismatch(name))

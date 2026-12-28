@@ -140,6 +140,7 @@ pub fn read_declaration_construction_capacity(
   description : DescriptionLimits,
   declaration : @rows.RowDeclarationLimits,
   key_facts_geometry~ : (Int32, Int32) = (2, 1),
+  declared_key~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   if body_lengths.is_empty() ||
     encoded_units < 0 ||
@@ -216,7 +217,7 @@ pub fn read_declaration_construction_capacity(
       connector_units,
       revision_units,
       declaration,
-      pushdown=Some(@environment.source_sql_filter_operations()[:]),
+      pushdown=Some(@environment.source_sql_ordered_operations(declared_key)[:]),
     )
     is Some(common) &&
     @shape.collection_construction_extent({

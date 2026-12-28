@@ -23,6 +23,7 @@ pub struct CheckedSourcePushdown {
 
 ///|
 pub struct CheckedOrderedSourceTake {
+  order : @pipeline.SortOrder
   take_step : Int32
   count : Int64
   offset : Int64
@@ -36,7 +37,7 @@ pub fn checked_ordered_source_take(
   guard assessment.exclusive_sort_take &&
     assessment.operations
     is [
-      { step: 0, requirement: Some(OrderKeys(_)), decision: Exact, .. },
+      { step: 0, requirement: Some(OrderKeys(order)), decision: Exact, .. },
       {
         step: 1,
         requirement: Some(LimitRows(count~, offset~, order=limit_order)),
@@ -49,7 +50,7 @@ pub fn checked_ordered_source_take(
     offset >= 0L else {
     return None
   }
-  Some({ take_step: 1, count, offset, })
+  Some({ order, take_step: 1, count, offset, })
 }
 
 ///|

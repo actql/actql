@@ -248,6 +248,76 @@ pub fn generate_read_declaration(
     connector_revision,
     [read_projection_relation_view(projection, resource, key_facts~)],
     limits,
-    pushdown=Some([@environment.source_sql_filter_operations()]),
+    pushdown=Some([
+      @environment.source_sql_ordered_operations(key_facts is Some(_)),
+    ]),
   )
+}
+
+///|
+pub fn snowflake_ordered_sql_dialect(
+  projection : ReadProjection,
+) -> @planning.OrderedSqlDialect {
+  {
+    identifier: quote_identifier,
+    field_projection: (name, contract) => {
+      let variant = "TO_VARIANT(" + name + ")"
+      match contract.shape {
+        @contract.Decimal(precision~, scale~) => {
+          let converted = "TRY_TO_DECIMAL(TO_VARCHAR(" +
+            name +
+            "), " +
+            precision.to_string() +
+            ", " +
+            scale.to_string() +
+            ")"
+          // Fixed-point conversion may round. Compare the converted value
+          // with the original only in the same exact numeric domain.
+          let invalid = "CASE WHEN " +
+            name +
+            " IS NULL THEN FALSE WHEN NOT IS_DECIMAL(" +
+            variant +
+            ") THEN TRUE ELSE " +
+            converted +
+            " IS NULL OR " +
+            converted +
+            " <> " +
+            name +
+            " END"
+          Ok((Some(invalid), converted + " AS " + name))
+        }
+        @contract.Boolean => {
+          let invalid = name +
+            " IS NOT NULL AND NOT IS_BOOLEAN(" +
+            variant +
+            ")"
+          Ok((Some(invalid), name))
+        }
+        _ => Err(())
+      }
+    },
+    comparable: name => {
+      read_projection_column_contract(projection, name)
+      is Some({ shape: @contract.Decimal(..), .. })
+    },
+    witness_projection: (name, numeric) => {
+      let value = if numeric {
+        "CAST(" + name + " AS NUMBER(19,0))"
+      } else {
+        name
+      }
+      value + " AS " + quote_identifier(name)
+    },
+  }
+}
+
+///|
+pub fn snowflake_ordered_projection(
+  projection : ReadProjection,
+  ordered : @planning.OrderedSourceSql,
+) -> ReadProjection? {
+  guard ordered.projection_statement == projection.statement else {
+    return None
+  }
+  Some({ ..projection, statement: ordered.statement, })
 }

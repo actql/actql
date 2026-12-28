@@ -12,16 +12,46 @@ async test "cooperative Whole Source attaches its checked input before Compute" 
 
 ///|
 async test "ordered query publishes only Take and retires the same pending Read" {
-  check_whole_source_publication_fixture(pending=true, ordered=true)
+  for offset in 0..<4 {
+    check_whole_source_publication_fixture(
+      pending=true,
+      ordered=true,
+      offset~,
+      host_only=true,
+    )
+  }
+  for (offset, invalid) in [(0, 0), (1, 0), (2, 0), (3, 0), (0, 1), (0, 2)] {
+    check_whole_source_publication_fixture(
+      pending=true,
+      ordered=true,
+      offset~,
+      invalid~,
+    )
+  }
+}
+
+///|
+async test "an earlier residual Filter prevents warehouse Sort and Take delegation" {
+  check_whole_source_publication_fixture(
+    pending=true,
+    ordered=true,
+    earlier_filter=true,
+  )
 }
 
 ///|
 async fn check_whole_source_publication_fixture(
   pending~ : Bool,
   ordered~ : Bool = false,
+  offset~ : Int32 = 0,
+  invalid~ : Int32 = 0,
+  host_only~ : Bool = false,
+  earlier_filter~ : Bool = false,
 ) -> Unit {
   let declaration = if ordered {
-    let schema = "{\"id\":{\"nullable\":false,\"type\":\"number\"}}"
+    let schema =
+      #|{"id":{"nullable":false,"type":"int64"},"score":{"nullable":true,"type":"int64"}}
+
     @row_source_host.generate_relation_row_declaration(
       "pure-provider",
       "fixture",
@@ -44,8 +74,9 @@ async fn check_whole_source_publication_fixture(
         max_nodes: 100000,
         max_depth: 100,
         max_views: 1,
-        max_fields: 1,
+        max_fields: 2,
       },
+      pushdown=Some([[OrderBy, Limit]]),
     ).unwrap()
   } else {
     pure_provider_declaration()
@@ -55,7 +86,15 @@ async fn check_whole_source_publication_fixture(
   let document = if ordered {
     document.replace_all(
       old="{\"select\":[\"id\"]",
-      new="{\"sort\":[{\"id\":\"asc\"}],\"as\":\"sorted\"},{\"take\":{\"count\":1}",
+      new="{\"sort\":[{\"score\":\"asc\"}],\"as\":\"sorted\"},{\"take\":{\"count\":1,\"offset\":\{offset}}",
+    )
+  } else {
+    document
+  }
+  let document = if earlier_filter {
+    document.replace_all(
+      old="\"steps\":[",
+      new="\"steps\":[{\"filter\":{\"is_null\":{\"field\":\"score\"}}},",
     )
   } else {
     document
@@ -83,6 +122,22 @@ async fn check_whole_source_publication_fixture(
     "sha256:" + "a".repeat(64),
     "whole-source-plan",
   ).unwrap()
+  if earlier_filter {
+    let original = match
+      select_installed_source_input(prepared, request, 0, 0).unwrap() {
+      @sourceviews.WholeInputRoute(value) => value
+      @sourceviews.QueryRoute(query) =>
+        @sourceviews.derive_source_acquisition(
+          @sourceviews.query_acquisition_owner(query),
+          @sourceviews.query_acquisition_source_index(query),
+          10000,
+        ).unwrap()
+    }
+    let prefix = @sourceviews.source_acquisition_unary_steps(original, 10000).unwrap()
+    assert_eq(prefix, [0, 1, 2])
+    assert_false(@query.exclusive_ordered_source_prefix(original, prefix))
+    return
+  }
   let contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
     source_query_original_values,
@@ -91,7 +146,11 @@ async fn check_whole_source_publication_fixture(
   ).unwrap()
   let provider = installed_json_source_reader_capacity(
     source_reader_test_limits(),
-    1,
+    if ordered {
+      2
+    } else {
+      1
+    },
     3,
   ).unwrap()
   let selected = select_installed_source_input(prepared, request, 0, 0).unwrap()
@@ -119,7 +178,11 @@ async fn check_whole_source_publication_fixture(
         max_work: 1000000,
       },
       wire: {
-        max_columns: 1,
+        max_columns: if ordered {
+          2
+        } else {
+          1
+        },
         max_order_work: 10000,
         max_bytes: 20000,
         max_nodes: 10000,
@@ -245,73 +308,226 @@ async fn check_whole_source_publication_fixture(
   @row_source_host.bind_row_run_response_borrow_cleanup(responses, () => {
     stopped.val
   }).unwrap()
-  if ordered {
-    let limits = @row_source_host.row_input_acquisition_limits(acquisition)
-    let generated = @row_source_host.row_input_ordered_output_context(
-      acquisition, 1,
-    ).unwrap()
-    let sequence = @execution.completion_preparation_sequence(generated)
-    let buffer = @execution.prepare_bounded_admitted_output(
-      @lower.sequence_owner(sequence),
-      @pipeline.Step(1),
-      1,
-      limits.retention,
-    ).unwrap()
-    let companion = @row_source_host.reserve_row_input_companion(
-      run,
-      acquisition,
-      @execution.execution_capacity(4096L, 8192L).unwrap(),
-      () => @execution.finish_admitted_output_reclamation(buffer),
-    ).unwrap()
-    @execution.append_admitted_output_wire(buffer, "{\"id\":1}", {
-      max_bytes: 4096,
-      max_nodes: 100,
-      max_depth: 20,
-      max_text_bytes: 4096,
-    }).unwrap()
-    let rows = @execution.finish_admitted_output(buffer).unwrap()
-    @row_source_host.finish_ordered_row_query(
-      run,
-      acquisition,
-      companion,
-      {
-        fields_cid: "sha256:" + "3".repeat(64),
-        validation_cid: "sha256:" + "4".repeat(64),
-        result_cid: "sha256:" + "5".repeat(64),
-        count: 1L,
-        offset: 0L,
-        validated_rows: 2,
-        transfer_bytes: 16L,
-      },
-      @publication_host.client_request_identity_record_wire(request).unwrap(),
-      @publication_host.client_request_authority_scope_cid(request),
-      live => {
-        @query.capture_trusted_ordered_query(
-          original,
-          @row_source_host.row_input_program(acquisition),
-          generated,
-          1,
-          10000,
-          rows,
-          2,
-          limits.wire,
-          {
-            registration: "fixture",
-            steps: [
-              @environment.SourcePushdownStepDecision::{
-                step: 0,
-                operation: OrderBy,
-                decision: Exact,
-              },
-              { step: 1, operation: Limit, decision: Exact, },
-            ][:],
+  let expected_rows = if ordered && offset == 3 { 0 } else { 1 }
+  let score_wire = if offset == 2 { "null" } else { "\"4\"" }
+  let expected_row = "{\"id\":\"\{offset + 1}\",\"score\":\{score_wire}}"
+  let pushed = ordered && !host_only
+  if pushed {
+    let selected = installed_http_source_read_selection(
+      OriginalWholeRead(read, original, acquisition, source),
+      "remote",
+      "sha256:" + "6".repeat(64),
+    )
+    let dialect : @planning.OrderedSqlDialect = {
+      identifier: name => "\"" + name + "\"",
+      field_projection: (name, _) => Ok((None, name)),
+      comparable: _ => true,
+      witness_projection: (name, _) => name,
+    }
+    let projection = "SELECT \"id\", \"score\" FROM selected_records"
+    assert_true(
+      selected.ordered_query(
+        projection,
+        { ..dialect, comparable: _ => false, },
+        8192,
+      )
+      is None,
+    )
+    let plan = selected.ordered_query(projection, dialect, 8192).unwrap()
+    let statement = plan.sql.statement
+    assert_eq(plan.sql.projection_statement, projection)
+    assert_true(statement.contains("PARTITION BY __actql_order_probe, \"id\""))
+    assert_true(
+      statement.contains(
+        "CASE WHEN \"score\" IS NULL THEN 1 ELSE 0 END, \"score\" ASC, CASE WHEN \"id\" IS NULL THEN 1 ELSE 0 END, \"id\" ASC",
+      ),
+    )
+    assert_true(statement.contains("__actql_order_multiplicity <> 1 THEN 2"))
+    assert_true(statement.has_suffix("ORDER BY __actql_order_position LIMIT 1"))
+    let witness = installed_http_order_witness_columns()
+    let number = witness[1].1
+    let physical_cell = @contract.with_nullability(number, true)
+    let integer = (value, contract) => {
+      let source = @source.parse_json("\"\{value}\"", {
+        max_input_bytes: 64,
+        max_nodes: 1,
+        max_depth: 1,
+      }).unwrap()
+      let cursor = @decode.admit(source, {
+        max_nodes: 1,
+        max_depth: 1,
+        max_string_bytes: 64,
+        max_total_string_bytes: 64,
+      }).unwrap()
+      @admitted.admit_wire(contract, cursor, {
+        max_nodes: 1,
+        max_depth: 1,
+        max_text_bytes: 64,
+      }).unwrap()
+    }
+    let boolean = value => {
+      @admitted.checked_boolean_value(value, witness[0].1).unwrap()
+    }
+    let missing = @admitted.checked_null_value(physical_cell).unwrap()
+    let rows = if expected_rows == 1 && invalid == 0 {
+      [
+        [
+          integer((offset + 1).to_int64(), physical_cell),
+          if offset == 2 {
+            missing
+          } else {
+            integer(4L, physical_cell)
           },
-          live,
+          boolean(false),
+          integer(3L, number),
+          integer(0L, number),
+          integer((offset + 1).to_int64(), number),
+        ],
+      ]
+    } else {
+      [
+        [
+          missing,
+          missing,
+          boolean(true),
+          integer(3L, number),
+          integer(invalid.to_int64(), number),
+          integer(4L, number),
+        ],
+      ]
+    }
+    let state = { plan, full: None, received: 0, output: None, }
+    let sent = []
+    let evidence = []
+    let result : Result[Unit, InstalledHttpSourceIssue[Unit, Unit]] = drive_installed_http_source_pages(
+      responses,
+      AsyncQuery(
+        {
+          ordered: Some(plan),
+          request: (phase, handle, _) => {
+            guard phase is SubmitQuery && handle is None else { return Err(()) }
+            Ok({
+              operation: "read",
+              path: "/query",
+              body: @utf8.encode(statement),
+            })
+          },
+          consume: (phase, handle, reply, _) => {
+            guard phase is SubmitQuery &&
+              handle is None &&
+              reply.body() == b"mock ordered query reply" else {
+              return Err(())
+            }
+            Ok({
+              handle: "ordered",
+              progress: PageAccepted(None),
+              response: {
+                projection: TypedRows({
+                  columns: ["id", "score"] + witness.map(field => field.0),
+                  rows,
+                  row_keys: None,
+                  position: Done,
+                }),
+                observed_rows: rows.length(),
+              },
+            })
+          },
+        },
+        observation => {
+          match observation {
+            BeforeSend(_) => evidence.push("submit")
+            Accepted("ordered", "receipt") => evidence.push("accepted")
+            _ => return false
+          }
+          true
+        },
+        (_, _) => Ok(@execution.execution_capacity(0L, 0L).unwrap()),
+      ),
+      request => {
+        Some({
+          operation: request.operation,
+          verb: Post,
+          path: request.path,
+          headers: [],
+          response_headers: [],
+          body: request.body,
+          max_request_bytes: 8192,
+          max_response_bytes: 4096,
+        })
+      },
+      (request, ordinal, enter, charge) => {
+        guard ordinal == 0 && enter() else { return Err(()) }
+        sent.push(request.body)
+        let body = b"mock ordered query reply"
+        Ok(
+          (
+            {
+              response: {
+                response: { accepted: true, status: 200, headers: [], body, },
+                use_cid: "receipt",
+              },
+              retry_after: None,
+              observed_at_ms: 1000L,
+              authorised_until_ms: 2000L,
+            },
+            charge(body).unwrap(),
+          ),
         )
       },
-    ).unwrap()
+      {
+        page: {
+          max_bytes: 4096,
+          max_nodes: 1000,
+          max_depth: 20,
+          max_rows: 128,
+        },
+        max_rows: 128,
+        max_pages: 1,
+        max_responses: 1,
+        transfer_bytes: 4096L,
+        execution_bytes: 4096L,
+      },
+      Some(provider),
+      () => check_installed_source_read_current(read) is Ok(_),
+      _ => Err(()),
+      false,
+      None,
+      () => true,
+      ordered=Some(state),
+    )
+    assert_eq(sent, [@utf8.encode(statement)])
+    assert_eq(evidence, ["submit", "accepted"])
+    if invalid != 0 {
+      assert_true(
+        if invalid == 2 {
+          result is Err(DuplicateKey)
+        } else {
+          result is Err(ForeignResponse)
+        },
+      )
+      assert_true(@row_source_host.capture_row_run(run) is Err(_))
+      assert_true(state.output is None)
+      return
+    }
+    match result {
+      Ok(_) => ()
+      Err(Row(Physical(issue))) => fail(@debug.to_string(issue))
+      Err(Row(Source(Capture(issue)))) => fail(@debug.to_string(issue))
+      Err(Row(InvalidSpecification)) => fail("invalid selected specification")
+      Err(Row(_)) => fail("row owner refusal at offset \{offset}")
+      Err(ForeignResponse) =>
+        fail("foreign selected response at offset \{offset}")
+      Err(_) => fail("other selected refusal at offset \{offset}")
+    }
+    assert_eq(rows.length(), 1)
+    assert_eq(state.full, Some(3L))
+    assert_eq(state.received, expected_rows)
   } else {
-    let body = @utf8.encode("[{\"id\":2},{\"id\":1}]")
+    let body = if host_only {
+      b"[{\"id\":\"3\",\"score\":null},{\"id\":\"2\",\"score\":\"4\"},{\"id\":\"1\",\"score\":\"4\"}]"
+    } else {
+      b"[{\"id\":2},{\"id\":1}]"
+    }
     let charge = @row_source_host.charge_row_run_page(run, body).unwrap()
     @row_source_host.accept_charged_row_run_page(run, charge, body).unwrap()
     |> ignore
@@ -331,9 +547,9 @@ async fn check_whole_source_publication_fixture(
   let captured = @row_source_host.row_capture_source(capture).unwrap()
   assert_eq(
     @query.captured_source_row_count(captured),
-    Some(if ordered { 1 } else { 2 }),
+    Some(if pushed { expected_rows } else if host_only { 3 } else { 2 }),
   )
-  if ordered {
+  if pushed {
     assert_true(@row_source_host.row_capture_original_read(capture) is None)
     assert_true(@row_source_host.capture_row_run(run) is Err(_))
   }
@@ -367,7 +583,7 @@ async fn check_whole_source_publication_fixture(
     limits.schema,
     limits.max_batch_bytes,
   ).unwrap()
-  let logical = if ordered {
+  let logical = if pushed {
     assert_true(
       @publication_host.issue_captured_whole_source_input_logical(
         plan.graph,
@@ -391,7 +607,7 @@ async fn check_whole_source_publication_fixture(
       original,
     ).unwrap()
   }
-  let authority = if ordered {
+  let authority = if pushed {
     @publication_host.client_request_authority_scope_cid(request)
   } else {
     "sha256:" + "2".repeat(64)
@@ -488,13 +704,15 @@ async fn check_whole_source_publication_fixture(
       () => true,
     ).unwrap()
     assert_eq(acquired, [(0, 0, 0, 0)])
-    if ordered {
+    if pushed {
       let saved = @strategy.captured_task_output(dag, 0, @pipeline.Step(1)).unwrap()
-      assert_eq(@execution.completed_row_count(saved), 1)
-      assert_eq(
-        @execution.completed_output_row_wire(saved, 0, 4096, 100, 20).unwrap(),
-        "{\"id\":1}",
-      )
+      assert_eq(@execution.completed_row_count(saved), expected_rows)
+      if expected_rows == 1 {
+        assert_eq(
+          @execution.completed_output_row_wire(saved, 0, 4096, 100, 20).unwrap(),
+          expected_row,
+        )
+      }
       let exported = executed
         .prepare_result_export(
           0,
@@ -517,9 +735,13 @@ async fn check_whole_source_publication_fixture(
         }
       }
       exported.stream.finish().unwrap() |> ignore
-      assert_eq(exported.stream.row_count().unwrap(), 1)
+      assert_eq(exported.stream.row_count().unwrap(), expected_rows)
       exported.close()
       assert_true(@strategy.ordered_query_dag_matches(dag, 0, captured))
+    } else if host_only {
+      let expected = if expected_rows == 0 { [] } else { [expected_row] }
+      assert_eq(executed.rows().unwrap(), expected)
+      assert_false(@strategy.ordered_query_dag_matches(dag, 0, captured))
     } else {
       let actual = executed.rows().unwrap()
       actual.sort()

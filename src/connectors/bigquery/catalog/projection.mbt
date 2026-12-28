@@ -7,6 +7,7 @@ pub struct ReadProjection {
   priv schema_wire : String
   priv schema_cid : String
   priv filter : String?
+  priv ordered_statement : String?
 }
 
 ///|
@@ -74,6 +75,7 @@ pub fn prepare_read_projection(
       schema_wire,
       schema_cid: "sha256:" + @sha.hex(@utf8.encode(schema_wire)),
       filter: None,
+      ordered_statement: None,
     })
   } catch {
     _ => Err(DescriptionLimit)
@@ -164,6 +166,83 @@ pub fn generate_read_declaration(
       },
     ],
     limits,
-    pushdown=Some([@environment.source_sql_filter_operations()]),
+    pushdown=Some([
+      @environment.source_sql_ordered_operations(key_facts is Some(_)),
+    ]),
   )
+}
+
+///|
+pub fn bigquery_ordered_sql_dialect(
+  value : ReadProjection,
+) -> @planning.OrderedSqlDialect {
+  {
+    identifier: quoted_query_identifier,
+    witness_projection: (name, _) => name,
+    field_projection: (name, contract) => {
+      let physical = match contract.shape {
+        @contract.Signed64 => "INT64"
+        @contract.Boolean => "BOOL"
+        _ => return Err(())
+      }
+      Ok((Some("TYPEOF(" + name + ") <> '" + physical + "'"), name))
+    },
+    comparable: name => {
+      read_projection_column_contract(value, name)
+      is Some({ shape: @contract.Signed64, .. })
+    },
+  }
+}
+
+///|
+/// The additional columns decode the actual statement result only. The
+/// adopted Source declaration and its original columns remain untouched.
+pub fn bigquery_ordered_projection(
+  value : ReadProjection,
+  ordered : @planning.OrderedSourceSql,
+  witness : Array[(String, @contract.Contract)],
+) -> ReadProjection? {
+  guard value.filter is None &&
+    value.ordered_statement is None &&
+    value.original.native_type == "TABLE" &&
+    ordered.projection_statement == read_projection_statement(value) else {
+    return None
+  }
+  prepare_bigquery_ordered_response(value, ordered.statement, witness)
+}
+
+///|
+fn prepare_bigquery_ordered_response(
+  value : ReadProjection,
+  statement : String,
+  witness : Array[(String, @contract.Contract)],
+) -> ReadProjection? {
+  let columns = value.original.columns.copy()
+  let fields = value.fields.copy()
+  for (name, contract) in witness {
+    let native_type = match contract.shape {
+      @contract.Signed64 => "INT64"
+      @contract.Boolean => "BOOL"
+      _ => return None
+    }
+    guard !fields.contains(name) else { return None }
+    fields.push(name)
+    columns.push({
+      name,
+      native_type,
+      mode: "NULLABLE",
+      precision: None,
+      scale: None,
+      max_length: None,
+      collation: None,
+      children: [],
+      contract: Some(contract),
+    })
+  }
+  Some({
+    ..value,
+    original: { ..value.original, columns, },
+    fields,
+    ordered_statement: Some(statement),
+  })
 }

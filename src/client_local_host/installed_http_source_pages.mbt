@@ -876,6 +876,15 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   let current = () => {
     still_current() && check_installed_source_read_current(read) is Ok(_)
   }
+  let ordered : InstalledHttpOrderedRows? = match reader {
+    AsyncQuery({ ordered: Some(plan), .. }, _, _) => {
+      guard physical_equal(plan.read, read) && file_listing is None else {
+        return Err(Read(ForeignOriginal))
+      }
+      Some({ plan, full: None, received: 0, output: None, })
+    }
+    _ => None
+  }
   match
     drive_installed_http_source_pages(
       responses,
@@ -889,20 +898,23 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
       keys_required,
       file_listing,
       yield_turn,
+      ordered~,
       gzip?,
     ) {
     Ok(_) => settled.val = true
     Err(issue) => return Err(issue)
   }
-  match @row_source_host.begin_row_capture(run) {
-    Ok(_) => ()
-    Err(issue) => return Err(Row(issue))
-  }
-  while current() {
-    match @row_source_host.advance_row_capture(run, 64) {
-      Ok((true, _)) => break
-      Ok((false, _)) => if !yield_turn() { return Err(SourceNotCurrent) }
+  if ordered is None {
+    match @row_source_host.begin_row_capture(run) {
+      Ok(_) => ()
       Err(issue) => return Err(Row(issue))
+    }
+    while current() {
+      match @row_source_host.advance_row_capture(run, 64) {
+        Ok((true, _)) => break
+        Ok((false, _)) => if !yield_turn() { return Err(SourceNotCurrent) }
+        Err(issue) => return Err(Row(issue))
+      }
     }
   }
   guard current() else { return Err(SourceNotCurrent) }
@@ -937,6 +949,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   keys_required : Bool,
   file_listing : InstalledHttpFileListingReceiver?,
   yield_turn : async () -> Bool noraise,
+  ordered~ : InstalledHttpOrderedRows? = None,
   gzip? : InstalledHttpSourceGzip,
 ) -> Result[Unit, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise {
   let (run, _) = match @row_source_host.row_run_response_original(borrow) {
@@ -1496,6 +1509,16 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
               ),
               page.row_count,
             )
+          ValueRows(page) if ordered is Some(state) =>
+            return @row_source_host.consume_row_run_observation_charge(
+                run,
+                evidence.charge,
+              )
+              .map_err(issue => InstalledHttpSourceIssue::Row(issue))
+              .bind(_ => {
+                guard current() else { return Err(SourceNotCurrent) }
+                state.accept(run, page)
+              })
           ValueRows(page) =>
             (
               @row_source_host.accept_charged_row_run_values(
@@ -1543,6 +1566,10 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     retain_accepted=false,
   )
   match outcome {
+    Ok(_) if ordered is Some(state) => {
+      guard current() else { return Err(SourceNotCurrent) }
+      state.finish(run, received_bytes)
+    }
     Ok(_) => @row_source_host.finish_row_run(run).map_err(issue => Row(issue))
     Err(
       {

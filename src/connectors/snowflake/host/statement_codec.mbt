@@ -73,10 +73,12 @@ pub fn snowflake_statement_codec(
   limits : @catalog.ResponseLimits,
   max_contract_pairs : Int32,
   poll_delay : Int64,
+  ordered~ : @local.InstalledHttpOrderedQuery? = None,
 ) -> @local.InstalledHttpAsyncQueryCodec[@local.InstalledHttpSourceCodecIssue] {
   let columns = contracts.map(column => column.0)
   let original : Ref[@catalog.ResultSet?] = Ref(None)
   {
+    ordered,
     request: (selected, handle, _) => {
       statement_phase(selected).bind(phase => {
         @read.statement_request_material(material, phase, handle)
@@ -120,7 +122,12 @@ pub fn snowflake_statement_codec(
           match phase {
             SubmitQuery | PollQuery =>
               @read.project_statement_first_result(
-                body, limits, contracts, max_contract_pairs, handle,
+                body,
+                limits,
+                contracts,
+                max_contract_pairs,
+                handle,
+                ordered_envelope=ordered is Some(_),
               )
               .map_err(statement_codec_issue)
               .map(value => {

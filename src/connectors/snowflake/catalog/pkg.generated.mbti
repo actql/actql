@@ -22,7 +22,7 @@ pub fn project_partition(Bytes, ResultSet, Int32, ResponseLimits) -> Result[Part
 
 pub fn project_result_set(Bytes, ResponseLimits) -> Result[ResultSet, ResponseIssue]
 
-pub fn project_result_set_with_contracts(Bytes, ResponseLimits, Array[(String, @value_contract.Contract)], Int32) -> Result[ResultSet, ResponseIssue]
+pub fn project_result_set_with_contracts(Bytes, ResponseLimits, Array[(String, @value_contract.Contract)], Int32, ordered_envelope? : Bool) -> Result[ResultSet, ResponseIssue]
 
 pub fn project_running_statement(Bytes, ResponseLimits) -> Result[String, ResponseIssue]
 

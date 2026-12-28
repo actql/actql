@@ -15,7 +15,7 @@ pub fn snowflake_source_selected_files(@client_local_host.InstalledHttpSourcePro
 
 pub let snowflake_sql_read_operation : String
 
-pub fn snowflake_statement_codec(@read.StatementRequestMaterial, Array[(String, @value_contract.Contract)], @catalog.ResponseLimits, Int32, Int64) -> @client_local_host.InstalledHttpAsyncQueryCodec[@client_local_host.InstalledHttpSourceCodecIssue]
+pub fn snowflake_statement_codec(@read.StatementRequestMaterial, Array[(String, @value_contract.Contract)], @catalog.ResponseLimits, Int32, Int64, ordered? : @client_local_host.InstalledHttpOrderedQuery?) -> @client_local_host.InstalledHttpAsyncQueryCodec[@client_local_host.InstalledHttpSourceCodecIssue]
 
 // Errors
 

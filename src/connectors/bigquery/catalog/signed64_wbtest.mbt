@@ -206,3 +206,63 @@ test "BigQuery typed pages bind cells to the adopted destination contract" {
     is Err(InvalidQueryResponse),
   )
 }
+
+///|
+test "ordered BigQuery page keeps the selected Job and admits only the known report fields" {
+  let source_fields = [field("n", "INT64", mode=Some("REQUIRED"))]
+  let original = qprojection(source_fields)
+  let contracts = [
+    @contract.primitive(Signed64Type, nullable=true),
+    @contract.primitive(BooleanType, nullable=false),
+    @contract.primitive(Signed64Type, nullable=false),
+  ]
+  let statement = "SELECT checked FROM the_original_read"
+  let projection = prepare_bigquery_ordered_response(original, statement, [
+    ("__actql_order_probe", contracts[1]),
+    ("__actql_order_full", contracts[2]),
+  ]).unwrap()
+  let columns = [
+    field("n", "INT64"),
+    field("__actql_order_probe", "BOOLEAN"),
+    field("__actql_order_full", "INTEGER"),
+  ]
+  let job = qjob()
+  let rows = [qrow([Json::null(), Json("true"), Json("1")])]
+  let page = project_query_page(
+    projection,
+    job,
+    qbody(columns, rows),
+    qlimits(),
+    column_contracts=contracts,
+  ).unwrap()
+  assert_true(query_page_matches_original(page, projection, job))
+  assert_eq(read_projection_statement(projection), statement)
+  assert_eq(query_page_row_count(page), 1)
+  assert_true(query_page_cell(page, 0, 0).unwrap().value is @admitted.Null)
+  assert_true(
+    query_page_cell(page, 0, 1).unwrap().value is @admitted.Boolean(true),
+  )
+  assert_true(
+    query_page_cell(page, 0, 2).unwrap().value is @admitted.Signed64(1L),
+  )
+  assert_true(
+    project_query_page(
+      projection,
+      job,
+      qbody(columns, rows, job="other"),
+      qlimits(),
+      column_contracts=contracts,
+    )
+    is Err(ForeignQueryJob),
+  )
+  assert_true(
+    project_query_page(
+      projection,
+      job,
+      qbody(source_fields, rows),
+      qlimits(),
+      column_contracts=contracts,
+    )
+    is Err(QuerySchemaMismatch(_)),
+  )
+}

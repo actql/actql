@@ -9,6 +9,7 @@ pub(all) struct InstalledHttpAsyncQueryProjection {
 
 ///|
 pub(all) struct InstalledHttpAsyncQueryCodec[Issue] {
+  ordered : InstalledHttpOrderedQuery?
   request : (@http.AsyncQueryPhase[String], String?, Int64) -> Result[
     InstalledHttpSourceRequest,
     Issue,

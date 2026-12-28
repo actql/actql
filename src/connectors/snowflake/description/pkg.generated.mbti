@@ -7,6 +7,7 @@ import {
   "actql/actql/connectors/snowflake/catalog",
   "actql/actql/execution_relation",
   "actql/actql/lowering_relation",
+  "actql/actql/query_planning",
   "actql/actql/value_admission",
   "actql/actql/value_contract",
   "moonbitlang/core/debug",
@@ -47,7 +48,7 @@ pub fn project_table_description(TableTarget, @catalog.ResultSet, Array[@catalog
 
 pub fn project_table_description_bodies(TableTarget, Array[Bytes], @catalog.ResponseLimits, DescriptionLimits) -> Result[TableDescription, DescriptionIssue]
 
-pub fn read_declaration_construction_capacity(Array[Int32], Int32, Int32, Int32, Int32, Int32, @catalog.ResponseLimits, DescriptionLimits, @client_row_source_host.RowDeclarationLimits, key_facts_geometry? : (Int32, Int32)) -> @execution_relation.ExecutionCapacity?
+pub fn read_declaration_construction_capacity(Array[Int32], Int32, Int32, Int32, Int32, Int32, @catalog.ResponseLimits, DescriptionLimits, @client_row_source_host.RowDeclarationLimits, key_facts_geometry? : (Int32, Int32), declared_key? : Bool) -> @execution_relation.ExecutionCapacity?
 
 pub fn read_declaration_limits(Int32, Int32, Int32, Int32) -> @client_row_source_host.RowDeclarationLimits
 
@@ -62,6 +63,10 @@ pub fn read_projection_relation_view(ReadProjection, String, key_facts? : String
 pub fn read_projection_schema(ReadProjection) -> (String, String)
 
 pub fn read_projection_statement(ReadProjection) -> String
+
+pub fn snowflake_ordered_projection(ReadProjection, @query_planning.OrderedSourceSql) -> ReadProjection?
+
+pub fn snowflake_ordered_sql_dialect(ReadProjection) -> @query_planning.OrderedSqlDialect
 
 pub fn table_target(String, String, String, Int32) -> Result[TableTarget, DescriptionIssue]
 
