@@ -19,6 +19,7 @@ export const remotePythonClientTests: readonly string[] = Object.freeze([
   'test_public_aql_format.py',
   'test_public_check_observation.py',
   'test_public_run_state.py',
+  'test_request_limits.py',
   'test_requested_stop.py',
   'test_result_schema.py',
   'test_source_query.py',
