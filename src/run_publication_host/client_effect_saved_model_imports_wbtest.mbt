@@ -94,6 +94,91 @@ test "saved Model imported context refuses a foreign occurrence with otherwise i
 }
 
 ///|
+test "restored source-free Model evidence keeps the original empty acquisition and saved custody" {
+  let (_, allowed, definition, _) = selected_infer_original_fixture()
+  let policy = serialization_plan_test_policy()
+  let compiled = client_effect_allowed_infer_run_with_policy_body(
+    allowed,
+    Some(@publication.captured_effect_dependency_body_cid(policy)),
+    Some(@publication.captured_effect_dependency_body_json(policy)),
+    10000,
+    1000,
+    20,
+  ).unwrap()
+  let (plan, occurrence) = client_effect_compilation_infer_original(
+    allowed.compilation,
+  ).unwrap()
+  let (_, scope, model) = model_local_invocation_for(compiled, plan, occurrence)
+  let live = Ref(true)
+  let saved : ClientInferSavedCallScope = {
+    compiled,
+    definition,
+    occurrence,
+    plan,
+    artifact: scope.artifact,
+    effective: scope.effective,
+    named_sources: [],
+    result_inputs: [],
+    available: () => live.val,
+  }
+  let restored = { ..scope, custody: SavedInput(saved), }
+  let retention = product_expiry_original_retention(product_test_originals())
+  let initial = issue_source_free_model_client_effect_evidence(
+    compiled, scope, model, retention, 10000, 1000, 20,
+  ).unwrap()
+  let acquired = issue_source_free_model_client_effect_evidence(
+    compiled,
+    restored,
+    model,
+    retention,
+    10000,
+    1000,
+    20,
+    saved_scope=Some(saved),
+  ).unwrap()
+  assert_eq(acquired.invocation.wire, initial.invocation.wire)
+  assert_eq(
+    @publication.publication_contract_json(acquired.scope),
+    @publication.publication_contract_json(initial.scope),
+  )
+  assert_true(acquired.direct.is_empty())
+  let substituted = { ..saved, available: () => true, }
+  assert_true(
+    issue_source_free_model_client_effect_evidence(
+      compiled,
+      restored,
+      model,
+      retention,
+      10000,
+      1000,
+      20,
+      saved_scope=Some(substituted),
+    )
+    is Err(Invocation(ForeignCapturedInput)),
+  )
+  assert_true(
+    issue_source_free_model_client_effect_evidence(
+      compiled,
+      restored,
+      model,
+      retention,
+      10000,
+      1000,
+      20,
+      saved_scope=Some(saved),
+      before_body=Some((kind, _) => {
+        if kind == "acquisition_scope" {
+          live.val = false
+        }
+        true
+      }),
+    )
+    is Err(Invocation(ForeignCapturedInput)),
+  )
+  assert_false(live.val)
+}
+
+///|
 test "saved Model imported Source join rejects another actual capture with equal logical rows" {
   // Reuse the existing actual Whole-capture fixture, with its explicit Source
   // metadata ports. This is a capture/semantic join control, not normal IO.

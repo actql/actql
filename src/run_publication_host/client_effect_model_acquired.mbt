@@ -26,6 +26,7 @@ pub fn issue_source_free_model_client_effect_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  saved_scope~ : ClientInferSavedCallScope? = None,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
   ClientEffectModelAcquiredEvidence,
@@ -34,12 +35,29 @@ pub fn issue_source_free_model_client_effect_evidence(
   guard @strategy.graph_source_free_inputs_complete(compiled.owner.graph) &&
     client_compiled_run_source_free_result_policy_body(compiled) is Some(_) &&
     !client_infer_occurrence_has_captured_sources(call_scope.plan.occurrence) &&
+    client_infer_occurrence_result_import_count(call_scope.plan.occurrence) == 0 &&
     call_scope.source is None &&
     call_scope.sources.is_empty() &&
     call_scope.named_sources.is_empty() &&
     call_scope.result_inputs.is_empty() else {
     return Err(Invocation(ForeignCapturedInput))
   }
+  let current = () => {
+    match (saved_scope, client_infer_call_scope_saved_input(call_scope)) {
+      (None, None) => true
+      (Some(saved), Some(original)) =>
+        physical_equal(saved, original) &&
+        saved.result_inputs.is_empty() &&
+        saved_model_imported_scope_matches(compiled, call_scope, saved)
+      _ => false
+    }
+  }
+  guard current() else { return Err(Invocation(ForeignCapturedInput)) }
+  // The funding callback can retire the original saved Input. Neither the
+  // local Invocation nor its empty acquisition scope can outlive that owner.
+  let funded = before_body.map(fund => {
+    (kind, geometry) => fund(kind, geometry) && current()
+  })
   let invocation = match
     issue_model_effect_local_invocation(
       compiled,
@@ -49,19 +67,22 @@ pub fn issue_source_free_model_client_effect_evidence(
       max_bytes,
       max_nodes,
       max_depth,
-      before_body~,
+      before_body=funded,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(Invocation(issue))
+    Err(issue) =>
+      return Err(
+        Invocation(if current() { issue } else { ForeignCapturedInput }),
+      )
   }
-  @publication.issue_empty_acquisition_scope(
+  let scope = @publication.issue_empty_acquisition_scope(
     max_bytes,
     max_nodes,
     max_depth,
-    before_body~,
-  )
-  .map_err(issue => ClientEffectAcquiredEvidenceIssue::Relation(issue))
-  .map(scope => {
+    before_body=funded,
+  ).map_err(issue => ClientEffectAcquiredEvidenceIssue::Relation(issue))
+  guard current() else { return Err(Invocation(ForeignCapturedInput)) }
+  scope.map(scope => {
     compiled,
     call_scope,
     model,

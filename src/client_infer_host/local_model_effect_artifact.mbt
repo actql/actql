@@ -63,7 +63,7 @@ pub fn issue_original_local_model_acquired_evidence(
         imports~,
         before_body=funded,
       )
-    (None, None, None, None) =>
+    (saved, None, None, None) =>
       @publication_host.issue_source_free_model_client_effect_evidence(
         value.issued.state.compiled,
         scope,
@@ -72,6 +72,7 @@ pub fn issue_original_local_model_acquired_evidence(
         max_bytes,
         max_nodes,
         max_depth,
+        saved_scope=saved,
         before_body=funded,
       )
     _ => Err(Invocation(ForeignCapturedInput))
