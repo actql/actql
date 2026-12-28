@@ -96,3 +96,66 @@ pub fn text_bound_regex_replace(
     None
   }
 }
+
+///|
+/// Bound constructed Text from the original checked input and literal terms.
+/// Keep evaluation and its Fragment inventory independent of this output quote.
+pub fn expression_text_output_bytes(
+  expression : Expression,
+  input_bytes : Int32,
+  max_bytes : Int32,
+  depth : Int32,
+  work : Ref[Int32],
+) -> Int32? {
+  guard input_bytes >= 0 &&
+    input_bytes <= max_bytes &&
+    depth >= 0 &&
+    work.val > 0 else {
+    return None
+  }
+  work.val -= 1
+  let child_quote = fn(child) {
+    expression_text_output_bytes(child, input_bytes, max_bytes, depth - 1, work)
+  }
+  match expression.body {
+    Field(_, @relation.InputField(_)) => Some(input_bytes)
+    Literal(value) =>
+      match value.value {
+        @value.Text(text) =>
+          @scalar.utf8_length_within(text, Int32::min(work.val, max_bytes)).map(bytes => {
+              work.val -= bytes
+              bytes
+            },
+          )
+        @value.Null => Some(0)
+        _ => None
+      }
+    TypedNull => Some(0)
+    Many(Concat | ConcatStrict, children) => {
+      let mut sum = 0
+      for child in children {
+        guard child_quote(child) is Some(bytes) && bytes <= max_bytes - sum else {
+          return None
+        }
+        sum += bytes
+      }
+      Some(sum)
+    }
+    Conditional(_, yes, no) => {
+      guard child_quote(yes) is Some(left) && child_quote(no) is Some(right) else {
+        return None
+      }
+      Some(Int32::max(left, right))
+    }
+    Case(clauses, otherwise) | SimpleCase(_, clauses, otherwise) => {
+      guard child_quote(otherwise) is Some(fallback) else { return None }
+      let mut largest = fallback
+      for (_, branch) in clauses {
+        guard child_quote(branch) is Some(bytes) else { return None }
+        largest = Int32::max(largest, bytes)
+      }
+      Some(largest)
+    }
+    _ => None
+  }
+}

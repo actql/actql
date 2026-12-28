@@ -1013,6 +1013,38 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
             slot,
             sequence,
             request,
+            original_input_text=() => {
+              guard producers is [left, right] &&
+                relation_inputs
+                is [OrdinaryRelationInput(first), OrdinaryRelationInput(second)] &&
+                @strategy.captured_execution_input_statistics(
+                  installed.run,
+                  left,
+                )
+                is Some(left_stats) &&
+                @strategy.captured_execution_input_statistics(
+                  installed.run,
+                  right,
+                )
+                is Some(right_stats) &&
+                left_stats.rows == @execution.producer_read_row_count(first) &&
+                right_stats.rows == @execution.producer_read_row_count(second) else {
+                return None
+              }
+              // Either Source verifier may retire an original. Check the
+              // receiving task and both bound ports after those callbacks.
+              guard @strategy.next_captured_task(installed.run) == Some(task) &&
+                @execution.producer_read_available(first) &&
+                @execution.producer_read_available(second) else {
+                return None
+              }
+              Some(
+                Int32::max(
+                  left_stats.canonical_wire_bytes,
+                  right_stats.canonical_wire_bytes,
+                ),
+              )
+            },
           )
         None =>
           @execution.generated_sequence_capacity(

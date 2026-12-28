@@ -535,13 +535,14 @@ fn local_metered_model_supplied_unique_capacity(
 
 ///|
 /// Bound the existing prepaid Relation constructors only when their checked
-/// outputs prove a smaller scalar-node inventory. Keep the full text, depth
-/// and workspace budgets and the evaluator's original limits.
+/// outputs prove a smaller scalar inventory. Retain the complete Fragment
+/// workspace and the evaluator's original limits.
 pub fn[T] local_module_prepaid_capacity(
   installed : LocalComputeModule,
   slot : Int32,
   sequence : @execution.GeneratedSequence,
   request : @connector.ManagedFixedComputeRequest[T],
+  original_input_text~ : () -> Int32? = () => None,
 ) -> @execution.ExecutionCapacity? {
   guard local_module_capacity_for_sequence(installed, slot, sequence)
     is Some(full) else {
@@ -556,7 +557,12 @@ pub fn[T] local_module_prepaid_capacity(
     ) else {
     return Some(full)
   }
-  if local_guarded_join_projection_nodes(sequence) is Some(nodes) {
+  if local_guarded_join_projection_demand(
+      sequence,
+      installed.execution.rows.output_values,
+      original_input_text,
+    )
+    is Some((nodes, text)) {
     let limits = installed.execution
     let rows = limits.rows
     let output = rows.output_values
@@ -567,6 +573,7 @@ pub fn[T] local_module_prepaid_capacity(
         output_values: {
           ..output,
           max_nodes: Int64::min(output.max_nodes.to_int64(), nodes).to_int(),
+          max_text_bytes: text,
         },
       },
     }
@@ -680,11 +687,13 @@ pub fn[T] local_module_prepaid_capacity(
 
 ///|
 /// A literal INNER JOIN guard bounds each subsequent scalar row constructor.
-/// Work before the JOIN emits a row and Text allocated by a binding still use
-/// their original input, Fragment, and output-byte allowances.
-fn local_guarded_join_projection_nodes(
+/// Each selected Text occurrence consumes the same worst-case cell allowance,
+/// including repeated projections. Unsupported Text keeps the full quote.
+fn local_guarded_join_projection_demand(
   sequence : @execution.GeneratedSequence,
-) -> Int64? {
+  limits : @execution.ValueLimits,
+  original_input_text : () -> Int32?,
+) -> (Int64, Int32)? {
   let count = @execution.generated_sequence_step_count(sequence)
   let prepared = @lower.bound_preparation(
     @execution.generated_sequence_owner(sequence),
@@ -695,12 +704,21 @@ fn local_guarded_join_projection_nodes(
     @lower.inner_join_kind(@lower.join_kernel_profile(join)) is Inner &&
     @execution.bounded_join_borrows_input(join) &&
     @execution.generated_sequence_step_index_at(sequence, 0) is Some(first) &&
-    @lower.node_at(prepared, first).bind(
-      @lower.node_input_independent_row_count_bound,
-    )
-    is Some(rows) else {
+    @lower.node_at(prepared, first) is Some(join_node) &&
+    @lower.node_input_independent_row_count_bound(join_node) is Some(rows) else {
     return None
   }
+  let mut cell_text = if @lower.node_input_target(join_node, 0) ==
+    Some(@pipeline.Input(0)) &&
+    @lower.node_input_target(join_node, 1) == Some(@pipeline.Input(1)) {
+    original_input_text().filter(bytes => {
+      bytes >= 0 && bytes <= limits.max_text_bytes
+    })
+  } else {
+    None
+  }
+  let proof_work = Ref(limits.max_work)
+  let mut text = 0L
   let mut previous = first
   let mut bound = rows
   let mut nodes = 1L
@@ -725,20 +743,77 @@ fn local_guarded_join_projection_nodes(
       }
       bound = next
       previous = step
+      cell_text = cell_text.bind(bytes => {
+        local_guarded_row_text(kernel, bytes, limits, proof_work)
+      })
     }
     let width = @schema.field_count(schema)
+    let mut text_columns = 0L
     for column in 0..<width {
       match @schema.field_at(schema, column).unwrap().contract.shape {
-        @contract.Number
-        | @contract.Boolean
-        | @contract.Signed64
-        | @contract.Text(_) => ()
+        @contract.Number | @contract.Boolean | @contract.Signed64 => ()
+        @contract.Text(_) => text_columns += 1L
         _ => return None
       }
     }
     nodes = Int64::max(nodes, 1L + bound.to_int64() * (width.to_int64() + 1L))
+    if cell_text is Some(bytes) {
+      let occurrences = text_columns * bound.to_int64()
+      let cap = limits.max_text_bytes.to_int64()
+      let held = if bytes == 0 || occurrences <= cap / bytes.to_int64() {
+        occurrences * bytes.to_int64()
+      } else {
+        cap
+      }
+      text = Int64::max(text, held)
+    }
   }
-  Some(nodes)
+  Some(
+    (
+      nodes,
+      if cell_text is Some(_) {
+        text.to_int()
+      } else {
+        limits.max_text_bytes
+      },
+    ),
+  )
+}
+
+///|
+fn local_guarded_row_text(
+  kernel : @lower.PreparedKernel,
+  input_bytes : Int32,
+  limits : @execution.ValueLimits,
+  work : Ref[Int32],
+) -> Int32? {
+  if @lower.kernel_is_projection(kernel) {
+    return Some(input_bytes)
+  }
+  guard @lower.kernel_bindings(kernel) is Some(bindings) &&
+    !@lower.bindings_ordered(bindings) else {
+    return None
+  }
+  let mut largest = input_bytes
+  for index in 0..<@lower.bindings_count(bindings) {
+    guard @lower.binding_at(bindings, index) is Some((_, value)) else {
+      return None
+    }
+    if @lower.expression_contract(value).shape is @contract.Text(_) {
+      guard @lower.expression_text_output_bytes(
+          value,
+          input_bytes,
+          limits.max_text_bytes,
+          limits.max_depth,
+          work,
+        )
+        is Some(bytes) else {
+        return None
+      }
+      largest = Int32::max(largest, bytes)
+    }
+  }
+  Some(largest)
 }
 
 ///|
