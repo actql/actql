@@ -85,8 +85,48 @@ export async function loadInstalledHostComponent<Runtime>() {
 type InstantiableHost = Readonly<{instantiate(inputs: {
   hashSeed: number;
   projectFileSourceFailure?: (wire: string) => void;
+  projectFileStoreTiming?: (point: string, edge: string) => void;
 }): unknown}>;
 let installedHostModule: ReturnType<typeof loadInstalledHostComponent<InstantiableHost>> | undefined;
+
+function projectFileStoreTimingRecorder() {
+  const startedAt = performance.now();
+  let lastReport = startedAt;
+  const points = new Map<string, {
+    starts: number; returns: number; totalMs: number; open: number[];
+  }>();
+  return (point: string, edge: string) => {
+    const now = performance.now();
+    if (edge !== 'mark') {
+      let stats = points.get(point);
+      if (!stats) {
+        stats = {starts: 0, returns: 0, totalMs: 0, open: []};
+        points.set(point, stats);
+      }
+      if (edge === 'begin') {
+        stats.starts++;
+        stats.open.push(now);
+      } else {
+        const start = stats.open.pop();
+        if (start !== undefined) {
+          stats.returns++;
+          stats.totalMs += now - start;
+        }
+      }
+    }
+    if (edge !== 'mark' && now - lastReport < 1000) return;
+    lastReport = now;
+    const counts = Object.fromEntries(Array.from(points, ([name, stats]) => [name, {
+      starts: stats.starts,
+      returns: stats.returns,
+      totalMs: Math.round(stats.totalMs),
+      oldestOpenMs: stats.open.length ? Math.round(now - stats.open[0]) : 0,
+    }]));
+    const record = {diagnostic: 'project_file_store_timing', point, edge,
+      elapsedMs: Math.round(now - startedAt), counts};
+    try { writeSync(2, JSON.stringify(record) + '\n'); } catch { /* Test diagnostic only. */ }
+  };
+}
 
 // Every original gets the same staged component and its own physical seed.
 export async function instantiateInstalledNodeHost<Host>() {
@@ -95,7 +135,9 @@ export async function instantiateInstalledNodeHost<Host>() {
   const projectFileSourceFailure = process.env.ACTQL_TEST_PROJECT_FILE_SOURCE_FAILURE === '1'
     ? (wire: string) => { try { writeSync(2, wire + '\n'); } catch { /* Test diagnostic only. */ } }
     : undefined;
+  const projectFileStoreTiming = process.env.ACTQL_TEST_PROJECT_FILE_STORE_TIMING === '1'
+    ? projectFileStoreTimingRecorder() : undefined;
   return {host: module.instantiate({
-    hashSeed: randomBytes(4).readInt32LE(), projectFileSourceFailure,
+    hashSeed: randomBytes(4).readInt32LE(), projectFileSourceFailure, projectFileStoreTiming,
   }) as Host, componentCid, saveCache};
 }

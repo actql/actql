@@ -151,8 +151,17 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
           Err(issue) => return Err(issue)
         }
       }
-      ComputeTask(index, task) =>
-        match task.poll_compute(quantum) {
+      ComputeTask(index, task) => {
+        let polled = {
+          @publication_host.project_file_store_timing(
+            "local-compute-poll-slice", "begin",
+          )
+          defer @publication_host.project_file_store_timing(
+            "local-compute-poll-slice", "end",
+          )
+          task.poll_compute(quantum)
+        }
+        match polled {
           Ok(ComputePhysical(wait)) => {
             if wait() is Err(issue) {
               return Err((task.refuse)(issue))
@@ -182,6 +191,7 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
           Ok(ComputeWaitIo(wait)) => return Ok(AwaitIo(index, task, wait))
           Err(issue) => return Err(issue)
         }
+      }
     }
   }
   if !(self.completion_confirmed)() {

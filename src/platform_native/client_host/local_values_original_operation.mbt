@@ -136,6 +136,13 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
   } else {
     false
   }
+  let read_point = if borrowed {
+    "same-read-borrow"
+  } else {
+    "read-enter-leave"
+  }
+  @host.project_file_store_timing(read_point, "begin")
+  defer @host.project_file_store_timing(read_point, "end")
   if !borrowed {
     match bridge.enter_store() {
       Err(issue) =>
@@ -467,6 +474,13 @@ fn NativeLocalValuesOriginalAccess::require_start_current(
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
   observe_fresh_run~ : Bool = false,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
+  let point = if observe_fresh_run {
+    "fresh-run-check"
+  } else {
+    "retained-run-check"
+  }
+  @host.project_file_store_timing(point, "begin")
+  defer @host.project_file_store_timing(point, "end")
   self.in_original_read(
     (operations, current) => {
       start

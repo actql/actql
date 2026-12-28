@@ -216,6 +216,8 @@ fn build_keyed_lookup_identity_bodies(
     }
   }
   if generic_completion is Some((at, max_bytes, max_nodes, max_depth)) {
+    project_file_store_timing("keyed-generic-metadata", "begin")
+    defer project_file_store_timing("keyed-generic-metadata", "end")
     match
       prepare_client_effect_keyed_generic_completion(
         lookup, at, max_bytes, max_nodes, max_depth,
@@ -255,6 +257,7 @@ fn scan_keyed_lookup_identity_bodies(
   (@execution.CompletedRelationExportReceipt, String),
   ClientKeyedRequestIssue,
 ] {
+  project_file_store_timing("keyed-identity-scan-start", "mark")
   let values : @execution.ValueLimits = {
     max_work: lookup.max_work,
     max_nodes: lookup.max_work,
@@ -304,16 +307,21 @@ fn scan_keyed_lookup_identity_bodies(
   }
   lookup.identity_scan = Some(scan)
   while true {
+    project_file_store_timing("identity-scan-iteration", "begin")
+    defer project_file_store_timing("identity-scan-iteration", "end")
     let advanced = match
       @execution.completed_relation_identity_scan_slice_capacity(scan) {
       Some((capacity, quantum)) if quantum > 1 =>
         match grow(capacity) {
-          Ok(_) =>
+          Ok(_) => {
+            project_file_store_timing("identity-scan-funded-slice", "begin")
+            defer project_file_store_timing("identity-scan-funded-slice", "end")
             Some(
               @execution.advance_completed_relation_identity_scan_funded_slice(
                 scan, quantum,
               ),
             )
+          }
           // The larger scratch slice may exceed the available bytes while
           // the original single transition still fits.
           Err(Physical(@resources.RetentionLimit | @resources.ExecutionLimit)) =>
@@ -335,6 +343,8 @@ fn scan_keyed_lookup_identity_bodies(
           Err(issue) => return Err(issue)
           Ok(_) => ()
         }
+        project_file_store_timing("identity-scan-single-slice", "begin")
+        defer project_file_store_timing("identity-scan-single-slice", "end")
         @execution.advance_completed_relation_identity_scan(
           scan,
           31,
@@ -371,6 +381,7 @@ fn scan_keyed_lookup_identity_bodies(
   }
   @execution.cancel_completed_relation_identity_scan(scan) |> ignore
   lookup.identity_scan = None
+  project_file_store_timing("keyed-identity-scan-complete", "mark")
   Ok((receipt, body))
 }
 

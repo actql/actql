@@ -4163,6 +4163,8 @@ pub fn project_client_remote_effect_task_run(ClientRemoteEffectTaskProgress, Str
 
 pub fn project_client_remote_task_run(ClientRemoteTaskProgress, String, Bool, Array[String]) -> Result[ClientRemoteTaskRunProjection, ClientRemoteTaskRunProjectionIssue]
 
+pub fn project_file_store_timing(String, String) -> Unit
+
 pub fn publication_capacity_preflight_fits(FixedArray[Int64]) -> Bool
 
 pub fn read_client_captured_content_record(String, Int64, Bytes, Int32) -> ClientCapturedContentRecord?

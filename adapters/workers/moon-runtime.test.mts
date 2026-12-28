@@ -27,7 +27,7 @@ for (const name of ['client_values_host_abi',
       ? adaptSharedHostRuntime(source)
       : adaptWorkersRuntime(source, {adaptNextTurnScheduler: true});
     if (sharedFactory) {
-      assert.match(adapted, /\nexport const instantiate = \(function\(\{hashSeed, scheduleNextTurn, projectFileSourceFailure\}\)/);
+      assert.match(adapted, /\nexport const instantiate = \(function\(\{hashSeed, scheduleNextTurn, projectFileSourceFailure, projectFileStoreTiming\}\)/);
       assert.ok(adapted.endsWith('});\n'));
     }
     const {instantiate} = await import(`data:text/javascript;base64,${Buffer.from(adapted).toString('base64')}`);

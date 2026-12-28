@@ -348,6 +348,8 @@ fn[T, ScopeIssue] NativeLocalFileEffectPorts::with_request(
   journal : NativeLocalJournalCapture,
   prepare : () -> T raise Error,
 ) -> T raise Error {
+  @host.project_file_store_timing("effect-request-lend-return", "begin")
+  defer @host.project_file_store_timing("effect-request-lend-return", "end")
   let (prepared, returned) = match
     journal.with_original_request_execution(
       self.enter_request,
@@ -1147,6 +1149,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   } else {
     completed
   }
+  @host.project_file_store_timing("effect-source-invocation-start", "mark")
   let (host, captured, direct) = self.capture_direct_effect_in_original_read(
     journal,
     run,
@@ -1174,6 +1177,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     },
     ports,
   )
+  @host.project_file_store_timing("effect-source-invocation-complete", "mark")
   ports.with_request(journal, () => {
     if registered is Some(_) &&
       (source is Some(_) || direct.captures.is_empty()) {
@@ -1189,6 +1193,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       }
     }
   })
+  @host.project_file_store_timing("join-execution-start", "mark")
   let execution = match self.store_content {
     Some(content) =>
       self.execute_store_content_capture(
@@ -1207,6 +1212,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
         )
       })
   }
+  @host.project_file_store_timing("join-execution-complete", "mark")
   let (proposals, observation, invocation, limits) = ports.with_request(
     journal,
     () => {
@@ -1265,6 +1271,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     Ok(value) => value
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
   }
+  @host.project_file_store_timing("review-construction-start", "mark")
   let preview = self.prepare_file_effect_review_outputs_in_original_read(
     journal,
     run,
@@ -1295,6 +1302,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     ports,
     registered_targets~,
   )
+  @host.project_file_store_timing("review-construction-complete", "mark")
   self.finish_file_effect_in_original_read(
     journal,
     run,
@@ -1315,6 +1323,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     progress,
     current,
   )
+  @host.project_file_store_timing("review-publication-returned", "mark")
   accepted
 }
 

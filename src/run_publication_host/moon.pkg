@@ -89,5 +89,9 @@ import {
 } for "wbtest"
 
 options(
-  targets: { "client_saved_owner_cursor_js_wbtest.mbt": [ "js" ] },
+  targets: {
+    "client_keyed_timing_js.mbt": [ "js" ],
+    "client_keyed_timing_nonjs.mbt": [ "not", "js" ],
+    "client_saved_owner_cursor_js_wbtest.mbt": [ "js" ],
+  },
 )

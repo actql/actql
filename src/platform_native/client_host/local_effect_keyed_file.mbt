@@ -162,6 +162,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
     @async.sleep(0)
     current()
   }
+  @host.project_file_store_timing("keyed-source-start", "mark")
   let driven = operation.with_original_controlled_work(
     publisher.namespace_id,
     @host.client_request_authority_scope_cid(request),
@@ -200,6 +201,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
     }
     Err(issue) => raise issue
   }
+  @host.project_file_store_timing("keyed-source-read-returned", "mark")
   ports.with_request(journal, () => {
     let bounds = @host.client_standard_effect_computation_limits().effects
     match
@@ -218,6 +220,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
         )
     }
   })
+  @host.project_file_store_timing(
+    "keyed-input-identity-and-metadata-complete", "mark",
+  )
 }
 
 ///|

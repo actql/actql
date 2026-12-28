@@ -351,14 +351,18 @@ async fn drive_site_keyed_input(
   // the final capture. Assembling or reusing a retained response only
   // borrows that exact Read; it never reopens the connector.
   while true {
-    match
+    let next = {
+      @host.project_file_store_timing("lookup-next-slice", "begin")
+      defer @host.project_file_store_timing("lookup-next-slice", "end")
       @host.next_client_keyed_lookup_read(
         lookup,
         quantum,
         max_bytes,
         limits.page.max_nodes,
         limits.page.max_depth,
-      ) {
+      )
+    }
+    match next {
       Ok(LookupFinished) => break
       Ok(LookupPlanProgress | LookupYield) =>
         if !yield_turn() {
@@ -447,6 +451,8 @@ async fn drive_site_keyed_input(
             charged.map_err(_ => "OriginalKeyedVerificationLimit")
           },
           capture_content: (bytes, mime, cid, subject) => {
+            @host.project_file_store_timing("content-seal", "begin")
+            defer @host.project_file_store_timing("content-seal", "end")
             content.save(bytes, mime, cid, subject, issuer)
           },
           issuer,
@@ -479,7 +485,14 @@ async fn drive_site_keyed_input(
           Ok(_) => ()
         }
         while true {
-          match @host.advance_client_keyed_lookup_input(lookup, quantum) {
+          let advanced = {
+            @host.project_file_store_timing("lookup-response-slice", "begin")
+            defer @host.project_file_store_timing(
+              "lookup-response-slice", "end",
+            )
+            @host.advance_client_keyed_lookup_input(lookup, quantum)
+          }
+          match advanced {
             Err(issue) => return Err(KeyedSource(issue))
             Ok(true) => break
             Ok(false) => if !yield_turn() { return Err(OriginalRunNotCurrent) }
@@ -488,5 +501,6 @@ async fn drive_site_keyed_input(
       }
     }
   }
+  @host.project_file_store_timing("lookup-responses-complete", "mark")
   Ok(())
 }
