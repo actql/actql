@@ -53,6 +53,7 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
   material : NativeLocalAdoptionMaterial,
   selected : NativeLocalPackagedRuntime?,
   fund : (Int64, Int64) -> Bool,
+  reads : NativeClientJournalReadAccess,
 ) -> Result[
   (
     NativeLocalPublishedEffectSites,
@@ -60,11 +61,20 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
   ),
   NativeLocalAdoptionIssue,
 ] {
+  guard reads.before_metadata_construction is Some(prepare) else {
+    return Err(ConfigurationLimit)
+  }
+  let fund_publication = (working, placement) => {
+    prepare(0L, working, placement) is Ok(_)
+  }
   guard selected is Some(runtime) else {
     return Ok(
       (
         NoPublishedSites,
-        self.published_effect_environment_in_original_read(fund),
+        self.published_effect_environment_in_original_read(
+          fund,
+          placement_funding=Some(fund_publication),
+        ),
       ),
     )
   }
@@ -81,7 +91,10 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
     return Ok(
       (
         NoPublishedSites,
-        self.published_effect_environment_in_original_read(fund),
+        self.published_effect_environment_in_original_read(
+          fund,
+          placement_funding=Some(fund_publication),
+        ),
       ),
     )
   }
@@ -104,7 +117,7 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
   let restore = (declaration, mappings) => {
     native_local_published_effect_environment(
       assets.environment,
-      fund,
+      fund_publication,
       declaration,
       mappings,
     )
@@ -203,6 +216,7 @@ fn NativeLocalJournalCapture::installation_published_effect_sites(
         material,
         Some(runtime),
         fund,
+        operations.reads,
       ) {
       Err(issue) => return Err(issue)
       Ok((NoPublishedSites, _)) => return Ok(NoPublishedSites)

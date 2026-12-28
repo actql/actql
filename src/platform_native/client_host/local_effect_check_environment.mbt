@@ -318,7 +318,12 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
       }
       let (sites, publication_environment) = match
         self.prepare_published_effect_sites(
-          documents, host, material, source_runtime, fund,
+          documents,
+          host,
+          material,
+          source_runtime,
+          fund,
+          operations.reads,
         ) {
         Ok(prepared) => prepared
         Err(issue) => return Err(issue)
@@ -633,7 +638,11 @@ pub fn NativeLocalJournalCapture::registered_effect_request_environment_in_origi
 fn NativeLocalJournalCapture::published_effect_environment_in_original_read(
   self : Self,
   fund : (Int64, Int64) -> Bool,
+  placement_funding~ : ((Int64, Int64) -> Bool)? = None,
 ) -> @installed_effect.InstalledHttpEffectPublicationEnvironment {
+  let fund_publication = placement_funding.unwrap_or((working, _) => {
+    fund(0L, working)
+  })
   (declaration, mappings) => {
     guard self.opening is JournalAcquired(host) &&
       host.packaged_runtime is Some(runtime) else {
@@ -641,7 +650,7 @@ fn NativeLocalJournalCapture::published_effect_environment_in_original_read(
     }
     native_local_published_effect_environment(
       runtime.installed_assets.0.environment,
-      fund,
+      fund_publication,
       declaration,
       mappings,
     )
@@ -685,13 +694,19 @@ fn native_local_published_effect_environment(
       64,
       normalize_keys=true,
     )
-    is Some(parser) &&
-    @execution.compose_preparation_representation([
-      native_model_http_metadata_units(writer),
-      parser,
-    ]).bind(@execution.preparation_representation_cost)
+    is Some(parser) else {
+    return Err(ConfigurationCapacity)
+  }
+  let writer = native_model_http_metadata_units(writer)
+  // The writer and parser inventories overlap in the original Read ledger.
+  // Each text buffer, array, record and wire buffer has its own backing span.
+  guard @execution.compose_preparation_representation([writer, parser]).bind(
+      @execution.preparation_representation_cost,
+    )
     is Some(working) &&
-    fund(0L, working) else {
+    native_read_construction_placement(writer) is Some(writer_placement) &&
+    native_read_construction_placement(parser) is Some(parser_placement) &&
+    fund(working, Int64::max(writer_placement, parser_placement)) else {
     return Err(ConfigurationCapacity)
   }
   let document = @json.parse(original) catch {

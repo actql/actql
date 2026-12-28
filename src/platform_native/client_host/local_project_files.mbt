@@ -483,9 +483,27 @@ fn NativeLocalJournalCapture::fund_project_read_construction(
   retain_output : Bool,
   placement~ : @execution.PreparationRepresentationUnits? = None,
 ) -> Result[Unit, Unit] {
-  let placement = placement.unwrap_or(units)
   guard @execution.preparation_representation_cost(units) is Some(bytes) &&
-    @execution.checked_preparation_add_product(
+    native_read_construction_placement(placement.unwrap_or(units)) is Some(raw) else {
+    return Err(())
+  }
+  self
+  .with_original_journal_queries((_, queries) => {
+    queries
+    .reserve_metadata_construction(bytes, bytes, raw, retain_output~)
+    .map_err(issue => Journal(issue))
+  })
+  .map(_ => ())
+  .map_err(_ => ())
+}
+
+///|
+// Text, reference and scalar storage, and wire buffers are separate allocations
+// even when their complete inventories overlap in the original Read ledger.
+fn native_read_construction_placement(
+  placement : @execution.PreparationRepresentationUnits,
+) -> Int64? {
+  guard @execution.checked_preparation_add_product(
       placement.reference_slots,
       placement.scalar_words,
       1L,
@@ -496,26 +514,20 @@ fn NativeLocalJournalCapture::fund_project_read_construction(
       reference_slots=slots,
     )
     is Some(text_or_array) else {
-    return Err(())
+    return None
   }
-  let raw = Int64::max(
-    text_or_array,
+  Some(
     Int64::max(
-      @resources.managed_record_placement(
-        placement.reference_slots,
-        placement.scalar_words,
+      text_or_array,
+      Int64::max(
+        @resources.managed_record_placement(
+          placement.reference_slots,
+          placement.scalar_words,
+        ),
+        @resources.managed_byte_buffer_placement(placement.owned_wire_bytes),
       ),
-      @resources.managed_byte_buffer_placement(placement.owned_wire_bytes),
     ),
   )
-  self
-  .with_original_journal_queries((_, queries) => {
-    queries
-    .reserve_metadata_construction(bytes, bytes, raw, retain_output~)
-    .map_err(issue => Journal(issue))
-  })
-  .map(_ => ())
-  .map_err(_ => ())
 }
 
 ///|
