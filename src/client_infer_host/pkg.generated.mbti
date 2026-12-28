@@ -302,6 +302,8 @@ pub fn prepare_call_settlement_journal_write(Execution, ModelCallSettlementOrigi
 
 pub fn prepare_call_settlement_original(Execution, @model_execution.ModelPreparedCallSet) -> Result[ModelCallSettlementOriginal, ModelCallSettlementOriginalIssue]
 
+pub fn prepare_client_model_evaluation_input(@model_execution.ModelPreparedCallSet, @run_publication_host.ClientModelEvaluationAudience) -> ClientPreparedModelEvaluationInput?
+
 pub fn prepare_deferred_model_input(Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientSubmittedIntent, (Int32, Int32, Int32) -> Bool) -> Result[DeferredModelInput, @client_local_host.ClientInferRetainedInputIssue]
 
 pub fn prepare_installed_effect_model_unit_artifact(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientEffectComputation, PreconsumerModelUnitEvidence, @physical_strategy_host.CapturedEffectLocalUnitInputs, @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, Int32, Int32, Int32) -> Result[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @client_local_host.ClientEffectUnitPreparationIssue]
@@ -310,7 +312,7 @@ pub fn prepare_installed_effect_model_unit_evidence(@client_local_host.ClientIns
 
 pub fn prepare_original_infer_capture_usage(Execution, @model_execution.OriginalModelPublicationCapacity, @model_execution.VerifiedModelCapture, Int64, Int64) -> Result[(Int64, Int64), Issue]
 
-pub fn prepare_original_model_captured_input(Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientSubmittedIntent, (Int32, Int32, Int32) -> Bool) -> Result[CapturedModelInput, @client_local_host.ClientInferRetainedInputIssue]
+pub fn prepare_original_model_captured_input(Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientSubmittedIntent, (Int32, Int32, Int32) -> Bool, evaluation? : ClientPreparedModelEvaluationInput?) -> Result[CapturedModelInput, @client_local_host.ClientInferRetainedInputIssue]
 
 pub fn prepare_original_model_current_state_writer(Execution, @run_publication_host.ClientModelReadScope, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin], Int32, Int32, Int32) -> Result[OriginalModelCurrentStateWriter, @physical_resources.OriginalStateWriteIssue]
 
@@ -456,6 +458,11 @@ pub struct CapturedModelInput {
   receipt : @run_publication_host.ClientModelCapturedInputReceipt
   body : Bytes
 }
+
+pub struct ClientPreparedModelEvaluationInput {
+  // private fields
+}
+pub fn ClientPreparedModelEvaluationInput::emit(Self, @run_publication.BoundModelInvocationScope, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
 pub struct DeferredModelInput {
   input_export : @client_local_host.ClientInferRetainedInputExport

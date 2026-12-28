@@ -13,12 +13,15 @@ pub fn NativeClientMockModelWork::select_evaluation(
   self : Self,
   targets : Array[String],
   full~ : Bool = false,
+  preparation~ : NativeModelEvaluationPreflight? = None,
 ) -> Unit {
   if !self.closed &&
     !self.closing &&
     (match self.resumption {
       None => true
       Some({ mode: ClaimedModel, owner: CheckpointOwner(_), .. }) => true
+      Some(resumed) if full && resumed.completion_only() =>
+        resumed.input() is Some({ evaluation: Some(_), .. })
       Some(resumed) => resumed.direct_successor()
     }) &&
     self.active is None &&
@@ -27,6 +30,13 @@ pub fn NativeClientMockModelWork::select_evaluation(
     targets.contains(target) {
     self.full_evaluation = full
     self.evidence_slots = Some([])
+    if full && @host.prepared_client_has_checked_sources(self.compiled.owner) {
+      self.evaluation_preparation = preparation.map(configuration => {
+        configuration,
+        decision: None,
+        receipt: None,
+      })
+    }
   }
 }
 
@@ -50,6 +60,14 @@ pub fn NativeClientMockModelWork::evaluation_current(
     physical_equal(scope, view.scope) else {
     return false
   }
+  self.evaluation_scope_current(view.scope)
+}
+
+///|
+fn NativeClientMockModelWork::evaluation_scope_current(
+  self : Self,
+  scope : @publication.BoundModelInvocationScope,
+) -> Bool {
   guard @values.timestamp_epoch_milliseconds(
       @publication.model_invocation_scope_valid_until(scope),
     )
@@ -92,7 +110,6 @@ pub fn NativeClientMockModelWork::evaluation_subject(
   if !self.evaluation_processed {
     guard self.resumption is Some(resumed) &&
       resumed.completion_only() &&
-      self.evidence_slots is None &&
       fresh is Some(work) &&
       work.evaluation_processed &&
       !work.closed &&
@@ -254,6 +271,7 @@ pub fn NativeClientMockModelWork::evaluation_wire(
   index : Int32,
   kind : String,
   remaining : Int32,
+  audience : @host.ClientModelEvaluationAudience,
 ) -> Result[@model.ModelEvaluationWires, @model.ModelUsageCompletion] {
   guard self.evaluation_current(view) &&
     remaining > 0 &&
@@ -272,33 +290,49 @@ pub fn NativeClientMockModelWork::evaluation_wire(
     return Err(RequiredUnavailable)
   }
   let full = kind == "full"
-  let physical = if full {
-    guard self.full_evaluation &&
-      entry.wire is Some(_) &&
-      @infer.evaluation_request(active, index) is Some(pair) else {
-      return Err(RequiredUnavailable)
-    }
-    Some(pair)
-  } else {
-    None
-  }
-  let units = physical
-    .map(pair => {
-      pair.1.rendered_input.length().to_int64() +
-      pair.1.context_manifest.length().to_int64()
-    })
-    .unwrap_or(0L)
-  if units > remaining.to_int64() {
-    return Err(BudgetExceeded)
-  }
   let limit = Int32::min(65536, remaining)
   guard (kind == "typed-input" || full) &&
     self.prepared is Some(prepared) &&
     @model.verified_model_capture_outcome(capture, index) == Some("ok") &&
     @model.prepared_model_request(prepared, index) is Some(request) &&
     request.slot_cid == slot &&
-    request.fixed_request_cid == semantic &&
-    @model.client_program_model_request_input_frame_geometry(request, limit)
+    request.fixed_request_cid == semantic else {
+    return Err(RequiredUnavailable)
+  }
+  let physical = if full {
+    guard self.full_evaluation && entry.wire is Some(_) else {
+      return Err(RequiredUnavailable)
+    }
+    let original = if @infer.evaluation_request(active, index)
+      is Some((projected, evidence)) &&
+      physical_equal(projected, request) {
+      Some(evidence)
+    } else {
+      self.resumption
+      .bind(resumed => resumed.input())
+      .bind(input => {
+        input.evaluation.bind(saved => {
+          saved
+          .original_at(scope, audience, index)
+          .map(pair => { rendered_input: pair.0, context_manifest: pair.1, })
+        })
+      })
+    }
+    guard original is Some(_) else { return Err(RequiredUnavailable) }
+    original
+  } else {
+    None
+  }
+  let units = physical
+    .map(evidence => {
+      evidence.rendered_input.length().to_int64() +
+      evidence.context_manifest.length().to_int64()
+    })
+    .unwrap_or(0L)
+  if units > remaining.to_int64() {
+    return Err(BudgetExceeded)
+  }
+  guard @model.client_program_model_request_input_frame_geometry(request, limit)
     is Ok(layout) &&
     @local.client_effect_model_evidence_copy_capacity(
       entry.geometry.0,
@@ -332,11 +366,8 @@ pub fn NativeClientMockModelWork::evaluation_wire(
     is Some(wire) else {
     return Err(RequiredUnavailable)
   }
-  guard physical is Some((projected, evidence)) else {
-    return Ok(InputWire(wire))
-  }
-  guard physical_equal(projected, request) &&
-    entry.wire is Some(bundle) &&
+  guard physical is Some(evidence) else { return Ok(InputWire(wire)) }
+  guard entry.wire is Some(bundle) &&
     @infer.invocation_evidence(active, index) is Some(invocation) else {
     return Err(RequiredUnavailable)
   }

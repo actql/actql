@@ -8,6 +8,7 @@ priv struct NativeRecordedModelResponse {
   proof : @model.ModelAttemptRecords
   bundle : @publication.ModelCaptureBundleRead?
   attachment : @publication.RunEvidenceValue?
+  evaluation : NativeEvaluationSlot?
 }
 
 ///|
@@ -72,6 +73,8 @@ fn NativeClientMockModelWork::restore_recorded_model_response(
         at,
         queries,
         current,
+        retain_evaluation=self.evidence_slots is Some(_) &&
+          input.evaluation is Some(_),
       )
       .map(response => held = Some(response))
     },
@@ -79,7 +82,15 @@ fn NativeClientMockModelWork::restore_recorded_model_response(
   )
   match (returned, held) {
     (Ok(_), Some(response)) =>
-      response.restore(prepared).map_err(issue => Capture(issue))
+      response
+      .restore(prepared)
+      .map_err(issue => NativeClientMockModelIssue::Capture(issue))
+      .map(_ => {
+        if self.evidence_slots is Some(slots) &&
+          response.evaluation is Some(original) {
+          slots.push(original)
+        }
+      })
     (Err(issue), response) => {
       if response is Some(response) {
         response.release()
@@ -300,6 +311,7 @@ fn NativeLocalJournalCapture::read_resumed_model_response_locked(
   at : String,
   queries : NativeLocalJournalReadQueries,
   current : () -> Bool,
+  retain_evaluation~ : Bool = false,
 ) -> Result[NativeRecordedModelResponse, NativeClientRunJournalIssue] {
   let slots = inventory.slots
   guard current() &&
@@ -345,7 +357,16 @@ fn NativeLocalJournalCapture::read_resumed_model_response_locked(
     return Err(CustodyLost)
   }
   self.read_selected_model_response_locked(
-    host, run, store, store_authority, scope, slot, original, queries, current,
+    host,
+    run,
+    store,
+    store_authority,
+    scope,
+    slot,
+    original,
+    queries,
+    current,
+    retain_evaluation~,
   )
 }
 
@@ -362,6 +383,7 @@ fn NativeLocalJournalCapture::read_selected_model_response_locked(
   original : NativeSavedModelSettlement,
   queries : NativeLocalJournalReadQueries,
   current : () -> Bool,
+  retain_evaluation~ : Bool = false,
 ) -> Result[NativeRecordedModelResponse, NativeClientRunJournalIssue] {
   let operations = queries.operation_access()
   let reads = operations.reads
@@ -387,6 +409,7 @@ fn NativeLocalJournalCapture::read_selected_model_response_locked(
       key,
       reads,
       current,
+      retain_evaluation~,
     )
     .map(response => held = Some(response))
   })
@@ -416,6 +439,7 @@ fn NativeLocalJournalCapture::read_resumed_model_response(
   key : Bytes,
   reads : NativeClientJournalReadAccess,
   current : () -> Bool,
+  retain_evaluation~ : Bool = false,
 ) -> Result[NativeRecordedModelResponse, NativeClientRunJournalIssue] {
   let leaves = match
     self.read_saved_model_leaves(
@@ -480,6 +504,7 @@ fn NativeLocalJournalCapture::read_resumed_model_response(
     },
     bundle: None,
     attachment,
+    evaluation: None,
   }
   let success = match original.success {
     Some(success) => success
@@ -563,7 +588,31 @@ fn NativeLocalJournalCapture::read_resumed_model_response(
         @publication.release_model_capture_bundle_read(bundle) |> ignore
         return Err(CustodyLost)
       }
-      Ok({ ..response, bundle: Some(bundle), })
+      let evaluation = if retain_evaluation &&
+        @scalar.utf8_length_within(wire, maximum) is Some(bytes) &&
+        self.prepare_model_entry_construction(
+          Some(bytes),
+          nodes=1,
+          depth=1,
+          retain_output=true,
+        )
+        is Ok(_) {
+        Some({
+          index: slot,
+          slot: original.slot_cid,
+          attempt: @publication.run_evidence_value_identity(original.attempt),
+          bundle: success.bundle_cid,
+          geometry: (
+            bytes,
+            limits.max_nodes.min(wire.length()),
+            limits.max_depth,
+          ),
+          wire: Some(wire),
+        })
+      } else {
+        None
+      }
+      Ok({ ..response, bundle: Some(bundle), evaluation, })
     })
   })
 }

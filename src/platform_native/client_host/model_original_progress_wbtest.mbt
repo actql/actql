@@ -87,6 +87,74 @@ test "the selected Model task returns its original Entry before physical wait" {
 }
 
 ///|
+async test "optional original Evidence returns its approval before the same Entry is saved" {
+  let ask = Ref(0)
+  let returned = Ref(false)
+  let persisted = Ref(0)
+  let physical = Ref(0)
+  let turn = () => {
+    advance_original_model_task_turn(
+      () => Ok(()),
+      () => {
+        Ok(@local_driver.LocalManagedAdvance::{
+          complete: false,
+          waiting: false,
+          await_io: true,
+          settlement: None,
+          progress: 0L,
+          work: 0L,
+        })
+      },
+      () => {
+        if persisted.val == 0 {
+          Some(() => {
+            persisted.val += 1
+            Ok(())
+          })
+        } else {
+          None
+        }
+      },
+      () => Err(@local.Fenced),
+      () => {
+        physical.val += 1
+        Ok(@local.ModelYield)
+      },
+      () => Err(@local.Fenced),
+      () => (),
+      before_entry=() => {
+        if returned.val {
+          return Ok(None)
+        }
+        Ok(
+          Some(
+            @local.ModelAwaitIo(() => {
+              ask.val += 1
+              returned.val = true
+              Ok(())
+            }),
+          ),
+        )
+      },
+      stage=0,
+      step=0,
+    )
+  }
+  guard turn() is Ok(@local.ModelAwaitIo(wait)) else {
+    abort("the original Entry has to wait for the capture decision")
+  }
+  assert_eq(persisted.val, 0)
+  assert_eq(physical.val, 0)
+  wait().unwrap()
+  assert_true(turn() is Ok(@local.ModelYield))
+  assert_eq(ask.val, 1)
+  assert_eq(persisted.val, 1)
+  assert_eq(physical.val, 0)
+  assert_true(turn() is Ok(@local.ModelYield))
+  assert_eq(physical.val, 1)
+}
+
+///|
 test "the selected Model task refuses a lost Entry acknowledgement before polling" {
   let waits = Ref(0)
   let advances = Ref(0)

@@ -150,6 +150,21 @@ async fn InstalledEvaluation::record_publication(
 }
 
 ///|
+async fn InstalledEvaluation::authorize_prepared(
+  self : Self,
+  scope : Json,
+) -> Bool noraise {
+  if self.pending {
+    return false
+  }
+  self.pending = true
+  defer {
+    self.pending = false
+  }
+  self.allowed(scope)
+}
+
+///|
 async fn InstalledEvaluation::capture_item(
   self : Self,
   binding : Json,
@@ -218,7 +233,15 @@ async fn InstalledEvaluation::publish(
       )
       return
     }
-    self.publication_manifest(work, view, target, subject, owns_capture, record)
+    self.publication_manifest(
+      work,
+      view,
+      target,
+      subject,
+      owns_capture,
+      record,
+      authority_scope_cid=authority,
+    )
   })
 }
 
@@ -231,6 +254,7 @@ async fn InstalledEvaluation::publication_manifest(
   subject : Json,
   owns_capture : Bool,
   record : async (Json) -> Bool noraise,
+  authority_scope_cid~ : String,
 ) -> Unit noraise {
   let policy : Json = {
     "kind": view.policy.0,
@@ -362,12 +386,19 @@ async fn InstalledEvaluation::publication_manifest(
   }
   defer ignore(@model.release_verified_model_capture(capture))
   let mut recorded = false
-  let permission = Ref(None)
+  let audience : @host.ClientModelEvaluationAudience = {
+    authority_scope_cid,
+    target,
+    destination: self.destination,
+    policy_cid: view.policy.1,
+    max_bytes: self.max_bytes,
+  }
+  let permission = Ref(work.original_evaluation_decision(audience))
   let borrow_input = if self.kind == "usage" {
     None
   } else {
     Some((index, remaining) => {
-      work.evaluation_wire(view, capture, index, self.kind, remaining)
+      work.evaluation_wire(view, capture, index, self.kind, remaining, audience)
     })
   }
   while @infer.next_original_infer_usage_action(usage, borrow_input?)

@@ -221,6 +221,10 @@ pub fn NativeClientMockModelWork::original_scheduled_model_driver(
     @local.LocalValuesExecutionIssue,
   ],
   observe_terminal : () -> Unit,
+  before_entry~ : () -> Result[
+    @local.LocalScheduledModelStep?,
+    @local.LocalValuesExecutionIssue,
+  ] = () => Ok(None),
 ) -> @local.LocalScheduledModelDriver {
   let (task_index, stage, step) = @host.client_infer_occurrence_coordinates(
     self.graph.occurrence,
@@ -242,6 +246,7 @@ pub fn NativeClientMockModelWork::original_scheduled_model_driver(
         await_original_io,
         waiting,
         observe_terminal,
+        before_entry~,
         stage~,
         step~,
       )
@@ -267,9 +272,14 @@ fn advance_original_model_task_turn(
     @local.LocalValuesExecutionIssue,
   ],
   observe_terminal : () -> Unit,
+  before_entry~ : () -> Result[
+    @local.LocalScheduledModelStep?,
+    @local.LocalValuesExecutionIssue,
+  ] = () => Ok(None),
   stage~ : Int32,
   step~ : Int32,
 ) -> Result[@local.LocalScheduledModelStep, @local.LocalValuesExecutionIssue] {
+  let mut preparation = None
   advance_original_model_turn(
     observe,
     () => {
@@ -291,9 +301,26 @@ fn advance_original_model_task_turn(
         }
       }
     },
-    pending_entry,
+    () => {
+      pending_entry().map(persist => {
+        () => {
+          before_entry().bind(step => {
+            match step {
+              None => persist()
+              Some(wait) => {
+                preparation = Some(wait)
+                Ok(())
+              }
+            }
+          })
+        }
+      })
+    },
     settle,
   ).bind(progress => {
+    if preparation is Some(wait) {
+      return Ok(wait)
+    }
     match progress {
       ModelComplete => Ok(@local.ModelComplete)
       ModelWaiting => waiting()
@@ -501,6 +528,15 @@ fn NativeClientMockModelWork::original_model_execution_driver(
     },
     waiting,
     observe_terminal,
+    before_entry=() => {
+      self.prepare_evaluation_before_entry(
+        operation,
+        store,
+        initial_publication(),
+        model_issue,
+        operation_issue,
+      )
+    },
   )
   (task, ports) => {
     driver(task, ports).map(advance => {
