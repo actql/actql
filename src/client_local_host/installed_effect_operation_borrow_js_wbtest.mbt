@@ -1289,6 +1289,69 @@ test "control constructor refused growth keeps same retained inventory and origi
 }
 
 ///|
+test "registered physical observation uses its exact workspace while control construction is idle" {
+  let (prepared, request, contracts) = effect_operation_plan_inputs()
+  let baseline = effect_operation_plan_fixture(prepared, request, contracts)
+  let plan = effect_operation_plan_with_control_fixture(
+    prepared,
+    request,
+    contracts,
+    baseline,
+    @execution.execution_capacity(7L, 11L).unwrap(),
+  ).unwrap()
+  let (input, initial, _, admitted) = effect_parent_test_preparation(
+    plan,
+    prepared_installed_effect_managed_requirements(plan),
+  )
+  let owner = begin_preparation_owned_installed_effect_managed_run(
+    initial, input, admitted, prepared, request, plan,
+  ).unwrap()
+  let ledger = owner.ledger.unwrap()
+  retain_installed_effect_operation_controls_before_construction(
+    owner, prepared, request, plan,
+  ).unwrap()
+  |> ignore
+  let controls = owner.effect_operation_controls.unwrap()
+  let idle = @resources.ledger_usage(ledger)
+  let extent = prepared_installed_effect_managed_operation(
+    plan, 0, true, 0, "operation",
+  ).unwrap()
+  let execution = @execution.execution_capacity_execution_bytes(extent.capacity)
+  let limit = @resources.ledger_limits(ledger).execution_bytes
+  let other = limit - idle.reserved_execution_bytes - execution
+  let pressure = @resources.reserve_capacity(ledger, 0L, other + 1L).unwrap()
+  let occupied = @resources.ledger_usage(ledger)
+  assert_true(
+    borrow_installed_effect_operation(
+      owner, prepared, request, plan, 0, true, 0, 0, "operation",
+    )
+    is Err(Ledger(@resources.ExecutionLimit)),
+  )
+  assert_eq(@resources.ledger_usage(ledger), occupied)
+  @resources.settle_capacity(ledger, pressure).unwrap()
+  let pressure = @resources.reserve_capacity(ledger, 0L, other).unwrap()
+  let operation = borrow_installed_effect_operation(
+    owner, prepared, request, plan, 0, true, 0, 0, "operation",
+  ).unwrap()
+  let observing = @resources.ledger_usage(ledger)
+  assert_eq(observing.reserved_execution_bytes, limit)
+  assert_eq(observing.attempts, idle.attempts)
+  assert_true(
+    physical_equal(owner.effect_operation_controls.unwrap(), controls),
+  )
+  start_installed_effect_operation(operation).unwrap()
+  assert_true(retire_installed_effect_operation(operation, false) is Ok(false))
+  assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, limit)
+  assert_true(retire_installed_effect_operation(operation, true) is Ok(true))
+  @resources.settle_capacity(ledger, pressure).unwrap()
+  let returned = @resources.ledger_usage(ledger)
+  assert_eq(returned.attempts, idle.attempts + 1)
+  assert_eq(returned.reserved_execution_bytes, idle.reserved_execution_bytes)
+  assert_eq(returned.reserved_retention_bytes, idle.reserved_retention_bytes)
+  retire_installed_managed_run(owner).unwrap()
+}
+
+///|
 // Real same-parent Resource reservations, not Source I/O or a physical ACK.
 // An unresolved input holding must not be treated as reusable workspace.
 test "unsettled input workspace refuses same original Effect entry until actual reservation settlement" {

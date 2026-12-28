@@ -21,14 +21,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
     ) >
     0
   ports.with_request(journal, () => {
-    // The SAME installed parent admits the actual completed entry/row controls
-    // before its new callback/index/row holders are constructed.
-    @local.begin_installed_effect_operation_controls(
-      run,
-      self._retained_prepared,
-      self.first.request,
-      self._retained_plan,
-    )
+    // Keep the original control inventory while the registered target read
+    // borrows its own workspace. The proposal and Preview constructors fund
+    // their scratch at their respective entry points.
+    self.first
+    .retain_original_operation_controls(run, self._retained_plan)
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_proposal(report)
     |> ignore
