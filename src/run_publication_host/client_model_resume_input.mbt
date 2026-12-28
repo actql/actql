@@ -8,6 +8,7 @@ pub struct ClientModelResumeInputOriginal {
   descriptor_wire : String
   call_scope_snapshot_wire : String
   rows : ReadOnlyArray[String]
+  has_evaluation_original : Bool
   evaluation : ClientSavedModelEvaluationInput?
 }
 
@@ -282,6 +283,10 @@ fn read_client_fixed_model_input(
       descriptor_wire,
       call_scope_snapshot_wire,
       rows: ReadOnlyArray::from_array(rows),
+      // Recovery recognizes the fixed-input holding even when optional
+      // Evidence inside it cannot be used for disclosure.
+      has_evaluation_original: snapshot is Object(fields) &&
+      fields.get("evaluation") is Some(Object(_)),
       evaluation: read_client_saved_model_evaluation_input(snapshot, scope),
     })
   } catch {

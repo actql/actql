@@ -567,7 +567,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             // the original census, that scope is still an unentered or
             // unanswered successor, not a recovered response.
             if !cancelling &&
-              input.evaluation is Some(_) &&
+              input.has_evaluation_original &&
               inventory.is_unsettled_preflight() {
               guard preflight_input is None else { return Err(CustodyLost) }
               preflight_input = Some(input)
