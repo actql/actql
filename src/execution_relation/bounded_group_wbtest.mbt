@@ -235,11 +235,12 @@ fn bounded_group_handoff_fixture(count : Int32) -> BoundedGroupExecution raise {
 
 ///|
 test "bounded group hands off one row at a time at scale" {
-  // These totals were measured with the original head-removal path.
+  // Descending input saves three polls per merge comparison (4932 or 64608)
+  // and per adjacent pair. Peak slots and row handoffs are unchanged.
   for
     (count, expected_work, expected_peak) in [
-      (1000, 57864L, 5011),
-      (10000, 703904L, 50011),
+      (1000, 40071L, 5011),
+      (10000, 480083L, 50011),
     ] {
     let execution = bounded_group_handoff_fixture(count)
     let mut result : CompletedOutput? = None

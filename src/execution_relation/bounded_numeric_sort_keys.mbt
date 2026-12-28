@@ -77,8 +77,7 @@ fn prepare_borrowed_numeric_sort_reader(
 }
 
 ///|
-/// Keep the merge's original control debit and cancellation quantum. The
-/// numeric charge steps do not need to read operands.
+/// Match the general comparator's single fixed-width term and debit.
 fn compare_borrowed_numeric_sort_keys(
   read_key : (Int32, Int32) -> Double?,
   cursor : BoundedRowComparison,
@@ -96,33 +95,19 @@ fn compare_borrowed_numeric_sort_keys(
     reset_bounded_row_comparison(cursor)
     return Ok(Some(0))
   }
-  match cursor.phase {
-    0 => {
-      if !spend_control(budget, 1) {
-        return Err(RowLimit)
-      }
-      cursor.phase = 1
-      pending_binding_sort_comparison
-    }
-    1 | 2 => {
-      cursor.phase += 1
-      pending_binding_sort_comparison
-    }
-    _ => {
-      guard read_key(left, term) is Some(a) && read_key(right, term) is Some(b) else {
-        return Err(InvalidRows)
-      }
-      if a.is_nan() || b.is_nan() || a.is_inf() || b.is_inf() {
-        return Err(Comparison(InvalidOperand))
-      }
-      if a == b {
-        cursor.term += 1
-        cursor.phase = 0
-        return pending_binding_sort_comparison
-      }
-      let order = if a < b { -1 } else { 1 }
-      reset_bounded_row_comparison(cursor)
-      Ok(Some(if orders[term].descending { -order } else { order }))
-    }
+  guard spend_control(budget, 1) else { return Err(RowLimit) }
+  guard read_key(left, term) is Some(a) && read_key(right, term) is Some(b) else {
+    return Err(InvalidRows)
   }
+  if a.is_nan() || b.is_nan() || a.is_inf() || b.is_inf() {
+    return Err(Comparison(InvalidOperand))
+  }
+  if a == b && term + 1 < orders.length() {
+    cursor.term += 1
+    cursor.phase = 0
+    return pending_binding_sort_comparison
+  }
+  let order = if a < b { -1 } else if a > b { 1 } else { 0 }
+  reset_bounded_row_comparison(cursor)
+  Ok(Some(if orders[term].descending { -order } else { order }))
 }

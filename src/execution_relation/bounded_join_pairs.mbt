@@ -87,6 +87,7 @@ fn bounded_join_pair_compare(
     state.keys.length(),
     workspace=state.workspace,
     text_source=state.text_source,
+    join_pair_debits=true,
   ).map_err(ordering_row_issue)
 }
 
@@ -126,10 +127,9 @@ fn advance_bounded_join_pairs(
 fn advance_bounded_join_pairs_inner(
   state : BoundedJoinPairs,
 ) -> Result[BoundedJoinPairPoll, RowIssue] {
-  if !bounded_binding_input_available(state.left) ||
-    !bounded_binding_input_available(state.right) {
-    return Err(InputMismatch)
-  }
+  // BeginPair is entered immediately after bounded_join_step checks both
+  // original inputs in this iteration. No callback intervenes. Cell reads
+  // still check their own owner, including after a yield.
   if !spend_control(state.control, 1) {
     return Err(RowLimit)
   }

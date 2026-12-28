@@ -201,9 +201,9 @@ test "Named Result leaves the original merge budget available for a tight unorde
 }
 
 ///|
-test "Named Result cancels inside the adjacent-order check" {
+test "Named Result cancels between fixed adjacent comparisons" {
   let (source, occurrence) = result_order_check_fixture(
-    "[{\"n\":2,\"s\":\"high\"},{\"n\":1,\"s\":\"low\"}]",
+    "[{\"n\":3,\"s\":\"first\"},{\"n\":2,\"s\":\"high\"},{\"n\":1,\"s\":\"low\"}]",
   )
   let cursor = start_completed_result_rows(
     source,
@@ -213,7 +213,7 @@ test "Named Result cancels inside the adjacent-order check" {
   let mut checking = false
   for _ in 0..<256 {
     assert_eq(advance_completed_result_rows(cursor, 1).unwrap(), (false, 1))
-    if cursor.order_check_row == 1 && cursor.comparison.phase == 1 {
+    if cursor.order_check_row == 2 && cursor.comparison.phase == -1 {
       checking = true
       break
     }

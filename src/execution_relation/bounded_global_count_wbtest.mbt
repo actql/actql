@@ -247,9 +247,9 @@ test "bounded keyed count sorts and groups at quantum one" {
   // phase transitions, ten schema characters, three names and one finish.
   let completion_steps = 3L * 7L + 3L + (2L + 1L + 7L) + 3L + 1L
   // Metadata: input=4, key=4, aggregates=4+13, outputs=7+4+11.
-  // Other algorithm transitions retain their previous 63-step count.
+  // Five fixed comparisons save three polls each, two equal terms one more.
   let metadata_steps = 4L + 4L + 4L + 13L + 7L + 4L + 11L
-  assert_eq(previous_work, 63L + metadata_steps + completion_steps)
+  assert_eq(previous_work, 46L + metadata_steps + completion_steps)
   assert_true(polls > 20)
   assert_eq(completed_row_count(output), 2)
   assert_true(completed_cell(output, 0, 0) is Some(Null))
@@ -319,10 +319,60 @@ test "bounded keyed count funds two indexes before creating either array" {
 }
 
 ///|
-test "bounded keyed count cancels during key ordering" {
+test "bounded keyed count cancels at a numeric sort boundary" {
   let (control, execution, source) = bounded_global_count_fixture(
     "[{\"id\":1},{\"id\":null},{\"id\":1}]",
     keyed=true,
+    max_work=1000,
+  )
+  let mut comparing = false
+  let mut work = 0L
+  for _ in 0..<200 {
+    if !comparing {
+      match advance_bounded_global_count(execution, 1).unwrap() {
+        BoundedGlobalCountContinue(work=next, ..) => {
+          assert_true(next > work && next - work <= 1L)
+          work = next
+          comparing = execution.state.phase is SortRows &&
+            execution.state.sort_execution is Some(_) &&
+            execution.state.sort_execution.unwrap().reported_work > 0L
+        }
+        _ => fail("keyed count ended before a child comparison")
+      }
+    }
+  }
+  assert_true(comparing)
+  assert_true(execution.state.port_preparation is None)
+  let sort = execution.state.sort_execution.unwrap()
+  assert_false(bounded_index_sort_stopped(sort))
+  assert_false(execution.accepted.val)
+  assert_true(execution.state.rows.val is None)
+  assert_true(@bounded.request_cancel(control))
+  assert_true(
+    advance_bounded_global_count(execution, 1).unwrap()
+    is BoundedGlobalCountStopped(@bounded.Cancelled, work=stopped, ..) &&
+    stopped == work,
+  )
+  assert_false(bounded_index_sort_stopped(sort))
+  assert_true(cleanup_bounded_global_count(execution).unwrap())
+  assert_false(cleanup_bounded_global_count(execution).unwrap())
+  assert_true(bounded_index_sort_stopped(sort))
+  assert_false(cleanup_bounded_index_sort(sort))
+  assert_true(execution.state.sort_execution is None)
+  assert_eq(execution.state.workspace.live, 0)
+  assert_true(execution.state.output is None)
+  assert_true(execution.state.rows.val is None)
+  assert_false(execution.state.live.val)
+  assert_false(execution.accepted.val)
+  assert_true(completed_output_available(source))
+}
+
+///|
+test "bounded keyed count cancels inside a text comparison" {
+  let (control, execution, source) = bounded_global_count_fixture(
+    "[{\"id\":\"bb\"},{\"id\":\"aa\"},{\"id\":\"bb\"}]",
+    keyed=true,
+    text_key=true,
     max_work=1000,
   )
   let mut comparing = false

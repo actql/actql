@@ -381,6 +381,7 @@ fn bounded_row_comparison_step_with(
   workspace? : RowWorkspace,
   positional_at~ : (Int32) -> Int32 = _ => 0,
   text_source~ : BoundedComparisonTextSource? = None,
+  join_pair_debits~ : Bool = false,
 ) -> Result[Int32?, OrderingIssue] {
   let result = bounded_row_comparison_step_inner(
     cursor,
@@ -394,6 +395,7 @@ fn bounded_row_comparison_step_with(
     complete_values~,
     workspace?,
     positional_at~,
+    join_pair_debits~,
     text_source=if presence is None { text_source } else { None },
   )
   // The general complete-value path keeps its original failed tree until its
@@ -413,6 +415,16 @@ fn bounded_row_comparison_step_with(
 let pending_row_ordering : Result[Int32?, OrderingIssue] = Ok(None)
 
 ///|
+fn fixed_comparison_operand(value : Value) -> Bool {
+  match value {
+    Null | Number(_) | Boolean(_) | Captured(@admitted.Signed64(_))
+    | Captured(@admitted.Null) | Captured(@admitted.Number(_))
+    | Captured(@admitted.Boolean(_)) => true
+    _ => false
+  }
+}
+
+///|
 fn bounded_row_comparison_step_inner(
   cursor : BoundedRowComparison,
   orders : Array[ColumnOrder],
@@ -426,6 +438,7 @@ fn bounded_row_comparison_step_inner(
   workspace? : RowWorkspace,
   positional_at~ : (Int32) -> Int32 = _ => 0,
   text_source~ : BoundedComparisonTextSource? = None,
+  join_pair_debits~ : Bool = false,
 ) -> Result[Int32?, OrderingIssue] {
   if terms < 0 || terms > orders.length() {
     return Err(InvalidInput)
@@ -606,6 +619,26 @@ fn bounded_row_comparison_step_inner(
     reset_bounded_text_charge(cursor.charge)
     return pending_row_ordering
   }
+  // One bounded term. No text scan, owner callback or tree traversal can
+  // occur between the debit and the comparison of these two local values.
+  let fixed = cursor.phase == 0 && presence is None &&
+    fixed_comparison_operand(left) && fixed_comparison_operand(right)
+  if fixed {
+    guard spend_control(control, 1) else { return Err(Limit) }
+    // JOIN charges one unit on every entry into its pair machine. Preserve
+    // the three former resumes even when the term is finished in one step.
+    if join_pair_debits {
+      for _ in 0..<3 {
+        guard spend_control(control, 1) else { return Err(Limit) }
+      }
+    }
+    match charge_comparison_pair(control, left, right) {
+      Err(ComparisonChargeLimit) => return Err(Limit)
+      Err(ComparisonChargeInvalidOperand) => return Err(Scalar(InvalidOperand))
+      Ok(_) => ()
+    }
+    cursor.phase = 3
+  }
   match cursor.phase {
     0 => {
       if !spend_control(control, 1) {
@@ -683,6 +716,14 @@ fn bounded_row_comparison_step_inner(
         compared
       } else {
         -compared
+      }
+      if fixed && compared == 0 && cursor.term + 1 == terms {
+        // The final equality used to take a separate terminal poll.
+        if join_pair_debits && !spend_control(control, 1) {
+          return Err(Limit)
+        }
+        reset_bounded_row_comparison(cursor)
+        return Ok(Some(0))
       }
       if compared != 0 {
         reset_bounded_row_comparison(cursor)
