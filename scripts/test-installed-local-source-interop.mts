@@ -3576,6 +3576,11 @@ try {
   assert.equal(lookup.kind, 'ready');
   const run = await client.attach(lookup.admission.ref);
   const signal = () => AbortSignal.timeout(15000);
+  if (phase === 'observe') {
+    const state = await run.status();
+    console.log(JSON.stringify({runId: state.run_id, revision: state.revision, status: state.status,
+      physicalStop: state.control?.physical_stop, resultAvailable: state.result_available}));
+  }
   if (phase === 'submit' || phase === 'approve') {
     const waiting = await run.wait({signal: signal()});
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
@@ -3593,7 +3598,7 @@ try {
       assert.deepEqual((await client.resolveCheckpoints([answer])).results.map(item => item.status), ['committed']);
     }
   }
-  if (phase !== 'submit') {
+  if (phase !== 'submit' && phase !== 'observe') {
     const state = phase === 'cold' ? await run.status() : await run.wait({until: 'terminal', signal: signal()});
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     assert.equal(state.control?.physical_stop, 'confirmed');
@@ -3603,7 +3608,52 @@ try {
 } finally {await client.close();}
 `;
 
+function projectModelClaimObservation(stderr: string | undefined) {
+  const bindings = stderr?.match(/^PH1_BINDINGS (true|false) (true|false) (true|false) (matched|refused|not-selected)$/m);
+  return {
+    claimTag: stderr?.match(/^PH1_CLAIM (ModelClaim[A-Za-z]+)$/m)?.[1] ?? null,
+    bindingMatches: bindings ? {
+      executionContext: bindings[1] === 'true',
+      installedEnvironment: bindings[2] === 'true',
+      provider: bindings[3] === 'true',
+      authorityRevalidation: bindings[4],
+    } : null,
+  };
+}
+
+function projectModelDiagnosticFailure(error: unknown): string {
+  if (!(error instanceof Error)) return 'UnknownError';
+  const failure = error as Error & {code?: string | number; stderr?: string; killed?: boolean};
+  if (failure.killed) return 'ChildTerminated';
+  // The retained report excludes child output and assertion data.
+  const code = failure.stderr?.match(/^actql-native-client: ([A-Za-z0-9]+)$/m)?.[1] ??
+    failure.stderr?.match(/^\{"code":"ACTQL_E_COMMAND_FAILED","message":"([A-Za-z0-9]+)"\}$/m)?.[1] ??
+    failure.stderr?.match(/\bcode: '([A-Za-z0-9_]+)'/)?.[1] ??
+    failure.stderr?.match(/^([A-Z][A-Za-z0-9]+): /m)?.[1] ??
+    failure.code ?? failure.name;
+  return typeof code === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(code) ? code : 'ChildFailed';
+}
+
+function projectModelRetainedRun(journal: string, runId: string) {
+  const database = new DatabaseSync(journal, {readOnly: true});
+  try {
+    const row = database.prepare(`SELECT revision,
+        json_extract(CAST(body AS TEXT), '$.checkpoint') AS checkpoint
+      FROM actql_records WHERE namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_id') = ?`).get(runId);
+    if (!row) return null;
+    const checkpoint = typeof row.checkpoint === 'string' ? JSON.parse(row.checkpoint) : null;
+    const state = typeof checkpoint?.state === 'string' ? JSON.parse(checkpoint.state) : null;
+    return {revision: row.revision, status: state?.status, physicalStop: state?.control?.physical_stop,
+      signed: typeof checkpoint?.verified_wire === 'string'};
+  } finally {database.close();}
+}
+
 async function checkProjectModelApproval() {
+  const observationFile = selection === '--project-model-approval' &&
+    process.env.ACTQL_PH1_DIAGNOSTIC === '1' ? process.env.ACTQL_PH1_REPORT : undefined;
+  const cases: object[] = [];
+  const failures: Error[] = [];
   const scenario = 'direct-project';
   const profile = adoptedDirectModelProfile(scenario);
   const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
@@ -3638,74 +3688,136 @@ async function checkProjectModelApproval() {
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
       for (const sources of ['file', 'file-rest'] as const) {
         const before = modelSends;
+        const beforeRest = observationFile === undefined ? 0 : restGets;
+        if (observationFile !== undefined) failure = undefined;
         const name = `${entry}-${sources}`;
         const project = join(root, name);
         const home = join(root, 'home-' + name);
         const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
           ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
-        await mkdir(home, {mode: 0o700});
-        await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
-          sources, ...runtimeArguments],
-          {cwd: consumer, env, timeout: 30000});
         const program = join(project, 'original.json'), reference = join(project, 'submission.json');
         const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
           localSqliteFormat.storeLocation.journalDatabaseFile);
-        await writeFile(program, canonicalText(adoptedDirectModelProgram));
+        let claim = projectModelClaimObservation(undefined);
+        let stage = 'adopt';
         const invoke = async (args: string[], cwd: string, timeout: number) => {
           const operation = execFileAsync(process.execPath, args, {cwd, env, timeout});
-          const {stdout} = await operation;
-          assert(operation.child.pid);
-          return {pid: operation.child.pid, value: JSON.parse(stdout)};
+          try {
+            const {stdout, stderr} = await operation;
+            if (observationFile !== undefined && stage === 'approve') claim = projectModelClaimObservation(stderr);
+            assert(operation.child.pid);
+            return {pid: operation.child.pid, value: JSON.parse(stdout)};
+          } catch (error) {
+            if (observationFile !== undefined && stage === 'approve' && error instanceof Error) {
+              const stderr = (error as Error & {stderr?: string}).stderr;
+              if (stderr !== undefined) claim = projectModelClaimObservation(stderr);
+            }
+            throw error;
+          }
         };
         const native = (...args: string[]) => invoke([cli, '--mode', 'local', '--config-root', join(project, 'source'),
           '--config-file', 'config.json', '--input-root', project, ...args], project, 90000);
         const sdk = (phase: string, document: string) => invoke(['--input-type=module', '-e',
           projectModelApprovalClient, project, phase, document, journal], consumer, 30000);
-        let submitted, approved, runId;
-        if (entry === 'cli') {
-          const fileCheck = join(project, 'list-files.aql');
-          await writeFile(fileCheck, 'FROM LIST_FILES(local) |> SELECT path');
-          const checked = await native('check', '--format', 'aql', '--program-file', basename(fileCheck), '--json');
-          assert.equal(checked.value.report.verdict, 'verified');
-          const modelCheck = await native('check', '--format', 'json', '--program-file', basename(program), '--json');
-          requireAdoptedModelCheck(modelCheck.value, journal);
-          assert.equal(modelSends, before);
-          assert.equal(restGets, 0);
-          const issued = await native('new-submission', '--request-id', name);
-          await writeFile(reference, canonicalText(issued.value));
-          submitted = await native('run', '--format', 'json', '--program-file', basename(program), '--json',
-            '--submission-ref-file', basename(reference), '--operation-attempt-id', name);
-          assert.equal(submitted.value.status, 'waiting_checkpoint');
-          runId = submitted.value.run_id;
-          assert.equal(modelSends, before);
-          approved = await native('approve', submitted.value.checkpoint.checkpoint_id,
-            '--signer', 'direct-model-reviewer', '--wait', '--json');
-          assert.equal(approved.value.status, 'succeeded', JSON.stringify(approved.value));
-          assert.equal(approved.value.control?.physical_stop, 'confirmed');
-          assert.equal(approved.value.run_id, runId);
-        } else {
-          submitted = await sdk('submit', program);
-          runId = submitted.value.runId;
-          await writeFile(reference, canonicalText(submitted.value.submissionRef));
-          assert.equal(modelSends, before);
-          approved = await sdk('approve', reference);
-          assert.equal(approved.value.runId, runId);
-          assert.deepEqual(approved.value.ref, submitted.value.ref);
+        let submitted, approved, runId: string | undefined;
+        let referenceSaved = false;
+        let beforeCold: {model: number; rest: number} | undefined;
+        try {
+          await mkdir(home, {mode: 0o700});
+          await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
+            sources, ...runtimeArguments],
+            {cwd: consumer, env, timeout: 30000});
+          await writeFile(program, canonicalText(adoptedDirectModelProgram));
+          if (entry === 'cli') {
+            stage = 'check';
+            const fileCheck = join(project, 'list-files.aql');
+            await writeFile(fileCheck, 'FROM LIST_FILES(local) |> SELECT path');
+            const checked = await native('check', '--format', 'aql', '--program-file', basename(fileCheck), '--json');
+            assert.equal(checked.value.report.verdict, 'verified');
+            const modelCheck = await native('check', '--format', 'json', '--program-file', basename(program), '--json');
+            requireAdoptedModelCheck(modelCheck.value, journal);
+            assert.equal(modelSends, before);
+            assert.equal(restGets - beforeRest, 0);
+            stage = 'submit';
+            const issued = await native('new-submission', '--request-id', name);
+            await writeFile(reference, canonicalText(issued.value));
+            submitted = await native('run', '--format', 'json', '--program-file', basename(program), '--json',
+              '--submission-ref-file', basename(reference), '--operation-attempt-id', name);
+            assert.equal(submitted.value.status, 'waiting_checkpoint');
+            runId = submitted.value.run_id;
+            referenceSaved = true;
+            assert.equal(modelSends, before);
+            stage = 'approve';
+            approved = await native('approve', submitted.value.checkpoint.checkpoint_id,
+              '--signer', 'direct-model-reviewer', '--wait', '--json');
+            assert.equal(approved.value.status, 'succeeded', JSON.stringify(approved.value));
+            assert.equal(approved.value.control?.physical_stop, 'confirmed');
+            assert.equal(approved.value.run_id, runId);
+          } else {
+            stage = 'submit';
+            submitted = await sdk('submit', program);
+            runId = submitted.value.runId;
+            await writeFile(reference, canonicalText(submitted.value.submissionRef));
+            assert.equal(modelSends, before);
+            referenceSaved = true;
+            stage = 'approve';
+            approved = await sdk('approve', reference);
+            assert.equal(approved.value.runId, runId);
+            assert.deepEqual(approved.value.ref, submitted.value.ref);
+          }
+          if (failure) throw failure;
+          assert.equal(modelSends - before, 1);
+          assert.equal(restGets - beforeRest, 0);
+          stage = 'cold';
+          beforeCold = {model: modelSends, rest: restGets};
+          const cold = await sdk('cold', reference);
+          assert.equal(cold.value.runId, runId);
+          assert.deepEqual(cold.value.submissionRef, JSON.parse(await readFile(reference, 'utf8')));
+          assert.deepEqual(cold.value.rows, expectedDirectModelResult(scenario).rows);
+          if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
+          assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
+          assert.equal(modelSends - before, 1);
+          assert.equal(restGets - beforeRest, 0);
+          const result = {projectModelApproval: name, runId, modelSends: modelSends - before,
+            restGets: restGets - beforeRest, coldPid: cold.pid};
+          report.push(result);
+          if (observationFile !== undefined) cases.push({...result, ...claim, stage, outcome: 'passed',
+            physicalStop: 'confirmed', coldSameRun: true, coldModelSends: 0, coldRestGets: 0});
+        } catch (error) {
+          if (observationFile === undefined) throw error;
+          const firstFailure = projectModelDiagnosticFailure(error);
+          const failedStage = stage;
+          const beforeObservation = {model: modelSends, rest: restGets};
+          let retained: object | null = null;
+          let reread: object | null = null;
+          if (runId !== undefined) {
+            try {retained = projectModelRetainedRun(journal, runId);}
+            catch {retained = {unavailable: true};}
+          }
+          if (referenceSaved) {
+            stage = 'observe';
+            try {
+              const observed = await sdk('observe', reference);
+              const {runId: observedRun, revision, status, physicalStop, resultAvailable} = observed.value;
+              reread = {sameRun: observedRun === runId, differentProcess: observed.pid !== submitted?.pid,
+                revision, status, physicalStop, resultAvailable};
+            } catch (observeError) {
+              reread = {unavailable: projectModelDiagnosticFailure(observeError)};
+            }
+          }
+          cases.push({projectModelApproval: name, outcome: 'failed', stage: failedStage, firstFailure, ...claim,
+            runId, modelSends: (beforeCold ?? beforeObservation).model - before,
+            restGets: (beforeCold ?? beforeObservation).rest - beforeRest,
+            coldModelSends: modelSends - (beforeCold ?? beforeObservation).model,
+            coldRestGets: restGets - (beforeCold ?? beforeObservation).rest, retained, reread});
+          failures.push(new Error(name + ' at ' + failedStage + ': ' + firstFailure));
+        } finally {
+          if (observationFile !== undefined) await writeFile(observationFile,
+            JSON.stringify({sourceSha, cases}, null, 2) + '\n');
         }
-        if (failure) throw failure;
-        assert.equal(modelSends - before, 1);
-        assert.equal(restGets, 0);
-        const cold = await sdk('cold', reference);
-        assert.equal(cold.value.runId, runId);
-        assert.deepEqual(cold.value.submissionRef, JSON.parse(await readFile(reference, 'utf8')));
-        assert.deepEqual(cold.value.rows, expectedDirectModelResult(scenario).rows);
-        if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
-        assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
-        assert.equal(modelSends - before, 1);
-        assert.equal(restGets, 0);
-        report.push({projectModelApproval: name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid});
       }
     }
+    if (failures.length > 0) throw new AggregateError(failures, 'Adopted Project Model approval observations');
   } finally {
     provider.closeAllConnections();
     await new Promise<void>((resolve, reject) => provider.close(error => error ? reject(error) : resolve()));

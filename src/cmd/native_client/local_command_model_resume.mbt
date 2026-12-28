@@ -398,6 +398,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   }
   let execution = match selected {
     CheckpointModelReplay(checkpoint) => {
+      let diagnostics = @env.get_env_var("ACTQL_PH1_DIAGNOSTIC") == Some("1")
       let resumed = command_preparation_result(
         capture.prepare_original_model_resume_driver(
           runtime,
@@ -529,14 +530,47 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           model_issue,
           operation_issue,
           native_http_diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
+          observe_claim_bindings=if diagnostics {
+            Some((context, environment, provider, authority) => {
+              let authority = match authority {
+                Some(true) => "matched"
+                Some(false) => "refused"
+                None => "not-selected"
+              }
+              let bytes = @utf8.encode(
+                "PH1_BINDINGS \{context} \{environment} \{provider} \{authority}",
+              )
+              report_failure_ffi(bytes, bytes.length())
+            })
+          } else {
+            None
+          },
           file_admission=Some(file_admission),
         ),
       )
       match resumed {
         @local_host.OriginalModelResumeReady(execution) => execution
         @local_host.OriginalModelResumeStopped(state) => return Some(state)
-        @local_host.OriginalModelResumeNotClaimed(_) =>
+        @local_host.OriginalModelResumeNotClaimed(reason) => {
+          if diagnostics {
+            let tag = match reason {
+              @run_host.ModelClaimBusy => "ModelClaimBusy"
+              @run_host.ModelClaimCompleted => "ModelClaimCompleted"
+              @run_host.ModelClaimInvalidated => "ModelClaimInvalidated"
+              @run_host.ModelClaimProviderInvalidated =>
+                "ModelClaimProviderInvalidated"
+              @run_host.ModelClaimProviderUnavailable =>
+                "ModelClaimProviderUnavailable"
+              @run_host.ModelClaimNeedsObservation =>
+                "ModelClaimNeedsObservation"
+              @run_host.ModelClaimed(_) => "ModelClaimed"
+              @run_host.ModelClaimedForStop(_) => "ModelClaimedForStop"
+            }
+            let bytes = @utf8.encode("PH1_CLAIM " + tag)
+            report_failure_ffi(bytes, bytes.length())
+          }
           stop("LocalOriginalModelClaimUnavailable")
+        }
       }
     }
     InitialModelReplay(original, replay) => {

@@ -910,6 +910,7 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
   providers : FixedArray[ClientModelProviderSelection],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
   current_account~ : @authorization.AdmittedAccountConfiguration? = None,
+  observe_claim_bindings~ : ((Bool, Bool, Bool, Bool?) -> Unit)? = None,
   terminal_storage~ : (
     () -> Result[
       ClientSavedSubmissionSnapshot,
@@ -966,6 +967,16 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
       }
       authorize_model_activation(scope, stored, approval, account) is Ok(_)
     }
+  }
+  if observe_claim_bindings is Some(observe) {
+    observe(
+      checkpoint.binding.authorization_context_cid ==
+      current.authorization_context_cid,
+      checkpoint.binding.environment_binding_cid ==
+      current.environment_binding_cid,
+      provider is ProviderUnchanged,
+      current_account.map(_ => authority_current),
+    )
   }
   let action = @checkpoint.decide_resume_claim(
     intent,

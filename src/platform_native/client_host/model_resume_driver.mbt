@@ -90,6 +90,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   registered~ : NativeRegisteredModelRecoverySelector? = None,
   native_http_diagnostic_ceiling~ : Int32? = None,
+  observe_claim_bindings~ : ((Bool, Bool, Bool, Bool?) -> Unit)? = None,
   file_admission~ : ((
     NativeOriginalModelResumeRequest[Input],
     NativeWholeModelRecovery,
@@ -159,6 +160,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
       ResumedHttpsModelAccount(principal, account) => Some((principal, account))
       _ => None
     },
+    observe_claim_bindings~,
   )
   .bind(pair => {
     let (recovery, continuation) = pair

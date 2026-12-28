@@ -1210,6 +1210,7 @@ pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(
   issue : (NativeLocalAdoptionIssue) -> Issue,
   lease_ms~ : Int64 = 60000L,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
+  observe_claim_bindings~ : ((Bool, Bool, Bool, Bool?) -> Unit)? = None,
 ) -> Result[(Work, NativeOriginalModelContinuation), Issue] {
   let (fund, fund_body) = self.original_model_resume_read_funding()
   self
@@ -1235,6 +1236,7 @@ pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(
       fund,
       fund_body,
       configured_reviewer~,
+      observe_claim_bindings~,
     )
     .bind(transition => {
       transition.commit_in_original_read(self, principal, connection, clock)
@@ -1365,6 +1367,7 @@ pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read
   fund : (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
   fund_task_read : (Int64) -> Result[Unit, NativeClientRunJournalIssue],
   configured_reviewer~ : (String, () -> Bytes?)? = None,
+  observe_claim_bindings~ : ((Bool, Bool, Bool, Bool?) -> Unit)? = None,
 ) -> Result[NativePreparedModelResume, NativeLocalAdoptionIssue] {
   self.with_model_checkpoint_original_in_original_read(
     selected,
@@ -1459,6 +1462,7 @@ pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read
         providers,
         encode,
         current_account~,
+        observe_claim_bindings~,
         terminal_storage~,
       )
       .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
