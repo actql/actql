@@ -334,6 +334,7 @@ async fn drive_site_keyed_input(
   http_access : NativeLocalHttpSourceAccess,
   yield_turn : async () -> Bool noraise,
   retain_cleanup : (() -> Bool) -> Unit,
+  current_refusal~ : Ref[NativeClientSourceWorkIssue?]? = None,
 ) -> Result[Unit, NativeClientSourceWorkIssue] noraise {
   let limits = plan.limits
   let max_bytes = limits.page.max_bytes
@@ -431,9 +432,19 @@ async fn drive_site_keyed_input(
             Err("OriginalKeyedLocatorUnavailable")
           },
           charge_verification: bytes => {
-            @host.charge_client_keyed_lookup_verification(
+            let charged = @host.charge_client_keyed_lookup_verification(
               lookup, request, bytes,
-            ).map_err(_ => "OriginalKeyedVerificationLimit")
+            )
+            if charged is Err(issue) {
+              record_project_file_source_failure(
+                plan.acquisition,
+                request,
+                ledger,
+                "verify-body-charge",
+                () => project_file_lookup_failure_kind(issue),
+              )
+            }
+            charged.map_err(_ => "OriginalKeyedVerificationLimit")
           },
           capture_content: (bytes, mime, cid, subject) => {
             content.save(bytes, mime, cid, subject, issuer)
@@ -442,6 +453,15 @@ async fn drive_site_keyed_input(
         })
         retain_cleanup(observed.close)
         guard observed.capture is Some(original) else {
+          if current_refusal is Some(record) && record.val is Some(issue) {
+            record_project_file_source_failure(
+              plan.acquisition,
+              request,
+              ledger,
+              "require-original-read-current",
+              () => project_file_current_failure_kind(issue),
+            )
+          }
           return match observed.failure {
             Some(issue) => Err(SiteReadFailure(issue))
             None => Err(Configuration)

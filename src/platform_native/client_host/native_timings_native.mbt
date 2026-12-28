@@ -78,3 +78,19 @@ extern "C" fn native_model_confirmation_observation(
 
 ///|
 extern "C" fn native_save_header_race_barrier() -> Unit = "actql_native_save_header_race_barrier"
+
+///|
+extern "C" fn project_file_source_failure_enabled() -> Bool = "actql_project_file_source_failure_enabled"
+
+///|
+#borrow(wire)
+extern "C" fn emit_project_file_source_failure_bytes(
+  wire : Bytes,
+  size : Int32,
+) -> Unit = "actql_project_file_source_failure_emit"
+
+///|
+fn emit_project_file_source_failure(wire : String) -> Unit {
+  let bytes = @utf8.encode(wire)
+  emit_project_file_source_failure_bytes(bytes, bytes.length())
+}

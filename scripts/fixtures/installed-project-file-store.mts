@@ -300,7 +300,9 @@ export async function checkInstalledProjectFileStore(
       await writeFile(input, authored.source, {flag: 'wx'});
       const competitor = await observeFile(destination, 'existing.txt');
       const run = (label: string, args: string[], cwd: string, refused = false) => {
-        const child = spawnSync(process.execPath, args, {cwd, env, timeout: inventory ? 100_000 : timeout,
+        const diagnosticEnv = inventory === 'cli-101' || inventory === 'sdk-101'
+          ? {...env, ACTQL_TEST_PROJECT_FILE_SOURCE_FAILURE: '1'} : env;
+        const child = spawnSync(process.execPath, args, {cwd, env: diagnosticEnv, timeout: inventory ? 100_000 : timeout,
           encoding: 'utf8', maxBuffer: 1048576});
         options.report.push({case: authored.name, entry, label, pid: child.pid, status: child.status,
           stdout: child.stdout, stderr: child.stderr, signal: child.signal, error: child.error?.message});

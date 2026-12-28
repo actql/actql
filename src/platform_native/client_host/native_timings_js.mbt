@@ -84,3 +84,11 @@ fn native_model_confirmation_observation(
 fn native_save_header_race_barrier() -> Unit {
   ()
 }
+
+///|
+extern "js" fn project_file_source_failure_enabled() -> Bool =
+  #| () => typeof projectFileSourceFailure === "function"
+
+///|
+extern "js" fn emit_project_file_source_failure(wire : String) -> Unit =
+  #| wire => { if (typeof projectFileSourceFailure === "function") projectFileSourceFailure(wire); }

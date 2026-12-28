@@ -111,7 +111,7 @@ export function adaptWorkersRuntime(source: string, {adaptNextTurnScheduler = fa
   }
   checkPureRuntime(source, sharedHost);
   return `// Generated from pinned MoonBit output; explicit physical hash seed.\n` +
-    `export function instantiate({hashSeed, scheduleNextTurn}) {\n` +
+    `export function instantiate({hashSeed, scheduleNextTurn${sharedHost ? ', projectFileSourceFailure' : ''}}) {\n` +
     `if (!Number.isInteger(hashSeed) || hashSeed < -2147483648 || hashSeed > 2147483647) throw new TypeError('Invalid physical hash seed');\n` +
     source + `\nreturn Object.freeze({${exports.join(',')}});\n}\n`;
 }

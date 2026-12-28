@@ -53,9 +53,22 @@ async fn read_project_file_content(
   let limits = project_file_listing_limits
   guard input.page_bytes > 0 &&
     physical_equal(input.declaration, binding.catalog.declaration) &&
-    current() &&
-    input.row_acquisition() is Ok(acquisition) &&
-    @rows.keyed_row_acquisition_target(acquisition) is Ok(("contents", columns)) &&
+    current() else {
+    input.record_project_file_failure("select-site", () => {
+      "OriginalSourceBindingUnavailable"
+    })
+    return refused
+  }
+  guard input.observe_project_file_failure(
+      "bind-request",
+      input.row_acquisition(),
+      project_file_row_failure_kind,
+    )
+    is Ok(acquisition) else {
+    return refused
+  }
+  guard @rows.keyed_row_acquisition_target(acquisition)
+    is Ok(("contents", columns)) &&
     @host.client_keyed_request_wire(input.request, input.page_bytes, 4096, 16)
     is Ok(wire) &&
     @reader.admit_keyed_file_content_key(wire) is Some(key) &&
@@ -65,6 +78,9 @@ async fn read_project_file_content(
     key.resource == project_file_resource(binding, scope, path) &&
     native_local_input_file_location(binding.catalog.directory(), path)
     is Some((parent, name)) else {
+    input.record_project_file_failure("locate", () => {
+      "OriginalSourceBindingUnavailable"
+    })
     return refused
   }
   let attempt_scope = http_source_binding_cid([
@@ -103,7 +119,12 @@ async fn read_project_file_content(
   ] = access.with_original_read_authorization(
     journal,
     authorized => {
-      if authorized() is Err(issue) {
+      if input.observe_project_file_failure(
+          "authorize-read",
+          authorized(),
+          project_file_authorization_failure_kind,
+        )
+        is Err(issue) {
         return Err(
           if issue is SourceAccountDenied {
             AccountDenied
@@ -116,16 +137,43 @@ async fn read_project_file_content(
       // Only the owned bytes and page charge may cross the return boundary.
       stopped.val = false
       defer ignore(stop())
-      guard current() &&
-        project_current() &&
-        cleanup.open_root(parent, 512, false, primitives) is Ok(root) &&
-        root.observe_file_component(name) is Ok(original) &&
-        original.generation() is Ok(generation) &&
-        original.modified() is Ok((seconds, nanos)) else {
+      guard current() && project_current() else {
+        input.record_project_file_failure("open-reader", () => {
+          "ReadOrProjectNotCurrent"
+        })
+        return Err(SourceUnavailable)
+      }
+      guard input.observe_project_file_failure(
+          "open-root",
+          cleanup.open_root(parent, 512, false, primitives),
+          project_file_adoption_failure_kind,
+        )
+        is Ok(root) &&
+        input.observe_project_file_failure(
+          "observe-file",
+          root.observe_file_component(name),
+          project_file_filesystem_failure_kind,
+        )
+        is Ok(original) &&
+        input.observe_project_file_failure(
+          "observe-generation",
+          original.generation(),
+          project_file_filesystem_failure_kind,
+        )
+        is Ok(generation) &&
+        input.observe_project_file_failure(
+          "observe-modified",
+          original.modified(),
+          project_file_filesystem_failure_kind,
+        )
+        is Ok((seconds, nanos)) else {
         return Err(SourceUnavailable)
       }
       let size = generation.size
       guard size >= 0L && size <= project_file_max_body_bytes.to_int64() else {
+        input.record_project_file_failure("admit-file-size", () => {
+          "FileReadLimit(TransferLimit)"
+        })
         return Err(FileReadLimit(TransferLimit))
       }
       if !binding.content_version {
@@ -135,6 +183,9 @@ async fn read_project_file_content(
           nanos.to_int64(),
         )
         if key.version != "sha256:" + @sha.hex(preimage) {
+          input.record_project_file_failure("check-version", () => {
+            "VersionMismatch"
+          })
           return Err(SourceUnavailable)
         }
       }
@@ -150,18 +201,36 @@ async fn read_project_file_content(
           _ => stop(),
         ) {
         Ok(value) => value
-        Err(issue) => return Err(native_local_http_source_charge_failure(issue))
+        Err(issue) => {
+          input.record_project_file_failure("reserve-reader", () => {
+            project_file_row_failure_kind(issue)
+          })
+          return Err(native_local_http_source_charge_failure(issue))
+        }
       }
       run.val = Some(opened)
-      guard @rows.begin_keyed_row_run(opened, reference_issuer=Some(issuer))
-        is Ok(_) &&
-        @host.observe_client_keyed_request_attempt(
-          input.request,
-          @utf8.encode(wire).length().to_int64(),
-          native_file_monotonic_now(),
+      guard input.observe_project_file_failure(
+          "open-row-run",
+          @rows.begin_keyed_row_run(opened, reference_issuer=Some(issuer)),
+          project_file_row_failure_kind,
         )
         is Ok(_) &&
-        @rows.begin_keyed_row_run_response_attempt(opened, acquisition) is Ok(_) else {
+        input.observe_project_file_failure(
+          "observe-request",
+          @host.observe_client_keyed_request_attempt(
+            input.request,
+            @utf8.encode(wire).length().to_int64(),
+            native_file_monotonic_now(),
+          ),
+          project_file_lookup_failure_kind,
+        )
+        is Ok(_) &&
+        input.observe_project_file_failure(
+          "open-response-attempt",
+          @rows.begin_keyed_row_run_response_attempt(opened, acquisition),
+          project_file_row_failure_kind,
+        )
+        is Ok(_) else {
         return Err(SourceUnavailable)
       }
       let body = local_adoption_reader_result(
@@ -176,12 +245,39 @@ async fn read_project_file_content(
           cleanup.retain(() => reader.close() is Ok(_))
         _ => ()
       }
-      guard body is Ok((bytes, _)) else { return Err(SourceUnavailable) }
-      charge_project_file_content(input, opened, bytes).bind(charge => {
-        guard original.check_current() is Ok(_) &&
-          authorized() is Ok(_) &&
-          current() &&
-          project_current() else {
+      guard input.observe_project_file_failure(
+          "read-body", body, project_file_adoption_failure_kind,
+        )
+        is Ok((bytes, _)) else {
+        return Err(SourceUnavailable)
+      }
+      input
+      .observe_project_file_failure(
+        "charge-body",
+        charge_project_file_content(input, opened, bytes),
+        project_file_read_failure_kind,
+      )
+      .bind(charge => {
+        guard input.observe_project_file_failure(
+            "check-read-return",
+            original.check_current(),
+            project_file_filesystem_failure_kind,
+          )
+          is Ok(_) else {
+          return Err(SourceUnavailable)
+        }
+        guard input.observe_project_file_failure(
+            "reauthorize-read",
+            authorized(),
+            project_file_authorization_failure_kind,
+          )
+          is Ok(_) else {
+          return Err(SourceUnavailable)
+        }
+        guard current() && project_current() else {
+          input.record_project_file_failure("check-read-return", () => {
+            "FileReadNotCurrent"
+          })
           return Err(SourceUnavailable)
         }
         Ok((opened, bytes, charge))
@@ -197,8 +293,26 @@ async fn read_project_file_content(
         current,
       )
     Ok(Err(failure)) => Err(failure)
-    Err(SourceAccountDenied) => Err(AccountDenied)
-    _ => Err(SourceUnavailable)
+    Err(issue) => {
+      input.record_project_file_failure("return-authorized-read", () => {
+        project_file_authorization_failure_kind(issue)
+      })
+      if issue is SourceAccountDenied {
+        Err(AccountDenied)
+      } else {
+        Err(SourceUnavailable)
+      }
+    }
+    Ok(Ok(_)) => {
+      input.record_project_file_failure("return-reader", () => {
+        if returned {
+          "ReadNotCurrent"
+        } else {
+          "ReaderReturnUnconfirmed"
+        }
+      })
+      Err(SourceUnavailable)
+    }
   }
   if result is Err(_) {
     @host.fail_client_keyed_request_io(input.request)
@@ -265,11 +379,16 @@ fn finish_project_file_content(
   attempt_scope : String,
   current : () -> Bool,
 ) -> Result[@rows.RowKeyedSourceCapture, NativeLocalSourceReadFailure] {
-  guard current() && (input.charge_verification)(bytes.length()) is Ok(_) else {
+  guard current() else {
+    input.record_project_file_failure("verify-body", () => "ReadNotCurrent")
+    return Err(SourceUnavailable)
+  }
+  guard (input.charge_verification)(bytes.length()) is Ok(_) else {
     return Err(SourceUnavailable)
   }
   let digest = "sha256:" + @sha.hex(bytes)
   guard !binding.content_version || key.version == digest else {
+    input.record_project_file_failure("verify-body", () => "VersionMismatch")
     return Err(SourceUnavailable)
   }
   let mime = project_file_media_type(path)
@@ -277,10 +396,18 @@ fn finish_project_file_content(
   let captured = match
     (input.capture_content)(bytes, mime, digest, invocation) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => {
+      input.record_project_file_failure("capture-content", () => {
+        project_file_read_failure_kind(issue)
+      })
+      return Err(issue)
+    }
   }
   let content = @json.parse(captured) catch {
-    _ => return Err(SourceUnavailable)
+    _ => {
+      input.record_project_file_failure("decode-capture", () => "InvalidJson")
+      return Err(SourceUnavailable)
+    }
   }
   let row = Map([
     ("resource", key.resource),
@@ -302,28 +429,61 @@ fn finish_project_file_content(
       native_file_monotonic_now(),
     ) {
     Ok(_) => ()
-    Err(issue) => return Err(keyed_http_lookup_failure(issue))
+    Err(issue) => {
+      input.record_project_file_failure("observe-response", () => {
+        project_file_lookup_failure_kind(issue)
+      })
+      return Err(keyed_http_lookup_failure(issue))
+    }
   }
   match @rows.begin_charged_row_run_keyed_page(run, charge, response) {
     Ok(_) => ()
-    Err(issue) => return Err(native_local_http_source_charge_failure(issue))
+    Err(issue) => {
+      input.record_project_file_failure("open-response-page", () => {
+        project_file_row_failure_kind(issue)
+      })
+      return Err(native_local_http_source_charge_failure(issue))
+    }
   }
   while current() {
     match @rows.advance_row_run_keyed_page(run, 4096) {
       Ok(KeyedPageComplete(..)) => {
-        guard @host.finish_client_keyed_request_io(
-            input.request,
-            native_file_monotonic_now(),
+        guard input.observe_project_file_failure(
+            "finish-request-io",
+            @host.finish_client_keyed_request_io(
+              input.request,
+              native_file_monotonic_now(),
+            ),
+            project_file_lookup_failure_kind,
           )
           is Ok(_) &&
-          @rows.finish_row_run(run) is Ok(_) else {
+          input.observe_project_file_failure(
+            "finish-row-run",
+            @rows.finish_row_run(run),
+            project_file_row_failure_kind,
+          )
+          is Ok(_) else {
           return Err(SourceUnavailable)
         }
-        return @rows.retain_keyed_row_run(run).map_err(_ => SourceUnavailable)
+        return input
+          .observe_project_file_failure(
+            "retain-response",
+            @rows.retain_keyed_row_run(run),
+            project_file_row_failure_kind,
+          )
+          .map_err(_ => SourceUnavailable)
       }
       Ok(KeyedPageContinue(..)) => ()
-      Err(issue) => return Err(native_local_http_source_charge_failure(issue))
+      Err(issue) => {
+        input.record_project_file_failure("advance-response-page", () => {
+          project_file_row_failure_kind(issue)
+        })
+        return Err(native_local_http_source_charge_failure(issue))
+      }
     }
   }
+  input.record_project_file_failure("advance-response-page", () => {
+    "ReadNotCurrent"
+  })
   Err(SourceUnavailable)
 }

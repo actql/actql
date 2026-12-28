@@ -1,5 +1,5 @@
 import {createHash, randomBytes} from 'node:crypto';
-import {closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync}
+import {closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync, writeSync}
   from 'node:fs';
 import {getCompileCacheDir} from 'node:module';
 import {dirname, join} from 'node:path';
@@ -82,12 +82,20 @@ export async function loadInstalledHostComponent<Runtime>() {
   return {module: {instantiate} as Runtime, componentCid, saveCache};
 }
 
-type InstantiableHost = Readonly<{instantiate(inputs: {hashSeed: number}): unknown}>;
+type InstantiableHost = Readonly<{instantiate(inputs: {
+  hashSeed: number;
+  projectFileSourceFailure?: (wire: string) => void;
+}): unknown}>;
 let installedHostModule: ReturnType<typeof loadInstalledHostComponent<InstantiableHost>> | undefined;
 
 // Every original gets the same staged component and its own physical seed.
 export async function instantiateInstalledNodeHost<Host>() {
   const {module, componentCid, assertCurrent, saveCache} = await (installedHostModule ??= loadInstalledHostComponent<InstantiableHost>());
   assertCurrent?.();
-  return {host: module.instantiate({hashSeed: randomBytes(4).readInt32LE()}) as Host, componentCid, saveCache};
+  const projectFileSourceFailure = process.env.ACTQL_TEST_PROJECT_FILE_SOURCE_FAILURE === '1'
+    ? (wire: string) => { try { writeSync(2, wire + '\n'); } catch { /* Test diagnostic only. */ } }
+    : undefined;
+  return {host: module.instantiate({
+    hashSeed: randomBytes(4).readInt32LE(), projectFileSourceFailure,
+  }) as Host, componentCid, saveCache};
 }

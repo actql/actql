@@ -134,9 +134,24 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
     }),
   }
   let stopped = Ref(false)
+  let current_refusal : Ref[NativeClientSourceWorkIssue?]? = if project_file_source_failure_enabled() {
+    Some(Ref(None))
+  } else {
+    None
+  }
   let current = () => {
-    !stopped.val &&
-    exact.require_registered_effect_current(start, ports.owner_current) is Ok(_)
+    if stopped.val {
+      return false
+    }
+    match exact.require_registered_effect_current(start, ports.owner_current) {
+      Ok(_) => true
+      Err(issue) => {
+        if current_refusal is Some(record) && record.val is None {
+          record.val = Some(issue)
+        }
+        false
+      }
+    }
   }
   let http = exact
     .source_read_scope(grant => {
@@ -165,6 +180,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
         http,
         yield_turn,
         close => self.acquisition.site_returns.push(close),
+        current_refusal~,
       ).map_err(issue => {
         match issue {
           SiteReadFailure(failure) =>

@@ -1605,6 +1605,8 @@ pub fn client_keyed_request_matches_acquisition(ClientKeyedRequest, ClientKeyedA
 
 pub fn client_keyed_request_preparation_work(ClientKeyedRequestPreparation) -> Int32
 
+pub fn client_keyed_request_refusal_budget(ClientKeyedRequest, Int64) -> @json.Json
+
 pub fn client_keyed_request_remaining_ms(ClientKeyedRequest, Int64) -> Result[Int64, ClientKeyedRequestIssue]
 
 pub fn client_keyed_request_value(ClientKeyedRequest, ClientKeyedAcquisition) -> @sourceview_resolution.KeyedRowRequest?

@@ -232,3 +232,57 @@ pub fn client_keyed_lookup_usage(
     },
   )
 }
+
+///|
+/// A test diagnostic may inspect the spent allowance after refusal. Unlike
+/// the transport check above, this neither samples authority nor advances I/O.
+pub fn client_keyed_request_refusal_budget(
+  request : ClientKeyedRequest,
+  now_ms : Int64,
+) -> Json {
+  let left = request.left
+  let elapsed = left.started_ms.map(start => Int64::max(0L, now_ms - start))
+  let balances : Json = match
+    @environment.lookup_execution_policy(
+      @acquisition.lookup_bounds_policy(left.acquisition.binding.bounds),
+    ) {
+    None => Json::null()
+    Some(policy) => {
+      let remaining = (name, used) => {
+        Int64::max(
+          0L,
+          @environment.lookup_execution_ceiling(policy, name) - used,
+        )
+      }
+      {
+        "attempts_for_request": remaining(
+          @environment.NetworkAttemptsPerRequest,
+          request.attempts,
+        ).to_string(),
+        "request_bytes": remaining(
+          @environment.TotalRequestBytes,
+          left.request_bytes,
+        ).to_string(),
+        "wire_bytes": remaining(
+          @environment.TotalResponseWireBytes,
+          left.response_bytes,
+        ).to_string(),
+        "decoded_bytes": remaining(
+          @environment.TotalResponseDecodedBytes,
+          left.decoded_bytes,
+        ).to_string(),
+        "duration_ms": remaining(
+          @environment.TotalDurationMs,
+          elapsed.unwrap_or(0L),
+        ).to_string(),
+      }
+    }
+  }
+  {
+    "requests_started": left.requests.to_string(),
+    "elapsed_ms": elapsed
+    .map(ms => Json(ms.to_string()))
+    .unwrap_or(Json::null()),
+    "remaining": balances,
+  }
+}

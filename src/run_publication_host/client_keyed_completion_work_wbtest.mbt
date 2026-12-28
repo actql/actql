@@ -201,6 +201,16 @@ fn exercise_generic_keyed_dependency_collection(
         is Err(LookupLimit("duration_ms")),
       )
       assert_false(request.io_complete)
+      let usage_before_diagnostic = client_keyed_lookup_usage(lookup.left)
+      guard client_keyed_request_refusal_budget(request, 30102L)
+        is Object(observed) &&
+        observed.get("elapsed_ms") is Some(String("30002")) &&
+        observed.get("remaining") is Some(Object(available)) &&
+        available.get("duration_ms") is Some(String("0")) &&
+        available.get("attempts_for_request") is Some(String("2")) else {
+        fail("missing current diagnostic allowance")
+      }
+      assert_eq(client_keyed_lookup_usage(lookup.left), usage_before_diagnostic)
       assert_true(
         observe_client_keyed_request_attempt(request, 1L, 30102L)
         is Err(LookupLimit("duration_ms")),
