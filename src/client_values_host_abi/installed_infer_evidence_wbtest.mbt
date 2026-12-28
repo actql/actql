@@ -247,3 +247,23 @@ async test "full evidence admits only five current references from the exact han
     }
   }
 }
+
+///|
+test "original full Evidence permission is confined to the current full kind" {
+  let reads = Ref(0)
+  let original = () => {
+    reads.val += 1
+    (4096, Some(@model.Complete))
+  }
+  assert_eq(
+    installed_evaluation_capture_policy("full", 8192, original),
+    (4096, Some(@model.Complete)),
+  )
+  for kind in ["typed-input", "usage"] {
+    assert_eq(
+      installed_evaluation_capture_policy(kind, 8192, original),
+      (8192, None),
+    )
+  }
+  assert_eq(reads.val, 1)
+}

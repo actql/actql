@@ -102,7 +102,9 @@ const emptyMiddle = inputShape === 'empty-middle';
 const emptyScope = emptyFirst || emptyMiddle;
 const firstEvidenceCap = inputShape === 'first-evidence-cap';
 const firstEvidenceOnly = inputShape === 'first-evidence-only' || firstEvidenceCap;
-const evaluationTargets = firstEvidenceOnly ? ['first_assessment'] : ['first_assessment', 'second_assessment'];
+const changesEvidenceKind = inputShape === 'successor-entry-capture';
+const evaluationTargets = changesEvidenceKind ? ['second_assessment'] :
+  firstEvidenceOnly ? ['first_assessment'] : ['first_assessment', 'second_assessment'];
 const recordedTargets = [];
 let sinkCaptureCalls = 0;
 const readingEmptyScope = emptyScope && phase === 'read-empty-first-adopted';
@@ -151,22 +153,26 @@ const restoringAdoptedFirstSaved = phase === 'resume-first-saved-adopted';
 const readingAdoptedFirstSaved = phase === 'read-first-saved-adopted';
 const stoppingPreflight = phase === 'stop-preflight-adopted';
 const recoveringPreflight = phase === 'recover-preflight-adopted';
-const preflight = /^(entry|settlement|successor)-(capture|plain)$/u.exec(inputShape ?? '');
-if (stoppingPreflight || recoveringPreflight) assert.ok(preflight);
+const stoppingCancellation = phase === 'stop-preflight-cancellation';
+const readingCancellation = phase === 'read-preflight-cancellation';
+const preflight = /^(entry|settlement|successor|successor-entry|cancellation)-(capture|plain)$/u.exec(inputShape ?? '');
+if (stoppingPreflight || recoveringPreflight || stoppingCancellation || readingCancellation) assert.ok(preflight);
 const reopeningAdopted = restoringAdoptedApproval || restoringAdoptedFirstSaved ||
-  readingAdoptedFirstSaved || readingEmptyScope || recoveringPreflight;
+  readingAdoptedFirstSaved || readingEmptyScope || recoveringPreflight || readingCancellation;
 const approvesSecond = restoringAdoptedApproval || phase === 'approve-second';
 const adoptedComparison = scenarioName !== 'unicode' && observationMode === 'sampling-zero' && phase === 'complete';
 const adopted = runtime !== undefined && (adoptedComparison || (scenarioName === 'unicode' &&
   observationMode === 'disabled' &&
-  (phase === 'complete' || waitingAdoptedApproval || stoppingAdoptedFirstSaved || stoppingPreflight || reopeningAdopted)));
+  (phase === 'complete' || waitingAdoptedApproval || stoppingAdoptedFirstSaved ||
+    stoppingPreflight || stoppingCancellation || reopeningAdopted)));
 if (emptyScope || stoppingAdoptedFirstSaved || restoringAdoptedFirstSaved ||
-    readingAdoptedFirstSaved || stoppingPreflight || recoveringPreflight) {
+    readingAdoptedFirstSaved || stoppingPreflight || recoveringPreflight || stoppingCancellation || readingCancellation) {
   assert(adopted, 'The first-saved fixture uses the adopted installation');
 }
 const isUrgent = (first, instructions, text) => first && scenarioName !== 'unicode' &&
   (instructions === instructionsA ? text === 'urgent' : text.toLowerCase() === 'urgent');
 const modelPeers = [];
+const pendingResponse = stoppingCancellation ? Promise.withResolvers() : undefined;
 function serialInferProgram() {
   const serial = structuredClone(program);
   serial.id = 'unsupported-serial-infer-evidence';
@@ -233,9 +239,11 @@ try {
   } else assert.equal(observationMode, 'disabled');
   const captureScopes = [];
   const inferEvidence = {target: evaluationTargets, destination,
+    ...(changesEvidenceKind && restoringAdoptedFirstSaved ? {kind: 'typed-input'} : {}),
     maxBytes: firstEvidenceCap && stoppingAdoptedFirstSaved ? 4096 : 262144, sink, authorizeCapture(scope) {
       captureScopes.push(scope);
-      return JSON.parse(scope.policy.wire).unknown_provenance === true;
+      return (!changesEvidenceKind || scope.kind === 'full') &&
+        JSON.parse(scope.policy.wire).unknown_provenance === true;
     }};
   function observe(name, detail) {
     observed.push({name, detail});
@@ -266,6 +274,10 @@ try {
         calls.push({providerRequestId, taskCid: installed.tasks[index].contract_cid,
           key: [row.id], instructions, text});
         appendFileSync(callPath, JSON.stringify(calls.at(-1)) + '\n');
+        if (pendingResponse) {
+          pendingResponse.resolve();
+          return new Promise(() => {});
+        }
         return {id: providerRequestId, risk: isUrgent(index === 0, instructions, text) ? 'high' : 'low', reason: text};
       }, {instructions});
       modelPeers.push(peer);
@@ -281,9 +293,10 @@ try {
       execFileSync(process.execPath, [adopter, root, transport, database, certificate,
         typeof environment === 'string' ? environment : fileURLToPath(environment),
         typeof sourceInput === 'string' ? sourceInput : fileURLToPath(sourceInput), ...endpoints, scenarioName,
-        ...(waitingAdoptedApproval ? [emptyMiddle ? '--delegate-first-model' : '--delegate-second-model'] : [])],
+        ...(waitingAdoptedApproval ? [emptyMiddle ? '--delegate-first-model' : '--delegate-second-model'] :
+          stoppingCancellation ? ['--allow-cancellation'] : [])],
       {timeout: 30000, stdio: 'inherit'});
-      if (waitingAdoptedApproval || stoppingAdoptedFirstSaved || stoppingPreflight) {
+      if (waitingAdoptedApproval || stoppingAdoptedFirstSaved || stoppingPreflight || stoppingCancellation) {
         await writeFile(endpointFile, JSON.stringify(endpoints));
       }
     }
@@ -300,12 +313,15 @@ try {
     adoptedInstallation = {directory, ...(preflight?.[2] === 'plain' ? {} : {inferEvidence}),
       ...(telemetry === undefined ? {} : {observation: telemetry.connection})};
     if (stoppingPreflight) {
-      const entry = preflight[1] === 'entry';
-      const sent = entry ? 0 : preflight[1] === 'settlement' ? 1 : 3;
+      const boundary = preflight[1];
+      const entry = boundary === 'entry' || boundary === 'successor-entry';
+      const sent = {entry: 0, settlement: 1, successor: 3, 'successor-entry': 2}[boundary];
       stopBeforeModelWrite(entry ? 'client_model_call_originals' : 'client_model_call_settlements', calls, sent, definition => {
         assert.equal(sourceReads(), 1);
         writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid,
           runId: definition.run_id, detail: {runDefinitionCid: definition.run_definition_cid},
+          ...(changesEvidenceKind ? {captureScopes: captureScopes.map(({kind, target, maxCalls, calls}) =>
+            ({kind, target, maxCalls, slots: calls.map(call => call.modelCallSlotCid)}))} : {}),
           calls, sourceCalls: sourceReads()}));
         process.exit(77);
       });
@@ -400,7 +416,7 @@ try {
   } else client = await connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: adopted ? {...installation, authorization: {observe}} : installation});
   let run;
-  if (restoringAdoptedFirstSaved || readingAdoptedFirstSaved || recoveringPreflight) {
+  if (restoringAdoptedFirstSaved || readingAdoptedFirstSaved || recoveringPreflight || readingCancellation) {
     const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
     const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
     const found = await client.lookupSubmission(submissionRef);
@@ -446,13 +462,42 @@ try {
     });
     await writeFile(join(root, 'run-ref.json'), JSON.stringify(run.ref));
   }
+  if (stoppingCancellation) {
+    await pendingResponse.promise;
+    const before = await run.status();
+    assert.equal(before.control?.cancellation_requested, false);
+    assert.equal(before.control?.physical_stop, 'unknown');
+    const execute = DatabaseSync.prototype.exec;
+    DatabaseSync.prototype.exec = function(sql) {
+      const outcome = execute.call(this, sql);
+      if (sql !== 'COMMIT' ||
+          this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() === undefined) return outcome;
+      const stored = this.prepare(`SELECT revision, body FROM actql_records WHERE namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+        .get(run.ref.runDefinitionCid);
+      if (!stored) return outcome;
+      const {cancellation_head: head} = JSON.parse(Buffer.from(stored.body).toString('utf8'));
+      if (!head) return outcome;
+      const accepted = this.prepare(`SELECT 1 FROM actql_records WHERE namespace = 'client_cancellations'
+        AND record_key = ? AND json_extract(CAST(body AS TEXT), '$.action') = 'accepted'`).get(head.record_key);
+      if (!accepted) return outcome;
+      assert.equal(calls.length, 1);
+      assert.equal(sourceReads(), 1);
+      writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid, runId: before.run_id,
+        detail: {runDefinitionCid: run.ref.runDefinitionCid}, revision: stored.revision,
+        calls, sourceCalls: sourceReads()}));
+      process.exit(77);
+    };
+    await run.cancel({cancelId: 'preflight-pending-model', expectedRevision: before.control.revision});
+    assert.fail('Expected the original accepted cancellation Write');
+  }
   // A public wait may expose durable Waiting before the driver's stop hook.
   // Only the confirmed hook above ends this child; the parent bounds failure.
   if (phase === 'stop-second-waiting') {
     process.once('beforeExit', () => console.error(inspect({observed, calls}, {depth: 8})));
     await new Promise(() => {});
   }
-  let terminal = readingAdoptedFirstSaved || readingEmptyScope || recoveringPreflight
+  let terminal = readingAdoptedFirstSaved || readingEmptyScope || recoveringPreflight || readingCancellation
     ? await run.status() : await run.wait();
   // Resolving a Checkpoint publishes Resuming before its background owner
   // returns. Observe that transition through the SDK; it is not completion.
@@ -475,7 +520,16 @@ try {
       boundary: 'infer_waiting_checkpoint', calls, sourceCalls: sourceReads(), summary, review}));
     process.exit(77);
   }
-  if (recoveringPreflight) {
+  if (readingCancellation) {
+    const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
+    assert.equal(terminal.run_id, stopped.runId);
+    assert.equal(terminal.control?.cancellation_requested, true);
+    assert.equal(terminal.control?.physical_stop, 'unknown');
+    assert.equal(terminal.result_available, false);
+    assert.deepEqual(readLines(callPath), stopped.calls);
+    assert.equal(sourceReads(), stopped.sourceCalls);
+    await writeFile(join(root, 'preflight-recovery.json'), JSON.stringify({pid: process.pid, ref: run.ref, terminal}));
+  } else if (recoveringPreflight) {
     assert.equal(terminal.status, 'needs_reconciliation');
     assert.equal(terminal.result_available, false);
     const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
@@ -579,8 +633,9 @@ try {
     scenario: scenarioName, observationMode, otlpRequests, originalSourcePolicy,
     modelTaskCids: installed.tasks.map(task => task.contract_cid),
     ...(adopted ? {transport, captureScopes: captureScopes.filter(scope => scope.subject.runDefinitionCid === subject.runDefinitionCid)
-      .map(({target, maxCalls, calls}) => ({target, maxCalls, slots: calls.map(call => call.modelCallSlotCid)}))} : {}),
-    ...(firstEvidenceOnly ? {sinkCaptureCalls} : {}),
+      .map(({kind, target, maxCalls, calls}) => ({...(changesEvidenceKind ? {kind} : {}),
+        target, maxCalls, slots: calls.map(call => call.modelCallSlotCid)}))} : {}),
+    ...(firstEvidenceOnly || changesEvidenceKind ? {sinkCaptureCalls} : {}),
     calls, sourceCalls: sourceReads(), terminal, description, ref: run.ref, revision: runtime?.revision}));
   if (adopted && scenarioName === 'unicode' && phase === 'complete') {
     // Persist the positive original inventory independently from the negative
@@ -613,7 +668,7 @@ try {
   await telemetry?.close();
   if (collector) await new Promise(resolve => collector.close(resolve));
 }
-if (firstEvidenceOnly) {
+if (firstEvidenceOnly || changesEvidenceKind) {
   assert.deepEqual(recordedTargets, readingAdoptedFirstSaved ? [] : evaluationTargets);
-  if (firstEvidenceCap || readingAdoptedFirstSaved) assert.equal(sinkCaptureCalls, 0);
+  if (firstEvidenceCap || changesEvidenceKind || readingAdoptedFirstSaved) assert.equal(sinkCaptureCalls, 0);
 }

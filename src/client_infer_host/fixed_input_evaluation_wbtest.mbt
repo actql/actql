@@ -163,7 +163,30 @@ test "fixed input Evidence quotes the original physical call set before any send
     () => true,
   ).unwrap()
   assert_true(ordinary.evaluation is None)
+  assert_false(ordinary.has_evaluation_original)
   assert_eq(ordinary.rows, original.rows)
+  let snapshot = @json.parse(@utf8.decode(captured.body))
+  guard snapshot is Object(original_fields) &&
+    original_fields.get("evaluation") is Some(Object(saved_fields)) else {
+    abort("expected the saved optional evaluation")
+  }
+  saved_fields.remove("maxBytes") |> ignore
+  let bytes = @utf8.encode(snapshot.stringify())
+  let receipt = @publication_host.client_model_captured_input_receipt(
+    captured.receipt.run_id,
+    captured.receipt.run_definition_cid,
+    bytes,
+  )
+  let without_limit = @publication_host.read_client_retained_model_input(
+    bytes,
+    scope_cid,
+    receipt,
+    () => true,
+  ).unwrap()
+  assert_true(without_limit.has_evaluation_original)
+  assert_true(without_limit.evaluation is None)
+  assert_eq(without_limit.input_binding, original.input_binding)
+  assert_eq(without_limit.rows, original.rows)
   assert_true(
     prepare_original_model_captured_input(
       active,

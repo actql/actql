@@ -176,12 +176,34 @@ test "a preflight locator never turns an unentered or unanswered slot into a set
     assert_true(original.is_unsettled_preflight())
     assert_false(original.is_complete())
     assert_false(original.can_resume_direct_group())
+    assert_false(
+      original.can_check_observed_recovery_anchor(
+        cancelling=true,
+        unsettled_preflight=true,
+      ),
+    )
   }
   let settled = model_replay_test_inventory([Settled(attempt)], Some((12L, 2L))).unwrap()
   assert_false(settled.is_unsettled_preflight())
   assert_true(settled.can_resume_direct_group())
   let empty = model_replay_test_inventory([], None).unwrap()
   assert_false(empty.is_unsettled_preflight())
+  let overrun_prefix = model_replay_test_inventory(
+    [Settled(attempt), Untouched],
+    Some((12L, 2L)),
+  ).unwrap()
+  assert_true(
+    overrun_prefix.can_check_observed_recovery_anchor(
+      cancelling=true,
+      unsettled_preflight=false,
+    ),
+  )
+  assert_false(
+    overrun_prefix.can_check_observed_recovery_anchor(
+      cancelling=false,
+      unsettled_preflight=false,
+    ),
+  )
 }
 
 ///|

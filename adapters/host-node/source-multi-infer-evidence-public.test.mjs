@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {mkdtemp, mkdir, readFile, rm, unlink, writeFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
@@ -334,6 +335,115 @@ for (const [boundary, entries, settlements] of [['entry', 0, 0], ['settlement', 
       assert.equal(recovery[0], recovery[1]);
     });
 }
+
+test('public Local observes the same accepted Model cancellation with optional unsettled Evidence',
+  {timeout: 180000}, async t => {
+    assert(runtime, 'The Source and both Models must use the adopted installation');
+    const statuses = [];
+    for (const capture of ['plain', 'capture']) {
+      const root = await mkdtemp(join(tmpdir(), 'actql-preflight-model-recovery-'));
+      let complete = false;
+      t.after(async () => {
+        if (complete && !runtime.preserveArtifacts && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') {
+          await rm(root, {recursive: true, force: true});
+        } else t.diagnostic(`Retained cancelled Model Run: ${root}`);
+      });
+      const shape = `cancellation-${capture}`;
+      const firstPid = await executeHost(root, 'local', 'unicode', 'disabled',
+        'stop-preflight-cancellation', 77, shape);
+      const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
+      const reference = JSON.parse(await readFile(join(root, 'run-ref.json'), 'utf8'));
+      const definition = stopped.detail.runDefinitionCid;
+      const journalPath = join(root, 'host', 'state', 'client.sqlite3');
+      assert.equal(stopped.pid, firstPid);
+      assert.equal(stopped.calls.length, 1);
+      assert.equal(stopped.sourceCalls, 1);
+      const original = readOriginalModelCalls(journalPath, definition, 2, capture === 'plain');
+      assert.equal(original.runId, stopped.runId);
+      assert.deepEqual(original.calls.map(call => call.kind), ['unknown', 'unsent']);
+      assert.deepEqual({...originalModelCallCounts(journalPath, definition)}, {entries: 1, settlements: 0});
+      const readCut = () => {
+        const database = new DatabaseSync(journalPath, {readOnly: true});
+        try {
+          const run = database.prepare(`SELECT revision, body FROM actql_records WHERE namespace = 'client_runs'
+            AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(definition);
+          const {cancellation_head: head} = JSON.parse(Buffer.from(run.body).toString('utf8'));
+          const accepted = database.prepare(`SELECT revision, body FROM actql_records WHERE namespace = 'client_cancellations'
+            AND record_key = ? AND json_extract(CAST(body AS TEXT), '$.action') = 'accepted'`).get(head.record_key);
+          const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+          return {run: [run.revision, digest(run.body)], accepted: [accepted.revision, digest(accepted.body)]};
+        } finally {database.close();}
+      };
+      const cut = readCut();
+      assert.equal(cut.run[0], stopped.revision);
+      const observedPid = await executeHost(root, 'local', 'unicode', 'disabled',
+        'read-preflight-cancellation', 0, shape);
+      const observed = JSON.parse(await readFile(join(root, 'preflight-recovery.json'), 'utf8'));
+      assert.notEqual(observedPid, firstPid);
+      assert.equal(observed.pid, observedPid);
+      assert.deepEqual(observed.ref, reference);
+      assert.equal(observed.terminal.run_id, stopped.runId);
+      assert.equal(observed.terminal.control.cancellation_requested, true);
+      assert.equal(observed.terminal.control.physical_stop, 'unknown');
+      assert.equal(observed.terminal.result_available, false);
+      assert.deepEqual(readCut(), cut);
+      assert.deepEqual(readOriginalModelCalls(journalPath, definition, 2, capture === 'plain'), original);
+      assert.deepEqual({...originalModelCallCounts(journalPath, definition)}, {entries: 1, settlements: 0});
+      statuses.push(observed.terminal.status);
+      complete = true;
+    }
+    assert.equal(statuses[0], statuses[1]);
+  });
+
+test('public Local requests separate Evidence permission when a resumed successor changes kind',
+  {timeout: 180000}, async t => {
+    assert(runtime, 'The Source and both Models must use the adopted installation');
+    const root = await mkdtemp(join(tmpdir(), 'actql-preflight-model-recovery-'));
+    let complete = false;
+    t.after(async () => {
+      if (complete && !runtime.preserveArtifacts && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') {
+        await rm(root, {recursive: true, force: true});
+      } else t.diagnostic(`Retained Evidence kind change Run: ${root}`);
+    });
+    const shape = 'successor-entry-capture';
+    const stopPid = await executeHost(root, 'local', 'unicode', 'disabled',
+      'stop-preflight-adopted', 77, shape);
+    const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
+    const definition = stopped.detail.runDefinitionCid;
+    const journal = join(root, 'host', 'state', 'client.sqlite3');
+    assert.equal(stopped.pid, stopPid);
+    assert.equal(stopped.calls.length, 2);
+    assert.equal(stopped.sourceCalls, 1);
+    assert.deepEqual({...originalModelCallCounts(journal, definition)}, {entries: 2, settlements: 2});
+    assert.equal(stopped.captureScopes.length, 1);
+    const [allowed] = stopped.captureScopes;
+    assert.equal(allowed.kind, 'full');
+    assert.equal(allowed.target, 'second_assessment');
+    assert.equal(allowed.maxCalls, 2);
+
+    const resumedPid = await executeHost(root, 'local', 'unicode', 'disabled',
+      'resume-first-saved-adopted', 0, shape);
+    const resumed = JSON.parse(await readFile(join(root, 'recovery.json'), 'utf8'));
+    assert.notEqual(resumedPid, stopPid);
+    assert.equal(resumed.ref.runDefinitionCid, definition);
+    assert.equal(resumed.terminal.run_id, stopped.runId);
+    assert.equal(resumed.terminal.status, 'succeeded');
+    assert.equal(resumed.terminal.control.physical_stop, 'confirmed');
+    assert.equal(resumed.sourceCalls, 1);
+    assert.equal(resumed.calls.length, 4);
+    assert.deepEqual(resumed.calls.slice(0, 2), stopped.calls);
+    assert.deepEqual(resumed.captureScopes, [{...allowed, kind: 'typed-input'}]);
+    assert.equal(resumed.sinkCaptureCalls, 0);
+    assert.deepEqual(resumed.manifests.map(receipt => receipt.target), [allowed.target]);
+    const {manifest} = resumed.manifests[0];
+    assert.equal(manifest.kind, 'typed-input');
+    assert.equal(manifest.status, 'incomplete');
+    assert.equal(manifest.reason, 'EvidenceReadDenied');
+    assert.deepEqual(manifest.items.map(item => item.modelCallSlotCid), allowed.slots);
+    assert(manifest.items.every(item => item.references === undefined));
+    assert.deepEqual({...originalModelCallCounts(journal, definition)}, {entries: 4, settlements: 4});
+    complete = true;
+  });
 
 for (const capped of [false, true]) {
   const title = capped
