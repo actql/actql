@@ -375,29 +375,17 @@ fn local_standard_account_construction(
     subjects.model_tasks.length().to_int64() +
     file_sources.length().to_int64() +
     5L
-  if entries > 2147483647L {
-    return None
-  }
-  // Closed standard entries own four selector positions and fixed operation
-  // tokens. Count each borrowed name occurrence before building any array.
-  guard @counts.checked_nonnegative_add_product(
-      subjects.account_id.length().to_int64(),
+  guard local_account_initial_text(
       entries,
-      subjects.principal.length().to_int64() +
-      subjects.control_connection.length().to_int64() +
-      256L,
+      subjects.account_id,
+      subjects.principal,
+      subjects.control_connection,
     )
-    is Some(initial_text) else {
+    is Some((initial_text, initial_longest)) else {
     return None
   }
   let mut text = initial_text
-  let mut longest = Int32::max(
-    subjects.account_id.length(),
-    Int32::max(
-      subjects.principal.length(),
-      subjects.control_connection.length(),
-    ),
-  )
+  let mut longest = initial_longest
   for value in subjects.configured_connections {
     guard @counts.checked_nonnegative_add_product(
         text,
@@ -437,21 +425,12 @@ fn local_standard_account_construction(
     text = next
     longest = Int32::max(longest, Int32::max(task.0.length(), task.1.length()))
   }
-  if subjects.request_target is Some(value) {
-    guard @counts.checked_nonnegative_add_product(
-        text,
-        value.0.length().to_int64() + value.1.length().to_int64(),
-        1L,
-      )
-      is Some(next) else {
-      return None
-    }
-    text = next
-    longest = Int32::max(
-      longest,
-      Int32::max(value.0.length(), value.1.length()),
-    )
+  guard local_account_request_text(text, longest, subjects.request_target)
+    is Some((with_request, request_longest)) else {
+    return None
   }
+  text = with_request
+  longest = request_longest
   if subjects.signing_key_resource is Some(value) {
     guard @counts.checked_nonnegative_add_product(
         text,
@@ -566,4 +545,58 @@ fn encode_local_account(
   ) catch {
     _ => Err(CanonicalDocumentTooLarge)
   }
+}
+
+///|
+fn local_account_initial_text(
+  entries : Int64,
+  account_id : String,
+  principal : String,
+  control_connection : String,
+) -> (Int64, Int32)? {
+  if entries > 2147483647L {
+    return None
+  }
+  // Closed local entries own four selector positions and fixed operation
+  // tokens. Count each borrowed name occurrence before building any array.
+  guard @counts.checked_nonnegative_add_product(
+      account_id.length().to_int64(),
+      entries,
+      principal.length().to_int64() +
+      control_connection.length().to_int64() +
+      256L,
+    )
+    is Some(initial_text) else {
+    return None
+  }
+  let longest = Int32::max(
+    account_id.length(),
+    Int32::max(principal.length(), control_connection.length()),
+  )
+  Some((initial_text, longest))
+}
+
+///|
+fn local_account_request_text(
+  text : Int64,
+  longest : Int32,
+  request_target : (String, String)?,
+) -> (Int64, Int32)? {
+  if request_target is Some(value) {
+    guard @counts.checked_nonnegative_add_product(
+        text,
+        value.0.length().to_int64() + value.1.length().to_int64(),
+        1L,
+      )
+      is Some(next) else {
+      return None
+    }
+    return Some(
+      (
+        next,
+        Int32::max(longest, Int32::max(value.0.length(), value.1.length())),
+      ),
+    )
+  }
+  Some((text, longest))
 }

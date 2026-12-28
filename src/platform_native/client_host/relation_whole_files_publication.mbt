@@ -196,21 +196,10 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     let bounds = @rows.row_input_acquisition_limits(acquisition)
     let values = bounds.retention
     let wire = bounds.wire
-    guard @execution_query.captured_source_cell_identity_start_capacity(input)
-      is Some(start_capacity) &&
-      @execution_query.captured_source_cell_identity_workspace_slots(
-        input, values, wire, wire,
-      )
-      is Some(slots) else {
-      return Err(Configuration)
-    }
-    match self.grow_publication_identity(metadata, start_capacity) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-    let scan = match
-      @execution_query.start_captured_source_cell_identity(
+    let identity = match
+      self.scan_file_identity(
         input,
+        metadata,
         bounds.max_rows,
         values,
         wire,
@@ -221,8 +210,6 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
           max_nodes: wire.max_nodes,
           max_depth: wire.max_depth,
         },
-        values.max_work,
-        slots,
         if !model_source_binding {
           0
         } else {
@@ -231,26 +218,9 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
           )
         },
       ) {
-      Err(issue) => return Err(CaptureIdentity(issue))
-      Ok(value) => value
-    }
-    self.identity_scan = Some(scan)
-    match
-      @execution_query.drive_captured_source_cell_identity(
-        scan,
-        next => self.grow_publication_identity(metadata, next),
-        () => Configuration,
-        issue => CaptureIdentity(issue),
-      ) {
       Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-    let identity = match
-      @execution_query.finish_captured_source_cell_identity(scan) {
-      Err(issue) => return Err(CaptureIdentity(issue))
       Ok(value) => value
     }
-    self.identity_scan = None
     let task = match
       native_whole_source_publication_task(self.prepared, original) {
       None => return Err(InputLogical(@host.ForeignPrepared))

@@ -219,54 +219,20 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
         )
       }
     }
-    let values = bounds.values
-    guard @execution_query.captured_source_cell_identity_start_capacity(input)
-      is Some(start_capacity) &&
-      @execution_query.captured_source_cell_identity_workspace_slots(
+    let identity = match
+      self.scan_file_identity(
         input,
-        values,
-        bounds.payload_wire,
-        bounds.logical_wire,
-      )
-      is Some(slots) else {
-      return Err(Configuration)
-    }
-    match self.grow_publication_identity(metadata, start_capacity) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-    let scan = match
-      @execution_query.start_captured_source_cell_identity(
-        input,
+        metadata,
         bounds.max_rows,
-        values,
+        bounds.values,
         bounds.payload_wire,
         bounds.logical_wire,
         bounds.schema,
-        values.max_work,
-        slots,
         bounds.max_batch_bytes,
       ) {
-      Err(issue) => return Err(CaptureIdentity(issue))
-      Ok(value) => value
-    }
-    self.identity_scan = Some(scan)
-    match
-      @execution_query.drive_captured_source_cell_identity(
-        scan,
-        next => self.grow_publication_identity(metadata, next),
-        () => Configuration,
-        issue => CaptureIdentity(issue),
-      ) {
       Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-    let identity = match
-      @execution_query.finish_captured_source_cell_identity(scan) {
-      Err(issue) => return Err(CaptureIdentity(issue))
       Ok(value) => value
     }
-    self.identity_scan = None
     let (logical, evidence) = match
       issue_original_query_capture_evidence(
         @strategy.captured_dag_graph(run),
@@ -383,4 +349,68 @@ fn NativeClientRelationFileWork::begin_file_identity_publication(
   }
   let scope = @host.client_request_authority_scope_cid(self.start.request())
   Ok((policy, scope))
+}
+
+///|
+// A started scan stays with its owner until finish succeeds or Work.close
+// cancels it. A failed reservation must leave it available to cleanup.
+fn NativeClientRelationFileWork::scan_file_identity(
+  self : Self,
+  input : @execution_query.CapturedInputSource,
+  metadata : Int64,
+  max_rows : Int32,
+  values : @execution.ValueLimits,
+  payload_wire : @execution.RowWireLimits,
+  logical_wire : @execution.RowWireLimits,
+  schema : @execution.RelationSchemaIdentityLimits,
+  body_limit : Int32,
+) -> Result[
+  @execution_query.CapturedSourceRelationIdentity,
+  NativeClientSourceWorkIssue,
+] {
+  guard @execution_query.captured_source_cell_identity_start_capacity(input)
+    is Some(start_capacity) &&
+    @execution_query.captured_source_cell_identity_workspace_slots(
+      input, values, payload_wire, logical_wire,
+    )
+    is Some(slots) else {
+    return Err(Configuration)
+  }
+  match self.grow_publication_identity(metadata, start_capacity) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  let scan = match
+    @execution_query.start_captured_source_cell_identity(
+      input,
+      max_rows,
+      values,
+      payload_wire,
+      logical_wire,
+      schema,
+      values.max_work,
+      slots,
+      body_limit,
+    ) {
+    Err(issue) => return Err(CaptureIdentity(issue))
+    Ok(value) => value
+  }
+  self.identity_scan = Some(scan)
+  match
+    @execution_query.drive_captured_source_cell_identity(
+      scan,
+      next => self.grow_publication_identity(metadata, next),
+      () => Configuration,
+      issue => CaptureIdentity(issue),
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  let identity = match
+    @execution_query.finish_captured_source_cell_identity(scan) {
+    Err(issue) => return Err(CaptureIdentity(issue))
+    Ok(value) => value
+  }
+  self.identity_scan = None
+  Ok(identity)
 }

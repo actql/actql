@@ -101,30 +101,17 @@ fn local_mock_account_construction(
     2L +
     (if subjects.request_target is Some(_) { 1L } else { 0L }) +
     (if signing_units is Some(_) { 1L } else { 0L })
-  if entries > 2147483647L {
-    return None
-  }
-  // The same Account codec builds four selector positions and fixed tokens
-  // per entry. Count each actual borrowed name occurrence, including every
-  // distinct target, before duplicate maps, sorting or policy arrays exist.
-  guard @counts.checked_nonnegative_add_product(
-      subjects.account_id.length().to_int64(),
+  guard local_account_initial_text(
       entries,
-      subjects.principal.length().to_int64() +
-      subjects.control_connection.length().to_int64() +
-      256L,
+      subjects.account_id,
+      subjects.principal,
+      subjects.control_connection,
     )
-    is Some(initial_text) else {
+    is Some((initial_text, initial_longest)) else {
     return None
   }
   let mut text = initial_text
-  let mut longest = Int32::max(
-    subjects.account_id.length(),
-    Int32::max(
-      subjects.principal.length(),
-      subjects.control_connection.length(),
-    ),
-  )
+  let mut longest = initial_longest
   for value in subjects.sources {
     guard @counts.checked_nonnegative_add_product(
         text,
@@ -167,21 +154,12 @@ fn local_mock_account_construction(
       Int32::max(target.0.length(), target.1.length()),
     )
   }
-  if subjects.request_target is Some(value) {
-    guard @counts.checked_nonnegative_add_product(
-        text,
-        value.0.length().to_int64() + value.1.length().to_int64(),
-        1L,
-      )
-      is Some(next) else {
-      return None
-    }
-    text = next
-    longest = Int32::max(
-      longest,
-      Int32::max(value.0.length(), value.1.length()),
-    )
+  guard local_account_request_text(text, longest, subjects.request_target)
+    is Some((with_request, request_longest)) else {
+    return None
   }
+  text = with_request
+  longest = request_longest
   if signing_units is Some(units) {
     guard @counts.checked_nonnegative_add_product(text, units.to_int64(), 1L)
       is Some(next) else {

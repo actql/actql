@@ -92,19 +92,7 @@ fn build_keyed_source_client_effect_local_result_artifact(
   ClientEffectLocalResultArtifactIssue,
 ] {
   let invocation = acquired.invocation
-  if !physical_equal(invocation.owner, owner) ||
-    !(match custody {
-      EffectInputs(inputs) =>
-        @strategy.captured_effect_inputs_match_computation(inputs, owner.graph)
-      AcquiredUnit(inputs) =>
-        @strategy.captured_effect_local_unit_inputs_match_computation(
-          inputs,
-          owner.graph,
-        )
-    }) ||
-    !client_effect_computed_result_matches_invocation(
-      owner, invocation, exported,
-    ) {
+  if !effect_unit_export_matches_owner(owner, custody, invocation, exported) {
     return Err(ForeignOwner)
   }
   // Keep the original check order and availability callbacks. These are
@@ -139,7 +127,7 @@ fn build_keyed_source_client_effect_local_result_artifact(
   let borrow = @strategy.captured_effect_local_result_borrow(
     @strategy.captured_effect_local_result_export_result(exported),
   )
-  let (run_invocation, policy, authority) = match
+  let context = match
     effect_local_export_context(
       owner, custody, borrow, invocation, definition, admission, run_definition,
       final_context,
@@ -147,33 +135,21 @@ fn build_keyed_source_client_effect_local_result_artifact(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let retention = match
-    @publication.issue_result_retention_for_data_policy(
-      acquired.retention,
-      policy,
-      max_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Scope(issue))
-  }
-  let relations = acquired.relations
-  build_client_effect_local_result_artifact(
+  finish_effect_unit_artifact(
+    acquired,
+    keyed_effect_relations,
+    None,
+    acquired.retention,
+    acquired.scope,
     custody,
-    ResultSource(borrow, definition),
+    borrow,
+    definition,
     invocation,
     receipt,
-    run_invocation,
-    retention,
-    @publication.publication_contract_identity(acquired.scope),
-    policy,
-    authority,
-    relations,
+    context,
     max_bytes,
     max_nodes,
     max_depth,
-    scope=Some(acquired.scope),
   )
 }
 
@@ -191,56 +167,21 @@ pub fn client_effect_keyed_source_public_result_evidence_refs(
   ClientEffectLocalResultArtifactIssue,
 ] {
   if !client_effect_keyed_source_unit_current(acquired) ||
-    !@strategy.captured_effect_inputs_match_run(inputs, acquired.host) ||
-    !physical_equal(materials.compilation, materials.allowed.compilation) ||
-    !physical_equal(materials.compilation.owner, materials.prepared) ||
-    !physical_equal(acquired.invocation.owner, materials.prepared) ||
-    !physical_equal(artifact.invocation, acquired.invocation) ||
-    !(acquired.parent.compiled.compilation is Effects(allowed) &&
-    physical_equal(allowed, materials.allowed)) ||
-    !client_effect_local_artifact_matches_computation(
-      artifact,
-      materials.prepared,
-    ) ||
-    !client_effect_local_artifact_matches_inputs(artifact, inputs) {
+    !@strategy.captured_effect_inputs_match_run(inputs, acquired.host) {
     return Err(ForeignOwner)
   }
-  guard artifact.source is ResultSource(_, definition) &&
-    effect_local_result_definition_matches_public_result(
-      materials.prepared,
-      definition,
-      result,
-    ) else {
-    return Err(ForeignDefinition)
-  }
-  if client_effect_local_artifact_run_definition_cid(artifact) !=
-    Some(@publication.publication_contract_identity(materials.run_definition)) ||
-    client_effect_local_artifact_run_invocation_cid(artifact) !=
-    Some(@publication.publication_contract_identity(invocation)) {
-    return Err(ForeignRun)
-  }
-  let (_, policy, authority) = match
-    @publication.resolve_run_local_result_evidence_refs(
-      materials.allowed.admission,
-      materials.run_definition,
-      invocation,
-      observation,
-      artifact.retention,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Context(issue))
-  }
-  let relations = acquired.relations
-  Ok(
-    (
-      @publication.publication_contract_identity(
-        client_effect_compilation_compiled_plan(materials.compilation),
-      ),
-      relations,
-      @publication.publication_contract_identity(acquired.scope),
-      policy,
-      authority,
-    ),
+  effect_public_result_evidence_refs(
+    materials,
+    inputs,
+    acquired,
+    keyed_effect_relations,
+    acquired.invocation,
+    acquired.parent.compiled,
+    acquired.scope,
+    artifact,
+    result,
+    invocation,
+    observation,
   )
 }
 
@@ -258,30 +199,14 @@ pub fn client_effect_keyed_source_unit_artifact_construction_geometry(
   Array[(String, @encode.EncodingConstructionGeometry)],
   ClientEffectLocalResultArtifactIssue,
 ] {
-  guard physical_equal(acquired.invocation.owner, owner) &&
-    prepared_client_effect_publication_data_policy_cid(owner) is Some(policy) else {
-    return Err(ForeignOwner)
-  }
-  let definition = match
-    client_effect_local_result_definition_construction_geometry(
-      owner,
-      acquired.invocation.unit,
-      result_name,
-      max_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignDefinition)
-  }
-  let relations = acquired.relations
   effect_unit_result_geometry(
-    definition,
+    owner,
+    acquired,
+    keyed_effect_relations,
     acquired.invocation,
     acquired.scope,
     acquired.retention,
-    relations,
-    policy,
+    result_name,
     receipt,
     admission,
     max_bytes,

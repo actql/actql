@@ -1040,6 +1040,26 @@ pub fn client_effect_local_source_evidence_geometry(
 }
 
 ///|
+fn effect_unit_export_matches_owner(
+  owner : PreparedClientEffectComputation,
+  custody : ClientEffectLocalArtifactCustody,
+  invocation : ClientEffectLocalInvocation,
+  exported : @strategy.CapturedEffectLocalResultExport,
+) -> Bool {
+  physical_equal(invocation.owner, owner) &&
+  (match custody {
+    EffectInputs(inputs) =>
+      @strategy.captured_effect_inputs_match_computation(inputs, owner.graph)
+    AcquiredUnit(inputs) =>
+      @strategy.captured_effect_local_unit_inputs_match_computation(
+        inputs,
+        owner.graph,
+      )
+  }) &&
+  client_effect_computed_result_matches_invocation(owner, invocation, exported)
+}
+
+///|
 fn effect_local_export_context(
   owner : PreparedClientEffectComputation,
   custody : ClientEffectLocalArtifactCustody,
@@ -1107,13 +1127,147 @@ fn effect_local_export_context(
 }
 
 ///|
-fn effect_unit_result_geometry(
-  definition : @encode.EncodingConstructionGeometry,
+fn keyed_effect_relations(
+  acquired : ClientEffectKeyedSourceUnit,
+) -> Result[Array[String], ClientEffectLocalResultArtifactIssue] {
+  Ok(acquired.relations)
+}
+
+///|
+fn[T] finish_effect_unit_artifact(
+  acquired : T,
+  resolve : (T) -> Result[Array[String], ClientEffectLocalResultArtifactIssue],
+  measured_relations : Array[String]?,
+  retention_policy : @publication.PublicationContract,
+  scope : @publication.PublicationContract,
+  custody : ClientEffectLocalArtifactCustody,
+  borrow : @strategy.CapturedAnyResultBorrow,
+  definition : ClientEffectLocalResultDefinition,
+  invocation : ClientEffectLocalInvocation,
+  receipt : @execution.CompletedRelationExportReceipt,
+  context : (@publication.PublicationContract?, String, String),
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  ClientEffectLocalResultArtifact,
+  ClientEffectLocalResultArtifactIssue,
+] {
+  let (run_invocation, policy, authority) = context
+  let retention = match
+    @publication.issue_result_retention_for_data_policy(
+      retention_policy, policy, max_bytes, max_nodes, max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Scope(issue))
+  }
+  let relations = match measured_relations {
+    Some(relations) => relations
+    None =>
+      match resolve(acquired) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+  }
+  build_client_effect_local_result_artifact(
+    custody,
+    ResultSource(borrow, definition),
+    invocation,
+    receipt,
+    run_invocation,
+    retention,
+    @publication.publication_contract_identity(scope),
+    policy,
+    authority,
+    relations,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    scope=Some(scope),
+  )
+}
+
+///|
+fn[T] effect_public_result_evidence_refs(
+  materials : ClientEffectRunMaterials,
+  inputs : @strategy.CapturedEffectInputs,
+  acquired : T,
+  resolve : (T) -> Result[Array[String], ClientEffectLocalResultArtifactIssue],
+  unit_invocation : ClientEffectLocalInvocation,
+  compiled : ClientCompiledRun,
+  scope : @publication.PublicationContract,
+  artifact : ClientEffectLocalResultArtifact,
+  result : Int32,
+  invocation : @publication.PublicationContract,
+  observation : @publication.RunEvidenceValue,
+) -> Result[
+  (String, Array[String], String, String, String),
+  ClientEffectLocalResultArtifactIssue,
+] {
+  if !physical_equal(materials.compilation, materials.allowed.compilation) ||
+    !physical_equal(materials.compilation.owner, materials.prepared) ||
+    !physical_equal(unit_invocation.owner, materials.prepared) ||
+    !physical_equal(artifact.invocation, unit_invocation) ||
+    !(compiled.compilation is Effects(allowed) &&
+    physical_equal(allowed, materials.allowed)) ||
+    !client_effect_local_artifact_matches_computation(
+      artifact,
+      materials.prepared,
+    ) ||
+    !client_effect_local_artifact_matches_inputs(artifact, inputs) {
+    return Err(ForeignOwner)
+  }
+  guard artifact.source is ResultSource(_, definition) &&
+    effect_local_result_definition_matches_public_result(
+      materials.prepared,
+      definition,
+      result,
+    ) else {
+    return Err(ForeignDefinition)
+  }
+  if client_effect_local_artifact_run_definition_cid(artifact) !=
+    Some(@publication.publication_contract_identity(materials.run_definition)) ||
+    client_effect_local_artifact_run_invocation_cid(artifact) !=
+    Some(@publication.publication_contract_identity(invocation)) {
+    return Err(ForeignRun)
+  }
+  let (_, policy, authority) = match
+    @publication.resolve_run_local_result_evidence_refs(
+      materials.allowed.admission,
+      materials.run_definition,
+      invocation,
+      observation,
+      artifact.retention,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Context(issue))
+  }
+  let relations = match resolve(acquired) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  Ok(
+    (
+      @publication.publication_contract_identity(
+        client_effect_compilation_compiled_plan(materials.compilation),
+      ),
+      relations,
+      @publication.publication_contract_identity(scope),
+      policy,
+      authority,
+    ),
+  )
+}
+
+///|
+fn[T] effect_unit_result_geometry(
+  owner : PreparedClientEffectComputation,
+  acquired : T,
+  resolve : (T) -> Result[Array[String], ClientEffectLocalResultArtifactIssue],
   invocation : ClientEffectLocalInvocation,
   scope : @publication.PublicationContract,
   retention : @publication.PublicationContract,
-  relations : Array[String],
-  policy : String,
+  result_name : String,
   receipt : @execution.CompletedRelationExportReceipt,
   admission : @publication.RunPublicationAdmission,
   max_bytes : Int32,
@@ -1123,6 +1277,26 @@ fn effect_unit_result_geometry(
   Array[(String, @encode.EncodingConstructionGeometry)],
   ClientEffectLocalResultArtifactIssue,
 ] {
+  guard physical_equal(invocation.owner, owner) &&
+    prepared_client_effect_publication_data_policy_cid(owner) is Some(policy) else {
+    return Err(ForeignOwner)
+  }
+  let definition = match
+    client_effect_local_result_definition_construction_geometry(
+      owner,
+      invocation.unit,
+      result_name,
+      max_bytes,
+      max_nodes,
+      max_depth,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(ForeignDefinition)
+  }
+  let relations = match resolve(acquired) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let retention_shape = match
     @publication.result_retention_policy_construction_geometry(
       retention, policy, max_bytes, max_nodes, max_depth,
