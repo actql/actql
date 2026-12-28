@@ -90,6 +90,17 @@ function observeCombinedProjectStore(stateDir: string) {
   } finally {db.close();}
 }
 
+export function observeProjectFileStoreSealedPayloadBytes(stateDir: string) {
+  const database = new DatabaseSync(join(stateDir, 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    return database.prepare(`SELECT json_extract(CAST(body AS TEXT), '$.actual_bytes') AS size
+      FROM actql_records WHERE namespace = 'publication_payload'
+      AND json_extract(CAST(body AS TEXT), '$.state') = 'sealed'`).all().map(row => Number(row.size));
+  } finally {
+    database.close();
+  }
+}
+
 export function observeProjectFileStoreOpens(stateDir: string) {
   return observeLegacyModelDatabaseOpens(join(stateDir, 'state', 'client.sqlite3'));
 }
