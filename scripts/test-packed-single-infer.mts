@@ -138,15 +138,21 @@ async ({root, directory, run, recordTarball}) => {
         duckdbPackage: join(root, 'node_modules/@actql/local-node/package.json')}}));
     // Node matches both the leaf title and its suite-qualified name. Keep
     // the concurrent signed claims together and exclude their parent from
-    // both other HTTPS selections. New titles fall into the complement.
+    // the other selections. New titles fall into the complement.
+    const local = '^public Model(?: local)?:';
     const https = '^public Model https:';
     const claims = 'signed Model claim recovery';
-    const resume = String.raw`${https}.*\b(?:resume|resumes|restart|reopening|recovers|cancellation|cancelled)\b`;
+    const resumeOrCancel = String.raw`.*\b(?:resume|resumes|restart|reopening|recovers|cancellation|cancelled)\b`;
+    const localResume = local + resumeOrCancel;
+    const resume = https + resumeOrCancel;
     const recoveryGroups: {name: string; pattern: string; skip?: string}[] = cancellationOnly ? [{name: 'cancellation',
       pattern: '^(?:public Model (local|https): (?:terminal cancellation checks current run/cancel before returning the original receipt|cancellation of a waiting Run fences all sends across restart|original cancellation survives (?:before|after) final COMMIT reply loss|sent unknown retains original cancellation after (?:before|after) final COMMIT reply loss|cancellation retains a sent unknown across restart|cancellation after (?:one saved response retains it|two saved responses retains both) and prevents later sends)|public Model: (?:cancellation cannot take over an unexpired Model resume lease|exactly one expired Model cancellation takeover can record reconciliation))$'}]
       : approvalOnly ? [{name: 'approval',
         pattern: '^public Model (local|https): cancellation retains a sent unknown across restart$'}]
-      : [{name: 'Local and shared', pattern: '^public Model(?: local)?:'},
+      : [...(recoveryOnly ? [{name: 'Local and shared', pattern: local}] : [
+          {name: 'Local and shared resume and cancellation', pattern: localResume},
+          {name: 'Local and shared other', pattern: local, skip: localResume},
+        ]),
         ...(recoveryOnly ? [{name: 'HTTPS', pattern: https}] : [
           {name: 'HTTPS signed claims', pattern: `^${claims} public Model https:`},
           {name: 'HTTPS resume and cancellation', pattern: resume, skip: `^${claims}$`},
