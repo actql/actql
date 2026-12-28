@@ -955,10 +955,10 @@ test "recursive carried Join funding borrows bounded text keys and preserves nul
 ///|
 test "chained Join output funding retains recursive and injected provider fallbacks" {
   for
-    (contract, literal, immediate) in [
+    (contract, literal, borrowed) in [
       ("{\"type\":\"number\",\"nullable\":false}", "1", true),
       ("{\"type\":\"boolean\",\"nullable\":false}", "true", true),
-      ("{\"type\":\"string\",\"nullable\":false}", "\"text\"", false),
+      ("{\"type\":\"string\",\"nullable\":false}", "\"text\"", true),
       (
         "{\"type\":\"array\",\"nullable\":false,\"items\":{\"type\":\"number\",\"nullable\":false}}",
         "[1,2]", false,
@@ -1003,7 +1003,7 @@ test "chained Join output funding retains recursive and injected provider fallba
     let start = local_module_metered_output_start_capacity(
       original, 0, sequence,
     )
-    if immediate {
+    if borrowed {
       assert_true(
         start is Some(value) &&
         value.retained_bytes < full.retained_bytes &&
@@ -1603,9 +1603,9 @@ test "numeric pivot borrows Text index keys and preserves recursive aggregate or
 }
 
 ///|
-test "joined branch Append keeps recursive outer and injected provider fallbacks" {
+test "joined branch Append keeps recursive and injected provider fallbacks" {
   for
-    (contract, literal, kind, immediate) in [
+    (contract, literal, kind, borrowed) in [
       ("{\"type\":\"number\",\"nullable\":false}", "1", "inner", true),
       ("{\"type\":\"string\",\"nullable\":false}", "\"text\"", "inner", false),
       (
@@ -1616,7 +1616,7 @@ test "joined branch Append keeps recursive outer and injected provider fallbacks
         "{\"type\":\"object\",\"nullable\":false,\"fields\":{\"x\":{\"type\":\"number\",\"nullable\":false}}}",
         "{\"x\":1}", "inner", false,
       ),
-      ("{\"type\":\"number\",\"nullable\":false}", "1", "right", false),
+      ("{\"type\":\"number\",\"nullable\":false}", "1", "right", true),
     ] {
     let joined = "\"join\":{\"with\":\"value\",\"kind\":\"" +
       kind +
@@ -1660,7 +1660,7 @@ test "joined branch Append keeps recursive outer and injected provider fallbacks
     let startup = local_module_metered_output_start_capacity(
       original, 0, sequence,
     )
-    if immediate {
+    if borrowed {
       let startup = startup.unwrap()
       assert_true(startup.retained_bytes < full.retained_bytes)
       assert_true(startup.execution_bytes < full.execution_bytes)

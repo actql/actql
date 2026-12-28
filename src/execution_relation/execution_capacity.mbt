@@ -277,51 +277,37 @@ pub fn bounded_number_group_borrows_input(
 }
 
 ///|
-/// The bounded equality Join reads original required cells. INNER also uses
-/// the charged Text key cursor. Flat LEFT and SEMI with Number/Boolean keys
-/// keep carried Text borrowed; SEMI emits only original left cells after a
-/// match. The caller still funds comparison workspace and output construction.
+/// Flat joins use the same charged comparison cursor for Text in either
+/// traversal direction. Missing outer partners add NULL only to the metered
+/// output. Recursive carried values retain the existing INNER-only proof.
 pub fn bounded_join_borrows_input(kernel : @lower.PreparedJoinKernel) -> Bool {
   let owner = @lower.bound_preparation(@lower.join_kernel_owner(kernel))
   let step = @lower.join_kernel_step(kernel)
   let profile = @lower.join_kernel_profile(kernel)
   let kind = @lower.inner_join_kind(profile)
-  let immediate_keys_only = kind == @join.Left || kind == @join.Semi
-  guard (kind == @join.Inner || immediate_keys_only) &&
+  guard kind != @join.Full &&
     @lower.inner_join_key_count(profile) > 0 &&
     @lower.node_at(owner, step) is Some(node) &&
     @lower.node_input_count(node) == 2 &&
-    @lower.preparation_schema_at(owner, @pipeline.Step(step)).map(
-      @schema.all_fields_required,
-    ) ==
-    Some(true) else {
+    @lower.preparation_schema_at(owner, @pipeline.Step(step)) is Some(output) &&
+    @schema.all_fields_required(output) else {
     return false
   }
-  if immediate_keys_only {
-    let output = @lower.preparation_schema_at(owner, @pipeline.Step(step)).unwrap()
-    for field in 0..<@schema.field_count(output) {
-      match @schema.field_at(output, field).unwrap().contract.shape {
-        @contract.Number | @contract.Boolean | @contract.Text(_) => ()
-        _ => return false
-      }
-    }
+  // The checked keys are fields of these two inputs. When every field
+  // qualifies, composite keys require no further name lookup.
+  if bounded_number_group_scalar_schema(output) &&
+    bounded_number_group_scalar_schema(
+      @lower.inner_join_input_schema(profile, true),
+    ) &&
+    bounded_number_group_scalar_schema(
+      @lower.inner_join_input_schema(profile, false),
+    ) {
+    return true
   }
+  guard kind == @join.Inner else { return false }
   for port in 0..<2 {
-    guard @lower.node_input_target(node, port).bind(target => {
-        @lower.preparation_schema_at(owner, target)
-      })
-      is Some(schema) &&
-      @schema.all_fields_required(schema) else {
-      return false
-    }
-    if immediate_keys_only {
-      for field in 0..<@schema.field_count(schema) {
-        match @schema.field_at(schema, field).unwrap().contract.shape {
-          @contract.Number | @contract.Boolean | @contract.Text(_) => ()
-          _ => return false
-        }
-      }
-    }
+    let schema = @lower.inner_join_input_schema(profile, port == 0)
+    guard @schema.all_fields_required(schema) else { return false }
     for index in 0..<@lower.inner_join_key_count(profile) {
       guard @lower.inner_join_key_at(profile, index) is Some((left, right)) &&
         @schema.lookup(schema, if port == 0 { left } else { right })
@@ -329,12 +315,8 @@ pub fn bounded_join_borrows_input(kernel : @lower.PreparedJoinKernel) -> Bool {
         return false
       }
       match contract.shape {
-        @contract.Number | @contract.Boolean => ()
-        @contract.Signed64 if kind == @join.Inner => ()
-        @contract.Text(_) =>
-          if immediate_keys_only || contract.nullable {
-            return false
-          }
+        @contract.Number | @contract.Boolean | @contract.Signed64 => ()
+        @contract.Text(_) if !contract.nullable => ()
         _ => return false
       }
     }

@@ -6,6 +6,7 @@ fn borrowed_join_fixture(
   count : Int32,
   ordered_signed : Bool,
   guarded_text~ : Bool = false,
+  kind~ : String = "inner",
 ) -> (
   @execution.GeneratedSequence,
   Array[@execution.ProducerRead],
@@ -83,7 +84,9 @@ fn borrowed_join_fixture(
       from +
       "\",\"join\":{\"with\":\"s" +
       index.to_string() +
-      "\",\"kind\":\"inner\",\"on\":[{\"left\":\"id\",\"right\":\"id\"}],\"select\":{\"id\":\"left.id\",\"name\":\"left.name\"}" +
+      "\",\"kind\":\"" +
+      kind +
+      "\",\"on\":[{\"left\":\"id\",\"right\":\"id\"}],\"select\":{\"id\":\"left.id\",\"name\":\"left.name\"}" +
       guard_field +
       "},\"as\":\"" +
       name +
@@ -295,8 +298,25 @@ test "ordered Signed64 Inner Join meters original rows and keeps adjacent wide k
 }
 
 ///|
-fn check_borrowed_join(count : Int32, ordered_signed : Bool) -> Unit raise {
-  let (sequence, reads, parents) = borrowed_join_fixture(count, ordered_signed)
+test "flat outer Text joins borrow inputs and preserve the original work limit" {
+  for kind in ["left", "right"] {
+    for count in [2, 3] {
+      check_borrowed_join(count, false, kind~)
+    }
+  }
+}
+
+///|
+fn check_borrowed_join(
+  count : Int32,
+  ordered_signed : Bool,
+  kind~ : String = "inner",
+) -> Unit raise {
+  let (sequence, reads, parents) = borrowed_join_fixture(
+    count,
+    ordered_signed,
+    kind~,
+  )
   let values : @execution.ValueLimits = {
     max_nodes: 20000,
     max_text_bytes: 20000000,
